@@ -1,0 +1,83 @@
+import json
+import time
+from pathlib import Path
+
+from support import DataDirCase, commit, git, make_repo, write
+
+from counsel_core import archive, runs
+
+
+class ArchiveTest(DataDirCase):
+    def repo(self, name='repo'):
+        repo = make_repo(self.tmp / name)
+        write(repo, 'a.py', 'one\n')
+        commit(repo, 'base')
+        git(repo, 'checkout', '-q', '-b', 'feature')
+        write(repo, 'a.py', 'one\ntwo\n')
+        commit(repo, 'two')
+        return repo
+
+    def review(self, repo, output='session', finish=True):
+        r = runs.start(repo, mode='self', target=None, routine='default', output=output, base=None)
+        d = Path(r['run_dir'])
+        (d / 'plan.json').write_text(json.dumps({'run': [{'skill': 'bugs', 'files': ['a.py'], 'why': 'logic'}],
+                                                 'skipped': [{'skill': 'dependencies', 'why': 'no manifest'}]}))
+        (d / 'findings' / 'bugs.json').write_text(json.dumps({'findings': [
+            {'level': 'medium', 'title': 'Two is wrong', 'file': 'a.py', 'start_line': 2, 'end_line': 2,
+             'blurb': 'It should be three.', 'confidence': 'high'},
+            {'level': 'low', 'title': 'Off the end', 'file': 'a.py', 'start_line': 90, 'end_line': 91,
+             'blurb': 'Nowhere.', 'confidence': 'low'}]}))
+        if finish:
+            from counsel_core import findings, routines
+            out = findings.check(d, routines.load('default')['min_level'])
+            runs.set_counts(r['run_id'], out['counts'])
+            runs.set_phase(r['run_id'], 'done')
+        return r['run_id']
+
+    def test_lists_reviews_across_repositories_with_running_ones_apart(self):
+        a, b = self.repo('a'), self.repo('b')
+        done_a = self.review(a)
+        time.sleep(1.1)  # run ids and start times are by the second
+        running_b = self.review(b, finish=False)
+        out = archive.listing(str(a))
+        self.assertEqual(out['current_repo'], str(Path(a).resolve()))
+        self.assertEqual([r['run_id'] for r in out['running']], [running_b])
+        self.assertEqual([r['run_id'] for r in out['reviews']], [done_a])
+        self.assertEqual(sorted(x['name'] for x in out['repos']), ['a', 'b'])
+        row = out['reviews'][0]
+        self.assertEqual((row['status'], row['what']['title'], row['counts']['medium']), ('done', 'feature', 1))
+
+    def test_a_review_in_full(self):
+        repo = self.repo()
+        run_id = self.review(repo)
+        r = archive.detail(run_id, str(repo))
+        self.assertTrue(r['same_repo'])
+        self.assertEqual([f['title'] for f in r['findings']], ['Two is wrong'])
+        self.assertEqual(len(r['rejected']), 1)
+        self.assertEqual(r['plan']['skipped'][0]['skill'], 'dependencies')
+        self.assertEqual(r['report']['kind'], 'session')
+        self.assertIn('Two is wrong', r['report']['markdown'])
+        self.assertFalse(archive.detail(run_id, str(self.tmp))['same_repo'])
+
+    def test_a_stale_unfinished_review_is_abandoned(self):
+        self.assertEqual(archive.status({'phase': 'reviewing', 'updated_at': 0}, now=runs.STALE + 1), 'abandoned')
+        self.assertEqual(archive.status({'phase': 'reviewing', 'updated_at': 10}, now=20), 'running')
+        self.assertEqual(archive.status({'phase': 'failed'}), 'failed')
+
+    def test_deletes_a_finished_review_but_not_a_running_one(self):
+        repo = self.repo()
+        done = self.review(repo)
+        running = self.review(repo, finish=False)
+        with self.assertRaisesRegex(ValueError, 'still running'):
+            archive.delete(running)
+        self.assertEqual(archive.delete(done), {'deleted': done})
+        self.assertFalse((runs.runs_dir() / done).exists())
+        for bad in ('../x', 'nope', ''):
+            with self.assertRaises(ValueError):
+                archive.delete(bad)
+
+    def test_peer_titles_name_the_pr(self):
+        w = archive.what({'inputs': {'mode': 'peer', 'target': '!97'}},
+                         {'forge': 'gitlab', 'pr': {'number': 97, 'title': 'Fix it', 'url': 'u'}})
+        self.assertEqual((w['title'], w['subtitle']), ('MR !97', 'Fix it'))
+        self.assertEqual(archive.what({'inputs': {'mode': 'peer', 'target': '482'}}, None)['title'], 'PR/MR 482')

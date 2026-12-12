@@ -5,7 +5,7 @@ import secrets
 import time
 from pathlib import Path
 
-from . import MODES, OUTPUTS, catalog, change, gitx, paths, routines, settings
+from . import MODES, OUTPUTS, catalog, change, forge, gitx, paths, routines, settings
 
 PHASES = ('collecting', 'hunting', 'reviewing', 'checking', 'done', 'failed')
 RECENT = 15 * 60   # a finished run stays on the status line this long
@@ -44,7 +44,9 @@ def _save_state(run_id: str, state: dict) -> None:
     _write(run_dir(run_id) / 'state.json', state)
 
 
-def start(repo, mode, target, routine, output, base) -> dict:
+def start(repo, mode, target, routine, output, base, clone=False, diff_only=False) -> dict:
+    """Starts a review run. repo: the local repository (for peer mode, a local copy of the PR's repository);
+    clone: peer mode with no local copy, reviewed from a clone of the PR link's repository."""
     if mode not in MODES:
         raise ValueError(f"mode must be one of {', '.join(MODES)}, not {mode!r}")
     if output not in OUTPUTS:
@@ -56,18 +58,32 @@ def start(repo, mode, target, routine, output, base) -> dict:
     except ValueError as e:
         raise ValueError(f'routine: {e}')
     pool = catalog.pool(r)
-    root = gitx.root(repo)
+    if (clone or diff_only) and mode != 'peer':
+        raise ValueError('only a peer review can be done without a local copy')
+    if clone:
+        repo = change.clone_for(target)
+    if diff_only:
+        if not forge.parse_target(target)['repo']:
+            raise ValueError('reviewing the diff only needs the PR/MR link, not just its number')
+        root = None
+    else:
+        root = gitx.root(repo)
+        from . import repos
+        repos.remember(root)
 
     run_id = time.strftime('%Y%m%d-%H%M%S') + '-' + secrets.token_hex(2)
     d = runs_dir() / run_id
     (d / 'findings').mkdir(parents=True)
     inputs = {'mode': mode, 'target': target, 'routine': r['name'], 'output': output, 'forge': None}
-    state = {'run_id': run_id, 'repo_root': str(root), 'inputs': inputs, 'phase': 'collecting',
+    state = {'run_id': run_id, 'repo_root': str(root) if root else None, 'inputs': inputs, 'phase': 'collecting',
              'reviewers': {'done': 0, 'total': 0}, 'counts': None, 'started_at': time.time(), 'report': None}
     _save_state(run_id, state)
     try:
         if mode == 'self':
             c = change.collect_self(root, base)
+        elif diff_only:
+            c = change.collect_diff(target, d)
+            state['repo_root'] = c['repo_root']
         else:
             c = change.collect_peer(root, target, run_id)
     except Exception as e:
@@ -77,6 +93,7 @@ def start(repo, mode, target, routine, output, base) -> dict:
         raise
     _write(d / 'change.json', c)
     inputs['forge'] = c['forge'] or _forge_of(root)
+    inputs['diff_only'] = bool(c.get('diff_only'))
     empty = not c['files']
     if empty:
         state['phase'] = 'done'
@@ -91,6 +108,7 @@ def start(repo, mode, target, routine, output, base) -> dict:
         'routine': r,
         'pool': pool,
         'change': {k: c[k] for k in ('mode', 'forge', 'base', 'head', 'head_sha', 'uncommitted', 'stats', 'review_root')}
+                  | {'diff_only': bool(c.get('diff_only')), 'diff_file': c.get('diff_file')}
                   | {'files': c['files'], 'pr': _pr_brief(c['pr'])},
     }
 
@@ -139,13 +157,16 @@ def _defaults(repo: bool) -> dict:
             'reviewers': {'done': 0, 'total': 0}, 'counts': None}
 
 
-def state_for(cwd) -> dict:
-    """What the status line shows for this folder: the newest recent run of its repository, else the defaults."""
+def state_for(cwd, latest=False) -> dict:
+    """What the status line shows for this folder: the newest recent run of its repository, else the defaults.
+    latest: the newest recent run of any repository (a review started from the app on another one)."""
     try:
         root = str(gitx.root(cwd))
     except gitx.GitError:
-        return _defaults(False)
-    out = _defaults(True)
+        if not latest:
+            return _defaults(False)
+        root = None
+    out = _defaults(root is not None)
     try:
         out['inputs']['forge'] = _forge_of(root)
     except Exception:
@@ -160,7 +181,7 @@ def state_for(cwd) -> dict:
             st = json.loads(f.read_text())
         except (OSError, ValueError):
             continue
-        if st.get('repo_root') != root:
+        if not latest and st.get('repo_root') != root:
             continue
         if newest is None or st.get('started_at', 0) > newest.get('started_at', 0):
             newest = st

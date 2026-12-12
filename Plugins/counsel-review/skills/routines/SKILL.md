@@ -7,6 +7,8 @@ allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" *), Read,
 
 Manage counsel-review's routines and local review skills. Arguments: `$ARGUMENTS`
 
+When the user types `/counsel-review:routines`, counsel-review's web app normally answers it (its Routines & Skills view) and you never see this. You are reading it because the app could not start, or because the user asked about routines in the conversation: answer here, in text.
+
 Local routines and skills live in the plugin's data folder, outside any repository, so they are never committed. Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" paths` to find the folders.
 
 - **`list`** (or no arguments): run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" routines list` and `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" skills`. Show two short tables: routines (name, skills, hunter on/off, minimum level) and skills (name, built-in or local, enabled, when it applies).

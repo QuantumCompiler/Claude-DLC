@@ -55,7 +55,7 @@ test('peer without a PR asks for one instead of starting', async ($, on) => {
   expect(ran.text).toContain('/counsel-review peer 482')
 })
 
-test('/counsel-review routines hands the rest to the routines skill', async ($, on) => {
+test('without its web app, /counsel-review routines hands the rest to the routines skill', async ($, on) => {
   const submitted: string[] = []
   const clock = engine(on, submitted)
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
@@ -74,28 +74,13 @@ test('a typo is reported and nothing starts', async ($, on) => {
   expect(ran.text).toContain('unknown option --ouput')
 })
 
-test('the pane before any review says how to start one', async ($, on) => {
-  engine(on, [])
-  for (const surface of ['terminal', 'desktop'] as const) {
-    const ui = await $.ui.mount({
-      plugin: 'counsel-review', surface, component: 'Pane', requestId: 'counsel-review',
-      props: { title: 'counsel-review', isFocused: false, bodyColumns: 60, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} },
-    } as any)
-    const row = await ui.find({ type: 'Text', text: /No review yet/ })
-    expect(row?.text).toContain('/counsel-review self')
-    await ui.unmount()
-  }
-})
-
-test('the setup pane before /counsel-review setup says how to open it', async ($, on) => {
-  engine(on, [])
-  for (const surface of ['terminal', 'desktop'] as const) {
-    const ui = await $.ui.mount({
-      plugin: 'counsel-review', surface, component: 'Pane', requestId: 'counsel-review-setup',
-      props: { title: 'counsel-review setup', isFocused: false, bodyColumns: 60, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} },
-    } as any)
-    const row = await ui.find({ type: 'Text', text: /setup/ })
-    expect(row?.text).toContain('/counsel-review setup')
-    await ui.unmount()
-  }
+test('without its web app, a bare /counsel-review says why and how to review anyway', async ($, on) => {
+  const submitted: string[] = []
+  const clock = engine(on, submitted)
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  const ran = await $.command.run(typed(''))
+  await clock.advance(1)
+  expect(submitted).toEqual([])
+  expect(ran.text).toContain('could not start its web app')
+  expect(ran.text).toContain('/counsel-review self')
 })

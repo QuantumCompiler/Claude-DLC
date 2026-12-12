@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
-"""counsel-review's local web pages: /counsel-review:create (--kind creator) and /counsel-review:settings (--kind settings).
+"""counsel-review's local web app: Home, Reviews (running and archived, each review in full), Routines & Skills,
+Create and Settings.
 
-Creator: the mod owns the conversation and the model. This server only:
-  - serves the page (assets/creator.html) on 127.0.0.1, at a random port, behind a random token;
-  - holds the latest state the mod sent (POST /mod/state), which the page long-polls (GET /api/state);
-  - queues what the person does on the page (POST /api/event), which the mod long-polls (GET /mod/events).
-
-Settings: the page reads and saves the settings here, through counsel_core.settings, which checks every
-value and writes settings.toml all or nothing. The mod is not involved after it starts the server.
+One server for the session, started by the mod. It serves assets/app.html on 127.0.0.1, at a random port,
+behind a random token, and:
+  - answers the read-only views itself through counsel_core (every saved review, across repositories;
+    the routines and review skills; the settings), so they work without the mod;
+  - keeps your verdict, note and "added" on each finding of a review (counsel_core.triage);
+  - deletes a saved review when the page asks (the page confirms first; a running one is refused);
+  - saves the settings through counsel_core.settings, which checks every value and writes all or nothing;
+  - relays between the page and the mod for what needs Claude Code: the creator's chat (the mod runs the
+    model), starting a review (the mod runs the review skill), and which view the page shows (the mod
+    sends the page to a view when a command names one). The mod posts its state (POST /mod/state), the
+    page long-polls it (GET /api/state); the page queues events (POST /api/event), the mod long-polls
+    them (GET /mod/events).
 
 It prints one JSON line, {"port", "token", "url"}, once it listens. It answers only requests that carry
-the token and name 127.0.0.1 or localhost as their host, and it exits by itself after IDLE_SECONDS with
-no sign of life: from the mod for the creator (its session ended or reloaded), from the page for the
-settings (the tab was closed). Standard library only.
+the token and name 127.0.0.1 or localhost as their host, and it exits by itself once the mod has not
+asked for anything for IDLE_SECONDS (its session ended or reloaded). Standard library only.
 """
 from __future__ import annotations
 
@@ -31,7 +36,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 IDLE_SECONDS = 120
 WAIT_SECONDS = 25
 MAX_BODY = 1 << 20
-EVENT_KINDS = {'say', 'pick', 'save', 'talk', 'close'}
+CHAT_EVENTS = {'say', 'pick', 'save', 'talk', 'close', 'new_chat'}
+REVIEW_FIELDS = ('mode', 'target', 'routine', 'output', 'base', 'repo')
 
 
 class Relay:
@@ -41,6 +47,7 @@ class Relay:
         self.version = 0
         self.events: list = []
         self.mod_seen = time.monotonic()
+        self.page_seen: float | None = None
 
     def set_state(self, state: dict) -> int:
         with self.cond:
@@ -70,7 +77,78 @@ class Relay:
             return out
 
 
-def make_handler(relay: Relay, token: str, page: str, port_box: list, kind: str = 'creator'):
+def valid_event(body) -> bool:
+    if not isinstance(body, dict):
+        return False
+    kind = body.get('kind')
+    if kind in CHAT_EVENTS:
+        return True
+    if kind == 'start_review':
+        return (all(isinstance(body.get(k, ''), str) for k in REVIEW_FIELDS)
+                and all(isinstance(body.get(k, False), bool) for k in ('save', 'clone', 'diff')))
+    if kind == 'send_review':
+        from counsel_core import archive
+        return isinstance(body.get('id'), str) and bool(archive.RUN_ID.match(body['id']))
+    return False
+
+
+def set_triage(body) -> dict:
+    """Your verdict, note and whether a finding is added, for one finding of a review."""
+    from counsel_core import archive, triage
+    if not isinstance(body, dict):
+        raise ValueError('expected {"id", "finding", and any of "verdict", "note", "added"}')
+    d = archive._check_id(body.get('id'))
+    kw = {k: body[k] for k in ('verdict', 'note', 'added') if k in body}
+    data = triage.save(d, body.get('finding'), **kw)
+    return {'triage': data['findings'], 'review': data['review'], 'summary': triage.summary(d)}
+
+
+def set_review(body) -> dict:
+    """Your overall review of the PR/MR: comment, approve or request changes, and its comment."""
+    from counsel_core import archive, triage
+    if not isinstance(body, dict):
+        raise ValueError('expected {"id", and any of "decision", "comment"}')
+    d = archive._check_id(body.get('id'))
+    data = triage.save_review(d, **{k: body[k] for k in ('decision', 'comment') if k in body})
+    return {'review': data['review'], 'summary': triage.summary(d)}
+
+
+# The read-only views, through counsel_core. Each returns JSON-ready data or raises ValueError.
+
+def overview(cwd: str | None) -> dict:
+    from counsel_core import routines, runs, settings
+    s = settings.load()
+    return {
+        'state': runs.state_for(cwd) if cwd else None,
+        'defaults': {'mode': s['mode'], 'routine': s['routine'], 'output': s['output']},
+        'routines': routines.names(),
+    }
+
+
+def routines_and_skills() -> dict:
+    from counsel_core import catalog, routines
+    out = []
+    for n in routines.names():
+        r = routines.load(n)
+        out.append({'name': n, 'title': r.get('title', n), 'skills': r['skills'], 'hunter': r['hunter'], 'min_level': r['min_level']})
+    skills = [{'name': k['name'], 'applies': k['applies'], 'local': k['local'], 'on': k['enabled']}
+              for k in catalog.skills().values()]
+    return {'routines': out, 'skills': skills}
+
+
+def one_routine(name: str) -> dict:
+    from counsel_core import catalog, routines
+    r = routines.load(name)
+    r['pool'] = [s['name'] for s in catalog.pool(r)]
+    return r
+
+
+def one_skill(name: str) -> dict:
+    from counsel_core import create
+    return create.show_skill(name)
+
+
+def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str | None):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):  # quiet: stdout is the mod's channel
             pass
@@ -100,6 +178,12 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, kind: str 
         def _json(self, code: int, value) -> None:
             self._send(code, json.dumps(value).encode())
 
+        def _answer(self, fn, *args) -> None:
+            try:
+                return self._json(200, fn(*args))
+            except Exception as exc:  # a missing routine, a broken settings file: the page says so
+                return self._json(400, {'error': str(exc)})
+
         def _body(self):
             n = int(self.headers.get('Content-Length') or 0)
             if n > MAX_BODY:
@@ -109,42 +193,87 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, kind: str 
         def do_GET(self):
             if not self._allowed():
                 return self._json(403, {'error': 'forbidden'})
-            if kind == 'settings':
-                relay.mod_seen = time.monotonic()  # the open page is the sign of life
             u = urlparse(self.path)
             q = parse_qs(u.query)
+            name = (q.get('name') or [''])[0]
+            if u.path.startswith('/mod/'):
+                relay.mod_seen = time.monotonic()
+            else:
+                relay.page_seen = time.monotonic()
             if u.path == '/':
                 return self._send(200, page.replace('__TOKEN__', token).encode(), 'text/html; charset=utf-8')
             if u.path == '/api/ping':
                 return self._json(200, {'ok': True})
-            if kind == 'settings' and u.path == '/api/settings':
-                from counsel_core import settings
-                try:
-                    return self._json(200, settings.describe())
-                except Exception as exc:  # a broken settings.toml: the page says so
-                    return self._json(400, {'error': str(exc)})
             if u.path == '/api/state':
                 since = int((q.get('since') or ['0'])[0] or 0)
                 return self._json(200, relay.wait_state(since, WAIT_SECONDS))
+            if u.path == '/api/overview':
+                return self._answer(overview, cwd)
+            if u.path == '/api/search':
+                from counsel_core import search
+                return self._answer(search.search, (q.get('q') or [''])[0], (q.get('scope') or ['all'])[0])
+            if u.path == '/api/reviews':
+                from counsel_core import archive
+                return self._answer(archive.listing, cwd)
+            if u.path == '/api/review':
+                from counsel_core import archive
+                return self._answer(archive.detail, (q.get('id') or [''])[0], cwd)
+            if u.path in ('/api/repos', '/api/repo', '/api/folders', '/api/pr'):
+                from counsel_core import repos
+                arg = (q.get('path') or q.get('link') or [''])[0]
+                fn = {'/api/repos': lambda: repos.known(cwd), '/api/repo': lambda: repos.describe(arg),
+                      '/api/folders': lambda: repos.folders(arg or None), '/api/pr': lambda: repos.pr_link(arg, cwd)}[u.path]
+                return self._answer(fn)
+            if u.path == '/api/routines':
+                return self._answer(routines_and_skills)
+            if u.path == '/api/routine':
+                return self._answer(one_routine, name)
+            if u.path == '/api/skill':
+                return self._answer(one_skill, name)
+            if u.path == '/api/settings':
+                from counsel_core import settings
+                return self._answer(settings.describe)
             if u.path == '/mod/events':
-                relay.mod_seen = time.monotonic()
                 wait = min(float((q.get('wait') or [str(WAIT_SECONDS)])[0]), WAIT_SECONDS)
                 events = relay.take_events(wait)
                 relay.mod_seen = time.monotonic()
                 return self._json(200, {'events': events})
+            if u.path == '/mod/page':
+                seen = relay.page_seen
+                return self._json(200, {'seen_ago': None if seen is None else time.monotonic() - seen})
             return self._json(404, {'error': 'not found'})
 
         def do_POST(self):
             if not self._allowed():
                 return self._json(403, {'error': 'forbidden'})
             path = urlparse(self.path).path
-            if kind == 'settings':
+            if path.startswith('/mod/'):
                 relay.mod_seen = time.monotonic()
+            else:
+                relay.page_seen = time.monotonic()
             try:
                 body = self._body()
             except ValueError as exc:
                 return self._json(400, {'error': str(exc)})
-            if kind == 'settings' and path == '/api/settings':
+            if path == '/mod/state':
+                if not isinstance(body, dict):
+                    return self._json(400, {'error': 'state must be an object'})
+                return self._json(200, {'version': relay.set_state(body)})
+            if path == '/api/event':
+                if not valid_event(body):
+                    return self._json(400, {'error': 'unknown event'})
+                relay.add_event(body)
+                return self._json(200, {'ok': True})
+            if path == '/api/triage':
+                return self._answer(set_triage, body)
+            if path == '/api/review/decision':
+                return self._answer(set_review, body)
+            if path == '/api/review/delete':
+                from counsel_core import archive
+                if not isinstance(body, dict) or not isinstance(body.get('id'), str):
+                    return self._json(400, {'error': 'expected {"id": "<review id>"}'})
+                return self._answer(archive.delete, body['id'])
+            if path == '/api/settings':
                 from counsel_core import settings
                 if not isinstance(body, dict):
                     return self._json(400, {'error': 'expected {"set": {...}, "reset": [...]}'})
@@ -152,20 +281,7 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, kind: str 
                 if not (isinstance(values, dict) and all(isinstance(v, str) for v in values.values())
                         and isinstance(resets, list) and all(isinstance(k, str) for k in resets)):
                     return self._json(400, {'error': 'set takes text values and reset takes setting names'})
-                try:
-                    return self._json(200, settings.save(values, resets))
-                except Exception as exc:  # a refused value: nothing was saved
-                    return self._json(400, {'error': str(exc)})
-            if path == '/mod/state':
-                relay.mod_seen = time.monotonic()
-                if not isinstance(body, dict):
-                    return self._json(400, {'error': 'state must be an object'})
-                return self._json(200, {'version': relay.set_state(body)})
-            if path == '/api/event':
-                if not (isinstance(body, dict) and body.get('kind') in EVENT_KINDS):
-                    return self._json(400, {'error': 'unknown event'})
-                relay.add_event(body)
-                return self._json(200, {'ok': True})
+                return self._answer(settings.save, values, resets)
             return self._json(404, {'error': 'not found'})
 
     return Handler
@@ -173,15 +289,15 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, kind: str 
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser()
-    p.add_argument('--kind', choices=('creator', 'settings'), default='creator')
-    p.add_argument('--page', help='the page to serve; by default assets/<kind>.html')
+    p.add_argument('--cwd', help="the session's folder: its repository's latest review is the one shown")
+    p.add_argument('--page', default=str(Path(__file__).resolve().parent.parent / 'assets' / 'app.html'))
     p.add_argument('--idle', type=float, default=IDLE_SECONDS)
     a = p.parse_args(argv)
-    page = Path(a.page or Path(__file__).resolve().parent.parent / 'assets' / f'{a.kind}.html').read_text()
+    page = Path(a.page).read_text()
     token = secrets.token_urlsafe(24)
     relay = Relay()
     port_box = [0]
-    server = ThreadingHTTPServer(('127.0.0.1', 0), make_handler(relay, token, page, port_box, a.kind))
+    server = ThreadingHTTPServer(('127.0.0.1', 0), make_handler(relay, token, page, port_box, a.cwd))
     server.daemon_threads = True
     port_box[0] = server.server_address[1]
     print(json.dumps({'port': port_box[0], 'token': token,

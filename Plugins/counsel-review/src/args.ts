@@ -9,9 +9,15 @@ export type Inputs = {
   routine?: string
   output?: Output
   base?: string
+  /** The repository to review, when not the conversation's own (a folder; quoted when it has spaces). */
+  repo?: string
+  /** Peer mode with no local copy: review a clone of the PR/MR link's repository. */
+  clone?: true
+  /** Peer mode with no local copy: review only the PR/MR's diff, fetched from the forge. */
+  diffOnly?: true
   /** `/counsel-review routines …` hands the rest to the routines skill. */
   routines?: string
-  /** `/counsel-review pane` opens the findings pane. */
+  /** `/counsel-review pane` opens the latest review of this repository. */
   pane?: true
   /** `/counsel-review setup` opens the setup pane. */
   setup?: true
@@ -30,7 +36,8 @@ const TARGET = /^([#!]?\d+|https?:\/\/\S+)$/
 
 export function parseArgs(text: string): Inputs {
   const out: Inputs = { errors: [] }
-  const words = text.trim().split(/\s+/).filter(w => w !== '')
+  // Words, with "double quoted" ones kept whole (a folder with spaces in it).
+  const words = (text.trim().match(/"[^"]*"|\S+/g) ?? []).map(w => (w.length > 1 && w.startsWith('"') && w.endsWith('"') ? w.slice(1, -1) : w))
   if (words[0] === 'routines') {
     out.routines = words.slice(1).join(' ')
     return out
@@ -54,6 +61,14 @@ export function parseArgs(text: string): Inputs {
   const positional: string[] = []
   for (let i = 0; i < words.length; i++) {
     const w = words[i] as string
+    if (w === '--clone') {
+      out.clone = true
+      continue
+    }
+    if (w === '--diff-only') {
+      out.diffOnly = true
+      continue
+    }
     if (w.startsWith('--')) {
       const eq = w.indexOf('=')
       const flag = eq === -1 ? w.slice(2) : w.slice(2, eq)
@@ -65,6 +80,7 @@ export function parseArgs(text: string): Inputs {
       }
       if (flag === 'routine') out.routine = value
       else if (flag === 'base') out.base = value
+      else if (flag === 'repo') out.repo = value
       else if (flag === 'output') {
         const o = OUTPUTS[value.toLowerCase()]
         if (o === undefined) out.errors.push(`--output must be session, md or pr, not ${value}`)
@@ -85,6 +101,9 @@ export function parseArgs(text: string): Inputs {
     } else out.errors.push(`don't know what "${p}" means here`)
   }
   if (out.mode === 'self' && out.target !== undefined) out.errors.push('self mode reviews your branch; a PR/MR number needs peer mode')
+  if (out.clone === true && out.repo !== undefined) out.errors.push('--clone is for reviewing without a local copy; leave out --repo')
+  if (out.clone === true && out.mode !== 'peer') out.errors.push('--clone needs a PR/MR link (peer mode)')
+  if (out.diffOnly === true && (out.mode !== 'peer' || out.repo !== undefined || out.clone === true)) out.errors.push('--diff-only is for a PR/MR link with no local copy; leave out --repo and --clone')
   return out
 }
 
@@ -95,5 +114,8 @@ export function toReviewArgs(i: Inputs): string {
   if (i.routine !== undefined) parts.push('--routine', i.routine)
   if (i.output !== undefined) parts.push('--output', i.output)
   if (i.base !== undefined) parts.push('--base', i.base)
+  if (i.repo !== undefined) parts.push('--repo', /[\s"]/.test(i.repo) ? `"${i.repo.replace(/"/g, '')}"` : i.repo)
+  if (i.clone === true) parts.push('--clone')
+  if (i.diffOnly === true) parts.push('--diff-only')
   return parts.join(' ')
 }

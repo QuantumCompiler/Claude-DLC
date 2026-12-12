@@ -40,11 +40,15 @@ def code_block(f) -> str:
     return f"```{lang_of(f['file'])}\n" + '\n'.join(rows) + '\n```'
 
 
-def finding_block(f) -> str:
+def finding_block(f, evidence=True) -> str:
     parts = [f"### {LEVEL_ICON[f['level']]} {LEVEL_LABEL[f['level']]} · {f['title']}", location(f), code_block(f),
              f['blurb'].strip()]
     if f.get('beyond_diff'):
         parts.append(f"**Beyond the diff:** {f['beyond_diff'].strip()}")
+    if f.get('evidence') and evidence:
+        parts.append(f"**Why it's real:** {f['evidence'].strip()}")
+    if f.get('note'):
+        parts.append(f"**Reviewer's note:** {f['note'].strip()}")
     if f.get('fix'):
         parts.append(f"**Suggested fix:**\n\n```{f.get('fix_lang', '')}\n{f['fix'].rstrip()}\n```")
     return '\n\n'.join(parts)
@@ -55,10 +59,16 @@ def counts_table(counts) -> str:
     return '\n'.join([head, '|---|---|---|', '| ' + ' | '.join(str(counts.get(lv, 0)) for lv in LEVELS) + ' |'])
 
 
-def render(run_dir) -> str:
+def render(run_dir, picked=False) -> str:
+    """The review as Markdown. picked: only the findings you added in the app, each with your note, as
+    something to hand to someone else (so without the reviewers' notes to you on why each is real)."""
     run_dir = Path(run_dir)
     change = _load(run_dir, 'change.json')
-    found = _load(run_dir, 'findings.json', {'findings': [], 'rejected': [], 'counts': {}})
+    if picked:
+        from . import triage
+        found = triage.picked(run_dir)
+    else:
+        found = _load(run_dir, 'findings.json', {'findings': [], 'rejected': [], 'counts': {}})
     plan = _load(run_dir, 'plan.json', {'run': [], 'skipped': []})
     state = _load(run_dir, 'state.json', {})
     when = time.strftime('%Y-%m-%d %H:%M', time.localtime(state.get('started_at', time.time())))
@@ -73,9 +83,13 @@ def render(run_dir) -> str:
     if change.get('uncommitted'):
         meta += ' · includes uncommitted changes'
     out.append(meta)
+    if picked:
+        comment = triage.load(run_dir)['review']['comment'].strip()
+        if comment:
+            out.append(comment)
     out.append(counts_table(found['counts']))
     if found['findings']:
-        out.extend(finding_block(f) for f in found['findings'])
+        out.extend(finding_block(f, evidence=not picked) for f in found['findings'])
     else:
         out.append('No findings.')
     if found.get('rejected'):
@@ -99,14 +113,17 @@ def _exclude(repo_root: Path) -> None:
         f.write_text(text + ('' if text.endswith('\n') or not text else '\n') + '.counsel-review/\n')
 
 
-def write_md(run_dir) -> Path:
+def write_md(run_dir, picked=False) -> Path:
     run_dir = Path(run_dir)
     change = _load(run_dir, 'change.json')
-    repo = Path(change['repo_root'])
-    _exclude(repo)
-    d = repo / '.counsel-review' / 'reports'
+    if change.get('diff_only'):
+        d = run_dir / 'reports'  # no repository on this machine: the report stays with the review
+    else:
+        repo = Path(change['repo_root'])
+        _exclude(repo)
+        d = repo / '.counsel-review' / 'reports'
     d.mkdir(parents=True, exist_ok=True)
     branch = re.sub(r'[^A-Za-z0-9._-]+', '-', change['head']).strip('-') or 'head'
-    path = d / f"{branch}-{time.strftime('%Y%m%d-%H%M')}.md"
-    path.write_text(render(run_dir))
+    path = d / f"{branch}-{time.strftime('%Y%m%d-%H%M')}{'-picked' if picked else ''}.md"
+    path.write_text(render(run_dir, picked=picked))
     return path

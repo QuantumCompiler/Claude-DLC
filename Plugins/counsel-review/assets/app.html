@@ -1,0 +1,1929 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="token" content="__TOKEN__">
+<title>counsel-review</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --panel: #ffffff; --text: #1f2328; --dim: #6a737d; --line: #d9dbde;
+    --accent: #2f6feb; --accent-text: #ffffff; --soft: #f0f0ee; --you: #eaf1ff;
+    --ok: #1a7f37; --bad: #cf222e; --warn: #9a6700;
+    --critical: #cf222e; --medium: #bc4c00; --low: #9a6700;
+    --radius: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1b1d21; --panel: #24272c; --text: #e6e7e9; --dim: #9aa0a6; --line: #393d44;
+      --accent: #4c8dff; --accent-text: #ffffff; --soft: #2c3036; --you: #23324d;
+      --ok: #3fb950; --bad: #f85149; --warn: #d29922;
+      --critical: #f85149; --medium: #f0883e; --low: #d29922;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--text); display: flex; flex-direction: column;
+    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  a { color: var(--accent); }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+
+  /* Header and navigation */
+  header { background: var(--panel); border-bottom: 1px solid var(--line); padding: 0 20px; display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+  header .brand { font-weight: 700; font-size: 15px; padding: 14px 0; text-decoration: none; color: var(--text); }
+  nav { display: flex; gap: 2px; flex-wrap: wrap; }
+  nav a { text-decoration: none; color: var(--dim); font-size: 14px; padding: 14px 12px; border-bottom: 2px solid transparent; }
+  nav a:hover { color: var(--text); }
+  nav a.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+  main { flex: 1; overflow-y: auto; padding: 24px; }
+  .column { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+  h1.view { font-size: 20px; margin: 0; }
+  .stack { display: flex; flex-direction: column; gap: 14px; width: 100%; }
+  .lead { color: var(--dim); margin: -10px 0 0; }
+  footer { border-top: 1px solid var(--line); background: var(--panel); padding: 14px 24px; }
+  footer .column { gap: 8px; }
+
+  /* Shared pieces */
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
+  .card h2 { font-size: 15px; margin: 0 0 8px; }
+  .note { color: var(--dim); font-size: 13px; }
+  .row-flex { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .spacer { flex: 1; }
+  button.btn { font: inherit; font-size: 14px; padding: 8px 16px; border-radius: 8px; cursor: pointer; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+  button.btn:hover { border-color: var(--accent); }
+  button.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  button.btn:disabled { opacity: .5; cursor: default; }
+  .link { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; font-size: 13px; cursor: pointer; }
+  .link:hover { text-decoration: underline; }
+  .chip { display: inline-block; padding: 1px 9px; border-radius: 999px; background: var(--soft); font-size: 12px; color: var(--dim); }
+  .chip.changed { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+  .chip.reset { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+  .count { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; padding: 4px 12px; border-radius: 999px; background: var(--soft); }
+  .count .dot { width: 9px; height: 9px; border-radius: 50%; }
+  .lv-critical { --lv: var(--critical); } .lv-medium { --lv: var(--medium); } .lv-low { --lv: var(--low); }
+  .count .dot, .finding .dot { background: var(--lv); }
+  .banner { padding: 10px 14px; border-radius: 8px; font-size: 14px; }
+  .banner.ok { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
+  .banner.warn { background: color-mix(in srgb, var(--warn) 15%, transparent); color: var(--warn); }
+  .banner.bad { background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); }
+  .seg { justify-self: start; display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+  .seg button { font: inherit; font-size: 14px; padding: 7px 14px; border: 0; border-left: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; }
+  .seg button:first-child { border-left: 0; }
+  .seg button.on { background: var(--accent); color: var(--accent-text); }
+  select, input[type=text] {
+    font: inherit; font-size: 14px; color: var(--text); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; width: 100%; max-width: 420px;
+  }
+  select:focus, input[type=text]:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .form-row { display: grid; grid-template-columns: 160px 1fr; gap: 6px 18px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line); }
+  .form-row:first-of-type { border-top: 0; }
+  .form-row .name { font-weight: 600; padding-top: 7px; }
+  .form-row .meta, .form-row .help { grid-column: 2; display: flex; gap: 10px; align-items: center; font-size: 12px; color: var(--dim); flex-wrap: wrap; }
+  @media (max-width: 580px) { .form-row { grid-template-columns: 1fr; } .form-row .meta, .form-row .help { grid-column: 1; } }
+  .check { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; font-size: 14px; }
+  .check input { width: 16px; height: 16px; accent-color: var(--accent); }
+  .switch { position: relative; display: inline-block; width: 42px; height: 24px; flex: none; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch span { position: absolute; inset: 0; border-radius: 999px; background: var(--line); cursor: pointer; transition: background .15s; }
+  .switch span::after { content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s; }
+  .switch input:checked + span { background: var(--accent); }
+  .switch input:checked + span::after { transform: translateX(18px); }
+  .switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .switch input:disabled + span { opacity: .45; cursor: default; }
+  .status { flex: 1; font-size: 14px; color: var(--dim); overflow-wrap: anywhere; }
+  .status.ok { color: var(--ok); } .status.bad { color: var(--bad); }
+  .empty { color: var(--dim); text-align: center; padding: 30px 0; }
+
+  /* Home */
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+  .search { display: flex; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 0 6px 0 12px; }
+  .search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }
+  .search .icon { color: var(--dim); font-size: 18px; line-height: 1; }
+  .search input { flex: 1; border: 0; background: transparent; color: var(--text); font: inherit; padding: 9px 0; outline: none; min-width: 0; }
+  .search input::-webkit-search-cancel-button { display: none; }
+  .search .clear { border: 0; background: none; color: var(--dim); font-size: 20px; line-height: 1; cursor: pointer; padding: 4px 8px; border-radius: 6px; }
+  .search .clear:hover { background: var(--soft); color: var(--text); }
+  .search.big { padding-left: 14px; }
+  .search.big input { font-size: 16px; padding: 12px 0; }
+  .finder.searching ~ .hide-when-searching { display: none; }
+  .results-card { padding: 6px 8px; }
+  .results-card .group { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--dim); padding: 12px 10px 4px; }
+  a.result { display: block; padding: 8px 10px; border-radius: 8px; text-decoration: none; color: var(--text); }
+  a.result:hover, a.result.sel { background: var(--soft); }
+  a.result .t { font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  a.result .d { color: var(--dim); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .snip { display: block; color: var(--dim); font-size: 13px; font-style: italic; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .results-card a.more { display: block; padding: 6px 10px; font-size: 13px; }
+  .dot.lv-critical, .dot.lv-medium, .dot.lv-low { width: 8px; height: 8px; border-radius: 50%; background: var(--lv); display: inline-block; flex: none; }
+  .sub-hits { display: flex; flex-direction: column; gap: 2px; padding: 0 0 10px 14px; margin-top: -6px; }
+  a.sub-hit { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); text-decoration: none; }
+  a.sub-hit:hover { color: var(--accent); }
+  a.sub-hit .where { color: var(--dim); }
+  .more-row { padding: 10px 0; border-top: 1px solid var(--line); }
+  .stack-sm { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .stack-sm select, .stack-sm input[type=text] { width: 100%; }
+  .stack-sm .row-flex input[type=text] { flex: 1; }
+  .help.bad { color: var(--bad); }
+  .repo-what { padding: 0 0 12px 178px; margin-top: -4px; font-size: 12px; color: var(--dim); }
+  @media (max-width: 580px) { .repo-what { padding-left: 0; } }
+  .picker { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .picker-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: var(--soft); border-bottom: 1px solid var(--line); font-size: 13px; }
+  .picker-head code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .picker-list { max-height: 260px; overflow: auto; }
+  .picker-row { display: flex; align-items: center; gap: 8px; padding: 2px 8px; border-top: 1px solid var(--line); }
+  .picker-row:first-child { border-top: 0; }
+  .picker-name { flex: 1; text-align: left; background: none; border: 0; color: var(--text); font: inherit; font-size: 13px; padding: 6px 0; cursor: pointer; }
+  .picker-name:hover { color: var(--accent); }
+  .picker-row.repo .picker-name { font-weight: 600; }
+  .send-wrap { margin: 10px 0 6px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .send-wrap .send-bar { margin: 0; border-radius: 0; }
+  .decision { padding: 14px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid var(--line); }
+  .decision .label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--dim); }
+  .decision textarea { font: inherit; font-size: 14px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; resize: vertical; }
+  .decision textarea:focus { outline: none; border-color: var(--accent); }
+  .chip.decision-approve { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+  .chip.decision-request_changes { background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); }
+  .pr-status { margin: 4px 0 12px; }
+  .gh-comment, .gh-thread { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-bottom: 14px; }
+  .gh-head, .gh-file { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--soft); border-bottom: 1px solid var(--line); font-size: 13px; }
+  .gh-file code { font-weight: 600; }
+  .gh-thread pre.snippet { margin: 0; border-radius: 0; border-bottom: 1px solid var(--line); }
+  .gh-body { padding: 10px 14px; }
+  .gh-body .doc p:first-child { margin-top: 0; }
+  small.sub { color: var(--dim); font-size: 12px; }
+  .send-bar { display: flex; align-items: center; gap: 16px; padding: 12px 14px; margin: 10px 0 6px; background: var(--soft); border-radius: 10px; }
+  .send-bar .info { flex: 1; min-width: 0; }
+  .send-bar .note.bad { color: var(--bad); }
+  .finding .title-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+  .finding summary .marks { display: inline-flex; gap: 6px; }
+  .finding summary .marks .chip { white-space: nowrap; font-size: 11px; font-weight: 600; padding: 1px 8px; line-height: 18px; }
+  .chip.verdict-valid, .chip.added { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+  .chip.verdict-invalid { background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); }
+  .chip.verdict-unsure { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+  .chip.big { font-size: 13px; padding: 5px 12px; font-weight: 600; }
+  .evidence { margin-top: 12px; padding: 10px 14px; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); border-radius: 0 8px 8px 0; }
+  .evidence p { margin: 4px 0 0; }
+  .evidence .label, .triage .label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--dim); }
+  .triage { margin-top: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; gap: 10px; }
+  .triage textarea { font: inherit; font-size: 14px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; resize: vertical; min-height: 64px; }
+  .triage textarea:focus { outline: none; border-color: var(--accent); }
+  .triage .actions { gap: 10px; }
+  .flash { animation: flash 1.8s ease-out; }
+  @keyframes flash { 0%, 30% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 3px transparent; } }
+  .tile { display: block; text-decoration: none; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
+  .tile:hover { border-color: var(--accent); }
+  .tile .t { font-weight: 600; margin-bottom: 4px; }
+  .tile .d { color: var(--dim); font-size: 13px; }
+  .progress { height: 6px; background: var(--soft); border-radius: 999px; overflow: hidden; margin-top: 10px; }
+  .progress div { height: 100%; background: var(--accent); }
+
+  /* Findings */
+  .tile.running { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+  .tile .phase, .card .phase { margin-top: 8px; font-size: 14px; }
+  .tile .row-flex { margin-bottom: 6px; }
+  .tile.latest .t { margin-top: 2px; }
+  h2.section { font-size: 15px; margin: 0; }
+  .lead2 { color: var(--dim); margin-top: 2px; }
+  .list-card { padding: 4px 20px; }
+  .review-row { display: flex; gap: 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); text-decoration: none; color: var(--text); }
+  .review-row:first-child { border-top: 0; }
+  .review-row:hover .t { color: var(--accent); }
+  .review-row .main { flex: 1; min-width: 0; }
+  .review-row .t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .review-row .t .sub { font-weight: 400; color: var(--dim); }
+  .review-row .d { color: var(--dim); font-size: 13px; }
+  .review-row .right { display: flex; gap: 10px; align-items: center; flex: none; }
+  .mini { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; min-width: 30px; }
+  .mini .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--lv); }
+  .mini.zero { opacity: .35; }
+  .chip.bad { background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); }
+  button.btn.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
+  .card.kv { padding: 14px 20px; }
+  .plan { display: flex; flex-direction: column; margin-top: 10px; }
+  .plan-row { display: grid; grid-template-columns: 170px 1fr; gap: 4px 16px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .plan-row:first-child { border-top: 0; }
+  .plan-row .n { font-weight: 600; text-decoration: none; }
+  .plan-row .files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .plan-row .files code { background: var(--soft); padding: 1px 6px; border-radius: 4px; font-size: 12px; }
+  details.skipped { margin-top: 8px; }
+  details > summary { cursor: pointer; }
+  details.skipped > summary { color: var(--dim); font-size: 14px; padding: 6px 0; }
+  summary.h2s { font-weight: 600; font-size: 15px; }
+  details.card[open] > summary.h2s { margin-bottom: 8px; }
+  .comment { border-top: 1px solid var(--line); padding: 10px 0; }
+  .finding { border-top: 1px solid var(--line); }
+  .finding:first-of-type { border-top: 0; }
+  .finding summary { list-style: none; cursor: pointer; padding: 12px 0; display: grid; grid-template-columns: 14px 1fr; gap: 2px 10px; align-items: baseline; }
+  .finding summary::-webkit-details-marker { display: none; }
+  .finding .dot { width: 9px; height: 9px; border-radius: 50%; transform: translateY(-1px); }
+  .finding .title { font-weight: 600; }
+  .finding .where { grid-column: 2; font-size: 13px; color: var(--dim); }
+  .finding .body { padding: 0 0 14px 24px; display: flex; flex-direction: column; gap: 8px; }
+  .finding .body p { margin: 0; white-space: pre-wrap; }
+  .finding pre { margin: 0; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; }
+  .filters .count { cursor: pointer; border: 1px solid transparent; }
+  .filters .count.off { opacity: .45; }
+
+  /* Routines */
+  .list { display: flex; flex-direction: column; }
+  .list a { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px 0; border-top: 1px solid var(--line); text-decoration: none; color: var(--text); }
+  .list a:first-child { border-top: 0; }
+  .list a:hover .n { color: var(--accent); }
+  .list .n { font-weight: 600; }
+  .list .d { color: var(--dim); font-size: 13px; grid-column: 1; }
+  .list .tags { grid-row: 1 / span 2; grid-column: 2; display: flex; gap: 6px; align-items: center; }
+  .list .snip { grid-column: 1 / -1; white-space: normal; }
+  .doc h1, .doc h2, .doc h3 { margin: 16px 0 6px; font-size: 16px; }
+  .doc h1:first-child, .doc h2:first-child { margin-top: 0; }
+  .doc p { margin: 6px 0; white-space: pre-wrap; }
+  .doc ul { margin: 6px 0; padding-left: 22px; }
+  pre.snippet { padding: 8px 0; }
+  pre.snippet > div { padding: 0 12px; }
+  pre.snippet > div.hit { background: color-mix(in srgb, var(--lv, var(--accent)) 14%, transparent); }
+  pre.snippet .ln { color: var(--dim); user-select: none; }
+  .doc table.md { border-collapse: collapse; margin: 8px 0 12px; }
+  .doc table.md th, .doc table.md td { border: 1px solid var(--line); padding: 4px 12px; text-align: left; }
+  .doc code { background: var(--soft); padding: 1px 5px; border-radius: 4px; }
+  .doc pre code { background: none; padding: 0; }
+  .doc pre { padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; white-space: pre-wrap; }
+  .kv { display: grid; grid-template-columns: 140px 1fr; gap: 6px 16px; font-size: 14px; }
+  .kv .k { color: var(--dim); }
+  .pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pills a { text-decoration: none; font-size: 13px; padding: 2px 10px; border-radius: 999px; background: var(--soft); color: var(--text); }
+  .pills a:hover { color: var(--accent); }
+
+  /* Create */
+  .msg { padding: 12px 16px; border-radius: var(--radius); border: 1px solid var(--line); max-width: 92%; }
+  .msg .who { font-size: 12px; font-weight: 600; color: var(--dim); margin-bottom: 4px; }
+  .msg .body { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .msg.you { align-self: flex-end; background: var(--you); border-color: transparent; }
+  .msg.creator { align-self: flex-start; background: var(--panel); }
+  .msg.note { align-self: center; background: var(--soft); color: var(--dim); font-size: 13px; border-style: dashed; }
+  .choices { display: flex; flex-wrap: wrap; gap: 10px; }
+  .checklist { display: flex; flex-direction: column; gap: 2px; margin-bottom: 14px; }
+  .checklist label { display: grid; grid-template-columns: 20px 1fr; gap: 4px 12px; align-items: start; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+  .checklist label:hover { background: var(--soft); }
+  .checklist input { margin: 4px 0 0; width: 16px; height: 16px; accent-color: var(--accent); }
+  .checklist .name { font-weight: 600; }
+  .checklist .detail { grid-column: 2; color: var(--dim); font-size: 13px; margin-top: -4px; }
+  .draft { margin: 0 0 16px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+  .draft li { white-space: pre-wrap; }
+  .draft li.head { font-weight: 600; margin-top: 8px; }
+  .draft li.head:first-child { margin-top: 0; }
+  .draft li.sub { color: var(--dim); padding-left: 16px; }
+  .thinking { color: var(--dim); font-size: 13px; display: flex; align-items: center; gap: 8px; }
+  .dot3 { width: 6px; height: 6px; border-radius: 50%; background: var(--dim); animation: pulse 1.2s infinite ease-in-out; }
+  .dot3:nth-child(2) { animation-delay: .2s; } .dot3:nth-child(3) { animation-delay: .4s; }
+  @keyframes pulse { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+  .composer { display: flex; gap: 10px; align-items: flex-end; }
+  textarea {
+    flex: 1; font: inherit; color: var(--text); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px;
+    resize: vertical; min-height: 46px; max-height: 50vh; line-height: 1.5;
+  }
+
+  /* Settings */
+  .skill-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+  .skill-row:first-of-type { border-top: 0; }
+  .skill-row .title { font-weight: 600; }
+  .skill-row .title .chip { margin-left: 6px; }
+  .skill-row .applies { color: var(--dim); font-size: 13px; grid-column: 1; }
+  .skill-row .switch { grid-row: 1 / span 2; grid-column: 2; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="#/">counsel-review</a>
+  <nav id="nav">
+    <a href="#/" data-view="home">Home</a>
+    <a href="#/reviews" data-view="reviews">Reviews</a>
+    <a href="#/routines" data-view="routines">Routines &amp; Skills</a>
+    <a href="#/create" data-view="create">Create</a>
+    <a href="#/settings" data-view="settings">Settings</a>
+  </nav>
+</header>
+<main id="scroller"><div class="column" id="view"></div></main>
+<footer id="footer" hidden><div class="column" id="footbar"></div></footer>
+<script>
+(function () {
+  'use strict';
+  var TOKEN = document.querySelector('meta[name=token]').content;
+  var viewEl = document.getElementById('view'), scroller = document.getElementById('scroller');
+  var footer = document.getElementById('footer'), footbar = document.getElementById('footbar');
+
+  // ---------- helpers ----------
+  function api(path, opts) {
+    opts = opts || {};
+    opts.headers = { 'X-Token': TOKEN, 'Content-Type': 'application/json' };
+    return fetch(path, opts).then(function (r) {
+      return r.json().then(function (body) { if (!r.ok) throw new Error(body.error || ('status ' + r.status)); return body; });
+    });
+  }
+  function post(event) { return api('/api/event', { method: 'POST', body: JSON.stringify(event) }); }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined && text !== null) e.textContent = text;
+    return e;
+  }
+  function button(text, cls, onClick) {
+    var b = el('button', 'btn' + (cls ? ' ' + cls : ''), text);
+    b.type = 'button';
+    b.addEventListener('click', onClick);
+    return b;
+  }
+  function link(text, href, cls) { var a = el('a', cls, text); a.href = href; return a; }
+  function seg(options, value, onPick) {
+    var s = el('div', 'seg');
+    s.setAttribute('role', 'radiogroup');
+    options.forEach(function (o) {
+      var b = el('button', o.value === value ? 'on' : '', o.label);
+      b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(o.value === value));
+      b.addEventListener('click', function () { onPick(o.value); });
+      s.appendChild(b);
+    });
+    return s;
+  }
+  function select(options, value, onPick) {
+    var s = el('select');
+    options.forEach(function (o) { var op = el('option', '', o.label); op.value = o.value; op.selected = o.value === value; s.appendChild(op); });
+    s.addEventListener('change', function () { onPick(s.value); });
+    return s;
+  }
+  function formRow(name, control) {
+    var r = el('div', 'form-row');
+    r.appendChild(el('div', 'name', name));
+    r.appendChild(control);
+    return r;
+  }
+  function errorCard(message) { return el('div', 'banner bad', message); }
+  function setFooter(nodes) {
+    footbar.textContent = '';
+    (nodes || []).forEach(function (n) { footbar.appendChild(n); });
+    footer.hidden = !nodes || nodes.length === 0;
+  }
+  var LEVELS = [['critical', 'Critical'], ['medium', 'Medium'], ['low', 'Low']];
+  function countChip(level, label, n) {
+    var c = el('span', 'count lv-' + level);
+    c.appendChild(el('span', 'dot'));
+    c.appendChild(document.createTextNode(n + ' ' + label));
+    return c;
+  }
+  function modeLabel(i) {
+    if (!i || i.mode !== 'peer') return 'Self: my branch';
+    return 'Peer' + (i.target ? ': ' + i.target : '');
+  }
+  var OUTPUT_LABELS = { session: 'in the chat', md: 'Markdown file', pr: 'PR/MR comments' };
+  function runSentence(i) {
+    if (!i) return '';
+    return modeLabel(i) + ' · routine ' + i.routine + ' · output ' + (OUTPUT_LABELS[i.output] || i.output);
+  }
+  var PHASES = { starting: 'Starting', hunting: 'The hunter is picking review skills', reviewing: 'Reviewers at work', checking: 'Checking findings', reporting: 'Writing the report', done: 'Done', failed: 'Stopped' };
+
+  // ---------- routing ----------
+  var timers = [], current = '', navSeq = Number(sessionStorage.getItem('cr-nav-seq') || 0);
+  function every(ms, fn) { timers.push(setInterval(fn, ms)); }
+  function route() {
+    var parts = (location.hash.replace(/^#\/?/, '') || '').split('/').map(decodeURIComponent);
+    return { view: parts[0] || 'home', rest: parts.slice(1) };
+  }
+  function go(hash) { if (location.hash === hash) show(); else location.hash = hash; }
+  function show() {
+    timers.forEach(clearInterval); timers = [];
+    var r = route();
+    current = r.view;
+    document.querySelectorAll('#nav a').forEach(function (a) { a.classList.toggle('on', a.dataset.view === r.view); });
+    viewEl.textContent = '';
+    setFooter(null);
+    scroller.scrollTop = 0;
+    var fn = VIEWS[r.view] || VIEWS.home;
+    fn(r.rest);
+  }
+  window.addEventListener('hashchange', show);
+
+  // ---------- the mod's state: the creator chat and where a command sent the page ----------
+  var modState = {}, version = 0, failures = 0;
+  function followNav() {
+    var nav = modState.nav;
+    if (nav && typeof nav.seq === 'number' && nav.seq > navSeq) {
+      navSeq = nav.seq;
+      sessionStorage.setItem('cr-nav-seq', String(navSeq));
+      go('#/' + nav.view);
+      return true;
+    }
+    return false;
+  }
+  function pollState() {
+    api('/api/state?since=' + version).then(function (r) {
+      failures = 0;
+      if (r.version !== version) {
+        version = r.version; modState = r.state || {};
+        if (!followNav() && current === 'create') renderChat();
+      }
+      pollState();
+    }).catch(function () {
+      failures++;
+      setTimeout(pollState, Math.min(10000, 1000 * failures));
+    });
+  }
+
+  // ---------- views ----------
+  var VIEWS = {};
+
+  function when(t) {
+    if (!t) return '';
+    var d = new Date(t * 1000), now = new Date();
+    var time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    if (d.toDateString() === now.toDateString()) return 'Today, ' + time;
+    var y = new Date(now); y.setDate(now.getDate() - 1);
+    if (d.toDateString() === y.toDateString()) return 'Yesterday, ' + time;
+    return d.toLocaleDateString([], { month: 'short', day: 'numeric', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' }) + ', ' + time;
+  }
+  function took(r) {
+    if (!r.started_at || !r.updated_at || r.status === 'running') return '';
+    var s = Math.max(0, Math.round(r.updated_at - r.started_at));
+    return s < 60 ? s + ' s' : Math.round(s / 60) + ' min';
+  }
+  var STATUS = { done: 'Done', failed: 'Stopped', abandoned: 'Abandoned', running: 'Running' };
+  function progressText(r) {
+    var label = PHASES[r.phase] || r.phase || 'Starting';
+    if (r.phase === 'reviewing' && r.reviewers.total) label += ': ' + r.reviewers.done + ' of ' + r.reviewers.total;
+    return label;
+  }
+  /** How far along a review is. Reviewers are most of the time, so they get most of the bar. */
+  function progressPct(r) {
+    var rv = r.reviewers || {}, part = rv.total ? Math.min(1, rv.done / rv.total) : 0;
+    if (r.phase === 'collecting') return 4;
+    if (r.phase === 'hunting') return 12;
+    if (r.phase === 'reviewing') return Math.round(18 + 70 * part);
+    if (r.phase === 'checking') return 93;
+    return 100;
+  }
+  function progressBar(r) {
+    var bar = el('div', 'progress'), fill = el('div');
+    fill.style.width = progressPct(r) + '%';
+    bar.appendChild(fill);
+    return bar;
+  }
+  function countsRow(counts) {
+    var cs = el('div', 'row-flex');
+    LEVELS.forEach(function (l) { cs.appendChild(countChip(l[0], l[1], counts ? counts[l[0]] : 0)); });
+    return cs;
+  }
+  /** A running review as a card: where, what, and how far along. */
+  function runningCard(r) {
+    var a = link('', '#/reviews/' + r.run_id, 'tile running');
+    var top = el('div', 'row-flex');
+    top.appendChild(el('span', 'chip', r.repo));
+    top.appendChild(el('span', 'spacer'));
+    top.appendChild(el('span', 'note', 'started ' + when(r.started_at).replace(/^Today, /, '')));
+    a.appendChild(top);
+    a.appendChild(el('div', 't', r.what.title));
+    if (r.what.subtitle) a.appendChild(el('div', 'd', r.what.subtitle));
+    a.appendChild(el('div', 'd', 'Routine ' + r.inputs.routine + ' · ' + (OUTPUT_LABELS[r.inputs.output] || r.inputs.output)));
+    a.appendChild(el('div', 'phase', progressText(r)));
+    a.appendChild(progressBar(r));
+    return a;
+  }
+  function runningSection(rows, opts) {
+    var sec = el('div', 'stack');
+    var h = el('div', 'row-flex');
+    h.appendChild(el('h2', 'section', 'Running now'));
+    h.appendChild(el('span', 'spacer'));
+    if (opts && opts.newButton) h.appendChild(button('New Review', 'primary', function () { go('#/reviews/new'); }));
+    sec.appendChild(h);
+    if (!rows.length) {
+      sec.appendChild(el('div', 'note', 'No review is running.'));
+      return sec;
+    }
+    var grid = el('div', 'tiles');
+    rows.forEach(function (r) { grid.appendChild(runningCard(r)); });
+    sec.appendChild(grid);
+    return sec;
+  }
+
+  // ---------- Search ----------
+  function qwords(q) { return (q || '').toLowerCase().trim().split(/\s+/).filter(Boolean); }
+  function matches(ws, text) { var t = (text || '').toLowerCase(); return ws.every(function (w) { return t.indexOf(w) >= 0; }); }
+
+  /** A search field: it calls onChange (debounced) as you type; Escape clears it. Its value is kept per page. */
+  function searchBox(placeholder, key, onChange, opts) {
+    var wrap = el('div', 'search' + (opts && opts.big ? ' big' : ''));
+    var icon = el('span', 'icon', '⌕');
+    var input = el('input'); input.type = 'search'; input.placeholder = placeholder; input.setAttribute('aria-label', placeholder);
+    input.value = sessionStorage.getItem(key) || '';
+    var clear = el('button', 'clear', '×'); clear.type = 'button'; clear.title = 'Clear'; clear.setAttribute('aria-label', 'Clear the search');
+    var t = null;
+    function fire() { sessionStorage.setItem(key, input.value); clear.style.visibility = input.value ? 'visible' : 'hidden'; onChange(input.value); }
+    input.addEventListener('input', function () { clearTimeout(t); t = setTimeout(fire, 180); });
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && input.value) { e.preventDefault(); input.value = ''; fire(); }
+      if (opts && opts.onKey) opts.onKey(e);
+    });
+    clear.addEventListener('click', function () { input.value = ''; fire(); input.focus(); });
+    clear.style.visibility = input.value ? 'visible' : 'hidden';
+    wrap.appendChild(icon); wrap.appendChild(input); wrap.appendChild(clear);
+    wrap.input = input;
+    return wrap;
+  }
+  // "/" puts the cursor in the page's search field.
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+    var tag = (document.activeElement && document.activeElement.tagName) || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    var s = viewEl.querySelector('.search input');
+    if (s) { e.preventDefault(); s.focus(); s.select(); }
+  });
+
+  var PAGES = [
+    { title: 'Home', href: '#/', words: 'home start running latest overview' },
+    { title: 'Reviews', href: '#/reviews', words: 'reviews archive history past running findings reports' },
+    { title: 'New Review', href: '#/reviews/new', words: 'new review start run self peer pr mr branch repository repo folder local copy' },
+    { title: 'Routines & Skills', href: '#/routines', words: 'routines skills review skills' },
+    { title: 'New routine', href: '#/create', words: 'create new routine', chat: 'a new routine' },
+    { title: 'New review skill', href: '#/create', words: 'create new skill review skill', chat: 'a new review skill' },
+    { title: 'Create', href: '#/create', words: 'create chat make' },
+    { title: 'Settings', href: '#/settings', words: 'settings preferences defaults options config' }
+  ];
+  function settingItems() {
+    var out = [];
+    S_GROUPS.forEach(function (g) {
+      g.keys.forEach(function (k) {
+        out.push({ kind: 'setting', title: S_LABELS[k] || k, detail: g.title + ' · ' + g.note, href: '#/settings/' + k,
+                   hay: [S_LABELS[k], k, g.title, g.note].concat((S_KEY_OPTIONS[k] || []).map(function (o) { return S_OPTIONS[o] || o; })).join(' ') });
+      });
+    });
+    out.push({ kind: 'setting', title: 'Review skills on or off', detail: 'Settings · which skills a routine that uses "all" runs', href: '#/settings/skills',
+               hay: 'review skills on off enable disable turn skills_off' });
+    return out;
+  }
+  var S_KEY_OPTIONS = { mode: ['self', 'peer'], output: ['session', 'md', 'pr'], hunter_model: ['inherit', 'haiku', 'sonnet', 'opus', 'fable'], reviewer_model: ['inherit', 'haiku', 'sonnet', 'opus', 'fable'] };
+
+  var KIND_LABELS = { page: 'Pages', setting: 'Settings', review: 'Reviews', finding: 'Findings', routine: 'Routines', skill: 'Review skills' };
+  var KIND_ORDER = ['page', 'review', 'finding', 'routine', 'skill', 'setting'];
+
+  /** The Home search: every page, setting, review, finding, routine and skill, grouped, each a link. */
+  function globalSearch(container) {
+    var results = el('div', 'results');
+    var items = [], selected = 0, seq = 0;
+    var box = searchBox('Search reviews, findings, routines, skills and settings', 'cr-q-home', run, { big: true, onKey: function (e) {
+      if (!items.length) return;
+      if (e.key === 'ArrowDown') { e.preventDefault(); select(Math.min(items.length - 1, selected + 1)); }
+      if (e.key === 'ArrowUp') { e.preventDefault(); select(Math.max(0, selected - 1)); }
+      if (e.key === 'Enter') { e.preventDefault(); items[selected].click(); }
+    } });
+    container.appendChild(box);
+    container.appendChild(results);
+    function select(i) {
+      if (items[selected]) items[selected].classList.remove('sel');
+      selected = i;
+      items[i].classList.add('sel');
+      items[i].scrollIntoView({ block: 'nearest' });
+    }
+    function run(q) {
+      var ws = qwords(q), mine = ++seq;
+      container.classList.toggle('searching', ws.length > 0);
+      if (!ws.length) { results.textContent = ''; items = []; return; }
+      var local = [];
+      PAGES.forEach(function (p) { if (matches(ws, p.title + ' ' + p.words)) local.push({ kind: 'page', title: p.title, href: p.href, chat: p.chat }); });
+      settingItems().forEach(function (s) { if (matches(ws, s.hay)) local.push(s); });
+      api('/api/search?q=' + encodeURIComponent(q)).then(function (d) {
+        if (mine !== seq) return;
+        draw(local.concat(d.results), d.more);
+      }).catch(function (e) { if (mine === seq) { results.textContent = ''; results.appendChild(errorCard('Search failed: ' + e.message)); } });
+    }
+    function draw(all, more) {
+      results.textContent = ''; items = []; selected = 0;
+      if (!all.length) { results.appendChild(el('div', 'empty', 'Nothing matches.')); return; }
+      var card = el('div', 'card results-card');
+      KIND_ORDER.forEach(function (kind) {
+        var group = all.filter(function (r) { return r.kind === kind; });
+        if (!group.length) return;
+        card.appendChild(el('div', 'group', KIND_LABELS[kind] + ' (' + group.length + ')'));
+        group.slice(0, kind === 'finding' || kind === 'review' ? 8 : 6).forEach(function (r) { card.appendChild(resultRow(r)); });
+        if (group.length > 8 && (kind === 'finding' || kind === 'review')) {
+          var all2 = link('Show all ' + group.length + ' in Reviews', '#/reviews', 'more');
+          all2.addEventListener('click', function () { sessionStorage.setItem('cr-q-reviews', box.input.value); });
+          card.appendChild(all2);
+        }
+      });
+      if (more) card.appendChild(el('div', 'note', more + ' more; add a word to narrow it down.'));
+      results.appendChild(card);
+      items = Array.prototype.slice.call(card.querySelectorAll('a.result'));
+      if (items.length) items[0].classList.add('sel');
+    }
+    function resultRow(r) {
+      var a = link('', r.href, 'result');
+      if (r.chat) a.addEventListener('click', function (e) { e.preventDefault(); newChat(r.chat); });
+      var t = el('div', 't');
+      if (r.kind === 'finding') { var dot = el('span', 'dot lv-' + r.level); t.appendChild(dot); }
+      t.appendChild(document.createTextNode(r.title));
+      if (r.kind === 'review' && r.status && r.status !== 'done') t.appendChild(el('span', 'chip', STATUS[r.status] || r.status));
+      a.appendChild(t);
+      if (r.detail) a.appendChild(el('div', 'd', r.detail));
+      if (r.snippet) a.appendChild(el('div', 'snip', r.snippet));
+      return a;
+    }
+    if (box.input.value) run(box.input.value);
+    setTimeout(function () { box.input.focus(); }, 0);
+  }
+
+  /** Scrolls to and briefly highlights an element a link pointed at. */
+  function flash(node) {
+    if (!node) return;
+    node.scrollIntoView({ block: 'center' });
+    node.classList.add('flash');
+    setTimeout(function () { node.classList.remove('flash'); }, 1800);
+  }
+
+  VIEWS.home = function () {
+    viewEl.appendChild(el('h1', 'view', 'counsel-review'));
+    viewEl.appendChild(el('p', 'lead', 'Reviews your branch, or someone else’s PR or MR, with findings rated Critical, Medium and Low.'));
+    var finder = el('div', 'stack finder');
+    viewEl.appendChild(finder);
+    var running = el('div', 'stack hide-when-searching');
+    viewEl.appendChild(running);
+    var tiles = el('div', 'tiles');
+    [['#/reviews/new', 'New Review', 'A branch of any repository, or a PR/MR link, with a routine and an output.'],
+     ['#/reviews', 'Reviews', 'Every review so far, with its findings, the hunter’s plan and the report.'],
+     ['#/routines', 'Routines & Skills', 'What each routine runs, and every review skill in full.'],
+     ['#/create', 'Create', 'A chat that makes a new review skill or routine.'],
+     ['#/settings', 'Settings', 'Defaults, models, GitLab hosts, and which skills run.']].forEach(function (t) {
+      var a = link('', t[0], 'tile');
+      a.appendChild(el('div', 't', t[1]));
+      a.appendChild(el('div', 'd', t[2]));
+      tiles.appendChild(a);
+    });
+    var lastKey = '', latest = el('div', 'hide-when-searching');
+    tiles.classList.add('hide-when-searching');
+    viewEl.appendChild(latest);
+    viewEl.appendChild(tiles);
+    globalSearch(finder);
+    function load() {
+      api('/api/reviews').then(function (d) {
+        var mine = d.reviews.filter(function (r) { return r.repo_root === d.current_repo; });
+        var key = JSON.stringify([d.running, mine[0] && [mine[0].run_id, mine[0].status]]);
+        if (key === lastKey) return;
+        lastKey = key;
+        running.textContent = '';
+        running.appendChild(runningSection(d.running, { newButton: true }));
+        latest.textContent = '';
+        if (mine[0]) {
+          var r = mine[0], c = el('a', 'tile latest');
+          c.href = '#/reviews/' + r.run_id;
+          var row = el('div', 'row-flex');
+          row.appendChild(el('span', 'note', 'Latest review here · ' + when(r.started_at)));
+          c.appendChild(row);
+          c.appendChild(el('div', 't', r.what.title + (r.what.subtitle ? ' — ' + r.what.subtitle : '')));
+          if (r.status === 'done' && r.counts) { var cr = countsRow(r.counts); cr.style.marginTop = '8px'; c.appendChild(cr); }
+          else c.appendChild(el('div', 'd', STATUS[r.status] || r.status));
+          latest.appendChild(c);
+        }
+      }).catch(function (e) { running.textContent = ''; running.appendChild(errorCard('Could not read the reviews: ' + e.message)); });
+    }
+    load();
+    every(3000, load);
+  };
+
+  // ---------- Reviews ----------
+  VIEWS.reviews = function (rest) {
+    if (rest[0] === 'new') return reviewForm();
+    if (rest[0] === 'latest') return latestReview();
+    if (rest[0]) return reviewPage(rest[0], rest[1] === 'finding' ? rest[2] : null);
+    viewEl.appendChild(el('h1', 'view', 'Reviews'));
+    var running = el('div', 'stack'), archive = el('div', 'stack');
+    viewEl.appendChild(running);
+    viewEl.appendChild(archive);
+    var repo = sessionStorage.getItem('cr-repo'), lastKey = '', query = '', hits = null, seq = 0;
+    var box = searchBox('Search reviews and their findings', 'cr-q-reviews', runSearch);
+    function runSearch(q) {
+      query = q; var mine = ++seq;
+      if (!qwords(q).length) { hits = null; lastKey = ''; return load(); }
+      api('/api/search?scope=reviews&q=' + encodeURIComponent(q)).then(function (d) {
+        if (mine !== seq) return;
+        hits = { runs: {}, findings: {} };
+        d.results.forEach(function (r) {
+          hits.runs[r.run_id] = true;
+          if (r.kind === 'finding') (hits.findings[r.run_id] = hits.findings[r.run_id] || []).push(r);
+        });
+        lastKey = ''; load();
+      }).catch(function () { hits = null; lastKey = ''; load(); });
+    }
+    if (qwords(box.input.value).length) runSearch(box.input.value);
+    function load() {
+      api('/api/reviews').then(function (d) {
+        if (repo === null) repo = d.current_repo && d.repos.some(function (x) { return x.root === d.current_repo; }) ? d.current_repo : 'all';
+        if (query && qwords(query).length && hits === null) return;  // the first search answer is on its way
+        var key = JSON.stringify([d.running, d.reviews.map(function (r) { return [r.run_id, r.status]; }), repo, query, hits]);
+        if (key === lastKey) return;
+        lastKey = key;
+        running.textContent = '';
+        running.appendChild(runningSection(d.running, { newButton: true }));
+        archive.textContent = '';
+        var h = el('div', 'row-flex');
+        h.appendChild(el('h2', 'section', 'Archive'));
+        h.appendChild(el('span', 'spacer'));
+        var opts = [{ value: 'all', label: 'All repositories (' + d.reviews.length + ')' }].concat(d.repos.map(function (x) {
+          var n = d.reviews.filter(function (r) { return r.repo_root === x.root; }).length;
+          return { value: x.root, label: x.name + (x.root === d.current_repo ? ' (this one)' : '') + ' (' + n + ')' };
+        }));
+        var sel = select(opts, repo, function (v) { repo = v; sessionStorage.setItem('cr-repo', v); lastKey = ''; load(); });
+        sel.style.width = 'auto';
+        h.appendChild(sel);
+        archive.appendChild(h);
+        archive.appendChild(box);
+        var rows = d.reviews.filter(function (r) { return (repo === 'all' || r.repo_root === repo) && (!hits || hits.runs[r.run_id]); });
+        var card = el('div', 'card list-card');
+        if (!rows.length) {
+          card.appendChild(el('div', 'empty', hits ? 'No review ' + (repo === 'all' ? '' : 'of this repository ') + 'matches “' + query.trim() + '”.'
+            : d.reviews.length ? 'No reviews of this repository yet.' : 'No reviews yet. Start one with New Review.'));
+        }
+        rows.forEach(function (r) {
+          card.appendChild(archiveRow(r, repo === 'all'));
+          var fs = hits && hits.findings[r.run_id];
+          if (fs) {
+            var sub = el('div', 'sub-hits');
+            fs.slice(0, 4).forEach(function (f) {
+              var a = link('', f.href, 'sub-hit');
+              a.appendChild(el('span', 'dot lv-' + f.level));
+              a.appendChild(document.createTextNode(f.title));
+              a.appendChild(el('span', 'where', ' ' + f.detail.split(' · ')[0]));
+              sub.appendChild(a);
+            });
+            if (fs.length > 4) sub.appendChild(el('div', 'note', '+' + (fs.length - 4) + ' more findings'));
+            card.appendChild(sub);
+          }
+        });
+        if (hits && repo !== 'all') {
+          var elsewhere = d.reviews.filter(function (r) { return r.repo_root !== repo && hits.runs[r.run_id]; }).length;
+          if (elsewhere) {
+            var o = el('button', 'link', elsewhere + ' more in other repositories'); o.type = 'button';
+            o.addEventListener('click', function () { repo = 'all'; sessionStorage.setItem('cr-repo', 'all'); lastKey = ''; load(); });
+            var wrap = el('div', 'more-row'); wrap.appendChild(o); card.appendChild(wrap);
+          }
+        }
+        archive.appendChild(card);
+      }).catch(function (e) { archive.textContent = ''; archive.appendChild(errorCard('Could not read the reviews: ' + e.message)); });
+    }
+    load();
+    every(3000, load);
+  };
+
+  function archiveRow(r, showRepo) {
+    var a = link('', '#/reviews/' + r.run_id, 'review-row');
+    var main = el('div', 'main');
+    var t = el('div', 't', r.what.title);
+    if (r.what.subtitle) t.appendChild(el('span', 'sub', ' ' + r.what.subtitle));
+    main.appendChild(t);
+    var bits = [when(r.started_at)];
+    if (showRepo) bits.unshift(r.repo);
+    bits.push('routine ' + r.inputs.routine, OUTPUT_LABELS[r.inputs.output] || r.inputs.output);
+    if (took(r)) bits.push(took(r));
+    main.appendChild(el('div', 'd', bits.join(' · ')));
+    a.appendChild(main);
+    var right = el('div', 'right');
+    if (r.status === 'done' && r.counts) {
+      LEVELS.forEach(function (l) {
+        var c = el('span', 'mini lv-' + l[0] + (r.counts[l[0]] ? '' : ' zero'));
+        c.appendChild(el('span', 'dot'));
+        c.appendChild(document.createTextNode(String(r.counts[l[0]])));
+        c.title = r.counts[l[0]] + ' ' + l[1];
+        right.appendChild(c);
+      });
+    } else {
+      right.appendChild(el('span', 'chip ' + (r.status === 'failed' ? 'bad' : ''), STATUS[r.status] || r.status));
+    }
+    a.appendChild(right);
+    return a;
+  }
+
+  function latestReview() {
+    api('/api/reviews').then(function (d) {
+      var all = d.running.concat(d.reviews).filter(function (r) { return r.repo_root === d.current_repo; });
+      all.sort(function (x, y) { return (y.started_at || 0) - (x.started_at || 0); });
+      if (all[0]) go('#/reviews/' + all[0].run_id); else go('#/reviews');
+    }).catch(function () { go('#/reviews'); });
+  }
+
+  function backTo(label, hash) {
+    var r = el('div', 'row-flex');
+    r.appendChild(link('← ' + label, hash));
+    return r;
+  }
+
+  var hidden = {};
+  function reviewPage(id, findingId) {
+    viewEl.appendChild(backTo('Reviews', '#/reviews'));
+    var head = el('div', 'stack'), body = el('div', 'stack');
+    viewEl.appendChild(head);
+    viewEl.appendChild(body);
+    var open = {}, lastKey = '', confirming = false;
+    function load() {
+      api('/api/review?id=' + encodeURIComponent(id)).then(function (r) {
+        var key = JSON.stringify([r.status, r.phase, r.reviewers, r.counts, r.findings.length, hidden, confirming, r.report && r.report.kind]);
+        if (key === lastKey) return;
+        lastKey = key;
+        head.textContent = ''; body.textContent = '';
+        drawHead(r);
+        if (r.status === 'running') {
+          var c = el('div', 'card');
+          c.appendChild(el('div', 'phase', progressText(r) + '…'));
+          c.appendChild(progressBar(r));
+          c.appendChild(el('div', 'note', 'This page updates by itself as the review goes.'));
+          body.appendChild(c);
+          if (r.plan) body.appendChild(planCard(r.plan));
+          return;
+        }
+        if (r.status === 'failed' || r.status === 'abandoned') {
+          body.appendChild(el('div', 'banner bad', r.status === 'failed'
+            ? 'This review stopped' + (r.error ? ': ' + r.error : '; the Claude Code conversation it ran in says why.')
+            : 'This review stopped reporting before it finished (its session probably ended).'));
+        }
+        if (r.status === 'done') body.appendChild(findingsCard(r));
+        if (findingId) {
+          var target = body.querySelector('details.finding[data-id="' + CSS.escape(findingId) + '"]');
+          if (target) { target.open = true; setTimeout(function () { flash(target); }, 30); }
+          findingId = null;
+        }
+        if (r.plan) body.appendChild(planCard(r.plan));
+        if (r.rejected && r.rejected.length) body.appendChild(rejectedCard(r.rejected));
+        if (r.report) body.appendChild(reportCard(r.report));
+      }).catch(function (e) { head.textContent = ''; head.appendChild(errorCard(e.message)); timers.forEach(clearInterval); timers = []; });
+    }
+    function drawHead(r) {
+      var h = el('div', 'row-flex');
+      var titles = el('div');
+      titles.appendChild(el('h1', 'view', r.what.title));
+      if (r.what.subtitle) titles.appendChild(el('div', 'lead2', r.what.subtitle));
+      h.appendChild(titles);
+      h.appendChild(el('span', 'spacer'));
+      if (r.status !== 'running') {
+        var again = button('Run again', 'primary', function () {
+          again.disabled = true;
+          var diffOnly = !!r.inputs.diff_only;
+          post({ kind: 'start_review', mode: r.inputs.mode, target: r.inputs.target || '', routine: r.inputs.routine,
+                 output: r.inputs.output, base: r.inputs.mode === 'self' ? (r.base || '') : '',
+                 repo: diffOnly || r.same_repo ? '' : r.repo_root, diff: diffOnly, save: false })
+            .then(function () { go('#/reviews'); })
+            .catch(function (e) { again.disabled = false; msg.textContent = 'Not started: ' + e.message; });
+        });
+        h.appendChild(again);
+        if (!confirming) {
+          h.appendChild(button('Delete', '', function () { confirming = true; lastKey = ''; load(); }));
+        } else {
+          var del = button('Delete for good', 'danger', function () {
+            del.disabled = true;
+            api('/api/review/delete', { method: 'POST', body: JSON.stringify({ id: r.run_id }) })
+              .then(function () { go('#/reviews'); })
+              .catch(function (e) { msg.textContent = 'Not deleted: ' + e.message; del.disabled = false; });
+          });
+          h.appendChild(del);
+          h.appendChild(button('Keep it', '', function () { confirming = false; lastKey = ''; load(); }));
+        }
+      }
+      head.appendChild(h);
+      var msg = el('div', 'status bad');
+      head.appendChild(msg);
+      var kv = el('div', 'kv card');
+      function pair(k, v) { kv.appendChild(el('div', 'k', k)); var d = el('div'); if (typeof v === 'string') d.textContent = v; else d.appendChild(v); kv.appendChild(d); }
+      pair('Repository', r.repo + (r.same_repo ? ' (this one)' : ''));
+      if (r.what.url) { var a = link(r.what.url, r.what.url); a.target = '_blank'; a.rel = 'noopener'; pair('Link', a); }
+      pair('When', when(r.started_at) + (took(r) ? ' · took ' + took(r) : ''));
+      pair('Routine', r.inputs.routine);
+      pair('Output', OUTPUT_LABELS[r.inputs.output] || r.inputs.output);
+      var st = r.stats || {};
+      if (r.files) pair('Change', r.files + ' file' + (r.files === 1 ? '' : 's') + (st.added !== undefined ? ', +' + st.added + ' −' + (st.removed || 0) : ''));
+      pair('Status', STATUS[r.status] || r.status);
+      if (confirming) pair('', el('span', 'note', 'Deleting removes this review’s findings, plan and report from this machine. It cannot be undone.'));
+      head.appendChild(kv);
+    }
+    load();
+    every(3000, load);
+  }
+
+  /** Code lines with their numbers, the flagged ones (or from..to) highlighted. */
+  function snippetPre(sn, from, to) {
+    if (!sn || !sn.lines || !sn.lines.length) return null;
+    var flagged = {};
+    if (from) { for (var n0 = from; n0 <= (to || from); n0++) flagged[n0] = true; }
+    else (sn.flagged || []).forEach(function (n) { flagged[n] = true; });
+    var width = String(sn.start + sn.lines.length - 1).length, pre = el('pre', 'snippet');
+    sn.lines.forEach(function (line, k) {
+      var n = sn.start + k, row = el('div', flagged[n] ? 'hit' : '');
+      row.appendChild(el('span', 'ln', String(n).padStart(width, ' ')));
+      row.appendChild(document.createTextNode(' ' + line));
+      pre.appendChild(row);
+    });
+    return pre;
+  }
+  var DECISION_LABELS = { comment: 'Comment only', approve: 'Approve', request_changes: 'Request changes' };
+
+  function findingsCard(r) {
+    var card = el('div', 'card');
+    var h = el('div', 'row-flex');
+    h.appendChild(el('h2', '', 'Findings'));
+    h.appendChild(el('span', 'spacer'));
+    var fs = el('div', 'row-flex filters');
+    LEVELS.forEach(function (l) {
+      var c = countChip(l[0], l[1], (r.counts || {})[l[0]] || 0);
+      if (hidden[l[0]]) c.classList.add('off');
+      c.title = hidden[l[0]] ? 'Show ' + l[1] : 'Hide ' + l[1];
+      c.addEventListener('click', function () { hidden[l[0]] = !hidden[l[0]]; show(); });
+      fs.appendChild(c);
+    });
+    h.appendChild(fs);
+    card.appendChild(h);
+    var tri = r.triage || {}, review = Object.assign({ decision: 'comment', comment: '' }, r.review || {});
+    var isPr = r.sends_to === 'pr', gitlab = (r.inputs && r.inputs.forge) === 'gitlab';
+    var sendWrap = el('div', 'send-wrap'), sendBar = el('div', 'send-bar');
+    if (isPr) sendWrap.appendChild(decisionPanel());
+    sendWrap.appendChild(sendBar);
+    if (r.findings.length || isPr) card.appendChild(sendWrap);
+    function saveReview(change) {
+      return api('/api/review/decision', { method: 'POST', body: JSON.stringify(Object.assign({ id: r.run_id }, change)) })
+        .then(function (d) { review = d.review; r.review = review; drawSendBar(false); return review; });
+    }
+    function decisionPanel() {
+      var panel = el('div', 'decision');
+      var head = el('div', 'row-flex');
+      head.appendChild(el('div', 'label', 'Your review of ' + r.what.title));
+      panel.appendChild(head);
+      var segWrap = el('div', 'row-flex'), hint = el('span', 'note');
+      function drawSeg() {
+        segWrap.textContent = '';
+        segWrap.appendChild(seg([{ value: 'comment', label: 'Comment only' }, { value: 'approve', label: 'Approve' }, { value: 'request_changes', label: 'Request changes' }],
+          review.decision, function (v) { saveReview({ decision: v }).then(drawSeg).catch(function (e) { hint.textContent = e.message; }); }));
+        hint.textContent = review.decision === 'request_changes' && gitlab
+          ? 'GitLab can’t set “changes requested” from here: your review comment will open with “Changes requested.”'
+          : review.decision === 'approve' ? (gitlab ? 'Approves the MR after the comments are posted.' : 'Posted as one review that approves the PR.')
+          : review.decision === 'request_changes' ? 'Posted as one review that requests changes.' : 'Comments without approving or blocking.';
+        segWrap.appendChild(hint);
+      }
+      drawSeg();
+      panel.appendChild(segWrap);
+      var ta = el('textarea'); ta.rows = 2; ta.maxLength = 4000; ta.value = review.comment || '';
+      ta.placeholder = 'Review comment (optional): the overall message at the top of your review, before the findings.';
+      ta.setAttribute('aria-label', 'Review comment');
+      var st = el('span', 'note'), t = null;
+      function saveComment() {
+        clearTimeout(t);
+        if (ta.value === (review.comment || '')) return;
+        st.textContent = 'Saving…';
+        saveReview({ comment: ta.value }).then(function () { st.textContent = 'Saved'; }).catch(function (e) { st.textContent = 'Not saved: ' + e.message; });
+      }
+      ta.addEventListener('input', function () { st.textContent = ''; clearTimeout(t); t = setTimeout(saveComment, 700); });
+      ta.addEventListener('blur', saveComment);
+      var cl = el('div', 'row-flex'); cl.appendChild(el('div', 'label', 'Review comment')); cl.appendChild(el('span', 'spacer')); cl.appendChild(st);
+      panel.appendChild(cl);
+      panel.appendChild(ta);
+      return panel;
+    }
+    function drawSendBar(sent) {
+      sendBar.textContent = '';
+      var ids = r.findings.map(function (x) { return x.id; });
+      var added = ids.filter(function (id) { return tri[id] && tri[id].added; }).length;
+      var judged = ids.filter(function (id) { return tri[id] && tri[id].verdict; }).length;
+      var info = el('div', 'info');
+      info.appendChild(el('strong', '', added + ' of ' + ids.length + ' added to the review'));
+      info.appendChild(el('span', 'note', ' · ' + judged + ' judged'));
+      var hint = r.sends_to === 'pr'
+        ? 'Only what you add goes to ' + r.what.title + ', with your notes. Your Claude Code conversation shows the draft and posts only when you say yes.'
+        : 'Only what you add goes in the report you hand on, with your notes. Your Claude Code conversation shows it before saving.';
+      info.appendChild(el('div', 'note', sent ? 'Sent to your Claude Code conversation: it shows the draft and waits for your yes.' : hint));
+      sendBar.appendChild(info);
+      var label;
+      if (isPr) {
+        var what = added ? added + ' comment' + (added === 1 ? '' : 's') : (review.comment.trim() ? 'your comment' : '');
+        var act = review.decision === 'approve' ? 'approve' : review.decision === 'request_changes' ? 'request changes' : '';
+        label = act ? (what ? 'Post ' + what + ' and ' + act : (act === 'approve' ? 'Approve ' : 'Request changes on ') + r.what.title)
+                    : 'Post ' + (what || '0 comments') + ' to ' + r.what.title;
+      } else label = 'Report with ' + added;
+      var hasSomething = added > 0 || (isPr && (review.decision !== 'comment' || review.comment.trim()));
+      var go2 = button(label + '…', 'primary', function () {
+        go2.disabled = true;
+        post({ kind: 'send_review', id: r.run_id }).then(function () { drawSendBar(true); })
+          .catch(function (e) { go2.disabled = false; info.lastChild.textContent = 'Not sent: ' + e.message; info.lastChild.className = 'note bad'; });
+      });
+      go2.disabled = !hasSomething || !!sent;
+      if (!hasSomething) go2.title = isPr ? 'Add a finding, write a review comment, or approve.' : 'Open a finding and press Add to review first.';
+      sendBar.appendChild(go2);
+    }
+    drawSendBar(false);
+    function saveTriage(id, change) {
+      return api('/api/triage', { method: 'POST', body: JSON.stringify(Object.assign({ id: r.run_id, finding: id }, change)) })
+        .then(function (d) { tri = d.triage; r.triage = tri; drawSendBar(false); return tri[id]; });
+    }
+    var shown = r.findings.filter(function (x) { return !hidden[x.level]; });
+    if (!shown.length) card.appendChild(el('div', 'empty', r.findings.length ? 'Every level is hidden.' : 'No findings. Nice.'));
+    shown.forEach(function (x) {
+      var det = el('details', 'finding lv-' + x.level);
+      det.dataset.id = x.id || '';
+      var sum = el('summary');
+      sum.appendChild(el('span', 'dot'));
+      var titleLine = el('span', 'title-line');
+      titleLine.appendChild(el('span', 'title', x.title));
+      sum.appendChild(titleLine);
+      var where = x.file + ':' + (x.start_line === x.end_line ? x.start_line : x.start_line + '-' + x.end_line);
+      sum.appendChild(el('span', 'where', where + ' · ' + (x.skills || []).join(', ') + (x.in_diff === false ? ' · outside the changed lines' : '')));
+      var marks = el('span', 'marks');
+      titleLine.appendChild(marks);
+      det.appendChild(sum);
+      var b = el('div', 'body');
+      var code = snippetPre(x.snippet);
+      if (code) b.appendChild(code);
+      b.appendChild(el('p', '', x.blurb));
+      if (x.beyond_diff) b.appendChild(el('p', 'note', 'Beyond the diff: ' + x.beyond_diff));
+      if (x.fix) { b.appendChild(el('div', 'note', 'Suggested fix')); b.appendChild(el('pre', '', x.fix)); }
+      if (x.confidence) b.appendChild(el('div', 'note', 'Confidence: ' + x.confidence));
+      if (x.evidence) {
+        var ev = el('div', 'evidence');
+        ev.appendChild(el('div', 'label', 'Why the reviewer thinks this is real'));
+        ev.appendChild(el('p', '', x.evidence));
+        b.appendChild(ev);
+      }
+      b.appendChild(triagePanel(x, marks));
+      det.appendChild(b);
+      card.appendChild(det);
+    });
+    return card;
+
+    /** Your call on one finding: valid or not, a note for the author, and whether it goes in the review. */
+    function triagePanel(x, marks) {
+      var t = Object.assign({ verdict: null, note: '', added: false }, tri[x.id] || {});
+      var panel = el('div', 'triage');
+      panel.appendChild(el('div', 'label', 'Your call'));
+      var verdictRow = el('div', 'row-flex');
+      var note = el('textarea'); note.rows = 3; note.maxLength = 4000;
+      note.placeholder = 'Extra context for the author: why it matters here, what you would do, anything the reviewer missed. Sent with this finding if you add it.';
+      note.value = t.note || '';
+      note.setAttribute('aria-label', 'Note for the author');
+      var noteState = el('span', 'note');
+      var actions = el('div', 'row-flex actions');
+      var msg = el('span', 'note bad');
+      function marksDraw() {
+        marks.textContent = '';
+        if (t.verdict) marks.appendChild(el('span', 'chip verdict-' + t.verdict, VERDICT_LABELS[t.verdict]));
+        if (t.added) marks.appendChild(el('span', 'chip added', 'in the review'));
+      }
+      function drawVerdict() {
+        verdictRow.textContent = '';
+        var sg = seg([{ value: 'valid', label: 'Valid' }, { value: 'invalid', label: 'Not valid' }, { value: 'unsure', label: 'Not sure' }], t.verdict, function (v) {
+          var next = v === t.verdict ? null : v;
+          var change = { verdict: next };
+          if (next === 'invalid' && t.added) change.added = false;
+          apply(change);
+        });
+        verdictRow.appendChild(sg);
+        verdictRow.appendChild(el('span', 'note', t.verdict ? 'Click again to clear.' : 'Do you agree with the reviewer?'));
+      }
+      function drawActions() {
+        actions.textContent = '';
+        if (t.added) {
+          actions.appendChild(el('span', 'chip added big', '✓ In the review'));
+          actions.appendChild(button('Remove from the review', '', function () { apply({ added: false }); }));
+        } else {
+          var add = button('Add to the review', 'primary', function () {
+            apply({ added: true, note: note.value, verdict: t.verdict || 'valid' });
+          });
+          if (t.verdict === 'invalid') { add.disabled = true; add.title = 'You marked this not valid.'; }
+          actions.appendChild(add);
+        }
+        actions.appendChild(msg);
+      }
+      function apply(change) {
+        msg.textContent = '';
+        return saveTriage(x.id, change).then(function (saved) {
+          t = Object.assign(t, saved); drawVerdict(); drawActions(); marksDraw();
+        }).catch(function (e) { msg.textContent = e.message; });
+      }
+      var timer = null;
+      function saveNote() {
+        clearTimeout(timer);
+        if (note.value === (t.note || '')) return;
+        noteState.textContent = 'Saving…';
+        saveTriage(x.id, { note: note.value }).then(function (saved) { t = Object.assign(t, saved); noteState.textContent = 'Saved'; marksDraw(); })
+          .catch(function (e) { noteState.textContent = 'Not saved: ' + e.message; });
+      }
+      note.addEventListener('input', function () { noteState.textContent = ''; clearTimeout(timer); timer = setTimeout(saveNote, 700); });
+      note.addEventListener('blur', saveNote);
+      panel.appendChild(verdictRow);
+      var nl = el('div', 'row-flex'); nl.appendChild(el('div', 'label', 'Note for the author')); nl.appendChild(el('span', 'spacer')); nl.appendChild(noteState);
+      panel.appendChild(nl);
+      panel.appendChild(note);
+      panel.appendChild(actions);
+      drawVerdict(); drawActions(); marksDraw();
+      return panel;
+    }
+  }
+  var VERDICT_LABELS = { valid: 'valid', invalid: 'not valid', unsure: 'not sure' };
+
+  function planCard(plan) {
+    var card = el('div', 'card');
+    card.appendChild(el('h2', '', 'The hunter’s plan'));
+    var ran = plan.run || [], skipped = plan.skipped || [];
+    card.appendChild(el('div', 'note', ran.length + ' skill' + (ran.length === 1 ? '' : 's') + ' ran, ' + skipped.length + ' skipped.'));
+    var t = el('div', 'plan');
+    ran.forEach(function (p) {
+      var row = el('div', 'plan-row');
+      var name = link(p.skill, '#/routines/skill/' + encodeURIComponent(p.skill), 'n');
+      row.appendChild(name);
+      var info = el('div');
+      if (p.why) info.appendChild(el('div', '', p.why));
+      var files = el('div', 'files');
+      (p.files || []).forEach(function (f) { files.appendChild(el('code', '', f)); });
+      info.appendChild(files);
+      row.appendChild(info);
+      t.appendChild(row);
+    });
+    card.appendChild(t);
+    if (skipped.length) {
+      var det = el('details', 'skipped');
+      det.appendChild(el('summary', '', 'Skipped (' + skipped.length + ')'));
+      skipped.forEach(function (p) {
+        var row = el('div', 'plan-row');
+        row.appendChild(link(p.skill, '#/routines/skill/' + encodeURIComponent(p.skill), 'n'));
+        row.appendChild(el('div', 'note', p.why || ''));
+        det.appendChild(row);
+      });
+      card.appendChild(det);
+    }
+    return card;
+  }
+
+  function rejectedCard(rejected) {
+    var card = el('details', 'card');
+    card.appendChild(el('summary', 'h2s', 'Dropped findings (' + rejected.length + ')'));
+    card.appendChild(el('div', 'note', 'What the checker threw out before you saw the report: wrong files or lines, below the routine’s level, or duplicates.'));
+    rejected.forEach(function (x) {
+      var row = el('div', 'plan-row');
+      row.appendChild(el('span', 'n', x.skill || ''));
+      var info = el('div');
+      if (x.title) info.appendChild(el('div', '', x.title));
+      info.appendChild(el('div', 'note', x.reason || ''));
+      row.appendChild(info);
+      card.appendChild(row);
+    });
+    return card;
+  }
+
+  function reportCard(rep) {
+    var card = el('details', 'card');
+    if (rep.kind === 'md') {
+      card.open = true;
+      card.appendChild(el('summary', 'h2s', 'Report'));
+      var p = el('div', '');
+      p.appendChild(document.createTextNode('Written to '));
+      p.appendChild(el('code', '', rep.path || 'an unknown path'));
+      if (rep.path && !rep.exists) p.appendChild(el('span', 'note', ' (no longer there)'));
+      card.appendChild(p);
+      return card;
+    }
+    if (rep.kind === 'pr') {
+      card.appendChild(el('summary', 'h2s', rep.drafted ? 'PR/MR comments' : 'PR/MR comments (none drafted)'));
+      if (!rep.drafted) { card.appendChild(el('div', 'note', 'No comment draft was saved for this review.')); return card; }
+      var n = rep.inline.filter(function (x) { return x.posted; }).length;
+      var status = el('div', 'row-flex pr-status');
+      status.appendChild(el('span', 'chip decision-' + (rep.decision || 'comment'), DECISION_LABELS[rep.decision || 'comment']));
+      status.appendChild(el('span', 'note', n + ' of ' + rep.inline.length + ' inline comment' + (rep.inline.length === 1 ? '' : 's') + ' posted' + (rep.summary_posted ? ', and the review comment.' : '; the review comment was not posted.')));
+      card.appendChild(status);
+      if (rep.summary) {
+        var top = el('div', 'gh-comment');
+        var th = el('div', 'gh-head');
+        th.appendChild(el('strong', '', 'Review comment'));
+        th.appendChild(el('span', 'spacer'));
+        th.appendChild(el('span', 'chip' + (rep.summary_posted ? ' added' : ''), rep.summary_posted ? 'posted' : 'not posted'));
+        top.appendChild(th);
+        var tb = el('div', 'gh-body'); tb.appendChild(renderDoc(rep.summary)); top.appendChild(tb);
+        card.appendChild(top);
+      }
+      rep.inline.forEach(function (c) {
+        var box = el('div', 'gh-thread');
+        var fh = el('div', 'gh-file');
+        fh.appendChild(el('code', '', c.path));
+        fh.appendChild(el('span', 'note', (c.start_line && c.start_line !== c.line ? 'lines ' + c.start_line + '–' : 'line ') + c.line));
+        fh.appendChild(el('span', 'spacer'));
+        fh.appendChild(el('span', 'chip' + (c.posted ? ' added' : ''), c.posted ? 'posted' : 'not posted'));
+        box.appendChild(fh);
+        var code = snippetPre(c.snippet, c.start_line || c.line, c.line);
+        if (code) box.appendChild(code);
+        var cm = el('div', 'gh-body'); cm.appendChild(renderDoc(c.body || '')); box.appendChild(cm);
+        card.appendChild(box);
+      });
+      return card;
+    }
+    card.appendChild(el('summary', 'h2s', 'Report, as shown in the chat'));
+    if (rep.markdown) card.appendChild(renderDoc(rep.markdown));
+    else card.appendChild(el('div', 'note', 'This report can no longer be rebuilt' + (rep.error ? ': ' + rep.error : '.')));
+    return card;
+  }
+
+  function reviewForm() {
+    viewEl.appendChild(backTo('Reviews', '#/reviews'));
+    viewEl.appendChild(el('h1', 'view', 'New Review'));
+    viewEl.appendChild(el('p', 'lead', 'The review runs in your Claude Code conversation; it shows up under Reviews as it goes.'));
+    var card = el('div', 'card');
+    card.appendChild(el('div', 'note', 'Loading…'));
+    viewEl.appendChild(card);
+    var f = null, msg = el('div', 'status');
+    var OTHER = '__other__', NONE = '__none__', DIFF = '__diff__';
+    // repo: the picked folder's details (from /api/repo) or an error; pr: the link read (from /api/pr).
+    var st = { repos: [], current: null, pick: '', other: '', repo: null, repoErr: '', pr: null, prErr: '', copy: DIFF, browsing: false };
+    function noCopy() { return st.copy === DIFF || st.copy === NONE; }
+
+    function shortPath(p) { return p.replace(/^\/(Users|home)\/[^/]+/, '~'); }
+    function repoLabel(r) { return r.name + (r.current ? ' (this conversation’s)' : '') + ' · ' + shortPath(r.root); }
+    function loadRepo(path) {
+      st.repo = null; st.repoErr = '';
+      if (!path) { draw(); return; }
+      draw();
+      api('/api/repo?path=' + encodeURIComponent(path)).then(function (d) {
+        st.repo = d; f.base = d.base || ''; draw();
+      }).catch(function (e) { st.repoErr = e.message; draw(); });
+    }
+    var prTimer = null;
+    function readLink() {
+      clearTimeout(prTimer);
+      var t = f.target.trim();
+      if (!t) { st.pr = null; st.prErr = ''; drawPeerInfo(); return; }
+      prTimer = setTimeout(function () {
+        api('/api/pr?link=' + encodeURIComponent(t)).then(function (d) {
+          st.pr = d; st.prErr = '';
+          // The diff only, unless you picked a copy; a bare number needs a local copy, since it names no repository.
+          if (!d.repo) { if (noCopy()) { st.copy = st.current || OTHER; loadRepo(st.current); } else draw(); }
+          else if (noCopy()) { st.repo = null; draw(); }
+          else loadRepo(st.copy === OTHER ? st.other : st.copy);
+        }).catch(function (e) { st.pr = null; st.prErr = e.message; drawPeerInfo(); });
+      }, 300);
+    }
+
+    /** A folder browser: click into folders, Use a git repository. */
+    function folderPicker(start, onPick) {
+      var box = el('div', 'picker');
+      function open(path) {
+        box.textContent = '';
+        box.appendChild(el('div', 'note', 'Loading…'));
+        api('/api/folders' + (path ? '?path=' + encodeURIComponent(path) : '')).then(function (d) {
+          box.textContent = '';
+          var head = el('div', 'picker-head');
+          var up = button('↑', '', function () { open(d.parent); }); up.disabled = !d.parent; up.title = 'Up one folder';
+          head.appendChild(up);
+          head.appendChild(el('code', '', shortPath(d.path)));
+          head.appendChild(el('span', 'spacer'));
+          if (d.repo) head.appendChild(button('Use this repository', 'primary', function () { onPick(d.path); }));
+          head.appendChild(button('Close', '', function () { onPick(null); }));
+          box.appendChild(head);
+          var list = el('div', 'picker-list');
+          if (!d.folders.length) list.appendChild(el('div', 'note', 'No folders here.'));
+          d.folders.forEach(function (x) {
+            var row = el('div', 'picker-row' + (x.repo ? ' repo' : ''));
+            var name = el('button', 'picker-name', (x.repo ? '⎇ ' : '▸ ') + x.name); name.type = 'button';
+            name.addEventListener('click', function () { open(x.path); });
+            row.appendChild(name);
+            if (x.repo) { row.appendChild(el('span', 'chip', 'git')); row.appendChild(button('Use', '', function () { onPick(x.path); })); }
+            list.appendChild(row);
+          });
+          box.appendChild(list);
+        }).catch(function (e) { box.textContent = ''; box.appendChild(errorCard(e.message)); box.appendChild(button('Close', '', function () { onPick(null); })); });
+      }
+      open(start);
+      return box;
+    }
+
+    /** The repository row: a known repository, or another folder typed or browsed to. */
+    function repoRow(label, options, value, onPick, helpText) {
+      var wrap = el('div', 'stack-sm');
+      var sel = el('select');
+      options.forEach(function (o) { var op = el('option', '', o.label); op.value = o.value; op.selected = o.value === value; op.disabled = !!o.disabled; sel.appendChild(op); });
+      sel.addEventListener('change', function () { onPick(sel.value); });
+      wrap.appendChild(sel);
+      if (value === OTHER) {
+        var line = el('div', 'row-flex');
+        var p = el('input'); p.type = 'text'; p.value = st.other; p.placeholder = 'The repository’s folder, like ~/code/billing-service';
+        p.addEventListener('change', function () { st.other = p.value; loadRepo(p.value.trim()); });
+        line.appendChild(p);
+        line.appendChild(button('Browse…', '', function () { st.browsing = !st.browsing; draw(); }));
+        wrap.appendChild(line);
+        if (st.browsing) wrap.appendChild(folderPicker(st.other || (st.current ? st.current.replace(/\/[^/]+$/, '') : ''), function (path) {
+          st.browsing = false;
+          if (path) { st.other = path; loadRepo(path); } else draw();
+        }));
+      }
+      var row = formRow(label, wrap);
+      if (helpText) row.appendChild(el('div', 'help', helpText));
+      if (st.repoErr && (value === OTHER || value === st.pick || value === st.copy)) row.appendChild(el('div', 'help bad', st.repoErr));
+      return row;
+    }
+    function repoOptions() { return st.repos.map(function (r) { return { value: r.root, label: repoLabel(r) }; }); }
+
+    var peerInfo = el('div', 'help');
+    function drawPeerInfo() {
+      peerInfo.textContent = ''; peerInfo.className = 'help';
+      if (st.prErr) { peerInfo.className = 'help bad'; peerInfo.textContent = st.prErr; return; }
+      if (!st.pr) { peerInfo.textContent = 'Paste the PR or MR link. A number alone (482, !97) works with a local copy.'; return; }
+      var p = st.pr, forgeName = p.kind === 'gitlab' ? 'GitLab' : p.kind === 'github' ? 'GitHub' : 'GitHub or GitLab';
+      peerInfo.appendChild(el('span', 'chip', forgeName));
+      if (p.repo) peerInfo.appendChild(el('code', '', (p.host && p.host !== 'github.com' && p.host !== 'gitlab.com' ? p.host + '/' : '') + p.repo));
+      peerInfo.appendChild(el('span', '', (p.kind === 'gitlab' ? 'MR !' : 'PR #') + p.number));
+    }
+
+    function draw() {
+      card.textContent = '';
+      msg.textContent = ''; msg.className = 'status';
+      card.appendChild(formRow('Review', seg([{ value: 'self', label: 'My branch (local)' }, { value: 'peer', label: 'A PR or MR' }], f.mode, function (v) {
+        f.mode = v; st.browsing = false;
+        if (v === 'self') { st.copy = DIFF; loadRepo(st.pick === OTHER ? st.other : st.pick); }
+        else if (f.target.trim()) readLink(); else { st.repo = null; draw(); }
+      })));
+
+      if (f.mode === 'self') {
+        var opts = repoOptions().concat([{ value: OTHER, label: 'Another folder…' }]);
+        card.appendChild(repoRow('Repository', opts, st.pick, function (v) {
+          st.pick = v; st.browsing = v === OTHER && !st.other;
+          loadRepo(v === OTHER ? st.other : v);
+        }));
+        if (st.repo) {
+          var r = st.repo;
+          var what = el('div', 'help repo-what');
+          what.appendChild(document.createTextNode('Reviews the branch checked out there: '));
+          what.appendChild(el('code', '', r.branch || '(none)'));
+          if (r.ahead !== null && r.ahead !== undefined) what.appendChild(document.createTextNode(', ' + r.ahead + ' commit' + (r.ahead === 1 ? '' : 's') + ' ahead of ' + (f.base || r.base)));
+          if (r.uncommitted) what.appendChild(document.createTextNode(', with its uncommitted changes'));
+          what.appendChild(document.createTextNode('.'));
+          var bOpts = r.branches.filter(function (b) { return b !== r.branch; }).map(function (b) { return { value: b, label: b + (b === r.base ? ' (default)' : '') }; });
+          if (r.base && r.branches.indexOf(r.base) < 0) bOpts.unshift({ value: r.base, label: r.base + ' (default)' });
+          if (!bOpts.length) bOpts = [{ value: '', label: 'No other branch here' }];
+          var baseSel = select(bOpts, f.base, function (v) { f.base = v; draw(); });
+          var row = formRow('Compare with', baseSel);
+          row.appendChild(el('div', 'help', 'Your branch’s changes since it left this branch are reviewed.'));
+          card.appendChild(what);
+          card.appendChild(row);
+        } else if (!st.repoErr && (st.pick !== OTHER || st.other)) card.appendChild(el('div', 'help repo-what', 'Reading the repository…'));
+      } else {
+        var t = el('input'); t.type = 'text'; t.value = f.target; t.placeholder = 'https://github.com/owner/repo/pull/482';
+        t.addEventListener('input', function () { f.target = t.value; readLink(); });
+        var prRow = formRow('PR or MR', t);
+        drawPeerInfo();
+        prRow.appendChild(peerInfo);
+        card.appendChild(prRow);
+        {
+          // Always offered: the diff, a clone, or a local folder. Once a link is read, the copies of its
+          // repository come first; a bare number (no repository named) needs a folder.
+          var bare = st.pr && !st.pr.repo, copies = st.pr ? st.pr.copies || [] : [], copyOpts = [];
+          copyOpts.push({ value: DIFF, label: 'Git Diff Only', disabled: bare });
+          copyOpts.push({ value: NONE, label: 'None: clone the repository for this review', disabled: bare });
+          var listed = {};
+          copies.forEach(function (c) { listed[c.root] = 1; copyOpts.push({ value: c.root, label: repoLabel(c) + ' (matches the link)' }); });
+          st.repos.forEach(function (c) { if (!listed[c.root]) copyOpts.push({ value: c.root, label: repoLabel(c) }); });
+          copyOpts.push({ value: OTHER, label: 'Another folder…' });
+          var help = st.copy === DIFF
+            ? 'Nothing is downloaded but the PR’s diff. Reviewers see the changed lines and the lines around them, and nothing else of the repository; a local copy gives them more context.'
+            : st.copy === NONE
+            ? 'Reviewers get the whole repository, not just the diff: it is cloned into counsel-review’s data folder (kept for next time). Your own copy is never touched.'
+            : 'Reviewers read your copy of the code (your CLAUDE.md, your setup). The PR is checked out on the side; your checkout is never touched.';
+          card.appendChild(repoRow('Local copy', copyOpts, st.copy, function (v) {
+            st.copy = v; st.browsing = v === OTHER && !st.other;
+            if (v === NONE || v === DIFF) { st.repo = null; st.repoErr = ''; draw(); } else loadRepo(v === OTHER ? st.other : v);
+          }, help));
+          var bad = mismatch();
+          if (bad) card.appendChild(el('div', 'help bad repo-what', bad));
+        }
+      }
+
+      card.appendChild(formRow('Routine', select(f.routines.map(function (n) { return { value: n, label: n }; }), f.routine, function (v) { f.routine = v; })));
+      var out = formRow('Output', seg([{ value: 'session', label: 'In the chat' }, { value: 'md', label: 'Markdown file' }, { value: 'pr', label: 'PR/MR comments' }], f.output, function (v) { f.output = v; draw(); }));
+      if (f.output === 'pr') out.appendChild(el('div', 'help', 'Comments are only posted after you say yes in the conversation.'));
+      card.appendChild(out);
+      var save = el('label', 'check'), box = el('input'); box.type = 'checkbox'; box.checked = f.save;
+      box.addEventListener('change', function () { f.save = box.checked; });
+      save.appendChild(box); save.appendChild(document.createTextNode('Save mode, routine and output as my defaults'));
+      card.appendChild(formRow('', save));
+    }
+    /** A local copy that is of another repository than the link's. */
+    function mismatch() {
+      if (f.mode !== 'peer' || !st.pr || !st.pr.repo || noCopy() || !st.repo) return '';
+      var same = (st.repo.remote || '').toLowerCase() === st.pr.repo.toLowerCase() && (st.repo.host || '').toLowerCase() === (st.pr.host || '').toLowerCase();
+      return same ? '' : shortPath(st.repo.root) + ' is a copy of ' + (st.repo.remote || 'no remote') + ', not ' + st.pr.repo + '. Pick its own copy, or none.';
+    }
+    function problem() {
+      if (f.mode === 'self') {
+        if (!st.repo) return st.repoErr || 'Pick the repository to review.';
+        return '';
+      }
+      if (!f.target.trim()) return 'Paste the PR or MR link.';
+      if (!st.pr) return st.prErr || 'Reading the link…';
+      if (noCopy()) return st.pr.repo ? '' : 'A PR or MR number needs a local copy; or paste its link.';
+      if (!st.repo) return st.repoErr || 'Pick the local copy.';
+      return mismatch();
+    }
+    var start = button('Start review', 'primary', function () {
+      var p = problem();
+      if (p) { msg.textContent = p; msg.className = 'status bad'; return; }
+      start.disabled = true;
+      var clone = f.mode === 'peer' && st.copy === NONE, diff = f.mode === 'peer' && st.copy === DIFF;
+      var repo = clone || diff || !st.repo || st.repo.root === st.current ? '' : st.repo.root;
+      post({ kind: 'start_review', mode: f.mode, target: f.mode === 'peer' ? f.target.trim() : '', routine: f.routine,
+             output: f.output, base: f.mode === 'self' && st.repo && f.base !== st.repo.base ? f.base : '', repo: repo, clone: clone, diff: diff, save: f.save }).then(function () {
+        go('#/reviews');
+      }).catch(function (e) { start.disabled = false; msg.textContent = 'Not started: ' + e.message; msg.className = 'status bad'; });
+    });
+    Promise.all([api('/api/overview'), api('/api/repos')]).then(function (res) {
+      var o = res[0], known = res[1], d = o.defaults, want = sessionStorage.getItem('cr-routine');
+      sessionStorage.removeItem('cr-routine');
+      var routines = o.routines.length ? o.routines : ['default'];
+      var routine = want && routines.indexOf(want) >= 0 ? want : routines.indexOf(d.routine) >= 0 ? d.routine : 'default';
+      f = { mode: d.mode === 'peer' ? 'peer' : 'self', target: '', routine: routine, output: d.output, base: '', save: false, routines: routines };
+      st.repos = known.repos; st.current = known.current;
+      st.pick = known.current || (known.repos[0] && known.repos[0].root) || OTHER;
+      st.browsing = st.pick === OTHER;
+      if (f.mode === 'self' && st.pick !== OTHER) loadRepo(st.pick); else draw();
+      setFooter([(function () { var r = el('div', 'row-flex'); r.appendChild(msg); r.appendChild(start); return r; })()]);
+    }).catch(function (e) { card.textContent = ''; card.appendChild(errorCard('Could not read the defaults: ' + e.message)); });
+  }
+
+  /** Inline Markdown as nodes (never as HTML): **bold**, `code` and *emphasis*. */
+  function inline(parent, text) {
+    var sub = /^<sub>([\s\S]*)<\/sub>$/.exec(text.trim());
+    if (sub) { var sm = el('small', 'sub'); parent.appendChild(sm); return inline(sm, sub[1]) && parent; }
+    var re = /\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|\*([^*\s][^*]*)\*|\b_([^_\s][^_]*)_\b/g, at = 0, m;
+    while ((m = re.exec(text))) {
+      if (m.index > at) parent.appendChild(document.createTextNode(text.slice(at, m.index)));
+      if (m[3] !== undefined) { var a = link(m[3], m[4]); a.target = '_blank'; a.rel = 'noopener'; parent.appendChild(a); }
+      else parent.appendChild(m[1] !== undefined ? el('strong', '', m[1]) : m[2] !== undefined ? el('code', '', m[2]) : el('em', '', m[5] !== undefined ? m[5] : m[6]));
+      at = re.lastIndex;
+    }
+    if (at < text.length) parent.appendChild(document.createTextNode(text.slice(at)));
+    return parent;
+  }
+  function renderDoc(text) {
+    // A small Markdown reader for review skills: headings, lists, code blocks and paragraphs, as text.
+    var doc = el('div', 'doc'), lines = text.replace(/^---\n[\s\S]*?\n---\n/, '').split('\n'), i = 0, para = [], ul = null;
+    function flush() { if (para.length) { doc.appendChild(inline(el('p'), para.join(' '))); para = []; } ul = null; }
+    while (i < lines.length) {
+      var line = lines[i];
+      if (/^```/.test(line)) {
+        flush();
+        var code = [];
+        for (i++; i < lines.length && !/^```/.test(lines[i]); i++) code.push(lines[i]);
+        doc.appendChild(el('pre', '', code.join('\n')));
+      } else if (/^\s*\|.*\|\s*$/.test(line)) {
+        flush();
+        var table = el('table', 'md'), first = true;
+        for (; i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i]); i++) {
+          if (/^\s*\|[\s:|-]+\|\s*$/.test(lines[i])) continue;
+          var tr = el('tr');
+          lines[i].trim().slice(1, -1).split('|').forEach(function (cell) { tr.appendChild(inline(el(first ? 'th' : 'td'), cell.trim())); });
+          table.appendChild(tr); first = false;
+        }
+        doc.appendChild(table);
+        continue;
+      } else if (/^#{1,6}\s/.test(line)) {
+        flush();
+        var level = Math.min(3, line.match(/^#+/)[0].length);
+        doc.appendChild(el('h' + level, '', line.replace(/^#+\s*/, '')));
+      } else if (/^\s*[-*]\s+/.test(line)) {
+        if (para.length) { doc.appendChild(inline(el('p'), para.join(' '))); para = []; }
+        if (!ul) { ul = el('ul'); doc.appendChild(ul); }
+        ul.appendChild(inline(el('li'), line.replace(/^\s*[-*]\s+/, '')));
+      } else if (!line.trim()) {
+        flush();
+      } else {
+        para.push(line.trim());
+      }
+      i++;
+    }
+    flush();
+    return doc;
+  }
+
+  VIEWS.routines = function (rest) {
+    if (rest[0] === 'routine' && rest[1]) return routineDetail(rest[1]);
+    if (rest[0] === 'skill' && rest[1]) return skillDetail(rest[1]);
+    viewEl.appendChild(el('h1', 'view', 'Routines & Skills'));
+    viewEl.appendChild(el('p', 'lead', 'A routine is a set of review skills plus how they run. A review skill is one concern, investigated by its own reviewer.'));
+    var data = null, hits = null, seq = 0;
+    var box = searchBox('Search routines and review skills, including what each skill looks for', 'cr-q-routines', function (q) {
+      var mine = ++seq;
+      if (!qwords(q).length) { hits = null; return draw(); }
+      api('/api/search?scope=routines&q=' + encodeURIComponent(q)).then(function (d) {
+        if (mine !== seq) return;
+        hits = {};
+        d.results.forEach(function (r) { hits[r.kind + ':' + r.name] = r; });
+        draw();
+      }).catch(function () {});
+    });
+    viewEl.appendChild(box);
+    var rc = el('div', 'card'), sc = el('div', 'card'), none = el('div');
+    viewEl.appendChild(none); viewEl.appendChild(rc); viewEl.appendChild(sc);
+    function draw() {
+      if (!data) return;
+      rc.textContent = ''; sc.textContent = ''; none.textContent = '';
+      var routines = data.routines.filter(function (r) { return !hits || hits['routine:' + r.name]; });
+      var skills = data.skills.filter(function (k) { return !hits || hits['skill:' + k.name]; });
+      if (hits && !routines.length && !skills.length) none.appendChild(el('div', 'card empty', 'No routine or review skill matches “' + box.input.value.trim() + '”.'));
+      rc.style.display = hits && !routines.length ? 'none' : '';
+      sc.style.display = hits && !skills.length ? 'none' : '';
+      var h = el('div', 'row-flex'); h.appendChild(el('h2', '', 'Routines' + (hits ? ' (' + routines.length + ' of ' + data.routines.length + ')' : ''))); h.appendChild(el('span', 'spacer'));
+      h.appendChild(button('New routine', '', function () { newChat('a new routine'); }));
+      rc.appendChild(h);
+      var rl = el('div', 'list');
+      routines.forEach(function (r) {
+        var a = link('', '#/routines/routine/' + encodeURIComponent(r.name));
+        a.appendChild(el('span', 'n', r.name));
+        a.appendChild(el('span', 'd', (r.skills === 'all' ? 'every skill that is on' : r.skills.join(', '))));
+        var tags = el('span', 'tags');
+        tags.appendChild(el('span', 'chip', r.hunter ? 'hunter picks' : 'all run'));
+        tags.appendChild(el('span', 'chip', 'from ' + r.min_level));
+        a.appendChild(tags);
+        rl.appendChild(a);
+      });
+      rc.appendChild(rl);
+      var h2 = el('div', 'row-flex'); h2.appendChild(el('h2', '', 'Review skills' + (hits ? ' (' + skills.length + ' of ' + data.skills.length + ')' : ''))); h2.appendChild(el('span', 'spacer'));
+      h2.appendChild(button('New skill', '', function () { newChat('a new review skill'); }));
+      sc.appendChild(h2);
+      var sl = el('div', 'list');
+      skills.forEach(function (k) {
+        var a = link('', '#/routines/skill/' + encodeURIComponent(k.name));
+        a.appendChild(el('span', 'n', k.name));
+        a.appendChild(el('span', 'd', k.applies));
+        var tags = el('span', 'tags');
+        if (k.local) tags.appendChild(el('span', 'chip', 'local'));
+        if (!k.on) tags.appendChild(el('span', 'chip', 'off'));
+        a.appendChild(tags);
+        var hit = hits && hits['skill:' + k.name];
+        if (hit && hit.snippet) a.appendChild(el('span', 'snip', hit.snippet));
+        sl.appendChild(a);
+      });
+      sc.appendChild(sl);
+    }
+    api('/api/routines').then(function (d) {
+      data = d;
+      if (qwords(box.input.value).length) box.input.dispatchEvent(new Event('input')); else draw();
+    }).catch(function (e) { rc.appendChild(errorCard('Could not read the routines: ' + e.message)); });
+  };
+
+  function back() {
+    var r = el('div', 'row-flex');
+    r.appendChild(link('← Routines & Skills', '#/routines'));
+    return r;
+  }
+  function routineDetail(name) {
+    viewEl.appendChild(back());
+    viewEl.appendChild(el('h1', 'view', name));
+    var c = el('div', 'card'); viewEl.appendChild(c);
+    api('/api/routine?name=' + encodeURIComponent(name)).then(function (r) {
+      if (r.title && r.title !== name) viewEl.insertBefore(el('p', 'lead', r.title), c);
+      var kv = el('div', 'kv');
+      function pair(k, v) { kv.appendChild(el('div', 'k', k)); var d = el('div'); if (typeof v === 'string') d.textContent = v; else d.appendChild(v); kv.appendChild(d); }
+      pair('Skills', r.skills === 'all' ? 'every review skill that is on' : 'the ones listed below');
+      pair('Who picks', r.hunter ? 'the hunter picks the skills that fit each change' : 'every skill below always runs');
+      pair('Reports from', r.min_level);
+      if (r.notes) pair('Notes', r.notes);
+      var pills = el('div', 'pills');
+      (r.pool || []).forEach(function (n) { pills.appendChild(link(n, '#/routines/skill/' + encodeURIComponent(n))); });
+      pair('Runs', pills);
+      pair('File', r.path);
+      c.appendChild(kv);
+      var row = el('div', 'row-flex'); row.style.marginTop = '16px';
+      row.appendChild(button('Review with this routine', 'primary', function () { sessionStorage.setItem('cr-routine', name); go('#/reviews/new'); }));
+      c.appendChild(row);
+      return api('/api/reviews').then(function (d) {
+        var used = d.running.concat(d.reviews).filter(function (x) { return x.inputs.routine === name; }).slice(0, 5);
+        if (!used.length) return;
+        var card = el('div', 'card list-card');
+        var h = el('div', 'row-flex'); h.style.padding = '12px 0 4px'; h.appendChild(el('h2', 'section', 'Recent reviews with this routine'));
+        card.appendChild(h);
+        used.forEach(function (x) { card.appendChild(archiveRow(x, true)); });
+        viewEl.appendChild(card);
+      });
+    }).catch(function (e) { c.appendChild(errorCard(e.message)); });
+  }
+  function skillDetail(name) {
+    viewEl.appendChild(back());
+    viewEl.appendChild(el('h1', 'view', name));
+    var c = el('div', 'card'); viewEl.appendChild(c);
+    api('/api/skill?name=' + encodeURIComponent(name)).then(function (k) {
+      var lead = el('p', 'lead', k.local ? 'A local skill, kept in the plugin’s data folder.' : 'A built-in skill.');
+      viewEl.insertBefore(lead, c);
+      c.appendChild(renderDoc(k.text));
+      api('/api/routines').then(function (d) {
+        var by = d.routines.filter(function (r) { return r.skills === 'all' || r.skills.indexOf(name) >= 0; });
+        if (!by.length) { lead.appendChild(document.createTextNode(' No routine uses it.')); return; }
+        lead.appendChild(document.createTextNode(' Used by '));
+        by.forEach(function (r, i) {
+          if (i) lead.appendChild(document.createTextNode(i === by.length - 1 ? ' and ' : ', '));
+          lead.appendChild(link(r.name, '#/routines/routine/' + encodeURIComponent(r.name)));
+        });
+        lead.appendChild(document.createTextNode('.'));
+      }).catch(function () {});
+    }).catch(function (e) { c.appendChild(errorCard(e.message)); });
+  }
+
+  // ---------- Create ----------
+  var picked = {}, checklistKey = '', userResized = false;
+  function newChat(args) {
+    post({ kind: 'new_chat', args: args || '' }).catch(function () {});
+    go('#/create');
+  }
+  VIEWS.create = function () {
+    viewEl.appendChild(el('h1', 'view', 'Create'));
+    viewEl.appendChild(el('p', 'lead', 'A chat that makes a new review skill or routine. It is separate from your Claude Code conversation, and nothing is saved until you press Save.'));
+    var log = el('div', 'stack'); log.id = 'chatlog';
+    viewEl.appendChild(log);
+    var reply = el('textarea'); reply.id = 'reply'; reply.rows = 1; reply.placeholder = 'Type a reply'; reply.setAttribute('aria-label', 'Your reply');
+    var send = button('Send', 'primary', function () { say(reply.value); }); send.id = 'send';
+    var composer = el('div', 'composer'); composer.appendChild(reply); composer.appendChild(send);
+    var hint = el('div', 'note', 'Enter sends · Shift+Enter for a new line · drag the corner to resize');
+    reply.addEventListener('input', grow);
+    reply.addEventListener('mouseup', function () { if (reply.style.height && reply.offsetHeight > reply.scrollHeight + 4) userResized = true; });
+    reply.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); say(reply.value); } });
+    setFooter([composer, hint]);
+    renderChat();
+    reply.focus();
+  };
+  function grow() {
+    var reply = document.getElementById('reply');
+    if (!reply || userResized) return;
+    reply.style.height = 'auto';
+    reply.style.height = Math.min(reply.scrollHeight + 2, window.innerHeight * 0.5) + 'px';
+  }
+  function say(text) {
+    var chat = modState.chat;
+    text = text.trim();
+    if (!text || (chat && chat.busy)) return;
+    var reply = document.getElementById('reply');
+    var ended = !chat || chat.saved || chat.closed;
+    (ended ? post({ kind: 'new_chat', args: text }) : post({ kind: 'say', text: text })).then(function () {
+      if (reply) { reply.value = ''; grow(); }
+    });
+    if (chat && !ended) { chat.busy = true; renderChat(); }
+  }
+  function renderChat() {
+    var log = document.getElementById('chatlog');
+    if (!log) return;
+    var nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
+    var chat = modState.chat;
+    log.textContent = '';
+    var send = document.getElementById('send'), reply = document.getElementById('reply');
+    if (!chat) {
+      var start = el('div', 'card');
+      start.appendChild(el('h2', '', 'What would you like to make?'));
+      var row = el('div', 'choices');
+      row.appendChild(button('A new review skill', 'primary', function () { newChat('a new review skill'); }));
+      row.appendChild(button('A new routine', 'primary', function () { newChat('a new routine'); }));
+      start.appendChild(row);
+      start.appendChild(el('div', 'note', 'Or describe it below.')).style.marginTop = '10px';
+      log.appendChild(start);
+      if (send) send.disabled = false;
+      if (reply) reply.placeholder = 'Describe the skill or routine you want';
+      return;
+    }
+    (chat.lines || []).forEach(function (l) {
+      var m = el('div', 'msg ' + l.who);
+      if (l.who !== 'note') m.appendChild(el('div', 'who', l.who === 'you' ? 'You' : 'Creator'));
+      m.appendChild(el('div', 'body', l.text));
+      log.appendChild(m);
+    });
+    if (chat.choices) {
+      var c = el('div', 'card');
+      if (chat.choices.question) c.appendChild(el('h2', '', chat.choices.question));
+      var row2 = el('div', 'choices');
+      chat.choices.options.forEach(function (o) { row2.appendChild(button(o, '', function () { say(o); })); });
+      c.appendChild(row2);
+      log.appendChild(c);
+    }
+    if (chat.checklist) {
+      var key = JSON.stringify(chat.checklist);
+      if (key !== checklistKey) { checklistKey = key; picked = {}; }
+      var k = el('div', 'card');
+      if (chat.checklist.question) k.appendChild(el('h2', '', chat.checklist.question));
+      var list = el('div', 'checklist');
+      chat.checklist.options.forEach(function (o) {
+        var lab = el('label');
+        var box = el('input'); box.type = 'checkbox'; box.checked = !!picked[o.label];
+        box.addEventListener('change', function () { picked[o.label] = box.checked; updateDone(); });
+        lab.appendChild(box);
+        lab.appendChild(el('span', 'name', o.label));
+        if (o.detail) lab.appendChild(el('span', 'detail', o.detail));
+        list.appendChild(lab);
+      });
+      k.appendChild(list);
+      var r = el('div', 'row-flex');
+      r.appendChild(button('All', '', function () { chat.checklist.options.forEach(function (o) { picked[o.label] = true; }); renderChat(); }));
+      r.appendChild(button('None', '', function () { picked = {}; renderChat(); }));
+      r.appendChild(el('span', 'spacer'));
+      var done = button('Done', 'primary', function () {
+        var names = chat.checklist.options.map(function (o) { return o.label; }).filter(function (n) { return picked[n]; });
+        chat.busy = true; renderChat();
+        post({ kind: 'pick', picked: names });
+      });
+      done.id = 'done';
+      r.appendChild(done);
+      k.appendChild(r);
+      log.appendChild(k);
+      updateDone();
+    }
+    if (chat.proposal) {
+      var p = el('div', 'card');
+      p.appendChild(el('h2', '', 'Draft: ready to save'));
+      var ul = el('ul', 'draft');
+      chat.proposal.lines.forEach(function (t) { ul.appendChild(el('li', /^\s/.test(t) ? 'sub' : 'head', t.trim())); });
+      p.appendChild(ul);
+      var pr = el('div', 'row-flex');
+      pr.appendChild(button('Save', 'primary', function () { chat.busy = true; renderChat(); post({ kind: 'save' }); }));
+      pr.appendChild(button('Keep talking', '', function () { post({ kind: 'talk' }); if (reply) reply.focus(); }));
+      pr.appendChild(el('span', 'spacer'));
+      pr.appendChild(button('Cancel', '', function () { post({ kind: 'close' }); }));
+      p.appendChild(pr);
+      log.appendChild(p);
+    }
+    if (chat.busy) {
+      var t = el('div', 'thinking');
+      t.appendChild(el('span', 'dot3')); t.appendChild(el('span', 'dot3')); t.appendChild(el('span', 'dot3'));
+      t.appendChild(el('span', '', 'Creator is thinking'));
+      log.appendChild(t);
+    }
+    if (chat.saved || chat.closed) {
+      log.appendChild(el('div', 'banner ' + (chat.saved ? 'ok' : 'warn'), chat.saved ? (chat.savedText || 'Saved.') : 'Cancelled. Nothing was saved.'));
+      var again = el('div', 'row-flex');
+      again.appendChild(button('Make another', '', function () { modState.chat = null; renderChat(); }));
+      if (chat.saved) again.appendChild(button('See Routines & Skills', '', function () { go('#/routines'); }));
+      log.appendChild(again);
+    }
+    if (send) send.disabled = !!chat.busy;
+    if (reply) reply.placeholder = chat.saved || chat.closed ? 'Describe another skill or routine to start a new chat'
+      : chat.choices || chat.checklist ? 'Pick above, or type something else' : 'Type a reply';
+    if (nearBottom) scroller.scrollTop = scroller.scrollHeight;
+  }
+  function updateDone() {
+    var d = document.getElementById('done'), chat = modState.chat;
+    if (!d || !chat || !chat.checklist) return;
+    var n = Object.keys(picked).filter(function (k) { return picked[k]; }).length;
+    d.textContent = n ? 'Done (' + n + ' picked)' : 'Done';
+  }
+
+  // ---------- Settings ----------
+  var S_LABELS = { mode: 'Mode', routine: 'Routine', output: 'Output', hunter_model: 'Hunter model', reviewer_model: 'Reviewer model', gitlab_hosts: 'GitLab hosts' };
+  var S_OPTIONS = { self: 'Self: my branch', peer: "Peer: someone's PR/MR", session: 'Session: in the chat', md: 'Markdown file', pr: 'PR/MR comments (asks first)', inherit: "inherit: this session's model" };
+  var S_GROUPS = [
+    { title: 'Defaults', keys: ['mode', 'routine', 'output'], note: 'What a bare /cr self and the Review page start with.' },
+    { title: 'Models', keys: ['hunter_model', 'reviewer_model'], note: 'The hunter picks the skills; one reviewer runs per skill.' },
+    { title: 'GitLab', keys: ['gitlab_hosts'], note: 'Self-hosted GitLab servers, comma-separated. gitlab.com needs no entry.' }
+  ];
+  VIEWS.settings = function (rest) {
+    viewEl.appendChild(el('h1', 'view', 'Settings'));
+    var fileNote = el('p', 'lead', 'Loading…');
+    viewEl.appendChild(fileNote);
+    var target = rest && rest[0], ws = [];
+    var box = searchBox('Search settings and review skills', 'cr-q-settings', function (q) { ws = qwords(q); render(); });
+    ws = qwords(box.input.value);
+    if (target) { box.input.value = ''; ws = []; sessionStorage.removeItem('cr-q-settings'); }
+    viewEl.appendChild(box);
+    var groups = el('div', 'stack'); groups.style.gap = '18px';
+    viewEl.appendChild(groups);
+    var described = null, edits = {}, resets = [], skillEdits = {};
+    var statusEl = el('div', 'status'), discardBtn = button('Discard changes', '', function () { edits = {}; resets = []; skillEdits = {}; status(''); render(); });
+    var saveBtn = button('Save', 'primary', save);
+    var bar = el('div', 'row-flex'); bar.appendChild(statusEl); bar.appendChild(discardBtn); bar.appendChild(saveBtn);
+    setFooter([bar]);
+    function asText(v) { return Array.isArray(v) ? v.join(', ') : v; }
+    function shown(row) { return edits.hasOwnProperty(row.key) ? edits[row.key] : (resets.indexOf(row.key) >= 0 ? asText(row.default) : asText(row.value)); }
+    function count() { return Object.keys(edits).length + resets.length + Object.keys(skillEdits).length; }
+    function skillOn(s) { return resets.indexOf('skills_off') >= 0 ? s.file_enabled : (skillEdits.hasOwnProperty(s.name) ? skillEdits[s.name] : s.on); }
+    function status(text, kind) { statusEl.textContent = text; statusEl.className = 'status' + (kind ? ' ' + kind : ''); }
+    function setEdit(row, text) {
+      if (text === asText(row.value)) delete edits[row.key]; else edits[row.key] = text;
+      resets = resets.filter(function (k) { return k !== row.key; });
+      status(''); render();
+    }
+    function setReset(key) {
+      delete edits[key];
+      if (key === 'skills_off') skillEdits = {};
+      if (resets.indexOf(key) < 0) resets.push(key);
+      status(''); render();
+    }
+    function control(row) {
+      var value = shown(row), c;
+      if (row.kind === 'list') {
+        c = el('input'); c.type = 'text'; c.value = value; c.placeholder = 'none';
+        c.addEventListener('change', function () { setEdit(row, c.value.trim()); });
+        c.addEventListener('keydown', function (e) { if (e.key === 'Enter') c.blur(); });
+        return c;
+      }
+      var opts = row.options.slice();
+      if (opts.indexOf(value) < 0) opts.unshift(value);
+      var list = opts.map(function (o) { return { value: o, label: S_OPTIONS[o] || o }; });
+      return opts.length <= 3 ? seg(list, value, function (v) { setEdit(row, v); }) : select(list, value, function (v) { setEdit(row, v); });
+    }
+    var top = 0;
+    function render() {
+      top = scroller.scrollTop;
+      groups.textContent = '';
+      if (!described) return;
+      var rows = {};
+      described.settings.forEach(function (r) { rows[r.key] = r; });
+      var shownAny = false;
+      function rowMatches(g, k, row) {
+        if (!ws.length) return true;
+        var opts = (row.options || []).map(function (o) { return o + ' ' + (S_OPTIONS[o] || ''); }).join(' ');
+        return matches(ws, [S_LABELS[k] || k, k, g.title, g.note, opts, asText(row.value)].join(' '));
+      }
+      S_GROUPS.forEach(function (g) {
+        var keys = g.keys.filter(function (k) { return rows[k] && rowMatches(g, k, rows[k]); });
+        if (!keys.length) return;
+        shownAny = true;
+        var sec = el('div', 'card');
+        sec.appendChild(el('h2', '', g.title));
+        sec.appendChild(el('div', 'note', g.note));
+        keys.forEach(function (k) {
+          var row = rows[k];
+          var r = formRow(S_LABELS[k] || k, control(row));
+          r.dataset.key = k;
+          var meta = el('div', 'meta');
+          var resetting = resets.indexOf(k) >= 0, changed = edits.hasOwnProperty(k);
+          meta.appendChild(el('span', 'chip' + (changed ? ' changed' : resetting ? ' reset' : ''),
+            resetting ? 'back to the default on save' : changed ? 'changed, not saved' : row.set ? 'set in settings.toml' : 'default'));
+          if (row.set && !resetting) {
+            var rb = el('button', 'link', 'Reset to default'); rb.type = 'button';
+            rb.addEventListener('click', function () { setReset(k); });
+            meta.appendChild(rb);
+          }
+          r.appendChild(meta);
+          sec.appendChild(r);
+        });
+        groups.appendChild(sec);
+      });
+      var ss = el('div', 'card');
+      ss.dataset.key = 'skills';
+      var skillHeads = ws.length && matches(ws, 'review skills on off enable disable turn');
+      var skills = described.skills.filter(function (s) { return !ws.length || skillHeads || matches(ws, s.name + ' ' + s.applies + (s.local ? ' local' : '')); });
+      if (ws.length && !skills.length) {
+        if (!shownAny) groups.appendChild(el('div', 'card empty', 'No setting matches “' + box.input.value.trim() + '”.'));
+        finish();
+        return;
+      }
+      ss.appendChild(el('h2', '', 'Review skills' + (ws.length && !skillHeads ? ' (' + skills.length + ' of ' + described.skills.length + ')' : '')));
+      ss.appendChild(el('div', 'note', 'Off: no routine that uses "all" runs it. A routine that names it still does.'));
+      skills.forEach(function (s) {
+        var row = el('div', 'skill-row');
+        var t = el('div', 'title', s.name);
+        if (s.local) t.appendChild(el('span', 'chip', 'local'));
+        if (!s.file_enabled) t.appendChild(el('span', 'chip', 'off in its own file'));
+        row.appendChild(t);
+        var sw = el('label', 'switch');
+        var box = el('input'); box.type = 'checkbox'; box.checked = skillOn(s); box.disabled = !s.file_enabled;
+        box.setAttribute('aria-label', s.name);
+        box.addEventListener('change', function () {
+          if (box.checked === s.on) delete skillEdits[s.name]; else skillEdits[s.name] = box.checked;
+          resets = resets.filter(function (k) { return k !== 'skills_off'; });
+          status(''); render();
+        });
+        sw.appendChild(box); sw.appendChild(el('span'));
+        row.appendChild(sw);
+        row.appendChild(el('div', 'applies', s.applies));
+        ss.appendChild(row);
+      });
+      if (described.skills_off_set && resets.indexOf('skills_off') < 0 && !ws.length) {
+        var all = el('button', 'link', 'Turn every skill back on'); all.type = 'button'; all.style.marginTop = '10px';
+        all.addEventListener('click', function () { setReset('skills_off'); });
+        ss.appendChild(all);
+      }
+      groups.appendChild(ss);
+      finish();
+    }
+    function finish() {
+      var n = count();
+      saveBtn.textContent = n ? 'Save ' + n + ' change' + (n === 1 ? '' : 's') : 'Save';
+      saveBtn.disabled = n === 0;
+      discardBtn.disabled = n === 0;
+      scroller.scrollTop = top;
+    }
+    function save() {
+      var n = count();
+      if (!n) return;
+      var set = Object.assign({}, edits);
+      if (Object.keys(skillEdits).length) {
+        set.skills_off = described.skills.filter(function (s) { return s.file_enabled && !skillOn(s); }).map(function (s) { return s.name; }).join(', ');
+      }
+      saveBtn.disabled = true;
+      api('/api/settings', { method: 'POST', body: JSON.stringify({ set: set, reset: resets }) }).then(function (d) {
+        described = d; edits = {}; resets = []; skillEdits = {};
+        render();
+        status('Saved ' + n + ' change' + (n === 1 ? '' : 's') + '.', 'ok');
+      }).catch(function (e) { render(); status('Not saved: ' + e.message, 'bad'); });
+    }
+    api('/api/settings').then(function (d) {
+      described = d; fileNote.textContent = d.file; render();
+      if (target) flash(groups.querySelector('[data-key="' + CSS.escape(target) + '"]'));
+    })
+      .catch(function (e) { fileNote.textContent = ''; groups.appendChild(errorCard('Could not read the settings: ' + e.message)); });
+  };
+
+  show();
+  pollState();
+})();
+</script>
+</body>
+</html>

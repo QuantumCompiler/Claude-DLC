@@ -13,17 +13,29 @@ def comment_body(f) -> str:
     parts = [f"**{LEVEL_ICON[f['level']]} {LEVEL_LABEL[f['level']]} · {f['title']}**", f['blurb'].strip()]
     if f.get('beyond_diff'):
         parts.append(f"**Beyond the diff:** {f['beyond_diff'].strip()}")
+    if f.get('note'):
+        parts.append(f.get('note').strip())
     if f.get('fix'):
         parts.append(f"**Suggested fix:**\n```{f.get('fix_lang', '')}\n{f['fix'].rstrip()}\n```")
     parts.append(f"<sub>counsel-review · found by {', '.join(f['skills'])} · confidence: {f['confidence']}</sub>")
     return '\n\n'.join(parts)
 
 
-def _summary(found, outside) -> str:
-    out = ['## counsel-review', report.counts_table(found['counts'])]
+def _summary(found, outside, review=None) -> str:
+    """The review's top comment. With your own review (from the app), your comment leads; a review with no
+    findings of yours is just that comment."""
+    review = review or {'decision': 'comment', 'comment': ''}
+    out = []
+    if review['decision'] == 'request_changes':
+        out.append('**Changes requested.**')
+    if review['comment'].strip():
+        out.append(review['comment'].strip())
+    if not found['findings'] and out:
+        return '\n\n'.join(out)
+    out += ['## counsel-review', report.counts_table(found['counts'])]
     if outside:
         out.append('**Findings outside the changed lines**')
-        out.extend(report.finding_block(f) for f in outside)
+        out.extend(report.finding_block(f, evidence=False) for f in outside)
     elif not found['findings']:
         out.append('No findings.')
     return '\n\n'.join(out)
@@ -50,10 +62,19 @@ def _anchor(f, ranges_by_path):
     return None
 
 
-def build(run_dir, runner=forge.run_cli) -> dict:
+def build(run_dir, runner=forge.run_cli, picked=False) -> dict:
+    """The draft. picked: only the findings you added in the app, each with your note."""
     d = Path(run_dir)
     change = _load(d, 'change.json')
-    found = _load(d, 'findings.json')
+    review = {'decision': 'comment', 'comment': ''}
+    if picked:
+        from . import triage
+        found = triage.picked(d)
+        review = triage.load(d)['review']
+        if not found['findings'] and review['decision'] == 'comment' and not review['comment'].strip():
+            raise ValueError('nothing to send: add findings in the app, write a review comment, or approve')
+    else:
+        found = _load(d, 'findings.json')
     kind = change.get('forge') or _load(d, 'state.json')['inputs'].get('forge')
     if kind not in ('github', 'gitlab'):
         raise forge.ForgeError("can't post: this repository's remote isn't recognised as GitHub or GitLab")
@@ -80,7 +101,8 @@ def build(run_dir, runner=forge.run_cli) -> dict:
     payload = {'forge': kind, 'number': pr['number'], 'head_sha': change['head_sha'],
                'base_sha': refs.get('base_sha') or change['base_sha'],
                'start_sha': refs.get('start_sha') or refs.get('base_sha') or change['base_sha'],
-               'inline': inline, 'summary': _summary(found, outside), 'posted': []}
+               'inline': inline, 'summary': _summary(found, outside, review), 'decision': review['decision'],
+               'posted': []}
     (d / 'comments.json').write_text(json.dumps(payload, indent=2, ensure_ascii=False))
     return payload
 
@@ -90,8 +112,15 @@ def post(run_dir, yes: bool, runner=forge.run_cli) -> dict:
         raise ValueError('not confirmed: show the draft to the user and pass --yes only after they agree')
     d = Path(run_dir)
     p = _load(d, 'comments.json')
-    cwd = _load(d, 'change.json')['repo_root']
+    change = _load(d, 'change.json')
     n = p['number']
+    # A diff-only review has no clone to tell gh/glab which repository: name it.
+    remote = change.get('remote') if change.get('diff_only') else None
+    cwd = str(d) if remote else change['repo_root']
+    host = ['--hostname', remote['host']] if remote and remote['host'] not in ('github.com', 'gitlab.com') else []
+    gh_repo = f"repos/{remote['repo']}" if remote else 'repos/{owner}/{repo}'
+    from urllib.parse import quote
+    gl_project = f"projects/{quote(remote['repo'], safe='')}" if remote else 'projects/:id'
     if p['forge'] == 'github':
         cs = []
         for c in p['inline']:
@@ -99,11 +128,12 @@ def post(run_dir, yes: bool, runner=forge.run_cli) -> dict:
             if c['start_line'] != c['line']:
                 item.update(start_line=c['start_line'], start_side='RIGHT')
             cs.append(item)
-        body = {'commit_id': p['head_sha'], 'event': 'COMMENT', 'body': p['summary'], 'comments': cs}
-        raw = runner(['gh', 'api', '--method', 'POST', f'repos/{{owner}}/{{repo}}/pulls/{n}/reviews', '--input', '-'],
+        event = {'approve': 'APPROVE', 'request_changes': 'REQUEST_CHANGES'}.get(p.get('decision'), 'COMMENT')
+        body = {'commit_id': p['head_sha'], 'event': event, 'body': p['summary'], 'comments': cs}
+        raw = runner(['gh', 'api', *host, '--method', 'POST', f'{gh_repo}/pulls/{n}/reviews', '--input', '-'],
                      cwd=cwd, stdin=json.dumps(body))
         url = (json.loads(raw or '{}') or {}).get('html_url')
-        return {'posted': len(cs), 'url': url}
+        return {'posted': len(cs), 'url': url, 'decision': p.get('decision', 'comment')}
     # GitLab takes one call per discussion: what went out is recorded as it goes, so a retry after a
     # failure part-way posts only the rest.
     posted = p.setdefault('posted', [])
@@ -113,13 +143,19 @@ def post(run_dir, yes: bool, runner=forge.run_cli) -> dict:
         body = {'body': c['body'], 'position': {'position_type': 'text', 'base_sha': p['base_sha'],
                                                 'start_sha': p.get('start_sha') or p['base_sha'], 'head_sha': p['head_sha'],
                                                 'new_path': c['path'], 'new_line': c['line']}}
-        runner(['glab', 'api', '--method', 'POST', f'projects/:id/merge_requests/{n}/discussions', '--input', '-'],
+        runner(['glab', 'api', *host, '--method', 'POST', f'{gl_project}/merge_requests/{n}/discussions', '--input', '-'],
                cwd=cwd, stdin=json.dumps(body))
         posted.append(c['id'])
         (d / 'comments.json').write_text(json.dumps(p, indent=2, ensure_ascii=False))
     if 'summary' not in posted:
-        runner(['glab', 'api', '--method', 'POST', f'projects/:id/merge_requests/{n}/notes', '--input', '-'],
+        runner(['glab', 'api', *host, '--method', 'POST', f'{gl_project}/merge_requests/{n}/notes', '--input', '-'],
                cwd=cwd, stdin=json.dumps({'body': p['summary']}))
         posted.append('summary')
         (d / 'comments.json').write_text(json.dumps(p, indent=2, ensure_ascii=False))
-    return {'posted': len(p['inline']), 'url': None}
+    # GitLab can approve through its API; it has no "request changes" state glab can set, so that one is
+    # the summary comment's opening line.
+    if p.get('decision') == 'approve' and 'approve' not in posted:
+        runner(['glab', 'api', *host, '--method', 'POST', f'{gl_project}/merge_requests/{n}/approve'], cwd=cwd)
+        posted.append('approve')
+        (d / 'comments.json').write_text(json.dumps(p, indent=2, ensure_ascii=False))
+    return {'posted': len(p['inline']), 'url': None, 'decision': p.get('decision', 'comment')}

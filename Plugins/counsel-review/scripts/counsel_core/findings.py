@@ -8,14 +8,16 @@ from . import LEVEL_RANK, LEVELS
 CONFIDENCE = ('high', 'medium', 'low')
 CONTEXT = 3
 REQUIRED = ('level', 'title', 'file', 'start_line', 'end_line', 'blurb', 'confidence')
-OPTIONAL_TEXT = ('beyond_diff', 'fix', 'fix_lang')
+OPTIONAL_TEXT = ('beyond_diff', 'evidence', 'fix', 'fix_lang')
 
 
 class Rejected(Exception):
     pass
 
 
-def _validate(f, root: Path, line_counts: dict) -> dict:
+def _validate(f, root, line_counts: dict, shown=None) -> dict:
+    """One finding checked and anchored. shown: for a diff-only review, the lines the diff shows per file
+    ({line: text}); a finding must point at those, as there is no checkout to read."""
     if not isinstance(f, dict):
         raise Rejected('a finding must be an object')
     missing = [k for k in REQUIRED if f.get(k) in (None, '')]
@@ -34,6 +36,8 @@ def _validate(f, root: Path, line_counts: dict) -> dict:
     if s < 1 or e < s:
         raise Rejected(f'line range {s}-{e} is not a range')
     rel = f['file'].strip().removeprefix('./')
+    if shown is not None:
+        return _validate_shown(f, rel, s, e, shown)
     path = (root / rel).resolve()
     if root.resolve() not in path.parents:
         raise Rejected(f'{rel} is outside the repository')
@@ -53,6 +57,33 @@ def _validate(f, root: Path, line_counts: dict) -> dict:
             out[k] = f[k]
     lo, hi = max(1, s - CONTEXT), min(len(lines), e + CONTEXT)
     out['snippet'] = {'start': lo, 'lines': lines[lo - 1:hi], 'flagged': list(range(s, e + 1))}
+    return out
+
+
+def _kept(f, rel) -> dict:
+    out = {k: f[k] for k in REQUIRED}
+    out['file'] = rel
+    for k in OPTIONAL_TEXT:
+        if isinstance(f.get(k), str) and f[k].strip():
+            out[k] = f[k]
+    return out
+
+
+def _validate_shown(f, rel, s, e, shown) -> dict:
+    lines = shown.get(rel)
+    if lines is None:
+        raise Rejected(f'{rel} is not in the diff (this review saw only the diff)')
+    missing = [n for n in range(s, e + 1) if n not in lines]
+    if missing:
+        raise Rejected(f'{rel} lines {s}-{e} are not all shown in the diff (this review saw only the diff)')
+    out = _kept(f, rel)
+    lo = s
+    while lo - 1 in lines and lo > s - CONTEXT:
+        lo -= 1
+    hi = e
+    while hi + 1 in lines and hi < e + CONTEXT:
+        hi += 1
+    out['snippet'] = {'start': lo, 'lines': [lines[n] for n in range(lo, hi + 1)], 'flagged': list(range(s, e + 1))}
     return out
 
 
@@ -95,7 +126,11 @@ def _in_diff(f, ranges: dict) -> bool:
 def check(run_dir, min_level: str) -> dict:
     run_dir = Path(run_dir)
     change = json.loads((run_dir / 'change.json').read_text())
-    root = Path(change['review_root'])
+    root = Path(change['review_root']) if change.get('review_root') else None
+    shown = None
+    if change.get('diff_only'):
+        raw = json.loads((run_dir / 'diff_lines.json').read_text())
+        shown = {p: {int(k): v for k, v in x['lines'].items()} for p, x in raw.items()}
     ranges = {f['path']: f['ranges'] for f in change['files']}
     line_counts, kept, rejected = {}, [], []
     for fp in sorted((run_dir / 'findings').glob('*.json')):
@@ -110,7 +145,7 @@ def check(run_dir, min_level: str) -> dict:
             continue
         for f in items:
             try:
-                v = _validate(f, root, line_counts)
+                v = _validate(f, root, line_counts, shown)
             except Rejected as e:
                 title = f.get('title') if isinstance(f, dict) else None
                 rejected.append({'skill': skill, 'title': title, 'reason': str(e)})

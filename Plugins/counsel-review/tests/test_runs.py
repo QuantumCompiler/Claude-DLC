@@ -26,7 +26,7 @@ class RunsTest(DataDirCase):
         run_dir = Path(r['run_dir'])
         self.assertTrue((run_dir / 'change.json').exists())
         self.assertEqual(r['inputs'], {'mode': 'self', 'target': None, 'routine': 'default', 'output': 'session',
-                                       'forge': None})
+                                       'forge': None, 'diff_only': False})
         self.assertIn('bugs', [s['name'] for s in r['pool']])
         self.assertFalse(r['empty'])
         state = json.loads((run_dir / 'state.json').read_text())

@@ -1,7 +1,7 @@
 ---
 name: review
 description: Review code changes like a careful colleague before they are merged - your own branch before opening a PR, or someone else's PR/MR - with line-anchored findings rated Critical, Medium or Low. Use when the user asks to review their branch, their changes, a PR or an MR, or runs /counsel-review.
-argument-hint: <self|peer> [PR/MR number or URL] [--routine name] [--output session|md|pr] [--base ref]
+argument-hint: <self|peer> [PR/MR number or URL] [--repo folder | --clone] [--routine name] [--output session|md|pr] [--base ref]
 allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" *), Bash(git *), Read, Write, Agent
 ---
 
@@ -13,6 +13,9 @@ Run a counsel-review review. Arguments: `$ARGUMENTS`
 - **routine**: `--routine <name>`; left out, the local default (normally `default`).
 - **output**: `--output session` (the report in this conversation), `md` (a markdown file in the repository's `.counsel-review/reports/`) or `pr` (comments on the PR/MR, after the user approves the draft). Left out, the local default (normally `session`).
 - **base**: `--base <ref>` to compare against something other than the default branch (self mode).
+- **repo**: `--repo <folder>` (quoted when it has spaces): the repository to review when it is not this conversation's own. In self mode it is the branch checked out there; in peer mode it is the user's local copy of the PR/MR's repository, so reviewers read the code as it is on their machine.
+- **clone**: `--clone` (peer mode, with a PR/MR link): there is no local copy, so the helper clones the link's repository into the plugin's data folder (reused next time) and reviews from there.
+- **diff only**: `--diff-only` (peer mode, with a PR/MR link): nothing is downloaded but the PR/MR's diff. `change.diff_only` is then true, `change.review_root` is null and `change.diff_file` is the diff (with context lines); give the hunter and every reviewer `diff_file` in place of `review_root` and `base_sha`, and tell them this review has only the diff.
 
 When invoked in plain words ("review my branch", "review MR 97 and post it"), work out these inputs from the request. Leave out what the user didn't say: the helper fills in the local defaults.
 
@@ -20,7 +23,7 @@ Below, `counsel` means `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py"`. Eve
 
 ## Steps
 
-1. **Start.** Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" start --cwd "$CLAUDE_PROJECT_DIR"` with `--mode`, `--target`, `--routine`, `--output`, `--base` as given. Keep `run_id`, `run_dir`, `inputs`, `routine`, `pool`, `change` and `models` from its output. If `empty` is true, tell the user there is nothing to review between the branch and its base, and stop.
+1. **Start.** Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" start --cwd "$CLAUDE_PROJECT_DIR"` with `--mode`, `--target`, `--routine`, `--output`, `--base`, `--repo` (quoted), `--clone` and `--diff-only` as given. Keep `run_id`, `run_dir`, `inputs`, `routine`, `pool`, `change` and `models` from its output. If `empty` is true, tell the user there is nothing to review between the branch and its base, and stop.
 
 2. **Hunt.** If `routine.hunter` is true: run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" phase --run <run_id> --phase hunting`, then use the Agent tool with `subagent_type: "counsel-review:counsel-hunter"` (and `model` set to `models.hunter` unless it is `inherit`). Give it `run_dir`, `change.review_root`, the base commit from `<run_dir>/change.json` (`base_sha`), and the pool as a list of name, `applies` and path. It writes `<run_dir>/plan.json`.
    If `routine.hunter` is false, write `<run_dir>/plan.json` yourself: every pool skill in `run` with all changed files, `skipped` empty.

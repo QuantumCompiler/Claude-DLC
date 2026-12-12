@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.1.5.
+Status: version 0.1.6.
 
 ## Install
 
@@ -24,7 +24,7 @@ It needs Python 3.11 or later, and `gh` for GitHub or `glab` for GitLab when rev
 /counsel-review <self|peer> [PR/MR] [--routine name] [--output session|md|pr] [--base ref]
 ```
 
-`/cr` is the same command. With no arguments it asks for the mode, the routine and the output, one at a time; `/cr setup` puts them all on one pane.
+`/cr` is the same command. With no arguments it opens counsel-review's home page (see [The web app](#the-web-app)); with a mode it starts the review right away.
 
 | Example | What it does |
 | --- | --- |
@@ -32,11 +32,12 @@ It needs Python 3.11 or later, and `gh` for GitHub or `glab` for GitLab when rev
 | `/cr self --output md` | The same, written to `.counsel-review/reports/<branch>-<time>.md` in the repository (kept out of git) |
 | `/cr peer 482` | Reviews GitHub PR #482 in a temporary worktree; your checkout is never touched |
 | `/cr peer !97 --routine pre-release --output pr` | Reviews GitLab MR !97 with a custom routine, then shows the draft comments and posts them only if you say yes |
-| `/counsel-review:create` (or `/cr create`) | A chat on a local web page (in the browser pane) that makes a new review skill or a new routine; see [Your own routines and skills](#your-own-routines-and-skills) |
-| `/counsel-review:settings` (or `/cr settings`) | Opens the settings page (in the browser pane): the defaults, the hunter and reviewer models, GitLab hosts, and an on/off switch for each review skill |
-| `/cr setup` | Opens the setup pane: dropdowns for mode, routine and output, fields for the PR/MR and base branch, then **Run review** or **Save as my defaults** |
-| `/cr routines` | Lists routines and review skills; `/cr routines new <name>` and `/cr routines new-skill <name>` make your own |
-| `/cr pane` | Opens the findings pane |
+| `/cr` | Opens the home page: reviews running now, the latest review here, and a way to every view |
+| `/cr setup` | Opens **New Review**: the repository and branch to compare with, or a PR/MR link and (optionally) your local copy of its repository, plus routine and output, then **Start review** |
+| `/cr pane` | Opens the latest review of this repository, with its findings |
+| `/counsel-review:routines` (or `/cr routines`) | Opens **Routines & Skills**; `/cr routines show <name>` opens that routine |
+| `/counsel-review:create` (or `/cr create`) | Opens **Create**, a chat that makes a new review skill or routine; see [Your own routines and skills](#your-own-routines-and-skills) |
+| `/counsel-review:settings` (or `/cr settings`) | Opens **Settings**: defaults, models, GitLab hosts, and an on/off switch for each review skill |
 
 You can also just ask: "review my branch", "review MR 97 and post it". The skills underneath are `/counsel-review:review` and `/counsel-review:routines`.
 
@@ -46,22 +47,23 @@ You can also just ask: "review my branch", "review MR 97 and post it". The skill
 | --- | --- | --- |
 | mode | `self`: your branch against its base. `peer`: a PR/MR by number (`482`, `#482`, `!97`) or URL | `self` |
 | routine | `default` (every enabled skill, the hunter chooses), or one of your own | `default` |
+| repo | `--repo <folder>`: the repository to review when it isn't the conversation's own (self: the branch checked out there; peer: your local copy of the PR's repository). `--diff-only` (peer, with the PR/MR link): no repository at all, only the diff. `--clone` (peer, with the PR/MR link): the link's repository is cloned into the plugin's data folder and reused | the conversation's repository |
 | output | `session`: the report in the conversation. `md`: a markdown file. `pr`: inline comments plus a summary on the PR/MR, after you approve the draft | `session` |
 
-Change the defaults with **Save as my defaults** in `/cr setup`, or on the settings page.
+Change the defaults with **Save mode, routine and output as my defaults** on the New Review form, or on the Settings page.
 
 ### Settings
 
-`/counsel-review:settings` (or `/cr settings`) opens a settings page with every setting. In the desktop app it opens in Claude's browser pane; in a terminal, in your browser.
+`/counsel-review:settings` (or `/cr settings`) opens the app's Settings view, with every setting.
 
-- **Defaults:** mode, routine and output, for a bare `/counsel-review` and `/cr setup`.
+- **Defaults:** mode, routine and output, for `/cr self` and the New Review form.
 - **Models:** the hunter's and the reviewers' (`inherit` is this session's model; `haiku`, `sonnet`, `opus`, `fable`).
 - **GitLab:** self-hosted GitLab servers, comma-separated.
 - **Review skills:** an on/off switch for each one. A skill switched off is left out of routines that use `"all"`; a routine that names it still runs it.
 
 Each setting shows whether it is the default, set in the file, or changed and not saved yet. **Reset to default** puts one back, and **Save** writes every change at once. A value that isn't allowed is refused with the reason, and nothing is saved.
 
-The page is served by `scripts/page_server.py` on `127.0.0.1` at a random port, behind a random token; it reads and saves through the same checks as `counsel.py settings`, and the server stops by itself two minutes after the tab is closed. Without the mod, the same command shows the settings as text.
+It saves through the same checks as `counsel.py settings`. Without the mod, the same command shows the settings as text.
 
 They live in `settings.toml` in the plugin's data folder (`python3 scripts/counsel.py paths` prints it), which you can also edit by hand:
 
@@ -85,9 +87,9 @@ Peer !97 (GitLab) · pre-release · MR · review 4/6
 Self · Default · Session · 🔴1 🟠3 🟡4
 ```
 
-Claude Code labels the item with the plugin's name and gives it about 40 columns, so it is kept short; the findings pane heads its list with the full form, `Mode - Self, Routine - Default, Output - Session`.
+Claude Code labels the item with the plugin's name and gives it about 40 columns, so it is kept short; the app's Home and Reviews pages spell it out.
 
-A toast says when a review finishes, and the findings pane lists its findings by level.
+A toast says when a review finishes, and its page under Reviews lists its findings by level.
 
 ## Review skills
 
@@ -122,7 +124,7 @@ notes = "Release branch. Treat any public API change as Critical."
 
 ### Creating one
 
-`/counsel-review:create` (or `/cr create`) opens **counsel-review: create**, a chat on a small local web page, separate from your main conversation. In the desktop app it opens in Claude's browser pane; in a terminal, in your browser.
+`/counsel-review:create` (or `/cr create`, or **New routine** / **New skill** under Routines & Skills) opens the app's **Create** view: a chat separate from your main conversation.
 
 1. It asks whether you want a new review skill or a new routine.
 2. **A skill:** it asks what the skill should look for and what makes a finding Critical, Medium or Low, then drafts it in the built-in skills' shape.
@@ -131,7 +133,38 @@ notes = "Release branch. Treat any public API change as Critical."
 
 The reply box grows as you type (Enter sends, Shift+Enter starts a new line) and can be resized by its corner.
 
-How it works: the mod starts a small server (`scripts/page_server.py`) on `127.0.0.1` at a random port, behind a random token, and runs the conversation itself with this session's model, so there is no API key to set up and your main conversation sees none of it. The model can only list and read review skills, check a draft and propose it. Opening the page takes one short step in the main conversation (the `create` skill opens the address). The server stops by itself two minutes after the chat ends or the session closes. Without the mod, the same command asks the same questions in the main conversation.
+The mod runs the chat itself with this session's model, so there is no API key to set up and your main conversation sees none of it. The model can only list and read review skills, check a draft and propose it. Without the mod, the same command asks the same questions in the main conversation.
+
+## The web app
+
+`/cr` opens counsel-review's home page; every other command opens its own view of the same app. In the desktop app it opens in Claude's browser pane; in a terminal, in your browser. Each view links to the others from the bar at the top.
+
+| View | Shows |
+| --- | --- |
+| **Home** | Reviews running now, each as a card with its progress; the latest review of this repository; and a card for each view |
+| **Reviews** | **Running now** at the top, then the archive of every review on this machine, newest first, filtered by repository (it starts on the one you are in). **New Review** opens the form (see below), then **Start review** |
+| A review | Everything about one review: what was reviewed, when, how long it took; its findings by level (click a count to hide a level), each opening to the code, the reasoning, what lies beyond the diff, the suggested fix and why the reviewer thinks it is real, with your own call on it (see below); the hunter's plan (which skills ran on which files, and which were skipped and why); the findings the checker dropped and why; and the report as it was shown in the chat, the Markdown file's path, or the PR/MR comments as they look on the PR (each with the lines it is on), which were posted, and whether the review approved or requested changes. **Run again** starts the same review, on the same repository (or the same diff), from any session; **Delete** removes it for good, after asking |
+| **Routines & Skills** | Every routine (its skills, who picks them, the minimum level, its recent reviews) and every review skill in full, with the routines that use it. **New routine** and **New skill** start a Create chat |
+| **Create** | The creator chat |
+| **Settings** | Every setting, saved all at once |
+
+**New Review** says exactly what will be reviewed:
+
+- **My branch (local):** pick the **Repository** (the conversation's own, any you picked or reviewed before, or **Another folder…**, typed or browsed to). It shows the branch checked out there, how far ahead it is and whether there are uncommitted changes; **Compare with** lists that repository's branches, starting on its default.
+- **A PR or MR:** paste its link; the form reads which forge, repository and number it is. **Local copy** starts on **Git Diff Only**, and offers the copies of that repository on this machine (matched by their `origin` remote), **Another folder…**, or **None: clone the repository**. Git Diff Only downloads nothing but the PR's diff: reviewers see the changed lines and the lines around them, and findings must point at lines the diff shows (a Markdown report stays with the review, as there is no repository to put it in). With a local copy, reviewers read your code as it is on your machine (your CLAUDE.md, your setup), with the PR checked out on the side. With none, the repository is cloned into counsel-review's data folder (blobless, kept for the next review), so reviewers still see the whole repository and not just the diff. A folder that is a copy of another repository is refused.
+
+**Your call on each finding.** Part of a reviewer's job is convincing you: every finding carries **Why the reviewer thinks this is real**, what they traced and read to confirm it. Under it you mark the finding **Valid**, **Not valid** or **Not sure**, write a **note for the author** (saved as you type), and press **Add to the review**. A bar above the findings counts what you have added and sends it on:
+
+- a review of someone's PR/MR: above the findings, **Your review** sets what the review does (**Comment only**, **Approve** or **Request changes**) and an optional review comment that opens it. **Post N comments and approve…** (the button names what it will do) hands it all to your Claude Code conversation, which shows the draft and posts only when you say yes there. Only the findings you added go, each with your note; an approval or a comment alone can be sent too. GitHub posts it as one review with that state (and refuses approving or requesting changes on your own PR). GitLab approves after the comments; it has no "request changes" state that can be set from here, so that choice opens your comment with "Changes requested.";
+- a review of your own branch: **Report with N** shows the same as a Markdown report there, and saves it to hand on if you say so.
+
+A finding you marked Not valid can't be added. Your calls stay with the review (`triage.json` in its folder); the reviewers never see or change them.
+
+**Search.** Home has a search box over everything: pages, settings, reviews, the findings in them (their titles, files and reasoning), routines, and review skills (their full text). Results are grouped by kind and each opens where it points: a finding opens its review with that finding expanded, a setting scrolls to it. Arrow keys move through the results and Enter opens one. Reviews, Routines & Skills and Settings each have their own search bar for just that page; `/` puts the cursor in it.
+
+Reviews are kept in the plugin's data folder until you delete them; each is a few kilobytes. A review started from the app or while it is open shows under Running now, and the app opens it when it finishes. PR/MR comments are still only posted after you say yes in the conversation.
+
+How it works: the mod starts one small server for the session (`scripts/page_server.py`) on `127.0.0.1` at a random port, behind a random token. The server answers the read-only views and the settings itself; for the creator's model, starting a review, and moving the page to the view a command names, it relays to the mod. When the app is already open in a tab, a command just moves it to its view; otherwise the plugin's `open` skill opens the address, which takes one short step in the main conversation (a mod can't open the browser pane itself). The server stops by itself two minutes after the session ends. If the app can't start, `/cr routines`, `/cr settings` and `/cr create` fall back to doing their job in the conversation.
 
 ## How it works
 
@@ -139,9 +172,11 @@ How it works: the mod starts a small server (`scripts/page_server.py`) on `127.0
 | --- | --- |
 | `skills/review` | The pipeline: start, hunt, review in parallel, check, output |
 | `agents/counsel-hunter` | Reads the change and writes the plan: which skills, on which files, and why the others were skipped |
-| `agents/counsel-reviewer` | One per planned skill: investigates beyond the diff and writes line-anchored findings |
+| `agents/counsel-reviewer` | One per planned skill: investigates beyond the diff and writes line-anchored findings, each with its evidence |
+| `skills/send` | Run by the app's Send: shows the findings you added as a draft and posts (or saves the report) only on your yes |
 | `scripts/counsel.py` | The helper: collects the change (a worktree for peer mode), keeps run state, checks every finding against the real file, removes duplicates, renders the report, builds and posts comments |
-| `hooks/register.tsx` | The mod: the `/counsel-review` command and its pickers, the setup pane, the status line, the findings pane |
+| `hooks/register.tsx` | The mod: the `/counsel-review` command, the status line, and the web app's bridge (its server, the creator's model, starting reviews) |
+| `scripts/page_server.py`, `assets/app.html` | The web app: its server and its one page; `counsel_core/archive.py` reads and deletes saved reviews for it, `counsel_core/search.py` searches reviews, findings, routines and skills |
 
 Findings whose file or lines don't exist are dropped before you see them, and overlapping findings from two skills are merged.
 
@@ -163,4 +198,6 @@ The first runs the helper's tests, the second the mod's. `claude plugin validate
 - Posting is one review per run on GitHub, and one discussion per finding on GitLab (a retry after a failure posts only what is left).
 - `pr` output from self mode needs the branch pushed and clean: the PR's head must be your local HEAD.
 - GitHub Enterprise hosts aren't recognised from the remote yet; name the PR as `#N` to review one.
+- A review of another repository than the conversation's own reads and runs commands there from this conversation; Claude Code may ask for permission to work in that folder.
+- Clones for reviews without a local copy stay in `<data>/clones/` until you delete them.
 - Peer mode hands the PR's description, comments and code to the review agents, which can run commands. Review PRs from people you don't trust with care.

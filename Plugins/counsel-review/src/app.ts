@@ -1,0 +1,37 @@
+// The web app's views and what its events carry, as plain values. Pure: no `$`.
+import type { Setup } from './setup'
+
+/** A view of the app: its hash route without the leading `#/`. */
+export type View = string
+
+/** The Routines & Skills view for `/counsel-review:routines <args>`: `show <name>` opens that routine. */
+export function routinesView(args: string): View {
+  const words = args.trim().split(/\s+/).filter(w => w !== '')
+  if (words[0] === 'show' && words[1] !== undefined) return `routines/routine/${encodeURIComponent(words[1])}`
+  return 'routines'
+}
+
+/** The page's Start review, as the setup that `runArgs` checks and turns into the review skill's arguments. */
+export function reviewEvent(e: Record<string, unknown>): Setup & { save: boolean } {
+  const text = (k: string): string => (typeof e[k] === 'string' ? (e[k] as string) : '')
+  const output = text('output')
+  return {
+    mode: text('mode') === 'peer' ? 'peer' : 'self',
+    target: text('target'),
+    routine: text('routine') || 'default',
+    output: output === 'md' || output === 'pr' ? output : 'session',
+    base: text('base'),
+    repo: text('repo'),
+    clone: e['clone'] === true,
+    diff: e['diff'] === true,
+    routines: [],
+    note: '',
+    save: e['save'] === true,
+  }
+}
+
+/** The review id a Send event names, or null when it isn't one (the server checks too). */
+export function sendId(e: Record<string, unknown>): string | null {
+  const id = e['id']
+  return typeof id === 'string' && /^\d{8}-\d{6}-[0-9a-f]{4}$/.test(id) ? id : null
+}

@@ -39,13 +39,13 @@ class DetectTest(unittest.TestCase):
         self.assertIsNone(forge.detect('', []))
 
     def test_parse_target(self):
-        self.assertEqual(forge.parse_target('482'), {'number': 482, 'kind': None, 'host': None})
-        self.assertEqual(forge.parse_target('#482'), {'number': 482, 'kind': 'github', 'host': None})
-        self.assertEqual(forge.parse_target('!97'), {'number': 97, 'kind': 'gitlab', 'host': None})
+        self.assertEqual(forge.parse_target('482'), {'number': 482, 'kind': None, 'host': None, 'repo': None})
+        self.assertEqual(forge.parse_target('#482'), {'number': 482, 'kind': 'github', 'host': None, 'repo': None})
+        self.assertEqual(forge.parse_target('!97'), {'number': 97, 'kind': 'gitlab', 'host': None, 'repo': None})
         self.assertEqual(forge.parse_target('https://github.com/acme/app/pull/482'),
-                         {'number': 482, 'kind': 'github', 'host': 'github.com'})
+                         {'number': 482, 'kind': 'github', 'host': 'github.com', 'repo': 'acme/app'})
         self.assertEqual(forge.parse_target('https://gitlab.example.com/team/app/-/merge_requests/97'),
-                         {'number': 97, 'kind': 'gitlab', 'host': 'gitlab.example.com'})
+                         {'number': 97, 'kind': 'gitlab', 'host': 'gitlab.example.com', 'repo': 'team/app'})
         with self.assertRaisesRegex(ValueError, 'PR/MR'):
             forge.parse_target('banana')
 

@@ -44,8 +44,8 @@ def cmd_skills(a):
 @command('start')
 def cmd_start(a):
     s = settings.load()
-    out = runs.start(a.cwd, mode=a.mode or s['mode'], target=a.target, routine=a.routine or s['routine'],
-                     output=a.output or s['output'], base=a.base)
+    out = runs.start(a.repo or a.cwd, mode=a.mode or s['mode'], target=a.target, routine=a.routine or s['routine'],
+                     output=a.output or s['output'], base=a.base, clone=a.clone, diff_only=a.diff_only)
     out['models'] = {'hunter': s['hunter_model'], 'reviewer': s['reviewer_model']}
     return out
 
@@ -57,7 +57,7 @@ def cmd_phase(a):
 
 @command('state')
 def cmd_state(a):
-    return runs.state_for(a.cwd)
+    return runs.state_for(a.cwd, latest=a.latest)
 
 
 @command('check')
@@ -80,15 +80,28 @@ def cmd_render(a):
     d = runs.run_dir(a.run)
     output = a.output or runs.load_state(a.run)['inputs']['output']
     if output == 'md':
-        path = report.write_md(d)
-        runs.set_report(a.run, str(path))
+        path = report.write_md(d, picked=a.picked)
+        if not a.picked:
+            runs.set_report(a.run, str(path))
         return {'path': str(path)}
-    return {'markdown': report.render(d)}
+    return {'markdown': report.render(d, picked=a.picked)}
 
 
 @command('comments')
 def cmd_comments(a):
-    return comments.build(runs.run_dir(a.run))
+    return comments.build(runs.run_dir(a.run), picked=a.picked)
+
+
+@command('picked')
+def cmd_picked(a):
+    """What the app's Send step works from: the review, how many findings were added, and where they go."""
+    from counsel_core import triage
+    d = runs.run_dir(a.run)
+    state, change = runs.load_state(a.run), runs.load_change(a.run)
+    pr = change.get('pr')
+    return {'run_id': a.run, 'mode': state['inputs']['mode'], 'phase': state['phase'],
+            'pr': {'number': pr['number'], 'url': pr.get('url'), 'title': pr.get('title')} if pr else None,
+            'sends_to': 'pr' if change.get('mode') == 'peer' else 'md'} | triage.summary(d)
 
 
 @command('post')
@@ -153,6 +166,9 @@ def parser():
     st.add_argument('--output', choices=['session', 'md', 'pr'])
     st.add_argument('--base')
     st.add_argument('--cwd', default='.')
+    st.add_argument('--repo', help='the repository to review, when not the one --cwd is in')
+    st.add_argument('--clone', action='store_true', help="peer mode with no local copy: clone the PR/MR link's repository")
+    st.add_argument('--diff-only', action='store_true', help='peer mode with no local copy: review only the diff, fetched from the forge')
     ph = sub.add_parser('phase')
     ph.add_argument('--run', required=True)
     ph.add_argument('--phase', required=True)
@@ -160,9 +176,13 @@ def parser():
     ph.add_argument('--done', type=int)
     s = sub.add_parser('state')
     s.add_argument('--cwd', default='.')
+    s.add_argument('--latest', action='store_true', help='the newest recent review of any repository')
     for name in ('cleanup', 'check', 'findings'):
         sub.add_parser(name).add_argument('--run', required=True)
-    sub.add_parser('comments').add_argument('--run', required=True)
+    cm = sub.add_parser('comments')
+    cm.add_argument('--run', required=True)
+    cm.add_argument('--picked', action='store_true', help='only the findings added in the app, with their notes')
+    sub.add_parser('picked').add_argument('--run', required=True)
     po = sub.add_parser('post')
     po.add_argument('--run', required=True)
     po.add_argument('--yes', action='store_true', help='only after the user agreed to the draft')
@@ -180,6 +200,7 @@ def parser():
     rd = sub.add_parser('render')
     rd.add_argument('--run', required=True)
     rd.add_argument('--output', choices=['session', 'md'])
+    rd.add_argument('--picked', action='store_true', help='only the findings added in the app, with their notes')
     return p, sub
 
 

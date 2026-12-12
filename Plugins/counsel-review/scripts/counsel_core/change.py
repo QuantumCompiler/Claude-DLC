@@ -1,4 +1,5 @@
 """Collecting the change under review: which files changed, and which new-side lines."""
+import json
 import re
 from pathlib import Path
 
@@ -180,14 +181,99 @@ def _resolve_kind(root, target_info, kind):
         'write the PR as #N (GitHub) or !N (GitLab), or add the host to gitlab_hosts in settings.toml')
 
 
+def diff_lines(text: str) -> dict:
+    """The new side of a diff with context: for each file, the lines the diff shows ({line: text}) and
+    which of them changed. A diff-only review knows the code only through these."""
+    parsed = parse_diff(text)
+    files = {f['path']: {'lines': {}, 'changed': []} for f in parsed
+             if f['path'] and f['status'] not in ('deleted', 'binary')}
+    names, cur, n = iter(parsed), None, 0
+    for line in text.split('\n'):
+        if line.startswith('diff --git '):
+            cur = files.get(next(names)['path'])
+            n = 0
+            continue
+        m = HUNK.match(line)
+        if m:
+            n = int(m.group(3))
+            continue
+        if cur is None or n == 0 or not line or line[0] not in ' +':
+            continue
+        cur['lines'][n] = line[1:]
+        if line[0] == '+':
+            cur['changed'].append(n)
+        n += 1
+    return files
+
+
+def collect_diff(target, run_dir, runner=None) -> dict:
+    """A PR/MR with no local copy at all: only its diff (with context) and its details, fetched from the
+    forge. Nothing is cloned; reviewers read the diff, and findings must point at lines it shows."""
+    runner = runner or forge.run_cli
+    info = forge.parse_target(target)
+    if not info['repo']:
+        raise ValueError('reviewing the diff only needs the PR/MR link, not just its number')
+    kind, slug = info['kind'], info['repo']
+    on = forge.repo_flag(kind, info['host'], slug)
+    pr = forge.fetch_pr(kind, info['number'], str(run_dir), runner=runner, repo=slug, host=info['host'])
+    sub = ['gh', 'pr', 'diff'] if kind == 'github' else ['glab', 'mr', 'diff']
+    text = runner([*sub, str(info['number']), '-R', on], cwd=str(run_dir))
+    (Path(run_dir) / 'pr.diff').write_text(text)
+    shown = diff_lines(text)
+    (Path(run_dir) / 'diff_lines.json').write_text(json.dumps(shown))
+    files = parse_diff(text)
+    for f in files:
+        f['ranges'] = _merge([[x, x] for x in shown.get(f['path'], {}).get('changed', [])])
+    return {
+        'mode': 'peer',
+        'forge': kind,
+        'diff_only': True,
+        'remote': {'host': info['host'], 'repo': slug},
+        'repo_root': f"{info['host']}/{slug}",
+        'review_root': None,
+        'diff_file': str(Path(run_dir) / 'pr.diff'),
+        'base': pr['base'],
+        'base_sha': None,
+        'head': pr['head_ref'],
+        'head_sha': pr['head_sha'],
+        'uncommitted': False,
+        'files': [_public(f) for f in files],
+        'stats': _summarise(files),
+        'pr': pr,
+    }
+
+
+def clone_for(target, runner=None) -> Path:
+    """A clone of the repository a PR/MR link points at, for reviewing it with no local copy. Kept under
+    <data>/clones/<host>/<repo> and fetched again on reuse; blobless, so it costs little until files are read."""
+    from . import paths
+    runner = runner or forge.run_cli
+    info = forge.parse_target(target)
+    if not info['repo']:
+        raise ValueError('reviewing without a local copy needs the PR/MR link, not just its number')
+    d = paths.local_dir('clones') / info['host'] / info['repo']
+    if (d / '.git').exists():
+        gitx.run(['fetch', '--quiet', '--prune', 'origin'], d)
+        return d
+    d.parent.mkdir(parents=True, exist_ok=True)
+    slug = info['repo'] if info['host'] in ('github.com', 'gitlab.com') else f"{info['host']}/{info['repo']}"
+    runner([forge.CLI[info['kind']], 'repo', 'clone', slug, str(d), '--', '--filter=blob:none', '--quiet'],
+           cwd=str(d.parent))
+    return d
+
+
 def collect_peer(repo, target, run_id, kind=None, runner=None) -> dict:
     """Someone else's PR/MR, checked out into a temporary worktree; the user's checkout is never touched."""
     from . import paths
     runner = runner or forge.run_cli
     root = gitx.root(repo)
     info = forge.parse_target(target)
+    if info['repo'] and not forge.same_repo(gitx.remote_url(root), info['host'], info['repo']):
+        theirs = forge.slug_of(gitx.remote_url(root)) or 'no origin remote'
+        raise ValueError(f"{root} is a copy of {theirs}, but the PR/MR is in {info['repo']}: "
+                         'pick its own local copy, or review it without one')
     kind = _resolve_kind(root, info, kind)
-    pr = forge.fetch_pr(kind, info['number'], root, runner=runner)
+    pr = forge.fetch_pr(kind, info['number'], root, runner=runner, repo=info['repo'], host=info['host'])
     head_sha = pr['head_sha']
     if not gitx.ok(['cat-file', '-e', head_sha + '^{commit}'], root):
         gitx.run(['fetch', '--quiet', 'origin', forge.fetch_ref(kind, info['number'])], root)
@@ -222,7 +308,7 @@ def collect_peer(repo, target, run_id, kind=None, runner=None) -> dict:
 
 def cleanup(c: dict) -> bool:
     """Removes a peer review's worktree; nothing to do for self mode."""
-    if c.get('mode') != 'peer' or c['review_root'] == c['repo_root']:
+    if c.get('mode') != 'peer' or c.get('diff_only') or c['review_root'] == c['repo_root']:
         return False
     if Path(c['review_root']).exists():
         gitx.run(['worktree', 'remove', '--force', c['review_root']], c['repo_root'])

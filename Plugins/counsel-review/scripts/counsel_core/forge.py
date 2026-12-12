@@ -56,24 +56,52 @@ def parse_target(target: str) -> dict:
     m = re.fullmatch(r'([#!]?)(\d+)', t)
     if m:
         kind = {'#': 'github', '!': 'gitlab'}.get(m.group(1))
-        return {'number': int(m.group(2)), 'kind': kind, 'host': None}
+        return {'number': int(m.group(2)), 'kind': kind, 'host': None, 'repo': None}
     u = urlparse(t)
     if u.scheme in ('http', 'https') and u.hostname:
-        m = re.search(r'/-/merge_requests/(\d+)', u.path)
+        m = re.match(r'^/(.+?)/-/merge_requests/(\d+)', u.path)
         if m:
-            return {'number': int(m.group(1)), 'kind': 'gitlab', 'host': u.hostname}
-        m = re.search(r'/pull/(\d+)', u.path)
+            return {'number': int(m.group(2)), 'kind': 'gitlab', 'host': u.hostname, 'repo': m.group(1)}
+        m = re.match(r'^/([^/]+/[^/]+)/pull/(\d+)', u.path)
         if m:
-            return {'number': int(m.group(1)), 'kind': 'github', 'host': u.hostname}
+            return {'number': int(m.group(2)), 'kind': 'github', 'host': u.hostname, 'repo': m.group(1)}
     raise ValueError(f'{target!r} is not a PR/MR: give a number (482, #482, !97) or its URL')
 
 
-def fetch_pr(kind: str, number: int, cwd, runner=run_cli) -> dict:
+def slug_of(remote_url: str) -> str | None:
+    """owner/repo (or group/sub/project) from a git remote URL, without .git."""
+    if not remote_url:
+        return None
+    m = re.match(r'^[\w.-]+@[\w.-]+:(.+)$', remote_url)
+    path = m.group(1) if m else urlparse(remote_url).path
+    path = path.strip('/').removesuffix('.git')
+    return path or None
+
+
+def same_repo(remote_url: str, host: str, slug: str) -> bool:
+    """Whether a local clone's remote is the repository a PR/MR link points at."""
+    return ((host_of(remote_url) or '').lower() == (host or '').lower()
+            and (slug_of(remote_url) or '').lower() == (slug or '').lower())
+
+
+def repo_flag(kind: str, host: str | None, repo: str) -> str:
+    """What gh/glab's -R takes for a repository on a host: the bare path on github.com and gitlab.com."""
+    if not host or host in ('github.com', 'gitlab.com'):
+        return repo
+    return f'{host}/{repo}' if kind == 'github' else f'https://{host}/{repo}'
+
+
+def fetch_pr(kind: str, number: int, cwd, runner=run_cli, repo=None, host=None) -> dict:
+    """A PR/MR's details and existing comments. repo (owner/repo) names the repository explicitly, as a
+    pasted link does; without it, gh and glab use the one cwd is a clone of."""
     if kind == 'github':
-        raw = json.loads(_call(runner, ['gh', 'pr', 'view', str(number), '--json',
+        on = ['-R', repo_flag(kind, host, repo)] if repo else []
+        api_host = ['--hostname', host] if repo and host and host != 'github.com' else []
+        path = f'repos/{repo}' if repo else 'repos/{owner}/{repo}'
+        raw = json.loads(_call(runner, ['gh', 'pr', 'view', str(number), *on, '--json',
                                         'number,url,title,body,author,headRefOid,baseRefName,headRefName,comments'], cwd))
-        review = json.loads(_call(runner, ['gh', 'api', '--paginate',
-                                           f'repos/{{owner}}/{{repo}}/pulls/{number}/comments'], cwd) or '[]')
+        review = json.loads(_call(runner, ['gh', 'api', *api_host, '--paginate',
+                                           f'{path}/pulls/{number}/comments'], cwd) or '[]')
         comments = [{'path': c.get('path'), 'line': c.get('line'), 'author': (c.get('user') or {}).get('login'),
                      'body': c.get('body', '')} for c in review]
         comments += [{'path': None, 'line': None, 'author': (c.get('author') or {}).get('login'),
@@ -82,9 +110,13 @@ def fetch_pr(kind: str, number: int, cwd, runner=run_cli) -> dict:
                 'author': (raw.get('author') or {}).get('login'), 'head_sha': raw['headRefOid'],
                 'base': raw['baseRefName'], 'head_ref': raw['headRefName'], 'comments': comments}
     if kind == 'gitlab':
-        raw = json.loads(_call(runner, ['glab', 'mr', 'view', str(number), '-F', 'json'], cwd))
-        discussions = json.loads(_call(runner, ['glab', 'api', '--paginate',
-                                                f'projects/:id/merge_requests/{number}/discussions'], cwd) or '[]')
+        from urllib.parse import quote
+        on = ['-R', repo_flag(kind, host, repo)] if repo else []
+        api_host = ['--hostname', host] if repo and host and host != 'gitlab.com' else []
+        project = quote(repo, safe='') if repo else ':id'
+        raw = json.loads(_call(runner, ['glab', 'mr', 'view', str(number), *on, '-F', 'json'], cwd))
+        discussions = json.loads(_call(runner, ['glab', 'api', *api_host, '--paginate',
+                                                f'projects/{project}/merge_requests/{number}/discussions'], cwd) or '[]')
         comments = []
         for d in discussions:
             for n in d.get('notes', []):

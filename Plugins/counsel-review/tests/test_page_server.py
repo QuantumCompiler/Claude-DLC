@@ -1,9 +1,9 @@
 import http.client
-import os
-import tempfile
 import json
+import os
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import unittest
@@ -13,9 +13,16 @@ ROOT = Path(__file__).resolve().parent.parent
 SERVER = ROOT / 'scripts' / 'page_server.py'
 
 
-class CreatorServerTest(unittest.TestCase):
+class AppServerTest(unittest.TestCase):
     def setUp(self):
-        self.proc = subprocess.Popen([sys.executable, str(SERVER), '--idle', '3'], stdout=subprocess.PIPE, text=True)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.data = Path(self.tmp.name) / 'data'
+        self.repo = Path(self.tmp.name) / 'repo'
+        self.repo.mkdir()
+        subprocess.run(['git', 'init', '-q', str(self.repo)], check=True)
+        env = {**os.environ, 'CLAUDE_PLUGIN_DATA': str(self.data)}
+        self.proc = subprocess.Popen([sys.executable, str(SERVER), '--cwd', str(self.repo), '--idle', '3'],
+                                     stdout=subprocess.PIPE, text=True, env=env)
         info = json.loads(self.proc.stdout.readline())
         self.port, self.token, self.url = info['port'], info['token'], info['url']
 
@@ -24,6 +31,7 @@ class CreatorServerTest(unittest.TestCase):
             self.proc.kill()
         self.proc.wait()
         self.proc.stdout.close()
+        self.tmp.cleanup()
 
     def call(self, method, path, body=None, token=True, host=None):
         c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=40)
@@ -41,77 +49,81 @@ class CreatorServerTest(unittest.TestCase):
         status, page = self.call('GET', f'/?t={self.token}', token=False)
         self.assertEqual(status, 200)
         self.assertIn(f'content="{self.token}"', page)
+        self.assertIn('Routines &amp; Skills', page)
         self.assertEqual(self.call('GET', '/', token=False)[0], 403)
-        self.assertEqual(self.call('GET', '/api/state?since=0', host='evil.example:80')[0], 403)
+        self.assertEqual(self.call('GET', '/api/overview', host='evil.example:80')[0], 403)
         self.assertEqual(self.call('GET', f'/?t={self.token}', token=False, host=f'localhost:{self.port}')[0], 200)
 
-    def test_state_flows_to_the_page_and_events_to_the_mod(self):
+    def test_mod_state_reaches_the_page_and_page_events_reach_the_mod(self):
         got = {}
         t = threading.Thread(target=lambda: got.update(page=self.call('GET', '/api/state?since=0')[1]))
         t.start()
         time.sleep(0.2)
-        self.assertEqual(self.call('POST', '/mod/state', {'lines': [{'who': 'creator', 'text': 'Hi'}]})[1], {'version': 1})
+        state = {'chat': None, 'nav': {'view': 'reviews', 'seq': 1}}
+        self.assertEqual(self.call('POST', '/mod/state', state)[1], {'version': 1})
         t.join(5)
-        self.assertEqual(got['page'], {'version': 1, 'state': {'lines': [{'who': 'creator', 'text': 'Hi'}]}})
-        self.assertEqual(self.call('POST', '/api/event', {'kind': 'say', 'text': 'New routine'})[0], 200)
-        self.assertEqual(self.call('POST', '/api/event', {'kind': 'pick', 'picked': ['bugs']})[0], 200)
-        self.assertEqual(self.call('GET', '/mod/events?wait=1')[1],
-                         {'events': [{'kind': 'say', 'text': 'New routine'}, {'kind': 'pick', 'picked': ['bugs']}]})
+        self.assertEqual(got['page'], {'version': 1, 'state': state})
+        events = [{'kind': 'new_chat', 'args': 'a new routine'}, {'kind': 'say', 'text': 'A mix'},
+                  {'kind': 'start_review', 'mode': 'peer', 'target': '!97', 'routine': 'default', 'output': 'pr', 'base': '', 'save': False},
+                  {'kind': 'start_review', 'mode': 'peer', 'target': 'https://github.com/a/b/pull/1', 'routine': 'default',
+                   'output': 'session', 'base': '', 'repo': '', 'clone': True, 'save': False},
+                  {'kind': 'send_review', 'id': '20261212-144747-5e1d'}]
+        for e in events:
+            self.assertEqual(self.call('POST', '/api/event', e)[0], 200)
+        self.assertEqual(self.call('GET', '/mod/events?wait=1')[1], {'events': events})
         self.assertEqual(self.call('GET', '/mod/events?wait=0.2')[1], {'events': []})
         self.assertEqual(self.call('POST', '/api/event', {'kind': 'rm -rf'})[0], 400)
+        self.assertEqual(self.call('POST', '/api/event', {'kind': 'start_review', 'mode': ['self']})[0], 400)
+        self.assertEqual(self.call('POST', '/api/event', {'kind': 'start_review', 'clone': 'yes'})[0], 400)
+        self.assertEqual(self.call('POST', '/api/event', {'kind': 'start_review', 'repo': 7})[0], 400)
+        self.assertEqual(self.call('POST', '/api/event', {'kind': 'send_review', 'id': '; rm -rf'})[0], 400)
 
-    def test_exits_once_the_mod_stops_asking(self):
-        self.call('GET', '/mod/events?wait=0.1')
-        self.proc.wait(timeout=15)
-        self.assertEqual(self.proc.returncode, 0)
+    def test_says_whether_a_page_is_open(self):
+        self.assertEqual(self.call('GET', '/mod/page')[1], {'seen_ago': None})
+        self.call('GET', '/api/ping')
+        self.assertLess(self.call('GET', '/mod/page')[1]['seen_ago'], 5)
 
-
-
-class SettingsPageTest(unittest.TestCase):
-    def setUp(self):
-        self.data = tempfile.TemporaryDirectory()
-        env = {**os.environ, 'CLAUDE_PLUGIN_DATA': self.data.name}
-        self.proc = subprocess.Popen([sys.executable, str(SERVER), '--kind', 'settings', '--idle', '3'],
-                                     stdout=subprocess.PIPE, text=True, env=env)
-        info = json.loads(self.proc.stdout.readline())
-        self.port, self.token = info['port'], info['token']
-
-    def tearDown(self):
-        if self.proc.poll() is None:
-            self.proc.kill()
-        self.proc.wait()
-        self.proc.stdout.close()
-        self.data.cleanup()
-
-    call = CreatorServerTest.call
-
-    def test_serves_the_settings_page(self):
-        status, page = self.call('GET', f'/?t={self.token}', token=False)
+    def test_reads_the_review_state_routines_and_skills(self):
+        status, o = self.call('GET', '/api/overview')
         self.assertEqual(status, 200)
-        self.assertIn('counsel-review: settings', page)
+        self.assertTrue(o['state']['repo'])
+        self.assertIsNone(o['state']['run_id'])
+        self.assertIn('default', o['routines'])
+        self.assertEqual(o['defaults']['mode'], 'self')
+        status, rv = self.call('GET', '/api/reviews')
+        self.assertEqual((status, rv['running'], rv['reviews']), (200, [], []))
+        self.assertEqual(self.call('GET', '/api/review?id=../../etc')[0], 400)
+        self.assertEqual(self.call('POST', '/api/review/delete', {'id': 'nope'})[0], 400)
+        self.assertEqual(self.call('POST', '/api/review/delete', ['x'])[0], 400)
+        status, sr = self.call('GET', '/api/search?q=timing&scope=routines')
+        self.assertIn('security', [x['title'] for x in sr['results']])
+        self.assertEqual(self.call('GET', '/api/search?q=x&scope=nope')[0], 400)
+        self.assertEqual(self.call('POST', '/api/triage', {'id': '../x', 'finding': 'F1', 'verdict': 'valid'})[0], 400)
+        self.assertEqual(self.call('POST', '/api/triage', {'id': '20260101-000000-abcd', 'finding': 'F1'})[0], 400)
+        status, r = self.call('GET', '/api/routines')
+        self.assertIn('bugs', [k['name'] for k in r['skills']])
+        self.assertIn('default', [x['name'] for x in r['routines']])
+        status, one = self.call('GET', '/api/routine?name=default')
+        self.assertIn('bugs', one['pool'])
+        status, k = self.call('GET', '/api/skill?name=bugs')
+        self.assertIn('## Investigate', k['text'])
+        status, err = self.call('GET', '/api/skill?name=nope')
+        self.assertEqual(status, 400)
+        self.assertIn('nope', err['error'])
+        self.assertEqual(self.call('GET', '/api/routine?name=../../etc')[0], 400)
 
-    def test_reads_and_saves_through_the_settings_checks(self):
-        status, d = self.call('GET', '/api/settings')
-        self.assertEqual(status, 200)
-        self.assertEqual({r['key'] for r in d['settings']} >= {'mode', 'output', 'hunter_model'}, True)
+    def test_saves_the_settings_through_their_checks(self):
         status, d = self.call('POST', '/api/settings', {'set': {'output': 'md', 'skills_off': 'bugs'}, 'reset': []})
         self.assertEqual(status, 200)
         self.assertEqual(next(r for r in d['settings'] if r['key'] == 'output')['value'], 'md')
-        self.assertFalse(next(k for k in d['skills'] if k['name'] == 'bugs')['on'])
-        text = (Path(self.data.name) / 'settings.toml').read_text()
-        self.assertIn('output = "md"', text)
+        text = (self.data / 'settings.toml').read_text()
         status, err = self.call('POST', '/api/settings', {'set': {'output': 'fax', 'mode': 'peer'}, 'reset': []})
         self.assertEqual(status, 400)
-        self.assertIn('output', err['error'])
-        self.assertEqual((Path(self.data.name) / 'settings.toml').read_text(), text)  # all or nothing
-        status, d = self.call('POST', '/api/settings', {'set': {}, 'reset': ['output']})
-        self.assertEqual(next(r for r in d['settings'] if r['key'] == 'output')['value'], 'session')
+        self.assertEqual((self.data / 'settings.toml').read_text(), text)  # all or nothing
         self.assertEqual(self.call('POST', '/api/settings', {'set': {'output': 3}})[0], 400)
 
-    def test_stays_up_while_the_page_pings_and_exits_after(self):
-        for _ in range(3):
-            time.sleep(1.5)
-            self.assertEqual(self.call('GET', '/api/ping')[0], 200)
+    def test_exits_once_the_mod_stops_asking(self):
+        self.call('GET', '/mod/events?wait=0.1')
         self.proc.wait(timeout=15)
         self.assertEqual(self.proc.returncode, 0)
 

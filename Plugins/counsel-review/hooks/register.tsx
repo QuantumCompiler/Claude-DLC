@@ -1,24 +1,22 @@
-// counsel-review's mod: the /counsel-review command, the status line and the findings pane.
-// The review itself is the plugin's skills and agents; this layer only asks, starts and shows.
+// counsel-review's mod: the /counsel-review command, the status line, and the web app's bridge.
+// The web app (scripts/page_server.py + assets/app.html) shows the home page and every view; this mod
+// starts its server, sends it to the view a command names, runs the creator's model, and starts the
+// reviews the app asks for. The review itself is the plugin's skills and agents.
 // Every use of `$` stays in this file: the engine follows `$` only into functions declared here.
-import type { EngineInterface, Register, RenderElement, RenderInput, Timer } from 'claude-code'
+import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import { parseArgs, toReviewArgs } from '../src/args'
-import type { Inputs } from '../src/args'
-import { LEVEL_HEADINGS, detail } from '../src/findings'
-import type { Finding, PaneData } from '../src/findings'
-import { MODE_OPTIONS, OUTPUT_OPTIONS, newSetup, runArgs } from '../src/setup'
-import type { Setup } from '../src/setup'
+import { reviewEvent, routinesView, sendId } from '../src/app'
+import type { View } from '../src/app'
+import { runArgs } from '../src/setup'
 import {
   SYSTEM, TOOLS, asDraft, asEvents, checklistOf, choiceOf, newChat, pageState, pickedAnswer, renderPrompt, textOf,
   toolCalls, waitsForPerson,
 } from '../src/creator'
 import type { Block, Chat, Turn } from '../src/creator'
-import { countsText, statusLine, statusSentence } from '../src/status'
+import { countsText, statusLine } from '../src/status'
 import type { HelperState } from '../src/status'
 
-const PANE_ID = 'counsel-review'
-const SETUP_ID = 'counsel-review-setup'
 const CREATE_STEPS = 12 // model calls in one go before the creator must hand back to the person
 const POLL_MS = 3000
 const IDLE_EVERY = 10 // while idle, read the state every 10th tick (30 s)
@@ -30,18 +28,19 @@ let poll: Timer | undefined
 let last: HelperState | undefined
 let ticks = 0
 let reading = false
-let opensPaneWhenDone = false
-let pane: PaneData = { findings: [], counts: null, label: '' }
-const expanded = new Set<string>()
-let setup: Setup | undefined
+let showsReviewWhenDone = false
+/** A review started from the app on another repository, or a clone: the status line follows the newest review anywhere. */
+let watchAny = false
 let chat: Chat = newChat()
+/** Whether a creator chat has started: before one, the Create view offers to start one. */
+let chatOpen = false
 let chatModel: string | undefined
 let chatGen = 0 // a new /counsel-review:create is a new chat: replies still on their way to the old one are dropped
-/** A local web page's server (scripts/page_server.py), while it runs. */
+/** The web app's server (scripts/page_server.py), while it runs: one for the session. */
 type PageServer = { base: string; url: string; token: string; proc: AsyncGenerator<unknown, unknown> }
-/** The creator's page; the settings page's server keeps its own. */
-let page: PageServer | undefined
-let settingsPage: PageServer | undefined
+let app: PageServer | undefined
+/** Where a command last sent the app; the page follows each new seq once. */
+let nav: { view: View; seq: number } = { view: '', seq: 0 }
 let python: { path: string; root: string; env: Record<string, string> } | undefined
 
 /** Finds a Python 3.11+ once, and the plugin's folder. */
@@ -84,7 +83,7 @@ async function refresh($: EngineInterface): Promise<void> {
   if (reading || cwd === undefined) return
   reading = true
   try {
-    const s = await runHelper<HelperState>($, ['state', '--cwd', cwd])
+    const s = await runHelper<HelperState>($, ['state', '--cwd', cwd, ...(watchAny ? ['--latest'] : [])])
     $.ui.status(statusLine(s))
     const finished = last?.active === true && !s.active && s.run_id === last.run_id
     last = s
@@ -99,12 +98,10 @@ async function refresh($: EngineInterface): Promise<void> {
 async function finish($: EngineInterface, s: HelperState): Promise<void> {
   if (s.phase === 'done' && s.counts !== null) $.ui.toast(`counsel-review: ${countsText(s.counts)}`)
   if (s.phase === 'failed') $.ui.toast('counsel-review: the review stopped; the conversation says why')
-  const found = await runHelper<{ findings: Finding[] }>($, ['findings', '--run', s.run_id as string])
-  pane = { findings: found.findings, counts: s.counts, label: statusSentence(s) }
-  expanded.clear()
-  $.ui.invalidate('ui.render')
-  if (opensPaneWhenDone && found.findings.length > 0) void $.ui.open({ id: PANE_ID, title: 'counsel-review' })
-  opensPaneWhenDone = false
+  // An open review page updates by itself; an app the review was started from goes to the finished review.
+  if (showsReviewWhenDone && s.run_id !== null) await sendTo($, `reviews/${s.run_id}`)
+  showsReviewWhenDone = false
+  watchAny = false
 }
 
 /**
@@ -130,137 +127,8 @@ function startPolling($: EngineInterface): void {
   })
 }
 
-async function askMissing($: EngineInterface, i: Inputs): Promise<Inputs | string> {
-  const mode = await $.ui.ask('Review whose code?', { header: 'Mode', options: ['Self: my branch', 'Peer: a PR or MR'] })
-  i.mode = mode.startsWith('Peer') ? 'peer' : 'self'
-  if (i.mode === 'peer') return NAME_TARGET
-  const listed = await runHelper<{ routines: { name: string }[] }>($, ['routines', 'list'])
-  const names = listed.routines.map(r => r.name)
-  if (names.length > 1) i.routine = await $.ui.ask('Which routine?', { header: 'Routine', options: names.slice(0, 3) })
-  const output = await $.ui.ask('Where should the findings go?', {
-    header: 'Output',
-    options: ['Session', 'Markdown file', 'PR / MR comments'],
-  })
-  i.output = output.startsWith('Markdown') ? 'md' : output.startsWith('PR') ? 'pr' : 'session'
-  return i
-}
-
-function drawPane($: EngineInterface, e: RenderInput): RenderElement {
-  const { Box, Button, Text } = $.ui.resolve(e)
-  if (pane.counts === null) {
-    return <Text dimColor>No review yet. Run /counsel-review self to review your branch.</Text>
-  }
-  const toggle = (id: string) => () => {
-    if (expanded.has(id)) expanded.delete(id)
-    else expanded.add(id)
-    $.ui.invalidate('ui.render')
-  }
-  return (
-    <Box flexDirection="column">
-      <Text bold>{pane.label}</Text>
-      {pane.findings.length === 0 && <Text>No findings.</Text>}
-      {LEVEL_HEADINGS.map(([level, heading]) => {
-        const group = pane.findings.filter(f => f.level === level)
-        if (group.length === 0) return null
-        return (
-          <Box flexDirection="column" marginTop={1}>
-            <Text bold>{`${heading} (${group.length})`}</Text>
-            {group.map(f => (
-              <Box flexDirection="column">
-                <Button key={f.id} onPress={toggle(f.id)}>{`${expanded.has(f.id) ? '▾' : '▸'} ${f.title}`}</Button>
-                {expanded.has(f.id) && (
-                  <Box flexDirection="column" marginLeft={2}>
-                    <Text dimColor>{detail(f)}</Text>
-                    <Text>{f.blurb}</Text>
-                    {f.beyond_diff !== undefined && <Text dimColor>{`Beyond the diff: ${f.beyond_diff}`}</Text>}
-                  </Box>
-                )}
-              </Box>
-            ))}
-          </Box>
-        )
-      })}
-    </Box>
-  )
-}
-
-/** Reads the saved defaults and the routines, and opens the setup pane on them. */
-async function openSetup($: EngineInterface): Promise<void> {
-  const [defaults, listed] = await Promise.all([
-    runHelper<{ mode: string; routine: string; output: string }>($, ['settings']),
-    runHelper<{ routines: { name: string }[] }>($, ['routines', 'list']),
-  ])
-  setup = newSetup(defaults, listed.routines.map(r => r.name))
-  $.ui.invalidate('ui.render')
-  await $.ui.open({ id: SETUP_ID, title: 'counsel-review setup', focus: true, closeOnEscape: true })
-}
-
-function changeSetup($: EngineInterface, change: Partial<Setup>): void {
-  if (setup === undefined) return
-  setup = { ...setup, note: '', ...change }
-  $.ui.invalidate('ui.render')
-}
-
-/** Run review: the review skill on the pane's choices, started from the press, outside any command hook. */
-async function runFromSetup($: EngineInterface): Promise<void> {
-  if (setup === undefined) return
-  const ready = runArgs(setup)
-  if ('problem' in ready) {
-    changeSetup($, { note: ready.problem })
-    return
-  }
-  opensPaneWhenDone = true
-  await $.ui.close({ id: SETUP_ID })
-  startPolling($)
-  await $.command.run({ command: 'counsel-review:review', args: ready.args })
-}
-
-/** Save as my defaults: what a bare /counsel-review run and the status line use. */
-async function saveFromSetup($: EngineInterface): Promise<void> {
-  if (setup === undefined) return
-  const s = setup
-  const saved = await runHelper<{ mode: string; routine: string; output: string }>($, [
-    'settings', '--mode', s.mode, '--routine', s.routine, '--output', s.output,
-  ])
-  changeSetup($, { note: `Saved as your defaults: ${saved.mode}, ${saved.routine}, ${saved.output}.` })
-  void refresh($)
-}
-
 function failed(what: string, error: unknown): string {
   return `${what}: ${error instanceof Error ? error.message : String(error)}`
-}
-
-function drawSetup($: EngineInterface, e: RenderInput): RenderElement {
-  const { Box, Button, Input, Select, Text } = $.ui.resolve(e)
-  const s = setup
-  if (s === undefined) return <Text dimColor>Run /counsel-review setup to set up a review.</Text>
-  return (
-    <Box flexDirection="column">
-      <Select key="mode" label="Mode" autoFocus options={MODE_OPTIONS} value={s.mode}
-        onSelect={v => changeSetup($, { mode: v === 'peer' ? 'peer' : 'self' })} />
-      {s.mode === 'peer' && (
-        <Input key="target" label="PR / MR" placeholder="482, !97 or a URL" value={s.target}
-          onInput={v => changeSetup($, { target: v })} onSubmit={v => changeSetup($, { target: v })} />
-      )}
-      <Select key="routine" label="Routine" options={s.routines.map(r => ({ value: r }))} value={s.routine}
-        onSelect={v => changeSetup($, { routine: v })} />
-      <Select key="output" label="Output" options={OUTPUT_OPTIONS} value={s.output}
-        onSelect={v => changeSetup($, { output: v === 'md' || v === 'pr' ? v : 'session' })} />
-      {s.mode === 'self' && (
-        <Input key="base" label="Base" placeholder="the default branch" value={s.base}
-          onInput={v => changeSetup($, { base: v })} onSubmit={v => changeSetup($, { base: v })} />
-      )}
-      <Box flexDirection="row" gap={2} marginTop={1}>
-        <Button key="run" onPress={() => void runFromSetup($).catch(err => changeSetup($, { note: failed('Could not start', err) }))}>
-          Run review
-        </Button>
-        <Button key="save" onPress={() => void saveFromSetup($).catch(err => changeSetup($, { note: failed('Could not save', err) }))}>
-          Save as my defaults
-        </Button>
-      </Box>
-      {s.note !== '' && <Text dimColor>{s.note}</Text>}
-    </Box>
-  )
 }
 
 function changeChat($: EngineInterface, next: Partial<Chat>): void {
@@ -268,80 +136,109 @@ function changeChat($: EngineInterface, next: Partial<Chat>): void {
   void pushState($)
 }
 
-/** Sends the page what to draw now. */
+/** Sends the page what to draw now: the creator's chat, and the view a command last named. */
 async function pushState($: EngineInterface): Promise<void> {
-  const p = page
+  const p = app
   if (p === undefined) return
   try {
     await $.http.fetch(`${p.base}/mod/state`, {
       method: 'POST', headers: { 'X-Token': p.token, 'Content-Type': 'application/json' },
-      body: JSON.stringify(pageState(chat)), timeoutMs: 10_000,
+      body: JSON.stringify({ chat: chatOpen ? pageState(chat) : null, nav }), timeoutMs: 10_000,
     })
   } catch (error) {
-    $.ui.log(failed('counsel-review creator page', error), { to: 'debug' })
+    $.ui.log(failed('counsel-review app', error), { to: 'debug' })
   }
 }
 
-/** Whether a page's server still answers. */
-async function answers($: EngineInterface, p: PageServer): Promise<boolean> {
+/** The app's server: the one already running, or a new one, with its event loop. */
+async function startApp($: EngineInterface): Promise<PageServer> {
+  const running = app
+  if (running !== undefined) {
+    try {
+      if ((await $.http.fetch(`${running.base}/api/ping`, { headers: { 'X-Token': running.token }, timeoutMs: 5000 })).ok) return running
+    } catch {
+      // gone: start another
+    }
+    void running.proc.return(undefined)
+    app = undefined
+  }
+  const py = await locatePython($)
+  const where = cwd === undefined ? [] : ['--cwd', cwd]
+  const proc = $.process.spawn({ argv: [py.path, `${py.root}/scripts/page_server.py`, ...where], env: py.env })
+  let out = ''
+  while (!out.includes('\n')) {
+    const piece = await proc.next()
+    if (piece.done === true) throw new Error("the app's server stopped before it started")
+    if (piece.value.stream === 'stdout') out += piece.value.text
+  }
+  const info = JSON.parse(out.slice(0, out.indexOf('\n'))) as { port: number; token: string; url: string }
+  const started: PageServer = { base: `http://127.0.0.1:${info.port}`, url: info.url, token: info.token, proc }
+  app = started
+  // The child lives as long as this loop: it ends when the server exits on its own (idle) or the module unloads.
+  void (async () => {
+    try {
+      for await (const piece of proc) $.ui.log(`counsel-review app: ${piece.text}`, { to: 'debug' })
+    } catch {
+      // ended
+    }
+    if (app === started) app = undefined
+  })()
+  await pushState($)
+  void listen($, started)
+  return started
+}
+
+/** Whether a page of the app has asked its server for anything lately: then it is open somewhere. */
+async function pageOpen($: EngineInterface, p: PageServer): Promise<boolean> {
   try {
-    return (await $.http.fetch(`${p.base}/api/ping`, { headers: { 'X-Token': p.token }, timeoutMs: 5000 })).ok
+    const got = await $.http.fetch(`${p.base}/mod/page`, { headers: { 'X-Token': p.token }, timeoutMs: 5000 })
+    const seen = (JSON.parse(got.text) as { seen_ago: number | null }).seen_ago
+    return seen !== null && seen < 40
   } catch {
     return false
   }
 }
 
-/** Starts a page's server (scripts/page_server.py --kind <kind>); resolves its address once it listens. */
-async function spawnPage($: EngineInterface, kind: 'creator' | 'settings', onEnd: (p: PageServer) => void): Promise<PageServer> {
-  const py = await locatePython($)
-  const proc = $.process.spawn({ argv: [py.path, `${py.root}/scripts/page_server.py`, '--kind', kind], env: py.env })
-  let out = ''
-  while (!out.includes('\n')) {
-    const piece = await proc.next()
-    if (piece.done === true) throw new Error(`the ${kind} page's server stopped before it started`)
-    if (piece.value.stream === 'stdout') out += piece.value.text
-  }
-  const info = JSON.parse(out.slice(0, out.indexOf('\n'))) as { port: number; token: string; url: string }
-  const started: PageServer = { base: `http://127.0.0.1:${info.port}`, url: info.url, token: info.token, proc }
-  // The child lives as long as this loop: it ends when the server exits on its own (idle) or the module unloads.
-  void (async () => {
-    try {
-      for await (const piece of proc) $.ui.log(`counsel-review ${kind} page: ${piece.text}`, { to: 'debug' })
-    } catch {
-      // ended
-    }
-    onEnd(started)
-  })()
-  return started
+/** Sends an open app to a view; does nothing when no app is running. */
+async function sendTo($: EngineInterface, view: View): Promise<void> {
+  if (app === undefined) return
+  nav = { view, seq: nav.seq + 1 }
+  await pushState($)
 }
 
-/** The creator's server: the one already running, or a new one. */
-async function startPage($: EngineInterface): Promise<PageServer> {
-  if (page !== undefined && await answers($, page)) return page
-  void page?.proc.return(undefined)
-  page = await spawnPage($, 'creator', p => { if (page === p) page = undefined })
-  return page
+const VIEW_NAMES: Record<string, string> = {
+  '': 'Home', reviews: 'Reviews', routines: 'Routines & Skills', create: 'Create', settings: 'Settings',
 }
 
-/** The settings page's server: the one already running, or a new one. */
-async function startSettingsPage($: EngineInterface): Promise<PageServer> {
-  if (settingsPage !== undefined && await answers($, settingsPage)) return settingsPage
-  void settingsPage?.proc.return(undefined)
-  settingsPage = await spawnPage($, 'settings', p => { if (settingsPage === p) settingsPage = undefined })
-  return settingsPage
+/**
+ * Shows a view of the app. An app already open in a tab just goes there; otherwise the plugin's `open`
+ * skill opens it, which takes one short step in the conversation (a mod cannot open the browser pane).
+ */
+async function showView($: EngineInterface, view: View): Promise<{ text: string; isTextDisplayOnly: true }> {
+  const p = await startApp($)
+  await sendTo($, view)
+  const name = view === 'reviews/new' ? 'New Review' : VIEW_NAMES[view.split('/')[0] ?? ''] ?? 'counsel-review'
+  if (await pageOpen($, p)) return { text: `counsel-review: ${name} is open in the counsel-review tab.`, isTextDisplayOnly: true }
+  runAfterCommand($, 'counsel-review:open', `${p.url}#/${view}`)
+  return { text: `counsel-review: opening ${name}`, isTextDisplayOnly: true }
 }
 
-/** Hears what the person does on the page until the chat ends or the page's server goes away. */
-async function listen($: EngineInterface, gen: number): Promise<void> {
+/** Hears what the person does in the app for as long as its server runs. */
+async function listen($: EngineInterface, p: PageServer): Promise<void> {
   let misses = 0
-  while (gen === chatGen && page !== undefined && !chat.saved && !chat.closed) {
-    const p = page
+  while (app === p) {
     try {
       const got = await $.http.fetch(`${p.base}/mod/events?wait=20`, { headers: { 'X-Token': p.token }, timeoutMs: 30_000 })
       if (!got.ok) throw new Error(`status ${got.status}`)
       misses = 0
-      if (gen !== chatGen) return
-      for (const ev of asEvents(JSON.parse(got.text))) {
+      const raw = JSON.parse(got.text) as { events?: Record<string, unknown>[] }
+      for (const ev of raw.events ?? []) {
+        if (ev['kind'] === 'start_review') await startReviewFromApp($, ev)
+        else if (ev['kind'] === 'new_chat') startChat($, typeof ev['args'] === 'string' ? ev['args'] : '')
+        else if (ev['kind'] === 'send_review') sendReview($, ev)
+      }
+      if (!chatOpen) continue
+      for (const ev of asEvents(raw)) {
         if (ev.kind === 'say') say($, ev.text)
         else if (ev.kind === 'pick') {
           const list = chat.checklist
@@ -353,11 +250,42 @@ async function listen($: EngineInterface, gen: number): Promise<void> {
       }
     } catch (error) {
       if (++misses >= 3) {
-        $.ui.log(failed('counsel-review creator page went away', error), { to: 'debug' })
+        $.ui.log(failed('counsel-review app went away', error), { to: 'debug' })
+        if (app === p) app = undefined
         return
       }
     }
   }
+}
+
+/**
+ * Send in the app: the plugin's send skill takes the findings you added to the conversation, which shows
+ * the draft and posts (or writes the report) only after you say yes there.
+ */
+function sendReview($: EngineInterface, ev: Record<string, unknown>): void {
+  const id = sendId(ev)
+  if (id === null) return
+  $.ui.toast('counsel-review: your picked findings are in the conversation; it shows the draft before anything is sent')
+  runAfterCommand($, 'counsel-review:send', id)
+}
+
+/** Start review in the app: the review skill on its choices, as if /counsel-review:review had been typed. */
+async function startReviewFromApp($: EngineInterface, ev: Record<string, unknown>): Promise<void> {
+  const s = reviewEvent(ev)
+  const ready = runArgs(s)
+  if ('problem' in ready) {
+    $.ui.toast(`counsel-review: ${ready.problem}`)
+    return
+  }
+  if (s.save) {
+    await runHelper($, ['settings', '--mode', s.mode, '--routine', s.routine, '--output', s.output])
+      .catch(err => $.ui.toast(failed('counsel-review could not save your defaults', err)))
+  }
+  showsReviewWhenDone = true
+  // A review of another repository (or of a clone) is not this folder's: follow the newest review anywhere.
+  watchAny = s.clone || s.diff || s.repo.trim() !== ''
+  startPolling($)
+  runAfterCommand($, 'counsel-review:review', ready.args)
 }
 
 /** Answers one of the creator's tools; ask_choice and propose_draft only change what the pane shows. */
@@ -444,18 +372,15 @@ function say($: EngineInterface, text: string): void {
   void creatorTurn($)
 }
 
-/** Starts a new creator chat on the page; resolves the page's address for the person's browser. */
-async function openCreate($: EngineInterface, args: string): Promise<string> {
-  const p = await startPage($)
+/** Starts a new creator chat in the app's Create view. */
+function startChat($: EngineInterface, args: string): void {
   chatGen++
-  const gen = chatGen
   const start = args.trim() === '' ? 'Hi.' : `I want to create: ${args.trim()}`
   chat = { ...newChat(), turns: [{ kind: 'you', text: start }] }
-  await pushState($)
-  void listen($, gen)
-  // The first reply comes after the command has returned, outside its hook.
+  chatOpen = true
+  void pushState($)
+  // The first reply comes after whatever started the chat has returned.
   $.clock.after(0, () => void creatorTurn($))
-  return p.url
 }
 
 async function saveCreated($: EngineInterface): Promise<void> {
@@ -463,12 +388,18 @@ async function saveCreated($: EngineInterface): Promise<void> {
   if (d === null) return
   const saved = await runHelper<{ written: string[] }>($, ['create', 'save', '--draft', JSON.stringify(d)])
   const name = d.routine !== null ? `routine "${String(d.routine['name'])}"` : `skill "${String(d.skills[0]?.['name'] ?? '')}"`
-  const use = d.routine !== null ? ` Use it with /counsel-review self --routine ${String(d.routine['name'])}, or pick it in /cr setup.` : ''
+  const use = d.routine !== null ? ` Use it with /counsel-review self --routine ${String(d.routine['name'])}, or pick it under New Review.` : ''
   changeChat($, {
     saved: true, proposal: null, choices: null, checklist: null,
-    savedText: `Saved the ${name}: ${saved.written.join(', ')}.${use} You can close this tab.`,
+    savedText: `Saved the ${name}: ${saved.written.join(', ')}.${use}`,
   })
   $.ui.toast(`counsel-review: saved the ${name}`)
+}
+
+/** The app failed to start: says why, for the command's reply. */
+function noApp($: EngineInterface, error: unknown): { text: string } {
+  $.ui.log(failed('counsel-review app', error), { to: 'debug' })
+  return { text: `counsel-review could not start its web app (${error instanceof Error ? error.message : String(error)}). \`claude --debug\` says more; /counsel-review self still starts a review.` }
 }
 
 export const register: Register = on => {
@@ -477,8 +408,8 @@ export const register: Register = on => {
     cwd = e.cwd
     await $.command.register({
       name: 'counsel-review',
-      description: 'Review your branch or a PR/MR: Critical, Medium and Low findings, line by line',
-      argumentHint: '<self|peer|setup|settings|create> [PR/MR] [--routine name] [--output session|md|pr] [--base ref]',
+      description: 'counsel-review: its home page, or review your branch or a PR/MR right away',
+      argumentHint: '[self|peer <PR/MR>|setup|pane|routines|create|settings] [--routine name] [--output session|md|pr] [--base ref]',
       aliases: ['cr'],
     })
     startPolling($)
@@ -488,67 +419,65 @@ export const register: Register = on => {
   on('command.run', { command: 'counsel-review' }, async ($, e) => {
     const parsed = parseArgs(e.args)
     if (parsed.errors.length > 0) return { text: `counsel-review: ${parsed.errors.join('; ')}` }
-    if (parsed.routines !== undefined) {
-      runAfterCommand($, 'counsel-review:routines', parsed.routines)
-      return { text: `/counsel-review:routines ${parsed.routines}`.trim(), isTextDisplayOnly: true }
+    try {
+      if (e.args.trim() === '') return await showView($, '')
+      if (parsed.setup === true) return await showView($, 'reviews/new')
+      if (parsed.pane === true) return await showView($, 'reviews/latest')
+      if (parsed.routines !== undefined) return await showView($, routinesView(parsed.routines))
+      if (parsed.settings === true) return await showView($, 'settings')
+      if (parsed.create !== undefined) {
+        await startApp($)
+        if (parsed.create.trim() !== '' || !chatOpen) startChat($, parsed.create)
+        return await showView($, 'create')
+      }
+    } catch (error) {
+      // Without the app, the skills behind these views do their job in the conversation instead.
+      const skill = parsed.routines !== undefined ? ['counsel-review:routines', parsed.routines]
+        : parsed.settings === true ? ['counsel-review:settings', '']
+          : parsed.create !== undefined ? ['counsel-review:create', parsed.create] : undefined
+      if (skill === undefined) return noApp($, error)
+      $.ui.log(failed('counsel-review app', error), { to: 'debug' })
+      const [command, args] = skill as [string, string]
+      runAfterCommand($, command, args)
+      return { text: `/${command} ${args}`.trim(), isTextDisplayOnly: true }
     }
-    if (parsed.setup === true) {
-      await openSetup($)
-      return { text: 'counsel-review setup opened.', isTextDisplayOnly: true }
-    }
-    if (parsed.create !== undefined) {
-      // The same as typing /counsel-review:create, whose hook below starts the page.
-      runAfterCommand($, 'counsel-review:create', parsed.create)
-      return { text: `/counsel-review:create ${parsed.create}`.trim(), isTextDisplayOnly: true }
-    }
-    if (parsed.settings === true) {
-      // The same as typing /counsel-review:settings, whose hook below starts the page.
-      runAfterCommand($, 'counsel-review:settings', '')
-      return { text: '/counsel-review:settings', isTextDisplayOnly: true }
-    }
-    if (parsed.pane === true) {
-      await $.ui.open({ id: PANE_ID, title: 'counsel-review' })
-      return { text: 'counsel-review pane opened.' }
-    }
-    const inputs = e.args.trim() === '' ? await askMissing($, parsed) : parsed
-    if (typeof inputs === 'string') return { text: inputs }
-    if (inputs.mode === 'peer' && inputs.target === undefined) return { text: NAME_TARGET }
-    opensPaneWhenDone = true
-    // The review is the plugin's own skill: run it as if /counsel-review:review had been typed.
-    const args = toReviewArgs(inputs)
+    if (parsed.mode === 'peer' && parsed.target === undefined) return { text: NAME_TARGET }
+    // The review is the plugin's own skill: run it as if /counsel-review:review had been typed. An open
+    // app follows it on Reviews, where it shows under Running now, and opens it when it finishes.
+    const args = toReviewArgs(parsed)
     runAfterCommand($, 'counsel-review:review', args)
     startPolling($)
+    showsReviewWhenDone = app !== undefined
+    await sendTo($, 'reviews')
     return { text: `counsel-review: starting ${args}`, isTextDisplayOnly: true }
-  }).catch(() => ({ text: 'counsel-review stopped before it started the review; `claude --debug` says why.' }))
+  }).catch(() => ({ text: 'counsel-review stopped before it answered; `claude --debug` says why.' }))
 
-  on('ui.render', { component: 'Pane', requestId: PANE_ID }, ($, e) => drawPane($, e))
-  on('ui.render', { component: 'Pane', requestId: SETUP_ID }, ($, e) => drawSetup($, e))
-
-  // /counsel-review:settings is the plugin's skill. Here the settings open on a local web page, and the
-  // skill runs only to open it in the browser pane (`--open <url>`); without the page, it shows them as text.
-  on('command.run', { command: 'counsel-review:settings' }, async ($, e, next) => {
-    if (e.args.startsWith('--open ')) return next(e)
+  // The plugin's own skill commands open their views of the app; each skill runs only when the app
+  // cannot start, and then does its job in the conversation instead.
+  on('command.run', { command: 'counsel-review:routines' }, async ($, e, next) => {
     try {
-      const p = await startSettingsPage($)
-      return next({ ...e, args: `--open ${p.url}` })
+      return await showView($, routinesView(e.args))
     } catch (error) {
-      $.ui.log(failed('counsel-review settings page', error), { to: 'debug' })
+      $.ui.log(failed('counsel-review app', error), { to: 'debug' })
       return next(e)
     }
   })
-
-  // /counsel-review:create is the plugin's skill. Here the chat starts on a local web page, and the skill
-  // runs only to open that page in the browser pane (`--open <url>`); without the page, it asks the
-  // questions in the main conversation instead.
-  on('command.run', { command: 'counsel-review:create' }, async ($, e, next) => {
-    if (e.args.startsWith('--open ')) return next(e)
-    let url: string
+  on('command.run', { command: 'counsel-review:settings' }, async ($, e, next) => {
     try {
-      url = await openCreate($, e.args)
+      return await showView($, 'settings')
     } catch (error) {
-      $.ui.log(failed('counsel-review creator page', error), { to: 'debug' })
+      $.ui.log(failed('counsel-review app', error), { to: 'debug' })
       return next(e)
     }
-    return next({ ...e, args: `--open ${url}` })
+  })
+  on('command.run', { command: 'counsel-review:create' }, async ($, e, next) => {
+    try {
+      await startApp($)
+      if (e.args.trim() !== '' || !chatOpen) startChat($, e.args)
+      return await showView($, 'create')
+    } catch (error) {
+      $.ui.log(failed('counsel-review app', error), { to: 'debug' })
+      return next(e)
+    }
   })
 }

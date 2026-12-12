@@ -84,7 +84,7 @@ class CommentsTest(DataDirCase):
         multi, single = body['comments']
         self.assertEqual((multi['start_line'], multi['line'], multi['side']), (3, 4, 'RIGHT'))
         self.assertNotIn('start_line', single)
-        self.assertEqual(out, {'posted': 2, 'url': 'https://github.com/acme/app/pull/482#review-1'})
+        self.assertEqual(out, {'posted': 2, 'url': 'https://github.com/acme/app/pull/482#review-1', 'decision': 'comment'})
 
     def test_post_gitlab_calls(self):
         d = self.run_dir([f()], kind='gitlab')
