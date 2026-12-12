@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from orchestra_core import controller, events, ledger, playbook, runs  # noqa: E402
+from orchestra_core import controller, events, ledger, playbook, runs, statusbar  # noqa: E402
 from orchestra_core import digest as dg  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 from orchestra_core.ledger import usd  # noqa: E402
@@ -232,6 +232,17 @@ def cmd_playbook_start(args) -> int:
     return 0
 
 
+def cmd_statusbar(args) -> int:
+    """JSON for the status line mod. Always prints JSON and exits 0: a problem is reported as `error`."""
+    try:
+        data_dir = cfg.resolve_data_dir(args.data)
+        out = statusbar.state(data_dir, _project(args), args.session, since=args.since)
+    except Exception as exc:  # the line must say Error, never go blank
+        out = {"disabled": False, "error": f"{type(exc).__name__}: {exc}", "roles": {}, "skipped_at": None}
+    print(json.dumps(out))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="orchestra")
     parser.add_argument("--data", help="data folder (default: $CLAUDE_PLUGIN_DATA)")
@@ -253,13 +264,17 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("why", help="explain this session's recent decisions")
     p.add_argument("--session", required=True)
     p.add_argument("--limit", type=int, default=10)
+    p = sub.add_parser("statusbar", help="JSON for the status line (used by the mod)")
+    p.add_argument("--session", required=True)
+    p.add_argument("--since", type=float, default=0.0, help="session start, seconds since the epoch")
     p = sub.add_parser("playbook-start", help="open a playbook run (used by /orchestra:port)")
     p.add_argument("--session", required=True)
     p.add_argument("rest", nargs=argparse.REMAINDER)
 
     args = parser.parse_args(argv)
     handlers = {"status": cmd_status, "cost": cmd_cost, "record": cmd_record, "compare": cmd_compare,
-                "playbook-start": cmd_playbook_start, "tune": cmd_tune, "why": cmd_why}
+                "playbook-start": cmd_playbook_start, "tune": cmd_tune, "why": cmd_why,
+                "statusbar": cmd_statusbar}
     try:
         return handlers[args.command](args)
     except (cfg.SettingsError, ledger.LedgerError) as exc:

@@ -2,7 +2,7 @@
 
 Orchestra is a Claude Code plugin that lowers the API bill for long coding work. It moves reading and drafting onto cheaper Claude models, keeps bulky content out of the main conversation, and measures the result in dollars.
 
-Status: version 0.1.0. The ledger works; the saving parts are not built yet.
+Status: version 0.1.1. The ledger works; the saving parts are not built yet.
 
 ## Install locally
 
@@ -40,9 +40,35 @@ Working in the background, with no command: **Digest** (the main model can ask a
 
 Every figure is computed from Claude Code's own session records and the prices in [config/rates.json](config/rates.json).
 
-## Running cost in the status line
+## Status line
 
-A plugin cannot supply a status line, so add it to your own `~/.claude/settings.json`:
+Orchestra puts one word in Claude Code's status line, under the prompt:
+
+| Shows | When |
+| --- | --- |
+| **Conductor** | Orchestra is on and the main session is working |
+| **Reader**, **Drafter**, ... | One of Orchestra's agents is running; `Reader ×2` or `Reader, Drafter` when several run at once |
+| **Skipped** | For about 10 seconds after Orchestra let through something it would otherwise handle: a large read the gate didn't stop (a second attempt, the session's quiet start, a file marked "read directly" or just edited), Digest turned down, or long output it didn't filter. Short output and small or non-text files don't count. |
+| **Disabled** | Orchestra is off (`ORCHESTRA=off`, or `"enabled": false`) |
+| **Error** | A hook failed in this session (see `hook-errors.log` in the data folder), the settings don't load, or the status line can't run Orchestra's helper |
+
+The names are Orchestra's own and can be changed in the settings, for example `{"roles.draft": "Composer"}`:
+
+| Setting | Role | Default name |
+| --- | --- | --- |
+| `roles.main` | the main session | Conductor |
+| `roles.reader` | orchestra-digest | Reader |
+| `roles.deep_reader` | orchestra-digest-deep | Senior Reader |
+| `roles.inventory` | orchestra-inventory | Inventory |
+| `roles.draft` | orchestra-draft | Drafter |
+| `roles.strong_draft` | orchestra-draft-strong | Senior Drafter |
+| `roles.review` | orchestra-review | Reviewer |
+
+It comes from a small mod in `hooks/register.tsx`. The mod watches Orchestra's agent calls as they start and end, and asks `scripts/orchestra.py statusbar` for the rest every 5 seconds. It needs no setup and makes no model calls.
+
+### Running cost in your own status line
+
+To see the session's running cost instead, point your own `~/.claude/settings.json` at `statusline.py`:
 
 ```json
 {
@@ -80,10 +106,11 @@ Every setting, with its default and what it does, is in [config/settings.default
 | `.claude-plugin/marketplace.json` | Local marketplace entry for installing from this folder |
 | `skills/` | Slash commands (`/orchestra:*`) and the skills that tell the main model when to use Digest |
 | `agents/` | Sub-agents: digest reader, inventory, draft, review (Tasks 03, 05) |
-| `hooks/` | Gatekeeper hooks (Task 04) |
+| `hooks/` | Gatekeeper hooks (Task 04), and the status line mod (`register.tsx`) |
+| `src/` | The status line's pure logic (`statusline.ts`) |
 | `scripts/` | Local scripts: settings, ledger, cache, controller. No model calls. |
 | `config/` | Default settings |
-| `tests/` | Unit tests: `python3 -m unittest discover -s tests` |
+| `tests/` | Unit tests: `python3 -m unittest discover -s tests`; the mod's: `claude plugin test .` |
 | `bench/` | Benchmark tasks on a pinned llama.cpp copy, with acceptance checks and `run.sh` to measure a run |
 | `NOTES.md` | Build notes: what was read and decided |
 

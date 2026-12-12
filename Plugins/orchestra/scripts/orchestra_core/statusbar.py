@@ -1,0 +1,91 @@
+"""What the status line needs: the role names, and whether Orchestra is off, broken, or just let something through.
+
+The mod in hooks/register.tsx asks for this every few seconds and works out which role is running from
+the agent calls it sees. Local files only: no model call.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from calendar import timegm
+from pathlib import Path
+
+from . import settings as cfg
+from .events import session_events
+
+# Each Orchestra agent, and the setting that names it on the status line.
+ROLE_SETTINGS = {
+    "main": "roles.main",
+    "orchestra-digest": "roles.reader",
+    "orchestra-digest-deep": "roles.deep_reader",
+    "orchestra-inventory": "roles.inventory",
+    "orchestra-draft": "roles.draft",
+    "orchestra-draft-strong": "roles.strong_draft",
+    "orchestra-review": "roles.review",
+}
+
+# Decisions where Orchestra deliberately let through something it would otherwise handle. Routine
+# non-events (short output, small or non-text files, a ranged read) are left out: they happen constantly.
+SKIPS = {
+    ("gate", "declined"): {"second_attempt", "quiet_start", "read_directly", "edited"},
+    ("digest", "declined"): {"read_directly", "model_setting", "request"},
+    ("filter", "declined"): {"not_plain_output", "command_failed"},
+    ("filter", "long_unlisted"): None,  # None: every one counts
+}
+
+
+def epoch(stamp: str) -> float:
+    """An events.jsonl time (UTC, ...Z) as seconds since the epoch."""
+    return float(timegm(time.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ")))
+
+
+def _is_skip(e: dict) -> bool:
+    key = (e.get("part"), e.get("action"))
+    if key not in SKIPS:
+        return False
+    reasons = SKIPS[key]
+    return reasons is None or e.get("reason") in reasons
+
+
+def _last_skip(data_dir: Path, session: str) -> float | None:
+    times = [epoch(e["t"]) for e in session_events(data_dir, session) if _is_skip(e) and e.get("t")]
+    return max(times) if times else None
+
+
+def _hook_error_since(data_dir: Path, since: float) -> str | None:
+    """The newest hook failure logged since `since`: hook.py writes a local time and the hook's kind."""
+    log = data_dir / "hook-errors.log"
+    if not log.is_file():
+        return None
+    found = None
+    for line in log.read_text(errors="replace").splitlines():
+        head = line.split(" ", 1)
+        try:
+            at = time.mktime(time.strptime(head[0], "%Y-%m-%dT%H:%M:%S"))
+        except (ValueError, IndexError):
+            continue
+        if at >= since:
+            found = f"a {head[1] if len(head) > 1 else 'hook'} hook failed at {head[0]}; see {log}"
+    return found
+
+
+def state(data_dir: Path, project: Path | None, session: str, since: float = 0.0, environ=None) -> dict:
+    """{disabled, error, roles, skipped_at}: what the status line shows, before the running role is known."""
+    out = {"disabled": False, "error": None, "roles": {}, "skipped_at": None}
+    try:
+        values = cfg.load(data_dir, project, environ)["values"]
+    except cfg.SettingsError as exc:
+        out["error"] = str(exc)
+        return out
+    for agent, key in ROLE_SETTINGS.items():
+        name = values.get(key)
+        if not isinstance(name, str) or not name.strip():
+            out["error"] = f"{key} must be a short name, not {json.dumps(name)}"
+            return out
+        out["roles"][agent] = name.strip()
+    out["disabled"] = not values["enabled"]
+    out["error"] = _hook_error_since(data_dir, since)
+    if not out["disabled"]:
+        out["skipped_at"] = _last_skip(data_dir, session)
+    return out

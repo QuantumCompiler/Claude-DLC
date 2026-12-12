@@ -107,6 +107,34 @@
     "tune.min_runs": {
       "default": 5,
       "comment": "Controller (Task 06): fewest recorded runs before /orchestra:tune proposes any change. Below it, it says the evidence is too thin and proposes nothing."
+    },
+    "roles.main": {
+      "default": "Conductor",
+      "comment": "Status line: the name shown for the main session, when no Orchestra agent is running while it runs. Any short text."
+    },
+    "roles.reader": {
+      "default": "Reader",
+      "comment": "Status line: the name shown for the Digest reader (orchestra-digest) while it runs. Any short text."
+    },
+    "roles.deep_reader": {
+      "default": "Senior Reader",
+      "comment": "Status line: the name shown for the step-up Digest reader (orchestra-digest-deep) while it runs. Any short text."
+    },
+    "roles.inventory": {
+      "default": "Inventory",
+      "comment": "Status line: the name shown for the playbook inventory stage (orchestra-inventory) while it runs. Any short text."
+    },
+    "roles.draft": {
+      "default": "Drafter",
+      "comment": "Status line: the name shown for the playbook draft stage (orchestra-draft) while it runs. Any short text."
+    },
+    "roles.strong_draft": {
+      "default": "Senior Drafter",
+      "comment": "Status line: the name shown for the stepped-up playbook draft (orchestra-draft-strong) while it runs. Any short text."
+    },
+    "roles.review": {
+      "default": "Reviewer",
+      "comment": "Status line: the name shown for the playbook review stage (orchestra-review) while it runs. Any short text."
     }
   }
 }
