@@ -47,10 +47,11 @@ Run a skill with `/<skill-name>`, or let Claude pick it up from its description.
 | Plugin | What it does |
 | --- | --- |
 | [orchestra](Plugins/orchestra/) | Lowers the API bill for long coding work by moving reading and drafting onto cheaper Claude models, and measures the result in dollars. Version 0.1.0. See its [README](Plugins/orchestra/README.md). |
+| [counsel-review](Plugins/counsel-review/) | Reviews your branch before you open a PR, or someone else's PR (GitHub) or MR (GitLab): a hunter picks review skills, reviewers investigate beyond the diff, and findings come back line by line as Critical, Medium or Low, in the session, a markdown file or PR/MR comments. Adds `/counsel-review` (`/cr`) and a status line. Version 0.1.0. See its [README](Plugins/counsel-review/README.md). |
 
 ### Install a plugin
 
-Each plugin folder is also a one-plugin marketplace. From a clone of this repository:
+Each plugin folder is also a one-plugin marketplace named `<plugin>-local`. From a clone of this repository, for example:
 
 ```bash
 claude plugin marketplace add ./Plugins/orchestra
@@ -60,7 +61,7 @@ claude plugin marketplace add ./Plugins/orchestra
 claude plugin install orchestra@orchestra-local --scope user
 ```
 
-It loads from this folder, so after editing it run `claude plugin marketplace update orchestra-local` and start a new session.
+The same two commands with `counsel-review` install counsel-review. A plugin loads from its folder, so after editing it run `claude plugin marketplace update <plugin>-local` and start a new session.
 
 ## Layout
 

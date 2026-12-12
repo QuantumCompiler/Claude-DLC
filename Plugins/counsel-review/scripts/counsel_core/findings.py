@@ -62,7 +62,14 @@ def _same_problem(a, b) -> bool:
     if a['file'] != b['file'] or a['end_line'] < b['start_line'] or b['end_line'] < a['start_line']:
         return False
     wa, wb = _words(a['title']), _words(b['title'])
-    return bool(wa and wb) and len(wa & wb) / len(wa | wb) >= 0.5
+    if not (wa and wb):
+        return False
+    if len(wa & wb) / len(wa | wb) >= 0.5:
+        return True
+    # Two skills often describe one problem in their own words: the same exact lines at the same
+    # level, with some shared vocabulary, is the same finding.
+    same_spot = (a['start_line'], a['end_line'], a['level']) == (b['start_line'], b['end_line'], b['level'])
+    return same_spot and len(wa & wb) >= 2
 
 
 def _dedupe(items: list) -> list:

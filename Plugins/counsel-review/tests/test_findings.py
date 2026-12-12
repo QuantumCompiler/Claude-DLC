@@ -109,6 +109,20 @@ class CheckTest(DataDirCase):
         self.assertEqual(f['level'], 'critical')
         self.assertEqual(sorted(f['skills']), ['bugs', 'security'])
 
+    def test_same_lines_and_level_merge_despite_different_wording(self):
+        # From the trial run: bugs and security described one bypass in their own words.
+        self.put('bugs', [finding(level='critical', title='Prefix check lets non-admins and expired sessions through require_admin',
+                                  start_line=8, end_line=9)])
+        self.put('security', [finding(level='critical', title='Any token starting with "admin-" passes the admin check, no session needed',
+                                      start_line=8, end_line=9)])
+        [f] = findings.check(self.run, 'low')['findings']
+        self.assertEqual(sorted(f['skills']), ['bugs', 'security'])
+
+    def test_same_lines_same_level_unrelated_titles_kept(self):
+        self.put('bugs', [finding(title='Off-by-one in page count', start_line=8, end_line=9)])
+        self.put('performance', [finding(title='Regex compiled on every request', start_line=8, end_line=9)])
+        self.assertEqual(len(findings.check(self.run, 'low')['findings']), 2)
+
     def test_distinct_problems_on_same_lines_kept(self):
         self.put('security', [finding(title='Token check skipped when header missing')])
         self.put('performance', [finding(level='low', title='Regex compiled on every request')])

@@ -68,7 +68,8 @@ def render(run_dir) -> str:
     pr = change.get('pr')
     if pr:
         out.append(f"Reviewing [#{pr['number']} {pr['title']}]({pr['url']}) by @{pr['author']}")
-    meta = f"{change['stats']['files']} files changed · {skills_run} skills run · {when}"
+    n = change['stats']['files']
+    meta = f"{n} file{'' if n == 1 else 's'} changed · {skills_run} skill{'' if skills_run == 1 else 's'} run · {when}"
     if change.get('uncommitted'):
         meta += ' · includes uncommitted changes'
     out.append(meta)
