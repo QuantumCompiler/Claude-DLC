@@ -34,9 +34,10 @@ export function sendId(e: Record<string, unknown>): string | null {
   return typeof id === 'string' && /^\d{8}-\d{6}-[0-9a-f]{4}$/.test(id) ? id : null
 }
 
-/** The send skill's arguments for a Send event: the review id, and `markdown` when it asks for the Markdown file. */
+/** The send skill's arguments for an app event: the review id, and `report` when Claude has comments to write
+ * before the report is generated (otherwise it posts the latest report). */
 export function sendArgs(e: Record<string, unknown>): string | null {
   const id = sendId(e)
   if (id === null) return null
-  return e['what'] === 'markdown' ? `${id} markdown` : id
+  return e['what'] === 'report' ? `${id} report` : id
 }

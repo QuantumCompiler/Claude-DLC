@@ -79,15 +79,29 @@ def cmd_findings(a):
 def cmd_render(a):
     d = runs.run_dir(a.run)
     if a.output == 'md':
-        path = report.write_md(d, picked=a.picked)
+        path = report.write_md(d, picked=a.picked, from_report=a.report)
         runs.set_report(a.run, str(path))
         return {'path': str(path)}
+    if a.report:
+        from counsel_core import generated
+        rep = generated.latest(d)
+        if rep is None:
+            raise ValueError('generate a report first')
+        return {'markdown': report.render(d, from_report=rep)}
     return {'markdown': report.render(d, picked=a.picked)}
+
+
+@command('report')
+def cmd_report(a):
+    """Generate report: freezes the review as it stands in the app (after Claude has written its comments)."""
+    from counsel_core import generated
+    rep = generated.generate(runs.run_dir(a.run))
+    return {'report': rep['n'], 'findings': len(rep['findings']), 'decision': rep['decision']}
 
 
 @command('comments')
 def cmd_comments(a):
-    return comments.build(runs.run_dir(a.run), picked=a.picked)
+    return comments.build(runs.run_dir(a.run), picked=a.picked, from_report=a.report)
 
 
 @command('picked')
@@ -100,7 +114,17 @@ def cmd_picked(a):
     return {'run_id': a.run, 'mode': state['inputs']['mode'], 'phase': state['phase'],
             'pr': {'number': pr['number'], 'url': pr.get('url'), 'title': pr.get('title')} if pr else None,
             'post': archive.post_target(change),
+            'report': _latest_report(d),
             'to_write': _to_write(d)} | triage.summary(d)
+
+
+def _latest_report(d) -> dict | None:
+    from counsel_core import generated
+    rep = generated.latest(d)
+    if rep is None:
+        return None
+    return {'n': rep['n'], 'decision': rep['decision'], 'findings': len(rep['findings']),
+            'post_check': generated.post_check(d)}
 
 
 def _to_write(d) -> list:
@@ -217,6 +241,8 @@ def parser():
     cm = sub.add_parser('comments')
     cm.add_argument('--run', required=True)
     cm.add_argument('--picked', action='store_true', help='only the findings added in the app, with their notes')
+    cm.add_argument('--report', action='store_true', help="the latest generated report's findings not posted before")
+    sub.add_parser('report', help='generate the report from the choices in the app').add_argument('--run', required=True)
     sub.add_parser('picked').add_argument('--run', required=True)
     wr = sub.add_parser('written', help="Claude's comment for one finding, on stdin")
     wr.add_argument('--run', required=True)
@@ -241,6 +267,7 @@ def parser():
     rd.add_argument('--run', required=True)
     rd.add_argument('--output', choices=['session', 'md'], default='session', help='md: write the Markdown file')
     rd.add_argument('--picked', action='store_true', help='only the findings added in the app, with their notes')
+    rd.add_argument('--report', action='store_true', help='the latest generated report')
     return p, sub
 
 

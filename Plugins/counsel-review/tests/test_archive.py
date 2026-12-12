@@ -42,20 +42,22 @@ class ArchiveTest(DataDirCase):
         r = archive.detail(run_id, str(repo))
         self.assertFalse(r['post']['possible'])  # no GitHub or GitLab remote here
         self.assertIn('remote', r['post']['why_not'])
-        self.assertEqual(r['outcome'], {'posted': False, 'post_url': None, 'markdown': None, 'saved_at': None})
-        # Markdown on request: every finding while none is added.
-        out = archive.export_md(run_id)
-        self.assertFalse(out['picked'])
-        self.assertIn('Two is wrong', Path(out['path']).read_text())
-        self.assertEqual(archive.detail(run_id)['outcome']['markdown'], out['path'])
-        # With a finding added whose comment Claude still owes, the export goes to the conversation.
+        self.assertEqual((r['outcome']['posted'], r['outcome']['report'], r['final']), (False, None, None))
+        # Markdown is made from a generated report only.
+        with self.assertRaisesRegex(ValueError, 'generate a report first'):
+            archive.export_md(run_id)
         fid = archive.detail(run_id)['findings'][0]['id']
         triage.save(d, fid, added=True)
-        self.assertEqual(archive.export_md(run_id), {'needs_claude': [fid]})
+        self.assertEqual(archive.generate_report(run_id), {'needs_claude': [fid]})
         triage.save(d, fid, write='typed', note='Make it three.')
+        self.assertEqual(archive.generate_report(run_id), {'report': 1})
+        r = archive.detail(run_id)
+        self.assertTrue(r['final']['fresh'])
+        self.assertEqual((r['final']['n'], r['outcome']['report']['n']), (1, 1))
         out = archive.export_md(run_id)
-        self.assertTrue(out['picked'])
         self.assertIn('Make it three.', out['markdown'])
+        self.assertEqual(archive.detail(run_id)['outcome']['markdown'], out['path'])
+        self.assertEqual(archive.detail(run_id)['outcome']['exports'][0]['report'], 1)
         archive.save_for_later(run_id)
         self.assertTrue(archive.listing(str(repo))['reviews'][0]['outcome']['saved_at'])
 

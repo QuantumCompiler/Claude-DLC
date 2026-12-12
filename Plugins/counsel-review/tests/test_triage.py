@@ -4,7 +4,7 @@ from support import DataDirCase
 import test_comments
 from test_comments import Runner, f
 
-from counsel_core import comments, findings, report, triage
+from counsel_core import comments, findings, generated, report, triage
 
 
 class TriageTest(DataDirCase):
@@ -140,6 +140,43 @@ class TriageTest(DataDirCase):
         self.assertFalse(triage.picked(d)['findings'][0]['pending'])  # the signature doesn't make Claude rewrite it
         triage.save(d, 'F1', sign=True, write='typed', note='My own words.')
         self.assertNotIn('Taylor', comments.preview(d)['inline'][0]['body'])  # typed comments are never signed
+
+    def test_markdown_and_posting_come_from_a_generated_report(self):
+        import subprocess
+        subprocess.run(['git', 'init', '-q', str(self.tmp)], check=True)  # the Markdown file goes in the repository
+        d = self.review()
+        triage.save_review(d, comment='Solid change overall.', decision='approve', stage='ready')
+        triage.save(d, 'F1', added=True)
+        with self.assertRaisesRegex(ValueError, 'generate a report first'):
+            report.write_md(d, from_report=True)
+        with self.assertRaises(generated.NeedsClaude):  # F1's comment is Claude's to write
+            generated.generate(d)
+        triage.written(d, 'F1', 'Check the token before the handler runs.')
+        rep = generated.generate(d)
+        self.assertEqual((rep['n'], rep['decision'], rep['summary']), (1, 'approve', 'Solid change overall.'))
+        self.assertEqual(rep['fingerprint'], generated.fingerprint(d))
+        md = report.write_md(d, from_report=True).read_text()
+        self.assertIn('**Decision:** Approved', md)
+        self.assertIn('Check the token before the handler runs.', md)
+        self.assertEqual(generated.load(d)['exports'][0]['report'], 1)
+        # Post it: the draft is the report's, and the post is recorded with it.
+        p = comments.build(d, runner=Runner(), from_report=True)
+        self.assertEqual(([c['id'] for c in p['inline']], p['decision']), (['F1'], 'approve'))
+        comments.post(d, yes=True, runner=Runner([(['gh', 'api'], '{"html_url": "https://example/r/1"}')]))
+        self.assertEqual(generated.load(d)['posts'][0]['ids'], ['F1'])
+        # A fresh report with nothing new can't be posted again.
+        generated.generate(d)
+        self.assertFalse(generated.post_check(d)['ok'])
+        with self.assertRaisesRegex(ValueError, 'already posted'):
+            comments.build(d, runner=Runner(), from_report=True)
+        # With a new finding, only that one goes.
+        triage.save(d, 'F2', added=True, write='typed', note='Add a backoff.')
+        self.assertNotEqual(generated.fingerprint(d), generated.latest(d)['fingerprint'])  # the page offers a fresh report
+        generated.generate(d)
+        p = comments.build(d, runner=Runner(), from_report=True)
+        self.assertEqual([c['id'] for c in p['inline']], ['F2'])
+        view = comments.report_view(d)
+        self.assertEqual({c['id']: c['posted'] for c in view['inline']}, {'F1': True, 'F2': False})
 
     def test_gitlab_approves_after_the_comments(self):
         d = self.run_dir([f()], kind='gitlab')

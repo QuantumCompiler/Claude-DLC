@@ -29,7 +29,7 @@ def comment_text(f) -> str:
         b = f.get('brief') or {}
         how = 'its spot, fix and wording are Claude’s call' if b.get('decides') else \
               f"{b.get('length', 'standard')} length, {b.get('human', 70)}/100 human"
-        return f"_Claude writes this comment when you post or export ({how})._"
+        return f"_Claude writes this comment when you generate the report ({how})._"
     return f['blurb'].strip()
 
 
@@ -106,12 +106,47 @@ def preview(run_dir) -> dict:
             'added': len(found['findings'])}
 
 
-def build(run_dir, runner=forge.run_cli, picked=False) -> dict:
-    """The draft. picked: only the findings you added in the app, each with your note."""
+def report_view(run_dir) -> dict | None:
+    """The latest generated report as it reads in the app: its summary, its decision, and each finding as a
+    comment on its lines (or in the summary, outside the changed lines), marked when already posted."""
+    from . import generated
+    d = Path(run_dir)
+    rep = generated.latest(d)
+    if rep is None:
+        return None
+    change = _load(d, 'change.json')
+    found = {'findings': rep['findings'], 'counts': rep['counts']}
+    review = {'decision': rep['decision'], 'comment': rep['summary']}
+    inline, outside = _place(change, found)
+    snippets = {f['id']: f.get('snippet') for f in rep['findings']}
+    done = generated.posted_ids(d)
+    for c in inline:
+        c['snippet'] = snippets.get(c['id'])
+        c['posted'] = c['id'] in done
+    return {'n': rep['n'], 'at': rep['at'], 'decision': rep['decision'], 'summary_text': rep['summary'],
+            'summary': _summary(found, outside, review), 'inline': inline,
+            'outside': [{'id': f['id'], 'title': f['title'], 'file': f['file'], 'posted': f['id'] in done} for f in outside],
+            'added': len(rep['findings']), 'post': generated.post_check(d)}
+
+
+def build(run_dir, runner=forge.run_cli, picked=False, from_report=False) -> dict:
+    """The draft. picked: only the findings you added in the app, each with your note. from_report: the latest
+    generated report's findings that were not posted before, with its summary and decision."""
     d = Path(run_dir)
     change = _load(d, 'change.json')
     review = {'decision': 'comment', 'comment': ''}
-    if picked:
+    report_n, ids = None, None
+    if from_report:
+        from . import generated
+        check = generated.post_check(d)
+        if not check['ok']:
+            raise ValueError(f"can't post: {check['why']}")
+        rep = generated.latest(d)
+        keep = [f for f in rep['findings'] if f['id'] in check['new']]
+        found = {'findings': keep, 'counts': {lv: sum(1 for f in keep if f['level'] == lv) for lv in rep['counts']}}
+        review = {'decision': rep['decision'], 'comment': rep['summary']}
+        report_n, ids = rep['n'], [f['id'] for f in keep]
+    elif picked:
         from . import triage
         found = triage.picked(d)
         review = triage.load(d)['review']
@@ -142,7 +177,7 @@ def build(run_dir, runner=forge.run_cli, picked=False) -> dict:
                'base_sha': refs.get('base_sha') or change['base_sha'],
                'start_sha': refs.get('start_sha') or refs.get('base_sha') or change['base_sha'],
                'inline': inline, 'summary': _summary(found, outside, review), 'decision': review['decision'],
-               'posted': []}
+               'posted': [], 'report': report_n, 'ids': ids}
     (d / 'comments.json').write_text(json.dumps(payload, indent=2, ensure_ascii=False))
     return payload
 
@@ -173,6 +208,7 @@ def post(run_dir, yes: bool, runner=forge.run_cli) -> dict:
         raw = runner(['gh', 'api', *host, '--method', 'POST', f'{gh_repo}/pulls/{n}/reviews', '--input', '-'],
                      cwd=cwd, stdin=json.dumps(body))
         url = (json.loads(raw or '{}') or {}).get('html_url')
+        _record(d, p, url)
         return {'posted': len(cs), 'url': url, 'decision': p.get('decision', 'comment')}
     # GitLab takes one call per discussion: what went out is recorded as it goes, so a retry after a
     # failure part-way posts only the rest.
@@ -198,4 +234,16 @@ def post(run_dir, yes: bool, runner=forge.run_cli) -> dict:
         runner(['glab', 'api', *host, '--method', 'POST', f'{gl_project}/merge_requests/{n}/approve'], cwd=cwd)
         posted.append('approve')
         (d / 'comments.json').write_text(json.dumps(p, indent=2, ensure_ascii=False))
+    _record(d, p, None)
     return {'posted': len(p['inline']), 'url': None, 'decision': p.get('decision', 'comment')}
+
+
+def _record(d: Path, p: dict, url) -> None:
+    """A draft made from a generated report is recorded with it once posted, so the same findings can't go twice."""
+    if p.get('report') is None:
+        return
+    from . import generated
+    generated.record_post(d, p['report'], p.get('ids') or [], url=url, forge=p.get('forge'),
+                          number=p.get('number'), decision=p.get('decision'))
+    p['report'] = None  # recorded once, even if post runs again
+    (d / 'comments.json').write_text(json.dumps(p, indent=2, ensure_ascii=False))

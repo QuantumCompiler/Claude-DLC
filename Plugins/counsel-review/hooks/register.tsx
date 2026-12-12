@@ -259,14 +259,14 @@ async function listen($: EngineInterface, p: PageServer): Promise<void> {
 }
 
 /**
- * Post or Markdown in the app: the plugin's send skill takes the findings you added to the conversation, which
- * writes the comments Claude owes, then shows the draft and posts only after you say yes there (or writes the file).
+ * Generate report or Post in the app: the plugin's send skill writes the comments Claude owes and generates the
+ * report, or shows the latest report's draft and posts it only after you say yes there.
  */
 function sendReview($: EngineInterface, ev: Record<string, unknown>): void {
   const args = sendArgs(ev)
   if (args === null) return
-  $.ui.toast(args.endsWith(' markdown')
-    ? 'counsel-review: Claude is writing your comments in the conversation, then the Markdown file'
+  $.ui.toast(args.endsWith(' report')
+    ? 'counsel-review: Claude is writing your comments in the conversation, then generates the report'
     : 'counsel-review: your review is in the conversation; it shows the draft before anything is posted')
   runAfterCommand($, 'counsel-review:send', args)
 }

@@ -89,7 +89,7 @@ def valid_event(body) -> bool:
     if kind == 'send_review':
         from counsel_core import archive
         return (isinstance(body.get('id'), str) and bool(archive.RUN_ID.match(body['id']))
-                and body.get('what', 'post') in ('post', 'markdown'))
+                and body.get('what', 'post') in ('post', 'report'))
     return False
 
 
@@ -110,7 +110,7 @@ def set_review(body) -> dict:
     if not isinstance(body, dict):
         raise ValueError('expected {"id", and any of "decision", "comment"}')
     d = archive._check_id(body.get('id'))
-    data = triage.save_review(d, **{k: body[k] for k in ('decision', 'comment') if k in body})
+    data = triage.save_review(d, **{k: body[k] for k in ('decision', 'comment', 'stage') if k in body})
     return {'review': data['review'], 'summary': triage.summary(d)}
 
 
@@ -272,11 +272,12 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 return self._answer(set_triage, body)
             if path == '/api/review/decision':
                 return self._answer(set_review, body)
-            if path in ('/api/review/export', '/api/review/save'):
+            if path in ('/api/review/export', '/api/review/save', '/api/review/generate'):
                 from counsel_core import archive
                 if not isinstance(body, dict) or not isinstance(body.get('id'), str):
                     return self._json(400, {'error': 'expected {"id": "<review id>"}'})
-                return self._answer(archive.export_md if path.endswith('export') else archive.save_for_later, body['id'])
+                act = {'export': archive.export_md, 'save': archive.save_for_later, 'generate': archive.generate_report}
+                return self._answer(act[path.rsplit('/', 1)[1]], body['id'])
             if path == '/api/review/delete':
                 from counsel_core import archive
                 if not isinstance(body, dict) or not isinstance(body.get('id'), str):

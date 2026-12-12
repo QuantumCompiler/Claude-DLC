@@ -68,7 +68,7 @@ class AppServerTest(unittest.TestCase):
                   {'kind': 'start_review', 'mode': 'peer', 'target': 'https://github.com/a/b/pull/1', 'routine': 'default',
                    'base': '', 'repo': '', 'clone': True, 'save': False},
                   {'kind': 'send_review', 'id': '20261212-144747-5e1d'},
-                  {'kind': 'send_review', 'id': '20261212-144747-5e1d', 'what': 'markdown'}]
+                  {'kind': 'send_review', 'id': '20261212-144747-5e1d', 'what': 'report'}]
         for e in events:
             self.assertEqual(self.call('POST', '/api/event', e)[0], 200)
         self.assertEqual(self.call('GET', '/mod/events?wait=1')[1], {'events': events})

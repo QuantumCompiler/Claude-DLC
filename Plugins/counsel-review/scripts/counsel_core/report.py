@@ -71,12 +71,19 @@ def counts_table(counts) -> str:
     return '\n'.join([head, '|---|---|---|', '| ' + ' | '.join(str(counts.get(lv, 0)) for lv in LEVELS) + ' |'])
 
 
-def render(run_dir, picked=False) -> str:
+DECISION_WORDS = {'approve': 'Approved', 'request_changes': 'Changes requested', 'comment': 'Comments only'}
+
+
+def render(run_dir, picked=False, from_report=None) -> str:
     """The review as Markdown. picked: only the findings you added in the app, each with your note, as
-    something to hand to someone else (so without the reviewers' notes to you on why each is real)."""
+    something to hand to someone else (so without the reviewers' notes to you on why each is real).
+    from_report: a generated report, with its summary, decision and findings as they were frozen."""
     run_dir = Path(run_dir)
     change = _load(run_dir, 'change.json')
-    if picked:
+    if from_report is not None:
+        picked = True
+        found = {'findings': from_report['findings'], 'counts': from_report['counts'], 'rejected': []}
+    elif picked:
         from . import triage
         found = triage.picked(run_dir)
     else:
@@ -95,7 +102,12 @@ def render(run_dir, picked=False) -> str:
     if change.get('uncommitted'):
         meta += ' · includes uncommitted changes'
     out.append(meta)
-    if picked:
+    if from_report is not None:
+        out.append(f"**Decision:** {DECISION_WORDS.get(from_report['decision'], from_report['decision'])}")
+        if from_report['summary']:
+            out.append(from_report['summary'])
+    elif picked:
+        from . import triage
         comment = triage.load(run_dir)['review']['comment'].strip()
         if comment:
             out.append(comment)
@@ -125,9 +137,16 @@ def _exclude(repo_root: Path) -> None:
         f.write_text(text + ('' if text.endswith('\n') or not text else '\n') + '.counsel-review/\n')
 
 
-def write_md(run_dir, picked=False) -> Path:
+def write_md(run_dir, picked=False, from_report=False) -> Path:
+    """Writes the review as a Markdown file. from_report: the latest generated report, recorded with it."""
     run_dir = Path(run_dir)
-    if picked:
+    rep = None
+    if from_report:
+        from . import generated
+        rep = generated.latest(run_dir)
+        if rep is None:
+            raise ValueError('generate a report first: Markdown is made from a generated report')
+    elif picked:
         from . import triage
         waiting = [f['id'] for f in triage.picked(run_dir)['findings'] if f.get('pending')]
         if waiting:
@@ -141,6 +160,9 @@ def write_md(run_dir, picked=False) -> Path:
         d = repo / '.counsel-review' / 'reports'
     d.mkdir(parents=True, exist_ok=True)
     branch = re.sub(r'[^A-Za-z0-9._-]+', '-', change['head']).strip('-') or 'head'
-    path = d / f"{branch}-{time.strftime('%Y%m%d-%H%M')}{'-picked' if picked else ''}.md"
-    path.write_text(render(run_dir, picked=picked))
+    tag = f"-report-{rep['n']}" if rep else '-picked' if picked else ''
+    path = d / f"{branch}-{time.strftime('%Y%m%d-%H%M')}{tag}.md"
+    path.write_text(render(run_dir, picked=picked, from_report=rep))
+    if rep:
+        generated.record_export(run_dir, rep['n'], str(path))
     return path

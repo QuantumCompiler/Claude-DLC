@@ -19,9 +19,9 @@ test('a bare target means peer; the old --output is ignored, since every review 
   expect(toReviewArgs(i)).toBe('peer https://github.com/acme/app/pull/482')
 })
 
-test('the app asks for posting or the Markdown file', () => {
+test('the app asks for posting, or for Claude to write comments and generate the report', () => {
   expect(sendArgs({ id: '20261212-144747-5e1d' })).toBe('20261212-144747-5e1d')
-  expect(sendArgs({ id: '20261212-144747-5e1d', what: 'markdown' })).toBe('20261212-144747-5e1d markdown')
+  expect(sendArgs({ id: '20261212-144747-5e1d', what: 'report' })).toBe('20261212-144747-5e1d report')
   expect(sendArgs({ id: '../etc' })).toBe(null)
 })
 

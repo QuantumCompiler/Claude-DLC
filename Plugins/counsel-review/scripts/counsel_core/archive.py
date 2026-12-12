@@ -130,6 +130,7 @@ def detail(run_id: str, cwd: str | None = None) -> dict:
         'signature_default': _signature_default(),
         'triage_summary': triage.summary(d),
         'meta': metadata(state, change),
+        'final': _final(d),
         'post': post_target(change),
         'outcome': outcome(d, state),
         'report': _report(d, s, state),
@@ -193,13 +194,20 @@ def post_target(change: dict) -> dict:
 
 def outcome(d: Path, state: dict | None = None) -> dict:
     """What you did with a finished review: posted it, exported Markdown, or saved it for later."""
+    from . import generated
     state = state if state is not None else (_load(d, 'state.json', {}) or {})
+    g = generated.load(d)
     c = _load(d, 'comments.json')
-    posted = isinstance(c, dict) and bool(c.get('posted'))
-    path = state.get('report')
-    saved = triage.load(d)['review'].get('saved_at')
-    return {'posted': posted, 'post_url': (c or {}).get('url') if posted else None,
-            'markdown': path if path and Path(path).is_file() else None, 'saved_at': saved}
+    legacy_posted = isinstance(c, dict) and bool(c.get('posted')) and not g['posts']
+    exports = [e | {'exists': Path(e['path']).is_file()} for e in g['exports']]
+    path = exports[-1]['path'] if exports else state.get('report')
+    latest = g['reports'][-1] if g['reports'] else None
+    return {'posted': bool(g['posts']) or legacy_posted,
+            'post_url': next((p['url'] for p in reversed(g['posts']) if p.get('url')), None),
+            'markdown': path if path and Path(path).is_file() else None,
+            'saved_at': triage.load(d)['review'].get('saved_at'),
+            'report': {'n': latest['n'], 'at': latest['at']} if latest else None,
+            'posts': g['posts'], 'exports': exports}
 
 
 def _report(d: Path, s: dict, state: dict) -> dict | None:
@@ -227,19 +235,40 @@ def _report(d: Path, s: dict, state: dict) -> dict | None:
     return out
 
 
-def export_md(run_id: str) -> dict:
-    """Markdown on request: the findings you added, with their comments, or every finding when none is added.
-    When Claude still owes some comments, says which, so the page can hand the export to the conversation."""
-    from . import report, runs
+def generate_report(run_id: str) -> dict:
+    """Generate report: freezes the review now, or, when Claude still owes some comments, says which, so the
+    page hands the rest to the conversation."""
+    from . import generated
     d = _check_id(run_id)
-    picked = triage.picked(d)
-    if picked['findings']:
-        waiting = [f['id'] for f in picked['findings'] if f.get('pending')]
-        if waiting:
-            return {'needs_claude': waiting}
-    path = report.write_md(d, picked=bool(picked['findings']))
-    runs.set_report(run_id, str(path))
-    return {'path': str(path), 'picked': bool(picked['findings']), 'markdown': path.read_text()}
+    try:
+        rep = generated.generate(d)
+    except generated.NeedsClaude as e:
+        return {'needs_claude': e.ids}
+    return {'report': rep['n']}
+
+
+def export_md(run_id: str) -> dict:
+    """The Markdown file, made from the latest generated report."""
+    from . import report
+    d = _check_id(run_id)
+    path = report.write_md(d, from_report=True)
+    return {'path': str(path), 'markdown': path.read_text()}
+
+
+def _final(d: Path) -> dict | None:
+    """The latest generated report as the page shows it, and whether your choices have changed since."""
+    from . import comments, generated
+    try:
+        view = comments.report_view(d)
+    except Exception as exc:  # a report the code can no longer place: say so instead of failing the page
+        return {'error': str(exc)}
+    if view is None:
+        return None
+    try:
+        view['fresh'] = generated.fingerprint(d) == generated.latest(d).get('fingerprint')
+    except Exception:
+        view['fresh'] = False
+    return view
 
 
 def save_for_later(run_id: str) -> dict:

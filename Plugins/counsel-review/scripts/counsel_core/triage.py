@@ -19,7 +19,9 @@ DEFAULT_CALL = {'verdict': None, 'note': '', 'added': False, 'custom': True, 'wr
                 'length': 'standard', 'human': 70}
 # What changes the comment: Claude's text for a finding is dropped when any of these change.
 SHAPES = ('note', 'custom', 'write', 'length', 'human', 'anchor', 'include_fix')
-DEFAULT_REVIEW = {'decision': 'comment', 'comment': ''}
+DEFAULT_REVIEW = {'decision': 'comment', 'comment': '', 'stage': 'summary'}
+# How far you are in Generate report: writing the summary, choosing the decision, then ready to generate.
+STAGES = ('summary', 'decision', 'ready')
 
 
 def _path(run_dir) -> Path:
@@ -43,7 +45,7 @@ def _write(run_dir, data) -> None:
     os.replace(tmp, _path(run_dir))
 
 
-def save_review(run_dir, decision=..., comment=...) -> dict:
+def save_review(run_dir, decision=..., comment=..., stage=...) -> dict:
     """Your overall review of the PR/MR: comment only, approve or request changes, and a comment to go with it."""
     data = load(run_dir)
     r = data['review']
@@ -57,6 +59,10 @@ def save_review(run_dir, decision=..., comment=...) -> dict:
         if len(comment) > NOTE_MAX:
             raise ValueError(f'the comment is {len(comment)} characters; the most is {NOTE_MAX}')
         r['comment'] = comment
+    if stage is not ...:
+        if stage not in STAGES:
+            raise ValueError(f"stage must be one of {', '.join(STAGES)}")
+        r['stage'] = stage
     _write(run_dir, data)
     return data
 
