@@ -25,6 +25,9 @@ PROJECT_SETTINGS_REL = Path(".claude") / "orchestra.json"
 _ON = {"1", "on", "true", "yes"}
 _OFF = {"0", "off", "false", "no"}
 
+# Settings shown but not saved from /orchestra:settings: they only describe what an agent file pins.
+READONLY = {"playbook.inventory_model", "playbook.draft_model"}
+
 
 class SettingsError(Exception):
     """A settings file is damaged or names a setting that does not exist."""
@@ -39,6 +42,53 @@ def load_defaults() -> dict:
     return {key: spec["default"] for key, spec in data["settings"].items()}
 
 
+def kind(default) -> str:
+    """bool, int, list (of text) or str: a setting's type, read from its default."""
+    if isinstance(default, bool):
+        return "bool"
+    if isinstance(default, int):
+        return "int"
+    if isinstance(default, list):
+        return "list"
+    return "str"
+
+
+def _check_type(key: str, value, default, where: str) -> None:
+    want = kind(default)
+    ok = {
+        "bool": isinstance(value, bool),
+        "int": isinstance(value, int) and not isinstance(value, bool) and value >= 0,
+        "list": isinstance(value, list) and all(isinstance(v, str) for v in value),
+        "str": isinstance(value, str) and value.strip() != "",
+    }[want]
+    if not ok:
+        wanted = {"bool": "true or false", "int": "a whole number, 0 or more",
+                  "list": "a list of text", "str": "non-empty text"}[want]
+        raise SettingsError(f"{where}: {key} must be {wanted}, not {json.dumps(value)}")
+
+
+def parse_value(key: str, text: str):
+    """A value typed into /orchestra:settings, as the setting's own type. Raises SettingsError."""
+    defaults = load_defaults()
+    if key not in defaults:
+        raise SettingsError(f"{key} is not an Orchestra setting")
+    want = kind(defaults[key])
+    raw = text.strip()
+    if want == "bool":
+        if raw.lower() not in _ON | _OFF:
+            raise SettingsError(f"{key} must be on or off, not {text!r}")
+        return raw.lower() in _ON
+    if want == "int":
+        if not raw.isdigit():
+            raise SettingsError(f"{key} must be a whole number, 0 or more, not {text!r}")
+        return int(raw)
+    if want == "list":
+        return [part.strip() for part in raw.split(",") if part.strip()]
+    if not raw:
+        raise SettingsError(f"{key} cannot be empty")
+    return raw
+
+
 def _load_overrides(path: Path, known: dict) -> dict:
     if not path.is_file():
         return {}
@@ -51,6 +101,8 @@ def _load_overrides(path: Path, known: dict) -> dict:
     unknown = sorted(k for k in data if k not in known)
     if unknown:
         raise SettingsError(f"{path} names unknown settings: {', '.join(unknown)}")
+    for key, value in data.items():
+        _check_type(key, value, known[key], str(path))
     return data
 
 
@@ -88,3 +140,62 @@ def load(data_dir: Path, project_dir: Path | None = None, environ=None) -> dict:
         raise SettingsError(f"ORCHESTRA={switch!r} is not understood; use on or off")
 
     return {"values": settings, "sources": sources}
+
+
+def _scope_path(data_dir: Path, project_dir: Path | None, scope: str) -> Path:
+    if scope == "user":
+        return data_dir / USER_SETTINGS_NAME
+    if scope == "project":
+        if project_dir is None:
+            raise SettingsError("no project folder to save project settings in")
+        return project_dir / PROJECT_SETTINGS_REL
+    raise SettingsError(f"scope must be user or project, not {scope!r}")
+
+
+def describe(data_dir: Path, project_dir: Path | None = None, environ=None) -> dict:
+    """Every setting with its value in force, default, source, each scope's override and its comment."""
+    environ = os.environ if environ is None else environ
+    loaded = load(data_dir, project_dir, environ)
+    spec = json.loads(DEFAULTS_FILE.read_text())["settings"]
+    defaults = load_defaults()
+    user = _load_overrides(data_dir / USER_SETTINGS_NAME, defaults)
+    project = _load_overrides(project_dir / PROJECT_SETTINGS_REL, defaults) if project_dir else {}
+    switch = environ.get("ORCHESTRA", "").strip().lower()
+    rows = [{
+        "key": key,
+        "kind": kind(entry["default"]),
+        "value": loaded["values"][key],
+        "default": entry["default"],
+        "source": loaded["sources"][key],
+        "user": user.get(key),
+        "project": project.get(key),
+        "readonly": key in READONLY,
+        "comment": entry["comment"],
+    } for key, entry in spec.items()]
+    return {
+        "scopes": {"user": str(data_dir / USER_SETTINGS_NAME),
+                   "project": str(project_dir / PROJECT_SETTINGS_REL) if project_dir else None},
+        "environment": f"ORCHESTRA={switch}" if switch else None,
+        "settings": rows,
+    }
+
+
+def save(data_dir: Path, project_dir: Path | None, scope: str, values: dict, resets: list) -> Path:
+    """Write typed values into one scope's file and drop the reset keys, all or nothing."""
+    path = _scope_path(data_dir, project_dir, scope)
+    defaults = load_defaults()
+    current = _load_overrides(path, defaults)
+    for key in [*values, *resets]:
+        if key not in defaults:
+            raise SettingsError(f"{key} is not an Orchestra setting")
+        if key in READONLY:
+            raise SettingsError(f"{key} is informational: change the model in the agent's file instead")
+    parsed = {key: parse_value(key, text) for key, text in values.items()}
+    for key in resets:
+        current.pop(key, None)
+    current.update(parsed)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(current, indent=2) + "\n")
+    tmp.replace(path)
+    return path

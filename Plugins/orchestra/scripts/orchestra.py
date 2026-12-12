@@ -232,6 +232,40 @@ def cmd_playbook_start(args) -> int:
     return 0
 
 
+def cmd_settings(args) -> int:
+    """JSON for /orchestra:settings: every setting, after saving any --set and --reset. Errors as {"error"}."""
+    try:
+        data_dir = cfg.resolve_data_dir(args.data)
+        project = _project(args)
+        if args.set or args.reset:
+            values = {}
+            for pair in args.set:
+                key, sep, value = pair.partition("=")
+                if not sep:
+                    raise cfg.SettingsError(f"--set needs key=value, not {pair!r}")
+                values[key.strip()] = value
+            cfg.save(data_dir, project, args.scope, values, args.reset)
+        described = cfg.describe(data_dir, project)
+    except cfg.SettingsError as exc:
+        if args.text:
+            print(f"orchestra: {exc}", file=sys.stderr)
+            return 2
+        print(json.dumps({"error": str(exc)}))
+        return 0
+    if not args.text:
+        print(json.dumps(described))
+        return 0
+    print(f"All projects: {described['scopes']['user']}")
+    print(f"This project: {described['scopes']['project']}")
+    if described["environment"]:
+        print(f"Environment:  {described['environment']} (overrides 'enabled' for this session)")
+    for row in described["settings"]:
+        value = ", ".join(row["value"]) if row["kind"] == "list" else row["value"]
+        note = "  [informational]" if row["readonly"] else ""
+        print(f"  {row['key']:<26} {str(value)[:60]:<60} ({row['source']}){note}")
+    return 0
+
+
 def cmd_statusbar(args) -> int:
     """JSON for the status line mod. Always prints JSON and exits 0: a problem is reported as `error`."""
     try:
@@ -264,6 +298,11 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("why", help="explain this session's recent decisions")
     p.add_argument("--session", required=True)
     p.add_argument("--limit", type=int, default=10)
+    p = sub.add_parser("settings", help="every setting as JSON, saving --set and --reset first")
+    p.add_argument("--scope", choices=("user", "project"), default="user")
+    p.add_argument("--set", action="append", default=[], metavar="KEY=VALUE")
+    p.add_argument("--reset", action="append", default=[], metavar="KEY")
+    p.add_argument("--text", action="store_true", help="a readable table instead of JSON")
     p = sub.add_parser("statusbar", help="JSON for the status line (used by the mod)")
     p.add_argument("--session", required=True)
     p.add_argument("--since", type=float, default=0.0, help="session start, seconds since the epoch")
@@ -274,7 +313,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     handlers = {"status": cmd_status, "cost": cmd_cost, "record": cmd_record, "compare": cmd_compare,
                 "playbook-start": cmd_playbook_start, "tune": cmd_tune, "why": cmd_why,
-                "statusbar": cmd_statusbar}
+                "statusbar": cmd_statusbar, "settings": cmd_settings}
     try:
         return handlers[args.command](args)
     except (cfg.SettingsError, ledger.LedgerError) as exc:

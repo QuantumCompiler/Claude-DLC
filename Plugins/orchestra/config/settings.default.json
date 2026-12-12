@@ -110,7 +110,7 @@
     },
     "roles.main": {
       "default": "Conductor",
-      "comment": "Status line: the name shown for the main session, when no Orchestra agent is running while it runs. Any short text."
+      "comment": "Status line: the name shown for the main session while no Orchestra agent is running. Any short text."
     },
     "roles.reader": {
       "default": "Reader",

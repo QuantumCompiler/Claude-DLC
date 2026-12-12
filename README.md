@@ -75,7 +75,7 @@ Run a skill with `/<skill-name>`, or let Claude pick it up from its description.
 
 | Plugin | What it does |
 | --- | --- |
-| [orchestra](Plugins/orchestra/) | Lowers the API bill for long coding work by moving reading and drafting onto cheaper Claude models, and measures the result in dollars. Shows the role running now in the status line. Version 0.1.1. See its [README](Plugins/orchestra/README.md). |
+| [orchestra](Plugins/orchestra/) | Lowers the API bill for long coding work by moving reading and drafting onto cheaper Claude models, and measures the result in dollars. Shows the role running now in the status line; `/orchestra:settings` pane. Version 0.1.2. See its [README](Plugins/orchestra/README.md). |
 | [counsel-review](Plugins/counsel-review/) | Reviews your branch before you open a PR, or someone else's PR (GitHub) or MR (GitLab): a hunter picks review skills, reviewers investigate beyond the diff, and findings come back line by line as Critical, Medium or Low, in the session, a markdown file or PR/MR comments. Adds `/counsel-review` (`/cr`), a setup pane (`/cr setup`) and a status line. Version 0.1.2. See its [README](Plugins/counsel-review/README.md). |
 
 ### Install a plugin
