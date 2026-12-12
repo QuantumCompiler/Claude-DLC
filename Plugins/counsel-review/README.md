@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.1.3.
+Status: version 0.1.4.
 
 ## Install
 
@@ -32,6 +32,7 @@ It needs Python 3.11 or later, and `gh` for GitHub or `glab` for GitLab when rev
 | `/cr self --output md` | The same, written to `.counsel-review/reports/<branch>-<time>.md` in the repository (kept out of git) |
 | `/cr peer 482` | Reviews GitHub PR #482 in a temporary worktree; your checkout is never touched |
 | `/cr peer !97 --routine pre-release --output pr` | Reviews GitLab MR !97 with a custom routine, then shows the draft comments and posts them only if you say yes |
+| `/counsel-review:create` (or `/cr create`) | A side chat in its own pane that makes a new review skill or a new routine; see [Your own routines and skills](#your-own-routines-and-skills) |
 | `/counsel-review:settings` (or `/cr settings`) | Opens the settings pane: the defaults, the hunter and reviewer models, GitLab hosts, and an on/off switch for each review skill |
 | `/cr setup` | Opens the setup pane: dropdowns for mode, routine and output, fields for the PR/MR and base branch, then **Run review** or **Save as my defaults** |
 | `/cr routines` | Lists routines and review skills; `/cr routines new <name>` and `/cr routines new-skill <name>` make your own |
@@ -117,7 +118,16 @@ min-level = "medium"                        # leave out Low findings
 notes = "Release branch. Treat any public API change as Critical."
 ```
 
-`/cr routines new <name>` asks the questions and writes it for you.
+### Creating one
+
+`/counsel-review:create` (or `/cr create`) opens **counsel-review: create**, a chat in its own pane, separate from your main conversation:
+
+1. It asks whether you want a new review skill or a new routine.
+2. **A skill:** it asks what the skill should look for and what makes a finding Critical, Medium or Low, then drafts it in the built-in skills' shape.
+3. **A routine:** it first asks whether to use **existing skills**, **brand new skills** made for the routine, or **a mix**. It lists your skills to pick from and drafts any new ones. Then it asks whether the hunter chooses the skills or all always run, the minimum level, notes and a name.
+4. It checks the draft and shows it as a card with **Save**, **Keep talking** and **Cancel**. Nothing is written until you press Save, and nothing that exists is ever replaced.
+
+Questions with fixed answers come as buttons; you can always type instead. The pane's model (this session's) can't touch your files or run commands: it can only list and read review skills, check a draft and propose it. The chat costs tokens like any other but adds nothing to your main conversation. Closing the pane drops an unsaved draft. Without the mod, the same command asks the same questions in the main conversation.
 
 ## How it works
 

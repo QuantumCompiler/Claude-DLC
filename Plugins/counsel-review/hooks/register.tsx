@@ -10,6 +10,10 @@ import type { Finding, PaneData } from '../src/findings'
 import { MODE_OPTIONS, OUTPUT_OPTIONS, newSetup, runArgs } from '../src/setup'
 import type { Setup } from '../src/setup'
 import {
+  SYSTEM, TOOLS, asDraft, choiceOf, draftLines, newChat, renderPrompt, textOf, toolCalls, waitsForPerson,
+} from '../src/creator'
+import type { Block, Chat, Turn } from '../src/creator'
+import {
   GROUPS, edit, label, newDraft, options, pending, reset, saveArgs, shown, skillOn, toggleSkill,
 } from '../src/settings'
 import type { Described, Draft, Row } from '../src/settings'
@@ -19,6 +23,8 @@ import type { HelperState } from '../src/status'
 const PANE_ID = 'counsel-review'
 const SETUP_ID = 'counsel-review-setup'
 const SETTINGS_ID = 'counsel-review-settings'
+const CREATE_ID = 'counsel-review-create'
+const CREATE_STEPS = 12 // model calls in one go before the creator must hand back to the person
 const POLL_MS = 3000
 const IDLE_EVERY = 10 // while idle, read the state every 10th tick (30 s)
 const PYTHONS = ['python3', '/opt/homebrew/bin/python3', '/usr/local/bin/python3', '/usr/bin/python3']
@@ -35,6 +41,10 @@ const expanded = new Set<string>()
 let setup: Setup | undefined
 let described: Described | undefined
 let draft: Draft = newDraft()
+let chat: Chat = newChat()
+let chatModel: string | undefined
+let typed = ''
+let chatGen = 0 // a reopened pane is a new chat: replies still on their way to the old one are dropped
 let python: { path: string; root: string; env: Record<string, string> } | undefined
 
 /** Finds a Python 3.11+ once, and the plugin's folder. */
@@ -349,6 +359,154 @@ function drawSettings($: EngineInterface, e: RenderInput): RenderElement {
   )
 }
 
+function changeChat($: EngineInterface, next: Partial<Chat>): void {
+  chat = { ...chat, ...next }
+  $.ui.invalidate('ui.render')
+}
+
+/** Answers one of the creator's tools; ask_choice and propose_draft only change what the pane shows. */
+async function answerTool($: EngineInterface, name: string, input: Record<string, unknown>, gen: number): Promise<{ result: string; isError: boolean }> {
+  const toolResult = (result: string, isError = false) => ({ result, isError })
+  try {
+    if (name === 'list_skills') {
+      const listed = await runHelper<{ skills: { name: string; applies: string; local: boolean; enabled: boolean }[] }>($, ['skills'])
+      return toolResult(JSON.stringify(listed.skills.map(k => ({ name: k.name, applies: k.applies, local: k.local, on: k.enabled }))))
+    }
+    if (name === 'read_skill') {
+      const shown = await runHelper<{ text: string }>($, ['create', 'show-skill', '--name', String(input['name'] ?? '')])
+      return toolResult(shown.text)
+    }
+    if (name === 'check_draft' || name === 'propose_draft') {
+      const d = asDraft(input['draft'])
+      const checked = await runHelper<{ problems: string[] }>($, ['create', 'check', '--draft', JSON.stringify(d)])
+      if (checked.problems.length > 0) return toolResult(`Problems:\n- ${checked.problems.join('\n- ')}`, name === 'propose_draft')
+      if (name === 'check_draft') return toolResult('No problems.')
+      if (gen === chatGen) changeChat($, { proposal: d, choices: null })
+      return toolResult('Shown to the user with Save, Keep talking and Cancel. Their answer comes as their next message.')
+    }
+    if (name === 'ask_choice') {
+      const c = choiceOf(input)
+      if (c === null) return toolResult('ask_choice needs a question and at least two options.', true)
+      if (gen === chatGen) changeChat($, { choices: c })
+      return toolResult('Shown to the user as buttons. Their answer comes as their next message.')
+    }
+    return toolResult(`No tool named ${name}.`, true)
+  } catch (error) {
+    return toolResult(failed('That failed', error), true)
+  }
+}
+
+/** Runs the creator until it waits for the person: each reply's text goes into the pane, each tool is answered. */
+async function creatorTurn($: EngineInterface): Promise<void> {
+  if (chat.busy) return
+  const gen = chatGen
+  changeChat($, { busy: true })
+  try {
+    chatModel ??= await $.session.model()
+    for (let step = 0; step < CREATE_STEPS; step++) {
+      const reply = await $.model.complete({ model: chatModel, system: SYSTEM, prompt: renderPrompt(chat.turns), tools: TOOLS, maxTokens: 4000 })
+      if (gen !== chatGen) return
+      if (!reply.isAnswered) {
+        changeChat($, { lines: [...chat.lines, { who: 'note', text: `The creator could not answer (${reply.reason}). Type again to retry.` }] })
+        return
+      }
+      const content = (reply.content ?? [{ type: 'text', text: reply.text }]) as Block[]
+      const said = textOf(content)
+      if (said !== '') changeChat($, { turns: [...chat.turns, { kind: 'creator', text: said }], lines: [...chat.lines, { who: 'creator', text: said }] })
+      const calls = toolCalls(content)
+      if (calls.length === 0) return
+      const done: Turn[] = []
+      for (const c of calls) done.push({ kind: 'tool', name: c.name, input: c.input, ...(await answerTool($, c.name, c.input, gen)) })
+      if (gen !== chatGen) return
+      changeChat($, { turns: [...chat.turns, ...done] })
+      if (calls.some(c => waitsForPerson(c.name)) && (chat.choices !== null || chat.proposal !== null)) return
+    }
+    changeChat($, { lines: [...chat.lines, { who: 'note', text: 'The creator paused. Type to carry on.' }] })
+  } catch (error) {
+    $.ui.log(failed('counsel-review creator', error), { to: 'debug' })
+    if (gen === chatGen) changeChat($, { lines: [...chat.lines, { who: 'note', text: failed('The creator stopped', error) }] })
+  } finally {
+    if (gen === chatGen) changeChat($, { busy: false })
+  }
+}
+
+/** The person's words (typed, or a button's answer) go to the creator with what it is owed. */
+function say($: EngineInterface, text: string): void {
+  const words = text.trim()
+  if (words === '' || chat.busy || chat.saved) return
+  typed = ''
+  changeChat($, {
+    turns: [...chat.turns, { kind: 'you', text: words }],
+    lines: [...chat.lines, { who: 'you', text: words }],
+    choices: null, proposal: null,
+  })
+  void creatorTurn($)
+}
+
+async function openCreate($: EngineInterface, args: string): Promise<void> {
+  chatGen++
+  chat = newChat()
+  typed = ''
+  const start = args.trim() === '' ? 'Hi.' : `I want to create: ${args.trim()}`
+  chat.turns = [{ kind: 'you', text: start }]
+  $.ui.invalidate('ui.render')
+  await $.ui.open({ id: CREATE_ID, title: 'counsel-review: create', focus: true })
+  // The first reply comes after the command has returned, outside its hook.
+  $.clock.after(0, () => void creatorTurn($))
+}
+
+async function saveCreated($: EngineInterface): Promise<void> {
+  const d = chat.proposal
+  if (d === null) return
+  const saved = await runHelper<{ written: string[] }>($, ['create', 'save', '--draft', JSON.stringify(d)])
+  const name = d.routine !== null ? `routine "${String(d.routine['name'])}"` : `skill "${String(d.skills[0]?.['name'] ?? '')}"`
+  const use = d.routine !== null ? ` Use it with /counsel-review self --routine ${String(d.routine['name'])}, or pick it in /cr setup.` : ''
+  changeChat($, {
+    saved: true, proposal: null, choices: null,
+    lines: [...chat.lines, { who: 'note', text: `Saved: ${saved.written.join(', ')}.${use}` }],
+  })
+  $.ui.toast(`counsel-review: saved the ${name}`)
+}
+
+function drawCreate($: EngineInterface, e: RenderInput): RenderElement {
+  const { Box, Button, Input, Text } = $.ui.resolve(e)
+  const c = chat
+  return (
+    <Box flexDirection="column">
+      <Box flexDirection="column" overflowY="scroll">
+        {c.lines.map((line, i) => (
+          <Box key={`line-${i}`} flexDirection="column" marginTop={1}>
+            {line.who === 'note'
+              ? <Text dimColor>{line.text}</Text>
+              : <Text><Text bold>{line.who === 'you' ? 'You: ' : 'Creator: '}</Text>{line.text}</Text>}
+          </Box>
+        ))}
+        {c.choices !== null && (
+          <Box key="choices" flexDirection="row" gap={2} marginTop={1}>
+            {c.choices.options.map((o, i) => <Button key={`choice-${i}`} onPress={() => say($, o)}>{o}</Button>)}
+          </Box>
+        )}
+        {c.proposal !== null && (
+          <Box key="proposal" flexDirection="column" marginTop={1} borderStyle="round" paddingX={1}>
+            <Text bold>Draft</Text>
+            {draftLines(c.proposal).map((t, i) => <Text key={`d-${i}`}>{t}</Text>)}
+            <Box flexDirection="row" gap={2} marginTop={1}>
+              <Button key="save" onPress={() => void saveCreated($).catch(err => changeChat($, { lines: [...chat.lines, { who: 'note', text: failed('Not saved', err) }] }))}>Save</Button>
+              <Button key="talk" onPress={() => changeChat($, { proposal: null })}>Keep talking</Button>
+              <Button key="cancel" onPress={() => void $.ui.close({ id: CREATE_ID })}>Cancel</Button>
+            </Box>
+          </Box>
+        )}
+      </Box>
+      {c.busy && <Text dimColor>Creator is thinking…</Text>}
+      {c.saved
+        ? <Button key="close" onPress={() => void $.ui.close({ id: CREATE_ID })}>Close</Button>
+        : <Input key="reply" label="You" placeholder={c.choices !== null ? 'pick above, or type something else' : 'type a reply'}
+            autoFocus value={typed} onInput={v => { typed = v; $.ui.invalidate('ui.render') }} onSubmit={v => say($, v)} />}
+    </Box>
+  )
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const started = await next(e)
@@ -356,7 +514,7 @@ export const register: Register = on => {
     await $.command.register({
       name: 'counsel-review',
       description: 'Review your branch or a PR/MR: Critical, Medium and Low findings, line by line',
-      argumentHint: '<self|peer|setup|settings> [PR/MR] [--routine name] [--output session|md|pr] [--base ref]',
+      argumentHint: '<self|peer|setup|settings|create> [PR/MR] [--routine name] [--output session|md|pr] [--base ref]',
       aliases: ['cr'],
     })
     startPolling($)
@@ -373,6 +531,10 @@ export const register: Register = on => {
     if (parsed.setup === true) {
       await openSetup($)
       return { text: 'counsel-review setup opened.', isTextDisplayOnly: true }
+    }
+    if (parsed.create !== undefined) {
+      await openCreate($, parsed.create)
+      return { text: 'counsel-review create opened.', isTextDisplayOnly: true }
     }
     if (parsed.settings === true) {
       await openSettings($)
@@ -407,4 +569,16 @@ export const register: Register = on => {
     }
   })
   on('ui.render', { component: 'Pane', requestId: SETTINGS_ID }, ($, e) => drawSettings($, e))
+
+  // /counsel-review:create is the plugin's skill; answering it here runs it as a side chat in its own pane.
+  on('command.run', { command: 'counsel-review:create' }, async ($, e, next) => {
+    try {
+      await openCreate($, e.args)
+      return { text: 'counsel-review create opened in its own pane.', isTextDisplayOnly: true }
+    } catch (error) {
+      $.ui.log(failed('counsel-review create pane', error), { to: 'debug' })
+      return next(e) // the skill runs the same questions in the main conversation instead
+    }
+  })
+  on('ui.render', { component: 'Pane', requestId: CREATE_ID }, ($, e) => drawCreate($, e))
 }

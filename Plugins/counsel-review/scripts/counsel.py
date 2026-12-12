@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from counsel_core import catalog, paths, change, comments, findings, report, routines, runs, settings  # noqa: E402
+from counsel_core import catalog, paths, change, comments, create, findings, report, routines, runs, settings  # noqa: E402
 
 COMMANDS = {}
 
@@ -119,6 +119,20 @@ def cmd_settings(a):
     return {k: s[k] for k in ('mode', 'routine', 'output')}
 
 
+@command('create')
+def cmd_create(a):
+    if a.action == 'show-skill':
+        if not a.name:
+            raise ValueError('create show-skill needs --name')
+        return create.show_skill(a.name)
+    if a.draft is None:
+        raise ValueError(f'create {a.action} needs --draft <json>')
+    draft = json.loads(a.draft)
+    if a.action == 'check':
+        return {'problems': create.check(draft)}
+    return create.save(draft)
+
+
 @command('cleanup')
 def cmd_cleanup(a):
     return {'removed': change.cleanup(runs.load_change(a.run))}
@@ -159,6 +173,10 @@ def parser():
     se.add_argument('--all', action='store_true', help='every setting and review skill, for the settings pane')
     se.add_argument('--set', action='append', default=[], metavar='KEY=VALUE')
     se.add_argument('--reset', action='append', default=[], metavar='KEY')
+    cr = sub.add_parser('create', help='check or save a draft of new review skills and a routine')
+    cr.add_argument('action', choices=['check', 'save', 'show-skill'])
+    cr.add_argument('--draft', help='the draft as JSON: {"skills": [...], "routine": {...} or null}')
+    cr.add_argument('--name')
     rd = sub.add_parser('render')
     rd.add_argument('--run', required=True)
     rd.add_argument('--output', choices=['session', 'md'])
