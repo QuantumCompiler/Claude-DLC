@@ -2,6 +2,35 @@
 
 My custom [Claude Code](https://claude.com/claude-code) skills and plugins, kept in one place.
 
+## Install everything
+
+From the root of a clone, `scripts/install.sh` does a fresh install into Claude Code:
+
+```bash
+scripts/install.sh --all
+```
+
+| Flag | Installs |
+| --- | --- |
+| `--skills` | Links every folder in `Skills/` into `~/.claude/skills` |
+| `--plugins` | Adds each plugin in `Plugins/` as a marketplace and installs it at user scope |
+| `--mcps` | Checks out any missing submodule in `MCP/`, then registers each server with Claude Code at user scope |
+| `--all` | All three |
+| `--dry-run` | Prints what would run and changes nothing |
+
+With no flags it prints its help. Flags combine (`--skills --plugins`). Restart Claude Code afterwards.
+
+- **Fresh** means each item is installed again from this clone, even if it came from somewhere else before. A marketplace that already reads from this clone is refreshed in place, so its installs at other scopes stay.
+- **A real folder in `~/.claude/skills`** with a skill's name is moved to the Trash before the link replaces it.
+- **Submodules already checked out** stay at the commit they're on. Only missing ones are checked out.
+- **The MCP servers don't all install the same way:**
+  - gitdiagram, mcp-for-blender, rea and superpowers are marketplaces themselves, installed like the plugins.
+  - swiftlens and unity-mcp run from their submodules through `uvx`.
+  - mcp-unity's server is built with `npm` and run with `node`.
+  - AutoRAG's engine is installed from npm, and it's registered only once `autorag lite init` has built its index.
+  - Both Unity servers also need their package added inside each Unity project. The script prints where it is.
+- **A new folder in `MCP/`** needs either a `.claude-plugin/marketplace.json` or its own case in the script. Without one, the script reports it.
+
 ## Skills
 
 Each folder under [Skills/](Skills/) is one skill: a `SKILL.md` plus the references, templates and scripts it uses.
@@ -69,6 +98,8 @@ The same two commands with `counsel-review` install counsel-review. A plugin loa
 | --- | --- |
 | `Skills/` | One folder per skill |
 | `Plugins/` | One folder per plugin, each with its own `.claude-plugin/` manifest |
+| `MCP/` | Third-party MCP servers and plugins, as git submodules |
+| `scripts/` | `install.sh` (fresh install), `add-submodule.sh`, `update-submodules.sh` |
 
 ## License
 
