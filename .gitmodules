@@ -1,0 +1,3 @@
+[submodule "mcp/rea"]
+	path = mcp/rea
+	url = https://github.com/morluto/rea.git

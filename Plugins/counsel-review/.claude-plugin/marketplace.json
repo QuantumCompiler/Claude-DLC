@@ -1,0 +1,12 @@
+{
+  "name": "counsel-review-local",
+  "description": "Local development marketplace holding the counsel-review plugin from this folder.",
+  "owner": { "name": "Taylor" },
+  "plugins": [
+    {
+      "name": "counsel-review",
+      "source": "./",
+      "description": "Reviews a branch or a PR/MR: a hunter picks review skills, reviewers investigate beyond the diff, findings come back as Critical, Medium or Low."
+    }
+  ]
+}
