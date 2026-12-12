@@ -13,6 +13,8 @@ export type Inputs = {
   routines?: string
   /** `/counsel-review pane` opens the findings pane. */
   pane?: true
+  /** `/counsel-review setup` opens the setup pane. */
+  setup?: true
   errors: string[]
 }
 
@@ -27,6 +29,10 @@ export function parseArgs(text: string): Inputs {
   const words = text.trim().split(/\s+/).filter(w => w !== '')
   if (words[0] === 'routines') {
     out.routines = words.slice(1).join(' ')
+    return out
+  }
+  if (words[0] === 'setup') {
+    out.setup = true
     return out
   }
   if (words[0] === 'pane') {

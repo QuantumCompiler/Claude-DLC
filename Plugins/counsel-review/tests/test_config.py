@@ -28,6 +28,24 @@ class SettingsTest(DataDirCase):
             settings.load()
 
 
+    def test_save_defaults_keeps_other_lines(self):
+        f = paths.data_dir() / 'settings.toml'
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text('# mine\nmode = "peer"\ngitlab_hosts = ["git.example.com"]\n')
+        settings.save_defaults(mode='self', routine='default', output='md')
+        s = settings.load()
+        self.assertEqual((s['mode'], s['routine'], s['output'], s['gitlab_hosts']),
+                         ('self', 'default', 'md', ['git.example.com']))
+        self.assertIn('# mine', f.read_text())
+
+    def test_save_defaults_validates(self):
+        with self.assertRaisesRegex(ValueError, 'output'):
+            settings.save_defaults(output='fax')
+        with self.assertRaisesRegex(ValueError, 'nope'):
+            settings.save_defaults(routine='nope')
+        self.assertFalse((paths.data_dir() / 'settings.toml').exists())
+
+
 class RoutineTest(DataDirCase):
     def test_default_routine(self):
         r = routines.load('default')

@@ -86,3 +86,16 @@ test('the pane before any review says how to start one', async ($, on) => {
     await ui.unmount()
   }
 })
+
+test('the setup pane before /counsel-review setup says how to open it', async ($, on) => {
+  engine(on, [])
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({
+      plugin: 'counsel-review', surface, component: 'Pane', requestId: 'counsel-review-setup',
+      props: { title: 'counsel-review setup', isFocused: false, bodyColumns: 60, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} },
+    } as any)
+    const row = await ui.find({ type: 'Text', text: /setup/ })
+    expect(row?.text).toContain('/counsel-review setup')
+    await ui.unmount()
+  }
+})

@@ -103,6 +103,12 @@ def cmd_paths(a):
             'settings': str(d / 'settings.toml'), 'builtin_skills': str(paths.builtin_skills_dir())}
 
 
+@command('settings')
+def cmd_settings(a):
+    s = settings.save_defaults(a.mode, a.routine, a.output) if (a.mode or a.routine or a.output) else settings.load()
+    return {k: s[k] for k in ('mode', 'routine', 'output')}
+
+
 @command('cleanup')
 def cmd_cleanup(a):
     return {'removed': change.cleanup(runs.load_change(a.run))}
@@ -136,6 +142,10 @@ def parser():
     po = sub.add_parser('post')
     po.add_argument('--run', required=True)
     po.add_argument('--yes', action='store_true', help='only after the user agreed to the draft')
+    se = sub.add_parser('settings', help='show the defaults; with flags, save them')
+    se.add_argument('--mode', choices=['self', 'peer'])
+    se.add_argument('--routine')
+    se.add_argument('--output', choices=['session', 'md', 'pr'])
     rd = sub.add_parser('render')
     rd.add_argument('--run', required=True)
     rd.add_argument('--output', choices=['session', 'md'])

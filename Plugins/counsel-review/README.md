@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.1.1.
+Status: version 0.1.2.
 
 ## Install
 
@@ -24,7 +24,7 @@ It needs Python 3.11 or later, and `gh` for GitHub or `glab` for GitLab when rev
 /counsel-review <self|peer> [PR/MR] [--routine name] [--output session|md|pr] [--base ref]
 ```
 
-`/cr` is the same command. With no arguments it asks for the mode, the routine and the output.
+`/cr` is the same command. With no arguments it asks for the mode, the routine and the output, one at a time; `/cr setup` puts them all on one pane.
 
 | Example | What it does |
 | --- | --- |
@@ -32,6 +32,7 @@ It needs Python 3.11 or later, and `gh` for GitHub or `glab` for GitLab when rev
 | `/cr self --output md` | The same, written to `.counsel-review/reports/<branch>-<time>.md` in the repository (kept out of git) |
 | `/cr peer 482` | Reviews GitHub PR #482 in a temporary worktree; your checkout is never touched |
 | `/cr peer !97 --routine pre-release --output pr` | Reviews GitLab MR !97 with a custom routine, then shows the draft comments and posts them only if you say yes |
+| `/cr setup` | Opens the setup pane: dropdowns for mode, routine and output, fields for the PR/MR and base branch, then **Run review** or **Save as my defaults** |
 | `/cr routines` | Lists routines and review skills; `/cr routines new <name>` and `/cr routines new-skill <name>` make your own |
 | `/cr pane` | Opens the findings pane |
 
@@ -45,7 +46,7 @@ You can also just ask: "review my branch", "review MR 97 and post it". The skill
 | routine | `default` (every enabled skill, the hunter chooses), or one of your own | `default` |
 | output | `session`: the report in the conversation. `md`: a markdown file. `pr`: inline comments plus a summary on the PR/MR, after you approve the draft | `session` |
 
-Change the defaults in `settings.toml` in the plugin's data folder (`python3 scripts/counsel.py paths` prints it):
+Change the defaults with **Save as my defaults** in `/cr setup`, or in `settings.toml` in the plugin's data folder (`python3 scripts/counsel.py paths` prints it):
 
 ```toml
 mode = "self"
@@ -111,7 +112,7 @@ notes = "Release branch. Treat any public API change as Critical."
 | `agents/counsel-hunter` | Reads the change and writes the plan: which skills, on which files, and why the others were skipped |
 | `agents/counsel-reviewer` | One per planned skill: investigates beyond the diff and writes line-anchored findings |
 | `scripts/counsel.py` | The helper: collects the change (a worktree for peer mode), keeps run state, checks every finding against the real file, removes duplicates, renders the report, builds and posts comments |
-| `hooks/register.tsx` | The mod: the `/counsel-review` command and its pickers, the status line, the findings pane |
+| `hooks/register.tsx` | The mod: the `/counsel-review` command and its pickers, the setup pane, the status line, the findings pane |
 
 Findings whose file or lines don't exist are dropped before you see them, and overlapping findings from two skills are merged.
 
