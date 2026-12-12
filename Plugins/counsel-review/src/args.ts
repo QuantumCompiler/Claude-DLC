@@ -1,13 +1,11 @@
 // `/counsel-review` arguments: what the person typed, read into inputs. Pure: no `$`.
 
 export type Mode = 'self' | 'peer'
-export type Output = 'session' | 'md' | 'pr'
 
 export type Inputs = {
   mode?: Mode
   target?: string
   routine?: string
-  output?: Output
   base?: string
   /** The repository to review, when not the conversation's own (a folder; quoted when it has spaces). */
   repo?: string
@@ -26,10 +24,6 @@ export type Inputs = {
   /** `/counsel-review create [what]` opens the creator's side chat. */
   create?: string
   errors: string[]
-}
-
-const OUTPUTS: Record<string, Output> = {
-  session: 'session', chat: 'session', md: 'md', markdown: 'md', file: 'md', pr: 'pr', mr: 'pr',
 }
 
 const TARGET = /^([#!]?\d+|https?:\/\/\S+)$/
@@ -81,11 +75,8 @@ export function parseArgs(text: string): Inputs {
       if (flag === 'routine') out.routine = value
       else if (flag === 'base') out.base = value
       else if (flag === 'repo') out.repo = value
-      else if (flag === 'output') {
-        const o = OUTPUTS[value.toLowerCase()]
-        if (o === undefined) out.errors.push(`--output must be session, md or pr, not ${value}`)
-        else out.output = o
-      } else if (flag === 'mode') positional.unshift(value)
+      else if (flag === 'output') continue // gone: every review opens in the app, where you post, save or export it
+      else if (flag === 'mode') positional.unshift(value)
       else if (flag === 'target') positional.push(value)
       else out.errors.push(`unknown option --${flag}`)
       continue
@@ -112,7 +103,6 @@ export function toReviewArgs(i: Inputs): string {
   const parts: string[] = [i.mode ?? 'self']
   if (i.target !== undefined) parts.push(i.target)
   if (i.routine !== undefined) parts.push('--routine', i.routine)
-  if (i.output !== undefined) parts.push('--output', i.output)
   if (i.base !== undefined) parts.push('--base', i.base)
   if (i.repo !== undefined) parts.push('--repo', /[\s"]/.test(i.repo) ? `"${i.repo.replace(/"/g, '')}"` : i.repo)
   if (i.clone === true) parts.push('--clone')

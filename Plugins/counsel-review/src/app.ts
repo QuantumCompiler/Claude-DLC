@@ -14,12 +14,10 @@ export function routinesView(args: string): View {
 /** The page's Start review, as the setup that `runArgs` checks and turns into the review skill's arguments. */
 export function reviewEvent(e: Record<string, unknown>): Setup & { save: boolean } {
   const text = (k: string): string => (typeof e[k] === 'string' ? (e[k] as string) : '')
-  const output = text('output')
   return {
     mode: text('mode') === 'peer' ? 'peer' : 'self',
     target: text('target'),
     routine: text('routine') || 'default',
-    output: output === 'md' || output === 'pr' ? output : 'session',
     base: text('base'),
     repo: text('repo'),
     clone: e['clone'] === true,
@@ -34,4 +32,11 @@ export function reviewEvent(e: Record<string, unknown>): Setup & { save: boolean
 export function sendId(e: Record<string, unknown>): string | null {
   const id = e['id']
   return typeof id === 'string' && /^\d{8}-\d{6}-[0-9a-f]{4}$/.test(id) ? id : null
+}
+
+/** The send skill's arguments for a Send event: the review id, and `markdown` when it asks for the Markdown file. */
+export function sendArgs(e: Record<string, unknown>): string | null {
+  const id = sendId(e)
+  if (id === null) return null
+  return e['what'] === 'markdown' ? `${id} markdown` : id
 }

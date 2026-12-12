@@ -7,7 +7,7 @@ export type HelperState = {
   active: boolean
   run_id: string | null
   phase: string | null
-  inputs: { mode: string; target: string | null; routine: string; output: string; forge: string | null }
+  inputs: { mode: string; target: string | null; routine: string; forge: string | null }
   reviewers: { done: number; total: number }
   counts: Counts | null
 }
@@ -26,12 +26,6 @@ function modeLabel(i: HelperState['inputs']): string {
   return `Peer${ref}${forge === undefined ? '' : ` (${forge})`}`
 }
 
-function outputLabel(i: HelperState['inputs']): string {
-  if (i.output === 'md') return 'Markdown'
-  if (i.output === 'pr') return i.forge === 'gitlab' ? 'MR' : 'PR'
-  return 'Session'
-}
-
 export function countsText(c: Counts): string {
   return `${c.critical} Critical, ${c.medium} Medium, ${c.low} Low`
 }
@@ -42,7 +36,7 @@ export function countsIcons(c: Counts): string {
 }
 
 /**
- * The line: mode · routine · output, then the run's progress or its counts; undefined outside a
+ * The line: mode · routine, then the run's progress or its counts; undefined outside a
  * git repository (the line is cleared there). The app labels it with the plugin's name and gives
  * it about 40 columns, so it carries no name of its own and no field labels.
  */
@@ -50,7 +44,7 @@ export function statusLine(s: HelperState): string | undefined {
   if (!s.repo) return undefined
   const i = s.inputs
   const routine = i.routine === 'default' ? 'Default' : i.routine
-  let line = `${modeLabel(i)} · ${routine} · ${outputLabel(i)}`
+  let line = `${modeLabel(i)} · ${routine}`
   if (s.phase === 'reviewing') line += ` · review ${s.reviewers.done}/${s.reviewers.total}`
   else if (s.phase === 'done' && s.counts !== null) line += ` · ${countsIcons(s.counts)}`
   else if (s.phase !== null && s.phase !== 'done') line += ` · ${s.phase}`
@@ -61,5 +55,5 @@ export function statusLine(s: HelperState): string | undefined {
 export function statusSentence(s: HelperState): string {
   const i = s.inputs
   const routine = i.routine === 'default' ? 'Default' : i.routine
-  return `Mode - ${modeLabel(i)}, Routine - ${routine}, Output - ${outputLabel(i)}`
+  return `Mode - ${modeLabel(i)}, Routine - ${routine}`
 }

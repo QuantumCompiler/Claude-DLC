@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.1.6.
+Status: version 0.1.7.
 
 ## Install
 
@@ -21,19 +21,20 @@ It needs Python 3.11 or later, and `gh` for GitHub or `glab` for GitLab when rev
 ## Use
 
 ```text
-/counsel-review <self|peer> [PR/MR] [--routine name] [--output session|md|pr] [--base ref]
+/counsel-review <self|peer> [PR/MR] [--routine name] [--base ref]
 ```
 
 `/cr` is the same command. With no arguments it opens counsel-review's home page (see [The web app](#the-web-app)); with a mode it starts the review right away.
 
+Every review ends the same way: the report in the conversation and the findings in the app. Nothing is posted or written until you choose, on the review's page, to **post** it to the PR/MR, **save it for later**, or **export Markdown** (see [What happens next](#what-happens-next)).
+
 | Example | What it does |
 | --- | --- |
 | `/cr self` | Reviews your branch against its base, uncommitted changes included, and shows the report here |
-| `/cr self --output md` | The same, written to `.counsel-review/reports/<branch>-<time>.md` in the repository (kept out of git) |
 | `/cr peer 482` | Reviews GitHub PR #482 in a temporary worktree; your checkout is never touched |
-| `/cr peer !97 --routine pre-release --output pr` | Reviews GitLab MR !97 with a custom routine, then shows the draft comments and posts them only if you say yes |
+| `/cr peer !97 --routine pre-release` | Reviews GitLab MR !97 with a custom routine |
 | `/cr` | Opens the home page: reviews running now, the latest review here, and a way to every view |
-| `/cr setup` | Opens **New Review**: the repository and branch to compare with, or a PR/MR link and (optionally) your local copy of its repository, plus routine and output, then **Start review** |
+| `/cr setup` | Opens **New Review**: the repository and branch to compare with, or a PR/MR link and (optionally) your local copy of its repository, plus the routine, then **Start review** |
 | `/cr pane` | Opens the latest review of this repository, with its findings |
 | `/counsel-review:routines` (or `/cr routines`) | Opens **Routines & Skills**; `/cr routines show <name>` opens that routine |
 | `/counsel-review:create` (or `/cr create`) | Opens **Create**, a chat that makes a new review skill or routine; see [Your own routines and skills](#your-own-routines-and-skills) |
@@ -48,15 +49,14 @@ You can also just ask: "review my branch", "review MR 97 and post it". The skill
 | mode | `self`: your branch against its base. `peer`: a PR/MR by number (`482`, `#482`, `!97`) or URL | `self` |
 | routine | `default` (every enabled skill, the hunter chooses), or one of your own | `default` |
 | repo | `--repo <folder>`: the repository to review when it isn't the conversation's own (self: the branch checked out there; peer: your local copy of the PR's repository). `--diff-only` (peer, with the PR/MR link): no repository at all, only the diff. `--clone` (peer, with the PR/MR link): the link's repository is cloned into the plugin's data folder and reused | the conversation's repository |
-| output | `session`: the report in the conversation. `md`: a markdown file. `pr`: inline comments plus a summary on the PR/MR, after you approve the draft | `session` |
 
-Change the defaults with **Save mode, routine and output as my defaults** on the New Review form, or on the Settings page.
+Change the defaults with **Save mode and routine as my defaults** on the New Review form, or on the Settings page.
 
 ### Settings
 
 `/counsel-review:settings` (or `/cr settings`) opens the app's Settings view, with every setting.
 
-- **Defaults:** mode, routine and output, for `/cr self` and the New Review form.
+- **Defaults:** mode and routine, for `/cr self` and the New Review form.
 - **Models:** the hunter's and the reviewers' (`inherit` is this session's model; `haiku`, `sonnet`, `opus`, `fable`).
 - **GitLab:** self-hosted GitLab servers, comma-separated.
 - **Review skills:** an on/off switch for each one. A skill switched off is left out of routines that use `"all"`; a routine that names it still runs it.
@@ -70,7 +70,6 @@ They live in `settings.toml` in the plugin's data folder (`python3 scripts/couns
 ```toml
 mode = "self"
 routine = "default"
-output = "session"
 gitlab_hosts = ["gitlab.example.com"]   # self-hosted GitLab
 hunter_model = "sonnet"
 reviewer_model = "inherit"
@@ -79,12 +78,12 @@ skills_off = ["performance"]           # review skills switched off
 
 ## The status line
 
-While the plugin is installed, its item in the status line under the prompt shows mode · routine · output (what a bare run would do), then the run's progress or its counts:
+While the plugin is installed, its item in the status line under the prompt shows mode · routine (what a bare run would do), then the run's progress or its counts:
 
 ```text
-Self · Default · Session
-Peer !97 (GitLab) · pre-release · MR · review 4/6
-Self · Default · Session · 🔴1 🟠3 🟡4
+Self · Default
+Peer !97 (GitLab) · pre-release · review 4/6
+Self · Default · 🔴1 🟠3 🟡4
 ```
 
 Claude Code labels the item with the plugin's name and gives it about 40 columns, so it is kept short; the app's Home and Reviews pages spell it out.
@@ -153,10 +152,34 @@ The mod runs the chat itself with this session's model, so there is no API key t
 - **My branch (local):** pick the **Repository** (the conversation's own, any you picked or reviewed before, or **Another folder…**, typed or browsed to). It shows the branch checked out there, how far ahead it is and whether there are uncommitted changes; **Compare with** lists that repository's branches, starting on its default.
 - **A PR or MR:** paste its link; the form reads which forge, repository and number it is. **Local copy** starts on **Git Diff Only**, and offers the copies of that repository on this machine (matched by their `origin` remote), **Another folder…**, or **None: clone the repository**. Git Diff Only downloads nothing but the PR's diff: reviewers see the changed lines and the lines around them, and findings must point at lines the diff shows (a Markdown report stays with the review, as there is no repository to put it in). With a local copy, reviewers read your code as it is on your machine (your CLAUDE.md, your setup), with the PR checked out on the side. With none, the repository is cloned into counsel-review's data folder (blobless, kept for the next review), so reviewers still see the whole repository and not just the diff. A folder that is a copy of another repository is refused.
 
-**Your call on each finding.** Part of a reviewer's job is convincing you: every finding carries **Why the reviewer thinks this is real**, what they traced and read to confirm it. Under it you mark the finding **Valid**, **Not valid** or **Not sure**, write a **note for the author** (saved as you type), and press **Add to the review**. A bar above the findings counts what you have added and sends it on:
+**A review's page** opens with **Review metadata**: the repository (linked on GitHub or GitLab) and its local folder; for a PR/MR, its link, state, author, assignees, reviewers and labels; the source and target branches with the commits compared; where the code was read from (your checkout, a local copy, a clone, or the diff only); and the routine, timing, status and what you did with it. The hunter's plan comes next, then the findings.
 
-- a review of someone's PR/MR: above the findings, **Your review** sets what the review does (**Comment only**, **Approve** or **Request changes**) and an optional review comment that opens it. **Post N comments and approve…** (the button names what it will do) hands it all to your Claude Code conversation, which shows the draft and posts only when you say yes there. Only the findings you added go, each with your note; an approval or a comment alone can be sent too. GitHub posts it as one review with that state (and refuses approving or requesting changes on your own PR). GitLab approves after the comments; it has no "request changes" state that can be set from here, so that choice opens your comment with "Changes requested.";
-- a review of your own branch: **Report with N** shows the same as a Markdown report there, and saves it to hand on if you say so.
+**Each finding, at a glance.** A finding opens to a one- or two-sentence summary, then clearly divided sections:
+
+- **Evidence:** the reviewer's two to four points on why it's real (what they traced and checked), and every code spot behind it: the flagged lines first, then up to four more (a caller, a test, a config line, in any file), each with its code and a few words on what it is. Pick the spot the PR/MR comment (or the report) points at; the first is used unless you pick another. A spot outside the changed lines can't hold an inline comment, so its finding goes in the review comment instead.
+- **Reviewer Context:** what the reviewer found around the change that matters for judging it, their confidence, and which skill found it.
+- **Suggested fix** (when there is one): chosen the same way as the spot, between **Leave the fix out** (the default) and **Include this fix**.
+
+**Your call on each finding.** Mark it **Valid**, **Not valid** or **Not sure**, choose how its **comment for the author** is made, and press **Add to the review**:
+
+- **Generated** (the default): Claude writes the comment in your conversation when you press Post (or Export Markdown), at the **Length** you pick (**Concise**, **Standard** or **Verbose**; Standard by default) and as **human-sounding** as the slider says (0 reads like a linter, 100 like a thoughtful colleague; 70 by default). The box is context for Claude: what the comment should include or stress. Claude's comments are saved before anything is posted, so **What will be sent** shows them; changing any setting of that finding drops its comment so it's written again.
+- **Typed:** the box is the comment, posted under the finding's title.
+
+A **Generated signature** goes under every comment Claude writes: set yours in **Settings → Comments** (for example `🤖 Generated By Taylor-Bot`; empty for none). In a finding's Your call you can turn it off for that comment or give that comment its own. Typed comments are never signed.
+
+**You decide**, the switch beside each finding's title, is on by default: the spot, the fix and the comment follow your choices. Turn it off and those controls are greyed out: Claude picks the spot, decides on the fix, and writes the comment itself when you post or export. Valid / Not valid and Add stay yours either way.
+
+What reaches the author is short: the title, the comment, and the fix if it goes; the evidence and context are for you.
+
+### What happens next
+
+Under the findings, **What will be sent** shows, as you go, exactly what posting would hand on: built by the same code as the real draft, each PR/MR comment on the lines it will sit on (with **Edit note** and **Remove**). Every choice you make is saved as you make it. Then:
+
+- **Post N comments to PR #482…** (the button names what it will do) hands it to your Claude Code conversation, which writes the comments Claude owes, shows the draft, and posts only when you say yes there. **Your review** in that card sets what the review does (**Comment only**, **Approve** or **Request changes**) and an optional review comment that opens it; an approval or a comment alone can be posted too. GitHub posts it as one review with that state (and refuses approving or requesting changes on your own PR). GitLab approves after the comments; it has no "request changes" state that can be set from here, so that choice opens your comment with "Changes requested.". A review of your own branch posts to its open PR/MR, once the branch is pushed and has no uncommitted changes; where there is none, the button says why.
+- **Save for later** sets the review aside: come back to it from Reviews to finish your choices, post it or export it. The Reviews list marks it "saved for later".
+- **Export Markdown** writes a file: the findings you added with their comments, or every finding if you added none. It goes to `.counsel-review/reports/` in the repository (kept out of git), or into the review's own folder for a diff-only review, and the card offers to copy it. When Claude still owes some of those comments, it writes them in your conversation first.
+
+The review's page and the Reviews list show what you did with it: posted, Markdown saved, or saved for later.
 
 A finding you marked Not valid can't be added. Your calls stay with the review (`triage.json` in its folder); the reviewers never see or change them.
 
@@ -170,10 +193,10 @@ How it works: the mod starts one small server for the session (`scripts/page_ser
 
 | Part | Does |
 | --- | --- |
-| `skills/review` | The pipeline: start, hunt, review in parallel, check, output |
+| `skills/review` | The pipeline: start, hunt, review in parallel, check, report |
 | `agents/counsel-hunter` | Reads the change and writes the plan: which skills, on which files, and why the others were skipped |
 | `agents/counsel-reviewer` | One per planned skill: investigates beyond the diff and writes line-anchored findings, each with its evidence |
-| `skills/send` | Run by the app's Send: shows the findings you added as a draft and posts (or saves the report) only on your yes |
+| `skills/send` | Run by the app's Post and Export Markdown: writes the comments Claude owes, then shows the draft and posts only on your yes, or writes the file |
 | `scripts/counsel.py` | The helper: collects the change (a worktree for peer mode), keeps run state, checks every finding against the real file, removes duplicates, renders the report, builds and posts comments |
 | `hooks/register.tsx` | The mod: the `/counsel-review` command, the status line, and the web app's bridge (its server, the creator's model, starting reviews) |
 | `scripts/page_server.py`, `assets/app.html` | The web app: its server and its one page; `counsel_core/archive.py` reads and deletes saved reviews for it, `counsel_core/search.py` searches reviews, findings, routines and skills |
@@ -196,7 +219,7 @@ The first runs the helper's tests, the second the mod's. `claude plugin validate
 
 - GitLab support is tested against recorded `glab` output only; it has not yet been run against a live GitLab.
 - Posting is one review per run on GitHub, and one discussion per finding on GitLab (a retry after a failure posts only what is left).
-- `pr` output from self mode needs the branch pushed and clean: the PR's head must be your local HEAD.
+- Posting a review of your own branch needs the branch pushed and clean: the PR's head must be your local HEAD.
 - GitHub Enterprise hosts aren't recognised from the remote yet; name the PR as `#N` to review one.
 - A review of another repository than the conversation's own reads and runs commands there from this conversation; Claude Code may ask for permission to work in that folder.
 - Clones for reviews without a local copy stay in `<data>/clones/` until you delete them.

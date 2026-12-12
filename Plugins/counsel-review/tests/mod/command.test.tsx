@@ -40,9 +40,9 @@ test('flags pass through to the review skill', async ($, on) => {
   const submitted: string[] = []
   const clock = engine(on, submitted)
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
-  await $.command.run(typed('peer !97 --routine pre-release --output mr'))
+  await $.command.run(typed('peer !97 --routine pre-release'))
   await clock.advance(1)
-  expect(submitted).toEqual(['/counsel-review:review peer !97 --routine pre-release --output pr'])
+  expect(submitted).toEqual(['/counsel-review:review peer !97 --routine pre-release'])
 })
 
 test('peer without a PR asks for one instead of starting', async ($, on) => {

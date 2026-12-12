@@ -37,7 +37,7 @@ IDLE_SECONDS = 120
 WAIT_SECONDS = 25
 MAX_BODY = 1 << 20
 CHAT_EVENTS = {'say', 'pick', 'save', 'talk', 'close', 'new_chat'}
-REVIEW_FIELDS = ('mode', 'target', 'routine', 'output', 'base', 'repo')
+REVIEW_FIELDS = ('mode', 'target', 'routine', 'base', 'repo')
 
 
 class Relay:
@@ -88,7 +88,8 @@ def valid_event(body) -> bool:
                 and all(isinstance(body.get(k, False), bool) for k in ('save', 'clone', 'diff')))
     if kind == 'send_review':
         from counsel_core import archive
-        return isinstance(body.get('id'), str) and bool(archive.RUN_ID.match(body['id']))
+        return (isinstance(body.get('id'), str) and bool(archive.RUN_ID.match(body['id']))
+                and body.get('what', 'post') in ('post', 'markdown'))
     return False
 
 
@@ -98,7 +99,7 @@ def set_triage(body) -> dict:
     if not isinstance(body, dict):
         raise ValueError('expected {"id", "finding", and any of "verdict", "note", "added"}')
     d = archive._check_id(body.get('id'))
-    kw = {k: body[k] for k in ('verdict', 'note', 'added') if k in body}
+    kw = {k: body[k] for k in ('verdict', 'note', 'added', 'anchor', 'include_fix', 'custom', 'write', 'length', 'human', 'sign', 'signature') if k in body}
     data = triage.save(d, body.get('finding'), **kw)
     return {'triage': data['findings'], 'review': data['review'], 'summary': triage.summary(d)}
 
@@ -120,7 +121,7 @@ def overview(cwd: str | None) -> dict:
     s = settings.load()
     return {
         'state': runs.state_for(cwd) if cwd else None,
-        'defaults': {'mode': s['mode'], 'routine': s['routine'], 'output': s['output']},
+        'defaults': {'mode': s['mode'], 'routine': s['routine']},
         'routines': routines.names(),
     }
 
@@ -215,6 +216,9 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             if u.path == '/api/reviews':
                 from counsel_core import archive
                 return self._answer(archive.listing, cwd)
+            if u.path == '/api/review/preview':
+                from counsel_core import archive
+                return self._answer(archive.preview, (q.get('id') or [''])[0])
             if u.path == '/api/review':
                 from counsel_core import archive
                 return self._answer(archive.detail, (q.get('id') or [''])[0], cwd)
@@ -268,6 +272,11 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 return self._answer(set_triage, body)
             if path == '/api/review/decision':
                 return self._answer(set_review, body)
+            if path in ('/api/review/export', '/api/review/save'):
+                from counsel_core import archive
+                if not isinstance(body, dict) or not isinstance(body.get('id'), str):
+                    return self._json(400, {'error': 'expected {"id": "<review id>"}'})
+                return self._answer(archive.export_md if path.endswith('export') else archive.save_for_later, body['id'])
             if path == '/api/review/delete':
                 from counsel_core import archive
                 if not isinstance(body, dict) or not isinstance(body.get('id'), str):

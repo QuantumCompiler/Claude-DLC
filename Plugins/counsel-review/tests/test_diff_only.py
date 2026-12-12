@@ -54,7 +54,7 @@ class DiffOnlyTest(DataDirCase):
         change.forge.run_cli = runner(calls)
         try:
             return runs.start(str(self.tmp), mode='peer', target='https://github.com/acme/app/pull/482',
-                              routine='default', output='pr', base=None, diff_only=True)
+                              routine='default', base=None, diff_only=True)
         finally:
             change.forge.run_cli = orig
 
@@ -94,9 +94,9 @@ class DiffOnlyTest(DataDirCase):
 
     def test_a_number_alone_is_refused(self):
         with self.assertRaisesRegex(ValueError, 'link'):
-            runs.start(str(self.tmp), mode='peer', target='482', routine='default', output='session', base=None, diff_only=True)
+            runs.start(str(self.tmp), mode='peer', target='482', routine='default', base=None, diff_only=True)
         with self.assertRaisesRegex(ValueError, 'peer'):
-            runs.start(str(self.tmp), mode='self', target=None, routine='default', output='session', base=None, diff_only=True)
+            runs.start(str(self.tmp), mode='self', target=None, routine='default', base=None, diff_only=True)
 
 
 if __name__ == '__main__':

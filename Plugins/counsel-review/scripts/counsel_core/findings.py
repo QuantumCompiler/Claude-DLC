@@ -8,7 +8,9 @@ from . import LEVEL_RANK, LEVELS
 CONFIDENCE = ('high', 'medium', 'low')
 CONTEXT = 3
 REQUIRED = ('level', 'title', 'file', 'start_line', 'end_line', 'blurb', 'confidence')
-OPTIONAL_TEXT = ('beyond_diff', 'evidence', 'fix', 'fix_lang')
+OPTIONAL_TEXT = ('beyond_diff', 'fix', 'fix_lang', 'why')
+MAX_ALSO = 4        # other code spots a finding may point at
+MAX_EVIDENCE = 6    # evidence points kept
 
 
 class Rejected(Exception):
@@ -36,8 +38,43 @@ def _validate(f, root, line_counts: dict, shown=None) -> dict:
     if s < 1 or e < s:
         raise Rejected(f'line range {s}-{e} is not a range')
     rel = f['file'].strip().removeprefix('./')
+    out = _kept(f, rel)
+    out['snippet'] = _spot(rel, s, e, root, line_counts, shown)
+    out['evidence'] = _evidence(f.get('evidence'))
+    # The flagged lines first, then the other spots that back the finding; a spot that doesn't check out
+    # is dropped, not the finding.
+    locs = [{'file': rel, 'start_line': s, 'end_line': e, 'why': out.pop('why', ''), 'snippet': out['snippet']}]
+    for a in (f.get('also') or [])[:MAX_ALSO] if isinstance(f.get('also'), list) else []:
+        try:
+            if not isinstance(a, dict) or not isinstance(a.get('file'), str):
+                raise Rejected('bad spot')
+            ar, as_, ae = a['file'].strip().removeprefix('./'), a.get('start_line'), a.get('end_line', a.get('start_line'))
+            if not (isinstance(as_, int) and isinstance(ae, int)) or isinstance(as_, bool) or as_ < 1 or ae < as_:
+                raise Rejected('bad lines')
+            if (ar, as_, ae) == (rel, s, e):
+                continue
+            locs.append({'file': ar, 'start_line': as_, 'end_line': ae,
+                         'why': a['why'].strip() if isinstance(a.get('why'), str) else '',
+                         'snippet': _spot(ar, as_, ae, root, line_counts, shown)})
+        except Rejected:
+            continue
+    out['locations'] = locs
+    return out
+
+
+def _evidence(ev) -> list:
+    """Evidence as short points: a list of strings (an older single paragraph becomes one point)."""
+    if isinstance(ev, str):
+        ev = [ev]
+    if not isinstance(ev, list):
+        return []
+    return [x.strip().lstrip('-• ').strip() for x in ev if isinstance(x, str) and x.strip()][:MAX_EVIDENCE]
+
+
+def _spot(rel, s, e, root, line_counts, shown) -> dict:
+    """The code at file:s-e, with a few lines around it; raises Rejected when those lines aren't there."""
     if shown is not None:
-        return _validate_shown(f, rel, s, e, shown)
+        return _shown_snippet(rel, s, e, shown)
     path = (root / rel).resolve()
     if root.resolve() not in path.parents:
         raise Rejected(f'{rel} is outside the repository')
@@ -50,14 +87,8 @@ def _validate(f, root, line_counts: dict, shown=None) -> dict:
     lines = line_counts[rel]
     if e > len(lines):
         raise Rejected(f'{rel} has {len(lines)} lines; the finding points at {s}-{e}')
-    out = {k: f[k] for k in REQUIRED}
-    out['file'] = rel
-    for k in OPTIONAL_TEXT:
-        if isinstance(f.get(k), str) and f[k].strip():
-            out[k] = f[k]
     lo, hi = max(1, s - CONTEXT), min(len(lines), e + CONTEXT)
-    out['snippet'] = {'start': lo, 'lines': lines[lo - 1:hi], 'flagged': list(range(s, e + 1))}
-    return out
+    return {'start': lo, 'lines': lines[lo - 1:hi], 'flagged': list(range(s, e + 1))}
 
 
 def _kept(f, rel) -> dict:
@@ -69,22 +100,20 @@ def _kept(f, rel) -> dict:
     return out
 
 
-def _validate_shown(f, rel, s, e, shown) -> dict:
+def _shown_snippet(rel, s, e, shown) -> dict:
     lines = shown.get(rel)
     if lines is None:
         raise Rejected(f'{rel} is not in the diff (this review saw only the diff)')
     missing = [n for n in range(s, e + 1) if n not in lines]
     if missing:
         raise Rejected(f'{rel} lines {s}-{e} are not all shown in the diff (this review saw only the diff)')
-    out = _kept(f, rel)
     lo = s
     while lo - 1 in lines and lo > s - CONTEXT:
         lo -= 1
     hi = e
     while hi + 1 in lines and hi < e + CONTEXT:
         hi += 1
-    out['snippet'] = {'start': lo, 'lines': [lines[n] for n in range(lo, hi + 1)], 'flagged': list(range(s, e + 1))}
-    return out
+    return {'start': lo, 'lines': [lines[n] for n in range(lo, hi + 1)], 'flagged': list(range(s, e + 1))}
 
 
 def _words(title: str) -> set:
@@ -156,6 +185,8 @@ def check(run_dir, min_level: str) -> dict:
     kept = _dedupe(kept)
     for f in kept:
         f['in_diff'] = _in_diff(f, ranges)
+        for loc in f['locations']:
+            loc['in_diff'] = _in_diff(loc, ranges)
     kept.sort(key=lambda f: (LEVEL_RANK[f['level']], f['file'], f['start_line']))
     for i, f in enumerate(kept, 1):
         f['id'] = f'F{i}'

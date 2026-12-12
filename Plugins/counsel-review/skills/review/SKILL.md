@@ -1,7 +1,7 @@
 ---
 name: review
 description: Review code changes like a careful colleague before they are merged - your own branch before opening a PR, or someone else's PR/MR - with line-anchored findings rated Critical, Medium or Low. Use when the user asks to review their branch, their changes, a PR or an MR, or runs /counsel-review.
-argument-hint: <self|peer> [PR/MR number or URL] [--repo folder | --clone] [--routine name] [--output session|md|pr] [--base ref]
+argument-hint: <self|peer> [PR/MR number or URL] [--repo folder | --clone] [--routine name] [--base ref]
 allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" *), Bash(git *), Read, Write, Agent
 ---
 
@@ -11,7 +11,6 @@ Run a counsel-review review. Arguments: `$ARGUMENTS`
 
 - **mode**: `self` (the current branch against its base, uncommitted changes included) or `peer` (someone else's PR/MR, given by number or URL: `482`, `#482`, `!97`, or the URL).
 - **routine**: `--routine <name>`; left out, the local default (normally `default`).
-- **output**: `--output session` (the report in this conversation), `md` (a markdown file in the repository's `.counsel-review/reports/`) or `pr` (comments on the PR/MR, after the user approves the draft). Left out, the local default (normally `session`).
 - **base**: `--base <ref>` to compare against something other than the default branch (self mode).
 - **repo**: `--repo <folder>` (quoted when it has spaces): the repository to review when it is not this conversation's own. In self mode it is the branch checked out there; in peer mode it is the user's local copy of the PR/MR's repository, so reviewers read the code as it is on their machine.
 - **clone**: `--clone` (peer mode, with a PR/MR link): there is no local copy, so the helper clones the link's repository into the plugin's data folder (reused next time) and reviews from there.
@@ -23,7 +22,7 @@ Below, `counsel` means `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py"`. Eve
 
 ## Steps
 
-1. **Start.** Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" start --cwd "$CLAUDE_PROJECT_DIR"` with `--mode`, `--target`, `--routine`, `--output`, `--base`, `--repo` (quoted), `--clone` and `--diff-only` as given. Keep `run_id`, `run_dir`, `inputs`, `routine`, `pool`, `change` and `models` from its output. If `empty` is true, tell the user there is nothing to review between the branch and its base, and stop.
+1. **Start.** Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" start --cwd "$CLAUDE_PROJECT_DIR"` with `--mode`, `--target`, `--routine`, `--base`, `--repo` (quoted), `--clone` and `--diff-only` as given. Keep `run_id`, `run_dir`, `inputs`, `routine`, `pool`, `change` and `models` from its output. If `empty` is true, tell the user there is nothing to review between the branch and its base, and stop.
 
 2. **Hunt.** If `routine.hunter` is true: run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" phase --run <run_id> --phase hunting`, then use the Agent tool with `subagent_type: "counsel-review:counsel-hunter"` (and `model` set to `models.hunter` unless it is `inherit`). Give it `run_dir`, `change.review_root`, the base commit from `<run_dir>/change.json` (`base_sha`), and the pool as a list of name, `applies` and path. It writes `<run_dir>/plan.json`.
    If `routine.hunter` is false, write `<run_dir>/plan.json` yourself: every pool skill in `run` with all changed files, `skipped` empty.
@@ -38,12 +37,9 @@ Below, `counsel` means `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py"`. Eve
 
 4. **Check.** Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" phase --run <run_id> --phase checking`, then `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" check --run <run_id>`. It validates every finding against the real files, drops duplicates and anything below the routine's minimum level, and prints the counts.
 
-5. **Output**, by `inputs.output`:
-   - `session`: run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" render --run <run_id> --output session` and show its `markdown` to the user exactly as printed, with nothing added before it.
-   - `md`: run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" render --run <run_id> --output md`; tell the user the file's path and the counts in one or two lines.
-   - `pr`: run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" comments --run <run_id>` and show the draft: the summary comment, then each inline comment with its `path:start_line-line`. Ask the user whether to post it to the PR/MR. **Only if they say yes**, run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" post --run <run_id> --yes` and give them the link. If they say no, offer the session report instead.
+5. **Report.** Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" render --run <run_id>` and show its `markdown` to the user exactly as printed, with nothing added before it. Nothing is posted or written at this point: every review lands in counsel-review's app, where the user decides what happens next.
 
-6. **Finish.** Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" phase --run <run_id> --phase done`. In peer mode, also run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" cleanup --run <run_id>` to remove the temporary worktree.
+6. **Finish.** Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" phase --run <run_id> --phase done`. In peer mode, also run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" cleanup --run <run_id>` to remove the temporary worktree. Then end with one line: the review is open in `/counsel-review`, where they can choose each finding's comment, then post to the PR/MR, save their choices for later, or export Markdown. If the user asked in this request to post the review, also offer, in the same line, to post every finding as drafted; only on their yes, run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" comments --run <run_id>`, show the draft (the summary comment, then each inline comment with its `path:start_line-line`), ask again, and **only if they say yes** run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" post --run <run_id> --yes` and give the link.
 
 ## Rules
 

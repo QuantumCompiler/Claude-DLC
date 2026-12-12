@@ -5,7 +5,7 @@ import secrets
 import time
 from pathlib import Path
 
-from . import MODES, OUTPUTS, catalog, change, forge, gitx, paths, routines, settings
+from . import MODES, catalog, change, forge, gitx, paths, routines, settings
 
 PHASES = ('collecting', 'hunting', 'reviewing', 'checking', 'done', 'failed')
 RECENT = 15 * 60   # a finished run stays on the status line this long
@@ -44,13 +44,11 @@ def _save_state(run_id: str, state: dict) -> None:
     _write(run_dir(run_id) / 'state.json', state)
 
 
-def start(repo, mode, target, routine, output, base, clone=False, diff_only=False) -> dict:
+def start(repo, mode, target, routine, base, clone=False, diff_only=False) -> dict:
     """Starts a review run. repo: the local repository (for peer mode, a local copy of the PR's repository);
     clone: peer mode with no local copy, reviewed from a clone of the PR link's repository."""
     if mode not in MODES:
         raise ValueError(f"mode must be one of {', '.join(MODES)}, not {mode!r}")
-    if output not in OUTPUTS:
-        raise ValueError(f"output must be one of {', '.join(OUTPUTS)}, not {output!r}")
     if mode == 'peer' and not target:
         raise ValueError('peer mode needs a target: the PR/MR number or URL')
     try:
@@ -74,7 +72,7 @@ def start(repo, mode, target, routine, output, base, clone=False, diff_only=Fals
     run_id = time.strftime('%Y%m%d-%H%M%S') + '-' + secrets.token_hex(2)
     d = runs_dir() / run_id
     (d / 'findings').mkdir(parents=True)
-    inputs = {'mode': mode, 'target': target, 'routine': r['name'], 'output': output, 'forge': None}
+    inputs = {'mode': mode, 'target': target, 'routine': r['name'], 'forge': None}
     state = {'run_id': run_id, 'repo_root': str(root) if root else None, 'inputs': inputs, 'phase': 'collecting',
              'reviewers': {'done': 0, 'total': 0}, 'counts': None, 'started_at': time.time(), 'report': None}
     _save_state(run_id, state)
@@ -152,8 +150,7 @@ def set_report(run_id: str, report: str) -> None:
 def _defaults(repo: bool) -> dict:
     s = settings.load()
     return {'repo': repo, 'active': False, 'run_id': None, 'phase': None,
-            'inputs': {'mode': s['mode'], 'target': None, 'routine': s['routine'], 'output': s['output'],
-                       'forge': None},
+            'inputs': {'mode': s['mode'], 'target': None, 'routine': s['routine'], 'forge': None},
             'reviewers': {'done': 0, 'total': 0}, 'counts': None}
 
 

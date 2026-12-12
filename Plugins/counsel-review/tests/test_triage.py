@@ -40,7 +40,7 @@ class TriageTest(DataDirCase):
         d = self.review()
         with self.assertRaisesRegex(ValueError, 'nothing to send'):
             comments.build(d, runner=Runner(), picked=True)
-        triage.save(d, 'F2', verdict='valid', note='Seen this in prod.', added=True)
+        triage.save(d, 'F2', verdict='valid', note='Seen this in prod.', added=True, write='typed')
         p = comments.build(d, runner=Runner(), picked=True)
         self.assertEqual([c['id'] for c in p['inline']], ['F2'])
         self.assertIn('Seen this in prod.', p['inline'][0]['body'])
@@ -60,16 +60,90 @@ class TriageTest(DataDirCase):
         self.assertEqual(comments.post(d, yes=True, runner=run)['decision'], 'approve')
         self.assertEqual(run.calls[0]['stdin']['event'], 'APPROVE')
         triage.save_review(d, decision='request_changes')
-        triage.save(d, 'F1', added=True)
+        triage.save(d, 'F1', added=True, write='typed')
         p = comments.build(d, runner=Runner(), picked=True)
         self.assertTrue(p['summary'].startswith('**Changes requested.**\n\nLooks good to me.'))
         run = Runner([(['gh', 'api'], '{}')])
         comments.post(d, yes=True, runner=run)
         self.assertEqual(run.calls[0]['stdin']['event'], 'REQUEST_CHANGES')
 
+    def test_you_choose_the_spot_and_whether_the_fix_goes(self):
+        d = self.run_dir([f(fix='deny()', locations=[
+            {'file': 'src/x.py', 'start_line': 3, 'end_line': 4, 'why': '', 'in_diff': True, 'snippet': {'start': 1, 'lines': ['a'], 'flagged': [3]}},
+            {'file': 'src/x.py', 'start_line': 7, 'end_line': 7, 'why': 'the caller', 'in_diff': True, 'snippet': {'start': 6, 'lines': ['b'], 'flagged': [7]}}])])
+        triage.save(d, 'F1', added=True, write='typed')
+        g = triage.picked(d)['findings'][0]
+        self.assertEqual((g['file'], g['start_line']), ('src/x.py', 3))  # the top spot by default
+        self.assertNotIn('fix', g)  # the fix goes only if you include it
+        with self.assertRaisesRegex(ValueError, 'anchor'):
+            triage.save(d, 'F1', anchor=2)
+        triage.save(d, 'F1', anchor=1, include_fix=True)
+        g = triage.picked(d)['findings'][0]
+        self.assertEqual((g['file'], g['start_line'], g['fix']), ('src/x.py', 7, 'deny()'))
+        body = comments.build(d, runner=Runner(), picked=True)['inline'][0]
+        self.assertEqual((body['path'], body['line']), ('src/x.py', 7))
+        self.assertIn('deny()', body['body'])
+        d2 = self.run_dir([f()])
+        with self.assertRaisesRegex(ValueError, 'no suggested fix'):
+            triage.save(d2, 'F1', include_fix=True)
+
+    def test_the_preview_is_what_send_would_post(self):
+        d = self.review()
+        self.assertTrue(comments.preview(d)['empty'])
+        triage.save(d, 'F1', added=True, note='Seen this in prod.', write='typed')
+        p = comments.preview(d)
+        self.assertFalse(p['empty'])
+        self.assertEqual([c['id'] for c in p['inline']], ['F1'])
+        self.assertIn('Seen this in prod.', p['inline'][0]['body'])
+        self.assertIn('snippet', p['inline'][0])
+        built = comments.build(d, runner=Runner(), picked=True)
+        self.assertEqual((p['summary'], [c['body'] for c in p['inline']]), (built['summary'], [c['body'] for c in built['inline']]))
+        triage.save(d, 'F1', added=False)
+        triage.save_review(d, decision='approve')
+        self.assertFalse(comments.preview(d)['empty'])  # an approval alone is something to send
+
+    def test_generated_comments_wait_for_claude(self):
+        d = self.run_dir([f(fix='deny()', locations=[
+            {'file': 'src/x.py', 'start_line': 3, 'end_line': 4, 'why': '', 'in_diff': True, 'snippet': {'start': 1, 'lines': ['a'], 'flagged': [3]}},
+            {'file': 'src/x.py', 'start_line': 7, 'end_line': 7, 'why': 'caller', 'in_diff': True, 'snippet': {'start': 6, 'lines': ['b'], 'flagged': [7]}}])])
+        triage.save(d, 'F1', added=True, note='Mention the outage.', length='concise', human=90)
+        self.assertIn('Claude writes this comment', comments.preview(d)['inline'][0]['body'])
+        with self.assertRaisesRegex(ValueError, 'write the comments first: F1'):
+            comments.build(d, runner=Runner(), picked=True)
+        with self.assertRaisesRegex(ValueError, 'human'):
+            triage.save(d, 'F1', human=101)
+        triage.written(d, 'F1', 'This bit us in the March outage; please guard it.')
+        body = comments.build(d, runner=Runner(), picked=True)['inline'][0]['body']
+        self.assertIn('This bit us in the March outage', body)
+        self.assertNotIn('Mention the outage.', body)  # the note was context, not the comment
+        triage.save(d, 'F1', length='verbose')  # a changed setting drops Claude's text
+        self.assertTrue(triage.picked(d)['findings'][0]['pending'])
+        # You decide off: Claude picks the spot and the fix, and writes it.
+        triage.save(d, 'F1', custom=False)
+        triage.written(d, 'F1', 'Guard the caller.', anchor=1, include_fix=True)
+        g = triage.picked(d)['findings'][0]
+        self.assertEqual((g['start_line'], g['fix'], g['text']), (7, 'deny()', 'Guard the caller.'))
+
+    def test_generated_comments_carry_the_signature(self):
+        from counsel_core import settings
+        d = self.run_dir([f()])
+        triage.save(d, 'F1', added=True)
+        triage.written(d, 'F1', 'Please guard this.')
+        body = comments.preview(d)['inline'][0]['body']
+        self.assertIn('Please guard this.\n\n🤖 Generated by Claude\n\n<sub>', body)
+        settings.save({'signature': '🤖 Generated By Taylor-Bot'}, [])
+        self.assertIn('🤖 Generated By Taylor-Bot', comments.preview(d)['inline'][0]['body'])
+        triage.save(d, 'F1', signature='— sent by Taylor’s bot')
+        self.assertIn('— sent by Taylor’s bot', comments.preview(d)['inline'][0]['body'])
+        triage.save(d, 'F1', sign=False)
+        self.assertNotIn('Taylor', comments.preview(d)['inline'][0]['body'])
+        self.assertFalse(triage.picked(d)['findings'][0]['pending'])  # the signature doesn't make Claude rewrite it
+        triage.save(d, 'F1', sign=True, write='typed', note='My own words.')
+        self.assertNotIn('Taylor', comments.preview(d)['inline'][0]['body'])  # typed comments are never signed
+
     def test_gitlab_approves_after_the_comments(self):
         d = self.run_dir([f()], kind='gitlab')
-        triage.save(d, 'F1', added=True)
+        triage.save(d, 'F1', added=True, write='typed')
         triage.save_review(d, decision='approve')
         comments.build(d, runner=Runner(), picked=True)
         run = Runner()
@@ -80,12 +154,12 @@ class TriageTest(DataDirCase):
 
     def test_the_picked_report_has_your_notes_not_the_evidence(self):
         d = self.review()
-        triage.save(d, 'F2', note='Seen this in prod.', added=True)
+        triage.save(d, 'F2', note='Seen this in prod.', added=True, write='typed')
         md = report.render(d, picked=True)
-        self.assertIn("**Reviewer's note:** Seen this in prod.", md)
+        self.assertIn('Seen this in prod.', md)  # typed: your words are the comment
         self.assertNotIn('Token check skipped', md)
         self.assertNotIn('Traced the loop', md)
-        self.assertIn("**Why it's real:** Traced the loop", report.render(d))
+        self.assertIn('**Evidence:**\n- Traced the loop', report.render(d))
 
 
 class EvidenceTest(DataDirCase):
@@ -100,4 +174,24 @@ class EvidenceTest(DataDirCase):
             {'level': 'medium', 'title': 'Two', 'file': 'a.py', 'start_line': 2, 'end_line': 2, 'blurb': 'b',
              'confidence': 'high', 'evidence': 'I read the caller.'}]}))
         out = findings.check(run, 'low')
-        self.assertEqual(out['findings'][0]['evidence'], 'I read the caller.')
+        self.assertEqual(out['findings'][0]['evidence'], ['I read the caller.'])
+
+    def test_other_code_spots_are_checked_one_by_one(self):
+        root = self.tmp / 'repo'
+        root.mkdir()
+        (root / 'a.py').write_text('one\ntwo\nthree\n')
+        (root / 'b.py').write_text('caller()\n')
+        run = self.tmp / 'run'
+        (run / 'findings').mkdir(parents=True)
+        (run / 'change.json').write_text(json.dumps({'review_root': str(root), 'files': [{'path': 'a.py', 'ranges': [[2, 2]]}]}))
+        (run / 'findings' / 'bugs.json').write_text(json.dumps({'findings': [
+            {'level': 'medium', 'title': 'Two', 'file': 'a.py', 'start_line': 2, 'end_line': 2, 'blurb': 'b',
+             'confidence': 'high', 'why': 'the bad line', 'evidence': ['- I read the caller.', 'The test is missing.'],
+             'also': [{'file': 'b.py', 'start_line': 1, 'end_line': 1, 'why': 'passes the raw value'},
+                      {'file': 'b.py', 'start_line': 9, 'end_line': 9, 'why': 'no such line'},
+                      {'file': 'zzz.py', 'start_line': 1}]}]}))
+        f = findings.check(run, 'low')['findings'][0]
+        self.assertEqual(f['evidence'], ['I read the caller.', 'The test is missing.'])
+        self.assertEqual([(x['file'], x['start_line'], x['why'], x['in_diff']) for x in f['locations']],
+                         [('a.py', 2, 'the bad line', True), ('b.py', 1, 'passes the raw value', False)])
+        self.assertEqual(f['locations'][1]['snippet']['lines'], ['caller()'])

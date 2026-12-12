@@ -17,8 +17,8 @@ class ArchiveTest(DataDirCase):
         commit(repo, 'two')
         return repo
 
-    def review(self, repo, output='session', finish=True):
-        r = runs.start(repo, mode='self', target=None, routine='default', output=output, base=None)
+    def review(self, repo, finish=True):
+        r = runs.start(repo, mode='self', target=None, routine='default', base=None)
         d = Path(r['run_dir'])
         (d / 'plan.json').write_text(json.dumps({'run': [{'skill': 'bugs', 'files': ['a.py'], 'why': 'logic'}],
                                                  'skipped': [{'skill': 'dependencies', 'why': 'no manifest'}]}))
@@ -33,6 +33,36 @@ class ArchiveTest(DataDirCase):
             runs.set_counts(r['run_id'], out['counts'])
             runs.set_phase(r['run_id'], 'done')
         return r['run_id']
+
+    def test_you_choose_what_happens_after_the_review(self):
+        from counsel_core import triage
+        repo = self.repo()
+        run_id = self.review(repo)
+        d = runs.run_dir(run_id)
+        r = archive.detail(run_id, str(repo))
+        self.assertFalse(r['post']['possible'])  # no GitHub or GitLab remote here
+        self.assertIn('remote', r['post']['why_not'])
+        self.assertEqual(r['outcome'], {'posted': False, 'post_url': None, 'markdown': None, 'saved_at': None})
+        # Markdown on request: every finding while none is added.
+        out = archive.export_md(run_id)
+        self.assertFalse(out['picked'])
+        self.assertIn('Two is wrong', Path(out['path']).read_text())
+        self.assertEqual(archive.detail(run_id)['outcome']['markdown'], out['path'])
+        # With a finding added whose comment Claude still owes, the export goes to the conversation.
+        fid = archive.detail(run_id)['findings'][0]['id']
+        triage.save(d, fid, added=True)
+        self.assertEqual(archive.export_md(run_id), {'needs_claude': [fid]})
+        triage.save(d, fid, write='typed', note='Make it three.')
+        out = archive.export_md(run_id)
+        self.assertTrue(out['picked'])
+        self.assertIn('Make it three.', out['markdown'])
+        archive.save_for_later(run_id)
+        self.assertTrue(archive.listing(str(repo))['reviews'][0]['outcome']['saved_at'])
+
+    def test_where_comments_could_go(self):
+        self.assertEqual(archive.post_target({'forge': 'gitlab', 'pr': {'number': 97}})['label'], 'MR !97')
+        self.assertEqual(archive.post_target({'forge': 'github', 'head': 'feat'})['label'], 'the open PR for feat')
+        self.assertFalse(archive.post_target({'forge': 'github', 'head': 'feat', 'uncommitted': True})['possible'])
 
     def test_lists_reviews_across_repositories_with_running_ones_apart(self):
         a, b = self.repo('a'), self.repo('b')
@@ -58,6 +88,9 @@ class ArchiveTest(DataDirCase):
         self.assertEqual(r['report']['kind'], 'session')
         self.assertIn('Two is wrong', r['report']['markdown'])
         self.assertFalse(archive.detail(run_id, str(self.tmp))['same_repo'])
+        m = r['meta']
+        self.assertEqual((m['repo']['name'], m['head'], m['base'], m['source'], m['pr']), ('repo', 'feature', 'main', 'your checkout', None))
+        self.assertTrue(m['head_sha'] and m['base_sha'])
 
     def test_a_stale_unfinished_review_is_abandoned(self):
         self.assertEqual(archive.status({'phase': 'reviewing', 'updated_at': 0}, now=runs.STALE + 1), 'abandoned')

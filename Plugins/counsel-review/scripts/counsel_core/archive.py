@@ -10,7 +10,7 @@ import shutil
 import time
 from pathlib import Path
 
-from . import gitx, runs, triage
+from . import gitx, paths, runs, triage
 
 RUN_ID = re.compile(r'^\d{8}-\d{6}-[0-9a-f]{4}$')
 FINISHED = ('done', 'failed')
@@ -78,6 +78,7 @@ def _summary(d: Path, now: float) -> dict | None:
         'files': len((change or {}).get('files') or []),
         'stats': stats,
         'error': state.get('error'),
+        'outcome': outcome(d, state) if state.get('phase') == 'done' else None,
     }
 
 
@@ -126,40 +127,144 @@ def detail(run_id: str, cwd: str | None = None) -> dict:
         'same_repo': current_repo(cwd) == s['repo_root'],
         'triage': triage.load(d)['findings'],
         'review': triage.load(d)['review'],
+        'signature_default': _signature_default(),
         'triage_summary': triage.summary(d),
-        'sends_to': 'pr' if change.get('mode') == 'peer' else 'md',
+        'meta': metadata(state, change),
+        'post': post_target(change),
+        'outcome': outcome(d, state),
         'report': _report(d, s, state),
     }
     return out
 
 
+def metadata(state: dict, change: dict | None) -> dict:
+    """What the review's top card shows: the repository, the branches and commits compared, how the code was
+    read, and the PR/MR with its people, state and labels when there is one."""
+    from . import forge
+    c = change or {}
+    i = state.get('inputs', {}) or {}
+    remote = c.get('remote') or {}
+    root = state.get('repo_root') or ''
+    slug, host = remote.get('repo'), remote.get('host')
+    if not slug and root and not c.get('diff_only'):
+        url = gitx.remote_url(root) if Path(root).is_dir() else ''
+        slug, host = forge.slug_of(url), forge.host_of(url) or None
+    if c.get('diff_only'):
+        source = 'the PR/MR diff only (nothing downloaded)'
+    elif root and Path(root).is_relative_to(paths.local_dir('clones')):
+        source = 'a clone made for reviews'
+    elif i.get('mode') == 'peer':
+        source = 'your local copy, in a temporary worktree'
+    else:
+        source = 'your checkout' + (', uncommitted changes included' if c.get('uncommitted') else '')
+    pr = c.get('pr') or {}
+    out = {
+        'repo': {'name': (slug or '').rsplit('/', 1)[-1] or Path(root).name or root, 'slug': slug, 'host': host,
+                 'path': None if c.get('diff_only') else root or None, 'forge': c.get('forge') or i.get('forge')},
+        'source': source,
+        'head': c.get('head'), 'head_sha': c.get('head_sha'),
+        'base': c.get('base'), 'base_sha': c.get('base_sha'),
+        'pr': None,
+    }
+    if pr:
+        out['pr'] = {k: pr.get(k) for k in ('number', 'url', 'title', 'author', 'state', 'draft')}
+        for k in ('assignees', 'reviewers', 'labels'):
+            out['pr'][k] = [x for x in pr.get(k) or [] if x]
+    return out
+
+
+def post_target(change: dict) -> dict:
+    """Where this review's comments could go: the PR/MR it reviewed, or the open one for the reviewed branch."""
+    change = change or {}
+    kind = change.get('forge')
+    word = 'MR' if kind == 'gitlab' else 'PR'
+    pr = change.get('pr')
+    if pr:
+        sign = '!' if kind == 'gitlab' else '#'
+        return {'possible': True, 'forge': kind, 'label': f"{word} {sign}{pr['number']}", 'why_not': None}
+    if kind not in ('github', 'gitlab'):
+        return {'possible': False, 'forge': None, 'label': 'a PR/MR',
+                'why_not': "this repository's remote isn't on GitHub or GitLab, so there's no PR/MR to post to"}
+    if change.get('uncommitted'):
+        return {'possible': False, 'forge': kind, 'label': f'the {word} for {change.get("head")}',
+                'why_not': f'this review includes uncommitted changes, which the {word} does not have'}
+    return {'possible': True, 'forge': kind, 'label': f"the open {word} for {change.get('head')}", 'why_not': None}
+
+
+def outcome(d: Path, state: dict | None = None) -> dict:
+    """What you did with a finished review: posted it, exported Markdown, or saved it for later."""
+    state = state if state is not None else (_load(d, 'state.json', {}) or {})
+    c = _load(d, 'comments.json')
+    posted = isinstance(c, dict) and bool(c.get('posted'))
+    path = state.get('report')
+    saved = triage.load(d)['review'].get('saved_at')
+    return {'posted': posted, 'post_url': (c or {}).get('url') if posted else None,
+            'markdown': path if path and Path(path).is_file() else None, 'saved_at': saved}
+
+
 def _report(d: Path, s: dict, state: dict) -> dict | None:
+    """The finished review as the reviewers left it, and, once posted, what went to the PR/MR."""
     if s['phase'] != 'done':
         return None
-    output = s['inputs'].get('output')
-    if output == 'md':
-        path = state.get('report')
-        return {'kind': 'md', 'path': path, 'exists': bool(path) and Path(path).is_file()}
-    if output == 'pr':
-        c = _load(d, 'comments.json')
-        if not isinstance(c, dict):
-            return {'kind': 'pr', 'drafted': False}
+    from . import report
+    try:
+        out = {'kind': 'session', 'markdown': report.render(d)}
+    except Exception as exc:  # an old or partial run: say so instead of failing the page
+        out = {'kind': 'session', 'markdown': None, 'error': str(exc)}
+    c = _load(d, 'comments.json')
+    if isinstance(c, dict) and c.get('posted'):
         posted = set(c.get('posted') or [])
         found = _load(d, 'findings.json', {}) or {}
         snippets = {f.get('id'): f.get('snippet') for f in found.get('findings', [])}
-        return {
-            'kind': 'pr', 'drafted': True, 'forge': c.get('forge'), 'number': c.get('number'),
+        out['posted'] = {
+            'forge': c.get('forge'), 'number': c.get('number'),
             'summary': c.get('summary'), 'summary_posted': 'summary' in posted,
             'decision': c.get('decision', 'comment'),
             'inline': [{'path': x.get('path'), 'start_line': x.get('start_line'), 'line': x.get('line'),
                         'body': x.get('body'), 'posted': x.get('id') in posted,
                         'snippet': snippets.get(x.get('id'))} for x in c.get('inline', [])],
         }
-    from . import report
+    return out
+
+
+def export_md(run_id: str) -> dict:
+    """Markdown on request: the findings you added, with their comments, or every finding when none is added.
+    When Claude still owes some comments, says which, so the page can hand the export to the conversation."""
+    from . import report, runs
+    d = _check_id(run_id)
+    picked = triage.picked(d)
+    if picked['findings']:
+        waiting = [f['id'] for f in picked['findings'] if f.get('pending')]
+        if waiting:
+            return {'needs_claude': waiting}
+    path = report.write_md(d, picked=bool(picked['findings']))
+    runs.set_report(run_id, str(path))
+    return {'path': str(path), 'picked': bool(picked['findings']), 'markdown': path.read_text()}
+
+
+def save_for_later(run_id: str) -> dict:
+    d = _check_id(run_id)
+    triage.mark_saved(d)
+    return {'outcome': outcome(d)}
+
+
+def _signature_default() -> str:
+    from . import settings
     try:
-        return {'kind': 'session', 'markdown': report.render(d)}
-    except Exception as exc:  # an old or partial run: say so instead of failing the page
-        return {'kind': 'session', 'markdown': None, 'error': str(exc)}
+        return settings.load()['signature']
+    except ValueError:
+        return settings.DEFAULTS['signature']
+
+
+def preview(run_id: str) -> dict:
+    """What Send on this review would hand on now: PR/MR comments, or a Markdown report."""
+    from . import comments, report
+    d = _check_id(run_id)
+    state = _load(d, 'state.json', {}) or {}
+    if post_target(_load(d, 'change.json'))['possible']:
+        return comments.preview(d)
+    n = triage.summary(d)['added']
+    return {'kind': 'md', 'empty': n == 0, 'added': n, 'markdown': report.render(d, picked=True) if n else ''}
 
 
 def delete(run_id: str) -> dict:

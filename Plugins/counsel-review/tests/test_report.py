@@ -54,10 +54,10 @@ class ReportTest(DataDirCase):
 
     def test_optional_sections(self):
         md = report.render(self.make_run([a_finding()]))
-        self.assertNotIn('**Beyond the diff:**', md)
+        self.assertNotIn('**Reviewer context:**', md)
         self.assertNotIn('**Suggested fix:**', md)
         md = report.render(self.make_run([a_finding(beyond_diff='Guards 14 routes.', fix='if not h: deny()', fix_lang='python')]))
-        self.assertIn('**Beyond the diff:** Guards 14 routes.', md)
+        self.assertIn('**Reviewer context:** Guards 14 routes.', md)
         self.assertIn('**Suggested fix:**\n\n```python\nif not h: deny()\n```', md)
 
     def test_single_line_and_outside_diff_and_merged_skills(self):

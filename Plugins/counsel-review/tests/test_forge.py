@@ -60,6 +60,8 @@ class FetchTest(unittest.TestCase):
         self.assertEqual(pr['head_sha'], 'HEADSHA')
         self.assertEqual(pr['base'], 'main')
         self.assertEqual(pr['head_ref'], 'auth-refactor')
+        self.assertEqual((pr['assignees'], pr['reviewers'], pr['state'], pr['draft'], pr['labels']),
+                         (['sam'], ['lee', 'platform-team'], 'open', False, ['auth']))
         self.assertIn({'path': 'src/auth.ts', 'line': 42, 'author': 'lee', 'body': 'Should this reject a missing header?'},
                       pr['comments'])
         self.assertIn({'path': None, 'line': None, 'author': 'lee', 'body': 'Looks fine overall.'}, pr['comments'])
@@ -72,6 +74,8 @@ class FetchTest(unittest.TestCase):
         self.assertEqual(pr['url'], 'https://gitlab.example.com/team/app/-/merge_requests/97')
         self.assertEqual(pr['author'], 'kim')
         self.assertEqual(pr['body'], 'Nightly CSV export.')
+        self.assertEqual((pr['assignees'], pr['reviewers'], pr['state'], pr['draft'], pr['labels']),
+                         (['kim'], ['lee'], 'opened', True, ['export']))
         self.assertEqual(pr['comments'], [
             {'path': 'jobs/export.py', 'line': 12, 'author': 'lee', 'body': 'Is the batch size configurable?'},
             {'path': None, 'line': None, 'author': 'lee', 'body': 'Thanks!'},

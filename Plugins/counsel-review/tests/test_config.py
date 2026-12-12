@@ -12,19 +12,19 @@ class SettingsTest(DataDirCase):
         s = settings.load()
         self.assertEqual(s['mode'], 'self')
         self.assertEqual(s['routine'], 'default')
-        self.assertEqual(s['output'], 'session')
+        self.assertNotIn('output', s)  # gone: every review opens in the app
         self.assertEqual(s['gitlab_hosts'], [])
 
     def test_local_settings_override(self):
-        (paths.data_dir() / 'settings.toml').write_text('output = "md"\ngitlab_hosts = ["git.work.example"]\n')
+        (paths.data_dir() / 'settings.toml').write_text('output = "md"\nmode = "peer"\ngitlab_hosts = ["git.work.example"]\n')
         s = settings.load()
-        self.assertEqual(s['output'], 'md')
+        self.assertNotIn('output', s)  # an old settings file still loads
         self.assertEqual(s['gitlab_hosts'], ['git.work.example'])
-        self.assertEqual(s['mode'], 'self')
+        self.assertEqual(s['mode'], 'peer')
 
     def test_bad_setting_value_errors(self):
-        (paths.data_dir() / 'settings.toml').write_text('output = "fax"\n')
-        with self.assertRaisesRegex(ValueError, 'output'):
+        (paths.data_dir() / 'settings.toml').write_text('mode = "fax"\n')
+        with self.assertRaisesRegex(ValueError, 'mode'):
             settings.load()
 
 
@@ -32,15 +32,15 @@ class SettingsTest(DataDirCase):
         f = paths.data_dir() / 'settings.toml'
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text('# mine\nmode = "peer"\ngitlab_hosts = ["git.example.com"]\n')
-        settings.save_defaults(mode='self', routine='default', output='md')
+        settings.save_defaults(mode='self', routine='default')
         s = settings.load()
-        self.assertEqual((s['mode'], s['routine'], s['output'], s['gitlab_hosts']),
-                         ('self', 'default', 'md', ['git.example.com']))
+        self.assertEqual((s['mode'], s['routine'], s['gitlab_hosts']),
+                         ('self', 'default', ['git.example.com']))
         self.assertIn('# mine', f.read_text())
 
     def test_save_defaults_validates(self):
-        with self.assertRaisesRegex(ValueError, 'output'):
-            settings.save_defaults(output='fax')
+        with self.assertRaisesRegex(ValueError, 'mode'):
+            settings.save_defaults(mode='fax')
         with self.assertRaisesRegex(ValueError, 'nope'):
             settings.save_defaults(routine='nope')
         self.assertFalse((paths.data_dir() / 'settings.toml').exists())

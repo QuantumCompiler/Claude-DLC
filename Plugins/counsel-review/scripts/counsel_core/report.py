@@ -41,16 +41,28 @@ def code_block(f) -> str:
 
 
 def finding_block(f, evidence=True) -> str:
+    from .comments import comment_text
     parts = [f"### {LEVEL_ICON[f['level']]} {LEVEL_LABEL[f['level']]} · {f['title']}", location(f), code_block(f),
-             f['blurb'].strip()]
-    if f.get('beyond_diff'):
-        parts.append(f"**Beyond the diff:** {f['beyond_diff'].strip()}")
-    if f.get('evidence') and evidence:
-        parts.append(f"**Why it's real:** {f['evidence'].strip()}")
-    if f.get('note'):
-        parts.append(f"**Reviewer's note:** {f['note'].strip()}")
+             comment_text(f)]
+    # evidence: the full report, with the reviewer's evidence and context; without it, the short version you
+    # hand on (only what you added, your note, and the fix if you included it).
+    if evidence:
+        points = f.get('evidence') or []
+        if isinstance(points, str):
+            points = [points]
+        if points:
+            parts.append('**Evidence:**\n' + '\n'.join(f'- {p}' for p in points))
+        also = [x for x in (f.get('locations') or [])[1:]]
+        if also:
+            parts.append('**Also see:**\n' + '\n'.join(
+                f"- `{x['file']}:{x['start_line']}{'' if x['start_line'] == x['end_line'] else '-' + str(x['end_line'])}`"
+                + (f" · {x['why']}" if x.get('why') else '') for x in also))
+        if f.get('beyond_diff'):
+            parts.append(f"**Reviewer context:** {f['beyond_diff'].strip()}")
     if f.get('fix'):
         parts.append(f"**Suggested fix:**\n\n```{f.get('fix_lang', '')}\n{f['fix'].rstrip()}\n```")
+    if f.get('signature'):
+        parts.append(f['signature'])
     return '\n\n'.join(parts)
 
 
@@ -115,6 +127,11 @@ def _exclude(repo_root: Path) -> None:
 
 def write_md(run_dir, picked=False) -> Path:
     run_dir = Path(run_dir)
+    if picked:
+        from . import triage
+        waiting = [f['id'] for f in triage.picked(run_dir)['findings'] if f.get('pending')]
+        if waiting:
+            raise ValueError(f"write the comments first: {', '.join(waiting)} (counsel written --run … --finding …)")
     change = _load(run_dir, 'change.json')
     if change.get('diff_only'):
         d = run_dir / 'reports'  # no repository on this machine: the report stays with the review

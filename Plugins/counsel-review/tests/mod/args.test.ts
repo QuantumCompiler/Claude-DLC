@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { parseArgs, toReviewArgs } from '../../src/args'
-import { reviewEvent, routinesView, sendId } from '../../src/app'
+import { reviewEvent, routinesView, sendArgs, sendId } from '../../src/app'
 import { runArgs } from '../../src/setup'
 
 test('a peer review with every flag', () => {
@@ -10,19 +10,23 @@ test('a peer review with every flag', () => {
   expect(i.mode).toBe('peer')
   expect(i.target).toBe('!97')
   expect(i.routine).toBe('pre-release')
-  expect(i.output).toBe('pr')
 })
 
-test('a bare target means peer; output names are forgiving', () => {
+test('a bare target means peer; the old --output is ignored, since every review opens in the app', () => {
   const i = parseArgs('https://github.com/acme/app/pull/482 --output=markdown')
   expect(i.mode).toBe('peer')
-  expect(i.output).toBe('md')
-  expect(parseArgs('self --output mr').output).toBe('pr')
+  expect(i.errors).toEqual([])
+  expect(toReviewArgs(i)).toBe('peer https://github.com/acme/app/pull/482')
+})
+
+test('the app asks for posting or the Markdown file', () => {
+  expect(sendArgs({ id: '20261212-144747-5e1d' })).toBe('20261212-144747-5e1d')
+  expect(sendArgs({ id: '20261212-144747-5e1d', what: 'markdown' })).toBe('20261212-144747-5e1d markdown')
+  expect(sendArgs({ id: '../etc' })).toBe(null)
 })
 
 test('mistakes are reported, not guessed', () => {
   expect(parseArgs('self --colour red').errors).toEqual(['unknown option --colour'])
-  expect(parseArgs('self --output fax').errors[0]).toContain('--output must be')
   expect(parseArgs('self --routine').errors).toEqual(['--routine needs a value'])
   expect(parseArgs('self 482').errors[0]).toContain('needs peer mode')
   expect(parseArgs('banana').errors[0]).toContain('banana')
@@ -34,7 +38,7 @@ test('routines and pane are their own words', () => {
 })
 
 test('resolved inputs become the review skill arguments', () => {
-  expect(toReviewArgs({ mode: 'peer', target: '#482', routine: 'quick', output: 'pr', errors: [] })).toBe('peer #482 --routine quick --output pr')
+  expect(toReviewArgs({ mode: 'peer', target: '#482', routine: 'quick', errors: [] })).toBe('peer #482 --routine quick')
   expect(toReviewArgs({ mode: 'self', errors: [] })).toBe('self')
 })
 
@@ -45,25 +49,25 @@ test('/counsel-review:routines show <name> opens that routine in the app', () =>
 })
 
 test("the app's Start review reads into the review skill's arguments", () => {
-  const s = reviewEvent({ mode: 'peer', target: '!97', routine: 'swift-review', output: 'pr', base: '', save: true })
+  const s = reviewEvent({ mode: 'peer', target: '!97', routine: 'swift-review', base: '', save: true })
   expect(s.save).toBe(true)
-  expect(runArgs(s)).toEqual({ args: 'peer !97 --routine swift-review --output pr' })
+  expect(runArgs(s)).toEqual({ args: 'peer !97 --routine swift-review' })
   expect(runArgs(reviewEvent({ mode: 'peer', target: '' }))).toEqual({ problem: 'Peer mode needs a PR or MR: a number like 482 or !97, or its URL.' })
-  expect(reviewEvent({ output: 'fax', mode: 3 })).toMatchObject({ mode: 'self', output: 'session', routine: 'default', save: false })
+  expect(reviewEvent({ mode: 3 })).toMatchObject({ mode: 'self', routine: 'default', save: false })
 })
 
 test('New Review names the repository, or a clone for a PR link with no local copy', () => {
   expect(runArgs(reviewEvent({ mode: 'self', repo: '/Users/me/Open Source/app', base: 'release/2.4' })))
-    .toEqual({ args: 'self --output session --base release/2.4 --repo "/Users/me/Open Source/app"' })
+    .toEqual({ args: 'self --base release/2.4 --repo "/Users/me/Open Source/app"' })
   expect(runArgs(reviewEvent({ mode: 'peer', target: 'https://github.com/acme/app/pull/482', clone: true })))
-    .toEqual({ args: 'peer https://github.com/acme/app/pull/482 --output session --clone' })
+    .toEqual({ args: 'peer https://github.com/acme/app/pull/482 --clone' })
   expect(runArgs(reviewEvent({ mode: 'peer', target: '482', clone: true })))
     .toEqual({ problem: 'Without a local copy, give the PR or MR as its link, so its repository is known.' })
   expect(parseArgs('self --repo "/Users/me/Open Source/app" --base main')).toMatchObject({ mode: 'self', repo: '/Users/me/Open Source/app', base: 'main', errors: [] })
   expect(parseArgs('https://github.com/acme/app/pull/1 --clone')).toMatchObject({ mode: 'peer', clone: true, errors: [] })
   expect(parseArgs('self --clone').errors).toEqual(['--clone needs a PR/MR link (peer mode)'])
   expect(runArgs(reviewEvent({ mode: 'peer', target: 'https://github.com/acme/app/pull/482', diff: true })))
-    .toEqual({ args: 'peer https://github.com/acme/app/pull/482 --output session --diff-only' })
+    .toEqual({ args: 'peer https://github.com/acme/app/pull/482 --diff-only' })
   expect(runArgs(reviewEvent({ mode: 'peer', target: '!97', diff: true })))
     .toEqual({ problem: 'For the diff only, give the PR or MR as its link, so its repository is known.' })
   expect(parseArgs('https://github.com/acme/app/pull/1 --diff-only')).toMatchObject({ diffOnly: true, errors: [] })

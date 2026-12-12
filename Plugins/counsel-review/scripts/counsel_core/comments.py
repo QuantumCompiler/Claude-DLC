@@ -10,15 +10,27 @@ def _load(d: Path, name):
 
 
 def comment_body(f) -> str:
-    parts = [f"**{LEVEL_ICON[f['level']]} {LEVEL_LABEL[f['level']]} · {f['title']}**", f['blurb'].strip()]
-    if f.get('beyond_diff'):
-        parts.append(f"**Beyond the diff:** {f['beyond_diff'].strip()}")
-    if f.get('note'):
-        parts.append(f.get('note').strip())
+    # Short, for the author: what's wrong, your note, and the fix if it goes with it. The evidence and the
+    # reviewer's context are for you, in the app.
+    parts = [f"**{LEVEL_ICON[f['level']]} {LEVEL_LABEL[f['level']]} · {f['title']}**", comment_text(f)]
     if f.get('fix'):
         parts.append(f"**Suggested fix:**\n```{f.get('fix_lang', '')}\n{f['fix'].rstrip()}\n```")
+    if f.get('signature'):
+        parts.append(f['signature'])
     parts.append(f"<sub>counsel-review · found by {', '.join(f['skills'])} · confidence: {f['confidence']}</sub>")
     return '\n\n'.join(parts)
+
+
+def comment_text(f) -> str:
+    """The words of a finding's comment: what you typed, what Claude wrote for it, or the reviewer's summary."""
+    if f.get('text'):
+        return f['text'].strip()
+    if f.get('pending'):
+        b = f.get('brief') or {}
+        how = 'its spot, fix and wording are Claude’s call' if b.get('decides') else \
+              f"{b.get('length', 'standard')} length, {b.get('human', 70)}/100 human"
+        return f"_Claude writes this comment when you post or export ({how})._"
+    return f['blurb'].strip()
 
 
 def _summary(found, outside, review=None) -> str:
@@ -50,7 +62,7 @@ def _open_pr(kind, change, runner) -> dict:
         raw = json.loads(runner(['glab', 'mr', 'view', '-F', 'json'], cwd=change['repo_root']))
         return {'number': int(raw['iid']), 'head_sha': raw.get('sha'), 'diff_refs': raw.get('diff_refs')}
     except (forge.ForgeError, ValueError, KeyError):
-        raise forge.ForgeError(f"no open PR/MR for {change['head']}; open one first, or use --output session or md")
+        raise forge.ForgeError(f"no open PR/MR for {change['head']}; open one first, or export the review as Markdown instead")
 
 
 def _anchor(f, ranges_by_path):
@@ -60,6 +72,38 @@ def _anchor(f, ranges_by_path):
         if f['start_line'] <= hi and lo <= f['end_line']:
             return max(f['start_line'], lo), min(f['end_line'], hi)
     return None
+
+
+def _place(change, found):
+    """Which findings become inline comments (on changed lines) and which go in the review comment."""
+    ranges = {x['path']: x.get('ranges', []) for x in change.get('files', [])}
+    inline, outside = [], []
+    for f in found['findings']:
+        spot = _anchor(f, ranges) if f.get('in_diff') else None
+        if spot is None:
+            outside.append(f)
+        else:
+            inline.append({'id': f['id'], 'path': f['file'], 'start_line': spot[0], 'line': spot[1], 'body': comment_body(f)})
+    return inline, outside
+
+
+def preview(run_dir) -> dict:
+    """What Send would post now, from the findings you added and your review: the same comments the draft
+    gets, without asking the forge anything or writing a file."""
+    from . import triage
+    d = Path(run_dir)
+    change = _load(d, 'change.json')
+    found = triage.picked(d)
+    review = triage.load(d)['review']
+    inline, outside = _place(change, found)
+    snippets = {f['id']: f.get('snippet') for f in found['findings']}
+    for c in inline:
+        c['snippet'] = snippets.get(c['id'])
+    empty = not found['findings'] and review['decision'] == 'comment' and not review['comment'].strip()
+    return {'kind': 'pr', 'decision': review['decision'], 'empty': empty,
+            'summary': '' if empty else _summary(found, outside, review), 'inline': inline,
+            'outside': [{'id': f['id'], 'title': f['title'], 'file': f['file']} for f in outside],
+            'added': len(found['findings'])}
 
 
 def build(run_dir, runner=forge.run_cli, picked=False) -> dict:
@@ -73,6 +117,9 @@ def build(run_dir, runner=forge.run_cli, picked=False) -> dict:
         review = triage.load(d)['review']
         if not found['findings'] and review['decision'] == 'comment' and not review['comment'].strip():
             raise ValueError('nothing to send: add findings in the app, write a review comment, or approve')
+        waiting = [f['id'] for f in found['findings'] if f.get('pending')]
+        if waiting:
+            raise ValueError(f"write the comments first: {', '.join(waiting)} (counsel written --run … --finding …)")
     else:
         found = _load(d, 'findings.json')
     kind = change.get('forge') or _load(d, 'state.json')['inputs'].get('forge')
@@ -85,18 +132,11 @@ def build(run_dir, runner=forge.run_cli, picked=False) -> dict:
         # Self mode reviewed the local branch: its lines only match the PR's when they are the same commit.
         if change.get('uncommitted'):
             raise forge.ForgeError('this review includes uncommitted changes, which the PR/MR does not have; '
-                                   'commit and push them and review again, or use --output session or md')
+                                   'commit and push them and review again, or export the review as Markdown instead')
         if pr['head_sha'] and pr['head_sha'] != change['head_sha']:
             raise forge.ForgeError(f"the PR/MR's head ({pr['head_sha'][:8]}) is not your local HEAD "
-                                   f"({change['head_sha'][:8]}); push or pull, review again, or use --output session or md")
-    ranges = {x['path']: x.get('ranges', []) for x in change.get('files', [])}
-    inline, outside = [], []
-    for f in found['findings']:
-        spot = _anchor(f, ranges) if f.get('in_diff') else None
-        if spot is None:
-            outside.append(f)
-        else:
-            inline.append({'id': f['id'], 'path': f['file'], 'start_line': spot[0], 'line': spot[1], 'body': comment_body(f)})
+                                   f"({change['head_sha'][:8]}); push or pull, review again, or export the review as Markdown instead")
+    inline, outside = _place(change, found)
     refs = pr.get('diff_refs') or {}
     payload = {'forge': kind, 'number': pr['number'], 'head_sha': change['head_sha'],
                'base_sha': refs.get('base_sha') or change['base_sha'],

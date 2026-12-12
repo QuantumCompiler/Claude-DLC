@@ -64,10 +64,11 @@ class AppServerTest(unittest.TestCase):
         t.join(5)
         self.assertEqual(got['page'], {'version': 1, 'state': state})
         events = [{'kind': 'new_chat', 'args': 'a new routine'}, {'kind': 'say', 'text': 'A mix'},
-                  {'kind': 'start_review', 'mode': 'peer', 'target': '!97', 'routine': 'default', 'output': 'pr', 'base': '', 'save': False},
+                  {'kind': 'start_review', 'mode': 'peer', 'target': '!97', 'routine': 'default', 'base': '', 'save': False},
                   {'kind': 'start_review', 'mode': 'peer', 'target': 'https://github.com/a/b/pull/1', 'routine': 'default',
-                   'output': 'session', 'base': '', 'repo': '', 'clone': True, 'save': False},
-                  {'kind': 'send_review', 'id': '20261212-144747-5e1d'}]
+                   'base': '', 'repo': '', 'clone': True, 'save': False},
+                  {'kind': 'send_review', 'id': '20261212-144747-5e1d'},
+                  {'kind': 'send_review', 'id': '20261212-144747-5e1d', 'what': 'markdown'}]
         for e in events:
             self.assertEqual(self.call('POST', '/api/event', e)[0], 200)
         self.assertEqual(self.call('GET', '/mod/events?wait=1')[1], {'events': events})
@@ -113,14 +114,14 @@ class AppServerTest(unittest.TestCase):
         self.assertEqual(self.call('GET', '/api/routine?name=../../etc')[0], 400)
 
     def test_saves_the_settings_through_their_checks(self):
-        status, d = self.call('POST', '/api/settings', {'set': {'output': 'md', 'skills_off': 'bugs'}, 'reset': []})
+        status, d = self.call('POST', '/api/settings', {'set': {'hunter_model': 'haiku', 'skills_off': 'bugs'}, 'reset': []})
         self.assertEqual(status, 200)
-        self.assertEqual(next(r for r in d['settings'] if r['key'] == 'output')['value'], 'md')
+        self.assertEqual(next(r for r in d['settings'] if r['key'] == 'hunter_model')['value'], 'haiku')
         text = (self.data / 'settings.toml').read_text()
-        status, err = self.call('POST', '/api/settings', {'set': {'output': 'fax', 'mode': 'peer'}, 'reset': []})
+        status, err = self.call('POST', '/api/settings', {'set': {'hunter_model': 'fax', 'mode': 'peer'}, 'reset': []})
         self.assertEqual(status, 400)
         self.assertEqual((self.data / 'settings.toml').read_text(), text)  # all or nothing
-        self.assertEqual(self.call('POST', '/api/settings', {'set': {'output': 3}})[0], 400)
+        self.assertEqual(self.call('POST', '/api/settings', {'set': {'mode': 3}})[0], 400)
 
     def test_exits_once_the_mod_stops_asking(self):
         self.call('GET', '/mod/events?wait=0.1')

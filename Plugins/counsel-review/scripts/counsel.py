@@ -45,7 +45,7 @@ def cmd_skills(a):
 def cmd_start(a):
     s = settings.load()
     out = runs.start(a.repo or a.cwd, mode=a.mode or s['mode'], target=a.target, routine=a.routine or s['routine'],
-                     output=a.output or s['output'], base=a.base, clone=a.clone, diff_only=a.diff_only)
+                     base=a.base, clone=a.clone, diff_only=a.diff_only)
     out['models'] = {'hunter': s['hunter_model'], 'reviewer': s['reviewer_model']}
     return out
 
@@ -78,11 +78,9 @@ def cmd_findings(a):
 @command('render')
 def cmd_render(a):
     d = runs.run_dir(a.run)
-    output = a.output or runs.load_state(a.run)['inputs']['output']
-    if output == 'md':
+    if a.output == 'md':
         path = report.write_md(d, picked=a.picked)
-        if not a.picked:
-            runs.set_report(a.run, str(path))
+        runs.set_report(a.run, str(path))
         return {'path': str(path)}
     return {'markdown': report.render(d, picked=a.picked)}
 
@@ -95,13 +93,50 @@ def cmd_comments(a):
 @command('picked')
 def cmd_picked(a):
     """What the app's Send step works from: the review, how many findings were added, and where they go."""
-    from counsel_core import triage
+    from counsel_core import archive, triage
     d = runs.run_dir(a.run)
     state, change = runs.load_state(a.run), runs.load_change(a.run)
     pr = change.get('pr')
     return {'run_id': a.run, 'mode': state['inputs']['mode'], 'phase': state['phase'],
             'pr': {'number': pr['number'], 'url': pr.get('url'), 'title': pr.get('title')} if pr else None,
-            'sends_to': 'pr' if change.get('mode') == 'peer' else 'md'} | triage.summary(d)
+            'post': archive.post_target(change),
+            'to_write': _to_write(d)} | triage.summary(d)
+
+
+def _to_write(d) -> list:
+    """The added findings whose comment Claude writes now, each with everything it may use and its brief."""
+    from counsel_core import triage
+    found = json.loads((d / 'findings.json').read_text())
+    tri = triage.load(d)['findings']
+    out = []
+    for f in found.get('findings', []):
+        t = tri.get(f.get('id')) or {}
+        if not t.get('added'):
+            continue
+        h = triage.how(f, t)
+        if not h['pending']:
+            continue
+        locs = triage.locations(f)
+        out.append({'id': f['id'], 'level': f['level'], 'title': f['title'], 'summary': f['blurb'],
+                    'evidence': f.get('evidence') or [], 'reviewer_context': f.get('beyond_diff', ''),
+                    'spots': [{'index': i, 'file': x['file'], 'lines': [x['start_line'], x['end_line']],
+                               'why': x.get('why', ''), 'on_changed_lines': x.get('in_diff', True),
+                               'code': '\n'.join((x.get('snippet') or {}).get('lines', []))} for i, x in enumerate(locs)],
+                    'fix': f.get('fix'),
+                    'spot': None if h['brief']['decides'] else h['anchor'],
+                    'include_fix': None if h['brief']['decides'] else h['include_fix'],
+                    **h['brief']})
+    return out
+
+
+@command('written')
+def cmd_written(a):
+    """Saves Claude's comment for one finding (read from stdin), and its spot and fix when it decides them."""
+    from counsel_core import triage
+    text = sys.stdin.read()
+    fix = None if a.fix is None else a.fix == 'yes'
+    triage.written(runs.run_dir(a.run), a.finding, text, anchor=a.spot, include_fix=fix)
+    return {'saved': a.finding}
 
 
 @command('post')
@@ -128,8 +163,8 @@ def cmd_settings(a):
         return settings.save(values, a.reset)
     if getattr(a, 'all'):
         return settings.describe()
-    s = settings.save_defaults(a.mode, a.routine, a.output) if (a.mode or a.routine or a.output) else settings.load()
-    return {k: s[k] for k in ('mode', 'routine', 'output')}
+    s = settings.save_defaults(a.mode, a.routine) if (a.mode or a.routine) else settings.load()
+    return {k: s[k] for k in ('mode', 'routine')}
 
 
 @command('create')
@@ -163,7 +198,7 @@ def parser():
     st.add_argument('--mode', choices=['self', 'peer'])
     st.add_argument('--target')
     st.add_argument('--routine')
-    st.add_argument('--output', choices=['session', 'md', 'pr'])
+    st.add_argument('--output', help=argparse.SUPPRESS)  # gone: every review opens in the app; ignored
     st.add_argument('--base')
     st.add_argument('--cwd', default='.')
     st.add_argument('--repo', help='the repository to review, when not the one --cwd is in')
@@ -183,13 +218,18 @@ def parser():
     cm.add_argument('--run', required=True)
     cm.add_argument('--picked', action='store_true', help='only the findings added in the app, with their notes')
     sub.add_parser('picked').add_argument('--run', required=True)
+    wr = sub.add_parser('written', help="Claude's comment for one finding, on stdin")
+    wr.add_argument('--run', required=True)
+    wr.add_argument('--finding', required=True)
+    wr.add_argument('--spot', type=int, help='when Claude decides: the index of the code spot')
+    wr.add_argument('--fix', choices=['yes', 'no'], help='when Claude decides: whether the fix goes')
     po = sub.add_parser('post')
     po.add_argument('--run', required=True)
     po.add_argument('--yes', action='store_true', help='only after the user agreed to the draft')
     se = sub.add_parser('settings', help='show the defaults; with flags, save them')
     se.add_argument('--mode', choices=['self', 'peer'])
     se.add_argument('--routine')
-    se.add_argument('--output', choices=['session', 'md', 'pr'])
+    se.add_argument('--output', help=argparse.SUPPRESS)  # gone; ignored
     se.add_argument('--all', action='store_true', help='every setting and review skill, for the settings pane')
     se.add_argument('--set', action='append', default=[], metavar='KEY=VALUE')
     se.add_argument('--reset', action='append', default=[], metavar='KEY')
@@ -199,7 +239,7 @@ def parser():
     cr.add_argument('--name')
     rd = sub.add_parser('render')
     rd.add_argument('--run', required=True)
-    rd.add_argument('--output', choices=['session', 'md'])
+    rd.add_argument('--output', choices=['session', 'md'], default='session', help='md: write the Markdown file')
     rd.add_argument('--picked', action='store_true', help='only the findings added in the app, with their notes')
     return p, sub
 

@@ -137,6 +137,46 @@
   .picker-name { flex: 1; text-align: left; background: none; border: 0; color: var(--text); font: inherit; font-size: 13px; padding: 6px 0; cursor: pointer; }
   .picker-name:hover { color: var(--accent); }
   .picker-row.repo .picker-name { font-weight: 600; }
+  .decide { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--dim); cursor: pointer; }
+  .decide .switch { width: 34px; height: 20px; }
+  .decide .switch span::after { width: 14px; height: 14px; }
+  .decide .switch input:checked + span::after { transform: translateX(14px); }
+  .f-locked { font-size: 13px; color: var(--dim); border: 1px dashed var(--line); border-radius: 8px; padding: 8px 12px; margin: 0 0 10px; }
+  .c-settings { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 4px; }
+  .c-settings.off { opacity: .55; }
+  .c-row { gap: 12px; }
+  .c-name { width: 140px; font-size: 13px; color: var(--dim); }
+  .c-scale { display: inline-flex; align-items: center; gap: 8px; flex: 1; max-width: 420px; }
+  .c-scale input[type=range] { flex: 1; accent-color: var(--accent); }
+  .c-sig { flex: 1; max-width: 360px; }
+  .c-val { font-variant-numeric: tabular-nums; width: 28px; text-align: right; font-weight: 600; }
+  .f-spot pre.fix-code { padding: 10px 12px; overflow-x: auto; white-space: pre; }
+  .finding .body .f-sec > .note { margin-bottom: 10px; }
+  .f-meta { align-items: center; }
+  .f-summary { font-size: 15px; margin: 4px 0 14px; }
+  .f-sec { border-top: 1px solid var(--line); padding: 12px 0; }
+  .f-sec-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--dim); margin-bottom: 8px; }
+  .f-points { margin: 0 0 10px; padding-left: 20px; }
+  .f-points li { margin: 3px 0; }
+  .f-spots { display: flex; flex-direction: column; gap: 10px; }
+  .f-spot { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .f-spot.chosen { border-color: var(--accent); }
+  .f-spot-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--soft); font-size: 13px; flex-wrap: wrap; }
+  label.f-spot-head { cursor: pointer; }
+  .f-spot-head input { accent-color: var(--accent); margin: 0; }
+  .f-spot pre.snippet { margin: 0; border-radius: 0; border-top: 1px solid var(--line); }
+  .finding .body .f-sec > p { margin: 0 0 10px; line-height: 1.5; }
+  .f-meta { gap: 8px; }
+  .chip.conf-high { color: var(--ok); }
+  .chip.conf-low { color: var(--warn, #d9a43b); }
+  .f-fix pre { margin: 0 0 8px; }
+  .tally { font-size: 13px; color: var(--dim); margin: 2px 0 10px; }
+  .send-card .decision { border: 1px solid var(--line); border-radius: 10px; margin: 12px 0; }
+  .send-card .preview { margin-top: 12px; }
+  .send-card .send-bar { margin: 4px 0 0; }
+  .empty-send { border: 1px dashed var(--line); border-radius: 10px; padding: 18px; display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+  .item-actions { gap: 12px; font-size: 12px; }
+  .gh-foot { border-top: 1px solid var(--line); padding: 6px 14px; display: flex; flex-direction: column; gap: 4px; background: var(--soft); }
   .send-wrap { margin: 10px 0 6px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
   .send-wrap .send-bar { margin: 0; border-radius: 0; }
   .decision { padding: 14px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid var(--line); }
@@ -155,7 +195,12 @@
   small.sub { color: var(--dim); font-size: 12px; }
   .send-bar { display: flex; align-items: center; gap: 16px; padding: 12px 14px; margin: 10px 0 6px; background: var(--soft); border-radius: 10px; }
   .send-bar .info { flex: 1; min-width: 0; }
+  .send-card .send-bar { flex-wrap: wrap; gap: 10px; }
+  .send-card .send-bar .info { flex-basis: 100%; }
+  .send-card .send-bar .btn-gap { flex: 1; }
   .send-bar .note.bad { color: var(--bad); }
+  .send-bar .note.good { color: var(--text); }
+  .send-bar .info .link { margin-top: 4px; }
   .finding .title-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
   .finding summary .marks { display: inline-flex; gap: 6px; }
   .finding summary .marks .chip { white-space: nowrap; font-size: 11px; font-weight: 600; padding: 1px 8px; line-height: 18px; }
@@ -250,6 +295,9 @@
   .doc pre { padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; white-space: pre-wrap; }
   .kv { display: grid; grid-template-columns: 140px 1fr; gap: 6px 16px; font-size: 14px; }
   .kv .k { color: var(--dim); }
+  .meta-card h2 { margin-bottom: 12px; }
+  .meta-card .chips { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+  .meta-card code { font-size: 13px; }
   .pills { display: flex; flex-wrap: wrap; gap: 6px; }
   .pills a { text-decoration: none; font-size: 13px; padding: 2px 10px; border-radius: 999px; background: var(--soft); color: var(--text); }
   .pills a:hover { color: var(--accent); }
@@ -372,14 +420,23 @@
     c.appendChild(document.createTextNode(n + ' ' + label));
     return c;
   }
+  function shortPath(p) { return String(p).replace(/^\/(Users|home)\/[^/]+/, '~'); }
   function modeLabel(i) {
     if (!i || i.mode !== 'peer') return 'Self: my branch';
     return 'Peer' + (i.target ? ': ' + i.target : '');
   }
-  var OUTPUT_LABELS = { session: 'in the chat', md: 'Markdown file', pr: 'PR/MR comments' };
   function runSentence(i) {
     if (!i) return '';
-    return modeLabel(i) + ' · routine ' + i.routine + ' · output ' + (OUTPUT_LABELS[i.output] || i.output);
+    return modeLabel(i) + ' · routine ' + i.routine;
+  }
+  /** What you did with a finished review, in a few words; '' when nothing yet. */
+  function outcomeText(o) {
+    if (!o) return '';
+    var bits = [];
+    if (o.posted) bits.push('posted');
+    if (o.markdown) bits.push('Markdown saved');
+    if (!bits.length && o.saved_at) bits.push('saved for later');
+    return bits.join(' · ');
   }
   var PHASES = { starting: 'Starting', hunting: 'The hunter is picking review skills', reviewing: 'Reviewers at work', checking: 'Checking findings', reporting: 'Writing the report', done: 'Done', failed: 'Stopped' };
 
@@ -483,7 +540,7 @@
     a.appendChild(top);
     a.appendChild(el('div', 't', r.what.title));
     if (r.what.subtitle) a.appendChild(el('div', 'd', r.what.subtitle));
-    a.appendChild(el('div', 'd', 'Routine ' + r.inputs.routine + ' · ' + (OUTPUT_LABELS[r.inputs.output] || r.inputs.output)));
+    a.appendChild(el('div', 'd', 'Routine ' + r.inputs.routine));
     a.appendChild(el('div', 'phase', progressText(r)));
     a.appendChild(progressBar(r));
     return a;
@@ -560,7 +617,7 @@
                hay: 'review skills on off enable disable turn skills_off' });
     return out;
   }
-  var S_KEY_OPTIONS = { mode: ['self', 'peer'], output: ['session', 'md', 'pr'], hunter_model: ['inherit', 'haiku', 'sonnet', 'opus', 'fable'], reviewer_model: ['inherit', 'haiku', 'sonnet', 'opus', 'fable'] };
+  var S_KEY_OPTIONS = { mode: ['self', 'peer'], hunter_model: ['inherit', 'haiku', 'sonnet', 'opus', 'fable'], reviewer_model: ['inherit', 'haiku', 'sonnet', 'opus', 'fable'] };
 
   var KIND_LABELS = { page: 'Pages', setting: 'Settings', review: 'Reviews', finding: 'Findings', routine: 'Routines', skill: 'Review skills' };
   var KIND_ORDER = ['page', 'review', 'finding', 'routine', 'skill', 'setting'];
@@ -647,7 +704,7 @@
     var running = el('div', 'stack hide-when-searching');
     viewEl.appendChild(running);
     var tiles = el('div', 'tiles');
-    [['#/reviews/new', 'New Review', 'A branch of any repository, or a PR/MR link, with a routine and an output.'],
+    [['#/reviews/new', 'New Review', 'A branch of any repository, or a PR/MR link, with a routine.'],
      ['#/reviews', 'Reviews', 'Every review so far, with its findings, the hunter’s plan and the report.'],
      ['#/routines', 'Routines & Skills', 'What each routine runs, and every review skill in full.'],
      ['#/create', 'Create', 'A chat that makes a new review skill or routine.'],
@@ -780,11 +837,13 @@
     main.appendChild(t);
     var bits = [when(r.started_at)];
     if (showRepo) bits.unshift(r.repo);
-    bits.push('routine ' + r.inputs.routine, OUTPUT_LABELS[r.inputs.output] || r.inputs.output);
+    bits.push('routine ' + r.inputs.routine);
     if (took(r)) bits.push(took(r));
     main.appendChild(el('div', 'd', bits.join(' · ')));
     a.appendChild(main);
     var right = el('div', 'right');
+    var done = outcomeText(r.outcome);
+    if (done) right.appendChild(el('span', 'chip' + (r.outcome.posted ? ' added' : ''), done));
     if (r.status === 'done' && r.counts) {
       LEVELS.forEach(function (l) {
         var c = el('span', 'mini lv-' + l[0] + (r.counts[l[0]] ? '' : ' zero'));
@@ -823,7 +882,7 @@
     var open = {}, lastKey = '', confirming = false;
     function load() {
       api('/api/review?id=' + encodeURIComponent(id)).then(function (r) {
-        var key = JSON.stringify([r.status, r.phase, r.reviewers, r.counts, r.findings.length, hidden, confirming, r.report && r.report.kind]);
+        var key = JSON.stringify([r.status, r.phase, r.reviewers, r.counts, r.findings.length, hidden, confirming, r.outcome]);
         if (key === lastKey) return;
         lastKey = key;
         head.textContent = ''; body.textContent = '';
@@ -842,13 +901,17 @@
             ? 'This review stopped' + (r.error ? ': ' + r.error : '; the Claude Code conversation it ran in says why.')
             : 'This review stopped reporting before it finished (its session probably ended).'));
         }
-        if (r.status === 'done') body.appendChild(findingsCard(r));
+        if (r.plan) body.appendChild(planCard(r.plan));
+        if (r.status === 'done') {
+          var sc = sendCard(r);
+          body.appendChild(findingsCard(r, sc.refresh));
+          body.appendChild(sc.node);
+        }
         if (findingId) {
           var target = body.querySelector('details.finding[data-id="' + CSS.escape(findingId) + '"]');
           if (target) { target.open = true; setTimeout(function () { flash(target); }, 30); }
           findingId = null;
         }
-        if (r.plan) body.appendChild(planCard(r.plan));
         if (r.rejected && r.rejected.length) body.appendChild(rejectedCard(r.rejected));
         if (r.report) body.appendChild(reportCard(r.report));
       }).catch(function (e) { head.textContent = ''; head.appendChild(errorCard(e.message)); timers.forEach(clearInterval); timers = []; });
@@ -865,7 +928,7 @@
           again.disabled = true;
           var diffOnly = !!r.inputs.diff_only;
           post({ kind: 'start_review', mode: r.inputs.mode, target: r.inputs.target || '', routine: r.inputs.routine,
-                 output: r.inputs.output, base: r.inputs.mode === 'self' ? (r.base || '') : '',
+                 base: r.inputs.mode === 'self' ? (r.base || '') : '',
                  repo: diffOnly || r.same_repo ? '' : r.repo_root, diff: diffOnly, save: false })
             .then(function () { go('#/reviews'); })
             .catch(function (e) { again.disabled = false; msg.textContent = 'Not started: ' + e.message; });
@@ -887,18 +950,59 @@
       head.appendChild(h);
       var msg = el('div', 'status bad');
       head.appendChild(msg);
-      var kv = el('div', 'kv card');
-      function pair(k, v) { kv.appendChild(el('div', 'k', k)); var d = el('div'); if (typeof v === 'string') d.textContent = v; else d.appendChild(v); kv.appendChild(d); }
-      pair('Repository', r.repo + (r.same_repo ? ' (this one)' : ''));
-      if (r.what.url) { var a = link(r.what.url, r.what.url); a.target = '_blank'; a.rel = 'noopener'; pair('Link', a); }
-      pair('When', when(r.started_at) + (took(r) ? ' · took ' + took(r) : ''));
+      head.appendChild(metaCard(r));
+      if (confirming) head.appendChild(el('div', 'banner', 'Deleting removes this review’s findings, plan and report from this machine. It cannot be undone.'));
+    }
+    /** Review metadata: the repository, the PR/MR and its people, the branches and commits compared, and the run. */
+    function metaCard(r) {
+      var m = r.meta || { repo: {} }, pr = m.pr, gitlab = m.repo.forge === 'gitlab';
+      var card = el('div', 'card meta-card');
+      card.appendChild(el('h2', '', 'Review metadata'));
+      var kv = el('div', 'kv');
+      function pair(k, v) {
+        if (v === null || v === undefined || v === '') return;
+        kv.appendChild(el('div', 'k', k));
+        var d = el('div');
+        if (typeof v === 'string') d.textContent = v; else d.appendChild(v);
+        kv.appendChild(d);
+      }
+      function out(text, href) { var a = link(text, href); a.target = '_blank'; a.rel = 'noopener'; return a; }
+      function chips(list) { var w = el('span', 'chips'); list.forEach(function (x) { w.appendChild(el('span', 'chip', x)); }); return w; }
+      function people(list) { return list && list.length ? list.map(function (x) { return '@' + x; }).join(', ') : null; }
+      function commit(name, sha) {
+        var w = el('span');
+        w.appendChild(el('code', '', name || '?'));
+        if (sha) w.appendChild(el('span', 'note', ' at ' + String(sha).slice(0, 8)));
+        return w;
+      }
+      var repo = el('span');
+      if (m.repo.slug && m.repo.host) repo.appendChild(out(m.repo.slug, 'https://' + m.repo.host + '/' + m.repo.slug));
+      else repo.appendChild(document.createTextNode(m.repo.name || r.repo));
+      if (r.same_repo) repo.appendChild(el('span', 'note', ' (this conversation’s)'));
+      pair('Repository', repo);
+      if (m.repo.path) pair('Local folder', el('code', '', shortPath(m.repo.path)));
+      if (pr) {
+        var p = el('span');
+        p.appendChild(pr.url ? out((gitlab ? '!' : '#') + pr.number + ' ' + (pr.title || ''), pr.url) : document.createTextNode((gitlab ? '!' : '#') + pr.number + ' ' + (pr.title || '')));
+        var st = pr.draft ? 'draft' : pr.state;
+        if (st) { p.appendChild(document.createTextNode(' ')); p.appendChild(el('span', 'chip', st)); }
+        pair(gitlab ? 'Merge request' : 'Pull request', p);
+        pair('Author', pr.author ? '@' + pr.author : null);
+        pair('Assignees', people(pr.assignees) || 'none');
+        pair('Reviewers', people(pr.reviewers));
+        if (pr.labels && pr.labels.length) pair('Labels', chips(pr.labels));
+      }
+      pair(pr ? 'Source branch' : 'Branch', commit(m.head, m.head_sha));
+      pair(pr ? 'Target branch' : 'Base branch', commit(m.base, m.base_sha));
+      pair('Code read from', m.source);
+      var stt = r.stats || {};
+      if (r.files) pair('Change', r.files + ' file' + (r.files === 1 ? '' : 's') + (stt.added !== undefined ? ', +' + stt.added + ' −' + (stt.removed || 0) : ''));
       pair('Routine', r.inputs.routine);
-      pair('Output', OUTPUT_LABELS[r.inputs.output] || r.inputs.output);
-      var st = r.stats || {};
-      if (r.files) pair('Change', r.files + ' file' + (r.files === 1 ? '' : 's') + (st.added !== undefined ? ', +' + st.added + ' −' + (st.removed || 0) : ''));
+      pair('When', when(r.started_at) + (took(r) ? ' · took ' + took(r) : ''));
       pair('Status', STATUS[r.status] || r.status);
-      if (confirming) pair('', el('span', 'note', 'Deleting removes this review’s findings, plan and report from this machine. It cannot be undone.'));
-      head.appendChild(kv);
+      if (r.status === 'done') pair('Outcome', outcomeText(r.outcome) || 'not posted or exported yet');
+      card.appendChild(kv);
+      return card;
     }
     load();
     every(3000, load);
@@ -919,38 +1023,38 @@
     });
     return pre;
   }
+  function canPost(r) { return !!(r.post && r.post.possible); }
   var DECISION_LABELS = { comment: 'Comment only', approve: 'Approve', request_changes: 'Request changes' };
 
-  function findingsCard(r) {
-    var card = el('div', 'card');
+  /** What happens to the review once you've decided: your review of the PR/MR, a live preview built by the
+   *  same code as the real draft, and the three ways on: post it, save it for later, or export Markdown. */
+  function sendCard(r) {
+    var isPr = canPost(r), gitlab = (r.inputs && r.inputs.forge) === 'gitlab';
+    var target = (r.post && r.post.label) || 'the PR/MR';
+    var review = Object.assign({ decision: 'comment', comment: '' }, r.review || {});
+    var card = el('div', 'card send-card'); card.id = 'send-card';
     var h = el('div', 'row-flex');
-    h.appendChild(el('h2', '', 'Findings'));
+    h.appendChild(el('h2', '', 'What will be sent'));
     h.appendChild(el('span', 'spacer'));
-    var fs = el('div', 'row-flex filters');
-    LEVELS.forEach(function (l) {
-      var c = countChip(l[0], l[1], (r.counts || {})[l[0]] || 0);
-      if (hidden[l[0]]) c.classList.add('off');
-      c.title = hidden[l[0]] ? 'Show ' + l[1] : 'Hide ' + l[1];
-      c.addEventListener('click', function () { hidden[l[0]] = !hidden[l[0]]; show(); });
-      fs.appendChild(c);
-    });
-    h.appendChild(fs);
+    h.appendChild(el('span', 'chip', isPr ? 'to ' + target : 'as Markdown'));
     card.appendChild(h);
-    var tri = r.triage || {}, review = Object.assign({ decision: 'comment', comment: '' }, r.review || {});
-    var isPr = r.sends_to === 'pr', gitlab = (r.inputs && r.inputs.forge) === 'gitlab';
-    var sendWrap = el('div', 'send-wrap'), sendBar = el('div', 'send-bar');
-    if (isPr) sendWrap.appendChild(decisionPanel());
-    sendWrap.appendChild(sendBar);
-    if (r.findings.length || isPr) card.appendChild(sendWrap);
+    card.appendChild(el('div', 'note', isPr
+      ? 'Built from the findings you added above, with your comments, exactly as they will appear on ' + target + '. It updates as you go, and your choices are kept as you make them.'
+      : 'Built from the findings you added above, with your comments, as the Markdown file will read. ' + (r.post && r.post.why_not ? 'Posting isn’t possible here: ' + r.post.why_not + '.' : '')));
+    if (isPr) card.appendChild(decisionPanel());
+    var previewBox = el('div', 'preview');
+    card.appendChild(previewBox);
+    var bar = el('div', 'send-bar');
+    card.appendChild(bar);
+    var latest = null, sent = false, timer = null;
+
     function saveReview(change) {
       return api('/api/review/decision', { method: 'POST', body: JSON.stringify(Object.assign({ id: r.run_id }, change)) })
-        .then(function (d) { review = d.review; r.review = review; drawSendBar(false); return review; });
+        .then(function (d) { review = d.review; r.review = review; refresh(); return review; });
     }
     function decisionPanel() {
       var panel = el('div', 'decision');
-      var head = el('div', 'row-flex');
-      head.appendChild(el('div', 'label', 'Your review of ' + r.what.title));
-      panel.appendChild(head);
+      panel.appendChild(el('div', 'label', 'Your review'));
       var segWrap = el('div', 'row-flex'), hint = el('span', 'note');
       function drawSeg() {
         segWrap.textContent = '';
@@ -981,40 +1085,168 @@
       panel.appendChild(ta);
       return panel;
     }
-    function drawSendBar(sent) {
-      sendBar.textContent = '';
+    function openFinding(id) {
+      var det = document.querySelector('details.finding[data-id="' + CSS.escape(id) + '"]');
+      if (!det) return;
+      det.open = true; det.scrollIntoView({ behavior: 'smooth', block: 'start' }); flash(det);
+      var ta = det.querySelector('.triage textarea'); if (ta) setTimeout(function () { ta.focus(); }, 300);
+    }
+    function removeFinding(id) {
+      // Through the finding's own panel above, so its marks and the tally update with it.
+      var det = document.querySelector('details.finding[data-id="' + CSS.escape(id) + '"]');
+      var btn = det && Array.prototype.find.call(det.querySelectorAll('.triage button'), function (x) { return x.textContent === 'Remove from the review'; });
+      if (btn) { btn.click(); return; }
+      api('/api/triage', { method: 'POST', body: JSON.stringify({ id: r.run_id, finding: id, added: false }) }).then(refresh);
+    }
+    function itemActions(id) {
+      var a = el('span', 'row-flex item-actions');
+      var ed = link('Edit note', '#'); ed.addEventListener('click', function (ev) { ev.preventDefault(); openFinding(id); });
+      var rm = link('Remove', '#'); rm.addEventListener('click', function (ev) { ev.preventDefault(); removeFinding(id); });
+      a.appendChild(ed); a.appendChild(rm);
+      return a;
+    }
+    function drawPreview(p) {
+      previewBox.textContent = '';
+      if (p.empty) {
+        var e = el('div', 'empty-send');
+        e.appendChild(el('strong', '', 'Nothing to send yet.'));
+        e.appendChild(el('div', 'note', 'Open a finding above, mark whether it’s valid, add a note if you like, and press Add to the review.' + (isPr ? ' An approval or a review comment can be sent on its own too.' : '')));
+        previewBox.appendChild(e);
+        return;
+      }
+      if (p.kind === 'md') {
+        var doc = el('div', 'gh-comment');
+        var dh = el('div', 'gh-head'); dh.appendChild(el('strong', '', 'Report')); dh.appendChild(el('span', 'note', p.added + ' finding' + (p.added === 1 ? '' : 's')));
+        doc.appendChild(dh);
+        var db = el('div', 'gh-body'); db.appendChild(renderDoc(p.markdown)); doc.appendChild(db);
+        previewBox.appendChild(doc);
+        return;
+      }
+      var status = el('div', 'row-flex pr-status');
+      status.appendChild(el('span', 'chip decision-' + p.decision, DECISION_LABELS[p.decision]));
+      status.appendChild(el('span', 'note', p.inline.length + ' inline comment' + (p.inline.length === 1 ? '' : 's') + (p.outside.length ? ', ' + p.outside.length + ' in the review comment (outside the changed lines)' : '') + '.'));
+      previewBox.appendChild(status);
+      var top = el('div', 'gh-comment');
+      var th = el('div', 'gh-head'); th.appendChild(el('strong', '', 'Review comment')); top.appendChild(th);
+      var tb = el('div', 'gh-body'); tb.appendChild(renderDoc(p.summary)); top.appendChild(tb);
+      if (p.outside.length) {
+        var ol = el('div', 'gh-foot');
+        p.outside.forEach(function (o) { var row = el('div', 'row-flex'); row.appendChild(el('span', 'note', o.title + ' · ' + o.file)); row.appendChild(el('span', 'spacer')); row.appendChild(itemActions(o.id)); ol.appendChild(row); });
+        top.appendChild(ol);
+      }
+      previewBox.appendChild(top);
+      p.inline.forEach(function (c) {
+        var box = el('div', 'gh-thread');
+        var fh = el('div', 'gh-file');
+        fh.appendChild(el('code', '', c.path));
+        fh.appendChild(el('span', 'note', (c.start_line && c.start_line !== c.line ? 'lines ' + c.start_line + '–' : 'line ') + c.line));
+        fh.appendChild(el('span', 'spacer'));
+        fh.appendChild(itemActions(c.id));
+        box.appendChild(fh);
+        var code = snippetPre(c.snippet, c.start_line || c.line, c.line);
+        if (code) box.appendChild(code);
+        var cm = el('div', 'gh-body'); cm.appendChild(renderDoc(c.body || '')); box.appendChild(cm);
+        previewBox.appendChild(box);
+      });
+    }
+    var state = '', stateKind = '', copyText = null;
+    function say(text, kind, copy) { state = text; stateKind = kind || ''; copyText = copy || null; drawBar(); }
+    function drawBar() {
+      bar.textContent = '';
+      var p = latest || { empty: true, added: 0, inline: [], decision: review.decision };
+      var info = el('div', 'info');
+      info.appendChild(el('div', 'note' + (stateKind ? ' ' + stateKind : ''), state || (isPr
+        ? 'Nothing is posted from here: your Claude Code conversation shows the draft and posts only when you say yes.'
+        : 'Export Markdown writes the findings you added, or every finding if you added none.')));
+      if (copyText) {
+        var cp = el('button', 'link', 'Copy the Markdown'); cp.type = 'button';
+        cp.addEventListener('click', function () { navigator.clipboard.writeText(copyText).then(function () { cp.textContent = 'Copied'; }); });
+        info.appendChild(cp);
+      }
+      bar.appendChild(info);
+      var shortTarget = target.replace(/ for .*$/, '');
+      var later = button('Save for later', '', function () {
+        later.disabled = true;
+        api('/api/review/save', { method: 'POST', body: JSON.stringify({ id: r.run_id }) })
+          .then(function () { say('Saved. Your choices stay with this review: open it from Reviews any time to post it or export it.', 'good'); })
+          .catch(function (e) { later.disabled = false; say('Not saved: ' + e.message, 'bad'); });
+      });
+      later.title = 'Every choice above is kept as you make it; this marks the review as set aside, to finish later.';
+      bar.appendChild(later);
+      var md = button('Export Markdown', '', function () {
+        md.disabled = true;
+        api('/api/review/export', { method: 'POST', body: JSON.stringify({ id: r.run_id }) }).then(function (d) {
+          if (d.needs_claude) {
+            return post({ kind: 'send_review', id: r.run_id, what: 'markdown' }).then(function () {
+              say('Claude writes ' + d.needs_claude.length + ' comment' + (d.needs_claude.length === 1 ? '' : 's') + ' in your Claude Code conversation, then saves the Markdown file.', 'good');
+            });
+          }
+          say('Saved ' + (d.picked ? 'the findings you added' : 'every finding') + ' to ' + d.path, 'good', d.markdown);
+        }).catch(function (e) { md.disabled = false; say('Not exported: ' + e.message, 'bad'); });
+      });
+      bar.appendChild(md);
+      bar.appendChild(el('span', 'btn-gap'));
+      var label;
+      if (isPr) {
+        var n = p.added || 0;
+        var what = n ? n + ' comment' + (n === 1 ? '' : 's') : (review.comment.trim() ? 'your comment' : '');
+        var act = review.decision === 'approve' ? 'approve' : review.decision === 'request_changes' ? 'request changes' : '';
+        label = act ? (what ? 'Post ' + what + ' and ' + act : (act === 'approve' ? 'Approve ' : 'Request changes on ') + shortTarget)
+                    : 'Post ' + (what || '0 comments') + ' to ' + shortTarget;
+      } else label = 'Post to a PR/MR';
+      var go2 = button(label + '…', 'primary', function () {
+        go2.disabled = true;
+        post({ kind: 'send_review', id: r.run_id }).then(function () { sent = true; say('Sent to your Claude Code conversation: it shows the draft and waits for your yes.', 'good'); })
+          .catch(function (e) { go2.disabled = false; say('Not sent: ' + e.message, 'bad'); });
+      });
+      go2.disabled = !isPr || p.empty || sent;
+      if (!isPr && r.post && r.post.why_not) go2.title = 'Posting isn’t possible: ' + r.post.why_not;
+      bar.appendChild(go2);
+    }
+    function refresh() {
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        api('/api/review/preview?id=' + encodeURIComponent(r.run_id)).then(function (p) { latest = p; sent = false; state = ''; copyText = null; drawPreview(p); drawBar(); })
+          .catch(function (e) { previewBox.textContent = ''; previewBox.appendChild(errorCard('Could not build the preview: ' + e.message)); });
+      }, 150);
+    }
+    drawBar();
+    refresh();
+    return { node: card, refresh: refresh };
+  }
+
+  function findingsCard(r, onChange) {
+    var card = el('div', 'card');
+    var h = el('div', 'row-flex');
+    h.appendChild(el('h2', '', 'Findings'));
+    h.appendChild(el('span', 'spacer'));
+    var fs = el('div', 'row-flex filters');
+    LEVELS.forEach(function (l) {
+      var c = countChip(l[0], l[1], (r.counts || {})[l[0]] || 0);
+      if (hidden[l[0]]) c.classList.add('off');
+      c.title = hidden[l[0]] ? 'Show ' + l[1] : 'Hide ' + l[1];
+      c.addEventListener('click', function () { hidden[l[0]] = !hidden[l[0]]; show(); });
+      fs.appendChild(c);
+    });
+    h.appendChild(fs);
+    card.appendChild(h);
+    var tri = r.triage || {};
+    var tally = el('div', 'tally');
+    card.appendChild(tally);
+    function drawTally() {
       var ids = r.findings.map(function (x) { return x.id; });
       var added = ids.filter(function (id) { return tri[id] && tri[id].added; }).length;
       var judged = ids.filter(function (id) { return tri[id] && tri[id].verdict; }).length;
-      var info = el('div', 'info');
-      info.appendChild(el('strong', '', added + ' of ' + ids.length + ' added to the review'));
-      info.appendChild(el('span', 'note', ' · ' + judged + ' judged'));
-      var hint = r.sends_to === 'pr'
-        ? 'Only what you add goes to ' + r.what.title + ', with your notes. Your Claude Code conversation shows the draft and posts only when you say yes.'
-        : 'Only what you add goes in the report you hand on, with your notes. Your Claude Code conversation shows it before saving.';
-      info.appendChild(el('div', 'note', sent ? 'Sent to your Claude Code conversation: it shows the draft and waits for your yes.' : hint));
-      sendBar.appendChild(info);
-      var label;
-      if (isPr) {
-        var what = added ? added + ' comment' + (added === 1 ? '' : 's') : (review.comment.trim() ? 'your comment' : '');
-        var act = review.decision === 'approve' ? 'approve' : review.decision === 'request_changes' ? 'request changes' : '';
-        label = act ? (what ? 'Post ' + what + ' and ' + act : (act === 'approve' ? 'Approve ' : 'Request changes on ') + r.what.title)
-                    : 'Post ' + (what || '0 comments') + ' to ' + r.what.title;
-      } else label = 'Report with ' + added;
-      var hasSomething = added > 0 || (isPr && (review.decision !== 'comment' || review.comment.trim()));
-      var go2 = button(label + '…', 'primary', function () {
-        go2.disabled = true;
-        post({ kind: 'send_review', id: r.run_id }).then(function () { drawSendBar(true); })
-          .catch(function (e) { go2.disabled = false; info.lastChild.textContent = 'Not sent: ' + e.message; info.lastChild.className = 'note bad'; });
-      });
-      go2.disabled = !hasSomething || !!sent;
-      if (!hasSomething) go2.title = isPr ? 'Add a finding, write a review comment, or approve.' : 'Open a finding and press Add to review first.';
-      sendBar.appendChild(go2);
+      tally.textContent = '';
+      if (!ids.length) return;
+      tally.appendChild(el('span', '', judged + ' of ' + ids.length + ' judged · ' + added + ' added to what will be sent. '));
+      var a = link('See what will be sent ↓', '#'); a.addEventListener('click', function (ev) { ev.preventDefault(); var n = document.getElementById('send-card'); if (n) { n.scrollIntoView({ behavior: 'smooth', block: 'start' }); flash(n); } });
+      tally.appendChild(a);
     }
-    drawSendBar(false);
+    drawTally();
     function saveTriage(id, change) {
       return api('/api/triage', { method: 'POST', body: JSON.stringify(Object.assign({ id: r.run_id, finding: id }, change)) })
-        .then(function (d) { tri = d.triage; r.triage = tri; drawSendBar(false); return tri[id]; });
+        .then(function (d) { tri = d.triage; r.triage = tri; drawTally(); if (onChange) onChange(); return tri[id]; });
     }
     var shown = r.findings.filter(function (x) { return !hidden[x.level]; });
     if (!shown.length) card.appendChild(el('div', 'empty', r.findings.length ? 'Every level is hidden.' : 'No findings. Nice.'));
@@ -1030,36 +1262,149 @@
       sum.appendChild(el('span', 'where', where + ' · ' + (x.skills || []).join(', ') + (x.in_diff === false ? ' · outside the changed lines' : '')));
       var marks = el('span', 'marks');
       titleLine.appendChild(marks);
-      det.appendChild(sum);
       var b = el('div', 'body');
-      var code = snippetPre(x.snippet);
-      if (code) b.appendChild(code);
-      b.appendChild(el('p', '', x.blurb));
-      if (x.beyond_diff) b.appendChild(el('p', 'note', 'Beyond the diff: ' + x.beyond_diff));
-      if (x.fix) { b.appendChild(el('div', 'note', 'Suggested fix')); b.appendChild(el('pre', '', x.fix)); }
-      if (x.confidence) b.appendChild(el('div', 'note', 'Confidence: ' + x.confidence));
-      if (x.evidence) {
-        var ev = el('div', 'evidence');
-        ev.appendChild(el('div', 'label', 'Why the reviewer thinks this is real'));
-        ev.appendChild(el('p', '', x.evidence));
-        b.appendChild(ev);
-      }
-      b.appendChild(triagePanel(x, marks));
+      titleLine.appendChild(decideSwitch(x, function () { fillBody(x, b, marks); }));
+      det.appendChild(sum);
+      fillBody(x, b, marks);
       det.appendChild(b);
       card.appendChild(det);
     });
     return card;
 
+    function callOf(id) {
+      return Object.assign({ verdict: null, note: '', added: false, custom: true, write: 'generated', length: 'standard', human: 70 }, tri[id] || {});
+    }
+    /** One finding's body; redrawn whole when You decide or the comment's mode changes. */
+    function fillBody(x, b, marks) {
+      b.textContent = '';
+      var locked = !callOf(x.id).custom;
+      b.appendChild(el('p', 'f-summary', x.blurb));
+      if (locked) b.appendChild(el('div', 'f-locked', 'You decide is off: Claude picks the spot, whether the fix goes, and writes the comment when you post or export. Your verdict and Add are still yours.'));
+      b.appendChild(evidenceSection(x, locked));
+      b.appendChild(contextSection(x));
+      if (x.fix) b.appendChild(fixSection(x, locked));
+      b.appendChild(triagePanel(x, marks, locked, function () { fillBody(x, b, marks); }));
+    }
+    /** "You decide", beside the title: on, the spot, fix and comment follow your settings; off, Claude's call. */
+    function decideSwitch(x, redraw) {
+      var wrap = el('span', 'decide');
+      wrap.appendChild(el('span', 'decide-label', 'You decide'));
+      var sw = el('span', 'switch'), inp = el('input'); inp.type = 'checkbox'; inp.checked = callOf(x.id).custom;
+      inp.setAttribute('aria-label', 'You decide the spot, fix and comment for this finding');
+      sw.appendChild(inp); sw.appendChild(el('span'));
+      wrap.appendChild(sw);
+      wrap.title = 'On: the comment follows your choices below. Off: Claude decides the spot, the fix and the comment.';
+      wrap.addEventListener('click', function (ev) {
+        ev.preventDefault(); ev.stopPropagation();  // inside the summary: don't open or close the finding
+        var next = !callOf(x.id).custom;
+        saveTriage(x.id, { custom: next }).then(function () { inp.checked = next; redraw(); }).catch(function (e) { alert(e.message); });
+      });
+      return wrap;
+    }
+    function section(title, cls) {
+      var sec = el('section', 'f-sec ' + (cls || ''));
+      sec.appendChild(el('div', 'f-sec-title', title));
+      return sec;
+    }
+    function spotLabel(l) { return l.file + ':' + (l.start_line === l.end_line ? l.start_line : l.start_line + '–' + l.end_line); }
+    /** Why it's real: the reviewer's points, then every code spot behind the finding. You pick the one the
+     *  comment sits on; the first (the flagged lines) unless you pick another. */
+    function evidenceSection(x, locked) {
+      var sec = section('Evidence', 'f-evidence');
+      var points = Array.isArray(x.evidence) ? x.evidence : x.evidence ? [x.evidence] : [];
+      if (points.length) {
+        var ul = el('ul', 'f-points');
+        points.forEach(function (p) { ul.appendChild(el('li', '', p)); });
+        sec.appendChild(ul);
+      }
+      var locs = x.locations && x.locations.length ? x.locations : [{ file: x.file, start_line: x.start_line, end_line: x.end_line, why: '', snippet: x.snippet, in_diff: x.in_diff }];
+      var t = tri[x.id] || {}, chosen = t.anchor || 0;
+      var many = locs.length > 1, where = canPost(r) ? 'the comment' : 'the report';
+      if (many) sec.appendChild(el('div', 'note', locked ? 'Claude picks which of these ' + where + ' points at.' : 'Pick the lines ' + where + ' points at. The first is used unless you pick another.'));
+      var spots = el('div', 'f-spots');
+      function draw() {
+        spots.textContent = '';
+        locs.forEach(function (l, i) {
+          var box = el('div', 'f-spot' + (i === chosen && !locked ? ' chosen' : ''));
+          var head = el(many ? 'label' : 'div', 'f-spot-head');
+          if (many) {
+            var radio = el('input'); radio.type = 'radio'; radio.name = 'spot-' + x.id; radio.checked = i === chosen && !locked; radio.disabled = locked;
+            radio.addEventListener('change', function () {
+              saveTriage(x.id, { anchor: i }).then(function () { chosen = i; draw(); }).catch(function (e) { alert(e.message); });
+            });
+            head.appendChild(radio);
+          }
+          head.appendChild(el('code', '', spotLabel(l)));
+          if (l.why) head.appendChild(el('span', 'note', l.why));
+          head.appendChild(el('span', 'spacer'));
+          if (i === 0) head.appendChild(el('span', 'chip', 'flagged'));
+          if (l.in_diff === false && canPost(r)) head.appendChild(el('span', 'chip', 'outside the changes: goes in the review comment'));
+          else if (l.in_diff === false) head.appendChild(el('span', 'chip', 'outside the changes'));
+          if (many && i === chosen && !locked) head.appendChild(el('span', 'chip added', canPost(r) ? 'comment here' : 'used'));
+          box.appendChild(head);
+          var code = snippetPre(l.snippet);
+          if (code) box.appendChild(code);
+          spots.appendChild(box);
+        });
+      }
+      draw();
+      sec.appendChild(spots);
+      return sec;
+    }
+    /** What the reviewer found around the change, and how sure they are. */
+    function contextSection(x) {
+      var sec = section('Reviewer Context', 'f-context');
+      if (x.beyond_diff) sec.appendChild(el('p', '', x.beyond_diff));
+      var meta = el('div', 'row-flex f-meta');
+      meta.appendChild(el('span', 'chip conf-' + x.confidence, 'confidence: ' + x.confidence));
+      meta.appendChild(el('span', 'note', 'found by ' + (x.skills || []).join(', ')));
+      if (x.in_diff === false) meta.appendChild(el('span', 'note', '· outside the changed lines'));
+      sec.appendChild(meta);
+      return sec;
+    }
+    /** The suggested fix, chosen like the comment's spot: leave it out (the default) or include it. */
+    function fixSection(x, locked) {
+      var sec = section('Suggested fix', 'f-fix');
+      var where = canPost(r) ? 'the comment' : 'the report';
+      sec.appendChild(el('div', 'note', locked ? 'Claude decides whether the fix goes in ' + where + '.' : 'Choose whether the fix goes in ' + where + '. It’s left out unless you include it.'));
+      var on = !!callOf(x.id).include_fix, opts = el('div', 'f-spots');
+      function draw() {
+        opts.textContent = '';
+        [false, true].forEach(function (want) {
+          var box = el('div', 'f-spot' + (want === on && !locked ? ' chosen' : ''));
+          var head = el('label', 'f-spot-head');
+          var radio = el('input'); radio.type = 'radio'; radio.name = 'fix-' + x.id; radio.checked = want === on && !locked; radio.disabled = locked;
+          radio.addEventListener('change', function () {
+            saveTriage(x.id, { include_fix: want }).then(function () { on = want; draw(); }).catch(function (e) { alert(e.message); });
+          });
+          head.appendChild(radio);
+          head.appendChild(el('strong', '', want ? 'Include this fix' : 'Leave the fix out'));
+          head.appendChild(el('span', 'spacer'));
+          if (want === on && !locked) head.appendChild(el('span', 'chip added', want ? 'in ' + where : 'no fix'));
+          box.appendChild(head);
+          if (want) box.appendChild(el('pre', 'snippet fix-code', x.fix));
+          opts.appendChild(box);
+        });
+      }
+      draw();
+      sec.appendChild(opts);
+      return sec;
+    }
+
     /** Your call on one finding: valid or not, a note for the author, and whether it goes in the review. */
-    function triagePanel(x, marks) {
-      var t = Object.assign({ verdict: null, note: '', added: false }, tri[x.id] || {});
+    function triagePanel(x, marks, locked, redraw) {
+      var t = callOf(x.id);
       var panel = el('div', 'triage');
       panel.appendChild(el('div', 'label', 'Your call'));
       var verdictRow = el('div', 'row-flex');
       var note = el('textarea'); note.rows = 3; note.maxLength = 4000;
-      note.placeholder = 'Extra context for the author: why it matters here, what you would do, anything the reviewer missed. Sent with this finding if you add it.';
+      var typed = t.write === 'typed';
+      note.placeholder = typed
+        ? 'Your comment, as it will be posted under the finding’s title.'
+        : 'Context for Claude (optional): what the comment should include or stress, like “mention the March outage”.';
       note.value = t.note || '';
-      note.setAttribute('aria-label', 'Note for the author');
+      note.disabled = locked;
+      note.setAttribute('aria-label', typed ? 'Your comment' : 'Context for Claude');
       var noteState = el('span', 'note');
       var actions = el('div', 'row-flex actions');
       var msg = el('span', 'note bad');
@@ -1110,12 +1455,101 @@
       note.addEventListener('input', function () { noteState.textContent = ''; clearTimeout(timer); timer = setTimeout(saveNote, 700); });
       note.addEventListener('blur', saveNote);
       panel.appendChild(verdictRow);
-      var nl = el('div', 'row-flex'); nl.appendChild(el('div', 'label', 'Note for the author')); nl.appendChild(el('span', 'spacer')); nl.appendChild(noteState);
+      panel.appendChild(commentSettings());
+      var nl = el('div', 'row-flex'); nl.appendChild(el('div', 'label', typed ? 'Your comment' : 'Context for Claude')); nl.appendChild(el('span', 'spacer')); nl.appendChild(noteState);
       panel.appendChild(nl);
       panel.appendChild(note);
       panel.appendChild(actions);
       drawVerdict(); drawActions(); marksDraw();
       return panel;
+
+      /** How the comment is made: Generated (a length, how human it sounds) or Typed. */
+      function commentSettings() {
+        var box = el('div', 'c-settings' + (locked ? ' off' : ''));
+        box.appendChild(el('div', 'label', 'Comment for the author'));
+        function off(node) { if (locked) node.querySelectorAll('button, input').forEach(function (n) { n.disabled = true; }); return node; }
+        var mode = el('div', 'row-flex');
+        mode.appendChild(off(seg([{ value: 'generated', label: 'Generated' }, { value: 'typed', label: 'Typed' }], t.write, function (v) {
+          if (v === t.write) return;
+          saveTriage(x.id, { write: v }).then(function () { redraw(); }).catch(function (e) { msg.textContent = e.message; });
+        })));
+        mode.appendChild(el('span', 'note', locked ? 'Claude writes it.' : t.write === 'typed' ? 'You write the comment below.' : 'Claude writes it when you post or export; the box below guides it.'));
+        box.appendChild(mode);
+        if (t.write === 'generated' && !locked) {
+          var len = el('div', 'row-flex c-row');
+          len.appendChild(el('span', 'c-name', 'Length'));
+          len.appendChild(seg([{ value: 'concise', label: 'Concise' }, { value: 'standard', label: 'Standard' }, { value: 'verbose', label: 'Verbose' }], t.length, function (v) {
+            saveTriage(x.id, { length: v }).then(function (saved) { t = Object.assign(t, saved); box.replaceWith(commentSettings()); }).catch(function (e) { msg.textContent = e.message; });
+          }));
+          box.appendChild(len);
+          var hum = el('div', 'row-flex c-row');
+          hum.appendChild(el('span', 'c-name', 'Sounds human'));
+          var range = el('input'); range.type = 'range'; range.min = 0; range.max = 100; range.step = 1; range.value = t.human;
+          range.setAttribute('aria-label', 'How human the comment sounds, 0 to 100');
+          var val = el('span', 'c-val', String(t.human));
+          range.addEventListener('input', function () { val.textContent = range.value; });
+          range.addEventListener('change', function () {
+            saveTriage(x.id, { human: parseInt(range.value, 10) }).then(function (saved) { t = Object.assign(t, saved); }).catch(function (e) { msg.textContent = e.message; });
+          });
+          var scale = el('span', 'c-scale');
+          scale.appendChild(el('span', 'note', 'machine-like'));
+          scale.appendChild(range);
+          scale.appendChild(el('span', 'note', 'human'));
+          hum.appendChild(scale);
+          hum.appendChild(val);
+          box.appendChild(hum);
+        }
+        if (t.write === 'generated' || locked) box.appendChild(signatureRow());
+        return box;
+      }
+
+      /** The signature under Claude's comment: Settings' one by default, this comment's own, or none. */
+      function signatureRow() {
+        var fallback = r.signature_default || '';
+        var on = t.sign !== false, own = typeof t.signature === 'string';
+        var row = el('div', 'row-flex c-row');
+        row.appendChild(el('span', 'c-name', 'Generated signature'));
+        var sw = el('label', 'switch'), cb = el('input'); cb.type = 'checkbox'; cb.checked = on; cb.disabled = locked;
+        cb.setAttribute('aria-label', 'Sign this comment');
+        sw.appendChild(cb); sw.appendChild(el('span'));
+        row.appendChild(sw);
+        var inp = el('input', 'c-sig'); inp.type = 'text'; inp.maxLength = 200;
+        inp.value = own ? t.signature : fallback;
+        inp.placeholder = 'No signature';
+        inp.disabled = locked || !on;
+        inp.setAttribute('aria-label', 'Signature for this comment');
+        row.appendChild(inp);
+        var hint = el('span', 'note');
+        function drawHint() {
+          hint.textContent = '';
+          if (!on) { hint.textContent = 'off for this comment'; return; }
+          if (own) {
+            var back = el('button', 'link', 'Use the one in Settings'); back.type = 'button'; back.disabled = locked;
+            back.addEventListener('click', function () { save({ signature: null }); });
+            hint.appendChild(back);
+          } else {
+            hint.appendChild(link('from Settings', '#/settings/signature'));
+          }
+        }
+        drawHint();
+        row.appendChild(hint);
+        function save(patch) {
+          saveTriage(x.id, patch).then(function (saved) {
+            t = Object.assign(t, saved);
+            if (!('signature' in saved)) delete t.signature;
+            on = t.sign !== false; own = typeof t.signature === 'string';
+            inp.value = own ? t.signature : fallback; inp.disabled = locked || !on; cb.checked = on;
+            drawHint();
+          }).catch(function (e) { msg.textContent = e.message; });
+        }
+        cb.addEventListener('change', function () { save({ sign: cb.checked }); });
+        inp.addEventListener('change', function () {
+          var v = inp.value.trim();
+          save({ signature: v === fallback ? null : v });
+        });
+        inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') inp.blur(); });
+        return row;
+      }
     }
   }
   var VERDICT_LABELS = { valid: 'valid', invalid: 'not valid', unsure: 'not sure' };
@@ -1170,6 +1604,12 @@
   }
 
   function reportCard(rep) {
+    if (rep.posted) {
+      var both = document.createDocumentFragment();
+      both.appendChild(reportCard(Object.assign({}, rep.posted, { kind: 'pr', drafted: true })));
+      both.appendChild(reportCard(Object.assign({}, rep, { posted: null })));
+      return both;
+    }
     var card = el('details', 'card');
     if (rep.kind === 'md') {
       card.open = true;
@@ -1182,7 +1622,8 @@
       return card;
     }
     if (rep.kind === 'pr') {
-      card.appendChild(el('summary', 'h2s', rep.drafted ? 'PR/MR comments' : 'PR/MR comments (none drafted)'));
+      card.open = true;
+      card.appendChild(el('summary', 'h2s', rep.drafted ? 'Posted to the PR/MR' : 'PR/MR comments (none drafted)'));
       if (!rep.drafted) { card.appendChild(el('div', 'note', 'No comment draft was saved for this review.')); return card; }
       var n = rep.inline.filter(function (x) { return x.posted; }).length;
       var status = el('div', 'row-flex pr-status');
@@ -1214,7 +1655,7 @@
       });
       return card;
     }
-    card.appendChild(el('summary', 'h2s', 'Report, as shown in the chat'));
+    card.appendChild(el('summary', 'h2s', 'Full report, as the reviewers left it'));
     if (rep.markdown) card.appendChild(renderDoc(rep.markdown));
     else card.appendChild(el('div', 'note', 'This report can no longer be rebuilt' + (rep.error ? ': ' + rep.error : '.')));
     return card;
@@ -1393,12 +1834,10 @@
       }
 
       card.appendChild(formRow('Routine', select(f.routines.map(function (n) { return { value: n, label: n }; }), f.routine, function (v) { f.routine = v; })));
-      var out = formRow('Output', seg([{ value: 'session', label: 'In the chat' }, { value: 'md', label: 'Markdown file' }, { value: 'pr', label: 'PR/MR comments' }], f.output, function (v) { f.output = v; draw(); }));
-      if (f.output === 'pr') out.appendChild(el('div', 'help', 'Comments are only posted after you say yes in the conversation.'));
-      card.appendChild(out);
+      card.appendChild(formRow('', el('div', 'help', 'The findings open here when the review is done. Then you choose: post them to the PR/MR, save your choices for later, or export Markdown.')));
       var save = el('label', 'check'), box = el('input'); box.type = 'checkbox'; box.checked = f.save;
       box.addEventListener('change', function () { f.save = box.checked; });
-      save.appendChild(box); save.appendChild(document.createTextNode('Save mode, routine and output as my defaults'));
+      save.appendChild(box); save.appendChild(document.createTextNode('Save mode and routine as my defaults'));
       card.appendChild(formRow('', save));
     }
     /** A local copy that is of another repository than the link's. */
@@ -1425,7 +1864,7 @@
       var clone = f.mode === 'peer' && st.copy === NONE, diff = f.mode === 'peer' && st.copy === DIFF;
       var repo = clone || diff || !st.repo || st.repo.root === st.current ? '' : st.repo.root;
       post({ kind: 'start_review', mode: f.mode, target: f.mode === 'peer' ? f.target.trim() : '', routine: f.routine,
-             output: f.output, base: f.mode === 'self' && st.repo && f.base !== st.repo.base ? f.base : '', repo: repo, clone: clone, diff: diff, save: f.save }).then(function () {
+             base: f.mode === 'self' && st.repo && f.base !== st.repo.base ? f.base : '', repo: repo, clone: clone, diff: diff, save: f.save }).then(function () {
         go('#/reviews');
       }).catch(function (e) { start.disabled = false; msg.textContent = 'Not started: ' + e.message; msg.className = 'status bad'; });
     });
@@ -1434,7 +1873,7 @@
       sessionStorage.removeItem('cr-routine');
       var routines = o.routines.length ? o.routines : ['default'];
       var routine = want && routines.indexOf(want) >= 0 ? want : routines.indexOf(d.routine) >= 0 ? d.routine : 'default';
-      f = { mode: d.mode === 'peer' ? 'peer' : 'self', target: '', routine: routine, output: d.output, base: '', save: false, routines: routines };
+      f = { mode: d.mode === 'peer' ? 'peer' : 'self', target: '', routine: routine, base: '', save: false, routines: routines };
       st.repos = known.repos; st.current = known.current;
       st.pick = known.current || (known.repos[0] && known.repos[0].root) || OTHER;
       st.browsing = st.pick === OTHER;
@@ -1765,12 +2204,13 @@
   }
 
   // ---------- Settings ----------
-  var S_LABELS = { mode: 'Mode', routine: 'Routine', output: 'Output', hunter_model: 'Hunter model', reviewer_model: 'Reviewer model', gitlab_hosts: 'GitLab hosts' };
+  var S_LABELS = { mode: 'Mode', routine: 'Routine', hunter_model: 'Hunter model', reviewer_model: 'Reviewer model', gitlab_hosts: 'GitLab hosts', signature: 'Generated signature' };
   var S_OPTIONS = { self: 'Self: my branch', peer: "Peer: someone's PR/MR", session: 'Session: in the chat', md: 'Markdown file', pr: 'PR/MR comments (asks first)', inherit: "inherit: this session's model" };
   var S_GROUPS = [
-    { title: 'Defaults', keys: ['mode', 'routine', 'output'], note: 'What a bare /cr self and the Review page start with.' },
+    { title: 'Defaults', keys: ['mode', 'routine'], note: 'What a bare /cr self and the Review page start with.' },
     { title: 'Models', keys: ['hunter_model', 'reviewer_model'], note: 'The hunter picks the skills; one reviewer runs per skill.' },
-    { title: 'GitLab', keys: ['gitlab_hosts'], note: 'Self-hosted GitLab servers, comma-separated. gitlab.com needs no entry.' }
+    { title: 'GitLab', keys: ['gitlab_hosts'], note: 'Self-hosted GitLab servers, comma-separated. gitlab.com needs no entry.' },
+    { title: 'Comments', keys: ['signature'], note: 'The line under every comment Claude writes for you, like “🤖 Generated by Taylor-Bot”. A finding can turn it off or use its own in Your call; typed comments are never signed. Empty: no signature.' }
   ];
   VIEWS.settings = function (rest) {
     viewEl.appendChild(el('h1', 'view', 'Settings'));
@@ -1806,8 +2246,9 @@
     }
     function control(row) {
       var value = shown(row), c;
-      if (row.kind === 'list') {
+      if (row.kind === 'list' || row.kind === 'text') {
         c = el('input'); c.type = 'text'; c.value = value; c.placeholder = 'none';
+        if (row.kind === 'text') c.maxLength = 200;
         c.addEventListener('change', function () { setEdit(row, c.value.trim()); });
         c.addEventListener('keydown', function (e) { if (e.key === 'Enter') c.blur(); });
         return c;

@@ -15,7 +15,7 @@ class SearchTest(DataDirCase):
         git(repo, 'checkout', '-q', '-b', 'feature/cart')
         write(repo, 'a.py', 'one\ntwo\n')
         commit(repo, 'two')
-        r = runs.start(repo, mode='self', target=None, routine='default', output='session', base=None)
+        r = runs.start(repo, mode='self', target=None, routine='default', base=None)
         d = Path(r['run_dir'])
         (d / 'findings' / 'bugs.json').write_text(json.dumps({'findings': [
             {'level': 'critical', 'title': 'Cart total drops cents', 'file': 'a.py', 'start_line': 2, 'end_line': 2,

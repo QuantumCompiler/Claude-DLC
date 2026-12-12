@@ -1,12 +1,11 @@
 // A review's choices, as the app's New Review form sends them, and the review skill's arguments for them. Pure: no `$`.
 import { toReviewArgs } from './args'
-import type { Mode, Output } from './args'
+import type { Mode } from './args'
 
 export type Setup = {
   mode: Mode
   target: string
   routine: string
-  output: Output
   base: string
   /** The repository's folder; empty for the conversation's own. */
   repo: string
@@ -21,12 +20,11 @@ export type Setup = {
 
 const TARGET = /^([#!]?\d+|https?:\/\/\S+)$/
 
-export function newSetup(defaults: { mode: string; routine: string; output: string }, routines: string[]): Setup {
+export function newSetup(defaults: { mode: string; routine: string }, routines: string[]): Setup {
   return {
     mode: defaults.mode === 'peer' ? 'peer' : 'self',
     target: '',
     routine: routines.includes(defaults.routine) ? defaults.routine : 'default',
-    output: defaults.output === 'md' || defaults.output === 'pr' ? defaults.output : 'session',
     base: '',
     repo: '',
     clone: false,
@@ -53,7 +51,6 @@ export function runArgs(s: Setup): { args: string } | { problem: string } {
       mode: s.mode,
       ...(s.mode === 'peer' ? { target } : {}),
       ...(s.routine === 'default' ? {} : { routine: s.routine }),
-      output: s.output,
       ...(s.mode === 'self' && base !== '' ? { base } : {}),
       ...(s.diff ? { diffOnly: true as const } : s.clone ? { clone: true as const } : repo !== '' ? { repo } : {}),
       errors: [],

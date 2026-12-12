@@ -99,7 +99,8 @@ def fetch_pr(kind: str, number: int, cwd, runner=run_cli, repo=None, host=None) 
         api_host = ['--hostname', host] if repo and host and host != 'github.com' else []
         path = f'repos/{repo}' if repo else 'repos/{owner}/{repo}'
         raw = json.loads(_call(runner, ['gh', 'pr', 'view', str(number), *on, '--json',
-                                        'number,url,title,body,author,headRefOid,baseRefName,headRefName,comments'], cwd))
+                                        'number,url,title,body,author,headRefOid,baseRefName,headRefName,comments,'
+                                        'assignees,reviewRequests,state,isDraft,labels'], cwd))
         review = json.loads(_call(runner, ['gh', 'api', *api_host, '--paginate',
                                            f'{path}/pulls/{number}/comments'], cwd) or '[]')
         comments = [{'path': c.get('path'), 'line': c.get('line'), 'author': (c.get('user') or {}).get('login'),
@@ -108,7 +109,11 @@ def fetch_pr(kind: str, number: int, cwd, runner=run_cli, repo=None, host=None) 
                       'body': c.get('body', '')} for c in raw.get('comments', [])]
         return {'number': raw['number'], 'url': raw['url'], 'title': raw['title'], 'body': raw.get('body') or '',
                 'author': (raw.get('author') or {}).get('login'), 'head_sha': raw['headRefOid'],
-                'base': raw['baseRefName'], 'head_ref': raw['headRefName'], 'comments': comments}
+                'base': raw['baseRefName'], 'head_ref': raw['headRefName'], 'comments': comments,
+                'assignees': [a.get('login') for a in raw.get('assignees') or [] if a.get('login')],
+                'reviewers': [r.get('login') or r.get('name') for r in raw.get('reviewRequests') or [] if r.get('login') or r.get('name')],
+                'state': (raw.get('state') or '').lower() or None, 'draft': bool(raw.get('isDraft')),
+                'labels': [x.get('name') for x in raw.get('labels') or [] if x.get('name')]}
     if kind == 'gitlab':
         from urllib.parse import quote
         on = ['-R', repo_flag(kind, host, repo)] if repo else []
@@ -128,7 +133,11 @@ def fetch_pr(kind: str, number: int, cwd, runner=run_cli, repo=None, host=None) 
         return {'number': raw['iid'], 'url': raw['web_url'], 'title': raw['title'], 'body': raw.get('description') or '',
                 'author': (raw.get('author') or {}).get('username'), 'head_sha': raw['sha'],
                 'base': raw['target_branch'], 'head_ref': raw['source_branch'], 'comments': comments,
-                'diff_refs': raw.get('diff_refs')}
+                'diff_refs': raw.get('diff_refs'),
+                'assignees': [a.get('username') for a in raw.get('assignees') or [] if a.get('username')],
+                'reviewers': [r.get('username') for r in raw.get('reviewers') or [] if r.get('username')],
+                'state': raw.get('state'), 'draft': bool(raw.get('draft') or raw.get('work_in_progress')),
+                'labels': [x if isinstance(x, str) else x.get('name') for x in raw.get('labels') or []]}
     raise ForgeError(f'unknown forge {kind!r}')
 
 

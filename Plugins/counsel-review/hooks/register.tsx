@@ -6,7 +6,7 @@
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import { parseArgs, toReviewArgs } from '../src/args'
-import { reviewEvent, routinesView, sendId } from '../src/app'
+import { reviewEvent, routinesView, sendArgs } from '../src/app'
 import type { View } from '../src/app'
 import { runArgs } from '../src/setup'
 import {
@@ -259,14 +259,16 @@ async function listen($: EngineInterface, p: PageServer): Promise<void> {
 }
 
 /**
- * Send in the app: the plugin's send skill takes the findings you added to the conversation, which shows
- * the draft and posts (or writes the report) only after you say yes there.
+ * Post or Markdown in the app: the plugin's send skill takes the findings you added to the conversation, which
+ * writes the comments Claude owes, then shows the draft and posts only after you say yes there (or writes the file).
  */
 function sendReview($: EngineInterface, ev: Record<string, unknown>): void {
-  const id = sendId(ev)
-  if (id === null) return
-  $.ui.toast('counsel-review: your picked findings are in the conversation; it shows the draft before anything is sent')
-  runAfterCommand($, 'counsel-review:send', id)
+  const args = sendArgs(ev)
+  if (args === null) return
+  $.ui.toast(args.endsWith(' markdown')
+    ? 'counsel-review: Claude is writing your comments in the conversation, then the Markdown file'
+    : 'counsel-review: your review is in the conversation; it shows the draft before anything is posted')
+  runAfterCommand($, 'counsel-review:send', args)
 }
 
 /** Start review in the app: the review skill on its choices, as if /counsel-review:review had been typed. */
@@ -278,7 +280,7 @@ async function startReviewFromApp($: EngineInterface, ev: Record<string, unknown
     return
   }
   if (s.save) {
-    await runHelper($, ['settings', '--mode', s.mode, '--routine', s.routine, '--output', s.output])
+    await runHelper($, ['settings', '--mode', s.mode, '--routine', s.routine])
       .catch(err => $.ui.toast(failed('counsel-review could not save your defaults', err)))
   }
   showsReviewWhenDone = true
@@ -409,7 +411,7 @@ export const register: Register = on => {
     await $.command.register({
       name: 'counsel-review',
       description: 'counsel-review: its home page, or review your branch or a PR/MR right away',
-      argumentHint: '[self|peer <PR/MR>|setup|pane|routines|create|settings] [--routine name] [--output session|md|pr] [--base ref]',
+      argumentHint: '[self|peer <PR/MR>|setup|pane|routines|create|settings] [--routine name] [--base ref]',
       aliases: ['cr'],
     })
     startPolling($)
