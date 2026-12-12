@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import secrets
 import sys
 import threading
@@ -85,6 +86,15 @@ def valid_event(body) -> bool:
         return True
     if kind == 'start_review':
         ctx = body.get('context', [])
+        skills = body.get('skills', [])
+        prev = body.get('from', '')
+        from counsel_core import archive
+        if not (isinstance(skills, list) and len(skills) <= 40 and all(isinstance(x, str) and re.fullmatch(r'[a-z0-9][a-z0-9-]*', x) for x in skills)):
+            return False
+        if not (prev == '' or (isinstance(prev, str) and archive.RUN_ID.match(prev))):
+            return False
+        if body.get('others', '') not in ('', 'read', 'judge') or not isinstance(body.get('carry', False), bool):
+            return False
         return (all(isinstance(body.get(k, ''), str) for k in REVIEW_FIELDS)
                 and all(isinstance(body.get(k, False), bool) for k in ('save', 'clone', 'diff'))
                 and isinstance(ctx, list) and len(ctx) <= 20 and all(isinstance(x, str) and x for x in ctx))
@@ -218,6 +228,9 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             if u.path == '/api/reviews':
                 from counsel_core import archive
                 return self._answer(archive.listing, cwd)
+            if u.path == '/api/review/rerun':
+                from counsel_core import archive
+                return self._answer(archive.rerun_options, (q.get('id') or [''])[0])
             if u.path == '/api/review/markdown':
                 from counsel_core import archive
                 return self._answer(archive.read_export, (q.get('id') or [''])[0], (q.get('n') or [''])[0])

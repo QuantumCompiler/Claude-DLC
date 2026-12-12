@@ -86,3 +86,14 @@ test('attached context folders and files go to the review skill, one --context e
   expect(parseArgs('self --context /work/docs --context "/work/My Notes/spec.md"').context).toEqual(['/work/docs', '/work/My Notes/spec.md'])
   expect(runArgs({ ...s, context: ['docs'] })).toEqual({ problem: 'Context folders and files need their full path.' })
 })
+
+test('Run again: picked skills, the review it starts from, carry-over and other people’s comments', () => {
+  const s = reviewEvent({ mode: 'self', routine: 'default', from: '20261212-144747-5e1d', skills: ['bugs', 'security'], carry: true, others: 'judge' })
+  const args = 'self --skills bugs,security --from 20261212-144747-5e1d --carry --others judge'
+  expect(runArgs(s)).toEqual({ args })
+  const back = parseArgs(args)
+  expect([back.from, back.skills, back.carry, back.others, back.errors]).toEqual(['20261212-144747-5e1d', ['bugs', 'security'], true, 'judge', []])
+  expect(parseArgs('self --carry').errors).toEqual(['--carry needs --from: the review to carry over'])
+  expect(parseArgs('self --others maybe').errors).toEqual(['--others is read or judge'])
+  expect(runArgs({ ...s, others: '', carry: false, skills: [], from: '' })).toEqual({ args: 'self' })
+})

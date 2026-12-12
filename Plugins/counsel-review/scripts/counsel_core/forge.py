@@ -104,9 +104,11 @@ def fetch_pr(kind: str, number: int, cwd, runner=run_cli, repo=None, host=None) 
         review = json.loads(_call(runner, ['gh', 'api', *api_host, '--paginate',
                                            f'{path}/pulls/{number}/comments'], cwd) or '[]')
         comments = [{'path': c.get('path'), 'line': c.get('line'), 'author': (c.get('user') or {}).get('login'),
-                     'body': c.get('body', '')} for c in review]
+                     'body': c.get('body', ''), 'id': c.get('id'), 'url': c.get('html_url'), 'at': c.get('created_at'),
+                     'reply_to': c.get('in_reply_to_id')} for c in review]
         comments += [{'path': None, 'line': None, 'author': (c.get('author') or {}).get('login'),
-                      'body': c.get('body', '')} for c in raw.get('comments', [])]
+                      'body': c.get('body', ''), 'id': c.get('id'), 'url': c.get('url'), 'at': c.get('createdAt'),
+                      'reply_to': None} for c in raw.get('comments', [])]
         return {'number': raw['number'], 'url': raw['url'], 'title': raw['title'], 'body': raw.get('body') or '',
                 'author': (raw.get('author') or {}).get('login'), 'head_sha': raw['headRefOid'],
                 'base': raw['baseRefName'], 'head_ref': raw['headRefName'], 'comments': comments,
@@ -124,12 +126,15 @@ def fetch_pr(kind: str, number: int, cwd, runner=run_cli, repo=None, host=None) 
                                                 f'projects/{project}/merge_requests/{number}/discussions'], cwd) or '[]')
         comments = []
         for d in discussions:
+            first = None
             for n in d.get('notes', []):
                 if n.get('system'):
                     continue
                 pos = n.get('position') or {}
                 comments.append({'path': pos.get('new_path'), 'line': pos.get('new_line'),
-                                 'author': (n.get('author') or {}).get('username'), 'body': n.get('body', '')})
+                                 'author': (n.get('author') or {}).get('username'), 'body': n.get('body', ''),
+                                 'id': n.get('id'), 'url': None, 'at': n.get('created_at'), 'reply_to': first})
+                first = first or n.get('id')
         return {'number': raw['iid'], 'url': raw['web_url'], 'title': raw['title'], 'body': raw.get('description') or '',
                 'author': (raw.get('author') or {}).get('username'), 'head_sha': raw['sha'],
                 'base': raw['target_branch'], 'head_ref': raw['source_branch'], 'comments': comments,

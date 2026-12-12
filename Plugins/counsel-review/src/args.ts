@@ -11,6 +11,14 @@ export type Inputs = {
   repo?: string
   /** Extra folders and files the reviewers read as context (`--context <path>`, repeatable; quoted with spaces). */
   context?: string[]
+  /** Run again: the review this one starts from. */
+  from?: string
+  /** The skills to run, picked by hand, in place of the routine's. */
+  skills?: string[]
+  /** Run again: give the reviewers the earlier review's findings, your calls and its posts. */
+  carry?: true
+  /** Other people's PR/MR comments: read them as context, or also judge each one. */
+  others?: 'read' | 'judge'
   /** Peer mode with no local copy: review a clone of the PR/MR link's repository. */
   clone?: true
   /** Peer mode with no local copy: review only the PR/MR's diff, fetched from the forge. */
@@ -65,6 +73,10 @@ export function parseArgs(text: string): Inputs {
       out.diffOnly = true
       continue
     }
+    if (w === '--carry') {
+      out.carry = true
+      continue
+    }
     if (w.startsWith('--')) {
       const eq = w.indexOf('=')
       const flag = eq === -1 ? w.slice(2) : w.slice(2, eq)
@@ -78,6 +90,14 @@ export function parseArgs(text: string): Inputs {
       else if (flag === 'base') out.base = value
       else if (flag === 'repo') out.repo = value
       else if (flag === 'context') (out.context ??= []).push(value)
+      else if (flag === 'from') {
+        if (/^\d{8}-\d{6}-[0-9a-f]{4}$/.test(value)) out.from = value
+        else out.errors.push(`--from needs a review id, like 20261212-144747-5e1d`)
+      } else if (flag === 'skills') out.skills = value.split(',').map(x => x.trim()).filter(x => x !== '')
+      else if (flag === 'others') {
+        if (value === 'read' || value === 'judge') out.others = value
+        else out.errors.push('--others is read or judge')
+      }
       else if (flag === 'output') continue // gone: every review opens in the app, where you post, save or export it
       else if (flag === 'mode') positional.unshift(value)
       else if (flag === 'target') positional.push(value)
@@ -97,6 +117,7 @@ export function parseArgs(text: string): Inputs {
   if (out.mode === 'self' && out.target !== undefined) out.errors.push('self mode reviews your branch; a PR/MR number needs peer mode')
   if (out.clone === true && out.repo !== undefined) out.errors.push('--clone is for reviewing without a local copy; leave out --repo')
   if (out.clone === true && out.mode !== 'peer') out.errors.push('--clone needs a PR/MR link (peer mode)')
+  if (out.carry === true && out.from === undefined) out.errors.push('--carry needs --from: the review to carry over')
   if (out.diffOnly === true && (out.mode !== 'peer' || out.repo !== undefined || out.clone === true)) out.errors.push('--diff-only is for a PR/MR link with no local copy; leave out --repo and --clone')
   return out
 }
@@ -111,6 +132,10 @@ export function toReviewArgs(i: Inputs): string {
   if (i.clone === true) parts.push('--clone')
   if (i.diffOnly === true) parts.push('--diff-only')
   for (const c of i.context ?? []) parts.push('--context', quoted(c))
+  if (i.skills !== undefined && i.skills.length > 0) parts.push('--skills', i.skills.join(','))
+  if (i.from !== undefined) parts.push('--from', i.from)
+  if (i.carry === true) parts.push('--carry')
+  if (i.others !== undefined) parts.push('--others', i.others)
   return parts.join(' ')
 }
 

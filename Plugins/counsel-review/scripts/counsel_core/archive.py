@@ -134,6 +134,7 @@ def detail(run_id: str, cwd: str | None = None) -> dict:
         'post': post_target(change),
         'outcome': outcome(d, state),
         'history': _history(d) if s['phase'] == 'done' else None,
+        'others': _others(d),
     }
     return out
 
@@ -168,12 +169,33 @@ def metadata(state: dict, change: dict | None) -> dict:
         'pr': None,
         # Extra folders and files the user attached for the reviewers, each marked when no longer there.
         'context': [x | {'exists': Path(x['path']).exists()} for x in (i.get('context') or []) if isinstance(x, dict) and x.get('path')],
+        'skills': i.get('skills'),
+        'previous': _previous_ref(i.get('previous')),
+        'carry': bool(i.get('carry')),
+        'others': i.get('others'),
     }
     if pr:
         out['pr'] = {k: pr.get(k) for k in ('number', 'url', 'title', 'author', 'state', 'draft')}
         for k in ('assignees', 'reviewers', 'labels'):
             out['pr'][k] = [x for x in pr.get(k) or [] if x]
     return out
+
+
+def _previous_ref(run_id) -> dict | None:
+    """The review a run was started from, by id and what it reviewed, when it is still saved."""
+    if not run_id or not RUN_ID.match(str(run_id)):
+        return None
+    d = runs.runs_dir() / run_id
+    if not (d / 'state.json').is_file():
+        return {'run_id': run_id, 'title': None, 'exists': False}
+    st = _load(d, 'state.json', {}) or {}
+    return {'run_id': run_id, 'exists': True, 'started_at': st.get('started_at'),
+            'title': what(st, _load(d, 'change.json')).get('title')}
+
+
+def rerun_options(run_id: str) -> dict:
+    from . import rerun
+    return rerun.options(_check_id(run_id))
 
 
 def post_target(change: dict) -> dict:
@@ -211,6 +233,14 @@ def outcome(d: Path, state: dict | None = None) -> dict:
             'report': {'n': latest['n'], 'at': latest['at']} if latest else None,
             'posts': [{k: p.get(k) for k in ('report', 'at', 'ids', 'url', 'forge', 'number', 'decision')} for p in g['posts']],
             'exports': exports}
+
+
+def _others(d: Path) -> dict | None:
+    from . import rerun
+    try:
+        return rerun.view(d)
+    except Exception as exc:
+        return {'comments': [], 'error': str(exc)}
 
 
 def _history(d: Path) -> dict:

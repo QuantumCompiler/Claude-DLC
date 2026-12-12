@@ -24,6 +24,10 @@ export function reviewEvent(e: Record<string, unknown>): Setup & { save: boolean
     diff: e['diff'] === true,
     routines: [],
     context: Array.isArray(e['context']) ? (e['context'] as unknown[]).filter((c): c is string => typeof c === 'string') : [],
+    from: text('from'),
+    skills: Array.isArray(e['skills']) ? (e['skills'] as unknown[]).filter((c): c is string => typeof c === 'string') : [],
+    carry: e['carry'] === true,
+    others: text('others') === 'read' || text('others') === 'judge' ? (text('others') as 'read' | 'judge') : '',
     note: '',
     save: e['save'] === true,
   }

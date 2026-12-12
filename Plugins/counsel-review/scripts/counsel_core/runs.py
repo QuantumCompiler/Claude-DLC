@@ -7,7 +7,7 @@ from pathlib import Path
 
 from . import MODES, catalog, change, forge, gitx, paths, routines, settings
 
-PHASES = ('collecting', 'hunting', 'reviewing', 'checking', 'done', 'failed')
+PHASES = ('collecting', 'hunting', 'reviewing', 'judging', 'checking', 'done', 'failed')
 RECENT = 15 * 60   # a finished run stays on the status line this long
 STALE = 30 * 60    # an "active" run untouched this long is treated as abandoned
 
@@ -76,9 +76,14 @@ def context_items(paths) -> list:
     return out
 
 
-def start(repo, mode, target, routine, base, clone=False, diff_only=False, context=None) -> dict:
+def start(repo, mode, target, routine, base, clone=False, diff_only=False, context=None,
+          skills=None, previous=None, carry=False, others=None, runner=None) -> dict:
     """Starts a review run. repo: the local repository (for peer mode, a local copy of the PR's repository);
-    clone: peer mode with no local copy, reviewed from a clone of the PR link's repository."""
+    clone: peer mode with no local copy, reviewed from a clone of the PR link's repository.
+    skills: the skills to run, picked by hand, in place of the routine's. previous: the review this one was
+    started from (Run again); carry: give the reviewers its findings, your calls and what was posted.
+    others: 'read' gives the reviewers other people's PR/MR comments; 'judge' also has each one judged."""
+    from . import rerun
     if mode not in MODES:
         raise ValueError(f"mode must be one of {', '.join(MODES)}, not {mode!r}")
     if mode == 'peer' and not target:
@@ -88,6 +93,21 @@ def start(repo, mode, target, routine, base, clone=False, diff_only=False, conte
     except ValueError as e:
         raise ValueError(f'routine: {e}')
     pool = catalog.pool(r)
+    if skills:
+        known = catalog.skills()
+        missing = [n for n in skills if n not in known]
+        if missing:
+            raise ValueError(f"no skill named {', '.join(missing)}")
+        pool = [known[n] for n in dict.fromkeys(skills)]
+    if others is not None and others not in rerun.OTHERS:
+        raise ValueError(f"others must be one of {', '.join(rerun.OTHERS)}")
+    prev_dir = None
+    if previous:
+        prev_dir = runs_dir() / previous
+        if not (prev_dir / 'state.json').is_file():
+            raise ValueError(f'no review {previous!r} to start from')
+    if carry and not prev_dir:
+        raise ValueError('carrying the last review over needs the review it starts from')
     attached = context_items(context)
     if (clone or diff_only) and mode != 'peer':
         raise ValueError('only a peer review can be done without a local copy')
@@ -105,7 +125,9 @@ def start(repo, mode, target, routine, base, clone=False, diff_only=False, conte
     run_id = time.strftime('%Y%m%d-%H%M%S') + '-' + secrets.token_hex(2)
     d = runs_dir() / run_id
     (d / 'findings').mkdir(parents=True)
-    inputs = {'mode': mode, 'target': target, 'routine': r['name'], 'forge': None, 'context': attached}
+    inputs = {'mode': mode, 'target': target, 'routine': r['name'], 'forge': None, 'context': attached,
+              'skills': [s['name'] for s in pool] if skills else None, 'previous': previous, 'carry': bool(carry),
+              'others': others}
     state = {'run_id': run_id, 'repo_root': str(root) if root else None, 'inputs': inputs, 'phase': 'collecting',
              'reviewers': {'done': 0, 'total': 0}, 'counts': None, 'started_at': time.time(), 'report': None}
     _save_state(run_id, state)
@@ -124,6 +146,11 @@ def start(repo, mode, target, routine, base, clone=False, diff_only=False, conte
         raise
     _write(d / 'change.json', c)
     inputs['forge'] = c['forge'] or _forge_of(root)
+    if carry:
+        _write(d / 'previous.json', rerun.carry(prev_dir))
+    if others:
+        _write(d / 'others.json', rerun.others(c | {'forge': inputs['forge']}, d, others,
+                                               **({'runner': runner} if runner else {})))
     inputs['diff_only'] = bool(c.get('diff_only'))
     empty = not c['files']
     if empty:
@@ -136,12 +163,18 @@ def start(repo, mode, target, routine, base, clone=False, diff_only=False, conte
         'run_dir': str(d),
         'inputs': inputs,
         'empty': empty,
+        'others': _others_brief(d) if others else None,
         'routine': r,
         'pool': pool,
         'change': {k: c[k] for k in ('mode', 'forge', 'base', 'head', 'head_sha', 'uncommitted', 'stats', 'review_root')}
                   | {'diff_only': bool(c.get('diff_only')), 'diff_file': c.get('diff_file')}
                   | {'files': c['files'], 'pr': _pr_brief(c['pr'])},
     }
+
+
+def _others_brief(d: Path) -> dict:
+    o = json.loads((d / 'others.json').read_text())
+    return {'comments': len(o['comments']), 'error': o['error'], 'file': str(d / 'others.json')}
 
 
 def _pr_brief(pr):

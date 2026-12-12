@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.1.10.
+Status: version 0.1.11.
 
 ## Install
 
@@ -143,7 +143,7 @@ The mod runs the chat itself with this session's model, so there is no API key t
 | --- | --- |
 | **Home** | Reviews running now, each as a card with its progress; the latest review of this repository; and a card for each view |
 | **Reviews** | **Running now** at the top, then the archive of every review on this machine, newest first, filtered by repository (it starts on the one you are in). **New Review** opens the form (see below), then **Start review** |
-| A review | Everything about one review: what was reviewed, when, how long it took; its findings by level (click a count to hide a level), each opening to the code, the reasoning, what lies beyond the diff, the suggested fix and why the reviewer thinks it is real, with your own call on it (see below); the hunter's plan (which skills ran on which files, and which were skipped and why); the findings the checker dropped and why, folded under **Dropped** at the foot of Findings; the Generate report steps; and **Reports and posts**, every report and post with their threads and replies (see [Reports and posts](#reports-and-posts)). **Run again** starts the same review, on the same repository (or the same diff), from any session; **Delete** removes it for good, after asking |
+| A review | Everything about one review: what was reviewed, when, how long it took; its findings by level (click a count to hide a level), each opening to the code, the reasoning, what lies beyond the diff, the suggested fix and why the reviewer thinks it is real, with your own call on it (see below); the hunter's plan (which skills ran on which files, and which were skipped and why); the findings the checker dropped and why, folded under **Dropped** at the foot of Findings; the Generate report steps; and **Reports and posts**, every report and post with their threads and replies (see [Reports and posts](#reports-and-posts)). **Run again…** opens a dialog to run the review again with changes (see [Run again](#run-again)); **Delete** removes it for good, after asking |
 | **Routines & Skills** | Every routine (its skills, who picks them, the minimum level, its recent reviews) and every review skill in full, with the routines that use it. **New routine** and **New skill** start a Create chat |
 | **Create** | The creator chat |
 | **Settings** | Every setting, saved all at once |
@@ -152,7 +152,7 @@ The mod runs the chat itself with this session's model, so there is no API key t
 
 - **My branch (local):** pick the **Repository** (the conversation's own, any you picked or reviewed before, or **Another folder…**, typed or browsed to). It shows the branch checked out there, how far ahead it is and whether there are uncommitted changes; **Compare with** lists that repository's branches, starting on its default.
 - **A PR or MR:** paste its link; the form reads which forge, repository and number it is. **Local copy** starts on **Git Diff Only**, and offers the copies of that repository on this machine (matched by their `origin` remote), **Another folder…**, or **None: clone the repository**. Git Diff Only downloads nothing but the PR's diff: reviewers see the changed lines and the lines around them, and findings must point at lines the diff shows (a Markdown report stays with the review, as there is no repository to put it in). With a local copy, reviewers read your code as it is on your machine (your CLAUDE.md, your setup), with the PR checked out on the side. With none, the repository is cloned into counsel-review's data folder (blobless, kept for the next review), so reviewers still see the whole repository and not just the diff. A folder that is a copy of another repository is refused.
-- **Extra context** (either kind): folders and files the reviewers read as background, like a spec, design notes or a related repository. **Browse…** lets you tick several folders and files, across as many folders as you like, then **Attach selected**; **Attach this folder** takes the folder you're in; or paste a full path and **Add**. Up to 20. The hunter uses them to choose skills, and each reviewer reads what bears on its concern, so a change that goes against the attached spec can be a finding. Findings are only ever on the reviewed code. **Run again** attaches them again.
+- **Extra context** (either kind): folders and files the reviewers read as background, like a spec, design notes or a related repository. **Browse…** lets you tick several folders and files, across as many folders as you like, then **Attach selected**; **Attach this folder** takes the folder you're in; or paste a full path and **Add**. Up to 20. The hunter uses them to choose skills, and each reviewer reads what bears on its concern, so a change that goes against the attached spec can be a finding. Findings are only ever on the reviewed code. **Run again…** keeps them unless you remove them.
 
 **A review's page** opens with **Review metadata**: the repository (linked on GitHub or GitLab) and its local folder; for a PR/MR, its link, state, author, assignees, reviewers and labels; the source and target branches with the commits compared; where the code was read from (your checkout, a local copy, a clone, or the diff only); the routine; the **Extra context** you attached (each folder with its number of files, each file with its size); and timing, status and what you did with it. The hunter's plan comes next, then the findings.
 
@@ -190,6 +190,18 @@ Every choice is saved as you make it, so you can leave at any step and come back
 
 You can generate a fresh report at any time; the card says when your choices have changed since the last one. Posting the same review twice is blocked: once a review has been posted, a later report can only be posted if it has findings that weren't posted before, and then only those go.
 
+### Run again
+
+**Run again…** on a review's page opens a dialog. Anything you leave as it is runs as it did last time; the foot of the dialog lists what you changed.
+
+- **What runs:** **A routine** (starts on last time's), or **Pick skills**: tick the skills to run, starting on the ones that ran last time. Picked skills replace the routine's; the routine still sets the hunter, the minimum level and its notes.
+- **More context:** **Carry this review over** gives the reviewers its findings with your call on each, its latest report and what was posted, with the replies, so they check what still holds and skip what you marked not valid. Last time's extra folders and files are kept; add more or remove them as on New Review.
+- **Other people's comments** (when there's a PR/MR): **Leave them out**, **Read as context** (the reviewers don't repeat what was already said), or **Read and judge each**: a judge checks every comment against the code and calls it valid, partly valid, not valid or unclear, with its reason. Your own comments are left out. They're read from the PR/MR when the review starts (read only).
+
+**Start review** sends you to Reviews, where the new review shows under **Running now** straight away (as **Starting…** until your Claude Code conversation has it running). Its page links back to the review it was run again from, and shows **Other people's comments** with the judge's verdicts.
+
+From the chat: `--skills a,b`, `--from <review id>` with `--carry`, and `--others read|judge`.
+
 ### Reports and posts
 
 One card keeps the review's history, newest first, under two tabs:
@@ -216,6 +228,7 @@ How it works: the mod starts one small server for the session (`scripts/page_ser
 | `skills/review` | The pipeline: start, hunt, review in parallel, check, report |
 | `agents/counsel-hunter` | Reads the change and writes the plan: which skills, on which files, and why the others were skipped |
 | `agents/counsel-reviewer` | One per planned skill: investigates beyond the diff and writes line-anchored findings, each with its evidence |
+| `agents/counsel-judge` | When you ask for it: checks each of other people's PR/MR comments against the code and gives it a verdict with its reason |
 | `skills/send` | Run by the app's Generate report and Post: writes the comments Claude owes and generates the report, or shows the report's draft and posts it only on your yes |
 | `scripts/counsel.py` | The helper: collects the change (a worktree for peer mode), keeps run state, checks every finding against the real file, removes duplicates, renders the report, builds and posts comments |
 | `hooks/register.tsx` | The mod: the `/counsel-review` command, the status line, and the web app's bridge (its server, the creator's model, starting reviews) |

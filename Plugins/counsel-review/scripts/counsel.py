@@ -45,9 +45,17 @@ def cmd_skills(a):
 def cmd_start(a):
     s = settings.load()
     out = runs.start(a.repo or a.cwd, mode=a.mode or s['mode'], target=a.target, routine=a.routine or s['routine'],
-                     base=a.base, clone=a.clone, diff_only=a.diff_only, context=a.context)
+                     base=a.base, clone=a.clone, diff_only=a.diff_only, context=a.context,
+                     skills=[x.strip() for x in (a.skills or '').split(',') if x.strip()] or None,
+                     previous=getattr(a, 'from'), carry=a.carry, others=a.others)
     out['models'] = {'hunter': s['hunter_model'], 'reviewer': s['reviewer_model']}
     return out
+
+
+@command('judged')
+def cmd_judged(a):
+    from counsel_core import rerun
+    return rerun.check_judgments(runs.run_dir(a.run))
 
 
 @command('phase')
@@ -229,6 +237,11 @@ def parser():
     st.add_argument('--clone', action='store_true', help="peer mode with no local copy: clone the PR/MR link's repository")
     st.add_argument('--diff-only', action='store_true', help='peer mode with no local copy: review only the diff, fetched from the forge')
     st.add_argument('--context', action='append', default=[], help='a folder or file the reviewers read as extra context (repeat it)')
+    st.add_argument('--skills', help="the skills to run, comma-separated, in place of the routine's")
+    st.add_argument('--from', help='the review this one is run again from')
+    st.add_argument('--carry', action='store_true', help="give the reviewers the earlier review's findings, your calls and its posts")
+    st.add_argument('--others', choices=['read', 'judge'], help="other people's PR/MR comments: read them as context, or also judge each")
+    sub.add_parser('judged', help="check the judge's verdicts on other people's comments").add_argument('--run', required=True)
     ph = sub.add_parser('phase')
     ph.add_argument('--run', required=True)
     ph.add_argument('--phase', required=True)

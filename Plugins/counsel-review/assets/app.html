@@ -183,6 +183,22 @@
   .finish-card .send-bar .info, .history-card .send-bar .info { flex-basis: 100%; }
   .finish-card .send-bar .btn-gap, .history-card .send-bar .btn-gap { flex: 1; }
   .btn.small { padding: 4px 10px; font-size: 13px; }
+  .modal-back { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: flex-start; justify-content: center; padding: 6vh 16px; z-index: 50; overflow: auto; }
+  .modal { width: min(680px, 100%); max-height: none; margin: 0; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
+  .modal h3 { font-size: 14px; margin: 0 0 6px; }
+  .m-sec { border-top: 1px solid var(--line); padding: 14px 0 4px; margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .m-sub { margin-top: 6px; }
+  .m-foot { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .skill-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 14px; max-height: 300px; overflow: auto; padding: 2px; }
+  .skill-grid label.check, .m-sec label.check { align-items: flex-start; gap: 8px; }
+  .skill-grid label.check input, .m-sec label.check input { margin-top: 3px; }
+  label.check.off { opacity: .6; }
+  .tile.starting { border-style: dashed; }
+  .others-card .gh-thread.is-reply { margin-left: 24px; }
+  .judgment { padding: 8px 14px 10px; border-top: 1px solid var(--line); background: var(--soft); font-size: 14px; }
+  .chip.verdict-valid { background: rgba(70,180,110,.18); color: var(--text); }
+  .chip.verdict-partly { background: rgba(230,170,60,.2); color: var(--text); }
+  .chip.verdict-not_valid { background: rgba(220,80,80,.2); color: var(--text); }
   .ctx-list { display: flex; flex-wrap: wrap; gap: 6px; }
   .ctx-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 3px 4px 3px 10px; font-size: 13px; background: var(--soft); }
   .ctx-x { border: 0; background: transparent; color: var(--dim); cursor: pointer; font-size: 15px; line-height: 1; padding: 0 6px; }
@@ -594,6 +610,22 @@
     h.appendChild(el('span', 'spacer'));
     if (opts && opts.newButton) h.appendChild(button('New Review', 'primary', function () { go('#/reviews/new'); }));
     sec.appendChild(h);
+    // A review just started from the app shows at once, until Claude Code has it running.
+    var starting = null;
+    try { starting = JSON.parse(sessionStorage.getItem('cr-starting') || 'null'); } catch (e) { starting = null; }
+    if (starting && (Date.now() - starting.at > 180000 || rows.some(function (x) { return x.started_at * 1000 >= starting.at - 5000; }))) {
+      sessionStorage.removeItem('cr-starting'); starting = null;
+    }
+    if (starting) {
+      var grid0 = el('div', 'tiles');
+      var c0 = el('div', 'tile starting');
+      c0.appendChild(el('div', 'row-flex')).appendChild(el('span', 'chip added', 'Starting…'));
+      c0.appendChild(el('div', 't', starting.title + (starting.subtitle ? ' — ' + starting.subtitle : '')));
+      c0.appendChild(el('div', 'd', 'Claude Code is starting this review in your conversation; it shows here as it runs.'));
+      grid0.appendChild(c0);
+      sec.appendChild(grid0);
+      if (!rows.length) return sec;
+    }
     if (!rows.length) {
       sec.appendChild(el('div', 'note', 'No review is running.'));
       return sec;
@@ -764,7 +796,7 @@
     function load() {
       api('/api/reviews').then(function (d) {
         var mine = d.reviews.filter(function (r) { return r.repo_root === d.current_repo; });
-        var key = JSON.stringify([d.running, mine[0] && [mine[0].run_id, mine[0].status]]);
+        var key = JSON.stringify([d.running, mine[0] && [mine[0].run_id, mine[0].status], sessionStorage.getItem('cr-starting') && Math.floor(Date.now() / 15000)]);
         if (key === lastKey) return;
         lastKey = key;
         running.textContent = '';
@@ -816,7 +848,7 @@
       api('/api/reviews').then(function (d) {
         if (repo === null) repo = d.current_repo && d.repos.some(function (x) { return x.root === d.current_repo; }) ? d.current_repo : 'all';
         if (query && qwords(query).length && hits === null) return;  // the first search answer is on its way
-        var key = JSON.stringify([d.running, d.reviews.map(function (r) { return [r.run_id, r.status]; }), repo, query, hits]);
+        var key = JSON.stringify([d.running, d.reviews.map(function (r) { return [r.run_id, r.status]; }), repo, query, hits, sessionStorage.getItem('cr-starting') && Math.floor(Date.now() / 15000)]);
         if (key === lastKey) return;
         lastKey = key;
         running.textContent = '';
@@ -954,6 +986,7 @@
           if (target) { target.open = true; setTimeout(function () { flash(target); }, 30); }
           findingId = null;
         }
+        if (r.others) body.appendChild(othersCard(r.others));
         if (r.history && (r.history.reports.length || r.history.posts.length)) body.appendChild(historyCard(r));
         else if (r.history && r.history.error) body.appendChild(errorCard('The reports and posts can’t be shown: ' + r.history.error));
       }).catch(function (e) { head.textContent = ''; head.appendChild(errorCard(e.message)); timers.forEach(clearInterval); timers = []; });
@@ -966,16 +999,7 @@
       h.appendChild(titles);
       h.appendChild(el('span', 'spacer'));
       if (r.status !== 'running') {
-        var again = button('Run again', 'primary', function () {
-          again.disabled = true;
-          var diffOnly = !!r.inputs.diff_only;
-          post({ kind: 'start_review', mode: r.inputs.mode, target: r.inputs.target || '', routine: r.inputs.routine,
-                 base: r.inputs.mode === 'self' ? (r.base || '') : '',
-                 repo: diffOnly || r.same_repo ? '' : r.repo_root, diff: diffOnly, save: false,
-                 context: ((r.meta && r.meta.context) || []).filter(function (c) { return c.exists; }).map(function (c) { return c.path; }) })
-            .then(function () { go('#/reviews'); })
-            .catch(function (e) { again.disabled = false; msg.textContent = 'Not started: ' + e.message; });
-        });
+        var again = button('Run again…', 'primary', function () { runAgainDialog(r); });
         h.appendChild(again);
         if (!confirming) {
           h.appendChild(button('Delete', '', function () { confirming = true; lastKey = ''; load(); }));
@@ -1041,6 +1065,22 @@
       var stt = r.stats || {};
       if (r.files) pair('Change', r.files + ' file' + (r.files === 1 ? '' : 's') + (stt.added !== undefined ? ', +' + stt.added + ' −' + (stt.removed || 0) : ''));
       pair('Routine', r.inputs.routine);
+      var mm = r.meta || {};
+      if (mm.skills && mm.skills.length) pair('Skills', 'picked by hand: ' + mm.skills.join(', '));
+      if (mm.previous) {
+        var pv = el('div');
+        pv.appendChild(document.createTextNode('run again from '));
+        if (mm.previous.exists) pv.appendChild(link((mm.previous.title || 'the earlier review') + ' · ' + when(mm.previous.started_at), '#/reviews/' + mm.previous.run_id));
+        else pv.appendChild(el('span', 'note', 'a review that has since been deleted'));
+        if (mm.carry) pv.appendChild(el('span', 'note', ' · its findings, your calls and posts were carried over'));
+        pair('Earlier review', pv);
+      }
+      if (mm.others) {
+        var oc = r.others || {};
+        var judged = (oc.comments || []).filter(function (c) { return c.judgment; }).length;
+        pair('Others’ comments', (mm.others === 'judge' ? 'read and judged' : 'read as context') + ' · ' + ((oc.comments || []).length) + ' comment' + ((oc.comments || []).length === 1 ? '' : 's') +
+             (mm.others === 'judge' ? ', ' + judged + ' judged' : '') + (oc.error ? ' · couldn’t be read: ' + oc.error : ''));
+      }
       var ctx = (r.meta && r.meta.context) || [];
       if (ctx.length) {
         var cl = el('div', 'meta-list');
@@ -1255,6 +1295,193 @@
     drawChip();
     draw();
     return { node: card, refresh: refresh };
+  }
+
+  /** Run again, with choices: the routine or skills picked by hand, what to carry over from this review,
+   *  more context, and other people's PR/MR comments (read, or judged). Left alone, it runs as last time. */
+  function runAgainDialog(r) {
+    var back = el('div', 'modal-back'), box = el('div', 'modal card');
+    box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Run again');
+    back.appendChild(box);
+    document.body.appendChild(back);
+    function close() { document.removeEventListener('keydown', onKey); back.remove(); }
+    function onKey(ev) { if (ev.key === 'Escape') close(); }
+    document.addEventListener('keydown', onKey);
+    back.addEventListener('mousedown', function (ev) { if (ev.target === back) close(); });
+    box.appendChild(el('div', 'note', 'Loading…'));
+    var o = null, ch = null, msg = el('div', 'status');
+    api('/api/review/rerun?id=' + encodeURIComponent(r.run_id)).then(function (d) {
+      o = d;
+      var picked = d.skills || d.ran;
+      var gone = d.routines.indexOf(d.routine) < 0;
+      ch = { how: d.skills ? 'skills' : 'routine', routine: gone ? 'default' : d.routine, gone: gone ? d.routine : null, skills: picked.slice(), carry: false,
+             others: d.last_others || '', ctx: { items: d.context.map(function (c) { return { path: c.path, kind: c.kind }; }), start: r.repo_root || '' } };
+      draw();
+    }).catch(function (e) { box.textContent = ''; box.appendChild(errorCard(e.message)); box.appendChild(button('Close', '', close)); });
+
+    function changes() {
+      var out = [], lastSkills = (o.skills || o.ran).slice().sort().join(',');
+      if (ch.how === 'routine' && (ch.routine !== o.routine || o.skills)) out.push('routine ' + ch.routine);
+      if (ch.how === 'skills' && ch.skills.slice().sort().join(',') !== lastSkills) out.push(ch.skills.length + ' skills picked');
+      if (ch.carry) out.push('this review carried over');
+      var lastCtx = o.context.map(function (c) { return c.path; }).sort().join('|'), nowCtx = ch.ctx.items.map(function (c) { return c.path; }).sort().join('|');
+      if (lastCtx !== nowCtx) out.push('context changed');
+      if (ch.others !== (o.last_others || '')) out.push(ch.others === 'judge' ? 'judge others’ comments' : ch.others === 'read' ? 'read others’ comments' : 'others’ comments left out');
+      return out;
+    }
+    function section(title, help) {
+      var sec = el('div', 'm-sec');
+      sec.appendChild(el('h3', '', title));
+      if (help) sec.appendChild(el('div', 'note', help));
+      box.appendChild(sec);
+      return sec;
+    }
+    function draw() {
+      box.textContent = '';
+      var h = el('div', 'row-flex');
+      h.appendChild(el('h2', '', 'Run again'));
+      h.appendChild(el('span', 'spacer'));
+      var x = el('button', 'ctx-x', '×'); x.type = 'button'; x.title = 'Close'; x.addEventListener('click', close);
+      h.appendChild(x);
+      box.appendChild(h);
+      box.appendChild(el('div', 'note', r.what.title + (r.what.subtitle ? ' — ' + r.what.subtitle : '') + '. Anything you leave as it is runs as it did last time.'));
+
+      // 1. What runs
+      var s1 = section('What runs');
+      s1.appendChild(seg([{ value: 'routine', label: 'A routine' }, { value: 'skills', label: 'Pick skills' }], ch.how, function (v) { ch.how = v; draw(); }));
+      if (ch.how === 'routine') {
+        s1.appendChild(select(o.routines.map(function (n) { return { value: n, label: n + (n === o.routine ? ' (last time)' : '') }; }), ch.routine, function (v) { ch.routine = v; drawFoot(); }));
+        if (ch.gone) s1.appendChild(el('div', 'note bad', 'The routine it used last time, ' + ch.gone + ', no longer exists; pick another, or pick skills.'));
+        s1.appendChild(el('div', 'note', 'Last time ran: ' + (o.ran.length ? o.ran.join(', ') : 'no skills') + '.'));
+      } else {
+        var grid = el('div', 'skill-grid');
+        o.all_skills.forEach(function (k) {
+          var lab = el('label', 'check' + (k.enabled ? '' : ' off'));
+          var cb = el('input'); cb.type = 'checkbox'; cb.checked = ch.skills.indexOf(k.name) >= 0;
+          cb.addEventListener('change', function () {
+            if (cb.checked) ch.skills.push(k.name); else ch.skills = ch.skills.filter(function (n) { return n !== k.name; });
+            drawFoot();
+          });
+          lab.appendChild(cb);
+          var t = el('span');
+          t.appendChild(el('strong', '', k.name + ((o.ran.indexOf(k.name) >= 0) ? ' ·' : '')));
+          if (o.ran.indexOf(k.name) >= 0) t.appendChild(el('span', 'note', ' ran last time'));
+          if (!k.enabled) t.appendChild(el('span', 'note', ' (off in Settings)'));
+          t.appendChild(el('div', 'note', k.applies));
+          lab.appendChild(t);
+          grid.appendChild(lab);
+        });
+        s1.appendChild(grid);
+        s1.appendChild(el('div', 'note', 'The routine ' + ch.routine + ' still sets the hunter, the minimum level and its notes.'));
+      }
+
+      // 2. More context
+      var p = o.previous, has = p.findings || p.reports || p.posts;
+      var s2 = section('More context');
+      var carry = el('label', 'check' + (has ? '' : ' off')), cb2 = el('input'); cb2.type = 'checkbox'; cb2.checked = ch.carry; cb2.disabled = !has;
+      cb2.addEventListener('change', function () { ch.carry = cb2.checked; drawFoot(); });
+      carry.appendChild(cb2);
+      var ct = el('span');
+      ct.appendChild(el('strong', '', 'Carry this review over'));
+      ct.appendChild(el('div', 'note', has
+        ? 'The reviewers get its ' + p.findings + ' finding' + (p.findings === 1 ? '' : 's') + ' with your ' + p.judged + ' call' + (p.judged === 1 ? '' : 's') +
+          (p.reports ? ', its latest report' : '') + (p.posts ? ' and what was posted, with the replies' : '') + ', so they check what still holds and skip what you marked not valid.'
+        : 'This review has no findings, reports or posts to carry over.'));
+      carry.appendChild(ct);
+      s2.appendChild(carry);
+      s2.appendChild(el('div', 'note m-sub', 'Extra folders and files (last time’s are kept unless you remove them):'));
+      s2.appendChild(contextField(ch.ctx, function () { draw(); }));
+
+      // 3. Other people's comments
+      var s3 = section('Other people’s comments', o.others.possible
+        ? 'What others said on the PR/MR, read from it when the review starts' + (o.others.known ? ' (' + o.others.known + ' comment' + (o.others.known === 1 ? '' : 's') + ' when this review ran)' : '') + '. Your own comments are left out.'
+        : 'Not available: ' + o.others.why_not + '.');
+      if (o.others.possible) {
+        s3.appendChild(seg([{ value: '', label: 'Leave them out' }, { value: 'read', label: 'Read as context' }, { value: 'judge', label: 'Read and judge each' }],
+          ch.others, function (v) { ch.others = v; draw(); }));
+        if (ch.others === 'judge') s3.appendChild(el('div', 'note', 'A judge checks each comment against the code: valid, partly valid, not valid, or unclear, with its reason. The verdicts show on the new review’s page.'));
+        if (ch.others === 'read') s3.appendChild(el('div', 'note', 'The reviewers won’t repeat what was already said, and build on it only with something new.'));
+      }
+
+      var foot = el('div', 'm-foot');
+      box.appendChild(foot);
+      drawFoot();
+    }
+    function drawFoot() {
+      var foot = box.querySelector('.m-foot');
+      if (!foot) return;
+      foot.textContent = '';
+      var c = changes();
+      foot.appendChild(el('div', 'note', c.length ? 'Changes: ' + c.join(' · ') + '.' : 'Nothing changed: it runs as it did last time.'));
+      foot.appendChild(msg);
+      var row = el('div', 'row-flex');
+      row.appendChild(el('span', 'spacer'));
+      row.appendChild(button('Cancel', '', close));
+      var go2 = button('Start review', 'primary', function () {
+        if (ch.how === 'skills' && !ch.skills.length) { msg.textContent = 'Pick at least one skill.'; msg.className = 'status bad'; return; }
+        go2.disabled = true;
+        var diffOnly = !!r.inputs.diff_only;
+        post({ kind: 'start_review', mode: r.inputs.mode, target: r.inputs.target || '', routine: ch.routine,
+               base: r.inputs.mode === 'self' ? (r.base || '') : '',
+               repo: diffOnly || r.same_repo ? '' : r.repo_root, diff: diffOnly, save: false,
+               context: ch.ctx.items.map(function (x) { return x.path; }),
+               skills: ch.how === 'skills' ? ch.skills : [], from: r.run_id, carry: ch.carry, others: ch.others })
+          .then(function () {
+            sessionStorage.setItem('cr-starting', JSON.stringify({ at: Date.now(), title: r.what.title, subtitle: r.what.subtitle || '' }));
+            close();
+            go('#/reviews');
+          })
+          .catch(function (e) { go2.disabled = false; msg.textContent = 'Not started: ' + e.message; msg.className = 'status bad'; });
+      });
+      row.appendChild(go2);
+      foot.appendChild(row);
+    }
+  }
+
+  /** Other people's PR/MR comments, read for this review, each with the judge's verdict when it judged them. */
+  function othersCard(o) {
+    var card = el('details', 'card others-card');
+    var VERDICT = { valid: 'Valid', partly: 'Partly valid', not_valid: 'Not valid', unclear: 'Unclear' };
+    var sm = el('summary', 'h2s');
+    sm.appendChild(document.createTextNode((o.judged ? 'Other people’s comments, judged' : 'Other people’s comments') + ' (' + o.comments.length + ')'));
+    card.appendChild(sm);
+    card.open = o.judged;
+    if (o.error) { card.appendChild(el('div', 'note bad', 'Couldn’t read them: ' + o.error)); return card; }
+    if (o.judged) {
+      var tally = el('div', 'row-flex pr-status');
+      ['valid', 'partly', 'not_valid', 'unclear'].forEach(function (v) {
+        var n = o.comments.filter(function (c) { return c.judgment && c.judgment.verdict === v; }).length;
+        if (n) tally.appendChild(el('span', 'chip verdict-' + v, n + ' ' + VERDICT[v].toLowerCase()));
+      });
+      card.appendChild(tally);
+    } else if (o.mode === 'judge') {
+      card.appendChild(el('div', 'note', 'Not judged yet.'));
+    } else {
+      card.appendChild(el('div', 'note', 'Read by the reviewers as context.'));
+    }
+    if (!o.comments.length) card.appendChild(el('div', 'note', 'Nobody else had commented.'));
+    o.comments.forEach(function (c) {
+      var d = el('details', 'h-sec gh-thread' + (c.reply_to ? ' is-reply' : ''));
+      d.open = !!(c.judgment && c.judgment.verdict !== 'valid');
+      var s2 = el('summary', 'gh-file');
+      s2.appendChild(el('strong', '', '@' + (c.author || 'someone')));
+      s2.appendChild(c.path ? el('code', '', c.path + (c.line ? ':' + c.line : '')) : el('span', 'note', c.reply_to ? 'reply' : 'on the conversation'));
+      s2.appendChild(el('span', 't-title note', (c.body || '').replace(/\s+/g, ' ').slice(0, 80)));
+      s2.appendChild(el('span', 'spacer'));
+      if (c.judgment) s2.appendChild(el('span', 'chip verdict-' + c.judgment.verdict, VERDICT[c.judgment.verdict]));
+      d.appendChild(s2);
+      var b = el('div', 'gh-body'); b.appendChild(renderDoc(c.body || ''));
+      if (c.url) { var l = outLink('Open on the PR/MR', c.url); b.appendChild(l); }
+      d.appendChild(b);
+      if (c.judgment && c.judgment.reason) {
+        var j = el('div', 'judgment');
+        j.appendChild(el('strong', '', 'Judge: '));
+        j.appendChild(document.createTextNode(c.judgment.reason));
+        d.appendChild(j);
+      }
+      card.appendChild(d);
+    });
+    return card;
   }
 
   function outLink(text, href) { var a = link(text, href); a.target = '_blank'; a.rel = 'noopener'; return a; }
@@ -1891,80 +2118,12 @@
     return card;
   }
 
-  function reviewForm() {
-    viewEl.appendChild(backTo('Reviews', '#/reviews'));
-    viewEl.appendChild(el('h1', 'view', 'New Review'));
-    viewEl.appendChild(el('p', 'lead', 'The review runs in your Claude Code conversation; it shows up under Reviews as it goes.'));
-    var card = el('div', 'card');
-    card.appendChild(el('div', 'note', 'Loading…'));
-    viewEl.appendChild(card);
-    var f = null, msg = el('div', 'status');
-    var OTHER = '__other__', NONE = '__none__', DIFF = '__diff__';
-    // repo: the picked folder's details (from /api/repo) or an error; pr: the link read (from /api/pr).
-    var st = { repos: [], current: null, pick: '', other: '', repo: null, repoErr: '', pr: null, prErr: '', copy: DIFF, browsing: false, ctxBrowsing: false, ctxSel: {}, ctxAt: '', ctxErr: '' };
-    function noCopy() { return st.copy === DIFF || st.copy === NONE; }
-
-    function shortPath(p) { return p.replace(/^\/(Users|home)\/[^/]+/, '~'); }
-    function repoLabel(r) { return r.name + (r.current ? ' (this conversation’s)' : '') + ' · ' + shortPath(r.root); }
-    function loadRepo(path) {
-      st.repo = null; st.repoErr = '';
-      if (!path) { draw(); return; }
-      draw();
-      api('/api/repo?path=' + encodeURIComponent(path)).then(function (d) {
-        st.repo = d; f.base = d.base || ''; draw();
-      }).catch(function (e) { st.repoErr = e.message; draw(); });
-    }
-    var prTimer = null;
-    function readLink() {
-      clearTimeout(prTimer);
-      var t = f.target.trim();
-      if (!t) { st.pr = null; st.prErr = ''; drawPeerInfo(); return; }
-      prTimer = setTimeout(function () {
-        api('/api/pr?link=' + encodeURIComponent(t)).then(function (d) {
-          st.pr = d; st.prErr = '';
-          // The diff only, unless you picked a copy; a bare number needs a local copy, since it names no repository.
-          if (!d.repo) { if (noCopy()) { st.copy = st.current || OTHER; loadRepo(st.current); } else draw(); }
-          else if (noCopy()) { st.repo = null; draw(); }
-          else loadRepo(st.copy === OTHER ? st.other : st.copy);
-        }).catch(function (e) { st.pr = null; st.prErr = e.message; drawPeerInfo(); });
-      }, 300);
-    }
-
-    /** A folder browser: click into folders, Use a git repository. */
-    function folderPicker(start, onPick) {
-      var box = el('div', 'picker');
-      function open(path) {
-        box.textContent = '';
-        box.appendChild(el('div', 'note', 'Loading…'));
-        api('/api/folders' + (path ? '?path=' + encodeURIComponent(path) : '')).then(function (d) {
-          box.textContent = '';
-          var head = el('div', 'picker-head');
-          var up = button('↑', '', function () { open(d.parent); }); up.disabled = !d.parent; up.title = 'Up one folder';
-          head.appendChild(up);
-          head.appendChild(el('code', '', shortPath(d.path)));
-          head.appendChild(el('span', 'spacer'));
-          if (d.repo) head.appendChild(button('Use this repository', 'primary', function () { onPick(d.path); }));
-          head.appendChild(button('Close', '', function () { onPick(null); }));
-          box.appendChild(head);
-          var list = el('div', 'picker-list');
-          if (!d.folders.length) list.appendChild(el('div', 'note', 'No folders here.'));
-          d.folders.forEach(function (x) {
-            var row = el('div', 'picker-row' + (x.repo ? ' repo' : ''));
-            var name = el('button', 'picker-name', (x.repo ? '⎇ ' : '▸ ') + x.name); name.type = 'button';
-            name.addEventListener('click', function () { open(x.path); });
-            row.appendChild(name);
-            if (x.repo) { row.appendChild(el('span', 'chip', 'git')); row.appendChild(button('Use', '', function () { onPick(x.path); })); }
-            list.appendChild(row);
-          });
-          box.appendChild(list);
-        }).catch(function (e) { box.textContent = ''; box.appendChild(errorCard(e.message)); box.appendChild(button('Close', '', function () { onPick(null); })); });
-      }
-      open(start);
-      return box;
-    }
-
-    /** Extra context: folders and files the reviewers read as background (a spec, design notes, a related
-     *  repository). Pick several at once in the browser, or paste a full path. */
+  /** Extra context: folders and files the reviewers read as background (a spec, design notes, a related
+   *  repository). m: { items: [{path, kind}], start: the folder the browser opens on }; redraw: called after
+   *  any change. Returns the field's node. Used by New Review and by Run again. */
+  function contextField(m, draw) {
+    m.ctxSel = m.ctxSel || {}; m.ctxErr = m.ctxErr || ''; m.ctxAt = m.ctxAt || '';
+    var f = { context: m.items }, st = m;  // the names the field's parts use
     function contextBox() {
       var wrap = el('div', 'stack-sm');
       var list = el('div', 'ctx-list');
@@ -2067,8 +2226,89 @@
           box.appendChild(list);
         }).catch(function (e) { box.textContent = ''; box.appendChild(errorCard(e.message)); });
       }
-      open(st.ctxAt || (st.repo && st.repo.root) || st.current || '');
+      open(st.ctxAt || m.start || '');
       return box;
+    }
+
+    return contextBox();
+  }
+
+  function reviewForm() {
+    viewEl.appendChild(backTo('Reviews', '#/reviews'));
+    viewEl.appendChild(el('h1', 'view', 'New Review'));
+    viewEl.appendChild(el('p', 'lead', 'The review runs in your Claude Code conversation; it shows up under Reviews as it goes.'));
+    var card = el('div', 'card');
+    card.appendChild(el('div', 'note', 'Loading…'));
+    viewEl.appendChild(card);
+    var f = null, msg = el('div', 'status');
+    var OTHER = '__other__', NONE = '__none__', DIFF = '__diff__';
+    // repo: the picked folder's details (from /api/repo) or an error; pr: the link read (from /api/pr).
+    var st = { repos: [], current: null, pick: '', other: '', repo: null, repoErr: '', pr: null, prErr: '', copy: DIFF, browsing: false, ctxBrowsing: false, ctxSel: {}, ctxAt: '', ctxErr: '' };
+    function noCopy() { return st.copy === DIFF || st.copy === NONE; }
+
+    function shortPath(p) { return p.replace(/^\/(Users|home)\/[^/]+/, '~'); }
+    function repoLabel(r) { return r.name + (r.current ? ' (this conversation’s)' : '') + ' · ' + shortPath(r.root); }
+    function loadRepo(path) {
+      st.repo = null; st.repoErr = '';
+      if (!path) { draw(); return; }
+      draw();
+      api('/api/repo?path=' + encodeURIComponent(path)).then(function (d) {
+        st.repo = d; f.base = d.base || ''; draw();
+      }).catch(function (e) { st.repoErr = e.message; draw(); });
+    }
+    var prTimer = null;
+    function readLink() {
+      clearTimeout(prTimer);
+      var t = f.target.trim();
+      if (!t) { st.pr = null; st.prErr = ''; drawPeerInfo(); return; }
+      prTimer = setTimeout(function () {
+        api('/api/pr?link=' + encodeURIComponent(t)).then(function (d) {
+          st.pr = d; st.prErr = '';
+          // The diff only, unless you picked a copy; a bare number needs a local copy, since it names no repository.
+          if (!d.repo) { if (noCopy()) { st.copy = st.current || OTHER; loadRepo(st.current); } else draw(); }
+          else if (noCopy()) { st.repo = null; draw(); }
+          else loadRepo(st.copy === OTHER ? st.other : st.copy);
+        }).catch(function (e) { st.pr = null; st.prErr = e.message; drawPeerInfo(); });
+      }, 300);
+    }
+
+    /** A folder browser: click into folders, Use a git repository. */
+    function folderPicker(start, onPick) {
+      var box = el('div', 'picker');
+      function open(path) {
+        box.textContent = '';
+        box.appendChild(el('div', 'note', 'Loading…'));
+        api('/api/folders' + (path ? '?path=' + encodeURIComponent(path) : '')).then(function (d) {
+          box.textContent = '';
+          var head = el('div', 'picker-head');
+          var up = button('↑', '', function () { open(d.parent); }); up.disabled = !d.parent; up.title = 'Up one folder';
+          head.appendChild(up);
+          head.appendChild(el('code', '', shortPath(d.path)));
+          head.appendChild(el('span', 'spacer'));
+          if (d.repo) head.appendChild(button('Use this repository', 'primary', function () { onPick(d.path); }));
+          head.appendChild(button('Close', '', function () { onPick(null); }));
+          box.appendChild(head);
+          var list = el('div', 'picker-list');
+          if (!d.folders.length) list.appendChild(el('div', 'note', 'No folders here.'));
+          d.folders.forEach(function (x) {
+            var row = el('div', 'picker-row' + (x.repo ? ' repo' : ''));
+            var name = el('button', 'picker-name', (x.repo ? '⎇ ' : '▸ ') + x.name); name.type = 'button';
+            name.addEventListener('click', function () { open(x.path); });
+            row.appendChild(name);
+            if (x.repo) { row.appendChild(el('span', 'chip', 'git')); row.appendChild(button('Use', '', function () { onPick(x.path); })); }
+            list.appendChild(row);
+          });
+          box.appendChild(list);
+        }).catch(function (e) { box.textContent = ''; box.appendChild(errorCard(e.message)); box.appendChild(button('Close', '', function () { onPick(null); })); });
+      }
+      open(start);
+      return box;
+    }
+
+    function contextBox() {
+      var m = st.ctxModel = st.ctxModel || { items: f.context };
+      m.items = f.context; m.start = (st.repo && st.repo.root) || st.current || '';
+      return contextField(m, draw);
     }
 
     /** The repository row: a known repository, or another folder typed or browsed to. */

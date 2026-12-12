@@ -62,9 +62,10 @@ class FetchTest(unittest.TestCase):
         self.assertEqual(pr['head_ref'], 'auth-refactor')
         self.assertEqual((pr['assignees'], pr['reviewers'], pr['state'], pr['draft'], pr['labels']),
                          (['sam'], ['lee', 'platform-team'], 'open', False, ['auth']))
-        self.assertIn({'path': 'src/auth.ts', 'line': 42, 'author': 'lee', 'body': 'Should this reject a missing header?'},
-                      pr['comments'])
-        self.assertIn({'path': None, 'line': None, 'author': 'lee', 'body': 'Looks fine overall.'}, pr['comments'])
+        plain = [{k: c[k] for k in ('path', 'line', 'author', 'body')} for c in pr['comments']]
+        self.assertIn({'path': 'src/auth.ts', 'line': 42, 'author': 'lee', 'body': 'Should this reject a missing header?'}, plain)
+        self.assertIn({'path': None, 'line': None, 'author': 'lee', 'body': 'Looks fine overall.'}, plain)
+        self.assertTrue(all('id' in c and 'reply_to' in c for c in pr['comments']))
 
     def test_fetch_pr_gitlab(self):
         run = FakeRunner([(['glab', 'mr', 'view'], fixture('glab_mr.json')),
@@ -76,7 +77,7 @@ class FetchTest(unittest.TestCase):
         self.assertEqual(pr['body'], 'Nightly CSV export.')
         self.assertEqual((pr['assignees'], pr['reviewers'], pr['state'], pr['draft'], pr['labels']),
                          (['kim'], ['lee'], 'opened', True, ['export']))
-        self.assertEqual(pr['comments'], [
+        self.assertEqual([{k: c[k] for k in ('path', 'line', 'author', 'body')} for c in pr['comments']], [
             {'path': 'jobs/export.py', 'line': 12, 'author': 'lee', 'body': 'Is the batch size configurable?'},
             {'path': None, 'line': None, 'author': 'lee', 'body': 'Thanks!'},
         ])

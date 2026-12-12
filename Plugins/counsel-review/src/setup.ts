@@ -16,6 +16,12 @@ export type Setup = {
   routines: string[]
   /** Extra folders and files attached as context for the reviewers. */
   context: string[]
+  /** Run again: the review it starts from, the skills picked by hand, whether to carry the last review over,
+   * and what to do with other people's comments ('' for nothing). */
+  from: string
+  skills: string[]
+  carry: boolean
+  others: '' | 'read' | 'judge'
   /** One line under the buttons: what Save did, or why Run did not start. */
   note: string
 }
@@ -33,6 +39,10 @@ export function newSetup(defaults: { mode: string; routine: string }, routines: 
     diff: false,
     routines: routines.length > 0 ? routines : ['default'],
     context: [],
+    from: '',
+    skills: [],
+    carry: false,
+    others: '',
     note: '',
   }
 }
@@ -53,6 +63,9 @@ export function runArgs(s: Setup): { args: string } | { problem: string } {
   if (context.some(c => c.includes('"'))) return { problem: 'A context path has a quote mark in it, which can’t be passed on.' }
   if (context.some(c => !c.startsWith('/') && !c.startsWith('~'))) return { problem: 'Context folders and files need their full path.' }
   if (context.length > 20) return { problem: 'Attach at most 20 context folders and files.' }
+  if (s.from !== '' && !/^\d{8}-\d{6}-[0-9a-f]{4}$/.test(s.from)) return { problem: 'That isn’t a review to run again.' }
+  if (s.carry && s.from === '') return { problem: 'Carrying the last review over needs the review it starts from.' }
+  if (s.skills.some(k => !/^[a-z0-9][a-z0-9-]*$/.test(k))) return { problem: 'A skill name can only have lowercase letters, digits and dashes.' }
   return {
     args: toReviewArgs({
       mode: s.mode,
@@ -61,6 +74,10 @@ export function runArgs(s: Setup): { args: string } | { problem: string } {
       ...(s.mode === 'self' && base !== '' ? { base } : {}),
       ...(s.diff ? { diffOnly: true as const } : s.clone ? { clone: true as const } : repo !== '' ? { repo } : {}),
       ...(context.length > 0 ? { context } : {}),
+      ...(s.skills.length > 0 ? { skills: s.skills } : {}),
+      ...(s.from !== '' ? { from: s.from } : {}),
+      ...(s.carry ? { carry: true as const } : {}),
+      ...(s.others !== '' ? { others: s.others } : {}),
       errors: [],
     }),
   }

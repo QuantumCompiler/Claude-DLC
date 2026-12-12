@@ -26,7 +26,8 @@ class RunsTest(DataDirCase):
         run_dir = Path(r['run_dir'])
         self.assertTrue((run_dir / 'change.json').exists())
         self.assertEqual(r['inputs'], {'mode': 'self', 'target': None, 'routine': 'default',
-                                       'forge': None, 'diff_only': False, 'context': []})
+                                       'forge': None, 'diff_only': False, 'context': [], 'skills': None,
+                                       'previous': None, 'carry': False, 'others': None})
         self.assertIn('bugs', [s['name'] for s in r['pool']])
         self.assertFalse(r['empty'])
         state = json.loads((run_dir / 'state.json').read_text())
@@ -55,6 +56,65 @@ class RunsTest(DataDirCase):
         for bad, msg in [([str(self.tmp / 'nope')], 'does not exist'), (['docs'], 'full path')]:
             with self.assertRaisesRegex(ValueError, msg):
                 runs.start(repo, mode='self', target=None, routine='default', base=None, context=bad)
+
+    def test_run_again_with_other_skills_the_last_findings_and_others_comments(self):
+        from counsel_core import archive, rerun, triage
+        repo = self.repo()
+        first = runs.start(repo, mode='self', target=None, routine='default', base=None)
+        d1 = Path(first['run_dir'])
+        (d1 / 'findings.json').write_text(json.dumps({'findings': [
+            {'id': 'F1', 'level': 'medium', 'title': 'Two is wrong', 'file': 'a.py', 'start_line': 2, 'end_line': 2,
+             'summary': 's', 'skills': ['bugs']}], 'rejected': [], 'counts': {'critical': 0, 'medium': 1, 'low': 0}}))
+        triage.save(d1, 'F1', verdict='valid', note='Real.')
+        runs.set_phase(first['run_id'], 'done')
+        opts = archive.rerun_options(first['run_id'])
+        self.assertEqual((opts['routine'], opts['skills'], opts['previous']['findings'], opts['previous']['judged']), ('default', None, 1, 1))
+        self.assertIn('bugs', [s['name'] for s in opts['all_skills']])
+        # No PR/MR here: other people's comments can't be read.
+        self.assertFalse(opts['others']['possible'])
+
+        # The comments of others, as an open PR would give them: yours are left out.
+        pr = json.dumps({'number': 7, 'url': 'u', 'title': 't', 'body': '', 'author': {'login': 'sam'}, 'headRefOid': 'H',
+                         'baseRefName': 'main', 'headRefName': 'feature', 'comments': [
+                             {'id': 'IC1', 'author': {'login': 'kim'}, 'body': 'Is this tested?', 'url': 'cu', 'createdAt': 'x'},
+                             {'id': 'IC2', 'author': {'login': 'me'}, 'body': 'Mine.', 'url': 'cu2', 'createdAt': 'x'}]})
+        inline = json.dumps([{'id': 5, 'path': 'a.py', 'line': 2, 'user': {'login': 'kim'}, 'body': 'Off by one?', 'html_url': 'h'},
+                             {'id': 6, 'in_reply_to_id': 5, 'path': 'a.py', 'line': 2, 'user': {'login': 'sam'}, 'body': 'No, it is fine.'}])
+
+        def runner(args, cwd=None, stdin=None):
+            if args[:3] == ['gh', 'pr', 'view'] and '--json' in args and 'number,url,headRefOid' in args:
+                return '{"number": 7, "url": "u", "headRefOid": "H"}'
+            if args[:3] == ['gh', 'pr', 'view']:
+                return pr
+            if args[:3] == ['gh', 'api', 'user']:
+                return 'me\n'
+            return inline
+        change = json.loads((d1 / 'change.json').read_text()) | {'forge': 'github'}
+        o = rerun.others(change, d1, 'judge', runner=runner)
+        self.assertEqual([(c['id'], c['author'], c['reply_to']) for c in o['comments']], [('c1', 'kim', None), ('c2', 'sam', 'c1'), ('c3', 'kim', None)])
+
+        second = runs.start(repo, mode='self', target=None, routine='default', base=None,
+                            skills=['bugs', 'security'], previous=first['run_id'], carry=True)
+        d2 = Path(second['run_dir'])
+        self.assertEqual([s['name'] for s in second['pool']], ['bugs', 'security'])
+        prev = json.loads((d2 / 'previous.json').read_text())
+        self.assertEqual((prev['run_id'], prev['findings'][0]['your_verdict'], prev['findings'][0]['your_note']), (first['run_id'], 'valid', 'Real.'))
+        meta = archive.detail(second['run_id'])['meta']
+        self.assertEqual((meta['skills'], meta['previous']['run_id'], meta['carry']), (['bugs', 'security'], first['run_id'], True))
+
+        # The judge's verdicts are checked against the comments it was given.
+        (d2 / 'others.json').write_text(json.dumps(o))
+        (d2 / 'judgments.json').write_text(json.dumps({'judgments': [
+            {'id': 'c1', 'verdict': 'valid', 'reason': 'There is no test for it.'},
+            {'id': 'c9', 'verdict': 'valid'}, {'id': 'c3', 'verdict': 'maybe'}]}))
+        self.assertEqual(rerun.check_judgments(d2)['judged'], 1)
+        view = archive.detail(second['run_id'])['others']
+        self.assertEqual([(c['id'], (c['judgment'] or {}).get('verdict')) for c in view['comments']], [('c1', 'valid'), ('c2', None), ('c3', None)])
+
+        for kw, msg in [({'skills': ['nope']}, 'no skill'), ({'previous': '20990101-000000-ffff'}, 'no review'),
+                        ({'carry': True}, 'needs the review'), ({'others': 'maybe'}, 'others must')]:
+            with self.assertRaisesRegex(ValueError, msg):
+                runs.start(repo, mode='self', target=None, routine='default', base=None, **kw)
 
     def test_start_empty_change_ends(self):
         repo = self.repo(change=False)
