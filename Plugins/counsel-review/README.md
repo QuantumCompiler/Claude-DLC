@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.1.8.
+Status: version 0.1.9.
 
 ## Install
 
@@ -181,12 +181,21 @@ Under the findings, **Generate report** takes you through three steps, each open
 
 Every choice is saved as you make it, so you can leave at any step and come back later from Reviews.
 
-**From a generated report**, and only from one, the report's card offers:
+**From a generated report**, and only from one, the latest report in **Reports and posts** (below) offers:
 
 - **Export Markdown:** writes the report to `.counsel-review/reports/<branch>-<time>-report-N.md` in the repository (kept out of git), or into the review's own folder for a diff-only review, and offers to copy it.
 - **Post N comments to PR #482…** (the button names what it will do): your Claude Code conversation shows the draft and posts only when you say yes. GitHub posts it as one review with your decision (and refuses approving or requesting changes on your own PR). GitLab approves after the comments; it has no "request changes" state that can be set from here, so that choice opens the summary with "Changes requested.". A review of your own branch posts to its open PR/MR, once the branch is pushed and has no uncommitted changes.
 
 You can generate a fresh report at any time; the card says when your choices have changed since the last one. Posting the same review twice is blocked: once a review has been posted, a later report can only be posted if it has findings that weren't posted before, and then only those go.
+
+### Reports and posts
+
+One card keeps the review's history, newest first, under two tabs:
+
+- **Reports:** every report you generated (**Report 2 · latest**, **Report 1**, …), as it was frozen: its decision, the summary, and one thread per finding on changed lines, each marked posted or not. The latest one carries **Export Markdown** and **Post**.
+- **Previous posts:** every post to the PR/MR, as it went out (**Post 2**, **Post 1**; a post made before reports were kept shows as **Earlier post**), with a link to it. Each thread shows the replies people left under it. On GitHub, what people wrote on the PR's conversation after a post shows under its review comment; on GitLab the summary note has its own replies.
+
+Pick a report or post in the row under the tabs. The summary and every thread fold open and shut (**Expand all** / **Collapse all**). Replies are read from the PR/MR with `gh` or `glab` (read only) when the page opens, at most every 10 minutes, and whenever you press **Check for replies**.
 
 **Review metadata** at the top shows the latest report, each post (which report, where, when, how many comments, the decision) and each Markdown file. The Reviews list marks a review posted, Markdown saved, report generated, or saved for later.
 

@@ -87,8 +87,7 @@ class ArchiveTest(DataDirCase):
         self.assertEqual([f['title'] for f in r['findings']], ['Two is wrong'])
         self.assertEqual(len(r['rejected']), 1)
         self.assertEqual(r['plan']['skipped'][0]['skill'], 'dependencies')
-        self.assertEqual(r['report']['kind'], 'session')
-        self.assertIn('Two is wrong', r['report']['markdown'])
+        self.assertEqual(r['history'], {'reports': [], 'posts': [], 'fresh': False})  # nothing generated or posted yet
         self.assertFalse(archive.detail(run_id, str(self.tmp))['same_repo'])
         m = r['meta']
         self.assertEqual((m['repo']['name'], m['head'], m['base'], m['source'], m['pr']), ('repo', 'feature', 'main', 'your checkout', None))

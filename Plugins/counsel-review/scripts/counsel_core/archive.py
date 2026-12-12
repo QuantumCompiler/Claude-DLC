@@ -133,7 +133,7 @@ def detail(run_id: str, cwd: str | None = None) -> dict:
         'final': _final(d),
         'post': post_target(change),
         'outcome': outcome(d, state),
-        'report': _report(d, s, state),
+        'history': _history(d) if s['phase'] == 'done' else None,
     }
     return out
 
@@ -207,32 +207,23 @@ def outcome(d: Path, state: dict | None = None) -> dict:
             'markdown': path if path and Path(path).is_file() else None,
             'saved_at': triage.load(d)['review'].get('saved_at'),
             'report': {'n': latest['n'], 'at': latest['at']} if latest else None,
-            'posts': g['posts'], 'exports': exports}
+            'posts': [{k: p.get(k) for k in ('report', 'at', 'ids', 'url', 'forge', 'number', 'decision')} for p in g['posts']],
+            'exports': exports}
 
 
-def _report(d: Path, s: dict, state: dict) -> dict | None:
-    """The finished review as the reviewers left it, and, once posted, what went to the PR/MR."""
-    if s['phase'] != 'done':
-        return None
-    from . import report
+def _history(d: Path) -> dict:
+    """Every report and every post of the review, newest first, as the page cycles through them."""
+    from . import history
     try:
-        out = {'kind': 'session', 'markdown': report.render(d)}
+        return history.bundles(d)
     except Exception as exc:  # an old or partial run: say so instead of failing the page
-        out = {'kind': 'session', 'markdown': None, 'error': str(exc)}
-    c = _load(d, 'comments.json')
-    if isinstance(c, dict) and c.get('posted'):
-        posted = set(c.get('posted') or [])
-        found = _load(d, 'findings.json', {}) or {}
-        snippets = {f.get('id'): f.get('snippet') for f in found.get('findings', [])}
-        out['posted'] = {
-            'forge': c.get('forge'), 'number': c.get('number'),
-            'summary': c.get('summary'), 'summary_posted': 'summary' in posted,
-            'decision': c.get('decision', 'comment'),
-            'inline': [{'path': x.get('path'), 'start_line': x.get('start_line'), 'line': x.get('line'),
-                        'body': x.get('body'), 'posted': x.get('id') in posted,
-                        'snippet': snippets.get(x.get('id'))} for x in c.get('inline', [])],
-        }
-    return out
+        return {'reports': [], 'posts': [], 'error': str(exc)}
+
+
+def fetch_replies(run_id: str) -> dict:
+    """Reads the replies people left on the review's posts, from the PR/MR."""
+    from . import history
+    return history.fetch_replies(_check_id(run_id))
 
 
 def generate_report(run_id: str) -> dict:

@@ -5,7 +5,10 @@ comment. Markdown and PR/MR comments are made only from a generated report. Kept
 <run_dir>/generated.json:
 
     {"reports": [{"n", "at", "decision", "summary", "findings", "counts", "fingerprint"}, ...],
-     "posts":   [{"report", "at", "ids", "url", "forge", "number", "decision"}, ...],
+     "posts":   [{"report", "at", "ids", "url", "forge", "number", "decision",
+                  "sent": {"summary", "inline": [{"id", "path", "start_line", "line", "body"}]},
+                  "refs": {"review", "summary", "threads": {<finding id>: <forge thread id>}},
+                  "replies": {"summary": [...], <finding id>: [...]}, "replies_at"}, ...],
      "exports": [{"report", "at", "path"}, ...]}
 """
 import hashlib
@@ -94,10 +97,24 @@ def post_check(run_dir) -> dict:
     return {'ok': True, 'why': None, 'new': new}
 
 
-def record_post(run_dir, report_n: int, ids: list, url=None, forge=None, number=None, decision=None) -> None:
+def record_post(run_dir, report_n: int, ids: list, url=None, forge=None, number=None, decision=None,
+                sent=None, refs=None) -> None:
+    """sent: exactly what went to the PR/MR; refs: the forge's ids for it, to find the replies later."""
     data = load(run_dir)
     data['posts'].append({'report': report_n, 'at': time.time(), 'ids': list(ids), 'url': url,
-                          'forge': forge, 'number': number, 'decision': decision})
+                          'forge': forge, 'number': number, 'decision': decision,
+                          'sent': sent, 'refs': refs or {}, 'replies': {}, 'replies_at': None})
+    _write(run_dir, data)
+
+
+def save_replies(run_dir, replies_by_post: dict) -> None:
+    """replies_by_post: {post index: {"summary": [...], <finding id>: [...]}}, as fetched just now."""
+    data = load(run_dir)
+    now = time.time()
+    for i, replies in replies_by_post.items():
+        if 0 <= i < len(data['posts']):
+            data['posts'][i]['replies'] = replies
+            data['posts'][i]['replies_at'] = now
     _write(run_dir, data)
 
 

@@ -179,11 +179,27 @@
   ul.in-report { margin: 0; padding-left: 4px; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
   ul.in-report .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--lv, var(--dim)); }
   ul.in-report .lv-critical { --lv: var(--critical); } ul.in-report .lv-medium { --lv: var(--medium); } ul.in-report .lv-low { --lv: var(--low); }
-  .finish-card .send-bar, .generated-card .send-bar { flex-wrap: wrap; gap: 10px; margin: 4px 0 0; }
-  .finish-card .send-bar .info, .generated-card .send-bar .info { flex-basis: 100%; }
-  .finish-card .send-bar .btn-gap, .generated-card .send-bar .btn-gap { flex: 1; }
-  .generated-card .gh-comment, .generated-card .gh-thread { margin-top: 10px; }
-  .generated-card .banner { margin: 10px 0 0; }
+  .finish-card .send-bar, .history-card .send-bar { flex-wrap: wrap; gap: 10px; margin: 4px 0 0; }
+  .finish-card .send-bar .info, .history-card .send-bar .info { flex-basis: 100%; }
+  .finish-card .send-bar .btn-gap, .history-card .send-bar .btn-gap { flex: 1; }
+  .hist-nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 10px; }
+  .hist-pill { border: 1px solid var(--line); background: transparent; color: var(--dim); border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+  .hist-pill.on { background: var(--soft); color: var(--text); border-color: var(--accent); }
+  .h-tools { margin: 8px 0 10px; }
+  details.h-sec { margin-bottom: 10px; }
+  details.h-sec > summary { cursor: pointer; list-style: none; }
+  details.h-sec > summary::-webkit-details-marker { display: none; }
+  details.h-sec > summary::before { content: '▸'; color: var(--dim); font-size: 11px; transition: transform .15s; }
+  details.h-sec[open] > summary::before { transform: rotate(90deg); }
+  details.h-sec:not([open]) > summary { border-bottom: 0; }
+  .gh-file .t-title { font-weight: 600; }
+  .gh-file .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .dot.lv-critical { background: var(--critical); } .dot.lv-medium { background: var(--medium); } .dot.lv-low { background: var(--low); }
+  .replies { border-top: 1px solid var(--line); padding: 8px 14px 10px 28px; display: flex; flex-direction: column; gap: 10px; background: var(--soft); }
+  .reply-head { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+  .reply .doc p { margin: 4px 0 0; }
+  .replies-note { padding: 0 14px 6px; }
+  .history-card .banner { margin: 0 0 10px; }
   .empty-send { border: 1px dashed var(--line); border-radius: 10px; padding: 18px; display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
   .item-actions { gap: 12px; font-size: 12px; }
   .gh-foot { border-top: 1px solid var(--line); padding: 6px 14px; display: flex; flex-direction: column; gap: 4px; background: var(--soft); }
@@ -915,8 +931,6 @@
           var fc = finishCard(r, function () { lastKey = ''; load(); });
           body.appendChild(findingsCard(r, fc.refresh));
           body.appendChild(fc.node);
-          if (r.final && r.final.n) body.appendChild(generatedCard(r));
-          else if (r.final && r.final.error) body.appendChild(errorCard('The last report can’t be shown: ' + r.final.error));
         }
         if (findingId) {
           var target = body.querySelector('details.finding[data-id="' + CSS.escape(findingId) + '"]');
@@ -924,7 +938,8 @@
           findingId = null;
         }
         if (r.rejected && r.rejected.length) body.appendChild(rejectedCard(r.rejected));
-        if (r.report) body.appendChild(reportCard(r.report));
+        if (r.history && (r.history.reports.length || r.history.posts.length)) body.appendChild(historyCard(r));
+        else if (r.history && r.history.error) body.appendChild(errorCard('The reports and posts can’t be shown: ' + r.history.error));
       }).catch(function (e) { head.textContent = ''; head.appendChild(errorCard(e.message)); timers.forEach(clearInterval); timers = []; });
     }
     function drawHead(r) {
@@ -1203,76 +1218,202 @@
     return { node: card, refresh: refresh };
   }
 
-  /** The latest generated report: as it reads (summary, decision, each finding on its lines), with what was
-   *  done with it, and the two ways on: the Markdown file and posting to the PR/MR. */
-  function generatedCard(r) {
-    var g = r.final, gitlab = (r.inputs && r.inputs.forge) === 'gitlab';
-    var target = (r.post && r.post.label) || 'the PR/MR';
-    var card = el('div', 'card generated-card'); card.id = 'generated-card';
-    var h = el('div', 'row-flex');
-    h.appendChild(el('h2', '', 'Report ' + g.n));
-    h.appendChild(el('span', 'chip decision-' + g.decision, DECISION_LABELS[g.decision]));
-    h.appendChild(el('span', 'spacer'));
-    h.appendChild(el('span', 'note', 'generated ' + when(g.at)));
-    card.appendChild(h);
-    if (!g.fresh) card.appendChild(el('div', 'banner', 'Your choices changed since this report. Generate a fresh report above to include them.'));
-    var status = el('div', 'row-flex pr-status');
-    status.appendChild(el('span', 'note', g.added + ' finding' + (g.added === 1 ? '' : 's') + ': ' + g.inline.length + ' on changed lines' + (g.outside.length ? ', ' + g.outside.length + ' in the summary (outside the changed lines)' : '') + '.'));
-    card.appendChild(status);
-    var top = el('div', 'gh-comment');
-    var th = el('div', 'gh-head'); th.appendChild(el('strong', '', 'Summary')); top.appendChild(th);
-    var tb = el('div', 'gh-body'); tb.appendChild(renderDoc(g.summary)); top.appendChild(tb);
-    card.appendChild(top);
-    g.inline.forEach(function (c) {
-      var box = el('div', 'gh-thread');
-      var fh = el('div', 'gh-file');
-      fh.appendChild(el('code', '', c.path));
-      fh.appendChild(el('span', 'note', (c.start_line && c.start_line !== c.line ? 'lines ' + c.start_line + '–' : 'line ') + c.line));
-      fh.appendChild(el('span', 'spacer'));
-      if (c.posted) fh.appendChild(el('span', 'chip added', 'posted'));
-      box.appendChild(fh);
-      var code = snippetPre(c.snippet, c.start_line || c.line, c.line);
-      if (code) box.appendChild(code);
-      var cm = el('div', 'gh-body'); cm.appendChild(renderDoc(c.body || '')); box.appendChild(cm);
-      card.appendChild(box);
-    });
-    var bar = el('div', 'send-bar');
-    var info = el('div', 'info'), line = el('div', 'note');
-    info.appendChild(line);
-    var copyBox = el('span');
-    info.appendChild(copyBox);
-    bar.appendChild(info);
-    var possible = canPost(r), check = g.post || { ok: false };
-    var why = !possible ? 'Posting isn’t possible: ' + ((r.post && r.post.why_not) || 'no PR/MR') + '.'
-      : !check.ok ? 'Posting is blocked: ' + check.why + '. Add findings that weren’t posted, then generate a fresh report.' : '';
-    line.textContent = why || 'Posting goes through your Claude Code conversation: it shows the draft and posts only when you say yes.';
-    if (why) line.className = 'note bad';
-    var md = button('Export Markdown', '', function () {
-      md.disabled = true;
-      api('/api/review/export', { method: 'POST', body: JSON.stringify({ id: r.run_id }) }).then(function (d) {
-        md.disabled = false;
-        line.className = 'note'; line.textContent = 'Saved report ' + g.n + ' to ' + d.path;
-        copyBox.textContent = '';
-        var cp = el('button', 'link', 'Copy the Markdown'); cp.type = 'button';
-        cp.addEventListener('click', function () { navigator.clipboard.writeText(d.markdown).then(function () { cp.textContent = 'Copied'; }); });
-        copyBox.appendChild(cp);
-      }).catch(function (e) { md.disabled = false; line.className = 'note bad'; line.textContent = 'Not exported: ' + e.message; });
-    });
-    bar.appendChild(md);
-    bar.appendChild(el('span', 'btn-gap'));
-    var n = (check.new || []).length, shortTarget = target.replace(/ for .*$/, '');
-    var act = g.decision === 'approve' ? ' and approve' : g.decision === 'request_changes' ? ' and request changes' : '';
-    var label = n ? 'Post ' + n + (r.outcome && r.outcome.posts && r.outcome.posts.length ? ' new' : '') + ' comment' + (n === 1 ? '' : 's') + act + ' to ' + shortTarget
-                  : 'Post the review' + act + ' to ' + shortTarget;
-    var go2 = button(label + '…', 'primary', function () {
-      go2.disabled = true;
-      post({ kind: 'send_review', id: r.run_id }).then(function () {
-        line.className = 'note'; line.textContent = 'Sent to your Claude Code conversation: it shows the draft and waits for your yes.';
-      }).catch(function (e) { go2.disabled = false; line.className = 'note bad'; line.textContent = 'Not sent: ' + e.message; });
-    });
-    go2.disabled = !possible || !check.ok;
-    bar.appendChild(go2);
-    card.appendChild(bar);
+  function outLink(text, href) { var a = link(text, href); a.target = '_blank'; a.rel = 'noopener'; return a; }
+  var repliesChecked = {};
+
+  /** Reports and posts, in one card: every generated report and every post to the PR/MR, newest first, each
+   *  shown the same way (a summary and one thread per finding, each folded) so you can look back at any of
+   *  them. A post's threads carry the replies people left; the latest report has Export Markdown and Post. */
+  function historyCard(r, reload) {
+    var hist = r.history || { reports: [], posts: [] };
+    var card = el('div', 'card history-card'); card.id = 'history-card';
+    var st = { tab: hist.reports.length ? 'reports' : 'posts', pick: { reports: 0, posts: 0 }, checking: false, checkMsg: '' };
+    var head = el('div', 'row-flex');
+    head.appendChild(el('h2', '', 'Reports and posts'));
+    head.appendChild(el('span', 'spacer'));
+    var tabsBox = el('span');
+    head.appendChild(tabsBox);
+    card.appendChild(head);
+    var nav = el('div', 'hist-nav'), body = el('div', 'hist-body');
+    card.appendChild(nav);
+    card.appendChild(body);
+
+    function lines(t) { return (t.start_line && t.start_line !== t.line ? 'lines ' + t.start_line + '–' : 'line ') + t.line; }
+    function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
+    function replyCount(b) { return (b.summary_replies || []).length + (b.threads || []).reduce(function (a, t) { return a + (t.replies || []).length; }, 0); }
+    function navLabel(b) {
+      if (b.kind === 'report') return 'Report ' + b.n + (b === hist.reports[0] ? ' · latest' : '');
+      return (b.legacy ? 'Earlier post' : 'Post ' + b.n) + ' · ' + when(b.at);
+    }
+    function repliesBox(list) {
+      var box = el('div', 'replies');
+      list.forEach(function (x) {
+        var one = el('div', 'reply');
+        var h = el('div', 'reply-head');
+        h.appendChild(el('strong', '', '@' + x.author));
+        if (x.at) h.appendChild(el('span', 'note', when(x.at)));
+        if (x.url) { h.appendChild(el('span', 'spacer')); h.appendChild(outLink('open', x.url)); }
+        one.appendChild(h);
+        one.appendChild(renderDoc(x.body));
+        box.appendChild(one);
+      });
+      return box;
+    }
+    function section(cls, open) { var d = el('details', 'h-sec ' + cls); d.open = !!open; return d; }
+    function summarySec(b) {
+      var d = section('gh-comment', true);
+      var sm = el('summary', 'gh-head');
+      sm.appendChild(el('strong', '', b.kind === 'post' ? 'Review comment' : 'Summary'));
+      sm.appendChild(el('span', 'spacer'));
+      var nr = (b.summary_replies || []).length;
+      if (nr) sm.appendChild(el('span', 'chip added', plural(nr, 'reply').replace('replys', 'replies')));
+      d.appendChild(sm);
+      var tb = el('div', 'gh-body'); tb.appendChild(renderDoc(b.summary || '_No summary._')); d.appendChild(tb);
+      if (nr) {
+        d.appendChild(el('div', 'note replies-note', b.forge === 'github' ? 'Written on the PR’s conversation after this post:' : 'Replies:'));
+        d.appendChild(repliesBox(b.summary_replies));
+      }
+      return d;
+    }
+    function threadSec(t, b) {
+      var d = section('gh-thread', false);
+      var sm = el('summary', 'gh-file');
+      if (t.level) sm.appendChild(el('span', 'dot lv-' + t.level));
+      sm.appendChild(el('span', 't-title', t.title));
+      sm.appendChild(el('code', '', t.path));
+      sm.appendChild(el('span', 'note', lines(t)));
+      sm.appendChild(el('span', 'spacer'));
+      var nr = (t.replies || []).length;
+      if (b.kind === 'post') sm.appendChild(el('span', 'chip' + (nr ? ' added' : ''), nr ? (nr === 1 ? '1 reply' : nr + ' replies') : 'no replies'));
+      else sm.appendChild(el('span', 'chip' + (t.posted ? ' added' : ''), t.posted ? 'posted' : 'not posted'));
+      d.appendChild(sm);
+      var code = snippetPre(t.snippet, t.start_line || t.line, t.line);
+      if (code) d.appendChild(code);
+      var cm = el('div', 'gh-body'); cm.appendChild(renderDoc(t.body)); d.appendChild(cm);
+      if (nr) d.appendChild(repliesBox(t.replies));
+      return d;
+    }
+    function bundle(b) {
+      var box = el('div', 'bundle');
+      if (b.error) { box.appendChild(el('div', 'note bad', 'This report can’t be shown: ' + b.error)); return box; }
+      var meta = el('div', 'row-flex pr-status');
+      meta.appendChild(el('span', 'chip decision-' + b.decision, DECISION_LABELS[b.decision] || b.decision));
+      var bits = [];
+      if (b.kind === 'report') {
+        bits.push('generated ' + when(b.at));
+        bits.push(plural(b.added, 'finding') + ': ' + b.threads.length + ' on changed lines' + (b.outside.length ? ', ' + b.outside.length + ' in the summary' : ''));
+        if (b.posts && b.posts.length) bits.push('posted as ' + b.posts.map(function (n) { return 'post ' + n; }).join(', '));
+        if (b.exports && b.exports.length) bits.push('exported as Markdown ' + (b.exports.length === 1 ? 'once' : b.exports.length + ' times'));
+      } else {
+        bits.push('posted ' + when(b.at));
+        if (b.report) bits.push('from report ' + b.report);
+        bits.push(plural(b.threads.length, 'thread'));
+        var nr = replyCount(b);
+        bits.push(nr ? (nr === 1 ? '1 reply' : nr + ' replies') : 'no replies');
+      }
+      meta.appendChild(el('span', 'note', bits.join(' · ')));
+      if (b.kind === 'post' && b.url) { meta.appendChild(el('span', 'spacer')); meta.appendChild(outLink('Open on ' + (b.forge === 'gitlab' ? 'GitLab' : 'GitHub'), b.url)); }
+      box.appendChild(meta);
+      if (b.kind === 'report' && b === hist.reports[0] && b.fresh === false) box.appendChild(el('div', 'banner', 'Your choices changed since this report. Generate a fresh report above to include them.'));
+      if (b.kind === 'post' && b.legacy) box.appendChild(el('div', 'note', 'Posted before reports were kept: what went out, as recorded then.'));
+      var tools = el('div', 'row-flex h-tools');
+      var secs = [];
+      var all = el('button', 'link', 'Expand all'); all.type = 'button';
+      all.addEventListener('click', function () {
+        var open = all.textContent === 'Expand all';
+        secs.forEach(function (x) { x.open = open; });
+        all.textContent = open ? 'Collapse all' : 'Expand all';
+      });
+      tools.appendChild(all);
+      if (b.kind === 'post') {
+        tools.appendChild(el('span', 'spacer'));
+        tools.appendChild(el('span', 'note', st.checkMsg || (b.replies_at ? 'Replies checked ' + when(b.replies_at) : 'Replies not checked yet')));
+        var chk = button(st.checking ? 'Checking…' : 'Check for replies', '', checkReplies);
+        chk.disabled = st.checking;
+        tools.appendChild(chk);
+      }
+      box.appendChild(tools);
+      var s0 = summarySec(b); secs.push(s0); box.appendChild(s0);
+      b.threads.forEach(function (t) { var x = threadSec(t, b); secs.push(x); box.appendChild(x); });
+      if (b.kind === 'report' && b === hist.reports[0]) box.appendChild(actions(b));
+      return box;
+    }
+    function actions(g) {
+      var bar = el('div', 'send-bar');
+      var info = el('div', 'info'), line = el('div', 'note');
+      info.appendChild(line);
+      var copyBox = el('span');
+      info.appendChild(copyBox);
+      bar.appendChild(info);
+      var target = (r.post && r.post.label) || 'the PR/MR';
+      var possible = canPost(r), check = g.post || { ok: false };
+      var why = !possible ? 'Posting isn’t possible: ' + ((r.post && r.post.why_not) || 'no PR/MR') + '.'
+        : !check.ok ? 'Posting is blocked: ' + check.why + '. Add findings that weren’t posted, then generate a fresh report.' : '';
+      line.textContent = why || 'Posting goes through your Claude Code conversation: it shows the draft and posts only when you say yes.';
+      if (why) line.className = 'note bad';
+      var md = button('Export Markdown', '', function () {
+        md.disabled = true;
+        api('/api/review/export', { method: 'POST', body: JSON.stringify({ id: r.run_id }) }).then(function (d) {
+          md.disabled = false;
+          line.className = 'note'; line.textContent = 'Saved report ' + g.n + ' to ' + d.path;
+          copyBox.textContent = '';
+          var cp = el('button', 'link', 'Copy the Markdown'); cp.type = 'button';
+          cp.addEventListener('click', function () { navigator.clipboard.writeText(d.markdown).then(function () { cp.textContent = 'Copied'; }); });
+          copyBox.appendChild(cp);
+        }).catch(function (e) { md.disabled = false; line.className = 'note bad'; line.textContent = 'Not exported: ' + e.message; });
+      });
+      bar.appendChild(md);
+      bar.appendChild(el('span', 'btn-gap'));
+      var n = (check.new || []).length, shortTarget = target.replace(/ for .*$/, '');
+      var act = g.decision === 'approve' ? ' and approve' : g.decision === 'request_changes' ? ' and request changes' : '';
+      var label = n ? 'Post ' + n + (hist.posts.length ? ' new' : '') + ' comment' + (n === 1 ? '' : 's') + act + ' to ' + shortTarget
+                    : 'Post the review' + act + ' to ' + shortTarget;
+      var go2 = button(label + '…', 'primary', function () {
+        go2.disabled = true;
+        post({ kind: 'send_review', id: r.run_id }).then(function () {
+          line.className = 'note'; line.textContent = 'Sent to your Claude Code conversation: it shows the draft and waits for your yes.';
+        }).catch(function (e) { go2.disabled = false; line.className = 'note bad'; line.textContent = 'Not sent: ' + e.message; });
+      });
+      go2.disabled = !possible || !check.ok;
+      bar.appendChild(go2);
+      return bar;
+    }
+    function checkReplies() {
+      st.checking = true; st.checkMsg = ''; draw();
+      api('/api/review/replies', { method: 'POST', body: JSON.stringify({ id: r.run_id }) }).then(function (d) {
+        return api('/api/review?id=' + encodeURIComponent(r.run_id)).then(function (full) {
+          hist = full.history || hist; r.history = hist;
+          st.checking = false; st.checkMsg = d.fetched ? '' : 'No replies yet';
+          draw();
+        });
+      }).catch(function (e) { st.checking = false; st.checkMsg = 'Couldn’t check: ' + e.message; draw(); });
+    }
+    function draw() {
+      tabsBox.textContent = '';
+      tabsBox.appendChild(seg([{ value: 'reports', label: 'Reports (' + hist.reports.length + ')' },
+                               { value: 'posts', label: 'Previous posts (' + hist.posts.length + ')' }],
+        st.tab, function (v) { st.tab = v; draw(); }));
+      nav.textContent = ''; body.textContent = '';
+      var list = hist[st.tab];
+      if (!list.length) {
+        body.appendChild(el('div', 'note', st.tab === 'reports' ? 'No report generated yet.' : 'Nothing posted to the PR/MR yet.'));
+        return;
+      }
+      if (st.pick[st.tab] >= list.length) st.pick[st.tab] = 0;
+      list.forEach(function (b, i) {
+        var pill = el('button', 'hist-pill' + (i === st.pick[st.tab] ? ' on' : ''), navLabel(b)); pill.type = 'button';
+        pill.addEventListener('click', function () { st.pick[st.tab] = i; draw(); });
+        nav.appendChild(pill);
+      });
+      body.appendChild(bundle(list[st.pick[st.tab]]));
+    }
+    draw();
+    // Replies come from the PR/MR: check once when the page opens, if not checked in the last 10 minutes.
+    var lastCheck = hist.posts.reduce(function (a, p) { return Math.max(a, p.replies_at || 0); }, 0);
+    if (hist.posts.length && !repliesChecked[r.run_id] && Date.now() / 1000 - lastCheck > 600) {
+      repliesChecked[r.run_id] = true;
+      checkReplies();
+    }
     return card;
   }
 
@@ -1661,64 +1802,6 @@
       row.appendChild(info);
       card.appendChild(row);
     });
-    return card;
-  }
-
-  function reportCard(rep) {
-    if (rep.posted) {
-      var both = document.createDocumentFragment();
-      both.appendChild(reportCard(Object.assign({}, rep.posted, { kind: 'pr', drafted: true })));
-      both.appendChild(reportCard(Object.assign({}, rep, { posted: null })));
-      return both;
-    }
-    var card = el('details', 'card');
-    if (rep.kind === 'md') {
-      card.open = true;
-      card.appendChild(el('summary', 'h2s', 'Report'));
-      var p = el('div', '');
-      p.appendChild(document.createTextNode('Written to '));
-      p.appendChild(el('code', '', rep.path || 'an unknown path'));
-      if (rep.path && !rep.exists) p.appendChild(el('span', 'note', ' (no longer there)'));
-      card.appendChild(p);
-      return card;
-    }
-    if (rep.kind === 'pr') {
-      card.open = true;
-      card.appendChild(el('summary', 'h2s', rep.drafted ? 'Posted to the PR/MR' : 'PR/MR comments (none drafted)'));
-      if (!rep.drafted) { card.appendChild(el('div', 'note', 'No comment draft was saved for this review.')); return card; }
-      var n = rep.inline.filter(function (x) { return x.posted; }).length;
-      var status = el('div', 'row-flex pr-status');
-      status.appendChild(el('span', 'chip decision-' + (rep.decision || 'comment'), DECISION_LABELS[rep.decision || 'comment']));
-      status.appendChild(el('span', 'note', n + ' of ' + rep.inline.length + ' inline comment' + (rep.inline.length === 1 ? '' : 's') + ' posted' + (rep.summary_posted ? ', and the review comment.' : '; the review comment was not posted.')));
-      card.appendChild(status);
-      if (rep.summary) {
-        var top = el('div', 'gh-comment');
-        var th = el('div', 'gh-head');
-        th.appendChild(el('strong', '', 'Review comment'));
-        th.appendChild(el('span', 'spacer'));
-        th.appendChild(el('span', 'chip' + (rep.summary_posted ? ' added' : ''), rep.summary_posted ? 'posted' : 'not posted'));
-        top.appendChild(th);
-        var tb = el('div', 'gh-body'); tb.appendChild(renderDoc(rep.summary)); top.appendChild(tb);
-        card.appendChild(top);
-      }
-      rep.inline.forEach(function (c) {
-        var box = el('div', 'gh-thread');
-        var fh = el('div', 'gh-file');
-        fh.appendChild(el('code', '', c.path));
-        fh.appendChild(el('span', 'note', (c.start_line && c.start_line !== c.line ? 'lines ' + c.start_line + '–' : 'line ') + c.line));
-        fh.appendChild(el('span', 'spacer'));
-        fh.appendChild(el('span', 'chip' + (c.posted ? ' added' : ''), c.posted ? 'posted' : 'not posted'));
-        box.appendChild(fh);
-        var code = snippetPre(c.snippet, c.start_line || c.line, c.line);
-        if (code) box.appendChild(code);
-        var cm = el('div', 'gh-body'); cm.appendChild(renderDoc(c.body || '')); box.appendChild(cm);
-        card.appendChild(box);
-      });
-      return card;
-    }
-    card.appendChild(el('summary', 'h2s', 'Full report, as the reviewers left it'));
-    if (rep.markdown) card.appendChild(renderDoc(rep.markdown));
-    else card.appendChild(el('div', 'note', 'This report can no longer be rebuilt' + (rep.error ? ': ' + rep.error : '.')));
     return card;
   }
 

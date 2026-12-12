@@ -137,7 +137,8 @@ def build(run_dir, runner=forge.run_cli, picked=False, from_report=False) -> dic
     review = {'decision': 'comment', 'comment': ''}
     report_n, ids = None, None
     if from_report:
-        from . import generated
+        from . import generated, history
+        history.keep_legacy(d)
         check = generated.post_check(d)
         if not check['ok']:
             raise ValueError(f"can't post: {check['why']}")
@@ -182,6 +183,25 @@ def build(run_dir, runner=forge.run_cli, picked=False, from_report=False) -> dic
     return payload
 
 
+def where(d: Path, change: dict) -> tuple:
+    """How gh/glab reach the review's repository: (cwd, host args, GitHub repos path, GitLab project path).
+    A diff-only review has no clone to tell gh/glab which repository, so it names it."""
+    remote = change.get('remote') if change.get('diff_only') else None
+    cwd = str(d) if remote else change['repo_root']
+    host = ['--hostname', remote['host']] if remote and remote['host'] not in ('github.com', 'gitlab.com') else []
+    gh_repo = f"repos/{remote['repo']}" if remote else 'repos/{owner}/{repo}'
+    from urllib.parse import quote
+    gl_project = f"projects/{quote(remote['repo'], safe='')}" if remote else 'projects/:id'
+    return cwd, host, gh_repo, gl_project
+
+
+def _id(raw):
+    try:
+        return (json.loads(raw or '{}') or {}).get('id')
+    except (ValueError, AttributeError):
+        return None
+
+
 def post(run_dir, yes: bool, runner=forge.run_cli) -> dict:
     if not yes:
         raise ValueError('not confirmed: show the draft to the user and pass --yes only after they agree')
@@ -189,13 +209,7 @@ def post(run_dir, yes: bool, runner=forge.run_cli) -> dict:
     p = _load(d, 'comments.json')
     change = _load(d, 'change.json')
     n = p['number']
-    # A diff-only review has no clone to tell gh/glab which repository: name it.
-    remote = change.get('remote') if change.get('diff_only') else None
-    cwd = str(d) if remote else change['repo_root']
-    host = ['--hostname', remote['host']] if remote and remote['host'] not in ('github.com', 'gitlab.com') else []
-    gh_repo = f"repos/{remote['repo']}" if remote else 'repos/{owner}/{repo}'
-    from urllib.parse import quote
-    gl_project = f"projects/{quote(remote['repo'], safe='')}" if remote else 'projects/:id'
+    cwd, host, gh_repo, gl_project = where(d, change)
     if p['forge'] == 'github':
         cs = []
         for c in p['inline']:
@@ -207,25 +221,30 @@ def post(run_dir, yes: bool, runner=forge.run_cli) -> dict:
         body = {'commit_id': p['head_sha'], 'event': event, 'body': p['summary'], 'comments': cs}
         raw = runner(['gh', 'api', *host, '--method', 'POST', f'{gh_repo}/pulls/{n}/reviews', '--input', '-'],
                      cwd=cwd, stdin=json.dumps(body))
-        url = (json.loads(raw or '{}') or {}).get('html_url')
+        out = json.loads(raw or '{}') or {}
+        url = out.get('html_url')
+        p['refs'] = {'review': out.get('id')}
         _record(d, p, url)
         return {'posted': len(cs), 'url': url, 'decision': p.get('decision', 'comment')}
     # GitLab takes one call per discussion: what went out is recorded as it goes, so a retry after a
     # failure part-way posts only the rest.
     posted = p.setdefault('posted', [])
+    refs = p.setdefault('refs', {'threads': {}})
     for c in p['inline']:
         if c['id'] in posted:
             continue
         body = {'body': c['body'], 'position': {'position_type': 'text', 'base_sha': p['base_sha'],
                                                 'start_sha': p.get('start_sha') or p['base_sha'], 'head_sha': p['head_sha'],
                                                 'new_path': c['path'], 'new_line': c['line']}}
-        runner(['glab', 'api', *host, '--method', 'POST', f'{gl_project}/merge_requests/{n}/discussions', '--input', '-'],
-               cwd=cwd, stdin=json.dumps(body))
+        raw = runner(['glab', 'api', *host, '--method', 'POST', f'{gl_project}/merge_requests/{n}/discussions', '--input', '-'],
+                     cwd=cwd, stdin=json.dumps(body))
+        refs.setdefault('threads', {})[c['id']] = _id(raw)
         posted.append(c['id'])
         (d / 'comments.json').write_text(json.dumps(p, indent=2, ensure_ascii=False))
     if 'summary' not in posted:
-        runner(['glab', 'api', *host, '--method', 'POST', f'{gl_project}/merge_requests/{n}/notes', '--input', '-'],
-               cwd=cwd, stdin=json.dumps({'body': p['summary']}))
+        raw = runner(['glab', 'api', *host, '--method', 'POST', f'{gl_project}/merge_requests/{n}/notes', '--input', '-'],
+                     cwd=cwd, stdin=json.dumps({'body': p['summary']}))
+        refs['summary'] = _id(raw)
         posted.append('summary')
         (d / 'comments.json').write_text(json.dumps(p, indent=2, ensure_ascii=False))
     # GitLab can approve through its API; it has no "request changes" state glab can set, so that one is
@@ -243,7 +262,9 @@ def _record(d: Path, p: dict, url) -> None:
     if p.get('report') is None:
         return
     from . import generated
+    sent = {'summary': p.get('summary'),
+            'inline': [{k: c.get(k) for k in ('id', 'path', 'start_line', 'line', 'body')} for c in p.get('inline', [])]}
     generated.record_post(d, p['report'], p.get('ids') or [], url=url, forge=p.get('forge'),
-                          number=p.get('number'), decision=p.get('decision'))
+                          number=p.get('number'), decision=p.get('decision'), sent=sent, refs=p.get('refs'))
     p['report'] = None  # recorded once, even if post runs again
     (d / 'comments.json').write_text(json.dumps(p, indent=2, ensure_ascii=False))

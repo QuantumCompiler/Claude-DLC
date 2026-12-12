@@ -4,7 +4,7 @@ from support import DataDirCase
 import test_comments
 from test_comments import Runner, f
 
-from counsel_core import comments, findings, generated, report, triage
+from counsel_core import comments, findings, generated, history, report, triage
 
 
 class TriageTest(DataDirCase):
@@ -177,6 +177,65 @@ class TriageTest(DataDirCase):
         self.assertEqual([c['id'] for c in p['inline']], ['F2'])
         view = comments.report_view(d)
         self.assertEqual({c['id']: c['posted'] for c in view['inline']}, {'F1': True, 'F2': False})
+
+    def test_history_keeps_every_report_and_post_with_its_replies(self):
+        d = self.review()
+        triage.save(d, 'F1', added=True, write='typed', note='Check the token first.')
+        triage.save_review(d, comment='Overall fine.', stage='ready')
+        generated.generate(d)
+        comments.build(d, runner=Runner(), from_report=True)
+        comments.post(d, yes=True, runner=Runner([(['gh', 'api'], '{"html_url": "https://example/r/1", "id": 77}')]))
+        triage.save(d, 'F2', added=True, write='typed', note='Add a backoff.')
+        generated.generate(d)
+        p1 = generated.load(d)['posts'][0]
+        self.assertEqual((p1['refs'], [c['id'] for c in p1['sent']['inline']]), ({'review': 77}, ['F1']))
+        body = p1['sent']['inline'][0]['body']
+        h = history.bundles(d)
+        self.assertEqual([b['n'] for b in h['reports']], [2, 1])  # newest first
+        self.assertEqual({t['id']: t['posted'] for t in h['reports'][0]['threads']}, {'F1': True, 'F2': False})
+        self.assertEqual((h['reports'][1]['posts'], h['posts'][0]['report'], h['posts'][0]['summary'] != ''), ([1], 1, True))
+        # Replies: the thread under the comment this post made, and the PR's conversation after it.
+        pulls = json.dumps([
+            {'id': 5, 'pull_request_review_id': 77, 'path': 'src/x.py', 'body': body, 'created_at': '2026-12-12T10:00:00Z'},
+            {'id': 6, 'in_reply_to_id': 5, 'user': {'login': 'sam'}, 'body': 'Good catch, fixing.', 'created_at': '2026-12-12T11:00:00Z'},
+            {'id': 7, 'in_reply_to_id': 99, 'user': {'login': 'kim'}, 'body': 'Unrelated.', 'created_at': '2026-12-12T11:00:00Z'}])
+        convo = json.dumps([{'user': {'login': 'sam'}, 'body': 'Thanks for the review!', 'created_at': '2999-01-01T00:00:00Z'}])
+        runner = Runner([(['gh', 'api', '--paginate', 'repos/{owner}/{repo}/pulls/482/comments'], pulls + '\n[]'),
+                         (['gh', 'api', '--paginate', 'repos/{owner}/{repo}/issues/482/comments'], convo)])
+        self.assertEqual(history.fetch_replies(d, runner=runner), {'fetched': 2})
+        post = history.bundles(d)['posts'][0]
+        self.assertEqual([(x['author'], x['body']) for x in post['threads'][0]['replies']], [('sam', 'Good catch, fixing.')])
+        self.assertEqual(post['summary_replies'][0]['body'], 'Thanks for the review!')
+        self.assertIsNotNone(post['replies_at'])
+
+    def test_a_post_from_before_reports_stays_in_the_history(self):
+        d = self.run_dir([f(), f(id='F2', level='medium', title='Retry never backs off', start_line=7, end_line=7)], kind='gitlab')
+        old = comments.build(d, runner=Runner())  # the old way: every finding, no report
+        old['posted'] = [c['id'] for c in old['inline']] + ['summary']
+        (d / 'comments.json').write_text(json.dumps(old))
+        self.assertEqual([(p['n'], p['legacy']) for p in history.bundles(d)['posts']], [(1, True)])
+        triage.save(d, 'F2', added=True, write='typed', note='Add a backoff.')
+        generated.generate(d)
+        with self.assertRaisesRegex(ValueError, 'already posted'):  # F2 went out with the earlier post
+            comments.build(d, runner=Runner(), from_report=True)
+        self.assertEqual([p['legacy'] for p in history.bundles(d)['posts']], [True])  # kept once, not twice
+
+    def test_gitlab_replies_come_from_the_discussions_it_opened(self):
+        d = self.run_dir([f()], kind='gitlab')
+        triage.save(d, 'F1', added=True, write='typed', note='Check the token first.')
+        generated.generate(d)
+        comments.build(d, runner=Runner(), from_report=True)
+        comments.post(d, yes=True, runner=Runner([(['glab', 'api', '--method', 'POST', 'projects/:id/merge_requests/482/discussions'], '{"id": "disc1"}'),
+                                                  (['glab', 'api', '--method', 'POST', 'projects/:id/merge_requests/482/notes'], '{"id": 900}')]))
+        self.assertEqual(generated.load(d)['posts'][0]['refs'], {'threads': {'F1': 'disc1'}, 'summary': 900})
+        discussions = json.dumps([
+            {'id': 'disc1', 'notes': [{'id': 1, 'body': 'ours'}, {'id': 2, 'author': {'username': 'sam'}, 'body': 'Done.', 'created_at': '2026-12-12T11:00:00Z'},
+                                      {'id': 3, 'system': True, 'body': 'resolved'}]},
+            {'id': 'disc2', 'notes': [{'id': 900, 'body': 'summary'}, {'id': 901, 'author': {'username': 'kim'}, 'body': 'Thanks!'}]}])
+        history.fetch_replies(d, runner=Runner([(['glab', 'api', '--paginate'], discussions)]))
+        post = history.bundles(d)['posts'][0]
+        self.assertEqual([x['body'] for x in post['threads'][0]['replies']], ['Done.'])
+        self.assertEqual([x['author'] for x in post['summary_replies']], ['kim'])
 
     def test_gitlab_approves_after_the_comments(self):
         d = self.run_dir([f()], kind='gitlab')

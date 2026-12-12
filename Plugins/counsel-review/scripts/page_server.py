@@ -272,11 +272,12 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 return self._answer(set_triage, body)
             if path == '/api/review/decision':
                 return self._answer(set_review, body)
-            if path in ('/api/review/export', '/api/review/save', '/api/review/generate'):
+            if path in ('/api/review/export', '/api/review/save', '/api/review/generate', '/api/review/replies'):
                 from counsel_core import archive
                 if not isinstance(body, dict) or not isinstance(body.get('id'), str):
                     return self._json(400, {'error': 'expected {"id": "<review id>"}'})
-                act = {'export': archive.export_md, 'save': archive.save_for_later, 'generate': archive.generate_report}
+                act = {'export': archive.export_md, 'save': archive.save_for_later, 'generate': archive.generate_report,
+                       'replies': archive.fetch_replies}
                 return self._answer(act[path.rsplit('/', 1)[1]], body['id'])
             if path == '/api/review/delete':
                 from counsel_core import archive
