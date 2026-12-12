@@ -65,7 +65,7 @@ def github(cfg):
 
 def github_merges(repo, key_pattern):
     """Merged pull requests, oldest first, each with its commits and the tickets its commit subjects
-    name in brackets, e.g. '(#12)' or '(APG-12)'. This ties finished work to the branch that shipped it."""
+    name in brackets, e.g. '(#12)' or '(ACM-12)'. This ties finished work to the branch that shipped it."""
     prs = json.loads(run('gh', 'pr', 'list', '-R', repo, '--state', 'merged', '--limit', '500', '--json', 'number,title,headRefName,mergedAt,url'))
     out = []
     for p in sorted(prs, key=lambda p: p['mergedAt']):

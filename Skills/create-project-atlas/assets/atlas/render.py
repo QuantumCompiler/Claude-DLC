@@ -12,7 +12,7 @@ BROWSE = None               # compiled regex matching a tracker URL of one ticke
 KEYREF = re.compile(r'(?<![\w&/#"=])#(\d+)\b')   # how a bare reference looks in ticket text
 
 def anchor(key):
-    """The in-page id of a ticket: '#12' -> issue-12, 'APG-12' -> issue-apg-12."""
+    """The in-page id of a ticket: '#12' -> issue-12, 'ACM-12' -> issue-acm-12."""
     return 'issue-' + re.sub(r'[^a-z0-9]+', '-', str(key).lower()).strip('-')
 
 def ref(key, cls='ref'):
@@ -41,7 +41,8 @@ def inline(t):
     t = re.sub(r'\*\*([^*]+)\*\*', r'<strong>\1</strong>', t)
     t = re.sub(r'(?<![\w*])\*([^*\s][^*]*)\*(?!\w)', r'<em>\1</em>', t)
     t = KEYREF.sub(lambda m: ref(m.group(0) if m.group(0) in KNOWN else m.group(0)), t)
-    return re.sub('\x00(\\d+)\x00', lambda m: kept[int(m.group(1))], t)
+    while '\x00' in t: t = re.sub('\x00(\\d+)\x00', lambda m: kept[int(m.group(1))], t)   # a link's text may hold kept code
+    return t
 
 def inline_plain(t):
     """Link text: bold and code only, so a link never nests a link."""

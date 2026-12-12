@@ -10,7 +10,7 @@ Each folder under [Skills/](Skills/) is one skill: a `SKILL.md` plus the referen
 | --- | --- |
 | [create-project-structure](Skills/create-project-structure/) | Sets up and maintains a repository for agent-driven, docs-first development: a four-layer architecture (Infrastructure, Data, Business, Presentation) with a check that fails on upward dependencies, a network of `CLAUDE.md` files, docs split by kind and application, and a backlog kept in Jira. Modes: `create`, `update`, `sync`. |
 | [create-mvvm-architecture](Skills/create-mvvm-architecture/) | Writes the rules for how a GUI app's UI is structured (feature modules with Views and ViewModels, a shared `styles` module, previews for every view, view-model tests) into a project's docs as ADRs, layer cards, `CLAUDE.md` rules and `DEVELOPER.md` recipes. Works with most UI frameworks. |
-| [create-project-atlas](Skills/create-project-atlas/) | *In progress.* Builds one page, a Claude artifact, showing where a project stands against its goal, with its roadmap and every ticket in its GitHub Issues or Jira queue. |
+| [create-project-atlas](Skills/create-project-atlas/) | Builds one page, a Claude artifact, showing where a project stands against its goal, with its roadmap and every ticket in its GitHub Issues or Jira queue. Tests: `python3 tests/run.py` from the skill's folder. |
 
 `create-mvvm-architecture` works best in a project set up by `create-project-structure`, and the two refer to each other by name.
 
