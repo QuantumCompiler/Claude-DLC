@@ -1,0 +1,111 @@
+"""The review as markdown: shown in the session or written to .counsel-review/reports/."""
+import json
+import re
+import time
+from pathlib import Path
+
+from . import LEVEL_ICON, LEVEL_LABEL, LEVELS, gitx
+
+LANG = {'.py': 'py', '.ts': 'ts', '.tsx': 'tsx', '.js': 'js', '.jsx': 'jsx', '.mjs': 'js', '.go': 'go', '.rs': 'rust',
+        '.swift': 'swift', '.kt': 'kotlin', '.java': 'java', '.rb': 'ruby', '.php': 'php', '.cs': 'csharp',
+        '.c': 'c', '.h': 'c', '.cc': 'cpp', '.cpp': 'cpp', '.hpp': 'cpp', '.m': 'objc', '.sql': 'sql', '.sh': 'bash',
+        '.yml': 'yaml', '.yaml': 'yaml', '.json': 'json', '.toml': 'toml', '.md': 'markdown', '.html': 'html',
+        '.css': 'css', '.scss': 'scss', '.vue': 'vue', '.svelte': 'svelte', '.dart': 'dart', '.scala': 'scala'}
+
+
+def _load(run_dir: Path, name, default=None):
+    f = run_dir / name
+    return json.loads(f.read_text()) if f.exists() else default
+
+
+def lang_of(path: str) -> str:
+    return LANG.get(Path(path).suffix.lower(), '')
+
+
+def location(f) -> str:
+    lines = f"{f['start_line']}" if f['start_line'] == f['end_line'] else f"{f['start_line']}-{f['end_line']}"
+    loc = f"**{f['file']}:{lines}** · found by {', '.join(f['skills'])} · confidence: {f['confidence']}"
+    if not f.get('in_diff', True):
+        loc += ' · outside the changed lines'
+    return loc
+
+
+def code_block(f) -> str:
+    sn = f['snippet']
+    last = sn['start'] + len(sn['lines']) - 1
+    width = len(str(last))
+    flagged = set(sn['flagged'])
+    rows = [f"{n:>{width}} {'▶' if n in flagged else ' '} {text}".rstrip()
+            for n, text in enumerate(sn['lines'], sn['start'])]
+    return f"```{lang_of(f['file'])}\n" + '\n'.join(rows) + '\n```'
+
+
+def finding_block(f) -> str:
+    parts = [f"### {LEVEL_ICON[f['level']]} {LEVEL_LABEL[f['level']]} · {f['title']}", location(f), code_block(f),
+             f['blurb'].strip()]
+    if f.get('beyond_diff'):
+        parts.append(f"**Beyond the diff:** {f['beyond_diff'].strip()}")
+    if f.get('fix'):
+        parts.append(f"**Suggested fix:**\n\n```{f.get('fix_lang', '')}\n{f['fix'].rstrip()}\n```")
+    return '\n\n'.join(parts)
+
+
+def counts_table(counts) -> str:
+    head = '| ' + ' | '.join(f'{LEVEL_ICON[lv]} {LEVEL_LABEL[lv]}' for lv in LEVELS) + ' |'
+    return '\n'.join([head, '|---|---|---|', '| ' + ' | '.join(str(counts.get(lv, 0)) for lv in LEVELS) + ' |'])
+
+
+def render(run_dir) -> str:
+    run_dir = Path(run_dir)
+    change = _load(run_dir, 'change.json')
+    found = _load(run_dir, 'findings.json', {'findings': [], 'rejected': [], 'counts': {}})
+    plan = _load(run_dir, 'plan.json', {'run': [], 'skipped': []})
+    state = _load(run_dir, 'state.json', {})
+    when = time.strftime('%Y-%m-%d %H:%M', time.localtime(state.get('started_at', time.time())))
+    skills_run = len(plan.get('run', [])) or len({s for f in found['findings'] for s in f['skills']})
+
+    out = [f"# counsel-review · {change['head']} → {change['base']}"]
+    pr = change.get('pr')
+    if pr:
+        out.append(f"Reviewing [#{pr['number']} {pr['title']}]({pr['url']}) by @{pr['author']}")
+    meta = f"{change['stats']['files']} files changed · {skills_run} skills run · {when}"
+    if change.get('uncommitted'):
+        meta += ' · includes uncommitted changes'
+    out.append(meta)
+    out.append(counts_table(found['counts']))
+    if found['findings']:
+        out.extend(finding_block(f) for f in found['findings'])
+    else:
+        out.append('No findings.')
+    if found.get('rejected'):
+        n = len(found['rejected'])
+        out.append(f"_{n} reported finding{' was' if n == 1 else 's were'} dropped because "
+                   f"{'it' if n == 1 else 'they'} did not point at real lines or were malformed._")
+    if plan.get('skipped'):
+        out.append('## Skills not run\n\n' + '\n'.join(f"- `{s['skill']}`: {s.get('why', '')}".rstrip(': ')
+                                                       for s in plan['skipped']))
+    return '\n\n'.join(out) + '\n'
+
+
+def _exclude(repo_root: Path) -> None:
+    common = Path(gitx.run(['rev-parse', '--git-common-dir'], repo_root).strip())
+    if not common.is_absolute():
+        common = repo_root / common
+    f = common / 'info' / 'exclude'
+    f.parent.mkdir(parents=True, exist_ok=True)
+    text = f.read_text() if f.exists() else ''
+    if '.counsel-review/' not in text.splitlines():
+        f.write_text(text + ('' if text.endswith('\n') or not text else '\n') + '.counsel-review/\n')
+
+
+def write_md(run_dir) -> Path:
+    run_dir = Path(run_dir)
+    change = _load(run_dir, 'change.json')
+    repo = Path(change['repo_root'])
+    _exclude(repo)
+    d = repo / '.counsel-review' / 'reports'
+    d.mkdir(parents=True, exist_ok=True)
+    branch = re.sub(r'[^A-Za-z0-9._-]+', '-', change['head']).strip('-') or 'head'
+    path = d / f"{branch}-{time.strftime('%Y%m%d-%H%M')}.md"
+    path.write_text(render(run_dir))
+    return path

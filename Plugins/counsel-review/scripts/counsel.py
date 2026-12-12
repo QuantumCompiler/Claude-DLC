@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from counsel_core import catalog, change, findings, routines, runs, settings  # noqa: E402
+from counsel_core import catalog, change, findings, report, routines, runs, settings  # noqa: E402
 
 COMMANDS = {}
 
@@ -73,6 +73,17 @@ def cmd_findings(a):
     return json.loads(f.read_text()) if f.exists() else {'findings': [], 'rejected': [], 'counts': None}
 
 
+@command('render')
+def cmd_render(a):
+    d = runs.run_dir(a.run)
+    output = a.output or runs.load_state(a.run)['inputs']['output']
+    if output == 'md':
+        path = report.write_md(d)
+        runs.set_report(a.run, str(path))
+        return {'path': str(path)}
+    return {'markdown': report.render(d)}
+
+
 @command('cleanup')
 def cmd_cleanup(a):
     return {'removed': change.cleanup(runs.load_change(a.run))}
@@ -101,6 +112,9 @@ def parser():
     s.add_argument('--cwd', default='.')
     for name in ('cleanup', 'check', 'findings'):
         sub.add_parser(name).add_argument('--run', required=True)
+    rd = sub.add_parser('render')
+    rd.add_argument('--run', required=True)
+    rd.add_argument('--output', choices=['session', 'md'])
     return p, sub
 
 
