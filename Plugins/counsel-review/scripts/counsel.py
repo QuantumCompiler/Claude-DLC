@@ -105,6 +105,16 @@ def cmd_paths(a):
 
 @command('settings')
 def cmd_settings(a):
+    if a.set or a.reset:
+        values = {}
+        for pair in a.set:
+            key, sep, value = pair.partition('=')
+            if not sep:
+                raise ValueError(f'--set needs key=value, not {pair!r}')
+            values[key.strip()] = value
+        return settings.save(values, a.reset)
+    if getattr(a, 'all'):
+        return settings.describe()
     s = settings.save_defaults(a.mode, a.routine, a.output) if (a.mode or a.routine or a.output) else settings.load()
     return {k: s[k] for k in ('mode', 'routine', 'output')}
 
@@ -146,6 +156,9 @@ def parser():
     se.add_argument('--mode', choices=['self', 'peer'])
     se.add_argument('--routine')
     se.add_argument('--output', choices=['session', 'md', 'pr'])
+    se.add_argument('--all', action='store_true', help='every setting and review skill, for the settings pane')
+    se.add_argument('--set', action='append', default=[], metavar='KEY=VALUE')
+    se.add_argument('--reset', action='append', default=[], metavar='KEY')
     rd = sub.add_parser('render')
     rd.add_argument('--run', required=True)
     rd.add_argument('--output', choices=['session', 'md'])

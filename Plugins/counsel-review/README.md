@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.1.2.
+Status: version 0.1.3.
 
 ## Install
 
@@ -32,6 +32,7 @@ It needs Python 3.11 or later, and `gh` for GitHub or `glab` for GitLab when rev
 | `/cr self --output md` | The same, written to `.counsel-review/reports/<branch>-<time>.md` in the repository (kept out of git) |
 | `/cr peer 482` | Reviews GitHub PR #482 in a temporary worktree; your checkout is never touched |
 | `/cr peer !97 --routine pre-release --output pr` | Reviews GitLab MR !97 with a custom routine, then shows the draft comments and posts them only if you say yes |
+| `/counsel-review:settings` (or `/cr settings`) | Opens the settings pane: the defaults, the hunter and reviewer models, GitLab hosts, and an on/off switch for each review skill |
 | `/cr setup` | Opens the setup pane: dropdowns for mode, routine and output, fields for the PR/MR and base branch, then **Run review** or **Save as my defaults** |
 | `/cr routines` | Lists routines and review skills; `/cr routines new <name>` and `/cr routines new-skill <name>` make your own |
 | `/cr pane` | Opens the findings pane |
@@ -46,7 +47,20 @@ You can also just ask: "review my branch", "review MR 97 and post it". The skill
 | routine | `default` (every enabled skill, the hunter chooses), or one of your own | `default` |
 | output | `session`: the report in the conversation. `md`: a markdown file. `pr`: inline comments plus a summary on the PR/MR, after you approve the draft | `session` |
 
-Change the defaults with **Save as my defaults** in `/cr setup`, or in `settings.toml` in the plugin's data folder (`python3 scripts/counsel.py paths` prints it):
+Change the defaults with **Save as my defaults** in `/cr setup`, or with the settings pane.
+
+### Settings
+
+`/counsel-review:settings` (or `/cr settings`) opens a pane with every setting:
+
+- **Defaults:** mode, routine and output, for a bare `/counsel-review` and `/cr setup`.
+- **Models:** the hunter's and the reviewers' (`inherit` is this session's model; `haiku`, `sonnet`, `opus`, `fable`).
+- **GitLab:** self-hosted GitLab servers, comma-separated.
+- **Review skills:** an On/Off switch for each one. A skill switched off is left out of routines that use `"all"`; a routine that names it still runs it.
+
+**Reset** puts one setting back to its default, and **Save** writes every change at once. A value that isn't allowed is refused, and nothing is saved. Without the mod, the same command shows the settings as text.
+
+They live in `settings.toml` in the plugin's data folder (`python3 scripts/counsel.py paths` prints it), which you can also edit by hand:
 
 ```toml
 mode = "self"
@@ -55,6 +69,7 @@ output = "session"
 gitlab_hosts = ["gitlab.example.com"]   # self-hosted GitLab
 hunter_model = "sonnet"
 reviewer_model = "inherit"
+skills_off = ["performance"]           # review skills switched off
 ```
 
 ## The status line

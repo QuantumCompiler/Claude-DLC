@@ -9,11 +9,16 @@ import { LEVEL_HEADINGS, detail } from '../src/findings'
 import type { Finding, PaneData } from '../src/findings'
 import { MODE_OPTIONS, OUTPUT_OPTIONS, newSetup, runArgs } from '../src/setup'
 import type { Setup } from '../src/setup'
+import {
+  GROUPS, edit, label, newDraft, options, pending, reset, saveArgs, shown, skillOn, toggleSkill,
+} from '../src/settings'
+import type { Described, Draft, Row } from '../src/settings'
 import { countsText, statusLine, statusSentence } from '../src/status'
 import type { HelperState } from '../src/status'
 
 const PANE_ID = 'counsel-review'
 const SETUP_ID = 'counsel-review-setup'
+const SETTINGS_ID = 'counsel-review-settings'
 const POLL_MS = 3000
 const IDLE_EVERY = 10 // while idle, read the state every 10th tick (30 s)
 const PYTHONS = ['python3', '/opt/homebrew/bin/python3', '/usr/local/bin/python3', '/usr/bin/python3']
@@ -28,6 +33,8 @@ let opensPaneWhenDone = false
 let pane: PaneData = { findings: [], counts: null, label: '' }
 const expanded = new Set<string>()
 let setup: Setup | undefined
+let described: Described | undefined
+let draft: Draft = newDraft()
 let python: { path: string; root: string; env: Record<string, string> } | undefined
 
 /** Finds a Python 3.11+ once, and the plugin's folder. */
@@ -249,6 +256,99 @@ function drawSetup($: EngineInterface, e: RenderInput): RenderElement {
   )
 }
 
+function changeDraft($: EngineInterface, next: Draft): void {
+  draft = next
+  $.ui.invalidate('ui.render')
+}
+
+async function openSettings($: EngineInterface): Promise<void> {
+  described = await runHelper<Described>($, ['settings', '--all'])
+  draft = newDraft()
+  $.ui.invalidate('ui.render')
+  await $.ui.open({ id: SETTINGS_ID, title: 'counsel-review settings', focus: true, closeOnEscape: true })
+}
+
+/** Saves every change at once; on a refused value nothing is saved and the edits stay. */
+async function saveSettings($: EngineInterface): Promise<void> {
+  const d = described
+  const count = pending(draft)
+  if (d === undefined || count === 0) return changeDraft($, { ...draft, note: 'Nothing to save.' })
+  described = await runHelper<Described>($, saveArgs(draft, d.skills))
+  changeDraft($, { ...newDraft(), note: `Saved ${count} change${count === 1 ? '' : 's'} to ${described.file}.` })
+  void refresh($)
+}
+
+function drawSettingRow($: EngineInterface, e: RenderInput, row: Row): RenderElement {
+  const { Box, Button, Input, Select, Text } = $.ui.resolve(e)
+  const text = shown(row, draft)
+  const resetting = draft.resets.includes(row.key)
+  const where = resetting ? 'back to the default on save' : draft.edits[row.key] !== undefined ? 'changed, not saved' : row.set ? 'set in settings.toml' : 'default'
+  return (
+    <Box key={`row-${row.key}`} flexDirection="column">
+      {row.kind === 'choice'
+        ? <Select key={`v-${row.key}`} label={label(row.key)} options={options(row, text)} value={text}
+            onSelect={v => changeDraft($, edit(draft, row, v))} />
+        : <Input key={`v-${row.key}`} label={label(row.key)} value={text} placeholder="none"
+            onInput={v => changeDraft($, edit(draft, row, v))} onSubmit={v => changeDraft($, edit(draft, row, v))} />}
+      <Box flexDirection="row" gap={2}>
+        <Text dimColor>{where}</Text>
+        {row.set && !resetting && <Button key={`reset-${row.key}`} onPress={() => changeDraft($, reset(draft, row.key))}>Reset</Button>}
+      </Box>
+    </Box>
+  )
+}
+
+function drawSettings($: EngineInterface, e: RenderInput): RenderElement {
+  const { Box, Button, Select, Text } = $.ui.resolve(e)
+  const d = described
+  if (d === undefined) return <Text dimColor>Run /counsel-review:settings to open counsel-review's settings.</Text>
+  const rows = new Map(d.settings.map(r => [r.key, r]))
+  const count = pending(draft)
+  return (
+    <Box flexDirection="column">
+      <Text dimColor>{d.file}</Text>
+      <Box flexDirection="column" overflowY="scroll">
+        {GROUPS.map(g => (
+          <Box key={`group-${g.title}`} flexDirection="column" marginTop={1}>
+            <Text bold>{g.title}</Text>
+            <Text dimColor>{g.note}</Text>
+            {g.keys.flatMap(k => {
+              const row = rows.get(k)
+              return row === undefined ? [] : [drawSettingRow($, e, row)]
+            })}
+          </Box>
+        ))}
+        <Box key="group-skills" flexDirection="column" marginTop={1}>
+          <Text bold>Review skills</Text>
+          <Text dimColor>Off: no routine that uses "all" runs it. A routine that names it still does.</Text>
+          {d.skills.map(s => (
+            <Box key={`skill-${s.name}`} flexDirection="column">
+              {s.file_enabled
+                ? <Select key={`on-${s.name}`} label={`${s.name}${s.local ? ' (local)' : ''}`}
+                    options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]}
+                    value={skillOn(s, draft) ? 'on' : 'off'}
+                    onSelect={v => changeDraft($, toggleSkill(draft, s, v === 'on'))} />
+                : <Text key={`on-${s.name}`}>{s.name}: off in its own file</Text>}
+              <Text dimColor>{s.applies}</Text>
+            </Box>
+          ))}
+          {d.skills_off_set && !draft.resets.includes('skills_off') && (
+            <Button key="reset-skills" onPress={() => changeDraft($, reset(draft, 'skills_off'))}>Turn every skill back on</Button>
+          )}
+        </Box>
+      </Box>
+      <Box flexDirection="row" gap={2} marginTop={1}>
+        <Button key="save" autoFocus onPress={() => void saveSettings($).catch(err => changeDraft($, { ...draft, note: failed('Not saved', err) }))}>
+          {count > 0 ? `Save ${count} change${count === 1 ? '' : 's'}` : 'Save'}
+        </Button>
+        <Button key="discard" onPress={() => changeDraft($, newDraft())}>Discard changes</Button>
+        <Button key="close" onPress={() => void $.ui.close({ id: SETTINGS_ID })}>Close</Button>
+      </Box>
+      {draft.note !== '' && <Text dimColor>{draft.note}</Text>}
+    </Box>
+  )
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const started = await next(e)
@@ -256,7 +356,7 @@ export const register: Register = on => {
     await $.command.register({
       name: 'counsel-review',
       description: 'Review your branch or a PR/MR: Critical, Medium and Low findings, line by line',
-      argumentHint: '<self|peer|setup> [PR/MR] [--routine name] [--output session|md|pr] [--base ref]',
+      argumentHint: '<self|peer|setup|settings> [PR/MR] [--routine name] [--output session|md|pr] [--base ref]',
       aliases: ['cr'],
     })
     startPolling($)
@@ -273,6 +373,10 @@ export const register: Register = on => {
     if (parsed.setup === true) {
       await openSetup($)
       return { text: 'counsel-review setup opened.', isTextDisplayOnly: true }
+    }
+    if (parsed.settings === true) {
+      await openSettings($)
+      return { text: 'counsel-review settings opened.', isTextDisplayOnly: true }
     }
     if (parsed.pane === true) {
       await $.ui.open({ id: PANE_ID, title: 'counsel-review' })
@@ -291,4 +395,16 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'Pane', requestId: PANE_ID }, ($, e) => drawPane($, e))
   on('ui.render', { component: 'Pane', requestId: SETUP_ID }, ($, e) => drawSetup($, e))
+
+  // /counsel-review:settings is the plugin's skill; answering it here opens the pane instead of a model turn.
+  on('command.run', { command: 'counsel-review:settings' }, async ($, e, next) => {
+    try {
+      await openSettings($)
+      return { text: 'counsel-review settings opened.', isTextDisplayOnly: true }
+    } catch (error) {
+      $.ui.log(failed('counsel-review settings pane', error), { to: 'debug' })
+      return next(e) // the skill shows the settings as text instead
+    }
+  })
+  on('ui.render', { component: 'Pane', requestId: SETTINGS_ID }, ($, e) => drawSettings($, e))
 }

@@ -15,6 +15,8 @@ export type Inputs = {
   pane?: true
   /** `/counsel-review setup` opens the setup pane. */
   setup?: true
+  /** `/counsel-review settings` opens the settings pane. */
+  settings?: true
   errors: string[]
 }
 
@@ -33,6 +35,10 @@ export function parseArgs(text: string): Inputs {
   }
   if (words[0] === 'setup') {
     out.setup = true
+    return out
+  }
+  if (words[0] === 'settings') {
+    out.settings = true
     return out
   }
   if (words[0] === 'pane') {
