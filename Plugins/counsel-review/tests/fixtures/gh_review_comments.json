@@ -1,0 +1,1 @@
+[{"path": "src/auth.ts", "line": 42, "body": "Should this reject a missing header?", "user": {"login": "lee"}}]

@@ -2,7 +2,7 @@
 import re
 from pathlib import Path
 
-from . import gitx
+from . import forge, gitx
 
 HUNK = re.compile(r'^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@')
 
@@ -126,6 +126,66 @@ def collect_self(repo, base=None) -> dict:
         'stats': _summarise(files),
         'pr': None,
     }
+
+
+def _resolve_kind(root, target_info, kind):
+    from . import settings
+    hosts = settings.load()['gitlab_hosts']
+    if kind:
+        return kind
+    if target_info['kind']:
+        return target_info['kind']
+    found = forge.detect(gitx.remote_url(root), hosts)
+    if found:
+        return found
+    raise forge.ForgeError(
+        "can't tell whether this repository is on GitHub or GitLab from its origin remote; "
+        'write the PR as #N (GitHub) or !N (GitLab), or add the host to gitlab_hosts in settings.toml')
+
+
+def collect_peer(repo, target, run_id, kind=None, runner=None) -> dict:
+    """Someone else's PR/MR, checked out into a temporary worktree; the user's checkout is never touched."""
+    from . import paths
+    runner = runner or forge.run_cli
+    root = gitx.root(repo)
+    info = forge.parse_target(target)
+    kind = _resolve_kind(root, info, kind)
+    pr = forge.fetch_pr(kind, info['number'], root, runner=runner)
+    head_sha = pr['head_sha']
+    if not gitx.ok(['cat-file', '-e', head_sha + '^{commit}'], root):
+        gitx.run(['fetch', '--quiet', 'origin', forge.fetch_ref(kind, info['number'])], root)
+    base_ref = f"origin/{pr['base']}" if gitx.ok(['rev-parse', '--verify', '--quiet', f"refs/remotes/origin/{pr['base']}"], root) else pr['base']
+    if base_ref.startswith('origin/'):
+        gitx.ok(['fetch', '--quiet', 'origin', pr['base']], root)
+    base_sha = gitx.merge_base(root, base_ref, head_sha)
+    wt = paths.local_dir('worktrees') / run_id
+    wt.parent.mkdir(parents=True, exist_ok=True)
+    gitx.run(['worktree', 'add', '--detach', '--quiet', str(wt), head_sha], root)
+    files = _diff_against(wt, base_sha)
+    return {
+        'mode': 'peer',
+        'forge': kind,
+        'repo_root': str(root),
+        'review_root': str(wt),
+        'base': pr['base'],
+        'base_sha': base_sha,
+        'head': pr['head_ref'],
+        'head_sha': head_sha,
+        'uncommitted': False,
+        'files': [_public(f) for f in files],
+        'stats': _summarise(files),
+        'pr': pr,
+    }
+
+
+def cleanup(c: dict) -> bool:
+    """Removes a peer review's worktree; nothing to do for self mode."""
+    if c.get('mode') != 'peer' or c['review_root'] == c['repo_root']:
+        return False
+    if Path(c['review_root']).exists():
+        gitx.run(['worktree', 'remove', '--force', c['review_root']], c['repo_root'])
+    gitx.ok(['worktree', 'prune'], c['repo_root'])
+    return True
 
 
 def _public(f):

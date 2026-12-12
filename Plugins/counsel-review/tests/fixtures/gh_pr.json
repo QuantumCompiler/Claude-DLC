@@ -1,0 +1,1 @@
+{"number": 482, "url": "https://github.com/acme/app/pull/482", "title": "Refactor auth middleware", "body": "Moves the token check into requireAuth.", "author": {"login": "sam"}, "headRefOid": "HEADSHA", "baseRefName": "main", "headRefName": "auth-refactor", "comments": [{"author": {"login": "lee"}, "body": "Looks fine overall."}]}
