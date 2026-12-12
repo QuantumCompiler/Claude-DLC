@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from counsel_core import catalog, change, findings, report, routines, runs, settings  # noqa: E402
+from counsel_core import catalog, change, comments, findings, report, routines, runs, settings  # noqa: E402
 
 COMMANDS = {}
 
@@ -84,6 +84,16 @@ def cmd_render(a):
     return {'markdown': report.render(d)}
 
 
+@command('comments')
+def cmd_comments(a):
+    return comments.build(runs.run_dir(a.run))
+
+
+@command('post')
+def cmd_post(a):
+    return comments.post(runs.run_dir(a.run), yes=a.yes)
+
+
 @command('cleanup')
 def cmd_cleanup(a):
     return {'removed': change.cleanup(runs.load_change(a.run))}
@@ -112,6 +122,10 @@ def parser():
     s.add_argument('--cwd', default='.')
     for name in ('cleanup', 'check', 'findings'):
         sub.add_parser(name).add_argument('--run', required=True)
+    sub.add_parser('comments').add_argument('--run', required=True)
+    po = sub.add_parser('post')
+    po.add_argument('--run', required=True)
+    po.add_argument('--yes', action='store_true', help='only after the user agreed to the draft')
     rd = sub.add_parser('render')
     rd.add_argument('--run', required=True)
     rd.add_argument('--output', choices=['session', 'md'])
