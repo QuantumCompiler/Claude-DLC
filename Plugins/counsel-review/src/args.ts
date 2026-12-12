@@ -9,6 +9,8 @@ export type Inputs = {
   base?: string
   /** The repository to review, when not the conversation's own (a folder; quoted when it has spaces). */
   repo?: string
+  /** Extra folders and files the reviewers read as context (`--context <path>`, repeatable; quoted with spaces). */
+  context?: string[]
   /** Peer mode with no local copy: review a clone of the PR/MR link's repository. */
   clone?: true
   /** Peer mode with no local copy: review only the PR/MR's diff, fetched from the forge. */
@@ -75,6 +77,7 @@ export function parseArgs(text: string): Inputs {
       if (flag === 'routine') out.routine = value
       else if (flag === 'base') out.base = value
       else if (flag === 'repo') out.repo = value
+      else if (flag === 'context') (out.context ??= []).push(value)
       else if (flag === 'output') continue // gone: every review opens in the app, where you post, save or export it
       else if (flag === 'mode') positional.unshift(value)
       else if (flag === 'target') positional.push(value)
@@ -104,8 +107,14 @@ export function toReviewArgs(i: Inputs): string {
   if (i.target !== undefined) parts.push(i.target)
   if (i.routine !== undefined) parts.push('--routine', i.routine)
   if (i.base !== undefined) parts.push('--base', i.base)
-  if (i.repo !== undefined) parts.push('--repo', /[\s"]/.test(i.repo) ? `"${i.repo.replace(/"/g, '')}"` : i.repo)
+  if (i.repo !== undefined) parts.push('--repo', quoted(i.repo))
   if (i.clone === true) parts.push('--clone')
   if (i.diffOnly === true) parts.push('--diff-only')
+  for (const c of i.context ?? []) parts.push('--context', quoted(c))
   return parts.join(' ')
+}
+
+/** A path as one argument: quoted when it has spaces (a quote can't be inside one, so none is kept). */
+function quoted(p: string): string {
+  return /[\s"]/.test(p) ? `"${p.replace(/"/g, '')}"` : p
 }

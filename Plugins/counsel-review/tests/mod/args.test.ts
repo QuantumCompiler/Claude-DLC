@@ -78,3 +78,11 @@ test('Send names one review by its id, and nothing else', () => {
   expect(sendId({ kind: 'send_review', id: '20261212-144747-5e1d; rm -rf ~' })).toBe(null)
   expect(sendId({ kind: 'send_review' })).toBe(null)
 })
+
+test('attached context folders and files go to the review skill, one --context each', () => {
+  const s = reviewEvent({ mode: 'self', context: ['/work/docs', '/work/My Notes/spec.md', 3] })
+  expect(s.context).toEqual(['/work/docs', '/work/My Notes/spec.md'])
+  expect(runArgs(s)).toEqual({ args: 'self --context /work/docs --context "/work/My Notes/spec.md"' })
+  expect(parseArgs('self --context /work/docs --context "/work/My Notes/spec.md"').context).toEqual(['/work/docs', '/work/My Notes/spec.md'])
+  expect(runArgs({ ...s, context: ['docs'] })).toEqual({ problem: 'Context folders and files need their full path.' })
+})

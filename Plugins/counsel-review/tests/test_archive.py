@@ -58,6 +58,15 @@ class ArchiveTest(DataDirCase):
         self.assertIn('Make it three.', out['markdown'])
         self.assertEqual(archive.detail(run_id)['outcome']['markdown'], out['path'])
         self.assertEqual(archive.detail(run_id)['outcome']['exports'][0]['report'], 1)
+        # Viewing it: by its number, never by a path.
+        self.assertEqual(archive.read_export(run_id, '1')['markdown'], out['markdown'])
+        self.assertEqual(archive.detail(run_id)['history']['reports'][0]['exports'][0]['n'], 1)
+        for bad in ('2', '0', '../etc/passwd'):
+            with self.assertRaises(ValueError):
+                archive.read_export(run_id, bad)
+        Path(out['path']).unlink()
+        with self.assertRaisesRegex(ValueError, 'no longer there'):
+            archive.read_export(run_id, 1)
         archive.save_for_later(run_id)
         self.assertTrue(archive.listing(str(repo))['reviews'][0]['outcome']['saved_at'])
 

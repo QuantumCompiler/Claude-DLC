@@ -77,6 +77,8 @@ class AppServerTest(unittest.TestCase):
         self.assertEqual(self.call('POST', '/api/event', {'kind': 'start_review', 'mode': ['self']})[0], 400)
         self.assertEqual(self.call('POST', '/api/event', {'kind': 'start_review', 'clone': 'yes'})[0], 400)
         self.assertEqual(self.call('POST', '/api/event', {'kind': 'start_review', 'repo': 7})[0], 400)
+        self.assertEqual(self.call('POST', '/api/event', {'kind': 'start_review', 'context': '/a'})[0], 400)
+        self.assertEqual(self.call('POST', '/api/event', {'kind': 'start_review', 'context': ['/a', 3]})[0], 400)
         self.assertEqual(self.call('POST', '/api/event', {'kind': 'send_review', 'id': '; rm -rf'})[0], 400)
 
     def test_says_whether_a_page_is_open(self):

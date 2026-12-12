@@ -84,8 +84,10 @@ def valid_event(body) -> bool:
     if kind in CHAT_EVENTS:
         return True
     if kind == 'start_review':
+        ctx = body.get('context', [])
         return (all(isinstance(body.get(k, ''), str) for k in REVIEW_FIELDS)
-                and all(isinstance(body.get(k, False), bool) for k in ('save', 'clone', 'diff')))
+                and all(isinstance(body.get(k, False), bool) for k in ('save', 'clone', 'diff'))
+                and isinstance(ctx, list) and len(ctx) <= 20 and all(isinstance(x, str) and x for x in ctx))
     if kind == 'send_review':
         from counsel_core import archive
         return (isinstance(body.get('id'), str) and bool(archive.RUN_ID.match(body['id']))
@@ -216,6 +218,9 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             if u.path == '/api/reviews':
                 from counsel_core import archive
                 return self._answer(archive.listing, cwd)
+            if u.path == '/api/review/markdown':
+                from counsel_core import archive
+                return self._answer(archive.read_export, (q.get('id') or [''])[0], (q.get('n') or [''])[0])
             if u.path == '/api/review/preview':
                 from counsel_core import archive
                 return self._answer(archive.preview, (q.get('id') or [''])[0])
@@ -226,7 +231,7 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 from counsel_core import repos
                 arg = (q.get('path') or q.get('link') or [''])[0]
                 fn = {'/api/repos': lambda: repos.known(cwd), '/api/repo': lambda: repos.describe(arg),
-                      '/api/folders': lambda: repos.folders(arg or None), '/api/pr': lambda: repos.pr_link(arg, cwd)}[u.path]
+                      '/api/folders': lambda: repos.folders(arg or None, files=(q.get('files') or [''])[0] == '1'), '/api/pr': lambda: repos.pr_link(arg, cwd)}[u.path]
                 return self._answer(fn)
             if u.path == '/api/routines':
                 return self._answer(routines_and_skills)

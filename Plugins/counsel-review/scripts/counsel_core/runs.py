@@ -44,7 +44,39 @@ def _save_state(run_id: str, state: dict) -> None:
     _write(run_dir(run_id) / 'state.json', state)
 
 
-def start(repo, mode, target, routine, base, clone=False, diff_only=False) -> dict:
+CONTEXT_MAX = 20
+
+
+def context_items(paths) -> list:
+    """Extra folders and files the user attached to a review, checked: each must exist. Kept with the run so the
+    reviewers read them and the review's page shows what was fed in."""
+    out, seen = [], set()
+    for raw in paths or []:
+        p = Path(str(raw)).expanduser()
+        if not p.is_absolute():
+            raise ValueError(f'context: {raw} is not a full path')
+        p = p.resolve()
+        if str(p) in seen:
+            continue
+        seen.add(str(p))
+        if p.is_dir():
+            n = 0
+            for _, dirs, fs in os.walk(p):
+                dirs[:] = [x for x in dirs if not x.startswith('.') and x != 'node_modules']
+                n += sum(1 for x in fs if not x.startswith('.'))
+                if n > 10000:
+                    break
+            out.append({'path': str(p), 'kind': 'folder', 'files': n})
+        elif p.is_file():
+            out.append({'path': str(p), 'kind': 'file', 'size': p.stat().st_size})
+        else:
+            raise ValueError(f'context: {p} does not exist')
+    if len(out) > CONTEXT_MAX:
+        raise ValueError(f'context: at most {CONTEXT_MAX} folders and files')
+    return out
+
+
+def start(repo, mode, target, routine, base, clone=False, diff_only=False, context=None) -> dict:
     """Starts a review run. repo: the local repository (for peer mode, a local copy of the PR's repository);
     clone: peer mode with no local copy, reviewed from a clone of the PR link's repository."""
     if mode not in MODES:
@@ -56,6 +88,7 @@ def start(repo, mode, target, routine, base, clone=False, diff_only=False) -> di
     except ValueError as e:
         raise ValueError(f'routine: {e}')
     pool = catalog.pool(r)
+    attached = context_items(context)
     if (clone or diff_only) and mode != 'peer':
         raise ValueError('only a peer review can be done without a local copy')
     if clone:
@@ -72,7 +105,7 @@ def start(repo, mode, target, routine, base, clone=False, diff_only=False) -> di
     run_id = time.strftime('%Y%m%d-%H%M%S') + '-' + secrets.token_hex(2)
     d = runs_dir() / run_id
     (d / 'findings').mkdir(parents=True)
-    inputs = {'mode': mode, 'target': target, 'routine': r['name'], 'forge': None}
+    inputs = {'mode': mode, 'target': target, 'routine': r['name'], 'forge': None, 'context': attached}
     state = {'run_id': run_id, 'repo_root': str(root) if root else None, 'inputs': inputs, 'phase': 'collecting',
              'reviewers': {'done': 0, 'total': 0}, 'counts': None, 'started_at': time.time(), 'report': None}
     _save_state(run_id, state)

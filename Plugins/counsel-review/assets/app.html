@@ -182,6 +182,23 @@
   .finish-card .send-bar, .history-card .send-bar { flex-wrap: wrap; gap: 10px; margin: 4px 0 0; }
   .finish-card .send-bar .info, .history-card .send-bar .info { flex-basis: 100%; }
   .finish-card .send-bar .btn-gap, .history-card .send-bar .btn-gap { flex: 1; }
+  .btn.small { padding: 4px 10px; font-size: 13px; }
+  .ctx-list { display: flex; flex-wrap: wrap; gap: 6px; }
+  .ctx-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 3px 4px 3px 10px; font-size: 13px; background: var(--soft); }
+  .ctx-x { border: 0; background: transparent; color: var(--dim); cursor: pointer; font-size: 15px; line-height: 1; padding: 0 6px; }
+  .ctx-x:hover { color: var(--text); }
+  .picker-row input[type=checkbox] { margin: 0 4px 0 0; flex: none; }
+  .picker-file { flex: 1; font-size: 13px; padding: 6px 0; cursor: pointer; overflow-wrap: anywhere; }
+  .ctx-picker .picker-head code.ctx-where { white-space: normal; overflow-wrap: anywhere; line-height: 1.4; }
+  .ctx-picker .picker-row { padding: 2px 12px; }
+  .ctx-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  .ctx-bar .btn, .ctx-picker .picker-head .btn { white-space: nowrap; flex: none; }
+  .ctx-bar .note { min-width: 0; }
+  .md-files { flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+  .md-viewer { border: 1px solid var(--accent); border-radius: 10px; overflow: hidden; margin-bottom: 12px; }
+  .md-viewer .gh-head { flex-wrap: wrap; }
+  pre.md-source { margin: 0; white-space: pre-wrap; font-size: 12.5px; max-height: 520px; overflow: auto; }
+  .md-viewer .gh-body > .doc { max-height: 620px; overflow: auto; }
   .hist-nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 10px; }
   .hist-pill { border: 1px solid var(--line); background: transparent; color: var(--dim); border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; }
   .hist-pill.on { background: var(--soft); color: var(--text); border-color: var(--accent); }
@@ -954,7 +971,8 @@
           var diffOnly = !!r.inputs.diff_only;
           post({ kind: 'start_review', mode: r.inputs.mode, target: r.inputs.target || '', routine: r.inputs.routine,
                  base: r.inputs.mode === 'self' ? (r.base || '') : '',
-                 repo: diffOnly || r.same_repo ? '' : r.repo_root, diff: diffOnly, save: false })
+                 repo: diffOnly || r.same_repo ? '' : r.repo_root, diff: diffOnly, save: false,
+                 context: ((r.meta && r.meta.context) || []).filter(function (c) { return c.exists; }).map(function (c) { return c.path; }) })
             .then(function () { go('#/reviews'); })
             .catch(function (e) { again.disabled = false; msg.textContent = 'Not started: ' + e.message; });
         });
@@ -1023,6 +1041,20 @@
       var stt = r.stats || {};
       if (r.files) pair('Change', r.files + ' file' + (r.files === 1 ? '' : 's') + (stt.added !== undefined ? ', +' + stt.added + ' −' + (stt.removed || 0) : ''));
       pair('Routine', r.inputs.routine);
+      var ctx = (r.meta && r.meta.context) || [];
+      if (ctx.length) {
+        var cl = el('div', 'meta-list');
+        ctx.forEach(function (c) {
+          var row = el('div');
+          row.appendChild(document.createTextNode(c.kind === 'file' ? '📄 ' : '📁 '));
+          row.appendChild(el('code', '', shortPath(c.path)));
+          var bits = c.kind === 'file' ? (c.size < 1024 ? c.size + ' B' : Math.round(c.size / 1024) + ' KB')
+                                        : (c.files > 10000 ? 'over 10,000 files' : c.files + ' file' + (c.files === 1 ? '' : 's'));
+          row.appendChild(el('span', 'note', ' · ' + bits + (c.exists ? '' : ' · no longer there')));
+          cl.appendChild(row);
+        });
+        pair('Extra context', cl);
+      }
       pair('When', when(r.started_at) + (took(r) ? ' · took ' + took(r) : ''));
       pair('Status', STATUS[r.status] || r.status);
       var o = r.outcome || {};
@@ -1049,7 +1081,15 @@
             var row = el('div');
             row.appendChild(document.createTextNode('report ' + e.report + ': '));
             row.appendChild(el('code', '', shortPath(e.path)));
-            row.appendChild(el('span', 'note', ' · ' + when(e.at) + (e.exists ? '' : ' · no longer there')));
+            row.appendChild(el('span', 'note', ' · ' + when(e.at) + (e.exists ? ' · ' : ' · no longer there')));
+            if (e.exists) {
+              var v = el('button', 'link', 'View'); v.type = 'button';
+              v.addEventListener('click', function () {
+                var hc = document.getElementById('history-card');
+                if (hc && hc.openExport) { hc.openExport(e.n); hc.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+              });
+              row.appendChild(v);
+            }
             ml.appendChild(row);
           });
           if (exps.length > 3) ml.appendChild(el('div', 'note', (exps.length - 3) + ' earlier'));
@@ -1226,7 +1266,7 @@
   function historyCard(r, reload) {
     var hist = r.history || { reports: [], posts: [] };
     var card = el('div', 'card history-card'); card.id = 'history-card';
-    var st = { tab: hist.reports.length ? 'reports' : 'posts', pick: { reports: 0, posts: 0 }, checking: false, checkMsg: '' };
+    var st = { tab: hist.reports.length ? 'reports' : 'posts', pick: { reports: 0, posts: 0 }, checking: false, checkMsg: '', viewing: null };
     var head = el('div', 'row-flex');
     head.appendChild(el('h2', '', 'Reports and posts'));
     head.appendChild(el('span', 'spacer'));
@@ -1315,6 +1355,19 @@
       box.appendChild(meta);
       if (b.kind === 'report' && b === hist.reports[0] && b.fresh === false) box.appendChild(el('div', 'banner', 'Your choices changed since this report. Generate a fresh report above to include them.'));
       if (b.kind === 'post' && b.legacy) box.appendChild(el('div', 'note', 'Posted before reports were kept: what went out, as recorded then.'));
+      if (b.kind === 'report' && b.exports && b.exports.length) {
+        var files = el('div', 'row-flex md-files');
+        files.appendChild(el('span', 'note', 'Markdown files:'));
+        b.exports.slice().reverse().forEach(function (e) {
+          var btn = button((st.viewing && st.viewing.n === e.n ? '▾ ' : '') + 'View · ' + when(e.at), 'small', function () {
+            if (st.viewing && st.viewing.n === e.n) { st.viewing = null; draw(); } else openExport(e.n);
+          });
+          if (!e.exists) { btn.disabled = true; btn.title = e.path + ' is no longer there'; btn.textContent = 'Gone · ' + when(e.at); }
+          files.appendChild(btn);
+        });
+        box.appendChild(files);
+        if (st.viewing && b.exports.some(function (e) { return e.n === st.viewing.n; })) box.appendChild(mdViewer(st.viewing));
+      }
       var tools = el('div', 'row-flex h-tools');
       var secs = [];
       var all = el('button', 'link', 'Expand all'); all.type = 'button';
@@ -1341,8 +1394,6 @@
       var bar = el('div', 'send-bar');
       var info = el('div', 'info'), line = el('div', 'note');
       info.appendChild(line);
-      var copyBox = el('span');
-      info.appendChild(copyBox);
       bar.appendChild(info);
       var target = (r.post && r.post.label) || 'the PR/MR';
       var possible = canPost(r), check = g.post || { ok: false };
@@ -1352,13 +1403,11 @@
       if (why) line.className = 'note bad';
       var md = button('Export Markdown', '', function () {
         md.disabled = true;
-        api('/api/review/export', { method: 'POST', body: JSON.stringify({ id: r.run_id }) }).then(function (d) {
-          md.disabled = false;
-          line.className = 'note'; line.textContent = 'Saved report ' + g.n + ' to ' + d.path;
-          copyBox.textContent = '';
-          var cp = el('button', 'link', 'Copy the Markdown'); cp.type = 'button';
-          cp.addEventListener('click', function () { navigator.clipboard.writeText(d.markdown).then(function () { cp.textContent = 'Copied'; }); });
-          copyBox.appendChild(cp);
+        api('/api/review/export', { method: 'POST', body: JSON.stringify({ id: r.run_id }) }).then(function () {
+          return refreshHistory().then(function () {
+            var mine = hist.reports[0] && hist.reports[0].exports || [];
+            if (mine.length) openExport(mine[mine.length - 1].n);
+          });
         }).catch(function (e) { md.disabled = false; line.className = 'note bad'; line.textContent = 'Not exported: ' + e.message; });
       });
       bar.appendChild(md);
@@ -1376,6 +1425,41 @@
       go2.disabled = !possible || !check.ok;
       bar.appendChild(go2);
       return bar;
+    }
+    function refreshHistory() {
+      return api('/api/review?id=' + encodeURIComponent(r.run_id)).then(function (full) { hist = full.history || hist; r.history = hist; });
+    }
+    function openExport(n) {
+      // Shows Markdown file n inside the report it was made from.
+      var rep = null;
+      hist.reports.forEach(function (b, i) { (b.exports || []).forEach(function (e) { if (e.n === n) rep = i; }); });
+      if (rep === null) return;
+      st.tab = 'reports'; st.pick.reports = rep; st.viewing = { n: n, loading: true }; draw();
+      api('/api/review/markdown?id=' + encodeURIComponent(r.run_id) + '&n=' + n).then(function (d) {
+        st.viewing = Object.assign({ n: n, mode: 'rendered' }, d); draw();
+        var v = card.querySelector('.md-viewer'); if (v) v.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }).catch(function (e) { st.viewing = { n: n, error: e.message }; draw(); });
+    }
+    function mdViewer(v) {
+      var box = el('div', 'md-viewer');
+      var h = el('div', 'gh-head');
+      h.appendChild(el('strong', '', 'Markdown file'));
+      if (v.path) h.appendChild(el('code', '', shortPath(v.path)));
+      h.appendChild(el('span', 'spacer'));
+      if (v.markdown) {
+        h.appendChild(seg([{ value: 'rendered', label: 'Rendered' }, { value: 'source', label: 'Source' }], v.mode, function (m) { v.mode = m; draw(); }));
+        var cp = button('Copy', 'small', function () { navigator.clipboard.writeText(v.markdown).then(function () { cp.textContent = 'Copied'; }); });
+        h.appendChild(cp);
+      }
+      h.appendChild(button('Close', 'small', function () { st.viewing = null; draw(); }));
+      box.appendChild(h);
+      var b = el('div', 'gh-body');
+      if (v.loading) b.appendChild(el('div', 'note', 'Loading…'));
+      else if (v.error) b.appendChild(el('div', 'note bad', v.error));
+      else if (v.mode === 'source') { var pre = el('pre', 'md-source'); pre.textContent = v.markdown; b.appendChild(pre); }
+      else b.appendChild(renderDoc(v.markdown));
+      box.appendChild(b);
+      return box;
     }
     function checkReplies() {
       st.checking = true; st.checkMsg = ''; draw();
@@ -1406,6 +1490,7 @@
       });
       body.appendChild(bundle(list[st.pick[st.tab]]));
     }
+    card.openExport = openExport;
     draw();
     // Replies come from the PR/MR: check once when the page opens, if not checked in the last 10 minutes.
     var lastCheck = hist.posts.reduce(function (a, p) { return Math.max(a, p.replies_at || 0); }, 0);
@@ -1816,7 +1901,7 @@
     var f = null, msg = el('div', 'status');
     var OTHER = '__other__', NONE = '__none__', DIFF = '__diff__';
     // repo: the picked folder's details (from /api/repo) or an error; pr: the link read (from /api/pr).
-    var st = { repos: [], current: null, pick: '', other: '', repo: null, repoErr: '', pr: null, prErr: '', copy: DIFF, browsing: false };
+    var st = { repos: [], current: null, pick: '', other: '', repo: null, repoErr: '', pr: null, prErr: '', copy: DIFF, browsing: false, ctxBrowsing: false, ctxSel: {}, ctxAt: '', ctxErr: '' };
     function noCopy() { return st.copy === DIFF || st.copy === NONE; }
 
     function shortPath(p) { return p.replace(/^\/(Users|home)\/[^/]+/, '~'); }
@@ -1875,6 +1960,114 @@
         }).catch(function (e) { box.textContent = ''; box.appendChild(errorCard(e.message)); box.appendChild(button('Close', '', function () { onPick(null); })); });
       }
       open(start);
+      return box;
+    }
+
+    /** Extra context: folders and files the reviewers read as background (a spec, design notes, a related
+     *  repository). Pick several at once in the browser, or paste a full path. */
+    function contextBox() {
+      var wrap = el('div', 'stack-sm');
+      var list = el('div', 'ctx-list');
+      if (!f.context.length) list.appendChild(el('div', 'note', 'None. Attach folders or files the reviewers should read, like a spec or design notes.'));
+      f.context.forEach(function (c, i) {
+        var chip = el('span', 'ctx-chip');
+        chip.appendChild(el('span', '', (c.kind === 'file' ? '📄 ' : '📁 ') + shortPath(c.path)));
+        var x = el('button', 'ctx-x', '×'); x.type = 'button'; x.title = 'Remove';
+        x.addEventListener('click', function () { f.context.splice(i, 1); draw(); });
+        chip.appendChild(x);
+        list.appendChild(chip);
+      });
+      wrap.appendChild(list);
+      var line = el('div', 'row-flex');
+      var inp = el('input'); inp.type = 'text'; inp.placeholder = 'Paste a full path, or browse'; inp.style.flex = '1';
+      function addTyped() {
+        var v = inp.value.trim();
+        if (!v) return;
+        api('/api/folders?path=' + encodeURIComponent(v)).then(function () { addCtx(v, 'folder'); })
+          .catch(function () {
+            var dir = v.replace(/\/[^/]*$/, '') || '/';
+            api('/api/folders?files=1&path=' + encodeURIComponent(dir)).then(function (d) {
+              var hit = (d.files || []).filter(function (x) { return x.path === v || x.name === v.split('/').pop(); })[0];
+              if (hit) addCtx(hit.path, 'file'); else { st.ctxErr = v + ' isn’t a folder or file here.'; draw(); }
+            }).catch(function (e) { st.ctxErr = e.message; draw(); });
+          });
+      }
+      inp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); addTyped(); } });
+      line.appendChild(inp);
+      line.appendChild(button('Add', '', addTyped));
+      line.appendChild(button(st.ctxBrowsing ? 'Close browser' : 'Browse…', '', function () { st.ctxBrowsing = !st.ctxBrowsing; st.ctxSel = {}; draw(); }));
+      wrap.appendChild(line);
+      if (st.ctxErr) wrap.appendChild(el('div', 'note bad', st.ctxErr));
+      if (st.ctxBrowsing) wrap.appendChild(contextPicker());
+      return wrap;
+    }
+    function addCtx(path, kind) {
+      st.ctxErr = '';
+      if (f.context.some(function (c) { return c.path === path; })) { draw(); return; }
+      if (f.context.length >= 20) { st.ctxErr = 'At most 20 folders and files.'; draw(); return; }
+      f.context.push({ path: path, kind: kind });
+      draw();
+    }
+    function contextPicker() {
+      var box = el('div', 'picker ctx-picker');
+      function open(path) {
+        st.ctxAt = path;
+        box.textContent = '';
+        box.appendChild(el('div', 'note', 'Loading…'));
+        api('/api/folders?files=1' + (path ? '&path=' + encodeURIComponent(path) : '')).then(function (d) {
+          box.textContent = '';
+          // The folder you're in, in full, then what you can do: attach it, or attach what you ticked.
+          var head = el('div', 'picker-head');
+          var up = button('↑', 'small', function () { open(d.parent); }); up.disabled = !d.parent; up.title = 'Up one folder';
+          head.appendChild(up);
+          var where = el('code', 'ctx-where', shortPath(d.path)); where.title = d.path;
+          head.appendChild(where);
+          box.appendChild(head);
+          var bar = el('div', 'ctx-bar');
+          var n = Object.keys(st.ctxSel).length;
+          var count = el('span', 'note', n ? n + ' ticked' : 'Tick folders and files, in any folder, then attach them.');
+          bar.appendChild(count);
+          bar.appendChild(el('span', 'spacer'));
+          bar.appendChild(button('Attach this folder', 'small', function () { addCtx(d.path, 'folder'); }));
+          var addSel = button(n ? 'Attach ' + n + ' selected' : 'Attach selected', 'small primary', function () {
+            Object.keys(st.ctxSel).forEach(function (p) { if (!f.context.some(function (c) { return c.path === p; }) && f.context.length < 20) f.context.push({ path: p, kind: st.ctxSel[p] }); });
+            st.ctxSel = {}; st.ctxBrowsing = false; draw();
+          });
+          addSel.disabled = !n;
+          bar.appendChild(addSel);
+          box.appendChild(bar);
+          var list = el('div', 'picker-list');
+          var rows = d.folders.map(function (x) { return { name: x.name, path: x.path, kind: 'folder' }; })
+            .concat((d.files || []).map(function (x) { return { name: x.name, path: x.path, kind: 'file', size: x.size }; }));
+          if (!rows.length) list.appendChild(el('div', 'note', 'Nothing here.'));
+          rows.forEach(function (x) {
+            var row = el('div', 'picker-row');
+            var cb = el('input'); cb.type = 'checkbox'; cb.checked = !!st.ctxSel[x.path];
+            cb.disabled = f.context.some(function (c) { return c.path === x.path; });
+            cb.addEventListener('change', function () {
+              if (cb.checked) st.ctxSel[x.path] = x.kind; else delete st.ctxSel[x.path];
+              var k = Object.keys(st.ctxSel).length;
+              addSel.textContent = k ? 'Attach ' + k + ' selected' : 'Attach selected'; addSel.disabled = !k;
+              count.textContent = k ? k + ' ticked' : 'Tick folders and files, in any folder, then attach them.';
+            });
+            row.appendChild(cb);
+            if (x.kind === 'folder') {
+              var name = el('button', 'picker-name', '📁 ' + x.name); name.type = 'button'; name.title = 'Open ' + x.name;
+              name.addEventListener('click', function () { open(x.path); });
+              row.appendChild(name);
+              row.appendChild(el('span', 'note', 'open ›'));
+            } else {
+              var fl = el('label', 'picker-file', '📄 ' + x.name);
+              fl.addEventListener('click', function () { if (!cb.disabled) { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')); } });
+              row.appendChild(fl);
+              row.appendChild(el('span', 'note', x.size < 1024 ? x.size + ' B' : x.size < 1048576 ? Math.round(x.size / 1024) + ' KB' : (x.size / 1048576).toFixed(1) + ' MB'));
+            }
+            list.appendChild(row);
+          });
+          box.appendChild(list);
+        }).catch(function (e) { box.textContent = ''; box.appendChild(errorCard(e.message)); });
+      }
+      open(st.ctxAt || (st.repo && st.repo.root) || st.current || '');
       return box;
     }
 
@@ -1979,7 +2172,8 @@
       }
 
       card.appendChild(formRow('Routine', select(f.routines.map(function (n) { return { value: n, label: n }; }), f.routine, function (v) { f.routine = v; })));
-      card.appendChild(formRow('', el('div', 'help', 'The findings open here when the review is done. Then you choose: post them to the PR/MR, save your choices for later, or export Markdown.')));
+      card.appendChild(formRow('Extra context', contextBox()));
+      card.appendChild(formRow('', el('div', 'help', 'The findings open here when the review is done. Then you choose them, generate a report, and export it as Markdown or post it to the PR/MR.')));
       var save = el('label', 'check'), box = el('input'); box.type = 'checkbox'; box.checked = f.save;
       box.addEventListener('change', function () { f.save = box.checked; });
       save.appendChild(box); save.appendChild(document.createTextNode('Save mode and routine as my defaults'));
@@ -2009,7 +2203,8 @@
       var clone = f.mode === 'peer' && st.copy === NONE, diff = f.mode === 'peer' && st.copy === DIFF;
       var repo = clone || diff || !st.repo || st.repo.root === st.current ? '' : st.repo.root;
       post({ kind: 'start_review', mode: f.mode, target: f.mode === 'peer' ? f.target.trim() : '', routine: f.routine,
-             base: f.mode === 'self' && st.repo && f.base !== st.repo.base ? f.base : '', repo: repo, clone: clone, diff: diff, save: f.save }).then(function () {
+             base: f.mode === 'self' && st.repo && f.base !== st.repo.base ? f.base : '', repo: repo, clone: clone, diff: diff, save: f.save,
+             context: f.context.map(function (c) { return c.path; }) }).then(function () {
         go('#/reviews');
       }).catch(function (e) { start.disabled = false; msg.textContent = 'Not started: ' + e.message; msg.className = 'status bad'; });
     });
@@ -2018,7 +2213,7 @@
       sessionStorage.removeItem('cr-routine');
       var routines = o.routines.length ? o.routines : ['default'];
       var routine = want && routines.indexOf(want) >= 0 ? want : routines.indexOf(d.routine) >= 0 ? d.routine : 'default';
-      f = { mode: d.mode === 'peer' ? 'peer' : 'self', target: '', routine: routine, base: '', save: false, routines: routines };
+      f = { mode: d.mode === 'peer' ? 'peer' : 'self', target: '', routine: routine, base: '', save: false, routines: routines, context: [] };
       st.repos = known.repos; st.current = known.current;
       st.pick = known.current || (known.repos[0] && known.repos[0].root) || OTHER;
       st.browsing = st.pick === OTHER;

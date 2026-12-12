@@ -23,6 +23,7 @@ export function reviewEvent(e: Record<string, unknown>): Setup & { save: boolean
     clone: e['clone'] === true,
     diff: e['diff'] === true,
     routines: [],
+    context: Array.isArray(e['context']) ? (e['context'] as unknown[]).filter((c): c is string => typeof c === 'string') : [],
     note: '',
     save: e['save'] === true,
   }

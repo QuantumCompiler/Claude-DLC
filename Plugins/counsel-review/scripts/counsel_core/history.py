@@ -51,7 +51,8 @@ def _report(d: Path, change: dict, rep: dict, known: dict, g: dict, done: set) -
             'threads': threads, 'added': len(rep['findings']),
             'outside': [{'id': f['id'], 'title': f['title'], 'file': f['file'], 'posted': f['id'] in done} for f in outside],
             'posts': [i + 1 for i, p in enumerate(g['posts']) if p.get('report') == rep['n']],
-            'exports': [e for e in g['exports'] if e.get('report') == rep['n']]}
+            'exports': [e | {'n': i + 1, 'exists': Path(e['path']).is_file()}
+                        for i, e in enumerate(g['exports']) if e.get('report') == rep['n']]}
 
 
 def _post(n: int, p: dict, known: dict) -> dict:

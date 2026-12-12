@@ -95,8 +95,9 @@ def describe(path: str) -> dict:
     return out
 
 
-def folders(path: str | None) -> dict:
-    """The folders inside one folder, for picking a repository: hidden ones left out, git repositories marked."""
+def folders(path: str | None, files: bool = False) -> dict:
+    """The folders inside one folder, for picking a repository: hidden ones left out, git repositories marked.
+    files: the files too, for attaching context to a review."""
     p = Path(path).expanduser() if path else Path.home()
     p = p.resolve()
     if not p.is_dir():
@@ -106,12 +107,23 @@ def folders(path: str | None) -> dict:
         entries = sorted(p.iterdir(), key=lambda x: x.name.lower())
     except PermissionError:
         raise ValueError(f"can't read {p}")
+    found = []
     for c in entries:
-        if c.name.startswith('.') or not c.is_dir():
+        if c.name.startswith('.'):
             continue
-        items.append({'name': c.name, 'path': str(c), 'repo': (c / '.git').exists()})
-    return {'path': str(p), 'parent': str(p.parent) if p.parent != p else None,
-            'repo': (p / '.git').exists(), 'folders': items[:500]}
+        if c.is_dir():
+            items.append({'name': c.name, 'path': str(c), 'repo': (c / '.git').exists()})
+        elif files and c.is_file():
+            try:
+                size = c.stat().st_size
+            except OSError:
+                continue
+            found.append({'name': c.name, 'path': str(c), 'size': size})
+    out = {'path': str(p), 'parent': str(p.parent) if p.parent != p else None,
+           'repo': (p / '.git').exists(), 'folders': items[:500]}
+    if files:
+        out['files'] = found[:500]
+    return out
 
 
 def pr_link(text: str, cwd=None) -> dict:

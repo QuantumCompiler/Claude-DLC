@@ -166,6 +166,8 @@ def metadata(state: dict, change: dict | None) -> dict:
         'head': c.get('head'), 'head_sha': c.get('head_sha'),
         'base': c.get('base'), 'base_sha': c.get('base_sha'),
         'pr': None,
+        # Extra folders and files the user attached for the reviewers, each marked when no longer there.
+        'context': [x | {'exists': Path(x['path']).exists()} for x in (i.get('context') or []) if isinstance(x, dict) and x.get('path')],
     }
     if pr:
         out['pr'] = {k: pr.get(k) for k in ('number', 'url', 'title', 'author', 'state', 'draft')}
@@ -199,7 +201,7 @@ def outcome(d: Path, state: dict | None = None) -> dict:
     g = generated.load(d)
     c = _load(d, 'comments.json')
     legacy_posted = isinstance(c, dict) and bool(c.get('posted')) and not g['posts']
-    exports = [e | {'exists': Path(e['path']).is_file()} for e in g['exports']]
+    exports = [e | {'n': i + 1, 'exists': Path(e['path']).is_file()} for i, e in enumerate(g['exports'])]
     path = exports[-1]['path'] if exports else state.get('report')
     latest = g['reports'][-1] if g['reports'] else None
     return {'posted': bool(g['posts']) or legacy_posted,
@@ -218,6 +220,25 @@ def _history(d: Path) -> dict:
         return history.bundles(d)
     except Exception as exc:  # an old or partial run: say so instead of failing the page
         return {'reports': [], 'posts': [], 'error': str(exc)}
+
+
+def read_export(run_id: str, n) -> dict:
+    """The Markdown file of the review's export n (1 is the first), as it is on disk now. Only files the
+    review itself wrote are read: the page names an export by its number, never by a path."""
+    from . import generated
+    d = _check_id(run_id)
+    exports = generated.load(d)['exports']
+    try:
+        i = int(n)
+    except (TypeError, ValueError):
+        raise ValueError('expected an export number')
+    if not 1 <= i <= len(exports):
+        raise ValueError(f'this review has no Markdown file {i}')
+    e = exports[i - 1]
+    path = Path(e['path'])
+    if not path.is_file():
+        raise ValueError(f'{path} is no longer there')
+    return {'n': i, 'report': e.get('report'), 'at': e.get('at'), 'path': str(path), 'markdown': path.read_text()}
 
 
 def fetch_replies(run_id: str) -> dict:

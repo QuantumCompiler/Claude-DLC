@@ -14,6 +14,8 @@ export type Setup = {
   /** Peer mode with no local copy: only the diff. */
   diff: boolean
   routines: string[]
+  /** Extra folders and files attached as context for the reviewers. */
+  context: string[]
   /** One line under the buttons: what Save did, or why Run did not start. */
   note: string
 }
@@ -30,6 +32,7 @@ export function newSetup(defaults: { mode: string; routine: string }, routines: 
     clone: false,
     diff: false,
     routines: routines.length > 0 ? routines : ['default'],
+    context: [],
     note: '',
   }
 }
@@ -46,6 +49,10 @@ export function runArgs(s: Setup): { args: string } | { problem: string } {
   if (s.diff && s.mode !== 'peer') return { problem: 'Only a PR or MR can be reviewed from its diff alone.' }
   if (s.diff && !/^https?:\/\//.test(target)) return { problem: 'For the diff only, give the PR or MR as its link, so its repository is known.' }
   if (s.clone && !/^https?:\/\//.test(target)) return { problem: 'Without a local copy, give the PR or MR as its link, so its repository is known.' }
+  const context = s.context.map(c => c.trim()).filter(c => c !== '')
+  if (context.some(c => c.includes('"'))) return { problem: 'A context path has a quote mark in it, which can’t be passed on.' }
+  if (context.some(c => !c.startsWith('/') && !c.startsWith('~'))) return { problem: 'Context folders and files need their full path.' }
+  if (context.length > 20) return { problem: 'Attach at most 20 context folders and files.' }
   return {
     args: toReviewArgs({
       mode: s.mode,
@@ -53,6 +60,7 @@ export function runArgs(s: Setup): { args: string } | { problem: string } {
       ...(s.routine === 'default' ? {} : { routine: s.routine }),
       ...(s.mode === 'self' && base !== '' ? { base } : {}),
       ...(s.diff ? { diffOnly: true as const } : s.clone ? { clone: true as const } : repo !== '' ? { repo } : {}),
+      ...(context.length > 0 ? { context } : {}),
       errors: [],
     }),
   }

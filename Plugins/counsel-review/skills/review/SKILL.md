@@ -13,6 +13,7 @@ Run a counsel-review review. Arguments: `$ARGUMENTS`
 - **routine**: `--routine <name>`; left out, the local default (normally `default`).
 - **base**: `--base <ref>` to compare against something other than the default branch (self mode).
 - **repo**: `--repo <folder>` (quoted when it has spaces): the repository to review when it is not this conversation's own. In self mode it is the branch checked out there; in peer mode it is the user's local copy of the PR/MR's repository, so reviewers read the code as it is on their machine.
+- **context**: `--context <path>`, repeatable (quoted when it has spaces): folders and files the user attached as extra context, such as a spec, design notes or a related repository. They are background for the reviewers, not part of the change.
 - **clone**: `--clone` (peer mode, with a PR/MR link): there is no local copy, so the helper clones the link's repository into the plugin's data folder (reused next time) and reviews from there.
 - **diff only**: `--diff-only` (peer mode, with a PR/MR link): nothing is downloaded but the PR/MR's diff. `change.diff_only` is then true, `change.review_root` is null and `change.diff_file` is the diff (with context lines); give the hunter and every reviewer `diff_file` in place of `review_root` and `base_sha`, and tell them this review has only the diff.
 
@@ -22,9 +23,9 @@ Below, `counsel` means `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py"`. Eve
 
 ## Steps
 
-1. **Start.** Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" start --cwd "$CLAUDE_PROJECT_DIR"` with `--mode`, `--target`, `--routine`, `--base`, `--repo` (quoted), `--clone` and `--diff-only` as given. Keep `run_id`, `run_dir`, `inputs`, `routine`, `pool`, `change` and `models` from its output. If `empty` is true, tell the user there is nothing to review between the branch and its base, and stop.
+1. **Start.** Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" start --cwd "$CLAUDE_PROJECT_DIR"` with `--mode`, `--target`, `--routine`, `--base`, `--repo` (quoted), one `--context` (quoted) per attached path, `--clone` and `--diff-only` as given. Keep `run_id`, `run_dir`, `inputs`, `routine`, `pool`, `change` and `models` from its output. If `empty` is true, tell the user there is nothing to review between the branch and its base, and stop.
 
-2. **Hunt.** If `routine.hunter` is true: run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" phase --run <run_id> --phase hunting`, then use the Agent tool with `subagent_type: "counsel-review:counsel-hunter"` (and `model` set to `models.hunter` unless it is `inherit`). Give it `run_dir`, `change.review_root`, the base commit from `<run_dir>/change.json` (`base_sha`), and the pool as a list of name, `applies` and path. It writes `<run_dir>/plan.json`.
+2. **Hunt.** If `routine.hunter` is true: run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" phase --run <run_id> --phase hunting`, then use the Agent tool with `subagent_type: "counsel-review:counsel-hunter"` (and `model` set to `models.hunter` unless it is `inherit`). Give it `inputs.context` (the attached folders and files, if any), `run_dir`, `change.review_root`, the base commit from `<run_dir>/change.json` (`base_sha`), and the pool as a list of name, `applies` and path. It writes `<run_dir>/plan.json`.
    If `routine.hunter` is false, write `<run_dir>/plan.json` yourself: every pool skill in `run` with all changed files, `skipped` empty.
 
 3. **Review.** Read `<run_dir>/plan.json`. Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" phase --run <run_id> --phase reviewing --total <number of skills in run> --done 0`. Then start **one `counsel-review:counsel-reviewer` agent per planned skill, all in a single message so they run in parallel** (`model` set to `models.reviewer` unless it is `inherit`). Give each:
@@ -32,6 +33,7 @@ Below, `counsel` means `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py"`. Eve
    - `run_dir`, `review_root`, `base_sha`, and the skill's files from the plan,
    - the voice: in self mode, *direct and plain, as a colleague pointing out a problem in your own code*; in peer mode, *written to the author, constructive, the way a good colleague comments on a PR*,
    - the routine's `notes`, if any,
+   - `inputs.context`, if any: the folders and files the user attached, with their paths,
    - in peer mode, the PR/MR title, description and the path `<run_dir>/change.json` (its `pr.comments` hold the existing comments).
    Each writes `<run_dir>/findings/<skill>.json`. As agents report back, run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" phase --run <run_id> --phase reviewing --done <count so far>`.
 

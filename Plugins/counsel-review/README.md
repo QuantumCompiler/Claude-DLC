@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.1.9.
+Status: version 0.1.10.
 
 ## Install
 
@@ -48,6 +48,7 @@ You can also just ask: "review my branch", "review MR 97 and post it". The skill
 | --- | --- | --- |
 | mode | `self`: your branch against its base. `peer`: a PR/MR by number (`482`, `#482`, `!97`) or URL | `self` |
 | routine | `default` (every enabled skill, the hunter chooses), or one of your own | `default` |
+| context | `--context <path>`, once per folder or file (quoted when it has spaces): extra context the reviewers read | none |
 | repo | `--repo <folder>`: the repository to review when it isn't the conversation's own (self: the branch checked out there; peer: your local copy of the PR's repository). `--diff-only` (peer, with the PR/MR link): no repository at all, only the diff. `--clone` (peer, with the PR/MR link): the link's repository is cloned into the plugin's data folder and reused | the conversation's repository |
 
 Change the defaults with **Save mode and routine as my defaults** on the New Review form, or on the Settings page.
@@ -151,8 +152,9 @@ The mod runs the chat itself with this session's model, so there is no API key t
 
 - **My branch (local):** pick the **Repository** (the conversation's own, any you picked or reviewed before, or **Another folder…**, typed or browsed to). It shows the branch checked out there, how far ahead it is and whether there are uncommitted changes; **Compare with** lists that repository's branches, starting on its default.
 - **A PR or MR:** paste its link; the form reads which forge, repository and number it is. **Local copy** starts on **Git Diff Only**, and offers the copies of that repository on this machine (matched by their `origin` remote), **Another folder…**, or **None: clone the repository**. Git Diff Only downloads nothing but the PR's diff: reviewers see the changed lines and the lines around them, and findings must point at lines the diff shows (a Markdown report stays with the review, as there is no repository to put it in). With a local copy, reviewers read your code as it is on your machine (your CLAUDE.md, your setup), with the PR checked out on the side. With none, the repository is cloned into counsel-review's data folder (blobless, kept for the next review), so reviewers still see the whole repository and not just the diff. A folder that is a copy of another repository is refused.
+- **Extra context** (either kind): folders and files the reviewers read as background, like a spec, design notes or a related repository. **Browse…** lets you tick several folders and files, across as many folders as you like, then **Attach selected**; **Attach this folder** takes the folder you're in; or paste a full path and **Add**. Up to 20. The hunter uses them to choose skills, and each reviewer reads what bears on its concern, so a change that goes against the attached spec can be a finding. Findings are only ever on the reviewed code. **Run again** attaches them again.
 
-**A review's page** opens with **Review metadata**: the repository (linked on GitHub or GitLab) and its local folder; for a PR/MR, its link, state, author, assignees, reviewers and labels; the source and target branches with the commits compared; where the code was read from (your checkout, a local copy, a clone, or the diff only); and the routine, timing, status and what you did with it. The hunter's plan comes next, then the findings.
+**A review's page** opens with **Review metadata**: the repository (linked on GitHub or GitLab) and its local folder; for a PR/MR, its link, state, author, assignees, reviewers and labels; the source and target branches with the commits compared; where the code was read from (your checkout, a local copy, a clone, or the diff only); the routine; the **Extra context** you attached (each folder with its number of files, each file with its size); and timing, status and what you did with it. The hunter's plan comes next, then the findings.
 
 **Each finding, at a glance.** A finding opens to a one- or two-sentence summary, then clearly divided sections:
 
@@ -192,7 +194,7 @@ You can generate a fresh report at any time; the card says when your choices hav
 
 One card keeps the review's history, newest first, under two tabs:
 
-- **Reports:** every report you generated (**Report 2 · latest**, **Report 1**, …), as it was frozen: its decision, the summary, and one thread per finding on changed lines, each marked posted or not. The latest one carries **Export Markdown** and **Post**.
+- **Reports:** every report you generated (**Report 2 · latest**, **Report 1**, …), as it was frozen: its decision, the summary, and one thread per finding on changed lines, each marked posted or not. The latest one carries **Export Markdown** and **Post**. Each report lists the Markdown files made from it; **View** opens one right there, rendered or as source, with **Copy**. Exporting opens the new file straight away, and the Markdown rows in Review metadata have a **View** button too.
 - **Previous posts:** every post to the PR/MR, as it went out (**Post 2**, **Post 1**; a post made before reports were kept shows as **Earlier post**), with a link to it. Each thread shows the replies people left under it. On GitHub, what people wrote on the PR's conversation after a post shows under its review comment; on GitLab the summary note has its own replies.
 
 Pick a report or post in the row under the tabs. The summary and every thread fold open and shut (**Expand all** / **Collapse all**). Replies are read from the PR/MR with `gh` or `glab` (read only) when the page opens, at most every 10 minutes, and whenever you press **Check for replies**.
