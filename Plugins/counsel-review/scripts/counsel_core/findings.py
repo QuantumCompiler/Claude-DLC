@@ -1,0 +1,121 @@
+"""Checking what the reviewers reported: every finding validated, anchored to real lines, de-duplicated."""
+import json
+import re
+from pathlib import Path
+
+from . import LEVEL_RANK, LEVELS
+
+CONFIDENCE = ('high', 'medium', 'low')
+CONTEXT = 3
+REQUIRED = ('level', 'title', 'file', 'start_line', 'end_line', 'blurb', 'confidence')
+OPTIONAL_TEXT = ('beyond_diff', 'fix', 'fix_lang')
+
+
+class Rejected(Exception):
+    pass
+
+
+def _validate(f, root: Path, line_counts: dict) -> dict:
+    if not isinstance(f, dict):
+        raise Rejected('a finding must be an object')
+    missing = [k for k in REQUIRED if f.get(k) in (None, '')]
+    if missing:
+        raise Rejected(f"missing {', '.join(missing)}")
+    if f['level'] not in LEVELS:
+        raise Rejected(f"level must be one of {', '.join(LEVELS)}, not {f['level']!r}")
+    if f['confidence'] not in CONFIDENCE:
+        raise Rejected(f"confidence must be one of {', '.join(CONFIDENCE)}")
+    for k in ('title', 'file', 'blurb'):
+        if not isinstance(f[k], str):
+            raise Rejected(f'{k} must be text')
+    s, e = f['start_line'], f['end_line']
+    if not (isinstance(s, int) and isinstance(e, int)) or isinstance(s, bool) or isinstance(e, bool):
+        raise Rejected('start_line and end_line must be whole numbers')
+    if s < 1 or e < s:
+        raise Rejected(f'line range {s}-{e} is not a range')
+    rel = f['file'].strip().removeprefix('./')
+    path = (root / rel).resolve()
+    if root.resolve() not in path.parents:
+        raise Rejected(f'{rel} is outside the repository')
+    if not path.is_file():
+        raise Rejected(f'{rel} does not exist in the reviewed revision')
+    if rel not in line_counts:
+        line_counts[rel] = path.read_text(errors='replace').splitlines()
+    lines = line_counts[rel]
+    if e > len(lines):
+        raise Rejected(f'{rel} has {len(lines)} lines; the finding points at {s}-{e}')
+    out = {k: f[k] for k in REQUIRED}
+    out['file'] = rel
+    for k in OPTIONAL_TEXT:
+        if isinstance(f.get(k), str) and f[k].strip():
+            out[k] = f[k]
+    lo, hi = max(1, s - CONTEXT), min(len(lines), e + CONTEXT)
+    out['snippet'] = {'start': lo, 'lines': lines[lo - 1:hi], 'flagged': list(range(s, e + 1))}
+    return out
+
+
+def _words(title: str) -> set:
+    return {w for w in re.findall(r'[a-z0-9]+', title.lower()) if len(w) >= 3}
+
+
+def _same_problem(a, b) -> bool:
+    if a['file'] != b['file'] or a['end_line'] < b['start_line'] or b['end_line'] < a['start_line']:
+        return False
+    wa, wb = _words(a['title']), _words(b['title'])
+    return bool(wa and wb) and len(wa & wb) / len(wa | wb) >= 0.5
+
+
+def _dedupe(items: list) -> list:
+    kept = []
+    for f in sorted(items, key=lambda x: LEVEL_RANK[x['level']]):
+        for k in kept:
+            if _same_problem(k, f):
+                for s in f['skills']:
+                    if s not in k['skills']:
+                        k['skills'].append(s)
+                break
+        else:
+            kept.append(f)
+    return kept
+
+
+def _in_diff(f, ranges: dict) -> bool:
+    return any(s <= f['end_line'] and f['start_line'] <= e for s, e in ranges.get(f['file'], []))
+
+
+def check(run_dir, min_level: str) -> dict:
+    run_dir = Path(run_dir)
+    change = json.loads((run_dir / 'change.json').read_text())
+    root = Path(change['review_root'])
+    ranges = {f['path']: f['ranges'] for f in change['files']}
+    line_counts, kept, rejected = {}, [], []
+    for fp in sorted((run_dir / 'findings').glob('*.json')):
+        skill = fp.stem
+        try:
+            data = json.loads(fp.read_text())
+            items = data['findings'] if isinstance(data, dict) else data
+            if not isinstance(items, list):
+                raise ValueError
+        except (ValueError, KeyError, TypeError):
+            rejected.append({'skill': skill, 'title': None, 'reason': 'the file is not valid JSON with a findings list'})
+            continue
+        for f in items:
+            try:
+                v = _validate(f, root, line_counts)
+            except Rejected as e:
+                title = f.get('title') if isinstance(f, dict) else None
+                rejected.append({'skill': skill, 'title': title, 'reason': str(e)})
+                continue
+            v['skills'] = [skill]
+            kept.append(v)
+    kept = [f for f in kept if LEVEL_RANK[f['level']] <= LEVEL_RANK[min_level]]
+    kept = _dedupe(kept)
+    for f in kept:
+        f['in_diff'] = _in_diff(f, ranges)
+    kept.sort(key=lambda f: (LEVEL_RANK[f['level']], f['file'], f['start_line']))
+    for i, f in enumerate(kept, 1):
+        f['id'] = f'F{i}'
+    counts = {lv: sum(1 for f in kept if f['level'] == lv) for lv in LEVELS}
+    out = {'findings': kept, 'rejected': rejected, 'counts': counts}
+    (run_dir / 'findings.json').write_text(json.dumps(out, indent=2, ensure_ascii=False))
+    return out

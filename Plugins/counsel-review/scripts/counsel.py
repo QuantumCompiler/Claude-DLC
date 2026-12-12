@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from counsel_core import catalog, change, routines, runs, settings  # noqa: E402
+from counsel_core import catalog, change, findings, routines, runs, settings  # noqa: E402
 
 COMMANDS = {}
 
@@ -58,6 +58,21 @@ def cmd_state(a):
     return runs.state_for(a.cwd)
 
 
+@command('check')
+def cmd_check(a):
+    state = runs.load_state(a.run)
+    min_level = routines.load(state['inputs']['routine'])['min_level']
+    out = findings.check(runs.run_dir(a.run), min_level)
+    runs.set_counts(a.run, out['counts'])
+    return {'counts': out['counts'], 'kept': len(out['findings']), 'rejected': out['rejected']}
+
+
+@command('findings')
+def cmd_findings(a):
+    f = runs.run_dir(a.run) / 'findings.json'
+    return json.loads(f.read_text()) if f.exists() else {'findings': [], 'rejected': [], 'counts': None}
+
+
 @command('cleanup')
 def cmd_cleanup(a):
     return {'removed': change.cleanup(runs.load_change(a.run))}
@@ -84,8 +99,8 @@ def parser():
     ph.add_argument('--done', type=int)
     s = sub.add_parser('state')
     s.add_argument('--cwd', default='.')
-    c = sub.add_parser('cleanup')
-    c.add_argument('--run', required=True)
+    for name in ('cleanup', 'check', 'findings'):
+        sub.add_parser(name).add_argument('--run', required=True)
     return p, sub
 
 
