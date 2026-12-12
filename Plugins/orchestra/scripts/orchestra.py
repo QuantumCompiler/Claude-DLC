@@ -1,0 +1,271 @@
+#!/usr/bin/env python3
+"""Orchestra command-line entry point. Every /orchestra:* command runs through here.
+
+Local arithmetic over local files only: nothing here calls a model.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from decimal import Decimal
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from orchestra_core import controller, events, ledger, playbook, runs  # noqa: E402
+from orchestra_core import digest as dg  # noqa: E402
+from orchestra_core import settings as cfg  # noqa: E402
+from orchestra_core.ledger import usd  # noqa: E402
+
+
+def _project(args) -> Path:
+    return Path(args.project or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
+
+
+def _settings(args):
+    data_dir = cfg.resolve_data_dir(args.data)
+    return data_dir, cfg.load(data_dir, _project(args))
+
+
+def cmd_status(args) -> int:
+    data_dir, loaded = _settings(args)
+    values, sources = loaded["values"], loaded["sources"]
+    state = "on" if values["enabled"] else "off"
+    print(f"Orchestra {cfg.plugin_version()}")
+    print(f"State:       {state}  (from {sources['enabled']})")
+    print(f"Data folder: {data_dir}")
+    project = _project(args)
+    by_hand = list(values["read_directly"])
+    auto = [p for p in dg.auto_marked(data_dir, project) if p not in by_hand]
+    if by_hand or auto:
+        print(f"Marked 'read directly' in {project}:")
+        for path in by_hand:
+            print(f"  {path}  (set by hand)")
+        for path in auto:
+            print(f"  {path}  (marked automatically: read in full again after Digest)")
+    else:
+        print(f"Marked 'read directly' in {project}: none")
+    print("Thresholds in force:")
+    for key in ("gate.read_min_bytes", "gate.quiet_start_reads", "digest.min_file_lines",
+                "filter.min_output_lines", "filter.noisy_commands"):
+        print(f"  {key:<26} {values[key]!s:<28} (from {sources[key]})")
+    return 0
+
+
+def _print_breakdown(b: ledger.Breakdown) -> None:
+    print(f"Total: {usd(b.total)}  ({b.calls} model calls)")
+    print("By model:")
+    for model, cost in sorted(b.by_model.items(), key=lambda kv: -kv[1]):
+        print(f"  {model:<24} {usd(cost):>10}")
+    if len(b.by_agent) > 1:
+        print("By agent:")
+        for agent, v in sorted(b.by_agent.items(), key=lambda kv: -kv[1]["cost"]):
+            print(f"  {agent:<40} {', '.join(sorted(v['models'])):<20} {usd(v['cost']):>10}")
+    print("By token kind:")
+    for kind, cost in b.by_kind.items():
+        count = b.tokens_by_kind.get(kind if kind != "web_search" else "web_searches", 0)
+        unit = "searches" if kind == "web_search" else "tokens"
+        print(f"  {kind:<16} {count:>12,} {unit:<8} {usd(cost):>10}")
+
+
+def cmd_cost(args) -> int:
+    rates = ledger.load_rates()
+    b = ledger.session_cost(args.session, rates)
+    print(f"Session {args.session} so far (prices read {rates['read_on']}):")
+    _print_breakdown(b)
+    return 0
+
+
+def cmd_record(args) -> int:
+    data_dir, loaded = _settings(args)
+    rates = ledger.load_rates()
+    runs.check_task(args.task)
+    b = ledger.session_cost(args.session, rates)
+    enabled = bool(loaded["values"]["enabled"])
+    extra = {"orchestra_parts": events.digest_summary(data_dir, args.session, b)}
+    pstate = playbook.load(data_dir, args.session)
+    if pstate is not None:
+        extra["playbook"] = {
+            "stage_usd": playbook.stage_costs(data_dir, args.session, rates),
+            "outcome": pstate.get("outcome"), "rounds": pstate["rounds"], "stepped_up": pstate["stepped_up"],
+            "reviews": pstate["reviews"], "rounds_log": pstate["rounds_log"],
+            "checks": [{"ok": c["ok"], "exit": c["exit"]} for c in pstate["checks"]],
+            "opened_originals": pstate["opened_originals"],
+            "review_verdicts": [r["verdict"] for r in pstate["review_history"]],
+        }
+    path = runs.save_run(data_dir, args.task, args.check, enabled, args.session, b, rates, extra=extra)
+    print(f"Recorded run of '{args.task}': Orchestra {'on' if enabled else 'off'}, check {args.check}, cost {usd(b.total)}")
+    print(f"Record: {path}")
+    return 0
+
+
+def cmd_compare(args) -> int:
+    data_dir = cfg.resolve_data_dir(args.data)
+    all_runs = runs.load_runs(data_dir, args.task)
+    if not all_runs:
+        print(f"No recorded runs of '{args.task}'.")
+        return 0
+    result = runs.compare(all_runs)
+    print(f"Task '{args.task}'")
+    print(f"{'':10}{'runs':>6}{'mean':>12}{'min':>12}{'max':>12}{'passed':>8}")
+    for label in ("off", "on"):
+        s = result[label]
+        if s:
+            print(f"{label:10}{s['n']:>6}{usd(s['mean']):>12}{usd(s['min']):>12}{usd(s['max']):>12}{s['passed']:>5}/{s['n']}")
+        else:
+            print(f"{label:10}{'0':>6}  (no runs)")
+    if result["difference"] is not None:
+        d = result["difference"]
+        pct = f" ({result['percent']:+.1f}%)" if result["percent"] is not None else ""
+        word = "more" if d > 0 else "less"
+        print(f"On costs {usd(abs(d))} {word} than off{pct}.")
+        off, on = result["off"], result["on"]
+        if on["max"] < off["min"]:
+            print("Every on run cost less than every off run.")
+        elif on["min"] > off["max"]:
+            print("Every on run cost more than every off run.")
+        if result["within_spread"]:
+            print("The difference is smaller than the spread between runs of one kind, so it is not claimed as a measured difference.")
+        elif result["within_spread"] is None:
+            print("Only one run each way: no spread yet, so the difference is not yet a finding.")
+    for r in all_runs:
+        print(f"  {r['orchestra']:<3} {r['check']:<4} {usd(Decimal(r['total_usd'])):>10}  {r['start'][:19]}  {Path(r['_path']).name}")
+    return 0
+
+
+def cmd_tune(args) -> int:
+    data_dir, loaded = _settings(args)
+    if args.undo:
+        print(controller.undo(data_dir))
+        return 0
+    rates = ledger.load_rates()
+    result = controller.tune(data_dir, loaded["values"], rates)
+    props = result["proposals"]
+    if props:
+        print("Proposed changes:")
+        for i, p in enumerate(props, 1):
+            print(f"{i}. {p['key']}: {p['old']} -> {p['new']}")
+            print(f"   Evidence: {p['evidence']}")
+    else:
+        print("No changes proposed: the evidence on record is not enough or does not call for one.")
+    print("Evidence considered:")
+    for n in result["notes"]:
+        print(f"  - {n}")
+    if args.apply:
+        if not props:
+            print("Nothing to apply.")
+            return 0
+        path = controller.apply(data_dir, props)
+        print(f"Applied to {path}. The previous file is kept: '/orchestra:tune --undo' puts it back.")
+    elif props:
+        print("Nothing has changed. '/orchestra:tune --apply' writes these; '/orchestra:tune --undo' then reverses it.")
+    return 0
+
+
+WHY = {
+    ("gate", "stopped_read"): lambda e: f"Read gate stopped a whole read of {e['file']}: {e['bytes']:,} bytes is over the "
+        f"{e['threshold']:,} byte threshold" + (" (today's setting; not logged then)" if e.get("_threshold_now") else "")
+        + (f", after {e['reads']} reads (quiet start passed)" if 'reads' in e else "") + ".",
+    ("gate", "declined"): lambda e: f"Read gate let {e['file']} ({e['bytes']:,} bytes) through: " + {
+        "quiet_start": "the session has not yet made enough reads (quiet start)", "second_attempt": "second attempt on the same file",
+        "edited": "the file was edited in this session", "line_range": "the read named a line range",
+        "read_directly": "the file is marked 'read directly'", "not_text": "not a text file"}.get(e["reason"], e["reason"]) + ".",
+    ("filter", "summarised"): lambda e: f"Output filter replaced {e['lines']:,} lines of '{e['command']}' output "
+        f"({e['bytes']:,} bytes) with a {e['summary_bytes']:,}-byte summary.",
+    ("filter", "declined"): lambda e: f"Output filter left '{e['command']}' output alone: " + {
+        "short": f"{e.get('lines')} lines, under the {e.get('threshold')}-line minimum",
+        "command_failed": "the command failed, and a failing command's output cannot be replaced",
+        "not_plain_output": "not plain text output"}.get(e["reason"], e["reason"]) + ".",
+    ("filter", "long_unlisted"): lambda e: f"'{e['command']}' printed {e['lines']:,} lines but is not on the noisy list, so it was left alone.",
+    ("digest", "cache_hit"): lambda e: f"Digest answered about {e['file']} from its cache: same file content, same question; no model call.",
+    ("digest", "cache_miss"): lambda e: f"Digest ran its reader on {e['file']} ({e['lines']:,} lines): no cached answer for this content and question.",
+    ("digest", "declined"): lambda e: f"Digest declined" + (f" {e['file']}" if 'file' in e else "") + ": " + {
+        "small": f"{e.get('lines')} lines, under its {e.get('threshold')}-line threshold", "read_directly": "marked 'read directly'",
+        "request": "the request was malformed or too general", "model_setting": "the model setting is unusable"}.get(e["reason"], e["reason"]) + ".",
+    ("digest", "answered"): lambda e: f"Digest's {e['tier']} answered about {e['file']} ({e['confidence']})" + (", saved to its cache" if e.get("cached") else "") + ".",
+    ("digest", "read_after_digest"): lambda e: f"{e['file']} was read in full after Digest (time {e['count']}); this counts against Digest" + (" and the file is now marked 'read directly'" if e.get("marked") else "") + ".",
+}
+
+
+def cmd_why(args) -> int:
+    data_dir, loaded = _settings(args)
+    values = loaded["values"]
+    evs = [e for e in controller.read_events(data_dir) if e.get("session") == args.session and e.get("part") in ("gate", "filter", "digest")]
+    if not evs:
+        print("Gatekeeper and Digest made no decisions in this session (reads under the size threshold are not logged).")
+        return 0
+    print(f"The last {min(len(evs), args.limit)} decisions in this session:")
+    for e in evs[-args.limit:]:
+        if e["action"] == "stopped_read" and "threshold" not in e:
+            e = {**e, "threshold": values["gate.read_min_bytes"], "_threshold_now": True}
+        f = WHY.get((e["part"], e["action"]))
+        try:
+            text = f(e) if f else f"{e['part']}: {e['action']}"
+        except (KeyError, TypeError, ValueError):
+            text = f"{e['part']}: {e['action']} " + json.dumps({k: v for k, v in e.items() if k not in ('t', 'session', 'project')})
+        print(f"  {e['t'][11:19]}  {text}")
+    return 0
+
+
+def cmd_playbook_start(args) -> int:
+    data_dir, loaded = _settings(args)
+    project = Path(args.project or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()).resolve()
+    if not loaded["values"]["enabled"]:
+        print("Orchestra is off for this session (ORCHESTRA=off or the 'enabled' setting): the playbook does not run.")
+        return 0
+    try:
+        state = playbook.start(data_dir, args.session, project, args.rest, loaded["values"])
+    except playbook.PlaybookError as exc:
+        print(f"Orchestra playbook could not start: {exc}")
+        return 0
+    r = state["rules"]
+    print(f"Orchestra playbook started: {r['title']}")
+    print(f"  source {state['source']}  ->  target {state['target']}   (rules: {state['rules_path']})")
+    print(f"  stages: inventory (cheap model), brief, draft (mid-tier), check, review (this session's model), "
+          f"fix (at most {state['max_rounds']} rounds), report")
+    print(f"  check commands: " + " && ".join(r["check_commands"]))
+    print()
+    print(playbook.instruction(state, data_dir))
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="orchestra")
+    parser.add_argument("--data", help="data folder (default: $CLAUDE_PLUGIN_DATA)")
+    parser.add_argument("--project", help="project folder (default: $CLAUDE_PROJECT_DIR or cwd)")
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("status", help="version, on/off, data folder")
+    p = sub.add_parser("cost", help="a session's cost so far")
+    p.add_argument("--session", required=True)
+    p = sub.add_parser("record", help="save a session as a measured run")
+    p.add_argument("--session", required=True)
+    p.add_argument("task")
+    p.add_argument("check", choices=runs.CHECKS)
+    p = sub.add_parser("compare", help="on and off runs of a task side by side")
+    p.add_argument("task")
+    p = sub.add_parser("tune", help="propose threshold changes from the records")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--apply", action="store_true")
+    g.add_argument("--undo", action="store_true")
+    p = sub.add_parser("why", help="explain this session's recent decisions")
+    p.add_argument("--session", required=True)
+    p.add_argument("--limit", type=int, default=10)
+    p = sub.add_parser("playbook-start", help="open a playbook run (used by /orchestra:port)")
+    p.add_argument("--session", required=True)
+    p.add_argument("rest", nargs=argparse.REMAINDER)
+
+    args = parser.parse_args(argv)
+    handlers = {"status": cmd_status, "cost": cmd_cost, "record": cmd_record, "compare": cmd_compare,
+                "playbook-start": cmd_playbook_start, "tune": cmd_tune, "why": cmd_why}
+    try:
+        return handlers[args.command](args)
+    except (cfg.SettingsError, ledger.LedgerError) as exc:
+        print(f"orchestra: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

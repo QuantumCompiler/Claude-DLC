@@ -1,0 +1,14 @@
+{
+  "name": "orchestra-local",
+  "description": "Local development marketplace holding the Orchestra plugin from this repository.",
+  "owner": {
+    "name": "Taylor"
+  },
+  "plugins": [
+    {
+      "name": "orchestra",
+      "source": "./",
+      "description": "Lowers the API bill for long coding work by moving reading and drafting onto cheaper Claude models, and measures the result in dollars."
+    }
+  ]
+}

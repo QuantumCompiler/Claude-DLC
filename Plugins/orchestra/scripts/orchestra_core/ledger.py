@@ -1,0 +1,349 @@
+"""The ledger's cost reader: a Claude Code session transcript -> dollars.
+
+Reads the records Claude Code already keeps (it intercepts nothing):
+  <config>/projects/<project>/<session>.jsonl                 main conversation
+  <config>/projects/<project>/<session>/subagents/agent-*.jsonl  one file per sub-agent
+  ...agent-*.meta.json                                         the sub-agent's type
+
+Each assistant message record carries the model and a `usage` block. A message
+with several content blocks is written as several records with the same
+message id and the same usage, so usage is counted once per message id.
+
+Every price comes from config/rates.json. Anything the reader cannot price
+(unknown model, missing field, unexpected record shape) is an error that names
+the problem: never a silent zero, never a guessed price.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass, field
+from decimal import Decimal
+from pathlib import Path
+
+from .settings import PLUGIN_ROOT
+
+RATES_FILE = PLUGIN_ROOT / "config" / "rates.json"
+KINDS = ("input", "cache_write_5m", "cache_write_1h", "cache_read", "output")
+MAIN = "main"
+MILLION = Decimal(1_000_000)
+
+
+class LedgerError(Exception):
+    """A record or rate the ledger cannot price. The message says which and why."""
+
+
+# ---------------------------------------------------------------- rates
+
+
+def load_rates(path: Path = RATES_FILE) -> dict:
+    try:
+        rates = json.loads(path.read_text(), parse_float=Decimal, parse_int=Decimal)
+    except (OSError, json.JSONDecodeError) as exc:
+        raise LedgerError(f"cannot read rates file {path}: {exc}") from exc
+    for key in ("read_on", "source", "models", "inference_geo_multiplier", "web_search_per_1000"):
+        if key not in rates:
+            raise LedgerError(f"rates file {path} has no '{key}'")
+    for model_id, entry in rates["models"].items():
+        for tier in [entry] + [entry[t] for t in ("fast", "long_prompt") if t in entry]:
+            missing = [k for k in KINDS if k not in tier]
+            if missing:
+                raise LedgerError(f"rates for {model_id} lack {', '.join(missing)}")
+    return rates
+
+
+def model_rates(rates: dict, model: str) -> dict:
+    """Rates for a recorded model id. A dated id (…-YYYYMMDD) matches its undated key."""
+    models = rates["models"]
+    if model in models:
+        return models[model]
+    base, _, suffix = model.rpartition("-")
+    if base in models and len(suffix) == 8 and suffix.isdigit():
+        return models[base]
+    raise LedgerError(
+        f"unknown model '{model}': it has no entry in {RATES_FILE.name}. "
+        "Add its prices from the pricing page; the ledger will not guess."
+    )
+
+
+# ---------------------------------------------------------------- calls
+
+
+@dataclass
+class Call:
+    """One billed model request."""
+
+    agent: str
+    model: str
+    speed: str
+    geo: str
+    tokens: dict  # kind -> int
+    web_searches: int
+    timestamp: str
+    where: str  # file:line, for error messages and audits
+    tool_use_ids: list = field(default_factory=list)  # tool calls this message made (for stage attribution)
+
+
+def _req_int(usage: dict, key: str, where: str) -> int:
+    if key not in usage:
+        raise LedgerError(f"{where}: usage has no '{key}'")
+    value = usage[key]
+    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+        raise LedgerError(f"{where}: usage '{key}' is {value!r}, not a token count")
+    return value
+
+
+def call_from_record(record: dict, agent: str, where: str) -> Call:
+    msg = record.get("message")
+    if not isinstance(msg, dict):
+        raise LedgerError(f"{where}: assistant record has no message")
+    model = msg.get("model")
+    if not model:
+        raise LedgerError(f"{where}: message has no model")
+    usage = msg.get("usage")
+    if not isinstance(usage, dict):
+        raise LedgerError(f"{where}: message has no usage")
+
+    input_tokens = _req_int(usage, "input_tokens", where)
+    output_tokens = _req_int(usage, "output_tokens", where)
+    cache_read = _req_int(usage, "cache_read_input_tokens", where)
+    cache_write = _req_int(usage, "cache_creation_input_tokens", where)
+
+    split = usage.get("cache_creation")
+    if isinstance(split, dict):
+        w5 = _req_int(split, "ephemeral_5m_input_tokens", where)
+        w1 = _req_int(split, "ephemeral_1h_input_tokens", where)
+        if w5 + w1 != cache_write:
+            raise LedgerError(
+                f"{where}: cache writes split {w5} (5m) + {w1} (1h) != total {cache_write}"
+            )
+    elif cache_write == 0:
+        w5 = w1 = 0
+    else:
+        raise LedgerError(
+            f"{where}: {cache_write} cache-write tokens without the 5-minute/1-hour split; "
+            "the two are priced differently"
+        )
+
+    for it in usage.get("iterations") or []:
+        if it.get("type") != "message" or "model" in it:
+            raise LedgerError(
+                f"{where}: usage holds an iteration of type {it.get('type')!r}"
+                f"{' on ' + str(it.get('model')) if 'model' in it else ''}; "
+                "the ledger does not yet know how to price it"
+            )
+
+    tier = usage.get("service_tier", "standard")
+    if tier not in ("standard", None):
+        raise LedgerError(f"{where}: service tier {tier!r} is not priced in the rates file")
+
+    tools = usage.get("server_tool_use") or {}
+    searches = tools.get("web_search_requests", 0) or 0
+
+    return Call(
+        agent=agent,
+        model=model,
+        speed=usage.get("speed") or "standard",
+        geo=usage.get("inference_geo") or "global",
+        tokens={
+            "input": input_tokens,
+            "cache_write_5m": w5,
+            "cache_write_1h": w1,
+            "cache_read": cache_read,
+            "output": output_tokens,
+        },
+        web_searches=searches,
+        timestamp=record.get("timestamp", ""),
+        where=where,
+    )
+
+
+def read_calls(path: Path, agent: str) -> list[Call]:
+    """Every billed call in one transcript file, once per message id."""
+    by_id: dict[str, Call] = {}
+    order: list[str] = []
+    with path.open() as fh:
+        for n, line in enumerate(fh, 1):
+            line = line.strip()
+            if not line:
+                continue
+            where = f"{path.name}:{n}"
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise LedgerError(f"{where}: not valid JSON ({exc})") from exc
+            if record.get("type") != "assistant":
+                continue
+            msg = record.get("message") or {}
+            if msg.get("model") == "<synthetic>":
+                continue  # written locally by Claude Code (e.g. an error notice), never sent
+            call = call_from_record(record, agent, where)
+            content = msg.get("content")
+            if isinstance(content, list):
+                call.tool_use_ids = [b.get("id") for b in content
+                                     if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("id")]
+            msg_id = msg.get("id") or f"{path.name}:{n}"
+            if msg_id in by_id:
+                # While a reply streams, Claude Code may write a provisional record (output so far)
+                # and then the final one under the same id. The prompt side must agree; output may
+                # only grow. The last record is the billed one.
+                prev = by_id[msg_id]
+                prompt_side = [k for k in KINDS if k != "output"]
+                if any(prev.tokens[k] != call.tokens[k] for k in prompt_side) or (
+                    call.tokens["output"] < prev.tokens["output"]
+                ):
+                    raise LedgerError(
+                        f"{where}: message {msg_id} appears again with inconsistent usage"
+                    )
+                call.tool_use_ids = prev.tool_use_ids + [t for t in call.tool_use_ids if t not in prev.tool_use_ids]
+                by_id[msg_id] = call
+                continue
+            by_id[msg_id] = call
+            order.append(msg_id)
+    return [by_id[i] for i in order]
+
+
+# ---------------------------------------------------------------- pricing
+
+
+def price_call(call: Call, rates: dict) -> dict:
+    """Dollar cost of one call by token kind, as Decimals."""
+    entry = model_rates(rates, call.model)
+    if call.speed == "fast":
+        if "fast" not in entry:
+            raise LedgerError(f"{call.where}: fast mode on {call.model} has no fast prices")
+        tier = entry["fast"]
+    elif call.speed == "standard":
+        tier = entry
+    else:
+        raise LedgerError(f"{call.where}: unknown speed {call.speed!r}")
+
+    long_prompt = entry.get("long_prompt")
+    if long_prompt is not None:
+        prompt = sum(call.tokens[k] for k in KINDS if k != "output")
+        if prompt > long_prompt["over_tokens"]:
+            tier = long_prompt
+
+    geo = rates["inference_geo_multiplier"].get(call.geo)
+    if geo is None:
+        raise LedgerError(f"{call.where}: inference region {call.geo!r} has no price multiplier")
+
+    cost = {k: Decimal(call.tokens[k]) * tier[k] / MILLION * geo for k in KINDS}
+    cost["web_search"] = Decimal(call.web_searches) * rates["web_search_per_1000"] / 1000
+    return cost
+
+
+# ---------------------------------------------------------------- sessions
+
+
+def config_dir() -> Path:
+    return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser()
+
+
+def find_transcript(session_id: str, projects: Path | None = None) -> Path:
+    projects = projects or config_dir() / "projects"
+    matches = sorted(projects.glob(f"*/{session_id}.jsonl"))
+    if not matches:
+        raise LedgerError(f"no transcript for session {session_id} under {projects}")
+    if len(matches) > 1:
+        raise LedgerError(f"session {session_id} found in more than one project: {matches}")
+    return matches[0]
+
+
+def agent_meta(meta_path: Path) -> dict:
+    try:
+        return json.loads(meta_path.read_text())
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def agent_label(meta_path: Path, agent_id: str) -> str:
+    kind = agent_meta(meta_path).get("agentType") or "agent"
+    return f"{kind} ({agent_id})"
+
+
+def agent_tool_use_ids(transcript: Path) -> dict:
+    """Sub-agent label -> the Agent tool call (tool_use_id) that started it."""
+    out = {}
+    for meta_path in sorted((transcript.with_suffix("") / "subagents").glob("agent-*.meta.json")):
+        agent_id = meta_path.name.removeprefix("agent-").removesuffix(".meta.json")
+        out[agent_label(meta_path, agent_id)] = agent_meta(meta_path).get("toolUseId")
+    return out
+
+
+def session_calls(transcript: Path) -> list[Call]:
+    calls = read_calls(transcript, MAIN)
+    sub_dir = transcript.with_suffix("") / "subagents"
+    for path in sorted(sub_dir.glob("agent-*.jsonl")):
+        agent_id = path.stem.removeprefix("agent-")
+        label = agent_label(path.with_suffix(".meta.json"), agent_id)
+        calls.extend(read_calls(path, label))
+    return calls
+
+
+@dataclass
+class Breakdown:
+    total: Decimal = Decimal(0)
+    by_model: dict = field(default_factory=dict)
+    by_agent: dict = field(default_factory=dict)  # agent -> {"model": set, "cost": Decimal}
+    by_kind: dict = field(default_factory=dict)
+    tokens_by_kind: dict = field(default_factory=dict)
+    calls: int = 0
+    start: str = ""
+    end: str = ""
+
+    def as_dict(self) -> dict:
+        def money(d):
+            return {k: str(v) for k, v in d.items()}
+
+        return {
+            "total_usd": str(self.total),
+            "calls": self.calls,
+            "start": self.start,
+            "end": self.end,
+            "by_model_usd": money(self.by_model),
+            "by_agent": {
+                a: {"models": sorted(v["models"]), "usd": str(v["cost"])}
+                for a, v in self.by_agent.items()
+            },
+            "by_kind_usd": money(self.by_kind),
+            "tokens_by_kind": dict(self.tokens_by_kind),
+        }
+
+
+def cost_of_calls(calls: list[Call], rates: dict) -> Breakdown:
+    b = Breakdown()
+    zero = Decimal(0)
+    for call in calls:
+        cost = price_call(call, rates)
+        c = sum(cost.values(), zero)
+        b.total += c
+        b.calls += 1
+        b.by_model[call.model] = b.by_model.get(call.model, zero) + c
+        agent = b.by_agent.setdefault(call.agent, {"models": set(), "cost": zero})
+        agent["models"].add(call.model)
+        agent["cost"] += c
+        for kind, v in cost.items():
+            if v or kind in KINDS:
+                b.by_kind[kind] = b.by_kind.get(kind, zero) + v
+        for kind in KINDS:
+            b.tokens_by_kind[kind] = b.tokens_by_kind.get(kind, 0) + call.tokens[kind]
+        if call.web_searches:
+            b.tokens_by_kind["web_searches"] = b.tokens_by_kind.get("web_searches", 0) + call.web_searches
+        if call.timestamp:
+            b.start = min(b.start or call.timestamp, call.timestamp)
+            b.end = max(b.end, call.timestamp)
+    return b
+
+
+def session_cost(session_id: str, rates: dict | None = None, projects: Path | None = None) -> Breakdown:
+    rates = rates or load_rates()
+    return cost_of_calls(session_calls(find_transcript(session_id, projects)), rates)
+
+
+def usd(value: Decimal) -> str:
+    """Display dollars: cents for big amounts, more places for small ones."""
+    if abs(value) >= 1:
+        return f"${value:,.2f}"
+    return f"${value:.4f}"

@@ -1,0 +1,233 @@
+import json
+import sys
+import tempfile
+import unittest
+from decimal import Decimal
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+
+from orchestra_core import events, ledger, runs  # noqa: E402
+from orchestra_core.ledger import LedgerError  # noqa: E402
+
+RATES = ledger.load_rates()
+
+
+def usage(inp=0, w5=0, w1=0, read=0, out=0, **extra):
+    u = {
+        "input_tokens": inp,
+        "cache_creation_input_tokens": w5 + w1,
+        "cache_read_input_tokens": read,
+        "output_tokens": out,
+        "cache_creation": {"ephemeral_5m_input_tokens": w5, "ephemeral_1h_input_tokens": w1},
+        "service_tier": "standard",
+        "speed": "standard",
+        "inference_geo": "global",
+        "iterations": [{"type": "message"}],
+    }
+    u.update(extra)
+    return u
+
+
+def record(model="claude-opus-5-5", msg_id="m1", ts="2026-12-10T10:00:00Z", **u):
+    return {"type": "assistant", "timestamp": ts,
+            "message": {"id": msg_id, "model": model, "usage": usage(**u)}}
+
+
+def write_jsonl(path: Path, records):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(r) + "\n" for r in records))
+
+
+def cost(rec):
+    call = ledger.call_from_record(rec, "main", "test:1")
+    return sum(ledger.price_call(call, RATES).values(), Decimal(0))
+
+
+class ArithmeticTest(unittest.TestCase):
+    def test_each_kind_at_its_own_price(self):
+        # Opus 5.5: input 4, 5m write 5, 1h write 8, read 0.20, output 20 per MTok
+        self.assertEqual(cost(record(inp=1_000_000)), Decimal(4))
+        self.assertEqual(cost(record(w5=1_000_000)), Decimal(5))
+        self.assertEqual(cost(record(w1=1_000_000)), Decimal(8))
+        self.assertEqual(cost(record(read=1_000_000)), Decimal("0.20"))
+        self.assertEqual(cost(record(out=1_000_000)), Decimal(20))
+
+    def test_matches_claude_codes_own_figure(self):
+        # session 503b5fd6: Claude Code reported costUSD 0.1791618
+        self.assertEqual(cost(record(inp=2, w1=21670, read=21669, out=73)), Decimal("0.1791618"))
+
+    def test_cache_reads_are_not_priced_as_input(self):
+        as_read = cost(record(read=100_000))
+        as_input = cost(record(inp=100_000))
+        self.assertEqual(as_read, Decimal("0.02"))
+        self.assertEqual(as_input, Decimal("0.4"))
+
+    def test_haiku_long_prompt_tier(self):
+        short = cost(record(model="claude-haiku-5-5", inp=100_000, out=1000))
+        long = cost(record(model="claude-haiku-5-5", inp=50_000, read=50_001, out=1000))
+        self.assertEqual(short, Decimal("0.0105"))  # 0.1*0.1 + 0.001*0.5
+        # 100,001 prompt tokens -> whole request at long prices
+        self.assertEqual(long, Decimal("0.03000005"))  # 0.05*0.5 + 0.050001*0.05 + 0.001*2.5
+
+    def test_fast_mode_and_region(self):
+        self.assertEqual(cost(record(out=1_000_000, speed="fast")), Decimal(40))
+        self.assertEqual(cost(record(inp=1_000_000, inference_geo="us")), Decimal("4.4"))
+
+    def test_web_search_priced_per_thousand(self):
+        rec = record(server_tool_use={"web_search_requests": 3, "web_fetch_requests": 2})
+        self.assertEqual(cost(rec), Decimal("0.03"))
+
+    def test_dated_model_id_matches(self):
+        self.assertEqual(cost(record(model="claude-haiku-4-5-20251001", out=1_000_000)), Decimal(5))
+
+
+class BadRecordTest(unittest.TestCase):
+    def assertError(self, rec, *words):
+        with self.assertRaises(LedgerError) as ctx:
+            cost(rec)
+        for w in words:
+            self.assertIn(w, str(ctx.exception))
+
+    def test_unknown_model_named(self):
+        self.assertError(record(model="claude-nimbus-9"), "claude-nimbus-9", "unknown model")
+
+    def test_missing_field(self):
+        rec = record()
+        del rec["message"]["usage"]["output_tokens"]
+        self.assertError(rec, "output_tokens")
+
+    def test_missing_usage(self):
+        rec = record()
+        del rec["message"]["usage"]
+        self.assertError(rec, "no usage")
+
+    def test_non_numeric_count(self):
+        rec = record()
+        rec["message"]["usage"]["input_tokens"] = None
+        self.assertError(rec, "input_tokens")
+
+    def test_cache_write_without_split(self):
+        rec = record(w1=10)
+        del rec["message"]["usage"]["cache_creation"]
+        self.assertError(rec, "5-minute/1-hour")
+
+    def test_split_disagrees_with_total(self):
+        rec = record(w1=10)
+        rec["message"]["usage"]["cache_creation_input_tokens"] = 11
+        self.assertError(rec, "!=")
+
+    def test_unknown_region_speed_tier_iteration(self):
+        self.assertError(record(inference_geo="mars"), "mars")
+        self.assertError(record(speed="warp"), "warp")
+        self.assertError(record(service_tier="priority"), "priority")
+        self.assertError(record(iterations=[{"type": "advisor_message", "model": "x"}]), "advisor_message")
+
+    def test_fast_on_model_without_fast_prices(self):
+        self.assertError(record(model="claude-sonnet-5-5", speed="fast"), "fast")
+
+
+class SessionTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.projects = Path(self.tmp.name) / "projects"
+        self.sid = "11111111-2222-3333-4444-555555555555"
+        main = self.projects / "proj" / f"{self.sid}.jsonl"
+        write_jsonl(main, [
+            {"type": "user", "message": {"content": "secret prompt"}},
+            record(msg_id="a", out=1000, ts="2026-12-10T10:00:00Z"),
+            record(msg_id="a", out=1000, ts="2026-12-10T10:00:01Z"),  # same message, second block
+            record(msg_id="b", inp=1000, ts="2026-12-10T10:05:00Z"),
+            {"type": "assistant", "message": {"model": "<synthetic>", "usage": {}}},
+        ])
+        sub = main.with_suffix("") / "subagents"
+        write_jsonl(sub / "agent-abc.jsonl", [record(model="claude-haiku-5-5", msg_id="c", out=2000)])
+        (sub / "agent-abc.meta.json").write_text('{"agentType": "orchestra-digest"}')
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_split_by_agent_sums_to_total(self):
+        b = ledger.session_cost(self.sid, RATES, self.projects)
+        self.assertEqual(b.calls, 3)  # duplicate block counted once, synthetic skipped
+        self.assertEqual(b.by_agent["main"]["cost"], Decimal("0.024"))  # 1000*20 + 1000*4 per M
+        self.assertEqual(b.by_agent["orchestra-digest (abc)"]["cost"], Decimal("0.001"))
+        self.assertEqual(sum(v["cost"] for v in b.by_agent.values()), b.total)
+        self.assertEqual(sum(b.by_model.values()), b.total)
+        self.assertEqual(sum(b.by_kind.values()), b.total)
+        self.assertEqual(b.start, "2026-12-10T10:00:00Z")
+
+    def test_streamed_provisional_record_replaced_by_final(self):
+        main = self.projects / "proj" / f"{self.sid}.jsonl"
+        with main.open("a") as fh:
+            fh.write(json.dumps(record(msg_id="z", inp=100, out=1)) + "\n")
+            fh.write(json.dumps(record(msg_id="z", inp=100, out=500)) + "\n")
+        b = ledger.session_cost(self.sid, RATES, self.projects)
+        self.assertEqual(b.calls, 4)
+        self.assertEqual(b.tokens_by_kind["output"], 1000 + 2000 + 500)
+
+    def test_duplicate_with_different_usage_is_an_error(self):
+        main = self.projects / "proj" / f"{self.sid}.jsonl"
+        with main.open("a") as fh:
+            fh.write(json.dumps(record(msg_id="b", inp=999)) + "\n")
+        with self.assertRaises(LedgerError):
+            ledger.session_cost(self.sid, RATES, self.projects)
+
+    def test_missing_session_is_an_error(self):
+        with self.assertRaises(LedgerError):
+            ledger.session_cost("nope", RATES, self.projects)
+
+    def test_run_record_has_no_prompt_text(self):
+        b = ledger.session_cost(self.sid, RATES, self.projects)
+        data = Path(self.tmp.name) / "data"
+        path = runs.save_run(data, "demo", "pass", False, self.sid, b, RATES)
+        text = path.read_text()
+        self.assertNotIn("secret prompt", text)
+        saved = json.loads(text)
+        self.assertEqual(saved["orchestra"], "off")
+        self.assertEqual(Decimal(saved["total_usd"]), Decimal("0.025"))
+
+    def test_compare(self):
+        def run(state, usd, check="pass"):
+            return {"orchestra": state, "total_usd": usd, "check": check}
+        result = runs.compare([run("off", "1.00"), run("off", "1.20"), run("on", "0.80"), run("on", "0.90")])
+        self.assertEqual(result["difference"], Decimal("-0.25"))
+        self.assertEqual(result["percent"], Decimal("-0.25") / Decimal("1.10") * 100)
+        self.assertFalse(result["within_spread"])
+        close = runs.compare([run("off", "1.00"), run("off", "1.30"), run("on", "1.10"), run("on", "1.20")])
+        self.assertTrue(close["within_spread"])
+
+    def test_digest_then_full_read_counted_against_saving(self):
+        sub = self.projects / "proj" / self.sid / "subagents"
+        write_jsonl(sub / "agent-dig.jsonl", [record(model="claude-haiku-5-5", msg_id="d", out=4000)])
+        (sub / "agent-dig.meta.json").write_text('{"agentType": "orchestra:orchestra-digest", "toolUseId": "tu1"}')
+        data = Path(self.tmp.name) / "data"
+        data.mkdir()
+        evs = [
+            {"session": self.sid, "part": "digest", "action": "answered", "file": "a.cpp", "tool_use_id": "tu1"},
+            {"session": self.sid, "part": "digest", "action": "read_after_digest", "file": "a.cpp"},
+            {"session": "other", "part": "digest", "action": "read_after_digest", "file": "b.cpp"},
+        ]
+        (data / "events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in evs))
+        b = ledger.session_cost(self.sid, RATES, self.projects)
+        ledger_projects = self.projects
+        try:
+            events.find_transcript = lambda sid: ledger.find_transcript(sid, ledger_projects)
+            summary = events.digest_summary(data, self.sid, b)
+        finally:
+            events.find_transcript = ledger.find_transcript
+        self.assertEqual(Decimal(summary["digest_reader_usd"]), Decimal("0.002"))  # 4000 * 0.50 / M
+        self.assertEqual(Decimal(summary["digest_wasted_usd"]), Decimal("0.002"))
+        self.assertEqual(summary["digested_then_read_in_full"], ["a.cpp"])
+        self.assertEqual(summary["events"]["digest.read_after_digest"], 1)
+
+    def test_bad_task_and_check(self):
+        b = ledger.Breakdown()
+        with self.assertRaises(LedgerError):
+            runs.save_run(Path(self.tmp.name), "../x", "pass", True, self.sid, b, RATES)
+        with self.assertRaises(LedgerError):
+            runs.save_run(Path(self.tmp.name), "ok", "maybe", True, self.sid, b, RATES)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,168 @@
+import json
+import sys
+import tempfile
+import unittest
+from decimal import Decimal
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "tests"))
+from orchestra_core import playbook as pb  # noqa: E402
+from test_ledger import RATES, record, write_jsonl  # noqa: E402
+
+RULES = """# Port X
+
+## Job
+Do the job.
+
+## Check
+```
+pytest -q port
+echo done
+```
+
+## Open questions
+- one
+"""
+
+
+def fresh_state(max_rounds=2):
+    return {"rounds": 0, "max_rounds": max_rounds, "max_reviews": 2, "fails_in_row": 0, "stepped_up": False, "reviews": 0,
+            "changed_since_review": False, "checks": [], "review_history": [], "rounds_log": [],
+            "next": {"agent": pb.INVENTORY, "mode": "inventory"}, "done": False}
+
+
+def step(st, mode):
+    """What the pre-agent and post-agent hooks do around one agent call."""
+    assert st["next"].get("agent") is not None, st["next"]
+    pb.begin_round(st, mode)
+    pb.after_draft(st, mode)
+
+
+class RulesTest(unittest.TestCase):
+    def test_parse(self):
+        r = pb.parse_rules(RULES)
+        self.assertEqual(r["title"], "Port X")
+        self.assertEqual(r["check_commands"], ["pytest -q port", "echo done"])
+        self.assertEqual(r["draft"], "")
+
+    def test_missing_and_unknown_sections(self):
+        with self.assertRaises(pb.PlaybookError):
+            pb.parse_rules("# T\n## Job\nx\n")
+        with self.assertRaises(pb.PlaybookError):
+            pb.parse_rules(RULES + "\n## Extras\nx\n")
+
+    def test_args(self):
+        self.assertEqual(pb.parse_args(["a.cpp", "out/a.py", "--rules", "r.md"]), ("a.cpp", "out/a.py", "r.md"))
+        self.assertEqual(pb.parse_args(["--rules=r.md", "a", "b"]), ("a", "b", "r.md"))
+        with self.assertRaises(pb.PlaybookError):
+            pb.parse_args(["a", "b"])
+
+
+class FlowTest(unittest.TestCase):
+    def test_happy_path(self):
+        st = fresh_state()
+        st["next"] = {"agent": pb.DRAFT, "mode": "draft"}
+        step(st, "draft")
+        self.assertTrue(st["next"]["check"])
+        pb.after_check(st, True, 0, "ok", "")
+        self.assertEqual(st["next"]["agent"], pb.REVIEW)
+        pb.after_review(st, "pass", "none")
+        self.assertTrue(st["done"])
+        self.assertEqual(st["rounds"], 0)
+
+    def test_two_failures_step_up(self):
+        st = fresh_state()
+        st["next"] = {"agent": pb.DRAFT, "mode": "draft"}
+        step(st, "draft")
+        pb.after_check(st, False, 1, "F", "l")
+        self.assertEqual(st["next"], {"agent": pb.DRAFT, "mode": "fix"})
+        step(st, "fix")
+        pb.after_check(st, False, 1, "F", "l")
+        self.assertEqual(st["next"], {"agent": pb.DRAFT_STRONG, "mode": "step_up"})
+        step(st, "step_up")
+        self.assertTrue(st["stepped_up"])
+        self.assertEqual(st["rounds"], 2)
+        pb.after_check(st, True, 0, "ok", "")
+        self.assertEqual(st["next"]["agent"], pb.REVIEW)
+        pb.after_review(st, "fix", "1. a.py:3: wrong")
+        self.assertTrue(st["done"])  # no rounds left
+        self.assertIn("no fix rounds are left", st["outcome"])
+        self.assertEqual([r["mode"] for r in st["rounds_log"]], ["fix", "step_up"])
+
+    def test_review_fix_then_second_review(self):
+        st = fresh_state()
+        st["next"] = {"agent": pb.DRAFT, "mode": "draft"}
+        step(st, "draft")
+        pb.after_check(st, True, 0, "ok", "")
+        pb.after_review(st, "fix", "1. x")
+        self.assertEqual(st["next"], {"agent": pb.DRAFT, "mode": "fix", "from": "review"})
+        step(st, "fix")
+        pb.after_check(st, True, 0, "ok", "")
+        self.assertEqual(st["next"]["agent"], pb.REVIEW)
+        pb.after_review(st, "pass", "none")
+        self.assertTrue(st["done"])
+
+    def test_failing_after_all_rounds_finishes(self):
+        st = fresh_state(max_rounds=1)
+        st["next"] = {"agent": pb.DRAFT, "mode": "draft"}
+        step(st, "draft")
+        pb.after_check(st, False, 2, "F", "l")
+        step(st, "fix")
+        pb.after_check(st, False, 2, "F", "l")
+        self.assertTrue(st["done"])
+        self.assertIn("still failing", st["outcome"])
+
+    def test_parse_review(self):
+        self.assertEqual(pb.parse_review("VERDICT: pass\nISSUES:\nnone")[0], "pass")
+        v, issues = pb.parse_review("VERDICT: Fix\nISSUES:\n1. a.py:2: bad")
+        self.assertEqual((v, issues), ("fix", "1. a.py:2: bad"))
+        self.assertEqual(pb.parse_review("garbled")[0], "fix")
+
+
+class AgentFilesTest(unittest.TestCase):
+    def body(self, name):
+        text = (ROOT / "agents" / f"{name}.md").read_text()
+        return text.split("\n---\n", 1)[1]
+
+    def test_step_up_has_the_same_instructions(self):
+        self.assertEqual(self.body("orchestra-draft"), self.body("orchestra-draft-strong"))
+
+
+class StageCostTest(unittest.TestCase):
+    def test_split(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        base = Path(tmp.name)
+        projects, data, sid = base / "projects", base / "data", "sess-1"
+        data.mkdir()
+
+        def rec(mid, ts, tool=None, out=1_000_000, model="claude-opus-5-5"):
+            r = record(model=model, msg_id=mid, ts=ts, out=out)
+            if tool:
+                r["message"]["content"] = [{"type": "tool_use", "id": tool, "name": "Agent", "input": {}}]
+            return r
+        main = projects / "p" / f"{sid}.jsonl"
+        write_jsonl(main, [rec("a", "2026-12-10T10:00:00Z", "tu_inv"),       # $20 inventory
+                           rec("b", "2026-12-10T10:01:00Z", "tu_draft"),     # $20 draft
+                           rec("c", "2026-12-10T10:02:00Z", "tu_check"),     # $20 check
+                           rec("d", "2026-12-10T10:09:00Z")])                # $20 report -> fix
+        sub = main.with_suffix("") / "subagents"
+        write_jsonl(sub / "agent-x.jsonl", [rec("s", "2026-12-10T10:01:30Z", model="claude-sonnet-5-5")])  # $10
+        (sub / "agent-x.meta.json").write_text(json.dumps({"agentType": pb.DRAFT, "toolUseId": "tu_draft"}))
+        ev = [{"session": sid, "part": "playbook", "action": "stage", "stage": "inventory", "tool_use_id": "tu_inv"},
+              {"session": sid, "part": "playbook", "action": "stage", "stage": "draft", "tool_use_id": "tu_draft"},
+              {"session": sid, "part": "playbook", "action": "stage", "stage": "check", "tool_use_id": "tu_check"},
+              {"session": sid, "part": "playbook", "action": "finished", "t": "2026-12-10T10:08:00Z"}]
+        (data / "events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in ev))
+        out = {k: Decimal(v) for k, v in pb.stage_costs(data, sid, RATES, projects).items()}
+        self.assertEqual(out["inventory"], 20)
+        self.assertEqual(out["draft"], 30)
+        self.assertEqual(out["check"], 20)
+        self.assertEqual(out["fix"], 20)
+        self.assertEqual(out["before"] + out["brief"] + out["review"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

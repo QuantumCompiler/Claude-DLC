@@ -1,0 +1,290 @@
+"""Digest: request parsing, the on-disk answer cache, session state and re-read marks.
+
+All local file work: nothing here calls a model.
+
+Request format (what the main model puts in the Agent tool's prompt):
+    FILE: <path>
+    QUESTION: <one specific question>
+
+Answer format (what the reader returns):
+    ANSWER: <at most ~150 words>
+    LINES: <line ranges, e.g. 120-145, 300-310>
+    CONFIDENCE: sure | unsure
+    READ_DIRECTLY: no | yes - <reason>
+"""
+
+from __future__ import annotations
+
+import fcntl
+import hashlib
+import json
+import os
+import re
+import time
+from contextlib import contextmanager
+from pathlib import Path
+
+from .settings import PLUGIN_ROOT
+
+READER = "orchestra:orchestra-digest"
+DEEP_READER = "orchestra:orchestra-digest-deep"
+READERS = {READER: "reader", DEEP_READER: "deep"}
+AGENT_FILES = {
+    "reader": PLUGIN_ROOT / "agents" / "orchestra-digest.md",
+    "deep": PLUGIN_ROOT / "agents" / "orchestra-digest-deep.md",
+}
+
+_FIELD = re.compile(r"^\s*(FILE|QUESTION)\s*:\s*(.+?)\s*$", re.IGNORECASE | re.MULTILINE)
+
+# Questions too general to answer from a few lines. Each is matched against the
+# normalised question; a hit turns the request back before any model call.
+GENERAL = [
+    r"^what (does|is) (this|the|that) (file|module|code|class)( do| for| about)?\b",
+    r"^what('s| is) in (this|the) file",
+    r"^(summari[sz]e|summary|overview|describe|explain)\b(?!.*\b(how|why|where|which|when)\b)",
+    r"^(tell me|give me) (about|an overview)",
+    r"^how does (this|the) (file|module|code) work",
+]
+MIN_QUESTION_WORDS = 4
+
+
+class DigestRequestError(Exception):
+    """The request is malformed or too general; the message says how to fix it."""
+
+
+def parse_request(prompt: str) -> tuple[str, str]:
+    fields = {k.upper(): v for k, v in _FIELD.findall(prompt or "")}
+    if "FILE" not in fields or "QUESTION" not in fields:
+        raise DigestRequestError(
+            "Digest needs a prompt of two lines: 'FILE: <path>' and 'QUESTION: <one specific question>'."
+        )
+    return fields["FILE"].strip().strip("`'\""), fields["QUESTION"].strip()
+
+
+def normalise_question(question: str) -> str:
+    q = re.sub(r"\s+", " ", question.strip().lower())
+    return q.rstrip(" ?.!")
+
+
+def check_specific(question: str) -> None:
+    q = normalise_question(question)
+    if len(q.split()) < MIN_QUESTION_WORDS or any(re.search(p, q) for p in GENERAL):
+        raise DigestRequestError(
+            f"'{question}' is too general for Digest. Ask one specific question whose answer sits in a few "
+            "lines (e.g. 'Which function validates the --ctx-size value, and what does it do with 0?'), "
+            "or read the file directly."
+        )
+
+
+# ------------------------------------------------------------------ keys
+
+
+def file_fingerprint(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+ALIASES = {"haiku", "sonnet", "opus", "fable"}
+
+
+def agent_model(tier: str) -> str:
+    m = re.search(r"^model:\s*(\S+)\s*$", AGENT_FILES[tier].read_text(), re.MULTILINE)
+    return m.group(1) if m else "inherit"
+
+
+def model_override(tier: str, setting: str) -> tuple[str | None, str]:
+    """(value for the Agent tool's per-call `model`, or None; the model that will run).
+
+    Claude Code's per-call model takes aliases only; a full id comes from the agent file.
+    """
+    if setting in ALIASES:
+        return setting, setting
+    fixed = agent_model(tier)
+    if setting != fixed:
+        raise DigestRequestError(
+            f"Orchestra setting asks for reader model '{setting}', but the agent file pins '{fixed}' and "
+            "Claude Code only accepts an alias per call. Use an alias, or change the agent file."
+        )
+    return None, fixed
+
+
+def instructions_version(tier: str) -> str:
+    return hashlib.sha256(AGENT_FILES[tier].read_bytes()).hexdigest()[:12]
+
+
+def cache_key(fingerprint: str, question: str, model: str, version: str) -> str:
+    material = "\n".join([fingerprint, normalise_question(question), model, version])
+    return hashlib.sha256(material.encode()).hexdigest()
+
+
+def count_lines(path: Path) -> int:
+    with path.open("rb") as fh:
+        return sum(chunk.count(b"\n") for chunk in iter(lambda: fh.read(1 << 20), b""))
+
+
+# ------------------------------------------------------------------ answers
+
+_ANSWER_FIELDS = ("ANSWER", "LINES", "CONFIDENCE", "READ_DIRECTLY")
+
+
+def parse_answer(text: str) -> dict | None:
+    """The reader's answer as a dict, or None if it is not in the fixed shape."""
+    found = {}
+    current = None
+    for line in (text or "").splitlines():
+        m = re.match(r"^\s*(ANSWER|LINES|CONFIDENCE|READ_DIRECTLY)\s*:\s*(.*)$", line)
+        if m:
+            current = m.group(1)
+            found[current] = m.group(2).strip()
+        elif current == "ANSWER" and line.strip():
+            found["ANSWER"] += " " + line.strip()
+    if not all(f in found for f in _ANSWER_FIELDS):
+        return None
+    confidence = found["CONFIDENCE"].lower()
+    if confidence not in ("sure", "unsure"):
+        return None
+    return {
+        "answer": found["ANSWER"],
+        "lines": found["LINES"],
+        "confidence": confidence,
+        "read_directly": found["READ_DIRECTLY"],
+    }
+
+
+def format_answer(a: dict) -> str:
+    return (
+        f"ANSWER: {a['answer']}\nLINES: {a['lines']}\n"
+        f"CONFIDENCE: {a['confidence']}\nREAD_DIRECTLY: {a['read_directly']}"
+    )
+
+
+# ------------------------------------------------------------------ cache
+
+
+class Cache:
+    """Answers on disk under <data>/digest-cache/<k[:2]>/<k>.json; oldest dropped past the size limit."""
+
+    def __init__(self, data_dir: Path, max_mb: float):
+        self.root = data_dir / "digest-cache"
+        self.max_bytes = int(max_mb * 1024 * 1024)
+
+    def _path(self, key: str) -> Path:
+        return self.root / key[:2] / f"{key}.json"
+
+    def get(self, key: str) -> dict | None:
+        path = self._path(key)
+        try:
+            entry = json.loads(path.read_text())
+            if entry.get("key") != key or not isinstance(entry.get("answer"), dict):
+                raise ValueError("entry does not match its key")
+            if parse_answer(format_answer(entry["answer"])) is None:
+                raise ValueError("answer not in the fixed shape")
+            return entry["answer"]
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError, KeyError, TypeError):
+            # damaged: never trusted; removed so the next answer replaces it
+            path.unlink(missing_ok=True)
+            return None
+
+    def put(self, key: str, answer: dict, meta: dict) -> None:
+        path = self._path(key)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"key": key, "answer": answer, "meta": meta, "stored": time.time()}))
+        os.replace(tmp, path)
+        self.trim()
+
+    def entries(self) -> list[Path]:
+        return [p for p in self.root.glob("*/*.json")] if self.root.is_dir() else []
+
+    def trim(self) -> int:
+        files = sorted(self.entries(), key=lambda p: p.stat().st_mtime)
+        total = sum(p.stat().st_size for p in files)
+        dropped = 0
+        while files and total > self.max_bytes:
+            oldest = files.pop(0)
+            total -= oldest.stat().st_size
+            oldest.unlink(missing_ok=True)
+            dropped += 1
+        return dropped
+
+
+# ------------------------------------------------------------------ state
+
+
+@contextmanager
+def locked_json(path: Path, default):
+    """Read-modify-write a small JSON file under an exclusive lock (hooks can run in parallel)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path.with_suffix(path.suffix + ".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            data = json.loads(path.read_text())
+        except (FileNotFoundError, json.JSONDecodeError):
+            data = default
+        box = {"data": data}
+        yield box
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(box["data"], indent=1))
+        os.replace(tmp, path)
+
+
+def session_file(data_dir: Path, session_id: str) -> Path:
+    safe = re.sub(r"[^A-Za-z0-9_-]", "-", session_id or "unknown")
+    return data_dir / "sessions" / f"{safe}.json"
+
+
+def new_session_state() -> dict:
+    return {"pending": {}, "digested": {}, "edited": [], "reads": 0, "gated": []}
+
+
+def marks_file(data_dir: Path) -> Path:
+    return data_dir / "read-directly.json"
+
+
+def project_key(project: Path) -> str:
+    return str(Path(project).resolve())
+
+
+def rel(path: Path, project: Path) -> str:
+    try:
+        return str(Path(path).resolve().relative_to(Path(project).resolve()))
+    except ValueError:
+        return str(Path(path).resolve())
+
+
+def auto_marked(data_dir: Path, project: Path) -> list[str]:
+    try:
+        marks = json.loads(marks_file(data_dir).read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        return []
+    return sorted(marks.get(project_key(project), {}).get("marked", []))
+
+
+def is_read_directly(data_dir: Path, project: Path, settings: dict, path: Path) -> bool:
+    r = rel(path, project)
+    return r in settings.get("read_directly", []) or r in auto_marked(data_dir, project)
+
+
+def record_full_read_after_digest(data_dir: Path, project: Path, path: Path, limit: int) -> tuple[int, bool]:
+    """Count a digested-then-read-in-full file; mark it 'read directly' at the limit. Returns (count, newly_marked)."""
+    r = rel(path, project)
+    with locked_json(marks_file(data_dir), {}) as box:
+        proj = box["data"].setdefault(project_key(project), {"rereads": {}, "marked": []})
+        proj["rereads"][r] = proj["rereads"].get(r, 0) + 1
+        count = proj["rereads"][r]
+        newly = count >= limit and r not in proj["marked"]
+        if newly:
+            proj["marked"].append(r)
+    return count, newly
+
+
+def log_event(data_dir: Path, event: dict) -> None:
+    """Append one decision to <data>/events.jsonl. Sizes and paths only, never contents."""
+    event = {"t": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), **event}
+    with open(data_dir / "events.jsonl", "a") as fh:
+        fh.write(json.dumps(event) + "\n")

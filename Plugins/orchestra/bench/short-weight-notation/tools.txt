@@ -1,0 +1,4 @@
+Bash(python3 *)
+Bash(PYTHONPATH=gguf-py python3 *)
+Bash(pytest *)
+Bash(PYTHONPATH=gguf-py pytest *)

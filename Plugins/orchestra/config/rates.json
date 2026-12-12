@@ -1,0 +1,40 @@
+{
+  "_about": "The only prices in Orchestra. USD per million tokens unless stated. Read by hand from Anthropic's published pricing page; update by re-reading that page, never from memory.",
+  "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+  "read_on": "2026-12-10",
+  "unit": "USD per million tokens",
+  "notes": [
+    "The page lists model names, not API ids; ids are the ones Claude Code records in its transcripts (e.g. claude-opus-5-5). A dated id such as claude-haiku-4-5-20251001 matches its undated key.",
+    "Cache writes have two prices: 5-minute (1.25x input) and 1-hour (2x input). Claude Code records which one each call used.",
+    "Fast mode: the page gives fast input and output prices and says prompt-caching multipliers apply on top of them. The fast cache prices below are those multipliers applied to the fast input price (derived, not printed on the page).",
+    "Claude Code records inference_geo 'not_available' for models older than Claude 4.6 (e.g. Haiku 4.5). The page applies the region multiplier only to 4.6 and later, so those calls are priced at 1.0.",
+    "Haiku 5.5: a request whose prompt (input + cache writes + cache reads) is over 100,000 tokens pays the long_prompt prices for the whole request."
+  ],
+  "batch_discount": 0.5,
+  "inference_geo_multiplier": {
+    "global": 1.0,
+    "us": 1.1,
+    "not_available": 1.0
+  },
+  "web_search_per_1000": 10.0,
+  "models": {
+    "claude-fable-5-2":  {"name": "Claude Fable 5.2",  "input": 8,    "cache_write_5m": 10,    "cache_write_1h": 16,   "cache_read": 0.20, "output": 40,
+                          "fast": {"input": 16, "cache_write_5m": 20, "cache_write_1h": 32, "cache_read": 0.40, "output": 80}},
+    "claude-fable-5-1":  {"name": "Claude Fable 5.1",  "input": 10,   "cache_write_5m": 12.50, "cache_write_1h": 20,   "cache_read": 0.25, "output": 50},
+    "claude-fable-5":    {"name": "Claude Fable 5",    "input": 10,   "cache_write_5m": 12.50, "cache_write_1h": 20,   "cache_read": 1.00, "output": 50},
+    "claude-opus-5-5":   {"name": "Claude Opus 5.5",   "input": 4,    "cache_write_5m": 5,     "cache_write_1h": 8,    "cache_read": 0.20, "output": 20,
+                          "fast": {"input": 8, "cache_write_5m": 10, "cache_write_1h": 16, "cache_read": 0.40, "output": 40}},
+    "claude-opus-5":     {"name": "Claude Opus 5",     "input": 5,    "cache_write_5m": 6.25,  "cache_write_1h": 10,   "cache_read": 0.50, "output": 25,
+                          "fast": {"input": 10, "cache_write_5m": 12.50, "cache_write_1h": 20, "cache_read": 1.00, "output": 50}},
+    "claude-opus-4-8":   {"name": "Claude Opus 4.8",   "input": 5,    "cache_write_5m": 6.25,  "cache_write_1h": 10,   "cache_read": 0.50, "output": 25},
+    "claude-opus-4-7":   {"name": "Claude Opus 4.7",   "input": 5,    "cache_write_5m": 6.25,  "cache_write_1h": 10,   "cache_read": 0.50, "output": 25},
+    "claude-opus-4-6":   {"name": "Claude Opus 4.6",   "input": 5,    "cache_write_5m": 6.25,  "cache_write_1h": 10,   "cache_read": 0.50, "output": 25},
+    "claude-opus-4-5":   {"name": "Claude Opus 4.5",   "input": 5,    "cache_write_5m": 6.25,  "cache_write_1h": 10,   "cache_read": 0.50, "output": 25},
+    "claude-sonnet-5-5": {"name": "Claude Sonnet 5.5", "input": 2,    "cache_write_5m": 2.50,  "cache_write_1h": 4,    "cache_read": 0.10, "output": 10},
+    "claude-sonnet-5":   {"name": "Claude Sonnet 5",   "input": 2,    "cache_write_5m": 2.50,  "cache_write_1h": 4,    "cache_read": 0.20, "output": 10},
+    "claude-sonnet-4-6": {"name": "Claude Sonnet 4.6", "input": 3,    "cache_write_5m": 3.75,  "cache_write_1h": 6,    "cache_read": 0.30, "output": 15},
+    "claude-haiku-5-5":  {"name": "Claude Haiku 5.5",  "input": 0.10, "cache_write_5m": 0.125, "cache_write_1h": 0.20, "cache_read": 0.01, "output": 0.50,
+                          "long_prompt": {"over_tokens": 100000, "input": 0.50, "cache_write_5m": 0.625, "cache_write_1h": 1.00, "cache_read": 0.05, "output": 2.50}},
+    "claude-haiku-4-5":  {"name": "Claude Haiku 4.5",  "input": 1,    "cache_write_5m": 1.25,  "cache_write_1h": 2,    "cache_read": 0.10, "output": 5}
+  }
+}

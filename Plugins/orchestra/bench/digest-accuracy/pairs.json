@@ -1,0 +1,22 @@
+[
+ {"id": 1, "file": "common/arg.cpp", "question": "What does the -tb/--threads-batch option do when it is given a value of 0 or less?", "expect": ["hardware_concurrency"], "evidence": [1166, 1174]},
+ {"id": 2, "file": "common/arg.cpp", "question": "Which values does the --flash-attn option accept, and which environment variable sets it?", "expect": ["auto", "LLAMA_ARG_FLASH_ATTN"], "evidence": [1382, 1396]},
+ {"id": 3, "file": "common/arg.cpp", "question": "What numbers does the -ngl/--gpu-layers option store for the values 'auto' and 'all'?", "expect": ["-1", "-2"], "evidence": [2352, 2362]},
+ {"id": 4, "file": "common/arg.cpp", "question": "Which standard library function converts the --seed value from a string?", "expect": ["stoul"], "evidence": [1622, 1627]},
+ {"id": 5, "file": "common/arg.cpp", "question": "Which environment variable corresponds to the --mlock option, and which params field does it set?", "expect": ["LLAMA_ARG_MLOCK", "use_mlock"], "evidence": [2256, 2261]},
+ {"id": 6, "file": "common/arg.cpp", "question": "Which params field does the --keep option set, and what does the value -1 mean for it?", "expect": ["n_keep", "all"], "evidence": [1314, 1319]},
+ {"id": 7, "file": "src/llama-sampler.cpp", "question": "What does llama_sampler_init_temp return when the temperature is exactly 1.0?", "expect": ["empty"], "evidence": [1884, 1891]},
+ {"id": 8, "file": "src/llama-sampler.cpp", "question": "In the backend temperature sampling code, what is done when temp is less than or equal to zero?", "expect": ["argmax"], "evidence": [1821, 1830]},
+ {"id": 9, "file": "src/llama-sampler.cpp", "question": "Which helper function does llama_sampler_top_k_apply call to do the actual top-k filtering?", "expect": ["llama_sampler_top_k_impl"], "evidence": [1255, 1258]},
+ {"id": 10, "file": "ggml/src/ggml.c", "question": "What does ggml_nbytes return when any dimension's element count ne[i] is zero or negative?", "expect": ["0"], "evidence": [1272, 1277]},
+ {"id": 11, "file": "ggml/include/ggml.h", "question": "What are the values of the GGML_MAX_DIMS and GGML_MAX_SRC macros?", "expect": ["4", "10"], "evidence": [222, 224]},
+ {"id": 12, "file": "common/common.cpp", "question": "On macOS, when LLAMA_CACHE is not set, which directory does fs_get_cache_directory return?", "expect": ["Library/Caches", "llama.cpp"], "evidence": [959, 1003]},
+ {"id": 13, "file": "common/common.cpp", "question": "Which environment variable overrides the cache directory in fs_get_cache_directory?", "expect": ["LLAMA_CACHE"], "evidence": [968, 969]},
+ {"id": 14, "file": "common/sampling.cpp", "question": "In common_sampler_types_from_chars, what happens to a character that does not match any sampler?", "expect": ["warn"], "evidence": [834, 841]},
+ {"id": 15, "file": "tools/server/server-context.cpp", "question": "During a context shift, how many tokens are discarded when the task's n_discard parameter is 0?", "expect": ["n_left", "2"], "evidence": [2232, 2240]},
+ {"id": 16, "file": "tools/server/server-context.cpp", "question": "What error message is sent to a generating slot that runs out of context when context shifting is disabled?", "expect": ["context shift is disabled"], "evidence": [2209, 2215]},
+ {"id": 17, "file": "gguf-py/gguf/constants.py", "question": "What integer values do STRING and BOOL have in the GGUFValueType enum?", "expect": ["8", "7"], "evidence": [4208, 4221]},
+ {"id": 18, "file": "gguf-py/gguf/constants.py", "question": "What integer value does MOSTLY_Q4_K_M have in the LlamaFileType enum?", "expect": ["15"], "evidence": [4173, 4173]},
+ {"id": 19, "file": "src/llama-context.cpp", "question": "Which cparams fields does llama_context::set_n_threads assign?", "expect": ["n_threads", "n_threads_batch"], "evidence": [1068, 1073]},
+ {"id": 20, "file": "src/llama-vocab.cpp", "question": "Which tokenizer_pre names are mapped to LLAMA_VOCAB_PRE_TYPE_LLAMA3?", "expect": ["llama3", "llama-bpe", "falcon3", "pixtral", "lfm2"], "evidence": [1958, 1969]}
+]

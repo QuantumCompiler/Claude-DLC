@@ -1,0 +1,59 @@
+#!/bin/bash
+# One measured run of the regex-partial port.
+#   run.sh playbook        Orchestra on:  /orchestra:port common/regex-partial.cpp port/regex_partial.py --rules ...
+#   run.sh direct          Orchestra off: the main model alone, given the same rules text
+#   run.sh playbook-break  Orchestra on, with playbook.test_break_draft (the stepping-up path; recorded as its own task)
+set -uo pipefail
+MODE="$1"
+HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(dirname "$(dirname "$HERE")")"
+B="$HOME/Data/Development/Projects/Orchestra-bench/llama.cpp"
+DATA="$HOME/.claude/plugins/data/orchestra-orchestra-local"
+LOGS="$DATA/bench-logs"; mkdir -p "$LOGS"
+STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+"$ROOT/bench/prepare.sh" > /dev/null 2>&1 || { echo "prepare failed"; exit 1; }
+cd "$B"
+cp "$HERE/rules.md" "$B/.claude/port-rules.md"   # inside the project, ignored by git (.claude/ is excluded)
+TASK=port-regex-partial
+case "$MODE" in
+  playbook|playbook-break)
+    STATE=on
+    PROMPT="/orchestra:port common/regex-partial.cpp port/regex_partial.py --rules .claude/port-rules.md"
+    if [ "$MODE" = playbook-break ]; then echo '{"playbook.test_break_draft": true}' > .claude/orchestra.json; TASK=port-regex-partial-break; fi
+    TOOLS=(Read Grep Glob) ;;
+  tiered-only)
+    # The playbook's tiered agents with Digest and Gatekeeper switched off (Task 08, one part at a time).
+    STATE=on; TASK=port-regex-partial-tiered-only
+    echo '{"digest.enabled": false, "gatekeeper.enabled": false}' > .claude/orchestra.json
+    PROMPT="/orchestra:port common/regex-partial.cpp port/regex_partial.py --rules .claude/port-rules.md"
+    TOOLS=(Read Grep Glob) ;;
+  digest-only|gatekeeper-only)
+    # The main model alone (no playbook), with one part on (Task 08).
+    STATE=on; TASK=port-regex-partial-$MODE
+    if [ "$MODE" = digest-only ]; then echo '{"gatekeeper.enabled": false}' > .claude/orchestra.json
+    else echo '{"digest.enabled": false}' > .claude/orchestra.json; fi
+    PROMPT="Do the job described by these rules. Source: common/regex-partial.cpp. Target: port/regex_partial.py.
+
+$(cat "$HERE/rules.md")
+
+When you are done, run the command under '## Check' and make it pass."
+    TOOLS=(Read Edit Write Grep Glob "Bash(pytest *)") ;;
+  direct)
+    STATE=off
+    PROMPT="Do the job described by these rules. Source: common/regex-partial.cpp. Target: port/regex_partial.py.
+
+$(cat "$HERE/rules.md")
+
+When you are done, run the command under '## Check' and make it pass."
+    TOOLS=(Read Edit Write Grep Glob "Bash(pytest *)") ;;
+  *) echo "usage: run.sh playbook|direct|playbook-break|tiered-only|digest-only|gatekeeper-only"; exit 2 ;;
+esac
+echo "running $TASK ($MODE, Orchestra $STATE) ..."
+ORCHESTRA=$STATE claude -p "$PROMPT" --model claude-opus-5-5 --output-format json --permission-mode acceptEdits \
+  --allowedTools "${TOOLS[@]}" < /dev/null > "$LOGS/$STAMP-$TASK-$MODE.session.json" 2> "$LOGS/$STAMP-$TASK-$MODE.stderr"
+rm -f .claude/orchestra.json
+SID=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["session_id"])' "$LOGS/$STAMP-$TASK-$MODE.session.json") || { echo "no session"; exit 1; }
+echo "session $SID"
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("result:", d["result"][:600])' "$LOGS/$STAMP-$TASK-$MODE.session.json"
+if "$HERE/check.sh"; then CHECK=pass; else CHECK=fail; fi
+mkdir -p "$LOGS/$STAMP-$TASK-$MODE-port" && cp -R "$B/port/." "$LOGS/$STAMP-$TASK-$MODE-port/" 2>/dev/null
+ORCHESTRA=$STATE python3 "$ROOT/scripts/orchestra.py" --data "$DATA" --project "$B" record --session "$SID" "$TASK" "$CHECK"
