@@ -1,0 +1,175 @@
+"""A review run: its folder under <data>/runs/, its inputs, and the state the status line reads."""
+import json
+import os
+import secrets
+import time
+from pathlib import Path
+
+from . import MODES, OUTPUTS, catalog, change, gitx, paths, routines, settings
+
+PHASES = ('collecting', 'hunting', 'reviewing', 'checking', 'done', 'failed')
+RECENT = 15 * 60   # a finished run stays on the status line this long
+STALE = 30 * 60    # an "active" run untouched this long is treated as abandoned
+
+
+def runs_dir() -> Path:
+    d = paths.local_dir('runs')
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def run_dir(run_id: str) -> Path:
+    d = runs_dir() / run_id
+    if not d.is_dir():
+        raise ValueError(f'no run {run_id!r}')
+    return d
+
+
+def _write(path: Path, data) -> None:
+    tmp = path.with_suffix(path.suffix + '.tmp')
+    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False))
+    os.replace(tmp, path)
+
+
+def load_state(run_id: str) -> dict:
+    return json.loads((run_dir(run_id) / 'state.json').read_text())
+
+
+def load_change(run_id: str) -> dict:
+    return json.loads((run_dir(run_id) / 'change.json').read_text())
+
+
+def _save_state(run_id: str, state: dict) -> None:
+    state['updated_at'] = time.time()
+    _write(run_dir(run_id) / 'state.json', state)
+
+
+def start(repo, mode, target, routine, output, base) -> dict:
+    if mode not in MODES:
+        raise ValueError(f"mode must be one of {', '.join(MODES)}, not {mode!r}")
+    if output not in OUTPUTS:
+        raise ValueError(f"output must be one of {', '.join(OUTPUTS)}, not {output!r}")
+    if mode == 'peer' and not target:
+        raise ValueError('peer mode needs a target: the PR/MR number or URL')
+    try:
+        r = routines.load(routine)
+    except ValueError as e:
+        raise ValueError(f'routine: {e}')
+    pool = catalog.pool(r)
+    root = gitx.root(repo)
+
+    run_id = time.strftime('%Y%m%d-%H%M%S') + '-' + secrets.token_hex(2)
+    d = runs_dir() / run_id
+    (d / 'findings').mkdir(parents=True)
+    inputs = {'mode': mode, 'target': target, 'routine': r['name'], 'output': output, 'forge': None}
+    state = {'run_id': run_id, 'repo_root': str(root), 'inputs': inputs, 'phase': 'collecting',
+             'reviewers': {'done': 0, 'total': 0}, 'counts': None, 'started_at': time.time(), 'report': None}
+    _save_state(run_id, state)
+    try:
+        if mode == 'self':
+            c = change.collect_self(root, base)
+        else:
+            c = change.collect_peer(root, target, run_id)
+    except Exception as e:
+        state['phase'] = 'failed'
+        state['error'] = str(e)
+        _save_state(run_id, state)
+        raise
+    _write(d / 'change.json', c)
+    inputs['forge'] = c['forge'] or _forge_of(root)
+    empty = not c['files']
+    if empty:
+        state['phase'] = 'done'
+        state['counts'] = {'critical': 0, 'medium': 0, 'low': 0}
+        change.cleanup(c)
+    _save_state(run_id, state)
+    return {
+        'run_id': run_id,
+        'run_dir': str(d),
+        'inputs': inputs,
+        'empty': empty,
+        'routine': r,
+        'pool': pool,
+        'change': {k: c[k] for k in ('mode', 'forge', 'base', 'head', 'head_sha', 'uncommitted', 'stats', 'review_root')}
+                  | {'files': c['files'], 'pr': _pr_brief(c['pr'])},
+    }
+
+
+def _pr_brief(pr):
+    if not pr:
+        return None
+    return {k: pr[k] for k in ('number', 'url', 'title', 'body', 'author')} | {'comments': len(pr['comments'])}
+
+
+def _forge_of(root):
+    from . import forge
+    return forge.detect(gitx.remote_url(root), settings.load()['gitlab_hosts'])
+
+
+def set_phase(run_id: str, phase: str, total=None, done=None) -> dict:
+    if phase not in PHASES:
+        raise ValueError(f"phase must be one of {', '.join(PHASES)}")
+    s = load_state(run_id)
+    s['phase'] = phase
+    if total is not None:
+        s['reviewers']['total'] = int(total)
+    if done is not None:
+        s['reviewers']['done'] = int(done)
+    _save_state(run_id, s)
+    return s
+
+
+def set_counts(run_id: str, counts: dict) -> None:
+    s = load_state(run_id)
+    s['counts'] = counts
+    _save_state(run_id, s)
+
+
+def set_report(run_id: str, report: str) -> None:
+    s = load_state(run_id)
+    s['report'] = report
+    _save_state(run_id, s)
+
+
+def _defaults(repo: bool) -> dict:
+    s = settings.load()
+    return {'repo': repo, 'active': False, 'run_id': None, 'phase': None,
+            'inputs': {'mode': s['mode'], 'target': None, 'routine': s['routine'], 'output': s['output'],
+                       'forge': None},
+            'reviewers': {'done': 0, 'total': 0}, 'counts': None}
+
+
+def state_for(cwd) -> dict:
+    """What the status line shows for this folder: the newest recent run of its repository, else the defaults."""
+    try:
+        root = str(gitx.root(cwd))
+    except gitx.GitError:
+        return _defaults(False)
+    out = _defaults(True)
+    try:
+        out['inputs']['forge'] = _forge_of(root)
+    except Exception:
+        pass
+    now = time.time()
+    newest = None
+    for d in runs_dir().iterdir():
+        f = d / 'state.json'
+        if not f.is_file():
+            continue
+        try:
+            st = json.loads(f.read_text())
+        except (OSError, ValueError):
+            continue
+        if st.get('repo_root') != root:
+            continue
+        if newest is None or st.get('started_at', 0) > newest.get('started_at', 0):
+            newest = st
+    if newest is None:
+        return out
+    age = now - newest.get('updated_at', 0)
+    finished = newest['phase'] in ('done', 'failed')
+    if (finished and age > RECENT) or (not finished and age > STALE):
+        return out
+    out.update({'active': not finished, 'run_id': newest['run_id'], 'phase': newest['phase'],
+                'inputs': newest['inputs'], 'reviewers': newest['reviewers'], 'counts': newest['counts']})
+    return out

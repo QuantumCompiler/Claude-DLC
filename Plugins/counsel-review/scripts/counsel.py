@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from counsel_core import catalog, routines  # noqa: E402
+from counsel_core import catalog, change, routines, runs, settings  # noqa: E402
 
 COMMANDS = {}
 
@@ -41,6 +41,28 @@ def cmd_skills(a):
     return {'skills': list(catalog.skills().values())}
 
 
+@command('start')
+def cmd_start(a):
+    s = settings.load()
+    return runs.start(a.cwd, mode=a.mode or s['mode'], target=a.target, routine=a.routine or s['routine'],
+                      output=a.output or s['output'], base=a.base)
+
+
+@command('phase')
+def cmd_phase(a):
+    return runs.set_phase(a.run, a.phase, total=a.total, done=a.done)
+
+
+@command('state')
+def cmd_state(a):
+    return runs.state_for(a.cwd)
+
+
+@command('cleanup')
+def cmd_cleanup(a):
+    return {'removed': change.cleanup(runs.load_change(a.run))}
+
+
 def parser():
     p = argparse.ArgumentParser(prog='counsel.py')
     sub = p.add_subparsers(dest='cmd', required=True)
@@ -48,6 +70,22 @@ def parser():
     r.add_argument('action', choices=['list', 'show'])
     r.add_argument('name', nargs='?')
     sub.add_parser('skills')
+    st = sub.add_parser('start')
+    st.add_argument('--mode', choices=['self', 'peer'])
+    st.add_argument('--target')
+    st.add_argument('--routine')
+    st.add_argument('--output', choices=['session', 'md', 'pr'])
+    st.add_argument('--base')
+    st.add_argument('--cwd', default='.')
+    ph = sub.add_parser('phase')
+    ph.add_argument('--run', required=True)
+    ph.add_argument('--phase', required=True)
+    ph.add_argument('--total', type=int)
+    ph.add_argument('--done', type=int)
+    s = sub.add_parser('state')
+    s.add_argument('--cwd', default='.')
+    c = sub.add_parser('cleanup')
+    c.add_argument('--run', required=True)
     return p, sub
 
 
