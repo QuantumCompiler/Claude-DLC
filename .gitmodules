@@ -1,3 +1,7 @@
-[submodule "mcp/rea"]
-	path = mcp/rea
+[submodule "MCP/rea"]
+	path = MCP/rea
 	url = https://github.com/morluto/rea.git
+[submodule "MCP/superpowers"]
+	path = MCP/superpowers
+	url = https://github.com/obra/superpowers.git
+	branch = main
