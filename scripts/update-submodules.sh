@@ -14,6 +14,9 @@
 
 set -euo pipefail
 
+# Print git output straight to the terminal instead of opening a pager.
+export GIT_PAGER=cat
+
 usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 die()   { echo "error: $*" >&2; exit 1; }
 
