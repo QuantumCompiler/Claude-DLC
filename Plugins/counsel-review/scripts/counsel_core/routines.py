@@ -34,7 +34,9 @@ def parse(f: Path) -> dict:
     with f.open('rb') as fh:
         raw = tomllib.load(fh)
     r = {
-        'name': raw.get('name', f.stem),
+        # A routine is named by its file: that is what --routine and every later lookup use.
+        'name': f.stem,
+        'title': raw.get('name', f.stem),
         'skills': raw.get('skills', 'all'),
         'hunter': raw.get('hunter', True),
         'min_level': raw.get('min-level', raw.get('min_level', 'low')),

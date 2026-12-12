@@ -24,7 +24,7 @@ def _new_file():
 def parse_diff(text: str) -> list:
     """Parse `git diff --unified=0` output into files with new-side changed line ranges."""
     files, f, in_hunk = [], None, False
-    for line in text.splitlines():
+    for line in text.split('\n'):
         if line.startswith('diff --git '):
             f = _new_file()
             files.append(f)
@@ -49,10 +49,10 @@ def parse_diff(text: str) -> list:
                 f['path'] = line[len('rename to '):]
             elif line.startswith('Binary files ') or line.startswith('GIT binary patch'):
                 f['status'] = 'binary'
-            elif line.startswith('--- a/'):
-                f['old_path'] = line[6:]
-            elif line.startswith('+++ b/'):
-                f['path'] = line[6:]
+            elif line.startswith('--- ') or line.startswith('+++ '):
+                side = _header_path(line[4:])
+                if side is not None:
+                    f['old_path' if line[0] == '-' else 'path'] = side
         m = HUNK.match(line)
         if m:
             in_hunk = True
@@ -74,12 +74,49 @@ def parse_diff(text: str) -> list:
     return files
 
 
+_ESCAPES = {'a': 7, 'b': 8, 't': 9, 'n': 10, 'v': 11, 'f': 12, 'r': 13, '"': 34, '\\': 92}
+
+
+def _unquote(text: str) -> str:
+    """Undoes git's C-style quoting of a path (\"a/caf\\303\\251.py\")."""
+    if not (len(text) >= 2 and text.startswith('"') and text.endswith('"')):
+        return text
+    out, i, body = bytearray(), 0, text[1:-1]
+    while i < len(body):
+        c = body[i]
+        if c == '\\' and i + 1 < len(body):
+            nxt = body[i + 1]
+            if nxt in '0123' and all(d in '01234567' for d in body[i + 1:i + 4]) and len(body[i + 1:i + 4]) == 3:
+                out.append(int(body[i + 1:i + 4], 8))
+                i += 4
+                continue
+            out.append(_ESCAPES.get(nxt, ord(nxt)))
+            i += 2
+            continue
+        out.extend(c.encode())
+        i += 1
+    return out.decode('utf-8', 'replace')
+
+
+def _header_path(text: str):
+    """The path of a ---/+++ line: git ends one holding a space with a tab, and quotes odd names."""
+    text = _unquote(text[:-1] if text.endswith('\t') else text)
+    if text == '/dev/null':
+        return None
+    return text[2:] if text[:2] in ('a/', 'b/') else text
+
+
 def _untracked(repo) -> list:
     out = []
     for rel in gitx.run(['ls-files', '--others', '--exclude-standard', '-z'], repo).split('\0'):
-        if not rel:
+        p = Path(repo) / rel
+        # Only regular files: a broken symlink or a nested repository ("nested/") has nothing to review.
+        if not rel or p.is_symlink() or not p.is_file():
             continue
-        data = (Path(repo) / rel).read_bytes()
+        try:
+            data = p.read_bytes()
+        except OSError:
+            continue
         f = _new_file()
         f['path'], f['status'] = rel, 'added'
         if b'\0' in data[:8000]:
@@ -154,14 +191,19 @@ def collect_peer(repo, target, run_id, kind=None, runner=None) -> dict:
     head_sha = pr['head_sha']
     if not gitx.ok(['cat-file', '-e', head_sha + '^{commit}'], root):
         gitx.run(['fetch', '--quiet', 'origin', forge.fetch_ref(kind, info['number'])], root)
-    base_ref = f"origin/{pr['base']}" if gitx.ok(['rev-parse', '--verify', '--quiet', f"refs/remotes/origin/{pr['base']}"], root) else pr['base']
-    if base_ref.startswith('origin/'):
-        gitx.ok(['fetch', '--quiet', 'origin', pr['base']], root)
+    # Fetch the base even when it has never been seen here (a single-branch clone, a new release branch).
+    remote_base = f"refs/remotes/origin/{pr['base']}"
+    fetched = gitx.ok(['fetch', '--quiet', 'origin', f"+refs/heads/{pr['base']}:{remote_base}"], root)
+    base_ref = remote_base if fetched or gitx.ok(['rev-parse', '--verify', '--quiet', remote_base], root) else pr['base']
     base_sha = gitx.merge_base(root, base_ref, head_sha)
     wt = paths.local_dir('worktrees') / run_id
     wt.parent.mkdir(parents=True, exist_ok=True)
     gitx.run(['worktree', 'add', '--detach', '--quiet', str(wt), head_sha], root)
-    files = _diff_against(wt, base_sha)
+    try:
+        files = _diff_against(wt, base_sha)
+    except Exception:
+        gitx.ok(['worktree', 'remove', '--force', str(wt)], root)
+        raise
     return {
         'mode': 'peer',
         'forge': kind,

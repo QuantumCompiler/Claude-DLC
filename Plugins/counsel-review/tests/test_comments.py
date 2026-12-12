@@ -31,13 +31,16 @@ class Runner:
 
 
 class CommentsTest(DataDirCase):
-    def run_dir(self, found, mode='peer', kind='github'):
+    def run_dir(self, found, mode='peer', kind='github', ranges=None, uncommitted=False, diff_refs=None):
         d = self.tmp / 'run'
         d.mkdir(exist_ok=True)
-        pr = {'number': 482, 'url': 'https://example/pr/482', 'title': 't', 'author': 'sam'} if mode == 'peer' else None
+        pr = {'number': 482, 'url': 'https://example/pr/482', 'title': 't', 'author': 'sam',
+              'diff_refs': diff_refs} if mode == 'peer' else None
+        files = [{'path': 'src/x.py', 'ranges': ranges if ranges is not None else [[3, 4], [7, 7]]}]
         (d / 'change.json').write_text(json.dumps({
             'mode': mode, 'forge': kind, 'repo_root': str(self.tmp), 'review_root': str(self.tmp), 'base': 'main',
-            'base_sha': 'BASESHA', 'head': 'feature', 'head_sha': 'HEADSHA', 'stats': {'files': 1}, 'files': [], 'pr': pr}))
+            'base_sha': 'BASESHA', 'head': 'feature', 'head_sha': 'HEADSHA', 'stats': {'files': 1}, 'files': files, 'pr': pr,
+            'uncommitted': uncommitted}))
         counts = {lv: sum(1 for x in found if x['level'] == lv) for lv in ('critical', 'medium', 'low')}
         (d / 'findings.json').write_text(json.dumps({'findings': found, 'rejected': [], 'counts': counts}))
         (d / 'state.json').write_text(json.dumps({'inputs': {'forge': kind}}))
@@ -99,8 +102,46 @@ class CommentsTest(DataDirCase):
 
     def test_self_finds_open_pr(self):
         d = self.run_dir([f()], mode='self')
-        run = Runner([(['gh', 'pr', 'view'], json.dumps({'number': 9, 'url': 'https://github.com/acme/app/pull/9'}))])
+        run = Runner([(['gh', 'pr', 'view'], json.dumps({'number': 9, 'url': 'u', 'headRefOid': 'HEADSHA'}))])
         self.assertEqual(comments.build(d, runner=run)['number'], 9)
+
+    def test_self_refuses_when_pr_head_is_not_local_head(self):
+        d = self.run_dir([f()], mode='self')
+        run = Runner([(['gh', 'pr', 'view'], json.dumps({'number': 9, 'url': 'u', 'headRefOid': 'OTHERSHA'}))])
+        with self.assertRaisesRegex(forge.ForgeError, 'not your local HEAD'):
+            comments.build(d, runner=run)
+
+    def test_self_refuses_uncommitted(self):
+        d = self.run_dir([f()], mode='self', uncommitted=True)
+        run = Runner([(['gh', 'pr', 'view'], json.dumps({'number': 9, 'url': 'u', 'headRefOid': 'HEADSHA'}))])
+        with self.assertRaisesRegex(forge.ForgeError, 'uncommitted'):
+            comments.build(d, runner=run)
+
+    def test_anchor_clamped_to_changed_lines(self):
+        # Lines 3-12 flagged, only 3-4 changed: the comment sits on 3-4, which GitHub accepts.
+        d = self.run_dir([f(start_line=2, end_line=12)])
+        [c] = comments.build(d, runner=Runner())['inline']
+        self.assertEqual((c['start_line'], c['line']), (3, 4))
+
+    def test_in_diff_without_matching_hunk_goes_to_summary(self):
+        d = self.run_dir([f(start_line=20, end_line=21)])
+        p = comments.build(d, runner=Runner())
+        self.assertEqual(p['inline'], [])
+        self.assertIn('Token check skipped', p['summary'])
+
+    def test_gitlab_uses_diff_refs_and_retry_skips_posted(self):
+        refs = {'base_sha': 'MBASE', 'start_sha': 'TARGETHEAD', 'head_sha': 'HEADSHA'}
+        d = self.run_dir([f(), f(id='F2', title='Single', start_line=7, end_line=7)], kind='gitlab', diff_refs=refs)
+        comments.build(d, runner=Runner())
+        failing = Runner([(['glab', 'api', '--method', 'POST', 'projects/:id/merge_requests/482/notes'], forge.ForgeError('boom'))])
+        with self.assertRaises(forge.ForgeError):
+            comments.post(d, yes=True, runner=failing)
+        pos = failing.calls[0]['stdin']['position']
+        self.assertEqual((pos['base_sha'], pos['start_sha']), ('MBASE', 'TARGETHEAD'))
+        again = Runner()
+        comments.post(d, yes=True, runner=again)
+        self.assertEqual(len(again.calls), 1)
+        self.assertIn('notes', again.calls[0]['args'][4])
 
     def test_self_without_pr_errors(self):
         d = self.run_dir([f()], mode='self')

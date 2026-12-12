@@ -29,15 +29,25 @@ def _summary(found, outside) -> str:
     return '\n\n'.join(out)
 
 
-def _open_pr(kind, change, runner) -> int:
+def _open_pr(kind, change, runner) -> dict:
+    """The open PR/MR for the reviewed branch: its number, head commit and (GitLab) diff refs."""
     try:
         if kind == 'github':
-            raw = runner(['gh', 'pr', 'view', '--json', 'number,url'], cwd=change['repo_root'])
-            return int(json.loads(raw)['number'])
-        raw = runner(['glab', 'mr', 'view', '-F', 'json'], cwd=change['repo_root'])
-        return int(json.loads(raw)['iid'])
+            raw = json.loads(runner(['gh', 'pr', 'view', '--json', 'number,url,headRefOid'], cwd=change['repo_root']))
+            return {'number': int(raw['number']), 'head_sha': raw.get('headRefOid'), 'diff_refs': None}
+        raw = json.loads(runner(['glab', 'mr', 'view', '-F', 'json'], cwd=change['repo_root']))
+        return {'number': int(raw['iid']), 'head_sha': raw.get('sha'), 'diff_refs': raw.get('diff_refs')}
     except (forge.ForgeError, ValueError, KeyError):
         raise forge.ForgeError(f"no open PR/MR for {change['head']}; open one first, or use --output session or md")
+
+
+def _anchor(f, ranges_by_path):
+    """The lines a comment can sit on: the finding's lines clamped to the first changed hunk they
+    overlap, since GitHub and GitLab refuse a comment on lines outside the diff."""
+    for lo, hi in ranges_by_path.get(f['file'], []):
+        if f['start_line'] <= hi and lo <= f['end_line']:
+            return max(f['start_line'], lo), min(f['end_line'], hi)
+    return None
 
 
 def build(run_dir, runner=forge.run_cli) -> dict:
@@ -47,12 +57,30 @@ def build(run_dir, runner=forge.run_cli) -> dict:
     kind = change.get('forge') or _load(d, 'state.json')['inputs'].get('forge')
     if kind not in ('github', 'gitlab'):
         raise forge.ForgeError("can't post: this repository's remote isn't recognised as GitHub or GitLab")
-    number = change['pr']['number'] if change.get('pr') else _open_pr(kind, change, runner)
-    inline = [{'id': f['id'], 'path': f['file'], 'start_line': f['start_line'], 'line': f['end_line'],
-               'body': comment_body(f)} for f in found['findings'] if f.get('in_diff')]
-    outside = [f for f in found['findings'] if not f.get('in_diff')]
-    payload = {'forge': kind, 'number': number, 'head_sha': change['head_sha'], 'base_sha': change['base_sha'],
-               'inline': inline, 'summary': _summary(found, outside)}
+    if change.get('pr'):
+        pr = {'number': change['pr']['number'], 'head_sha': change['head_sha'], 'diff_refs': change['pr'].get('diff_refs')}
+    else:
+        pr = _open_pr(kind, change, runner)
+        # Self mode reviewed the local branch: its lines only match the PR's when they are the same commit.
+        if change.get('uncommitted'):
+            raise forge.ForgeError('this review includes uncommitted changes, which the PR/MR does not have; '
+                                   'commit and push them and review again, or use --output session or md')
+        if pr['head_sha'] and pr['head_sha'] != change['head_sha']:
+            raise forge.ForgeError(f"the PR/MR's head ({pr['head_sha'][:8]}) is not your local HEAD "
+                                   f"({change['head_sha'][:8]}); push or pull, review again, or use --output session or md")
+    ranges = {x['path']: x.get('ranges', []) for x in change.get('files', [])}
+    inline, outside = [], []
+    for f in found['findings']:
+        spot = _anchor(f, ranges) if f.get('in_diff') else None
+        if spot is None:
+            outside.append(f)
+        else:
+            inline.append({'id': f['id'], 'path': f['file'], 'start_line': spot[0], 'line': spot[1], 'body': comment_body(f)})
+    refs = pr.get('diff_refs') or {}
+    payload = {'forge': kind, 'number': pr['number'], 'head_sha': change['head_sha'],
+               'base_sha': refs.get('base_sha') or change['base_sha'],
+               'start_sha': refs.get('start_sha') or refs.get('base_sha') or change['base_sha'],
+               'inline': inline, 'summary': _summary(found, outside), 'posted': []}
     (d / 'comments.json').write_text(json.dumps(payload, indent=2, ensure_ascii=False))
     return payload
 
@@ -76,12 +104,22 @@ def post(run_dir, yes: bool, runner=forge.run_cli) -> dict:
                      cwd=cwd, stdin=json.dumps(body))
         url = (json.loads(raw or '{}') or {}).get('html_url')
         return {'posted': len(cs), 'url': url}
+    # GitLab takes one call per discussion: what went out is recorded as it goes, so a retry after a
+    # failure part-way posts only the rest.
+    posted = p.setdefault('posted', [])
     for c in p['inline']:
+        if c['id'] in posted:
+            continue
         body = {'body': c['body'], 'position': {'position_type': 'text', 'base_sha': p['base_sha'],
-                                                'start_sha': p['base_sha'], 'head_sha': p['head_sha'],
+                                                'start_sha': p.get('start_sha') or p['base_sha'], 'head_sha': p['head_sha'],
                                                 'new_path': c['path'], 'new_line': c['line']}}
         runner(['glab', 'api', '--method', 'POST', f'projects/:id/merge_requests/{n}/discussions', '--input', '-'],
                cwd=cwd, stdin=json.dumps(body))
-    runner(['glab', 'api', '--method', 'POST', f'projects/:id/merge_requests/{n}/notes', '--input', '-'],
-           cwd=cwd, stdin=json.dumps({'body': p['summary']}))
+        posted.append(c['id'])
+        (d / 'comments.json').write_text(json.dumps(p, indent=2, ensure_ascii=False))
+    if 'summary' not in posted:
+        runner(['glab', 'api', '--method', 'POST', f'projects/:id/merge_requests/{n}/notes', '--input', '-'],
+               cwd=cwd, stdin=json.dumps({'body': p['summary']}))
+        posted.append('summary')
+        (d / 'comments.json').write_text(json.dumps(p, indent=2, ensure_ascii=False))
     return {'posted': len(p['inline']), 'url': None}

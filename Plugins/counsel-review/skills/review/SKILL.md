@@ -16,7 +16,7 @@ Run a counsel-review review. Arguments: `$ARGUMENTS`
 
 When invoked in plain words ("review my branch", "review MR 97 and post it"), work out these inputs from the request. Leave out what the user didn't say: the helper fills in the local defaults.
 
-Below, `counsel` means `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py"`. Every command prints JSON; when one prints `{"error": ...}`, tell the user the error in one sentence, run `counsel phase --run <id> --phase failed` if a run was started, and stop.
+Below, `counsel` means `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py"`. Every command prints JSON; when one prints `{"error": ...}`, tell the user the error in one sentence and stop. If a run was started, first run `counsel phase --run <id> --phase failed`, and in peer mode also `counsel cleanup --run <id>`, so no temporary worktree is left behind.
 
 ## Steps
 

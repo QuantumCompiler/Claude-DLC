@@ -39,6 +39,23 @@ class SelfChangeTest(DataDirCase):
         self.assertTrue(c['uncommitted'])
         self.assertEqual(c['files'][0]['ranges'], [[5, 5]])
 
+    def test_paths_with_spaces_and_odd_characters(self):
+        repo = self.repo_with_branch()
+        write(repo, 'my file.py', 'a\n')
+        write(repo, 'caf\u00e9 "q".py', 'b\n')
+        commit(repo, 'odd names')
+        paths = sorted(f['path'] for f in change.collect_self(repo)['files'])
+        self.assertEqual(paths, ['caf\u00e9 "q".py', 'my file.py'])
+
+    def test_untracked_skips_broken_symlink_and_nested_repo(self):
+        repo = self.repo_with_branch()
+        (repo / 'dangling').symlink_to(repo / 'nowhere')
+        make_repo(repo / 'nested')
+        write(repo / 'nested', 'inner.py', 'x\n')
+        commit(repo / 'nested', 'inner')
+        c = change.collect_self(repo)
+        self.assertEqual([f['path'] for f in c['files']], [])
+
     def test_untracked_file_included(self):
         repo = self.repo_with_branch()
         write(repo, 'new.py', 'x = 1\ny = 2\n')

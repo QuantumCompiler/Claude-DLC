@@ -95,7 +95,8 @@ def fetch_pr(kind: str, number: int, cwd, runner=run_cli) -> dict:
                                  'author': (n.get('author') or {}).get('username'), 'body': n.get('body', '')})
         return {'number': raw['iid'], 'url': raw['web_url'], 'title': raw['title'], 'body': raw.get('description') or '',
                 'author': (raw.get('author') or {}).get('username'), 'head_sha': raw['sha'],
-                'base': raw['target_branch'], 'head_ref': raw['source_branch'], 'comments': comments}
+                'base': raw['target_branch'], 'head_ref': raw['source_branch'], 'comments': comments,
+                'diff_refs': raw.get('diff_refs')}
     raise ForgeError(f'unknown forge {kind!r}')
 
 

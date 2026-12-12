@@ -36,14 +36,30 @@ export function countsText(c: Counts): string {
   return `${c.critical} Critical, ${c.medium} Medium, ${c.low} Low`
 }
 
-/** The line, or undefined outside a git repository (the line is cleared there). */
+/** Counts as the report's level icons: short enough for the status line. */
+export function countsIcons(c: Counts): string {
+  return `🔴${c.critical} 🟠${c.medium} 🟡${c.low}`
+}
+
+/**
+ * The line: mode · routine · output, then the run's progress or its counts; undefined outside a
+ * git repository (the line is cleared there). The app labels it with the plugin's name and gives
+ * it about 40 columns, so it carries no name of its own and no field labels.
+ */
 export function statusLine(s: HelperState): string | undefined {
   if (!s.repo) return undefined
   const i = s.inputs
   const routine = i.routine === 'default' ? 'Default' : i.routine
-  let line = `counsel-review : Mode - ${modeLabel(i)}, Routine - ${routine}, Output - ${outputLabel(i)}`
-  if (s.phase === 'reviewing') line += ` · reviewing ${s.reviewers.done}/${s.reviewers.total}`
-  else if (s.phase === 'done' && s.counts !== null) line += ` · ${countsText(s.counts)}`
+  let line = `${modeLabel(i)} · ${routine} · ${outputLabel(i)}`
+  if (s.phase === 'reviewing') line += ` · review ${s.reviewers.done}/${s.reviewers.total}`
+  else if (s.phase === 'done' && s.counts !== null) line += ` · ${countsIcons(s.counts)}`
   else if (s.phase !== null && s.phase !== 'done') line += ` · ${s.phase}`
   return line
+}
+
+/** The full sentence, for the pane's heading and the finish toast, where there is room. */
+export function statusSentence(s: HelperState): string {
+  const i = s.inputs
+  const routine = i.routine === 'default' ? 'Default' : i.routine
+  return `Mode - ${modeLabel(i)}, Routine - ${routine}, Output - ${outputLabel(i)}`
 }

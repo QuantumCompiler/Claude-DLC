@@ -7,7 +7,7 @@ import { parseArgs, toReviewArgs } from '../src/args'
 import type { Inputs } from '../src/args'
 import { LEVEL_HEADINGS, detail } from '../src/findings'
 import type { Finding, PaneData } from '../src/findings'
-import { countsText, statusLine } from '../src/status'
+import { countsText, statusLine, statusSentence } from '../src/status'
 import type { HelperState } from '../src/status'
 
 const PANE_ID = 'counsel-review'
@@ -82,7 +82,7 @@ async function finish($: EngineInterface, s: HelperState): Promise<void> {
   if (s.phase === 'done' && s.counts !== null) $.ui.toast(`counsel-review: ${countsText(s.counts)}`)
   if (s.phase === 'failed') $.ui.toast('counsel-review: the review stopped; the conversation says why')
   const found = await runHelper<{ findings: Finding[] }>($, ['findings', '--run', s.run_id as string])
-  pane = { findings: found.findings, counts: s.counts, label: statusLine(s) ?? 'counsel-review' }
+  pane = { findings: found.findings, counts: s.counts, label: statusSentence(s) }
   expanded.clear()
   $.ui.invalidate('ui.render')
   if (opensPaneWhenDone && found.findings.length > 0) void $.ui.open({ id: PANE_ID, title: 'counsel-review' })

@@ -58,13 +58,15 @@ reviewer_model = "inherit"
 
 ## The status line
 
-While the plugin is installed, the line under the prompt shows what a bare run would do, and the run's progress:
+While the plugin is installed, its item in the status line under the prompt shows mode · routine · output (what a bare run would do), then the run's progress or its counts:
 
 ```text
-counsel-review : Mode - Self, Routine - Default, Output - Session
-counsel-review : Mode - Peer !97 (GitLab), Routine - pre-release, Output - MR · reviewing 4/6
-counsel-review : Mode - Self, Routine - Default, Output - Session · 1 Critical, 3 Medium, 4 Low
+Self · Default · Session
+Peer !97 (GitLab) · pre-release · MR · review 4/6
+Self · Default · Session · 🔴1 🟠3 🟡4
 ```
+
+Claude Code labels the item with the plugin's name and gives it about 40 columns, so it is kept short; the findings pane heads its list with the full form, `Mode - Self, Routine - Default, Output - Session`.
 
 A toast says when a review finishes, and the findings pane lists its findings by level.
 
@@ -128,4 +130,7 @@ The first runs the helper's tests, the second the mod's. `claude plugin validate
 ## Known limits
 
 - GitLab support is tested against recorded `glab` output only; it has not yet been run against a live GitLab.
-- Posting is one review per run on GitHub, and one discussion per finding on GitLab.
+- Posting is one review per run on GitHub, and one discussion per finding on GitLab (a retry after a failure posts only what is left).
+- `pr` output from self mode needs the branch pushed and clean: the PR's head must be your local HEAD.
+- GitHub Enterprise hosts aren't recognised from the remote yet; name the PR as `#N` to review one.
+- Peer mode hands the PR's description, comments and code to the review agents, which can run commands. Review PRs from people you don't trust with care.

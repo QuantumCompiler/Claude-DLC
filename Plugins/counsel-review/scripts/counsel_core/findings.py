@@ -40,7 +40,9 @@ def _validate(f, root: Path, line_counts: dict) -> dict:
     if not path.is_file():
         raise Rejected(f'{rel} does not exist in the reviewed revision')
     if rel not in line_counts:
-        line_counts[rel] = path.read_text(errors='replace').splitlines()
+        # Split on \n alone, as git counts lines (splitlines also breaks at form feeds and U+2028).
+        text = path.read_text(errors='replace')
+        line_counts[rel] = (text[:-1] if text.endswith('\n') else text).split('\n') if text else []
     lines = line_counts[rel]
     if e > len(lines):
         raise Rejected(f'{rel} has {len(lines)} lines; the finding points at {s}-{e}')
