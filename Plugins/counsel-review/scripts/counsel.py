@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from counsel_core import catalog, change, comments, findings, report, routines, runs, settings  # noqa: E402
+from counsel_core import catalog, paths, change, comments, findings, report, routines, runs, settings  # noqa: E402
 
 COMMANDS = {}
 
@@ -44,8 +44,10 @@ def cmd_skills(a):
 @command('start')
 def cmd_start(a):
     s = settings.load()
-    return runs.start(a.cwd, mode=a.mode or s['mode'], target=a.target, routine=a.routine or s['routine'],
-                      output=a.output or s['output'], base=a.base)
+    out = runs.start(a.cwd, mode=a.mode or s['mode'], target=a.target, routine=a.routine or s['routine'],
+                     output=a.output or s['output'], base=a.base)
+    out['models'] = {'hunter': s['hunter_model'], 'reviewer': s['reviewer_model']}
+    return out
 
 
 @command('phase')
@@ -94,6 +96,13 @@ def cmd_post(a):
     return comments.post(runs.run_dir(a.run), yes=a.yes)
 
 
+@command('paths')
+def cmd_paths(a):
+    d = paths.data_dir()
+    return {'data': str(d), 'routines': str(d / 'routines'), 'skills': str(d / 'skills'),
+            'settings': str(d / 'settings.toml'), 'builtin_skills': str(paths.builtin_skills_dir())}
+
+
 @command('cleanup')
 def cmd_cleanup(a):
     return {'removed': change.cleanup(runs.load_change(a.run))}
@@ -106,6 +115,7 @@ def parser():
     r.add_argument('action', choices=['list', 'show'])
     r.add_argument('name', nargs='?')
     sub.add_parser('skills')
+    sub.add_parser('paths')
     st = sub.add_parser('start')
     st.add_argument('--mode', choices=['self', 'peer'])
     st.add_argument('--target')
