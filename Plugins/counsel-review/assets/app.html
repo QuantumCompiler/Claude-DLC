@@ -937,7 +937,6 @@
           if (target) { target.open = true; setTimeout(function () { flash(target); }, 30); }
           findingId = null;
         }
-        if (r.rejected && r.rejected.length) body.appendChild(rejectedCard(r.rejected));
         if (r.history && (r.history.reports.length || r.history.posts.length)) body.appendChild(historyCard(r));
         else if (r.history && r.history.error) body.appendChild(errorCard('The reports and posts can’t be shown: ' + r.history.error));
       }).catch(function (e) { head.textContent = ''; head.appendChild(errorCard(e.message)); timers.forEach(clearInterval); timers = []; });
@@ -1471,6 +1470,7 @@
       det.appendChild(b);
       card.appendChild(det);
     });
+    if (r.rejected && r.rejected.length) card.appendChild(droppedFold(r.rejected));
     return card;
 
     function callOf(id) {
@@ -1789,10 +1789,11 @@
     return card;
   }
 
-  function rejectedCard(rejected) {
-    var card = el('details', 'card');
-    card.appendChild(el('summary', 'h2s', 'Dropped findings (' + rejected.length + ')'));
-    card.appendChild(el('div', 'note', 'What the checker threw out before you saw the report: wrong files or lines, below the routine’s level, or duplicates.'));
+  /** Findings the checker threw out, folded at the foot of Findings like Skipped in the hunter's plan. */
+  function droppedFold(rejected) {
+    var card = el('details', 'skipped');
+    card.appendChild(el('summary', '', 'Dropped (' + rejected.length + ')'));
+    card.appendChild(el('div', 'note', 'What the checker threw out before you saw the findings: wrong files or lines, below the routine’s level, or duplicates.'));
     rejected.forEach(function (x) {
       var row = el('div', 'plan-row');
       row.appendChild(el('span', 'n', x.skill || ''));
