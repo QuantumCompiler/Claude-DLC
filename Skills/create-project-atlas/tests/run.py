@@ -18,6 +18,7 @@ base = {'project': 'Acme', 'docs': {'dir': 'docs'}, 'links': {'blob_base': 'http
 
 r, h = build('github', {**base, 'source': {'kind': 'github', 'repo': 'acme/acme'}}, '--model', str(F / 'github.model.json'))
 check('github: the build passes its own checks', r.returncode == 0 and 'checks passed' in r.stdout)
+check('github: the page follows its own #links, so viewers that catch link clicks (VS Code) still navigate', "addEventListener('click'" in h and 'route(id)' in h and "addEventListener('popstate',route)" in h)
 check('github: six pages (home and five sections)', len(re.findall(r'<section class="page"', h)) == 6)
 check('github: every ticket has one card', all(h.count(f'id="issue-{n}"') == 1 for n in (1, 2, 3, 4, 13, 14, 26)))
 check('github: a ticket named by two roadmap items is drawn once, then referenced', h.count('class="seen"') == 1)

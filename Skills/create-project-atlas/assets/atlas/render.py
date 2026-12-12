@@ -159,13 +159,23 @@ def order(ts):
 
 # One .page is shown at a time, chosen by the address's hash. A hash that names something inside a
 # page (a release, a ticket) shows that page, opens every <details> around the target and scrolls to it.
+# The page follows its own #links rather than waiting for hashchange: viewers such as VS Code's preview
+# panels catch a #link click themselves and only scroll, so the hash never changes there. Links still
+# go into the history where the viewer allows it, so Back works in a browser.
 JS = '''<script>
 var pages=[].slice.call(document.querySelectorAll('.page'));
-function route(){var id=decodeURIComponent(location.hash.slice(1))||'home',e=document.getElementById(id)||document.getElementById('home');
+function route(to){var id=typeof to==='string'?to:decodeURIComponent(location.hash.slice(1))||'home',e=document.getElementById(id)||document.getElementById('home');
  var pg=e.closest('.page');pages.forEach(function(p){p.hidden=p!==pg;});
  for(var p=e;p&&p!==pg;p=p.parentElement){if(p.tagName==='DETAILS')p.open=true;}
  if(e===pg)scrollTo(0,0);else e.scrollIntoView();}
-addEventListener('hashchange',route);route();
+addEventListener('hashchange',route);addEventListener('popstate',route);route();
+addEventListener('click',function(ev){
+ var a=ev.target.closest&&ev.target.closest('a[href^="#"]');
+ if(!a||ev.defaultPrevented||ev.button!==0||ev.metaKey||ev.ctrlKey||ev.shiftKey||ev.altKey)return;
+ var id=decodeURIComponent(a.getAttribute('href').slice(1))||'home';
+ ev.preventDefault();ev.stopPropagation();
+ try{history.pushState(null,'','#'+encodeURIComponent(id));}catch(x){}
+ route(id);},true);
 document.querySelectorAll('.tctl').forEach(function(ctl){
  var pg=ctl.closest('.page'),q=ctl.querySelector('input'),f=ctl.querySelector('select'),out=ctl.querySelector('.tcount');
  function filt(){var s=q.value.trim().toLowerCase(),st=f.value,on=!!(s||st);
