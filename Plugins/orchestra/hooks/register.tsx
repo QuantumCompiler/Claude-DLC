@@ -2,21 +2,15 @@
 // - The status line: one word for the role running now (named in Orchestra's settings), or Skipped,
 //   Disabled or Error. Watches Orchestra's agent calls as they start and end, and asks orchestra.py
 //   for the rest every few seconds.
-// - The settings pane: answers /orchestra:settings (the plugin's skill, which runs only when this
-//   mod does not answer) by opening a pane over `orchestra.py settings`.
+// - The settings page: on /orchestra:settings it starts a small local web server (scripts/page_server.py)
+//   and hands its address to the plugin's skill, which opens it in the browser pane. Without the page,
+//   the skill shows the settings as text.
 // Every use of `$` stays in this file: the engine follows `$` only into functions declared here.
-import type { EngineInterface, Register, RenderElement, RenderInput, Timer } from 'claude-code'
-
-import {
-  BOOL_OPTIONS, SCOPE_OPTIONS, edit, grouped, isModel, label, modelOptions, newDraft, overridden, pending,
-  reset, saveArgs, shown, sourceText,
-} from '../src/settings'
-import type { Described, Draft, Row } from '../src/settings'
+import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import { SKIPPED_FOR, orchestraAgent, statusWord } from '../src/statusline'
 import type { BarState } from '../src/statusline'
 
-const SETTINGS_ID = 'orchestra-settings'
 const POLL_MS = 5000
 const PYTHONS = ['python3', '/opt/homebrew/bin/python3', '/usr/local/bin/python3', '/usr/bin/python3']
 
@@ -29,8 +23,9 @@ let poll: Timer | undefined
 let reading = false
 let python: { path: string; root: string; env: Record<string, string> } | undefined
 let cwd: string | undefined
-let described: Described | undefined
-let draft: Draft = newDraft()
+/** The settings page's server, while it runs. */
+type PageServer = { base: string; url: string; token: string; proc: AsyncGenerator<unknown, unknown> }
+let settingsPage: PageServer | undefined
 
 async function locatePython($: EngineInterface): Promise<{ path: string; root: string; env: Record<string, string> }> {
   if (python !== undefined) return python
@@ -49,24 +44,6 @@ async function locatePython($: EngineInterface): Promise<{ path: string; root: s
     }
   }
   throw new Error('Orchestra needs Python 3.10 or later')
-}
-
-/** Runs `orchestra.py [--project cwd] <args>` and returns its JSON; rejects with the helper's own error. */
-async function runHelper<T>($: EngineInterface, args: readonly string[]): Promise<T> {
-  const py = await locatePython($)
-  const project = cwd === undefined ? [] : ['--project', cwd]
-  const ran = await $.process.run([py.path, `${py.root}/scripts/orchestra.py`, ...project, ...args], { env: py.env, timeoutMs: 30_000 })
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(ran.stdout)
-  } catch {
-    throw new Error(ran.stderr.trim().split('\n').at(-1) ?? `orchestra.py ${args[0]} printed no JSON`)
-  }
-  if (typeof parsed === 'object' && parsed !== null && 'error' in parsed) {
-    throw new Error(String((parsed as { error: unknown }).error))
-  }
-  if (ran.exitCode !== 0) throw new Error(`orchestra.py ${args[0]} exited ${ran.exitCode}`)
-  return parsed as T
 }
 
 async function show($: EngineInterface): Promise<void> {
@@ -97,97 +74,48 @@ async function refresh($: EngineInterface): Promise<void> {
   await show($)
 }
 
-function changeDraft($: EngineInterface, next: Draft): void {
-  draft = next
-  $.ui.invalidate('ui.render')
-}
-
 function failed(what: string, error: unknown): string {
   return `${what}: ${error instanceof Error ? error.message : String(error)}`
 }
 
-async function openSettings($: EngineInterface): Promise<void> {
-  described = await runHelper<Described>($, ['settings'])
-  draft = newDraft(draft.scope)
-  $.ui.invalidate('ui.render')
-  await $.ui.open({ id: SETTINGS_ID, title: 'Orchestra settings', focus: true, closeOnEscape: true })
-}
-
-/** Saves every change at once into the chosen file; on a refused value nothing is saved and the edits stay. */
-async function saveSettings($: EngineInterface): Promise<void> {
-  const count = pending(draft)
-  if (count === 0) return changeDraft($, { ...draft, note: 'Nothing to save.' })
-  described = await runHelper<Described>($, saveArgs(draft))
-  const where = draft.scope === 'user' ? described.scopes.user : described.scopes.project
-  changeDraft($, { ...newDraft(draft.scope), note: `Saved ${count} change${count === 1 ? '' : 's'} to ${where}.` })
-  void refresh($)
-}
-
-function drawRow($: EngineInterface, e: RenderInput, row: Row): RenderElement {
-  const { Box, Button, Input, Select, Text } = $.ui.resolve(e)
-  const text = shown(row, draft)
-  const changed = draft.edits[row.key] !== undefined
-  const resetting = draft.resets.includes(row.key)
-  const control = row.readonly
-    ? <Text key={`v-${row.key}`}>{label(row.key)}: {text}</Text>
-    : row.kind === 'bool'
-      ? <Select key={`v-${row.key}`} label={label(row.key)} options={BOOL_OPTIONS} value={text}
-          onSelect={v => changeDraft($, edit(draft, row, v))} />
-      : isModel(row)
-        ? <Select key={`v-${row.key}`} label={label(row.key)} options={modelOptions(text)} value={text}
-            onSelect={v => changeDraft($, edit(draft, row, v))} />
-        : <Input key={`v-${row.key}`} label={label(row.key)} value={text}
-            placeholder={row.kind === 'list' ? 'comma-separated' : undefined}
-            onInput={v => changeDraft($, edit(draft, row, v))} onSubmit={v => changeDraft($, edit(draft, row, v))} />
-  const where = row.readonly
-    ? 'set in the agent file; shown for reference'
-    : resetting ? `back to ${draft.scope === 'user' ? 'the default' : 'the all-projects value'} on save`
-      : changed ? 'changed, not saved' : sourceText(row)
-  return (
-    <Box key={`row-${row.key}`} flexDirection="column">
-      {control}
-      <Box flexDirection="row" gap={2}>
-        <Text dimColor>{where}</Text>
-        {!row.readonly && !resetting && overridden(row, draft.scope) && (
-          <Button key={`reset-${row.key}`} onPress={() => changeDraft($, reset(draft, row))}>Reset</Button>
-        )}
-      </Box>
-    </Box>
-  )
-}
-
-function drawSettings($: EngineInterface, e: RenderInput): RenderElement {
-  const { Box, Button, Select, Text } = $.ui.resolve(e)
-  const d = described
-  if (d === undefined) return <Text dimColor>Run /orchestra:settings to open Orchestra's settings.</Text>
-  const scopes = d.scopes.project === null ? SCOPE_OPTIONS.slice(0, 1) : SCOPE_OPTIONS
-  const count = pending(draft)
-  return (
-    <Box flexDirection="column">
-      <Select key="scope" label="Save to" options={scopes} value={draft.scope} autoFocus
-        onSelect={v => changeDraft($, { ...draft, scope: v === 'project' ? 'project' : 'user', note: '' })} />
-      <Text dimColor>{draft.scope === 'user' ? d.scopes.user : d.scopes.project} · a project's file wins over all projects</Text>
-      {d.environment !== null && (
-        <Text dimColor>{d.environment} is set for this session and overrides the Orchestra switch until it ends.</Text>
-      )}
-      <Box flexDirection="column" overflowY="scroll">
-        {grouped(d.settings).map(g => (
-          <Box key={`group-${g.title}`} flexDirection="column" marginTop={1}>
-            <Text bold>{g.title}</Text>
-            {g.rows.map(row => drawRow($, e, row))}
-          </Box>
-        ))}
-      </Box>
-      <Box flexDirection="row" gap={2} marginTop={1}>
-        <Button key="save" onPress={() => void saveSettings($).catch(err => changeDraft($, { ...draft, note: failed('Not saved', err) }))}>
-          {count > 0 ? `Save ${count} change${count === 1 ? '' : 's'}` : 'Save'}
-        </Button>
-        <Button key="discard" onPress={() => changeDraft($, newDraft(draft.scope))}>Discard changes</Button>
-        <Button key="close" onPress={() => void $.ui.close({ id: SETTINGS_ID })}>Close</Button>
-      </Box>
-      {draft.note !== '' && <Text dimColor>{draft.note}</Text>}
-    </Box>
-  )
+/** The settings page's server: the one already running, or a new one; resolves once it listens. */
+async function startSettingsPage($: EngineInterface): Promise<PageServer> {
+  const p = settingsPage
+  if (p !== undefined) {
+    try {
+      if ((await $.http.fetch(`${p.base}/api/ping`, { headers: { 'X-Token': p.token }, timeoutMs: 5000 })).ok) return p
+    } catch {
+      // gone: start another
+    }
+    void p.proc.return(undefined)
+    settingsPage = undefined
+  }
+  const py = await locatePython($)
+  const project = cwd === undefined ? [] : ['--project', cwd]
+  const proc = $.process.spawn({ argv: [py.path, `${py.root}/scripts/page_server.py`, ...project], env: py.env })
+  let out = ''
+  while (!out.includes('\n')) {
+    const piece = await proc.next()
+    if (piece.done === true) throw new Error("the settings page's server stopped before it started")
+    if (piece.value.stream === 'stdout') out += piece.value.text
+  }
+  const info = JSON.parse(out.slice(0, out.indexOf('\n'))) as { port?: number; token?: string; url?: string; error?: string }
+  if (info.error !== undefined || info.port === undefined || info.token === undefined || info.url === undefined) {
+    void (proc as AsyncGenerator<unknown, unknown>).return(undefined)
+    throw new Error(info.error ?? 'the settings page server printed no address')
+  }
+  const started: PageServer = { base: `http://127.0.0.1:${info.port}`, url: info.url, token: info.token, proc }
+  settingsPage = started
+  // The child lives as long as this loop: it ends when the server exits on its own (idle) or the module unloads.
+  void (async () => {
+    try {
+      for await (const piece of proc) $.ui.log(`orchestra settings page: ${piece.text}`, { to: 'debug' })
+    } catch {
+      // ended
+    }
+    if (settingsPage === started) settingsPage = undefined
+  })()
+  return started
 }
 
 export const register: Register = on => {
@@ -224,16 +152,16 @@ export const register: Register = on => {
     }
   })
 
-  // /orchestra:settings is the plugin's skill; answering it here opens the pane instead of a model turn.
+  // /orchestra:settings is the plugin's skill. Here the settings open on a local web page, and the skill
+  // runs only to open it in the browser pane (`--open <url>`); without the page, it shows them as text.
   on('command.run', { command: 'orchestra:settings' }, async ($, e, next) => {
+    if (e.args.startsWith('--open ')) return next(e)
     try {
-      await openSettings($)
-      return { text: 'Orchestra settings opened.', isTextDisplayOnly: true }
+      const p = await startSettingsPage($)
+      return next({ ...e, args: `--open ${p.url}` })
     } catch (error) {
-      $.ui.log(failed('orchestra settings pane', error), { to: 'debug' })
-      return next(e) // the skill shows the settings as text instead
+      $.ui.log(failed('orchestra settings page', error), { to: 'debug' })
+      return next(e)
     }
   })
-
-  on('ui.render', { component: 'Pane', requestId: SETTINGS_ID }, ($, e) => drawSettings($, e))
 }
