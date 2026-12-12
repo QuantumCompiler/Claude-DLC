@@ -14,21 +14,33 @@ Each folder under [Skills/](Skills/) is one skill: a `SKILL.md` plus the referen
 
 `create-mvvm-architecture` works best in a project set up by `create-project-structure`, and the two refer to each other by name.
 
-### Install a skill
+### Install the skills
 
-Claude Code loads personal skills from `~/.claude/skills/<name>/`. Either copy a skill there:
+Claude Code loads personal skills from `~/.claude/skills/<name>/`. Each skill is installed as a symlink to its folder in this repository, so this repository is the only copy and an edit here takes effect in the next session.
 
-```bash
-cp -R Skills/create-project-structure ~/.claude/skills/
-```
-
-or link it, so edits in this repository take effect without copying:
+From the root of a clone, link every skill:
 
 ```bash
-ln -s "$PWD/Skills/create-project-structure" ~/.claude/skills/create-project-structure
+for s in Skills/*/; do n=$(basename "$s"); ln -sfn "$PWD/Skills/$n" ~/.claude/skills/"$n"; done
 ```
 
-Run it with `/<skill-name>`, or let Claude pick it up from its description.
+Or link one:
+
+```bash
+ln -sfn "$PWD/Skills/create-project-structure" ~/.claude/skills/create-project-structure
+```
+
+`ln -sfn` replaces an existing link, so running it again is safe. It does not replace a real folder of the same name: it puts a stray link inside that folder instead. So move any copied skill out of `~/.claude/skills` first. Check the result with `ls -l ~/.claude/skills`: each skill should show as `<name> -> …/Skills/<name>`.
+
+A few things follow from linking rather than copying:
+
+- **Moving or renaming the clone breaks the links.** Run the loop again from the new location.
+- **The checked-out branch is what every project gets.** A change on a branch is live everywhere until you switch back.
+- **A new skill folder needs linking too.** Run the loop again after adding one.
+
+To install without the repository, copy a skill folder into `~/.claude/skills/` instead (`cp -R Skills/<name> ~/.claude/skills/`).
+
+Run a skill with `/<skill-name>`, or let Claude pick it up from its description.
 
 ## Plugins
 
