@@ -10,20 +10,15 @@ import type { Finding, PaneData } from '../src/findings'
 import { MODE_OPTIONS, OUTPUT_OPTIONS, newSetup, runArgs } from '../src/setup'
 import type { Setup } from '../src/setup'
 import {
-  SYSTEM, TOOLS, asDraft, choiceOf, draftLines, newChat, renderPrompt, textOf, toolCalls, waitsForPerson,
+  SYSTEM, TOOLS, asDraft, asEvents, checklistOf, choiceOf, newChat, pageState, pickedAnswer, renderPrompt, textOf,
+  toolCalls, waitsForPerson,
 } from '../src/creator'
 import type { Block, Chat, Turn } from '../src/creator'
-import {
-  GROUPS, edit, label, newDraft, options, pending, reset, saveArgs, shown, skillOn, toggleSkill,
-} from '../src/settings'
-import type { Described, Draft, Row } from '../src/settings'
 import { countsText, statusLine, statusSentence } from '../src/status'
 import type { HelperState } from '../src/status'
 
 const PANE_ID = 'counsel-review'
 const SETUP_ID = 'counsel-review-setup'
-const SETTINGS_ID = 'counsel-review-settings'
-const CREATE_ID = 'counsel-review-create'
 const CREATE_STEPS = 12 // model calls in one go before the creator must hand back to the person
 const POLL_MS = 3000
 const IDLE_EVERY = 10 // while idle, read the state every 10th tick (30 s)
@@ -39,12 +34,14 @@ let opensPaneWhenDone = false
 let pane: PaneData = { findings: [], counts: null, label: '' }
 const expanded = new Set<string>()
 let setup: Setup | undefined
-let described: Described | undefined
-let draft: Draft = newDraft()
 let chat: Chat = newChat()
 let chatModel: string | undefined
-let typed = ''
-let chatGen = 0 // a reopened pane is a new chat: replies still on their way to the old one are dropped
+let chatGen = 0 // a new /counsel-review:create is a new chat: replies still on their way to the old one are dropped
+/** A local web page's server (scripts/page_server.py), while it runs. */
+type PageServer = { base: string; url: string; token: string; proc: AsyncGenerator<unknown, unknown> }
+/** The creator's page; the settings page's server keeps its own. */
+let page: PageServer | undefined
+let settingsPage: PageServer | undefined
 let python: { path: string; root: string; env: Record<string, string> } | undefined
 
 /** Finds a Python 3.11+ once, and the plugin's folder. */
@@ -266,102 +263,101 @@ function drawSetup($: EngineInterface, e: RenderInput): RenderElement {
   )
 }
 
-function changeDraft($: EngineInterface, next: Draft): void {
-  draft = next
-  $.ui.invalidate('ui.render')
-}
-
-async function openSettings($: EngineInterface): Promise<void> {
-  described = await runHelper<Described>($, ['settings', '--all'])
-  draft = newDraft()
-  $.ui.invalidate('ui.render')
-  await $.ui.open({ id: SETTINGS_ID, title: 'counsel-review settings', focus: true, closeOnEscape: true })
-}
-
-/** Saves every change at once; on a refused value nothing is saved and the edits stay. */
-async function saveSettings($: EngineInterface): Promise<void> {
-  const d = described
-  const count = pending(draft)
-  if (d === undefined || count === 0) return changeDraft($, { ...draft, note: 'Nothing to save.' })
-  described = await runHelper<Described>($, saveArgs(draft, d.skills))
-  changeDraft($, { ...newDraft(), note: `Saved ${count} change${count === 1 ? '' : 's'} to ${described.file}.` })
-  void refresh($)
-}
-
-function drawSettingRow($: EngineInterface, e: RenderInput, row: Row): RenderElement {
-  const { Box, Button, Input, Select, Text } = $.ui.resolve(e)
-  const text = shown(row, draft)
-  const resetting = draft.resets.includes(row.key)
-  const where = resetting ? 'back to the default on save' : draft.edits[row.key] !== undefined ? 'changed, not saved' : row.set ? 'set in settings.toml' : 'default'
-  return (
-    <Box key={`row-${row.key}`} flexDirection="column">
-      {row.kind === 'choice'
-        ? <Select key={`v-${row.key}`} label={label(row.key)} options={options(row, text)} value={text}
-            onSelect={v => changeDraft($, edit(draft, row, v))} />
-        : <Input key={`v-${row.key}`} label={label(row.key)} value={text} placeholder="none"
-            onInput={v => changeDraft($, edit(draft, row, v))} onSubmit={v => changeDraft($, edit(draft, row, v))} />}
-      <Box flexDirection="row" gap={2}>
-        <Text dimColor>{where}</Text>
-        {row.set && !resetting && <Button key={`reset-${row.key}`} onPress={() => changeDraft($, reset(draft, row.key))}>Reset</Button>}
-      </Box>
-    </Box>
-  )
-}
-
-function drawSettings($: EngineInterface, e: RenderInput): RenderElement {
-  const { Box, Button, Select, Text } = $.ui.resolve(e)
-  const d = described
-  if (d === undefined) return <Text dimColor>Run /counsel-review:settings to open counsel-review's settings.</Text>
-  const rows = new Map(d.settings.map(r => [r.key, r]))
-  const count = pending(draft)
-  return (
-    <Box flexDirection="column">
-      <Text dimColor>{d.file}</Text>
-      <Box flexDirection="column" overflowY="scroll">
-        {GROUPS.map(g => (
-          <Box key={`group-${g.title}`} flexDirection="column" marginTop={1}>
-            <Text bold>{g.title}</Text>
-            <Text dimColor>{g.note}</Text>
-            {g.keys.flatMap(k => {
-              const row = rows.get(k)
-              return row === undefined ? [] : [drawSettingRow($, e, row)]
-            })}
-          </Box>
-        ))}
-        <Box key="group-skills" flexDirection="column" marginTop={1}>
-          <Text bold>Review skills</Text>
-          <Text dimColor>Off: no routine that uses "all" runs it. A routine that names it still does.</Text>
-          {d.skills.map(s => (
-            <Box key={`skill-${s.name}`} flexDirection="column">
-              {s.file_enabled
-                ? <Select key={`on-${s.name}`} label={`${s.name}${s.local ? ' (local)' : ''}`}
-                    options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]}
-                    value={skillOn(s, draft) ? 'on' : 'off'}
-                    onSelect={v => changeDraft($, toggleSkill(draft, s, v === 'on'))} />
-                : <Text key={`on-${s.name}`}>{s.name}: off in its own file</Text>}
-              <Text dimColor>{s.applies}</Text>
-            </Box>
-          ))}
-          {d.skills_off_set && !draft.resets.includes('skills_off') && (
-            <Button key="reset-skills" onPress={() => changeDraft($, reset(draft, 'skills_off'))}>Turn every skill back on</Button>
-          )}
-        </Box>
-      </Box>
-      <Box flexDirection="row" gap={2} marginTop={1}>
-        <Button key="save" autoFocus onPress={() => void saveSettings($).catch(err => changeDraft($, { ...draft, note: failed('Not saved', err) }))}>
-          {count > 0 ? `Save ${count} change${count === 1 ? '' : 's'}` : 'Save'}
-        </Button>
-        <Button key="discard" onPress={() => changeDraft($, newDraft())}>Discard changes</Button>
-        <Button key="close" onPress={() => void $.ui.close({ id: SETTINGS_ID })}>Close</Button>
-      </Box>
-      {draft.note !== '' && <Text dimColor>{draft.note}</Text>}
-    </Box>
-  )
-}
-
 function changeChat($: EngineInterface, next: Partial<Chat>): void {
   chat = { ...chat, ...next }
-  $.ui.invalidate('ui.render')
+  void pushState($)
+}
+
+/** Sends the page what to draw now. */
+async function pushState($: EngineInterface): Promise<void> {
+  const p = page
+  if (p === undefined) return
+  try {
+    await $.http.fetch(`${p.base}/mod/state`, {
+      method: 'POST', headers: { 'X-Token': p.token, 'Content-Type': 'application/json' },
+      body: JSON.stringify(pageState(chat)), timeoutMs: 10_000,
+    })
+  } catch (error) {
+    $.ui.log(failed('counsel-review creator page', error), { to: 'debug' })
+  }
+}
+
+/** Whether a page's server still answers. */
+async function answers($: EngineInterface, p: PageServer): Promise<boolean> {
+  try {
+    return (await $.http.fetch(`${p.base}/api/ping`, { headers: { 'X-Token': p.token }, timeoutMs: 5000 })).ok
+  } catch {
+    return false
+  }
+}
+
+/** Starts a page's server (scripts/page_server.py --kind <kind>); resolves its address once it listens. */
+async function spawnPage($: EngineInterface, kind: 'creator' | 'settings', onEnd: (p: PageServer) => void): Promise<PageServer> {
+  const py = await locatePython($)
+  const proc = $.process.spawn({ argv: [py.path, `${py.root}/scripts/page_server.py`, '--kind', kind], env: py.env })
+  let out = ''
+  while (!out.includes('\n')) {
+    const piece = await proc.next()
+    if (piece.done === true) throw new Error(`the ${kind} page's server stopped before it started`)
+    if (piece.value.stream === 'stdout') out += piece.value.text
+  }
+  const info = JSON.parse(out.slice(0, out.indexOf('\n'))) as { port: number; token: string; url: string }
+  const started: PageServer = { base: `http://127.0.0.1:${info.port}`, url: info.url, token: info.token, proc }
+  // The child lives as long as this loop: it ends when the server exits on its own (idle) or the module unloads.
+  void (async () => {
+    try {
+      for await (const piece of proc) $.ui.log(`counsel-review ${kind} page: ${piece.text}`, { to: 'debug' })
+    } catch {
+      // ended
+    }
+    onEnd(started)
+  })()
+  return started
+}
+
+/** The creator's server: the one already running, or a new one. */
+async function startPage($: EngineInterface): Promise<PageServer> {
+  if (page !== undefined && await answers($, page)) return page
+  void page?.proc.return(undefined)
+  page = await spawnPage($, 'creator', p => { if (page === p) page = undefined })
+  return page
+}
+
+/** The settings page's server: the one already running, or a new one. */
+async function startSettingsPage($: EngineInterface): Promise<PageServer> {
+  if (settingsPage !== undefined && await answers($, settingsPage)) return settingsPage
+  void settingsPage?.proc.return(undefined)
+  settingsPage = await spawnPage($, 'settings', p => { if (settingsPage === p) settingsPage = undefined })
+  return settingsPage
+}
+
+/** Hears what the person does on the page until the chat ends or the page's server goes away. */
+async function listen($: EngineInterface, gen: number): Promise<void> {
+  let misses = 0
+  while (gen === chatGen && page !== undefined && !chat.saved && !chat.closed) {
+    const p = page
+    try {
+      const got = await $.http.fetch(`${p.base}/mod/events?wait=20`, { headers: { 'X-Token': p.token }, timeoutMs: 30_000 })
+      if (!got.ok) throw new Error(`status ${got.status}`)
+      misses = 0
+      if (gen !== chatGen) return
+      for (const ev of asEvents(JSON.parse(got.text))) {
+        if (ev.kind === 'say') say($, ev.text)
+        else if (ev.kind === 'pick') {
+          const list = chat.checklist
+          say($, list === null ? `Picked: ${ev.picked.join(', ') || 'none'}` : pickedAnswer({ ...list, picked: ev.picked.filter(x => list.options.some(o => o.label === x)) }))
+        } else if (ev.kind === 'save') {
+          await saveCreated($).catch(err => changeChat($, { busy: false, lines: [...chat.lines, { who: 'note', text: failed('Not saved', err) }] }))
+        } else if (ev.kind === 'talk') changeChat($, { proposal: null })
+        else if (ev.kind === 'close') changeChat($, { closed: true, proposal: null, choices: null, checklist: null })
+      }
+    } catch (error) {
+      if (++misses >= 3) {
+        $.ui.log(failed('counsel-review creator page went away', error), { to: 'debug' })
+        return
+      }
+    }
+  }
 }
 
 /** Answers one of the creator's tools; ask_choice and propose_draft only change what the pane shows. */
@@ -381,8 +377,14 @@ async function answerTool($: EngineInterface, name: string, input: Record<string
       const checked = await runHelper<{ problems: string[] }>($, ['create', 'check', '--draft', JSON.stringify(d)])
       if (checked.problems.length > 0) return toolResult(`Problems:\n- ${checked.problems.join('\n- ')}`, name === 'propose_draft')
       if (name === 'check_draft') return toolResult('No problems.')
-      if (gen === chatGen) changeChat($, { proposal: d, choices: null })
+      if (gen === chatGen) changeChat($, { proposal: d, choices: null, checklist: null })
       return toolResult('Shown to the user with Save, Keep talking and Cancel. Their answer comes as their next message.')
+    }
+    if (name === 'pick_many') {
+      const list = checklistOf(input)
+      if (list === null) return toolResult('pick_many needs a question and at least one option.', true)
+      if (gen === chatGen) changeChat($, { checklist: list, choices: null })
+      return toolResult('Shown to the user as checkboxes. Their picks come as their next message.')
     }
     if (name === 'ask_choice') {
       const c = choiceOf(input)
@@ -419,7 +421,7 @@ async function creatorTurn($: EngineInterface): Promise<void> {
       for (const c of calls) done.push({ kind: 'tool', name: c.name, input: c.input, ...(await answerTool($, c.name, c.input, gen)) })
       if (gen !== chatGen) return
       changeChat($, { turns: [...chat.turns, ...done] })
-      if (calls.some(c => waitsForPerson(c.name)) && (chat.choices !== null || chat.proposal !== null)) return
+      if (calls.some(c => waitsForPerson(c.name)) && (chat.choices !== null || chat.checklist !== null || chat.proposal !== null)) return
     }
     changeChat($, { lines: [...chat.lines, { who: 'note', text: 'The creator paused. Type to carry on.' }] })
   } catch (error) {
@@ -433,26 +435,27 @@ async function creatorTurn($: EngineInterface): Promise<void> {
 /** The person's words (typed, or a button's answer) go to the creator with what it is owed. */
 function say($: EngineInterface, text: string): void {
   const words = text.trim()
-  if (words === '' || chat.busy || chat.saved) return
-  typed = ''
+  if (words === '' || chat.busy || chat.saved || chat.closed) return
   changeChat($, {
     turns: [...chat.turns, { kind: 'you', text: words }],
     lines: [...chat.lines, { who: 'you', text: words }],
-    choices: null, proposal: null,
+    choices: null, checklist: null, proposal: null,
   })
   void creatorTurn($)
 }
 
-async function openCreate($: EngineInterface, args: string): Promise<void> {
+/** Starts a new creator chat on the page; resolves the page's address for the person's browser. */
+async function openCreate($: EngineInterface, args: string): Promise<string> {
+  const p = await startPage($)
   chatGen++
-  chat = newChat()
-  typed = ''
+  const gen = chatGen
   const start = args.trim() === '' ? 'Hi.' : `I want to create: ${args.trim()}`
-  chat.turns = [{ kind: 'you', text: start }]
-  $.ui.invalidate('ui.render')
-  await $.ui.open({ id: CREATE_ID, title: 'counsel-review: create', focus: true })
+  chat = { ...newChat(), turns: [{ kind: 'you', text: start }] }
+  await pushState($)
+  void listen($, gen)
   // The first reply comes after the command has returned, outside its hook.
   $.clock.after(0, () => void creatorTurn($))
+  return p.url
 }
 
 async function saveCreated($: EngineInterface): Promise<void> {
@@ -462,49 +465,10 @@ async function saveCreated($: EngineInterface): Promise<void> {
   const name = d.routine !== null ? `routine "${String(d.routine['name'])}"` : `skill "${String(d.skills[0]?.['name'] ?? '')}"`
   const use = d.routine !== null ? ` Use it with /counsel-review self --routine ${String(d.routine['name'])}, or pick it in /cr setup.` : ''
   changeChat($, {
-    saved: true, proposal: null, choices: null,
-    lines: [...chat.lines, { who: 'note', text: `Saved: ${saved.written.join(', ')}.${use}` }],
+    saved: true, proposal: null, choices: null, checklist: null,
+    savedText: `Saved the ${name}: ${saved.written.join(', ')}.${use} You can close this tab.`,
   })
   $.ui.toast(`counsel-review: saved the ${name}`)
-}
-
-function drawCreate($: EngineInterface, e: RenderInput): RenderElement {
-  const { Box, Button, Input, Text } = $.ui.resolve(e)
-  const c = chat
-  return (
-    <Box flexDirection="column">
-      <Box flexDirection="column" overflowY="scroll">
-        {c.lines.map((line, i) => (
-          <Box key={`line-${i}`} flexDirection="column" marginTop={1}>
-            {line.who === 'note'
-              ? <Text dimColor>{line.text}</Text>
-              : <Text><Text bold>{line.who === 'you' ? 'You: ' : 'Creator: '}</Text>{line.text}</Text>}
-          </Box>
-        ))}
-        {c.choices !== null && (
-          <Box key="choices" flexDirection="row" gap={2} marginTop={1}>
-            {c.choices.options.map((o, i) => <Button key={`choice-${i}`} onPress={() => say($, o)}>{o}</Button>)}
-          </Box>
-        )}
-        {c.proposal !== null && (
-          <Box key="proposal" flexDirection="column" marginTop={1} borderStyle="round" paddingX={1}>
-            <Text bold>Draft</Text>
-            {draftLines(c.proposal).map((t, i) => <Text key={`d-${i}`}>{t}</Text>)}
-            <Box flexDirection="row" gap={2} marginTop={1}>
-              <Button key="save" onPress={() => void saveCreated($).catch(err => changeChat($, { lines: [...chat.lines, { who: 'note', text: failed('Not saved', err) }] }))}>Save</Button>
-              <Button key="talk" onPress={() => changeChat($, { proposal: null })}>Keep talking</Button>
-              <Button key="cancel" onPress={() => void $.ui.close({ id: CREATE_ID })}>Cancel</Button>
-            </Box>
-          </Box>
-        )}
-      </Box>
-      {c.busy && <Text dimColor>Creator is thinking…</Text>}
-      {c.saved
-        ? <Button key="close" onPress={() => void $.ui.close({ id: CREATE_ID })}>Close</Button>
-        : <Input key="reply" label="You" placeholder={c.choices !== null ? 'pick above, or type something else' : 'type a reply'}
-            autoFocus value={typed} onInput={v => { typed = v; $.ui.invalidate('ui.render') }} onSubmit={v => say($, v)} />}
-    </Box>
-  )
 }
 
 export const register: Register = on => {
@@ -533,12 +497,14 @@ export const register: Register = on => {
       return { text: 'counsel-review setup opened.', isTextDisplayOnly: true }
     }
     if (parsed.create !== undefined) {
-      await openCreate($, parsed.create)
-      return { text: 'counsel-review create opened.', isTextDisplayOnly: true }
+      // The same as typing /counsel-review:create, whose hook below starts the page.
+      runAfterCommand($, 'counsel-review:create', parsed.create)
+      return { text: `/counsel-review:create ${parsed.create}`.trim(), isTextDisplayOnly: true }
     }
     if (parsed.settings === true) {
-      await openSettings($)
-      return { text: 'counsel-review settings opened.', isTextDisplayOnly: true }
+      // The same as typing /counsel-review:settings, whose hook below starts the page.
+      runAfterCommand($, 'counsel-review:settings', '')
+      return { text: '/counsel-review:settings', isTextDisplayOnly: true }
     }
     if (parsed.pane === true) {
       await $.ui.open({ id: PANE_ID, title: 'counsel-review' })
@@ -558,27 +524,31 @@ export const register: Register = on => {
   on('ui.render', { component: 'Pane', requestId: PANE_ID }, ($, e) => drawPane($, e))
   on('ui.render', { component: 'Pane', requestId: SETUP_ID }, ($, e) => drawSetup($, e))
 
-  // /counsel-review:settings is the plugin's skill; answering it here opens the pane instead of a model turn.
+  // /counsel-review:settings is the plugin's skill. Here the settings open on a local web page, and the
+  // skill runs only to open it in the browser pane (`--open <url>`); without the page, it shows them as text.
   on('command.run', { command: 'counsel-review:settings' }, async ($, e, next) => {
+    if (e.args.startsWith('--open ')) return next(e)
     try {
-      await openSettings($)
-      return { text: 'counsel-review settings opened.', isTextDisplayOnly: true }
+      const p = await startSettingsPage($)
+      return next({ ...e, args: `--open ${p.url}` })
     } catch (error) {
-      $.ui.log(failed('counsel-review settings pane', error), { to: 'debug' })
-      return next(e) // the skill shows the settings as text instead
+      $.ui.log(failed('counsel-review settings page', error), { to: 'debug' })
+      return next(e)
     }
   })
-  on('ui.render', { component: 'Pane', requestId: SETTINGS_ID }, ($, e) => drawSettings($, e))
 
-  // /counsel-review:create is the plugin's skill; answering it here runs it as a side chat in its own pane.
+  // /counsel-review:create is the plugin's skill. Here the chat starts on a local web page, and the skill
+  // runs only to open that page in the browser pane (`--open <url>`); without the page, it asks the
+  // questions in the main conversation instead.
   on('command.run', { command: 'counsel-review:create' }, async ($, e, next) => {
+    if (e.args.startsWith('--open ')) return next(e)
+    let url: string
     try {
-      await openCreate($, e.args)
-      return { text: 'counsel-review create opened in its own pane.', isTextDisplayOnly: true }
+      url = await openCreate($, e.args)
     } catch (error) {
-      $.ui.log(failed('counsel-review create pane', error), { to: 'debug' })
-      return next(e) // the skill runs the same questions in the main conversation instead
+      $.ui.log(failed('counsel-review creator page', error), { to: 'debug' })
+      return next(e)
     }
+    return next({ ...e, args: `--open ${url}` })
   })
-  on('ui.render', { component: 'Pane', requestId: CREATE_ID }, ($, e) => drawCreate($, e))
 }

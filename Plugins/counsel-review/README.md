@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.1.4.
+Status: version 0.1.5.
 
 ## Install
 
@@ -32,8 +32,8 @@ It needs Python 3.11 or later, and `gh` for GitHub or `glab` for GitLab when rev
 | `/cr self --output md` | The same, written to `.counsel-review/reports/<branch>-<time>.md` in the repository (kept out of git) |
 | `/cr peer 482` | Reviews GitHub PR #482 in a temporary worktree; your checkout is never touched |
 | `/cr peer !97 --routine pre-release --output pr` | Reviews GitLab MR !97 with a custom routine, then shows the draft comments and posts them only if you say yes |
-| `/counsel-review:create` (or `/cr create`) | A side chat in its own pane that makes a new review skill or a new routine; see [Your own routines and skills](#your-own-routines-and-skills) |
-| `/counsel-review:settings` (or `/cr settings`) | Opens the settings pane: the defaults, the hunter and reviewer models, GitLab hosts, and an on/off switch for each review skill |
+| `/counsel-review:create` (or `/cr create`) | A chat on a local web page (in the browser pane) that makes a new review skill or a new routine; see [Your own routines and skills](#your-own-routines-and-skills) |
+| `/counsel-review:settings` (or `/cr settings`) | Opens the settings page (in the browser pane): the defaults, the hunter and reviewer models, GitLab hosts, and an on/off switch for each review skill |
 | `/cr setup` | Opens the setup pane: dropdowns for mode, routine and output, fields for the PR/MR and base branch, then **Run review** or **Save as my defaults** |
 | `/cr routines` | Lists routines and review skills; `/cr routines new <name>` and `/cr routines new-skill <name>` make your own |
 | `/cr pane` | Opens the findings pane |
@@ -48,18 +48,20 @@ You can also just ask: "review my branch", "review MR 97 and post it". The skill
 | routine | `default` (every enabled skill, the hunter chooses), or one of your own | `default` |
 | output | `session`: the report in the conversation. `md`: a markdown file. `pr`: inline comments plus a summary on the PR/MR, after you approve the draft | `session` |
 
-Change the defaults with **Save as my defaults** in `/cr setup`, or with the settings pane.
+Change the defaults with **Save as my defaults** in `/cr setup`, or on the settings page.
 
 ### Settings
 
-`/counsel-review:settings` (or `/cr settings`) opens a pane with every setting:
+`/counsel-review:settings` (or `/cr settings`) opens a settings page with every setting. In the desktop app it opens in Claude's browser pane; in a terminal, in your browser.
 
 - **Defaults:** mode, routine and output, for a bare `/counsel-review` and `/cr setup`.
 - **Models:** the hunter's and the reviewers' (`inherit` is this session's model; `haiku`, `sonnet`, `opus`, `fable`).
 - **GitLab:** self-hosted GitLab servers, comma-separated.
-- **Review skills:** an On/Off switch for each one. A skill switched off is left out of routines that use `"all"`; a routine that names it still runs it.
+- **Review skills:** an on/off switch for each one. A skill switched off is left out of routines that use `"all"`; a routine that names it still runs it.
 
-**Reset** puts one setting back to its default, and **Save** writes every change at once. A value that isn't allowed is refused, and nothing is saved. Without the mod, the same command shows the settings as text.
+Each setting shows whether it is the default, set in the file, or changed and not saved yet. **Reset to default** puts one back, and **Save** writes every change at once. A value that isn't allowed is refused with the reason, and nothing is saved.
+
+The page is served by `scripts/page_server.py` on `127.0.0.1` at a random port, behind a random token; it reads and saves through the same checks as `counsel.py settings`, and the server stops by itself two minutes after the tab is closed. Without the mod, the same command shows the settings as text.
 
 They live in `settings.toml` in the plugin's data folder (`python3 scripts/counsel.py paths` prints it), which you can also edit by hand:
 
@@ -120,14 +122,16 @@ notes = "Release branch. Treat any public API change as Critical."
 
 ### Creating one
 
-`/counsel-review:create` (or `/cr create`) opens **counsel-review: create**, a chat in its own pane, separate from your main conversation:
+`/counsel-review:create` (or `/cr create`) opens **counsel-review: create**, a chat on a small local web page, separate from your main conversation. In the desktop app it opens in Claude's browser pane; in a terminal, in your browser.
 
 1. It asks whether you want a new review skill or a new routine.
 2. **A skill:** it asks what the skill should look for and what makes a finding Critical, Medium or Low, then drafts it in the built-in skills' shape.
-3. **A routine:** it first asks whether to use **existing skills**, **brand new skills** made for the routine, or **a mix**. It lists your skills to pick from and drafts any new ones. Then it asks whether the hunter chooses the skills or all always run, the minimum level, notes and a name.
+3. **A routine:** it first asks whether to use **existing skills**, **brand new skills** made for the routine, or **a mix**. Existing skills come as a checklist, each with what it applies to. It drafts any new ones, then asks whether the hunter chooses the skills or all always run, the minimum level, notes and a name.
 4. It checks the draft and shows it as a card with **Save**, **Keep talking** and **Cancel**. Nothing is written until you press Save, and nothing that exists is ever replaced.
 
-Questions with fixed answers come as buttons; you can always type instead. The pane's model (this session's) can't touch your files or run commands: it can only list and read review skills, check a draft and propose it. The chat costs tokens like any other but adds nothing to your main conversation. Closing the pane drops an unsaved draft. Without the mod, the same command asks the same questions in the main conversation.
+The reply box grows as you type (Enter sends, Shift+Enter starts a new line) and can be resized by its corner.
+
+How it works: the mod starts a small server (`scripts/page_server.py`) on `127.0.0.1` at a random port, behind a random token, and runs the conversation itself with this session's model, so there is no API key to set up and your main conversation sees none of it. The model can only list and read review skills, check a draft and propose it. Opening the page takes one short step in the main conversation (the `create` skill opens the address). The server stops by itself two minutes after the chat ends or the session closes. Without the mod, the same command asks the same questions in the main conversation.
 
 ## How it works
 

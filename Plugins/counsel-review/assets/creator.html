@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="token" content="__TOKEN__">
+<title>counsel-review: create</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --panel: #ffffff; --text: #1f2328; --dim: #6a737d; --line: #d9dbde;
+    --accent: #2f6feb; --accent-text: #ffffff; --you: #eaf1ff; --creator: #ffffff; --note: #f0f0ee;
+    --ok: #1a7f37; --warn: #9a6700; --radius: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1b1d21; --panel: #24272c; --text: #e6e7e9; --dim: #9aa0a6; --line: #393d44;
+      --accent: #4c8dff; --accent-text: #ffffff; --you: #23324d; --creator: #2a2d33; --note: #22252a;
+      --ok: #3fb950; --warn: #d29922;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    display: flex; flex-direction: column;
+  }
+  header {
+    padding: 16px 24px; border-bottom: 1px solid var(--line); background: var(--panel);
+    display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
+  }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  header .sub { color: var(--dim); font-size: 13px; }
+  main { flex: 1; overflow-y: auto; padding: 24px; }
+  .column { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  .msg { padding: 12px 16px; border-radius: var(--radius); border: 1px solid var(--line); max-width: 92%; }
+  .msg .who { font-size: 12px; font-weight: 600; color: var(--dim); margin-bottom: 4px; letter-spacing: .02em; }
+  .msg .body { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .msg.you { align-self: flex-end; background: var(--you); border-color: transparent; }
+  .msg.creator { align-self: flex-start; background: var(--creator); }
+  .msg.note { align-self: center; background: var(--note); color: var(--dim); font-size: 13px; border-style: dashed; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
+  .card h2 { font-size: 14px; margin: 0 0 12px; }
+  .choices { display: flex; flex-wrap: wrap; gap: 10px; }
+  button {
+    font: inherit; font-size: 14px; padding: 8px 16px; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--panel); color: var(--text);
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  button:disabled { opacity: .5; cursor: default; }
+  .checklist { display: flex; flex-direction: column; gap: 2px; margin-bottom: 14px; }
+  .checklist label {
+    display: grid; grid-template-columns: 20px 1fr; gap: 4px 12px; align-items: start;
+    padding: 8px 10px; border-radius: 8px; cursor: pointer;
+  }
+  .checklist label:hover { background: var(--note); }
+  .checklist input { margin: 4px 0 0; width: 16px; height: 16px; accent-color: var(--accent); }
+  .checklist .name { font-weight: 600; }
+  .checklist .detail { grid-column: 2; color: var(--dim); font-size: 13px; margin-top: -4px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .row .spacer { flex: 1; }
+  .draft { margin: 0 0 16px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+  .draft li { white-space: pre-wrap; }
+  .draft li.head { font-weight: 600; margin-top: 8px; }
+  .draft li.head:first-child { margin-top: 0; }
+  .draft li.sub { color: var(--dim); padding-left: 16px; }
+  .thinking { color: var(--dim); font-size: 13px; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--dim); animation: pulse 1.2s infinite ease-in-out; }
+  .dot:nth-child(2) { animation-delay: .2s; } .dot:nth-child(3) { animation-delay: .4s; }
+  @keyframes pulse { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+  footer { border-top: 1px solid var(--line); background: var(--panel); padding: 16px 24px 20px; }
+  footer .column { gap: 8px; }
+  .composer { display: flex; gap: 10px; align-items: flex-end; }
+  textarea {
+    flex: 1; font: inherit; color: var(--text); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px;
+    resize: vertical; min-height: 46px; max-height: 50vh; line-height: 1.5;
+  }
+  textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+  .hint { color: var(--dim); font-size: 12px; }
+  .banner { padding: 10px 14px; border-radius: 8px; font-size: 14px; }
+  .banner.ok { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
+  .banner.warn { background: color-mix(in srgb, var(--warn) 15%, transparent); color: var(--warn); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>counsel-review: create</h1>
+  <span class="sub">A new review skill or routine. This chat is separate from your Claude Code conversation; nothing is saved until you press Save.</span>
+</header>
+<main id="scroller"><div class="column" id="log"></div></main>
+<footer>
+  <div class="column">
+    <div class="banner warn" id="lost" hidden>The creator is not answering. If the Claude Code session closed or reloaded, run /counsel-review:create again.</div>
+    <div class="banner ok" id="saved" hidden></div>
+    <div class="composer" id="composer">
+      <textarea id="reply" rows="1" placeholder="Type a reply" aria-label="Your reply"></textarea>
+      <button class="primary" id="send">Send</button>
+    </div>
+    <div class="hint" id="hint">Enter sends · Shift+Enter for a new line · drag the corner to resize</div>
+  </div>
+</footer>
+<script>
+(function () {
+  'use strict';
+  var TOKEN = document.querySelector('meta[name=token]').content;
+  var log = document.getElementById('log'), scroller = document.getElementById('scroller');
+  var reply = document.getElementById('reply'), send = document.getElementById('send');
+  var lost = document.getElementById('lost'), savedBanner = document.getElementById('saved');
+  var composer = document.getElementById('composer'), hint = document.getElementById('hint');
+  var state = {}, version = 0, picked = {}, checklistKey = '', failures = 0, userResized = false;
+
+  function api(path, opts) {
+    opts = opts || {};
+    opts.headers = Object.assign({ 'X-Token': TOKEN, 'Content-Type': 'application/json' }, opts.headers || {});
+    return fetch(path, opts).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
+  }
+  function post(event) { return api('/api/event', { method: 'POST', body: JSON.stringify(event) }); }
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  function button(text, cls, onClick) {
+    var b = el('button', cls, text);
+    b.type = 'button';
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function render() {
+    var nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
+    log.textContent = '';
+    (state.lines || []).forEach(function (l) {
+      var m = el('div', 'msg ' + l.who);
+      if (l.who !== 'note') m.appendChild(el('div', 'who', l.who === 'you' ? 'You' : 'Creator'));
+      m.appendChild(el('div', 'body', l.text));
+      log.appendChild(m);
+    });
+
+    if (state.choices) {
+      var c = el('div', 'card');
+      if (state.choices.question) c.appendChild(el('h2', '', state.choices.question));
+      var row = el('div', 'choices');
+      state.choices.options.forEach(function (o) {
+        row.appendChild(button(o, '', function () { say(o); }));
+      });
+      c.appendChild(row);
+      log.appendChild(c);
+    }
+
+    if (state.checklist) {
+      var key = JSON.stringify(state.checklist);
+      if (key !== checklistKey) { checklistKey = key; picked = {}; }
+      var k = el('div', 'card');
+      if (state.checklist.question) k.appendChild(el('h2', '', state.checklist.question));
+      var list = el('div', 'checklist');
+      state.checklist.options.forEach(function (o) {
+        var lab = el('label');
+        var box = el('input'); box.type = 'checkbox'; box.checked = !!picked[o.label];
+        box.addEventListener('change', function () { picked[o.label] = box.checked; updateDone(); });
+        lab.appendChild(box);
+        lab.appendChild(el('span', 'name', o.label));
+        if (o.detail) lab.appendChild(el('span', 'detail', o.detail));
+        list.appendChild(lab);
+      });
+      k.appendChild(list);
+      var r = el('div', 'row');
+      r.appendChild(button('All', '', function () { setAll(true); }));
+      r.appendChild(button('None', '', function () { setAll(false); }));
+      r.appendChild(el('span', 'spacer'));
+      var done = button('Done', 'primary', function () {
+        var names = state.checklist.options.map(function (o) { return o.label; }).filter(function (n) { return picked[n]; });
+        busyNow();
+        post({ kind: 'pick', picked: names }).catch(showLost);
+      });
+      done.id = 'done';
+      r.appendChild(done);
+      k.appendChild(r);
+      log.appendChild(k);
+      updateDone();
+    }
+
+    if (state.proposal) {
+      var p = el('div', 'card');
+      p.appendChild(el('h2', '', 'Draft: ready to save'));
+      var ul = el('ul', 'draft');
+      state.proposal.lines.forEach(function (t) {
+        var sub = /^\s/.test(t);
+        ul.appendChild(el('li', sub ? 'sub' : 'head', t.trim()));
+      });
+      p.appendChild(ul);
+      var pr = el('div', 'row');
+      pr.appendChild(button('Save', 'primary', function () { busyNow(); post({ kind: 'save' }).catch(showLost); }));
+      pr.appendChild(button('Keep talking', '', function () { post({ kind: 'talk' }).catch(showLost); reply.focus(); }));
+      pr.appendChild(el('span', 'spacer'));
+      pr.appendChild(button('Cancel', '', function () { post({ kind: 'close' }).catch(showLost); }));
+      p.appendChild(pr);
+      log.appendChild(p);
+    }
+
+    if (state.busy) {
+      var t = el('div', 'thinking');
+      t.appendChild(el('span', 'dot')); t.appendChild(el('span', 'dot')); t.appendChild(el('span', 'dot'));
+      t.appendChild(el('span', '', 'Creator is thinking'));
+      log.appendChild(t);
+    }
+
+    var ended = state.saved || state.closed;
+    composer.hidden = !!ended;
+    hint.hidden = !!ended;
+    savedBanner.hidden = !ended;
+    savedBanner.textContent = state.saved ? (state.savedText || 'Saved.') : state.closed ? 'Cancelled. Nothing was saved; you can close this tab.' : '';
+    send.disabled = !!state.busy;
+    reply.placeholder = state.choices || state.checklist ? 'Pick above, or type something else' : 'Type a reply';
+    if (nearBottom) scroller.scrollTop = scroller.scrollHeight;
+  }
+
+  function setAll(on) {
+    state.checklist.options.forEach(function (o) { picked[o.label] = on; });
+    render();
+  }
+  function updateDone() {
+    var d = document.getElementById('done');
+    if (!d) return;
+    var n = Object.keys(picked).filter(function (k) { return picked[k]; }).length;
+    d.textContent = n ? 'Done (' + n + ' picked)' : 'Done';
+    log.querySelectorAll('.checklist input').forEach(function (b, i) {
+      b.checked = !!picked[state.checklist.options[i].label];
+    });
+  }
+  function busyNow() { state.busy = true; render(); }
+
+  function say(text) {
+    text = text.trim();
+    if (!text || state.busy) return;
+    busyNow();
+    post({ kind: 'say', text: text }).then(function () {
+      reply.value = ''; grow();
+    }).catch(showLost);
+  }
+
+  function grow() {
+    if (userResized) return;
+    reply.style.height = 'auto';
+    reply.style.height = Math.min(reply.scrollHeight + 2, window.innerHeight * 0.5) + 'px';
+  }
+  reply.addEventListener('input', grow);
+  reply.addEventListener('mouseup', function () { if (reply.style.height && reply.offsetHeight > reply.scrollHeight + 4) userResized = true; });
+  reply.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); say(reply.value); }
+  });
+  send.addEventListener('click', function () { say(reply.value); });
+
+  function showLost() { lost.hidden = false; }
+
+  function poll() {
+    api('/api/state?since=' + version).then(function (r) {
+      failures = 0; lost.hidden = true;
+      if (r.version !== version) { version = r.version; state = r.state || {}; render(); }
+      poll();
+    }).catch(function () {
+      failures++;
+      if (failures >= 2) showLost();
+      setTimeout(poll, Math.min(10000, 1000 * failures));
+    });
+  }
+  render();
+  poll();
+  reply.focus();
+})();
+</script>
+</body>
+</html>
