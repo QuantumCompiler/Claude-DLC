@@ -615,9 +615,15 @@
   .inbox-foot { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 0 4px; border-top: 1px solid var(--line); }
   .review-row .snip { color: var(--dim); font-size: 12px; margin-top: 2px; }
   .chip.warn { color: var(--warn); }
-  .bulk-bar select { width: auto; max-width: 260px; }
-  .bulk-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; margin: 10px 0; border-radius: 8px;
-              background: color-mix(in srgb, var(--accent) 10%, transparent); position: sticky; top: 8px; z-index: 5; }
+  /* What can be done to the picked skills: lined up with the rows below it, and solid so rows don't show through
+     while it sticks. Its controls are the small pills; each group wraps as a whole. */
+  .bulk-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between;
+              margin: 6px calc(-1 * var(--row-gap)); padding: 10px var(--row-gap); border-radius: 14px;
+              background: color-mix(in srgb, var(--accent) 12%, var(--panel)); position: sticky; top: 8px; z-index: 5;
+              box-shadow: 0 4px 14px color-mix(in srgb, #000 25%, transparent); }
+  .bulk-bar .grp { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .bulk-bar .msg { font-size: 13px; flex: 1 1 260px; }
+  .bulk-bar select { width: auto; max-width: 220px; font-size: 13px; padding-top: 4px; padding-bottom: 4px; padding-left: 12px; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -3087,32 +3093,32 @@
       var bar = el('div', 'bulk-bar'), lists = data.routines.filter(function (r) { return r.skills !== 'all'; });
       var target = lists.some(function (r) { return r.name === view.target; }) ? view.target : (lists[0] || {}).name;
       var them = picked.length === 1 ? picked[0] : picked.length + ' skills';
+      var left = el('div', 'grp'), right = el('div', 'grp');
       if (lists.length) {
         var rsel = select(lists.map(function (r) { return { value: r.name, label: r.name }; }), target, function (v) { target = view.target = v; });
         rsel.setAttribute('aria-label', 'Routine');
-        bar.appendChild(rsel);
-        bar.appendChild(button('Add to it', '', function () { bulk({ do: 'add', routine: target, names: picked }); }));
-        bar.appendChild(button('Take out of it', '', function () { bulk({ do: 'take-out', routine: target, names: picked }); }));
+        left.appendChild(rsel);
+        left.appendChild(button('Add to it', 'small', function () { bulk({ do: 'add', routine: target, names: picked }); }));
+        left.appendChild(button('Take out of it', 'small', function () { bulk({ do: 'take-out', routine: target, names: picked }); }));
       }
-      bar.appendChild(button('New routine with ' + (picked.length === 1 ? 'it' : 'them'), '', function () {
+      left.appendChild(button('New routine with ' + (picked.length === 1 ? 'it' : 'them'), 'small', function () {
         sessionStorage.setItem('cr-new-routine', JSON.stringify(picked)); go('#/routines/new');
       }));
-      bar.appendChild(el('span', 'spacer'));
-      var del = button('Delete ' + them, 'danger', function () {
+      right.appendChild(button('Clear selection', 'small', function () { pick = {}; draw(); }));
+      right.appendChild(button('Delete ' + them, 'small danger', function () {
         var users = {};
         picked.forEach(function (n) { usedBy(n).forEach(function (r) { if (data.routines.some(function (x) { return x.name === r && x.skills !== 'all'; })) users[r] = true; }); });
         users = Object.keys(users);
         bar.textContent = '';
-        bar.appendChild(el('span', '', 'Delete ' + them + '? ' + (users.length ? 'They’re taken out of ' + users.join(', ') + ' first. ' : '')
+        bar.appendChild(el('span', 'msg', 'Delete ' + them + '? ' + (users.length ? 'They’re taken out of ' + users.join(', ') + ' first. ' : '')
           + 'Yours go to the trash folder; ones from the store are removed (install them again any time).'));
-        bar.appendChild(el('span', 'spacer'));
-        bar.appendChild(button('Yes, delete', 'danger', function () { bulk({ do: 'delete', names: picked }); }));
-        bar.appendChild(button('Cancel', '', function () { draw(); }));
-      });
-      bar.appendChild(del);
-      var clr = el('button', 'link', 'Clear selection'); clr.type = 'button';
-      clr.addEventListener('click', function () { pick = {}; draw(); });
-      bar.appendChild(clr);
+        var ask = el('div', 'grp');
+        ask.appendChild(button('Cancel', 'small', function () { draw(); }));
+        ask.appendChild(button('Yes, delete', 'small danger', function () { bulk({ do: 'delete', names: picked }); }));
+        bar.appendChild(ask);
+      }));
+      bar.appendChild(left);
+      bar.appendChild(right);
       return bar;
     }
     function bulk(body) {
