@@ -27,6 +27,7 @@ asked for anything for IDLE_SECONDS (its session ended or reloaded). Standard li
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -422,6 +423,7 @@ def bind(port: int, token: str, owner: str, handler, wait: float = 5.0, gone: fl
 
 
 def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str | None, owner: str = '', stop=None):
+    build = hashlib.sha256(page.encode()).hexdigest()[:12]  # changes with every new version of the page
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):  # quiet: stdout is the mod's channel
             pass
@@ -477,7 +479,7 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 self.end_headers()
                 return True
             relay.page_seen = time.monotonic()
-            self._send(200, page.replace('__TOKEN__', token).encode(), 'text/html; charset=utf-8')
+            self._send(200, page.replace('__TOKEN__', token).replace('__BUILD__', build).encode(), 'text/html; charset=utf-8')
             return True
 
         def _send(self, code: int, body: bytes, kind: str = 'application/json') -> None:
@@ -520,8 +522,8 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 relay.mod_seen = time.monotonic()
             else:
                 relay.page_seen = time.monotonic()
-            if u.path == '/api/ping':
-                return self._json(200, {'ok': True})
+            if u.path == '/api/ping':  # build: the page this server serves; an open page on another reloads
+                return self._json(200, {'ok': True, 'build': build})
             if u.path == '/api/bye':  # the page is closing: it is open no longer
                 relay.page_seen = None
                 return self._json(200, {'ok': True})

@@ -111,6 +111,7 @@ class AppServerTest(unittest.TestCase):
         status, _, _, page = self.raw('/counsel-review', cookie=jar)
         self.assertEqual(status, 200)
         self.assertIn(f'content="{self.token}"', page)
+        self.assertNotIn('__BUILD__', page)  # the page knows its version, to reload into a new one
         self.assertIn('Routines &amp; Skills', page)
         self.assertEqual(self.raw('/', cookie=jar)[:2], (302, '/counsel-review'))
         self.assertEqual(self.raw('/counsel-review?t=' + self.token)[:2], (302, '/counsel-review'))

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="token" content="__TOKEN__">
+<meta name="build" content="__BUILD__">
 <title>counsel-review</title>
 <style>
   :root {
@@ -243,6 +244,7 @@
   .picker-name .ico { color: var(--dim); }
   .picker-name:hover { color: var(--accent); }
   .picker-row.repo .picker-name { font-weight: 600; }
+  .update-bar { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 14px; padding: 10px 12px 10px 18px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0,0,0,.25); font-size: 13px; }
   .pick-pair { display: inline-flex; padding: 2px; gap: 2px; border-radius: 999px; background: color-mix(in srgb, var(--text) 9%, transparent); }
   .pick-pair button { font: inherit; font-size: 12px; padding: 3px 11px; border: 0; border-radius: 999px; background: transparent; color: var(--dim); cursor: pointer; white-space: nowrap; }
   .pick-pair button:hover:not(.on) { color: var(--text); }
@@ -460,7 +462,7 @@
   .mini .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--lv); }
   .mini.zero { opacity: .35; }
   .auto-line a { color: var(--accent); }
-  .policy-form h3.a-sub { margin: 26px 0 2px; }
+  .policy-form .policy-title { font-size: 17px; margin: 4px 0 0; }
   h3.a-sub { margin: 18px 0 4px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--dim); }
   .card textarea { width: 100%; font: inherit; }
   .a-ctl { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; min-width: 0; }
@@ -4275,8 +4277,9 @@
       return wrap;
     }
     function form() {
-      var p = draft, card = el('div', 'card policy-form');
-      card.appendChild(el('h2', '', editing ? 'Edit ' + (p.title || p.name) : 'New policy'));
+      // One card per section (Which requests, How it reviews, ...), like Settings; sec() starts the next.
+      var p = draft, wrap = el('div', 'stack policy-form'), card = wrap;
+      card.appendChild(el('h2', 'policy-title', editing ? 'Edit ' + (p.title || p.name) : 'New policy'));
       if (msg) card.appendChild(errorCard(msg));
       function set(k) { return function (v) { p[k] = v; }; }
       function text(k, ph, max) {
@@ -4290,7 +4293,7 @@
         return c;
       }
       function yesno(k, yes, no) { return seg([{ value: true, label: yes || 'Yes' }, { value: false, label: no || 'No' }], p[k], set(k)); }
-      function sec(title) { card.appendChild(el('h3', 'a-sub', title)); }
+      function sec(title) { card = el('div', 'card'); card.appendChild(el('h2', '', title)); wrap.appendChild(card); }
       /** How it posts: the comment choices a review has (Generated, a length, how human, guidance, the
        * signature), set once for every comment the policy posts. */
       function howItPosts() {
@@ -4327,7 +4330,7 @@
         rows.push(formRow('Suggested fixes', yesno('include_fixes', 'Include them', 'Leave them out')));
         return rows;
       }
-      sec('Which requests');
+      sec('Policy parameters');
       card.appendChild(hint(formRow('Name', text('name', 'billing-auto', 48)), 'Lowercase letters, digits and dashes. The file is auto/' + (p.name || '<name>') + '.toml in counsel-review’s data folder, never in a repository.'));
       card.appendChild(formRow('Title', text('title', 'Billing service, team PRs', 100)));
       var repos = el('textarea'); repos.rows = 3; repos.value = p.repos.join('\n'); repos.placeholder = 'github.com/acme/billing-service';
@@ -4338,7 +4341,7 @@
       card.appendChild(hint(formRow('Review again when', multiSeg([{ value: 'rerequested', label: 'Review re-requested' }, { value: 'revoked', label: 'Approval revoked' }, { value: 'commits', label: 'New commits' }],
         p.review_again || [], function (v) { p.review_again = v; })),
         'A request it already reviewed gets a fresh review when the author asks for your review again, when an approval you posted is dismissed, reset or withdrawn, or when its head commit changes. None: once per request.'));
-      sec('How it reviews');
+      sec('Review resources');
       card.appendChild(formRow('Routine', select(d.routines.map(function (r) { return { value: r, label: r }; }), p.routine, set('routine'))));
       var folderRow = formRow('Local copy', text('folder', '~/code/billing-service'));
       folderRow.hidden = p.copy !== 'local';
@@ -4349,11 +4352,11 @@
       keepRow.hidden = p.copy !== 'clone';
       card.appendChild(keepRow);
       card.appendChild(folderRow);
-      sec('What it posts');
+      sec('Review content');
       postingRows(p).forEach(function (r) { card.appendChild(r); });
-      sec('How it posts');
+      sec('Review style');
       howItPosts().forEach(function (r) { card.appendChild(r); });
-      sec('Permission');
+      sec('Permissions');
       card.appendChild(hint(formRow('Mode', seg([{ value: 'draft', label: 'Draft: wait for me' }, { value: 'post', label: 'Post as me' }], p.mode, set('mode'))),
         'Draft: the review and its report are ready in Reviews, and nothing is posted until you press Post. Post as me: posted when it finishes, under your account.'));
       card.appendChild(hint(formRow('Comments at most', num('max_comments', 0, 50)), 'Comments in one review, the most severe first; the rest are counted in the summary.'));
@@ -4370,7 +4373,7 @@
       bar.appendChild(button('Cancel', '', function () { editing = null; draft = null; msg = null; lastKey = ''; draw(); }));
       bar.appendChild(save);
       setFooter([bar]);
-      return card;
+      return wrap;
     }
     load();
     every(5000, function () { if (editing === null) load(); });
@@ -4615,7 +4618,24 @@
   // Tells the server this page is still open (a click on the chip beside Claude's prompt asks), and when it
   // goes, so a closed browser pane isn't taken for an open one. Closing the pane sends no goodbye, so the
   // check-in is often: open means heard from in the last 5 s.
-  setInterval(function () { api('/api/ping').catch(function () {}); }, 2000);
+  setInterval(function () { api('/api/ping').then(checkBuild).catch(function () {}); }, 2000);
+  /* A new version of counsel-review is running: reload into it. While you are typing in a field or have a
+   * policy form open, a reload would lose what you wrote, so a bar asks instead. */
+  var BUILD = document.querySelector('meta[name=build]').content, updateBar = null;
+  function editing() {
+    var a = document.activeElement;
+    return !!(a && (a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || (a.tagName === 'INPUT' && !/^(button|checkbox|radio|range|submit)$/.test(a.type))))
+      || !!document.querySelector('.policy-form');
+  }
+  function checkBuild(body) {
+    if (!body || !body.build || body.build === BUILD || !/^[0-9a-f]{12}$/.test(BUILD)) return;  // (a page not served by the server has no build)
+    if (!editing()) { location.reload(); return; }
+    if (updateBar) return;
+    updateBar = el('div', 'update-bar');
+    updateBar.appendChild(el('span', '', 'counsel-review was updated. Reload to use the new version; anything unsaved here is lost.'));
+    updateBar.appendChild(button('Reload', 'primary', function () { location.reload(); }));
+    document.body.appendChild(updateBar);
+  }
   window.addEventListener('pagehide', function () {
     fetch('/api/bye', { keepalive: true, headers: { 'X-Token': TOKEN } }).catch(function () {});
   });
