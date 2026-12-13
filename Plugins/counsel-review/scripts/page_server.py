@@ -2,8 +2,11 @@
 """counsel-review's local web app: Home, Reviews (running and archived, each review in full), Routines & Skills,
 Create and Settings.
 
-One server for the session, started by the mod. It serves assets/app.html on 127.0.0.1, at a random port,
-behind a random token, and:
+One server for the session, started by the mod. It serves assets/app.html on 127.0.0.1, always at the same
+address: the port and token kept in app.json in the data folder (made once, readable by you only), so a
+bookmark or an open tab keeps working across sessions. When a server of an earlier session (or a reload of
+this one) still holds the port, the new one asks it to step aside; when another live session's server holds
+it, the new one takes a free port and says so ("fixed": false). It:
   - answers the read-only views itself through counsel_core (every saved review, across repositories;
     the routines and review skills; the settings), so they work without the mod;
   - keeps your verdict, note and "added" on each finding of a review (counsel_core.triage);
@@ -15,7 +18,7 @@ behind a random token, and:
     page long-polls it (GET /api/state); the page queues events (POST /api/event), the mod long-polls
     them (GET /mod/events).
 
-It prints one JSON line, {"port", "token", "url"}, once it listens. It answers only requests that carry
+It prints one JSON line, {"port", "token", "url", "fixed"}, once it listens. It answers only requests that carry
 the token and name 127.0.0.1 or localhost as their host, and it exits by itself once the mod has not
 asked for anything for IDLE_SECONDS (its session ended or reloaded). Standard library only.
 """
@@ -35,6 +38,10 @@ from urllib.parse import parse_qs, urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 IDLE_SECONDS = 120
+DEFAULT_PORT = 47823
+# A server whose mod hasn't asked for anything in this long, and isn't waiting on it now, belongs to a
+# session that ended: a new server may take its port.
+GONE_SECONDS = 30
 WAIT_SECONDS = 25
 MAX_BODY = 1 << 20
 CHAT_EVENTS = {'say', 'pick', 'save', 'talk', 'close', 'new_chat'}
@@ -48,6 +55,7 @@ class Relay:
         self.version = 0
         self.events: list = []
         self.mod_seen = time.monotonic()
+        self.mod_waiting = 0  # the mod's long polls open now
         self.page_seen: float | None = None
 
     def set_state(self, state: dict) -> int:
@@ -60,7 +68,8 @@ class Relay:
     def wait_state(self, since: int, wait: float) -> dict:
         end = time.monotonic() + wait
         with self.cond:
-            while self.version <= since and (left := end - time.monotonic()) > 0:
+            # since above ours: the page was talking to an earlier server at this address; answer now
+            while since >= 0 and self.version == since and (left := end - time.monotonic()) > 0:
                 self.cond.wait(left)
             return {'version': self.version, 'state': self.state}
 
@@ -241,7 +250,70 @@ def one_skill(name: str) -> dict:
     return create.show_skill(name)
 
 
-def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str | None):
+def app_address(port: int | None = None) -> dict:
+    """The app's lasting address, {port, token}: read from app.json in the data folder, or made once and saved
+    there (readable by you only). port: a port to use from now on."""
+    import os
+    from counsel_core import paths
+    f = paths.data_dir() / 'app.json'
+    try:
+        d = json.loads(f.read_text())
+        ok = isinstance(d, dict) and isinstance(d.get('token'), str) and len(d['token']) >= 24 \
+            and isinstance(d.get('port'), int) and 1024 <= d['port'] <= 65535
+    except (OSError, ValueError):
+        ok = False
+    if not ok:
+        d = {'port': DEFAULT_PORT, 'token': secrets.token_urlsafe(24)}
+    if port is not None:
+        if not 1024 <= port <= 65535:
+            raise ValueError('the port must be 1024 to 65535')
+        d['port'] = port
+    if not ok or port is not None:
+        tmp = f.with_suffix('.tmp')
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, 'w') as out:
+            json.dump(d, out, indent=2)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, f)
+    return d
+
+
+def _ask(port: int, token: str, path: str, method: str = 'GET') -> dict | None:
+    """One call to the server already at this port, if it is ours (it knows the token); None otherwise."""
+    import urllib.request
+    req = urllib.request.Request(f'http://127.0.0.1:{port}{path}', method=method, data=b'{}' if method == 'POST' else None,
+                                 headers={'X-Token': token, 'Content-Type': 'application/json'})
+    try:
+        with urllib.request.urlopen(req, timeout=3) as r:
+            return json.loads(r.read())
+    except (OSError, ValueError):
+        return None
+
+
+def bind(port: int, token: str, owner: str, handler, wait: float = 5.0, gone: float = GONE_SECONDS):
+    """(server, fixed): a server on the lasting port when it can be had, else on a free one."""
+    def at(p):
+        try:
+            return ThreadingHTTPServer(('127.0.0.1', p), handler)
+        except OSError:
+            return None
+    srv = at(port)
+    if srv is not None:
+        return srv, True
+    who = _ask(port, token, '/srv/whoami')
+    if who is not None and (who.get('owner') == owner and owner or
+                            (not who.get('mod_waiting') and who.get('mod_idle', 0) > gone)):
+        _ask(port, token, '/srv/handover', 'POST')
+        end = time.monotonic() + wait
+        while time.monotonic() < end:
+            srv = at(port)
+            if srv is not None:
+                return srv, True
+            time.sleep(0.1)
+    return at(0), False
+
+
+def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str | None, owner: str = '', stop=None):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):  # quiet: stdout is the mod's channel
             pass
@@ -297,6 +369,9 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 return self._send(200, page.replace('__TOKEN__', token).encode(), 'text/html; charset=utf-8')
             if u.path == '/api/ping':
                 return self._json(200, {'ok': True})
+            if u.path == '/srv/whoami':  # a newer server at this address asks whose this one is
+                return self._json(200, {'owner': owner, 'mod_idle': time.monotonic() - relay.mod_seen,
+                                        'mod_waiting': relay.mod_waiting})
             if u.path == '/api/state':
                 since = int((q.get('since') or ['0'])[0] or 0)
                 return self._json(200, relay.wait_state(since, WAIT_SECONDS))
@@ -366,7 +441,11 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 return self._answer(store.update, target)
             if u.path == '/mod/events':
                 wait = min(float((q.get('wait') or [str(WAIT_SECONDS)])[0]), WAIT_SECONDS)
-                events = relay.take_events(wait)
+                relay.mod_waiting += 1
+                try:
+                    events = relay.take_events(wait)
+                finally:
+                    relay.mod_waiting -= 1
                 relay.mod_seen = time.monotonic()
                 return self._json(200, {'events': events})
             if u.path == '/mod/page':
@@ -378,6 +457,11 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             if not self._allowed():
                 return self._json(403, {'error': 'forbidden'})
             path = urlparse(self.path).path
+            if path == '/srv/handover':  # a newer server takes this address: answer, then stop
+                self._json(200, {'stopping': True})
+                if stop is not None:
+                    threading.Thread(target=stop, daemon=True).start()
+                return
             if path.startswith('/mod/'):
                 relay.mod_seen = time.monotonic()
             else:
@@ -505,15 +589,22 @@ def main(argv=None) -> int:
     p.add_argument('--cwd', help="the session's folder: its repository's latest review is the one shown")
     p.add_argument('--page', default=str(Path(__file__).resolve().parent.parent / 'assets' / 'app.html'))
     p.add_argument('--idle', type=float, default=IDLE_SECONDS)
+    p.add_argument('--owner', default='', help='the session this server is for: a newer server of the same session takes its address at once')
+    p.add_argument('--port', type=int, help='use this port from now on (saved in app.json)')
+    p.add_argument('--gone', type=float, default=GONE_SECONDS, help=argparse.SUPPRESS)
     a = p.parse_args(argv)
     page = Path(a.page).read_text()
-    token = secrets.token_urlsafe(24)
+    addr = app_address(a.port)
+    token = addr['token']
     relay = Relay()
     port_box = [0]
-    server = ThreadingHTTPServer(('127.0.0.1', 0), make_handler(relay, token, page, port_box, a.cwd))
+    box = []
+    handler = make_handler(relay, token, page, port_box, a.cwd, a.owner, stop=lambda: box[0].shutdown())
+    server, fixed = bind(addr['port'], token, a.owner, handler, gone=a.gone)
+    box.append(server)
     server.daemon_threads = True
     port_box[0] = server.server_address[1]
-    print(json.dumps({'port': port_box[0], 'token': token,
+    print(json.dumps({'port': port_box[0], 'token': token, 'fixed': fixed,
                       'url': f'http://127.0.0.1:{port_box[0]}/?t={token}'}), flush=True)
 
     def watch_idle():

@@ -164,14 +164,17 @@ async function startApp($: EngineInterface): Promise<PageServer> {
   }
   const py = await locatePython($)
   const where = cwd === undefined ? [] : ['--cwd', cwd]
-  const proc = $.process.spawn({ argv: [py.path, `${py.root}/scripts/page_server.py`, ...where], env: py.env })
+  // The session it is for: a server this session started before (a reload) gives up the app's address at once.
+  const owner = await $.session.info().then(i => i.transcriptPath, () => '')
+  const proc = $.process.spawn({ argv: [py.path, `${py.root}/scripts/page_server.py`, ...where, ...(owner === '' ? [] : ['--owner', owner])], env: py.env })
   let out = ''
   while (!out.includes('\n')) {
     const piece = await proc.next()
     if (piece.done === true) throw new Error("the app's server stopped before it started")
     if (piece.value.stream === 'stdout') out += piece.value.text
   }
-  const info = JSON.parse(out.slice(0, out.indexOf('\n'))) as { port: number; token: string; url: string }
+  const info = JSON.parse(out.slice(0, out.indexOf('\n'))) as { port: number; token: string; url: string; fixed?: boolean }
+  if (info.fixed === false) $.ui.toast(`counsel-review: another session has the app at its usual address, so this one is at port ${info.port}`)
   const started: PageServer = { base: `http://127.0.0.1:${info.port}`, url: info.url, token: info.token, proc }
   app = started
   // The child lives as long as this loop: it ends when the server exits on its own (idle) or the module unloads.

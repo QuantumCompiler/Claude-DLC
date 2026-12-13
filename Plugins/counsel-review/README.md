@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.5.9.
+Status: version 0.5.10.
 
 ## Install
 
@@ -280,7 +280,7 @@ A finding you marked Not valid can't be added. Your calls stay with the review (
 
 Reviews are kept in the plugin's data folder until you delete them; each is a few kilobytes. A review started from the app or while it is open shows under Running now, and the app opens it when it finishes. PR/MR comments are still only posted after you say yes in the conversation.
 
-How it works: the mod starts one small server for the session (`scripts/page_server.py`) on `127.0.0.1` at a random port, behind a random token. The server answers the read-only views and the settings itself; for the creator's model, starting a review, and moving the page to the view a command names, it relays to the mod. When the app is already open in a tab, a command just moves it to its view; otherwise the plugin's `open` skill opens the address, which takes one short step in the main conversation (a mod can't open the browser pane itself). The server stops by itself two minutes after the session ends. If the app can't start, `/cr routines`, `/cr settings` and `/cr create` fall back to doing their job in the conversation.
+How it works: the mod starts one small server for the session (`scripts/page_server.py`) on `127.0.0.1`, always at the same address: port 47823 and a token made once and kept in `app.json` in the data folder (readable by you only), so a bookmark or an open tab keeps working across sessions and restarts. A new session's server takes the address from one whose session ended (or from its own before a reload); while another session is using it, the new one runs on a free port and says so. To move it, run `page_server.py --port <port>` once; to get a new token (say the address was shared), delete `app.json`. The server answers the read-only views and the settings itself; for the creator's model, starting a review, and moving the page to the view a command names, it relays to the mod. When the app is already open in a tab, a command just moves it to its view; otherwise the plugin's `open` skill opens the address, which takes one short step in the main conversation (a mod can't open the browser pane itself). The server stops by itself two minutes after the session ends. If the app can't start, `/cr routines`, `/cr settings` and `/cr create` fall back to doing their job in the conversation.
 
 ## How it works
 

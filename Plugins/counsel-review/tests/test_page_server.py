@@ -13,6 +13,13 @@ ROOT = Path(__file__).resolve().parent.parent
 SERVER = ROOT / 'scripts' / 'page_server.py'
 
 
+def free_port() -> int:
+    import socket
+    with socket.socket() as sk:
+        sk.bind(('127.0.0.1', 0))
+        return sk.getsockname()[1]
+
+
 class AppServerTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -33,7 +40,7 @@ class AppServerTest(unittest.TestCase):
         from counsel_core import store
         store.write_index(self.store)
         env = {**os.environ, 'CLAUDE_PLUGIN_DATA': str(self.data), 'COUNSEL_REVIEW_STORE': str(self.store)}
-        self.proc = subprocess.Popen([sys.executable, str(SERVER), '--cwd', str(self.repo), '--idle', '3'],
+        self.proc = subprocess.Popen([sys.executable, str(SERVER), '--cwd', str(self.repo), '--idle', '3', '--port', str(free_port())],
                                      stdout=subprocess.PIPE, text=True, env=env)
         info = json.loads(self.proc.stdout.readline())
         self.port, self.token, self.url = info['port'], info['token'], info['url']
@@ -213,6 +220,57 @@ class AppServerTest(unittest.TestCase):
         self.proc.wait(timeout=15)
         self.assertEqual(self.proc.returncode, 0)
 
+
+
+class AddressTest(unittest.TestCase):
+    """The app keeps one address: the same port and token every time, across sessions."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.env = {**os.environ, 'CLAUDE_PLUGIN_DATA': str(Path(self.tmp.name) / 'data')}
+        self.procs = []
+
+    def tearDown(self):
+        for p in self.procs:
+            if p.poll() is None:
+                p.kill()
+            p.wait()
+            p.stdout.close()
+        self.tmp.cleanup()
+
+    def start(self, *args):
+        p = subprocess.Popen([sys.executable, str(SERVER), '--idle', '60', *args], stdout=subprocess.PIPE, text=True, env=self.env)
+        self.procs.append(p)
+        return p, json.loads(p.stdout.readline())
+
+    def state(self, info, since):
+        c = http.client.HTTPConnection('127.0.0.1', info['port'], timeout=10)
+        c.request('GET', f'/api/state?since={since}', headers={'X-Token': info['token'], 'Host': f"127.0.0.1:{info['port']}"})
+        return json.loads(c.getresponse().read())
+
+    def test_the_address_stays_and_moves_to_the_newest_server(self):
+        port = free_port()
+        a, first = self.start('--port', str(port), '--owner', 'one')
+        self.assertEqual((first['port'], first['fixed']), (port, True))
+        saved = Path(self.tmp.name) / 'data' / 'app.json'
+        self.assertEqual(saved.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(json.loads(saved.read_text()), {'port': port, 'token': first['token']})
+        # Another live session: it gets a free port of its own, and the first keeps the address.
+        _, other = self.start('--owner', 'two')
+        self.assertEqual((other['fixed'], other['token']), (False, first['token']))
+        self.assertNotEqual(other['port'], port)
+        # The same session again (a reload): the old server steps aside, and the address is the same.
+        _, again = self.start('--owner', 'one')
+        self.assertEqual((again['url'], again['fixed']), (first['url'], True))
+        self.assertEqual(a.wait(10), 0)
+        # A page that was on the old server gets the new one's state at once, not after a long wait.
+        t = time.monotonic()
+        self.assertEqual(self.state(again, 5)['version'], 0)
+        self.assertLess(time.monotonic() - t, 2)
+        # A server whose session ended (its mod gone quiet) gives the address up too.
+        time.sleep(1.2)
+        _, after = self.start('--owner', 'three', '--gone', '1')
+        self.assertEqual((after['url'], after['fixed']), (first['url'], True))
 
 if __name__ == '__main__':
     unittest.main()
