@@ -85,6 +85,7 @@ async function refresh($: EngineInterface): Promise<void> {
   try {
     const s = await runHelper<HelperState>($, ['state', '--cwd', cwd, ...(watchAny ? ['--latest'] : [])])
     $.ui.status(statusLine(s))
+    if ((s.waiting ?? 0) !== (last?.waiting ?? 0)) $.ui.invalidate('ui.render')
     const finished = last?.active === true && !s.active && s.run_id === last.run_id
     last = s
     if (finished && s.run_id !== null) await finish($, s)
@@ -457,6 +458,25 @@ export const register: Register = on => {
     })
     startPolling($)
     return started
+  })
+
+  // The "counsel-review" chip beside the prompt: a click opens the app, as /counsel-review does.
+  on('ui.render', { component: 'BesidePrompt' }, ($, e, next) => {
+    const table = $.ui.resolve(e)
+    if (e.props.maxColumns < 18 || !('Client' in table)) return next(e)
+    const { Client } = table
+    return <Client key="open" module="./open-chip.tsx" props={{ waiting: last?.waiting ?? 0 }} />
+  })
+
+  on('ui.message', async ($, e, next) => {
+    if (e.module !== 'hooks/open-chip.tsx' && !e.module.endsWith('/open-chip.tsx')) return next(e)
+    try {
+      const shown = await showView($, '')
+      $.ui.toast(shown.text)
+    } catch (error) {
+      $.ui.toast(failed('counsel-review could not open', error))
+    }
+    return {}
   })
 
   on('command.run', { command: 'counsel-review' }, async ($, e) => {

@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.6.0.
+Status: version 0.6.1.
 
 ## Install
 
@@ -109,6 +109,8 @@ Self · Default · 2 to review
 ```
 
 The last shows PRs and MRs waiting for your review (see [Waiting for your review](#waiting-for-your-review)); outside a repository, that is all it shows.
+
+Beside the message box (in the desktop app's Code tab, and in a fullscreen terminal) a **◆ counsel-review** chip opens the app when clicked, as `/counsel-review` does, with the number of review requests waiting after it. The status line itself takes no clicks.
 
 Claude Code labels the item with the plugin's name and gives it about 40 columns, so it is kept short; the app's Home and Reviews pages spell it out.
 
