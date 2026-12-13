@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.8.0.
+Status: version 0.8.1.
 
 ## Install
 
@@ -207,7 +207,11 @@ prepares one of your skills or routines for the store in your clone: it copies t
 
 ## Use it from other tools (MCP)
 
-counsel-review also runs as an MCP server (`scripts/mcp_server.py`, registered in `.mcp.json`), so an editor or an agent can use it too. It speaks stdio and standard library only.
+counsel-review also runs as an MCP server (`scripts/mcp_server.py`), so an editor or an agent can use it too. It speaks stdio and standard library only. The plugin doesn't register it; add it once, at user scope, with a Python 3.11 or newer given by its full path:
+
+```bash
+claude mcp add --scope user Counsel-Review-MCP -- /opt/homebrew/bin/python3 /path/to/counsel-review/scripts/mcp_server.py
+```
 
 | Tool | What it does |
 |---|---|
