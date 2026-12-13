@@ -33,6 +33,8 @@ class Runner:
 
 
 class AutoCase(DataDirCase):
+    OK = staticmethod(lambda *a: {'ok': True, 'why': None})
+
     def waiting(self, **over):
         item = {'kind': 'github', 'host': 'github.com', 'repo': 'acme/app', 'number': 482, 'title': 'Fix totals',
                 'url': URL, 'author': 'sam', 'draft': False, 'head_sha': 'HEADSHA', 'head': 'feature', 'base': 'main',
@@ -144,8 +146,33 @@ class DecideTest(AutoCase):
         self.assertEqual(auto.decide(auto.normalized(policy()), []), 'comment')
 
 
+class MergeTest(AutoCase):
+    def test_near_duplicates_fold_into_the_most_severe(self):
+        found = [finding('F1', 'medium', file='w.yml', start_line=368, end_line=368, title='Non-dry-run dispatch now publishes from any branch'),
+                 finding('F2', 'medium', file='ci.yml', start_line=142, end_line=145, title='`version bump` check fails every non-release PR'),
+                 finding('F3', 'critical', file='w.yml', start_line=371, end_line=371, title='Manual dispatch with dry_run off now publishes'),
+                 finding('F4', 'low', file='ci.yml', start_line=142, end_line=145, title='Version check fails the merges release.yml means to allow'),
+                 finding('F5', 'low', file='ci.yml', start_line=142, end_line=145, title="Any gh error counts as 'not released'"),
+                 finding('F6', 'medium', file='w.yml', start_line=403, end_line=405, title='Manual dispatch with dry_run off now publishes')]
+        kept, merged = auto.merge_duplicates(found)
+        self.assertEqual([f['id'] for f in kept], ['F2', 'F3', 'F5', 'F6'])  # F6: same words, 30 lines away
+        self.assertEqual(merged, {'F3': ['F1'], 'F2': ['F4']})                 # F5: same lines, another problem
+
+    def test_an_automatic_review_posts_one_comment_per_point(self):
+        auto.save(policy(mode='post', post_min_level='low'))
+        self.waiting()
+        run = Runner()
+        found = [finding('F1', 'medium', title='Manual dispatch publishes from any branch'),
+                 finding('F2', 'medium', start_line=4, end_line=4, title='Manual dispatch now publishes from a branch'),
+                 finding('F3', 'low', title='Token scope too wide for build jobs')]
+        out = auto.run('app-auto', KEY, check_signin=self.OK, launch=self.fake_review(found), runner=run)
+        self.assertEqual((out['comments'], out['merged']), (2, 1))
+        [call] = run.calls
+        self.assertEqual(len(call['body']['comments']), 2)
+        self.assertIn('2 comments below (1 Medium, 1 Low).', call['body']['body'])
+
+
 class RunTest(AutoCase):
-    OK = staticmethod(lambda *a: {'ok': True, 'why': None})
 
     def test_signed_out_is_said_and_tried_again_later(self):
         auto.save(policy(mode='post'))

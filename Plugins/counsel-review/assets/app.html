@@ -3978,6 +3978,7 @@
         var bits = [when(e.at), 'policy ' + e.policy];
         if (e.event === 'started') bits.push('running now');
         if (e.decision) bits.push(A_DECISIONS[e.decision] + ', ' + e.comments + ' comment' + (e.comments === 1 ? '' : 's'));
+        if (e.merged) bits.push(e.merged + ' duplicate' + (e.merged === 1 ? '' : 's') + ' merged');
         if (e.why) bits.push(e.why);
         main.appendChild(el('div', 'd', bits.join(' · ')));
         row.appendChild(main);

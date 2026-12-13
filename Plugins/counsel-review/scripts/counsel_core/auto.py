@@ -486,24 +486,74 @@ def _summary(p: dict, posted: list, found: list, decision: str) -> str:
     return text
 
 
+NEAR_LINES = 5      # duplicates sit within this many lines of each other, in the same file
+SAME_WORDS = 0.2    # and share at least two words, and this much, of their titles' words
+_STOP = {'the', 'a', 'an', 'and', 'or', 'of', 'to', 'in', 'on', 'for', 'is', 'are', 'it', 'its', 'with', 'from',
+         'any', 'now', 'off', 'by', 'as', 'at', 'be', 'that', 'this', 'not', 'no', 'every', 'all', 'when', 'than'}
+
+
+def _words(title: str) -> set:
+    out = set()
+    for w in re.findall(r"[a-z0-9][a-z0-9_.-]*", (title or '').lower().replace('`', '')):
+        w = re.sub(r"'s$", '', w).strip('.-_')
+        if len(w) > 4 and w.endswith('s') and not w.endswith('ss'):
+            w = w[:-1]
+        if len(w) > 2 and w not in _STOP:
+            out.add(w)
+    return out
+
+
+def _alike(a: dict, b: dict) -> bool:
+    """Whether two findings make the same point: the same file, near lines, and titles sharing their words."""
+    if a.get('file') != b.get('file'):
+        return False
+    gap = max(a['start_line'], b['start_line']) - min(a['end_line'], b['end_line'])
+    if gap > NEAR_LINES:
+        return False
+    wa, wb = _words(a['title']), _words(b['title'])
+    shared = wa & wb
+    return len(shared) >= 2 and len(shared) / len(wa | wb) >= SAME_WORDS
+
+
+def merge_duplicates(found: list) -> tuple[list, dict]:
+    """The findings with near-duplicates folded into one: the most severe of each group is kept (the first
+    one the review listed, on a tie). Returns the kept findings, in order, and {kept id: [merged ids]}."""
+    rank = {lv: i for i, lv in enumerate(LEVELS)}
+    order = sorted(range(len(found)), key=lambda i: (rank.get(found[i]['level'], 9), i))
+    kept, merged = [], {}
+    for i in order:
+        f = found[i]
+        home = next((k for k in kept if _alike(k, f)), None)
+        if home is None:
+            kept.append(f)
+        else:
+            merged.setdefault(home['id'], []).append(f['id'])
+    pos = {f['id']: n for n, f in enumerate(found)}
+    return sorted(kept, key=lambda f: pos[f['id']]), merged
+
+
 def apply(run_dir, p: dict) -> dict:
-    """Plain code, not Claude: adds the findings the policy posts (each with its own text as the comment, on
-    a changed line when it has one), sets the decision and the summary, and generates the report."""
+    """Plain code, not Claude: folds near-duplicate findings into one, adds the findings the policy posts (each
+    with its own text as the comment, on a changed line when it has one), sets the decision and the summary,
+    and generates the report."""
     from . import generated, triage
     d = Path(run_dir)
     found = json.loads((d / 'findings.json').read_text()).get('findings', [])
     keep = LEVELS[:LEVELS.index(p['post_min_level']) + 1]
     rank = {lv: i for i, lv in enumerate(LEVELS)}
-    chosen = sorted([f for f in found if f['level'] in keep], key=lambda f: rank[f['level']])[:p['max_comments']]
+    distinct, merged = merge_duplicates(found)
+    chosen = sorted([f for f in distinct if f['level'] in keep], key=lambda f: rank[f['level']])[:p['max_comments']]
     for f in chosen:
         triage.save(d, f['id'], added=True, custom=False)
         triage.written(d, f['id'], f.get('blurb') or f['title'], anchor=_best_spot(f),
                        include_fix=p['include_fixes'] and bool(f.get('fix')))
     decision = decide(p, found)
-    triage.save_review(d, decision=decision, comment=_summary(p, chosen, found, decision), stage='ready')
+    triage.save_review(d, decision=decision, comment=_summary(p, chosen, distinct, decision), stage='ready')
     rep = generated.generate(d)
-    (d / 'auto.json').write_text(json.dumps({'policy': p['name'], 'mode': p['mode'], 'at': time.time()}))
-    return {'decision': decision, 'comments': len(chosen), 'report': rep['n']}
+    (d / 'auto.json').write_text(json.dumps({'policy': p['name'], 'mode': p['mode'], 'at': time.time(),
+                                             'merged': merged}))
+    return {'decision': decision, 'comments': len(chosen), 'report': rep['n'],
+            'merged': sum(len(v) for v in merged.values())}
 
 
 def run(name: str, key: str, claude: str | None = None, launch=_launch, runner=forge.run_cli,
