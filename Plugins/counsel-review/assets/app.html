@@ -245,6 +245,12 @@
   .picker-row.repo .picker-name { font-weight: 600; }
   .decide { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--dim); cursor: pointer; }
   .decide .switch { width: 34px; height: 20px; }
+  .add-pick { display: inline-flex; align-items: center; gap: 7px; margin-left: 14px; padding: 4px 12px 4px 8px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--dim); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+  .add-pick:hover:not(:disabled) { color: var(--text); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+  .add-pick:disabled { opacity: .45; cursor: default; }
+  .add-dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; box-sizing: border-box; position: relative; }
+  .add-pick.on { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 600; }
+  .add-pick.on .add-dot::after { content: ''; position: absolute; inset: 2px; border-radius: 50%; background: currentColor; }
   .decide .switch span::after { width: 14px; height: 14px; }
   .decide .switch input:checked + span::after { transform: translateX(14px); }
   .f-locked { font-size: 13px; color: var(--dim); border: 1px dashed var(--line); border-radius: var(--box-radius); padding: 8px 12px; margin: 0 0 10px; }
@@ -2215,8 +2221,9 @@
     drawTally();
     function saveTriage(id, change) {
       return api('/api/triage', { method: 'POST', body: JSON.stringify(Object.assign({ id: r.run_id, finding: id }, change)) })
-        .then(function (d) { tri = d.triage; r.triage = tri; drawTally(); if (onChange) onChange(); return tri[id]; });
+        .then(function (d) { tri = d.triage; r.triage = tri; drawTally(); if (addSync[id]) addSync[id](); if (onChange) onChange(); return tri[id]; });
     }
+    var addSync = {};  // each finding's Add toggle, kept in step however it is added or removed
     var shown = r.findings.filter(function (x) { return !hidden[x.level]; });
     if (!shown.length) card.appendChild(el('div', 'empty', r.findings.length ? 'Every level is hidden.' : 'No findings. Nice.'));
     shown.forEach(function (x) {
@@ -2233,6 +2240,7 @@
       titleLine.appendChild(marks);
       var b = el('div', 'body');
       titleLine.appendChild(decideSwitch(x, function () { fillBody(x, b, marks); }));
+      titleLine.appendChild(addToggle(x, function () { fillBody(x, b, marks); }));
       det.appendChild(sum);
       fillBody(x, b, marks);
       det.appendChild(b);
@@ -2270,6 +2278,31 @@
         saveTriage(x.id, { custom: next }).then(function () { inp.checked = next; redraw(); }).catch(function (e) { alert(e.message); });
       });
       return wrap;
+    }
+    /** Add, beside You decide: adds the finding to the review (as Add to the review does) without opening it. */
+    function addToggle(x, redraw) {
+      var btn = el('button', 'add-pick'); btn.type = 'button';
+      btn.appendChild(el('span', 'add-dot'));
+      var label = el('span', '', 'Add');
+      btn.appendChild(label);
+      function draw() {
+        var t = callOf(x.id), off = t.verdict === 'invalid' && !t.added;
+        btn.classList.toggle('on', !!t.added);
+        btn.setAttribute('aria-pressed', t.added ? 'true' : 'false');
+        btn.disabled = off;
+        label.textContent = t.added ? 'Added' : 'Add';
+        btn.title = off ? 'You marked this not valid.' : t.added ? 'In the review. Click to take it out.' : 'Add to the review, as valid unless you judged it.';
+      }
+      btn.addEventListener('click', function (ev) {
+        ev.preventDefault(); ev.stopPropagation();  // inside the summary: don't open or close the finding
+        var t = callOf(x.id);
+        var change = t.added ? { added: false } : { added: true, verdict: t.verdict || 'valid' };
+        btn.disabled = true;
+        saveTriage(x.id, change).then(function () { redraw(); }).catch(function (e) { alert(e.message); draw(); });
+      });
+      addSync[x.id] = draw;
+      draw();
+      return btn;
     }
     function section(title, cls) {
       var sec = el('section', 'f-sec ' + (cls || ''));
