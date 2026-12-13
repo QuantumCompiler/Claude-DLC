@@ -238,6 +238,10 @@ def cmd_store(a):
         return store.install(kind, name, yes=a.yes)
     if a.action == 'remove':
         return store.remove(kind, name, force=a.force, with_skills=[x for x in (a.with_skills or '').split(',') if x])
+    if a.action == 'publish':
+        if not a.into:
+            raise ValueError('store publish needs --into: the folder of your clone of Claude-DLC')
+        return store.publish(kind, name, a.into, a.author, version=a.version)
     if a.action == 'copy':
         if not a.new_name:
             raise ValueError('store copy needs the new name: store copy skill/accessibility my-accessibility')
@@ -310,12 +314,15 @@ def parser():
     cr.add_argument('--draft', help='the draft as JSON: {"skills": [...], "routine": {...} or null}')
     cr.add_argument('--name')
     so = sub.add_parser('store', help='the counsel-review store: browse, install, update, remove; and its index')
-    so.add_argument('action', choices=['list', 'show', 'install', 'update', 'remove', 'copy', 'build-index', 'check'])
+    so.add_argument('action', choices=['list', 'show', 'install', 'update', 'remove', 'copy', 'publish', 'build-index', 'check'])
     so.add_argument('target', nargs='?', help='an item, like skill/accessibility; build-index and check: the store folder')
     so.add_argument('new_name', nargs='?', help='copy: the name of your copy')
     so.add_argument('--installed', action='store_true', help='list: only what is installed')
     so.add_argument('--yes', action='store_true', help='install, update: only after reading every file it shows')
     so.add_argument('--force', action='store_true', help='update: replace your edits; remove: even while a routine uses it')
+    so.add_argument('--into', help='publish: your clone of Claude-DLC, where the file is prepared')
+    so.add_argument('--author', help='publish: the name to publish under, such as your GitHub handle')
+    so.add_argument('--version', help='publish: the version (default 1.0.0, or the next minor version for an update)')
     so.add_argument('--with-skills', help='remove a routine: also these skills that came with it, comma-separated')
     so.add_argument('--check', action='store_true', help='build-index: fail when store.json is out of date')
     so.add_argument('--main', help='check: the store folder as it is on main, to compare versions against')

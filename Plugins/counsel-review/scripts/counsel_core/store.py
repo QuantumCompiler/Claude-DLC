@@ -715,3 +715,88 @@ def copy(kind: str, name: str, new: str) -> dict:
     target = _yours_dir(kind) / f"{new}{KINDS[kind]['ext']}"
     _write_all([(target, text, False)])
     return {'copied': key(kind, name), 'to': str(target)}
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Publishing: prepare one of yours for the store in a clone of the repository. It never sends anything:
+# opening the pull request publishes your text under your name, so that stays with you.
+
+def _with_keys(kind: str, text: str, keys: dict) -> str:
+    """The file with the store keys set (replacing any already there)."""
+    if kind == 'skill':
+        lines = text.splitlines(True)
+        if not lines or lines[0].strip() != '---':
+            raise ValueError('the skill has no frontmatter to add the store keys to')
+        end = next((i for i, line in enumerate(lines[1:], 1) if line.strip() == '---'), None)
+        if end is None:
+            raise ValueError('the skill’s frontmatter has no closing ---')
+        head = [line for line in lines[1:end] if line.split(':', 1)[0].strip() not in keys]
+        return ''.join([lines[0]] + head + [f'{k}: {v}\n' for k, v in keys.items()] + lines[end:])
+    body = ''.join(line for line in text.splitlines(True) if not re.match(r'\s*(version|author|min-plugin)\s*=', line))
+    if not body.endswith('\n'):
+        body += '\n'
+    return body + ''.join(f'{k} = {json.dumps(v)}\n' for k, v in keys.items())
+
+
+def publish(kind: str, name: str, into, author: str, version: str | None = None) -> dict:
+    """Copies one of your skills or routines into <clone>/Store/counsel-review/, with version, author and
+    min-plugin, checks it, rebuilds store.json, and returns the commands to open the pull request."""
+    import shlex
+    author = (author or '').strip()
+    if not author:
+        raise ValueError('store publish needs --author: the name to publish under, such as your GitHub handle (it is never guessed)')
+    if '\n' in author or len(author) > 100:
+        raise ValueError('the author must be one short line')
+    src = _yours_dir(kind) / f"{name}{KINDS[kind]['ext']}"
+    if not src.is_file():
+        raise ValueError(f"you have no {KINDS[kind]['label']} named {name} ({src}); only your own can be published")
+    clone = Path(into).expanduser().resolve()
+    folder = clone / PATH
+    if not (clone / '.git').exists() or not folder.is_dir():
+        raise ValueError(f'{clone} is not a clone of Claude-DLC (it has no {PATH}/); clone {REPO} and pass its folder')
+    if name in KINDS[kind]['builtins']():
+        raise ValueError(f"{name} is the name of a built-in {KINDS[kind]['label']}; copy it under another name first")
+    target = folder / KINDS[kind]['folder'] / f"{name}{KINDS[kind]['ext']}"
+    old = target.read_text() if target.is_file() else None
+    if version is None:
+        if old is None:
+            version = '1.0.0'
+        else:
+            ma, mi, _ = validate.semver(KINDS[kind]['meta'](old)['version'])
+            version = f'{ma}.{mi + 1}.0'
+    text = _with_keys(kind, src.read_text(), {'version': version, 'author': author, 'min-plugin': plugin_version()})
+    if old is not None and validate.semver(version) <= validate.semver(KINDS[kind]['meta'](old)['version']):
+        raise ValueError(f"the store already has {name} at {KINDS[kind]['meta'](old)['version']}; publish a higher version")
+    bad = item_problems(kind, name, text)
+    if bad:
+        raise ValueError('it wouldn’t pass the store’s checks: ' + '; '.join(bad))
+    index = folder / 'store.json'
+    old_index = index.read_text() if index.is_file() else None
+    try:
+        _atomic(target, text)
+        write_index(folder)
+        problems = check_folder(folder)
+    except Exception:
+        if old is None:
+            target.unlink(missing_ok=True)
+        else:
+            _atomic(target, old)
+        if old_index is not None:
+            _atomic(index, old_index)
+        raise
+    branch = f'store/{kind}-{name}'
+    what = f"{'add' if old is None else 'update'} {kind} {name} {version}"
+    rel = target.relative_to(clone).as_posix()
+    body = f"Adds the {KINDS[kind]['label']} {name} {version} by {author} to the counsel-review store."
+    commands = [
+        f'cd {shlex.quote(str(clone))}',
+        f'git switch -c {branch}',
+        f'git add {rel} {PATH}/store.json',
+        f'git commit -m {shlex.quote("store: " + what)}',
+        f'git push -u origin {branch}',
+        f'gh pr create --repo QuantumCompiler/Claude-DLC --title {shlex.quote("store: " + what)} '
+        f'--body {shlex.quote(body)}',
+    ]
+    return {'written': [str(target), str(index)], 'version': version, 'problems': problems, 'commands': commands,
+            'note': 'Nothing was committed or sent. Read the file, then run these commands yourself to open the pull '
+                    'request (git push needs a fork if you can’t push to the repository).'}

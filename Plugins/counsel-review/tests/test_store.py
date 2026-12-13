@@ -186,6 +186,42 @@ class StoreTest(DataDirCase):
         finally:
             self.src.start()
 
+    def test_publish_prepares_the_file_and_the_commands_and_sends_nothing(self):
+        from support import make_repo
+        clone = make_repo(Path(self.tmp) / 'clone')
+        shutil.copytree(SEED, clone / 'Store' / 'counsel-review')
+        mine = paths.local_dir('skills')
+        mine.mkdir(parents=True)
+        text = (self.folder / 'skills' / 'accessibility.md').read_text()
+        (mine / 'contrast.md').write_text(store._with_keys('skill', text, {'version': '0.0.1'}).replace('name: accessibility', 'name: contrast')
+                                          .replace('version: 0.0.1\n', ''))
+        with self.assertRaisesRegex(ValueError, 'needs --author'):
+            store.publish('skill', 'contrast', clone, '')
+        with mock.patch('subprocess.run') as run:
+            out = store.publish('skill', 'contrast', clone, 'kim')
+            run.assert_not_called()
+        f = clone / 'Store' / 'counsel-review' / 'skills' / 'contrast.md'
+        self.assertIn('version: 1.0.0\nauthor: kim\nmin-plugin: ' + store.plugin_version() + '\n---', f.read_text())
+        self.assertEqual(out['problems'], [])
+        self.assertIn('contrast', [i['name'] for i in json.loads((clone / 'Store' / 'counsel-review' / 'store.json').read_text())['items']])
+        self.assertEqual(out['commands'][1], 'git switch -c store/skill-contrast')
+        self.assertTrue(out['commands'][-1].startswith('gh pr create --repo QuantumCompiler/Claude-DLC'))
+        self.assertEqual(store.publish('skill', 'contrast', clone, 'kim')['version'], '1.1.0')
+        with self.assertRaisesRegex(ValueError, 'publish a higher version'):
+            store.publish('skill', 'contrast', clone, 'kim', version='1.0.5')
+        with self.assertRaisesRegex(ValueError, 'only your own'):
+            store.publish('skill', 'bugs', clone, 'kim')
+        with self.assertRaisesRegex(ValueError, 'not a clone of Claude-DLC'):
+            store.publish('skill', 'contrast', Path(self.tmp), 'kim')
+        # A routine of yours, too.
+        routines_dir = paths.local_dir('routines')
+        routines_dir.mkdir(parents=True)
+        (routines_dir / 'front.toml').write_text('skills = ["contrast", "bugs"]\nhunter = false\n')
+        out = store.publish('routine', 'front', clone, 'kim')
+        r = (clone / 'Store' / 'counsel-review' / 'routines' / 'front.toml').read_text()
+        self.assertIn('author = "kim"', r)
+        self.assertEqual(out['problems'], [])
+
     def test_the_official_source_only_runs_git_ls_remote_and_reads_raw_githubusercontent(self):
         with mock.patch('subprocess.run') as run:
             run.return_value = mock.Mock(returncode=0, stdout='a' * 40 + '\trefs/heads/main\n', stderr='')

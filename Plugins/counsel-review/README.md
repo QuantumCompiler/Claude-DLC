@@ -172,6 +172,14 @@ From the command line: `counsel.py store list [--installed]`, `store show <kind>
 
 To try a store change before opening a pull request, set `COUNSEL_REVIEW_STORE` to a store folder (with its `store.json`), and counsel-review reads that instead of GitHub.
 
+### Sharing yours
+
+```bash
+python3 Plugins/counsel-review/scripts/counsel.py store publish skill/<name> --author <your-handle> --into <a clone of Claude-DLC>
+```
+
+prepares one of your skills or routines for the store in your clone: it copies the file into `Store/counsel-review/`, adds `version`, `author` and `min-plugin`, checks it, rebuilds `store.json`, and prints the `git` and `gh pr create` commands to run. It opens nothing itself. The store's [README](../../Store/counsel-review/README.md) has the rules a pull request is checked against.
+
 ## The web app
 
 `/cr` opens counsel-review's home page; every other command opens its own view of the same app. In the desktop app it opens in Claude's browser pane; in a terminal, in your browser. Each view links to the others from the bar at the top.
