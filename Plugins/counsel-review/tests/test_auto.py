@@ -198,6 +198,19 @@ class DecideTest(AutoCase):
         self.assertEqual(auto.decide(auto.normalized(policy()), []), 'comment')
 
 
+class EveryLevelTest(AutoCase):
+    def test_summary_only_everywhere_and_changes_requested_on_low(self):
+        low = [{'level': 'low'}]
+        p = auto.normalized(policy(post_min_level='none', approve_when='clean'))
+        self.assertEqual(auto.problems(policy(post_min_level='none', request_changes_on='low')), [])
+        self.assertEqual(auto.decide(p, []), 'approve')
+        self.assertEqual(auto.decide(p, low), 'comment')  # nothing gets a comment, but something was found
+        self.assertEqual(auto.decide(auto.normalized(policy(request_changes_on='low')), low), 'request_changes')
+        self.assertEqual(auto._summary(p, [], [{'level': 'critical'}, {'level': 'low'}], 'comment'),
+                         'Found 1 Critical, 1 Low, not commented on.')
+        self.assertEqual(auto._summary(p, [], [], 'approve'), 'No problems found.')
+
+
 class MergeTest(AutoCase):
     def test_near_duplicates_fold_into_the_most_severe(self):
         found = [finding('F1', 'medium', file='w.yml', start_line=368, end_line=368, title='Non-dry-run dispatch now publishes from any branch'),

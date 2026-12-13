@@ -3996,12 +3996,12 @@
     var at = {};
     ORDER.forEach(function (lv, i) {
       var rc = p.request_changes_on === 'never' ? -1 : ORDER.indexOf(p.request_changes_on);
-      at[lv] = i <= rc ? 'request' : i <= ORDER.indexOf(p.post_min_level) ? 'comment' : 'summary';
+      at[lv] = i <= rc ? 'request' : i <= ORDER.indexOf(p.post_min_level) ? 'comment' : 'summary';  // none: -1
     });
     var segs = {};
     function save() {
       var commented = ORDER.filter(function (lv) { return at[lv] !== 'summary'; }), asked = ORDER.filter(function (lv) { return at[lv] === 'request'; });
-      p.post_min_level = commented[commented.length - 1];
+      p.post_min_level = commented.length ? commented[commented.length - 1] : 'none';
       p.request_changes_on = asked.length ? asked[asked.length - 1] : 'never';
     }
     function pick(lv, v) {
@@ -4010,15 +4010,13 @@
       // Keep the order: a more severe level does at least as much, a less severe one at most as much.
       ORDER.forEach(function (o, j) {
         if (j < i && RANK[at[o]] < RANK[v]) at[o] = v;
-        if (j > i && RANK[at[o]] > RANK[v]) at[o] = o === 'low' && v === 'request' ? 'comment' : v;
+        if (j > i && RANK[at[o]] > RANK[v]) at[o] = v;
       });
       ORDER.forEach(function (o) { if (o !== lv) segs[o].redraw(); });
       save();
     }
     var rows = ORDER.map(function (lv) {
-      var opts = [{ value: 'comment', label: 'Comment' }, { value: 'request', label: 'Comment and request changes' }];
-      if (lv !== 'critical') opts.unshift({ value: 'summary', label: 'Summary only' });  // Critical findings always get a comment
-      if (lv === 'low') opts.pop();  // changes are never requested over Low findings alone
+      var opts = [{ value: 'summary', label: 'Summary only' }, { value: 'comment', label: 'Comment' }, { value: 'request', label: 'Comment and request changes' }];
       var holder = el('div', 'lv-seg');
       segs[lv] = { redraw: function () { holder.textContent = ''; holder.appendChild(seg(opts, at[lv], function (v) { pick(lv, v); })); } };
       segs[lv].redraw();
@@ -4029,7 +4027,7 @@
       return r;
     });
     rows.push(hint(formRow('If nothing gets a comment', seg([{ value: 'clean', label: 'Approve' }, { value: 'never', label: 'Comment only' }], p.approve_when,
-      function (v) { p.approve_when = v; })), 'Summary only: counted in the review’s summary comment, with no comment of its own. Approve: when no finding gets a comment.'));
+      function (v) { p.approve_when = v; })), 'Summary only: counted in the review’s summary comment, with no comment of its own. Approve: when no finding gets a comment, or, with every level on Summary only, when nothing is found.'));
     return rows;
   }
   /** A policy's Authors: chips for the people picked, and a search of GitHub/GitLab people by username or email. */
@@ -4098,9 +4096,9 @@
     if (ra.length) bits.push('again on ' + ra.map(function (x) { return { rerequested: 're-request', revoked: 'revoked approval', commits: 'new commits' }[x]; }).join(', '));
     bits.push('routine ' + p.routine);
     var lv = { critical: 'Critical', medium: 'Medium and up', low: 'every level' }[p.post_min_level];
-    bits.push('comments on ' + lv + ' (at most ' + p.max_comments + ')');
+    bits.push(lv ? 'comments on ' + lv + ' (at most ' + p.max_comments + ')' : 'a summary only, no comments');
     if (p.approve_when === 'clean') bits.push('approves when clean');
-    if (p.request_changes_on !== 'never') bits.push('requests changes on ' + (p.request_changes_on === 'critical' ? 'Critical' : 'Medium and up'));
+    if (p.request_changes_on !== 'never') bits.push('requests changes on ' + { critical: 'Critical', medium: 'Medium and up', low: 'any finding' }[p.request_changes_on]);
     return bits.join(' · ');
   }
   VIEWS.automation = function () {

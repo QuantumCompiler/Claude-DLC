@@ -32,7 +32,8 @@ EMAIL = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
 USER = re.compile(r'^@?[A-Za-z0-9][A-Za-z0-9._-]{0,99}$')
 MODES = ('draft', 'post')
 APPROVE = ('clean', 'never')
-REQUEST_CHANGES = ('critical', 'medium', 'never')
+REQUEST_CHANGES = ('critical', 'medium', 'low', 'never')
+COMMENT_FROM = ('critical', 'medium', 'low', 'none')  # post_min_level; none: every finding is in the summary only
 DAILY_MAX = 100
 COMMENTS_MAX = 50
 RUN_SECONDS = 60 * 60  # a review that takes longer than this is stopped
@@ -123,8 +124,8 @@ def problems(raw) -> list:
             out.append('folder: the local copy of the repository, when copy is local')
         elif not Path(os.path.expanduser(f)).is_dir():
             out.append(f'folder: {f} is not a folder on this computer')
-    if p['post_min_level'] not in LEVELS:
-        out.append(f"post_min_level: one of {', '.join(LEVELS)}")
+    if p['post_min_level'] not in COMMENT_FROM:
+        out.append(f"post_min_level: one of {', '.join(COMMENT_FROM)}")
     m = p['max_comments']
     if not isinstance(m, int) or isinstance(m, bool) or not 0 <= m <= COMMENTS_MAX:
         out.append(f'max_comments: a whole number from 0 to {COMMENTS_MAX}')
@@ -513,15 +514,19 @@ def _find_run(url: str, since: float) -> Path | None:
     return best[1] if best else None
 
 
+def _upto(level: str) -> list:
+    """The levels at or above one: critical first. Empty for none or never."""
+    return LEVELS[:LEVELS.index(level) + 1] if level in LEVELS else []
+
+
 def decide(p: dict, found: list) -> str:
     """comment, approve or request_changes, from the policy's rules and every finding the review kept."""
     lv = {x['level'] for x in found}
-    if p['request_changes_on'] == 'critical' and 'critical' in lv:
+    if lv & set(_upto(p['request_changes_on'])):
         return 'request_changes'
-    if p['request_changes_on'] == 'medium' and lv & {'critical', 'medium'}:
-        return 'request_changes'
-    at_or_above = LEVELS[:LEVELS.index(p['post_min_level']) + 1]
-    if p['approve_when'] == 'clean' and not lv & set(at_or_above):
+    commented = _upto(p['post_min_level'])
+    # Approve when nothing gets a comment; when no level is commented on, only when nothing was found at all.
+    if p['approve_when'] == 'clean' and not (lv & set(commented) if commented else lv):
         return 'approve'
     return 'comment'
 
@@ -539,16 +544,19 @@ def _summary(p: dict, posted: list, found: list, decision: str) -> str:
         bits = [f"{sum(1 for x in xs if x['level'] == lv)} {lv.capitalize()}" for lv in LEVELS
                 if any(x['level'] == lv for x in xs)]
         return ', '.join(bits)
+    commented = _upto(p['post_min_level'])
     level = p['post_min_level'].capitalize()
+    below = [x for x in found if x['level'] not in commented]  # Summary only: counted here, no comment of their own
+    if not commented:
+        return f'Found {counts(below)}, not commented on.' if below else 'No problems found.'
     if not posted:
         text = f'No problems at {level} or above.' if p['post_min_level'] != 'low' else 'No problems found.'
     else:
         text = f'{len(posted)} comment{"" if len(posted) == 1 else "s"} below ({counts(posted)}).'
-        more = sum(1 for x in found if x['level'] in LEVELS[:LEVELS.index(p['post_min_level']) + 1]) - len(posted)
+        more = sum(1 for x in found if x['level'] in commented) - len(posted)
         if more > 0:
             text += f' {more} more at {level} or above are left out.'
-    below = [x for x in found if x['level'] in LEVELS[LEVELS.index(p['post_min_level']) + 1:]]
-    if below:  # Summary only: counted here, with no comment of their own
+    if below:
         text += f' Also found {counts(below)}, not commented on.'
     return text
 
@@ -606,7 +614,7 @@ def apply(run_dir, p: dict) -> dict:
     from . import generated, triage
     d = Path(run_dir)
     found = json.loads((d / 'findings.json').read_text()).get('findings', [])
-    keep = LEVELS[:LEVELS.index(p['post_min_level']) + 1]
+    keep = _upto(p['post_min_level'])
     rank = {lv: i for i, lv in enumerate(LEVELS)}
     distinct, merged = merge_duplicates(found)
     chosen = sorted([f for f in distinct if f['level'] in keep], key=lambda f: rank[f['level']])[:p['max_comments']]
