@@ -164,7 +164,15 @@ def auto_state() -> dict:
     return {'policies': auto.all_policies(), 'daily_limit': auto.daily_limit(), 'started_today': auto.started_today(),
             'running': auto.running(), 'log': auto.read_log(100), 'routines': routines.names(),
             'claude': auto.signed_in() if any(p['on'] for p in auto.all_policies()) else None,
-            'defaults': auto.DEFAULTS}
+            'defaults': auto.DEFAULTS, 'signature_default': _signature_default()}
+
+
+def _signature_default() -> str:
+    from counsel_core import settings
+    try:
+        return settings.load()['signature'].strip()
+    except ValueError:
+        return settings.DEFAULTS['signature']
 
 
 def save_auto(body) -> dict:

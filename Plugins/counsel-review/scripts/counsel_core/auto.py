@@ -45,7 +45,13 @@ DEFAULTS = {
     'routine': 'default', 'copy': 'clone', 'keep_clone': False, 'folder': '', 'post_min_level': 'medium', 'max_comments': 10,
     'include_fixes': True, 'approve_when': 'never', 'request_changes_on': 'never', 'review_again': ['rerequested', 'revoked'],
     'daily_limit': 0, 'mode': 'draft',
+    # How it posts: each comment written by Claude to a length, a voice and your guidance, or the finding's own text
+    'comments': 'generated', 'comment_length': 'standard', 'comment_human': 70, 'comment_guidance': '',
+    'sign': 'settings', 'signature': '',
 }
+WRITES = ('generated', 'finding')
+SIGNS = ('settings', 'own', 'none')
+GUIDANCE_MAX = 2000
 ORDER = list(DEFAULTS)
 
 
@@ -141,11 +147,32 @@ def problems(raw) -> list:
         out.append(f'daily_limit: a whole number from 0 (no limit of its own) to {DAILY_MAX}')
     if p['mode'] not in MODES:
         out.append(f"mode: one of {', '.join(MODES)}")
+    from . import triage
+    if p['comments'] not in WRITES:
+        out.append(f"comments: one of {', '.join(WRITES)}")
+    if p['comment_length'] not in triage.LENGTHS:
+        out.append(f"comment_length: one of {', '.join(triage.LENGTHS)}")
+    h = p['comment_human']
+    if not isinstance(h, int) or isinstance(h, bool) or not 0 <= h <= 100:
+        out.append('comment_human: a whole number from 0 (machine-like) to 100 (human)')
+    g = p['comment_guidance']
+    if not isinstance(g, str) or len(g) > GUIDANCE_MAX:
+        out.append(f'comment_guidance: text of at most {GUIDANCE_MAX} characters')
+    if p['sign'] not in SIGNS:
+        out.append(f"sign: one of {', '.join(SIGNS)}")
+    sg = p['signature']
+    if not isinstance(sg, str) or '\n' in sg or len(sg) > triage.SIGNATURE_MAX:
+        out.append(f'signature: one line of at most {triage.SIGNATURE_MAX} characters')
+    elif p['sign'] == 'own' and not sg.strip():
+        out.append('signature: write the signature, or choose Settings’ one or none')
     return out
 
 
 def _migrate(raw):
-    """A policy from before 0.8.17: rereview (true or false) became review_again."""
+    """A policy from before 0.8.17: rereview (true or false) became review_again. One saved before 0.8.24 keeps
+    posting each finding's own text, as it did."""
+    if isinstance(raw, dict) and raw.get('name') and 'comments' not in raw:
+        raw = raw | {'comments': 'finding'}
     if isinstance(raw, dict) and 'rereview' in raw:
         old = raw['rereview']
         raw = {k: v for k, v in raw.items() if k != 'rereview'}
@@ -161,6 +188,8 @@ def normalized(raw: dict) -> dict:
     p['authors'] = list(dict.fromkeys(a.strip().lstrip('@').lower() for a in p['authors'] if a.strip()))
     p['folder'] = p['folder'].strip() if p['copy'] == 'local' else ''
     p['keep_clone'] = bool(p['keep_clone']) and p['copy'] == 'clone'
+    p['comment_guidance'] = p['comment_guidance'].strip()
+    p['signature'] = p['signature'].strip() if p['sign'] == 'own' else ''
     return {k: p[k] for k in ORDER}
 
 
@@ -614,9 +643,10 @@ def merge_duplicates(found: list) -> tuple[list, dict]:
 
 
 def apply(run_dir, p: dict) -> dict:
-    """Plain code, not Claude: folds near-duplicate findings into one, adds the findings the policy posts (each
-    with its own text as the comment, on a changed line when it has one), sets the decision and the summary,
-    and generates the report."""
+    """Plain code, not Claude: folds near-duplicate findings into one, adds the findings the policy posts (on a
+    changed line when it has one), sets the decision and the summary, and generates the report. With comments
+    generated, each comment's brief (length, voice, guidance, signature) is set and the report waits for
+    Claude to write them (write_comments): writing is True."""
     from . import generated, triage
     d = Path(run_dir)
     found = json.loads((d / 'findings.json').read_text()).get('findings', [])
@@ -624,17 +654,47 @@ def apply(run_dir, p: dict) -> dict:
     rank = {lv: i for i, lv in enumerate(LEVELS)}
     distinct, merged = merge_duplicates(found)
     chosen = sorted([f for f in distinct if f['level'] in keep], key=lambda f: rank[f['level']])[:p['max_comments']]
+    write = p['comments'] == 'generated' and bool(chosen)
     for f in chosen:
-        triage.save(d, f['id'], added=True, custom=False)
-        triage.written(d, f['id'], f.get('blurb') or f['title'], anchor=_best_spot(f),
-                       include_fix=p['include_fixes'] and bool(f.get('fix')))
+        fix = p['include_fixes'] and bool(f.get('fix'))
+        if write:
+            sign = {'sign': p['sign'] != 'none'}
+            if p['sign'] == 'own':
+                sign['signature'] = p['signature']
+            triage.save(d, f['id'], added=True, custom=True, write='generated', length=p['comment_length'],
+                        human=p['comment_human'], note=p['comment_guidance'], anchor=_best_spot(f),
+                        include_fix=fix, **sign)
+        else:
+            triage.save(d, f['id'], added=True, custom=False)
+            triage.written(d, f['id'], f.get('blurb') or f['title'], anchor=_best_spot(f), include_fix=fix)
     decision = decide(p, found)
     triage.save_review(d, decision=decision, comment=_summary(p, chosen, distinct, decision), stage='ready')
-    rep = generated.generate(d)
+    rep = None if write else generated.generate(d)
     (d / 'auto.json').write_text(json.dumps({'policy': p['name'], 'mode': p['mode'], 'at': time.time(),
                                              'merged': merged}))
-    return {'decision': decision, 'comments': len(chosen), 'report': rep['n'],
+    return {'decision': decision, 'comments': len(chosen), 'report': rep['n'] if rep else None, 'writing': write,
             'merged': sum(len(v) for v in merged.values())}
+
+
+def write_command(run_id: str, claude: str = 'claude') -> list:
+    """The headless Claude Code run that writes the comments a policy left to it and generates the report, as
+    Generate report does: send's report step, which never posts. Same narrow permissions as the review."""
+    script = Path(__file__).resolve().parent.parent / 'counsel.py'
+    data = paths.data_dir()
+    allowed = ['Read', 'Grep', 'Glob', f'Edit(/{data}/**)',
+               f'Bash(python3 "{script}" *)', f'Bash(python3 {script} *)', 'Bash(git *)']
+    return [claude, '-p', f'/counsel-review:send {run_id} report', '--permission-mode', 'dontAsk',
+            '--allowedTools', *allowed, '--no-session-persistence', '--output-format', 'text']
+
+
+def write_comments(d: Path, exe: str, launch) -> dict | None:
+    """Has Claude write the comments, then reads back the report it generated; None when it didn't."""
+    from . import generated
+    code, out = launch(write_command(d.name, exe), str(paths.data_dir()), RUN_SECONDS)
+    reps = generated.load(d)['reports']
+    if code != 0 or not reps:
+        return None
+    return reps[-1]
 
 
 def run(name: str, key: str, claude: str | None = None, launch=_launch, runner=forge.run_cli,
@@ -686,6 +746,12 @@ def run(name: str, key: str, claude: str | None = None, launch=_launch, runner=f
             return log(base | {'event': 'skipped', 'run_id': d.name,
                                'why': 'nothing to review: no changes between the branch and its base'})
         result = apply(d, p)
+        if result.pop('writing'):
+            made = write_comments(d, exe, launch)
+            if made is None:
+                return log(base | {'event': 'failed', 'run_id': d.name,
+                                   'why': 'Claude did not write the comments; open the review and press Generate report'})
+            result['report'] = made['n']
         if p['mode'] == 'draft':
             return log(base | {'event': 'ready', 'run_id': d.name} | result)
         comments.build(d, runner=runner, from_report=True)

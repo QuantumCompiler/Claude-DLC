@@ -4117,6 +4117,7 @@
     bits.push('routine ' + p.routine);
     var lv = { critical: 'Critical', medium: 'Medium and up', low: 'every level' }[p.post_min_level];
     bits.push(lv ? 'comments on ' + lv + ' (at most ' + p.max_comments + ')' : 'a summary only, no comments');
+    if (lv) bits.push(p.comments === 'finding' ? 'the findings’ own text' : 'comments written by Claude (' + p.comment_length + ')');
     var apw = { none_found: 'approves when nothing is found', low: 'approves with only Low findings', medium: 'approves with only Medium or Low findings',
       clean: 'approves when nothing gets a comment', always: 'always approves', request_changes: 'always requests changes' }[p.approve_when];
     if (apw) bits.push(apw);
@@ -4238,6 +4239,42 @@
       }
       function yesno(k, yes, no) { return seg([{ value: true, label: yes || 'Yes' }, { value: false, label: no || 'No' }], p[k], set(k)); }
       function sec(title) { card.appendChild(el('h3', 'a-sub', title)); }
+      /** How it posts: the comment choices a review has (Generated, a length, how human, guidance, the
+       * signature), set once for every comment the policy posts. */
+      function howItPosts() {
+        var gen = [];
+        function only(row) { gen.push(row); row.hidden = p.comments !== 'generated'; return row; }
+        var rows = [hint(formRow('Comments', seg([{ value: 'generated', label: 'Written by Claude' }, { value: 'finding', label: 'The finding’s own text' }], p.comments,
+          function (v) { p.comments = v; gen.forEach(function (r) { r.hidden = v !== 'generated'; }); })),
+          'Written by Claude: each comment is written for the PR’s author after the review, as Generate report does. The finding’s own text: the reviewer’s words as they are.')];
+        rows.push(only(formRow('Length', seg([{ value: 'concise', label: 'Concise' }, { value: 'standard', label: 'Standard' }, { value: 'verbose', label: 'Verbose' }], p.comment_length, set('comment_length')))));
+        var range = el('input'); range.type = 'range'; range.min = 0; range.max = 100; range.step = 1; range.value = p.comment_human;
+        range.setAttribute('aria-label', 'How human the comments sound, 0 to 100');
+        var val = el('span', 'c-val', String(p.comment_human));
+        range.style.setProperty('--fill', range.value + '%');
+        range.addEventListener('input', function () { p.comment_human = parseInt(range.value, 10); val.textContent = range.value; range.style.setProperty('--fill', range.value + '%'); });
+        var scale = el('span', 'c-scale');
+        scale.appendChild(el('span', 'note', 'machine-like')); scale.appendChild(range); scale.appendChild(el('span', 'note', 'human'));
+        var hum = el('div', 'row-flex c-row'); hum.appendChild(scale); hum.appendChild(val);
+        rows.push(only(formRow('Sounds human', hum)));
+        var guide = el('textarea'); guide.rows = 3; guide.maxLength = 2000; guide.value = p.comment_guidance;
+        guide.placeholder = 'Optional: what every comment should include or stress, like “link the team’s style guide” or “keep it friendly, they’re new”.';
+        guide.addEventListener('input', function () { p.comment_guidance = guide.value; });
+        rows.push(only(formRow('Guidance', guide)));
+        var sigIn = el('input', 'c-sig'); sigIn.type = 'text'; sigIn.maxLength = 200; sigIn.placeholder = 'Your signature';
+        sigIn.value = p.sign === 'own' ? p.signature : '';
+        sigIn.hidden = p.sign !== 'own';
+        sigIn.addEventListener('input', function () { p.signature = sigIn.value; });
+        var sigNote = el('div', 'note');
+        function sigSay() { sigNote.textContent = p.sign === 'settings' ? (d.signature_default ? 'Under each comment: “' + d.signature_default + '” (Settings).' : 'Settings has no signature, so none goes.') : p.sign === 'own' ? 'Under each comment, in place of the one in Settings.' : 'No signature under the comments.'; }
+        var sigBox = el('div', 'a-ctl');
+        sigBox.appendChild(seg([{ value: 'settings', label: 'From Settings' }, { value: 'own', label: 'Its own' }, { value: 'none', label: 'None' }], p.sign,
+          function (v) { p.sign = v; sigIn.hidden = v !== 'own'; sigSay(); if (v === 'own') sigIn.focus(); }));
+        sigBox.appendChild(sigIn); sigBox.appendChild(sigNote); sigSay();
+        rows.push(only(formRow('Signature', sigBox)));
+        rows.push(formRow('Suggested fixes', yesno('include_fixes', 'Include them', 'Leave them out')));
+        return rows;
+      }
       sec('Which requests');
       card.appendChild(hint(formRow('Name', text('name', 'billing-auto', 48)), 'Lowercase letters, digits and dashes. The file is auto/' + (p.name || '<name>') + '.toml in counsel-review’s data folder, never in a repository.'));
       card.appendChild(formRow('Title', text('title', 'Billing service, team PRs', 100)));
@@ -4262,7 +4299,8 @@
       card.appendChild(folderRow);
       sec('What it posts');
       postingRows(p).forEach(function (r) { card.appendChild(r); });
-      card.appendChild(formRow('Suggested fixes', yesno('include_fixes', 'Include them', 'Leave them out')));
+      sec('How it posts');
+      howItPosts().forEach(function (r) { card.appendChild(r); });
       sec('Permission');
       card.appendChild(hint(formRow('Mode', seg([{ value: 'draft', label: 'Draft: wait for me' }, { value: 'post', label: 'Post as me' }], p.mode, set('mode'))),
         'Draft: the review and its report are ready in Reviews, and nothing is posted until you press Post. Post as me: posted when it finishes, under your account.'));

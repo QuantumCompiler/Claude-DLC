@@ -225,6 +225,61 @@ class ApproveIfTest(AutoCase):
         self.assertEqual(d('low', ['critical'], request_changes_on='critical'), 'request_changes')
 
 
+class HowItPostsTest(AutoCase):
+    def test_choices_are_checked_and_old_policies_keep_the_findings_text(self):
+        self.assertEqual(auto.problems(policy(comments='generated', comment_length='verbose', comment_human=20,
+                                              sign='own', signature='— Sam')), [])
+        self.assertTrue(auto.problems(policy(comment_human=101)))
+        self.assertTrue(auto.problems(policy(sign='own', signature=' ')))
+        self.assertTrue(auto.problems(policy(comment_length='long')))
+        old = {k: v for k, v in policy().items() if k != 'comments'}
+        self.assertEqual(auto.normalized(old)['comments'], 'finding')
+        self.assertEqual(auto.normalized(policy(sign='none', signature='x'))['signature'], '')
+
+    def test_claude_writes_each_comment_to_the_policys_brief_then_it_posts(self):
+        from counsel_core import generated, triage
+        auto.save(policy(mode='post', post_min_level='low', comments='generated', comment_length='concise',
+                         comment_human=30, comment_guidance='Keep it friendly.', sign='own', signature='— bot'))
+        self.waiting()
+        review, briefs = self.fake_review([finding('F1', 'medium')]), []
+
+        def launch(cmd, cwd, timeout):
+            if not any('counsel-review:send' in c for c in cmd):
+                return review(cmd, cwd, timeout)
+            d = sorted(runs.runs_dir().iterdir())[-1]
+            for f in triage.picked(d)['findings']:
+                if f['pending']:
+                    briefs.append((f['brief'], f['signature']))
+                    triage.written(d, f['id'], 'Totals skip the last row.')
+            generated.generate(d)
+            return 0, 'done'
+        run = Runner()
+        out = auto.run('app-auto', KEY, check_signin=self.OK, launch=launch, runner=run)
+        self.assertEqual((out['event'], out['report']), ('posted', 1))
+        self.assertEqual(briefs, [({'decides': False, 'length': 'concise', 'human': 30, 'context': 'Keep it friendly.',
+                                    'attachments': []}, '— bot')])
+        [call] = run.calls
+        self.assertIn('Totals skip the last row.', call['body']['comments'][0]['body'])
+        self.assertIn('— bot', call['body']['comments'][0]['body'])
+
+    def test_when_claude_writes_nothing_the_run_fails_and_posts_nothing(self):
+        auto.save(policy(mode='post', post_min_level='low', comments='generated'))
+        self.waiting()
+        review = self.fake_review([finding('F1', 'medium')])
+        run = Runner()
+        out = auto.run('app-auto', KEY, check_signin=self.OK, runner=run,
+                       launch=lambda c, w, t: review(c, w, t) if not any('send' in x for x in c) else (1, 'no'))
+        self.assertEqual(out['event'], 'failed')
+        self.assertIn('Generate report', out['why'])
+        self.assertEqual(run.calls, [])
+
+    def test_write_command_only_writes_and_generates(self):
+        cmd = auto.write_command('20261212-1-abcd', 'claude')
+        self.assertIn('/counsel-review:send 20261212-1-abcd report', cmd)
+        self.assertIn('dontAsk', cmd)
+        self.assertNotIn('Agent', cmd)
+
+
 class MergeTest(AutoCase):
     def test_near_duplicates_fold_into_the_most_severe(self):
         found = [finding('F1', 'medium', file='w.yml', start_line=368, end_line=368, title='Non-dry-run dispatch now publishes from any branch'),
