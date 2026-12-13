@@ -480,7 +480,7 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             self.send_header('X-Content-Type-Options', 'nosniff')
             if kind.startswith('text/html'):
                 self.send_header('Content-Security-Policy',
-                                 "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+                                 "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; "
                                  "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
             self.end_headers()
             self.wfile.write(body)

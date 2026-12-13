@@ -61,9 +61,22 @@
   :root { --row-x: 20px; --row-y: 12px; --row-gap: 12px; --mark: 18px; --grip: 16px; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
   .card h2 { font-size: 15px; margin: 0 0 8px; }
+  .card h3 { font-size: 14px; margin: 4px 0 0; }  /* a section inside a card: a step below the card's title */
   .note { color: var(--dim); font-size: 13px; }
   .row-flex { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
   .spacer { flex: 1; }
+  /* Icons: drawn shapes in the text's own colour, one em square, so they size with the words beside them. */
+  .ico, .attach-field .attach-btn::before, .hist-pill.on::before, details.h-sec > summary::before, .file-row > summary::before {
+    display: inline-block; flex: none; width: 1em; height: 1em; background: currentColor; vertical-align: -0.15em;
+    -webkit-mask: var(--ico) center / contain no-repeat; mask: var(--ico) center / contain no-repeat; }
+  .ico-clip { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21.4 11.1l-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5'/%3E%3C/svg%3E"); }
+  .ico-search { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-4-4'/%3E%3C/svg%3E"); }
+  .ico-x { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 6L6 18M6 6l12 12'/%3E%3C/svg%3E"); }
+  .ico-chev { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6-6 6'/%3E%3C/svg%3E"); }
+  .ico-check { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6L9 17l-5-5'/%3E%3C/svg%3E"); }
+  .ico-folder { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/%3E%3C/svg%3E"); }
+  .ico-file { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3v5h5'/%3E%3C/svg%3E"); }
+  .ico-branch { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='6' cy='6' r='2.5'/%3E%3Ccircle cx='6' cy='18' r='2.5'/%3E%3Ccircle cx='18' cy='8' r='2.5'/%3E%3Cpath d='M6 8.5v7M18 10.5a6 6 0 0 1-6 6H8.5'/%3E%3C/svg%3E"); }
   /* Buttons are pill capsules tinted like the chips: grey for a plain one, the accent's blue for the main action,
      red for one that deletes. The tint deepens on hover. */
   button.btn, a.btn { font: inherit; font-size: 14px; font-weight: 500; padding: 7px 16px; border-radius: 999px; cursor: pointer; border: 1px solid transparent;
@@ -93,7 +106,7 @@
   .banner.warn { background: color-mix(in srgb, var(--warn) 15%, transparent); color: var(--warn); }
   .banner.bad { background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); }
   /* A choice of one: a sunken track, and the picked option raised on it with a tick, in the accent's colour. */
-  .seg { justify-self: start; display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 999px; background: color-mix(in srgb, var(--text) 9%, transparent); border: 0; }
+  .seg { justify-self: start; align-self: flex-start; max-width: 100%; display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 999px; background: color-mix(in srgb, var(--text) 9%, transparent); border: 0; }
   .seg button { font: inherit; font-size: 14px; padding: 5px 14px; border: 0; border-radius: 999px; background: transparent; color: var(--dim); cursor: pointer;
                 display: inline-flex; align-items: center; gap: 6px; transition: background-color .14s, color .14s, border-color .14s; }
   .seg button:hover { color: var(--text); }
@@ -178,10 +191,10 @@
             border-radius: 999px; padding: 0 6px 0 16px; transition: background-color .14s; }
   .search:hover { background: color-mix(in srgb, var(--text) 12%, transparent); }
   .search:focus-within { background: color-mix(in srgb, var(--text) 12%, transparent); border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }
-  .search .icon { color: var(--dim); font-size: 18px; line-height: 1; }
+  .search .icon { color: var(--dim); font-size: 17px; display: inline-flex; }
   .search input { flex: 1; border: 0; background: transparent; color: var(--text); font: inherit; padding: 9px 0; outline: none; min-width: 0; }
   .search input::-webkit-search-cancel-button { display: none; }
-  .search .clear { border: 0; background: none; color: var(--dim); font-size: 20px; line-height: 1; cursor: pointer; padding: 4px 8px; border-radius: 999px; }
+  .search .clear { border: 0; background: none; color: var(--dim); font-size: 16px; line-height: 0; cursor: pointer; padding: 6px; border-radius: 999px; display: inline-flex; }
   .search .clear:hover { background: var(--soft); color: var(--text); }
   .search.big { padding-left: 18px; }
   .search.big input { font-size: 16px; padding: 12px 0; }
@@ -212,7 +225,8 @@
   .picker-list { max-height: 260px; overflow: auto; }
   .picker-row { display: flex; align-items: center; gap: 8px; padding: 2px 8px; border-top: 1px solid var(--line); }
   .picker-row:first-child { border-top: 0; }
-  .picker-name { flex: 1; text-align: left; background: none; border: 0; color: var(--text); font: inherit; font-size: 13px; padding: 6px 0; cursor: pointer; }
+  .picker-name { flex: 1; display: inline-flex; align-items: center; gap: 7px; text-align: left; background: none; border: 0; color: var(--text); font: inherit; font-size: 13px; padding: 6px 0; cursor: pointer; }
+  .picker-name .ico { color: var(--dim); }
   .picker-name:hover { color: var(--accent); }
   .picker-row.repo .picker-name { font-weight: 600; }
   .decide { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--dim); cursor: pointer; }
@@ -279,7 +293,7 @@
   .manage-bar { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
   textarea.skill-text { width: 100%; min-height: 60vh; font-family: var(--mono, monospace); font-size: 13px; line-height: 1.5; padding: 14px 16px; border-radius: 16px; border: 1px solid transparent; background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); resize: vertical; box-sizing: border-box; }
   textarea.routine-notes { width: 100%; min-height: 80px; padding: 10px 16px; border-radius: 16px; border: 1px solid transparent; background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); font: inherit; box-sizing: border-box; }
-  .tok-sec:first-of-type { border-top: 0; margin-top: 4px; }
+  .card > .note + .tok-sec { border-top: 0; margin-top: 4px; }
   .tok-perms { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
   .tok-perms-h { font-weight: 600; }
   .tok-grp { margin-top: 6px; font-weight: 600; font-size: 13px; }
@@ -312,14 +326,18 @@
   .msg-attached .ctx-chip { padding: 2px 10px; font-size: 12px; }
   .msg-attached { margin-top: 6px; }
   .attach-field .ctx-list { align-items: center; }
-  .attach-field .attach-btn::before { content: '📎 '; }
+  .attach-field .attach-btn { gap: 7px; }
+  .attach-field .attach-btn::before { content: ''; --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21.4 11.1l-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5'/%3E%3C/svg%3E"); }
   .attach-field .ctx-picker { margin-top: 8px; }
   #chat-attach { margin-bottom: 8px; }
   #chat-attach .picker-list { max-height: 34vh; }
-  .ctx-x { border: 0; background: transparent; color: var(--dim); cursor: pointer; font-size: 15px; line-height: 1; padding: 0 6px; }
+  .ctx-x { border: 0; background: transparent; color: var(--dim); cursor: pointer; font-size: 13px; line-height: 0; padding: 4px; border-radius: 999px; display: inline-flex; }
+  .ctx-x:hover { background: var(--soft); }
   .ctx-x:hover { color: var(--text); }
   .picker-row input[type=checkbox] { margin: 0 4px 0 0; flex: none; }
-  .picker-file { flex: 1; font-size: 13px; padding: 6px 0; cursor: pointer; overflow-wrap: anywhere; }
+  .picker-file { flex: 1; display: inline-flex; align-items: center; gap: 7px; font-size: 13px; padding: 6px 0; cursor: pointer; overflow-wrap: anywhere; }
+  .picker-file .ico, .ctx-chip .ico, .with-ico > .ico { color: var(--dim); }
+  .with-ico > .ico { margin-right: 6px; }
   .ctx-picker .picker-head code.ctx-where { white-space: normal; overflow-wrap: anywhere; line-height: 1.4; }
   .ctx-picker .picker-row { padding: 2px 12px; }
   .ctx-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
@@ -334,13 +352,14 @@
   .hist-pill { border: 0; background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); border-radius: 999px; padding: 5px 14px; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; transition: background .15s; }
   .hist-pill:hover { background: color-mix(in srgb, var(--text) 15%, transparent); }
   .hist-pill.on { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
-  .hist-pill.on::before { content: '✓ '; }
+  .hist-pill.on { display: inline-flex; align-items: center; gap: 6px; }
+  .hist-pill.on::before { content: ''; --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6L9 17l-5-5'/%3E%3C/svg%3E"); }
   .hist-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .h-tools { margin: 8px 0 10px; }
   details.h-sec { margin-bottom: 10px; }
   details.h-sec > summary { cursor: pointer; list-style: none; }
   details.h-sec > summary::-webkit-details-marker { display: none; }
-  details.h-sec > summary::before { content: '▸'; color: var(--dim); font-size: 11px; transition: transform .15s; }
+  details.h-sec > summary::before { content: ''; --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6-6 6'/%3E%3C/svg%3E"); color: var(--dim); font-size: 13px; margin-right: 6px; transition: transform .15s; }
   details.h-sec[open] > summary::before { transform: rotate(90deg); }
   details.h-sec:not([open]) > summary { border-bottom: 0; }
   .gh-file .t-title { font-weight: 600; }
@@ -554,7 +573,7 @@
   .file-row:first-child { border-top: 0; }
   .file-row > summary { display: flex; gap: var(--row-gap); align-items: center; padding: var(--row-y) 0; cursor: pointer; list-style: none; }
   .file-row > summary::-webkit-details-marker { display: none; }
-  .file-row > summary::before { content: '▸'; color: var(--dim); font-size: 11px; transition: transform .15s; flex: none; }
+  .file-row > summary::before { content: ''; --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6-6 6'/%3E%3C/svg%3E"); color: var(--dim); font-size: 13px; transition: transform .15s; }
   .file-row[open] > summary::before { transform: rotate(90deg); }
   .file-row > summary .main { flex: 1; min-width: 0; }
   .file-row > summary .t { font-weight: 600; }
@@ -581,10 +600,10 @@
   .rs-row.in .title { color: var(--accent); }
   .rs-list, .list-card:has(> .review-row.pick) { padding-top: 8px; padding-bottom: 8px; }
   .rs-list .empty { padding: 14px 0; }
-  /* In the skills list the circles wait for a hover (or keyboard focus); once one is picked they all show. */
+  /* In the skills list the circles stay faint until a hover (or keyboard focus); once one is picked they all show. */
   @media (hover: hover) {
     .list-card:not(.selecting) .review-row.pick > input[type=checkbox]:not(:focus-visible),
-    .list-card:not(.selecting) .pick-head > input[type=checkbox]:not(:focus-visible) { opacity: 0; }
+    .list-card:not(.selecting) .pick-head > input[type=checkbox]:not(:focus-visible) { opacity: .35; }
     .list-card:not(.selecting) .review-row.pick:hover > input[type=checkbox],
     .list-card:not(.selecting) .pick-head:hover > input[type=checkbox] { opacity: 1; }
   }
@@ -638,6 +657,8 @@
     if (text !== undefined && text !== null) e.textContent = text;
     return e;
   }
+  /** An icon from the .ico-* set: one em square, in the text's colour. */
+  function ico(name) { var i = el('span', 'ico ico-' + name); i.setAttribute('aria-hidden', 'true'); return i; }
   function button(text, cls, onClick) {
     var b = el('button', 'btn' + (cls ? ' ' + cls : ''), text);
     b.type = 'button';
@@ -966,10 +987,10 @@
   /** A search field: it calls onChange (debounced) as you type; Escape clears it. Its value is kept per page. */
   function searchBox(placeholder, key, onChange, opts) {
     var wrap = el('div', 'search' + (opts && opts.big ? ' big' : ''));
-    var icon = el('span', 'icon', '⌕');
+    var icon = el('span', 'icon'); icon.appendChild(ico('search'));
     var input = el('input'); input.type = 'search'; input.placeholder = placeholder; input.setAttribute('aria-label', placeholder);
     input.value = sessionStorage.getItem(key) || '';
-    var clear = el('button', 'clear', '×'); clear.type = 'button'; clear.title = 'Clear'; clear.setAttribute('aria-label', 'Clear the search');
+    var clear = el('button', 'clear'); clear.appendChild(ico('x')); clear.type = 'button'; clear.title = 'Clear'; clear.setAttribute('aria-label', 'Clear the search');
     var t = null;
     function fire() { sessionStorage.setItem(key, input.value); clear.style.visibility = input.value ? 'visible' : 'hidden'; onChange(input.value); }
     input.addEventListener('input', function () { clearTimeout(t); t = setTimeout(fire, 180); });
@@ -1442,8 +1463,8 @@
       if (ctx.length) {
         var cl = el('div', 'meta-list');
         ctx.forEach(function (c) {
-          var row = el('div');
-          row.appendChild(document.createTextNode(c.kind === 'file' ? '📄 ' : '📁 '));
+          var row = el('div', 'with-ico');
+          row.appendChild(ico(c.kind === 'file' ? 'file' : 'folder'));
           row.appendChild(el('code', '', shortPath(c.path)));
           var bits = c.kind === 'file' ? (c.size < 1024 ? c.size + ' B' : Math.round(c.size / 1024) + ' KB')
                                         : (c.files > 10000 ? 'over 10,000 files' : c.files + ' file' + (c.files === 1 ? '' : 's'));
@@ -1699,7 +1720,7 @@
       var h = el('div', 'row-flex');
       h.appendChild(el('h2', '', 'Run again'));
       h.appendChild(el('span', 'spacer'));
-      var x = el('button', 'ctx-x', '×'); x.type = 'button'; x.title = 'Close'; x.addEventListener('click', close);
+      var x = el('button', 'ctx-x'); x.appendChild(ico('x')); x.type = 'button'; x.title = 'Close'; x.addEventListener('click', close);
       h.appendChild(x);
       box.appendChild(h);
       box.appendChild(el('div', 'note', r.what.title + (r.what.subtitle ? ' — ' + r.what.subtitle : '') + '. Anything you leave as it is runs as it did last time.'));
@@ -2504,9 +2525,10 @@
       if (!f.context.length && !opts.compact) list.appendChild(el('div', 'note', 'None. Attach folders or files the reviewers should read, like a spec or design notes.'));
       f.context.forEach(function (c, i) {
         var chip = el('span', 'ctx-chip');
-        chip.appendChild(el('span', '', (c.kind === 'file' ? '📄 ' : '📁 ') + (opts.compact ? (c.path.replace(/\/+$/, '').split('/').pop() || c.path) : shortPath(c.path))));
+        chip.appendChild(ico(c.kind === 'file' ? 'file' : 'folder'));
+        chip.appendChild(el('span', '', (opts.compact ? (c.path.replace(/\/+$/, '').split('/').pop() || c.path) : shortPath(c.path))));
         chip.title = c.path;
-        var x = el('button', 'ctx-x', '×'); x.type = 'button'; x.title = 'Remove'; x.disabled = !!opts.locked;
+        var x = el('button', 'ctx-x'); x.appendChild(ico('x')); x.type = 'button'; x.title = 'Remove'; x.disabled = !!opts.locked;
         x.addEventListener('click', function () { f.context.splice(i, 1); draw(); });
         chip.appendChild(x);
         list.appendChild(chip);
@@ -2570,13 +2592,14 @@
           var count = el('span', 'note', n ? n + ' ticked' : 'Tick folders and files, in any folder, then attach them.');
           bar.appendChild(count);
           bar.appendChild(el('span', 'spacer'));
-          bar.appendChild(button('Attach this folder', 'small', function () { addCtx(d.path, 'folder'); }));
+          var acts = el('div', 'row-flex'); acts.style.gap = '6px'; bar.appendChild(acts);  // the two wrap together, never one alone
+          acts.appendChild(button('Attach this folder', 'small', function () { addCtx(d.path, 'folder'); }));
           var addSel = button(n ? 'Attach ' + n + ' selected' : 'Attach selected', 'small primary', function () {
             Object.keys(st.ctxSel).forEach(function (p) { if (!f.context.some(function (c) { return c.path === p; }) && f.context.length < 20) f.context.push({ path: p, kind: st.ctxSel[p] }); });
             st.ctxSel = {}; st.ctxBrowsing = false; draw();
           });
           addSel.disabled = !n;
-          bar.appendChild(addSel);
+          acts.appendChild(addSel);
           box.appendChild(bar);
           var list = el('div', 'picker-list');
           var rows = d.folders.map(function (x) { return { name: x.name, path: x.path, kind: 'folder' }; })
@@ -2594,12 +2617,12 @@
             });
             row.appendChild(cb);
             if (x.kind === 'folder') {
-              var name = el('button', 'picker-name', '📁 ' + x.name); name.type = 'button'; name.title = 'Open ' + x.name;
+              var name = el('button', 'picker-name'); name.appendChild(ico('folder')); name.appendChild(document.createTextNode(x.name)); name.type = 'button'; name.title = 'Open ' + x.name;
               name.addEventListener('click', function () { open(x.path); });
               row.appendChild(name);
               row.appendChild(el('span', 'note', 'open ›'));
             } else {
-              var fl = el('label', 'picker-file', '📄 ' + x.name);
+              var fl = el('label', 'picker-file'); fl.appendChild(ico('file')); fl.appendChild(document.createTextNode(x.name));
               fl.addEventListener('click', function () { if (!cb.disabled) { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')); } });
               row.appendChild(fl);
               row.appendChild(el('span', 'note', x.size < 1024 ? x.size + ' B' : x.size < 1048576 ? Math.round(x.size / 1024) + ' KB' : (x.size / 1048576).toFixed(1) + ' MB'));
@@ -2692,7 +2715,7 @@
           if (!d.folders.length) list.appendChild(el('div', 'note', 'No folders here.'));
           d.folders.forEach(function (x) {
             var row = el('div', 'picker-row' + (x.repo ? ' repo' : ''));
-            var name = el('button', 'picker-name', (x.repo ? '⎇ ' : '▸ ') + x.name); name.type = 'button';
+            var name = el('button', 'picker-name'); name.appendChild(ico(x.repo ? 'branch' : 'folder')); name.appendChild(document.createTextNode(x.name)); name.type = 'button';
             name.addEventListener('click', function () { open(x.path); });
             row.appendChild(name);
             if (x.repo) { row.appendChild(el('span', 'chip', 'git')); row.appendChild(button('Use', '', function () { onPick(x.path); })); }
@@ -3398,8 +3421,8 @@
       if (r.attach_items && r.attach_items.length) {
         var al = el('div', 'meta-list');
         r.attach_items.forEach(function (a) {
-          var row = el('div');
-          row.appendChild(document.createTextNode(a.kind === 'file' ? '📄 ' : '📁 '));
+          var row = el('div', 'with-ico');
+          row.appendChild(ico(a.kind === 'file' ? 'file' : 'folder'));
           row.appendChild(el('code', '', shortPath(a.path)));
           if (!a.exists) row.appendChild(el('span', 'note', ' · no longer there; reviews leave it out'));
           al.appendChild(row);
@@ -3801,7 +3824,7 @@
       m.appendChild(el('div', 'body', l.text));
       if (l.attached && l.attached.length) {
         var al = el('div', 'ctx-list msg-attached');
-        l.attached.forEach(function (n) { al.appendChild(el('span', 'ctx-chip', '📎 ' + n)); });
+        l.attached.forEach(function (n) { var c = el('span', 'ctx-chip'); c.appendChild(ico('clip')); c.appendChild(document.createTextNode(n)); al.appendChild(c); });
         m.appendChild(al);
       }
       log.appendChild(m);
@@ -4074,8 +4097,8 @@
     { title: 'Defaults', keys: ['mode'], note: 'What a bare /cr self and the Review page start with. The default routine is set in Routines & Skills.' },
     { title: 'Models', keys: ['hunter_model', 'reviewer_model'], note: 'The hunter picks the skills; one reviewer runs per skill.' },
     { title: 'Review requests', keys: ['inbox', 'inbox_every'], note: 'While Claude Code runs, counsel-review asks GitHub and GitLab (gitlab.com and the hosts below) which open PRs and MRs wait for your review, and lists them on Home and Reviews. It uses gh and glab, or the tokens below.' },
-    { title: 'Automatic reviews', keys: ['auto_daily_limit'], note: 'Policies that let counsel-review review requests that ask for you, and post within your rules, while Claude Code runs. Every policy is made and switched on here, never from the chat. The limit counts every policy’s reviews together.',
-      more: function () { var r = el('div', 'row-flex'); r.appendChild(button('Manage policies and see what ran', 'small', function () { go('#/automation'); })); return r; } },
+    { title: 'Automatic reviews', keys: ['auto_daily_limit'], note: 'Policies that let counsel-review review requests that ask for you, and post within your rules, while its server runs (Claude Code open, or counsel-review start). Policies are made and switched on in Automation, never from the chat. The limit counts every policy’s reviews together.',
+      more: function () { var r = el('div', 'row-flex'); r.appendChild(button('Open Automation', 'small', function () { go('#/automation'); })); return r; } },
     { title: 'GitLab', keys: ['gitlab_hosts'], note: 'Self-hosted GitLab servers, comma-separated. gitlab.com needs no entry.' },
     { title: 'Comments', keys: ['signature'], note: 'The line under every comment Claude writes for you, like “🤖 Generated by Taylor-Bot”. A finding can turn it off or use its own in Your call; typed comments are never signed. Empty: no signature.' }
   ];
