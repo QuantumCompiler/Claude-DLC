@@ -65,6 +65,7 @@
   .note { color: var(--dim); font-size: 13px; }
   .row-flex { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
   .spacer { flex: 1; }
+  .reviews-search { margin-bottom: 18px; }
   /* Icons: drawn shapes in the text's own colour, one em square, so they size with the words beside them. */
   .ico, .attach-field .attach-btn::before, .hist-pill.on::before, details.h-sec > summary::before, .file-row > summary::before {
     display: inline-block; flex: none; width: 1em; height: 1em; background: currentColor; vertical-align: -0.15em;
@@ -1201,12 +1202,14 @@
     if (rest[0] === 'latest') return latestReview();
     if (rest[0]) return reviewPage(rest[0], rest[1] === 'finding' ? rest[2] : null);
     viewEl.appendChild(el('h1', 'view', 'Reviews'));
-    var running = el('div', 'stack'), archive = el('div', 'stack');
+    var running = el('div', 'stack'), archive = el('div', 'stack'), top = el('div', 'reviews-search');
+    viewEl.appendChild(top);  // the search, first: it filters the completed reviews below
     viewEl.appendChild(inboxSection());
     viewEl.appendChild(running);
     viewEl.appendChild(archive);
     var repo = sessionStorage.getItem('cr-repo'), lastKey = '', query = '', hits = null, seq = 0;
     var box = searchBox('Search reviews and their findings', 'cr-q-reviews', runSearch);
+    top.appendChild(box);
     function runSearch(q) {
       query = q; var mine = ++seq;
       if (!qwords(q).length) { hits = null; lastKey = ''; return load(); }
@@ -1232,7 +1235,7 @@
         running.appendChild(runningSection(d.running, { newButton: true }));
         archive.textContent = '';
         var h = el('div', 'row-flex');
-        h.appendChild(el('h2', 'section', 'Archive'));
+        h.appendChild(el('h2', 'section', 'Completed'));
         h.appendChild(el('span', 'spacer'));
         var opts = [{ value: 'all', label: 'All repositories (' + d.reviews.length + ')' }].concat(d.repos.map(function (x) {
           var n = d.reviews.filter(function (r) { return r.repo_root === x.root; }).length;
@@ -1242,7 +1245,6 @@
         sel.style.width = 'auto';
         h.appendChild(sel);
         archive.appendChild(h);
-        archive.appendChild(box);
         var rows = d.reviews.filter(function (r) { return (repo === 'all' || r.repo_root === repo) && (!hits || hits.runs[r.run_id]); });
         var card = el('div', 'card list-card');
         if (!rows.length) {
