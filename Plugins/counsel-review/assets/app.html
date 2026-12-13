@@ -101,6 +101,12 @@
     font: inherit; font-size: 14px; color: var(--text); background: var(--bg);
     border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; width: 100%; max-width: 420px;
   }
+  /* Text fields are pills tinted like the buttons, dropdowns and search boxes; a box of several lines can't be a pill,
+     so it takes the same tint with rounded corners. Each shows the accent's ring while you type. */
+  input[type=text], input[type=password] { border-radius: 999px; border-color: transparent; padding: 7px 16px; background: color-mix(in srgb, var(--text) 9%, transparent); transition: background-color .14s; }
+  input[type=text]:hover, input[type=password]:hover { background: color-mix(in srgb, var(--text) 12%, transparent); }
+  input[type=text]:focus, input[type=password]:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }
+  input[type=text]::placeholder, input[type=password]::placeholder, textarea::placeholder { color: var(--dim); }
   /* Our own caret, so it sits 14px in from the edge instead of against it; drawn in the theme's dim colour. */
   select:not([multiple]) {
     -webkit-appearance: none; appearance: none; padding-right: 36px; cursor: pointer;
@@ -114,7 +120,8 @@
   select:not([multiple]):hover { background-color: color-mix(in srgb, var(--text) 15%, transparent); }
   select:not([multiple]):focus { outline: 2px solid var(--accent); outline-offset: 1px; }
   select option { background: var(--panel); color: var(--text); font-weight: 400; }
-  select:focus, input[type=text]:focus, input[type=password]:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  input[type=text]:focus, input[type=password]:focus, textarea:focus { outline: none; }
   .form-row { display: grid; grid-template-columns: 160px 1fr; gap: 6px 18px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line); }
   .form-row:first-of-type { border-top: 0; }
   .form-row .name { font-weight: 600; padding-top: 7px; }
@@ -248,8 +255,8 @@
   .store-diff .add { color: var(--ok); } .store-diff .del { color: var(--bad); } .store-diff .hunk { color: var(--muted, #888); }
   .row-flex.wrap { flex-wrap: wrap; gap: 8px; }
   .manage-bar { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
-  textarea.skill-text { width: 100%; min-height: 60vh; font-family: var(--mono, monospace); font-size: 13px; line-height: 1.5; padding: 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); resize: vertical; box-sizing: border-box; }
-  textarea.routine-notes { width: 100%; min-height: 80px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; box-sizing: border-box; }
+  textarea.skill-text { width: 100%; min-height: 60vh; font-family: var(--mono, monospace); font-size: 13px; line-height: 1.5; padding: 14px 16px; border-radius: 16px; border: 1px solid transparent; background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); resize: vertical; box-sizing: border-box; }
+  textarea.routine-notes { width: 100%; min-height: 80px; padding: 10px 16px; border-radius: 16px; border: 1px solid transparent; background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); font: inherit; box-sizing: border-box; }
   .tok-sec:first-of-type { border-top: 0; margin-top: 4px; }
   .tok-perms { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
   .tok-perms-h { font-weight: 600; }
@@ -317,8 +324,7 @@
   .send-wrap .send-bar { margin: 0; border-radius: 0; }
   .decision { padding: 14px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid var(--line); }
   .decision .label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--dim); }
-  .decision textarea { font: inherit; font-size: 14px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; resize: vertical; }
-  .decision textarea:focus { outline: none; border-color: var(--accent); }
+  .decision textarea { font: inherit; font-size: 14px; color: var(--text); background: color-mix(in srgb, var(--text) 9%, transparent); border: 1px solid transparent; border-radius: 16px; padding: 10px 16px; resize: vertical; }
   .chip.decision-approve { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
   .chip.decision-request_changes { background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); }
   .pr-status { margin: 4px 0 12px; }
@@ -345,8 +351,7 @@
   .evidence p { margin: 4px 0 0; }
   .evidence .label, .triage .label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--dim); }
   .triage { margin-top: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; gap: 10px; }
-  .triage textarea { font: inherit; font-size: 14px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; resize: vertical; min-height: 64px; }
-  .triage textarea:focus { outline: none; border-color: var(--accent); }
+  .triage textarea { font: inherit; font-size: 14px; color: var(--text); background: color-mix(in srgb, var(--text) 9%, transparent); border: 1px solid transparent; border-radius: 16px; padding: 10px 16px; resize: vertical; min-height: 64px; }
   .triage .actions { gap: 10px; }
   .flash { animation: flash 1.8s ease-out; }
   @keyframes flash { 0%, 30% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 3px transparent; } }
@@ -494,8 +499,8 @@
   @keyframes pulse { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
   .composer { display: flex; gap: 10px; align-items: flex-end; }
   textarea {
-    flex: 1; font: inherit; color: var(--text); background: var(--bg);
-    border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px;
+    flex: 1; font: inherit; color: var(--text); background: color-mix(in srgb, var(--text) 9%, transparent);
+    border: 1px solid transparent; border-radius: 16px; padding: 10px 16px;
     resize: vertical; min-height: 46px; max-height: 50vh; line-height: 1.5;
   }
 
