@@ -453,6 +453,8 @@
   .mini .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--lv); }
   .mini.zero { opacity: .35; }
   .auto-line a { color: var(--accent); }
+  .policy-form .form-row { border-top: 0; padding: 8px 0; }  /* the section headings group the rows; no line between them */
+  .policy-form h3.a-sub { margin: 26px 0 2px; }
   h3.a-sub { margin: 18px 0 4px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--dim); }
   .card textarea { width: 100%; font: inherit; }
   .a-ctl { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; min-width: 0; }
@@ -4222,7 +4224,7 @@
       return wrap;
     }
     function form() {
-      var p = draft, card = el('div', 'card');
+      var p = draft, card = el('div', 'card policy-form');
       card.appendChild(el('h2', '', editing ? 'Edit ' + (p.title || p.name) : 'New policy'));
       if (msg) card.appendChild(errorCard(msg));
       function set(k) { return function (v) { p[k] = v; }; }
