@@ -2450,7 +2450,7 @@
         actions.textContent = '';
         if (t.added) {
           actions.appendChild(el('span', 'chip added big', '✓ In the review'));
-          actions.appendChild(button('Remove from the review', '', function () { apply({ added: false }); }));
+          actions.appendChild(button('Remove from the review', '', function () { apply({ added: false, verdict: null }); }));  // as the row's Add does
         } else {
           var add = button('Add to the review', 'primary', function () {
             apply({ added: true, note: note.value, verdict: t.verdict || 'valid' });
