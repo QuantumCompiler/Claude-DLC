@@ -97,8 +97,8 @@ async function refresh($: EngineInterface): Promise<void> {
 }
 
 async function finish($: EngineInterface, s: HelperState): Promise<void> {
-  if (s.phase === 'done' && s.counts !== null) $.ui.toast(`counsel-review: ${countsText(s.counts)}`)
-  if (s.phase === 'failed') $.ui.toast('counsel-review: the review stopped; the conversation says why')
+  if (s.phase === 'done' && s.counts !== null) $.ui.toast(countsText(s.counts))
+  if (s.phase === 'failed') $.ui.toast('The review stopped; the conversation says why')
   // An open review page updates by itself; an app the review was started from goes to the finished review.
   if (showsReviewWhenDone && s.run_id !== null) await sendTo($, `reviews/${s.run_id}`)
   showsReviewWhenDone = false
@@ -113,7 +113,7 @@ async function finish($: EngineInterface, s: HelperState): Promise<void> {
 function runAfterCommand($: EngineInterface, command: string, args: string): void {
   $.clock.after(0, () => {
     $.command.run({ command, args }).catch(error => {
-      $.ui.toast(`counsel-review could not start /${command}: ${error instanceof Error ? error.message : String(error)}`)
+      $.ui.toast(`Could not start /${command}: ${error instanceof Error ? error.message : String(error)}`)
     })
   })
 }
@@ -175,7 +175,7 @@ async function startApp($: EngineInterface): Promise<PageServer> {
     if (piece.value.stream === 'stdout') out += piece.value.text
   }
   const info = JSON.parse(out.slice(0, out.indexOf('\n'))) as { port: number; token: string; url: string; fixed?: boolean }
-  if (info.fixed === false) $.ui.toast(`counsel-review: another session has the app at its usual address, so this one is at port ${info.port}`)
+  if (info.fixed === false) $.ui.toast(`Another session has the app at its usual address, so this one is at port ${info.port}`)
   const started: PageServer = { base: `http://127.0.0.1:${info.port}`, url: info.url, token: info.token, proc }
   app = started
   // The child lives as long as this loop: it ends when the server exits on its own (idle) or the module unloads.
@@ -215,16 +215,17 @@ const VIEW_NAMES: Record<string, string> = {
 }
 
 /**
- * Shows a view of the app. An app already open in a tab just goes there; otherwise the plugin's `open`
- * skill opens it, which takes one short step in the conversation (a mod cannot open the browser pane).
+ * Shows a view of the app and brings it into sight. An app already open in a tab goes to the view by itself,
+ * and the plugin's `open` skill brings that tab forward; otherwise the skill opens it. Either takes one short
+ * step in the conversation: a mod can neither open nor front the browser pane.
  */
 async function showView($: EngineInterface, view: View): Promise<{ text: string; isTextDisplayOnly: true }> {
   const p = await startApp($)
   await sendTo($, view)
   const name = view === 'reviews/new' ? 'New Review' : VIEW_NAMES[view.split('/')[0] ?? ''] ?? 'counsel-review'
-  if (await pageOpen($, p)) return { text: `counsel-review: ${name} is open in the counsel-review tab.`, isTextDisplayOnly: true }
-  runAfterCommand($, 'counsel-review:open', `${p.url}#/${view}`)
-  return { text: `counsel-review: opening ${name}`, isTextDisplayOnly: true }
+  const open = await pageOpen($, p)
+  runAfterCommand($, 'counsel-review:open', `${p.url}#/${view}${open ? ' already-open' : ''}`)
+  return { text: `counsel-review: ${open ? 'showing' : 'opening'} ${name}`, isTextDisplayOnly: true }
 }
 
 /** Hears what the person does in the app for as long as its server runs. */
@@ -285,12 +286,12 @@ async function startReviewFromApp($: EngineInterface, ev: Record<string, unknown
   const s = reviewEvent(ev)
   const ready = runArgs(s)
   if ('problem' in ready) {
-    $.ui.toast(`counsel-review: ${ready.problem}`)
+    $.ui.toast(ready.problem)
     return
   }
   if (s.save) {
     await runHelper($, ['settings', '--mode', s.mode, '--routine', s.routine])
-      .catch(err => $.ui.toast(failed('counsel-review could not save your defaults', err)))
+      .catch(err => $.ui.toast(failed('Could not save your defaults', err)))
   }
   showsReviewWhenDone = true
   // A review of another repository (or of a clone) is not this folder's: follow the newest review anywhere.
@@ -437,7 +438,7 @@ async function saveCreated($: EngineInterface): Promise<void> {
     saved: true, proposal: null, choices: null, checklist: null,
     savedText: `Saved the ${name}: ${saved.written.join(', ')}.${use}`,
   })
-  $.ui.toast(`counsel-review: saved the ${name}`)
+  $.ui.toast(`Saved the ${name}`)
 }
 
 /** The app failed to start: says why, for the command's reply. */
@@ -471,10 +472,9 @@ export const register: Register = on => {
   on('ui.message', async ($, e, next) => {
     if (e.module !== 'hooks/open-chip.tsx' && !e.module.endsWith('/open-chip.tsx')) return next(e)
     try {
-      const shown = await showView($, '')
-      $.ui.toast(shown.text)
+      await showView($, '')
     } catch (error) {
-      $.ui.toast(failed('counsel-review could not open', error))
+      $.ui.toast(failed('Could not open the app', error))
     }
     return {}
   })

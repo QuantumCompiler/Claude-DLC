@@ -20,10 +20,10 @@ export type NewRequest = { kind: string; repo: string; number: number; title: st
 /** The toast for review requests that just arrived, or undefined for none. */
 export function requestToast(news: NewRequest[]): string | undefined {
   if (news.length === 0) return undefined
-  if (news.length > 1) return `counsel-review: ${news.length} new review requests; they're on the app's Home page`
+  if (news.length > 1) return `${news.length} new review requests; they're on the app's Home page`
   const n = news[0]!
   const ref = `${n.repo}${n.kind === 'gitlab' ? '!' : '#'}${n.number}`
-  return `counsel-review: @${n.author} asked for your review on ${ref}, “${n.title}”`
+  return `@${n.author} asked for your review on ${ref}, “${n.title}”`
 }
 
 const FORGE: Record<string, string> = { github: 'GitHub', gitlab: 'GitLab' }

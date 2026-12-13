@@ -51,8 +51,8 @@ test('review requests waiting show on the status line, even outside a repository
 test('a toast for review requests that just arrived', () => {
   const one = { kind: 'gitlab', repo: 'team/app', number: 7, title: 'Cache', author: 'kim' }
   expect(requestToast([])).toBeUndefined()
-  expect(requestToast([one])).toBe('counsel-review: @kim asked for your review on team/app!7, “Cache”')
-  expect(requestToast([one, { ...one, kind: 'github', number: 8 }])).toBe("counsel-review: 2 new review requests; they're on the app's Home page")
+  expect(requestToast([one])).toBe('@kim asked for your review on team/app!7, “Cache”')
+  expect(requestToast([one, { ...one, kind: 'github', number: 8 }])).toBe("2 new review requests; they're on the app's Home page")
 })
 
 test('the chip beside the prompt names the app and the requests waiting', () => {
