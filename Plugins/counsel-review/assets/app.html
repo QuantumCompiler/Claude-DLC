@@ -4262,12 +4262,12 @@
       card.appendChild(folderRow);
       sec('What it posts');
       postingRows(p).forEach(function (r) { card.appendChild(r); });
-      card.appendChild(hint(formRow('At most', num('max_comments', 0, 50)), 'Comments in one review, the most severe first; the rest are counted in the summary.'));
       card.appendChild(formRow('Suggested fixes', yesno('include_fixes', 'Include them', 'Leave them out')));
-      card.appendChild(hint(formRow('Its own daily limit', num('daily_limit', 0, 100)), '0: only the overall limit of ' + d.daily_limit + ' a day (Settings) applies.'));
       sec('Permission');
       card.appendChild(hint(formRow('Mode', seg([{ value: 'draft', label: 'Draft: wait for me' }, { value: 'post', label: 'Post as me' }], p.mode, set('mode'))),
         'Draft: the review and its report are ready in Reviews, and nothing is posted until you press Post. Post as me: posted when it finishes, under your account.'));
+      card.appendChild(hint(formRow('Comments at most', num('max_comments', 0, 50)), 'Comments in one review, the most severe first; the rest are counted in the summary.'));
+      card.appendChild(hint(formRow('Its own daily limit', num('daily_limit', 0, 100)), '0: only the overall limit of ' + d.daily_limit + ' a day (Settings) applies.'));
       card.appendChild(formRow('Status', yesno('on', 'On', 'Off')));
       var save = button(editing ? 'Save' : 'Create policy', 'primary', function () {
         var c = clean(p);
