@@ -123,6 +123,7 @@
   .author-pick { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
   .author-pick .row-flex { gap: 8px; }
   .author-pick .row-flex input { flex: 1 1 200px; min-width: 0; }
+  .author-pick > input { width: 100%; max-width: 420px; }
   .author-pick .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .people-list { display: flex; flex-direction: column; gap: 2px; padding: 4px; border-radius: var(--box-radius); background: color-mix(in srgb, var(--text) 6%, transparent); }
   .people-list button { font: inherit; font-size: 13px; text-align: left; border: 0; background: transparent; color: var(--text); padding: 6px 10px; border-radius: var(--inner-radius); cursor: pointer; }
@@ -4105,6 +4106,44 @@
     return rows;
   }
   /** A policy's Authors: chips for the people picked, and a search of GitHub/GitLab people by username or email. */
+  /** Repositories as chips, like authors: type host/owner/name or paste a link (several at once too), Enter. */
+  function repoPicker(p) {
+    var box = el('div', 'author-pick'), chips = el('div', 'chips'), inp = el('input');
+    inp.type = 'text'; inp.placeholder = 'host/owner/name or a link, then Enter';
+    inp.setAttribute('aria-label', 'Add a repository');
+    function tidy(v) {  // a link to the repository or one of its PRs/MRs becomes host/owner/name
+      return v.trim().replace(/^[a-z]+:\/\//i, '').replace(/^git@([^:]+):/, '$1/').split(/[?#]/)[0]
+        .replace(/\/-\/.*$/, '').replace(/\/(pull|pulls|merge_requests)(\/.*)?$/, '').replace(/\.git$/, '').replace(/\/+$/, '');
+    }
+    function drawChips() {
+      chips.textContent = '';
+      p.repos.forEach(function (r, i) {
+        var c = el('span', 'ctx-chip', r);
+        var x = el('button', 'ctx-x'); x.type = 'button'; x.appendChild(ico('x')); x.setAttribute('aria-label', 'Remove ' + r);
+        x.addEventListener('click', function () { p.repos.splice(i, 1); drawChips(); });
+        c.appendChild(x); chips.appendChild(c);
+      });
+      chips.hidden = !p.repos.length;
+    }
+    function add(text) {
+      text.split(/[\s,]+/).map(tidy).filter(Boolean).forEach(function (r) {
+        if (!p.repos.some(function (x) { return x.toLowerCase() === r.toLowerCase(); })) p.repos.push(r);
+      });
+      inp.value = ''; drawChips();
+    }
+    inp.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(inp.value); }
+      if (e.key === 'Backspace' && !inp.value && p.repos.length) { p.repos.pop(); drawChips(); }
+    });
+    inp.addEventListener('paste', function (e) {
+      var t = (e.clipboardData || window.clipboardData).getData('text');
+      if (/[\s,]/.test(t.trim())) { e.preventDefault(); add(t); }  // a list: every repository at once
+    });
+    inp.addEventListener('blur', function () { if (inp.value.trim()) add(inp.value); });  // nothing typed is lost on Save
+    drawChips();
+    box.appendChild(chips); box.appendChild(inp);
+    return box;
+  }
   function authorPicker(p) {
     var box = el('div', 'author-pick'), chips = el('div', 'chips'), list = el('div', 'people-list'), by = 'user', seq = 0, timer = null;
     var inp = el('input'); inp.type = 'text';
@@ -4333,9 +4372,7 @@
       sec('Policy parameters');
       card.appendChild(hint(formRow('Name', text('name', 'billing-auto', 48)), 'Lowercase letters, digits and dashes. The file is auto/' + (p.name || '<name>') + '.toml in counsel-review’s data folder, never in a repository.'));
       card.appendChild(formRow('Title', text('title', 'Billing service, team PRs', 100)));
-      var repos = el('textarea'); repos.rows = 3; repos.value = p.repos.join('\n'); repos.placeholder = 'github.com/acme/billing-service';
-      repos.addEventListener('input', function () { p.repos = repos.value.split(/[\n,]+/).map(function (x) { return x.trim(); }).filter(Boolean); });
-      card.appendChild(hint(formRow('Repositories', repos), 'One per line: host/owner/name, or paste a link to the repository or one of its PRs.'));
+      card.appendChild(hint(formRow('Repositories', repoPicker(p)), 'host/owner/name, or paste a link to the repository or one of its PRs, and press Enter.'));
       card.appendChild(hint(formRow('Authors', authorPicker(p)), 'Only PRs/MRs by these people. None: anyone who asks you. Search by username, or by email (matched to the PR’s author account or its commits). Your own are never reviewed automatically.'));
       card.appendChild(formRow('Drafts', yesno('skip_drafts', 'Skip them', 'Review them too')));
       card.appendChild(hint(formRow('Review again when', multiSeg([{ value: 'rerequested', label: 'Review re-requested' }, { value: 'revoked', label: 'Approval revoked' }, { value: 'commits', label: 'New commits' }],
