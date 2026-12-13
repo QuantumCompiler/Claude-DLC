@@ -607,6 +607,7 @@
   <nav id="nav">
     <a href="#/" data-view="home">Home</a>
     <a href="#/reviews" data-view="reviews">Reviews<span class="nav-count" id="nav-inbox" hidden></span></a>
+    <a href="#/auto" data-view="auto">Automatic reviews</a>
     <a href="#/routines" data-view="routines">Routines &amp; Skills</a>
     <a href="#/create" data-view="create">Create</a>
     <a href="#/store" data-view="store">Store</a>
@@ -994,6 +995,8 @@
     { title: 'Home', href: '#/', words: 'home start running latest overview' },
     { title: 'Reviews', href: '#/reviews', words: 'reviews archive history past running findings reports' },
     { title: 'New Review', href: '#/reviews/new', words: 'new review start run self peer pr mr branch repository repo folder local copy' },
+    { title: 'Automatic reviews', href: '#/auto', words: 'automatic auto review policy policies post approve schedule background daily limit' },
+    { title: 'New automatic review policy', href: '#/auto', words: 'new automatic review policy set up auto' },
     { title: 'Routines & Skills', href: '#/routines', words: 'routines skills review skills' },
     { title: 'New routine', href: '#/routines/new', words: 'create new routine' },
     { title: 'New review skill', href: '#/create', words: 'create new skill review skill', chat: 'a new review skill' },
@@ -1108,7 +1111,7 @@
       var to = d.missing.length ? '#/store/missing' : '#/store/routine/default';
       row.appendChild(button(d.missing.length === 1 ? 'Install ' + d.missing[0] : d.missing.length ? 'Install the ' + d.missing.length + ' missing skills' : 'Install the default routine',
         'primary', function () { go(to); }));
-      row.appendChild(link('Browse the Store', '#/store'));
+      row.appendChild(link('Browse the Store', '#/store', 'btn'));
       b.appendChild(row);
       box.appendChild(b);
     }).catch(function () {});
@@ -1129,6 +1132,7 @@
     var tiles = el('div', 'tiles');
     [['#/reviews/new', 'New Review', 'A branch of any repository, or a PR/MR link, with a routine.'],
      ['#/reviews', 'Reviews', 'Every review so far, with its findings, the hunter’s plan and the report.'],
+     ['#/auto', 'Automatic reviews', 'Let counsel-review review requests for you by your rules: which repositories, what to post, when to approve.'],
      ['#/routines', 'Routines & Skills', 'What each routine runs, and every review skill in full.'],
      ['#/create', 'Create', 'A chat that makes a new review skill.'],
      ['#/store', 'Store', 'Every review skill and routine, to install, update or remove.'],
@@ -3895,8 +3899,6 @@
     return bits.join(' · ');
   }
   VIEWS.auto = function () {
-    var nav = document.querySelector('#nav a[data-view="settings"]'); if (nav) nav.classList.add('on');
-    var back = link('← Settings', '#/settings', 'link'); viewEl.appendChild(back);
     viewEl.appendChild(el('h1', 'view', 'Automatic reviews'));
     viewEl.appendChild(el('p', 'lead', 'Your standing permission for counsel-review to review PRs and MRs that ask for your review, while Claude Code runs. ' +
       'A policy says which repositories and authors, which routine, what may be posted and what decision to make. Plain rules, not Claude, decide what is posted: ' +
