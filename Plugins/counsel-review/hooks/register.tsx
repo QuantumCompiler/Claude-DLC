@@ -193,9 +193,11 @@ async function startApp($: EngineInterface): Promise<PageServer> {
 }
 
 /** Whether a page of the app has asked its server for anything lately: then it is open somewhere. */
+/** Whether the app is open in a tab. Whether that tab is on screen, no page can tell: a background tab
+    of the browser pane reports itself visible and draws frames like the front one. */
 async function pageOpen($: EngineInterface, p: PageServer): Promise<boolean> {
   try {
-    const got = await $.http.fetch(`${p.base}/mod/page`, { headers: { 'X-Token': p.token }, timeoutMs: 5000 })
+    const got = await $.http.fetch(`${p.base}/mod/page`, { headers: { 'X-Token': p.token }, timeoutMs: 2000 })
     const seen = (JSON.parse(got.text) as { seen_ago: number | null }).seen_ago
     return seen !== null && seen < 40
   } catch {
@@ -223,6 +225,7 @@ async function showView($: EngineInterface, view: View): Promise<{ text: string;
   const p = await startApp($)
   await sendTo($, view)
   const name = view === 'reviews/new' ? 'New Review' : VIEW_NAMES[view.split('/')[0] ?? ''] ?? 'counsel-review'
+  // An open page moves to the view at once by itself; the step in the conversation only brings it into sight.
   const open = await pageOpen($, p)
   runAfterCommand($, 'counsel-review:open', `${p.url}#/${view}${open ? ' already-open' : ''}`)
   return { text: `counsel-review: ${open ? 'showing' : 'opening'} ${name}`, isTextDisplayOnly: true }
