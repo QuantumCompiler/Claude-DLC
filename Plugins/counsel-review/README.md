@@ -149,8 +149,8 @@ Each routine's and skill's page in Routines & Skills has **Edit** and **Delete**
 
 | It is | Edit | Delete |
 |---|---|---|
-| Yours | Changes it in place | Moves it to `trash/` in the data folder (nothing is erased); refused while a routine names the skill, unless you choose **Delete it anyway**, and for the default routine |
-| From the store | Changes the installed file; the Store then shows it as edited and asks before an update replaces your edits | Removes it, as the Store does; install it again from the Store any time |
+| Yours | Changes it in place | Moves it to `trash/` in the data folder (nothing is erased). A skill is first taken out of every routine that runs it, and its switch is cleared; refused only for a routine's one skill (give that routine another skill first) and for the default routine |
+| From the store | Changes the installed file; the Store then shows it as edited and asks before an update replaces your edits | Removes it, as the Store does, after taking a skill out of the routines that run it; install it again from the Store any time |
 
 A routine is edited in a form: its title, every skill that is on or the ones you tick, whether the hunter picks or all run, the minimum level and its notes. A skill is edited as its whole text, and saved only if it passes the same checks as Create and the store, keeping its name. **Renaming.** Both editors have a **Name** field: letters (capitals too), digits and dashes. Two names that differ only in capitals, like `UI-Checks` and `ui-checks`, can't both exist, since they'd be the same file on macOS and Windows; changing only the capitals of one's own name works. Renaming updates everything that uses the name: the routines that run the skill (yours and ones from the store), whether it is on or off, and the default routine. Past reviews keep working: their **Run again** and `--routine <old name>` find it under the new name (the old names are kept in `renamed.json` in the data folder). Renaming one from the store makes it yours, so the Store no longer updates it, and a store routine whose skill you renamed shows as edited there. Renaming `default` keeps it the default routine. A save is refused if the file changed since the page opened it, so two tabs can't overwrite each other. Reviews are started from New Review, not from here.
 
@@ -174,7 +174,7 @@ The store holds every review skill and routine, the ten general ones and those p
 - **Install:** opening an item shows its whole file; for a routine, also every review skill it needs that you don't have, which installs with it. Nothing is written until you press **I've read it: install**, and then exactly what you read is installed: every file comes from the one commit you saw, checked against the sha256 and size in the store's index and against the same checks Create uses. A routine whose skills don't all arrive installs nothing.
 - **Names:** a store item never replaces one of yours; one with a taken name is refused, and says which.
 - **Update:** an item with a newer version shows what changed as a diff, and updates on **Update to …**. One you edited by hand is replaced only if you tick that you want your edits replaced. Nothing updates by itself.
-- **Remove:** refused while a routine of yours or the store's names the skill, unless you tick **Remove it anyway**. Removing a routine offers to remove the skills that came with it and nothing else uses.
+- **Remove:** a skill a routine of yours or the store's runs is taken out of those routines first (refused when it is a routine's only skill). Removing a routine offers to remove the skills that came with it and nothing else uses.
 - **Copy to mine:** copies an installed item to your own skills or routines under a new name, without its store keys, to change freely.
 
 

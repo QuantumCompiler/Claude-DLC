@@ -27,10 +27,11 @@ class ManageTest(DataDirCase):
         self.assertEqual((out['was'], out['source'], Path(out['path']).parent), ('store', 'store', store.install_dir('skill')))
         self.assertIn('author: QuantumCompiler', Path(out['path']).read_text())
         self.assertEqual(store._state('skill', 'bugs', None, store.lock())['edited'], True)
-        with self.assertRaisesRegex(ValueError, 'default uses it'):
-            manage.delete('skill', 'bugs')
-        self.assertEqual(manage.delete('skill', 'bugs', force=True)['removed'], ['skill/bugs'])
+        out = manage.delete('skill', 'bugs')
+        self.assertEqual((out['removed'], out['taken_out_of']), (['skill/bugs'], ['default']))
+        self.assertIn('taken out of default', out['how'])
         self.assertNotIn('bugs', catalog.skills())
+        self.assertEqual(routines.load('default')['skills'][:2], ['security', 'missing-tests'])
 
     def test_a_skill_is_checked_kept_to_its_name_and_never_overwritten_from_a_stale_page(self):
         f = self.mine('skill', 'contrast', BUGS.replace('name: bugs', 'name: contrast'))
@@ -44,12 +45,21 @@ class ManageTest(DataDirCase):
             manage.save_skill('contrast', w['text'], sha=w['sha'])
         self.assertIn('# Contrast', f.read_text())
 
-    def test_deleting_yours_moves_it_to_the_trash_and_is_refused_while_a_routine_names_it(self):
+    def test_deleting_yours_takes_it_out_of_its_routines_and_moves_it_to_the_trash(self):
         self.mine('skill', 'contrast', BUGS.replace('name: bugs', 'name: contrast'))
-        self.mine('routine', 'front', 'skills = ["contrast", "bugs"]\n')
-        with self.assertRaisesRegex(ValueError, 'front uses it; take it out of that routine first, or delete it anyway'):
+        front = self.mine('routine', 'front', '# Front end.\nskills = ["contrast", "bugs"]\nhunter = true\n')
+        solo = self.mine('routine', 'solo', 'skills = ["contrast"]\n')
+        settings.save({'skills_off': 'contrast'}, [])
+        self.assertEqual(manage.where('skill', 'contrast')['used_by'], ['front', 'solo'])
+        with self.assertRaisesRegex(ValueError, 'contrast is the only skill solo runs; give it another skill, or delete that routine, first'):
             manage.delete('skill', 'contrast')
-        out = manage.delete('skill', 'contrast', force=True)
+        self.assertIn('"contrast"', front.read_text())  # nothing changed
+        self.assertEqual(settings.load()['skills_off'], ['contrast'])
+        solo.unlink()
+        out = manage.delete('skill', 'contrast')
+        self.assertEqual(out['taken_out_of'], ['front'])
+        self.assertEqual(front.read_text(), '# Front end.\nskills = ["bugs"]\nhunter = true\n')
+        self.assertEqual(settings.load()['skills_off'], [])
         self.assertTrue(Path(out['trash']).is_file())
         self.assertTrue(str(out['trash']).startswith(str(paths.local_dir('trash'))))
         self.assertNotIn('contrast', catalog.skills())
@@ -86,8 +96,6 @@ class ManageTest(DataDirCase):
             self.assertIn('author = "QuantumCompiler"', text)
             item = next(i for i in store.listing()['items'] if i['name'] == 'ui-changes')
             self.assertEqual(item['state'], 'edited')
-            with self.assertRaisesRegex(ValueError, 'ui-changes uses it'):
-                manage.delete('skill', 'accessibility')
             self.assertEqual(manage.delete('routine', 'ui-changes')['removed'], ['routine/ui-changes'])
             self.assertNotIn('routine/ui-changes', store.lock()['items'])
 

@@ -399,9 +399,7 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 if path.endswith('rename'):
                     return self._answer(lambda: manage.rename(k, n, new or '', sha=sha))
                 if path.endswith('delete'):
-                    if not isinstance(body.get('force', False), bool):
-                        return self._json(400, {'error': 'force is true or false'})
-                    return self._answer(lambda: manage.delete(k, n, sha=sha, force=body.get('force', False)))
+                    return self._answer(lambda: manage.delete(k, n, sha=sha))
                 if k == 'skill':
                     if not isinstance(body.get('text'), str) or len(body['text']) > 64 * 1024:
                         return self._json(400, {'error': 'a skill is saved as its whole text'})

@@ -2707,21 +2707,23 @@
       box.appendChild(el('div', 'note', MANAGE_NOTE[m.source]));
       var row = el('div', 'row-flex wrap');
       row.appendChild(button('Edit', 'primary', function () { onEdit(m); }));
-      row.appendChild(button('Delete', '', function () { confirmDelete(false); }));
+      row.appendChild(button('Delete', '', function () { confirmDelete(); }));
       box.appendChild(row);
       box.appendChild(msg);
-      function confirmDelete(force) {
+      function confirmDelete() {
         row.textContent = '';
-        row.appendChild(el('span', '', 'Delete ' + name + '? This ' + m.delete_means + '.'));
-        var yes = button(force ? 'Delete it anyway' : 'Yes, delete', 'danger', function () {
+        var users = m.used_by || [];
+        row.appendChild(el('span', '', 'Delete ' + name + '? ' + (users.length
+          ? 'It’s taken out of ' + users.join(', ') + ' (the ' + (users.length === 1 ? 'routine that uses' : 'routines that use') + ' it), and this ' : 'This ')
+          + m.delete_means + '.'));
+        var yes = button('Yes, delete', 'danger', function () {
           yes.disabled = true;
-          api('/api/manage/delete', { method: 'POST', body: JSON.stringify({ kind: kind, name: name, sha: m.sha, force: force }) }).then(function (d) {
+          api('/api/manage/delete', { method: 'POST', body: JSON.stringify({ kind: kind, name: name, sha: m.sha }) }).then(function (d) {
             sessionStorage.setItem('cr-flash', name + ': ' + d.how + (d.trash ? ' (' + shortPath(d.trash) + ')' : '') + '.');
             go('#/routines');
           }).catch(function (e) {
             msg.textContent = e.message; msg.className = 'status bad';
             row.textContent = '';
-            if (kind === 'skill' && /delete it anyway/.test(e.message)) row.appendChild(button('Delete it anyway', 'danger', function () { confirmDelete(true); }));
             row.appendChild(button('Cancel', '', function () { box.replaceWith(manageBar(kind, name, onEdit)); }));
           });
         });
@@ -3051,22 +3053,24 @@
           actions.appendChild(up);
         }
         c.appendChild(storeFile('The file in the store, ' + it.version, d.text, !it.update));
-        var rm = d.removal || { used_by: [], came_with: [] }, also = [], rmForce = false;
-        if (rm.used_by.length) c.appendChild(el('div', 'note', 'Used by ' + rm.used_by.join(', ') + '. Removing it would leave ' + (rm.used_by.length === 1 ? 'that routine' : 'those routines') + ' without it.'));
+        var rm = d.removal || { used_by: [], came_with: [] }, also = [];
+        if (rm.used_by.length) c.appendChild(el('div', 'note', 'Used by ' + rm.used_by.join(', ') + '. Removing it takes it out of ' + (rm.used_by.length === 1 ? 'that routine' : 'those routines') + ' too.'));
         rm.came_with.forEach(function (n) {
           var l = el('label', 'check'), cb = el('input'); cb.type = 'checkbox';
           cb.addEventListener('change', function () { if (cb.checked) also.push(n); else also = also.filter(function (x) { return x !== n; }); });
           l.appendChild(cb); l.appendChild(el('span', '', 'Also remove ' + n + ', which came with it and nothing else uses'));
           c.appendChild(l);
         });
-        if (rm.used_by.length) {
-          var fl2 = el('label', 'check'), f2 = el('input'); f2.type = 'checkbox';
-          f2.addEventListener('change', function () { rmForce = f2.checked; });
-          fl2.appendChild(f2); fl2.appendChild(el('span', '', 'Remove it anyway'));
-          c.appendChild(fl2);
-        }
         var rb = button('Remove', '', function () {
-          act(rb, 'remove', { kind: kind, name: name, force: rmForce, with_skills: also }, function () { go('#/store'); });
+          if (kind === 'skill' && rm.used_by.length) {
+            // Through Delete, which takes it out of the routines that use it first, all or nothing.
+            rb.disabled = true; msg.textContent = 'Working…'; msg.className = 'status';
+            api('/api/manage/delete', { method: 'POST', body: JSON.stringify({ kind: kind, name: name }) })
+              .then(function (x) { sessionStorage.setItem('cr-flash', name + ': ' + x.how + '.'); go('#/routines'); })
+              .catch(function (e) { rb.disabled = false; msg.textContent = e.message; msg.className = 'status bad'; });
+            return;
+          }
+          act(rb, 'remove', { kind: kind, name: name, force: false, with_skills: also }, function () { go('#/store'); });
         });
         actions.appendChild(rb);
         var nm = el('input'); nm.type = 'text'; nm.placeholder = 'my-' + name; nm.setAttribute('aria-label', 'Name of your copy');

@@ -71,8 +71,9 @@ def where(kind: str, name: str) -> dict:
             raise ValueError(f"no routine named {name!r}")
         f = routines._files()[name]
     means = {'local': 'moves it to the trash folder', 'store': 'removes it, as the Store does (install it again any time)'}[source]
+    used_by = [r.stem for r in _routine_files() if _with_skills(r.read_text(), name, list) is not None] if kind == 'skill' else []
     return {'kind': kind, 'name': name, 'source': source, 'path': str(f), 'sha': _sha(f), 'text': f.read_text(),
-            'delete_means': means}
+            'delete_means': means, 'used_by': used_by}
 
 
 def _target(kind: str, name: str, sha: str | None) -> tuple:
@@ -170,27 +171,56 @@ def save_routine(name: str, form: dict, sha: str | None = None, new_name: str | 
                                      'settings_updated': moved.get('settings_updated', [])}
 
 
-def delete(kind: str, name: str, sha: str | None = None, force: bool = False) -> dict:
-    """Deletes the one in use under this name: yours to the trash, a store one through the store. Refused for a
-    skill a routine still names (unless force), and for the default routine."""
+def delete(kind: str, name: str, sha: str | None = None) -> dict:
+    """Deletes the one in use under this name: yours to the trash, a store one through the store. A skill is
+    first taken out of every routine that names it (yours and the store's) and out of the skills that are off,
+    all or nothing; refused only when it is a routine's one skill. The default routine can't be deleted."""
+    from . import settings
     w = where(kind, name)
     if sha is not None and sha != w['sha']:
         raise ValueError('it changed since you opened it; reload to see it first')
-    if kind == 'routine':
-        from . import settings
-        if settings.load()['routine'] == name:
-            raise ValueError(f'{name} is the default routine; pick another as the default in Routines & Skills first')
-    if kind == 'skill' and not force:
-        users = _routines_naming(name)
-        if users:
-            raise ValueError(f"{', '.join(users)} {'uses' if len(users) == 1 else 'use'} it; take it out of "
-                             f"{'that routine' if len(users) == 1 else 'those routines'} first, or delete it anyway")
-    if w['source'] == 'store':
-        out = store.remove(kind, name, force=True)
-        return {'deleted': f'{kind}/{name}', 'how': 'removed from the store installs', 'removed': out['removed']}
-    moved = _trash(Path(w['path']))
-    return {'deleted': f'{kind}/{name}', 'how': 'moved to the trash folder', 'trash': str(moved)}
-
+    if kind == 'routine' and settings.load()['routine'] == name:
+        raise ValueError(f'{name} is the default routine; pick another as the default in Routines & Skills first')
+    writes, alone = [], []
+    if kind == 'skill':
+        for f in _routine_files():
+            t = _with_skills(f.read_text(), name, lambda skills: [x for x in skills if x != name])
+            if t is None:
+                continue
+            import tomllib
+            if not tomllib.loads(t).get('skills'):
+                alone.append(f.stem)
+            writes.append((f, t))
+    if alone:
+        raise ValueError(f"{name} is the only skill {', '.join(alone)} {'runs' if len(alone) == 1 else 'run'}; give "
+                         f"{'it' if len(alone) == 1 else 'them'} another skill, or delete {'that routine' if len(alone) == 1 else 'those routines'}, first")
+    off = settings.load()['skills_off']
+    sfile = paths.data_dir() / 'settings.toml'
+    keep = {f: f.read_text() for f, _ in writes}
+    keep[sfile] = sfile.read_text() if sfile.exists() else None
+    try:
+        for f, t in writes:
+            _atomic(f, t)
+        if kind == 'skill' and name in off:
+            settings.save({'skills_off': ', '.join(n for n in off if n != name)}, [])
+        if w['source'] == 'store':
+            gone = store.remove(kind, name, force=True)['removed']
+            moved = None
+        else:
+            moved, gone = _trash(Path(w['path'])), [f'{kind}/{name}']
+    except Exception:
+        for f, t in keep.items():
+            if t is None:
+                f.unlink(missing_ok=True)
+            else:
+                _atomic(f, t)
+        raise
+    users = [f.stem for f, _ in writes]
+    how = 'removed from the store installs' if moved is None else 'moved to the trash folder'
+    if users:
+        how += f"; taken out of {', '.join(users)}"
+    return {'deleted': f'{kind}/{name}', 'how': how, 'removed': gone, 'trash': str(moved) if moved else None,
+            'taken_out_of': users}
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -208,12 +238,18 @@ def _routine_files() -> list:
 
 def _with_skill_renamed(text: str, old: str, new: str) -> str | None:
     """The routine's text with `old` replaced by `new` in its skills list, or None when it doesn't name it."""
+    return _with_skills(text, old, lambda skills: [new if s == old else s for s in skills])
+
+
+def _with_skills(text: str, name: str, change) -> str | None:
+    """The routine's text with its skills list replaced by change(list), or None when it doesn't name `name`."""
     import re
     import tomllib
     skills = tomllib.loads(text).get('skills')
-    if not (isinstance(skills, list) and old in skills):
+    if not (isinstance(skills, list) and name in skills):
         return None
-    line = 'skills = ' + json.dumps([new if s == old else s for s in skills]) + '\n'
+    want = change(skills)
+    line = 'skills = ' + json.dumps(want) + '\n'
     lines, done, skip = [], False, False
     for ln in text.splitlines(True):
         if skip:  # the rest of a list that spans lines
@@ -228,8 +264,8 @@ def _with_skill_renamed(text: str, old: str, new: str) -> str | None:
             continue
         lines.append(ln)
     out = ''.join(lines)
-    if tomllib.loads(out).get('skills') != [new if s == old else s for s in skills]:
-        raise ValueError(f'could not rewrite the skills list in a routine that names {old}; change it by hand first')
+    if tomllib.loads(out).get('skills') != want:
+        raise ValueError(f'could not rewrite the skills list in a routine that names {name}; change it by hand first')
     return out
 
 
