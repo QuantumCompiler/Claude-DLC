@@ -100,7 +100,7 @@ class InboxTest(DataDirCase):
         (d / 'change.json').write_text(json.dumps({'pr': {'url': 'https://github.com/acme/app/pull/482'}, 'head_sha': 'old'}))
         v = inbox.check(Forges(gh_answer((482, 'Fix', '2026-12-11T09:00:00Z', 'new')), {'gitlab.com': gl_answer()}))
         self.assertEqual(v['items'][0]['reviewed'],
-                         {'run_id': '20261211-100000-abcd', 'head_sha': 'old', 'new_commits': True})
+                         {'run_id': '20261211-100000-abcd', 'head_sha': 'old', 'at': None, 'new_commits': True})
 
     def test_due(self):
         self.assertTrue(inbox.due(5))
@@ -112,3 +112,33 @@ class InboxTest(DataDirCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class RevokedTest(DataDirCase):
+    def approved(self, run_id, url, review=7):
+        d = runs.runs_dir() / run_id
+        d.mkdir(parents=True)
+        (d / 'change.json').write_text(json.dumps({'pr': {'url': url, 'number': 482}, 'head_sha': 'H'}))
+        (d / 'comments.json').write_text(json.dumps({'forge': 'github', 'decision': 'approve', 'refs': {'review': review}, 'posted': ['summary']}))
+
+    def test_a_dismissed_approval_comes_back_as_a_request(self):
+        self.approved('20261212-100000-abcd', 'https://github.com/acme/app/pull/482')
+
+        def gh(state):
+            def runner(args, cwd=None, stdin=None):
+                if args[-1].endswith('/reviews/7'):
+                    return json.dumps({'state': state})
+                return json.dumps({'state': 'open', 'title': 'Fix totals', 'html_url': 'https://github.com/acme/app/pull/482',
+                                   'user': {'login': 'sam'}, 'draft': False, 'head': {'ref': 'f', 'sha': 'NEW'}, 'base': {'ref': 'main'}})
+            return runner
+        out = inbox.revoked({}, {}, gh('DISMISSED'))
+        it = out['github:github.com/acme/app#482']
+        self.assertEqual((it['revoked'], it['author'], it['head_sha']), ({'run_id': '20261212-100000-abcd'}, 'sam', 'NEW'))
+        self.assertEqual(inbox.revoked({}, {}, gh('APPROVED')), {})
+
+    def test_an_approval_check_that_fails_leaves_the_request_out(self):
+        self.approved('20261212-100000-abcd', 'https://github.com/acme/app/pull/482')
+
+        def broken(args, cwd=None, stdin=None):
+            raise forge.ForgeError('gh: not signed in')
+        self.assertEqual(inbox.revoked({}, {}, broken), {})

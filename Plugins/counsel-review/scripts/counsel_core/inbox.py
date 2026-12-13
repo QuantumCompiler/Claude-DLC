@@ -25,6 +25,10 @@ GITHUB_QUERY = '''query($q: String!) {
     nodes { ... on PullRequest {
       number title url isDraft createdAt updatedAt headRefOid headRefName baseRefName
       author { login } repository { nameWithOwner }
+      commits(last: 1) { nodes { commit { author { email } } } }
+      timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT], last: 20) { nodes { ... on ReviewRequestedEvent {
+        createdAt requestedReviewer { __typename ... on User { login } }
+      } } }
     } }
   }
 }'''
@@ -65,12 +69,21 @@ def github(runner=forge.run_cli) -> list:
                                '-f', 'q=is:open is:pr archived:false review-requested:@me'], None)
     data = json.loads(out or '{}').get('data') or {}
     nodes = (data.get('search') or {}).get('nodes') or []
-    _seen_me['github.com'] = (data.get('viewer') or {}).get('login')
+    viewer = (data.get('viewer') or {}).get('login')
+    _seen_me['github.com'] = viewer
     items = []
     for n in nodes:
         if not n or not n.get('number'):
             continue
-        items.append({'kind': 'github', 'host': 'github.com', 'repo': (n.get('repository') or {}).get('nameWithOwner', ''),
+        # When a review was last asked of you (or one of your teams): a later one than your review is a re-request.
+        asks = [e.get('createdAt') for e in ((n.get('timelineItems') or {}).get('nodes') or []) if e and e.get('createdAt')
+                and ((e.get('requestedReviewer') or {}).get('__typename') == 'Team'
+                     or ((e.get('requestedReviewer') or {}).get('login') or '').lower() == (viewer or '').lower())]
+        # The author's email from the newest commit: a profile email would need the user:email scope.
+        commit = (((n.get('commits') or {}).get('nodes') or [{}])[0] or {}).get('commit') or {}
+        items.append({'requested_at': max(asks) if asks else None,
+                      'author_email': ((commit.get('author') or {}).get('email') or '').lower(),
+                      'kind': 'github', 'host': 'github.com', 'repo': (n.get('repository') or {}).get('nameWithOwner', ''),
                       'number': n['number'], 'title': n.get('title', ''), 'url': n.get('url', ''),
                       'author': (n.get('author') or {}).get('login', ''), 'draft': bool(n.get('isDraft')),
                       'head': n.get('headRefName', ''), 'base': n.get('baseRefName', ''), 'head_sha': n.get('headRefOid', ''),
@@ -87,6 +100,7 @@ def gitlab(host: str, runner=forge.run_cli) -> list:
     out = forge._call(runner, ['glab', 'api', '--hostname', host,
                                f'merge_requests?scope=all&state=opened&reviewer_username={quote(me)}&per_page={KEEP}'], None)
     items = []
+    seen = _reviews()
     for m in json.loads(out or '[]'):
         url = m.get('web_url', '')
         repo = urlparse(url).path.strip('/').split('/-/merge_requests')[0]
@@ -94,8 +108,97 @@ def gitlab(host: str, runner=forge.run_cli) -> list:
                       'url': url, 'author': (m.get('author') or {}).get('username', ''),
                       'draft': bool(m.get('draft') or m.get('work_in_progress')),
                       'head': m.get('source_branch', ''), 'base': m.get('target_branch', ''), 'head_sha': m.get('sha') or '',
-                      'created_at': m.get('created_at'), 'updated_at': m.get('updated_at')})
+                      'created_at': m.get('created_at'), 'updated_at': m.get('updated_at'),
+                      'requested_at': _gitlab_asked(host, m, me, runner) if url.rstrip('/') in seen else None,
+                      'author_email': _gitlab_email(host, m, runner)})
     return [i for i in items if i['number']][:KEEP]
+
+
+def _gitlab_asked(host, m, me, runner):
+    """When a review was last asked of you on this MR, from its system notes; only read for MRs you reviewed."""
+    try:
+        notes = json.loads(forge._call(runner, ['glab', 'api', '--hostname', host,
+                                                f"projects/{m['project_id']}/merge_requests/{m['iid']}/notes?sort=desc&order_by=created_at&per_page=100"], None) or '[]')
+    except (forge.ForgeError, ValueError, KeyError):
+        return None
+    at = [x.get('created_at') for x in notes if x.get('system') and 'requested review from' in (x.get('body') or '')
+          and f'@{me.lower()}' in (x.get('body') or '').lower()]
+    return max(at) if at else None
+
+
+def _gitlab_email(host, m, runner):
+    """The MR's author email, from its newest commit; only read when a policy names someone by email."""
+    from . import auto
+    if not auto.emails_wanted():
+        return ''
+    try:
+        cs = json.loads(forge._call(runner, ['glab', 'api', '--hostname', host,
+                                             f"projects/{m['project_id']}/merge_requests/{m['iid']}/commits?per_page=1"], None) or '[]')
+    except (forge.ForgeError, ValueError, KeyError):
+        return ''
+    return ((cs[0] if cs else {}).get('author_email') or '').lower()
+
+
+def _approved_runs(days: int = 30, most: int = 20) -> list:
+    """Your recent reviews that approved a PR/MR, newest first, one per PR/MR: what to check for a revoked approval."""
+    from . import runs
+    d = runs.runs_dir()
+    out, urls = [], set()
+    cutoff = time.time() - days * 86400
+    for run in sorted(d.iterdir(), reverse=True) if d.is_dir() else []:
+        try:
+            c = json.loads((run / 'comments.json').read_text())
+            change = json.loads((run / 'change.json').read_text())
+        except (OSError, ValueError):
+            continue
+        url = ((change.get('pr') or {}).get('url') or '').rstrip('/')
+        if not url or url in urls or run.stat().st_mtime < cutoff or c.get('decision') != 'approve':
+            continue
+        done = (c.get('refs') or {}).get('review') if c.get('forge') == 'github' else 'approve' in (c.get('posted') or [])
+        if done:
+            urls.add(url)
+            out.append({'run_id': run.name, 'url': url, 'forge': c.get('forge'), 'review': (c.get('refs') or {}).get('review')})
+        if len(out) >= most:
+            break
+    return out
+
+
+def revoked(found: dict, me: dict, runner=forge.run_cli) -> dict:
+    """Open PRs/MRs whose approval by you (posted from counsel-review) was dismissed, reset or withdrawn since.
+    Each comes back as a request, marked with the run that approved it; one that can't be read is left out."""
+    out = {}
+    for a in _approved_runs():
+        try:
+            t = forge.parse_target(a['url'])
+            if a['forge'] == 'github':
+                state = json.loads(forge._call(runner, ['gh', 'api', f"repos/{t['repo']}/pulls/{t['number']}/reviews/{a['review']}"], None) or '{}')
+                if state.get('state') != 'DISMISSED':
+                    continue
+                pr = json.loads(forge._call(runner, ['gh', 'api', f"repos/{t['repo']}/pulls/{t['number']}"], None) or '{}')
+                if pr.get('state') != 'open':
+                    continue
+                it = {'kind': 'github', 'host': 'github.com', 'repo': t['repo'], 'number': t['number'], 'title': pr.get('title', ''),
+                      'url': pr.get('html_url', a['url']), 'author': (pr.get('user') or {}).get('login', ''), 'draft': bool(pr.get('draft')),
+                      'head': (pr.get('head') or {}).get('ref', ''), 'base': (pr.get('base') or {}).get('ref', ''),
+                      'head_sha': (pr.get('head') or {}).get('sha', ''), 'created_at': pr.get('created_at'), 'updated_at': pr.get('updated_at')}
+            else:
+                host, who = t['host'], me.get(t['host'])
+                proj = f"projects/{quote(t['repo'], safe='')}/merge_requests/{t['number']}"
+                mr = json.loads(forge._call(runner, ['glab', 'api', '--hostname', host, proj], None) or '{}')
+                if mr.get('state') != 'opened' or not who:
+                    continue
+                ap = json.loads(forge._call(runner, ['glab', 'api', '--hostname', host, proj + '/approvals'], None) or '{}')
+                if any(((x.get('user') or {}).get('username') or '').lower() == who.lower() for x in ap.get('approved_by') or []):
+                    continue
+                it = {'kind': 'gitlab', 'host': host, 'repo': t['repo'], 'number': t['number'], 'title': mr.get('title', ''),
+                      'url': mr.get('web_url', a['url']), 'author': (mr.get('author') or {}).get('username', ''),
+                      'draft': bool(mr.get('draft')), 'head': mr.get('source_branch', ''), 'base': mr.get('target_branch', ''),
+                      'head_sha': mr.get('sha') or '', 'created_at': mr.get('created_at'), 'updated_at': mr.get('updated_at')}
+        except (forge.ForgeError, ValueError, KeyError, TypeError):
+            continue
+        k = key(it)
+        out[k] = (found.get(k) or it) | {'revoked': {'run_id': a['run_id']}}
+    return out
 
 
 def sources() -> list:
@@ -130,6 +233,12 @@ def check(runner=forge.run_cli) -> dict:
             k = key(it)
             it['first_seen'] = (before.get(k) or {}).get('first_seen') or now
             found[k] = it
+    try:
+        found.update(revoked(found, d['me'] | {h: n for h, n in _seen_me.items() if n}, runner))
+    except Exception:  # never lets a broken check hide the requests
+        pass
+    for k in found:
+        found[k]['first_seen'] = found[k].get('first_seen') or (before.get(k) or {}).get('first_seen') or now
     # A dismissed request stays dismissed until its head moves; once it's gone, so is the dismissal.
     dismissed = {k: sha for k, sha in d['dismissed'].items() if k in found and found[k].get('head_sha') == sha}
     me = d['me'] | {h: name for h, name in _seen_me.items() if name}  # who you are on each host, for auto
@@ -154,7 +263,11 @@ def _reviews() -> dict:
             continue
         url = ((change.get('pr') or {}).get('url') or '').rstrip('/')
         if url:
-            out[url] = {'run_id': run.name, 'head_sha': change.get('head_sha') or ''}
+            try:
+                at = json.loads((run / 'state.json').read_text()).get('started_at')
+            except (OSError, ValueError):
+                at = None
+            out[url] = {'run_id': run.name, 'head_sha': change.get('head_sha') or '', 'at': at}
     return out
 
 

@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.8.16.
+Status: version 0.8.17.
 
 ## Install
 
@@ -289,7 +289,7 @@ While Claude Code runs, counsel-review asks GitHub and GitLab every 10 minutes (
 
 It asks; nothing is sent to it. So it needs no public address, webhook or admin rights on a repository: only `gh` and `glab` signed in, or the tokens in Settings, with the scopes they already need. A forge without its CLI installed is skipped; one that can't be reached keeps its last list and says why under the list.
 
-Each request shows its repository, author and last update, and **reviewed before** (with **new commits since** when it moved on) when you've reviewed it already. **Review** opens New Review on it, as a PR or MR; **Open** opens it on GitHub or GitLab; **Dismiss** hides it until it gets new commits, and **Show them** brings the dismissed ones back. **Check now** asks at once. What it found is kept in `inbox.json` in the data folder. Nothing checks while Claude Code is closed.
+Each request shows its repository, author and last update, and **reviewed before** (with **new commits since** when it moved on) when you've reviewed it already, **review asked for again** when the author re-requested your review since, and **your approval was revoked** for a PR/MR whose approval, posted from counsel-review in the last 30 days, was dismissed, reset or withdrawn (such a PR/MR is listed even when it no longer asks for you). **Review** opens New Review on it, as a PR or MR; **Open** opens it on GitHub or GitLab; **Dismiss** hides it until it gets new commits, and **Show them** brings the dismissed ones back. **Check now** asks at once. What it found is kept in `inbox.json` in the data folder. Nothing checks while Claude Code is closed.
 
 A request an [automatic review](#automatic-reviews) policy covers says so under it: **auto · <policy>**, and whether it will be reviewed now or why not (a draft, your own, already reviewed at this commit, a daily limit reached, or Claude Code's command line signed out).
 
@@ -299,7 +299,7 @@ The **Automation** tab, next to Reviews, gives counsel-review your standing perm
 
 | | |
 |---|---|
-| **Which requests** | Repositories (host/owner/name, or a pasted link); authors (empty: anyone who asks you); whether to skip drafts; whether new commits get a fresh review. Your own PRs/MRs never do. |
+| **Which requests** | Repositories (host/owner/name, or a pasted link); authors, picked from a search of GitHub/GitLab people by username or by email (an email matches the PR author's newest commit; empty: anyone who asks you); whether to skip drafts; and **Review again when**: the author asks for your review again, an approval you posted is dismissed, reset or withdrawn (new policies have these two), or its head commit changes. Your own PRs/MRs never are. Policies from before 0.8.17 keep their New commits choice. |
 | **How it reviews** | The routine, and the code it reads: a fresh clone (deleted after each review unless **After the review** keeps it), the diff only, or a local copy (read, never changed). |
 | **What it posts** | Comments from which level (Critical only, Medium and up, everything), at most how many, and whether suggested fixes go with them. |
 | **The decision** | Approve when nothing is found at that level, or never; request changes on Critical, on Medium and up, or never; otherwise comment only. |

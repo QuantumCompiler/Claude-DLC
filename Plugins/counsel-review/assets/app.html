@@ -118,6 +118,15 @@
   .seg button:hover { color: var(--text); }
   .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .seg button.on { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); font-weight: 600; cursor: default; }
+  .seg.multi button.on { cursor: pointer; }
+  .author-pick { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .author-pick .row-flex { gap: 8px; }
+  .author-pick .row-flex input { flex: 1 1 200px; min-width: 0; }
+  .author-pick .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .people-list { display: flex; flex-direction: column; gap: 2px; padding: 4px; border-radius: var(--box-radius); background: color-mix(in srgb, var(--text) 6%, transparent); }
+  .people-list button { font: inherit; font-size: 13px; text-align: left; border: 0; background: transparent; color: var(--text); padding: 6px 10px; border-radius: var(--inner-radius); cursor: pointer; }
+  .people-list button:hover, .people-list button:focus-visible { background: color-mix(in srgb, var(--accent) 14%, transparent); outline: none; }
+  .people-list .note { padding: 6px 10px; }
   .seg button.on::before { content: ''; width: 4px; height: 8px; margin: -3px 2px 0 1px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
   select, input[type=text], input[type=password], input[type=number] {
     font: inherit; font-size: 14px; color: var(--text); background: var(--bg);
@@ -699,6 +708,23 @@
     });
     return s;
   }
+  /** Like seg, but any number of the options can be on; onChange gets the values that are on, in option order. */
+  function multiSeg(options, values, onChange) {
+    var s = el('div', 'seg multi'), on = values.slice();
+    s.setAttribute('role', 'group');
+    options.forEach(function (o) {
+      var b = el('button', on.indexOf(o.value) >= 0 ? 'on' : '', o.label);
+      b.type = 'button'; b.setAttribute('role', 'checkbox'); b.setAttribute('aria-checked', String(on.indexOf(o.value) >= 0));
+      b.addEventListener('click', function () {
+        var i = on.indexOf(o.value);
+        if (i >= 0) on.splice(i, 1); else on.push(o.value);
+        b.classList.toggle('on', i < 0); b.setAttribute('aria-checked', String(i < 0));
+        onChange(options.map(function (x) { return x.value; }).filter(function (v) { return on.indexOf(v) >= 0; }));
+      });
+      s.appendChild(b);
+    });
+    return s;
+  }
   function select(options, value, onPick) {
     var s = el('select');
     options.forEach(function (o) { var op = el('option', '', o.label); op.value = o.value; op.selected = o.value === value; s.appendChild(op); });
@@ -928,6 +954,10 @@
       var r = link(it.reviewed.new_commits ? 'reviewed before' : 'reviewed', '#/reviews/' + it.reviewed.run_id);
       d.appendChild(r);
       if (it.reviewed.new_commits) d.appendChild(el('span', 'new', ', new commits since'));
+    }
+    if (it.revoked) { d.appendChild(document.createTextNode(' · ')); d.appendChild(el('span', 'new', 'your approval was revoked')); }
+    else if (it.reviewed && it.requested_at && it.reviewed.at && Date.parse(it.requested_at) / 1000 > it.reviewed.at) {
+      d.appendChild(document.createTextNode(' · ')); d.appendChild(el('span', 'new', 'review asked for again'));
     }
     if (it.auto) {
       var a = el('div', 'd auto-line');
@@ -3957,12 +3987,70 @@
 
   // ---------- Automatic reviews ----------
   var A_LEVELS = [{ value: 'critical', label: 'Critical only' }, { value: 'medium', label: 'Medium and up' }, { value: 'low', label: 'Everything' }];
+  /** A policy's Authors: chips for the people picked, and a search of GitHub/GitLab people by username or email. */
+  function authorPicker(p) {
+    var box = el('div', 'author-pick'), chips = el('div', 'chips'), list = el('div', 'people-list'), by = 'user', seq = 0, timer = null;
+    var inp = el('input'); inp.type = 'text';
+    list.hidden = true;
+    function hosts() {
+      return (p.repos || []).map(function (r) { return r.replace(/^[a-z]+:\/\//, '').split('/')[0].toLowerCase(); })
+        .filter(function (h) { return /\./.test(h); }).join(',');
+    }
+    function drawChips() {
+      chips.textContent = '';
+      p.authors.forEach(function (a, i) {
+        var c = el('span', 'ctx-chip', /@/.test(a) ? a : '@' + a);
+        var x = el('button', 'ctx-x'); x.type = 'button'; x.appendChild(ico('x')); x.setAttribute('aria-label', 'Remove ' + a);
+        x.addEventListener('click', function () { p.authors.splice(i, 1); drawChips(); });
+        c.appendChild(x); chips.appendChild(c);
+      });
+      chips.hidden = !p.authors.length;
+    }
+    function add(v) {
+      v = (v || '').trim().replace(/^@/, '').toLowerCase();
+      if (!v) return;
+      if (p.authors.indexOf(v) < 0) p.authors.push(v);
+      inp.value = ''; list.hidden = true; drawChips(); inp.focus();
+    }
+    function placeholder() { inp.placeholder = by === 'email' ? 'Search by email, or type one and press Enter' : 'Search by username, or type one and press Enter'; }
+    function search() {
+      var q = inp.value.trim(), mine = ++seq;
+      if (q.length < 2) { list.hidden = true; return; }
+      list.textContent = ''; list.appendChild(el('div', 'note', 'Searching…')); list.hidden = false;
+      api('/api/auto/people?q=' + encodeURIComponent(q) + '&by=' + by + '&hosts=' + encodeURIComponent(hosts())).then(function (d) {
+        if (mine !== seq) return;
+        list.textContent = '';
+        d.people.forEach(function (u) {
+          var pick = by === 'email' ? u.email : u.login;
+          var b = el('button', '', (by === 'email' ? u.email + ' · @' + u.login : '@' + u.login) + (u.name ? ' · ' + u.name : '') + (u.host !== 'github.com' ? ' · ' + u.host : ''));
+          b.type = 'button';
+          b.addEventListener('click', function () { add(pick); });
+          list.appendChild(b);
+        });
+        if (!d.people.length) list.appendChild(el('div', 'note', by === 'email' ? 'Nobody shows that email publicly. Press Enter to add it as typed.' : 'Nobody found. Press Enter to add it as typed.'));
+        d.errors.forEach(function (e) { list.appendChild(el('div', 'note', 'Couldn’t search ' + e)); });
+      }).catch(function (e) { if (mine === seq) { list.textContent = ''; list.appendChild(el('div', 'note', 'Couldn’t search: ' + e.message)); } });
+    }
+    inp.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(search, 300); });
+    inp.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); add(inp.value); }
+      if (e.key === 'Escape') list.hidden = true;
+    });
+    var row = el('div', 'row-flex');
+    row.appendChild(seg([{ value: 'user', label: 'Username' }, { value: 'email', label: 'Email' }], by, function (v) { by = v; placeholder(); search(); }));
+    row.appendChild(inp);
+    placeholder(); drawChips();
+    box.appendChild(chips); box.appendChild(row); box.appendChild(list);
+    return box;
+  }
   var A_EVENTS = { started: ['Started', ''], ready: ['Ready for you', 'changed'], posted: ['Posted', 'added'], failed: ['Failed', 'bad'], skipped: ['Skipped', ''] };
   var A_DECISIONS = { approve: 'approved', request_changes: 'requested changes', comment: 'commented' };
   function autoSummary(p) {
     var bits = [];
     bits.push(p.repos.length === 1 ? p.repos[0] : p.repos.length + ' repositories');
-    bits.push(p.authors.length ? 'from ' + p.authors.map(function (a) { return '@' + a; }).join(', ') : 'from anyone who asks you');
+    bits.push(p.authors.length ? 'from ' + p.authors.map(function (a) { return /@/.test(a) ? a : '@' + a; }).join(', ') : 'from anyone who asks you');
+    var ra = p.review_again || [];
+    if (ra.length) bits.push('again on ' + ra.map(function (x) { return { rerequested: 're-request', revoked: 'revoked approval', commits: 'new commits' }[x]; }).join(', '));
     bits.push('routine ' + p.routine);
     var lv = { critical: 'Critical', medium: 'Medium and up', low: 'every level' }[p.post_min_level];
     bits.push('comments on ' + lv + ' (at most ' + p.max_comments + ')');
@@ -4051,6 +4139,7 @@
         main.appendChild(t);
         var bits = [when(e.at), 'policy ' + e.policy];
         if (e.event === 'started') bits.push('running now');
+        if (e.again) bits.push({ commits: 'again: new commits', rerequested: 'again: review asked for again', revoked: 'again: approval revoked' }[e.again] || 'again');
         if (e.decision) bits.push(A_DECISIONS[e.decision] + ', ' + e.comments + ' comment' + (e.comments === 1 ? '' : 's'));
         if (e.merged) bits.push(e.merged + ' duplicate' + (e.merged === 1 ? '' : 's') + ' merged');
         if (e.why) bits.push(e.why);
@@ -4090,11 +4179,11 @@
       var repos = el('textarea'); repos.rows = 3; repos.value = p.repos.join('\n'); repos.placeholder = 'github.com/acme/billing-service';
       repos.addEventListener('input', function () { p.repos = repos.value.split(/[\n,]+/).map(function (x) { return x.trim(); }).filter(Boolean); });
       card.appendChild(hint(formRow('Repositories', repos), 'One per line: host/owner/name, or paste a link to the repository or one of its PRs.'));
-      var authors = el('input'); authors.type = 'text'; authors.value = p.authors.join(', '); authors.placeholder = 'anyone who asks you';
-      authors.addEventListener('input', function () { p.authors = authors.value.split(/[\s,]+/).map(function (x) { return x.trim(); }).filter(Boolean); });
-      card.appendChild(hint(formRow('Authors', authors), 'Only PRs/MRs by these people, comma-separated. Empty: anyone who asks you. Your own are never reviewed automatically.'));
+      card.appendChild(hint(formRow('Authors', authorPicker(p)), 'Only PRs/MRs by these people. None: anyone who asks you. Search by username, or by email (matched to the PR’s author account or its commits). Your own are never reviewed automatically.'));
       card.appendChild(formRow('Drafts', yesno('skip_drafts', 'Skip them', 'Review them too')));
-      card.appendChild(hint(formRow('New commits', yesno('rereview', 'Review again', 'Once per request')), 'Review again: a request gets a fresh review each time its head commit changes.'));
+      card.appendChild(hint(formRow('Review again when', multiSeg([{ value: 'rerequested', label: 'Review re-requested' }, { value: 'revoked', label: 'Approval revoked' }, { value: 'commits', label: 'New commits' }],
+        p.review_again || [], function (v) { p.review_again = v; })),
+        'A request it already reviewed gets a fresh review when the author asks for your review again, when an approval you posted is dismissed, reset or withdrawn, or when its head commit changes. None: once per request.'));
       sec('How it reviews');
       card.appendChild(formRow('Routine', select(d.routines.map(function (r) { return { value: r, label: r }; }), p.routine, set('routine'))));
       var folderRow = formRow('Local copy', text('folder', '~/code/billing-service'));

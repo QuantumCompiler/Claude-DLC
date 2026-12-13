@@ -119,6 +119,58 @@ class MatchTest(AutoCase):
         settings.save({'auto_daily_limit': '1'}, [])
         self.assertEqual(auto.why_not(auto.load('app-auto'), moved, None), 'today’s limit of 1 automatic reviews is reached')
 
+    def test_reviewing_again_when_asked_again_or_an_approval_is_revoked(self):
+        auto.save(policy())  # new policies: again on a re-request or a revoked approval, not on new commits
+        p = auto.load('app-auto')
+        self.assertEqual(p['review_again'], ['rerequested', 'revoked'])
+        auto.log({'event': 'started', 'policy': 'app-auto', 'key': KEY, 'head_sha': 'HEADSHA'})
+        self.assertEqual(auto.why_not(p, self.waiting(head_sha='NEWSHA'), None), 'already reviewed (the policy doesn’t review new commits)')
+        asked = self.waiting(requested_at='2099-01-01T00:00:00Z')  # asked after the review
+        self.assertEqual(auto.again(p, asked), 'rerequested')
+        self.assertIsNone(auto.why_not(p, asked, None))
+        self.assertIsNone(auto.again(p, self.waiting(requested_at='2001-01-01T00:00:00Z')))  # asked before it
+        gone = self.waiting(revoked={'run_id': 'R1'})
+        self.assertEqual(auto.again(p, gone), 'revoked')
+        auto.log({'event': 'started', 'policy': 'app-auto', 'key': KEY, 'head_sha': 'HEADSHA', 'revoked': 'R1'})
+        self.assertIsNone(auto.again(p, gone))  # that revocation was answered once
+        auto.save(policy(review_again=[]), old_name='app-auto')
+        self.assertIsNone(auto.again(auto.load('app-auto'), asked))
+
+    def test_old_policies_keep_their_new_commits_choice(self):
+        self.assertEqual(auto.normalized(policy(rereview=True))['review_again'], ['commits'])
+        self.assertEqual(auto.normalized(policy(rereview=False))['review_again'], [])
+        self.assertEqual(auto.problems(policy(review_again=['sometimes'])), ['review_again: any of commits, rerequested, revoked'])
+
+    def test_authors_by_user_name_or_email(self):
+        auto.save(policy(authors=['@Sam', 'kim@acme.com']))
+        p = auto.load('app-auto')
+        self.assertEqual(p['authors'], ['sam', 'kim@acme.com'])
+        self.assertTrue(auto.covers(p, self.waiting(author='kim', author_email='kim@acme.com')))
+        self.assertFalse(auto.covers(p, self.waiting(author='lee', author_email='lee@acme.com')))
+        self.assertTrue(auto.emails_wanted())
+        self.assertIn('email addresses', auto.problems(policy(authors=['not an author!']))[0])
+
+    def test_finding_people_on_github(self):
+        def runner(args, cwd=None, stdin=None):
+            self.asked = args
+            return json.dumps({'data': {'search': {'nodes': [{'login': 'sam', 'name': 'Sam Lee', 'email': 'Sam@acme.com'},
+                                                             {'login': 'kim', 'name': '', 'email': ''}]}}})
+        out = auto.find_people('sa', 'user', ['github.com'], runner=runner)
+        self.assertEqual([x['login'] for x in out['people']], ['sam', 'kim'])
+        self.assertIn('q=sa in:login in:name', self.asked)
+        out = auto.find_people('acme.com', 'email', [], runner=runner)
+        self.assertEqual(out['people'], [{'host': 'github.com', 'login': 'sam', 'name': 'Sam Lee', 'email': 'sam@acme.com'}])
+        self.assertEqual(auto.find_people('s', 'user', [], runner=runner)['people'], [])  # too short to search
+
+    def test_finding_people_without_the_email_scope(self):
+        def runner(args, cwd=None, stdin=None):
+            if ' email' in args[4]:
+                raise auto.forge.ForgeError("The 'email' field requires one of the following scopes: ['user:email']")
+            return json.dumps({'data': {'search': {'nodes': [{'login': 'sam', 'name': 'Sam Lee'}]}}})
+        self.assertEqual(auto.find_people('sa', 'user', [], runner=runner)['people'][0]['login'], 'sam')
+        # By a whole email, the match is that email even when GitHub won't show it.
+        self.assertEqual(auto.find_people('sam@acme.com', 'email', [], runner=runner)['people'][0]['email'], 'sam@acme.com')
+
     def test_consider_starts_one_at_a_time(self):
         auto.save(policy())
         started = []

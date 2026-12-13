@@ -25,6 +25,11 @@ from . import LEVELS, forge, paths
 
 NAME = re.compile(r'^[a-z0-9][a-z0-9-]{0,47}$')
 COPIES = ('clone', 'diff', 'local')
+# When a request the policy already reviewed is reviewed again: its head commit changed, the author asked for
+# your review again, or an approval you posted was dismissed, reset or withdrawn.
+AGAIN = ('commits', 'rerequested', 'revoked')
+EMAIL = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+USER = re.compile(r'^@?[A-Za-z0-9][A-Za-z0-9._-]{0,99}$')
 MODES = ('draft', 'post')
 APPROVE = ('clean', 'never')
 REQUEST_CHANGES = ('critical', 'medium', 'never')
@@ -34,7 +39,7 @@ RUN_SECONDS = 60 * 60  # a review that takes longer than this is stopped
 DEFAULTS = {
     'name': '', 'title': '', 'on': False, 'repos': [], 'authors': [], 'skip_drafts': True,
     'routine': 'default', 'copy': 'clone', 'keep_clone': False, 'folder': '', 'post_min_level': 'medium', 'max_comments': 10,
-    'include_fixes': True, 'approve_when': 'never', 'request_changes_on': 'never', 'rereview': False,
+    'include_fixes': True, 'approve_when': 'never', 'request_changes_on': 'never', 'review_again': ['rerequested', 'revoked'],
     'daily_limit': 0, 'mode': 'draft',
 }
 ORDER = list(DEFAULTS)
@@ -78,6 +83,7 @@ def problems(raw) -> list:
     if not isinstance(raw, dict):
         return ['a policy is a table of settings']
     out = []
+    raw = _migrate(raw)
     unknown = sorted(set(raw) - set(DEFAULTS))
     if unknown:
         out.append(f"unknown setting{'s' if len(unknown) > 1 else ''}: {', '.join(unknown)}")
@@ -86,7 +92,10 @@ def problems(raw) -> list:
         out.append('name: lowercase letters, digits and dashes, like billing-auto')
     if not isinstance(p['title'], str) or len(p['title']) > 100 or '\n' in p['title']:
         out.append('title: one line of at most 100 characters')
-    for key in ('on', 'skip_drafts', 'include_fixes', 'rereview', 'keep_clone'):
+    ra = p['review_again']
+    if not isinstance(ra, list) or not all(x in AGAIN for x in ra):
+        out.append(f"review_again: any of {', '.join(AGAIN)}")
+    for key in ('on', 'skip_drafts', 'include_fixes', 'keep_clone'):
         if not isinstance(p[key], bool):
             out.append(f'{key}: true or false')
     if not isinstance(p['repos'], list) or not p['repos'] or len(p['repos']) > 50:
@@ -97,8 +106,8 @@ def problems(raw) -> list:
             out.append(f"repos: {', '.join(map(str, bad))} {'is' if len(bad) == 1 else 'are'} not a repository; "
                        'write host/owner/name, like github.com/acme/billing-service, or paste its link')
     if not isinstance(p['authors'], list) or len(p['authors']) > 100 or not all(
-            isinstance(a, str) and re.fullmatch(r'@?[A-Za-z0-9][A-Za-z0-9._-]{0,99}', a.strip()) for a in p['authors']):
-        out.append('authors: user names, like sam (empty: anyone who asks you)')
+            isinstance(a, str) and (USER.match(a.strip()) or EMAIL.match(a.strip())) for a in p['authors']):
+        out.append('authors: user names, like sam, or email addresses, like sam@acme.com (empty: anyone who asks you)')
     if not isinstance(p['routine'], str) or not p['routine']:
         out.append('routine: the routine to run')
     else:
@@ -131,8 +140,19 @@ def problems(raw) -> list:
     return out
 
 
+def _migrate(raw):
+    """A policy from before 0.8.17: rereview (true or false) became review_again."""
+    if isinstance(raw, dict) and 'rereview' in raw:
+        old = raw['rereview']
+        raw = {k: v for k, v in raw.items() if k != 'rereview'}
+        raw.setdefault('review_again', ['commits'] if old is True else [])
+    return raw
+
+
 def normalized(raw: dict) -> dict:
+    raw = _migrate(raw)
     p = DEFAULTS | raw
+    p['review_again'] = [x for x in AGAIN if x in p['review_again']]
     p['repos'] = list(dict.fromkeys(repo_key(r) for r in p['repos']))
     p['authors'] = list(dict.fromkeys(a.strip().lstrip('@').lower() for a in p['authors'] if a.strip()))
     p['folder'] = p['folder'].strip() if p['copy'] == 'local' else ''
@@ -270,7 +290,48 @@ def covers(p: dict, item: dict) -> bool:
     repo = f"{item.get('host', '')}/{item.get('repo', '')}".lower()
     if repo not in p['repos']:
         return False
-    return not p['authors'] or (item.get('author') or '').lower() in p['authors']
+    who = {(item.get('author') or '').lower(), (item.get('author_email') or '').lower()} - {''}
+    return not p['authors'] or bool(who & set(p['authors']))
+
+
+def emails_wanted() -> bool:
+    """Whether a policy names someone by email, so the inbox reads each request's author email."""
+    try:
+        return any('@' in a for p in all_policies() for a in p.get('authors') or [])
+    except Exception:
+        return False
+
+
+def again(p: dict, item: dict) -> str | None:
+    """Why a request this policy reviewed before is reviewed again now, one of AGAIN; None when it isn't."""
+    key, name = item.get('key') or '', p['name']
+    last = _done_before(key, '', name)
+    if last is None:
+        return None
+    rv = (item.get('revoked') or {}).get('run_id')
+    if 'revoked' in p['review_again'] and rv and not any(
+            e.get('event') == 'started' and e.get('key') == key and e.get('policy') == name and e.get('revoked') == rv
+            for e in read_log(5000)):
+        return 'revoked'
+    asked = _when(item.get('requested_at'))
+    if 'rerequested' in p['review_again'] and asked and asked > last.get('at', 0):
+        return 'rerequested'
+    if 'commits' in p['review_again'] and not _done_before(key, item.get('head_sha') or '', name):
+        return 'commits'
+    return None
+
+
+def _when(iso):
+    """Seconds since the epoch for a forge's ISO time, or None."""
+    from datetime import datetime
+    try:
+        return datetime.fromisoformat(str(iso).replace('Z', '+00:00')).timestamp()
+    except ValueError:
+        return None
+
+
+AGAIN_WHY = {'commits': 'it has new commits', 'rerequested': 'your review was asked for again',
+             'revoked': 'your approval was revoked'}
 
 
 def why_not(p: dict, item: dict, me: str | None, now: float | None = None) -> str | None:
@@ -282,12 +343,12 @@ def why_not(p: dict, item: dict, me: str | None, now: float | None = None) -> st
     if me and (item.get('author') or '').lower() == me.lower():
         return 'it is your own'
     key = item.get('key') or ''
-    if _done_before(key, item.get('head_sha') or '', p['name']):
-        failed = any(e.get('event') == 'failed' and e.get('key') == key and e.get('head_sha') == item.get('head_sha')
-                     and e.get('policy') == p['name'] for e in read_log(5000))
-        # A failed try isn't repeated by itself (it would use up the day's limit): the log says why.
-        return 'the last try at this commit failed; see the log' if failed else 'already reviewed at this commit'
-    if not p['rereview'] and _done_before(key, '', p['name']):
+    if _done_before(key, '', p['name']) and again(p, item) is None:
+        if _done_before(key, item.get('head_sha') or '', p['name']):
+            failed = any(e.get('event') == 'failed' and e.get('key') == key and e.get('head_sha') == item.get('head_sha')
+                         and e.get('policy') == p['name'] for e in read_log(5000))
+            # A failed try isn't repeated by itself (it would use up the day's limit): the log says why.
+            return 'the last try at this commit failed; see the log' if failed else 'already reviewed at this commit'
         return 'already reviewed (the policy doesn’t review new commits)'
     if started_today(now) >= daily_limit():
         return f'today’s limit of {daily_limit()} automatic reviews is reached'
@@ -581,6 +642,11 @@ def run(name: str, key: str, claude: str | None = None, launch=_launch, runner=f
                     'why': s['why']})
     _take_lock(key, name)
     base = {'policy': name, 'key': key, 'url': item['url'], 'title': item['title'], 'head_sha': item.get('head_sha')}
+    why_again = again(p, item)
+    if why_again:
+        base['again'] = why_again
+    if why_again == 'revoked':
+        base['revoked'] = item['revoked']['run_id']
     try:
         log(base | {'event': 'started', 'mode': p['mode']})
         t0 = time.time()
@@ -639,3 +705,57 @@ def consider(items: list, me: dict | None = None, starter=start, check_signin=si
         starter(a['policy'], key)
         return [(a['policy'], key)]
     return []
+
+
+# ---------- finding people for a policy's authors ----------
+
+PEOPLE_QUERY = '''query($q: String!) {
+  search(query: $q, type: USER, first: 8) { nodes { ... on User { login name%s } } }
+}'''
+
+
+def find_people(q: str, by: str = 'user', hosts=None, runner=forge.run_cli) -> dict:
+    """People on GitHub and GitLab matching q, by user name or by email, for a policy's Authors. hosts: the forge
+    hosts of the policy's repositories (github.com when none). Uses your gh/glab sign-in or saved token. Returns
+    the matches, and per host why it couldn't be searched."""
+    q = (q or '').strip()
+    if by not in ('user', 'email'):
+        raise ValueError('by is user or email')
+    if len(q) < 2 or len(q) > 100:
+        return {'people': [], 'errors': []}
+    hosts = [h for h in dict.fromkeys(hosts or []) if isinstance(h, str) and h] or ['github.com']
+    from . import inbox
+    gitlabs = {h for _, h in inbox.sources()}
+    people, errors = [], []
+    for host in hosts[:5]:
+        try:
+            if host == 'github.com':
+                term = f'{q} in:email' if by == 'email' else f'{q} in:login in:name'
+
+                def ask(fields):
+                    return json.loads(forge._call(runner, ['gh', 'api', 'graphql', '-f', f'query={PEOPLE_QUERY % fields}', '-f', f'q={term}'], None) or '{}')
+                try:
+                    data = ask(' email')
+                except forge.ForgeError as e:
+                    if 'scope' not in str(e):
+                        raise
+                    data = ask('')  # without the user:email scope GitHub hides emails, but still finds people by them
+                whole = q.lower() if EMAIL.match(q) else ''
+                for n in (((data.get('data') or {}).get('search') or {}).get('nodes') or []):
+                    if n and n.get('login'):
+                        people.append({'host': host, 'login': n['login'], 'name': n.get('name') or '',
+                                       'email': (n.get('email') or whole or '').lower()})
+            elif host in gitlabs or host.startswith('gitlab.'):
+                from urllib.parse import quote
+                rows = json.loads(forge._call(runner, ['glab', 'api', '--hostname', host, f'users?search={quote(q)}&per_page=8'], None) or '[]')
+                for u in rows:
+                    if u.get('username'):
+                        people.append({'host': host, 'login': u['username'], 'name': u.get('name') or '',
+                                       'email': (u.get('public_email') or u.get('email') or '').lower()})
+            else:
+                errors.append(f'{host}: not a forge counsel-review knows; add a self-hosted GitLab in Settings')
+        except (forge.ForgeError, ValueError) as e:
+            errors.append(f'{host}: {e}')
+    if by == 'email':  # only people whose email the forge shows can be matched by email
+        people = [x for x in people if x['email']]
+    return {'people': people[:16], 'errors': errors}

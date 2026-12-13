@@ -564,6 +564,10 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 return self._answer(inbox_view)
             if u.path == '/api/auto':
                 return self._answer(auto_state)
+            if u.path == '/api/auto/people':
+                from counsel_core import auto
+                one = lambda k: (q.get(k) or [''])[0]
+                return self._answer(auto.find_people, one('q'), one('by') or 'user', [h for h in one('hosts').split(',') if h])
             if u.path == '/api/tokens':
                 from counsel_core import tokens
                 return self._answer(tokens.status)
