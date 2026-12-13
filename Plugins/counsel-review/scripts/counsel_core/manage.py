@@ -118,7 +118,7 @@ def routine_text(r: dict, keep: dict | None = None) -> str:
     from . import create
     out = create.routine_toml({'name': r.get('title') or r['name'], 'title': r.get('title') or r['name'],
                                'skills': r['skills'], 'hunter': r['hunter'], 'min_level': r['min_level'],
-                               'notes': r.get('notes') or ''})
+                               'notes': r.get('notes') or '', 'attach': r.get('attach') or []})
     for k, v in (keep or {}).items():
         out += f'{k} = {json.dumps(v)}\n'
     return out
@@ -144,10 +144,12 @@ def _check_routine_form(form: dict):
         problems.append('the notes must be text')
     if problems:
         raise ValueError('; '.join(problems))
+    from . import attach
+    form['attach'] = [a['path'] for a in attach.items(form.get('attach') or [])]
 
 
 def new_routine(name: str, form: dict) -> dict:
-    """Makes a routine of yours from the form (title, skills, hunter, min_level, notes); never replaces one."""
+    """Makes a routine of yours from the form (title, skills, hunter, min_level, notes, attach); never replaces one."""
     if not validate.NAME.match(name or ''):
         raise ValueError('give it a name: letters, digits and dashes, starting with a letter or digit, such as UI-checks')
     every = set(routines._files())

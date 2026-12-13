@@ -50,7 +50,8 @@ def options(run_dir) -> dict:
         'ran': [p.get('skill') for p in plan.get('run') or [] if p.get('skill')],
         'all_skills': [{'name': s['name'], 'applies': s.get('applies', '')}
                        for s in sorted(known.values(), key=lambda s: s['name'])],
-        'context': [c for c in archive.metadata(state, change).get('context') or [] if c.get('exists')],
+        # the routine's own attachments come back with the routine, so they aren't carried as yours
+        'context': [c for c in archive.metadata(state, change).get('context') or [] if c.get('exists') and c.get('from') != 'routine'],
         'previous': {'findings': len(found.get('findings') or []),
                      'judged': sum(1 for x in t.values() if x.get('verdict')),
                      'reports': len(generated.load(d)['reports']),

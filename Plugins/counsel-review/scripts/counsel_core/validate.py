@@ -86,6 +86,11 @@ def routine_raw(raw: dict) -> list:
         out.append(f"min-level must be one of {', '.join(LEVELS)}")
     if not isinstance(raw.get('hunter', True), bool):
         out.append('hunter must be true or false')
+    att = raw.get('attach', [])
+    if not (isinstance(att, list) and all(isinstance(p, str) and p.startswith(('/', '~/')) for p in att)):
+        out.append('attach must be a list of full paths, like ["/Users/me/specs/api.md"]')
+    elif len(att) > 20:
+        out.append('attach can hold at most 20 folders and files')
     return out
 
 

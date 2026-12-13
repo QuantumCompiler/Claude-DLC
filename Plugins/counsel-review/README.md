@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.5.8.
+Status: version 0.5.9.
 
 ## Install
 
@@ -139,7 +139,10 @@ skills = ["security", "breaking-changes"]   # or "all"
 hunter = false                              # run every listed skill, don't choose
 min-level = "medium"                        # leave out Low findings
 notes = "Release branch. Treat any public API change as Critical."
+attach = ["/Users/me/specs/release-rules.md"]  # folders and files every review with it reads
 ```
+
+**Attached** folders and files (Attach a file or folder, under the notes in the form) go with every review the routine runs: the hunter and the reviewers read them like extra context you attach to one review, and the review's page lists them as *from the routine*. They stay where they are on your computer; nothing is copied, so a store routine can't carry them. One that no longer exists is left out of the review, which says so. **Run again** doesn't carry them as yours: the routine brings them again.
 
 ### Editing and deleting
 
@@ -150,7 +153,7 @@ Each routine's and skill's page in Routines & Skills has **Edit** and **Delete**
 | Yours | Changes it in place | Moves it to `trash/` in the data folder (nothing is erased). A skill is first taken out of every routine that runs it, and its switch is cleared; refused only for a routine's one skill (give that routine another skill first) and for the default routine |
 | From the store | Changes the installed file; the Store then shows it as edited and asks before an update replaces your edits | Removes it, as the Store does, after taking a skill out of the routines that run it; install it again from the Store any time |
 
-A routine is edited in a form: its title, every installed skill or the ones you tick, whether the hunter picks or all run, the minimum level and its notes. A skill is edited as its whole text, and saved only if it passes the same checks as Create and the store, keeping its name. **Renaming.** Both editors have a **Name** field: letters (capitals too), digits and dashes. Two names that differ only in capitals, like `UI-Checks` and `ui-checks`, can't both exist, since they'd be the same file on macOS and Windows; changing only the capitals of one's own name works. Renaming updates everything that uses the name: the routines that run the skill (yours and ones from the store), and the default routine. Past reviews keep working: their **Run again** and `--routine <old name>` find it under the new name (the old names are kept in `renamed.json` in the data folder). Renaming one from the store makes it yours, so the Store no longer updates it, and a store routine whose skill you renamed shows as edited there. Renaming `default` keeps it the default routine. A save is refused if the file changed since the page opened it, so two tabs can't overwrite each other. Reviews are started from New Review, not from here.
+A routine is edited in a form: its title, every installed skill or the ones you tick, whether the hunter picks or all run, the minimum level, its notes and its attachments. A skill is edited as its whole text, and saved only if it passes the same checks as Create and the store, keeping its name. **Renaming.** Both editors have a **Name** field: letters (capitals too), digits and dashes. Two names that differ only in capitals, like `UI-Checks` and `ui-checks`, can't both exist, since they'd be the same file on macOS and Windows; changing only the capitals of one's own name works. Renaming updates everything that uses the name: the routines that run the skill (yours and ones from the store), and the default routine. Past reviews keep working: their **Run again** and `--routine <old name>` find it under the new name (the old names are kept in `renamed.json` in the data folder). Renaming one from the store makes it yours, so the Store no longer updates it, and a store routine whose skill you renamed shows as edited there. Renaming `default` keeps it the default routine. A save is refused if the file changed since the page opened it, so two tabs can't overwrite each other. Reviews are started from New Review, not from here.
 
 ### Creating one
 

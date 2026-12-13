@@ -114,6 +114,8 @@ def routine_toml(r: dict) -> str:
              f"hunter = {'true' if r['hunter'] else 'false'}", f"min-level = {json.dumps(r['min_level'])}"]
     if r.get('notes'):
         lines.append(f"notes = {json.dumps(r['notes'])}")
+    if r.get('attach'):
+        lines.append(f"attach = {json.dumps(r['attach'])}")
     return '\n'.join(lines) + '\n'
 
 

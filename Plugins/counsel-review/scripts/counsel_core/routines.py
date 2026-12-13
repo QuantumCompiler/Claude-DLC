@@ -61,6 +61,8 @@ def parse(f: Path) -> dict:
         'hunter': raw.get('hunter', True),
         'min_level': raw.get('min-level', raw.get('min_level', 'low')),
         'notes': raw.get('notes', ''),
+        # Folders and files every review with this routine reads, like a team's spec; full paths on this computer.
+        'attach': raw.get('attach', []),
         'path': str(f),
     }
     problems = validate.routine_raw(raw)

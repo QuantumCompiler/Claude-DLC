@@ -1312,7 +1312,7 @@
           row.appendChild(el('code', '', shortPath(c.path)));
           var bits = c.kind === 'file' ? (c.size < 1024 ? c.size + ' B' : Math.round(c.size / 1024) + ' KB')
                                         : (c.files > 10000 ? 'over 10,000 files' : c.files + ' file' + (c.files === 1 ? '' : 's'));
-          row.appendChild(el('span', 'note', ' · ' + bits + (c.exists ? '' : ' · no longer there')));
+          row.appendChild(el('span', 'note', ' · ' + bits + (c.from === 'routine' ? ' · from the routine' : '') + (c.exists ? '' : ' · no longer there')));
           cl.appendChild(row);
         });
         pair('Extra context', cl);
@@ -3078,7 +3078,8 @@
     c.textContent = '';
     if (!isNew) c.appendChild(el('h2', '', 'Edit ' + name));
     var f = { title: r.title && r.title !== name ? r.title : '', all: r.skills === 'all', skills: r.skills === 'all' ? [] : r.skills.slice(),
-              hunter: r.hunter, min_level: r.min_level, notes: r.notes || '' };
+              hunter: r.hunter, min_level: r.min_level, notes: r.notes || '',
+              attach: (r.attach_items || []).map(function (a) { return { path: a.path, kind: a.kind }; }) };
     var form = el('div', 'stack-sm'), skillsBox = el('div');
     c.appendChild(form);
     var nf;
@@ -3103,7 +3104,11 @@
       f.min_level, function (v) { f.min_level = v; })));
     var notes = el('textarea', 'routine-notes'); notes.value = f.notes; notes.placeholder = 'Anything the reviewers should keep in mind with this routine.';
     notes.addEventListener('input', function () { f.notes = notes.value; });
-    form.appendChild(formRow('Notes', notes));
+    var notesBox = el('div', 'stack-sm');
+    notesBox.appendChild(notes);
+    notesBox.appendChild(attachField(f.attach, '', null, { label: 'Attach a file or folder' }));
+    notesBox.appendChild(el('div', 'note', 'Attached folders and files go with every review this routine runs, read like its notes. They stay where they are on your computer; nothing is copied.'));
+    form.appendChild(formRow('Notes', notesBox));
     // The skills: the routine's own first, numbered in the order they run and dragged (or moved with the arrow keys)
     // into a new one, then every other installed skill. Each row opens, like a finding, to what the skill checks.
     var known = null, docs = {}, opened = {}, dragName = null;
@@ -3217,7 +3222,8 @@
     }
     drawSkills();
     c.appendChild(editorFoot(function () {
-      var body = { title: f.title.trim(), skills: f.all ? 'all' : f.skills, hunter: f.hunter, min_level: f.min_level, notes: f.notes.trim() };
+      var body = { title: f.title.trim(), skills: f.all ? 'all' : f.skills, hunter: f.hunter, min_level: f.min_level, notes: f.notes.trim(),
+                   attach: f.attach.map(function (a) { return a.path; }) };
       if (isNew) return api('/api/manage/new', { method: 'POST', body: JSON.stringify({ name: nf.value(), routine: body }) }).then(function (d) {
         sessionStorage.setItem('cr-flash', 'Made ' + d.name + '.'); go('#/routines/routine/' + encodeURIComponent(d.name));
       });
@@ -3248,6 +3254,17 @@
       pair('Who picks', r.hunter ? 'the hunter picks the skills that fit each change' : 'every skill below always runs');
       pair('Reports from', r.min_level);
       if (r.notes) pair('Notes', r.notes);
+      if (r.attach_items && r.attach_items.length) {
+        var al = el('div', 'meta-list');
+        r.attach_items.forEach(function (a) {
+          var row = el('div');
+          row.appendChild(document.createTextNode(a.kind === 'file' ? '📄 ' : '📁 '));
+          row.appendChild(el('code', '', shortPath(a.path)));
+          if (!a.exists) row.appendChild(el('span', 'note', ' · no longer there; reviews leave it out'));
+          al.appendChild(row);
+        });
+        pair('Attached', al);
+      }
       var pills = el('div', 'pills');
       (r.pool || []).forEach(function (n, i) { pills.appendChild(link((r.skills === 'all' ? '' : (i + 1) + '. ') + n, '#/routines/skill/' + encodeURIComponent(n))); });
       pair('Runs', pills);

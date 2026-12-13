@@ -114,6 +114,21 @@ def start(repo, mode, target, routine, base, clone=False, diff_only=False, conte
     if carry and not prev_dir:
         raise ValueError('carrying the last review over needs the review it starts from')
     attached = context_items(context)
+    # The routine's own attachments come too; one that is gone is left out and named, not a reason to stop.
+    have = {c['path'] for c in attached}
+    missing = []
+    for p in r.get('attach') or []:
+        try:
+            item = context_items([p])[0]
+        except ValueError:
+            missing.append(p)
+            continue
+        if item['path'] not in have:
+            have.add(item['path'])
+            attached.append(item | {'from': 'routine'})
+    if len(attached) > CONTEXT_MAX:
+        n = sum(1 for c in attached if c.get('from') == 'routine')
+        raise ValueError(f"context: at most {CONTEXT_MAX} folders and files, counting the {n} the routine {r['name']} attaches")
     if (clone or diff_only) and mode != 'peer':
         raise ValueError('only a peer review can be done without a local copy')
     if clone:
@@ -133,7 +148,8 @@ def start(repo, mode, target, routine, base, clone=False, diff_only=False, conte
     inputs = {'mode': mode, 'target': target, 'routine': r['name'], 'forge': None, 'context': attached,
               'skills': [s['name'] for s in pool] if skills else None, 'previous': previous, 'carry': bool(carry),
               'others': others, 'store_skills': [s['name'] for s in pool if s.get('source') == 'store'],
-              'order': [s['name'] for s in pool]}  # the routine's order: reviewers start in it, and findings of a level list in it
+              'order': [s['name'] for s in pool],  # the routine's order: reviewers start in it, and findings of a level list in it
+              'context_missing': missing}
     state = {'run_id': run_id, 'repo_root': str(root) if root else None, 'inputs': inputs, 'phase': 'collecting',
              'reviewers': {'done': 0, 'total': 0}, 'counts': None, 'started_at': time.time(), 'report': None}
     _save_state(run_id, state)

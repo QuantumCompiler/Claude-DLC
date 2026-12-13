@@ -28,7 +28,7 @@ class RunsTest(DataDirCase):
         self.assertEqual(r['inputs'], {'mode': 'self', 'target': None, 'routine': 'default',
                                        'forge': None, 'diff_only': False, 'context': [], 'skills': None,
                                        'previous': None, 'carry': False, 'others': None, 'store_skills': r['inputs']['store_skills'],
-                                       'order': [s['name'] for s in r['pool']]})
+                                       'order': [s['name'] for s in r['pool']], 'context_missing': []})
         self.assertIn('bugs', r['inputs']['store_skills'])
         self.assertIn('bugs', [s['name'] for s in r['pool']])
         self.assertFalse(r['empty'])
@@ -58,6 +58,37 @@ class RunsTest(DataDirCase):
         for bad, msg in [([str(self.tmp / 'nope')], 'does not exist'), (['docs'], 'full path')]:
             with self.assertRaisesRegex(ValueError, msg):
                 runs.start(repo, mode='self', target=None, routine='default', base=None, context=bad)
+
+    def test_the_routines_attachments_come_with_every_review(self):
+        from counsel_core import manage, rerun
+        repo = self.repo()
+        spec = self.tmp / 'team-spec.md'
+        spec.write_text('# Rules')
+        mine = self.tmp / 'mine.md'
+        mine.write_text('x')
+        manage.new_routine('with-spec', {'title': '', 'skills': ['bugs'], 'hunter': False, 'min_level': 'low', 'notes': 'Read the spec.',
+                                         'attach': [str(spec)]})
+        r = runs.start(repo, mode='self', target=None, routine='with-spec', base=None, context=[str(mine)])
+        self.assertEqual(r['inputs']['context'], [{'path': str(mine.resolve()), 'kind': 'file', 'size': 1},
+                                                  {'path': str(spec.resolve()), 'kind': 'file', 'size': 7, 'from': 'routine'}])
+        self.assertEqual(r['inputs']['context_missing'], [])
+        # Run again carries only what you attached: the routine brings its own again.
+        self.assertEqual([c['path'] for c in rerun.options(r['run_dir'])['context']], [str(mine.resolve())])
+        # Attached by you as well: kept once, as yours.
+        r = runs.start(repo, mode='self', target=None, routine='with-spec', base=None, context=[str(spec)])
+        self.assertEqual([c.get('from') for c in r['inputs']['context']], [None])
+        # Gone since: the review goes on without it, and says so.
+        spec.unlink()
+        r = runs.start(repo, mode='self', target=None, routine='with-spec', base=None)
+        self.assertEqual((r['inputs']['context'], r['inputs']['context_missing']), ([], [str(spec.resolve())]))
+        # Too many with yours.
+        many = []
+        for i in range(20):
+            (self.tmp / f'n{i}.md').write_text('x')
+            many.append(str(self.tmp / f'n{i}.md'))
+        spec.write_text('# Rules')
+        with self.assertRaisesRegex(ValueError, 'counting the 1 the routine with-spec attaches'):
+            runs.start(repo, mode='self', target=None, routine='with-spec', base=None, context=many)
 
     def test_run_again_with_other_skills_the_last_findings_and_others_comments(self):
         from counsel_core import archive, rerun, triage

@@ -178,6 +178,9 @@ def one_routine(name: str) -> dict:
     r = routines.load(name)
     r['pool'] = [s['name'] for s in catalog.pool(r)]
     r['source'] = routines.source(name)
+    from pathlib import Path
+    r['attach_items'] = [{'path': p, 'kind': 'folder' if Path(p).expanduser().is_dir() else 'file',
+                          'exists': Path(p).expanduser().exists()} for p in r.get('attach') or []]
     return r
 
 

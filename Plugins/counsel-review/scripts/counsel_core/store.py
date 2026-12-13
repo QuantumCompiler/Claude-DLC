@@ -67,6 +67,8 @@ def item_problems(kind: str, name: str, text: str) -> list:
     """Everything wrong with one store file: its kind's validator, the store keys, and its name."""
     k = KINDS[kind]
     out = list(k['validate'](text))
+    if kind == 'routine' and re.search(r'^\s*attach\s*=', text, re.M):
+        out.append('attach: a store routine can’t carry attachments; they are paths on one computer')
     meta = k['meta'](text)
     out += validate.store_meta(meta)
     if not validate.NAME.match(name):

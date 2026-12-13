@@ -181,6 +181,15 @@ class ManageTest(DataDirCase):
             manage.new_routine('', form)
         with self.assertRaisesRegex(ValueError, 'pick at least one skill'):
             manage.new_routine('empty', dict(form, skills=[]))
+        spec = self.tmp / 'spec.md'
+        spec.write_text('x')
+        manage.new_routine('Attached', dict(form, attach=[str(spec)]))
+        self.assertEqual(routines.load('Attached')['attach'], [str(spec.resolve())])
+        w = manage.where('routine', 'Attached')
+        manage.save_routine('Attached', dict(form, attach=[]), sha=w['sha'])
+        self.assertEqual(routines.load('Attached')['attach'], [])
+        with self.assertRaisesRegex(ValueError, 'attachment: .* does not exist'):
+            manage.new_routine('Gone', dict(form, attach=[str(self.tmp / 'gone.md')]))
         manage.new_routine('Ordered', dict(form, skills=['security', 'bugs']))  # the order you set is the order kept
         self.assertEqual(routines.load('Ordered')['skills'], ['security', 'bugs'])
         from counsel_core import catalog
