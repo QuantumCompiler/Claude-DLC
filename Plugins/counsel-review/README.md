@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.8.19.
+Status: version 0.8.20.
 
 ## Install
 
@@ -301,8 +301,8 @@ The **Automation** tab, next to Reviews, gives counsel-review your standing perm
 |---|---|
 | **Which requests** | Repositories (host/owner/name, or a pasted link); authors, picked from a search of GitHub/GitLab people by username or by email (an email matches the PR author's newest commit; empty: anyone who asks you); whether to skip drafts; and **Review again when**: the author asks for your review again, an approval you posted is dismissed, reset or withdrawn (new policies have these two), or its head commit changes. Your own PRs/MRs never are. Policies from before 0.8.17 keep their New commits choice. |
 | **How it reviews** | The routine, and the code it reads: a fresh clone (deleted after each review unless **After the review** keeps it), the diff only, or a local copy (read, never changed). |
-| **What it posts** | One row per level, Critical, Medium and Low: **Summary only** (counted in the summary comment, no comment of its own), **Comment**, or or **Comment and request changes**, the same three for every level. The levels stay in order: choosing one adjusts the others. Then **If nothing gets a comment**: Approve or Comment only (with every level on Summary only, Approve means nothing was found). Also at most how many comments, and whether suggested fixes go with them. |
-| **The decision** | Set by the rows above: request changes when a finding is at a level marked so; approve when nothing gets a comment, if you chose Approve; otherwise comment only. |
+| **What it posts** | One row per level, Critical, Medium and Low: **Summary only** (counted in the summary comment, no comment of its own), **Comment**, or or **Comment and request changes**, the same three for every level. The levels stay in order: choosing one adjusts the others. Then **Approve if** (below). Also at most how many comments, and whether suggested fixes go with them. |
+| **The decision** | **Approve if**: nothing is found; only Low findings; only Medium or Low findings; no finding gets a comment; always, whatever is found; never (comment only); or never, and request changes on every review. A level marked to request changes does so unless Approve if is Always; otherwise the review comments only. |
 | **Limits** | Its own daily limit, under the overall one in Settings (10 a day by default, every policy together). |
 | **Permission** | **Draft** (the default): the review and its report wait in Reviews for you to press Post. **Post as me**: posted as soon as it is done, under your account. And **On** or **Off**: a new policy starts off. |
 

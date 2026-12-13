@@ -31,7 +31,10 @@ AGAIN = ('commits', 'rerequested', 'revoked')
 EMAIL = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
 USER = re.compile(r'^@?[A-Za-z0-9][A-Za-z0-9._-]{0,99}$')
 MODES = ('draft', 'post')
-APPROVE = ('clean', 'never')
+# When a review approves: nothing found; only Low findings; only Medium or Low; no finding gets a comment (clean);
+# always; never; or never, requesting changes on every review instead. always and request_changes win over
+# request_changes_on.
+APPROVE = ('none_found', 'low', 'medium', 'clean', 'always', 'never', 'request_changes')
 REQUEST_CHANGES = ('critical', 'medium', 'low', 'never')
 COMMENT_FROM = ('critical', 'medium', 'low', 'none')  # post_min_level; none: every finding is in the summary only
 DAILY_MAX = 100
@@ -522,13 +525,16 @@ def _upto(level: str) -> list:
 def decide(p: dict, found: list) -> str:
     """comment, approve or request_changes, from the policy's rules and every finding the review kept."""
     lv = {x['level'] for x in found}
+    aw = p['approve_when']
+    if aw in ('always', 'request_changes'):  # no matter what was found
+        return 'approve' if aw == 'always' else 'request_changes'
     if lv & set(_upto(p['request_changes_on'])):
         return 'request_changes'
     commented = _upto(p['post_min_level'])
-    # Approve when nothing gets a comment; when no level is commented on, only when nothing was found at all.
-    if p['approve_when'] == 'clean' and not (lv & set(commented) if commented else lv):
-        return 'approve'
-    return 'comment'
+    ok = {'none_found': not lv, 'low': lv <= {'low'}, 'medium': lv <= {'medium', 'low'},
+          # no finding gets a comment; when no level is commented on, that means nothing was found at all
+          'clean': not (lv & set(commented) if commented else lv)}.get(aw, False)
+    return 'approve' if ok else 'comment'
 
 
 def _best_spot(f: dict) -> int:

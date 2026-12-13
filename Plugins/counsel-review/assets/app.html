@@ -3988,6 +3988,10 @@
   }
 
   // ---------- Automatic reviews ----------
+  var A_APPROVE = [{ value: 'none_found', label: 'Nothing is found' }, { value: 'low', label: 'Only Low findings' },
+    { value: 'medium', label: 'Only Medium or Low findings' }, { value: 'clean', label: 'No finding gets a comment' },
+    { value: 'always', label: 'Always, whatever is found' }, { value: 'never', label: 'Never (comment only)' },
+    { value: 'request_changes', label: 'Never, and request changes on every review' }];
   /** What it posts, one row per level: a summary line only, a comment, or a comment that also requests changes;
    * then what it decides when nothing gets a comment. The levels stay in order (whatever a level does, every more
    * severe level does too), so the choices are still the policy's post_min_level and request_changes_on. */
@@ -4026,8 +4030,24 @@
       r.firstChild.textContent = ''; r.firstChild.appendChild(name);
       return r;
     });
-    rows.push(hint(formRow('If nothing gets a comment', seg([{ value: 'clean', label: 'Approve' }, { value: 'never', label: 'Comment only' }], p.approve_when,
-      function (v) { p.approve_when = v; })), 'Summary only: counted in the review’s summary comment, with no comment of its own. Approve: when no finding gets a comment, or, with every level on Summary only, when nothing is found.'));
+    rows[rows.length - 1] = hint(rows[rows.length - 1], 'Summary only: counted in the review’s summary comment, with no comment of its own.');
+    var note = el('div', 'note');
+    function approveNote(v) {
+      note.textContent = {
+        none_found: 'Approves only a review that found nothing at all.',
+        low: 'Approves when every finding is Low, or there are none.',
+        medium: 'Approves when every finding is Medium or Low, or there are none.',
+        clean: 'Approves when no finding gets a comment of its own (with every level on Summary only: when nothing is found).',
+        always: 'Approves every review, whatever it found, even at a level set to request changes.',
+        never: 'Never approves: the review comments, or requests changes where a level says so.',
+        request_changes: 'Requests changes on every review, whatever it found.'
+      }[v] || '';
+    }
+    var ap = select(A_APPROVE, p.approve_when, function (v) { p.approve_when = v; approveNote(v); });
+    var apRow = formRow('Approve if', ap), box = el('div', 'a-ctl');
+    apRow.replaceChild(box, ap); box.appendChild(ap); box.appendChild(note);
+    approveNote(p.approve_when);
+    rows.push(apRow);
     return rows;
   }
   /** A policy's Authors: chips for the people picked, and a search of GitHub/GitLab people by username or email. */
@@ -4097,7 +4117,9 @@
     bits.push('routine ' + p.routine);
     var lv = { critical: 'Critical', medium: 'Medium and up', low: 'every level' }[p.post_min_level];
     bits.push(lv ? 'comments on ' + lv + ' (at most ' + p.max_comments + ')' : 'a summary only, no comments');
-    if (p.approve_when === 'clean') bits.push('approves when clean');
+    var apw = { none_found: 'approves when nothing is found', low: 'approves with only Low findings', medium: 'approves with only Medium or Low findings',
+      clean: 'approves when nothing gets a comment', always: 'always approves', request_changes: 'always requests changes' }[p.approve_when];
+    if (apw) bits.push(apw);
     if (p.request_changes_on !== 'never') bits.push('requests changes on ' + { critical: 'Critical', medium: 'Medium and up', low: 'any finding' }[p.request_changes_on]);
     return bits.join(' · ');
   }

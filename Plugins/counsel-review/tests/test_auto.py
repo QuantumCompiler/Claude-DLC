@@ -211,6 +211,20 @@ class EveryLevelTest(AutoCase):
         self.assertEqual(auto._summary(p, [], [], 'approve'), 'No problems found.')
 
 
+class ApproveIfTest(AutoCase):
+    def test_each_approval_condition(self):
+        def d(aw, levels, **over):
+            return auto.decide(auto.normalized(policy(approve_when=aw, **over)), [{'level': lv} for lv in levels])
+        self.assertEqual((d('none_found', []), d('none_found', ['low'])), ('approve', 'comment'))
+        self.assertEqual((d('low', ['low', 'low']), d('low', ['medium'])), ('approve', 'comment'))
+        self.assertEqual((d('medium', ['medium', 'low']), d('medium', ['critical'])), ('approve', 'comment'))
+        self.assertEqual((d('clean', ['low']), d('clean', ['medium'])), ('approve', 'comment'))  # comments from Medium
+        self.assertEqual(d('always', ['critical'], request_changes_on='critical'), 'approve')  # no matter what
+        self.assertEqual(d('request_changes', []), 'request_changes')
+        self.assertEqual(d('never', []), 'comment')
+        self.assertEqual(d('low', ['critical'], request_changes_on='critical'), 'request_changes')
+
+
 class MergeTest(AutoCase):
     def test_near_duplicates_fold_into_the_most_severe(self):
         found = [finding('F1', 'medium', file='w.yml', start_line=368, end_line=368, title='Non-dry-run dispatch now publishes from any branch'),
