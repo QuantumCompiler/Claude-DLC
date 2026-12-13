@@ -69,7 +69,7 @@
   .spacer { flex: 1; }
   .btn.icon-btn { width: 32px; height: 32px; padding: 0; justify-content: center; font-size: 15px; }  /* only an icon: a circle */
   .btn.small.icon-btn { width: 30px; height: 30px; font-size: 14px; }
-  .reviews-search { margin-bottom: 18px; }
+  .page-search { margin-bottom: 18px; }
   /* Icons: drawn shapes in the text's own colour, one em square, so they size with the words beside them. */
   .ico, .attach-field .attach-btn::before, .hist-pill.on::before, details.h-sec > summary::before, .file-row > summary::before {
     display: inline-block; flex: none; width: 1em; height: 1em; background: currentColor; vertical-align: -0.15em;
@@ -1219,7 +1219,7 @@
     if (rest[0] === 'latest') return latestReview();
     if (rest[0]) return reviewPage(rest[0], rest[1] === 'finding' ? rest[2] : null);
     viewEl.appendChild(el('h1', 'view', 'Reviews'));
-    var running = el('div', 'stack'), archive = el('div', 'stack'), top = el('div', 'reviews-search');
+    var running = el('div', 'stack'), archive = el('div', 'stack'), top = el('div', 'page-search');
     viewEl.appendChild(top);  // the search, first: it filters the completed reviews below
     viewEl.appendChild(running);  // as on Home: what runs now, then who waits on you
     viewEl.appendChild(inboxSection());
@@ -2972,7 +2972,7 @@
     var flash = sessionStorage.getItem('cr-flash');
     if (flash) { sessionStorage.removeItem('cr-flash'); viewEl.appendChild(el('div', 'banner ok', flash)); }
     var data = null, hits = null, seq = 0, skillMsg = el('div', 'status'), defMsg = el('div', 'status');
-    var box = searchBox('Search review skills, including what each one looks for', 'cr-q-routines', function (q) {
+    var box = searchBox('Search routines and review skills, including what each skill looks for', 'cr-q-routines', function (q) {
       var mine = ++seq;
       if (!qwords(q).length) { hits = null; return draw(); }
       api('/api/search?scope=routines&q=' + encodeURIComponent(q)).then(function (d) {
@@ -2982,12 +2982,13 @@
         draw();
       }).catch(function () {});
     });
-    // Like Reviews: each section is a header (title, then its controls), then one card of rows.
+    // Like Reviews: the search first, then each section is a header (title, then its controls) and one card of rows.
+    var top = el('div', 'page-search'); top.appendChild(box); viewEl.appendChild(top);
     var rHead = el('div', 'row-flex sec-head'), rCard = el('div', 'card list-card');
     var sHead = el('div', 'row-flex sec-head'), sCard = el('div', 'card list-card');
     [el('div', 'stack', ''), el('div', 'stack', '')].forEach(function (sec, i) {
       if (i === 0) { sec.appendChild(rHead); sec.appendChild(defMsg); sec.appendChild(rCard); }
-      else { sec.appendChild(sHead); sec.appendChild(box); sec.appendChild(sCard); sec.appendChild(skillMsg); }
+      else { sec.appendChild(sHead); sec.appendChild(sCard); sec.appendChild(skillMsg); }
       viewEl.appendChild(sec);
     });
     function draw() {
@@ -3007,8 +3008,10 @@
       dsel.style.width = 'auto'; dsel.title = 'What a bare /cr self and New Review start with'; dsel.setAttribute('aria-label', 'Default routine');
       rHead.appendChild(dsel);
       rHead.appendChild(button('New routine', 'primary', function () { go('#/routines/new'); }));
+      var shown = data.routines.filter(function (r) { return !hits || hits['routine:' + r.name]; });
       if (!data.routines.length) rCard.appendChild(el('div', 'empty', 'No routine yet. Install one from the Store, or make one with New routine.'));
-      data.routines.forEach(function (r) {
+      else if (!shown.length) rCard.appendChild(el('div', 'empty', 'No routine matches.'));
+      shown.forEach(function (r) {
         var a = link('', '#/routines/routine/' + encodeURIComponent(r.name), 'review-row');
         var main = el('div', 'main');
         var t = el('div', 't', r.name);
@@ -3507,7 +3510,8 @@
     var top = el('div', 'stack'), head = el('div', 'row-flex sec-head'), body = el('div', 'card list-card'), foot = el('div', 'note');
     var kind = sessionStorage.getItem('cr-store-kind') || 'skill', state = sessionStorage.getItem('cr-store-state') || 'any', d = null;
     var box = searchBox('Search the store by name, what it’s for, or author', 'cr-q-store', function () { if (d) draw(); });
-    [top, head, box, body, foot].forEach(function (x) { viewEl.appendChild(x); });
+    var sbox = el('div', 'page-search'); sbox.appendChild(box);
+    [sbox, top, head, body, foot].forEach(function (x) { viewEl.appendChild(x); });  // the search first, as on every list page
     body.appendChild(el('div', 'empty', 'Reading the store…'));
     var STATES = [['any', 'Any state'], ['installed', 'Installed'], ['available', 'Not installed'], ['update', 'Has an update'], ['edited', 'Edited by you'], ['shadowed', 'Shadowed by yours']];
     function inState(i, st) { return st === 'any' || (st === 'installed' ? i.installed : i.state === st); }
