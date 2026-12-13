@@ -379,6 +379,8 @@
   details.h-sec:not([open]) > summary { border-bottom: 0; }
   .gh-file .t-title { font-weight: 600; }
   .gh-file .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .lv-name { display: inline-flex; align-items: center; gap: 8px; }
+  .lv-name .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
   .dot.lv-critical { background: var(--critical); } .dot.lv-medium { background: var(--medium); } .dot.lv-low { background: var(--low); }
   .replies { border-top: 1px solid var(--line); padding: 8px 14px 10px 28px; display: flex; flex-direction: column; gap: 10px; background: var(--soft); }
   .reply-head { display: flex; gap: 8px; align-items: center; font-size: 13px; }
@@ -3986,7 +3988,50 @@
   }
 
   // ---------- Automatic reviews ----------
-  var A_LEVELS = [{ value: 'critical', label: 'Critical only' }, { value: 'medium', label: 'Medium and up' }, { value: 'low', label: 'Everything' }];
+  /** What it posts, one row per level: a summary line only, a comment, or a comment that also requests changes;
+   * then what it decides when nothing gets a comment. The levels stay in order (whatever a level does, every more
+   * severe level does too), so the choices are still the policy's post_min_level and request_changes_on. */
+  function postingRows(p) {
+    var ORDER = ['critical', 'medium', 'low'], NAMES = { critical: 'Critical', medium: 'Medium', low: 'Low' }, RANK = { summary: 0, comment: 1, request: 2 };
+    var at = {};
+    ORDER.forEach(function (lv, i) {
+      var rc = p.request_changes_on === 'never' ? -1 : ORDER.indexOf(p.request_changes_on);
+      at[lv] = i <= rc ? 'request' : i <= ORDER.indexOf(p.post_min_level) ? 'comment' : 'summary';
+    });
+    var segs = {};
+    function save() {
+      var commented = ORDER.filter(function (lv) { return at[lv] !== 'summary'; }), asked = ORDER.filter(function (lv) { return at[lv] === 'request'; });
+      p.post_min_level = commented[commented.length - 1];
+      p.request_changes_on = asked.length ? asked[asked.length - 1] : 'never';
+    }
+    function pick(lv, v) {
+      at[lv] = v;
+      var i = ORDER.indexOf(lv);
+      // Keep the order: a more severe level does at least as much, a less severe one at most as much.
+      ORDER.forEach(function (o, j) {
+        if (j < i && RANK[at[o]] < RANK[v]) at[o] = v;
+        if (j > i && RANK[at[o]] > RANK[v]) at[o] = o === 'low' && v === 'request' ? 'comment' : v;
+      });
+      ORDER.forEach(function (o) { if (o !== lv) segs[o].redraw(); });
+      save();
+    }
+    var rows = ORDER.map(function (lv) {
+      var opts = [{ value: 'comment', label: 'Comment' }, { value: 'request', label: 'Comment and request changes' }];
+      if (lv !== 'critical') opts.unshift({ value: 'summary', label: 'Summary only' });  // Critical findings always get a comment
+      if (lv === 'low') opts.pop();  // changes are never requested over Low findings alone
+      var holder = el('div', 'lv-seg');
+      segs[lv] = { redraw: function () { holder.textContent = ''; holder.appendChild(seg(opts, at[lv], function (v) { pick(lv, v); })); } };
+      segs[lv].redraw();
+      var name = el('span', 'lv-name');
+      name.appendChild(el('span', 'dot lv-' + lv)); name.appendChild(document.createTextNode(NAMES[lv]));
+      var r = formRow('', holder);
+      r.firstChild.textContent = ''; r.firstChild.appendChild(name);
+      return r;
+    });
+    rows.push(hint(formRow('If nothing gets a comment', seg([{ value: 'clean', label: 'Approve' }, { value: 'never', label: 'Comment only' }], p.approve_when,
+      function (v) { p.approve_when = v; })), 'Summary only: counted in the review’s summary comment, with no comment of its own. Approve: when no finding gets a comment.'));
+    return rows;
+  }
   /** A policy's Authors: chips for the people picked, and a search of GitHub/GitLab people by username or email. */
   function authorPicker(p) {
     var box = el('div', 'author-pick'), chips = el('div', 'chips'), list = el('div', 'people-list'), by = 'user', seq = 0, timer = null;
@@ -4196,12 +4241,9 @@
       card.appendChild(keepRow);
       card.appendChild(folderRow);
       sec('What it posts');
-      card.appendChild(formRow('Comment on', seg(A_LEVELS, p.post_min_level, set('post_min_level'))));
+      postingRows(p).forEach(function (r) { card.appendChild(r); });
       card.appendChild(hint(formRow('At most', num('max_comments', 0, 50)), 'Comments in one review, the most severe first; the rest are counted in the summary.'));
       card.appendChild(formRow('Suggested fixes', yesno('include_fixes', 'Include them', 'Leave them out')));
-      card.appendChild(hint(formRow('Approve', seg([{ value: 'clean', label: 'When nothing at that level' }, { value: 'never', label: 'Never' }], p.approve_when, set('approve_when'))),
-        'Approves when the review finds nothing at or above the level you comment on.'));
-      card.appendChild(formRow('Request changes', seg([{ value: 'critical', label: 'On Critical' }, { value: 'medium', label: 'On Medium and up' }, { value: 'never', label: 'Never' }], p.request_changes_on, set('request_changes_on'))));
       card.appendChild(hint(formRow('Its own daily limit', num('daily_limit', 0, 100)), '0: only the overall limit of ' + d.daily_limit + ' a day (Settings) applies.'));
       sec('Permission');
       card.appendChild(hint(formRow('Mode', seg([{ value: 'draft', label: 'Draft: wait for me' }, { value: 'post', label: 'Post as me' }], p.mode, set('mode'))),

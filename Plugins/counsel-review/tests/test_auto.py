@@ -289,7 +289,7 @@ class RunTest(AutoCase):
         self.assertIn('critical thing F2', c['body'])
         self.assertIn('What is wrong in F2.', c['body'])
         self.assertNotIn('deny()', c['body'])  # include_fixes is off
-        self.assertIn('1 comment below (1 Critical). 1 more at Medium or above are left out.', body['body'])
+        self.assertIn('1 comment below (1 Critical). 1 more at Medium or above are left out. Also found 1 Low, not commented on.', body['body'])
 
     def test_a_review_with_nothing_to_review_is_skipped(self):
         auto.save(policy(mode='post'))

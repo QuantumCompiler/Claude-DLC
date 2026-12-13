@@ -547,6 +547,9 @@ def _summary(p: dict, posted: list, found: list, decision: str) -> str:
         more = sum(1 for x in found if x['level'] in LEVELS[:LEVELS.index(p['post_min_level']) + 1]) - len(posted)
         if more > 0:
             text += f' {more} more at {level} or above are left out.'
+    below = [x for x in found if x['level'] in LEVELS[LEVELS.index(p['post_min_level']) + 1:]]
+    if below:  # Summary only: counted here, with no comment of their own
+        text += f' Also found {counts(below)}, not commented on.'
     return text
 
 
