@@ -20,7 +20,7 @@ class TriageTest(DataDirCase):
         triage.save(d, 'F1', note='Fix before Friday.')
         t = triage.load(d)['findings']['F1']
         self.assertEqual((t['verdict'], t['note'], t['added']), ('valid', 'Fix before Friday.', False))
-        self.assertEqual(triage.summary(d), {'total': 2, 'judged': 1, 'added': 0, 'decision': 'comment', 'has_comment': False})
+        self.assertEqual(triage.summary(d), {'total': 2, 'judged': 1, 'added': 0, 'auto': 0, 'decision': 'comment', 'has_comment': False})
         triage.save(d, 'F1', verdict=None)
         self.assertIsNone(triage.load(d)['findings']['F1']['verdict'])
 
@@ -140,6 +140,28 @@ class TriageTest(DataDirCase):
         self.assertFalse(triage.picked(d)['findings'][0]['pending'])  # the signature doesn't make Claude rewrite it
         triage.save(d, 'F1', sign=True, write='typed', note='My own words.')
         self.assertNotIn('Taylor', comments.preview(d)['inline'][0]['body'])  # typed comments are never signed
+
+    def test_auto_leaves_the_call_to_claude_and_the_report_waits_for_it(self):
+        d = self.review()
+        triage.save(d, 'F1', added=True, verdict='valid')
+        triage.save(d, 'F1', auto=True)
+        t = triage.load(d)['findings']['F1']
+        self.assertEqual((t['added'], t['verdict'], t['custom']), (False, None, False))
+        self.assertEqual(triage.undecided(d), ['F1'])
+        with self.assertRaises(generated.NeedsClaude) as e:
+            generated.generate(d)
+        self.assertEqual(e.exception.decide, ['F1'])
+        triage.decided(d, 'F1', True, 'The handler really runs before the token check.')
+        self.assertEqual(triage.undecided(d), [])
+        [g] = triage.picked(d)['findings']
+        self.assertTrue(g['pending'] and g['brief']['decides'])  # Claude writes the comment too
+        triage.written(d, 'F1', 'Check the token first.')
+        self.assertEqual(generated.generate(d)['n'], 1)
+        with self.assertRaisesRegex(ValueError, 'not left to Claude'):
+            triage.decided(d, 'F2', True)
+        triage.save(d, 'F1', verdict='unsure', added=False)  # your own call takes Auto off
+        t = triage.load(d)['findings']['F1']
+        self.assertFalse(t.get('auto') or t.get('decided'))
 
     def test_markdown_and_posting_come_from_a_generated_report(self):
         import subprocess

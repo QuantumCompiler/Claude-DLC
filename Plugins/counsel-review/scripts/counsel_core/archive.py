@@ -287,7 +287,7 @@ def generate_report(run_id: str) -> dict:
     try:
         rep = generated.generate(d)
     except generated.NeedsClaude as e:
-        return {'needs_claude': e.ids}
+        return {'needs_claude': e.ids, 'to_decide': e.decide}
     return {'report': rep['n']}
 
 

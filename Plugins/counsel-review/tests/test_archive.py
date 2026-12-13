@@ -48,7 +48,7 @@ class ArchiveTest(DataDirCase):
             archive.export_md(run_id)
         fid = archive.detail(run_id)['findings'][0]['id']
         triage.save(d, fid, added=True)
-        self.assertEqual(archive.generate_report(run_id), {'needs_claude': [fid]})
+        self.assertEqual(archive.generate_report(run_id), {'needs_claude': [fid], 'to_decide': []})
         triage.save(d, fid, write='typed', note='Make it three.')
         self.assertEqual(archive.generate_report(run_id), {'report': 1})
         r = archive.detail(run_id)

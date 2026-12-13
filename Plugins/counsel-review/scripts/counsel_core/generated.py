@@ -21,11 +21,18 @@ from . import triage
 
 
 class NeedsClaude(ValueError):
-    """Some added findings have a comment Claude has not written yet."""
+    """Some findings are left to Claude (Auto) and not decided yet, or added with a comment it has not
+    written yet."""
 
-    def __init__(self, ids):
-        super().__init__(f"write the comments first: {', '.join(ids)} (counsel written --run … --finding …)")
-        self.ids = ids
+    def __init__(self, ids, decide=()):
+        what = []
+        if decide:
+            what.append(f"decide {', '.join(decide)} (counsel decided --run … --finding … --add yes|no)")
+        if ids:
+            what.append(f"write the comments for {', '.join(ids)} (counsel written --run … --finding …)")
+        super().__init__('first ' + ' and '.join(what))
+        self.ids = list(decide) + [i for i in ids if i not in decide]
+        self.decide = list(decide)
 
 
 def _path(run_dir) -> Path:
@@ -65,8 +72,9 @@ def generate(run_dir) -> dict:
     """Freezes the review as it stands into a new report. Refused while Claude still owes comments."""
     found = triage.picked(run_dir)
     waiting = [f['id'] for f in found['findings'] if f.get('pending')]
-    if waiting:
-        raise NeedsClaude(waiting)
+    decide = triage.undecided(run_dir)
+    if waiting or decide:
+        raise NeedsClaude(waiting, decide)
     review = triage.load(run_dir)['review']
     data = load(run_dir)
     rep = {'n': len(data['reports']) + 1, 'at': time.time(), 'decision': review['decision'],

@@ -147,7 +147,7 @@ def cmd_picked(a):
             'pr': {'number': pr['number'], 'url': pr.get('url'), 'title': pr.get('title')} if pr else None,
             'post': archive.post_target(change),
             'report': _latest_report(d),
-            'to_write': _to_write(d)} | triage.summary(d)
+            'to_decide': _to_decide(d), 'to_write': _to_write(d)} | triage.summary(d)
 
 
 def _latest_report(d) -> dict | None:
@@ -157,6 +157,26 @@ def _latest_report(d) -> dict | None:
         return None
     return {'n': rep['n'], 'decision': rep['decision'], 'findings': len(rep['findings']),
             'post_check': generated.post_check(d)}
+
+
+def _material(f) -> dict:
+    """What Claude may use about one finding: the reviewer's account, and every code spot with its code."""
+    from counsel_core import triage
+    locs = triage.locations(f)
+    return {'id': f['id'], 'level': f['level'], 'title': f['title'], 'summary': f['blurb'],
+            'evidence': f.get('evidence') or [], 'reviewer_context': f.get('beyond_diff', ''),
+            'spots': [{'index': i, 'file': x['file'], 'lines': [x['start_line'], x['end_line']],
+                       'why': x.get('why', ''), 'on_changed_lines': x.get('in_diff', True),
+                       'code': '\n'.join((x.get('snippet') or {}).get('lines', []))} for i, x in enumerate(locs)],
+            'fix': f.get('fix')}
+
+
+def _to_decide(d) -> list:
+    """The findings left to Claude (Auto) that it decides now: in the review or not."""
+    from counsel_core import triage
+    found = json.loads((d / 'findings.json').read_text())
+    ids = set(triage.undecided(d))
+    return [_material(f) for f in found.get('findings', []) if f.get('id') in ids]
 
 
 def _to_write(d) -> list:
@@ -172,17 +192,19 @@ def _to_write(d) -> list:
         h = triage.how(f, t)
         if not h['pending']:
             continue
-        locs = triage.locations(f)
-        out.append({'id': f['id'], 'level': f['level'], 'title': f['title'], 'summary': f['blurb'],
-                    'evidence': f.get('evidence') or [], 'reviewer_context': f.get('beyond_diff', ''),
-                    'spots': [{'index': i, 'file': x['file'], 'lines': [x['start_line'], x['end_line']],
-                               'why': x.get('why', ''), 'on_changed_lines': x.get('in_diff', True),
-                               'code': '\n'.join((x.get('snippet') or {}).get('lines', []))} for i, x in enumerate(locs)],
-                    'fix': f.get('fix'),
+        out.append({**_material(f),
                     'spot': None if h['brief']['decides'] else h['anchor'],
                     'include_fix': None if h['brief']['decides'] else h['include_fix'],
                     **h['brief']})
     return out
+
+
+@command('decided')
+def cmd_decided(a):
+    """Saves Claude's call on a finding left to it (Auto): --add yes or no, with a one-line reason on stdin."""
+    from counsel_core import triage
+    triage.decided(runs.run_dir(a.run), a.finding, a.add == 'yes', sys.stdin.read())
+    return {'saved': a.finding, 'added': a.add == 'yes'}
 
 
 @command('written')
@@ -349,6 +371,10 @@ def parser():
     cm.add_argument('--report', action='store_true', help="the latest generated report's findings not posted before")
     sub.add_parser('report', help='generate the report from the choices in the app').add_argument('--run', required=True)
     sub.add_parser('picked').add_argument('--run', required=True)
+    dc = sub.add_parser('decided', help="Claude's call on a finding left to it (Auto); a one-line reason on stdin")
+    dc.add_argument('--run', required=True)
+    dc.add_argument('--finding', required=True)
+    dc.add_argument('--add', required=True, choices=('yes', 'no'))
     wr = sub.add_parser('written', help="Claude's comment for one finding, on stdin")
     wr.add_argument('--run', required=True)
     wr.add_argument('--finding', required=True)

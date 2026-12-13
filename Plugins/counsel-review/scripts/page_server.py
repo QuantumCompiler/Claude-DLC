@@ -229,7 +229,7 @@ def set_triage(body) -> dict:
     if not isinstance(body, dict):
         raise ValueError('expected {"id", "finding", and any of "verdict", "note", "added"}')
     d = archive._check_id(body.get('id'))
-    kw = {k: body[k] for k in ('verdict', 'note', 'attach', 'added', 'anchor', 'include_fix', 'custom', 'write', 'length', 'human', 'sign', 'signature') if k in body}
+    kw = {k: body[k] for k in ('verdict', 'note', 'attach', 'added', 'anchor', 'include_fix', 'custom', 'write', 'length', 'human', 'sign', 'signature', 'auto') if k in body}
     data = triage.save(d, body.get('finding'), **kw)
     return {'triage': data['findings'], 'review': data['review'], 'summary': triage.summary(d)}
 

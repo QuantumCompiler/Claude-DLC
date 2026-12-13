@@ -251,6 +251,9 @@
   .pick-pair button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .pick-pair button:disabled { cursor: default; }
   .pick-pair .pick-add.on { background: color-mix(in srgb, var(--ok) 20%, transparent); color: var(--ok); font-weight: 600; }
+  .pick-pair .pick-auto.on { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); font-weight: 600; }
+  .chip.auto { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+  .chip.auto.left-out { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--dim); }
   .pick-pair .pick-ignore.on { background: color-mix(in srgb, var(--text) 16%, transparent); color: var(--text); font-weight: 600; }
   details.finding.ignored > summary .title, details.finding.ignored > summary .where { opacity: .5; }
   .decide .switch span::after { width: 14px; height: 14px; }
@@ -1730,7 +1733,9 @@
         api('/api/review/generate', { method: 'POST', body: JSON.stringify({ id: r.run_id }) }).then(function (d) {
           if (d.needs_claude) {
             return post({ kind: 'send_review', id: r.run_id, what: 'report' }).then(function () {
-              say('Claude is writing ' + d.needs_claude.length + ' comment' + (d.needs_claude.length === 1 ? '' : 's') + ' in your Claude Code conversation, then generates the report. It shows up here when it’s ready.', 'good');
+              var nd = (d.to_decide || []).length, nw = d.needs_claude.length - nd;
+              var doing = [nd ? 'deciding ' + nd + ' finding' + (nd === 1 ? '' : 's') + ' left to it' : '', nw ? 'writing ' + nw + ' comment' + (nw === 1 ? '' : 's') : ''].filter(Boolean).join(' and ');
+              say('Claude is ' + doing + ' in your Claude Code conversation, then generates the report. It shows up here when it’s ready.', 'good');
             });
           }
           if (onReport) onReport();
@@ -2284,33 +2289,41 @@
       });
       return wrap;
     }
-    /** Add | Ignore, beside You decide: one side at a time, without opening the finding. Add puts it in the review
-     *  as valid (as Add to the review does); Ignore marks it not valid and keeps it out. Clicking the side that is
-     *  on clears both: not judged, not added. */
+    /** Add | Ignore | Auto, beside You decide: one side at a time, without opening the finding. Add puts it in
+     *  the review as valid (as Add to the review does); Ignore marks it not valid and keeps it out; Auto leaves it
+     *  to Claude, which decides at Generate report whether it goes in, and its spot, fix and comment. Clicking
+     *  the side that is on clears it: not judged, not added. */
     function addToggle(x, redraw, det) {
-      var pair = el('span', 'pick-pair'), add = el('button', 'pick-add', 'Add'), ign = el('button', 'pick-ignore', 'Ignore');
-      add.type = ign.type = 'button';
-      pair.appendChild(add); pair.appendChild(ign);
-      function side(t) { return t.added ? 'add' : t.verdict === 'invalid' ? 'ignore' : null; }
+      var pair = el('span', 'pick-pair'), btns = {};
+      [['add', 'Add'], ['ignore', 'Ignore'], ['auto', 'Auto']].forEach(function (o) {
+        var b = el('button', 'pick-' + o[0], o[1]); b.type = 'button';
+        b.addEventListener('click', pick(o[0]));
+        btns[o[0]] = b; pair.appendChild(b);
+      });
+      function side(t) { return t.auto ? 'auto' : t.added ? 'add' : t.verdict === 'invalid' ? 'ignore' : null; }
+      var TIPS = { add: ['Add to the review, as valid.', 'In the review. Click to clear it.'],
+        ignore: ['Ignore: not valid, kept out of the review.', 'Ignored (not valid). Click to clear it.'],
+        auto: ['Auto: Claude decides at Generate report whether it goes in, and its spot, fix and comment.', 'Left to Claude. Click to clear it.'] };
       function draw() {
-        var now = side(callOf(x.id));
-        add.classList.toggle('on', now === 'add'); ign.classList.toggle('on', now === 'ignore');
-        add.setAttribute('aria-pressed', now === 'add' ? 'true' : 'false'); ign.setAttribute('aria-pressed', now === 'ignore' ? 'true' : 'false');
-        add.title = now === 'add' ? 'In the review. Click to clear it.' : 'Add to the review, as valid.';
-        ign.title = now === 'ignore' ? 'Ignored (not valid). Click to clear it.' : 'Ignore: not valid, kept out of the review.';
-        add.disabled = ign.disabled = false;
-        if (det) det.classList.toggle('ignored', now === 'ignore');
+        var t = callOf(x.id), now = side(t);
+        Object.keys(btns).forEach(function (k) {
+          btns[k].classList.toggle('on', now === k); btns[k].setAttribute('aria-pressed', now === k ? 'true' : 'false');
+          btns[k].title = TIPS[k][now === k ? 1 : 0]; btns[k].disabled = false;
+        });
+        if (det) det.classList.toggle('ignored', !t.added && t.verdict === 'invalid');
+        var sw = det && det.querySelector('.decide input');
+        if (sw) sw.checked = t.custom;  // Auto turns You decide off
       }
       function pick(which) {
         return function (ev) {
           ev.preventDefault(); ev.stopPropagation();  // inside the summary: don't open or close the finding
-          var change = side(callOf(x.id)) === which ? { added: false, verdict: null }
-            : which === 'add' ? { added: true, verdict: 'valid' } : { added: false, verdict: 'invalid' };
-          add.disabled = ign.disabled = true;
+          var now = side(callOf(x.id));
+          var change = now === which ? (which === 'auto' ? { auto: false } : { added: false, verdict: null })
+            : which === 'add' ? { added: true, verdict: 'valid' } : which === 'ignore' ? { added: false, verdict: 'invalid' } : { auto: true };
+          Object.keys(btns).forEach(function (k) { btns[k].disabled = true; });
           saveTriage(x.id, change).then(function () { redraw(); }).catch(function (e) { alert(e.message); draw(); });
         };
       }
-      add.addEventListener('click', pick('add')); ign.addEventListener('click', pick('ignore'));
       addSync[x.id] = draw;
       draw();
       return pair;
@@ -2424,6 +2437,13 @@
       var msg = el('span', 'note bad');
       function marksDraw() {
         marks.textContent = '';
+        if (t.auto) {
+          var dc = t.decided;
+          var c = el('span', 'chip auto' + (dc ? (dc.add ? ' added' : ' left-out') : ''), dc ? (dc.add ? 'Claude added it' : 'Claude left it out') : 'Claude decides');
+          c.title = dc ? (dc.why || '') : 'Decided when you generate the report.';
+          marks.appendChild(c);
+          return;
+        }
         if (t.verdict) marks.appendChild(el('span', 'chip verdict-' + t.verdict, VERDICT_LABELS[t.verdict]));
         if (t.added) marks.appendChild(el('span', 'chip added', 'in the review'));
       }
