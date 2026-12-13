@@ -449,7 +449,10 @@ def show(kind: str, name: str) -> dict:
         raise ValueError(f'the store has no {KINDS[kind]["label"]} named {name}')
     out = {'item': dict(e) | _state(kind, name, e, lock()), 'commit': ix['commit'], 'text': _fetch_text(ix['commit'], e)}
     if kind == 'routine':
-        out['also'] = [p['name'] for p in _plan(ix, kind, name, strict=False)[1:]]
+        try:
+            out['also'] = [x['e']['name'] for x in _install_plan(ix, kind, name, lock())[0][1:]]
+        except ValueError:
+            out['also'] = [p['name'] for p in _plan(ix, kind, name, strict=False)[1:]]
     f = _installed_file(kind, name)
     if f.is_file() and out['item']['update']:
         out['diff'] = _diff(f.read_text(), out['text'], f'{key(kind, name)} installed', f'{key(kind, name)} in the store')
@@ -465,7 +468,7 @@ def _plan(ix: dict, kind: str, name: str, strict: bool = True) -> list:
     out = [e]
     if kind == 'routine':
         from . import catalog as cat
-        have = set(cat.skills(apply_off=False))
+        have = set(cat.skills())
         missing = []
         for s in e.get('requires') or []:
             if s in have:
@@ -519,35 +522,139 @@ def _write_all(writes: list) -> list:
     return done
 
 
+def _yours_named(kind: str, name: str) -> Path | None:
+    """Your own file with this name, capitals aside (UI-Checks and ui-checks are one file on macOS)."""
+    d = _yours_dir(kind)
+    if d.is_dir():
+        for f in d.glob('*' + KINDS[kind]['ext']):
+            if f.stem.lower() == name.lower():
+                return f
+    return None
+
+
+def _author_of(kind: str, f: Path) -> str:
+    try:
+        text = f.read_text()
+        if kind == 'skill':
+            from . import catalog as cat
+            return (cat.frontmatter(text).get('author') or '').strip()
+        import tomllib
+        return str(tomllib.loads(text).get('author') or '').strip()
+    except (OSError, ValueError):
+        return ''
+
+
+def _install_plan(ix: dict, kind: str, name: str, lk: dict) -> tuple:
+    """(steps, kept): what installing kind/name does to each file, and the skills it leaves as they are.
+    A step is {e, action, replaces}: action is install (a new file), update (a store install with an older
+    version) or replace (one of yours with that name goes to the trash folder). The item itself replaces one of
+    yours with its name, since you chose it; a skill it needs replaces yours only when yours is by the same author."""
+    e = _entry(ix, kind, name)
+    if e is None:
+        raise ValueError(f'the store has no {KINDS[kind]["label"]} named {name}')
+    label = KINDS[kind]['label']
+    st = _state(kind, name, e, lk)
+    if st['installed']:
+        raise ValueError(f"{label} {name} is already installed{'; use update' if st['update'] else ''}")
+    mine = _yours_named(kind, name)
+    steps = [{'e': e, 'action': 'replace' if mine else 'install', 'replaces': mine}]
+    kept = []
+    if kind == 'routine':
+        nowhere = []
+        for s in e.get('requires') or []:
+            se = _entry(ix, 'skill', s)
+            if se is None:
+                from . import catalog as cat
+                if s not in cat.skills():
+                    nowhere.append(s)
+                continue
+            sst = _state('skill', s, se, lk)
+            yours = _yours_named('skill', s)
+            if yours is not None:
+                if _author_of('skill', yours) and _author_of('skill', yours) == se.get('author'):
+                    steps.append({'e': se, 'action': 'replace', 'replaces': yours})
+                else:
+                    kept.append(f'{s}: your own {yours.stem} is kept and used (it isn’t by {se.get("author") or "the store item’s author"})')
+            elif sst['installed']:
+                if sst['update'] and not sst['edited']:
+                    steps.append({'e': se, 'action': 'update', 'replaces': None})
+                elif sst['update']:
+                    kept.append(f'{s}: you edited the installed copy, so it is kept; update it from the Store to replace your edits')
+            else:
+                steps.append({'e': se, 'action': 'install', 'replaces': None})
+        if nowhere:
+            raise ValueError(f"routine {name} needs review skills that are nowhere, not even in the store: {', '.join(nowhere)}")
+    old = [f"{KINDS[x['e']['kind']]['label']} {x['e']['name']} needs counsel-review {x['e']['min_plugin']} or later; this is "
+           f"{plugin_version()}. Update the plugin first" for x in steps if _state(x['e']['kind'], x['e']['name'], x['e'], lk)['too_new']]
+    if old:
+        raise ValueError('; '.join(old))
+    return steps, kept
+
+
 def install(kind: str, name: str, yes: bool = False, commit: str | None = None) -> dict:
-    """Without yes: the plan with every file's whole text, to read first. With yes: installs exactly that,
-    at `commit` when given (the one the person saw), all or nothing, and records it in lock.json."""
+    """Without yes: the plan with every file's whole text and what each does, to read first. With yes: installs
+    exactly that, at `commit` when given (the one the person saw), all or nothing, and records it in lock.json.
+    One of yours it replaces goes to the trash folder; when that was the default routine, the default follows."""
+    from . import settings
     ix = fetch_index(commit)
     if ix['offline']:
         raise Offline(ix['error'] + '; nothing can be installed until the store can be reached')
     lk = lock()
-    plan = _plan(ix, kind, name)
-    bad = _refusals(plan, lk)
-    if bad:
-        raise ValueError('; '.join(bad))
-    texts = [(e, _fetch_text(ix['commit'], e)) for e in plan]
-    preview = [{'kind': e['kind'], 'name': e['name'], 'version': e['version'], 'author': e['author'],
-                'sha256': e['sha256'], 'text': t} for e, t in texts]
+    steps, kept = _install_plan(ix, kind, name, lk)
+    texts = [(x, _fetch_text(ix['commit'], x['e'])) for x in steps]
+    preview = [{'kind': x['e']['kind'], 'name': x['e']['name'], 'version': x['e']['version'], 'author': x['e']['author'],
+                'sha256': x['e']['sha256'], 'text': t, 'action': x['action'],
+                'replaces': x['replaces'].stem if x['replaces'] else None,
+                'from_version': (lk['items'].get(key(x['e']['kind'], x['e']['name'])) or {}).get('version') if x['action'] == 'update' else None}
+               for x, t in texts]
     if not yes:
-        return {'commit': ix['commit'], 'plan': preview, 'installed': False,
+        return {'commit': ix['commit'], 'plan': preview, 'kept': kept, 'installed': False,
                 'next': f'read every file above, then run `store install {key(kind, name)} --yes`'}
-    written = _write_all([(_installed_file(e['kind'], e['name']), t, False) for e, t in texts])
+    from . import manage, renames
+    was_default = settings.load()['routine']
+    trashed = []
     try:
-        for i, (e, _) in enumerate(texts):
-            lk['items'][key(e['kind'], e['name'])] = {
-                'source': ix.get('source', 'official'), 'commit': ix['commit'], 'version': e['version'],
-                'sha256': e['sha256'], 'installed': _now(), 'with': key(kind, name) if i else None}
+        for x, _ in texts:
+            if x['replaces'] is not None:
+                trashed.append((x['replaces'], manage._trash(x['replaces'])))
+        written = _write_all([(_installed_file(x['e']['kind'], x['e']['name']), t, x['action'] == 'update') for x, t in texts])
+    except Exception:
+        for orig, moved in trashed:
+            moved.replace(orig)
+        raise
+    try:
+        for i, (x, _) in enumerate(texts):
+            k = key(x['e']['kind'], x['e']['name'])
+            lk['items'][k] = {
+                'source': ix.get('source', 'official'), 'commit': ix['commit'], 'version': x['e']['version'],
+                'sha256': x['e']['sha256'], 'installed': _now(),
+                'with': (lk['items'].get(k) or {}).get('with') if x['action'] == 'update' else (key(kind, name) if i else None)}
         _save_lock(lk)
     except Exception:
         for f in written:
             f.unlink(missing_ok=True)
+        for orig, moved in trashed:
+            moved.replace(orig)
         raise
-    return {'commit': ix['commit'], 'plan': preview, 'installed': True, 'written': [str(f) for f in written]}
+    out = {'commit': ix['commit'], 'plan': preview, 'kept': kept, 'installed': True, 'written': [str(f) for f in written],
+           'trashed': [str(m) for _, m in trashed], 'default_routine': None}
+    for orig, _ in trashed:
+        kd = 'routine' if orig.suffix == '.toml' else 'skill'
+        new = name if kd == kind and orig.stem.lower() == name.lower() else orig.stem
+        if new != orig.stem:
+            renames.record(kd, orig.stem, new)  # an old review that ran yours finds this one
+    if kind == 'routine':
+        from . import routines as rts
+        mine = steps[0]['replaces']
+        try:
+            rts.load(was_default)
+            stale = mine is not None and was_default.lower() == mine.stem.lower()
+        except ValueError:
+            stale = True  # no default routine runs now: this one becomes it
+        if stale:
+            settings.save({'routine': name}, [])
+            out['default_routine'] = name
+    return out
 
 
 def install_skills(names: list, yes: bool = False, commit: str | None = None) -> dict:

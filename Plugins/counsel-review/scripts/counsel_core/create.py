@@ -84,7 +84,7 @@ def check(draft) -> list:
         return ['skills must be a list']
     if not new and rout is None:
         return ['the draft has no skill and no routine']
-    existing = set(catalog.skills(apply_off=False))
+    existing = set(catalog.skills())
     out, names = [], set()
     for s in new:
         out += _skill_problems(s, existing | names)
@@ -97,7 +97,7 @@ def check(draft) -> list:
 
 def skill_markdown(s: dict) -> str:
     """A review skill file in the store skills' shape."""
-    lines = ['---', f"name: {s['name']}", f"applies: {s['applies'].strip()}", 'enabled: true', '---',
+    lines = ['---', f"name: {s['name']}", f"applies: {s['applies'].strip()}", '---',
              f"# {s['title'].strip()}", '', s['summary'].strip(), '', '## Investigate', '']
     lines += [f'- {x.strip()}' for x in s['investigate']]
     lines += ['', '## Levels', '']
@@ -148,7 +148,7 @@ def save(draft) -> dict:
 
 
 def show_skill(name: str) -> dict:
-    s = catalog.skills(apply_off=False).get(name)
+    s = catalog.skills().get(name)
     if s is None:
         raise ValueError(f'no review skill named {name!r}')
     from pathlib import Path

@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.4.0.
+Status: version 0.5.0.
 
 ## Install
 
@@ -47,7 +47,7 @@ You can also just ask: "review my branch", "review MR 97 and post it". The skill
 | Input | Values | Default |
 | --- | --- | --- |
 | mode | `self`: your branch against its base. `peer`: a PR/MR by number (`482`, `#482`, `!97`) or URL | `self` |
-| routine | `default` (every enabled skill, the hunter chooses), or one of your own | `default` |
+| routine | `default` (the ten general skills, the hunter chooses), or another installed routine | `default` |
 | context | `--context <path>`, once per folder or file (quoted when it has spaces): extra context the reviewers read | none |
 | repo | `--repo <folder>`: the repository to review when it isn't the conversation's own (self: the branch checked out there; peer: your local copy of the PR's repository). `--diff-only` (peer, with the PR/MR link): no repository at all, only the diff. `--clone` (peer, with the PR/MR link): the link's repository is cloned into the plugin's data folder and reused | the conversation's repository |
 
@@ -61,7 +61,6 @@ Change the defaults with **Save mode and routine as my defaults** on the New Rev
 - **Models:** the hunter's and the reviewers' (`inherit` is this session's model; `haiku`, `sonnet`, `opus`, `fable`).
 - **GitLab:** self-hosted GitLab servers, comma-separated.
 - **Git access tokens:** a GitHub and a GitLab token, each optional (see below).
-- **Review skills:** an on/off switch for each one. A skill switched off is left out of routines that use `"all"`; a routine that names it still runs it.
 
 Each setting shows whether it is the default, set in the file, or changed and not saved yet. **Reset to default** puts one back, and **Save** writes every change at once. A value that isn't allowed is refused with the reason, and nothing is saved.
 
@@ -75,7 +74,6 @@ routine = "default"
 gitlab_hosts = ["gitlab.example.com"]   # self-hosted GitLab
 hunter_model = "sonnet"
 reviewer_model = "inherit"
-skills_off = ["performance"]           # review skills switched off
 ```
 
 ### Git access tokens
@@ -152,27 +150,29 @@ Each routine's and skill's page in Routines & Skills has **Edit** and **Delete**
 | Yours | Changes it in place | Moves it to `trash/` in the data folder (nothing is erased). A skill is first taken out of every routine that runs it, and its switch is cleared; refused only for a routine's one skill (give that routine another skill first) and for the default routine |
 | From the store | Changes the installed file; the Store then shows it as edited and asks before an update replaces your edits | Removes it, as the Store does, after taking a skill out of the routines that run it; install it again from the Store any time |
 
-A routine is edited in a form: its title, every skill that is on or the ones you tick, whether the hunter picks or all run, the minimum level and its notes. A skill is edited as its whole text, and saved only if it passes the same checks as Create and the store, keeping its name. **Renaming.** Both editors have a **Name** field: letters (capitals too), digits and dashes. Two names that differ only in capitals, like `UI-Checks` and `ui-checks`, can't both exist, since they'd be the same file on macOS and Windows; changing only the capitals of one's own name works. Renaming updates everything that uses the name: the routines that run the skill (yours and ones from the store), whether it is on or off, and the default routine. Past reviews keep working: their **Run again** and `--routine <old name>` find it under the new name (the old names are kept in `renamed.json` in the data folder). Renaming one from the store makes it yours, so the Store no longer updates it, and a store routine whose skill you renamed shows as edited there. Renaming `default` keeps it the default routine. A save is refused if the file changed since the page opened it, so two tabs can't overwrite each other. Reviews are started from New Review, not from here.
+A routine is edited in a form: its title, every installed skill or the ones you tick, whether the hunter picks or all run, the minimum level and its notes. A skill is edited as its whole text, and saved only if it passes the same checks as Create and the store, keeping its name. **Renaming.** Both editors have a **Name** field: letters (capitals too), digits and dashes. Two names that differ only in capitals, like `UI-Checks` and `ui-checks`, can't both exist, since they'd be the same file on macOS and Windows; changing only the capitals of one's own name works. Renaming updates everything that uses the name: the routines that run the skill (yours and ones from the store), and the default routine. Past reviews keep working: their **Run again** and `--routine <old name>` find it under the new name (the old names are kept in `renamed.json` in the data folder). Renaming one from the store makes it yours, so the Store no longer updates it, and a store routine whose skill you renamed shows as edited there. Renaming `default` keeps it the default routine. A save is refused if the file changed since the page opened it, so two tabs can't overwrite each other. Reviews are started from New Review, not from here.
 
 ### Creating one
 
-`/counsel-review:create` (or `/cr create`, or **New routine** / **New skill** under Routines & Skills) opens the app's **Create** view: a chat separate from your main conversation.
+**A routine** is only a choice of skills, so it is a form: **New routine** under Routines & Skills (or **New routine with them** after selecting skills in the list). Give it a name, tick its skills (or every installed skill), and choose whether the hunter picks among them or all run, the minimum level and any notes. A name already taken is refused.
+Each skill is a row that opens, like a finding, to what it checks. The routine's own skills come first, numbered: drag one by its handle (or focus the handle and use the arrow keys) to set their order. Reviewers are started in that order, and findings of the same level are listed in it. A routine of every installed skill runs them in name order.
 
-1. It asks whether you want a new review skill or a new routine.
-2. **A skill:** it asks what the skill should look for and what makes a finding Critical, Medium or Low, then drafts it in the store skills' shape.
-3. **A routine:** it first asks whether to use **existing skills**, **brand new skills** made for the routine, or **a mix**. Existing skills come as a checklist, each with what it applies to. It drafts any new ones, then asks whether the hunter chooses the skills or all always run, the minimum level, notes and a name.
-4. It checks the draft and shows it as a card with **Save**, **Keep talking** and **Cancel**. Nothing is written until you press Save, and nothing that exists is ever replaced.
+**A review skill** is made in a chat: `/counsel-review:create` (or `/cr create`, or **New skill** under Routines & Skills) opens the app's **Create** view, separate from your main conversation.
+
+1. It asks what the skill should look for and what makes a finding Critical, Medium or Low, then drafts it in the store skills' shape. Asked for a routine, it points you to the New routine form.
+2. It checks the draft and shows it as a card with **Save**, **Keep talking** and **Cancel**. Nothing is written until you press Save, and nothing that exists is ever replaced.
 
 The reply box grows as you type (Enter sends, Shift+Enter starts a new line) and can be resized by its corner.
 
-The mod runs the chat itself with this session's model, so there is no API key to set up and your main conversation sees none of it. The model can only list and read review skills, check a draft and propose it. Without the mod, the same command asks the same questions in the main conversation.
+The mod runs the chat itself with this session's model, so there is no API key to set up and your main conversation sees none of it. The model can only list and read review skills, check a draft and propose it. Without the mod, the same command asks the same questions in the main conversation, and there it can also make a routine by picking installed skills.
 
 ## The store
 
 The store holds every review skill and routine, the ten general ones and those people shared, in this repository's [`Store/counsel-review/`](../../Store/counsel-review/). `/cr store` (or `/counsel-review:store`, or **Store** in the app) lists them by kind, each with its author, version and state: **available**, **installed**, **update** (the store has a newer version), **edited** (you changed the installed file by hand) or **shadowed** (one of yours now has its name and is used instead).
 
 - **Install:** opening an item shows its whole file; for a routine, also every review skill it needs that you don't have, which installs with it. Nothing is written until you press **I've read it: install**, and then exactly what you read is installed: every file comes from the one commit you saw, checked against the sha256 and size in the store's index and against the same checks Create uses. A routine whose skills don't all arrive installs nothing.
-- **Names:** a store item never replaces one of yours; one with a taken name is refused, and says which.
+- **One of yours with the same name** (capitals aside): installing replaces it, and the preview says so first; yours goes to the trash folder, nothing is erased. If it was the default routine, the store's becomes the default. A skill a routine needs replaces yours only when yours is by the same author; otherwise yours is kept and the routine uses it, and the preview says so.
+- **Skills a routine needs:** ones you don't have install with it; ones installed from the store with a newer version there are updated with it (unless you edited them by hand, which keeps them).
 - **Update:** an item with a newer version shows what changed as a diff, and updates on **Update to …**. One you edited by hand is replaced only if you tick that you want your edits replaced. Nothing updates by itself.
 - **Remove:** a skill a routine of yours or the store's runs is taken out of those routines first (refused when it is a routine's only skill). Removing a routine offers to remove the skills that came with it and nothing else uses.
 - **Copy to mine:** copies an installed item to your own skills or routines under a new name, without its store keys, to change freely.
@@ -201,9 +201,9 @@ prepares one of your skills or routines for the store in your clone: it copies t
 | **Home** | Reviews running now, each as a card with its progress; the latest review of this repository; and a card for each view |
 | **Reviews** | **Running now** at the top, then the archive of every review on this machine, newest first, filtered by repository (it starts on the one you are in). **New Review** opens the form (see below), then **Start review** |
 | A review | Everything about one review: what was reviewed, when, how long it took; its findings by level (click a count to hide a level), each opening to the code, the reasoning, what lies beyond the diff, the suggested fix and why the reviewer thinks it is real, with your own call on it (see below); the hunter's plan (which skills ran on which files, and which were skipped and why); the findings the checker dropped and why, folded under **Dropped** at the foot of Findings; the Generate report steps; and **Reports and posts**, every report and post with their threads and replies (see [Reports and posts](#reports-and-posts)). **Run again…** opens a dialog to run the review again with changes (see [Run again](#run-again)); **Delete** removes it for good, after asking |
-| **Routines & Skills** | Every routine (its skills, who picks them, the minimum level, its recent reviews) and every review skill in full, with the routines that use it. Ones installed from the store carry a **store** tag and link to their Store entry. **Default routine** at the top of the routines picks the one a bare `/cr self` and New Review start with (marked **default**). Each review skill has an on/off switch, saved at once: off, a routine that runs every skill that is on (like default) leaves it out, while a routine that names it still runs it; **Turn every skill back on** undoes them all. **Edit** and **Delete** on each one (see [Editing and deleting](#editing-and-deleting)); **New routine** and **New skill** start a Create chat |
+| **Routines & Skills** | Every routine (its skills, who picks them, the minimum level, its recent reviews) and every review skill in full, with the routines that use it. Ones installed from the store carry a **store** tag and link to their Store entry. Laid out like Reviews: each section has its controls on the right of its title and one list below. **Default:** beside Routines picks the one a bare `/cr self` and New Review start with (marked **default**). The search under Review skills looks through their whole text. Review skills can be filtered (yours or the store's, by routine, or in no routine), sorted (by name, by how many routines use them, yours first), and selected several at a time to **add them to a routine**, **take them out of one**, start a **new routine with them**, or **delete** them. **Edit** and **Delete** on each one (see [Editing and deleting](#editing-and-deleting)). **New routine** opens a form; **New skill** starts a Create chat |
 | **Create** | The creator chat |
-| **Store** | Review skills and routines others shared, to install, update, remove or copy to yours (see [The store](#the-store)) |
+| **Store** | Every review skill and routine, to install, update, remove or copy to yours (see [The store](#the-store)). Laid out like Reviews: pick the kind and a state (installed, not installed, has an update, edited, shadowed) beside the title, and search by name, what it's for or author |
 | **Settings** | Every setting, saved all at once |
 
 **New Review** says exactly what will be reviewed:

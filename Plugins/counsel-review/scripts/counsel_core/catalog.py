@@ -26,7 +26,6 @@ def _read(f: Path, source: str) -> dict:
         'name': meta.get('name', f.stem),
         'path': str(f),
         'applies': meta.get('applies', ''),
-        'enabled': meta.get('enabled', 'true').lower() != 'false',
         'local': source == 'local',
         'source': source,
     }
@@ -37,29 +36,23 @@ def skill_dirs() -> list:
     return [(paths.local_dir('store') / 'skills', 'store'), (paths.local_dir('skills'), 'local')]
 
 
-def skills(apply_off: bool = True) -> dict:
-    """Every review skill, yours replacing a store one of the same name. `enabled` is its file's own
-    switch and, with apply_off, the skills_off setting; `file_enabled` is the file's switch alone."""
+def skills() -> dict:
+    """Every installed review skill, yours replacing a store one of the same name. There is no on/off: a
+    skill runs when a routine names it, or names "all"; an old `enabled:` line in a file is ignored."""
     out = {}
     for d, source in skill_dirs():
         if d.is_dir():
             for f in sorted(d.glob('*.md')):
                 s = _read(f, source)
-                s['file_enabled'] = s['enabled']
                 out[s['name']] = s
-    if apply_off:
-        from . import settings
-        off = set(settings.load()['skills_off'])
-        for s in out.values():
-            s['enabled'] = s['file_enabled'] and s['name'] not in off
     return out
 
 
 def pool(routine: dict) -> list:
-    """The skills a routine may use: every enabled one for "all", else the named ones (enabled or not)."""
+    """The skills a routine may use: every installed one for "all", else the named ones."""
     known = skills()
     if routine['skills'] == 'all':
-        return [s for s in known.values() if s['enabled']]
+        return list(known.values())
     missing = [n for n in routine['skills'] if n not in known]
     if missing:
         raise ValueError(f"routine {routine['name']!r} names review skills that aren't installed: {', '.join(missing)}; "

@@ -21,7 +21,6 @@ class StoreSkillsTest(unittest.TestCase):
                 meta = catalog.frontmatter(text)
                 self.assertEqual(meta.get('name'), name)
                 self.assertTrue(meta.get('applies'))
-                self.assertEqual(meta.get('enabled'), 'true')
                 for s in SECTIONS:
                     self.assertIn(s, text)
                 for lv in ('**Critical**', '**Medium**', '**Low**'):

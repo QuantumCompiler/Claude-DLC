@@ -38,11 +38,11 @@ class CreateTest(DataDirCase):
         f = paths.local_dir('skills') / 'api-contracts.md'
         self.assertEqual(out['written'], [str(f)])
         text = f.read_text()
-        for part in ('name: api-contracts', 'enabled: true', '# API contracts', '## Investigate', '## Levels',
+        for part in ('name: api-contracts', '# API contracts', '## Investigate', '## Levels',
                      '- **Critical**: A field clients read is removed.', '## Not a finding', '## Example', '"level": "critical"'):
             self.assertIn(part, text)
         s = catalog.skills()['api-contracts']
-        self.assertTrue(s['local'] and s['enabled'])
+        self.assertTrue(s['local'])
         self.assertEqual(s['applies'], 'Changes to HTTP handlers, request or response types')
 
     def test_mixed_routine_with_a_new_skill(self):

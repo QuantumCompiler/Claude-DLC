@@ -12,7 +12,7 @@ python3 Plugins/counsel-review/scripts/counsel.py store list
 
 Nothing installs by itself. Installing shows you the whole file first, and installs only after you say yes. Every install is pinned to one commit of this repository and checked against the checksum in `store.json`, so a later change here changes nothing on your machine until you update, after seeing what changed.
 
-A store item never replaces one of your own: one with the same name is refused.
+Installing an item with the name of one of your own replaces yours (moved to the trash folder), after the preview says so. A skill a routine needs replaces yours only when yours is by the same author.
 
 ## What is here
 

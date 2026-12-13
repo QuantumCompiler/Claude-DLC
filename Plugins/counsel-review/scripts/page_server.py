@@ -145,11 +145,8 @@ def routines_and_skills() -> dict:
         r = routines.load(n)
         out.append({'name': n, 'title': r.get('title', n), 'skills': r['skills'], 'hunter': r['hunter'], 'min_level': r['min_level'],
                     'source': routines.source(n)})
-    raw = catalog.skills(apply_off=False)
-    skills = [{'name': k['name'], 'applies': k['applies'], 'local': k['local'], 'on': k['enabled'], 'source': k['source'],
-               'file_enabled': raw[k['name']]['enabled']} for k in catalog.skills().values()]
-    s = settings.load()
-    return {'routines': out, 'skills': skills, 'default_routine': s['routine'], 'skills_off': s['skills_off']}
+    skills = [{'name': k['name'], 'applies': k['applies'], 'local': k['local'], 'source': k['source']} for k in catalog.skills().values()]
+    return {'routines': out, 'skills': skills, 'default_routine': settings.load()['routine']}
 
 
 def starter() -> dict:
@@ -171,7 +168,7 @@ def starter() -> dict:
             return {'needed': True, 'routine': r['name'], 'missing': missing,
                     'why': f"The default routine, {r['name']}, names review skills that aren’t installed: {', '.join(missing)}."}
     elif not catalog.pool(r):
-        return {'needed': True, 'routine': r['name'], 'missing': [], 'why': 'No review skill is installed and switched on.'}
+        return {'needed': True, 'routine': r['name'], 'missing': [], 'why': 'No review skill is installed.'}
     return {'needed': False, 'routine': r['name'], 'missing': [], 'why': ''}
 
 
@@ -183,16 +180,39 @@ def one_routine(name: str) -> dict:
     return r
 
 
+def file_about(kind: str, text: str) -> dict:
+    """What the Store shows of a file before its text: a skill's title and what it applies to; a routine's
+    title, skills, who picks, minimum level and notes."""
+    import re
+    import tomllib
+    if kind == 'skill':
+        from counsel_core import catalog
+        m = re.search(r'^# (.+)$', text, re.M)
+        return {'title': m.group(1).strip() if m else '', 'applies': catalog.frontmatter(text).get('applies', '')}
+    try:
+        r = tomllib.loads(text)
+    except ValueError:
+        return {}
+    return {'title': r.get('name', ''), 'skills': r.get('skills', []), 'hunter': r.get('hunter', True),
+            'min_level': r.get('min-level', 'low'), 'notes': r.get('notes', '')}
+
+
+def _with_about(plan: list) -> list:
+    return [p | {'about': file_about(p['kind'], p['text'])} for p in plan]
+
+
 def store_item(kind: str, name: str) -> dict:
     """One store item for the Store view: its whole text, and either what installing it would write (every
     file's text) or, when installed, what removing it would do."""
     from counsel_core import store
     out = store.show(kind, name)
+    out['about'] = file_about(kind, out['text'])
     if out['item']['installed']:
         out['removal'] = store.removal(kind, name)
     else:
         try:
-            out['plan'] = store.install(kind, name, commit=out['commit'])['plan']
+            pre = store.install(kind, name, commit=out['commit'])
+            out['plan'], out['kept'] = _with_about(pre['plan']), pre['kept']
         except ValueError as e:
             out['refused'] = str(e)
     return out
@@ -330,7 +350,7 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 st = starter()
                 if not st['missing']:
                     return self._json(200, st | {'plan': []})
-                return self._answer(lambda: st | store.install_skills(st['missing']))
+                return self._answer(lambda: (lambda x: st | x | {'plan': _with_about(x['plan'])})(store.install_skills(st['missing'])))
             if u.path == '/api/store/item':
                 t = _store_target({'kind': (q.get('kind') or [''])[0], 'name': (q.get('name') or [''])[0]})
                 if t is None:
@@ -387,6 +407,22 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 if not isinstance(body, dict) or not isinstance(body.get('id'), str):
                     return self._json(400, {'error': 'expected {"id": "<review id>"}'})
                 return self._answer(archive.delete, body['id'])
+            if path == '/api/manage/new':
+                from counsel_core import manage
+                if not (isinstance(body, dict) and isinstance(body.get('name'), str) and isinstance(body.get('routine'), dict)):
+                    return self._json(400, {'error': 'expected {"name": "<name>", "routine": {"title", "skills", "hunter", "min_level", "notes"}}'})
+                return self._answer(manage.new_routine, body['name'], body['routine'])
+            if path == '/api/manage/bulk':
+                from counsel_core import manage, validate
+                names = body.get('names') if isinstance(body, dict) else None
+                do = body.get('do') if isinstance(body, dict) else None
+                if not (do in ('add', 'take-out', 'delete') and isinstance(names, list) and 0 < len(names) <= 200
+                        and all(isinstance(n, str) and validate.NAME.match(n) for n in names)
+                        and (do == 'delete' or (isinstance(body.get('routine'), str) and validate.NAME.match(body['routine'])))):
+                    return self._json(400, {'error': 'expected {"do": "add|take-out|delete", "names": [skill names], "routine": "<name>"}'})
+                if do == 'delete':
+                    return self._answer(manage.delete_skills, names)
+                return self._answer(manage.add_to_routine if do == 'add' else manage.take_out_of_routine, body['routine'], names)
             if path in ('/api/manage/save', '/api/manage/delete', '/api/manage/rename'):
                 from counsel_core import manage, validate
                 if not (isinstance(body, dict) and body.get('kind') in ('skill', 'routine') and isinstance(body.get('name'), str)

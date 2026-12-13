@@ -28,9 +28,7 @@ class SettingsPaneTest(DataDirCase):
         self.assertIn('default', rows['routine']['options'])
         self.assertEqual(rows['reviewer_model']['value'], 'inherit')
         self.assertFalse(rows['mode']['set'])
-        skills = {s['name']: s for s in settings.describe()['skills']}
-        self.assertTrue(skills['security']['on'])
-        self.assertTrue(skills['security']['applies'])
+        self.assertNotIn('skills', settings.describe())
 
     def test_save_typed_values_and_keep_comments(self):
         (paths.data_dir() / 'settings.toml').write_text('# mine\nmode = "peer"\n')
@@ -50,27 +48,24 @@ class SettingsPaneTest(DataDirCase):
     def test_save_refuses_bad_values_and_saves_nothing(self):
         (paths.data_dir() / 'settings.toml').write_text('mode = "peer"\n')
         for bad in [{'mode': 'both'}, {'output': 'pdf'}, {'routine': 'nope'}, {'hunter_model': 'gpt'},
-                    {'gitlab_hosts': 'https://git.example/x'}, {'skills_off': 'security, nosuch'}, {'colour': 'x'}]:
+                    {'gitlab_hosts': 'https://git.example/x'}, {'skills_off': 'security'}, {'colour': 'x'}]:
             with self.assertRaises(ValueError, msg=bad):
                 settings.save({'reviewer_model': 'opus', **bad}, [])
         self.assertEqual(self.file(), 'mode = "peer"\n')
 
-    def test_skills_off(self):
-        settings.save({'skills_off': 'security, performance'}, [])
-        skills = {s['name']: s for s in settings.describe()['skills']}
-        self.assertFalse(skills['security']['on'])
-        self.assertTrue(skills['bugs']['on'])
-        self.assertNotIn('security', [s['name'] for s in catalog.pool({'name': 'default', 'skills': 'all'})])
-        settings.save({'skills_off': ''}, [])
-        self.assertTrue(catalog.skills()['security']['enabled'])
+    def test_an_old_skills_off_line_is_ignored_and_goes_with_the_next_save(self):
+        (paths.data_dir() / 'settings.toml').write_text('skills_off = ["security"]\nmode = "peer"\n')
+        self.assertNotIn('skills_off', settings.load())
+        self.assertIn('security', [s['name'] for s in catalog.pool({'name': 'default', 'skills': 'all'})])
+        settings.save({'hunter_model': 'haiku'}, [])
+        self.assertEqual(self.file(), 'mode = "peer"\nhunter_model = "haiku"\n')
 
     def test_cli(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            counsel.main(['settings', '--all', '--set', 'mode=peer', '--set', 'skills_off=bugs'])
+            counsel.main(['settings', '--all', '--set', 'mode=peer'])
         d = json.loads(out.getvalue())
         self.assertEqual({r['key']: r['value'] for r in d['settings']}['mode'], 'peer')
-        self.assertFalse({s['name']: s for s in d['skills']}['bugs']['on'])
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             counsel.main(['settings'])

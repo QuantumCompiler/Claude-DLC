@@ -46,6 +46,9 @@
   footer .column { gap: 8px; }
 
   /* Shared pieces */
+  /* Rows in a list card, the standard: the card's 20px sides, 12px above and below each row, 12px between a row's
+     leading controls (handle, checkbox) and its text, and no empty slot for a control a row doesn't have. */
+  :root { --row-x: 20px; --row-y: 12px; --row-gap: 12px; --mark: 18px; --grip: 16px; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
   .card h2 { font-size: 15px; margin: 0 0 8px; }
   .note { color: var(--dim); font-size: 13px; }
@@ -69,14 +72,26 @@
   .banner.ok { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
   .banner.warn { background: color-mix(in srgb, var(--warn) 15%, transparent); color: var(--warn); }
   .banner.bad { background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); }
-  .seg { justify-self: start; display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
-  .seg button { font: inherit; font-size: 14px; padding: 7px 14px; border: 0; border-left: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; }
-  .seg button:first-child { border-left: 0; }
-  .seg button.on { background: var(--accent); color: var(--accent-text); }
+  /* A choice of one: a sunken track, and the picked option raised on it with a tick, in the accent's colour. */
+  .seg { justify-self: start; display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); }
+  .seg button { font: inherit; font-size: 14px; padding: 6px 14px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--dim); cursor: pointer;
+                display: inline-flex; align-items: center; gap: 6px; transition: background-color .14s, color .14s, border-color .14s; }
+  .seg button:hover { color: var(--text); }
+  .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .seg button.on { background: var(--panel); color: var(--accent); border-color: var(--accent); font-weight: 600; cursor: default; }
+  .seg button.on::before { content: ''; width: 4px; height: 8px; margin: -3px 2px 0 1px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
   select, input[type=text], input[type=password] {
     font: inherit; font-size: 14px; color: var(--text); background: var(--bg);
     border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; width: 100%; max-width: 420px;
   }
+  /* Our own caret, so it sits 14px in from the edge instead of against it; drawn in the theme's dim colour. */
+  select:not([multiple]) {
+    -webkit-appearance: none; appearance: none; padding-right: 36px; cursor: pointer;
+    background-image: linear-gradient(45deg, transparent 50%, var(--dim) 50%), linear-gradient(135deg, var(--dim) 50%, transparent 50%);
+    background-position: calc(100% - 19px) 55%, calc(100% - 14px) 55%;
+    background-size: 5px 5px, 5px 5px; background-repeat: no-repeat;
+  }
+  select:not([multiple]):hover { border-color: var(--dim); }
   select:focus, input[type=text]:focus, input[type=password]:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
   .form-row { display: grid; grid-template-columns: 160px 1fr; gap: 6px 18px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line); }
   .form-row:first-of-type { border-top: 0; }
@@ -84,7 +99,23 @@
   .form-row .meta, .form-row .help { grid-column: 2; display: flex; gap: 10px; align-items: center; font-size: 12px; color: var(--dim); flex-wrap: wrap; }
   @media (max-width: 580px) { .form-row { grid-template-columns: 1fr; } .form-row .meta, .form-row .help { grid-column: 1; } }
   .check { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; font-size: 14px; }
-  .check input { width: 16px; height: 16px; accent-color: var(--accent); }
+  .check input { width: 18px; height: 18px; }
+  /* Checkboxes: a round mark that fills with the accent and a white tick (a dash when only some are picked).
+     :where keeps this at no specificity, so the hidden input inside a .switch stays hidden. */
+  :where(input[type=checkbox]) {
+    -webkit-appearance: none; appearance: none; flex: none; margin: 0; cursor: pointer;
+    width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--dim); background: transparent; position: relative;
+    transition: background-color .14s, border-color .14s, opacity .14s, transform .1s; vertical-align: middle;
+  }
+  :where(input[type=checkbox]):hover { border-color: var(--accent); }
+  :where(input[type=checkbox]):active { transform: scale(.92); }
+  :where(input[type=checkbox]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  :where(input[type=checkbox]):checked, :where(input[type=checkbox]):indeterminate { background-color: var(--accent); border-color: var(--accent); }
+  /* The tick and the dash are drawn with borders: the page's policy loads no images, inline ones included. */
+  :where(input[type=checkbox])::after { content: ''; position: absolute; opacity: 0; transform: scale(.5); transition: opacity .14s, transform .14s; }
+  :where(input[type=checkbox]):checked::after { opacity: 1; left: 5px; top: 2px; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  :where(input[type=checkbox]):indeterminate::after { opacity: 1; left: 3.5px; top: 6.5px; width: 8px; height: 2px; border-radius: 1px; background: #fff; transform: none; }
+  :where(input[type=checkbox]):disabled { opacity: .4; cursor: default; }
   .switch { position: relative; display: inline-block; width: 42px; height: 24px; flex: none; }
   .switch input { opacity: 0; width: 0; height: 0; }
   .switch span { position: absolute; inset: 0; border-radius: 999px; background: var(--line); cursor: pointer; transition: background .15s; }
@@ -308,8 +339,8 @@
   .tile.latest .t { margin-top: 2px; }
   h2.section { font-size: 15px; margin: 0; }
   .lead2 { color: var(--dim); margin-top: 2px; }
-  .list-card { padding: 4px 20px; }
-  .review-row { display: flex; gap: 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); text-decoration: none; color: var(--text); }
+  .list-card { padding: 4px var(--row-x); }
+  .review-row { display: flex; gap: var(--row-gap); align-items: center; padding: var(--row-y) 0; border-top: 1px solid var(--line); text-decoration: none; color: var(--text); }
   .review-row:first-child { border-top: 0; }
   .review-row:hover .t { color: var(--accent); }
   .review-row .main { flex: 1; min-width: 0; }
@@ -345,6 +376,35 @@
   .finding .body { padding: 0 0 14px 24px; display: flex; flex-direction: column; gap: 8px; }
   .finding .body p { margin: 0; white-space: pre-wrap; }
   .finding pre { margin: 0; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; }
+  /* A routine's skills, as finding-style rows that open; the routine's own are numbered and dragged into order. */
+  /* Each section of a routine's skills: its heading 28px below the card above it (8px when it's the first), then its note and card. */
+  .rs-head { font-weight: 600; font-size: 14px; margin: 28px 0 0; }
+  .rs-head:first-child { margin-top: 8px; }
+  .rs-head + .note { margin: 2px 0 10px; }
+  .rs-head + .rs-list { margin-top: 10px; }
+  .rs-list { padding-top: 0; padding-bottom: 0; }
+  .rs-list .empty { padding: 14px 0; }
+  .rs-row summary { grid-template-columns: var(--mark) 1fr auto; gap: 0 var(--row-gap); align-items: center; padding: var(--row-y) 0; }
+  .rs-row.in summary { grid-template-columns: var(--grip) var(--mark) 1fr auto; }
+  .rs-row .rs-main { display: flex; flex-direction: column; min-width: 0; }
+  .rs-row .where { grid-column: auto; }
+  .rs-row .rs-title { display: flex; align-items: baseline; gap: 8px; }
+  .rs-row .num { font-size: 12px; font-weight: 600; color: var(--dim); font-variant-numeric: tabular-nums; min-width: 1.4em; }
+  .rs-row:not(.in) .title { font-weight: 500; }
+  .rs-row.gone .title { color: var(--dim); text-decoration: line-through; }
+  .rs-row > summary:hover .title { color: var(--accent); }
+  .rs-row .body { padding-left: calc(var(--mark) + var(--row-gap)); }
+  .rs-row.in .body { padding-left: calc(var(--grip) + var(--mark) + 2 * var(--row-gap)); }
+  .rs-row .body .doc { align-self: stretch; }
+  .grip { all: unset; box-sizing: border-box; width: var(--grip); height: 22px; display: grid; grid-template-columns: repeat(2, 3px); grid-auto-rows: 3px; gap: 3px; align-content: center; justify-content: center; cursor: grab; border-radius: 4px; }
+  .grip span { width: 3px; height: 3px; border-radius: 50%; background: var(--dim); box-shadow: 6px 0 0 var(--dim); }
+  .grip span { grid-column: 1; }
+  .grip:hover span, .grip:focus-visible span { background: var(--accent); box-shadow: 6px 0 0 var(--accent); }
+  .grip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .grip:active { cursor: grabbing; }
+  .rs-row.dragging { opacity: .4; }
+  .rs-row.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+  .rs-row.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
   .filters .count { cursor: pointer; border: 1px solid transparent; }
   .filters .count.off { opacity: .45; }
 
@@ -383,6 +443,7 @@
   .pills { display: flex; flex-wrap: wrap; gap: 6px; }
   .pills a { text-decoration: none; font-size: 13px; padding: 2px 10px; border-radius: 999px; background: var(--soft); color: var(--text); }
   .pills a:hover { color: var(--accent); }
+  .pills .pill { font-size: 13px; padding: 2px 10px; border-radius: 999px; background: var(--soft); color: var(--text); }
 
   /* Create */
   .msg { padding: 12px 16px; border-radius: var(--radius); border: 1px solid var(--line); max-width: 92%; }
@@ -395,7 +456,7 @@
   .checklist { display: flex; flex-direction: column; gap: 2px; margin-bottom: 14px; }
   .checklist label { display: grid; grid-template-columns: 20px 1fr; gap: 4px 12px; align-items: start; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
   .checklist label:hover { background: var(--soft); }
-  .checklist input { margin: 4px 0 0; width: 16px; height: 16px; accent-color: var(--accent); }
+  .checklist input { margin: 3px 0 0; width: 18px; height: 18px; }
   .checklist .name { font-weight: 600; }
   .checklist .detail { grid-column: 2; color: var(--dim); font-size: 13px; margin-top: -4px; }
   .draft { margin: 0 0 16px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
@@ -414,13 +475,41 @@
     resize: vertical; min-height: 46px; max-height: 50vh; line-height: 1.5;
   }
 
-  /* Settings */
-  .skill-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
-  .skill-row:first-of-type { border-top: 0; }
-  .skill-row .title { font-weight: 600; }
-  .skill-row .title .chip { margin-left: 6px; }
-  .skill-row .applies { color: var(--dim); font-size: 13px; grid-column: 1; }
-  .skill-row .switch { grid-row: 1 / span 2; grid-column: 2; }
+  /* Routines & Skills */
+  .sec-head { margin-top: 8px; }
+  .file-row { border-top: 1px solid var(--line); }
+  .file-row:first-child { border-top: 0; }
+  .file-row > summary { display: flex; gap: var(--row-gap); align-items: center; padding: var(--row-y) 0; cursor: pointer; list-style: none; }
+  .file-row > summary::-webkit-details-marker { display: none; }
+  .file-row > summary::before { content: '▸'; color: var(--dim); font-size: 11px; transition: transform .15s; flex: none; }
+  .file-row[open] > summary::before { transform: rotate(90deg); }
+  .file-row > summary .main { flex: 1; min-width: 0; }
+  .file-row > summary .t { font-weight: 600; }
+  .file-row > summary .t .sub { font-weight: 400; color: var(--dim); }
+  .file-row > summary .d { color: var(--dim); font-size: 13px; }
+  .file-row > summary:hover .t { color: var(--accent); }
+  .file-row > summary .right { display: flex; gap: 8px; flex: none; }
+  .file-row .file-body { padding: 0 0 16px 22px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+  .file-row .file-body > .doc, .file-row .file-body > .kv, .file-row .file-body > pre { align-self: stretch; }
+  .status:empty { display: none; }
+  .pick-head { display: flex; align-items: center; gap: var(--row-gap); padding: var(--row-y) 0; border-bottom: 1px solid var(--line); }
+  .pick-head .d { color: var(--dim); font-size: 13px; }
+  .pick-head + .review-row, .bulk-bar + .review-row { border-top: 0; }
+  .review-row.pick a.main { text-decoration: none; color: var(--text); }
+  .review-row.pick a.main:hover .t { color: var(--accent); }
+  .review-row.picked .t { color: var(--accent); }
+  /* In the skills list the circles wait for a hover (or keyboard focus); once one is picked they all show. */
+  @media (hover: hover) {
+    .list-card:not(.selecting) .review-row.pick > input[type=checkbox]:not(:focus-visible),
+    .list-card:not(.selecting) .pick-head > input[type=checkbox]:not(:focus-visible) { opacity: 0; }
+    .list-card:not(.selecting) .review-row.pick:hover > input[type=checkbox],
+    .list-card:not(.selecting) .pick-head:hover > input[type=checkbox] { opacity: 1; }
+  }
+  .review-row .snip { color: var(--dim); font-size: 12px; margin-top: 2px; }
+  .chip.warn { color: var(--warn); }
+  .bulk-bar select { width: auto; max-width: 260px; }
+  .bulk-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; margin: 10px 0; border-radius: 8px;
+              background: color-mix(in srgb, var(--accent) 10%, transparent); position: sticky; top: 8px; z-index: 5; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -473,7 +562,11 @@
     options.forEach(function (o) {
       var b = el('button', o.value === value ? 'on' : '', o.label);
       b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(o.value === value));
-      b.addEventListener('click', function () { onPick(o.value); });
+      b.addEventListener('click', function () {
+        // The control shows the pick itself, whether or not the page around it is drawn again.
+        Array.prototype.forEach.call(s.children, function (x) { var on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', String(on)); });
+        onPick(o.value);
+      });
       s.appendChild(b);
     });
     return s;
@@ -700,7 +793,7 @@
     { title: 'Reviews', href: '#/reviews', words: 'reviews archive history past running findings reports' },
     { title: 'New Review', href: '#/reviews/new', words: 'new review start run self peer pr mr branch repository repo folder local copy' },
     { title: 'Routines & Skills', href: '#/routines', words: 'routines skills review skills' },
-    { title: 'New routine', href: '#/create', words: 'create new routine', chat: 'a new routine' },
+    { title: 'New routine', href: '#/routines/new', words: 'create new routine' },
     { title: 'New review skill', href: '#/create', words: 'create new skill review skill', chat: 'a new review skill' },
     { title: 'Create', href: '#/create', words: 'create chat make' },
     { title: 'Store', href: '#/store', words: 'store install share shared download update community marketplace' },
@@ -714,8 +807,6 @@
                    hay: [S_LABELS[k], k, g.title, g.note].concat((S_KEY_OPTIONS[k] || []).map(function (o) { return S_OPTIONS[o] || o; })).join(' ') });
       });
     });
-    out.push({ kind: 'setting', title: 'Review skills on or off', detail: 'Routines & Skills · which skills a routine that uses every skill that is on runs', href: '#/routines',
-               hay: 'review skills on off enable disable turn skills_off switch' });
     out.push({ kind: 'setting', title: 'Default routine', detail: 'Routines & Skills · what a bare /cr self and New Review start with', href: '#/routines',
                hay: 'default routine defaults' });
     return out;
@@ -802,9 +893,10 @@
   /** Shown while reviews can't run yet: nothing is installed, or the default routine's skills are missing.
       Its button opens the Store's install preview for the default routine; nothing installs from here. */
   function starterBanner() {
-    var box = el('div');
+    var box = el('div'); box.hidden = true;
     api('/api/starter').then(function (d) {
       if (!d.needed) return;
+      box.hidden = false;
       var b = el('div', 'card starter');
       b.appendChild(el('h2', '', 'Install review skills to start'));
       b.appendChild(el('div', 'note', d.why + (d.missing.length ? ' They install in one step' : ' The default routine brings the ten general review skills (bugs, security, missing tests and seven more) in one install')
@@ -833,7 +925,7 @@
     [['#/reviews/new', 'New Review', 'A branch of any repository, or a PR/MR link, with a routine.'],
      ['#/reviews', 'Reviews', 'Every review so far, with its findings, the hunter’s plan and the report.'],
      ['#/routines', 'Routines & Skills', 'What each routine runs, and every review skill in full.'],
-     ['#/create', 'Create', 'A chat that makes a new review skill or routine.'],
+     ['#/create', 'Create', 'A chat that makes a new review skill.'],
      ['#/store', 'Store', 'Every review skill and routine, to install, update or remove.'],
      ['#/settings', 'Settings', 'The default mode, models, GitLab hosts, signature and Git tokens.']].forEach(function (t) {
       var a = link('', t[0], 'tile');
@@ -1409,7 +1501,7 @@
       } else {
         var grid = el('div', 'skill-grid');
         o.all_skills.forEach(function (k) {
-          var lab = el('label', 'check' + (k.enabled ? '' : ' off'));
+          var lab = el('label', 'check');
           var cb = el('input'); cb.type = 'checkbox'; cb.checked = ch.skills.indexOf(k.name) >= 0;
           cb.addEventListener('change', function () {
             if (cb.checked) ch.skills.push(k.name); else ch.skills = ch.skills.filter(function (n) { return n !== k.name; });
@@ -1419,7 +1511,6 @@
           var t = el('span');
           t.appendChild(el('strong', '', k.name + ((o.ran.indexOf(k.name) >= 0) ? ' ·' : '')));
           if (o.ran.indexOf(k.name) >= 0) t.appendChild(el('span', 'note', ' ran last time'));
-          if (!k.enabled) t.appendChild(el('span', 'note', ' (turned off)'));
           t.appendChild(el('div', 'note', k.applies));
           lab.appendChild(t);
           grid.appendChild(lab);
@@ -2577,14 +2668,14 @@
   }
 
   VIEWS.routines = function (rest) {
+    if (rest[0] === 'new') return newRoutine();
     if (rest[0] === 'routine' && rest[1]) return routineDetail(rest[1]);
     if (rest[0] === 'skill' && rest[1]) return skillDetail(rest[1]);
     viewEl.appendChild(el('h1', 'view', 'Routines & Skills'));
     var flash = sessionStorage.getItem('cr-flash');
     if (flash) { sessionStorage.removeItem('cr-flash'); viewEl.appendChild(el('div', 'banner ok', flash)); }
-    viewEl.appendChild(el('p', 'lead', 'A routine is a set of review skills plus how they run. A review skill is one concern, investigated by its own reviewer.'));
-    var data = null, hits = null, seq = 0;
-    var box = searchBox('Search routines and review skills, including what each skill looks for', 'cr-q-routines', function (q) {
+    var data = null, hits = null, seq = 0, skillMsg = el('div', 'status'), defMsg = el('div', 'status');
+    var box = searchBox('Search review skills, including what each one looks for', 'cr-q-routines', function (q) {
       var mine = ++seq;
       if (!qwords(q).length) { hits = null; return draw(); }
       api('/api/search?scope=routines&q=' + encodeURIComponent(q)).then(function (d) {
@@ -2594,77 +2685,165 @@
         draw();
       }).catch(function () {});
     });
-    viewEl.appendChild(box);
-    var rc = el('div', 'card'), sc = el('div', 'card'), none = el('div');
-    viewEl.appendChild(none); viewEl.appendChild(rc); viewEl.appendChild(sc);
+    // Like Reviews: each section is a header (title, then its controls), then one card of rows.
+    var rHead = el('div', 'row-flex sec-head'), rCard = el('div', 'card list-card');
+    var sHead = el('div', 'row-flex sec-head'), sCard = el('div', 'card list-card');
+    [el('div', 'stack', ''), el('div', 'stack', '')].forEach(function (sec, i) {
+      if (i === 0) { sec.appendChild(rHead); sec.appendChild(defMsg); sec.appendChild(rCard); }
+      else { sec.appendChild(sHead); sec.appendChild(box); sec.appendChild(sCard); sec.appendChild(skillMsg); }
+      viewEl.appendChild(sec);
+    });
     function draw() {
       if (!data) return;
-      rc.textContent = ''; sc.textContent = ''; none.textContent = '';
-      var routines = data.routines.filter(function (r) { return !hits || hits['routine:' + r.name]; });
-      var skills = data.skills.filter(function (k) { return !hits || hits['skill:' + k.name]; });
-      if (hits && !routines.length && !skills.length) none.appendChild(el('div', 'card empty', 'No routine or review skill matches “' + box.input.value.trim() + '”.'));
-      rc.style.display = hits && !routines.length ? 'none' : '';
-      sc.style.display = hits && !skills.length ? 'none' : '';
-      var h = el('div', 'row-flex'); h.appendChild(el('h2', '', 'Routines' + (hits ? ' (' + routines.length + ' of ' + data.routines.length + ')' : ''))); h.appendChild(el('span', 'spacer'));
-      h.appendChild(button('New routine', '', function () { newChat('a new routine'); }));
-      rc.appendChild(h);
-      if (!hits) rc.appendChild(defaultRoutineRow());
-      var rl = el('div', 'list');
-      routines.forEach(function (r) {
-        var a = link('', '#/routines/routine/' + encodeURIComponent(r.name));
-        a.appendChild(el('span', 'n', r.name));
-        a.appendChild(el('span', 'd', (r.skills === 'all' ? 'every skill that is on' : r.skills.join(', '))));
-        var tags = el('span', 'tags');
-        if (r.name === data.default_routine) tags.appendChild(el('span', 'chip added', 'default'));
-        if (r.source === 'local') tags.appendChild(el('span', 'chip', 'yours'));
-        tags.appendChild(el('span', 'chip', r.hunter ? 'hunter picks' : 'all run'));
-        tags.appendChild(el('span', 'chip', 'from ' + r.min_level));
-        a.appendChild(tags);
-        rl.appendChild(a);
-      });
-      rc.appendChild(rl);
-      var h2 = el('div', 'row-flex'); h2.appendChild(el('h2', '', 'Review skills' + (hits ? ' (' + skills.length + ' of ' + data.skills.length + ')' : ''))); h2.appendChild(el('span', 'spacer'));
-      h2.appendChild(button('New skill', '', function () { newChat('a new review skill'); }));
-      sc.appendChild(h2);
-      sc.appendChild(el('div', 'note', 'The switch says whether a routine that runs every skill that is on (like default) includes it. A routine that names a skill runs it either way.'));
-      var sl = el('div', 'list');
-      skills.forEach(function (k) {
-        var row = el('div', 'list-row');
-        var a = link('', '#/routines/skill/' + encodeURIComponent(k.name));
-        a.appendChild(el('span', 'n', k.name));
-        a.appendChild(el('span', 'd', k.applies));
-        var tags = el('span', 'tags');
-        if (k.local) tags.appendChild(el('span', 'chip', 'yours'));
-        if (!k.file_enabled) tags.appendChild(el('span', 'chip', 'off in its own file'));
-        a.appendChild(tags);
-        var hit = hits && hits['skill:' + k.name];
-        if (hit && hit.snippet) a.appendChild(el('span', 'snip', hit.snippet));
-        row.appendChild(a);
-        row.appendChild(skillSwitch(k, function (d) { data = d; draw(); }));
-        sl.appendChild(row);
-      });
-      sc.appendChild(sl);
-      sc.appendChild(skillMsg);
-      if (data.skills_off.length && !hits) {
-        var all = el('button', 'link', 'Turn every skill back on'); all.type = 'button'; all.style.marginTop = '10px';
-        all.addEventListener('click', function () {
-          saveSetting({ reset: ['skills_off'] }, 'Every review skill is on.', function (d) { data = d; draw(); });
-        });
-        sc.appendChild(all);
-      }
+      drawRoutines();
+      drawSkills(data.skills.filter(function (k) { return !hits || hits['skill:' + k.name]; }));
     }
-    var skillMsg = el('div', 'status'), defMsg = el('span', 'status');
-    function defaultRoutineRow() {
-      var row = el('div', 'default-routine');
-      var opts = data.routines.map(function (r) { return { value: r.name, label: r.name + (r.title && r.title !== r.name ? ' — ' + r.title : '') }; });
-      if (!data.routines.some(function (r) { return r.name === data.default_routine; })) opts.unshift({ value: data.default_routine, label: data.default_routine + ' (missing)' });
-      var msg = defMsg;
-      row.appendChild(formRow('Default routine', select(opts, data.default_routine, function (v) {
-        saveSetting({ set: { routine: v } }, 'New reviews now start with ' + v + '.', function (d) { data = d; draw(); }, msg);
-      })));
-      row.appendChild(el('div', 'note', 'What a bare /cr self and New Review start with. You can still pick another routine for any one review.'));
-      row.appendChild(msg);
-      return row;
+    function drawRoutines() {
+      rHead.textContent = ''; rCard.textContent = '';
+      rHead.appendChild(el('h2', 'section', 'Routines'));
+      rHead.appendChild(el('span', 'spacer'));
+      var opts = data.routines.map(function (r) { return { value: r.name, label: 'Default: ' + r.name }; });
+      if (!data.routines.some(function (r) { return r.name === data.default_routine; })) opts.unshift({ value: data.default_routine, label: 'Default: ' + data.default_routine + ' (missing)' });
+      var dsel = select(opts, data.default_routine, function (v) {
+        saveSetting({ set: { routine: v } }, 'New reviews now start with ' + v + '.', function (d) { data = d; draw(); }, defMsg);
+      });
+      dsel.style.width = 'auto'; dsel.title = 'What a bare /cr self and New Review start with'; dsel.setAttribute('aria-label', 'Default routine');
+      rHead.appendChild(dsel);
+      rHead.appendChild(button('New routine', 'primary', function () { go('#/routines/new'); }));
+      if (!data.routines.length) rCard.appendChild(el('div', 'empty', 'No routine yet. Install one from the Store, or make one with New routine.'));
+      data.routines.forEach(function (r) {
+        var a = link('', '#/routines/routine/' + encodeURIComponent(r.name), 'review-row');
+        var main = el('div', 'main');
+        var t = el('div', 't', r.name);
+        if (r.title && r.title !== r.name) t.appendChild(el('span', 'sub', ' ' + r.title));
+        main.appendChild(t);
+        main.appendChild(el('div', 'd', [r.skills === 'all' ? 'every installed skill' : r.skills.length + ' skill' + (r.skills.length === 1 ? '' : 's') + ': ' + r.skills.join(', '),
+                                         r.hunter ? 'hunter picks' : 'all run', 'from ' + r.min_level].join(' · ')));
+        a.appendChild(main);
+        var right = el('div', 'right');
+        if (r.name === data.default_routine) right.appendChild(el('span', 'chip added', 'default'));
+        right.appendChild(el('span', 'chip', r.source === 'local' ? 'yours' : 'store'));
+        a.appendChild(right);
+        rCard.appendChild(a);
+      });
+    }
+    // ----- Review skills: filter, sort, select several, act on them -----
+    var pick = {}, view = JSON.parse(sessionStorage.getItem('cr-skill-view') || '{}');
+    view = { source: view.source || 'all', routine: view.routine || '', sort: view.sort || 'name' };
+    function keepView() { sessionStorage.setItem('cr-skill-view', JSON.stringify(view)); }
+    function usedBy(n) { return data.routines.filter(function (r) { return r.skills === 'all' || r.skills.indexOf(n) >= 0; }).map(function (r) { return r.name; }); }
+    function drawSkills(found) {
+      sHead.textContent = ''; sCard.textContent = '';
+      sHead.appendChild(el('h2', 'section', 'Review skills'));
+      sHead.appendChild(el('span', 'spacer'));
+      if (view.routine && view.routine !== '-' && !data.routines.some(function (r) { return r.name === view.routine; })) view.routine = '';
+      function n(src) { return data.skills.filter(function (k) { return src === 'all' || k.source === src; }).length; }
+      function sel(opts, v, label, on) { var x = select(opts, v, function (nv) { on(nv); keepView(); draw(); }); x.style.width = 'auto'; x.setAttribute('aria-label', label); sHead.appendChild(x); }
+      sel([{ value: 'all', label: 'All skills (' + n('all') + ')' }, { value: 'local', label: 'Yours (' + n('local') + ')' }, { value: 'store', label: 'From the store (' + n('store') + ')' }],
+          view.source, 'Filter by where it comes from', function (v) { view.source = v; });
+      sel([{ value: '', label: 'In any routine or none' }, { value: '-', label: 'In no routine' }]
+            .concat(data.routines.map(function (r) { return { value: r.name, label: 'In ' + r.name }; })),
+          view.routine, 'Filter by routine', function (v) { view.routine = v; });
+      sel([{ value: 'name', label: 'Name, A to Z' }, { value: 'name-desc', label: 'Name, Z to A' },
+           { value: 'most', label: 'In the most routines' }, { value: 'least', label: 'In the fewest routines' }, { value: 'yours', label: 'Yours first' }],
+          view.sort, 'Sort', function (v) { view.sort = v; });
+      sHead.appendChild(button('New skill', 'primary', function () { newChat('a new review skill'); }));
+
+      var shown = found.filter(function (k) {
+        if (view.source !== 'all' && k.source !== view.source) return false;
+        var by = usedBy(k.name);
+        if (view.routine === '-') return !by.length;
+        return !view.routine || by.indexOf(view.routine) >= 0;
+      });
+      var count = {}; shown.forEach(function (k) { count[k.name] = usedBy(k.name).length; });
+      shown.sort(function (x, y) {
+        var byName = x.name.toLowerCase() < y.name.toLowerCase() ? -1 : x.name.toLowerCase() > y.name.toLowerCase() ? 1 : 0;
+        if (view.sort === 'name-desc') return -byName;
+        if (view.sort === 'most') return count[y.name] - count[x.name] || byName;
+        if (view.sort === 'least') return count[x.name] - count[y.name] || byName;
+        if (view.sort === 'yours') return (x.local === y.local ? 0 : x.local ? -1 : 1) || byName;
+        return byName;
+      });
+      // Only what's shown can be selected: a filter change drops the rest, so an action never reaches a skill you can't see.
+      var names = shown.map(function (k) { return k.name; });
+      Object.keys(pick).forEach(function (nm) { if (names.indexOf(nm) < 0) delete pick[nm]; });
+      var picked = names.filter(function (nm) { return pick[nm]; });
+      sCard.classList.toggle('selecting', picked.length > 0);
+
+      if (names.length) {
+        var head = el('div', 'pick-head');
+        var acb = el('input'); acb.type = 'checkbox'; acb.setAttribute('aria-label', 'Select every skill shown');
+        acb.checked = picked.length > 0 && picked.length === names.length;
+        acb.indeterminate = picked.length > 0 && picked.length < names.length;
+        acb.addEventListener('change', function () { names.forEach(function (nm) { if (acb.checked) pick[nm] = true; else delete pick[nm]; }); draw(); });
+        head.appendChild(acb);
+        head.appendChild(el('span', 'd', picked.length ? picked.length + ' of ' + names.length + ' selected'
+          : (shown.length === data.skills.length ? names.length + ' skills' : names.length + ' of ' + data.skills.length + ' skills') + ' · select some to act on them'));
+        sCard.appendChild(head);
+        if (picked.length) sCard.appendChild(bulkBar(picked));
+      }
+      if (!shown.length) sCard.appendChild(el('div', 'empty', hits ? 'No review skill matches “' + box.input.value.trim() + '”' + (view.source !== 'all' || view.routine ? ' with these filters.' : '.')
+        : data.skills.length ? 'No review skill matches these filters.' : 'No review skill yet. Install some from the Store, or make one with New skill.'));
+      shown.forEach(function (k) {
+        var row = el('div', 'review-row pick' + (pick[k.name] ? ' picked' : ''));
+        var cb = el('input'); cb.type = 'checkbox'; cb.checked = !!pick[k.name]; cb.setAttribute('aria-label', 'Select ' + k.name);
+        cb.addEventListener('change', function () { if (cb.checked) pick[k.name] = true; else delete pick[k.name]; draw(); });
+        row.appendChild(cb);
+        var a = link('', '#/routines/skill/' + encodeURIComponent(k.name), 'main');
+        a.appendChild(el('div', 't', k.name));
+        a.appendChild(el('div', 'd', k.applies));
+        var hit = hits && hits['skill:' + k.name];
+        if (hit && hit.snippet) a.appendChild(el('div', 'snip', hit.snippet));
+        row.appendChild(a);
+        var right = el('div', 'right');
+        right.appendChild(el('span', 'chip', k.local ? 'yours' : 'store'));
+        right.appendChild(el('span', 'chip' + (count[k.name] ? '' : ' warn'), count[k.name] ? 'in ' + count[k.name] + ' routine' + (count[k.name] === 1 ? '' : 's') : 'in no routine'));
+        row.appendChild(right);
+        sCard.appendChild(row);
+      });
+    }
+    /** What can be done to the selected skills: add them to a routine, take them out of one, or delete them. */
+    function bulkBar(picked) {
+      var bar = el('div', 'bulk-bar'), lists = data.routines.filter(function (r) { return r.skills !== 'all'; });
+      var target = lists.some(function (r) { return r.name === view.target; }) ? view.target : (lists[0] || {}).name;
+      var them = picked.length === 1 ? picked[0] : picked.length + ' skills';
+      if (lists.length) {
+        var rsel = select(lists.map(function (r) { return { value: r.name, label: r.name }; }), target, function (v) { target = view.target = v; });
+        rsel.setAttribute('aria-label', 'Routine');
+        bar.appendChild(rsel);
+        bar.appendChild(button('Add to it', '', function () { bulk({ do: 'add', routine: target, names: picked }); }));
+        bar.appendChild(button('Take out of it', '', function () { bulk({ do: 'take-out', routine: target, names: picked }); }));
+      }
+      bar.appendChild(button('New routine with ' + (picked.length === 1 ? 'it' : 'them'), '', function () {
+        sessionStorage.setItem('cr-new-routine', JSON.stringify(picked)); go('#/routines/new');
+      }));
+      bar.appendChild(el('span', 'spacer'));
+      var del = button('Delete ' + them, 'danger', function () {
+        var users = {};
+        picked.forEach(function (n) { usedBy(n).forEach(function (r) { if (data.routines.some(function (x) { return x.name === r && x.skills !== 'all'; })) users[r] = true; }); });
+        users = Object.keys(users);
+        bar.textContent = '';
+        bar.appendChild(el('span', '', 'Delete ' + them + '? ' + (users.length ? 'They’re taken out of ' + users.join(', ') + ' first. ' : '')
+          + 'Yours go to the trash folder; ones from the store are removed (install them again any time).'));
+        bar.appendChild(el('span', 'spacer'));
+        bar.appendChild(button('Yes, delete', 'danger', function () { bulk({ do: 'delete', names: picked }); }));
+        bar.appendChild(button('Cancel', '', function () { draw(); }));
+      });
+      bar.appendChild(del);
+      var clr = el('button', 'link', 'Clear selection'); clr.type = 'button';
+      clr.addEventListener('click', function () { pick = {}; draw(); });
+      bar.appendChild(clr);
+      return bar;
+    }
+    function bulk(body) {
+      skillMsg.textContent = 'Working…'; skillMsg.className = 'status';
+      api('/api/manage/bulk', { method: 'POST', body: JSON.stringify(body) }).then(function (d) {
+        var text = body.do === 'delete' ? 'Deleted ' + d.deleted.join(', ') + (d.taken_out_of.length ? '; taken out of ' + d.taken_out_of.join(', ') : '') + '.'
+          : body.do === 'add' ? (d.added.length ? 'Added ' + d.added.join(', ') + ' to ' + d.routine : 'Nothing to add') + (d.had.length ? '; it already had ' + d.had.join(', ') : '') + '.'
+          : (d.taken_out.length ? 'Took ' + d.taken_out.join(', ') + ' out of ' + d.routine : body.routine + ' didn’t run any of them') + '.';
+        if (body.do === 'delete') pick = {};
+        return api('/api/routines').then(function (x) { data = x; draw(); skillMsg.textContent = text; skillMsg.className = 'status ok'; });
+      }).catch(function (e) { draw(); skillMsg.textContent = e.message; skillMsg.className = 'status bad'; });
     }
     /** Saves settings ({set, reset}) and redraws from a fresh /api/routines. */
     function saveSetting(body, okText, then, msgEl) {
@@ -2673,19 +2852,6 @@
         .then(function () { return api('/api/routines'); })
         .then(function (d) { then(d); m.textContent = okText; m.className = 'status ok'; })
         .catch(function (e) { m.textContent = 'Not saved: ' + e.message; m.className = 'status bad'; draw(); });
-    }
-    function skillSwitch(k, then) {
-      var sw = el('label', 'switch');
-      var cb = el('input'); cb.type = 'checkbox'; cb.checked = k.on; cb.disabled = !k.file_enabled;
-      cb.setAttribute('aria-label', k.name + (k.on ? ' is on' : ' is off'));
-      sw.title = k.file_enabled ? (k.on ? 'On: turn it off' : 'Off: turn it on') : 'Turned off in its own file (enabled: false); edit the skill to turn it on';
-      cb.addEventListener('change', function () {
-        var off = data.skills_off.filter(function (n) { return n !== k.name; });
-        if (!cb.checked) off.push(k.name);
-        saveSetting({ set: { skills_off: off.join(', ') } }, k.name + ' is ' + (cb.checked ? 'on.' : 'off.'), then);
-      });
-      sw.appendChild(cb); sw.appendChild(el('span'));
-      return sw;
     }
     api('/api/routines').then(function (d) {
       data = d;
@@ -2751,7 +2917,7 @@
     var wrap = el('div');
     wrap.appendChild(formRow('Name', inp));
     wrap.appendChild(el('div', 'note', 'Letters, digits and dashes. Renaming updates everything that uses the name: '
-        + (kind === 'skill' ? 'the routines that run it and whether it is on or off' : 'the default routine')
+        + (kind === 'skill' ? 'the routines that run it' : 'the default routine')
         + ', and past reviews still find it under the new name.'
         + (m.source === 'store' ? ' Renamed, it becomes yours: the Store no longer updates it.' : '')));
     wrap.value = function () { var v = inp.value.trim(); return v && v !== name ? v : null; };
@@ -2782,18 +2948,39 @@
     }, show));
     ta.focus();
   }
+  /** A new routine: the same form as editing one, empty, with the skills picked in the list ticked. */
+  function newRoutine() {
+    viewEl.appendChild(back());
+    viewEl.appendChild(el('h1', 'view', 'New routine'));
+    viewEl.appendChild(el('p', 'lead', 'A routine is the review skills a review runs, and how. Pick them here; to make a new skill, use New skill under Review skills.'));
+    var c = el('div', 'card'); viewEl.appendChild(c);
+    var start = [];
+    try { start = JSON.parse(sessionStorage.getItem('cr-new-routine') || '[]'); } catch (e) {}
+    sessionStorage.removeItem('cr-new-routine');
+    routineForm(c, '', { skills: start, hunter: true, min_level: 'low', notes: '' }, null);
+  }
   function routineForm(c, name, r, m) {
+    var isNew = m === null;
     c.textContent = '';
-    c.appendChild(el('h2', '', 'Edit ' + name));
+    if (!isNew) c.appendChild(el('h2', '', 'Edit ' + name));
     var f = { title: r.title && r.title !== name ? r.title : '', all: r.skills === 'all', skills: r.skills === 'all' ? [] : r.skills.slice(),
               hunter: r.hunter, min_level: r.min_level, notes: r.notes || '' };
     var form = el('div', 'stack-sm'), skillsBox = el('div');
     c.appendChild(form);
-    var nf = nameField('routine', name, m); form.appendChild(nf);
-    var title = el('input'); title.type = 'text'; title.value = f.title; title.placeholder = name;
+    var nf;
+    if (isNew) {
+      var ni = el('input'); ni.type = 'text'; ni.maxLength = 48; ni.spellcheck = false; ni.autocomplete = 'off'; ni.placeholder = 'UI-checks';
+      ni.setAttribute('aria-label', 'Name');
+      ni.addEventListener('input', function () { ni.value = ni.value.replace(/[^A-Za-z0-9-]/g, '-'); });
+      nf = el('div'); nf.appendChild(formRow('Name', ni)); nf.appendChild(el('div', 'note', 'Letters, digits and dashes. It’s what --routine takes.'));
+      nf.value = function () { return ni.value.trim(); };
+      setTimeout(function () { ni.focus(); });
+    } else nf = nameField('routine', name, m);
+    form.appendChild(nf);
+    var title = el('input'); title.type = 'text'; title.value = f.title; title.placeholder = isNew ? 'Optional: a longer name' : name;
     title.addEventListener('input', function () { f.title = title.value; });
     form.appendChild(formRow('Title', title));
-    form.appendChild(formRow('Skills', seg([{ value: 'all', label: 'Every skill that is on' }, { value: 'pick', label: 'These skills' }], f.all ? 'all' : 'pick',
+    form.appendChild(formRow('Skills', seg([{ value: 'all', label: 'Every installed skill' }, { value: 'pick', label: 'These skills' }], f.all ? 'all' : 'pick',
       function (v) { f.all = v === 'all'; drawSkills(); })));
     form.appendChild(skillsBox);
     form.appendChild(formRow('Who picks', seg([{ value: 'hunter', label: 'The hunter picks what fits' }, { value: 'all', label: 'Every skill always runs' }], f.hunter ? 'hunter' : 'all',
@@ -2803,29 +2990,126 @@
     var notes = el('textarea', 'routine-notes'); notes.value = f.notes; notes.placeholder = 'Anything the reviewers should keep in mind with this routine.';
     notes.addEventListener('input', function () { f.notes = notes.value; });
     form.appendChild(formRow('Notes', notes));
-    function drawSkills() {
+    // The skills: the routine's own first, numbered in the order they run and dragged (or moved with the arrow keys)
+    // into a new one, then every other installed skill. Each row opens, like a finding, to what the skill checks.
+    var known = null, docs = {}, opened = {}, dragName = null;
+    function drawSkills(focusName) {
       skillsBox.textContent = '';
       if (f.all) return;
-      api('/api/routines').then(function (d) {
-        var grid = el('div', 'skill-grid'); grid.style.maxHeight = 'none';
-        d.skills.slice().sort(function (a, b) { return a.name < b.name ? -1 : 1; }).forEach(function (k) {
-          var lab = el('label', 'check' + (k.on ? '' : ' off')), cb = el('input'); cb.type = 'checkbox'; cb.checked = f.skills.indexOf(k.name) >= 0;
-          cb.addEventListener('change', function () { if (cb.checked) f.skills.push(k.name); else f.skills = f.skills.filter(function (n) { return n !== k.name; }); });
-          lab.appendChild(cb);
-          var t = el('span'); t.appendChild(el('strong', '', k.name));
-          if (!k.on) t.appendChild(el('span', 'note', ' (turned off)'));
-          t.appendChild(el('div', 'note', k.applies));
-          lab.appendChild(t); grid.appendChild(lab);
+      if (!known) {
+        skillsBox.appendChild(el('div', 'note', 'Reading the installed skills…'));
+        api('/api/routines').then(function (d) { known = {}; d.skills.forEach(function (k) { known[k.name] = k; }); drawSkills(); })
+          .catch(function (e) { skillsBox.textContent = ''; skillsBox.appendChild(errorCard(e.message)); });
+        return;
+      }
+      var rest = Object.keys(known).filter(function (n) { return f.skills.indexOf(n) < 0; }).sort();
+      skillsBox.appendChild(el('div', 'rs-head', f.skills.length ? 'In this routine (' + f.skills.length + ')' : 'In this routine'));
+      skillsBox.appendChild(el('div', 'note', 'Drag a skill by its handle, or focus the handle and use the arrow keys, to set the order. Reviewers are started in it, and findings of the same level are listed in it.'));
+      var inCard = el('div', 'card list-card rs-list');
+      if (!f.skills.length) inCard.appendChild(el('div', 'empty', 'No skill yet: tick the ones it should run below.'));
+      f.skills.forEach(function (n, i) { inCard.appendChild(skillRow(n, i)); });
+      skillsBox.appendChild(inCard);
+      if (rest.length) {
+        skillsBox.appendChild(el('div', 'rs-head', 'Other installed skills (' + rest.length + ')'));
+        var restCard = el('div', 'card list-card rs-list');
+        rest.forEach(function (n) { restCard.appendChild(skillRow(n, -1)); });
+        skillsBox.appendChild(restCard);
+      }
+      if (focusName) { var g = skillsBox.querySelector('[data-name="' + CSS.escape(focusName) + '"] .grip'); if (g) g.focus(); }
+    }
+    function moveSkill(name, to) {
+      var list = f.skills.filter(function (n) { return n !== name; });
+      list.splice(Math.max(0, Math.min(to, list.length)), 0, name);
+      f.skills = list;
+    }
+    function skillRow(n, i) {
+      var k = known[n] || { name: n, applies: 'Not installed: install it from the Store, or take it out.' }, inIt = i >= 0;
+      var det = el('details', 'finding rs-row' + (inIt ? ' in' : '') + (known[n] ? '' : ' gone')); det.dataset.name = n;
+      det.open = !!opened[n];
+      var sum = el('summary');
+      if (inIt) {
+        var grip = el('button', 'grip'); grip.type = 'button'; grip.innerHTML = '<span></span><span></span><span></span>';
+        grip.setAttribute('aria-label', 'Move ' + n + ', now number ' + (i + 1) + ' of ' + f.skills.length + '. Drag it, or use the arrow keys.');
+        grip.addEventListener('click', function (e) { e.preventDefault(); });
+        grip.addEventListener('mousedown', function () { det.draggable = true; });
+        grip.addEventListener('mouseup', function () { det.draggable = false; });
+        grip.addEventListener('keydown', function (e) {
+          var to = e.key === 'ArrowUp' ? i - 1 : e.key === 'ArrowDown' ? i + 1 : e.key === 'Home' ? 0 : e.key === 'End' ? f.skills.length - 1 : null;
+          if (to === null) return;
+          e.preventDefault();
+          if (to < 0 || to >= f.skills.length || to === i) return;
+          moveSkill(n, to); drawSkills(n);
         });
-        skillsBox.appendChild(grid);
+        sum.appendChild(grip);
+      }
+      var cb = el('input'); cb.type = 'checkbox'; cb.checked = inIt; cb.setAttribute('aria-label', (inIt ? 'Take ' + n + ' out of' : 'Add ' + n + ' to') + ' this routine');
+      cb.addEventListener('click', function (e) { e.stopPropagation(); });
+      cb.addEventListener('change', function () {
+        if (cb.checked) f.skills.push(n); else f.skills = f.skills.filter(function (x) { return x !== n; });
+        drawSkills();
       });
+      sum.appendChild(cb);
+      var main = el('span', 'rs-main'), tl = el('span', 'rs-title');
+      if (inIt) tl.appendChild(el('span', 'num', (i + 1) + '.'));
+      tl.appendChild(el('span', 'title', n));
+      main.appendChild(tl);
+      main.appendChild(el('span', 'where', k.applies || ''));
+      sum.appendChild(main);
+      sum.appendChild(el('span', 'chip', known[n] ? (k.local ? 'yours' : 'store') : 'not installed'));
+      det.appendChild(sum);
+      var body = el('div', 'body');
+      det.appendChild(body);
+      function fill() {
+        if (!det.open || body.childNodes.length || !known[n]) return;
+        if (docs[n]) {
+          var doc = renderDoc(docs[n]), h = doc.querySelector('h1');
+          if (h && h === doc.firstChild) h.remove();
+          body.appendChild(doc);
+          body.appendChild(link('Open its page', '#/routines/skill/' + encodeURIComponent(n)));
+          return;
+        }
+        body.appendChild(el('div', 'note', 'Reading it…'));
+        api('/api/skill?name=' + encodeURIComponent(n)).then(function (x) { docs[n] = x.text; body.textContent = ''; fill(); })
+          .catch(function (e) { body.textContent = ''; body.appendChild(el('div', 'note bad', e.message)); });
+      }
+      det.addEventListener('toggle', function () { opened[n] = det.open; fill(); });
+      fill();
+      if (inIt) {
+        det.addEventListener('dragstart', function (e) { dragName = n; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', n); setTimeout(function () { det.classList.add('dragging'); }); });
+        det.addEventListener('dragend', function () { det.draggable = false; dragName = null; det.classList.remove('dragging'); marks(); });
+        det.addEventListener('dragover', function (e) {
+          if (!dragName) return;
+          e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+          var r = sum.getBoundingClientRect();
+          marks(det, e.clientY > r.top + r.height / 2 ? 'drop-after' : 'drop-before');
+        });
+        det.addEventListener('drop', function (e) {
+          if (!dragName) return;
+          e.preventDefault();
+          var after = det.classList.contains('drop-after'), name = dragName;
+          if (name !== n) {
+            var to = f.skills.indexOf(n) + (after ? 1 : 0);
+            if (f.skills.indexOf(name) < to) to -= 1;
+            moveSkill(name, to);
+          }
+          dragName = null; drawSkills();
+        });
+      }
+      return det;
+    }
+    function marks(det, cls) {
+      skillsBox.querySelectorAll('.drop-before, .drop-after').forEach(function (x) { x.classList.remove('drop-before', 'drop-after'); });
+      if (det) det.classList.add(cls);
     }
     drawSkills();
     c.appendChild(editorFoot(function () {
       var body = { title: f.title.trim(), skills: f.all ? 'all' : f.skills, hunter: f.hunter, min_level: f.min_level, notes: f.notes.trim() };
+      if (isNew) return api('/api/manage/new', { method: 'POST', body: JSON.stringify({ name: nf.value(), routine: body }) }).then(function (d) {
+        sessionStorage.setItem('cr-flash', 'Made ' + d.name + '.'); go('#/routines/routine/' + encodeURIComponent(d.name));
+      });
       return api('/api/manage/save', { method: 'POST', body: JSON.stringify({ kind: 'routine', name: name, sha: m.sha, routine: body, new_name: nf.value() }) })
         .then(function (d) { afterSave('routine', name, d); });
-    }, show));
+    }, isNew ? function () { go('#/routines'); } : show));
   }
 
   function back() {
@@ -2846,12 +3130,12 @@
       if (r.source === 'store') { var sl = el('p', 'lead', 'Installed from the store. '); sl.appendChild(link('Open it in the Store', '#/store/routine/' + encodeURIComponent(name))); viewEl.insertBefore(sl, c); }
       var kv = el('div', 'kv');
       function pair(k, v) { kv.appendChild(el('div', 'k', k)); var d = el('div'); if (typeof v === 'string') d.textContent = v; else d.appendChild(v); kv.appendChild(d); }
-      pair('Skills', r.skills === 'all' ? 'every review skill that is on' : 'the ones listed below');
+      pair('Skills', r.skills === 'all' ? 'every installed review skill, in name order' : 'the ones listed below, in this order');
       pair('Who picks', r.hunter ? 'the hunter picks the skills that fit each change' : 'every skill below always runs');
       pair('Reports from', r.min_level);
       if (r.notes) pair('Notes', r.notes);
       var pills = el('div', 'pills');
-      (r.pool || []).forEach(function (n) { pills.appendChild(link(n, '#/routines/skill/' + encodeURIComponent(n))); });
+      (r.pool || []).forEach(function (n, i) { pills.appendChild(link((r.skills === 'all' ? '' : (i + 1) + '. ') + n, '#/routines/skill/' + encodeURIComponent(n))); });
       pair('Runs', pills);
       pair('File', r.path);
       c.appendChild(kv);
@@ -2906,13 +3190,15 @@
     if (rest && rest[0] && rest[1]) return storeDetail(rest[0], rest[1]);
     viewEl.appendChild(el('h1', 'view', 'Store'));
     viewEl.appendChild(starterBanner());
-    viewEl.appendChild(el('p', 'lead', 'Every review skill and routine counsel-review uses, from its repository: the ten general skills and the default routine, and the ones people shared. Nothing installs without your OK: you read every file first, and each install is pinned to one commit and checked against its checksum.'));
-    var top = el('div'), body = el('div', 'card');
-    viewEl.appendChild(top); viewEl.appendChild(body);
-    body.appendChild(el('div', 'note', 'Reading the store…'));
-    var kind = sessionStorage.getItem('cr-store-kind') || 'skill', d = null;
+    var top = el('div', 'stack'), head = el('div', 'row-flex sec-head'), body = el('div', 'card list-card'), foot = el('div', 'note');
+    var kind = sessionStorage.getItem('cr-store-kind') || 'skill', state = sessionStorage.getItem('cr-store-state') || 'any', d = null;
+    var box = searchBox('Search the store by name, what it’s for, or author', 'cr-q-store', function () { if (d) draw(); });
+    [top, head, box, body, foot].forEach(function (x) { viewEl.appendChild(x); });
+    body.appendChild(el('div', 'empty', 'Reading the store…'));
+    var STATES = [['any', 'Any state'], ['installed', 'Installed'], ['available', 'Not installed'], ['update', 'Has an update'], ['edited', 'Edited by you'], ['shadowed', 'Shadowed by yours']];
+    function inState(i, st) { return st === 'any' || (st === 'installed' ? i.installed : i.state === st); }
     function draw() {
-      top.textContent = ''; body.textContent = '';
+      top.textContent = ''; head.textContent = ''; body.textContent = ''; foot.textContent = '';
       if (d.offline) top.appendChild(el('div', 'banner bad', d.commit
         ? 'Couldn’t reach the store: ' + d.error + '. Showing the list from ' + storeAge(d.fetched_at) + '; installing and updating are off until it can be reached.'
         : 'Couldn’t reach the store: ' + d.error + '.'));
@@ -2924,28 +3210,46 @@
         b.appendChild(document.createTextNode('. Open one to see what changed.'));
         top.appendChild(b);
       }
-      var h = el('div', 'row-flex');
-      h.appendChild(seg(d.kinds.map(function (k) { return { value: k, label: STORE_KIND[k][0] + ' (' + d.items.filter(function (i) { return i.kind === k; }).length + ')' }; }),
-        kind, function (v) { kind = v; sessionStorage.setItem('cr-store-kind', v); draw(); }));
-      h.appendChild(el('span', 'spacer'));
-      if (d.commit) h.appendChild(el('span', 'note', 'from ' + storeAt(d.commit) + ' · read ' + storeAge(d.fetched_at)));
-      body.appendChild(h);
-      var rows = d.items.filter(function (i) { return i.kind === kind; });
-      if (!rows.length) body.appendChild(el('div', 'note', d.commit ? 'No ' + STORE_KIND[kind][1] + 's in the store yet.' : 'Nothing to show.'));
-      var list = el('div', 'list');
-      rows.forEach(function (it) {
-        var a = link('', '#/store/' + it.kind + '/' + encodeURIComponent(it.name));
-        a.appendChild(el('span', 'n', it.title || it.name));
-        a.appendChild(el('span', 'd', (it.summary || '') + (it.author ? ' · by ' + it.author : '') + (it.version ? ' · ' + it.version : '')));
-        var tags = el('span', 'tags');
-        tags.appendChild(storeChip(it));
-        if (it.too_new) tags.appendChild(el('span', 'chip', 'needs ' + it.min_plugin));
-        if (it.gone) tags.appendChild(el('span', 'chip', 'no longer in the store'));
-        if (it.kind === 'routine' && it.requires && it.requires.length) tags.appendChild(el('span', 'chip', it.requires.length + ' skills'));
-        a.appendChild(tags);
-        list.appendChild(a);
+      head.appendChild(el('h2', 'section', STORE_KIND[kind][0]));
+      head.appendChild(el('span', 'spacer'));
+      var ofKind = d.items.filter(function (i) { return i.kind === kind; });
+      var ks = select(d.kinds.map(function (k) { return { value: k, label: STORE_KIND[k][0] + ' (' + d.items.filter(function (i) { return i.kind === k; }).length + ')' }; }),
+        kind, function (v) { kind = v; sessionStorage.setItem('cr-store-kind', v); draw(); });
+      ks.style.width = 'auto'; ks.setAttribute('aria-label', 'Kind');
+      head.appendChild(ks);
+      var ss = select(STATES.map(function (x) { return { value: x[0], label: x[1] + ' (' + ofKind.filter(function (i) { return inState(i, x[0]); }).length + ')' }; }),
+        state, function (v) { state = v; sessionStorage.setItem('cr-store-state', v); draw(); });
+      ss.style.width = 'auto'; ss.setAttribute('aria-label', 'State');
+      head.appendChild(ss);
+      var ws = qwords(box.input.value);
+      var rows = ofKind.filter(function (i) {
+        if (!inState(i, state)) return false;
+        var hay = [i.name, i.title, i.summary, i.author, (i.requires || []).join(' ')].join(' ').toLowerCase();
+        return ws.every(function (w) { return hay.indexOf(w) >= 0; });
       });
-      body.appendChild(list);
+      if (!rows.length) body.appendChild(el('div', 'empty', ws.length ? 'Nothing in the store matches “' + box.input.value.trim() + '”' + (state !== 'any' ? ' in this state.' : '.')
+        : !ofKind.length ? (d.commit ? 'No ' + STORE_KIND[kind][1] + 's in the store yet.' : 'Nothing to show.') : 'No ' + STORE_KIND[kind][1] + ' is in this state.'));
+      rows.forEach(function (it) {
+        var a = link('', '#/store/' + it.kind + '/' + encodeURIComponent(it.name), 'review-row');
+        var main = el('div', 'main');
+        var t = el('div', 't', it.name);
+        if (it.title && it.title !== it.name) t.appendChild(el('span', 'sub', ' ' + it.title));
+        main.appendChild(t);
+        var bits = [];
+        if (it.summary) bits.push(it.summary);
+        if (it.kind === 'routine' && it.requires && it.requires.length) bits.push(it.requires.length + ' skills');
+        bits.push((it.author ? 'by ' + it.author + ' · ' : '') + (it.version || ''));
+        main.appendChild(el('div', 'd', bits.join(' · ')));
+        a.appendChild(main);
+        var right = el('div', 'right');
+        if (it.too_new) right.appendChild(el('span', 'chip', 'needs ' + it.min_plugin));
+        if (it.gone) right.appendChild(el('span', 'chip', 'no longer in the store'));
+        right.appendChild(storeChip(it));
+        a.appendChild(right);
+        body.appendChild(a);
+      });
+      top.hidden = !top.childNodes.length;
+      if (d.commit) foot.textContent = 'From ' + storeAt(d.commit) + ', read ' + storeAge(d.fetched_at) + '. Nothing installs without your OK: you read every file first, and each install is pinned to that commit and checked against its checksum.';
     }
     api('/api/store').then(function (x) { d = x; draw(); }).catch(function (e) { body.textContent = ''; body.appendChild(errorCard('Could not read the store: ' + e.message)); });
   };
@@ -2957,15 +3261,65 @@
     });
     return pre;
   }
-  function storeFile(title, text, open) {
-    var d = el('details', 'h-sec store-file');
-    d.open = !!open;
-    var s = el('summary');
-    s.appendChild(el('strong', '', title));
+  /** A store file as a row like Reviews' rows: its name, title and what it's for; opened, the skill as it reads on
+      its own page (or a routine's settings), with the file exactly as written one click away. */
+  function fileRow(p, open) {
+    var d = el('details', 'file-row'); d.open = !!open;
+    var a = p.about || {}, s = el('summary');
+    var main = el('div', 'main'), t = el('div', 't', p.name);
+    if (a.title && a.title !== p.name) t.appendChild(el('span', 'sub', ' ' + a.title));
+    main.appendChild(t);
+    var what = p.kind === 'skill' ? a.applies
+      : (a.skills === 'all' ? 'every installed skill' : (a.skills || []).length + ' skills') + ' · ' + (a.hunter === false ? 'all run' : 'hunter picks') + ' · from ' + (a.min_level || 'low');
+    main.appendChild(el('div', 'd', [STORE_KIND[p.kind][1], what, p.version, p.author ? 'by ' + p.author : ''].filter(Boolean).join(' · ')));
+    s.appendChild(main);
+    var right = el('div', 'right');
+    if (p.action === 'install') right.appendChild(el('span', 'chip added', 'new'));
+    if (p.action === 'update') right.appendChild(el('span', 'chip st-update', 'updates ' + p.from_version + ' → ' + p.version));
+    if (p.action === 'replace') right.appendChild(el('span', 'chip warn', 'replaces your ' + p.replaces));
+    s.appendChild(right);
     d.appendChild(s);
-    var pre = el('pre', 'md-source'); pre.textContent = text;
-    d.appendChild(pre);
+    var body = el('div', 'file-body');
+    if (p.kind === 'skill') {
+      var doc = renderDoc(p.text), h = doc.querySelector('h1');
+      if (h && h === doc.firstChild) h.remove();
+      body.appendChild(doc);
+    } else {
+      var kv = el('div', 'kv');
+      function pair(k, v) { kv.appendChild(el('div', 'k', k)); var x = el('div'); if (typeof v === 'string') x.textContent = v; else x.appendChild(v); kv.appendChild(x); }
+      var pills = el('div', 'pills');
+      (a.skills === 'all' ? ['every installed skill'] : a.skills || []).forEach(function (n) { pills.appendChild(el('span', 'pill', n)); });
+      pair('Skills', pills);
+      pair('Who picks', a.hunter === false ? 'every skill always runs' : 'the hunter picks the skills that fit each change');
+      pair('Reports from', a.min_level || 'low');
+      if (a.notes) pair('Notes', a.notes);
+      body.appendChild(kv);
+    }
+    var raw = el('pre', 'md-source'); raw.textContent = p.text; raw.hidden = true;
+    var tog = el('button', 'link', 'Show the file as written'); tog.type = 'button';
+    tog.addEventListener('click', function () { raw.hidden = !raw.hidden; tog.textContent = raw.hidden ? 'Show the file as written' : 'Hide the file'; });
+    body.appendChild(tog); body.appendChild(raw);
+    d.appendChild(body);
     return d;
+  }
+  /** A section of files, like a Reviews section: a header with a count and Expand all, then one card of rows. */
+  function fileSection(title, plan) {
+    var sec = el('div', 'stack'), h = el('div', 'row-flex sec-head'), card = el('div', 'card list-card');
+    h.appendChild(el('h2', 'section', title + (plan.length > 1 ? ' (' + plan.length + ')' : '')));
+    h.appendChild(el('span', 'spacer'));
+    var rows = plan.map(function (p) { return fileRow(p, plan.length === 1); });
+    if (plan.length > 1) {
+      var all = el('button', 'link', 'Expand all'); all.type = 'button';
+      all.addEventListener('click', function () {
+        var open = !rows.every(function (r) { return r.open; });
+        rows.forEach(function (r) { r.open = open; });
+        all.textContent = open ? 'Collapse all' : 'Expand all';
+      });
+      h.appendChild(all);
+    }
+    rows.forEach(function (r) { card.appendChild(r); });
+    sec.appendChild(h); sec.appendChild(card);
+    return sec;
   }
   /** The skills the default routine names but aren't installed, read and installed in one step. */
   function storeMissing() {
@@ -2978,20 +3332,22 @@
       c.textContent = '';
       if (!d.plan.length) { c.appendChild(el('div', 'note', 'Nothing is missing: ' + (d.routine || 'the default routine') + ' has every skill it names.')); return; }
       c.appendChild(el('div', 'note', d.why + ' Read what will be installed: ' + d.plan.length + ' file' + (d.plan.length === 1 ? '' : 's') + ', from ' + storeAt(d.commit) + ', each checked against its sha256.'));
-      d.plan.forEach(function (p) { c.appendChild(storeFile(p.kind + '/' + p.name + ' · ' + p.version + ' · by ' + p.author, p.text, true)); });
+      viewEl.appendChild(fileSection('What installing writes', d.plan));
+      var foot = el('div', 'stack-sm'); viewEl.appendChild(foot);
       var inst = button('I’ve read them: install ' + d.plan.length + ' skill' + (d.plan.length === 1 ? '' : 's'), 'primary', function () {
         inst.disabled = true; msg.textContent = 'Installing…'; msg.className = 'status';
         api('/api/store/install-skills', { method: 'POST', body: JSON.stringify({ names: d.plan.map(function (p) { return p.name; }), commit: d.commit }) })
           .then(function () { sessionStorage.setItem('cr-flash', 'Installed ' + d.plan.map(function (p) { return p.name; }).join(', ') + '.'); go('#/routines'); })
           .catch(function (e) { inst.disabled = false; msg.textContent = e.message; msg.className = 'status bad'; });
       });
-      var row = el('div', 'row-flex'); row.appendChild(inst); c.appendChild(row); c.appendChild(msg);
+      var row = el('div', 'row-flex'); row.appendChild(inst); foot.appendChild(row); foot.appendChild(msg);
     }).catch(function (e) { c.textContent = ''; c.appendChild(errorCard(e.message)); });
   }
   function storeDetail(kind, name) {
     var r0 = el('div', 'row-flex'); r0.appendChild(link('← Store', '#/store')); viewEl.appendChild(r0);
     var head = el('div', 'row-flex'), c = el('div', 'card stack-sm'), msg = el('div', 'status');
-    viewEl.appendChild(head); viewEl.appendChild(c);
+    var files = el('div'), foot = el('div', 'stack-sm');
+    viewEl.appendChild(head); viewEl.appendChild(c); viewEl.appendChild(files); viewEl.appendChild(foot);
     c.appendChild(el('div', 'note', 'Reading it from the store…'));
     function reload() { viewEl.textContent = ''; storeDetail(kind, name); }
     function act(btn, path, body, done) {
@@ -3024,12 +3380,24 @@
         if (d.refused) c.appendChild(el('div', 'banner bad', 'Can’t install it: ' + d.refused + '.'));
         else if (d.plan) {
           var extra = d.plan.slice(1);
-          c.appendChild(el('div', 'note', 'Read what will be installed. ' + (extra.length
-            ? 'It needs ' + extra.length + ' review skill' + (extra.length === 1 ? '' : 's') + ' you don’t have, installed with it: ' + extra.map(function (p) { return p.name; }).join(', ') + '.'
-            : 'Installing writes this one file.')));
-          d.plan.forEach(function (p) { c.appendChild(storeFile(p.kind + '/' + p.name + ' · ' + p.version + ' · by ' + p.author, p.text, true)); });
+          function names(act) { return extra.filter(function (p) { return p.action === act; }).map(function (p) { return p.name; }); }
+          var parts = [];
+          if (d.plan[0].replaces) parts.push('It replaces your own ' + STORE_KIND[kind][1] + ' ' + d.plan[0].replaces + ', which goes to the trash folder (nothing is erased).');
+          if (names('install').length) parts.push('It installs the review skills it needs that you don’t have: ' + names('install').join(', ') + '.');
+          if (names('update').length) parts.push('It updates ' + names('update').join(', ') + ' to the store’s newer version.');
+          if (names('replace').length) parts.push('It replaces your own ' + names('replace').join(', ') + ' (by the same author) with the store’s; yours go to the trash folder.');
+          c.appendChild(el('div', 'note', 'Read what will be installed. ' + (parts.join(' ') || 'Installing writes this one file.')));
+          (d.kept || []).forEach(function (k) { c.appendChild(el('div', 'note', 'Kept as it is: ' + k + '.')); });
+          files.appendChild(fileSection('What installing writes', d.plan));
           var inst = button(extra.length ? 'I’ve read them: install ' + d.plan.length + ' files' : 'I’ve read it: install', 'primary', function () {
-            act(inst, 'install', { kind: kind, name: name, commit: d.commit }, reload);
+            act(inst, 'install', { kind: kind, name: name, commit: d.commit }, function (x) {
+              if (kind !== 'routine') return reload();
+              var done = 'Installed ' + name + (extra.length ? ' and ' + extra.map(function (p) { return p.name; }).join(', ') : '')
+                + (x.trashed && x.trashed.length ? '; what it replaced is in the trash folder' : '')
+                + (x.default_routine ? '. It’s now the default routine.' : '.');
+              sessionStorage.setItem('cr-flash', done);
+              go('#/routines/routine/' + encodeURIComponent(name));
+            });
           });
           actions.appendChild(inst);
         }
@@ -3052,14 +3420,14 @@
           });
           actions.appendChild(up);
         }
-        c.appendChild(storeFile('The file in the store, ' + it.version, d.text, !it.update));
+        files.appendChild(fileSection(it.update ? 'The store’s new version' : 'The file in the store', [{ kind: kind, name: name, version: it.version, author: it.author, text: d.text, about: d.about }]));
         var rm = d.removal || { used_by: [], came_with: [] }, also = [];
-        if (rm.used_by.length) c.appendChild(el('div', 'note', 'Used by ' + rm.used_by.join(', ') + '. Removing it takes it out of ' + (rm.used_by.length === 1 ? 'that routine' : 'those routines') + ' too.'));
+        if (rm.used_by.length) foot.appendChild(el('div', 'note', 'Used by ' + rm.used_by.join(', ') + '. Removing it takes it out of ' + (rm.used_by.length === 1 ? 'that routine' : 'those routines') + ' too.'));
         rm.came_with.forEach(function (n) {
           var l = el('label', 'check'), cb = el('input'); cb.type = 'checkbox';
           cb.addEventListener('change', function () { if (cb.checked) also.push(n); else also = also.filter(function (x) { return x !== n; }); });
           l.appendChild(cb); l.appendChild(el('span', '', 'Also remove ' + n + ', which came with it and nothing else uses'));
-          c.appendChild(l);
+          foot.appendChild(l);
         });
         var rb = button('Remove', '', function () {
           if (kind === 'skill' && rm.used_by.length) {
@@ -3081,9 +3449,9 @@
         });
         actions.appendChild(nm); actions.appendChild(cp);
       }
-      if (!it.installed && !d.plan && !d.refused) c.appendChild(storeFile('The file', d.text, true));
-      c.appendChild(actions);
-      c.appendChild(msg);
+      if (!it.installed && !d.plan) files.appendChild(fileSection('The file in the store', [{ kind: kind, name: name, version: it.version, author: it.author, text: d.text, about: d.about }]));
+      foot.appendChild(actions);
+      foot.appendChild(msg);
     }).catch(function (e) { c.textContent = ''; c.appendChild(errorCard(e.message)); });
   }
 
@@ -3095,7 +3463,7 @@
   }
   VIEWS.create = function () {
     viewEl.appendChild(el('h1', 'view', 'Create'));
-    viewEl.appendChild(el('p', 'lead', 'A chat that makes a new review skill or routine. It is separate from your Claude Code conversation, and nothing is saved until you press Save.'));
+    viewEl.appendChild(el('p', 'lead', 'A chat that makes a new review skill. It is separate from your Claude Code conversation, and nothing is saved until you press Save. Routines are made by picking skills: Routines & Skills, New routine.'));
     var log = el('div', 'stack'); log.id = 'chatlog';
     viewEl.appendChild(log);
     var reply = el('textarea'); reply.id = 'reply'; reply.rows = 1; reply.placeholder = 'Type a reply'; reply.setAttribute('aria-label', 'Your reply');
@@ -3135,15 +3503,14 @@
     var send = document.getElementById('send'), reply = document.getElementById('reply');
     if (!chat) {
       var start = el('div', 'card');
-      start.appendChild(el('h2', '', 'What would you like to make?'));
+      start.appendChild(el('h2', '', 'A new review skill'));
       var row = el('div', 'choices');
-      row.appendChild(button('A new review skill', 'primary', function () { newChat('a new review skill'); }));
-      row.appendChild(button('A new routine', 'primary', function () { newChat('a new routine'); }));
+      row.appendChild(button('Start', 'primary', function () { newChat('a new review skill'); }));
       start.appendChild(row);
-      start.appendChild(el('div', 'note', 'Or describe it below.')).style.marginTop = '10px';
+      start.appendChild(el('div', 'note', 'Or describe what it should look for below.')).style.marginTop = '10px';
       log.appendChild(start);
       if (send) send.disabled = false;
-      if (reply) reply.placeholder = 'Describe the skill or routine you want';
+      if (reply) reply.placeholder = 'Describe the review skill you want';
       return;
     }
     (chat.lines || []).forEach(function (l) {
@@ -3234,7 +3601,7 @@
   var S_LABELS = { mode: 'Mode', routine: 'Routine', hunter_model: 'Hunter model', reviewer_model: 'Reviewer model', gitlab_hosts: 'GitLab hosts', signature: 'Generated signature' };
   var S_OPTIONS = { self: 'Self: my branch', peer: "Peer: someone's PR/MR", session: 'Session: in the chat', md: 'Markdown file', pr: 'PR/MR comments (asks first)', inherit: "inherit: this session's model" };
   var S_GROUPS = [
-    { title: 'Defaults', keys: ['mode'], note: 'What a bare /cr self and the Review page start with. The default routine, and which review skills are on, are set in Routines & Skills.' },
+    { title: 'Defaults', keys: ['mode'], note: 'What a bare /cr self and the Review page start with. The default routine is set in Routines & Skills.' },
     { title: 'Models', keys: ['hunter_model', 'reviewer_model'], note: 'The hunter picks the skills; one reviewer runs per skill.' },
     { title: 'GitLab', keys: ['gitlab_hosts'], note: 'Self-hosted GitLab servers, comma-separated. gitlab.com needs no entry.' },
     { title: 'Comments', keys: ['signature'], note: 'The line under every comment Claude writes for you, like “🤖 Generated by Taylor-Bot”. A finding can turn it off or use its own in Your call; typed comments are never signed. Empty: no signature.' }

@@ -10,10 +10,11 @@ test('/cr create passes what to create along', () => {
   expect(parseArgs('create a routine for releases').create).toBe('a routine for releases')
 })
 
-test("the creator asks first about existing, new or mixed skills for a routine", () => {
-  expect(SYSTEM).toContain('"Existing skills", "Brand new skills", or "A mix"')
+test('the creator makes review skills only, and sends routines to the New routine form', () => {
+  expect(SYSTEM).toContain('You help the user create ONE new review skill.')
+  expect(SYSTEM).toContain('Routines & Skills, New routine')
+  expect(SYSTEM).toContain('"routine": null')
   expect(TOOLS.map(t => t.name)).toEqual(['list_skills', 'read_skill', 'ask_choice', 'pick_many', 'check_draft', 'propose_draft'])
-  expect(SYSTEM).toContain('pick_many with every skill as an option')
 })
 
 test('reply blocks are read into text and tool calls', () => {

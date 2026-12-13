@@ -61,7 +61,7 @@ def _store_file(kind: str, name: str) -> Path:
 def where(kind: str, name: str) -> dict:
     """What can be done to the one in use under this name: {source, path, sha, text, delete_means}."""
     if kind == 'skill':
-        s = catalog.skills(apply_off=False).get(name)
+        s = catalog.skills().get(name)
         if s is None:
             raise ValueError(f'no review skill named {name!r}')
         f, source = Path(s['path']), s['source']
@@ -129,9 +129,9 @@ def _check_routine_form(form: dict):
     skills = form.get('skills')
     if skills != 'all':
         if not (isinstance(skills, list) and skills and all(isinstance(s, str) for s in skills)):
-            problems.append('pick at least one skill, or every skill that is on')
+            problems.append('pick at least one skill, or every installed skill')
         else:
-            unknown = [s for s in skills if s not in catalog.skills(apply_off=False)]
+            unknown = [s for s in skills if s not in catalog.skills()]
             if unknown:
                 problems.append(f"no review skill named {', '.join(unknown)}")
     if not isinstance(form.get('hunter'), bool):
@@ -144,6 +144,33 @@ def _check_routine_form(form: dict):
         problems.append('the notes must be text')
     if problems:
         raise ValueError('; '.join(problems))
+
+
+def new_routine(name: str, form: dict) -> dict:
+    """Makes a routine of yours from the form (title, skills, hunter, min_level, notes); never replaces one."""
+    if not validate.NAME.match(name or ''):
+        raise ValueError('give it a name: letters, digits and dashes, starting with a letter or digit, such as UI-checks')
+    every = set(routines._files())
+    d = store.install_dir('routine')
+    if d.is_dir():
+        every |= {f.stem for f in d.glob('*.toml')}
+    hit = validate.clash(name, every)
+    if hit:
+        raise ValueError(f'{hit} is already the name of a routine; pick another' if hit == name else
+                         f'{hit} is already the name of a routine, and names that differ only in capitals would be the same file; pick another')
+    _check_routine_form(form)
+    text = routine_text(dict(form, name=name))
+    bad = validate.routine_file(text)
+    if bad:
+        raise ValueError('; '.join(bad))
+    f = _yours('routine', name)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with f.open('x') as fh:  # never replaces a file that appeared meanwhile
+            fh.write(text)
+    except FileExistsError:
+        raise ValueError(f'{name} is already the name of a routine; pick another')
+    return where('routine', name) | {'saved': str(f)}
 
 
 def save_routine(name: str, form: dict, sha: str | None = None, new_name: str | None = None) -> dict:
@@ -173,7 +200,7 @@ def save_routine(name: str, form: dict, sha: str | None = None, new_name: str | 
 
 def delete(kind: str, name: str, sha: str | None = None) -> dict:
     """Deletes the one in use under this name: yours to the trash, a store one through the store. A skill is
-    first taken out of every routine that names it (yours and the store's) and out of the skills that are off,
+    first taken out of every routine that names it (yours and the store's),
     all or nothing; refused only when it is a routine's one skill. The default routine can't be deleted."""
     from . import settings
     w = where(kind, name)
@@ -194,15 +221,10 @@ def delete(kind: str, name: str, sha: str | None = None) -> dict:
     if alone:
         raise ValueError(f"{name} is the only skill {', '.join(alone)} {'runs' if len(alone) == 1 else 'run'}; give "
                          f"{'it' if len(alone) == 1 else 'them'} another skill, or delete {'that routine' if len(alone) == 1 else 'those routines'}, first")
-    off = settings.load()['skills_off']
-    sfile = paths.data_dir() / 'settings.toml'
     keep = {f: f.read_text() for f, _ in writes}
-    keep[sfile] = sfile.read_text() if sfile.exists() else None
     try:
         for f, t in writes:
             _atomic(f, t)
-        if kind == 'skill' and name in off:
-            settings.save({'skills_off': ', '.join(n for n in off if n != name)}, [])
         if w['source'] == 'store':
             gone = store.remove(kind, name, force=True)['removed']
             moved = None
@@ -210,10 +232,7 @@ def delete(kind: str, name: str, sha: str | None = None) -> dict:
             moved, gone = _trash(Path(w['path'])), [f'{kind}/{name}']
     except Exception:
         for f, t in keep.items():
-            if t is None:
-                f.unlink(missing_ok=True)
-            else:
-                _atomic(f, t)
+            _atomic(f, t)
         raise
     users = [f.stem for f, _ in writes]
     how = 'removed from the store installs' if moved is None else 'moved to the trash folder'
@@ -248,7 +267,13 @@ def _with_skills(text: str, name: str, change) -> str | None:
     skills = tomllib.loads(text).get('skills')
     if not (isinstance(skills, list) and name in skills):
         return None
-    want = change(skills)
+    return _set_skills(text, change(skills), name)
+
+
+def _set_skills(text: str, want: list, name: str = '') -> str:
+    """The routine's text with its skills list replaced by `want`, every other line kept as it is."""
+    import re
+    import tomllib
     line = 'skills = ' + json.dumps(want) + '\n'
     lines, done, skip = [], False, False
     for ln in text.splitlines(True):
@@ -265,8 +290,72 @@ def _with_skills(text: str, name: str, change) -> str | None:
         lines.append(ln)
     out = ''.join(lines)
     if tomllib.loads(out).get('skills') != want:
-        raise ValueError(f'could not rewrite the skills list in a routine that names {name}; change it by hand first')
+        raise ValueError(f'could not rewrite the skills list in a routine{" that names " + name if name else ""}; change it by hand first')
     return out
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Several skills at once, from the Review skills list.
+
+def _routine_skills(routine: str):
+    import tomllib
+    w = where('routine', routine)
+    return w, tomllib.loads(w['text']).get('skills')
+
+
+def add_to_routine(routine: str, names: list) -> dict:
+    """Adds the skills to a routine's list (ones it has already are left as they are)."""
+    w, skills = _routine_skills(routine)
+    if skills == 'all':
+        raise ValueError(f'{routine} already runs every installed skill')
+    known = catalog.skills()
+    missing = [n for n in names if n not in known]
+    if missing:
+        raise ValueError(f"no review skill named {', '.join(missing)}")
+    added = [n for n in dict.fromkeys(names) if n not in skills]
+    if added:
+        _atomic(Path(w['path']), _set_skills(w['text'], skills + added))
+    return {'routine': routine, 'added': added, 'had': [n for n in names if n in skills]}
+
+
+def take_out_of_routine(routine: str, names: list) -> dict:
+    """Takes the skills out of a routine's list; refused if that would leave it none."""
+    w, skills = _routine_skills(routine)
+    if skills == 'all':
+        raise ValueError(f'{routine} runs every installed skill; edit it to pick its skills first')
+    left = [s for s in skills if s not in names]
+    if not left:
+        raise ValueError(f'that would leave {routine} with no skill; keep at least one, or delete the routine')
+    gone = [s for s in skills if s in names]
+    if gone:
+        _atomic(Path(w['path']), _set_skills(w['text'], left))
+    return {'routine': routine, 'taken_out': gone}
+
+
+def delete_skills(names: list) -> dict:
+    """Deletes each skill as Delete does (taken out of its routines first), after checking that no routine
+    would be left with none of its skills."""
+    import tomllib
+    names = list(dict.fromkeys(names))
+    for n in names:
+        where('skill', n)  # raises, naming it, when there is no such skill
+    alone = []
+    for f in _routine_files():
+        skills = tomllib.loads(f.read_text()).get('skills')
+        if isinstance(skills, list) and skills and all(s in names for s in skills):
+            alone.append(f.stem)
+    if alone:
+        raise ValueError(f"that would leave {', '.join(alone)} with no skill; keep one of {'its' if len(alone) == 1 else 'their'} "
+                         f"skills, or delete {'that routine' if len(alone) == 1 else 'those routines'}, first")
+    done, taken = [], set()
+    for n in names:
+        try:
+            out = delete('skill', n)
+        except ValueError as e:
+            raise ValueError((f"deleted {', '.join(done)}; " if done else '') + f'{n}: {e}')
+        done.append(n)
+        taken |= set(out['taken_out_of'])
+    return {'deleted': done, 'taken_out_of': sorted(taken)}
 
 
 def rename(kind: str, name: str, new: str, sha: str | None = None) -> dict:
@@ -283,7 +372,7 @@ def rename(kind: str, name: str, new: str, sha: str | None = None) -> dict:
         raise ValueError('a name is letters, digits and dashes, starting with a letter or digit, such as UI-checks')
     label = 'review skill' if kind == 'skill' else 'routine'
     ext = '.md' if kind == 'skill' else '.toml'
-    every = set(catalog.skills(apply_off=False) if kind == 'skill' else routines._files())
+    every = set(catalog.skills() if kind == 'skill' else routines._files())
     d = store.install_dir(kind)  # store ones shadowed by yours too
     if d.is_dir():
         every |= {f.stem for f in d.glob('*' + ext)}
@@ -327,8 +416,6 @@ def rename(kind: str, name: str, new: str, sha: str | None = None) -> dict:
                 users.append(f.stem)
     s = settings.load()
     sets = {}
-    if kind == 'skill' and name in s['skills_off']:
-        sets['skills_off'] = ', '.join(new if n == name else n for n in s['skills_off'])
     if kind == 'routine' and s['routine'] == name:
         sets['routine'] = new
     lk = store.lock()

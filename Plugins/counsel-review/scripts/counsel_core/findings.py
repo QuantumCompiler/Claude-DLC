@@ -187,11 +187,15 @@ def check(run_dir, min_level: str) -> dict:
         f['in_diff'] = _in_diff(f, ranges)
         for loc in f['locations']:
             loc['in_diff'] = _in_diff(loc, ranges)
-    kept.sort(key=lambda f: (LEVEL_RANK[f['level']], f['file'], f['start_line']))
-    try:  # the skills of this run that came from the store, so their findings say so
-        from_store = set(json.loads((run_dir / 'state.json').read_text())['inputs'].get('store_skills') or [])
-    except (OSError, ValueError, KeyError):
-        from_store = set()
+    try:  # the run's inputs: the routine's skill order, and which skills came from the store, so their findings say so
+        inputs = json.loads((run_dir / 'state.json').read_text())['inputs']
+    except (OSError, ValueError, KeyError, TypeError):
+        inputs = {}
+    from_store = set(inputs.get('store_skills') or [])
+    rank = {n: i for i, n in enumerate(inputs.get('order') or [])}
+    # By level, then by the routine's order of the first skill that found it (skills it doesn't name come last), then by place.
+    kept.sort(key=lambda f: (LEVEL_RANK[f['level']], min((rank.get(s, len(rank)) for s in f['skills']), default=len(rank)),
+                             f['file'], f['start_line']))
     for i, f in enumerate(kept, 1):
         f['id'] = f'F{i}'
         f['store_skills'] = [s for s in f['skills'] if s in from_store]

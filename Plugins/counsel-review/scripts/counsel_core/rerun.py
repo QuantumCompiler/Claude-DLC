@@ -48,7 +48,7 @@ def options(run_dir) -> dict:
         # the skills picked by hand last time (under their names now), or null for the routine's
         'skills': [renames.follow('skill', n, known.__contains__) for n in picked] if isinstance(picked, list) else picked,
         'ran': [p.get('skill') for p in plan.get('run') or [] if p.get('skill')],
-        'all_skills': [{'name': s['name'], 'applies': s.get('applies', ''), 'enabled': s['enabled']}
+        'all_skills': [{'name': s['name'], 'applies': s.get('applies', '')}
                        for s in sorted(known.values(), key=lambda s: s['name'])],
         'context': [c for c in archive.metadata(state, change).get('context') or [] if c.get('exists')],
         'previous': {'findings': len(found.get('findings') or []),

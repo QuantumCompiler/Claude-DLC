@@ -94,7 +94,7 @@ def start(repo, mode, target, routine, base, clone=False, diff_only=False, conte
         raise ValueError(f'routine: {e}')
     pool = catalog.pool(r)
     if not pool and not skills:
-        raise ValueError(f"routine {r['name']} has no review skill to run: none is installed and switched on; "
+        raise ValueError(f"routine {r['name']} has no review skill to run: none is installed; "
                          'install some from the Store (/cr store)')
     if skills:
         from . import renames
@@ -132,7 +132,8 @@ def start(repo, mode, target, routine, base, clone=False, diff_only=False, conte
     (d / 'findings').mkdir(parents=True)
     inputs = {'mode': mode, 'target': target, 'routine': r['name'], 'forge': None, 'context': attached,
               'skills': [s['name'] for s in pool] if skills else None, 'previous': previous, 'carry': bool(carry),
-              'others': others, 'store_skills': [s['name'] for s in pool if s.get('source') == 'store']}
+              'others': others, 'store_skills': [s['name'] for s in pool if s.get('source') == 'store'],
+              'order': [s['name'] for s in pool]}  # the routine's order: reviewers start in it, and findings of a level list in it
     state = {'run_id': run_id, 'repo_root': str(root) if root else None, 'inputs': inputs, 'phase': 'collecting',
              'reviewers': {'done': 0, 'total': 0}, 'counts': None, 'started_at': time.time(), 'report': None}
     _save_state(run_id, state)

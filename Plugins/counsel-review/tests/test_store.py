@@ -90,22 +90,58 @@ class StoreTest(DataDirCase):
         self.assertFalse((paths.local_dir('store') / 'routines' / 'ui-changes.toml').exists())
         self.assertEqual(store.lock()['items'], before)
 
-    def test_names_never_shadow_silently(self):
+    def test_installing_one_you_have_replaces_yours_after_saying_so(self):
+        from counsel_core import settings
         with self.assertRaisesRegex(ValueError, 'bugs is already installed'):
             store.install('skill', 'bugs', yes=True)
         mine = paths.local_dir('skills')
         mine.mkdir(parents=True)
-        (mine / 'accessibility.md').write_text((self.folder / 'skills' / 'accessibility.md').read_text())
-        self.assertEqual(self.state('skill/accessibility')['taken_by'], 'yours')
-        with self.assertRaisesRegex(ValueError, 'name of one of yours'):
-            store.install('skill', 'accessibility', yes=True)
-        (mine / 'accessibility.md').unlink()
-        store.install('skill', 'accessibility', yes=True)
-        # A built-in (or one of yours) that appears later wins, and the store marks its item shadowed.
+        (mine / 'Accessibility.md').write_text((self.folder / 'skills' / 'accessibility.md').read_text().replace('name: accessibility', 'name: Accessibility'))
+        pre = store.install('skill', 'accessibility')
+        self.assertEqual((pre['plan'][0]['action'], pre['plan'][0]['replaces']), ('replace', 'Accessibility'))
+        out = store.install('skill', 'accessibility', yes=True, commit=pre['commit'])
+        self.assertTrue(Path(out['trashed'][0]).is_file())  # yours is in the trash, not erased
+        self.assertFalse((mine / 'Accessibility.md').exists())
+        self.assertEqual(catalog.skills()['accessibility']['source'], 'store')
+        # Your Default routine: the store's default replaces it, and stays the default routine.
+        rd = paths.local_dir('routines')
+        rd.mkdir(parents=True)
+        (paths.local_dir('store') / 'routines' / 'default.toml').unlink()
+        lk = store.lock(); lk['items'].pop('routine/default'); store._save_lock(lk)
+        (rd / 'Default.toml').write_text('name = "Default"\nskills = ["bugs"]\nhunter = true\nmin-level = "low"\n')
+        settings.save({'routine': 'Default'}, [])
+        self.assertEqual(store.install('routine', 'default')['plan'][0]['replaces'], 'Default')
+        out = store.install('routine', 'default', yes=True)
+        self.assertEqual((out['default_routine'], settings.load()['routine']), ('default', 'default'))
+        self.assertEqual(routines.source('default'), 'store')
+        self.assertFalse((rd / 'Default.toml').exists())
+        # A store item that appears as yours later wins, and the store marks its item shadowed.
         (mine / 'accessibility.md').write_text((self.folder / 'skills' / 'accessibility.md').read_text())
         st = self.state('skill/accessibility')
         self.assertEqual((st['state'], st['shadowed_by']), ('shadowed', 'yours'))
         self.assertEqual(catalog.skills()['accessibility']['source'], 'local')
+
+    def test_a_routines_skills_are_installed_updated_or_replaced_by_their_author(self):
+        mine = paths.local_dir('skills')
+        mine.mkdir(parents=True)
+        # Yours by the same author is replaced; yours by someone else is kept and used.
+        (mine / 'accessibility.md').write_text((self.folder / 'skills' / 'accessibility.md').read_text())
+        (mine / 'missing-tests.md').write_text((self.folder / 'skills' / 'missing-tests.md').read_text().replace('author: QuantumCompiler', 'author: someone-else'))
+        (paths.local_dir('store') / 'skills' / 'missing-tests.md').unlink()
+        lk = store.lock(); lk['items'].pop('skill/missing-tests'); store._save_lock(lk)
+        # An installed skill with a newer version in the store is updated.
+        self.bump('skills/bugs.md', 'version: 1.0.0', 'version: 1.1.0')
+        pre = store.install('routine', 'ui-changes')
+        self.assertEqual([(p['name'], p['action'], p['from_version']) for p in pre['plan']],
+                         [('ui-changes', 'install', None), ('accessibility', 'replace', None), ('bugs', 'update', '1.0.0')])
+        self.assertIn('missing-tests: your own missing-tests is kept', pre['kept'][0])
+        out = store.install('routine', 'ui-changes', yes=True, commit=pre['commit'])
+        self.assertEqual(store.lock()['items']['skill/bugs']['version'], '1.1.0')
+        self.assertEqual(store.lock()['items']['skill/bugs']['with'], 'routine/default')  # where it first came from
+        self.assertEqual(store.lock()['items']['skill/accessibility']['with'], 'routine/ui-changes')
+        self.assertEqual({s['name']: s['source'] for s in catalog.pool(routines.load('ui-changes'))},
+                         {'accessibility': 'store', 'bugs': 'store', 'missing-tests': 'local'})
+        self.assertEqual(len(out['trashed']), 1)
 
     def test_update_shows_the_diff_and_refuses_hand_edits_unless_forced(self):
         store.install('skill', 'accessibility', yes=True)

@@ -111,6 +111,9 @@ class AppServerTest(unittest.TestCase):
         self.assertEqual(states['bugs'], 'installed')  # the starter
         code, item = self.call('GET', '/api/store/item?kind=routine&name=ui-changes')
         self.assertEqual([p['name'] for p in item['plan']], ['ui-changes', 'accessibility'])
+        self.assertEqual((item['about']['skills'], item['about']['min_level']), (['accessibility', 'bugs', 'missing-tests'], 'low'))
+        self.assertEqual(item['plan'][1]['about']['title'], 'Accessibility')
+        self.assertEqual(item['kept'], [])
         self.assertFalse((self.data / 'store' / 'routines' / 'ui-changes.toml').exists())  # reading never installs
         self.assertEqual(self.call('GET', '/api/store/item?kind=plugin&name=x')[0], 400)
         self.assertEqual(self.call('POST', '/api/store/install', {'kind': 'routine', 'name': 'ui-changes'})[0], 400)
@@ -132,6 +135,8 @@ class AppServerTest(unittest.TestCase):
         self.assertEqual((d['needed'], d['missing']), (True, ['bugs']))
         m = self.call('GET', '/api/store/missing')[1]
         self.assertEqual([p['name'] for p in m['plan']], ['bugs'])
+        self.assertEqual(m['plan'][0]['about']['title'], 'Bugs')
+        self.assertTrue(m['plan'][0]['about']['applies'])
         self.assertEqual(self.call('POST', '/api/store/install-skills', {'names': ['bugs']})[0], 400)  # needs the commit read
         code, out = self.call('POST', '/api/store/install-skills', {'names': ['bugs'], 'commit': m['commit']})
         self.assertEqual((code, out['installed']), (200, True))
@@ -177,7 +182,7 @@ class AppServerTest(unittest.TestCase):
         self.assertEqual(self.call('GET', '/api/routine?name=../../etc')[0], 400)
 
     def test_saves_the_settings_through_their_checks(self):
-        status, d = self.call('POST', '/api/settings', {'set': {'hunter_model': 'haiku', 'skills_off': 'bugs'}, 'reset': []})
+        status, d = self.call('POST', '/api/settings', {'set': {'hunter_model': 'haiku'}, 'reset': []})
         self.assertEqual(status, 200)
         self.assertEqual(next(r for r in d['settings'] if r['key'] == 'hunter_model')['value'], 'haiku')
         text = (self.data / 'settings.toml').read_text()
@@ -187,7 +192,18 @@ class AppServerTest(unittest.TestCase):
         self.assertEqual(self.call('POST', '/api/settings', {'set': {'mode': 3}})[0], 400)
         status, rs = self.call('GET', '/api/routines')
         bugs = next(k for k in rs['skills'] if k['name'] == 'bugs')
-        self.assertEqual((rs['default_routine'], rs['skills_off'], bugs['on'], bugs['file_enabled']), ('default', ['bugs'], False, True))
+        self.assertEqual((rs['default_routine'], bugs['source']), ('default', 'store'))
+        self.assertNotIn('on', bugs)
+
+    def test_bulk_actions_on_skills(self):
+        code, out = self.call('POST', '/api/manage/bulk', {'do': 'take-out', 'routine': 'default', 'names': ['bugs', 'security']})
+        self.assertEqual((code, out['taken_out']), (200, ['bugs', 'security']))
+        code, out = self.call('POST', '/api/manage/bulk', {'do': 'add', 'routine': 'default', 'names': ['bugs']})
+        self.assertEqual((code, out['added']), (200, ['bugs']))
+        code, out = self.call('POST', '/api/manage/bulk', {'do': 'delete', 'names': ['security']})
+        self.assertEqual((code, out['deleted']), (200, ['security']))
+        self.assertEqual(self.call('POST', '/api/manage/bulk', {'do': 'add', 'names': ['bugs']})[0], 400)  # which routine?
+        self.assertEqual(self.call('POST', '/api/manage/bulk', {'do': 'zap', 'names': ['bugs']})[0], 400)
 
     def test_exits_once_the_mod_stops_asking(self):
         self.call('GET', '/mod/events?wait=0.1')

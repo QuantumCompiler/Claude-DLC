@@ -136,6 +136,14 @@ class CheckTest(DataDirCase):
         self.assertEqual([f['title'] for f in out['findings']], ['Auth', 'Other file', 'A low one'])
         self.assertEqual([f['id'] for f in out['findings']], ['F1', 'F2', 'F3'])
 
+    def test_findings_of_a_level_follow_the_routines_skill_order(self):
+        (self.run / 'state.json').write_text(json.dumps({'inputs': {'order': ['security', 'bugs']}}))
+        self.put('bugs', [finding(title='Bugs critical', start_line=1, end_line=1), finding(level='low', title='Bugs low')])
+        self.put('security', [finding(title='Security critical', file='src/other.py', start_line=3, end_line=3)])
+        self.put('stray', [finding(title='Not in the order', start_line=2, end_line=2)])
+        out = findings.check(self.run, 'low')
+        self.assertEqual([f['title'] for f in out['findings']], ['Security critical', 'Bugs critical', 'Not in the order', 'Bugs low'])
+
 
 if __name__ == '__main__':
     unittest.main()

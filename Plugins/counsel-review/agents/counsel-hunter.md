@@ -28,4 +28,6 @@ Write the plan, and nothing else, to `<run_dir>/plan.json`:
 }
 ```
 
+List `run` in the order the pool was given to you: it is the routine's order, and reviewers are started in it.
+
 Never change any file other than `plan.json`. Reply with one line: how many skills you chose and how many you skipped.

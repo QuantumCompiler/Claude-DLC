@@ -49,17 +49,14 @@ class ManageTest(DataDirCase):
         self.mine('skill', 'contrast', BUGS.replace('name: bugs', 'name: contrast'))
         front = self.mine('routine', 'front', '# Front end.\nskills = ["contrast", "bugs"]\nhunter = true\n')
         solo = self.mine('routine', 'solo', 'skills = ["contrast"]\n')
-        settings.save({'skills_off': 'contrast'}, [])
         self.assertEqual(manage.where('skill', 'contrast')['used_by'], ['front', 'solo'])
         with self.assertRaisesRegex(ValueError, 'contrast is the only skill solo runs; give it another skill, or delete that routine, first'):
             manage.delete('skill', 'contrast')
         self.assertIn('"contrast"', front.read_text())  # nothing changed
-        self.assertEqual(settings.load()['skills_off'], ['contrast'])
         solo.unlink()
         out = manage.delete('skill', 'contrast')
         self.assertEqual(out['taken_out_of'], ['front'])
         self.assertEqual(front.read_text(), '# Front end.\nskills = ["bugs"]\nhunter = true\n')
-        self.assertEqual(settings.load()['skills_off'], [])
         self.assertTrue(Path(out['trash']).is_file())
         self.assertTrue(str(out['trash']).startswith(str(paths.local_dir('trash'))))
         self.assertNotIn('contrast', catalog.skills())
@@ -105,15 +102,13 @@ class ManageTest(DataDirCase):
         self.mine('skill', 'contrast', BUGS.replace('name: bugs', 'name: contrast'))
         self.mine('routine', 'front', 'name = "Front end"\nskills = [\n  "contrast",\n  "bugs",\n]\nhunter = false\n')
         self.mine('routine', 'other', 'skills = ["security"]\n')
-        settings.save({'skills_off': 'contrast'}, [])
         out = manage.rename('skill', 'contrast', 'color-contrast')
-        self.assertEqual((out['name'], out['routines_updated'], out['settings_updated']), ('color-contrast', ['front'], ['skills_off']))
-        self.assertNotIn('contrast', catalog.skills(apply_off=False))
+        self.assertEqual((out['name'], out['routines_updated'], out['settings_updated']), ('color-contrast', ['front'], []))
+        self.assertNotIn('contrast', catalog.skills())
         self.assertIn('name: color-contrast', Path(out['path']).read_text())
         front = routines.load('front')
         self.assertEqual((front['title'], front['skills'], front['hunter']), ('Front end', ['color-contrast', 'bugs'], False))
-        self.assertEqual(settings.load()['skills_off'], ['color-contrast'])
-        self.assertEqual(renames.follow('skill', 'contrast', catalog.skills(apply_off=False).__contains__), 'color-contrast')
+        self.assertEqual(renames.follow('skill', 'contrast', catalog.skills().__contains__), 'color-contrast')
         self.assertEqual(manage.rename('skill', 'color-contrast', 'contrast')['name'], 'contrast')
         self.assertEqual(renames.load()['skill'], {'color-contrast': 'contrast'})  # never a loop back to itself
 
@@ -145,13 +140,51 @@ class ManageTest(DataDirCase):
     def test_a_failed_step_puts_everything_back(self):
         self.mine('skill', 'contrast', BUGS.replace('name: bugs', 'name: contrast'))
         front = self.mine('routine', 'front', 'skills = ["contrast"]\n')
-        settings.save({'skills_off': 'contrast'}, [])
-        with mock.patch.object(settings, 'save', side_effect=OSError('disk full')), self.assertRaises(OSError):
+        from counsel_core import renames
+        with mock.patch.object(renames, 'record', side_effect=OSError('disk full')), self.assertRaises(OSError):
             manage.rename('skill', 'contrast', 'color-contrast')
-        self.assertEqual((sorted(catalog.skills(apply_off=False))[-1:], front.read_text(), settings.load()['skills_off']),
-                         (['security'], 'skills = ["contrast"]\n', ['contrast']))
-        self.assertIn('contrast', catalog.skills(apply_off=False))
-        self.assertNotIn('color-contrast', catalog.skills(apply_off=False))
+        self.assertEqual((sorted(catalog.skills())[-1:], front.read_text()), (['security'], 'skills = ["contrast"]\n'))
+        self.assertIn('contrast', catalog.skills())
+        self.assertNotIn('color-contrast', catalog.skills())
+
+    def test_several_skills_are_added_to_taken_out_of_and_deleted_together(self):
+        self.mine('skill', 'contrast', BUGS.replace('name: bugs', 'name: contrast'))
+        front = self.mine('routine', 'front', '# Mine.\nskills = ["bugs"]\nhunter = true\n')
+        self.mine('routine', 'every', 'skills = "all"\n')
+        out = manage.add_to_routine('front', ['contrast', 'bugs', 'security'])
+        self.assertEqual((out['added'], out['had']), (['contrast', 'security'], ['bugs']))
+        self.assertEqual(front.read_text(), '# Mine.\nskills = ["bugs", "contrast", "security"]\nhunter = true\n')
+        with self.assertRaisesRegex(ValueError, 'every already runs every installed skill'):
+            manage.add_to_routine('every', ['bugs'])
+        with self.assertRaisesRegex(ValueError, 'no review skill named telepathy'):
+            manage.add_to_routine('front', ['telepathy'])
+        self.assertEqual(manage.take_out_of_routine('front', ['security', 'missing-tests'])['taken_out'], ['security'])
+        with self.assertRaisesRegex(ValueError, 'would leave front with no skill'):
+            manage.take_out_of_routine('front', ['bugs', 'contrast'])
+        with self.assertRaisesRegex(ValueError, 'would leave front with no skill'):
+            manage.delete_skills(['bugs', 'contrast'])
+        self.assertIn('contrast', catalog.skills())  # nothing deleted
+        out = manage.delete_skills(['contrast', 'performance'])
+        self.assertEqual((out['deleted'], out['taken_out_of']), (['contrast', 'performance'], ['default', 'front']))
+        self.assertEqual(routines.load('front')['skills'], ['bugs'])
+
+    def test_a_new_routine_is_made_from_the_form_and_never_replaces_one(self):
+        form = {'title': 'Front end', 'skills': ['bugs', 'security'], 'hunter': False, 'min_level': 'medium', 'notes': ''}
+        out = manage.new_routine('Front-End', form)
+        self.assertEqual((out['source'], routines.load('Front-End')['skills'], routines.load('Front-End')['hunter']),
+                         ('local', ['bugs', 'security'], False))
+        with self.assertRaisesRegex(ValueError, 'differ only in capitals'):
+            manage.new_routine('front-end', form)
+        with self.assertRaisesRegex(ValueError, 'default is already the name of a routine'):
+            manage.new_routine('default', form)
+        with self.assertRaisesRegex(ValueError, 'give it a name'):
+            manage.new_routine('', form)
+        with self.assertRaisesRegex(ValueError, 'pick at least one skill'):
+            manage.new_routine('empty', dict(form, skills=[]))
+        manage.new_routine('Ordered', dict(form, skills=['security', 'bugs']))  # the order you set is the order kept
+        self.assertEqual(routines.load('Ordered')['skills'], ['security', 'bugs'])
+        from counsel_core import catalog
+        self.assertEqual([k['name'] for k in catalog.pool(routines.load('Ordered'))], ['security', 'bugs'])
 
     def test_saving_with_a_new_name_renames_then_saves(self):
         self.mine('skill', 'contrast', BUGS.replace('name: bugs', 'name: contrast'))

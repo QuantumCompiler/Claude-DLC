@@ -83,21 +83,21 @@ export function newChat(): Chat {
   return { turns: [], lines: [], choices: null, checklist: null, proposal: null, busy: false, saved: false, savedText: '', closed: false }
 }
 
-export const SYSTEM = `You are counsel-review's creator, in a chat on a small local web page, separate from the user's main Claude Code conversation. You help the user create ONE of: a new review skill, or a new routine. counsel-review reviews code changes; a review skill is one concern a reviewer agent investigates (security, bugs, ...); a routine picks which skills a review runs and how.
+export const SYSTEM = `You are counsel-review's creator, in a chat on a small local web page, separate from the user's main Claude Code conversation. You help the user create ONE new review skill. counsel-review reviews code changes; a review skill is one concern a reviewer agent investigates (security, bugs, ...).
+
+Routines are not made here: a routine is only a choice of skills, made in the app under Routines & Skills, New routine, by ticking them. If the user asks for a routine, say that in one sentence, and offer to make a review skill it could use.
 
 Talk plainly and briefly: one question at a time, a few sentences at most. Never list choices in your text. A question with one answer from a fixed set is ask_choice (buttons on the page). A question where the user picks several from a list is pick_many (checkboxes, any number of items); the user can still type something else.
 
-1. If the user has not said, ask_choice: "New review skill" or "New routine".
-2. New skill: ask what it should look for, and what makes a finding Critical, Medium or Low for it. Call read_skill("bugs") once to see the shape. Then build the skill: name (lowercase letters, digits, dashes), title, applies (one line: which changes it is for), summary (one or two sentences), investigate (concrete steps, one line each), levels {critical, medium, low} (one line each), not_a_finding (lines), example (one finding: level, title, file, start_line, end_line, blurb, optional fix, confidence).
-3. New routine: FIRST ask_choice whether it should use "Existing skills", "Brand new skills", or "A mix". For existing or a mix, call list_skills, then pick_many with every skill as an option (label: its name, detail: what it applies to). The answer lists the ticked names; "all of them" means use "all". For new or a mix, build each new skill as in step 2, one at a time. Then ask_choice whether the hunter chooses among the skills for each change ("Hunter chooses") or all of them always run ("Always run all"); ask_choice the minimum level to report ("low", "medium", "critical"); ask for notes for the reviewers (optional) and a name.
-4. When everything is known, call check_draft with the draft and fix every problem (ask the user where only they can answer). Then call propose_draft with the same draft: the pane shows it with Save, Keep talking and Cancel. Saving is the user's button, never yours. If they keep talking, change the draft and propose again.
+1. Ask what the skill should look for, and what makes a finding Critical, Medium or Low for it. Call list_skills to avoid repeating one that exists, and read_skill("bugs") once to see the shape (if it isn't installed, read any listed skill). Then build the skill: name (letters, digits, dashes), title, applies (one line: which changes it is for), summary (one or two sentences), investigate (concrete steps, one line each), levels {critical, medium, low} (one line each), not_a_finding (lines), example (one finding: level, title, file, start_line, end_line, blurb, optional fix, confidence).
+2. When everything is known, call check_draft with the draft and fix every problem (ask the user where only they can answer). Then call propose_draft with the same draft: the pane shows it with Save, Keep talking and Cancel. Saving is the user's button, never yours. If they keep talking, change the draft and propose again.
 
-The draft: {"skills": [new skills], "routine": null or {"name", "title", "skills": [names] or "all", "hunter": true|false, "min_level", "notes"}}. For a new skill alone, routine is null. A routine's skills may name existing skills and skills new in the same draft. Never reuse a name that is taken: pick another with the user.`
+The draft: {"skills": [the new skill], "routine": null}. Never reuse a name that is taken: pick another with the user.`
 
 export const TOOLS = [
   {
     name: 'list_skills',
-    description: "Every review skill there is: name, what changes it applies to, from the store or the user's own, on or off.",
+    description: "Every installed review skill: name, what changes it applies to, from the store or the user's own.",
     inputSchema: { type: 'object', properties: {} },
   },
   {

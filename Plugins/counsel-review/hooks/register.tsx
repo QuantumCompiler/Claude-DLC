@@ -296,7 +296,7 @@ async function answerTool($: EngineInterface, name: string, input: Record<string
   try {
     if (name === 'list_skills') {
       const listed = await runHelper<{ skills: { name: string; applies: string; local: boolean; enabled: boolean }[] }>($, ['skills'])
-      return toolResult(JSON.stringify(listed.skills.map(k => ({ name: k.name, applies: k.applies, local: k.local, on: k.enabled }))))
+      return toolResult(JSON.stringify(listed.skills.map(k => ({ name: k.name, applies: k.applies, local: k.local }))))
     }
     if (name === 'read_skill') {
       const shown = await runHelper<{ text: string }>($, ['create', 'show-skill', '--name', String(input['name'] ?? '')])
@@ -304,6 +304,9 @@ async function answerTool($: EngineInterface, name: string, input: Record<string
     }
     if (name === 'check_draft' || name === 'propose_draft') {
       const d = asDraft(input['draft'])
+      if (d.routine !== null) {
+        return toolResult('Problems:\n- this chat makes review skills only: set routine to null. Routines are made in Routines & Skills, New routine, by ticking skills.', name === 'propose_draft')
+      }
       const checked = await runHelper<{ problems: string[] }>($, ['create', 'check', '--draft', JSON.stringify(d)])
       if (checked.problems.length > 0) return toolResult(`Problems:\n- ${checked.problems.join('\n- ')}`, name === 'propose_draft')
       if (name === 'check_draft') return toolResult('No problems.')

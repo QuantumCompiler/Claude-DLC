@@ -38,7 +38,7 @@ def skill_file(text: str) -> list:
         out.append(f'the file is over {SKILL_MAX // 1024} KB; a review skill should be a page or two')
     meta = frontmatter(text)
     if not meta:
-        return out + ['the file must start with frontmatter between --- lines (name, applies, enabled)']
+        return out + ['the file must start with frontmatter between --- lines (name, applies)']
     name = meta.get('name', '')
     if not name:
         out.append('the frontmatter has no name')
@@ -46,8 +46,6 @@ def skill_file(text: str) -> list:
         out.append(f'name {name!r}: a name is letters, digits and dashes, starting with a letter or digit, such as api-contracts')
     if not meta.get('applies'):
         out.append('the frontmatter has no applies line: one line saying which changes the skill is for')
-    if 'enabled' in meta and meta['enabled'].lower() not in ('true', 'false'):
-        out.append('enabled must be true or false')
     body = text.split('\n---', 2)[-1] if text.startswith('---') else text
     if not re.search(r'^# \S', body, re.M):
         out.append('the skill has no title: a line starting with "# "')

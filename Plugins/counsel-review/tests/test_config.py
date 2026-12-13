@@ -89,18 +89,19 @@ class CatalogTest(DataDirCase):
     def test_local_skill_overrides_builtin(self):
         d = paths.data_dir() / 'skills'
         d.mkdir(parents=True)
-        (d / 'bugs.md').write_text('---\nname: bugs\napplies: my own bugs\nenabled: true\n---\nbody\n')
+        (d / 'bugs.md').write_text('---\nname: bugs\napplies: my own bugs\n---\nbody\n')
         s = catalog.skills()['bugs']
         self.assertTrue(s['local'])
         self.assertEqual(s['applies'], 'my own bugs')
         self.assertEqual(os.path.dirname(s['path']), str(d))
 
-    def test_pool_filters_disabled(self):
+    def test_all_means_every_installed_skill_and_an_old_enabled_line_is_ignored(self):
         d = paths.data_dir() / 'skills'
         d.mkdir(parents=True)
         (d / 'readability.md').write_text('---\nname: readability\napplies: naming\nenabled: false\n---\n')
-        pool = {s['name'] for s in catalog.pool(routines.load('default'))}
-        self.assertNotIn('readability', pool)
+        self.assertNotIn('readability', {s['name'] for s in catalog.pool(routines.load('default'))})  # default names its own
+        pool = {s['name'] for s in catalog.pool({'name': 'every', 'skills': 'all'})}
+        self.assertIn('readability', pool)
         self.assertIn('bugs', pool)
 
 
