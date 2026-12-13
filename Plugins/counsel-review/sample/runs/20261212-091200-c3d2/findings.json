@@ -1,0 +1,272 @@
+{
+ "findings": [
+  {
+   "id": "f1",
+   "level": "critical",
+   "title": "Token compared with == leaks timing",
+   "file": "server/auth.py",
+   "start_line": 41,
+   "end_line": 44,
+   "skills": [
+    "security"
+   ],
+   "blurb": "The session token is checked with ==, which returns as soon as a byte differs, so the time it takes reveals how much of a guess was right.",
+   "confidence": "high",
+   "in_diff": true,
+   "snippet": {
+    "start": 40,
+    "lines": [
+     "def check(given, expected):",
+     "    if given != expected:",
+     "        raise Forbidden()",
+     "    return True",
+     ""
+    ],
+    "flagged": [
+     41,
+     42
+    ]
+   },
+   "beyond_diff": "auth.check_token is also called by the websocket handler, which has the same flaw.",
+   "fix": "if not hmac.compare_digest(given, expected):\n    raise Forbidden()",
+   "fix_lang": "python",
+   "locations": [
+    {
+     "file": "server/auth.py",
+     "start_line": 41,
+     "end_line": 44,
+     "why": "",
+     "snippet": {
+      "start": 40,
+      "lines": [
+       "def check(given, expected):",
+       "    if given != expected:",
+       "        raise Forbidden()",
+       "    return True",
+       ""
+      ],
+      "flagged": [
+       41,
+       42
+      ]
+     },
+     "in_diff": true
+    }
+   ]
+  },
+  {
+   "id": "f2",
+   "level": "medium",
+   "title": "Retry loop never backs off",
+   "file": "client/sync.py",
+   "start_line": 88,
+   "end_line": 96,
+   "skills": [
+    "bugs",
+    "error-handling"
+   ],
+   "blurb": "A failed upload is retried immediately, forever. A server that is down gets hammered by every client at once.",
+   "confidence": "high",
+   "in_diff": true,
+   "snippet": {
+    "start": 88,
+    "lines": [
+     "    line 88",
+     "    line 89",
+     "    line 90",
+     "    line 91",
+     "    line 92",
+     "    line 93",
+     "    line 94",
+     "    line 95",
+     "    line 96"
+    ],
+    "flagged": [
+     88,
+     89,
+     90,
+     91,
+     92,
+     93,
+     94,
+     95,
+     96
+    ]
+   },
+   "fix": "delay = min(30, 2 ** attempt) + random.random()\ntime.sleep(delay)",
+   "fix_lang": "python",
+   "locations": [
+    {
+     "file": "client/sync.py",
+     "start_line": 88,
+     "end_line": 96,
+     "why": "",
+     "snippet": {
+      "start": 88,
+      "lines": [
+       "    line 88",
+       "    line 89",
+       "    line 90",
+       "    line 91",
+       "    line 92",
+       "    line 93",
+       "    line 94",
+       "    line 95",
+       "    line 96"
+      ],
+      "flagged": [
+       88,
+       89,
+       90,
+       91,
+       92,
+       93,
+       94,
+       95,
+       96
+      ]
+     },
+     "in_diff": true
+    }
+   ]
+  },
+  {
+   "id": "f3",
+   "level": "medium",
+   "title": "Migration drops a column clients still read",
+   "file": "db/migrations/0042.py",
+   "start_line": 12,
+   "end_line": 20,
+   "skills": [
+    "data-and-migrations",
+    "breaking-changes"
+   ],
+   "blurb": "The legacy_id column is dropped in the same release that stops writing it; clients on the previous version still read it.",
+   "confidence": "medium",
+   "in_diff": true,
+   "snippet": {
+    "start": 12,
+    "lines": [
+     "    line 12",
+     "    line 13",
+     "    line 14",
+     "    line 15",
+     "    line 16",
+     "    line 17",
+     "    line 18",
+     "    line 19",
+     "    line 20"
+    ],
+    "flagged": [
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20
+    ]
+   },
+   "beyond_diff": "mobile/api/models.py reads legacy_id on every list call.",
+   "locations": [
+    {
+     "file": "db/migrations/0042.py",
+     "start_line": 12,
+     "end_line": 20,
+     "why": "",
+     "snippet": {
+      "start": 12,
+      "lines": [
+       "    line 12",
+       "    line 13",
+       "    line 14",
+       "    line 15",
+       "    line 16",
+       "    line 17",
+       "    line 18",
+       "    line 19",
+       "    line 20"
+      ],
+      "flagged": [
+       12,
+       13,
+       14,
+       15,
+       16,
+       17,
+       18,
+       19,
+       20
+      ]
+     },
+     "in_diff": true
+    }
+   ]
+  },
+  {
+   "id": "f4",
+   "level": "low",
+   "title": "No test for the empty list",
+   "file": "tests/test_sync.py",
+   "start_line": 1,
+   "end_line": 1,
+   "skills": [
+    "missing-tests"
+   ],
+   "blurb": "sync_all() has a new early return for an empty queue, and nothing covers it.",
+   "confidence": "high",
+   "in_diff": false,
+   "snippet": {
+    "start": 1,
+    "lines": [
+     "    line 1"
+    ],
+    "flagged": [
+     1
+    ]
+   },
+   "locations": [
+    {
+     "file": "tests/test_sync.py",
+     "start_line": 1,
+     "end_line": 1,
+     "why": "",
+     "snippet": {
+      "start": 1,
+      "lines": [
+       "    line 1"
+      ],
+      "flagged": [
+       1
+      ]
+     },
+     "in_diff": false
+    }
+   ]
+  }
+ ],
+ "rejected": [
+  {
+   "skill": "bugs",
+   "title": "Off-by-one in page size",
+   "reason": "lines 210-214 are past the end of client/sync.py (180 lines)"
+  },
+  {
+   "skill": "error-handling",
+   "title": "Retry loop never backs off",
+   "reason": "a duplicate of a finding by bugs on the same lines; merged"
+  },
+  {
+   "skill": "missing-tests",
+   "title": "Consider testing the logger",
+   "reason": "below the routine's minimum level (low < medium)"
+  }
+ ],
+ "counts": {
+  "critical": 1,
+  "medium": 2,
+  "low": 1
+ }
+}

@@ -1,0 +1,1 @@
+{"repo_root": "@SAMPLE_REPOS@/ios-app", "review_root": "@SAMPLE_REPOS@/ios-app", "uncommitted": false, "pr": null, "forge": "github", "head_sha": "a1b2c3d4e5", "base_sha": "0f9e8d7c", "mode": "peer", "head": "", "base": "main", "files": [], "stats": {"files": 0, "added": 0, "removed": 0}}

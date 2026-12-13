@@ -1,0 +1,27 @@
+{
+ "forge": "github",
+ "number": 482,
+ "head_sha": "a1b2c3d4e5",
+ "posted": [
+  "f1",
+  "summary"
+ ],
+ "decision": "request_changes",
+ "summary": "**Changes requested.**\n\nThe rounding bug loses money on every multi-line invoice; please fix it before this merges.\n\n## counsel-review\n\n| \ud83d\udd34 Critical | \ud83d\udfe0 Medium | \ud83d\udfe1 Low |\n|---|---|---|\n| 1 | 0 | 1 |",
+ "inline": [
+  {
+   "id": "f1",
+   "path": "src/invoice/total.ts",
+   "start_line": 22,
+   "line": 25,
+   "body": "**\ud83d\udd34 Critical \u00b7 Rounding before summing loses cents**\n\nEach line is rounded before it is added, so a 3-line invoice can be off by up to 1.5 cents.\n\nSeen this in prod last month; worth a test with 3 lines.\n\n**Suggested fix:**\n```ts\nconst total = round(lines.reduce((s, l) => s + l.amount, 0))\n```\n\n<sub>counsel-review \u00b7 found by bugs \u00b7 confidence: high</sub>"
+  },
+  {
+   "id": "f2",
+   "path": "src/invoice/tax.ts",
+   "start_line": 7,
+   "line": 7,
+   "body": "**\ud83d\udfe1 Low \u00b7 Tax rate read from a magic number**\n\nCLAUDE.md asks for rates to come from `config/tax.ts`.\n\n<sub>counsel-review \u00b7 found by project-rules \u00b7 confidence: medium</sub>"
+  }
+ ]
+}

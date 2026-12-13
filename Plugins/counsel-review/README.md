@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.8.7.
+Status: version 0.8.8.
 
 ## Install
 
@@ -388,6 +388,16 @@ claude plugin test .
 ```
 
 The first runs the helper's tests, the second the mod's. `claude plugin validate .` checks the manifest, the skills, the agents and the mod.
+
+## Demo data
+
+`sample/` holds a demo to look at the app with: 11 sample reviews in every state, the three small repositories they point at (`repos.tar.gz`, branches included), and the history of the PR #482 review (two reports, an earlier post, a post with replies).
+
+```bash
+python3 sample/seed.py
+```
+
+It writes only the demo's own reviews and `sample/repos` into the data folder (`CLAUDE_PLUGIN_DATA` when set), so your other reviews, routines and settings stay as they are. Rerun it any time to put the demo back as it was.
 
 ## Known limits
 

@@ -1,0 +1,78 @@
+{
+  "repo_root": "@SAMPLE_REPOS@/billing-service",
+  "review_root": "@SAMPLE_REPOS@/billing-service",
+  "uncommitted": false,
+  "pr": {
+    "number": 482,
+    "title": "Fix invoice totals for multi-currency",
+    "url": "https://github.com/example/billing-service/pull/482",
+    "author": "riley",
+    "body": "",
+    "comments": [],
+    "assignees": [
+      "priya"
+    ],
+    "reviewers": [
+      "taylor",
+      "billing-team"
+    ],
+    "state": "open",
+    "draft": false,
+    "labels": [
+      "billing",
+      "needs-review"
+    ]
+  },
+  "forge": "github",
+  "head_sha": "a1b2c3d4e5",
+  "base_sha": "0f9e8d7c",
+  "mode": "peer",
+  "head": "fix/invoice-totals",
+  "base": "main",
+  "files": [
+    {
+      "path": "src/invoice/total.ts",
+      "old_path": null,
+      "status": "modified",
+      "added": 18,
+      "removed": 4,
+      "ranges": [
+        [
+          1,
+          400
+        ]
+      ]
+    },
+    {
+      "path": "src/invoice/tax.ts",
+      "old_path": null,
+      "status": "modified",
+      "added": 9,
+      "removed": 9,
+      "ranges": [
+        [
+          1,
+          400
+        ]
+      ]
+    },
+    {
+      "path": "src/invoice/total.test.ts",
+      "status": "modified",
+      "ranges": [
+        [
+          8,
+          10
+        ]
+      ],
+      "added": 3,
+      "removed": 0,
+      "old_path": null
+    }
+  ],
+  "stats": {
+    "files": 2,
+    "added": 27,
+    "removed": 13
+  }
+}

@@ -1,0 +1,1 @@
+{"run_id": "20261212-101500-a1f0", "repo_root": "@SAMPLE_REPOS@/atlas-api", "inputs": {"forge": "github", "target": null, "mode": "self", "routine": "default", "output": "session"}, "phase": "reviewing", "reviewers": {"done": 1, "total": 3}, "counts": null, "started_at": 1797111309.412265, "updated_at": 1797111529.412265, "report": null}

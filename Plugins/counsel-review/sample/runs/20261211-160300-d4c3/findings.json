@@ -1,0 +1,175 @@
+{
+ "findings": [
+  {
+   "id": "f1",
+   "level": "critical",
+   "title": "Rounding before summing loses cents",
+   "file": "src/invoice/total.ts",
+   "start_line": 22,
+   "end_line": 25,
+   "skills": [
+    "bugs"
+   ],
+   "blurb": "Each line is rounded before the sum, so multi-line invoices drift by up to half a cent per line.",
+   "confidence": "high",
+   "in_diff": true,
+   "snippet": {
+    "start": 19,
+    "lines": [
+     "export function total(lines: Line[]): number {",
+     "  // each line is already in cents",
+     "  return lines",
+     "    .map(l => round(l.amount))",
+     "    .reduce((s, n) => s + n, 0)",
+     "}",
+     "",
+     ""
+    ],
+    "flagged": [
+     22,
+     23,
+     24,
+     25
+    ]
+   },
+   "fix": "const total = round(lines.reduce((s, l) => s + l.amount, 0))",
+   "fix_lang": "ts",
+   "evidence": [
+    "toLine() produces fractional cents (lines.ts:14).",
+    "total() rounds inside map(), before reduce (total.ts:22).",
+    "Three lines of 0.335 total 1.02 instead of 1.01."
+   ],
+   "locations": [
+    {
+     "file": "src/invoice/total.ts",
+     "start_line": 22,
+     "end_line": 25,
+     "why": "rounds each line before summing",
+     "snippet": {
+      "start": 19,
+      "lines": [
+       "export function total(lines: Line[]): number {",
+       "  // each line is already in cents",
+       "  return lines",
+       "    .map(l => round(l.amount))",
+       "    .reduce((s, n) => s + n, 0)",
+       "}",
+       "",
+       ""
+      ],
+      "flagged": [
+       22,
+       23,
+       24,
+       25
+      ]
+     },
+     "in_diff": true
+    },
+    {
+     "file": "src/invoice/lines.ts",
+     "start_line": 14,
+     "end_line": 15,
+     "why": "amounts arrive in fractional cents",
+     "in_diff": false,
+     "snippet": {
+      "start": 12,
+      "lines": [
+       "export function toLine(item: Item): Line {",
+       "  // price * qty can be fractional",
+       "  const amount = item.price * item.qty",
+       "  return { amount, currency: item.currency }",
+       "}"
+      ],
+      "flagged": [
+       14,
+       15
+      ]
+     }
+    },
+    {
+     "file": "src/invoice/total.test.ts",
+     "start_line": 8,
+     "end_line": 10,
+     "why": "only tests single-line invoices",
+     "in_diff": true,
+     "snippet": {
+      "start": 7,
+      "lines": [
+       "describe(\"total\", () => {",
+       "  it(\"sums one line\", () => {",
+       "    expect(total([{ amount: 1.005 }])).toBe(1.01)",
+       "  })",
+       "})"
+      ],
+      "flagged": [
+       8,
+       9,
+       10
+      ]
+     }
+    }
+   ],
+   "beyond_diff": "total() feeds every invoice PDF and the payments export; the only test covers a single line."
+  },
+  {
+   "id": "f2",
+   "level": "low",
+   "title": "Tax rate read from a magic number",
+   "file": "src/invoice/tax.ts",
+   "start_line": 7,
+   "end_line": 7,
+   "skills": [
+    "project-rules"
+   ],
+   "blurb": "The tax rate is a literal here instead of coming from config/tax.ts.",
+   "confidence": "medium",
+   "in_diff": true,
+   "snippet": {
+    "start": 4,
+    "lines": [
+     "import { Invoice } from \"./invoice\"",
+     "",
+     "export function tax(i: Invoice) {",
+     "  return i.subtotal * 0.21",
+     "}"
+    ],
+    "flagged": [
+     7
+    ]
+   },
+   "evidence": [
+    "CLAUDE.md: rates come from config/tax.ts.",
+    "config/tax.ts already exports VAT_STANDARD."
+   ],
+   "locations": [
+    {
+     "file": "src/invoice/tax.ts",
+     "start_line": 7,
+     "end_line": 7,
+     "why": "hard-coded 21% rate",
+     "snippet": {
+      "start": 4,
+      "lines": [
+       "import { Invoice } from \"./invoice\"",
+       "",
+       "export function tax(i: Invoice) {",
+       "  return i.subtotal * 0.21",
+       "}"
+      ],
+      "flagged": [
+       7
+      ]
+     },
+     "in_diff": true
+    }
+   ]
+  }
+ ],
+ "rejected": [],
+ "counts": {
+  "critical": 1,
+  "medium": 0,
+  "low": 1
+ }
+}

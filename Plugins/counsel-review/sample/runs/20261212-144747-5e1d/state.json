@@ -1,0 +1,24 @@
+{
+  "run_id": "20261212-144747-5e1d",
+  "repo_root": "@SAMPLE_REPOS@/atlas-api",
+  "inputs": {
+    "mode": "self",
+    "target": null,
+    "routine": "default",
+    "output": "session",
+    "forge": "github"
+  },
+  "phase": "done",
+  "reviewers": {
+    "done": 5,
+    "total": 5
+  },
+  "counts": {
+    "critical": 1,
+    "medium": 2,
+    "low": 2
+  },
+  "started_at": 1797112067.543565,
+  "report": null,
+  "updated_at": 1797116616.624901
+}

@@ -1,0 +1,1 @@
+{"run": [{"skill": "bugs", "files": ["src/invoice/total.ts", "src/invoice/tax.ts"], "why": "arithmetic changed"}, {"skill": "project-rules", "files": ["src/invoice/tax.ts"], "why": "the repository has a CLAUDE.md"}], "skipped": []}
