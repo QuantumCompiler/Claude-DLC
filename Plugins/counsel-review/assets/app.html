@@ -711,6 +711,12 @@
     r.appendChild(control);
     return r;
   }
+  function hint(row, text) {
+    // Under the control, in its column: the label column stays narrow.
+    var ctl = row.lastChild, box = el('div', 'a-ctl');
+    row.replaceChild(box, ctl); box.appendChild(ctl); box.appendChild(el('div', 'note', text));
+    return row;
+  }
   function errorCard(message) { return el('div', 'banner bad', message); }
   function setFooter(nodes) {
     footbar.textContent = '';
@@ -1444,7 +1450,22 @@
       else repo.appendChild(document.createTextNode(m.repo.name || r.repo));
       if (r.same_repo) repo.appendChild(el('span', 'note', ' (this conversation’s)'));
       pair('Repository', repo);
-      if (m.repo.path) pair('Local folder', el('code', '', shortPath(m.repo.path)));
+      if (m.clone) {
+        var cl = el('span', 'row-flex');
+        if (m.clone.there) {
+          cl.appendChild(el('code', '', shortPath(m.clone.path)));
+          if (r.status !== 'running') {
+            var dc = button('Delete clone', 'small danger', function () {
+              dc.disabled = true;
+              api('/api/review/delete-clone', { method: 'POST', body: JSON.stringify({ id: r.run_id }) })
+                .then(function () { load(); })
+                .catch(function (e) { dc.disabled = false; cl.appendChild(el('span', 'status bad', 'Not deleted: ' + e.message)); });
+            });
+            cl.appendChild(dc);
+          }
+        } else cl.appendChild(el('span', 'note', m.clone.keep ? 'deleted' : 'deleted after the review'));
+        pair('Clone', cl);
+      } else if (m.repo.path) pair('Local folder', el('code', '', shortPath(m.repo.path)));
       if (pr) {
         var p = el('span');
         p.appendChild(pr.url ? out((gitlab ? '!' : '#') + pr.number + ' ' + (pr.title || ''), pr.url) : document.createTextNode((gitlab ? '!' : '#') + pr.number + ' ' + (pr.title || '')));
@@ -1817,10 +1838,11 @@
       var go2 = button('Start review', 'primary', function () {
         if (ch.how === 'skills' && !ch.skills.length) { msg.textContent = 'Pick at least one skill.'; msg.className = 'status bad'; return; }
         go2.disabled = true;
-        var diffOnly = !!r.inputs.diff_only;
+        var diffOnly = !!r.inputs.diff_only, cloned = !diffOnly && !!r.inputs.clone;
         post({ kind: 'start_review', mode: r.inputs.mode, target: r.inputs.target || '', routine: ch.routine,
                base: r.inputs.mode === 'self' ? (r.base || '') : '',
-               repo: diffOnly || r.same_repo ? '' : r.repo_root, diff: diffOnly, save: false,
+               repo: diffOnly || cloned || r.same_repo ? '' : r.repo_root, diff: diffOnly, save: false,
+               clone: cloned, keep_clone: cloned && !!r.inputs.clone.keep,
                context: ch.ctx.items.map(function (x) { return x.path; }),
                skills: ch.how === 'skills' ? ch.skills : [], from: r.run_id, carry: ch.carry, others: ch.others })
           .then(function () {
@@ -2842,12 +2864,15 @@
           var help = st.copy === DIFF
             ? 'Nothing is downloaded but the PR’s diff. Reviewers see the changed lines and the lines around them, and nothing else of the repository; a local copy gives them more context.'
             : st.copy === NONE
-            ? 'Reviewers get the whole repository, not just the diff: it is cloned into counsel-review’s data folder (kept for next time). Your own copy is never touched.'
+            ? 'Reviewers get the whole repository, not just the diff: a fresh clone is made for this review in counsel-review’s data folder. Your own copy is never touched.'
             : 'Reviewers read your copy of the code (your CLAUDE.md, your setup). The PR is checked out on the side; your checkout is never touched.';
           card.appendChild(repoRow('Local copy', copyOpts, st.copy, function (v) {
             st.copy = v; st.browsing = v === OTHER && !st.other;
             if (v === NONE || v === DIFF) { st.repo = null; st.repoErr = ''; draw(); } else loadRepo(v === OTHER ? st.other : v);
           }, help));
+          if (st.copy === NONE) card.appendChild(hint(formRow('After the review', seg([{ value: 'delete', label: 'Delete the clone' }, { value: 'keep', label: 'Keep it' }],
+            st.keepClone ? 'keep' : 'delete', function (v) { st.keepClone = v === 'keep'; })),
+            'Posting and Run again work either way. A kept clone can be deleted later from the review’s page.'));
           var bad = mismatch();
           if (bad) card.appendChild(el('div', 'help bad repo-what', bad));
         }
@@ -2885,7 +2910,7 @@
       var clone = f.mode === 'peer' && st.copy === NONE, diff = f.mode === 'peer' && st.copy === DIFF;
       var repo = clone || diff || !st.repo || st.repo.root === st.current ? '' : st.repo.root;
       post({ kind: 'start_review', mode: f.mode, target: f.mode === 'peer' ? f.target.trim() : '', routine: f.routine,
-             base: f.mode === 'self' && st.repo && f.base !== st.repo.base ? f.base : '', repo: repo, clone: clone, diff: diff, save: f.save,
+             base: f.mode === 'self' && st.repo && f.base !== st.repo.base ? f.base : '', repo: repo, clone: clone, keep_clone: clone && !!st.keepClone, diff: diff, save: f.save,
              context: f.context.map(function (c) { return c.path; }) }).then(function () {
         go('#/reviews');
       }).catch(function (e) { start.disabled = false; msg.textContent = 'Not started: ' + e.message; msg.className = 'status bad'; });
@@ -4058,12 +4083,6 @@
         return c;
       }
       function yesno(k, yes, no) { return seg([{ value: true, label: yes || 'Yes' }, { value: false, label: no || 'No' }], p[k], set(k)); }
-      function hint(row, text) {
-        // Under the control, in its column: the label column stays narrow.
-        var ctl = row.lastChild, box = el('div', 'a-ctl');
-        row.replaceChild(box, ctl); box.appendChild(ctl); box.appendChild(el('div', 'note', text));
-        return row;
-      }
       function sec(title) { card.appendChild(el('h3', 'a-sub', title)); }
       sec('Which requests');
       card.appendChild(hint(formRow('Name', text('name', 'billing-auto', 48)), 'Lowercase letters, digits and dashes. The file is auto/' + (p.name || '<name>') + '.toml in counsel-review’s data folder, never in a repository.'));
@@ -4081,7 +4100,11 @@
       var folderRow = formRow('Local copy', text('folder', '~/code/billing-service'));
       folderRow.hidden = p.copy !== 'local';
       card.appendChild(hint(formRow('Code', seg([{ value: 'clone', label: 'A fresh clone' }, { value: 'diff', label: 'The diff only' }, { value: 'local', label: 'A local copy' }], p.copy,
-        function (v) { p.copy = v; folderRow.hidden = v !== 'local'; })), 'A clone lets reviewers read beyond the diff. A local copy is read, never changed.'));
+        function (v) { p.copy = v; folderRow.hidden = v !== 'local'; keepRow.hidden = v !== 'clone'; })), 'A clone lets reviewers read beyond the diff. A local copy is read, never changed.'));
+      var keepRow = hint(formRow('After the review', seg([{ value: 'delete', label: 'Delete the clone' }, { value: 'keep', label: 'Keep it' }],
+        p.keep_clone ? 'keep' : 'delete', function (v) { p.keep_clone = v === 'keep'; })), 'Each review gets a fresh clone. A kept one can be deleted later from the review’s page.');
+      keepRow.hidden = p.copy !== 'clone';
+      card.appendChild(keepRow);
       card.appendChild(folderRow);
       sec('What it posts');
       card.appendChild(formRow('Comment on', seg(A_LEVELS, p.post_min_level, set('post_min_level'))));

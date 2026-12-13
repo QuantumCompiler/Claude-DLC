@@ -117,7 +117,7 @@ def valid_event(body) -> bool:
         if body.get('others', '') not in ('', 'read', 'judge') or not isinstance(body.get('carry', False), bool):
             return False
         return (all(isinstance(body.get(k, ''), str) for k in REVIEW_FIELDS)
-                and all(isinstance(body.get(k, False), bool) for k in ('save', 'clone', 'diff'))
+                and all(isinstance(body.get(k, False), bool) for k in ('save', 'clone', 'diff', 'keep_clone'))
                 and isinstance(ctx, list) and len(ctx) <= 20 and all(isinstance(x, str) and x for x in ctx))
     if kind == 'send_review':
         from counsel_core import archive
@@ -642,11 +642,11 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 act = {'export': archive.export_md, 'save': archive.save_for_later, 'generate': archive.generate_report,
                        'replies': archive.fetch_replies}
                 return self._answer(act[path.rsplit('/', 1)[1]], body['id'])
-            if path == '/api/review/delete':
+            if path in ('/api/review/delete', '/api/review/delete-clone'):
                 from counsel_core import archive
                 if not isinstance(body, dict) or not isinstance(body.get('id'), str):
                     return self._json(400, {'error': 'expected {"id": "<review id>"}'})
-                return self._answer(archive.delete, body['id'])
+                return self._answer(archive.delete if path.endswith('/delete') else archive.delete_clone, body['id'])
             if path == '/api/manage/new':
                 from counsel_core import manage
                 if not (isinstance(body, dict) and isinstance(body.get('name'), str) and isinstance(body.get('routine'), dict)):

@@ -45,7 +45,7 @@ def cmd_skills(a):
 def cmd_start(a):
     s = settings.load()
     out = runs.start(a.repo or a.cwd, mode=a.mode or s['mode'], target=a.target, routine=a.routine or s['routine'],
-                     base=a.base, clone=a.clone, diff_only=a.diff_only, context=a.context,
+                     base=a.base, clone=a.clone, diff_only=a.diff_only, context=a.context, keep_clone=a.keep_clone,
                      skills=[x.strip() for x in (a.skills or '').split(',') if x.strip()] or None,
                      previous=getattr(a, 'from'), carry=a.carry, others=a.others)
     out['models'] = {'hunter': s['hunter_model'], 'reviewer': s['reviewer_model']}
@@ -303,7 +303,7 @@ def cmd_store(a):
 
 @command('cleanup')
 def cmd_cleanup(a):
-    return {'removed': change.cleanup(runs.load_change(a.run))}
+    return runs.finish(a.run)
 
 
 def parser():
@@ -324,6 +324,7 @@ def parser():
     st.add_argument('--cwd', default='.')
     st.add_argument('--repo', help='the repository to review, when not the one --cwd is in')
     st.add_argument('--clone', action='store_true', help="peer mode with no local copy: clone the PR/MR link's repository")
+    st.add_argument('--keep-clone', action='store_true', help='with --clone: keep the clone after the review (deleted by default)')
     st.add_argument('--diff-only', action='store_true', help='peer mode with no local copy: review only the diff, fetched from the forge')
     st.add_argument('--context', action='append', default=[], help='a folder or file the reviewers read as extra context (repeat it)')
     st.add_argument('--skills', help="the skills to run, comma-separated, in place of the routine's")

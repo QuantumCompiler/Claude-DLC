@@ -21,6 +21,8 @@ export type Inputs = {
   others?: 'read' | 'judge'
   /** Peer mode with no local copy: review a clone of the PR/MR link's repository. */
   clone?: true
+  /** With --clone: keep the clone after the review instead of deleting it. */
+  keepClone?: true
   /** Peer mode with no local copy: review only the PR/MR's diff, fetched from the forge. */
   diffOnly?: true
   /** `/counsel-review routines …` hands the rest to the routines skill. */
@@ -75,6 +77,10 @@ export function parseArgs(text: string): Inputs {
       out.clone = true
       continue
     }
+    if (w === '--keep-clone') {
+      out.keepClone = true
+      continue
+    }
     if (w === '--diff-only') {
       out.diffOnly = true
       continue
@@ -123,6 +129,7 @@ export function parseArgs(text: string): Inputs {
   if (out.mode === 'self' && out.target !== undefined) out.errors.push('self mode reviews your branch; a PR/MR number needs peer mode')
   if (out.clone === true && out.repo !== undefined) out.errors.push('--clone is for reviewing without a local copy; leave out --repo')
   if (out.clone === true && out.mode !== 'peer') out.errors.push('--clone needs a PR/MR link (peer mode)')
+  if (out.keepClone === true && out.clone !== true) out.errors.push('--keep-clone goes with --clone')
   if (out.carry === true && out.from === undefined) out.errors.push('--carry needs --from: the review to carry over')
   if (out.diffOnly === true && (out.mode !== 'peer' || out.repo !== undefined || out.clone === true)) out.errors.push('--diff-only is for a PR/MR link with no local copy; leave out --repo and --clone')
   return out
@@ -136,6 +143,7 @@ export function toReviewArgs(i: Inputs): string {
   if (i.base !== undefined) parts.push('--base', i.base)
   if (i.repo !== undefined) parts.push('--repo', quoted(i.repo))
   if (i.clone === true) parts.push('--clone')
+  if (i.clone === true && i.keepClone === true) parts.push('--keep-clone')
   if (i.diffOnly === true) parts.push('--diff-only')
   for (const c of i.context ?? []) parts.push('--context', quoted(c))
   if (i.skills !== undefined && i.skills.length > 0) parts.push('--skills', i.skills.join(','))

@@ -202,6 +202,9 @@ class RunTest(AutoCase):
         self.assertTrue(any(a.startswith('Edit(//') for a in allowed))
         self.assertFalse(any(a in ('Bash', 'Bash(*)', 'Bash(gh *)') for a in allowed))
         self.assertIn('--diff-only', auto.review_args(auto.normalized(policy(copy='diff')), self.waiting()))
+        self.assertNotIn('--keep-clone', auto.review_args(auto.normalized(policy(copy='clone')), self.waiting()))
+        self.assertIn('--keep-clone', auto.review_args(auto.normalized(policy(copy='clone', keep_clone=True)), self.waiting()))
+        self.assertFalse(auto.normalized(policy(copy='diff', keep_clone=True))['keep_clone'])  # only with a clone
 
     def test_draft_mode_reviews_and_waits(self):
         auto.save(policy(approve_when='clean'))

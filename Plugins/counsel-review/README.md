@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.8.15.
+Status: version 0.8.16.
 
 ## Install
 
@@ -49,7 +49,7 @@ You can also just ask: "review my branch", "review MR 97 and post it". The skill
 | mode | `self`: your branch against its base. `peer`: a PR/MR by number (`482`, `#482`, `!97`) or URL | `self` |
 | routine | `default` (the ten general skills, the hunter chooses), or another installed routine | `default` |
 | context | `--context <path>`, once per folder or file (quoted when it has spaces): extra context the reviewers read | none |
-| repo | `--repo <folder>`: the repository to review when it isn't the conversation's own (self: the branch checked out there; peer: your local copy of the PR's repository). `--diff-only` (peer, with the PR/MR link): no repository at all, only the diff. `--clone` (peer, with the PR/MR link): the link's repository is cloned into the plugin's data folder and reused | the conversation's repository |
+| repo | `--repo <folder>`: the repository to review when it isn't the conversation's own (self: the branch checked out there; peer: your local copy of the PR's repository). `--diff-only` (peer, with the PR/MR link): no repository at all, only the diff. `--clone` (peer, with the PR/MR link): a fresh clone of the link's repository is made for this review in the plugin's data folder (`<data>/clones/<review id>/`) and deleted when the review finishes; add `--keep-clone` to keep it | the conversation's repository |
 
 Change the defaults with **Save mode and routine as my defaults** on the New Review form, or set the mode in Settings and the routine with **Default routine** in Routines & Skills.
 
@@ -258,7 +258,7 @@ Posting is the one step that matters. The server can't tell who is asking, so th
 **New Review** says exactly what will be reviewed:
 
 - **My branch (local):** pick the **Repository** (the conversation's own, any you picked or reviewed before, or **Another folder…**, typed or browsed to). It shows the branch checked out there, how far ahead it is and whether there are uncommitted changes; **Compare with** lists that repository's branches, starting on its default.
-- **A PR or MR:** paste its link; the form reads which forge, repository and number it is. **Local copy** starts on **Git Diff Only**, and offers the copies of that repository on this machine (matched by their `origin` remote), **Another folder…**, or **None: clone the repository**. Git Diff Only downloads nothing but the PR's diff: reviewers see the changed lines and the lines around them, and findings must point at lines the diff shows (a Markdown report stays with the review, as there is no repository to put it in). With a local copy, reviewers read your code as it is on your machine (your CLAUDE.md, your setup), with the PR checked out on the side. With none, the repository is cloned into counsel-review's data folder (blobless, kept for the next review), so reviewers still see the whole repository and not just the diff. A folder that is a copy of another repository is refused.
+- **A PR or MR:** paste its link; the form reads which forge, repository and number it is. **Local copy** starts on **Git Diff Only**, and offers the copies of that repository on this machine (matched by their `origin` remote), **Another folder…**, or **None: clone the repository**. Git Diff Only downloads nothing but the PR's diff: reviewers see the changed lines and the lines around them, and findings must point at lines the diff shows (a Markdown report stays with the review, as there is no repository to put it in). With a local copy, reviewers read your code as it is on your machine (your CLAUDE.md, your setup), with the PR checked out on the side. With none, a fresh clone is made for this review in counsel-review's data folder (blobless), so reviewers still see the whole repository and not just the diff; **After the review** says whether it is deleted when the review finishes (the default) or kept. A kept clone shows on the review's page, under Review metadata, with **Delete clone**; deleting the review deletes it too. Posting and Run again work either way: posting names the repository to gh/glab, and Run again clones afresh. A folder that is a copy of another repository is refused.
 - **Extra context** (either kind): folders and files the reviewers read as background, like a spec, design notes or a related repository. **Browse…** lets you tick several folders and files, across as many folders as you like, then **Attach selected**; **Attach this folder** takes the folder you're in; or paste a full path and **Add**. Up to 20. The hunter uses them to choose skills, and each reviewer reads what bears on its concern, so a change that goes against the attached spec can be a finding. Findings are only ever on the reviewed code. **Run again…** keeps them unless you remove them.
 
 **A review's page** opens with **Review metadata**: the repository (linked on GitHub or GitLab) and its local folder; for a PR/MR, its link, state, author, assignees, reviewers and labels; the source and target branches with the commits compared; where the code was read from (your checkout, a local copy, a clone, or the diff only); the routine; the **Extra context** you attached (each folder with its number of files, each file with its size); and timing, status and what you did with it. The hunter's plan comes next, then the findings.
@@ -300,7 +300,7 @@ The **Automation** tab, next to Reviews, gives counsel-review your standing perm
 | | |
 |---|---|
 | **Which requests** | Repositories (host/owner/name, or a pasted link); authors (empty: anyone who asks you); whether to skip drafts; whether new commits get a fresh review. Your own PRs/MRs never do. |
-| **How it reviews** | The routine, and the code it reads: a fresh clone, the diff only, or a local copy (read, never changed). |
+| **How it reviews** | The routine, and the code it reads: a fresh clone (deleted after each review unless **After the review** keeps it), the diff only, or a local copy (read, never changed). |
 | **What it posts** | Comments from which level (Critical only, Medium and up, everything), at most how many, and whether suggested fixes go with them. |
 | **The decision** | Approve when nothing is found at that level, or never; request changes on Critical, on Medium and up, or never; otherwise comment only. |
 | **Limits** | Its own daily limit, under the overall one in Settings (10 a day by default, every policy together). |
@@ -407,5 +407,5 @@ It writes only the demo's own reviews and `sample/repos` into the data folder (`
 - GitHub Enterprise hosts aren't recognised from the remote yet; name the PR as `#N` to review one.
 - A review of another repository than the conversation's own reads and runs commands there from this conversation; Claude Code may ask for permission to work in that folder.
 - Automatic reviews run only while the server runs (Claude Code open, or `counsel-review start`), one at a time. A review that fails isn't tried again at the same commit by itself; the log says why.
-- Clones for reviews without a local copy stay in `<data>/clones/` until you delete them.
+- A clone kept after a review stays in `<data>/clones/<review id>/` until you delete it on the review's page, or delete the review. Clones made by versions before 0.8.16 (`<data>/clones/<host>/`) are no longer used; delete that folder by hand.
 - Peer mode hands the PR's description, comments and code to the review agents, which can run commands. Review PRs from people you don't trust with care.

@@ -35,6 +35,22 @@ def load_state(run_id: str) -> dict:
     return json.loads((run_dir(run_id) / 'state.json').read_text())
 
 
+def finish(run_id: str) -> dict:
+    """After a review: removes its temporary worktree, and its clone unless the review keeps it."""
+    c = load_change(run_id)
+    removed = change.cleanup(c)
+    clone = (_load_state_quiet(run_id).get('inputs') or {}).get('clone')
+    dropped = bool(clone) and not clone.get('keep') and change.drop_clone(run_id)
+    return {'removed': removed, 'clone_deleted': dropped}
+
+
+def _load_state_quiet(run_id: str) -> dict:
+    try:
+        return json.loads((runs_dir() / run_id / 'state.json').read_text())
+    except (OSError, ValueError):
+        return {}
+
+
 def load_change(run_id: str) -> dict:
     return json.loads((run_dir(run_id) / 'change.json').read_text())
 
@@ -76,10 +92,11 @@ def context_items(paths) -> list:
     return out
 
 
-def start(repo, mode, target, routine, base, clone=False, diff_only=False, context=None,
+def start(repo, mode, target, routine, base, clone=False, diff_only=False, context=None, keep_clone=False,
           skills=None, previous=None, carry=False, others=None, runner=None) -> dict:
     """Starts a review run. repo: the local repository (for peer mode, a local copy of the PR's repository);
-    clone: peer mode with no local copy, reviewed from a clone of the PR link's repository.
+    clone: peer mode with no local copy, reviewed from a fresh clone of the PR link's repository, made for this
+    review and deleted when it finishes (cleanup) unless keep_clone.
     skills: the skills to run, picked by hand, in place of the routine's. previous: the review this one was
     started from (Run again); carry: give the reviewers its findings, your calls and what was posted.
     others: 'read' gives the reviewers other people's PR/MR comments; 'judge' also has each one judged."""
@@ -131,8 +148,15 @@ def start(repo, mode, target, routine, base, clone=False, diff_only=False, conte
         raise ValueError(f"context: at most {CONTEXT_MAX} folders and files, counting the {n} the routine {r['name']} attaches")
     if (clone or diff_only) and mode != 'peer':
         raise ValueError('only a peer review can be done without a local copy')
+    if keep_clone and not clone:
+        raise ValueError('keeping the clone goes with --clone')
+    run_id = time.strftime('%Y%m%d-%H%M%S') + '-' + secrets.token_hex(2)
     if clone:
-        repo = change.clone_for(target)
+        try:
+            repo = change.clone_for(target, run_id)
+        except Exception:
+            change.drop_clone(run_id)
+            raise
     if diff_only:
         if not forge.parse_target(target)['repo']:
             raise ValueError('reviewing the diff only needs the PR/MR link, not just its number')
@@ -142,14 +166,14 @@ def start(repo, mode, target, routine, base, clone=False, diff_only=False, conte
         from . import repos
         repos.remember(root)
 
-    run_id = time.strftime('%Y%m%d-%H%M%S') + '-' + secrets.token_hex(2)
     d = runs_dir() / run_id
     (d / 'findings').mkdir(parents=True)
     inputs = {'mode': mode, 'target': target, 'routine': r['name'], 'forge': None, 'context': attached,
               'skills': [s['name'] for s in pool] if skills else None, 'previous': previous, 'carry': bool(carry),
               'others': others, 'store_skills': [s['name'] for s in pool if s.get('source') == 'store'],
               'order': [s['name'] for s in pool],  # the routine's order: reviewers start in it, and findings of a level list in it
-              'context_missing': missing}
+              'context_missing': missing,
+              'clone': {'keep': bool(keep_clone)} if clone else None}
     state = {'run_id': run_id, 'repo_root': str(root) if root else None, 'inputs': inputs, 'phase': 'collecting',
              'reviewers': {'done': 0, 'total': 0}, 'counts': None, 'started_at': time.time(), 'report': None}
     _save_state(run_id, state)
@@ -165,7 +189,12 @@ def start(repo, mode, target, routine, base, clone=False, diff_only=False, conte
         state['phase'] = 'failed'
         state['error'] = str(e)
         _save_state(run_id, state)
+        if clone:
+            change.drop_clone(run_id)
         raise
+    if clone:  # so gh/glab can still reach the repository once the clone is gone
+        info = forge.parse_target(target)
+        c['remote'] = {'host': info['host'], 'repo': info['repo']}
     _write(d / 'change.json', c)
     inputs['forge'] = c['forge'] or _forge_of(root)
     if carry:
@@ -178,7 +207,7 @@ def start(repo, mode, target, routine, base, clone=False, diff_only=False, conte
     if empty:
         state['phase'] = 'done'
         state['counts'] = {'critical': 0, 'medium': 0, 'low': 0}
-        change.cleanup(c)
+        finish(run_id)
     _save_state(run_id, state)
     return {
         'run_id': run_id,

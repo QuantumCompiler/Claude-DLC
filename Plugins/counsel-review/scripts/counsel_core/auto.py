@@ -33,7 +33,7 @@ COMMENTS_MAX = 50
 RUN_SECONDS = 60 * 60  # a review that takes longer than this is stopped
 DEFAULTS = {
     'name': '', 'title': '', 'on': False, 'repos': [], 'authors': [], 'skip_drafts': True,
-    'routine': 'default', 'copy': 'clone', 'folder': '', 'post_min_level': 'medium', 'max_comments': 10,
+    'routine': 'default', 'copy': 'clone', 'keep_clone': False, 'folder': '', 'post_min_level': 'medium', 'max_comments': 10,
     'include_fixes': True, 'approve_when': 'never', 'request_changes_on': 'never', 'rereview': False,
     'daily_limit': 0, 'mode': 'draft',
 }
@@ -86,7 +86,7 @@ def problems(raw) -> list:
         out.append('name: lowercase letters, digits and dashes, like billing-auto')
     if not isinstance(p['title'], str) or len(p['title']) > 100 or '\n' in p['title']:
         out.append('title: one line of at most 100 characters')
-    for key in ('on', 'skip_drafts', 'include_fixes', 'rereview'):
+    for key in ('on', 'skip_drafts', 'include_fixes', 'rereview', 'keep_clone'):
         if not isinstance(p[key], bool):
             out.append(f'{key}: true or false')
     if not isinstance(p['repos'], list) or not p['repos'] or len(p['repos']) > 50:
@@ -136,6 +136,7 @@ def normalized(raw: dict) -> dict:
     p['repos'] = list(dict.fromkeys(repo_key(r) for r in p['repos']))
     p['authors'] = list(dict.fromkeys(a.strip().lstrip('@').lower() for a in p['authors'] if a.strip()))
     p['folder'] = p['folder'].strip() if p['copy'] == 'local' else ''
+    p['keep_clone'] = bool(p['keep_clone']) and p['copy'] == 'clone'
     return {k: p[k] for k in ORDER}
 
 
@@ -342,6 +343,8 @@ def review_args(p: dict, item: dict) -> list:
     args = ['peer', item['url'], '--routine', p['routine']]
     if p['copy'] == 'clone':
         args.append('--clone')
+        if p['keep_clone']:
+            args.append('--keep-clone')
     elif p['copy'] == 'diff':
         args.append('--diff-only')
     else:

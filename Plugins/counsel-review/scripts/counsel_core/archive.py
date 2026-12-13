@@ -155,7 +155,7 @@ def metadata(state: dict, change: dict | None) -> dict:
     if c.get('diff_only'):
         source = 'the PR/MR diff only (nothing downloaded)'
     elif root and Path(root).is_relative_to(paths.local_dir('clones')):
-        source = 'a clone made for reviews'
+        source = 'a clone made for this review' + ('' if Path(root).is_dir() else ', deleted after it')
     elif i.get('mode') == 'peer':
         source = 'your local copy, in a temporary worktree'
     else:
@@ -165,6 +165,7 @@ def metadata(state: dict, change: dict | None) -> dict:
         'repo': {'name': (slug or '').rsplit('/', 1)[-1] or Path(root).name or root, 'slug': slug, 'host': host,
                  'path': None if c.get('diff_only') else root or None, 'forge': c.get('forge') or i.get('forge')},
         'source': source,
+        'clone': _clone(state, i),
         'head': c.get('head'), 'head_sha': c.get('head_sha'),
         'base': c.get('base'), 'base_sha': c.get('base_sha'),
         'pr': None,
@@ -339,6 +340,34 @@ def preview(run_id: str) -> dict:
     return {'kind': 'md', 'empty': n == 0, 'added': n, 'markdown': report.render(d, picked=True) if n else ''}
 
 
+def _clone(state: dict, inputs: dict):
+    """A review's own clone: where it is and whether it is still there (kept after the review, or the review is
+    still running). None for a review without one."""
+    if not inputs.get('clone'):
+        return None
+    from . import change as change_mod
+    d = change_mod.clone_dir(state.get('run_id') or '')
+    return {'path': str(d), 'there': d.is_dir(), 'keep': bool(inputs['clone'].get('keep'))}
+
+
+def delete_clone(run_id: str) -> dict:
+    """Deletes the clone a review kept. A running review is refused: its reviewers are reading it."""
+    d = _check_id(run_id)
+    state = _load(d, 'state.json', {}) or {}
+    if status(state) == 'running':
+        raise ValueError('that review is still running; delete its clone once it has finished')
+    change = _load(d, 'change.json')
+    from . import change as change_mod
+    if change and change.get('mode') == 'peer':
+        try:
+            change_mod.cleanup(change)
+        except Exception:
+            pass
+    if not change_mod.drop_clone(run_id):
+        raise ValueError('that review has no clone left to delete')
+    return {'deleted': run_id}
+
+
 def delete(run_id: str) -> dict:
     """Removes a saved review for good. A running review is refused."""
     d = _check_id(run_id)
@@ -352,5 +381,7 @@ def delete(run_id: str) -> dict:
             change_mod.cleanup(change)  # a leftover temporary worktree goes too
         except Exception:
             pass
+    from . import change as change_mod
+    change_mod.drop_clone(run_id)  # and a clone kept after it
     shutil.rmtree(d)
     return {'deleted': run_id}

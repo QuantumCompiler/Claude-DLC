@@ -11,6 +11,8 @@ export type Setup = {
   repo: string
   /** Peer mode with no local copy: a clone of the link's repository. */
   clone: boolean
+  /** With a clone: keep it after the review (it is deleted by default). */
+  keepClone: boolean
   /** Peer mode with no local copy: only the diff. */
   diff: boolean
   routines: string[]
@@ -36,6 +38,7 @@ export function newSetup(defaults: { mode: string; routine: string }, routines: 
     base: '',
     repo: '',
     clone: false,
+    keepClone: false,
     diff: false,
     routines: routines.length > 0 ? routines : ['default'],
     context: [],
@@ -72,7 +75,7 @@ export function runArgs(s: Setup): { args: string } | { problem: string } {
       ...(s.mode === 'peer' ? { target } : {}),
       ...(s.routine === 'default' ? {} : { routine: s.routine }),
       ...(s.mode === 'self' && base !== '' ? { base } : {}),
-      ...(s.diff ? { diffOnly: true as const } : s.clone ? { clone: true as const } : repo !== '' ? { repo } : {}),
+      ...(s.diff ? { diffOnly: true as const } : s.clone ? { clone: true as const, ...(s.keepClone ? { keepClone: true as const } : {}) } : repo !== '' ? { repo } : {}),
       ...(context.length > 0 ? { context } : {}),
       ...(s.skills.length > 0 ? { skills: s.skills } : {}),
       ...(s.from !== '' ? { from: s.from } : {}),

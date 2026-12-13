@@ -185,8 +185,10 @@ def build(run_dir, runner=forge.run_cli, picked=False, from_report=False) -> dic
 
 def where(d: Path, change: dict) -> tuple:
     """How gh/glab reach the review's repository: (cwd, host args, GitHub repos path, GitLab project path).
-    A diff-only review has no clone to tell gh/glab which repository, so it names it."""
-    remote = change.get('remote') if change.get('diff_only') else None
+    A diff-only review, or one whose clone was deleted after it, has no copy to tell gh/glab which repository,
+    so it names it."""
+    gone = not change.get('repo_root') or not Path(change['repo_root']).is_dir()
+    remote = change.get('remote') if change.get('diff_only') or gone else None
     cwd = str(d) if remote else change['repo_root']
     host = ['--hostname', remote['host']] if remote and remote['host'] not in ('github.com', 'gitlab.com') else []
     gh_repo = f"repos/{remote['repo']}" if remote else 'repos/{owner}/{repo}'

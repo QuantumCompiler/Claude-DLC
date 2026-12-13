@@ -20,7 +20,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 COUNSEL = HERE / 'counsel.py'
 PROTOCOL = '2024-11-05'
-VERSION = '0.8.15'
+VERSION = '0.8.16'
 CONFIRM = 'yes, post it'
 WAIT_FOR_RUN = 120  # seconds to wait for a started review to show up as a run
 
@@ -77,6 +77,8 @@ def t_review(a):
         args.insert(1, _str(a.get('target'), 'target: the PR/MR number or link'))
     if mode == 'peer':
         args.append('--diff-only' if a.get('diff_only') else '--clone')
+        if not a.get('diff_only') and a.get('keep_clone'):
+            args.append('--keep-clone')
     cmd = auto.headless(args, a.get('cwd') or folder or str(Path.home()))
     started = time.time()
     proc = subprocess.Popen(cmd['argv'], cwd=cmd['cwd'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -134,7 +136,8 @@ TOOLS = {
                        'in folder (a full path to the repository); mode "peer" reviews a PR/MR by target (number or link). '
                        'Uses Claude usage: one Claude Code process per review.',
                        {'mode': 'self or peer', 'target': 'peer: the PR/MR number or link', 'folder': 'self: the repository path',
-                        'routine': 'the routine (default: the default routine)', 'diff_only': 'peer: review only the diff, no clone'}),
+                        'routine': 'the routine (default: the default routine)', 'diff_only': 'peer: review only the diff, no clone',
+                        'keep_clone': 'peer: keep the review’s clone afterwards (deleted by default)'}),
     'counsel_status': (t_status, 'The state of a review: its phase, reviewers done, counts.', {'run_id': 'the review’s run id'}),
     'counsel_findings': (t_findings, 'Every finding of a review with its level, location, text and the reviewer’s confidence.',
                          {'run_id': 'the review’s run id'}),
@@ -152,7 +155,7 @@ REQUIRED = {'counsel_review': ['target'], 'counsel_status': ['run_id'], 'counsel
 def _schema(name, props):
     p = {}
     for k, desc in props.items():
-        p[k] = {'type': 'boolean' if k == 'diff_only' else 'string', 'description': desc}
+        p[k] = {'type': 'boolean' if k in ('diff_only', 'keep_clone') else 'string', 'description': desc}
     return {'type': 'object', 'properties': p, 'required': REQUIRED.get(name, []), 'additionalProperties': False}
 
 

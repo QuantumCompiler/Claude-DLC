@@ -66,7 +66,7 @@ class ReposTest(DataDirCase):
         with self.assertRaisesRegex(ValueError, 'copy of acme/other'):
             change.collect_peer(r, 'https://github.com/acme/billing/pull/1', 'x', runner=lambda *a, **k: '{}')
 
-    def test_without_a_local_copy_the_link_is_cloned_once(self):
+    def test_without_a_local_copy_each_review_gets_its_own_clone(self):
         calls = []
         src = self.repo('upstream')
 
@@ -75,16 +75,42 @@ class ReposTest(DataDirCase):
             if args[0] == 'gh':
                 git(cwd, 'clone', '-q', str(src), args[4])
             return ''
-        d = change.clone_for('https://github.com/acme/billing/pull/7', runner=runner)
-        self.assertEqual(d, paths.local_dir('clones') / 'github.com' / 'acme' / 'billing')
+        d = change.clone_for('https://github.com/acme/billing/pull/7', 'run-a', runner=runner)
+        self.assertEqual(d, paths.local_dir('clones') / 'run-a' / 'billing')
         self.assertEqual(calls[0][:4], ['gh', 'repo', 'clone', 'acme/billing'])
         self.assertIn('--filter=blob:none', calls[0])
-        change.clone_for('https://github.com/acme/billing/pull/8', runner=runner)  # reused: fetched, not cloned
+        e = change.clone_for('https://github.com/acme/billing/pull/8', 'run-b', runner=runner)  # never shared
+        self.assertNotEqual(d, e)
         self.assertEqual(len(calls), 2)
-        # Fetched through gh's credential helper, so a GitHub token saved in Settings reaches a private repository.
-        self.assertEqual(calls[1][:5], ['git', '-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential'])
+        self.assertTrue(change.drop_clone('run-a'))
+        self.assertFalse(d.exists())
+        self.assertTrue(e.exists())
+        self.assertFalse(change.drop_clone('run-a'))
         with self.assertRaisesRegex(ValueError, 'link'):
-            change.clone_for('482')
+            change.clone_for('482', 'run-c')
+
+    def test_a_review_deletes_its_clone_when_it_finishes_unless_kept(self):
+        for keep in (False, True):
+            run_id = f'20261212-10000{int(keep)}-abcd'
+            d = runs.runs_dir() / run_id
+            d.mkdir(parents=True)
+            (d / 'state.json').write_text(json.dumps({'run_id': run_id, 'inputs': {'clone': {'keep': keep}}}))
+            (d / 'change.json').write_text(json.dumps({'mode': 'peer', 'diff_only': True, 'review_root': None, 'repo_root': None}))
+            (change.clone_dir(run_id) / 'billing').mkdir(parents=True)
+            out = runs.finish(run_id)
+            self.assertEqual(out['clone_deleted'], not keep)
+            self.assertEqual(change.clone_dir(run_id).exists(), keep)
+        from counsel_core import archive
+        archive.delete_clone('20261212-100001-abcd')  # the kept one, deleted by hand
+        self.assertFalse(change.clone_dir('20261212-100001-abcd').exists())
+        with self.assertRaisesRegex(ValueError, 'no clone'):
+            archive.delete_clone('20261212-100001-abcd')
+
+    def test_posting_names_the_repository_once_the_clone_is_gone(self):
+        from counsel_core import comments
+        c = {'repo_root': str(paths.local_dir('clones') / 'gone' / 'billing'), 'remote': {'host': 'github.com', 'repo': 'acme/billing'}}
+        cwd, host, gh_repo, _ = comments.where(Path('/tmp/run'), c)
+        self.assertEqual((cwd, host, gh_repo), ('/tmp/run', [], 'repos/acme/billing'))
 
     def test_the_status_line_can_follow_a_review_elsewhere(self):
         a, b = self.repo('a'), self.repo('b')

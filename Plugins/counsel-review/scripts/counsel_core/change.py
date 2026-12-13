@@ -243,23 +243,20 @@ def collect_diff(target, run_dir, runner=None) -> dict:
     }
 
 
-def clone_for(target, runner=None) -> Path:
-    """A clone of the repository a PR/MR link points at, for reviewing it with no local copy. Kept under
-    <data>/clones/<host>/<repo> and fetched again on reuse; blobless, so it costs little until files are read."""
+def clone_dir(run_id: str) -> Path:
+    """Where one review's own clone goes: <data>/clones/<review id>/<repo name>."""
     from . import paths
+    return paths.local_dir('clones') / run_id
+
+
+def clone_for(target, run_id: str, runner=None) -> Path:
+    """A fresh clone of the repository a PR/MR link points at, for this review alone, when there is no local
+    copy. Blobless, so it costs little until files are read. drop_clone deletes it after the review."""
     runner = runner or forge.run_cli
     info = forge.parse_target(target)
     if not info['repo']:
         raise ValueError('reviewing without a local copy needs the PR/MR link, not just its number')
-    d = paths.local_dir('clones') / info['host'] / info['repo']
-    if (d / '.git').exists():
-        if info['kind'] == 'github':
-            # gh's own credential helper, so a token saved in Settings (GH_TOKEN) reaches a private repository.
-            runner(['git', '-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential',
-                    'fetch', '--quiet', '--prune', 'origin'], cwd=str(d))
-        else:
-            gitx.run(['fetch', '--quiet', '--prune', 'origin'], d)
-        return d
+    d = clone_dir(run_id) / info['repo'].rsplit('/', 1)[-1]
     d.parent.mkdir(parents=True, exist_ok=True)
     slug = info['repo'] if info['host'] in ('github.com', 'gitlab.com') else f"{info['host']}/{info['repo']}"
     runner([forge.CLI[info['kind']], 'repo', 'clone', slug, str(d), '--', '--filter=blob:none', '--quiet'],
@@ -309,6 +306,16 @@ def collect_peer(repo, target, run_id, kind=None, runner=None) -> dict:
         'stats': _summarise(files),
         'pr': pr,
     }
+
+
+def drop_clone(run_id: str) -> bool:
+    """Deletes a review's own clone, if it has one. Only ever under <data>/clones/<review id>."""
+    import shutil
+    d = clone_dir(run_id)
+    if not d.exists():
+        return False
+    shutil.rmtree(d)
+    return True
 
 
 def cleanup(c: dict) -> bool:
