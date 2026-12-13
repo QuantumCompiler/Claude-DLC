@@ -153,8 +153,7 @@
   select option { background: var(--panel); color: var(--text); font-weight: 400; }
   select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
   input[type=text]:focus, input[type=password]:focus, textarea:focus { outline: none; }
-  .form-row { display: grid; grid-template-columns: 160px 1fr; gap: 6px 18px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line); }
-  .form-row:first-of-type { border-top: 0; }
+  .form-row { display: grid; grid-template-columns: 160px 1fr; gap: 6px 18px; align-items: start; padding: 8px 0; }  /* no line between rows: a card or a heading groups them */
   .form-row .name { font-weight: 600; padding-top: 7px; }
   .form-row .meta, .form-row .help { grid-column: 2; display: flex; gap: 10px; align-items: center; font-size: 12px; color: var(--dim); flex-wrap: wrap; }
   @media (max-width: 580px) { .form-row { grid-template-columns: 1fr; } .form-row .meta, .form-row .help { grid-column: 1; } }
@@ -453,7 +452,6 @@
   .mini .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--lv); }
   .mini.zero { opacity: .35; }
   .auto-line a { color: var(--accent); }
-  .policy-form .form-row { border-top: 0; padding: 8px 0; }  /* the section headings group the rows; no line between them */
   .policy-form h3.a-sub { margin: 26px 0 2px; }
   h3.a-sub { margin: 18px 0 4px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--dim); }
   .card textarea { width: 100%; font: inherit; }
