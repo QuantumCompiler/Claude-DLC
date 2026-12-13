@@ -1,5 +1,6 @@
 """GitHub (gh) and GitLab (glab): telling them apart, reading a PR/MR, and the runner both go through."""
 import json
+import os
 import re
 import subprocess
 from urllib.parse import urlparse
@@ -15,12 +16,18 @@ NAME = {'github': 'GitHub', 'gitlab': 'GitLab'}
 
 def run_cli(args, cwd=None, stdin=None) -> str:
     """Runs gh or glab and returns stdout; raises ForgeError with what to do when it fails."""
+    from . import tokens
+    saved = tokens.env()
     try:
-        p = subprocess.run(args, cwd=cwd, input=stdin, capture_output=True, text=True)
+        p = subprocess.run(args, cwd=cwd, input=stdin, capture_output=True, text=True,
+                           env={**os.environ, **saved} if saved else None)
     except FileNotFoundError:
-        raise ForgeError(f'{args[0]} is not installed; install it and run `{args[0]} auth login`')
+        raise ForgeError(f'{args[0]} is not installed; install it and run `{args[0]} auth login`, or add a token in Settings')
     if p.returncode != 0:
-        raise ForgeError(f"{' '.join(args[:3])} failed: {p.stderr.strip() or p.stdout.strip()}")
+        why = p.stderr.strip() or p.stdout.strip()
+        if args[0] in ('gh', 'glab') and re.search(r'401|Bad credentials|Unauthorized|auth login', why):
+            why += ' (check the token in counsel-review’s Settings, or run `' + args[0] + ' auth login`)'
+        raise ForgeError(f"{' '.join(args[:3])} failed: {why}")
     return p.stdout
 
 

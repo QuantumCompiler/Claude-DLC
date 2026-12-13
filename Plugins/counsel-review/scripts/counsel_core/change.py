@@ -253,7 +253,12 @@ def clone_for(target, runner=None) -> Path:
         raise ValueError('reviewing without a local copy needs the PR/MR link, not just its number')
     d = paths.local_dir('clones') / info['host'] / info['repo']
     if (d / '.git').exists():
-        gitx.run(['fetch', '--quiet', '--prune', 'origin'], d)
+        if info['kind'] == 'github':
+            # gh's own credential helper, so a token saved in Settings (GH_TOKEN) reaches a private repository.
+            runner(['git', '-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential',
+                    'fetch', '--quiet', '--prune', 'origin'], cwd=str(d))
+        else:
+            gitx.run(['fetch', '--quiet', '--prune', 'origin'], d)
         return d
     d.parent.mkdir(parents=True, exist_ok=True)
     slug = info['repo'] if info['host'] in ('github.com', 'gitlab.com') else f"{info['host']}/{info['repo']}"

@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.1.11.
+Status: version 0.1.12.
 
 ## Install
 
@@ -16,7 +16,7 @@ claude plugin marketplace add ./Plugins/counsel-review
 claude plugin install counsel-review@counsel-review-local --scope user
 ```
 
-It needs Python 3.11 or later, and `gh` for GitHub or `glab` for GitLab when reviewing a PR/MR or posting comments. It loads from this folder: after editing it, run `claude plugin marketplace update counsel-review-local` and start a new session.
+It needs Python 3.11 or later, and `gh` for GitHub or `glab` for GitLab when reviewing a PR/MR or posting comments, signed in with `gh auth login` / `glab auth login` or with a token set in Settings (see [Git access tokens](#git-access-tokens)). It loads from this folder: after editing it, run `claude plugin marketplace update counsel-review-local` and start a new session.
 
 ## Use
 
@@ -60,6 +60,7 @@ Change the defaults with **Save mode and routine as my defaults** on the New Rev
 - **Defaults:** mode and routine, for `/cr self` and the New Review form.
 - **Models:** the hunter's and the reviewers' (`inherit` is this session's model; `haiku`, `sonnet`, `opus`, `fable`).
 - **GitLab:** self-hosted GitLab servers, comma-separated.
+- **Git access tokens:** a GitHub and a GitLab token, each optional (see below).
 - **Review skills:** an on/off switch for each one. A skill switched off is left out of routines that use `"all"`; a routine that names it still runs it.
 
 Each setting shows whether it is the default, set in the file, or changed and not saved yet. **Reset to default** puts one back, and **Save** writes every change at once. A value that isn't allowed is refused with the reason, and nothing is saved.
@@ -76,6 +77,24 @@ hunter_model = "sonnet"
 reviewer_model = "inherit"
 skills_off = ["performance"]           # review skills switched off
 ```
+
+### Git access tokens
+
+counsel-review reaches GitHub through `gh` and GitLab through `glab`, which normally use your `gh auth login` / `glab auth login`. A token set in Settings takes its place for counsel-review only: it goes to `gh` as `GH_TOKEN` and to `glab` as `GITLAB_TOKEN`, and to nothing else. **Check and save** asks GitHub or GitLab who the token belongs to first; a token it refuses is not kept. The token is kept in `tokens.json` in the data folder, readable by your user account only, and the page never gets it back: it shows the last four characters, who it signs in as, the scopes GitHub or GitLab report, and what is missing. **Check again** and **Remove** act at once.
+
+**GitHub** (github.com). A fine-grained token, with:
+
+| Setting | Value | Why |
+|---|---|---|
+| Resource owner | you, or the organization that owns the repositories | an organization may need to approve the token |
+| Repository access | the repositories you review | |
+| Pull requests | Read and write | read each PR, its changes and comments; post your review. Read-only if you never post |
+| Contents | Read-only | clone the repository when you review a PR with no local copy |
+| Metadata | Read-only | required; GitHub adds it |
+
+Or a classic token with the `repo` scope (`public_repo` if you only review public repositories). Nothing else is needed. For GitHub Enterprise Server, use `gh auth login` there.
+
+**GitLab.** A personal access token with the `api` scope (or `read_api` and `read_repository` if you never post), and at least the Reporter role on the project to comment, Developer to approve. `glab` sends it to gitlab.com, and to a self-hosted server only once you have run `glab auth login --hostname <server>` there.
 
 ## The status line
 

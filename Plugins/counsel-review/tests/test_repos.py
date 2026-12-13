@@ -72,14 +72,17 @@ class ReposTest(DataDirCase):
 
         def runner(args, cwd=None, stdin=None):
             calls.append(args)
-            git(cwd, 'clone', '-q', str(src), args[4])
+            if args[0] == 'gh':
+                git(cwd, 'clone', '-q', str(src), args[4])
             return ''
         d = change.clone_for('https://github.com/acme/billing/pull/7', runner=runner)
         self.assertEqual(d, paths.local_dir('clones') / 'github.com' / 'acme' / 'billing')
         self.assertEqual(calls[0][:4], ['gh', 'repo', 'clone', 'acme/billing'])
         self.assertIn('--filter=blob:none', calls[0])
         change.clone_for('https://github.com/acme/billing/pull/8', runner=runner)  # reused: fetched, not cloned
-        self.assertEqual(len(calls), 1)
+        self.assertEqual(len(calls), 2)
+        # Fetched through gh's credential helper, so a GitHub token saved in Settings reaches a private repository.
+        self.assertEqual(calls[1][:5], ['git', '-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential'])
         with self.assertRaisesRegex(ValueError, 'link'):
             change.clone_for('482')
 

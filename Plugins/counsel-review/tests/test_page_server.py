@@ -79,6 +79,10 @@ class AppServerTest(unittest.TestCase):
         self.assertEqual(self.call('POST', '/api/event', {'kind': 'start_review', 'repo': 7})[0], 400)
         self.assertEqual(self.call('POST', '/api/event', {'kind': 'start_review', 'context': '/a'})[0], 400)
         self.assertEqual(self.call('POST', '/api/event', {'kind': 'start_review', 'context': ['/a', 3]})[0], 400)
+        self.assertEqual(self.call('POST', '/api/tokens', {'kind': 'bitbucket', 'do': 'save', 'token': 'x'})[0], 400)
+        self.assertEqual(self.call('POST', '/api/tokens', {'kind': 'github', 'do': 'save', 'token': 'too short'})[0], 400)
+        code, st = self.call('GET', '/api/tokens')
+        self.assertEqual((code, st['github']['set']), (200, False))
         for bad in ({'skills': ['Bad Name']}, {'from': 'yesterday'}, {'others': 'maybe'}, {'carry': 'yes'}):
             self.assertEqual(self.call('POST', '/api/event', {'kind': 'start_review', **bad})[0], 400)
         self.assertEqual(self.call('POST', '/api/event', {'kind': 'start_review', 'mode': 'self', 'skills': ['bugs'],

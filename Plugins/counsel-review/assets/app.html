@@ -72,11 +72,11 @@
   .seg button { font: inherit; font-size: 14px; padding: 7px 14px; border: 0; border-left: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; }
   .seg button:first-child { border-left: 0; }
   .seg button.on { background: var(--accent); color: var(--accent-text); }
-  select, input[type=text] {
+  select, input[type=text], input[type=password] {
     font: inherit; font-size: 14px; color: var(--text); background: var(--bg);
     border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; width: 100%; max-width: 420px;
   }
-  select:focus, input[type=text]:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  select:focus, input[type=text]:focus, input[type=password]:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
   .form-row { display: grid; grid-template-columns: 160px 1fr; gap: 6px 18px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line); }
   .form-row:first-of-type { border-top: 0; }
   .form-row .name { font-weight: 600; padding-top: 7px; }
@@ -183,6 +183,16 @@
   .finish-card .send-bar .info, .history-card .send-bar .info { flex-basis: 100%; }
   .finish-card .send-bar .btn-gap, .history-card .send-bar .btn-gap { flex: 1; }
   .btn.small { padding: 4px 10px; font-size: 13px; }
+  .tok-sec:first-of-type { border-top: 0; margin-top: 4px; }
+  .tok-perms { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+  .tok-perms-h { font-weight: 600; }
+  .tok-grp { margin-top: 6px; font-weight: 600; font-size: 13px; }
+  .tok-perms ul { margin: 2px 0 4px; padding-left: 20px; }
+  .tok-perms li { margin: 3px 0; }
+  .tok-row input { flex: 1; min-width: 220px; font-family: var(--mono, monospace); }
+  .tok-check { font-size: 14px; }
+  .tok-check.ok { color: var(--ok, inherit); }
+  .tok-check.bad { color: var(--bad, inherit); }
   .modal-back { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: flex-start; justify-content: center; padding: 6vh 16px; z-index: 50; overflow: auto; }
   .modal { width: min(680px, 100%); max-height: none; margin: 0; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
   .modal h3 { font-size: 14px; margin: 0 0 6px; }
@@ -2876,6 +2886,7 @@
         });
         groups.appendChild(sec);
       });
+      if (!ws.length || matches(ws, 'git token github gitlab access personal permissions scope pat gh glab')) { tokensCard(); shownAny = true; }
       var ss = el('div', 'card');
       ss.dataset.key = 'skills';
       var skillHeads = ws.length && matches(ws, 'review skills on off enable disable turn');
@@ -2914,6 +2925,113 @@
       groups.appendChild(ss);
       finish();
     }
+    // Access tokens: saved and removed on their own, straight away, not with the Save bar.
+    var tok = null, tokDraft = { github: '', gitlab: '' }, tokMsg = { github: null, gitlab: null }, tokBusy = {};
+    var TOKEN_HELP = {
+      github: {
+        title: 'GitHub token',
+        lead: 'Optional. counsel-review reaches GitHub through gh, which uses your gh auth login. A token here takes its place for counsel-review only (as GH_TOKEN), for github.com.',
+        make: 'https://github.com/settings/personal-access-tokens/new',
+        makeText: 'Create a fine-grained token on GitHub',
+        perms: [
+          ['Fine-grained token (recommended)', [
+            ['Resource owner', 'you, or the organization that owns the repositories (an organization may need to approve the token)'],
+            ['Repository access', 'Only select repositories: the ones you review (or All repositories)'],
+            ['Pull requests: Read and write', 'read each PR, its changes and its comments, and post your review (comments, approve, request changes). Read-only is enough if you never post'],
+            ['Contents: Read-only', 'clone the repository when you review a PR with no local copy'],
+            ['Metadata: Read-only', 'required by GitHub; it is added for you']
+          ]],
+          ['Classic token', [
+            ['repo', 'all of the above, on public and private repositories'],
+            ['public_repo', 'instead of repo, if you only review public repositories']
+          ]]
+        ],
+        foot: 'Nothing else is needed: no Administration, Actions, Workflows, Issues write or account permissions. For GitHub Enterprise Server, use gh auth login there instead.'
+      },
+      gitlab: {
+        title: 'GitLab token',
+        lead: 'Optional. counsel-review reaches GitLab through glab, which uses your glab auth login. A token here takes its place for counsel-review only (as GITLAB_TOKEN). glab sends it to gitlab.com, and to a self-hosted server only once you have run glab auth login --hostname <server> there.',
+        make: 'https://gitlab.com/-/user_settings/personal_access_tokens',
+        makeText: 'Create a personal access token on gitlab.com',
+        perms: [
+          ['Personal access token scopes', [
+            ['api', 'read each MR, its changes and its comments, post comments and approve; also lets glab clone the project'],
+            ['read_api + read_repository', 'instead of api, if you never post: reading MRs and cloning only']
+          ]],
+          ['Your role on the project', [
+            ['Reporter or higher', 'to comment on a merge request'],
+            ['Developer or higher', 'to approve one (unless the project lets Reporters approve)']
+          ]]
+        ],
+        foot: 'No other scope is needed: not write_repository, read_user, sudo or admin_mode.'
+      }
+    };
+    function tokenAct(kind, body) {
+      tokBusy[kind] = true; tokMsg[kind] = null; render();
+      api('/api/tokens', { method: 'POST', body: JSON.stringify(Object.assign({ kind: kind }, body)) }).then(function (d) {
+        tok = d; tokBusy[kind] = false; tokDraft[kind] = '';
+        tokMsg[kind] = body.do === 'clear' ? { text: 'Removed. counsel-review uses ' + (kind === 'github' ? 'gh' : 'glab') + '’s own sign-in again.', kind: 'ok' } : null;
+        render();
+      }).catch(function (e) { tokBusy[kind] = false; tokMsg[kind] = { text: e.message, kind: 'bad' }; render(); });
+    }
+    function tokensCard() {
+      var card = el('div', 'card');
+      card.dataset.key = 'tokens';
+      card.appendChild(el('h2', '', 'Git access tokens'));
+      card.appendChild(el('div', 'note', 'Kept in tokens.json in counsel-review’s data folder, readable by your user account only, never in settings.toml or a repository. This page never gets a token back: only its last four characters.'));
+      if (!tok) { card.appendChild(el('div', 'note', 'Loading…')); groups.appendChild(card); return; }
+      ['github', 'gitlab'].forEach(function (kind) {
+        var h = TOKEN_HELP[kind], t = tok[kind];
+        var sec = el('div', 'm-sec tok-sec');
+        var head = el('div', 'row-flex');
+        head.appendChild(el('h3', '', h.title));
+        head.appendChild(el('span', 'chip' + (t.set ? ' added' : ''), t.set ? 'set · ends in ' + t.ends : 'not set'));
+        sec.appendChild(head);
+        sec.appendChild(el('div', 'note', h.lead));
+        var perms = el('div', 'tok-perms');
+        perms.appendChild(el('div', 'tok-perms-h', 'The token needs exactly these permissions:'));
+        h.perms.forEach(function (grp) {
+          perms.appendChild(el('div', 'tok-grp', grp[0]));
+          var ul = el('ul');
+          grp[1].forEach(function (p) { var li = el('li'); li.appendChild(el('strong', '', p[0])); li.appendChild(document.createTextNode(' — ' + p[1] + '.')); ul.appendChild(li); });
+          perms.appendChild(ul);
+        });
+        perms.appendChild(el('div', 'note', h.foot + ' Give it an expiry date; when it lapses, add a new one here.'));
+        var mk = outLink(h.makeText, h.make);
+        perms.appendChild(mk);
+        sec.appendChild(perms);
+        if (t.set && t.check) {
+          var c = t.check, line = el('div', 'tok-check ' + (c.ok === false || (c.missing && c.missing.length) ? 'bad' : c.error ? 'note' : 'ok'));
+          var who = c.login ? 'Signed in as @' + c.login : c.error ? 'Couldn’t check it: ' + c.error : 'Checked';
+          var what = c.type === 'classic' ? ' · classic token, scopes: ' + (c.scopes.length ? c.scopes.join(', ') : 'none')
+                   : c.type === 'fine-grained' ? ' · fine-grained token' : c.scopes ? ' · scopes: ' + (c.scopes.join(', ') || 'none') : '';
+          line.appendChild(document.createTextNode(who + what + (c.expires ? ' · expires ' + c.expires : '') + ' · checked ' + when(c.at)));
+          if (c.note) line.appendChild(el('div', 'note', c.note));
+          sec.appendChild(line);
+        }
+        var row = el('div', 'row-flex tok-row');
+        var inp = el('input'); inp.type = 'password'; inp.autocomplete = 'off'; inp.spellcheck = false;
+        inp.placeholder = t.set ? 'Paste a new token to replace it' : (kind === 'github' ? 'github_pat_… or ghp_…' : 'glpat-…');
+        inp.value = tokDraft[kind];
+        inp.setAttribute('aria-label', h.title);
+        inp.addEventListener('input', function () { tokDraft[kind] = inp.value; saveT.disabled = !inp.value.trim() || tokBusy[kind]; });
+        inp.addEventListener('keydown', function (e) { if (e.key === 'Enter' && inp.value.trim()) tokenAct(kind, { do: 'save', token: inp.value }); });
+        row.appendChild(inp);
+        var saveT = button(tokBusy[kind] ? 'Checking…' : 'Check and save', 'primary', function () { tokenAct(kind, { do: 'save', token: inp.value }); });
+        saveT.disabled = !tokDraft[kind].trim() || !!tokBusy[kind];
+        row.appendChild(saveT);
+        if (t.set) {
+          var again = button('Check again', '', function () { tokenAct(kind, { do: 'check' }); }); again.disabled = !!tokBusy[kind];
+          var rm = button('Remove', '', function () { tokenAct(kind, { do: 'clear' }); }); rm.disabled = !!tokBusy[kind];
+          row.appendChild(again); row.appendChild(rm);
+        }
+        sec.appendChild(row);
+        if (tokMsg[kind]) sec.appendChild(el('div', 'status ' + tokMsg[kind].kind, tokMsg[kind].text));
+        card.appendChild(sec);
+      });
+      groups.appendChild(card);
+    }
+    api('/api/tokens').then(function (d) { tok = d; render(); }).catch(function (e) { tok = { github: { set: false }, gitlab: { set: false } }; tokMsg.github = { text: 'Could not read the tokens: ' + e.message, kind: 'bad' }; render(); });
     function finish() {
       var n = count();
       saveBtn.textContent = n ? 'Save ' + n + ' change' + (n === 1 ? '' : 's') : 'Save';

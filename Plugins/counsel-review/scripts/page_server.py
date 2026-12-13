@@ -255,6 +255,9 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             if u.path == '/api/settings':
                 from counsel_core import settings
                 return self._answer(settings.describe)
+            if u.path == '/api/tokens':
+                from counsel_core import tokens
+                return self._answer(tokens.status)
             if u.path == '/mod/events':
                 wait = min(float((q.get('wait') or [str(WAIT_SECONDS)])[0]), WAIT_SECONDS)
                 events = relay.take_events(wait)
@@ -302,6 +305,15 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 if not isinstance(body, dict) or not isinstance(body.get('id'), str):
                     return self._json(400, {'error': 'expected {"id": "<review id>"}'})
                 return self._answer(archive.delete, body['id'])
+            if path == '/api/tokens':
+                from counsel_core import tokens
+                if not (isinstance(body, dict) and body.get('kind') in tokens.KINDS and body.get('do') in ('save', 'check', 'clear')):
+                    return self._json(400, {'error': 'expected {"kind": "github|gitlab", "do": "save|check|clear", "token": "..."}'})
+                if body['do'] == 'save':
+                    if not isinstance(body.get('token'), str) or len(body['token']) > 400:
+                        return self._json(400, {'error': 'token must be text'})
+                    return self._answer(tokens.save, body['kind'], body['token'])
+                return self._answer(tokens.check if body['do'] == 'check' else tokens.clear, body['kind'])
             if path == '/api/settings':
                 from counsel_core import settings
                 if not isinstance(body, dict):
