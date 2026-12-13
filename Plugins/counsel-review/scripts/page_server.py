@@ -83,7 +83,8 @@ def valid_event(body) -> bool:
         return False
     kind = body.get('kind')
     if kind in CHAT_EVENTS:
-        return True
+        att = body.get('attach', [])
+        return isinstance(att, list) and len(att) <= 20 and all(isinstance(x, str) and x.startswith('/') for x in att)
     if kind == 'start_review':
         ctx = body.get('context', [])
         skills = body.get('skills', [])
@@ -111,7 +112,7 @@ def set_triage(body) -> dict:
     if not isinstance(body, dict):
         raise ValueError('expected {"id", "finding", and any of "verdict", "note", "added"}')
     d = archive._check_id(body.get('id'))
-    kw = {k: body[k] for k in ('verdict', 'note', 'added', 'anchor', 'include_fix', 'custom', 'write', 'length', 'human', 'sign', 'signature') if k in body}
+    kw = {k: body[k] for k in ('verdict', 'note', 'attach', 'added', 'anchor', 'include_fix', 'custom', 'write', 'length', 'human', 'sign', 'signature') if k in body}
     data = triage.save(d, body.get('finding'), **kw)
     return {'triage': data['findings'], 'review': data['review'], 'summary': triage.summary(d)}
 

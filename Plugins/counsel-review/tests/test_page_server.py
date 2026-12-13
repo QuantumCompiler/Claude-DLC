@@ -76,6 +76,7 @@ class AppServerTest(unittest.TestCase):
         t.join(5)
         self.assertEqual(got['page'], {'version': 1, 'state': state})
         events = [{'kind': 'new_chat', 'args': 'a new routine'}, {'kind': 'say', 'text': 'A mix'},
+                  {'kind': 'say', 'text': 'Use this checklist', 'attach': ['/tmp/checklist.md']},
                   {'kind': 'start_review', 'mode': 'peer', 'target': '!97', 'routine': 'default', 'base': '', 'save': False},
                   {'kind': 'start_review', 'mode': 'peer', 'target': 'https://github.com/a/b/pull/1', 'routine': 'default',
                    'base': '', 'repo': '', 'clone': True, 'save': False},
@@ -86,6 +87,8 @@ class AppServerTest(unittest.TestCase):
         self.assertEqual(self.call('GET', '/mod/events?wait=1')[1], {'events': events})
         self.assertEqual(self.call('GET', '/mod/events?wait=0.2')[1], {'events': []})
         self.assertEqual(self.call('POST', '/api/event', {'kind': 'rm -rf'})[0], 400)
+        for bad in ('/a', ['rel/a'], [3], ['/a'] * 21):
+            self.assertEqual(self.call('POST', '/api/event', {'kind': 'say', 'text': 'x', 'attach': bad})[0], 400)
         self.assertEqual(self.call('POST', '/api/event', {'kind': 'start_review', 'mode': ['self']})[0], 400)
         self.assertEqual(self.call('POST', '/api/event', {'kind': 'start_review', 'clone': 'yes'})[0], 400)
         self.assertEqual(self.call('POST', '/api/event', {'kind': 'start_review', 'repo': 7})[0], 400)

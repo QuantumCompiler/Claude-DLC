@@ -307,7 +307,14 @@
   .chip.verdict-partly { background: rgba(230,170,60,.2); color: var(--text); }
   .chip.verdict-not_valid { background: rgba(220,80,80,.2); color: var(--text); }
   .ctx-list { display: flex; flex-wrap: wrap; gap: 6px; }
-  .ctx-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 3px 4px 3px 10px; font-size: 13px; background: var(--soft); }
+  .ctx-chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 3px 4px 3px 10px; font-size: 13px; background: color-mix(in srgb, var(--text) 9%, transparent); }
+  .msg-attached .ctx-chip { padding: 2px 10px; font-size: 12px; }
+  .msg-attached { margin-top: 6px; }
+  .attach-field .ctx-list { align-items: center; }
+  .attach-field .attach-btn::before { content: '📎 '; }
+  .attach-field .ctx-picker { margin-top: 8px; }
+  #chat-attach { margin-bottom: 8px; }
+  #chat-attach .picker-list { max-height: 34vh; }
   .ctx-x { border: 0; background: transparent; color: var(--dim); cursor: pointer; font-size: 15px; line-height: 1; padding: 0 6px; }
   .ctx-x:hover { color: var(--text); }
   .picker-row input[type=checkbox] { margin: 0 4px 0 0; flex: none; }
@@ -2192,6 +2199,15 @@
       var nl = el('div', 'row-flex'); nl.appendChild(el('div', 'label', typed ? 'Your comment' : 'Context for Claude')); nl.appendChild(el('span', 'spacer')); nl.appendChild(noteState);
       panel.appendChild(nl);
       panel.appendChild(note);
+      if (!typed) {
+        var start = (r.meta && r.meta.repo && r.meta.repo.path) || '';
+        panel.appendChild(attachField((t.attach || []).map(function (a) { return { path: a.path, kind: a.kind }; }), start, function (items) {
+          noteState.textContent = 'Saving…';
+          saveTriage(x.id, { attach: items.map(function (a) { return a.path; }) })
+            .then(function (saved) { t = Object.assign(t, saved); noteState.textContent = 'Saved'; marksDraw(); })
+            .catch(function (e) { noteState.textContent = 'Not saved: ' + e.message; });
+        }, { label: 'Attach a file or folder for Claude', locked: locked }));
+      }
       panel.appendChild(actions);
       drawVerdict(); drawActions(); marksDraw();
       return panel;
@@ -2340,23 +2356,33 @@
 
   /** Extra context: folders and files the reviewers read as background (a spec, design notes, a related
    *  repository). m: { items: [{path, kind}], start: the folder the browser opens on }; redraw: called after
-   *  any change. Returns the field's node. Used by New Review and by Run again. */
-  function contextField(m, draw) {
+   *  any change. Returns the field's node. Used by New Review and by Run again; compact (opts.compact) by
+   *  attachField, for one prompt. */
+  function contextField(m, draw, opts) {
+    opts = opts || {};
     m.ctxSel = m.ctxSel || {}; m.ctxErr = m.ctxErr || ''; m.ctxAt = m.ctxAt || '';
     var f = { context: m.items }, st = m;  // the names the field's parts use
     function contextBox() {
       var wrap = el('div', 'stack-sm');
       var list = el('div', 'ctx-list');
-      if (!f.context.length) list.appendChild(el('div', 'note', 'None. Attach folders or files the reviewers should read, like a spec or design notes.'));
+      if (!f.context.length && !opts.compact) list.appendChild(el('div', 'note', 'None. Attach folders or files the reviewers should read, like a spec or design notes.'));
       f.context.forEach(function (c, i) {
         var chip = el('span', 'ctx-chip');
-        chip.appendChild(el('span', '', (c.kind === 'file' ? '📄 ' : '📁 ') + shortPath(c.path)));
-        var x = el('button', 'ctx-x', '×'); x.type = 'button'; x.title = 'Remove';
+        chip.appendChild(el('span', '', (c.kind === 'file' ? '📄 ' : '📁 ') + (opts.compact ? (c.path.replace(/\/+$/, '').split('/').pop() || c.path) : shortPath(c.path))));
+        chip.title = c.path;
+        var x = el('button', 'ctx-x', '×'); x.type = 'button'; x.title = 'Remove'; x.disabled = !!opts.locked;
         x.addEventListener('click', function () { f.context.splice(i, 1); draw(); });
         chip.appendChild(x);
         list.appendChild(chip);
       });
-      wrap.appendChild(list);
+      if (opts.compact && !st.ctxBrowsing) {
+        var open1 = button(opts.label || 'Attach a file or folder', 'small', function () { st.ctxBrowsing = true; st.ctxSel = {}; draw(); });
+        open1.classList.add('attach-btn'); open1.disabled = !!opts.locked;
+        list.appendChild(open1);
+        wrap.appendChild(list);
+        return wrap;
+      }
+      if (f.context.length || !opts.compact) wrap.appendChild(list);
       var line = el('div', 'row-flex');
       var inp = el('input'); inp.type = 'text'; inp.placeholder = 'Paste a full path, or browse'; inp.style.flex = '1';
       function addTyped() {
@@ -2374,7 +2400,7 @@
       inp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); addTyped(); } });
       line.appendChild(inp);
       line.appendChild(button('Add', '', addTyped));
-      line.appendChild(button(st.ctxBrowsing ? 'Close browser' : 'Browse…', '', function () { st.ctxBrowsing = !st.ctxBrowsing; st.ctxSel = {}; draw(); }));
+      line.appendChild(button(opts.compact ? 'Done' : st.ctxBrowsing ? 'Close browser' : 'Browse…', '', function () { st.ctxBrowsing = !st.ctxBrowsing; st.ctxSel = {}; st.ctxErr = ''; draw(); }));
       wrap.appendChild(line);
       if (st.ctxErr) wrap.appendChild(el('div', 'note bad', st.ctxErr));
       if (st.ctxBrowsing) wrap.appendChild(contextPicker());
@@ -2384,6 +2410,7 @@
       st.ctxErr = '';
       if (f.context.some(function (c) { return c.path === path; })) { draw(); return; }
       if (f.context.length >= 20) { st.ctxErr = 'At most 20 folders and files.'; draw(); return; }
+      if (opts.compact) st.ctxBrowsing = false;
       f.context.push({ path: path, kind: kind });
       draw();
     }
@@ -2451,6 +2478,22 @@
     }
 
     return contextBox();
+  }
+
+  /** Folders and files attached to one prompt (a chat message, or Claude's brief for one comment), not kept
+   *  with any routine or skill. items: [{path, kind}], changed in place; start: where the browser opens;
+   *  onChange(items): after an attachment is added or removed. Returns the field, which redraws itself. */
+  function attachField(items, start, onChange, opts) {
+    var m = { items: items, start: start || '' }, holder = el('div', 'attach-field');
+    var last = JSON.stringify(items);
+    function draw() {
+      holder.textContent = '';
+      holder.appendChild(contextField(m, draw, Object.assign({ compact: true }, opts || {})));
+      var now = JSON.stringify(m.items);
+      if (now !== last) { last = now; if (onChange) onChange(m.items); }
+    }
+    draw();
+    return holder;
   }
 
   function reviewForm() {
@@ -3528,6 +3571,7 @@
 
   // ---------- Create ----------
   var picked = {}, checklistKey = '', userResized = false;
+  var chatAttach = [];  // folders and files going with your next message only
   function newChat(args) {
     post({ kind: 'new_chat', args: args || '' }).catch(function () {});
     go('#/create');
@@ -3545,7 +3589,9 @@
     if (window.ResizeObserver) new ResizeObserver(function () { reply.classList.toggle('multi', reply.offsetHeight > 52); }).observe(reply);
     reply.addEventListener('mouseup', function () { if (reply.style.height && reply.offsetHeight > reply.scrollHeight + 4) userResized = true; });
     reply.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); say(reply.value); } });
-    setFooter([composer, hint]);
+    var att = attachField(chatAttach, '', null, { label: 'Attach a file or folder' });
+    att.id = 'chat-attach';
+    setFooter([att, composer, hint]);
     renderChat();
     reply.focus();
   };
@@ -3561,8 +3607,14 @@
     if (!text || (chat && chat.busy)) return;
     var reply = document.getElementById('reply');
     var ended = !chat || chat.saved || chat.closed;
-    (ended ? post({ kind: 'new_chat', args: text }) : post({ kind: 'say', text: text })).then(function () {
+    var attach = chatAttach.map(function (a) { return a.path; });
+    (ended ? post({ kind: 'new_chat', args: text, attach: attach }) : post({ kind: 'say', text: text, attach: attach })).then(function () {
       if (reply) { reply.value = ''; grow(); }
+      if (attach.length) {
+        chatAttach.length = 0;
+        var old = document.getElementById('chat-attach');
+        if (old) { var fresh = attachField(chatAttach, '', null, { label: 'Attach a file or folder' }); fresh.id = 'chat-attach'; old.replaceWith(fresh); }
+      }
     });
     if (chat && !ended) { chat.busy = true; renderChat(); }
   }
@@ -3589,6 +3641,11 @@
       var m = el('div', 'msg ' + l.who);
       if (l.who !== 'note') m.appendChild(el('div', 'who', l.who === 'you' ? 'You' : 'Creator'));
       m.appendChild(el('div', 'body', l.text));
+      if (l.attached && l.attached.length) {
+        var al = el('div', 'ctx-list msg-attached');
+        l.attached.forEach(function (n) { al.appendChild(el('span', 'ctx-chip', '📎 ' + n)); });
+        m.appendChild(al);
+      }
       log.appendChild(m);
     });
     if (chat.choices) {

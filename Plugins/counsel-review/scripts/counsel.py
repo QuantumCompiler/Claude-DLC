@@ -199,6 +199,16 @@ def cmd_settings(a):
     return {k: s[k] for k in ('mode', 'routine')}
 
 
+@command('attach')
+def cmd_attach(a):
+    from counsel_core import attach
+    try:
+        raw = json.loads(a.items)
+    except json.JSONDecodeError:
+        raise ValueError('--items must be JSON: a list of full paths') from None
+    return attach.bundle(raw)
+
+
 @command('create')
 def cmd_create(a):
     if a.action == 'show-skill':
@@ -309,6 +319,9 @@ def parser():
     se.add_argument('--all', action='store_true', help='every setting and review skill, for the settings pane')
     se.add_argument('--set', action='append', default=[], metavar='KEY=VALUE')
     se.add_argument('--reset', action='append', default=[], metavar='KEY')
+    at = sub.add_parser('attach', help="read attached folders and files into one block for a prompt")
+    at.add_argument('action', choices=['read'])
+    at.add_argument('--items', required=True, help='the attachments as JSON: ["/full/path", ...] or [{"path": ...}]')
     cr = sub.add_parser('create', help='check or save a draft of new review skills and a routine')
     cr.add_argument('action', choices=['check', 'save', 'show-skill'])
     cr.add_argument('--draft', help='the draft as JSON: {"skills": [...], "routine": {...} or null}')

@@ -10,10 +10,10 @@ import { reviewEvent, routinesView, sendArgs } from '../src/app'
 import type { View } from '../src/app'
 import { runArgs } from '../src/setup'
 import {
-  SYSTEM, TOOLS, asDraft, asEvents, checklistOf, choiceOf, newChat, pageState, pickedAnswer, renderPrompt, textOf,
+  SYSTEM, TOOLS, asDraft, asEvents, attachOf, attachedBlock, attachedNames, checklistOf, choiceOf, newChat, pageState, pickedAnswer, renderPrompt, textOf,
   toolCalls, waitsForPerson,
 } from '../src/creator'
-import type { Block, Chat, Turn } from '../src/creator'
+import type { Attached, Block, Chat, Turn } from '../src/creator'
 import { countsText, statusLine } from '../src/status'
 import type { HelperState } from '../src/status'
 
@@ -234,12 +234,12 @@ async function listen($: EngineInterface, p: PageServer): Promise<void> {
       const raw = JSON.parse(got.text) as { events?: Record<string, unknown>[] }
       for (const ev of raw.events ?? []) {
         if (ev['kind'] === 'start_review') await startReviewFromApp($, ev)
-        else if (ev['kind'] === 'new_chat') startChat($, typeof ev['args'] === 'string' ? ev['args'] : '')
+        else if (ev['kind'] === 'new_chat') await startChatWith($, typeof ev['args'] === 'string' ? ev['args'] : '', attachOf(ev['attach']))
         else if (ev['kind'] === 'send_review') sendReview($, ev)
       }
       if (!chatOpen) continue
       for (const ev of asEvents(raw)) {
-        if (ev.kind === 'say') say($, ev.text)
+        if (ev.kind === 'say') await sayWith($, ev.text, ev.attach)
         else if (ev.kind === 'pick') {
           const list = chat.checklist
           say($, list === null ? `Picked: ${ev.picked.join(', ') || 'none'}` : pickedAnswer({ ...list, picked: ev.picked.filter(x => list.options.some(o => o.label === x)) }))
@@ -365,23 +365,53 @@ async function creatorTurn($: EngineInterface): Promise<void> {
   }
 }
 
+/** Reads what was attached to one message into the block the creator gets; null, with a note in the
+ *  pane, when it can't be read. */
+async function readAttached($: EngineInterface, attach: readonly string[]): Promise<string | null> {
+  try {
+    return attachedBlock(await runHelper<Attached>($, ['attach', 'read', '--items', JSON.stringify(attach)]))
+  } catch (error) {
+    changeChat($, { lines: [...chat.lines, { who: 'note', text: failed('Couldn’t read what you attached, so nothing was sent', error) }] })
+    return null
+  }
+}
+
+/** Your message with the folders and files attached to it: they go with this message only. */
+async function sayWith($: EngineInterface, text: string, attach: readonly string[]): Promise<void> {
+  if (attach.length === 0) { say($, text); return }
+  if (text.trim() === '' || chat.busy || chat.saved || chat.closed) return
+  changeChat($, { busy: true })
+  const block = await readAttached($, attach)
+  changeChat($, { busy: false })
+  if (block !== null) say($, text, { block, names: attachedNames(attach) })
+}
+
 /** The person's words (typed, or a button's answer) go to the creator with what it is owed. */
-function say($: EngineInterface, text: string): void {
+function say($: EngineInterface, text: string, attached?: { block: string; names: string[] }): void {
   const words = text.trim()
   if (words === '' || chat.busy || chat.saved || chat.closed) return
   changeChat($, {
-    turns: [...chat.turns, { kind: 'you', text: words }],
-    lines: [...chat.lines, { who: 'you', text: words }],
+    turns: [...chat.turns, { kind: 'you', text: attached === undefined ? words : `${words}\n\n${attached.block}` }],
+    lines: [...chat.lines, attached === undefined ? { who: 'you', text: words } : { who: 'you', text: words, attached: attached.names }],
     choices: null, checklist: null, proposal: null,
   })
   void creatorTurn($)
 }
 
+/** A new chat started from the page, with anything attached to its first message. */
+async function startChatWith($: EngineInterface, args: string, attach: readonly string[]): Promise<void> {
+  if (attach.length === 0 || args.trim() === '') { startChat($, args); return }
+  const block = await readAttached($, attach)
+  if (block !== null) startChat($, args, { block, names: attachedNames(attach) })
+}
+
 /** Starts a new creator chat in the app's Create view. */
-function startChat($: EngineInterface, args: string): void {
+function startChat($: EngineInterface, args: string, attached?: { block: string; names: string[] }): void {
   chatGen++
   const start = args.trim() === '' ? 'Hi.' : `I want to create: ${args.trim()}`
-  chat = { ...newChat(), turns: [{ kind: 'you', text: start }] }
+  chat = attached === undefined
+    ? { ...newChat(), turns: [{ kind: 'you', text: start }] }
+    : { ...newChat(), turns: [{ kind: 'you', text: `${start}\n\n${attached.block}` }], lines: [{ who: 'you', text: args.trim(), attached: attached.names }] }
   chatOpen = true
   void pushState($)
   // The first reply comes after whatever started the chat has returned.

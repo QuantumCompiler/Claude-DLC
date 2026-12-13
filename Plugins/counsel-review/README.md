@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.5.7.
+Status: version 0.5.8.
 
 ## Install
 
@@ -202,7 +202,7 @@ prepares one of your skills or routines for the store in your clone: it copies t
 | **Reviews** | **Running now** at the top, then the archive of every review on this machine, newest first, filtered by repository (it starts on the one you are in). **New Review** opens the form (see below), then **Start review** |
 | A review | Everything about one review: what was reviewed, when, how long it took; its findings by level (click a count to hide a level), each opening to the code, the reasoning, what lies beyond the diff, the suggested fix and why the reviewer thinks it is real, with your own call on it (see below); the hunter's plan (which skills ran on which files, and which were skipped and why); the findings the checker dropped and why, folded under **Dropped** at the foot of Findings; the Generate report steps; and **Reports and posts**, every report and post with their threads and replies (see [Reports and posts](#reports-and-posts)). **Run again…** opens a dialog to run the review again with changes (see [Run again](#run-again)); **Delete** removes it for good, after asking |
 | **Routines & Skills** | Every routine (its skills, who picks them, the minimum level, its recent reviews) and every review skill in full, with the routines that use it. Ones installed from the store carry a **store** tag and link to their Store entry. Laid out like Reviews: each section has its controls on the right of its title and one list below. **Default:** beside Routines picks the one a bare `/cr self` and New Review start with (marked **default**). The search under Review skills looks through their whole text. Review skills can be filtered (yours or the store's, by routine, or in no routine), sorted (by name, by how many routines use them, yours first), and selected several at a time to **add them to a routine**, **take them out of one**, start a **new routine with them**, or **delete** them. **Edit** and **Delete** on each one (see [Editing and deleting](#editing-and-deleting)). **New routine** opens a form; **New skill** starts a Create chat |
-| **Create** | The creator chat |
+| **Create** | The creator chat. **Attach a file or folder** above the box sends files with your next message only (a team checklist or spec to turn into a skill): their text goes into that message, up to 60 files and 300k characters, skipping files that aren't text |
 | **Store** | Every review skill and routine, to install, update, remove or copy to yours (see [The store](#the-store)). Laid out like Reviews: pick the kind and a state (installed, not installed, has an update, edited, shadowed) beside the title, and search by name, what it's for or author |
 | **Settings** | Every setting, saved all at once |
 
@@ -222,7 +222,7 @@ prepares one of your skills or routines for the store in your clone: it copies t
 
 **Your call on each finding.** Mark it **Valid**, **Not valid** or **Not sure**, choose how its **comment for the author** is made, and press **Add to the review**:
 
-- **Generated** (the default): Claude writes the comment in your conversation when you generate the report, at the **Length** you pick (**Concise**, **Standard** or **Verbose**; Standard by default) and as **human-sounding** as the slider says (0 reads like a linter, 100 like a thoughtful colleague; 70 by default). The box is context for Claude: what the comment should include or stress. Claude's comments are saved into the report, so the report shows them before anything leaves the app; changing any setting of that finding drops its comment so it's written again.
+- **Generated** (the default): Claude writes the comment in your conversation when you generate the report, at the **Length** you pick (**Concise**, **Standard** or **Verbose**; Standard by default) and as **human-sounding** as the slider says (0 reads like a linter, 100 like a thoughtful colleague; 70 by default). The box is context for Claude: what the comment should include or stress. **Attach a file or folder for Claude** under it adds files Claude reads before writing that one comment, like a spec or an incident write-up; they stay with that finding only, and changing them drops its comment so it's written again. Claude's comments are saved into the report, so the report shows them before anything leaves the app; changing any setting of that finding drops its comment so it's written again.
 - **Typed:** the box is the comment, posted under the finding's title.
 
 A **Generated signature** goes under every comment Claude writes: set yours in **Settings → Comments** (for example `🤖 Generated By Taylor-Bot`; empty for none). In a finding's Your call you can turn it off for that comment or give that comment its own. Typed comments are never signed.
