@@ -41,10 +41,13 @@ def skill_dirs() -> list:
 def skills(apply_off: bool = True) -> dict:
     """Every review skill, a local one replacing a built-in of the same name. `enabled` is its file's own
     switch and, with apply_off, the skills_off setting; `file_enabled` is the file's switch alone."""
-    out = {}
+    from . import renames
+    out, hide = {}, renames.hidden('skill')
     for d, source in skill_dirs():
         if d.is_dir():
             for f in sorted(d.glob('*.md')):
+                if source == 'builtin' and f.stem in hide:  # renamed away: yours under the new name stands in
+                    continue
                 s = _read(f, source)
                 s['file_enabled'] = s['enabled']
                 out[s['name']] = s

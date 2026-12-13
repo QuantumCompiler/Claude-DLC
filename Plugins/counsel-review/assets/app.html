@@ -190,6 +190,9 @@
   .store-diff { border: 1px solid var(--line); border-radius: 8px; }
   .store-diff .add { color: var(--ok); } .store-diff .del { color: var(--bad); } .store-diff .hunk { color: var(--muted, #888); }
   .row-flex.wrap { flex-wrap: wrap; gap: 8px; }
+  .manage-bar { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+  textarea.skill-text { width: 100%; min-height: 60vh; font-family: var(--mono, monospace); font-size: 13px; line-height: 1.5; padding: 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); resize: vertical; box-sizing: border-box; }
+  textarea.routine-notes { width: 100%; min-height: 80px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; box-sizing: border-box; }
   .tok-sec:first-of-type { border-top: 0; margin-top: 4px; }
   .tok-perms { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
   .tok-perms-h { font-weight: 600; }
@@ -348,6 +351,10 @@
   .list { display: flex; flex-direction: column; }
   .list a { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px 0; border-top: 1px solid var(--line); text-decoration: none; color: var(--text); }
   .list a:first-child { border-top: 0; }
+  .list .list-row { display: flex; align-items: center; gap: 16px; border-top: 1px solid var(--line); }
+  .list .list-row:first-child { border-top: 0; }
+  .list .list-row a { flex: 1; min-width: 0; border-top: 0; }
+  .default-routine { padding: 4px 0 12px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
   .list a:hover .n { color: var(--accent); }
   .list .n { font-weight: 600; }
   .list .d { color: var(--dim); font-size: 13px; grid-column: 1; }
@@ -706,8 +713,10 @@
                    hay: [S_LABELS[k], k, g.title, g.note].concat((S_KEY_OPTIONS[k] || []).map(function (o) { return S_OPTIONS[o] || o; })).join(' ') });
       });
     });
-    out.push({ kind: 'setting', title: 'Review skills on or off', detail: 'Settings · which skills a routine that uses "all" runs', href: '#/settings/skills',
-               hay: 'review skills on off enable disable turn skills_off' });
+    out.push({ kind: 'setting', title: 'Review skills on or off', detail: 'Routines & Skills · which skills a routine that uses every skill that is on runs', href: '#/routines',
+               hay: 'review skills on off enable disable turn skills_off switch' });
+    out.push({ kind: 'setting', title: 'Default routine', detail: 'Routines & Skills · what a bare /cr self and New Review start with', href: '#/routines',
+               hay: 'default routine defaults' });
     return out;
   }
   var S_KEY_OPTIONS = { mode: ['self', 'peer'], hunter_model: ['inherit', 'haiku', 'sonnet', 'opus', 'fable'], reviewer_model: ['inherit', 'haiku', 'sonnet', 'opus', 'fable'] };
@@ -1386,7 +1395,7 @@
           var t = el('span');
           t.appendChild(el('strong', '', k.name + ((o.ran.indexOf(k.name) >= 0) ? ' ·' : '')));
           if (o.ran.indexOf(k.name) >= 0) t.appendChild(el('span', 'note', ' ran last time'));
-          if (!k.enabled) t.appendChild(el('span', 'note', ' (off in Settings)'));
+          if (!k.enabled) t.appendChild(el('span', 'note', ' (turned off)'));
           t.appendChild(el('div', 'note', k.applies));
           lab.appendChild(t);
           grid.appendChild(lab);
@@ -2547,6 +2556,8 @@
     if (rest[0] === 'routine' && rest[1]) return routineDetail(rest[1]);
     if (rest[0] === 'skill' && rest[1]) return skillDetail(rest[1]);
     viewEl.appendChild(el('h1', 'view', 'Routines & Skills'));
+    var flash = sessionStorage.getItem('cr-flash');
+    if (flash) { sessionStorage.removeItem('cr-flash'); viewEl.appendChild(el('div', 'banner ok', flash)); }
     viewEl.appendChild(el('p', 'lead', 'A routine is a set of review skills plus how they run. A review skill is one concern, investigated by its own reviewer.'));
     var data = null, hits = null, seq = 0;
     var box = searchBox('Search routines and review skills, including what each skill looks for', 'cr-q-routines', function (q) {
@@ -2573,12 +2584,14 @@
       var h = el('div', 'row-flex'); h.appendChild(el('h2', '', 'Routines' + (hits ? ' (' + routines.length + ' of ' + data.routines.length + ')' : ''))); h.appendChild(el('span', 'spacer'));
       h.appendChild(button('New routine', '', function () { newChat('a new routine'); }));
       rc.appendChild(h);
+      if (!hits) rc.appendChild(defaultRoutineRow());
       var rl = el('div', 'list');
       routines.forEach(function (r) {
         var a = link('', '#/routines/routine/' + encodeURIComponent(r.name));
         a.appendChild(el('span', 'n', r.name));
         a.appendChild(el('span', 'd', (r.skills === 'all' ? 'every skill that is on' : r.skills.join(', '))));
         var tags = el('span', 'tags');
+        if (r.name === data.default_routine) tags.appendChild(el('span', 'chip added', 'default'));
         if (r.source === 'store') tags.appendChild(el('span', 'chip store-chip', 'store'));
         tags.appendChild(el('span', 'chip', r.hunter ? 'hunter picks' : 'all run'));
         tags.appendChild(el('span', 'chip', 'from ' + r.min_level));
@@ -2589,21 +2602,67 @@
       var h2 = el('div', 'row-flex'); h2.appendChild(el('h2', '', 'Review skills' + (hits ? ' (' + skills.length + ' of ' + data.skills.length + ')' : ''))); h2.appendChild(el('span', 'spacer'));
       h2.appendChild(button('New skill', '', function () { newChat('a new review skill'); }));
       sc.appendChild(h2);
+      sc.appendChild(el('div', 'note', 'The switch says whether a routine that runs every skill that is on (like default) includes it. A routine that names a skill runs it either way.'));
       var sl = el('div', 'list');
       skills.forEach(function (k) {
+        var row = el('div', 'list-row');
         var a = link('', '#/routines/skill/' + encodeURIComponent(k.name));
         a.appendChild(el('span', 'n', k.name));
         a.appendChild(el('span', 'd', k.applies));
         var tags = el('span', 'tags');
         if (k.local) tags.appendChild(el('span', 'chip', 'local'));
         if (k.source === 'store') tags.appendChild(el('span', 'chip store-chip', 'store'));
-        if (!k.on) tags.appendChild(el('span', 'chip', 'off'));
+        if (!k.file_enabled) tags.appendChild(el('span', 'chip', 'off in its own file'));
         a.appendChild(tags);
         var hit = hits && hits['skill:' + k.name];
         if (hit && hit.snippet) a.appendChild(el('span', 'snip', hit.snippet));
-        sl.appendChild(a);
+        row.appendChild(a);
+        row.appendChild(skillSwitch(k, function (d) { data = d; draw(); }));
+        sl.appendChild(row);
       });
       sc.appendChild(sl);
+      sc.appendChild(skillMsg);
+      if (data.skills_off.length && !hits) {
+        var all = el('button', 'link', 'Turn every skill back on'); all.type = 'button'; all.style.marginTop = '10px';
+        all.addEventListener('click', function () {
+          saveSetting({ reset: ['skills_off'] }, 'Every review skill is on.', function (d) { data = d; draw(); });
+        });
+        sc.appendChild(all);
+      }
+    }
+    var skillMsg = el('div', 'status'), defMsg = el('span', 'status');
+    function defaultRoutineRow() {
+      var row = el('div', 'default-routine');
+      var opts = data.routines.map(function (r) { return { value: r.name, label: r.name + (r.title && r.title !== r.name ? ' — ' + r.title : '') }; });
+      if (!data.routines.some(function (r) { return r.name === data.default_routine; })) opts.unshift({ value: data.default_routine, label: data.default_routine + ' (missing)' });
+      var msg = defMsg;
+      row.appendChild(formRow('Default routine', select(opts, data.default_routine, function (v) {
+        saveSetting({ set: { routine: v } }, 'New reviews now start with ' + v + '.', function (d) { data = d; draw(); }, msg);
+      })));
+      row.appendChild(el('div', 'note', 'What a bare /cr self and New Review start with. You can still pick another routine for any one review.'));
+      row.appendChild(msg);
+      return row;
+    }
+    /** Saves settings ({set, reset}) and redraws from a fresh /api/routines. */
+    function saveSetting(body, okText, then, msgEl) {
+      var m = msgEl || skillMsg;
+      api('/api/settings', { method: 'POST', body: JSON.stringify({ set: body.set || {}, reset: body.reset || [] }) })
+        .then(function () { return api('/api/routines'); })
+        .then(function (d) { then(d); m.textContent = okText; m.className = 'status ok'; })
+        .catch(function (e) { m.textContent = 'Not saved: ' + e.message; m.className = 'status bad'; draw(); });
+    }
+    function skillSwitch(k, then) {
+      var sw = el('label', 'switch');
+      var cb = el('input'); cb.type = 'checkbox'; cb.checked = k.on; cb.disabled = !k.file_enabled;
+      cb.setAttribute('aria-label', k.name + (k.on ? ' is on' : ' is off'));
+      sw.title = k.file_enabled ? (k.on ? 'On: turn it off' : 'Off: turn it on') : 'Turned off in its own file (enabled: false); edit the skill to turn it on';
+      cb.addEventListener('change', function () {
+        var off = data.skills_off.filter(function (n) { return n !== k.name; });
+        if (!cb.checked) off.push(k.name);
+        saveSetting({ set: { skills_off: off.join(', ') } }, k.name + ' is ' + (cb.checked ? 'on.' : 'off.'), then);
+      });
+      sw.appendChild(cb); sw.appendChild(el('span'));
+      return sw;
     }
     api('/api/routines').then(function (d) {
       data = d;
@@ -2611,9 +2670,157 @@
     }).catch(function (e) { rc.appendChild(errorCard('Could not read the routines: ' + e.message)); });
   };
 
+  // ---------- Editing and deleting a routine or a skill ----------
+  var MANAGE_NOTE = {
+    builtin: 'Built in. Editing saves your own version, used instead of the built-in (under the same name, or a new one if you rename it); the plugin’s file stays as it is and comes back if you delete yours.',
+    local: 'Yours, in the plugin’s data folder.',
+    store: 'Installed from the store. Your edits mark it as edited in the Store, which then asks before an update replaces them.'
+  };
+  /** The Edit and Delete row of a routine's or a skill's page. onEdit(m) opens the editor. */
+  function manageBar(kind, name, onEdit) {
+    var box = el('div', 'manage-bar stack-sm'), msg = el('div', 'status');
+    box.appendChild(el('div', 'note', 'Loading…'));
+    api('/api/manage?kind=' + kind + '&name=' + encodeURIComponent(name)).then(function (m) {
+      box.textContent = '';
+      box.appendChild(el('div', 'note', m.overrides_builtin ? 'Your version, used instead of the built-in ' + kind + ' of the same name.'
+        : m.stands_in_for ? 'Yours, in place of the built-in ' + m.stands_in_for + ', which you renamed to ' + name + '.' : MANAGE_NOTE[m.source]));
+      var row = el('div', 'row-flex wrap');
+      row.appendChild(button('Edit', 'primary', function () { onEdit(m); }));
+      if (m.can_delete) {
+        var del = button(m.overrides_builtin ? 'Delete your version' : m.stands_in_for ? 'Delete and bring back ' + m.stands_in_for : 'Delete', '', function () { confirmDelete(false); });
+        row.appendChild(del);
+      } else {
+        row.appendChild(el('span', 'note', 'A built-in can’t be deleted.' + (kind === 'skill' ? ' Turn it off with its switch in the list instead.' : '')));
+        if (kind === 'skill') row.appendChild(link('Review skills', '#/routines'));
+      }
+      box.appendChild(row);
+      box.appendChild(msg);
+      function confirmDelete(force) {
+        row.textContent = '';
+        row.appendChild(el('span', '', 'Delete ' + name + '? This ' + m.delete_means + '.'));
+        var yes = button(force ? 'Delete it anyway' : 'Yes, delete', 'danger', function () {
+          yes.disabled = true;
+          api('/api/manage/delete', { method: 'POST', body: JSON.stringify({ kind: kind, name: name, sha: m.sha, force: force }) }).then(function (d) {
+            sessionStorage.setItem('cr-flash', name + ': ' + d.how + (d.trash ? ' (' + shortPath(d.trash) + ')' : '') + '.');
+            go('#/routines');
+          }).catch(function (e) {
+            msg.textContent = e.message; msg.className = 'status bad';
+            row.textContent = '';
+            if (kind === 'skill' && /delete it anyway/.test(e.message)) row.appendChild(button('Delete it anyway', 'danger', function () { confirmDelete(true); }));
+            row.appendChild(button('Cancel', '', function () { box.replaceWith(manageBar(kind, name, onEdit)); }));
+          });
+        });
+        row.appendChild(yes);
+        row.appendChild(button('Cancel', '', function () { box.replaceWith(manageBar(kind, name, onEdit)); }));
+      }
+    }).catch(function (e) { box.textContent = ''; box.appendChild(errorCard(e.message)); });
+    return box;
+  }
+  function editorFoot(onSave, onCancel) {
+    var foot = el('div', 'stack-sm'), msg = el('div', 'status'), row = el('div', 'row-flex');
+    var save = button('Save', 'primary', function () {
+      save.disabled = true; msg.textContent = 'Checking…'; msg.className = 'status';
+      onSave().catch(function (e) { save.disabled = false; msg.textContent = 'Not saved: ' + e.message; msg.className = 'status bad'; });
+    });
+    row.appendChild(save); row.appendChild(button('Cancel', '', onCancel));
+    foot.appendChild(row); foot.appendChild(msg);
+    return foot;
+  }
+  /** The Name field of an editor: editable for yours and the store's, fixed for a built-in's name. */
+  function nameField(kind, name, m) {
+    var fixed = false;
+    var inp = el('input'); inp.type = 'text'; inp.value = name; inp.spellcheck = false; inp.autocomplete = 'off';
+    inp.maxLength = 48; inp.disabled = fixed; inp.setAttribute('aria-label', 'Name');
+    inp.addEventListener('input', function () { inp.value = inp.value.replace(/[^A-Za-z0-9-]/g, '-'); });
+    var wrap = el('div');
+    wrap.appendChild(formRow('Name', inp));
+    wrap.appendChild(el('div', 'note', 'Letters, digits and dashes. Renaming updates everything that uses the name: '
+        + (kind === 'skill' ? 'the routines that run it and whether it is on or off' : 'the default routine')
+        + ', and past reviews still find it under the new name.'
+        + (m.source === 'store' ? ' Renamed, it becomes yours: the Store no longer updates it.' : '')
+        + (m.source === 'builtin' || m.overrides_builtin ? ' Renamed, a built-in is saved as yours under the new name and the original is hidden; deleting yours, or renaming it back to ' + name + ', brings the built-in back.' : '')));
+    wrap.value = function () { var v = inp.value.trim(); return v && v !== name ? v : null; };
+    return wrap;
+  }
+  function afterSave(kind, name, d) {
+    if (d.renamed || (d.name && d.name !== name)) {
+      sessionStorage.setItem('cr-flash', 'Renamed ' + name + ' to ' + d.name
+        + (d.routines_updated && d.routines_updated.length ? '; ' + d.routines_updated.join(', ') + (d.routines_updated.length === 1 ? ' runs' : ' run') + ' it under the new name' : '')
+        + (d.settings_updated && d.settings_updated.indexOf('routine') >= 0 ? '; it is still the default routine' : '') + '.');
+      go('#/routines/' + kind + '/' + encodeURIComponent(d.name));
+    } else {
+      sessionStorage.setItem('cr-flash', 'Saved ' + name + '.'); show();
+    }
+  }
+  function skillEditor(c, name, m) {
+    c.textContent = '';
+    c.appendChild(el('h2', '', 'Edit ' + name));
+    c.appendChild(el('div', 'note', (m.source === 'builtin' ? 'Saving makes this your version of ' + name + '. ' : '') +
+      'It’s checked like any review skill before it’s saved: frontmatter with name and applies, a "# " title, and the Investigate, Levels (Critical, Medium, Low), Not a finding and Example sections.'));
+    var nf = nameField('skill', name, m); c.appendChild(nf);
+    var ta = el('textarea', 'skill-text'); ta.value = m.text; ta.spellcheck = false;
+    ta.setAttribute('aria-label', 'The skill’s text');
+    c.appendChild(ta);
+    c.appendChild(editorFoot(function () {
+      return api('/api/manage/save', { method: 'POST', body: JSON.stringify({ kind: 'skill', name: name, sha: m.sha, text: ta.value, new_name: nf.value() }) })
+        .then(function (d) { afterSave('skill', name, d); });
+    }, show));
+    ta.focus();
+  }
+  function routineForm(c, name, r, m) {
+    c.textContent = '';
+    c.appendChild(el('h2', '', 'Edit ' + name));
+    if (m.source === 'builtin') c.appendChild(el('div', 'note', 'Saving makes this your version of ' + name + '; the built-in stays as it is.'));
+    var f = { title: r.title && r.title !== name ? r.title : '', all: r.skills === 'all', skills: r.skills === 'all' ? [] : r.skills.slice(),
+              hunter: r.hunter, min_level: r.min_level, notes: r.notes || '' };
+    var form = el('div', 'stack-sm'), skillsBox = el('div');
+    c.appendChild(form);
+    var nf = nameField('routine', name, m); form.appendChild(nf);
+    var title = el('input'); title.type = 'text'; title.value = f.title; title.placeholder = name;
+    title.addEventListener('input', function () { f.title = title.value; });
+    form.appendChild(formRow('Title', title));
+    form.appendChild(formRow('Skills', seg([{ value: 'all', label: 'Every skill that is on' }, { value: 'pick', label: 'These skills' }], f.all ? 'all' : 'pick',
+      function (v) { f.all = v === 'all'; drawSkills(); })));
+    form.appendChild(skillsBox);
+    form.appendChild(formRow('Who picks', seg([{ value: 'hunter', label: 'The hunter picks what fits' }, { value: 'all', label: 'Every skill always runs' }], f.hunter ? 'hunter' : 'all',
+      function (v) { f.hunter = v === 'hunter'; })));
+    form.appendChild(formRow('Reports from', select(['low', 'medium', 'critical'].map(function (l) { return { value: l, label: { low: 'Low and up', medium: 'Medium and up', critical: 'Critical only' }[l] }; }),
+      f.min_level, function (v) { f.min_level = v; })));
+    var notes = el('textarea', 'routine-notes'); notes.value = f.notes; notes.placeholder = 'Anything the reviewers should keep in mind with this routine.';
+    notes.addEventListener('input', function () { f.notes = notes.value; });
+    form.appendChild(formRow('Notes', notes));
+    function drawSkills() {
+      skillsBox.textContent = '';
+      if (f.all) return;
+      api('/api/routines').then(function (d) {
+        var grid = el('div', 'skill-grid'); grid.style.maxHeight = 'none';
+        d.skills.slice().sort(function (a, b) { return a.name < b.name ? -1 : 1; }).forEach(function (k) {
+          var lab = el('label', 'check' + (k.on ? '' : ' off')), cb = el('input'); cb.type = 'checkbox'; cb.checked = f.skills.indexOf(k.name) >= 0;
+          cb.addEventListener('change', function () { if (cb.checked) f.skills.push(k.name); else f.skills = f.skills.filter(function (n) { return n !== k.name; }); });
+          lab.appendChild(cb);
+          var t = el('span'); t.appendChild(el('strong', '', k.name + (k.source === 'store' ? ' (store)' : '')));
+          if (!k.on) t.appendChild(el('span', 'note', ' (turned off)'));
+          t.appendChild(el('div', 'note', k.applies));
+          lab.appendChild(t); grid.appendChild(lab);
+        });
+        skillsBox.appendChild(grid);
+      });
+    }
+    drawSkills();
+    c.appendChild(editorFoot(function () {
+      var body = { title: f.title.trim(), skills: f.all ? 'all' : f.skills, hunter: f.hunter, min_level: f.min_level, notes: f.notes.trim() };
+      return api('/api/manage/save', { method: 'POST', body: JSON.stringify({ kind: 'routine', name: name, sha: m.sha, routine: body, new_name: nf.value() }) })
+        .then(function (d) { afterSave('routine', name, d); });
+    }, show));
+  }
+
   function back() {
-    var r = el('div', 'row-flex');
-    r.appendChild(link('← Routines & Skills', '#/routines'));
+    var r = el('div', 'stack-sm');
+    var row = el('div', 'row-flex');
+    row.appendChild(link('← Routines & Skills', '#/routines'));
+    r.appendChild(row);
+    var f = sessionStorage.getItem('cr-flash');
+    if (f) { sessionStorage.removeItem('cr-flash'); r.appendChild(el('div', 'banner ok', f)); }
     return r;
   }
   function routineDetail(name) {
@@ -2634,9 +2841,7 @@
       pair('Runs', pills);
       pair('File', r.path);
       c.appendChild(kv);
-      var row = el('div', 'row-flex'); row.style.marginTop = '16px';
-      row.appendChild(button('Review with this routine', 'primary', function () { sessionStorage.setItem('cr-routine', name); go('#/reviews/new'); }));
-      c.appendChild(row);
+      c.appendChild(manageBar('routine', name, function (m) { routineForm(c, name, r, m); }));
       return api('/api/reviews').then(function (d) {
         var used = d.running.concat(d.reviews).filter(function (x) { return x.inputs.routine === name; }).slice(0, 5);
         if (!used.length) return;
@@ -2657,6 +2862,7 @@
       if (k.source === 'store') { lead.appendChild(link('Open it in the Store', '#/store/skill/' + encodeURIComponent(name))); lead.appendChild(document.createTextNode('.')); }
       viewEl.insertBefore(lead, c);
       c.appendChild(renderDoc(k.text));
+      c.appendChild(manageBar('skill', name, function (m) { skillEditor(c, name, m); }));
       api('/api/routines').then(function (d) {
         var by = d.routines.filter(function (r) { return r.skills === 'all' || r.skills.indexOf(name) >= 0; });
         if (!by.length) { lead.appendChild(document.createTextNode(' No routine uses it.')); return; }
@@ -2989,7 +3195,7 @@
   var S_LABELS = { mode: 'Mode', routine: 'Routine', hunter_model: 'Hunter model', reviewer_model: 'Reviewer model', gitlab_hosts: 'GitLab hosts', signature: 'Generated signature' };
   var S_OPTIONS = { self: 'Self: my branch', peer: "Peer: someone's PR/MR", session: 'Session: in the chat', md: 'Markdown file', pr: 'PR/MR comments (asks first)', inherit: "inherit: this session's model" };
   var S_GROUPS = [
-    { title: 'Defaults', keys: ['mode', 'routine'], note: 'What a bare /cr self and the Review page start with.' },
+    { title: 'Defaults', keys: ['mode'], note: 'What a bare /cr self and the Review page start with. The default routine, and which review skills are on, are set in Routines & Skills.' },
     { title: 'Models', keys: ['hunter_model', 'reviewer_model'], note: 'The hunter picks the skills; one reviewer runs per skill.' },
     { title: 'GitLab', keys: ['gitlab_hosts'], note: 'Self-hosted GitLab servers, comma-separated. gitlab.com needs no entry.' },
     { title: 'Comments', keys: ['signature'], note: 'The line under every comment Claude writes for you, like “🤖 Generated by Taylor-Bot”. A finding can turn it off or use its own in Your call; typed comments are never signed. Empty: no signature.' }
@@ -2999,21 +3205,20 @@
     var fileNote = el('p', 'lead', 'Loading…');
     viewEl.appendChild(fileNote);
     var target = rest && rest[0], ws = [];
-    var box = searchBox('Search settings and review skills', 'cr-q-settings', function (q) { ws = qwords(q); render(); });
+    var box = searchBox('Search settings', 'cr-q-settings', function (q) { ws = qwords(q); render(); });
     ws = qwords(box.input.value);
     if (target) { box.input.value = ''; ws = []; sessionStorage.removeItem('cr-q-settings'); }
     viewEl.appendChild(box);
     var groups = el('div', 'stack'); groups.style.gap = '18px';
     viewEl.appendChild(groups);
-    var described = null, edits = {}, resets = [], skillEdits = {};
-    var statusEl = el('div', 'status'), discardBtn = button('Discard changes', '', function () { edits = {}; resets = []; skillEdits = {}; status(''); render(); });
+    var described = null, edits = {}, resets = [];
+    var statusEl = el('div', 'status'), discardBtn = button('Discard changes', '', function () { edits = {}; resets = []; status(''); render(); });
     var saveBtn = button('Save', 'primary', save);
     var bar = el('div', 'row-flex'); bar.appendChild(statusEl); bar.appendChild(discardBtn); bar.appendChild(saveBtn);
     setFooter([bar]);
     function asText(v) { return Array.isArray(v) ? v.join(', ') : v; }
     function shown(row) { return edits.hasOwnProperty(row.key) ? edits[row.key] : (resets.indexOf(row.key) >= 0 ? asText(row.default) : asText(row.value)); }
-    function count() { return Object.keys(edits).length + resets.length + Object.keys(skillEdits).length; }
-    function skillOn(s) { return resets.indexOf('skills_off') >= 0 ? s.file_enabled : (skillEdits.hasOwnProperty(s.name) ? skillEdits[s.name] : s.on); }
+    function count() { return Object.keys(edits).length + resets.length; }
     function status(text, kind) { statusEl.textContent = text; statusEl.className = 'status' + (kind ? ' ' + kind : ''); }
     function setEdit(row, text) {
       if (text === asText(row.value)) delete edits[row.key]; else edits[row.key] = text;
@@ -3022,7 +3227,6 @@
     }
     function setReset(key) {
       delete edits[key];
-      if (key === 'skills_off') skillEdits = {};
       if (resets.indexOf(key) < 0) resets.push(key);
       status(''); render();
     }
@@ -3079,42 +3283,7 @@
         groups.appendChild(sec);
       });
       if (!ws.length || matches(ws, 'git token github gitlab access personal permissions scope pat gh glab')) { tokensCard(); shownAny = true; }
-      var ss = el('div', 'card');
-      ss.dataset.key = 'skills';
-      var skillHeads = ws.length && matches(ws, 'review skills on off enable disable turn');
-      var skills = described.skills.filter(function (s) { return !ws.length || skillHeads || matches(ws, s.name + ' ' + s.applies + (s.local ? ' local' : '')); });
-      if (ws.length && !skills.length) {
-        if (!shownAny) groups.appendChild(el('div', 'card empty', 'No setting matches “' + box.input.value.trim() + '”.'));
-        finish();
-        return;
-      }
-      ss.appendChild(el('h2', '', 'Review skills' + (ws.length && !skillHeads ? ' (' + skills.length + ' of ' + described.skills.length + ')' : '')));
-      ss.appendChild(el('div', 'note', 'Off: no routine that uses "all" runs it. A routine that names it still does.'));
-      skills.forEach(function (s) {
-        var row = el('div', 'skill-row');
-        var t = el('div', 'title', s.name);
-        if (s.local) t.appendChild(el('span', 'chip', 'local'));
-        if (!s.file_enabled) t.appendChild(el('span', 'chip', 'off in its own file'));
-        row.appendChild(t);
-        var sw = el('label', 'switch');
-        var box = el('input'); box.type = 'checkbox'; box.checked = skillOn(s); box.disabled = !s.file_enabled;
-        box.setAttribute('aria-label', s.name);
-        box.addEventListener('change', function () {
-          if (box.checked === s.on) delete skillEdits[s.name]; else skillEdits[s.name] = box.checked;
-          resets = resets.filter(function (k) { return k !== 'skills_off'; });
-          status(''); render();
-        });
-        sw.appendChild(box); sw.appendChild(el('span'));
-        row.appendChild(sw);
-        row.appendChild(el('div', 'applies', s.applies));
-        ss.appendChild(row);
-      });
-      if (described.skills_off_set && resets.indexOf('skills_off') < 0 && !ws.length) {
-        var all = el('button', 'link', 'Turn every skill back on'); all.type = 'button'; all.style.marginTop = '10px';
-        all.addEventListener('click', function () { setReset('skills_off'); });
-        ss.appendChild(all);
-      }
-      groups.appendChild(ss);
+      if (!shownAny) groups.appendChild(el('div', 'card empty', 'No setting matches “' + box.input.value.trim() + '”.'));
       finish();
     }
     // Access tokens: saved and removed on their own, straight away, not with the Save bar.
@@ -3235,12 +3404,9 @@
       var n = count();
       if (!n) return;
       var set = Object.assign({}, edits);
-      if (Object.keys(skillEdits).length) {
-        set.skills_off = described.skills.filter(function (s) { return s.file_enabled && !skillOn(s); }).map(function (s) { return s.name; }).join(', ');
-      }
       saveBtn.disabled = true;
       api('/api/settings', { method: 'POST', body: JSON.stringify({ set: set, reset: resets }) }).then(function (d) {
-        described = d; edits = {}; resets = []; skillEdits = {};
+        described = d; edits = {}; resets = [];
         render();
         status('Saved ' + n + ' change' + (n === 1 ? '' : 's') + '.', 'ok');
       }).catch(function (e) { render(); status('Not saved: ' + e.message, 'bad'); });

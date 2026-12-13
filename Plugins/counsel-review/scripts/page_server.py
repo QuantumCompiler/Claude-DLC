@@ -89,7 +89,7 @@ def valid_event(body) -> bool:
         skills = body.get('skills', [])
         prev = body.get('from', '')
         from counsel_core import archive
-        if not (isinstance(skills, list) and len(skills) <= 40 and all(isinstance(x, str) and re.fullmatch(r'[a-z0-9][a-z0-9-]*', x) for x in skills)):
+        if not (isinstance(skills, list) and len(skills) <= 40 and all(isinstance(x, str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9-]*', x) for x in skills)):
             return False
         if not (prev == '' or (isinstance(prev, str) and archive.RUN_ID.match(prev))):
             return False
@@ -139,15 +139,17 @@ def overview(cwd: str | None) -> dict:
 
 
 def routines_and_skills() -> dict:
-    from counsel_core import catalog, routines
+    from counsel_core import catalog, routines, settings
     out = []
     for n in routines.names():
         r = routines.load(n)
         out.append({'name': n, 'title': r.get('title', n), 'skills': r['skills'], 'hunter': r['hunter'], 'min_level': r['min_level'],
                     'source': routines.source(n)})
-    skills = [{'name': k['name'], 'applies': k['applies'], 'local': k['local'], 'on': k['enabled'], 'source': k['source']}
-              for k in catalog.skills().values()]
-    return {'routines': out, 'skills': skills}
+    raw = catalog.skills(apply_off=False)
+    skills = [{'name': k['name'], 'applies': k['applies'], 'local': k['local'], 'on': k['enabled'], 'source': k['source'],
+               'file_enabled': raw[k['name']]['enabled']} for k in catalog.skills().values()]
+    s = settings.load()
+    return {'routines': out, 'skills': skills, 'default_routine': s['routine'], 'skills_off': s['skills_off']}
 
 
 def one_routine(name: str) -> dict:
@@ -289,6 +291,12 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             if u.path == '/api/tokens':
                 from counsel_core import tokens
                 return self._answer(tokens.status)
+            if u.path == '/api/manage':
+                from counsel_core import manage
+                kind = (q.get('kind') or [''])[0]
+                if kind not in ('skill', 'routine'):
+                    return self._json(400, {'error': 'expected ?kind=skill|routine&name=<name>'})
+                return self._answer(manage.where, kind, name)
             if u.path == '/api/store':
                 from counsel_core import store
                 return self._answer(store.listing)
@@ -348,6 +356,28 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 if not isinstance(body, dict) or not isinstance(body.get('id'), str):
                     return self._json(400, {'error': 'expected {"id": "<review id>"}'})
                 return self._answer(archive.delete, body['id'])
+            if path in ('/api/manage/save', '/api/manage/delete', '/api/manage/rename'):
+                from counsel_core import manage, validate
+                if not (isinstance(body, dict) and body.get('kind') in ('skill', 'routine') and isinstance(body.get('name'), str)
+                        and validate.NAME.match(body['name']) and (body.get('sha') is None or isinstance(body.get('sha'), str))):
+                    return self._json(400, {'error': 'expected {"kind": "skill|routine", "name": "<name>", "sha": "..."}'})
+                k, n, sha = body['kind'], body['name'], body.get('sha')
+                new = body.get('new_name')
+                if new is not None and not isinstance(new, str):
+                    return self._json(400, {'error': 'new_name is the new name, as text'})
+                if path.endswith('rename'):
+                    return self._answer(lambda: manage.rename(k, n, new or '', sha=sha))
+                if path.endswith('delete'):
+                    if not isinstance(body.get('force', False), bool):
+                        return self._json(400, {'error': 'force is true or false'})
+                    return self._answer(lambda: manage.delete(k, n, sha=sha, force=body.get('force', False)))
+                if k == 'skill':
+                    if not isinstance(body.get('text'), str) or len(body['text']) > 64 * 1024:
+                        return self._json(400, {'error': 'a skill is saved as its whole text'})
+                    return self._answer(lambda: manage.save_skill(n, body['text'], sha=sha, new_name=new))
+                if not isinstance(body.get('routine'), dict):
+                    return self._json(400, {'error': 'a routine is saved from its form: {"routine": {...}}'})
+                return self._answer(lambda: manage.save_routine(n, body['routine'], sha=sha, new_name=new))
             if path.startswith('/api/store/'):
                 from counsel_core import store
                 act = path[len('/api/store/'):]

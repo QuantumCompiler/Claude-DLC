@@ -19,7 +19,7 @@ class ValidateTest(unittest.TestCase):
     def test_broken_skills_say_what_to_fix(self):
         cases = [
             ('no frontmatter', GOOD.split('---', 2)[2], 'must start with frontmatter'),
-            ('bad name', GOOD.replace('name: bugs', 'name: Bugs!'), 'lowercase letters'),
+            ('bad name', GOOD.replace('name: bugs', 'name: Bugs!'), 'letters, digits and dashes'),
             ('no applies', GOOD.replace('applies:', 'applied:'), 'no applies line'),
             ('no title', GOOD.replace('# Bugs', 'Bugs'), 'no title'),
             ('no section', GOOD.replace('## Not a finding', '## Not findings'), '"## Not a finding" section is missing'),

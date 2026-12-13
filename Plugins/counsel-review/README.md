@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.2.0.
+Status: version 0.3.0.
 
 ## Install
 
@@ -38,7 +38,7 @@ Every review ends the same way: the report in the conversation and the findings 
 | `/cr pane` | Opens the latest review of this repository, with its findings |
 | `/counsel-review:routines` (or `/cr routines`) | Opens **Routines & Skills**; `/cr routines show <name>` opens that routine |
 | `/counsel-review:create` (or `/cr create`) | Opens **Create**, a chat that makes a new review skill or routine; see [Your own routines and skills](#your-own-routines-and-skills) |
-| `/counsel-review:settings` (or `/cr settings`) | Opens **Settings**: defaults, models, GitLab hosts, and an on/off switch for each review skill |
+| `/counsel-review:settings` (or `/cr settings`) | Opens **Settings**: the default mode, models, GitLab hosts, the comment signature and Git access tokens |
 
 You can also just ask: "review my branch", "review MR 97 and post it". The skills underneath are `/counsel-review:review` and `/counsel-review:routines`.
 
@@ -51,7 +51,7 @@ You can also just ask: "review my branch", "review MR 97 and post it". The skill
 | context | `--context <path>`, once per folder or file (quoted when it has spaces): extra context the reviewers read | none |
 | repo | `--repo <folder>`: the repository to review when it isn't the conversation's own (self: the branch checked out there; peer: your local copy of the PR's repository). `--diff-only` (peer, with the PR/MR link): no repository at all, only the diff. `--clone` (peer, with the PR/MR link): the link's repository is cloned into the plugin's data folder and reused | the conversation's repository |
 
-Change the defaults with **Save mode and routine as my defaults** on the New Review form, or on the Settings page.
+Change the defaults with **Save mode and routine as my defaults** on the New Review form, or set the mode in Settings and the routine with **Default routine** in Routines & Skills.
 
 ### Settings
 
@@ -141,6 +141,18 @@ min-level = "medium"                        # leave out Low findings
 notes = "Release branch. Treat any public API change as Critical."
 ```
 
+### Editing and deleting
+
+Each routine's and skill's page in Routines & Skills has **Edit** and **Delete**. What they do depends on where it comes from:
+
+| It is | Edit | Delete |
+|---|---|---|
+| Yours | Changes it in place | Moves it to `trash/` in the data folder (nothing is erased); refused while a routine names the skill, unless you choose **Delete it anyway**, and for the default routine |
+| Built in | Saves your own version, used instead of the built-in, under the same name or a new one (the plugin's file never changes) | Not possible; a skill can be turned off with its switch. **Delete your version** brings the built-in back |
+| From the store | Changes the installed file; the Store then shows it as edited and asks before an update replaces your edits | Removes it, as the Store does |
+
+A routine is edited in a form: its title, every skill that is on or the ones you tick, whether the hunter picks or all run, the minimum level and its notes. A skill is edited as its whole text, and saved only if it passes the same checks as Create and the store, keeping its name. **Renaming.** Both editors have a **Name** field: letters (capitals too), digits and dashes. Two names that differ only in capitals, like `UI-Checks` and `ui-checks`, can't both exist, since they'd be the same file on macOS and Windows; changing only the capitals of one's own name works. Renaming updates everything that uses the name: the routines that run the skill (yours and ones from the store), whether it is on or off, and the default routine. Past reviews keep working: their **Run again** and `--routine <old name>` find it under the new name (the old names are kept in `renamed.json` in the data folder). Renaming one from the store makes it yours, so the Store no longer updates it, and a store routine whose skill you renamed shows as edited there. Renaming a built-in (or your version of one) saves it as yours under the new name and hides the built-in, whose file in the plugin never changes; deleting yours, or renaming it back to the built-in's name, brings the built-in back and points everything that used yours at it again. Renaming `default` keeps it the default routine. A save is refused if the file changed since the page opened it, so two tabs can't overwrite each other. Reviews are started from New Review, not from here.
+
 ### Creating one
 
 `/counsel-review:create` (or `/cr create`, or **New routine** / **New skill** under Routines & Skills) opens the app's **Create** view: a chat separate from your main conversation.
@@ -189,7 +201,7 @@ prepares one of your skills or routines for the store in your clone: it copies t
 | **Home** | Reviews running now, each as a card with its progress; the latest review of this repository; and a card for each view |
 | **Reviews** | **Running now** at the top, then the archive of every review on this machine, newest first, filtered by repository (it starts on the one you are in). **New Review** opens the form (see below), then **Start review** |
 | A review | Everything about one review: what was reviewed, when, how long it took; its findings by level (click a count to hide a level), each opening to the code, the reasoning, what lies beyond the diff, the suggested fix and why the reviewer thinks it is real, with your own call on it (see below); the hunter's plan (which skills ran on which files, and which were skipped and why); the findings the checker dropped and why, folded under **Dropped** at the foot of Findings; the Generate report steps; and **Reports and posts**, every report and post with their threads and replies (see [Reports and posts](#reports-and-posts)). **Run again…** opens a dialog to run the review again with changes (see [Run again](#run-again)); **Delete** removes it for good, after asking |
-| **Routines & Skills** | Every routine (its skills, who picks them, the minimum level, its recent reviews) and every review skill in full, with the routines that use it. Ones installed from the store carry a **store** tag and link to their Store entry. **New routine** and **New skill** start a Create chat |
+| **Routines & Skills** | Every routine (its skills, who picks them, the minimum level, its recent reviews) and every review skill in full, with the routines that use it. Ones installed from the store carry a **store** tag and link to their Store entry. **Default routine** at the top of the routines picks the one a bare `/cr self` and New Review start with (marked **default**). Each review skill has an on/off switch, saved at once: off, a routine that runs every skill that is on (like default) leaves it out, while a routine that names it still runs it; **Turn every skill back on** undoes them all. **Edit** and **Delete** on each one (see [Editing and deleting](#editing-and-deleting)); **New routine** and **New skill** start a Create chat |
 | **Create** | The creator chat |
 | **Store** | Review skills and routines others shared, to install, update, remove or copy to yours (see [The store](#the-store)) |
 | **Settings** | Every setting, saved all at once |

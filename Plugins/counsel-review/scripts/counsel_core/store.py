@@ -78,7 +78,7 @@ def item_problems(kind: str, name: str, text: str) -> list:
     meta = k['meta'](text)
     out += validate.store_meta(meta)
     if not validate.NAME.match(name):
-        out.append(f'the file name {name!r} must be lowercase letters, digits and dashes')
+        out.append(f'the file name {name!r} must be letters, digits and dashes')
     if meta['name'] is not None and meta['name'] and meta['name'] != name:
         out.append(f"its name ({meta['name']}) must match its file name ({name})")
     return out
@@ -687,7 +687,7 @@ def copy(kind: str, name: str, new: str) -> dict:
     if not f.is_file():
         raise ValueError(f'{key(kind, name)} is not installed from the store')
     if not validate.NAME.match(new or ''):
-        raise ValueError('a name is lowercase letters, digits and dashes, such as my-accessibility')
+        raise ValueError('a name is letters, digits and dashes, such as My-accessibility')
     in_use = _taken(kind, new) or ('the store' if _installed_file(kind, new).exists() else None)
     if in_use:
         raise ValueError(f"{new} is already the name of a {KINDS[kind]['label']} ({in_use}); pick another")

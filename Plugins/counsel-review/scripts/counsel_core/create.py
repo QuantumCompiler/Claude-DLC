@@ -27,9 +27,9 @@ def _skill_problems(s, taken: set) -> list:
     where = f'skill {name!r}'
     out = []
     if not (isinstance(name, str) and NAME.match(name)):
-        out.append(f'{where}: a name is lowercase letters, digits and dashes, such as api-contracts')
-    elif name in taken:
-        out.append(f'{where}: a review skill with that name already exists; pick another name')
+        out.append(f'{where}: a name is letters, digits and dashes, starting with a letter or digit, such as api-contracts')
+    elif validate.clash(name, taken):
+        out.append(f"{where}: a review skill named {validate.clash(name, taken)} already exists; pick another name")
     out += [f'{where}: {k} is missing' for k in SKILL_TEXT[1:] if not _text(s.get(k))]
     if isinstance(s.get('applies'), str) and '\n' in s['applies']:
         out.append(f'{where}: applies must be one line')
@@ -53,9 +53,9 @@ def _routine_problems(r, known_skills: set) -> list:
     where = f'routine {name!r}'
     out = []
     if not (isinstance(name, str) and NAME.match(name)):
-        out.append(f'{where}: a name is lowercase letters, digits and dashes, such as api-release')
-    elif name in routines.names():
-        out.append(f'{where}: a routine with that name already exists; pick another name')
+        out.append(f'{where}: a name is letters, digits and dashes, starting with a letter or digit, such as api-release')
+    elif validate.clash(name, routines.names()):
+        out.append(f"{where}: a routine named {validate.clash(name, routines.names())} already exists; pick another name")
     skills = r.get('skills')
     if skills != 'all':
         if not (isinstance(skills, list) and skills and all(isinstance(x, str) for x in skills)):

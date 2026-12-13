@@ -39,10 +39,14 @@ def options(run_dir) -> dict:
     from . import archive, generated, history, triage
     t = triage.load(d)['findings'] if (d / 'findings.json').exists() else {}
     others = _reachable(change)
+    from . import renames
+    names = routines.names()
+    picked = i.get('skills')
     return {
-        'routine': i.get('routine') or 'default',
-        'routines': routines.names(),
-        'skills': i.get('skills'),  # the skills picked by hand last time, or null for the routine's
+        'routine': renames.follow('routine', i.get('routine') or 'default', names.__contains__),
+        'routines': names,
+        # the skills picked by hand last time (under their names now), or null for the routine's
+        'skills': [renames.follow('skill', n, known.__contains__) for n in picked] if isinstance(picked, list) else picked,
         'ran': [p.get('skill') for p in plan.get('run') or [] if p.get('skill')],
         'all_skills': [{'name': s['name'], 'applies': s.get('applies', ''), 'enabled': s['enabled']}
                        for s in sorted(known.values(), key=lambda s: s['name'])],

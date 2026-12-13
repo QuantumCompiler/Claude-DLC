@@ -164,6 +164,9 @@ class AppServerTest(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertEqual((self.data / 'settings.toml').read_text(), text)  # all or nothing
         self.assertEqual(self.call('POST', '/api/settings', {'set': {'mode': 3}})[0], 400)
+        status, rs = self.call('GET', '/api/routines')
+        bugs = next(k for k in rs['skills'] if k['name'] == 'bugs')
+        self.assertEqual((rs['default_routine'], rs['skills_off'], bugs['on'], bugs['file_enabled']), ('default', ['bugs'], False, True))
 
     def test_exits_once_the_mod_stops_asking(self):
         self.call('GET', '/mod/events?wait=0.1')

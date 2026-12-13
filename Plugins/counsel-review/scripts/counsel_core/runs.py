@@ -94,7 +94,9 @@ def start(repo, mode, target, routine, base, clone=False, diff_only=False, conte
         raise ValueError(f'routine: {e}')
     pool = catalog.pool(r)
     if skills:
+        from . import renames
         known = catalog.skills()
+        skills = [renames.follow('skill', n, known.__contains__) for n in skills]
         missing = [n for n in skills if n not in known]
         if missing:
             raise ValueError(f"no skill named {', '.join(missing)}")

@@ -7,7 +7,14 @@ import tomllib
 
 from . import LEVELS
 
-NAME = re.compile(r'^[a-z0-9][a-z0-9-]{0,47}$')
+NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9-]{0,47}$')
+
+
+def clash(name: str, names) -> str | None:
+    """The name already in `names` that is `name` up to capitals (UI-Checks and ui-checks would be the same
+    file on macOS and Windows), or None."""
+    low = name.lower()
+    return next((n for n in names if n.lower() == low), None)
 SEMVER = re.compile(r'^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$')
 SKILL_MAX = 32 * 1024
 ROUTINE_MAX = 32 * 1024
@@ -36,7 +43,7 @@ def skill_file(text: str) -> list:
     if not name:
         out.append('the frontmatter has no name')
     elif not NAME.match(name):
-        out.append(f'name {name!r}: a name is lowercase letters, digits and dashes, such as api-contracts')
+        out.append(f'name {name!r}: a name is letters, digits and dashes, starting with a letter or digit, such as api-contracts')
     if not meta.get('applies'):
         out.append('the frontmatter has no applies line: one line saying which changes the skill is for')
     if 'enabled' in meta and meta['enabled'].lower() not in ('true', 'false'):
