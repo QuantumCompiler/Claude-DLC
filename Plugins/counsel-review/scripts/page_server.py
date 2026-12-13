@@ -422,8 +422,11 @@ def bind(port: int, token: str, owner: str, handler, wait: float = 5.0, gone: fl
     return at(0), False
 
 
-def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str | None, owner: str = '', stop=None):
+def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str | None, owner: str = '', stop=None,
+                 restart=None):
     build = hashlib.sha256(page.encode()).hexdigest()[:12]  # changes with every new version of the page
+    from counsel_core import app_update
+    version = app_update.version()
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):  # quiet: stdout is the mod's channel
             pass
@@ -523,7 +526,7 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             else:
                 relay.page_seen = time.monotonic()
             if u.path == '/api/ping':  # build: the page this server serves; an open page on another reloads
-                return self._json(200, {'ok': True, 'build': build})
+                return self._json(200, {'ok': True, 'build': build, 'version': version})
             if u.path == '/api/bye':  # the page is closing: it is open no longer
                 relay.page_seen = None
                 return self._json(200, {'ok': True})
@@ -656,6 +659,26 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 act = {'export': archive.export_md, 'save': archive.save_for_later, 'generate': archive.generate_report,
                        'replies': archive.fetch_replies}
                 return self._answer(act[path.rsplit('/', 1)[1]], body['id'])
+            if path in ('/api/app/refresh', '/api/app/update'):
+                # Settings' Refresh and Check for updates. The server restarts in its own process (same
+                # address, same token, same Claude Code session), and open pages reload into what it serves.
+                from counsel_core import app_update
+                if restart is None:
+                    return self._json(400, {'error': 'this server can’t restart itself'})
+                if path.endswith('/refresh'):
+                    self._json(200, {'restarting': True, 'version': app_update.version()})
+                    restart(app_update.ROOT / 'scripts' / 'page_server.py')
+                    return
+                try:
+                    out = app_update.update()
+                except ValueError as exc:
+                    return self._json(400, {'error': str(exc)})
+                script = app_update.server_script()
+                out['restarting'] = bool(out['updated']) or script != app_update.ROOT / 'scripts' / 'page_server.py'
+                self._json(200, out)
+                if out['restarting']:
+                    restart(script)
+                return
             if path in ('/api/review/delete', '/api/review/delete-clone'):
                 from counsel_core import archive
                 if not isinstance(body, dict) or not isinstance(body.get('id'), str):
@@ -778,7 +801,12 @@ def main(argv=None) -> int:
     relay = Relay()
     port_box = [0]
     box = []
-    handler = make_handler(relay, token, page, port_box, a.cwd, a.owner, stop=lambda: box[0].shutdown())
+    again = []  # set by restart(): the page_server.py this process becomes once it has stopped serving
+
+    def restart(script):
+        again.append(str(script))
+        threading.Thread(target=box[0].shutdown, daemon=True).start()
+    handler = make_handler(relay, token, page, port_box, a.cwd, a.owner, stop=lambda: box[0].shutdown(), restart=restart)
     server, fixed = bind(addr['port'], token, a.owner, handler, gone=a.gone)
     box.append(server)
     server.daemon_threads = True
@@ -802,6 +830,9 @@ def main(argv=None) -> int:
         server.serve_forever(poll_interval=0.5)
     finally:
         server.server_close()
+    if again:  # Refresh or an update: the same process, pid and stdout (the mod keeps hearing it), new code
+        args = list(sys.argv[1:] if argv is None else argv)
+        os.execv(sys.executable, [sys.executable, again[-1], *args])
     return 0
 
 

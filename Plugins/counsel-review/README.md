@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.8.33.
+Status: version 0.8.34.
 
 ## Install
 
@@ -63,6 +63,7 @@ Change the defaults with **Save mode and routine as my defaults** on the New Rev
 - **Automatic reviews:** at most how many a day, and a link to the Automation tab, where policies and their log are (see [Automatic reviews](#automatic-reviews)).
 - **GitLab:** self-hosted GitLab servers, comma-separated.
 - **Git access tokens:** a GitHub and a GitLab token, each optional (see below).
+- **counsel-review:** the version that runs, with two buttons. **Check for updates** installs a newer version, as `claude plugin marketplace update` and `claude plugin update` do, then restarts the app into it; it says when it's already up to date. **Refresh** restarts the app from the files it runs from. Either way the app keeps its address and open pages reload. A Claude Code session that's open picks up a new version's commands and skills after `/reload-plugins` or a restart.
 
 Each setting shows whether it is the default, set in the file, or changed and not saved yet. **Reset to default** puts one back, and **Save** writes every change at once. A value that isn't allowed is refused with the reason, and nothing is saved.
 

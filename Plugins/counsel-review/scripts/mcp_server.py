@@ -20,7 +20,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 COUNSEL = HERE / 'counsel.py'
 PROTOCOL = '2024-11-05'
-VERSION = '0.8.33'
+VERSION = '0.8.34'
 CONFIRM = 'yes, post it'
 WAIT_FOR_RUN = 120  # seconds to wait for a started review to show up as a run
 

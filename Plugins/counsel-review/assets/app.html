@@ -114,13 +114,17 @@
   .banner.bad { background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); }
   /* A choice (one, or several with multiSeg), as the review page's Add | Ignore | Auto pill: a sunken track,
    * every option that is on the same fill in the accent's colour, every one off the same plain look. No tick. */
-  .seg { justify-self: start; align-self: flex-start; max-width: 100%; display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: 999px; background: color-mix(in srgb, var(--text) 9%, transparent); border: 0; }
+  .seg { justify-self: start; align-self: flex-start; max-width: 100%; display: inline-flex; flex-wrap: wrap; gap: 0; padding: 2px; border-radius: 999px; background: color-mix(in srgb, var(--text) 9%, transparent); border: 0; }
   .seg button { font: inherit; font-size: 12px; padding: 3px 11px; border: 0; border-radius: 999px; background: transparent; color: var(--dim); cursor: pointer;
                 display: inline-flex; align-items: center; gap: 6px; transition: background-color .14s, color .14s, border-color .14s; }
   .seg button:hover { color: var(--text); }
   .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .seg button.on { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); font-weight: 600; cursor: default; }
   .seg.multi button.on { cursor: pointer; }
+  /* A choice of several: picked options side by side join, with straight edges where they meet, so a run of
+   * them (or all of them) reads as one pill. A choice of one keeps its round pick. */
+  .seg.multi button.on:has(+ button.on) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  .seg.multi button.on + button.on { border-top-left-radius: 0; border-bottom-left-radius: 0; }
   .author-pick { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
   .author-pick .row-flex { gap: 8px; }
   .author-pick .row-flex input { flex: 1 1 200px; min-width: 0; }
@@ -247,7 +251,7 @@
   .picker-name:hover { color: var(--accent); }
   .picker-row.repo .picker-name { font-weight: 600; }
   .update-bar { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 14px; padding: 10px 12px 10px 18px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0,0,0,.25); font-size: 13px; }
-  .pick-pair { display: inline-flex; padding: 2px; gap: 2px; border-radius: 999px; background: color-mix(in srgb, var(--text) 9%, transparent); }
+  .pick-pair { display: inline-flex; padding: 2px; gap: 0; border-radius: 999px; background: color-mix(in srgb, var(--text) 9%, transparent); }
   .pick-pair button { font: inherit; font-size: 12px; padding: 3px 11px; border: 0; border-radius: 999px; background: transparent; color: var(--dim); cursor: pointer; white-space: nowrap; }
   .pick-pair button:hover:not(.on) { color: var(--text); }
   .pick-pair button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -4514,8 +4518,47 @@
         groups.appendChild(sec);
       });
       if (!ws.length || matches(ws, 'git token github gitlab access personal permissions scope pat gh glab')) { tokensCard(); shownAny = true; }
+      if (!ws.length || matches(ws, 'counsel-review version update upgrade refresh restart reload plugin')) { appCard(); shownAny = true; }
       if (!shownAny) groups.appendChild(el('div', 'card empty', 'No setting matches “' + box.input.value.trim() + '”.'));
       finish();
+    }
+    /** counsel-review itself: its version, Check for updates (install a newer one, then restart into it) and
+     *  Refresh (restart from the files it runs from). Either way the page reloads once the server is back. */
+    function appCard() {
+      var sec = el('div', 'card');
+      sec.appendChild(el('h2', '', 'counsel-review'));
+      var ver = el('div', 'note', 'Version …');
+      api('/api/ping').then(function (d) { ver.textContent = 'Version ' + (d.version || 'unknown') + '.'; }).catch(function () {});
+      sec.appendChild(ver);
+      sec.appendChild(el('div', 'note', 'Check for updates installs a newer version, as claude plugin update does, and restarts the app into it. Refresh restarts the app from the files it runs from and reloads this page. A Claude Code session that is open uses a new version’s commands and skills after /reload-plugins or a restart.'));
+      var bar = el('div', 'row-flex'), say = el('span', 'note');
+      function busy(on) { up.disabled = rf.disabled = on; }
+      function backThenReload(text) {
+        say.textContent = text;
+        var tries = 0;
+        (function wait() {
+          setTimeout(function () {
+            api('/api/ping').then(function () { location.reload(); })
+              .catch(function () { if (++tries < 40) wait(); else { busy(false); say.textContent = 'The app didn’t come back. Run counsel-review start in a terminal.'; } });
+          }, tries ? 500 : 1200);
+        })();
+      }
+      var up = button('Check for updates', 'primary small', function () {
+        busy(true); say.textContent = 'Checking for a newer version…';
+        api('/api/app/update', { method: 'POST', body: '{}' }).then(function (d) {
+          if (d.restarting) return backThenReload(d.updated ? 'Updated ' + d.from + ' → ' + d.to + '. Restarting the app…' : 'Up to date (' + d.to + '). Restarting the app…');
+          busy(false);
+          say.textContent = d.folder ? 'Up to date: counsel-review is read from ' + d.folder + ', so its files are already the newest. Refresh picks up edits.' : 'Up to date: version ' + d.to + '.';
+        }).catch(function (e) { busy(false); say.textContent = 'Not updated: ' + e.message; });
+      });
+      var rf = button('Refresh', 'small', function () {
+        busy(true);
+        api('/api/app/refresh', { method: 'POST', body: '{}' }).then(function () { backThenReload('Restarting the app…'); })
+          .catch(function (e) { busy(false); say.textContent = 'Not refreshed: ' + e.message; });
+      });
+      bar.appendChild(up); bar.appendChild(rf); bar.appendChild(say);
+      sec.appendChild(bar);
+      groups.appendChild(sec);
     }
     // Access tokens: saved and removed on their own, straight away, not with the Save bar.
     var tok = null, tokDraft = { github: '', gitlab: '' }, tokMsg = { github: null, gitlab: null }, tokBusy = {};
