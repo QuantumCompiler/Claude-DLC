@@ -183,6 +183,13 @@
   .finish-card .send-bar .info, .history-card .send-bar .info { flex-basis: 100%; }
   .finish-card .send-bar .btn-gap, .history-card .send-bar .btn-gap { flex: 1; }
   .btn.small { padding: 4px 10px; font-size: 13px; }
+  .store-chip, .chip.st-installed { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+  .chip.st-update { background: color-mix(in srgb, var(--warn) 22%, transparent); }
+  .chip.st-edited, .chip.st-shadowed { background: color-mix(in srgb, var(--bad) 18%, transparent); }
+  .store-file pre, .store-diff { max-height: 420px; overflow: auto; margin: 0; padding: 10px 14px; font-size: 13px; white-space: pre-wrap; }
+  .store-diff { border: 1px solid var(--line); border-radius: 8px; }
+  .store-diff .add { color: var(--ok); } .store-diff .del { color: var(--bad); } .store-diff .hunk { color: var(--muted, #888); }
+  .row-flex.wrap { flex-wrap: wrap; gap: 8px; }
   .tok-sec:first-of-type { border-top: 0; margin-top: 4px; }
   .tok-perms { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
   .tok-perms-h { font-weight: 600; }
@@ -417,6 +424,7 @@
     <a href="#/reviews" data-view="reviews">Reviews</a>
     <a href="#/routines" data-view="routines">Routines &amp; Skills</a>
     <a href="#/create" data-view="create">Create</a>
+    <a href="#/store" data-view="store">Store</a>
     <a href="#/settings" data-view="settings">Settings</a>
   </nav>
 </header>
@@ -687,6 +695,7 @@
     { title: 'New routine', href: '#/create', words: 'create new routine', chat: 'a new routine' },
     { title: 'New review skill', href: '#/create', words: 'create new skill review skill', chat: 'a new review skill' },
     { title: 'Create', href: '#/create', words: 'create chat make' },
+    { title: 'Store', href: '#/store', words: 'store install share shared download update community marketplace' },
     { title: 'Settings', href: '#/settings', words: 'settings preferences defaults options config' }
   ];
   function settingItems() {
@@ -792,6 +801,7 @@
      ['#/reviews', 'Reviews', 'Every review so far, with its findings, the hunter’s plan and the report.'],
      ['#/routines', 'Routines & Skills', 'What each routine runs, and every review skill in full.'],
      ['#/create', 'Create', 'A chat that makes a new review skill or routine.'],
+     ['#/store', 'Store', 'Review skills and routines others shared, to install, update or remove.'],
      ['#/settings', 'Settings', 'Defaults, models, GitLab hosts, and which skills run.']].forEach(function (t) {
       var a = link('', t[0], 'tile');
       a.appendChild(el('div', 't', t[1]));
@@ -1494,6 +1504,12 @@
     return card;
   }
 
+  /** The skills that found a finding, with "(store)" after any that came from the store. */
+  function skillNames(f) {
+    var st = f.store_skills || [];
+    return (f.skills || []).map(function (n) { return n + (st.indexOf(n) >= 0 ? ' (store)' : ''); }).join(', ');
+  }
+
   function outLink(text, href) { var a = link(text, href); a.target = '_blank'; a.rel = 'noopener'; return a; }
   var repliesChecked = {};
 
@@ -1782,7 +1798,7 @@
       titleLine.appendChild(el('span', 'title', x.title));
       sum.appendChild(titleLine);
       var where = x.file + ':' + (x.start_line === x.end_line ? x.start_line : x.start_line + '-' + x.end_line);
-      sum.appendChild(el('span', 'where', where + ' · ' + (x.skills || []).join(', ') + (x.in_diff === false ? ' · outside the changed lines' : '')));
+      sum.appendChild(el('span', 'where', where + ' · ' + skillNames(x) + (x.in_diff === false ? ' · outside the changed lines' : '')));
       var marks = el('span', 'marks');
       titleLine.appendChild(marks);
       var b = el('div', 'body');
@@ -1881,7 +1897,7 @@
       if (x.beyond_diff) sec.appendChild(el('p', '', x.beyond_diff));
       var meta = el('div', 'row-flex f-meta');
       meta.appendChild(el('span', 'chip conf-' + x.confidence, 'confidence: ' + x.confidence));
-      meta.appendChild(el('span', 'note', 'found by ' + (x.skills || []).join(', ')));
+      meta.appendChild(el('span', 'note', 'found by ' + skillNames(x)));
       if (x.in_diff === false) meta.appendChild(el('span', 'note', '· outside the changed lines'));
       sec.appendChild(meta);
       return sec;
@@ -2563,6 +2579,7 @@
         a.appendChild(el('span', 'n', r.name));
         a.appendChild(el('span', 'd', (r.skills === 'all' ? 'every skill that is on' : r.skills.join(', '))));
         var tags = el('span', 'tags');
+        if (r.source === 'store') tags.appendChild(el('span', 'chip store-chip', 'store'));
         tags.appendChild(el('span', 'chip', r.hunter ? 'hunter picks' : 'all run'));
         tags.appendChild(el('span', 'chip', 'from ' + r.min_level));
         a.appendChild(tags);
@@ -2579,6 +2596,7 @@
         a.appendChild(el('span', 'd', k.applies));
         var tags = el('span', 'tags');
         if (k.local) tags.appendChild(el('span', 'chip', 'local'));
+        if (k.source === 'store') tags.appendChild(el('span', 'chip store-chip', 'store'));
         if (!k.on) tags.appendChild(el('span', 'chip', 'off'));
         a.appendChild(tags);
         var hit = hits && hits['skill:' + k.name];
@@ -2604,6 +2622,7 @@
     var c = el('div', 'card'); viewEl.appendChild(c);
     api('/api/routine?name=' + encodeURIComponent(name)).then(function (r) {
       if (r.title && r.title !== name) viewEl.insertBefore(el('p', 'lead', r.title), c);
+      if (r.source === 'store') { var sl = el('p', 'lead', 'Installed from the store. '); sl.appendChild(link('Open it in the Store', '#/store/routine/' + encodeURIComponent(name))); viewEl.insertBefore(sl, c); }
       var kv = el('div', 'kv');
       function pair(k, v) { kv.appendChild(el('div', 'k', k)); var d = el('div'); if (typeof v === 'string') d.textContent = v; else d.appendChild(v); kv.appendChild(d); }
       pair('Skills', r.skills === 'all' ? 'every review skill that is on' : 'the ones listed below');
@@ -2634,7 +2653,8 @@
     viewEl.appendChild(el('h1', 'view', name));
     var c = el('div', 'card'); viewEl.appendChild(c);
     api('/api/skill?name=' + encodeURIComponent(name)).then(function (k) {
-      var lead = el('p', 'lead', k.local ? 'A local skill, kept in the plugin’s data folder.' : 'A built-in skill.');
+      var lead = el('p', 'lead', k.source === 'store' ? 'Installed from the store. ' : k.local ? 'A local skill, kept in the plugin’s data folder.' : 'A built-in skill.');
+      if (k.source === 'store') { lead.appendChild(link('Open it in the Store', '#/store/skill/' + encodeURIComponent(name))); lead.appendChild(document.createTextNode('.')); }
       viewEl.insertBefore(lead, c);
       c.appendChild(renderDoc(k.text));
       api('/api/routines').then(function (d) {
@@ -2648,6 +2668,178 @@
         lead.appendChild(document.createTextNode('.'));
       }).catch(function () {});
     }).catch(function (e) { c.appendChild(errorCard(e.message)); });
+  }
+
+  // ---------- Store ----------
+  var STORE_STATE = { available: 'available', installed: 'installed', update: 'update available', edited: 'edited by you', shadowed: 'shadowed' };
+  var STORE_KIND = { skill: ['Review skills', 'review skill'], routine: ['Routines', 'routine'] };
+  function storeChip(it) {
+    var c = el('span', 'chip st-' + it.state, STORE_STATE[it.state] || it.state);
+    if (it.state === 'shadowed') c.title = 'A ' + (it.shadowed_by === 'yours' ? 'skill of yours' : 'built-in') + ' has this name and is used instead.';
+    if (it.state === 'edited') c.title = 'Changed by hand since it was installed.';
+    return c;
+  }
+  function storeAt(c) { return /^folder-/.test(c || '') ? 'a local store folder (COUNSEL_REVIEW_STORE)' : 'commit ' + (c || '').slice(0, 7); }
+  function storeAge(at) { return at ? when(Date.parse(at) / 1000) : 'never'; }
+  VIEWS.store = function (rest) {
+    if (rest && rest[0] && rest[1]) return storeDetail(rest[0], rest[1]);
+    viewEl.appendChild(el('h1', 'view', 'Store'));
+    viewEl.appendChild(el('p', 'lead', 'Review skills and routines that people shared in counsel-review’s repository. Nothing installs without your OK: you read every file first, and each install is pinned to one commit and checked against its checksum.'));
+    var top = el('div'), body = el('div', 'card');
+    viewEl.appendChild(top); viewEl.appendChild(body);
+    body.appendChild(el('div', 'note', 'Reading the store…'));
+    var kind = sessionStorage.getItem('cr-store-kind') || 'skill', d = null;
+    function draw() {
+      top.textContent = ''; body.textContent = '';
+      if (d.offline) top.appendChild(el('div', 'banner bad', d.commit
+        ? 'Couldn’t reach the store: ' + d.error + '. Showing the list from ' + storeAge(d.fetched_at) + '; installing and updating are off until it can be reached.'
+        : 'Couldn’t reach the store: ' + d.error + '.'));
+      var ups = d.items.filter(function (i) { return i.state === 'update'; });
+      if (ups.length && !d.offline) {
+        var b = el('div', 'banner');
+        b.appendChild(document.createTextNode(ups.length + ' installed item' + (ups.length === 1 ? ' has' : 's have') + ' a newer version: '));
+        ups.forEach(function (u, i) { if (i) b.appendChild(document.createTextNode(', ')); b.appendChild(link(u.kind + '/' + u.name, '#/store/' + u.kind + '/' + encodeURIComponent(u.name))); });
+        b.appendChild(document.createTextNode('. Open one to see what changed.'));
+        top.appendChild(b);
+      }
+      var h = el('div', 'row-flex');
+      h.appendChild(seg(d.kinds.map(function (k) { return { value: k, label: STORE_KIND[k][0] + ' (' + d.items.filter(function (i) { return i.kind === k; }).length + ')' }; }),
+        kind, function (v) { kind = v; sessionStorage.setItem('cr-store-kind', v); draw(); }));
+      h.appendChild(el('span', 'spacer'));
+      if (d.commit) h.appendChild(el('span', 'note', 'from ' + storeAt(d.commit) + ' · read ' + storeAge(d.fetched_at)));
+      body.appendChild(h);
+      var rows = d.items.filter(function (i) { return i.kind === kind; });
+      if (!rows.length) body.appendChild(el('div', 'note', d.commit ? 'No ' + STORE_KIND[kind][1] + 's in the store yet.' : 'Nothing to show.'));
+      var list = el('div', 'list');
+      rows.forEach(function (it) {
+        var a = link('', '#/store/' + it.kind + '/' + encodeURIComponent(it.name));
+        a.appendChild(el('span', 'n', it.title || it.name));
+        a.appendChild(el('span', 'd', (it.summary || '') + (it.author ? ' · by ' + it.author : '') + (it.version ? ' · ' + it.version : '')));
+        var tags = el('span', 'tags');
+        tags.appendChild(storeChip(it));
+        if (it.too_new) tags.appendChild(el('span', 'chip', 'needs ' + it.min_plugin));
+        if (it.gone) tags.appendChild(el('span', 'chip', 'no longer in the store'));
+        if (it.kind === 'routine' && it.requires && it.requires.length) tags.appendChild(el('span', 'chip', it.requires.length + ' skills'));
+        a.appendChild(tags);
+        list.appendChild(a);
+      });
+      body.appendChild(list);
+    }
+    api('/api/store').then(function (x) { d = x; draw(); }).catch(function (e) { body.textContent = ''; body.appendChild(errorCard('Could not read the store: ' + e.message)); });
+  };
+  function storeDiff(text) {
+    var pre = el('pre', 'store-diff');
+    text.split('\n').forEach(function (line) {
+      var cls = /^\+(?!\+\+)/.test(line) ? 'add' : /^-(?!--)/.test(line) ? 'del' : /^@@/.test(line) ? 'hunk' : '';
+      pre.appendChild(el('span', cls, line + '\n'));
+    });
+    return pre;
+  }
+  function storeFile(title, text, open) {
+    var d = el('details', 'h-sec store-file');
+    d.open = !!open;
+    var s = el('summary');
+    s.appendChild(el('strong', '', title));
+    d.appendChild(s);
+    var pre = el('pre', 'md-source'); pre.textContent = text;
+    d.appendChild(pre);
+    return d;
+  }
+  function storeDetail(kind, name) {
+    var r0 = el('div', 'row-flex'); r0.appendChild(link('← Store', '#/store')); viewEl.appendChild(r0);
+    var head = el('div', 'row-flex'), c = el('div', 'card stack-sm'), msg = el('div', 'status');
+    viewEl.appendChild(head); viewEl.appendChild(c);
+    c.appendChild(el('div', 'note', 'Reading it from the store…'));
+    function reload() { viewEl.textContent = ''; storeDetail(kind, name); }
+    function act(btn, path, body, done) {
+      btn.disabled = true; msg.textContent = 'Working…'; msg.className = 'status';
+      api('/api/store/' + path, { method: 'POST', body: JSON.stringify(body) }).then(done)
+        .catch(function (e) { btn.disabled = false; msg.textContent = e.message; msg.className = 'status bad'; });
+    }
+    api('/api/store/item?kind=' + kind + '&name=' + encodeURIComponent(name)).then(function (d) {
+      var it = d.item;
+      c.textContent = '';
+      head.appendChild(el('h1', 'view', it.title || name));
+      head.appendChild(storeChip(it));
+      var kv = el('div', 'kv');
+      function pair(k, v) { kv.appendChild(el('div', 'k', k)); var x = el('div'); if (typeof v === 'string') x.textContent = v; else x.appendChild(v); kv.appendChild(x); }
+      pair('What', STORE_KIND[kind][1] + ' · ' + name);
+      if (it.summary) pair(kind === 'skill' ? 'Applies to' : 'Notes', it.summary);
+      pair('By', it.author || '—');
+      pair('Version', it.version + (it.installed && it.installed_version !== it.version ? ' (you have ' + it.installed_version + ')' : ''));
+      pair('Needs', 'counsel-review ' + it.min_plugin + ' or later' + (it.too_new ? ' — this is older; update the plugin first' : ''));
+      pair('From', storeAt(d.commit) + ', checked against its sha256');
+      if (it.with) pair('Came with', it.with);
+      if (kind === 'routine' && it.requires) {
+        var pills = el('div', 'pills');
+        it.requires.forEach(function (n) { pills.appendChild(link(n, '#/routines/skill/' + encodeURIComponent(n))); });
+        pair('Runs', pills);
+      }
+      c.appendChild(kv);
+      var actions = el('div', 'row-flex wrap');
+      if (!it.installed) {
+        if (d.refused) c.appendChild(el('div', 'banner bad', 'Can’t install it: ' + d.refused + '.'));
+        else if (d.plan) {
+          var extra = d.plan.slice(1);
+          c.appendChild(el('div', 'note', 'Read what will be installed. ' + (extra.length
+            ? 'It needs ' + extra.length + ' review skill' + (extra.length === 1 ? '' : 's') + ' you don’t have, installed with it: ' + extra.map(function (p) { return p.name; }).join(', ') + '.'
+            : 'Installing writes this one file.')));
+          d.plan.forEach(function (p) { c.appendChild(storeFile(p.kind + '/' + p.name + ' · ' + p.version + ' · by ' + p.author, p.text, true)); });
+          var inst = button(extra.length ? 'I’ve read them: install ' + d.plan.length + ' files' : 'I’ve read it: install', 'primary', function () {
+            act(inst, 'install', { kind: kind, name: name, commit: d.commit }, reload);
+          });
+          actions.appendChild(inst);
+        }
+      } else {
+        if (it.update) {
+          c.appendChild(el('h3', '', 'What changed in ' + it.version));
+          if (d.diff) c.appendChild(storeDiff(d.diff));
+          var force = false;
+          if (it.edited) {
+            var fl = el('label', 'check'), fcb = el('input'); fcb.type = 'checkbox';
+            fcb.addEventListener('change', function () { force = fcb.checked; });
+            fl.appendChild(fcb); fl.appendChild(el('span', '', 'You edited this file. Replace your edits with the store’s version'));
+            c.appendChild(fl);
+          }
+          var up = button('Update to ' + it.version, 'primary', function () {
+            act(up, 'update', { target: kind + '/' + name, commit: d.commit, force: force }, function (x) {
+              if (!x.updated) { up.disabled = false; msg.textContent = (x.refused || []).join('; ') || 'Nothing was updated.'; msg.className = 'status bad'; return; }
+              reload();
+            });
+          });
+          actions.appendChild(up);
+        }
+        c.appendChild(storeFile('The file in the store, ' + it.version, d.text, !it.update));
+        var rm = d.removal || { used_by: [], came_with: [] }, also = [], rmForce = false;
+        if (rm.used_by.length) c.appendChild(el('div', 'note', 'Used by ' + rm.used_by.join(', ') + '. Removing it would leave ' + (rm.used_by.length === 1 ? 'that routine' : 'those routines') + ' without it.'));
+        rm.came_with.forEach(function (n) {
+          var l = el('label', 'check'), cb = el('input'); cb.type = 'checkbox';
+          cb.addEventListener('change', function () { if (cb.checked) also.push(n); else also = also.filter(function (x) { return x !== n; }); });
+          l.appendChild(cb); l.appendChild(el('span', '', 'Also remove ' + n + ', which came with it and nothing else uses'));
+          c.appendChild(l);
+        });
+        if (rm.used_by.length) {
+          var fl2 = el('label', 'check'), f2 = el('input'); f2.type = 'checkbox';
+          f2.addEventListener('change', function () { rmForce = f2.checked; });
+          fl2.appendChild(f2); fl2.appendChild(el('span', '', 'Remove it anyway'));
+          c.appendChild(fl2);
+        }
+        var rb = button('Remove', '', function () {
+          act(rb, 'remove', { kind: kind, name: name, force: rmForce, with_skills: also }, function () { go('#/store'); });
+        });
+        actions.appendChild(rb);
+        var nm = el('input'); nm.type = 'text'; nm.placeholder = 'my-' + name; nm.setAttribute('aria-label', 'Name of your copy');
+        var cp = button('Copy to mine', '', function () {
+          act(cp, 'copy', { kind: kind, name: name, new: nm.value.trim() || ('my-' + name) }, function (x) {
+            cp.disabled = false; msg.textContent = 'Copied to ' + x.to + '. It’s yours to change; the store’s stays as it is.'; msg.className = 'status ok';
+          });
+        });
+        actions.appendChild(nm); actions.appendChild(cp);
+      }
+      if (!it.installed && !d.plan && !d.refused) c.appendChild(storeFile('The file', d.text, true));
+      c.appendChild(actions);
+      c.appendChild(msg);
+    }).catch(function (e) { c.textContent = ''; c.appendChild(errorCard(e.message)); });
   }
 
   // ---------- Create ----------

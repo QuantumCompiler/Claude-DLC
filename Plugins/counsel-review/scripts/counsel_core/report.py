@@ -22,9 +22,15 @@ def lang_of(path: str) -> str:
     return LANG.get(Path(path).suffix.lower(), '')
 
 
+def skill_names(f) -> str:
+    """The skills that found it, with "(store)" after any that came from the store."""
+    store = set(f.get('store_skills') or [])
+    return ', '.join(s + (' (store)' if s in store else '') for s in f['skills'])
+
+
 def location(f) -> str:
     lines = f"{f['start_line']}" if f['start_line'] == f['end_line'] else f"{f['start_line']}-{f['end_line']}"
-    loc = f"**{f['file']}:{lines}** · found by {', '.join(f['skills'])} · confidence: {f['confidence']}"
+    loc = f"**{f['file']}:{lines}** · found by {skill_names(f)} · confidence: {f['confidence']}"
     if not f.get('in_diff', True):
         loc += ' · outside the changed lines'
     return loc

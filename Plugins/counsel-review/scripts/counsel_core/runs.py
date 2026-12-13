@@ -127,7 +127,7 @@ def start(repo, mode, target, routine, base, clone=False, diff_only=False, conte
     (d / 'findings').mkdir(parents=True)
     inputs = {'mode': mode, 'target': target, 'routine': r['name'], 'forge': None, 'context': attached,
               'skills': [s['name'] for s in pool] if skills else None, 'previous': previous, 'carry': bool(carry),
-              'others': others}
+              'others': others, 'store_skills': [s['name'] for s in pool if s.get('source') == 'store']}
     state = {'run_id': run_id, 'repo_root': str(root) if root else None, 'inputs': inputs, 'phase': 'collecting',
              'reviewers': {'done': 0, 'total': 0}, 'counts': None, 'started_at': time.time(), 'report': None}
     _save_state(run_id, state)

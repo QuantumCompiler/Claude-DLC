@@ -31,6 +31,8 @@ export type Inputs = {
   setup?: true
   /** `/counsel-review settings` opens the settings pane. */
   settings?: true
+  /** `/counsel-review store` opens the Store view. */
+  store?: true
   /** `/counsel-review create [what]` opens the creator's side chat. */
   create?: string
   errors: string[]
@@ -56,6 +58,10 @@ export function parseArgs(text: string): Inputs {
   }
   if (words[0] === 'settings') {
     out.settings = true
+    return out
+  }
+  if (words[0] === 'store') {
+    out.store = true
     return out
   }
   if (words[0] === 'pane') {

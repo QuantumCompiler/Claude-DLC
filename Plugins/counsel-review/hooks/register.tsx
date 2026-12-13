@@ -207,7 +207,7 @@ async function sendTo($: EngineInterface, view: View): Promise<void> {
 }
 
 const VIEW_NAMES: Record<string, string> = {
-  '': 'Home', reviews: 'Reviews', routines: 'Routines & Skills', create: 'Create', settings: 'Settings',
+  '': 'Home', reviews: 'Reviews', routines: 'Routines & Skills', create: 'Create', store: 'Store', settings: 'Settings',
 }
 
 /**
@@ -411,7 +411,7 @@ export const register: Register = on => {
     await $.command.register({
       name: 'counsel-review',
       description: 'counsel-review: its home page, or review your branch or a PR/MR right away',
-      argumentHint: '[self|peer <PR/MR>|setup|pane|routines|create|settings] [--routine name] [--base ref]',
+      argumentHint: '[self|peer <PR/MR>|setup|pane|routines|create|store|settings] [--routine name] [--base ref]',
       aliases: ['cr'],
     })
     startPolling($)
@@ -427,6 +427,7 @@ export const register: Register = on => {
       if (parsed.pane === true) return await showView($, 'reviews/latest')
       if (parsed.routines !== undefined) return await showView($, routinesView(parsed.routines))
       if (parsed.settings === true) return await showView($, 'settings')
+      if (parsed.store === true) return await showView($, 'store')
       if (parsed.create !== undefined) {
         await startApp($)
         if (parsed.create.trim() !== '' || !chatOpen) startChat($, parsed.create)
@@ -436,6 +437,7 @@ export const register: Register = on => {
       // Without the app, the skills behind these views do their job in the conversation instead.
       const skill = parsed.routines !== undefined ? ['counsel-review:routines', parsed.routines]
         : parsed.settings === true ? ['counsel-review:settings', '']
+          : parsed.store === true ? ['counsel-review:store', '']
           : parsed.create !== undefined ? ['counsel-review:create', parsed.create] : undefined
       if (skill === undefined) return noApp($, error)
       $.ui.log(failed('counsel-review app', error), { to: 'debug' })
@@ -467,6 +469,14 @@ export const register: Register = on => {
   on('command.run', { command: 'counsel-review:settings' }, async ($, e, next) => {
     try {
       return await showView($, 'settings')
+    } catch (error) {
+      $.ui.log(failed('counsel-review app', error), { to: 'debug' })
+      return next(e)
+    }
+  })
+  on('command.run', { command: 'counsel-review:store' }, async ($, e, next) => {
+    try {
+      return await showView($, 'store')
     } catch (error) {
       $.ui.log(failed('counsel-review app', error), { to: 'debug' })
       return next(e)

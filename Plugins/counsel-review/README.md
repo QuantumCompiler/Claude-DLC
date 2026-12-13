@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.1.12.
+Status: version 0.2.0.
 
 ## Install
 
@@ -154,6 +154,24 @@ The reply box grows as you type (Enter sends, Shift+Enter starts a new line) and
 
 The mod runs the chat itself with this session's model, so there is no API key to set up and your main conversation sees none of it. The model can only list and read review skills, check a draft and propose it. Without the mod, the same command asks the same questions in the main conversation.
 
+## The store
+
+The store holds review skills and routines that people shared, in this repository's [`Store/counsel-review/`](../../Store/counsel-review/). `/cr store` (or `/counsel-review:store`, or **Store** in the app) lists them by kind, each with its author, version and state: **available**, **installed**, **update** (the store has a newer version), **edited** (you changed the installed file by hand) or **shadowed** (a built-in or one of yours now has its name and is used instead).
+
+- **Install:** opening an item shows its whole file; for a routine, also every review skill it needs that you don't have, which installs with it. Nothing is written until you press **I've read it: install**, and then exactly what you read is installed: every file comes from the one commit you saw, checked against the sha256 and size in the store's index and against the same checks Create uses. A routine whose skills don't all arrive installs nothing.
+- **Names:** a store item never replaces a built-in or one of yours; one with a taken name is refused, and says which.
+- **Update:** an item with a newer version shows what changed as a diff, and updates on **Update to …**. One you edited by hand is replaced only if you tick that you want your edits replaced. Nothing updates by itself.
+- **Remove:** refused while a routine of yours or the store's names the skill, unless you tick **Remove it anyway**. Removing a routine offers to remove the skills that came with it and nothing else uses.
+- **Copy to mine:** copies an installed item to your own skills or routines under a new name, without its store keys, to change freely.
+
+Findings from a store skill say so: "found by accessibility (store)" in the app, the report and the Markdown file.
+
+Installed items live in `store/` in the data folder, with `store/lock.json` recording the source, commit, version and sha256 of each. The store is read with `git ls-remote` (to pin `main`'s latest commit) and `raw.githubusercontent.com` at that commit; nothing about you or your repositories is sent. When GitHub can't be reached, the Store shows the last list it read, and installing is off.
+
+From the command line: `counsel.py store list [--installed]`, `store show <kind>/<name>`, `store install <kind>/<name> [--yes]`, `store update [<kind>/<name>] [--yes] [--force]`, `store remove <kind>/<name> [--force] [--with-skills a,b]` and `store copy <kind>/<name> <new-name>`. Without `--yes`, install and update show every file and change and write nothing.
+
+To try a store change before opening a pull request, set `COUNSEL_REVIEW_STORE` to a store folder (with its `store.json`), and counsel-review reads that instead of GitHub.
+
 ## The web app
 
 `/cr` opens counsel-review's home page; every other command opens its own view of the same app. In the desktop app it opens in Claude's browser pane; in a terminal, in your browser. Each view links to the others from the bar at the top.
@@ -163,8 +181,9 @@ The mod runs the chat itself with this session's model, so there is no API key t
 | **Home** | Reviews running now, each as a card with its progress; the latest review of this repository; and a card for each view |
 | **Reviews** | **Running now** at the top, then the archive of every review on this machine, newest first, filtered by repository (it starts on the one you are in). **New Review** opens the form (see below), then **Start review** |
 | A review | Everything about one review: what was reviewed, when, how long it took; its findings by level (click a count to hide a level), each opening to the code, the reasoning, what lies beyond the diff, the suggested fix and why the reviewer thinks it is real, with your own call on it (see below); the hunter's plan (which skills ran on which files, and which were skipped and why); the findings the checker dropped and why, folded under **Dropped** at the foot of Findings; the Generate report steps; and **Reports and posts**, every report and post with their threads and replies (see [Reports and posts](#reports-and-posts)). **Run again…** opens a dialog to run the review again with changes (see [Run again](#run-again)); **Delete** removes it for good, after asking |
-| **Routines & Skills** | Every routine (its skills, who picks them, the minimum level, its recent reviews) and every review skill in full, with the routines that use it. **New routine** and **New skill** start a Create chat |
+| **Routines & Skills** | Every routine (its skills, who picks them, the minimum level, its recent reviews) and every review skill in full, with the routines that use it. Ones installed from the store carry a **store** tag and link to their Store entry. **New routine** and **New skill** start a Create chat |
 | **Create** | The creator chat |
+| **Store** | Review skills and routines others shared, to install, update, remove or copy to yours (see [The store](#the-store)) |
 | **Settings** | Every setting, saved all at once |
 
 **New Review** says exactly what will be reviewed:
@@ -247,6 +266,8 @@ How it works: the mod starts one small server for the session (`scripts/page_ser
 | `skills/review` | The pipeline: start, hunt, review in parallel, check, report |
 | `agents/counsel-hunter` | Reads the change and writes the plan: which skills, on which files, and why the others were skipped |
 | `agents/counsel-reviewer` | One per planned skill: investigates beyond the diff and writes line-anchored findings, each with its evidence |
+| `scripts/counsel_core/store.py` | The store: its kinds, the index, fetching at one pinned commit, the lock, install, update, remove and copy |
+| `scripts/counsel_core/validate.py` | The checks a skill or routine file must pass, shared by Create, the loaders, the store and its CI |
 | `agents/counsel-judge` | When you ask for it: checks each of other people's PR/MR comments against the code and gives it a verdict with its reason |
 | `skills/send` | Run by the app's Generate report and Post: writes the comments Claude owes and generates the report, or shows the report's draft and posts it only on your yes |
 | `scripts/counsel.py` | The helper: collects the change (a worktree for peer mode), keeps run state, checks every finding against the real file, removes duplicates, renders the report, builds and posts comments |

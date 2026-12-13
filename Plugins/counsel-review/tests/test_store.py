@@ -168,6 +168,24 @@ class StoreTest(DataDirCase):
         with self.assertRaisesRegex(ValueError, 'broken entry'):
             store.install('skill', 'accessibility', yes=True)
 
+    def test_findings_from_store_skills_say_so(self):
+        from counsel_core import report
+        f = {'skills': ['accessibility', 'bugs'], 'store_skills': ['accessibility']}
+        self.assertEqual(report.skill_names(f), 'accessibility (store), bugs')
+        self.assertEqual(report.skill_names({'skills': ['bugs']}), 'bugs')
+
+    def test_the_folder_named_in_the_environment_is_the_source(self):
+        self.src.stop()
+        try:
+            with mock.patch.dict('os.environ', {'COUNSEL_REVIEW_STORE': str(self.folder)}):
+                self.assertIsInstance(store.source(), store.Folder)
+            with mock.patch.dict('os.environ', {}, clear=False):
+                import os
+                os.environ.pop('COUNSEL_REVIEW_STORE', None)
+                self.assertIsInstance(store.source(), store.GitHub)
+        finally:
+            self.src.start()
+
     def test_the_official_source_only_runs_git_ls_remote_and_reads_raw_githubusercontent(self):
         with mock.patch('subprocess.run') as run:
             run.return_value = mock.Mock(returncode=0, stdout='a' * 40 + '\trefs/heads/main\n', stderr='')

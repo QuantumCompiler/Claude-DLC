@@ -188,8 +188,13 @@ def check(run_dir, min_level: str) -> dict:
         for loc in f['locations']:
             loc['in_diff'] = _in_diff(loc, ranges)
     kept.sort(key=lambda f: (LEVEL_RANK[f['level']], f['file'], f['start_line']))
+    try:  # the skills of this run that came from the store, so their findings say so
+        from_store = set(json.loads((run_dir / 'state.json').read_text())['inputs'].get('store_skills') or [])
+    except (OSError, ValueError, KeyError):
+        from_store = set()
     for i, f in enumerate(kept, 1):
         f['id'] = f'F{i}'
+        f['store_skills'] = [s for s in f['skills'] if s in from_store]
     counts = {lv: sum(1 for f in kept if f['level'] == lv) for lv in LEVELS}
     out = {'findings': kept, 'rejected': rejected, 'counts': counts}
     (run_dir / 'findings.json').write_text(json.dumps(out, indent=2, ensure_ascii=False))

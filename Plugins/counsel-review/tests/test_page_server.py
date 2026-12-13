@@ -20,7 +20,16 @@ class AppServerTest(unittest.TestCase):
         self.repo = Path(self.tmp.name) / 'repo'
         self.repo.mkdir()
         subprocess.run(['git', 'init', '-q', str(self.repo)], check=True)
-        env = {**os.environ, 'CLAUDE_PLUGIN_DATA': str(self.data)}
+        # A store in a local folder, so no test touches the network.
+        self.store = Path(self.tmp.name) / 'store'
+        import shutil
+        shutil.copytree(ROOT.parent.parent / 'Store' / 'counsel-review', self.store)
+        for f in self.store.glob('*/*'):
+            f.write_text(f.read_text().replace('min-plugin: 0.2.0', 'min-plugin: 0.1.0').replace('min-plugin = "0.2.0"', 'min-plugin = "0.1.0"'))
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        from counsel_core import store
+        store.write_index(self.store)
+        env = {**os.environ, 'CLAUDE_PLUGIN_DATA': str(self.data), 'COUNSEL_REVIEW_STORE': str(self.store)}
         self.proc = subprocess.Popen([sys.executable, str(SERVER), '--cwd', str(self.repo), '--idle', '3'],
                                      stdout=subprocess.PIPE, text=True, env=env)
         info = json.loads(self.proc.stdout.readline())
@@ -88,6 +97,28 @@ class AppServerTest(unittest.TestCase):
         self.assertEqual(self.call('POST', '/api/event', {'kind': 'start_review', 'mode': 'self', 'skills': ['bugs'],
                                                           'from': '20261212-144747-5e1d', 'carry': True, 'others': 'judge'})[0], 200)
         self.assertEqual(self.call('POST', '/api/event', {'kind': 'send_review', 'id': '; rm -rf'})[0], 400)
+
+    def test_the_store_routes_need_the_token_and_install_only_through_post(self):
+        self.assertEqual(self.call('GET', '/api/store', token=False)[0], 403)
+        self.assertEqual(self.call('POST', '/api/store/install', {'kind': 'skill', 'name': 'accessibility'}, token=False)[0], 403)
+        code, ls = self.call('GET', '/api/store')
+        self.assertEqual((code, ls['offline']), (200, False))
+        self.assertEqual({i['name']: i['state'] for i in ls['items']}, {'accessibility': 'available', 'ui-changes': 'available'})
+        code, item = self.call('GET', '/api/store/item?kind=routine&name=ui-changes')
+        self.assertEqual([p['name'] for p in item['plan']], ['ui-changes', 'accessibility'])
+        self.assertFalse((self.data / 'store' / 'routines').exists())  # reading never installs
+        self.assertEqual(self.call('GET', '/api/store/item?kind=plugin&name=x')[0], 400)
+        self.assertEqual(self.call('POST', '/api/store/install', {'kind': 'routine', 'name': 'ui-changes'})[0], 400)
+        code, out = self.call('POST', '/api/store/install', {'kind': 'routine', 'name': 'ui-changes', 'commit': item['commit']})
+        self.assertEqual((code, out['installed']), (200, True))
+        self.assertEqual(self.call('GET', '/api/store/item?kind=skill&name=accessibility')[1]['item']['state'], 'installed')
+        code, out = self.call('POST', '/api/store/remove', {'kind': 'skill', 'name': 'accessibility'})
+        self.assertEqual(code, 400)
+        self.assertIn('used by ui-changes (store)', out['error'])
+        code, out = self.call('POST', '/api/store/copy', {'kind': 'skill', 'name': 'accessibility', 'new': 'my-a11y'})
+        self.assertEqual(code, 200)
+        skills = {k['name']: k['source'] for k in self.call('GET', '/api/routines')[1]['skills']}
+        self.assertEqual((skills['accessibility'], skills['my-a11y'], skills['bugs']), ('store', 'local', 'builtin'))
 
     def test_says_whether_a_page_is_open(self):
         self.assertEqual(self.call('GET', '/mod/page')[1], {'seen_ago': None})

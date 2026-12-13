@@ -143,8 +143,9 @@ def routines_and_skills() -> dict:
     out = []
     for n in routines.names():
         r = routines.load(n)
-        out.append({'name': n, 'title': r.get('title', n), 'skills': r['skills'], 'hunter': r['hunter'], 'min_level': r['min_level']})
-    skills = [{'name': k['name'], 'applies': k['applies'], 'local': k['local'], 'on': k['enabled']}
+        out.append({'name': n, 'title': r.get('title', n), 'skills': r['skills'], 'hunter': r['hunter'], 'min_level': r['min_level'],
+                    'source': routines.source(n)})
+    skills = [{'name': k['name'], 'applies': k['applies'], 'local': k['local'], 'on': k['enabled'], 'source': k['source']}
               for k in catalog.skills().values()]
     return {'routines': out, 'skills': skills}
 
@@ -153,7 +154,37 @@ def one_routine(name: str) -> dict:
     from counsel_core import catalog, routines
     r = routines.load(name)
     r['pool'] = [s['name'] for s in catalog.pool(r)]
+    r['source'] = routines.source(name)
     return r
+
+
+def store_item(kind: str, name: str) -> dict:
+    """One store item for the Store view: its whole text, and either what installing it would write (every
+    file's text) or, when installed, what removing it would do."""
+    from counsel_core import store
+    out = store.show(kind, name)
+    if out['item']['installed']:
+        out['removal'] = store.removal(kind, name)
+    else:
+        try:
+            out['plan'] = store.install(kind, name, commit=out['commit'])['plan']
+        except ValueError as e:
+            out['refused'] = str(e)
+    return out
+
+
+def _store_target(body, need_name=True):
+    """(kind, name) from a Store request, or None when it isn't one."""
+    from counsel_core import store, validate
+    if not isinstance(body, dict) or body.get('kind') not in store.KINDS:
+        return None
+    if not (isinstance(body.get('name'), str) and validate.NAME.match(body['name'])):
+        return None
+    return body['kind'], body['name']
+
+
+def _commit(v) -> bool:
+    return v is None or (isinstance(v, str) and re.fullmatch(r'[0-9a-f]{40}|folder-[0-9a-f]{40}', v) is not None)
 
 
 def one_skill(name: str) -> dict:
@@ -258,6 +289,18 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             if u.path == '/api/tokens':
                 from counsel_core import tokens
                 return self._answer(tokens.status)
+            if u.path == '/api/store':
+                from counsel_core import store
+                return self._answer(store.listing)
+            if u.path == '/api/store/item':
+                t = _store_target({'kind': (q.get('kind') or [''])[0], 'name': (q.get('name') or [''])[0]})
+                if t is None:
+                    return self._json(400, {'error': 'expected ?kind=skill|routine&name=<name>'})
+                return self._answer(store_item, *t)
+            if u.path == '/api/store/update':
+                from counsel_core import store
+                target = (q.get('target') or [''])[0] or None
+                return self._answer(store.update, target)
             if u.path == '/mod/events':
                 wait = min(float((q.get('wait') or [str(WAIT_SECONDS)])[0]), WAIT_SECONDS)
                 events = relay.take_events(wait)
@@ -305,6 +348,29 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 if not isinstance(body, dict) or not isinstance(body.get('id'), str):
                     return self._json(400, {'error': 'expected {"id": "<review id>"}'})
                 return self._answer(archive.delete, body['id'])
+            if path.startswith('/api/store/'):
+                from counsel_core import store
+                act = path[len('/api/store/'):]
+                if act == 'update':
+                    if not (isinstance(body, dict) and _commit(body.get('commit')) and isinstance(body.get('force', False), bool)
+                            and (body.get('target') is None or isinstance(body.get('target'), str))):
+                        return self._json(400, {'error': 'expected {"target": "skill/<name>" or null, "commit": "...", "force": false}'})
+                    return self._answer(lambda: store.update(body.get('target'), yes=True, force=body.get('force', False), commit=body.get('commit')))
+                t = _store_target(body)
+                if t is None or act not in ('install', 'remove', 'copy'):
+                    return self._json(400, {'error': 'expected {"kind": "skill|routine", "name": "<name>", ...}'})
+                if act == 'install':
+                    if not (isinstance(body.get('commit'), str) and _commit(body['commit'])):
+                        return self._json(400, {'error': 'install needs the commit whose files you read'})
+                    return self._answer(lambda: store.install(*t, yes=True, commit=body['commit']))
+                if act == 'remove':
+                    w = body.get('with_skills', [])
+                    if not (isinstance(w, list) and all(isinstance(x, str) for x in w) and isinstance(body.get('force', False), bool)):
+                        return self._json(400, {'error': 'with_skills is a list of skill names'})
+                    return self._answer(lambda: store.remove(*t, force=body.get('force', False), with_skills=w))
+                if not isinstance(body.get('new'), str):
+                    return self._json(400, {'error': 'copy needs the new name'})
+                return self._answer(lambda: store.copy(*t, body['new']))
             if path == '/api/tokens':
                 from counsel_core import tokens
                 if not (isinstance(body, dict) and body.get('kind') in tokens.KINDS and body.get('do') in ('save', 'check', 'clear')):

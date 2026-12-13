@@ -281,8 +281,11 @@ class Folder:
 
 
 def source():
-    """Where the store is read from. The one place fetching is chosen: tests replace it with a Folder."""
-    return GitHub()
+    """Where the store is read from: the one place fetching is chosen. COUNSEL_REVIEW_STORE names a store
+    folder to read instead (to try a store change before opening a pull request; the tests use it too)."""
+    import os
+    folder = os.environ.get('COUNSEL_REVIEW_STORE')
+    return Folder(folder) if folder else GitHub()
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -663,7 +666,7 @@ def remove(kind: str, name: str, force: bool = False, with_skills=()) -> dict:
     with_skills: skills that came with a removed routine, to remove too (only ones removal() offers)."""
     r = removal(kind, name)
     if r['used_by'] and not force:
-        raise ValueError(f"{key(kind, name)} is used by {', '.join(r['used_by'])}; remove or change those first, or use --force")
+        raise ValueError(f"{key(kind, name)} is used by {', '.join(r['used_by'])}; remove or change those first, or remove it anyway (--force)")
     extra = [s for s in with_skills if s in r['came_with']]
     unknown = [s for s in with_skills if s not in r['came_with']]
     if unknown:

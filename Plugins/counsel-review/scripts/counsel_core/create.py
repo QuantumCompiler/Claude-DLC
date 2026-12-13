@@ -152,4 +152,4 @@ def show_skill(name: str) -> dict:
     if s is None:
         raise ValueError(f'no review skill named {name!r}')
     from pathlib import Path
-    return {'name': name, 'local': s['local'], 'text': Path(s['path']).read_text()}
+    return {'name': name, 'local': s['local'], 'source': s['source'], 'text': Path(s['path']).read_text()}
