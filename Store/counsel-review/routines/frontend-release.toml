@@ -1,0 +1,9 @@
+# Before shipping a front-end release to users in more than one language.
+name = "frontend-release"
+skills = ["accessibility", "i18n", "bugs", "performance", "missing-tests", "docs-drift"]
+hunter = true
+min-level = "low"
+notes = "A front-end release. Check it works with a keyboard and a screen reader, in every shipped language, and on slow devices."
+version = "1.0.0"
+author = "QuantumCompiler"
+min-plugin = "0.2.0"

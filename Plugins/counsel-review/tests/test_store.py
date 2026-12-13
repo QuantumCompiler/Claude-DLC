@@ -157,7 +157,8 @@ class StoreTest(DataDirCase):
         store.listing()
         with mock.patch.object(store.Folder, 'pin', side_effect=store.Offline('no network')):
             ls = store.listing()
-            self.assertEqual((ls['offline'], ls['error'], len(ls['items'])), (True, 'no network', 2))
+            in_store = len(json.loads((self.folder / 'store.json').read_text())['items'])
+            self.assertEqual((ls['offline'], ls['error'], len(ls['items'])), (True, 'no network', in_store))
             with self.assertRaisesRegex(store.Offline, 'nothing can be installed'):
                 store.install('skill', 'accessibility', yes=True)
 

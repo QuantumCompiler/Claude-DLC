@@ -15,6 +15,158 @@
       "bytes": 3050
     },
     {
+      "kind": "skill",
+      "name": "api-contracts",
+      "title": "API contracts",
+      "summary": "New or changed HTTP or RPC endpoints, OpenAPI/GraphQL/protobuf schemas, or generated client SDKs",
+      "version": "1.0.0",
+      "author": "QuantumCompiler",
+      "min_plugin": "0.2.0",
+      "path": "skills/api-contracts.md",
+      "sha256": "680a3e8bf066e9888240bea9666d15b1a84cf3b99ac0aeea87ff54de905be404",
+      "bytes": 3224
+    },
+    {
+      "kind": "skill",
+      "name": "ci-workflows",
+      "title": "CI workflows",
+      "summary": "GitHub Actions workflows, GitLab CI files, other CI/CD pipeline configuration, and the scripts they run",
+      "version": "1.0.0",
+      "author": "QuantumCompiler",
+      "min_plugin": "0.2.0",
+      "path": "skills/ci-workflows.md",
+      "sha256": "8b680f6b79ab9bb62ed16f17a75ebbd131ed3355b8151cdfce959d4a51a605ac",
+      "bytes": 3022
+    },
+    {
+      "kind": "skill",
+      "name": "docs-drift",
+      "title": "Docs drift",
+      "summary": "Changes to behaviour, commands, configuration, environment variables or public APIs in a repository with docs, READMEs or doc comments",
+      "version": "1.0.0",
+      "author": "QuantumCompiler",
+      "min_plugin": "0.2.0",
+      "path": "skills/docs-drift.md",
+      "sha256": "3c6e9964fd93e54d4ef2e50e8d44acfa42eaabf9b3211300a9271ba19c746017",
+      "bytes": 2682
+    },
+    {
+      "kind": "skill",
+      "name": "i18n",
+      "title": "Internationalisation",
+      "summary": "User-facing text, dates, numbers, currencies, sorting or layout in an app that is (or is meant to be) translated",
+      "version": "1.0.0",
+      "author": "QuantumCompiler",
+      "min_plugin": "0.2.0",
+      "path": "skills/i18n.md",
+      "sha256": "68d292bbb220d3350f0c3a3604df1073ee7a7505a0d7b8d2747b777fdea4bd17",
+      "bytes": 3018
+    },
+    {
+      "kind": "skill",
+      "name": "infrastructure-as-code",
+      "title": "Infrastructure as code",
+      "summary": "Terraform, Kubernetes manifests, Helm charts, Dockerfiles, docker-compose, CloudFormation or Pulumi code",
+      "version": "1.0.0",
+      "author": "QuantumCompiler",
+      "min_plugin": "0.2.0",
+      "path": "skills/infrastructure-as-code.md",
+      "sha256": "103b35c5c89bee33076b9c5aa43698def830075f6a6ba9ff70a9568d6859284c",
+      "bytes": 3004
+    },
+    {
+      "kind": "skill",
+      "name": "observability",
+      "title": "Observability",
+      "summary": "Code that logs, emits metrics or traces, handles failures in services and jobs, or adds a new service path",
+      "version": "1.0.0",
+      "author": "QuantumCompiler",
+      "min_plugin": "0.2.0",
+      "path": "skills/observability.md",
+      "sha256": "83b07ffa5fba3daede911fb2c54b0a16e45e6d99e2c14223cebeba08405bc44a",
+      "bytes": 2901
+    },
+    {
+      "kind": "routine",
+      "name": "api-service",
+      "title": "api-service",
+      "summary": "A backend service. Hold every endpoint to the API's own conventions and its spec, and make sure failures can be seen in production.",
+      "version": "1.0.0",
+      "author": "QuantumCompiler",
+      "min_plugin": "0.2.0",
+      "path": "routines/api-service.toml",
+      "sha256": "4294ccafbea9f57dc99baf41dc5c59fad9d15a8b53302c5ac7a819711910b790",
+      "bytes": 486,
+      "requires": [
+        "api-contracts",
+        "breaking-changes",
+        "security",
+        "error-handling",
+        "observability",
+        "bugs",
+        "missing-tests"
+      ]
+    },
+    {
+      "kind": "routine",
+      "name": "frontend-release",
+      "title": "frontend-release",
+      "summary": "A front-end release. Check it works with a keyboard and a screen reader, in every shipped language, and on slow devices.",
+      "version": "1.0.0",
+      "author": "QuantumCompiler",
+      "min_plugin": "0.2.0",
+      "path": "routines/frontend-release.toml",
+      "sha256": "ced596524e461e77a34e8843702b20e20054e70f7836f4bcd15835b684c8b88b",
+      "bytes": 418,
+      "requires": [
+        "accessibility",
+        "i18n",
+        "bugs",
+        "performance",
+        "missing-tests",
+        "docs-drift"
+      ]
+    },
+    {
+      "kind": "routine",
+      "name": "infra-changes",
+      "title": "infra-changes",
+      "summary": "Infrastructure or CI. Think about what applying it does in production: exposure, replaced resources, secrets, and checks that stop checking.",
+      "version": "1.0.0",
+      "author": "QuantumCompiler",
+      "min_plugin": "0.2.0",
+      "path": "routines/infra-changes.toml",
+      "sha256": "c7cf5acebddec2c3c1bd0d8368eeb1efdbabcdc531a0d2ed0527815724448328",
+      "bytes": 471,
+      "requires": [
+        "infrastructure-as-code",
+        "ci-workflows",
+        "security",
+        "dependencies",
+        "docs-drift"
+      ]
+    },
+    {
+      "kind": "routine",
+      "name": "release-gate",
+      "title": "release-gate",
+      "summary": "Release branch. Report only what should block or delay the release; treat any change to a public API or stored data as Critical unless it is clearly safe.",
+      "version": "1.0.0",
+      "author": "QuantumCompiler",
+      "min_plugin": "0.2.0",
+      "path": "routines/release-gate.toml",
+      "sha256": "84fd057df1bd8eecdb6865a8155193baf1768b125ba87458fda244b0e2f718a9",
+      "bytes": 511,
+      "requires": [
+        "bugs",
+        "security",
+        "breaking-changes",
+        "data-and-migrations",
+        "error-handling",
+        "docs-drift"
+      ]
+    },
+    {
       "kind": "routine",
       "name": "ui-changes",
       "title": "ui-changes",

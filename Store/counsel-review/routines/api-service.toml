@@ -1,0 +1,9 @@
+# For changes to a backend service or its API: contracts and failure handling on top of the usual checks.
+name = "api-service"
+skills = ["api-contracts", "breaking-changes", "security", "error-handling", "observability", "bugs", "missing-tests"]
+hunter = true
+min-level = "low"
+notes = "A backend service. Hold every endpoint to the API's own conventions and its spec, and make sure failures can be seen in production."
+version = "1.0.0"
+author = "QuantumCompiler"
+min-plugin = "0.2.0"

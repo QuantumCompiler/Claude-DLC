@@ -1,0 +1,9 @@
+# The last check before tagging a release: every listed skill runs, and only Medium and Critical findings come back.
+name = "release-gate"
+skills = ["bugs", "security", "breaking-changes", "data-and-migrations", "error-handling", "docs-drift"]
+hunter = false
+min-level = "medium"
+notes = "Release branch. Report only what should block or delay the release; treat any change to a public API or stored data as Critical unless it is clearly safe."
+version = "1.0.0"
+author = "QuantumCompiler"
+min-plugin = "0.2.0"

@@ -26,6 +26,19 @@ class StoreIndexTest(unittest.TestCase):
         self.assertEqual(store.check_folder(SEED), [])
         self.assertEqual(store.flags(SEED, main=SEED), [])
 
+    def test_every_routine_in_the_store_can_be_installed_whole(self):
+        from unittest import mock
+        import os
+        with tempfile.TemporaryDirectory() as data, mock.patch.dict(os.environ, {'CLAUDE_PLUGIN_DATA': data}), \
+                mock.patch.object(store, 'source', lambda: store.Folder(SEED)), \
+                mock.patch.object(store, 'plugin_version', lambda: '0.2.0'):
+            ix = store.fetch_index()
+            for e in ix['index']['items']:
+                if e['kind'] == 'routine':
+                    with self.subTest(routine=e['name']):
+                        plan = store.install('routine', e['name'])['plan']
+                        self.assertEqual(plan[0]['name'], e['name'])
+
     def test_build_index_is_stable_and_check_catches_a_stale_one(self):
         first = (self.pr / 'store.json').read_text()
         store.write_index(self.pr)

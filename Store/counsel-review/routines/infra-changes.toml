@@ -1,0 +1,9 @@
+# For infrastructure and pipeline changes, where one mistake is applied to every environment at once.
+name = "infra-changes"
+skills = ["infrastructure-as-code", "ci-workflows", "security", "dependencies", "docs-drift"]
+hunter = true
+min-level = "medium"
+notes = "Infrastructure or CI. Think about what applying it does in production: exposure, replaced resources, secrets, and checks that stop checking."
+version = "1.0.0"
+author = "QuantumCompiler"
+min-plugin = "0.2.0"

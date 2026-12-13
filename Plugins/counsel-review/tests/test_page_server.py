@@ -103,7 +103,8 @@ class AppServerTest(unittest.TestCase):
         self.assertEqual(self.call('POST', '/api/store/install', {'kind': 'skill', 'name': 'accessibility'}, token=False)[0], 403)
         code, ls = self.call('GET', '/api/store')
         self.assertEqual((code, ls['offline']), (200, False))
-        self.assertEqual({i['name']: i['state'] for i in ls['items']}, {'accessibility': 'available', 'ui-changes': 'available'})
+        states = {i['name']: i['state'] for i in ls['items']}
+        self.assertEqual((states['accessibility'], states['ui-changes'], set(states.values())), ('available', 'available', {'available'}))
         code, item = self.call('GET', '/api/store/item?kind=routine&name=ui-changes')
         self.assertEqual([p['name'] for p in item['plan']], ['ui-changes', 'accessibility'])
         self.assertFalse((self.data / 'store' / 'routines').exists())  # reading never installs
