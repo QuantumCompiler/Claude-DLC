@@ -20,6 +20,7 @@ KEEP = 100  # requests kept per forge host
 EVERY = ('5', '10', '30', '60')  # minutes between checks, for Settings
 
 GITHUB_QUERY = '''query($q: String!) {
+  viewer { login }
   search(query: $q, type: ISSUE, first: 50) {
     nodes { ... on PullRequest {
       number title url isDraft createdAt updatedAt headRefOid headRefName baseRefName
@@ -27,6 +28,9 @@ GITHUB_QUERY = '''query($q: String!) {
     } }
   }
 }'''
+
+
+_seen_me: dict = {}  # your user name per host, as the last check found it
 
 
 def _file() -> Path:
@@ -38,10 +42,10 @@ def _read() -> dict:
         d = json.loads(_file().read_text())
         if isinstance(d, dict):
             return {'checked_at': d.get('checked_at'), 'sources': d.get('sources') or [],
-                    'items': d.get('items') or {}, 'dismissed': d.get('dismissed') or {}}
+                    'items': d.get('items') or {}, 'dismissed': d.get('dismissed') or {}, 'me': d.get('me') or {}}
     except (OSError, ValueError):
         pass
-    return {'checked_at': None, 'sources': [], 'items': {}, 'dismissed': {}}
+    return {'checked_at': None, 'sources': [], 'items': {}, 'dismissed': {}, 'me': {}}
 
 
 def _write(d: dict) -> None:
@@ -59,7 +63,9 @@ def github(runner=forge.run_cli) -> list:
     """Open PRs on github.com waiting for your review (yours or a team's)."""
     out = forge._call(runner, ['gh', 'api', 'graphql', '-f', f'query={GITHUB_QUERY}',
                                '-f', 'q=is:open is:pr archived:false review-requested:@me'], None)
-    nodes = (((json.loads(out or '{}').get('data') or {}).get('search') or {}).get('nodes')) or []
+    data = json.loads(out or '{}').get('data') or {}
+    nodes = (data.get('search') or {}).get('nodes') or []
+    _seen_me['github.com'] = (data.get('viewer') or {}).get('login')
     items = []
     for n in nodes:
         if not n or not n.get('number'):
@@ -75,6 +81,7 @@ def github(runner=forge.run_cli) -> list:
 def gitlab(host: str, runner=forge.run_cli) -> list:
     """Open MRs on one GitLab host where you are a reviewer."""
     me = json.loads(forge._call(runner, ['glab', 'api', '--hostname', host, 'user'], None) or '{}').get('username')
+    _seen_me[host] = me
     if not me:
         raise forge.ForgeError(f'glab couldn’t say who you are on {host}; run `glab auth login --hostname {host}`')
     out = forge._call(runner, ['glab', 'api', '--hostname', host,
@@ -125,7 +132,9 @@ def check(runner=forge.run_cli) -> dict:
             found[k] = it
     # A dismissed request stays dismissed until its head moves; once it's gone, so is the dismissal.
     dismissed = {k: sha for k, sha in d['dismissed'].items() if k in found and found[k].get('head_sha') == sha}
-    _write({'checked_at': now, 'sources': states, 'items': found, 'dismissed': dismissed})
+    me = d['me'] | {h: name for h, name in _seen_me.items() if name}  # who you are on each host, for auto
+    _seen_me.clear()
+    _write({'checked_at': now, 'sources': states, 'items': found, 'dismissed': dismissed, 'me': me})
     # New since the last check, to announce; the first check ever announces nothing.
     new = [] if d['checked_at'] is None else [
         {'key': k, 'title': it['title'], 'repo': it['repo'], 'number': it['number'], 'kind': it['kind'], 'author': it['author']}
@@ -182,6 +191,11 @@ def restore() -> dict:
     d['dismissed'] = {}
     _write(d)
     return view()
+
+
+def me(host: str | None) -> str | None:
+    """Your user name on a forge host, as the last check found it."""
+    return _read()['me'].get(host or '')
 
 
 def due(minutes: float) -> bool:

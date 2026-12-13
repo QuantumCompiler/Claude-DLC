@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { requestToast, statusLine, statusSentence } from '../../src/status'
+import { autoToast, requestToast, statusLine, statusSentence } from '../../src/status'
 import type { HelperState } from '../../src/status'
 import { chipLabel } from '../../hooks/open-chip'
 
@@ -58,4 +58,12 @@ test('a toast for review requests that just arrived', () => {
 test('the chip beside the prompt names the app and the requests waiting', () => {
   expect(chipLabel(0)).toBe('◆ counsel-review')
   expect(chipLabel(3)).toBe('◆ counsel-review · 3')
+})
+
+test('toasts for automatic reviews', () => {
+  expect(autoToast({ event: 'posted', title: 'Fix totals', decision: 'approve', comments: 0 })).toBe('Automatic review of “Fix totals”: approved, 0 comments')
+  expect(autoToast({ event: 'posted', title: 'Fix totals', decision: 'request_changes', comments: 1 })).toBe('Automatic review of “Fix totals”: requested changes, 1 comment')
+  expect(autoToast({ event: 'ready', title: 'Fix totals' })).toBe('Automatic review of “Fix totals” is ready; post it from Reviews')
+  expect(autoToast({ event: 'failed', title: 'Fix totals', why: 'gh is not installed' })).toBe('Automatic review of “Fix totals” failed: gh is not installed')
+  expect(autoToast({ event: 'started' })).toBeUndefined()
 })

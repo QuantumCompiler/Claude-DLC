@@ -14,8 +14,8 @@ import {
   toolCalls, waitsForPerson,
 } from '../src/creator'
 import type { Attached, Block, Chat, Turn } from '../src/creator'
-import { countsText, requestToast, statusLine } from '../src/status'
-import type { HelperState, NewRequest } from '../src/status'
+import { autoToast, countsText, requestToast, statusLine } from '../src/status'
+import type { AutoEntry, HelperState, NewRequest } from '../src/status'
 
 const CREATE_STEPS = 12 // model calls in one go before the creator must hand back to the person
 const POLL_MS = 3000
@@ -244,7 +244,10 @@ async function listen($: EngineInterface, p: PageServer): Promise<void> {
         if (ev['kind'] === 'start_review') await startReviewFromApp($, ev)
         else if (ev['kind'] === 'new_chat') await startChatWith($, typeof ev['args'] === 'string' ? ev['args'] : '', attachOf(ev['attach']))
         else if (ev['kind'] === 'send_review') sendReview($, ev)
-        else if (ev['kind'] === 'inbox') {
+        else if (ev['kind'] === 'auto') {
+          const toast = autoToast((ev['entry'] ?? {}) as AutoEntry)
+          if (toast !== undefined) $.ui.toast(toast)
+        } else if (ev['kind'] === 'inbox') {
           const toast = requestToast(Array.isArray(ev['new']) ? ev['new'] as NewRequest[] : [])
           if (toast !== undefined) $.ui.toast(toast)
           void refresh($)  // the status line's count

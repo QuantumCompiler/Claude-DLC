@@ -73,6 +73,22 @@ class AppServerTest(unittest.TestCase):
         self.assertEqual(self.call('POST', '/api/inbox', {'do': 'nothing'})[0], 400)
         self.assertEqual(self.call('POST', '/api/inbox', {'do': 'restore'})[0], 200)
 
+    def test_auto_policies(self):
+        status, v = self.call('GET', '/api/auto')
+        self.assertEqual(status, 200)
+        self.assertEqual((v['policies'], v['daily_limit'], v['started_today'], v['claude']), ([], 10, 0, None))
+        self.assertIn('default', v['routines'])
+        pol = dict(v['defaults'], name='app-auto', repos=['github.com/acme/app'], routine='default')
+        status, v = self.call('POST', '/api/auto', {'do': 'save', 'policy': pol})
+        self.assertEqual(status, 200)
+        [p] = v['policies']
+        self.assertEqual((p['name'], p['on'], p['mode'], p['problems']), ('app-auto', False, 'draft', []))
+        status, v = self.call('POST', '/api/auto', {'do': 'save', 'policy': dict(pol, repos=['nope'])})
+        self.assertEqual(status, 400)
+        self.assertIn('nope is not a repository', v['error'])
+        self.assertEqual(self.call('POST', '/api/auto', {'do': 'delete', 'name': 'app-auto'})[1]['policies'], [])
+        self.assertEqual(self.call('POST', '/api/auto', {'do': 'run'})[0], 400)
+
     def raw(self, path, cookie=None, host=None):
         c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=10)
         headers = {'Host': host or f'127.0.0.1:{self.port}'}

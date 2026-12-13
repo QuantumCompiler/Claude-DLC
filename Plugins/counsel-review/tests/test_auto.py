@@ -1,0 +1,229 @@
+import json
+import time
+import unittest
+
+from support import DataDirCase
+
+from counsel_core import auto, inbox, runs, settings
+
+URL = 'https://github.com/acme/app/pull/482'
+KEY = 'github:github.com/acme/app#482'
+
+
+def finding(id_, level, **over):
+    x = {'id': id_, 'level': level, 'title': f'{level} thing {id_}', 'file': 'src/x.py', 'start_line': 3, 'end_line': 4,
+         'blurb': f'What is wrong in {id_}.', 'confidence': 'high', 'skills': ['bugs'], 'in_diff': True,
+         'snippet': {'start': 1, 'lines': ['a', 'b', 'c', 'd'], 'flagged': [3, 4]}}
+    return x | over
+
+
+def policy(**over):
+    return {'name': 'app-auto', 'on': True, 'repos': ['github.com/acme/app'], 'routine': 'default'} | over
+
+
+class Runner:
+    """Answers gh like GitHub would when a review is posted, and records the call."""
+
+    def __init__(self):
+        self.calls = []
+
+    def __call__(self, args, cwd=None, stdin=None):
+        self.calls.append({'args': args, 'body': json.loads(stdin) if stdin else None})
+        return json.dumps({'html_url': URL + '#review-1', 'id': 1})
+
+
+class AutoCase(DataDirCase):
+    def waiting(self, **over):
+        item = {'kind': 'github', 'host': 'github.com', 'repo': 'acme/app', 'number': 482, 'title': 'Fix totals',
+                'url': URL, 'author': 'sam', 'draft': False, 'head_sha': 'HEADSHA', 'head': 'feature', 'base': 'main',
+                'created_at': '2026-12-12T10:00:00Z', 'updated_at': '2026-12-12T10:00:00Z', 'first_seen': time.time()}
+        item |= over
+        inbox._write({'checked_at': time.time(), 'sources': [], 'items': {KEY: item}, 'dismissed': {},
+                      'me': {'github.com': 'taylor'}})
+        return inbox.view()['items'][0]
+
+    def fake_review(self, found, phase='done'):
+        """What the headless review leaves behind: a finished run of this PR."""
+        def launch(cmd, cwd, timeout):
+            self.launched = {'cmd': cmd, 'cwd': cwd}
+            d = runs.runs_dir() / time.strftime('%Y%m%d-%H%M%S-a1b2')
+            d.mkdir()
+            (d / 'state.json').write_text(json.dumps({'run_id': d.name, 'phase': phase, 'started_at': time.time(),
+                                                      'inputs': {'mode': 'peer', 'target': URL, 'forge': 'github'}}))
+            (d / 'change.json').write_text(json.dumps({
+                'mode': 'peer', 'forge': 'github', 'repo_root': str(self.tmp), 'review_root': str(self.tmp), 'base': 'main',
+                'base_sha': 'BASESHA', 'head': 'feature', 'head_sha': 'HEADSHA', 'stats': {'files': 1},
+                'files': [{'path': 'src/x.py', 'ranges': [[3, 4]]}],
+                'pr': {'number': 482, 'url': URL, 'title': 'Fix totals', 'author': 'sam'}}))
+            counts = {lv: sum(1 for x in found if x['level'] == lv) for lv in ('critical', 'medium', 'low')}
+            (d / 'findings.json').write_text(json.dumps({'findings': found, 'rejected': [], 'counts': counts}))
+            return 0, 'done'
+        return launch
+
+
+class PolicyTest(AutoCase):
+    def test_save_normalizes_and_refuses_what_is_wrong(self):
+        p = auto.save(policy(repos=['https://github.com/Acme/App/pull/9', 'github.com/acme/app'], authors=['@Sam', 'kim']))
+        self.assertEqual((p['repos'], p['authors'], p['mode'], p['post_min_level']),
+                         (['github.com/acme/app'], ['sam', 'kim'], 'draft', 'medium'))
+        self.assertEqual(auto.load('app-auto')['repos'], ['github.com/acme/app'])
+        text = (auto.folder() / 'app-auto.toml').read_text()
+        self.assertIn('mode = "draft"', text)
+        with self.assertRaisesRegex(ValueError, 'already a policy named app-auto'):
+            auto.save(policy())
+        with self.assertRaises(ValueError) as e:
+            auto.save(policy(name='Bad Name', repos=['nope'], routine='missing', max_comments=99, mode='yolo', extra=1))
+        msg = str(e.exception)
+        for part in ('unknown setting: extra', 'name:', 'nope is not a repository', "no routine 'missing'",
+                     'max_comments', 'mode: one of draft, post'):
+            self.assertIn(part, msg)
+        with self.assertRaisesRegex(ValueError, 'folder: the local copy'):
+            auto.save(policy(name='x', copy='local'))
+        auto.save(policy(name='renamed', mode='post'), old_name='app-auto')
+        self.assertEqual([p['name'] for p in auto.all_policies()], ['renamed'])
+        auto.delete('renamed')
+        self.assertEqual(auto.all_policies(), [])
+
+    def test_a_broken_file_is_listed_with_its_problems_and_never_runs(self):
+        (auto.folder() / 'broken.toml').write_text('name = "broken"\nrepos = []\n')
+        [p] = auto.all_policies()
+        self.assertIn('repos: at least one repository', p['problems'][0])
+        self.assertEqual(auto.plan([self.waiting()]), {})
+
+
+class MatchTest(AutoCase):
+    def test_who_and_what_a_policy_covers_and_why_not(self):
+        auto.save(policy(authors=['sam']))
+        it = self.waiting()
+        self.assertEqual(auto.plan([it], {'github.com': 'taylor'})[KEY], {'policy': 'app-auto', 'mode': 'draft', 'why_not': None})
+        self.assertEqual(auto.plan([self.waiting(author='kim')], {}), {})
+        self.assertEqual(auto.plan([self.waiting(repo='acme/other', url='https://github.com/acme/other/pull/1')], {}), {})
+        self.assertEqual(auto.plan([self.waiting(draft=True)])[KEY]['why_not'], 'it is a draft')
+        self.assertEqual(auto.plan([self.waiting()], {'github.com': 'SAM'})[KEY]['why_not'], 'it is your own')
+        auto.save(policy(authors=['sam'], on=False), old_name='app-auto')
+        self.assertEqual(auto.plan([self.waiting()])[KEY]['why_not'], 'the policy is off')
+
+    def test_limits_and_reviewing_again(self):
+        auto.save(policy(daily_limit=2))
+        it = self.waiting()
+        auto.log({'event': 'started', 'policy': 'app-auto', 'key': KEY, 'head_sha': 'HEADSHA'})
+        self.assertEqual(auto.why_not(auto.load('app-auto'), it, None), 'already reviewed at this commit')
+        moved = self.waiting(head_sha='NEWSHA')
+        self.assertIn('doesn’t review new commits', auto.why_not(auto.load('app-auto'), moved, None))
+        auto.save(policy(daily_limit=2, rereview=True), old_name='app-auto')
+        self.assertIsNone(auto.why_not(auto.load('app-auto'), moved, None))
+        auto.log({'event': 'started', 'policy': 'app-auto', 'key': 'other', 'head_sha': 'x'})
+        self.assertEqual(auto.why_not(auto.load('app-auto'), moved, None), 'the policy’s limit of 2 a day is reached')
+        settings.save({'auto_daily_limit': '1'}, [])
+        self.assertEqual(auto.why_not(auto.load('app-auto'), moved, None), 'today’s limit of 1 automatic reviews is reached')
+
+    def test_consider_starts_one_at_a_time(self):
+        auto.save(policy())
+        started = []
+        ok = lambda *a: {'ok': True, 'why': None}
+        add = lambda p, k: started.append((p, k))
+        out = auto.consider([self.waiting()], {}, starter=add, check_signin=lambda *a: {'ok': False, 'why': 'x'})
+        self.assertEqual((out, started), ([], []))  # signed out: nothing starts
+        self.assertEqual(auto.consider([self.waiting()], {}, starter=add, check_signin=ok), [('app-auto', KEY)])
+        self.assertEqual(started, [('app-auto', KEY)])
+        auto._take_lock('k', 'p')  # this process is alive: a run is going on
+        self.assertEqual(auto.consider([self.waiting()], {}, starter=add, check_signin=ok), [])
+        auto._lock().unlink()
+
+
+class DecideTest(AutoCase):
+    def test_decision_rules(self):
+        p = auto.normalized(policy(approve_when='clean', request_changes_on='critical'))
+        self.assertEqual(auto.decide(p, []), 'approve')
+        self.assertEqual(auto.decide(p, [finding('A', 'low')]), 'approve')  # below the posting level
+        self.assertEqual(auto.decide(p, [finding('A', 'medium')]), 'comment')
+        self.assertEqual(auto.decide(p, [finding('A', 'critical')]), 'request_changes')
+        p = auto.normalized(policy(request_changes_on='medium', post_min_level='low', approve_when='clean'))
+        self.assertEqual(auto.decide(p, [finding('A', 'medium')]), 'request_changes')
+        self.assertEqual(auto.decide(p, [finding('A', 'low')]), 'comment')
+        self.assertEqual(auto.decide(auto.normalized(policy()), []), 'comment')
+
+
+class RunTest(AutoCase):
+    OK = staticmethod(lambda *a: {'ok': True, 'why': None})
+
+    def test_signed_out_is_said_and_tried_again_later(self):
+        auto.save(policy(mode='post'))
+        self.waiting()
+        out = auto.run('app-auto', KEY, launch=self.fake_review([]), runner=Runner(),
+                       check_signin=lambda *a: {'ok': False, 'why': 'run claude auth login'})
+        self.assertEqual((out['event'], out['why']), ('failed', 'run claude auth login'))
+        self.assertIsNone(auto.why_not(auto.load('app-auto'), self.waiting(), None))
+
+    def test_signed_in_reads_auth_status(self):
+        class P:
+            def __init__(self, out):
+                self.stdout = out
+        auth = lambda out: (lambda *a, **k: P(out))
+        self.assertTrue(auto.signed_in('claude', fresh=True, runner=auth('{"loggedIn": true}'))['ok'])
+        s = auto.signed_in('claude', fresh=True, runner=auth('{"loggedIn": false}'))
+        self.assertIn('claude auth login', s['why'])
+        env = auto.clean_env()
+        self.assertFalse(any(k.startswith('ANTHROPIC') for k in env))
+
+    def test_the_headless_run_may_only_review(self):
+        cmd = auto.claude_command(auto.normalized(policy(routine='default')), self.waiting(), 'claude')
+        self.assertEqual(cmd[:3], ['claude', '-p', f'/counsel-review:review peer {URL} --routine default --clone'])
+        self.assertEqual(cmd[cmd.index('--permission-mode') + 1], 'dontAsk')
+        allowed = cmd[cmd.index('--allowedTools') + 1:cmd.index('--no-session-persistence')]
+        self.assertIn('Bash(git *)', allowed)
+        self.assertTrue(any(a.startswith('Edit(//') for a in allowed))
+        self.assertFalse(any(a in ('Bash', 'Bash(*)', 'Bash(gh *)') for a in allowed))
+        self.assertIn('--diff-only', auto.review_args(auto.normalized(policy(copy='diff')), self.waiting()))
+
+    def test_draft_mode_reviews_and_waits(self):
+        auto.save(policy(approve_when='clean'))
+        self.waiting()
+        run = Runner()
+        out = auto.run('app-auto', KEY, check_signin=self.OK, launch=self.fake_review([finding('F1', 'low')]), runner=run)
+        self.assertEqual((out['event'], out['decision'], out['comments']), ('ready', 'approve', 0))
+        self.assertEqual(run.calls, [])  # nothing posted
+        self.assertEqual(self.launched['cmd'][1], '-p')
+        self.assertEqual([e['event'] for e in auto.read_log()], ['ready', 'started'])
+        d = runs.runs_dir() / out['run_id']
+        self.assertEqual(json.loads((d / 'auto.json').read_text())['policy'], 'app-auto')
+        self.assertIsNone(auto.running())
+        # Done at this commit: the next check leaves it alone.
+        self.assertEqual(auto.run('app-auto', KEY, check_signin=self.OK, launch=self.fake_review([]), runner=run),
+                         {'skipped': 'already reviewed at this commit'})
+
+    def test_post_mode_posts_what_the_policy_allows(self):
+        auto.save(policy(mode='post', post_min_level='medium', max_comments=1, request_changes_on='critical', include_fixes=False))
+        self.waiting()
+        run = Runner()
+        found = [finding('F1', 'medium'), finding('F2', 'critical', fix='deny()', fix_lang='py'), finding('F3', 'low')]
+        out = auto.run('app-auto', KEY, check_signin=self.OK, launch=self.fake_review(found), runner=run)
+        self.assertEqual((out['event'], out['decision'], out['comments'], out['link']),
+                         ('posted', 'request_changes', 1, URL + '#review-1'))
+        [call] = run.calls
+        body = call['body']
+        self.assertEqual(body['event'], 'REQUEST_CHANGES')
+        [c] = body['comments']  # one comment at most: the Critical first
+        self.assertIn('critical thing F2', c['body'])
+        self.assertIn('What is wrong in F2.', c['body'])
+        self.assertNotIn('deny()', c['body'])  # include_fixes is off
+        self.assertIn('1 comment below (1 Critical). 1 more at Medium or above are left out.', body['body'])
+
+    def test_a_failed_review_is_logged_and_posts_nothing(self):
+        auto.save(policy(mode='post'))
+        self.waiting()
+        run = Runner()
+        out = auto.run('app-auto', KEY, check_signin=self.OK, launch=lambda c, w, t: (1, 'gh: not logged in'), runner=run)
+        self.assertEqual((out['event'], out['why']), ('failed', 'gh: not logged in'))
+        # Not tried again by itself at the same commit; a new commit gets a new try.
+        self.assertEqual(auto.run('app-auto', KEY, check_signin=self.OK, launch=self.fake_review([]), runner=run),
+                         {'skipped': 'the last try at this commit failed; see the log'})
+        auto.save(policy(mode='post', rereview=True), old_name='app-auto')
+        self.waiting(head_sha='NEWSHA')
+        out = auto.run('app-auto', KEY, check_signin=self.OK, launch=self.fake_review([], phase='reviewing'), runner=run)
+        self.assertEqual((out['event'], out['why']), ('failed', 'the review ended at reviewing, not done'))
+        self.assertEqual(run.calls, [])
+
+
+if __name__ == '__main__':
+    unittest.main()

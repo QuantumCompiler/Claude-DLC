@@ -1,0 +1,557 @@
+"""Automatic reviews: your standing permission for counsel-review to review PRs/MRs that ask for your review,
+and post as you, within rules you set.
+
+A policy (auto/<name>.toml in the data folder, never in git) says where it applies (repositories, authors),
+what runs (a routine, on a clone, the diff or a local folder), what may be posted (from which level, how
+many) and what decision to make (approve when clean, request changes on a level, else comment). A policy is
+switched on only from the app; a new one starts in draft mode, where the review waits for your click.
+
+While Claude Code runs, the request checker hands each new request to consider(): one that a policy
+covers, within the day's limits, gets a headless `claude -p` review (run()), and then plain code, not
+Claude, picks the findings, sets the decision, generates the report and, in post mode, posts it. Every
+step goes in auto/log.jsonl.
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import tomllib
+from pathlib import Path
+
+from . import LEVELS, forge, paths
+
+NAME = re.compile(r'^[a-z0-9][a-z0-9-]{0,47}$')
+COPIES = ('clone', 'diff', 'local')
+MODES = ('draft', 'post')
+APPROVE = ('clean', 'never')
+REQUEST_CHANGES = ('critical', 'medium', 'never')
+DAILY_MAX = 100
+COMMENTS_MAX = 50
+RUN_SECONDS = 60 * 60  # a review that takes longer than this is stopped
+DEFAULTS = {
+    'name': '', 'title': '', 'on': False, 'repos': [], 'authors': [], 'skip_drafts': True,
+    'routine': 'default', 'copy': 'clone', 'folder': '', 'post_min_level': 'medium', 'max_comments': 10,
+    'include_fixes': True, 'approve_when': 'never', 'request_changes_on': 'never', 'rereview': False,
+    'daily_limit': 0, 'mode': 'draft',
+}
+ORDER = list(DEFAULTS)
+
+
+class Busy(Exception):
+    pass
+
+
+# ---------- policies ----------
+
+def folder() -> Path:
+    d = paths.local_dir('auto')
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _file(name: str) -> Path:
+    if not isinstance(name, str) or not NAME.match(name):
+        raise ValueError('a policy name is lowercase letters, digits and dashes, like billing-auto')
+    return folder() / f'{name}.toml'
+
+
+def repo_key(text: str) -> str | None:
+    """A repository as host/owner/name, from that or from a link to it or to one of its PRs/MRs."""
+    t = (text or '').strip().rstrip('/')
+    if not t:
+        return None
+    t = re.sub(r'^[a-z]+://', '', t)
+    t = re.sub(r'\.git$', '', t)
+    t = re.split(r'/-/|/pull/|/merge_requests/', t)[0]
+    parts = [p for p in t.split('/') if p]
+    if len(parts) < 3 or '.' not in parts[0]:
+        return None
+    return '/'.join(parts).lower()
+
+
+def problems(raw) -> list:
+    """What is wrong with a policy, as sentences a person can act on; none when it can be saved."""
+    from . import routines
+    if not isinstance(raw, dict):
+        return ['a policy is a table of settings']
+    out = []
+    unknown = sorted(set(raw) - set(DEFAULTS))
+    if unknown:
+        out.append(f"unknown setting{'s' if len(unknown) > 1 else ''}: {', '.join(unknown)}")
+    p = DEFAULTS | raw
+    if not isinstance(p['name'], str) or not NAME.match(p['name']):
+        out.append('name: lowercase letters, digits and dashes, like billing-auto')
+    if not isinstance(p['title'], str) or len(p['title']) > 100 or '\n' in p['title']:
+        out.append('title: one line of at most 100 characters')
+    for key in ('on', 'skip_drafts', 'include_fixes', 'rereview'):
+        if not isinstance(p[key], bool):
+            out.append(f'{key}: true or false')
+    if not isinstance(p['repos'], list) or not p['repos'] or len(p['repos']) > 50:
+        out.append('repos: at least one repository, like github.com/acme/billing-service (at most 50)')
+    else:
+        bad = [r for r in p['repos'] if not isinstance(r, str) or repo_key(r) is None]
+        if bad:
+            out.append(f"repos: {', '.join(map(str, bad))} {'is' if len(bad) == 1 else 'are'} not a repository; "
+                       'write host/owner/name, like github.com/acme/billing-service, or paste its link')
+    if not isinstance(p['authors'], list) or len(p['authors']) > 100 or not all(
+            isinstance(a, str) and re.fullmatch(r'@?[A-Za-z0-9][A-Za-z0-9._-]{0,99}', a.strip()) for a in p['authors']):
+        out.append('authors: user names, like sam (empty: anyone who asks you)')
+    if not isinstance(p['routine'], str) or not p['routine']:
+        out.append('routine: the routine to run')
+    else:
+        try:
+            routines.load(p['routine'])
+        except Exception:
+            out.append(f"routine: there is no routine {p['routine']!r}")
+    if p['copy'] not in COPIES:
+        out.append(f"copy: one of {', '.join(COPIES)}")
+    elif p['copy'] == 'local':
+        f = p['folder']
+        if not isinstance(f, str) or not f.strip():
+            out.append('folder: the local copy of the repository, when copy is local')
+        elif not Path(os.path.expanduser(f)).is_dir():
+            out.append(f'folder: {f} is not a folder on this computer')
+    if p['post_min_level'] not in LEVELS:
+        out.append(f"post_min_level: one of {', '.join(LEVELS)}")
+    m = p['max_comments']
+    if not isinstance(m, int) or isinstance(m, bool) or not 0 <= m <= COMMENTS_MAX:
+        out.append(f'max_comments: a whole number from 0 to {COMMENTS_MAX}')
+    if p['approve_when'] not in APPROVE:
+        out.append(f"approve_when: one of {', '.join(APPROVE)}")
+    if p['request_changes_on'] not in REQUEST_CHANGES:
+        out.append(f"request_changes_on: one of {', '.join(REQUEST_CHANGES)}")
+    dl = p['daily_limit']
+    if not isinstance(dl, int) or isinstance(dl, bool) or not 0 <= dl <= DAILY_MAX:
+        out.append(f'daily_limit: a whole number from 0 (no limit of its own) to {DAILY_MAX}')
+    if p['mode'] not in MODES:
+        out.append(f"mode: one of {', '.join(MODES)}")
+    return out
+
+
+def normalized(raw: dict) -> dict:
+    p = DEFAULTS | raw
+    p['repos'] = list(dict.fromkeys(repo_key(r) for r in p['repos']))
+    p['authors'] = list(dict.fromkeys(a.strip().lstrip('@').lower() for a in p['authors'] if a.strip()))
+    p['folder'] = p['folder'].strip() if p['copy'] == 'local' else ''
+    return {k: p[k] for k in ORDER}
+
+
+def to_toml(p: dict) -> str:
+    lines = ['# A counsel-review automatic review policy. Switch it on in the app’s Settings.']
+    for k in ORDER:
+        lines.append(f'{k} = {json.dumps(p[k], ensure_ascii=False)}')
+    return '\n'.join(lines) + '\n'
+
+
+def load(name: str) -> dict:
+    f = _file(name)
+    if not f.exists():
+        raise ValueError(f'there is no automatic review policy {name!r}')
+    with f.open('rb') as fh:
+        raw = tomllib.load(fh)
+    bad = problems(raw)
+    if bad:
+        raise ValueError(f'{f.name}: ' + '; '.join(bad))
+    return normalized(raw)
+
+
+def all_policies() -> list:
+    """Every policy, by name, each with its problems when its file can't be used (it then never runs)."""
+    out = []
+    for f in sorted(folder().glob('*.toml')):
+        try:
+            with f.open('rb') as fh:
+                raw = tomllib.load(fh)
+            bad = problems(raw)
+        except (OSError, tomllib.TOMLDecodeError) as e:
+            raw, bad = {'name': f.stem}, [f'can’t read it: {e}']
+        p = normalized({k: v for k, v in raw.items() if k in DEFAULTS}) if not bad else DEFAULTS | {'name': f.stem}
+        out.append(p | {'problems': bad})
+    return out
+
+
+def save(raw: dict, old_name: str | None = None) -> dict:
+    """Writes a policy, all or nothing: refused with its problems, or when the name belongs to another one.
+    A new policy is saved off and in draft mode unless the form says otherwise (the app's own form only)."""
+    bad = problems(raw)
+    if bad:
+        raise ValueError('; '.join(bad))
+    p = normalized(raw)
+    f = _file(p['name'])
+    if old_name != p['name'] and f.exists():
+        raise ValueError(f"there is already a policy named {p['name']}; choose another name")
+    if old_name is not None and old_name != p['name']:
+        old = _file(old_name)
+        if not old.exists():
+            raise ValueError(f'there is no policy {old_name!r} to rename')
+    tmp = f.with_suffix('.tmp')
+    tmp.write_text(to_toml(p))
+    os.replace(tmp, f)
+    if old_name is not None and old_name != p['name']:
+        _file(old_name).unlink(missing_ok=True)
+    return p
+
+
+def delete(name: str) -> dict:
+    f = _file(name)
+    if not f.exists():
+        raise ValueError(f'there is no policy {name!r}')
+    f.unlink()
+    return {'deleted': name}
+
+
+# ---------- the log and the day's limits ----------
+
+def _log_file() -> Path:
+    return folder() / 'log.jsonl'
+
+
+def log(entry: dict) -> dict:
+    e = {'at': time.time()} | entry
+    with _log_file().open('a') as fh:
+        fh.write(json.dumps(e) + '\n')
+    return e
+
+
+def read_log(limit: int = 200) -> list:
+    """The newest entries first."""
+    try:
+        lines = _log_file().read_text().splitlines()
+    except OSError:
+        return []
+    out = []
+    for line in reversed(lines):
+        try:
+            out.append(json.loads(line))
+        except ValueError:
+            continue
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _today_start(now: float) -> float:
+    t = time.localtime(now)
+    return time.mktime((t.tm_year, t.tm_mon, t.tm_mday, 0, 0, 0, 0, 0, -1))
+
+
+def started_today(now: float | None = None, policy: str | None = None) -> int:
+    now = time.time() if now is None else now
+    since = _today_start(now)
+    return sum(1 for e in read_log(5000) if e.get('event') == 'started' and e.get('at', 0) >= since
+               and (policy is None or e.get('policy') == policy))
+
+
+def daily_limit() -> int:
+    from . import settings
+    try:
+        return int(settings.load()['auto_daily_limit'])
+    except (ValueError, KeyError):
+        return int(settings.DEFAULTS['auto_daily_limit'])
+
+
+def _done_before(key: str, head_sha: str, policy: str) -> dict | None:
+    """The last time this policy started on this request: any commit, or this commit when given."""
+    for e in read_log(5000):
+        if e.get('event') == 'started' and e.get('key') == key and e.get('policy') == policy:
+            if not head_sha or e.get('head_sha') == head_sha:
+                return e
+    return None
+
+
+# ---------- what a policy picks up ----------
+
+def covers(p: dict, item: dict) -> bool:
+    """Whether the request is in the policy's scope: its repository and, when the policy names some, author."""
+    repo = f"{item.get('host', '')}/{item.get('repo', '')}".lower()
+    if repo not in p['repos']:
+        return False
+    return not p['authors'] or (item.get('author') or '').lower() in p['authors']
+
+
+def why_not(p: dict, item: dict, me: str | None, now: float | None = None) -> str | None:
+    """Why a covered request won't be reviewed now, in words; None when it will be."""
+    if not p['on']:
+        return 'the policy is off'
+    if p['skip_drafts'] and item.get('draft'):
+        return 'it is a draft'
+    if me and (item.get('author') or '').lower() == me.lower():
+        return 'it is your own'
+    key = item.get('key') or ''
+    if _done_before(key, item.get('head_sha') or '', p['name']):
+        failed = any(e.get('event') == 'failed' and e.get('key') == key and e.get('head_sha') == item.get('head_sha')
+                     and e.get('policy') == p['name'] for e in read_log(5000))
+        # A failed try isn't repeated by itself (it would use up the day's limit): the log says why.
+        return 'the last try at this commit failed; see the log' if failed else 'already reviewed at this commit'
+    if not p['rereview'] and _done_before(key, '', p['name']):
+        return 'already reviewed (the policy doesn’t review new commits)'
+    if started_today(now) >= daily_limit():
+        return f'today’s limit of {daily_limit()} automatic reviews is reached'
+    if p['daily_limit'] and started_today(now, p['name']) >= p['daily_limit']:
+        return f"the policy’s limit of {p['daily_limit']} a day is reached"
+    return None
+
+
+def plan(items: list, me: dict | None = None, now: float | None = None) -> dict:
+    """For each request a policy covers: which policy, and whether it will be reviewed now or why not.
+    me: your user name per forge host. The first usable policy that covers a request is the one used."""
+    usable = [p for p in all_policies() if not p['problems']]
+    out = {}
+    for it in items:
+        for p in usable:
+            if covers(p, it):
+                why = why_not(p, it, (me or {}).get(it.get('host')), now)
+                out[it['key']] = {'policy': p['name'], 'mode': p['mode'], 'why_not': why}
+                break
+    return out
+
+
+# ---------- one run ----------
+
+def _lock() -> Path:
+    return folder() / 'running.json'
+
+
+def running() -> dict | None:
+    """The run going on now, if any (a lock left by a run that died is cleared)."""
+    try:
+        r = json.loads(_lock().read_text())
+    except (OSError, ValueError):
+        return None
+    try:
+        os.kill(int(r.get('pid', 0)), 0)
+    except (OSError, ValueError, TypeError):
+        _lock().unlink(missing_ok=True)
+        return None
+    return r
+
+
+def _take_lock(key: str, policy: str) -> None:
+    if running():
+        raise Busy('another automatic review is running')
+    tmp = _lock().with_suffix('.tmp')
+    tmp.write_text(json.dumps({'pid': os.getpid(), 'key': key, 'policy': policy, 'at': time.time()}))
+    os.replace(tmp, _lock())
+
+
+def review_args(p: dict, item: dict) -> list:
+    """The arguments of /counsel-review:review for this request under this policy."""
+    args = ['peer', item['url'], '--routine', p['routine']]
+    if p['copy'] == 'clone':
+        args.append('--clone')
+    elif p['copy'] == 'diff':
+        args.append('--diff-only')
+    else:
+        args += ['--repo', os.path.expanduser(p['folder'])]
+    return args
+
+
+def _quote(a: str) -> str:
+    return a if re.fullmatch(r'[A-Za-z0-9_./:@#!%+=,-]+', a) else '"' + a.replace('"', '\\"') + '"'
+
+
+def claude_command(p: dict, item: dict, claude: str = 'claude') -> list:
+    """The headless Claude Code run: the review and nothing else. It may read and search, run git and
+    counsel-review's own script, start the review agents and write in counsel-review's data folder;
+    everything else is refused (dontAsk), so it can't post, push or change your files."""
+    script = Path(__file__).resolve().parent.parent / 'counsel.py'
+    data = paths.data_dir()
+    prompt = '/counsel-review:review ' + ' '.join(_quote(a) for a in review_args(p, item))
+    allowed = ['Read', 'Grep', 'Glob', 'Agent', f'Edit(/{data}/**)',  # Edit rules cover every file-writing tool
+               f'Bash(python3 "{script}" *)', f'Bash(python3 {script} *)', 'Bash(git *)']
+    return [claude, '-p', prompt, '--permission-mode', 'dontAsk', '--allowedTools', *allowed,
+            '--no-session-persistence', '--output-format', 'text']
+
+
+def clean_env() -> dict:
+    """The environment for a Claude Code run of its own: without the variables of the session that started
+    the page server (a desktop app session signs in through the app, which a run of its own can't)."""
+    env = {k: v for k, v in os.environ.items()
+           if not (k.startswith('CLAUDE') or k.startswith('ANTHROPIC')) or k == 'CLAUDE_PLUGIN_DATA'}
+    return env | {'COUNSEL_AUTO': '1'}
+
+
+_signin = {'at': 0.0, 'ok': None, 'why': None}
+SIGNIN_SECONDS = 300
+
+
+def signed_in(claude: str | None = None, fresh: bool = False, runner=subprocess.run) -> dict:
+    """Whether Claude Code's command line can run a review on its own: installed and signed in. Asked at
+    most every five minutes."""
+    if not fresh and _signin['ok'] is not None and time.time() - _signin['at'] < SIGNIN_SECONDS:
+        return {'ok': _signin['ok'], 'why': _signin['why']}
+    exe = claude or shutil.which('claude')
+    ok, why = False, None
+    if not exe:
+        why = 'Claude Code’s command line (claude) is not installed or not on the PATH'
+    else:
+        try:
+            p = runner([exe, 'auth', 'status'], capture_output=True, text=True, timeout=30, env=clean_env(),
+                       cwd=str(paths.data_dir()))
+            ok = bool(json.loads(p.stdout or '{}').get('loggedIn'))
+        except (OSError, ValueError, subprocess.SubprocessError):
+            ok = False
+        if not ok:
+            why = 'Claude Code’s command line isn’t signed in: run `claude auth login` in a terminal once'
+    _signin.update(at=time.time(), ok=ok, why=why)
+    return {'ok': ok, 'why': why}
+
+
+def _launch(cmd: list, cwd: str, timeout: float) -> tuple[int, str]:
+    env = clean_env()
+    try:
+        p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout, env=env)
+    except FileNotFoundError:
+        return 127, f'{cmd[0]} is not installed or not on the PATH'
+    except subprocess.TimeoutExpired:
+        return 124, f'the review took longer than {int(timeout / 60)} minutes and was stopped'
+    return p.returncode, (p.stdout or '')[-2000:] + (p.stderr or '')[-2000:]
+
+
+def _find_run(url: str, since: float) -> Path | None:
+    from . import runs
+    best = None
+    for d in runs.runs_dir().iterdir():
+        try:
+            st = json.loads((d / 'state.json').read_text())
+        except (OSError, ValueError):
+            continue
+        if st.get('inputs', {}).get('target') == url and st.get('started_at', 0) >= since - 5:
+            if best is None or st['started_at'] > best[0]:
+                best = (st['started_at'], d)
+    return best[1] if best else None
+
+
+def decide(p: dict, found: list) -> str:
+    """comment, approve or request_changes, from the policy's rules and every finding the review kept."""
+    lv = {x['level'] for x in found}
+    if p['request_changes_on'] == 'critical' and 'critical' in lv:
+        return 'request_changes'
+    if p['request_changes_on'] == 'medium' and lv & {'critical', 'medium'}:
+        return 'request_changes'
+    at_or_above = LEVELS[:LEVELS.index(p['post_min_level']) + 1]
+    if p['approve_when'] == 'clean' and not lv & set(at_or_above):
+        return 'approve'
+    return 'comment'
+
+
+def _best_spot(f: dict) -> int:
+    from . import triage
+    for i, x in enumerate(triage.locations(f)):
+        if x.get('in_diff', True):
+            return i
+    return 0
+
+
+def _summary(p: dict, posted: list, found: list, decision: str) -> str:
+    def counts(xs):
+        bits = [f"{sum(1 for x in xs if x['level'] == lv)} {lv.capitalize()}" for lv in LEVELS
+                if any(x['level'] == lv for x in xs)]
+        return ', '.join(bits)
+    level = p['post_min_level'].capitalize()
+    if not posted:
+        text = f'No problems at {level} or above.' if p['post_min_level'] != 'low' else 'No problems found.'
+    else:
+        text = f'{len(posted)} comment{"" if len(posted) == 1 else "s"} below ({counts(posted)}).'
+        more = sum(1 for x in found if x['level'] in LEVELS[:LEVELS.index(p['post_min_level']) + 1]) - len(posted)
+        if more > 0:
+            text += f' {more} more at {level} or above are left out.'
+    return text
+
+
+def apply(run_dir, p: dict) -> dict:
+    """Plain code, not Claude: adds the findings the policy posts (each with its own text as the comment, on
+    a changed line when it has one), sets the decision and the summary, and generates the report."""
+    from . import generated, triage
+    d = Path(run_dir)
+    found = json.loads((d / 'findings.json').read_text()).get('findings', [])
+    keep = LEVELS[:LEVELS.index(p['post_min_level']) + 1]
+    rank = {lv: i for i, lv in enumerate(LEVELS)}
+    chosen = sorted([f for f in found if f['level'] in keep], key=lambda f: rank[f['level']])[:p['max_comments']]
+    for f in chosen:
+        triage.save(d, f['id'], added=True, custom=False)
+        triage.written(d, f['id'], f.get('blurb') or f['title'], anchor=_best_spot(f),
+                       include_fix=p['include_fixes'] and bool(f.get('fix')))
+    decision = decide(p, found)
+    triage.save_review(d, decision=decision, comment=_summary(p, chosen, found, decision), stage='ready')
+    rep = generated.generate(d)
+    (d / 'auto.json').write_text(json.dumps({'policy': p['name'], 'mode': p['mode'], 'at': time.time()}))
+    return {'decision': decision, 'comments': len(chosen), 'report': rep['n']}
+
+
+def run(name: str, key: str, claude: str | None = None, launch=_launch, runner=forge.run_cli,
+        check_signin=signed_in) -> dict:
+    """Reviews one request under one policy, start to end: the headless review, then the post step. What
+    happened is logged and returned. Raises Busy when another automatic review is running."""
+    from . import comments, inbox
+    p = load(name)
+    item = next((it for it in inbox.view()['items'] if it['key'] == key), None)
+    if item is None:
+        raise ValueError(f'{key} is not waiting for your review any more')
+    if not covers(p, item):
+        raise ValueError(f'the policy {name} does not cover {key}')
+    why = why_not(p, item, inbox.me(item.get('host')))
+    if why:
+        log({'event': 'skipped', 'policy': name, 'key': key, 'url': item['url'], 'title': item['title'],
+             'head_sha': item.get('head_sha'), 'why': why})
+        return {'skipped': why}
+    s = check_signin(claude)
+    if not s['ok']:  # not tied to this commit: it is tried again once you sign in
+        return log({'event': 'failed', 'policy': name, 'key': key, 'url': item['url'], 'title': item['title'],
+                    'why': s['why']})
+    _take_lock(key, name)
+    base = {'policy': name, 'key': key, 'url': item['url'], 'title': item['title'], 'head_sha': item.get('head_sha')}
+    try:
+        log(base | {'event': 'started', 'mode': p['mode']})
+        t0 = time.time()
+        exe = claude or shutil.which('claude') or 'claude'
+        cwd = os.path.expanduser(p['folder']) if p['copy'] == 'local' else str(paths.data_dir())
+        code, out = launch(claude_command(p, item, exe), cwd, RUN_SECONDS)
+        d = _find_run(item['url'], t0)
+        if d is None or code != 0:
+            why = out.strip().splitlines()[-1] if out.strip() else f'the review stopped (exit {code})'
+            return log(base | {'event': 'failed', 'why': why, 'run_id': d.name if d else None})
+        st = json.loads((d / 'state.json').read_text())
+        if st.get('phase') != 'done':
+            return log(base | {'event': 'failed', 'run_id': d.name,
+                               'why': st.get('error') or f"the review ended at {st.get('phase')}, not done"})
+        result = apply(d, p)
+        if p['mode'] == 'draft':
+            return log(base | {'event': 'ready', 'run_id': d.name} | result)
+        comments.build(d, runner=runner, from_report=True)
+        posted = comments.post(d, yes=True, runner=runner)
+        return log(base | {'event': 'posted', 'run_id': d.name, 'link': posted.get('url')} | result)
+    except Busy:
+        raise
+    except Exception as e:  # anything else: logged, so it shows in the app
+        return log(base | {'event': 'failed', 'why': str(e)})
+    finally:
+        r = running()
+        if r and r.get('pid') == os.getpid():
+            _lock().unlink(missing_ok=True)
+
+
+def start(name: str, key: str) -> None:
+    """Starts run() in a process of its own, apart from the page server, so a review keeps going (and its
+    result is posted) even if the server stops."""
+    script = Path(__file__).resolve().parent.parent / 'counsel.py'
+    subprocess.Popen([sys.executable, str(script), 'auto', 'run', '--policy', name, '--key', key],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+                     start_new_session=True, env=os.environ.copy())
+
+
+def consider(items: list, me: dict | None = None, starter=start, check_signin=signed_in) -> list:
+    """After each check: starts the first request a policy will review now (one at a time); returns
+    what was started as [(policy, key)]. Nothing starts while Claude Code's command line is signed out."""
+    if running():
+        return []
+    todo = [(k, a) for k, a in plan(items, me).items() if a['why_not'] is None]
+    if not todo or not check_signin()['ok']:
+        return []
+    for key, a in todo:
+        starter(a['policy'], key)
+        return [(a['policy'], key)]
+    return []

@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.6.4.
+Status: version 0.7.0.
 
 ## Install
 
@@ -60,6 +60,7 @@ Change the defaults with **Save mode and routine as my defaults** on the New Rev
 - **Defaults:** mode and routine, for `/cr self` and the New Review form.
 - **Models:** the hunter's and the reviewers' (`inherit` is this session's model; `haiku`, `sonnet`, `opus`, `fable`).
 - **Review requests:** whether to check for PRs and MRs waiting for your review, and how often (every 5, 10, 30 or 60 minutes; see [Waiting for your review](#waiting-for-your-review)).
+- **Automatic reviews:** at most how many a day, and the page for policies and their log (see [Automatic reviews](#automatic-reviews)).
 - **GitLab:** self-hosted GitLab servers, comma-separated.
 - **Git access tokens:** a GitHub and a GitLab token, each optional (see below).
 
@@ -77,6 +78,7 @@ hunter_model = "sonnet"
 reviewer_model = "inherit"
 inbox = "on"                            # check for review requests
 inbox_every = "10"                      # minutes: 5, 10, 30 or 60
+auto_daily_limit = "10"                 # automatic reviews a day, every policy together
 ```
 
 ### Git access tokens
@@ -253,6 +255,27 @@ It asks; nothing is sent to it. So it needs no public address, webhook or admin 
 
 Each request shows its repository, author and last update, and **reviewed before** (with **new commits since** when it moved on) when you've reviewed it already. **Review** opens New Review on it, as a PR or MR; **Open** opens it on GitHub or GitLab; **Dismiss** hides it until it gets new commits, and **Show them** brings the dismissed ones back. **Check now** asks at once. What it found is kept in `inbox.json` in the data folder. Nothing checks while Claude Code is closed.
 
+A request an [automatic review](#automatic-reviews) policy covers says so under it: **auto · <policy>**, and whether it will be reviewed now or why not (a draft, your own, already reviewed at this commit, a daily limit reached, or Claude Code's command line signed out).
+
+### Automatic reviews
+
+Settings → Automatic reviews → **Manage policies and see what ran** gives counsel-review your standing permission to review requests that ask for you, and to post within your rules, while Claude Code runs. Each permission is a **policy**, its own file in `auto/<name>.toml` in the data folder, so it never goes in a repository and is easy to copy to another policy. A policy says:
+
+| | |
+|---|---|
+| **Which requests** | Repositories (host/owner/name, or a pasted link); authors (empty: anyone who asks you); whether to skip drafts; whether new commits get a fresh review. Your own PRs/MRs never do. |
+| **How it reviews** | The routine, and the code it reads: a fresh clone, the diff only, or a local copy (read, never changed). |
+| **What it posts** | Comments from which level (Critical only, Medium and up, everything), at most how many, and whether suggested fixes go with them. |
+| **The decision** | Approve when nothing is found at that level, or never; request changes on Critical, on Medium and up, or never; otherwise comment only. |
+| **Limits** | Its own daily limit, under the overall one in Settings (10 a day by default, every policy together). |
+| **Permission** | **Draft** (the default): the review and its report wait in Reviews for you to press Post. **Post as me**: posted as soon as it is done, under your account. And **On** or **Off**: a new policy starts off. |
+
+Policies are made, changed and switched on only on that page: there is no command for it, and Claude doesn't edit them. Switching on a policy that posts asks you first.
+
+When a check finds a request a policy will review, counsel-review runs the review in a Claude Code process of its own (`claude -p` with the review skill), one at a time. That process may read, search, run `git` and counsel-review's own script, start the review agents and write in counsel-review's data folder; everything else is refused, so it can't post, push or change your files. Then plain code, not Claude, picks what goes: each finding at or above your level, most severe first, as its own comment, with the summary and decision from your rules. A toast says when a review is ready or posted, or failed. Reviews it started carry an **auto · <policy>** tag, and the page lists every review, post and skip with its reason.
+
+It needs Claude Code's command line signed in on its own: run `claude auth login` in a terminal once (the desktop app's sign-in doesn't carry over). Until then nothing runs, and the page says so.
+
 ### Generate report
 
 Under the findings, **Generate report** takes you through three steps, each opening once the one before is done:
@@ -337,5 +360,6 @@ The first runs the helper's tests, the second the mod's. `claude plugin validate
 - Posting a review of your own branch needs the branch pushed and clean: the PR's head must be your local HEAD.
 - GitHub Enterprise hosts aren't recognised from the remote yet; name the PR as `#N` to review one.
 - A review of another repository than the conversation's own reads and runs commands there from this conversation; Claude Code may ask for permission to work in that folder.
+- Automatic reviews run only while Claude Code is open, one at a time. A review that fails isn't tried again at the same commit by itself; the log says why.
 - Clones for reviews without a local copy stay in `<data>/clones/` until you delete them.
 - Peer mode hands the PR's description, comments and code to the review agents, which can run commands. Review PRs from people you don't trust with care.

@@ -134,6 +134,16 @@ def inbox_view(v: dict | None = None) -> dict:
         s = settings.DEFAULTS
     v = dict(v or inbox.view())
     v.pop('new', None)
+    from counsel_core import auto
+    try:
+        plan = auto.plan(v['items'], inbox._read()['me'])
+        if any(a['why_not'] is None for a in plan.values()):
+            signin = auto.signed_in()
+            if not signin['ok']:
+                plan = {k: a | {'why_not': a['why_not'] or signin['why']} for k, a in plan.items()}
+    except Exception:  # a broken policy file never hides the list
+        plan = {}
+    v['items'] = [it | {'auto': plan.get(it['key'])} for it in v['items']]
     return v | {'on': s['inbox'] == 'on', 'every': int(s['inbox_every'])}
 
 
@@ -144,6 +154,51 @@ def check_inbox(relay) -> dict:
     v = inbox.check()
     relay.add_event({'kind': 'inbox', 'count': len(v['items']), 'new': v['new']})
     return inbox_view(v)
+
+
+def auto_state() -> dict:
+    """The Automatic reviews part of Settings: every policy, the day's limit and count, the run going on
+    now, the log, and the routines a policy can use."""
+    from counsel_core import auto, routines
+    return {'policies': auto.all_policies(), 'daily_limit': auto.daily_limit(), 'started_today': auto.started_today(),
+            'running': auto.running(), 'log': auto.read_log(100), 'routines': routines.names(),
+            'claude': auto.signed_in() if any(p['on'] for p in auto.all_policies()) else None,
+            'defaults': auto.DEFAULTS}
+
+
+def save_auto(body) -> dict:
+    from counsel_core import auto
+    if not isinstance(body, dict):
+        raise ValueError('expected {"do": "save", "policy": {...}} or {"do": "delete", "name": ...}')
+    if body.get('do') == 'save':
+        old = body.get('old_name')
+        if old is not None and not isinstance(old, str):
+            raise ValueError('old_name must be text')
+        auto.save(body.get('policy'), old_name=old or None)
+    elif body.get('do') == 'delete':
+        auto.delete(body.get('name'))
+    else:
+        raise ValueError('do must be save or delete')
+    return auto_state()
+
+
+def watch_auto(relay, every_seconds: float = 20.0) -> None:
+    """While the server runs: starts the next request a policy will review (one at a time), and tells the
+    mod when an automatic review is ready, posted or failed, for a toast."""
+    from counsel_core import auto, inbox
+    seen = time.time()
+    while True:
+        try:
+            for e in reversed(auto.read_log(50)):
+                if e.get('at', 0) > seen and e.get('event') in ('ready', 'posted', 'failed'):
+                    relay.add_event({'kind': 'auto', 'entry': e})
+                    seen = e['at']
+            v = inbox.view()
+            if v['items']:
+                auto.consider(v['items'], inbox._read()['me'])
+        except Exception as e:
+            print(f'auto: {e}', file=sys.stderr, flush=True)
+        time.sleep(every_seconds)
 
 
 def watch_inbox(relay, every_seconds: float = 30.0) -> None:
@@ -506,6 +561,8 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 return self._answer(settings.describe)
             if u.path == '/api/inbox':
                 return self._answer(inbox_view)
+            if u.path == '/api/auto':
+                return self._answer(auto_state)
             if u.path == '/api/tokens':
                 from counsel_core import tokens
                 return self._answer(tokens.status)
@@ -664,6 +721,8 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                         return self._json(400, {'error': 'token must be text'})
                     return self._answer(tokens.save, body['kind'], body['token'])
                 return self._answer(tokens.check if body['do'] == 'check' else tokens.clear, body['kind'])
+            if path == '/api/auto':
+                return self._answer(save_auto, body)
             if path == '/api/inbox':
                 from counsel_core import inbox
                 do = body.get('do') if isinstance(body, dict) else None
@@ -722,6 +781,7 @@ def main(argv=None) -> int:
     threading.Thread(target=watch_idle, daemon=True).start()
     if not a.no_inbox:
         threading.Thread(target=watch_inbox, args=(relay,), daemon=True).start()
+        threading.Thread(target=watch_auto, args=(relay,), daemon=True).start()
     try:
         server.serve_forever(poll_interval=0.5)
     finally:

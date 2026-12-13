@@ -210,6 +210,24 @@ def cmd_attach(a):
     return attach.bundle(raw)
 
 
+@command('auto')
+def cmd_auto(a):
+    """Automatic review policies, read only, and their log; policies are made and switched on in the app.
+    run: what the page server starts for one request (the review, then the post step)."""
+    from counsel_core import auto
+    if a.action == 'list':
+        return {'policies': auto.all_policies(), 'daily_limit': auto.daily_limit(),
+                'started_today': auto.started_today(), 'running': auto.running()}
+    if a.action == 'log':
+        return {'log': auto.read_log(a.limit)}
+    if not (a.policy and a.key):
+        raise ValueError('auto run needs --policy and --key')
+    try:
+        return auto.run(a.policy, a.key)
+    except auto.Busy as e:
+        return {'skipped': str(e)}
+
+
 @command('create')
 def cmd_create(a):
     if a.action == 'show-skill':
@@ -323,6 +341,11 @@ def parser():
     at = sub.add_parser('attach', help="read attached folders and files into one block for a prompt")
     at.add_argument('action', choices=['read'])
     at.add_argument('--items', required=True, help='the attachments as JSON: ["/full/path", ...] or [{"path": ...}]')
+    au = sub.add_parser('auto', help='automatic review policies (made in the app) and their log')
+    au.add_argument('action', choices=['list', 'log', 'run'])
+    au.add_argument('--policy')
+    au.add_argument('--key', help='run: the review request, as the app lists it')
+    au.add_argument('--limit', type=int, default=200)
     cr = sub.add_parser('create', help='check or save a draft of new review skills and a routine')
     cr.add_argument('action', choices=['check', 'save', 'show-skill'])
     cr.add_argument('--draft', help='the draft as JSON: {"skills": [...], "routine": {...} or null}')

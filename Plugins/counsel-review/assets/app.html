@@ -100,15 +100,15 @@
   .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .seg button.on { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); font-weight: 600; cursor: default; }
   .seg button.on::before { content: ''; width: 4px; height: 8px; margin: -3px 2px 0 1px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
-  select, input[type=text], input[type=password] {
+  select, input[type=text], input[type=password], input[type=number] {
     font: inherit; font-size: 14px; color: var(--text); background: var(--bg);
     border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; width: 100%; max-width: 420px;
   }
   /* Text fields are pills tinted like the buttons, dropdowns and search boxes; a box of several lines can't be a pill,
      so it takes the same tint with rounded corners. Each shows the accent's ring while you type. */
-  input[type=text], input[type=password] { border-radius: 999px; border-color: transparent; padding: 7px 16px; background: color-mix(in srgb, var(--text) 9%, transparent); transition: background-color .14s; }
-  input[type=text]:hover, input[type=password]:hover { background: color-mix(in srgb, var(--text) 12%, transparent); }
-  input[type=text]:focus, input[type=password]:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }
+  input[type=text], input[type=password], input[type=number] { border-radius: 999px; border-color: transparent; padding: 7px 16px; background: color-mix(in srgb, var(--text) 9%, transparent); transition: background-color .14s; }
+  input[type=text]:hover, input[type=password]:hover, input[type=number]:hover { background: color-mix(in srgb, var(--text) 12%, transparent); }
+  input[type=text]:focus, input[type=password]:focus, input[type=number]:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }
   input[type=text]::placeholder, input[type=password]::placeholder, textarea::placeholder { color: var(--dim); }
   /* Our own caret, so it sits 14px in from the edge instead of against it; drawn in the theme's dim colour. */
   select:not([multiple]) {
@@ -416,6 +416,11 @@
   .mini { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; min-width: 30px; }
   .mini .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--lv); }
   .mini.zero { opacity: .35; }
+  .auto-line a { color: var(--accent); }
+  h3.a-sub { margin: 18px 0 4px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--dim); }
+  .card textarea { width: 100%; font: inherit; }
+  .a-ctl { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; min-width: 0; }
+  .a-ctl > input[type=text], .a-ctl > textarea { width: 100%; }
   .chip.bad { background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); }
   button.btn.danger { background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad); }
   button.btn.danger:hover { background: color-mix(in srgb, var(--bad) 28%, transparent); }
@@ -877,7 +882,14 @@
       d.appendChild(r);
       if (it.reviewed.new_commits) d.appendChild(el('span', 'new', ', new commits since'));
     }
-    main.appendChild(d);
+    if (it.auto) {
+      var a = el('div', 'd auto-line');
+      var al = link('auto · ' + it.auto.policy, '#/auto');
+      a.appendChild(al);
+      a.appendChild(document.createTextNode(it.auto.why_not ? ': not now, ' + it.auto.why_not
+        : it.auto.mode === 'post' ? ': will be reviewed and posted automatically' : ': will be reviewed automatically, for you to post'));
+      main.appendChild(d); main.appendChild(a);
+    } else main.appendChild(d);
     row.appendChild(main);
     var right = el('div', 'right');
     right.appendChild(button('Review', 'primary small', function () { reviewRequest(it); }));
@@ -1255,6 +1267,7 @@
     main.appendChild(el('div', 'd', bits.join(' · ')));
     a.appendChild(main);
     var right = el('div', 'right');
+    if (r.auto) { var at = el('span', 'chip changed', 'auto · ' + r.auto.policy); at.title = 'Run by an automatic review policy'; right.appendChild(at); }
     var done = outcomeText(r.outcome);
     if (done) right.appendChild(el('span', 'chip' + (r.outcome.posted ? ' added' : ''), done));
     if (r.status === 'done' && r.counts) {
@@ -1436,6 +1449,7 @@
       }
       pair('When', when(r.started_at) + (took(r) ? ' · took ' + took(r) : ''));
       pair('Status', STATUS[r.status] || r.status);
+      if (r.auto) pair('Started by', 'the automatic review policy ' + r.auto.policy + (r.auto.mode === 'post' ? ', which posts as you' : ', in draft mode'));
       var o = r.outcome || {};
       if (r.status === 'done') {
         pair('Report', o.report ? 'report ' + o.report.n + ', generated ' + when(o.report.at) + (r.final && !r.final.fresh ? ' (your choices changed since)' : '')
@@ -3865,13 +3879,199 @@
     d.textContent = n ? 'Done (' + n + ' picked)' : 'Done';
   }
 
+  // ---------- Automatic reviews ----------
+  var A_LEVELS = [{ value: 'critical', label: 'Critical only' }, { value: 'medium', label: 'Medium and up' }, { value: 'low', label: 'Everything' }];
+  var A_EVENTS = { started: ['Started', ''], ready: ['Ready for you', 'changed'], posted: ['Posted', 'added'], failed: ['Failed', 'bad'], skipped: ['Skipped', ''] };
+  var A_DECISIONS = { approve: 'approved', request_changes: 'requested changes', comment: 'commented' };
+  function autoSummary(p) {
+    var bits = [];
+    bits.push(p.repos.length === 1 ? p.repos[0] : p.repos.length + ' repositories');
+    bits.push(p.authors.length ? 'from ' + p.authors.map(function (a) { return '@' + a; }).join(', ') : 'from anyone who asks you');
+    bits.push('routine ' + p.routine);
+    var lv = { critical: 'Critical', medium: 'Medium and up', low: 'every level' }[p.post_min_level];
+    bits.push('comments on ' + lv + ' (at most ' + p.max_comments + ')');
+    if (p.approve_when === 'clean') bits.push('approves when clean');
+    if (p.request_changes_on !== 'never') bits.push('requests changes on ' + (p.request_changes_on === 'critical' ? 'Critical' : 'Medium and up'));
+    return bits.join(' · ');
+  }
+  VIEWS.auto = function () {
+    var nav = document.querySelector('#nav a[data-view="settings"]'); if (nav) nav.classList.add('on');
+    var back = link('← Settings', '#/settings', 'link'); viewEl.appendChild(back);
+    viewEl.appendChild(el('h1', 'view', 'Automatic reviews'));
+    viewEl.appendChild(el('p', 'lead', 'Your standing permission for counsel-review to review PRs and MRs that ask for your review, while Claude Code runs. ' +
+      'A policy says which repositories and authors, which routine, what may be posted and what decision to make. Plain rules, not Claude, decide what is posted: ' +
+      'each finding at or above your level goes as its own comment. A new policy is off and in draft mode: its reviews wait for you to post them.'));
+    var body = el('div', 'stack'); body.style.gap = '18px';
+    viewEl.appendChild(body);
+    var d = null, editing = null, draft = null, msg = null, lastKey = '';
+    function load() {
+      api('/api/auto').then(function (n) { d = n; draw(); })
+        .catch(function (e) { body.textContent = ''; body.appendChild(errorCard('Could not read the policies: ' + e.message)); });
+    }
+    function send(payload, after) {
+      return api('/api/auto', { method: 'POST', body: JSON.stringify(payload) }).then(function (n) { d = n; msg = null; if (after) after(); lastKey = ''; draw(); })
+        .catch(function (e) { msg = e.message; lastKey = ''; draw(); });
+    }
+    function clean(p) { var c = {}; Object.keys(d.defaults).forEach(function (k) { c[k] = p[k]; }); return c; }
+    function toggle(p) {
+      var c = clean(p); c.on = !p.on;
+      if (c.on && c.mode === 'post' && !confirm('Switch on “' + (p.title || p.name) + '”? It will post reviews to ' + autoSummary(p).split(' · ')[0] + ' as you, without asking each time.')) return;
+      send({ do: 'save', policy: c, old_name: p.name });
+    }
+    function draw() {
+      var key = JSON.stringify([d, editing, draft, msg]);
+      if (key === lastKey) return;
+      lastKey = key;
+      body.textContent = '';
+      setFooter(null);
+      if (!d) { body.appendChild(el('div', 'note', 'Loading…')); return; }
+      if (d.claude && !d.claude.ok) body.appendChild(errorCard('Nothing runs yet: ' + d.claude.why + '.'));
+      if (editing !== null) { body.appendChild(form()); return; }
+      var head = el('div', 'row-flex');
+      head.appendChild(el('h2', 'section', 'Policies'));
+      head.appendChild(el('span', 'spacer'));
+      head.appendChild(el('span', 'note', 'Today ' + d.started_today + ' of ' + d.daily_limit + ' started' + (d.running ? ' · one running now' : '')));
+      head.appendChild(button('New policy', 'primary small', function () {
+        editing = ''; draft = Object.assign({}, d.defaults, { routine: d.routines[0] || 'default' }); msg = null; draw();
+      }));
+      body.appendChild(head);
+      if (msg) body.appendChild(errorCard(msg));
+      var card = el('div', 'card list-card');
+      if (!d.policies.length) card.appendChild(el('div', 'empty', 'No policies yet. Without one, nothing is reviewed or posted automatically.'));
+      d.policies.forEach(function (p) {
+        var row = el('div', 'review-row');
+        var main = el('div', 'main');
+        var t = el('div', 't', p.title || p.name);
+        if (p.title) t.appendChild(el('span', 'sub', ' ' + p.name));
+        main.appendChild(t);
+        main.appendChild(el('div', 'd', p.problems.length ? 'Can’t be used: ' + p.problems.join('; ') : autoSummary(p)));
+        row.appendChild(main);
+        var right = el('div', 'right');
+        if (!p.problems.length) {
+          right.appendChild(el('span', 'chip' + (p.mode === 'post' ? ' reset' : ''), p.mode === 'post' ? 'posts as you' : 'draft'));
+          right.appendChild(el('span', 'chip' + (p.on ? ' added' : ''), p.on ? 'On' : 'Off'));
+          right.appendChild(button(p.on ? 'Switch off' : 'Switch on', 'small', function () { toggle(p); }));
+          right.appendChild(button('Edit', 'small', function () { editing = p.name; draft = clean(p); msg = null; draw(); }));
+        }
+        right.appendChild(button('Delete', 'small', function () {
+          if (confirm('Delete the policy “' + (p.title || p.name) + '”? Its log stays.')) send({ do: 'delete', name: p.name });
+        }));
+        row.appendChild(right);
+        card.appendChild(row);
+      });
+      body.appendChild(card);
+      body.appendChild(logCard());
+    }
+    function logCard() {
+      var wrap = el('div', 'stack');
+      wrap.appendChild(el('h2', 'section', 'What happened'));
+      var card = el('div', 'card list-card');
+      var shown = d.log.filter(function (e) { return e.event !== 'started' || (d.running && d.running.key === e.key); }).slice(0, 50);
+      if (!shown.length) card.appendChild(el('div', 'empty', 'Nothing yet. Every automatic review, and every request a policy skipped, is listed here.'));
+      shown.forEach(function (e) {
+        var row = el('div', 'review-row');
+        var main = el('div', 'main');
+        var t = el('div', 't');
+        if (e.url) { var a = link(e.title || e.url, e.url); a.target = '_blank'; a.rel = 'noopener'; t.appendChild(a); }
+        else t.appendChild(document.createTextNode(e.title || e.key || ''));
+        main.appendChild(t);
+        var bits = [when(e.at), 'policy ' + e.policy];
+        if (e.event === 'started') bits.push('running now');
+        if (e.decision) bits.push(A_DECISIONS[e.decision] + ', ' + e.comments + ' comment' + (e.comments === 1 ? '' : 's'));
+        if (e.why) bits.push(e.why);
+        main.appendChild(el('div', 'd', bits.join(' · ')));
+        row.appendChild(main);
+        var right = el('div', 'right');
+        var ev = A_EVENTS[e.event] || [e.event, ''];
+        right.appendChild(el('span', 'chip ' + ev[1], ev[0]));
+        if (e.run_id) right.appendChild(link('Review', '#/reviews/' + e.run_id, 'btn small'));
+        if (e.link) { var o = link('On ' + (e.key && e.key.indexOf('gitlab') === 0 ? 'GitLab' : 'GitHub'), e.link, 'btn small'); o.target = '_blank'; o.rel = 'noopener'; right.appendChild(o); }
+        row.appendChild(right);
+        card.appendChild(row);
+      });
+      wrap.appendChild(card);
+      return wrap;
+    }
+    function form() {
+      var p = draft, card = el('div', 'card');
+      card.appendChild(el('h2', '', editing ? 'Edit ' + (p.title || p.name) : 'New policy'));
+      if (msg) card.appendChild(errorCard(msg));
+      function set(k) { return function (v) { p[k] = v; }; }
+      function text(k, ph, max) {
+        var c = el('input'); c.type = 'text'; c.value = p[k]; c.placeholder = ph || ''; if (max) c.maxLength = max;
+        c.addEventListener('input', function () { p[k] = c.value; });
+        return c;
+      }
+      function num(k, lo, hi) {
+        var c = el('input'); c.type = 'number'; c.min = lo; c.max = hi; c.value = p[k]; c.style.width = '90px';
+        c.addEventListener('input', function () { p[k] = c.value === '' ? c.value : Number(c.value); });
+        return c;
+      }
+      function yesno(k, yes, no) { return seg([{ value: true, label: yes || 'Yes' }, { value: false, label: no || 'No' }], p[k], set(k)); }
+      function hint(row, text) {
+        // Under the control, in its column: the label column stays narrow.
+        var ctl = row.lastChild, box = el('div', 'a-ctl');
+        row.replaceChild(box, ctl); box.appendChild(ctl); box.appendChild(el('div', 'note', text));
+        return row;
+      }
+      function sec(title) { card.appendChild(el('h3', 'a-sub', title)); }
+      sec('Which requests');
+      card.appendChild(hint(formRow('Name', text('name', 'billing-auto', 48)), 'Lowercase letters, digits and dashes. The file is auto/' + (p.name || '<name>') + '.toml in counsel-review’s data folder, never in a repository.'));
+      card.appendChild(formRow('Title', text('title', 'Billing service, team PRs', 100)));
+      var repos = el('textarea'); repos.rows = 3; repos.value = p.repos.join('\n'); repos.placeholder = 'github.com/acme/billing-service';
+      repos.addEventListener('input', function () { p.repos = repos.value.split(/[\n,]+/).map(function (x) { return x.trim(); }).filter(Boolean); });
+      card.appendChild(hint(formRow('Repositories', repos), 'One per line: host/owner/name, or paste a link to the repository or one of its PRs.'));
+      var authors = el('input'); authors.type = 'text'; authors.value = p.authors.join(', '); authors.placeholder = 'anyone who asks you';
+      authors.addEventListener('input', function () { p.authors = authors.value.split(/[\s,]+/).map(function (x) { return x.trim(); }).filter(Boolean); });
+      card.appendChild(hint(formRow('Authors', authors), 'Only PRs/MRs by these people, comma-separated. Empty: anyone who asks you. Your own are never reviewed automatically.'));
+      card.appendChild(formRow('Drafts', yesno('skip_drafts', 'Skip them', 'Review them too')));
+      card.appendChild(hint(formRow('New commits', yesno('rereview', 'Review again', 'Once per request')), 'Review again: a request gets a fresh review each time its head commit changes.'));
+      sec('How it reviews');
+      card.appendChild(formRow('Routine', select(d.routines.map(function (r) { return { value: r, label: r }; }), p.routine, set('routine'))));
+      var folderRow = formRow('Local copy', text('folder', '~/code/billing-service'));
+      folderRow.hidden = p.copy !== 'local';
+      card.appendChild(hint(formRow('Code', seg([{ value: 'clone', label: 'A fresh clone' }, { value: 'diff', label: 'The diff only' }, { value: 'local', label: 'A local copy' }], p.copy,
+        function (v) { p.copy = v; folderRow.hidden = v !== 'local'; })), 'A clone lets reviewers read beyond the diff. A local copy is read, never changed.'));
+      card.appendChild(folderRow);
+      sec('What it posts');
+      card.appendChild(formRow('Comment on', seg(A_LEVELS, p.post_min_level, set('post_min_level'))));
+      card.appendChild(hint(formRow('At most', num('max_comments', 0, 50)), 'Comments in one review, the most severe first; the rest are counted in the summary.'));
+      card.appendChild(formRow('Suggested fixes', yesno('include_fixes', 'Include them', 'Leave them out')));
+      card.appendChild(hint(formRow('Approve', seg([{ value: 'clean', label: 'When nothing at that level' }, { value: 'never', label: 'Never' }], p.approve_when, set('approve_when'))),
+        'Approves when the review finds nothing at or above the level you comment on.'));
+      card.appendChild(formRow('Request changes', seg([{ value: 'critical', label: 'On Critical' }, { value: 'medium', label: 'On Medium and up' }, { value: 'never', label: 'Never' }], p.request_changes_on, set('request_changes_on'))));
+      card.appendChild(hint(formRow('Its own daily limit', num('daily_limit', 0, 100)), '0: only the overall limit of ' + d.daily_limit + ' a day (Settings) applies.'));
+      sec('Permission');
+      card.appendChild(hint(formRow('Mode', seg([{ value: 'draft', label: 'Draft: wait for me' }, { value: 'post', label: 'Post as me' }], p.mode, set('mode'))),
+        'Draft: the review and its report are ready in Reviews, and nothing is posted until you press Post. Post as me: posted when it finishes, under your account.'));
+      card.appendChild(formRow('Status', yesno('on', 'On', 'Off')));
+      var save = button(editing ? 'Save' : 'Create policy', 'primary', function () {
+        var c = clean(p);
+        if (c.on && c.mode === 'post' && !confirm('Save “' + (c.title || c.name) + '” switched on in Post as me? It will post reviews as you without asking each time.')) return;
+        save.disabled = true;
+        send({ do: 'save', policy: c, old_name: editing || null }, function () { editing = null; draft = null; })
+          .then(function () { save.disabled = false; });
+      });
+      var bar = el('div', 'row-flex'); bar.appendChild(el('span', 'spacer'));
+      bar.appendChild(button('Cancel', '', function () { editing = null; draft = null; msg = null; lastKey = ''; draw(); }));
+      bar.appendChild(save);
+      setFooter([bar]);
+      return card;
+    }
+    load();
+    every(5000, function () { if (editing === null) load(); });
+  };
+
   // ---------- Settings ----------
-  var S_LABELS = { mode: 'Mode', routine: 'Routine', hunter_model: 'Hunter model', reviewer_model: 'Reviewer model', gitlab_hosts: 'GitLab hosts', signature: 'Generated signature', inbox: 'Check for review requests', inbox_every: 'How often' };
+  var S_LABELS = { mode: 'Mode', routine: 'Routine', hunter_model: 'Hunter model', reviewer_model: 'Reviewer model', gitlab_hosts: 'GitLab hosts', signature: 'Generated signature', inbox: 'Check for review requests', inbox_every: 'How often', auto_daily_limit: 'At most, a day' };
   var S_OPTIONS = { self: 'Self: my branch', peer: "Peer: someone's PR/MR", session: 'Session: in the chat', md: 'Markdown file', pr: 'PR/MR comments (asks first)', inherit: "inherit: this session's model", on: 'On', off: 'Off', '5': 'Every 5 minutes', '10': 'Every 10 minutes', '30': 'Every 30 minutes', '60': 'Every hour' };
+  var S_KEY_LABELS = { auto_daily_limit: { '1': '1 review', '3': '3 reviews', '5': '5 reviews', '10': '10 reviews', '20': '20 reviews', '50': '50 reviews', '100': '100 reviews' } };
   var S_GROUPS = [
     { title: 'Defaults', keys: ['mode'], note: 'What a bare /cr self and the Review page start with. The default routine is set in Routines & Skills.' },
     { title: 'Models', keys: ['hunter_model', 'reviewer_model'], note: 'The hunter picks the skills; one reviewer runs per skill.' },
     { title: 'Review requests', keys: ['inbox', 'inbox_every'], note: 'While Claude Code runs, counsel-review asks GitHub and GitLab (gitlab.com and the hosts below) which open PRs and MRs wait for your review, and lists them on Home and Reviews. It uses gh and glab, or the tokens below.' },
+    { title: 'Automatic reviews', keys: ['auto_daily_limit'], note: 'Policies that let counsel-review review requests that ask for you, and post within your rules, while Claude Code runs. Every policy is made and switched on here, never from the chat. The limit counts every policy’s reviews together.',
+      more: function () { var r = el('div', 'row-flex'); r.appendChild(button('Manage policies and see what ran', 'small', function () { go('#/auto'); })); return r; } },
     { title: 'GitLab', keys: ['gitlab_hosts'], note: 'Self-hosted GitLab servers, comma-separated. gitlab.com needs no entry.' },
     { title: 'Comments', keys: ['signature'], note: 'The line under every comment Claude writes for you, like “🤖 Generated by Taylor-Bot”. A finding can turn it off or use its own in Your call; typed comments are never signed. Empty: no signature.' }
   ];
@@ -3916,7 +4116,7 @@
       }
       var opts = row.options.slice();
       if (opts.indexOf(value) < 0) opts.unshift(value);
-      var list = opts.map(function (o) { return { value: o, label: S_OPTIONS[o] || o }; });
+      var list = opts.map(function (o) { return { value: o, label: (S_KEY_LABELS[row.key] || {})[o] || S_OPTIONS[o] || o }; });
       return opts.length <= 3 ? seg(list, value, function (v) { setEdit(row, v); }) : select(list, value, function (v) { setEdit(row, v); });
     }
     var top = 0;
@@ -3955,6 +4155,7 @@
           r.appendChild(meta);
           sec.appendChild(r);
         });
+        if (g.more) sec.appendChild(g.more());
         groups.appendChild(sec);
       });
       if (!ws.length || matches(ws, 'git token github gitlab access personal permissions scope pat gh glab')) { tokensCard(); shownAny = true; }

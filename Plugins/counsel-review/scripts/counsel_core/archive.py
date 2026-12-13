@@ -79,6 +79,7 @@ def _summary(d: Path, now: float) -> dict | None:
         'stats': stats,
         'error': state.get('error'),
         'outcome': outcome(d, state) if state.get('phase') == 'done' else None,
+        'auto': _load(d, 'auto.json'),
     }
 
 
