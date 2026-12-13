@@ -1,0 +1,9 @@
+# For front-end changes: accessibility on top of the built-in bugs and missing-tests skills.
+name = "ui-changes"
+skills = ["accessibility", "bugs", "missing-tests"]
+hunter = true
+min-level = "low"
+notes = "A front-end change. Check it can still be used with a keyboard and a screen reader."
+version = "1.0.0"
+author = "QuantumCompiler"
+min-plugin = "0.2.0"

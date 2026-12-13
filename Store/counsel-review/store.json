@@ -1,0 +1,35 @@
+{
+  "format": 1,
+  "store": "counsel-review",
+  "items": [
+    {
+      "kind": "skill",
+      "name": "accessibility",
+      "title": "Accessibility",
+      "summary": "Changes to user interface code: HTML, templates, components, styles, or UI strings",
+      "version": "1.0.0",
+      "author": "QuantumCompiler",
+      "min_plugin": "0.2.0",
+      "path": "skills/accessibility.md",
+      "sha256": "663e11ef587b8ae6e81164b64c33c592dcefef305b056a9d04c8e98b07ccaf60",
+      "bytes": 3050
+    },
+    {
+      "kind": "routine",
+      "name": "ui-changes",
+      "title": "ui-changes",
+      "summary": "A front-end change. Check it can still be used with a keyboard and a screen reader.",
+      "version": "1.0.0",
+      "author": "QuantumCompiler",
+      "min_plugin": "0.2.0",
+      "path": "routines/ui-changes.toml",
+      "sha256": "a17cd8177752f3a378b75117f351360a6c74e8e6eb6357500ba3723805a117f1",
+      "bytes": 357,
+      "requires": [
+        "accessibility",
+        "bugs",
+        "missing-tests"
+      ]
+    }
+  ]
+}

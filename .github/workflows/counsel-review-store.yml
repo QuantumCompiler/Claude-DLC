@@ -1,0 +1,56 @@
+# Checks a pull request that adds to or changes the counsel-review store (Store/counsel-review/).
+# The checks run with the scripts as they are on the base branch, so a pull request can't change the
+# checks that judge it. Flagged lines are marked for the maintainer as warnings and in the job summary;
+# they never fail the check. Merging stays the maintainer's decision.
+name: counsel-review store
+
+on:
+  pull_request:
+    paths:
+      - 'Store/counsel-review/**'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the pull request
+        uses: actions/checkout@v4
+        with:
+          path: pr
+          persist-credentials: false
+      - name: Check out the base branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check the store
+        run: |
+          status=0
+          python3 base/Plugins/counsel-review/scripts/counsel.py store check pr/Store/counsel-review \
+            --main base/Store/counsel-review > result.json || status=$?
+          python3 - <<'PY'
+          import json, os
+          r = json.load(open('result.json'))
+          if 'error' in r:
+              print(f"::error::{r['error']}")
+              raise SystemExit
+          summary = ['## counsel-review store', '']
+          for p in r['problems']:
+              print(f'::error::{p}')
+          summary += ['### Problems', ''] + [f'- {p}' for p in r['problems']] + [''] if r['problems'] else ['All checks passed.', '']
+          if r['flags']:
+              summary += ['### For the maintainer to read', '', 'Lines that ask for something beyond reviewing. Not a failure: read them before merging.', '']
+              for f in r['flags']:
+                  print(f"::warning file=Store/counsel-review/{f['path']},line={f['line']}::{f['why']}")
+                  summary.append(f"- `{f['path']}:{f['line']}` ({f['why']}): `{f['text'].replace('`', '')}`")
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as out:
+              out.write('\n'.join(summary) + '\n')
+          PY
+          exit $status

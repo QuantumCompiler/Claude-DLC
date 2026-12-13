@@ -213,6 +213,21 @@ def cmd_create(a):
     return create.save(draft)
 
 
+@command('store')
+def cmd_store(a):
+    from counsel_core import store
+    if a.action == 'build-index':
+        if not a.target:
+            raise ValueError('store build-index needs the store folder, like Store/counsel-review')
+        return store.write_index(a.target, check=a.check)
+    if a.action == 'check':
+        if not a.target:
+            raise ValueError('store check needs the store folder, like Store/counsel-review')
+        problems = store.check_folder(a.target, main=a.main)
+        return {'ok': not problems, 'problems': problems, 'flags': store.flags(a.target, main=a.main)}
+    raise ValueError(f'unknown store action {a.action!r}')
+
+
 @command('cleanup')
 def cmd_cleanup(a):
     return {'removed': change.cleanup(runs.load_change(a.run))}
@@ -277,6 +292,11 @@ def parser():
     cr.add_argument('action', choices=['check', 'save', 'show-skill'])
     cr.add_argument('--draft', help='the draft as JSON: {"skills": [...], "routine": {...} or null}')
     cr.add_argument('--name')
+    so = sub.add_parser('store', help='the counsel-review store: browse, install, update, remove; and its index')
+    so.add_argument('action', choices=['build-index', 'check'])
+    so.add_argument('target', nargs='?', help='build-index and check: the store folder')
+    so.add_argument('--check', action='store_true', help='build-index: fail when store.json is out of date')
+    so.add_argument('--main', help='check: the store folder as it is on main, to compare versions against')
     rd = sub.add_parser('render')
     rd.add_argument('--run', required=True)
     rd.add_argument('--output', choices=['session', 'md'], default='session', help='md: write the Markdown file')
@@ -290,6 +310,9 @@ def main(argv=None):
     try:
         a = p.parse_args(argv)
         out = COMMANDS[a.cmd](a)
+        if a.cmd == 'store' and a.action == 'check' and not out['ok']:
+            print(json.dumps(out, indent=2, ensure_ascii=False))
+            return 1
     except SystemExit:
         raise
     except Exception as e:  # every failure is reported as JSON for the skill to relay
