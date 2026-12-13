@@ -47,6 +47,11 @@ class SearchTest(DataDirCase):
         self.assertNotIn('finding', [k for k, _ in self.kinds('cart', 'routines')])
         self.assertNotIn('skill', [k for k, _ in self.kinds('timing', 'reviews')])
 
+    def test_a_routine_matches_what_its_row_shows(self):
+        for q in ('hunter picks', 'from low', 'store', 'default', 'missing-tests'):
+            self.assertIn(('routine', 'default'), self.kinds(q, 'routines'), q)
+        self.assertNotIn(('routine', 'default'), self.kinds('all run', 'routines'))  # the default routine's hunter picks
+
     def test_refuses_an_unknown_scope(self):
         with self.assertRaisesRegex(ValueError, 'scope'):
             search.search('x', 'everything')

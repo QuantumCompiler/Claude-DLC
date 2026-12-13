@@ -76,13 +76,22 @@ def _findings(run_id):
 
 def _routines(ws, out):
     from . import catalog, create, routines
+    from . import settings
+    try:
+        default = settings.load()['routine']
+    except ValueError:
+        default = None
     for n in routines.names():
         try:
             r = routines.load(n)
         except ValueError:
             continue
         skills = 'every skill' if r['skills'] == 'all' else ', '.join(r['skills'])
-        score = _hit(ws, f"{n} {r.get('title', '')}", f"{skills} {r.get('notes', '')} {r['min_level']}")
+        # Everything its row shows: who picks, the level it reports from, default, and where it came from.
+        shown = ' '.join([skills, r.get('notes', ''), 'hunter picks' if r.get('hunter') else 'all run every skill always runs',
+                          f"from {r['min_level']}", 'default' if n == default else '',
+                          'store' if '/store/' in str(r.get('path', '')) else 'yours local'])
+        score = _hit(ws, f"{n} {r.get('title', '')}", shown)
         if score is not None:
             out.append({'kind': 'routine', 'title': n, 'detail': skills, 'href': f'#/routines/routine/{n}',
                         'name': n, 'score': score})
