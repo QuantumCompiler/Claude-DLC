@@ -1204,8 +1204,8 @@
     viewEl.appendChild(el('h1', 'view', 'Reviews'));
     var running = el('div', 'stack'), archive = el('div', 'stack'), top = el('div', 'reviews-search');
     viewEl.appendChild(top);  // the search, first: it filters the completed reviews below
+    viewEl.appendChild(running);  // as on Home: what runs now, then who waits on you
     viewEl.appendChild(inboxSection());
-    viewEl.appendChild(running);
     viewEl.appendChild(archive);
     var repo = sessionStorage.getItem('cr-repo'), lastKey = '', query = '', hits = null, seq = 0;
     var box = searchBox('Search reviews and their findings', 'cr-q-reviews', runSearch);
