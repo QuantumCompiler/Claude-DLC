@@ -40,7 +40,7 @@ class AppServerTest(unittest.TestCase):
         from counsel_core import store
         store.write_index(self.store)
         env = {**os.environ, 'CLAUDE_PLUGIN_DATA': str(self.data), 'COUNSEL_REVIEW_STORE': str(self.store)}
-        self.proc = subprocess.Popen([sys.executable, str(SERVER), '--cwd', str(self.repo), '--idle', '3', '--port', str(free_port())],
+        self.proc = subprocess.Popen([sys.executable, str(SERVER), '--cwd', str(self.repo), '--idle', '3', '--port', str(free_port()), '--no-inbox'],
                                      stdout=subprocess.PIPE, text=True, env=env)
         info = json.loads(self.proc.stdout.readline())
         self.port, self.token, self.url, self.home = info['port'], info['token'], info['url'], info['home']
@@ -62,6 +62,16 @@ class AppServerTest(unittest.TestCase):
         data = r.read()
         c.close()
         return r.status, (json.loads(data) if r.getheader('Content-Type', '').startswith('application/json') else data.decode())
+
+    def test_inbox(self):
+        status, v = self.call('GET', '/api/inbox')
+        self.assertEqual(status, 200)
+        self.assertEqual((v['items'], v['on'], v['every'], v['checked_at']), ([], True, 10, None))
+        status, v = self.call('POST', '/api/inbox', {'do': 'dismiss', 'key': 'github:github.com/a/b#1'})
+        self.assertEqual(status, 400)
+        self.assertIn('check again', v['error'])
+        self.assertEqual(self.call('POST', '/api/inbox', {'do': 'nothing'})[0], 400)
+        self.assertEqual(self.call('POST', '/api/inbox', {'do': 'restore'})[0], 200)
 
     def raw(self, path, cookie=None, host=None):
         c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=10)
@@ -268,7 +278,7 @@ class AddressTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def start(self, *args):
-        p = subprocess.Popen([sys.executable, str(SERVER), '--idle', '60', *args], stdout=subprocess.PIPE, text=True, env=self.env)
+        p = subprocess.Popen([sys.executable, str(SERVER), '--idle', '60', '--no-inbox', *args], stdout=subprocess.PIPE, text=True, env=self.env)
         self.procs.append(p)
         return p, json.loads(p.stdout.readline())
 

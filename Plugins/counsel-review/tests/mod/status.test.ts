@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { statusLine, statusSentence } from '../../src/status'
+import { requestToast, statusLine, statusSentence } from '../../src/status'
 import type { HelperState } from '../../src/status'
 
 function state(over: Partial<HelperState> = {}, inputs: Partial<HelperState['inputs']> = {}): HelperState {
@@ -39,4 +39,17 @@ test('the idle line fits the app status column', () => {
 
 test('outside a repository the line is cleared', () => {
   expect(statusLine(state({ repo: false }))).toBe(undefined)
+})
+
+test('review requests waiting show on the status line, even outside a repository', () => {
+  expect(statusLine(state({ waiting: 2 }))).toBe('Self · Default · 2 to review')
+  expect(statusLine(state({ repo: false, waiting: 1 }))).toBe('1 to review')
+  expect(statusLine(state({ repo: false, waiting: 0 }))).toBeUndefined()
+})
+
+test('a toast for review requests that just arrived', () => {
+  const one = { kind: 'gitlab', repo: 'team/app', number: 7, title: 'Cache', author: 'kim' }
+  expect(requestToast([])).toBeUndefined()
+  expect(requestToast([one])).toBe('counsel-review: @kim asked for your review on team/app!7, “Cache”')
+  expect(requestToast([one, { ...one, kind: 'github', number: 8 }])).toBe("counsel-review: 2 new review requests; they're on the app's Home page")
 })

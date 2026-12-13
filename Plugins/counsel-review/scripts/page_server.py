@@ -125,6 +125,40 @@ def valid_event(body) -> bool:
     return False
 
 
+def inbox_view(v: dict | None = None) -> dict:
+    """Review requests waiting for you, with whether checking is on and how often."""
+    from counsel_core import inbox, settings
+    try:
+        s = settings.load()
+    except ValueError:
+        s = settings.DEFAULTS
+    v = dict(v or inbox.view())
+    v.pop('new', None)
+    return v | {'on': s['inbox'] == 'on', 'every': int(s['inbox_every'])}
+
+
+def check_inbox(relay) -> dict:
+    """Asks the forges now; tells the mod about requests new since the last check, for a toast and its
+    status line."""
+    from counsel_core import inbox
+    v = inbox.check()
+    relay.add_event({'kind': 'inbox', 'count': len(v['items']), 'new': v['new']})
+    return inbox_view(v)
+
+
+def watch_inbox(relay, every_seconds: float = 30.0) -> None:
+    """While the server runs: checks for review requests when Settings has it on and it's due."""
+    from counsel_core import inbox, settings
+    while True:
+        try:
+            s = settings.load()
+            if s['inbox'] == 'on' and inbox.due(int(s['inbox_every'])):
+                check_inbox(relay)
+        except Exception as e:  # a bad settings file or a forge hiccup: try again next round
+            print(f'inbox: {e}', file=sys.stderr, flush=True)
+        time.sleep(every_seconds)
+
+
 def set_triage(body) -> dict:
     """Your verdict, note and whether a finding is added, for one finding of a review."""
     from counsel_core import archive, triage
@@ -467,6 +501,8 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             if u.path == '/api/settings':
                 from counsel_core import settings
                 return self._answer(settings.describe)
+            if u.path == '/api/inbox':
+                return self._answer(inbox_view)
             if u.path == '/api/tokens':
                 from counsel_core import tokens
                 return self._answer(tokens.status)
@@ -625,6 +661,16 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                         return self._json(400, {'error': 'token must be text'})
                     return self._answer(tokens.save, body['kind'], body['token'])
                 return self._answer(tokens.check if body['do'] == 'check' else tokens.clear, body['kind'])
+            if path == '/api/inbox':
+                from counsel_core import inbox
+                do = body.get('do') if isinstance(body, dict) else None
+                if do == 'check':
+                    return self._answer(check_inbox, relay)
+                if do == 'restore':
+                    return self._answer(lambda: inbox_view(inbox.restore()))
+                if do == 'dismiss' and isinstance(body.get('key'), str):
+                    return self._answer(lambda: inbox_view(inbox.dismiss(body['key'])))
+                return self._json(400, {'error': 'expected {"do": "check|restore"} or {"do": "dismiss", "key": "..."}'})
             if path == '/api/settings':
                 from counsel_core import settings
                 if not isinstance(body, dict):
@@ -647,6 +693,7 @@ def main(argv=None) -> int:
     p.add_argument('--owner', default='', help='the session this server is for: a newer server of the same session takes its address at once')
     p.add_argument('--port', type=int, help='use this port from now on (saved in app.json)')
     p.add_argument('--gone', type=float, default=GONE_SECONDS, help=argparse.SUPPRESS)
+    p.add_argument('--no-inbox', action='store_true', help=argparse.SUPPRESS)  # tests: no forge calls
     a = p.parse_args(argv)
     page = Path(a.page).read_text()
     addr = app_address(a.port)
@@ -670,6 +717,8 @@ def main(argv=None) -> int:
                 server.shutdown()
                 return
     threading.Thread(target=watch_idle, daemon=True).start()
+    if not a.no_inbox:
+        threading.Thread(target=watch_inbox, args=(relay,), daemon=True).start()
     try:
         server.serve_forever(poll_interval=0.5)
     finally:

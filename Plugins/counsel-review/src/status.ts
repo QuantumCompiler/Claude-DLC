@@ -10,6 +10,20 @@ export type HelperState = {
   inputs: { mode: string; target: string | null; routine: string; forge: string | null }
   reviewers: { done: number; total: number }
   counts: Counts | null
+  /** Open PRs/MRs waiting for your review (0 when checking is off). */
+  waiting?: number
+}
+
+/** One request new since the last check, as the page server tells the mod. */
+export type NewRequest = { kind: string; repo: string; number: number; title: string; author: string }
+
+/** The toast for review requests that just arrived, or undefined for none. */
+export function requestToast(news: NewRequest[]): string | undefined {
+  if (news.length === 0) return undefined
+  if (news.length > 1) return `counsel-review: ${news.length} new review requests; they're on the app's Home page`
+  const n = news[0]!
+  const ref = `${n.repo}${n.kind === 'gitlab' ? '!' : '#'}${n.number}`
+  return `counsel-review: @${n.author} asked for your review on ${ref}, “${n.title}”`
 }
 
 const FORGE: Record<string, string> = { github: 'GitHub', gitlab: 'GitLab' }
@@ -41,7 +55,13 @@ export function countsIcons(c: Counts): string {
  * it about 40 columns, so it carries no name of its own and no field labels.
  */
 export function statusLine(s: HelperState): string | undefined {
-  if (!s.repo) return undefined
+  const waiting = s.waiting ? `${s.waiting} to review` : undefined
+  if (!s.repo) return waiting
+  const line = runLine(s)
+  return waiting === undefined ? line : `${line} · ${waiting}`
+}
+
+function runLine(s: HelperState): string {
   const i = s.inputs
   const routine = i.routine === 'default' ? 'Default' : i.routine
   let line = `${modeLabel(i)} · ${routine}`

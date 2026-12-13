@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.5.11.
+Status: version 0.6.0.
 
 ## Install
 
@@ -59,6 +59,7 @@ Change the defaults with **Save mode and routine as my defaults** on the New Rev
 
 - **Defaults:** mode and routine, for `/cr self` and the New Review form.
 - **Models:** the hunter's and the reviewers' (`inherit` is this session's model; `haiku`, `sonnet`, `opus`, `fable`).
+- **Review requests:** whether to check for PRs and MRs waiting for your review, and how often (every 5, 10, 30 or 60 minutes; see [Waiting for your review](#waiting-for-your-review)).
 - **GitLab:** self-hosted GitLab servers, comma-separated.
 - **Git access tokens:** a GitHub and a GitLab token, each optional (see below).
 
@@ -74,6 +75,8 @@ routine = "default"
 gitlab_hosts = ["gitlab.example.com"]   # self-hosted GitLab
 hunter_model = "sonnet"
 reviewer_model = "inherit"
+inbox = "on"                            # check for review requests
+inbox_every = "10"                      # minutes: 5, 10, 30 or 60
 ```
 
 ### Git access tokens
@@ -102,11 +105,14 @@ While the plugin is installed, its item in the status line under the prompt show
 Self · Default
 Peer !97 (GitLab) · pre-release · review 4/6
 Self · Default · 🔴1 🟠3 🟡4
+Self · Default · 2 to review
 ```
+
+The last shows PRs and MRs waiting for your review (see [Waiting for your review](#waiting-for-your-review)); outside a repository, that is all it shows.
 
 Claude Code labels the item with the plugin's name and gives it about 40 columns, so it is kept short; the app's Home and Reviews pages spell it out.
 
-A toast says when a review finishes, and its page under Reviews lists its findings by level.
+A toast says when a review finishes, and its page under Reviews lists its findings by level. Another says when someone asks for your review.
 
 ## Review skills
 
@@ -201,8 +207,8 @@ prepares one of your skills or routines for the store in your clone: it copies t
 
 | View | Shows |
 | --- | --- |
-| **Home** | Reviews running now, each as a card with its progress; the latest review of this repository; and a card for each view |
-| **Reviews** | **Running now** at the top, then the archive of every review on this machine, newest first, filtered by repository (it starts on the one you are in). **New Review** opens the form (see below), then **Start review** |
+| **Home** | Reviews running now, each as a card with its progress; **Waiting for your review**; the latest review of this repository; and a card for each view |
+| **Reviews** | **Waiting for your review** and **Running now** at the top, then the archive of every review on this machine, newest first, filtered by repository (it starts on the one you are in). **New Review** opens the form (see below), then **Start review** |
 | A review | Everything about one review: what was reviewed, when, how long it took; its findings by level (click a count to hide a level), each opening to the code, the reasoning, what lies beyond the diff, the suggested fix and why the reviewer thinks it is real, with your own call on it (see below); the hunter's plan (which skills ran on which files, and which were skipped and why); the findings the checker dropped and why, folded under **Dropped** at the foot of Findings; the Generate report steps; and **Reports and posts**, every report and post with their threads and replies (see [Reports and posts](#reports-and-posts)). **Run again…** opens a dialog to run the review again with changes (see [Run again](#run-again)); **Delete** removes it for good, after asking |
 | **Routines & Skills** | Every routine (its skills, who picks them, the minimum level, its recent reviews) and every review skill in full, with the routines that use it. Ones installed from the store carry a **store** tag and link to their Store entry. Laid out like Reviews: each section has its controls on the right of its title and one list below. **Default:** beside Routines picks the one a bare `/cr self` and New Review start with (marked **default**). The search under Review skills looks through their whole text. Review skills can be filtered (yours or the store's, by routine, or in no routine), sorted (by name, by how many routines use them, yours first), and selected several at a time to **add them to a routine**, **take them out of one**, start a **new routine with them**, or **delete** them. **Edit** and **Delete** on each one (see [Editing and deleting](#editing-and-deleting)). **New routine** opens a form; **New skill** starts a Create chat |
 | **Create** | The creator chat. **Attach a file or folder** above the box sends files with your next message only (a team checklist or spec to turn into a skill): their text goes into that message, up to 60 files and 300k characters, skipping files that aren't text |
@@ -233,6 +239,17 @@ A **Generated signature** goes under every comment Claude writes: set yours in *
 **You decide**, the switch beside each finding's title, is on by default: the spot, the fix and the comment follow your choices. Turn it off and those controls are greyed out: Claude picks the spot, decides on the fix, and writes the comment itself when you generate the report. Valid / Not valid and Add stay yours either way.
 
 What reaches the author is short: the title, the comment, and the fix if it goes; the evidence and context are for you.
+
+### Waiting for your review
+
+While Claude Code runs, counsel-review asks GitHub and GitLab every 10 minutes (Settings changes how often, or turns it off) which open PRs and MRs wait for your review, and lists them on Home and at the top of Reviews, with their count on the Reviews tab and in the status line. A toast says when a new one arrives.
+
+- **GitHub:** github.com, where a review is requested from you or from one of your teams.
+- **GitLab:** gitlab.com and each self-hosted server in Settings, where you are a reviewer.
+
+It asks; nothing is sent to it. So it needs no public address, webhook or admin rights on a repository: only `gh` and `glab` signed in, or the tokens in Settings, with the scopes they already need. A forge without its CLI installed is skipped; one that can't be reached keeps its last list and says why under the list.
+
+Each request shows its repository, author and last update, and **reviewed before** (with **new commits since** when it moved on) when you've reviewed it already. **Review** opens New Review on it, as a PR or MR; **Open** opens it on GitHub or GitLab; **Dismiss** hides it until it gets new commits, and **Show them** brings the dismissed ones back. **Check now** asks at once. What it found is kept in `inbox.json` in the data folder. Nothing checks while Claude Code is closed.
 
 ### Generate report
 

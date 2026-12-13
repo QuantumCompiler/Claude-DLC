@@ -66,12 +66,13 @@
   .spacer { flex: 1; }
   /* Buttons are pill capsules tinted like the chips: grey for a plain one, the accent's blue for the main action,
      red for one that deletes. The tint deepens on hover. */
-  button.btn { font: inherit; font-size: 14px; font-weight: 500; padding: 7px 16px; border-radius: 999px; cursor: pointer; border: 1px solid transparent;
-               background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); transition: background-color .14s, opacity .14s; }
-  button.btn:hover { background: color-mix(in srgb, var(--text) 15%, transparent); }
+  button.btn, a.btn { font: inherit; font-size: 14px; font-weight: 500; padding: 7px 16px; border-radius: 999px; cursor: pointer; border: 1px solid transparent;
+               background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); transition: background-color .14s, opacity .14s;
+               text-decoration: none; display: inline-flex; align-items: center; }
+  button.btn:hover, a.btn:hover { background: color-mix(in srgb, var(--text) 15%, transparent); }
   button.btn.primary { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
   button.btn.primary:hover { background: color-mix(in srgb, var(--accent) 28%, transparent); }
-  button.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.btn:focus-visible, a.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   button.btn:disabled { opacity: .5; cursor: default; }
   button.btn:disabled:hover { background: color-mix(in srgb, var(--text) 9%, transparent); }
   button.btn.primary:disabled:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
@@ -582,6 +583,11 @@
     .list-card:not(.selecting) .review-row.pick:hover > input[type=checkbox],
     .list-card:not(.selecting) .pick-head:hover > input[type=checkbox] { opacity: 1; }
   }
+  .nav-count { display: inline-block; margin-left: 6px; min-width: 18px; padding: 0 6px; border-radius: 999px; font-size: 11px; font-weight: 700;
+               line-height: 18px; text-align: center; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
+  .inbox-row .right .btn { white-space: nowrap; }
+  .inbox-row .d .new { color: var(--warn); }
+  .inbox-foot { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 0 4px; border-top: 1px solid var(--line); }
   .review-row .snip { color: var(--dim); font-size: 12px; margin-top: 2px; }
   .chip.warn { color: var(--warn); }
   .bulk-bar select { width: auto; max-width: 260px; }
@@ -595,7 +601,7 @@
   <a class="brand" href="#/">counsel-review</a>
   <nav id="nav">
     <a href="#/" data-view="home">Home</a>
-    <a href="#/reviews" data-view="reviews">Reviews</a>
+    <a href="#/reviews" data-view="reviews">Reviews<span class="nav-count" id="nav-inbox" hidden></span></a>
     <a href="#/routines" data-view="routines">Routines &amp; Skills</a>
     <a href="#/create" data-view="create">Create</a>
     <a href="#/store" data-view="store">Store</a>
@@ -832,6 +838,113 @@
     return sec;
   }
 
+  // ---------- Waiting for your review ----------
+  /** Open PRs and MRs where someone asked for your review, from GitHub and GitLab, checked every few minutes
+      while Claude Code runs (Settings turns it off or changes how often). */
+  function ago(t) {
+    var s = Math.max(0, Date.now() / 1000 - t);
+    return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + ' min ago' : s < 86400 ? Math.floor(s / 3600) + ' h ago' : when(t);
+  }
+  function inboxBadge(d) {
+    var b = document.getElementById('nav-inbox');
+    if (!b) return;
+    var n = d && d.on ? d.items.length : 0;
+    b.hidden = !n; b.textContent = String(n);
+    b.title = n + ' review request' + (n === 1 ? '' : 's') + ' waiting for you';
+  }
+  function refreshInboxBadge() { api('/api/inbox').then(inboxBadge).catch(function () {}); }
+  function reviewRequest(it) {
+    sessionStorage.setItem('cr-review-target', it.url);
+    go('#/reviews/new');
+  }
+  function inboxRow(it, after) {
+    var row = el('div', 'review-row inbox-row');
+    var main = el('div', 'main');
+    var mark = it.kind === 'gitlab' ? 'MR !' : 'PR #';
+    var t = el('div', 't', mark + it.number + ' ');
+    t.appendChild(el('span', 'sub', it.title));
+    t.title = it.title;
+    main.appendChild(t);
+    var d = el('div', 'd');
+    var bits = [it.repo + (it.host !== 'github.com' && it.host !== 'gitlab.com' ? ' on ' + it.host : ''), '@' + it.author];
+    var upd = it.updated_at ? Date.parse(it.updated_at) / 1000 : null;
+    if (upd) bits.push('updated ' + ago(upd));
+    if (it.draft) bits.push('draft');
+    d.appendChild(document.createTextNode(bits.join(' · ')));
+    if (it.reviewed) {
+      d.appendChild(document.createTextNode(' · '));
+      var r = link(it.reviewed.new_commits ? 'reviewed before' : 'reviewed', '#/reviews/' + it.reviewed.run_id);
+      d.appendChild(r);
+      if (it.reviewed.new_commits) d.appendChild(el('span', 'new', ', new commits since'));
+    }
+    main.appendChild(d);
+    row.appendChild(main);
+    var right = el('div', 'right');
+    right.appendChild(button('Review', 'primary small', function () { reviewRequest(it); }));
+    var open = link('Open', it.url, 'btn small'); open.target = '_blank'; open.rel = 'noopener';
+    open.title = 'Open it on ' + (it.kind === 'gitlab' ? 'GitLab' : 'GitHub');
+    right.appendChild(open);
+    right.appendChild(button('Dismiss', 'small', function () {
+      api('/api/inbox', { method: 'POST', body: JSON.stringify({ do: 'dismiss', key: it.key }) }).then(after).catch(function (e) { alert(e.message); });
+    }));
+    right.lastChild.title = 'Hide it until it gets new commits';
+    row.appendChild(right);
+    return row;
+  }
+  function inboxSection() {
+    var sec = el('div', 'stack inbox');
+    var lastKey = '', checking = false;
+    function draw(d) {
+      inboxBadge(d);
+      var key = JSON.stringify([d, checking]);
+      if (key === lastKey) return;
+      lastKey = key;
+      sec.textContent = '';
+      if (!d.on) return;  // off in Settings: the section isn't shown
+      var h = el('div', 'row-flex');
+      h.appendChild(el('h2', 'section', 'Waiting for your review'));
+      if (d.items.length) h.appendChild(el('span', 'chip changed', String(d.items.length)));
+      h.appendChild(el('span', 'spacer'));
+      h.appendChild(el('span', 'note', checking ? 'Checking…' : d.checked_at ? 'Checked ' + ago(d.checked_at) : 'Not checked yet'));
+      var again = button('Check now', 'small', function () {
+        checking = true; draw(d);
+        api('/api/inbox', { method: 'POST', body: JSON.stringify({ do: 'check' }) }).then(function (n) { checking = false; draw(n); })
+          .catch(function (e) { checking = false; lastKey = ''; draw(d); alert('Could not check: ' + e.message); });
+      });
+      again.disabled = checking;
+      h.appendChild(again);
+      sec.appendChild(h);
+      var card = el('div', 'card list-card');
+      if (!d.items.length) {
+        card.appendChild(el('div', 'empty', d.checked_at ? 'Nobody is waiting on a review from you.' :
+          'counsel-review checks GitHub and GitLab every ' + d.every + ' minutes while Claude Code runs.'));
+      }
+      d.items.forEach(function (it) { card.appendChild(inboxRow(it, function (n) { draw(n); })); });
+      var trouble = (d.sources || []).filter(function (x) { return !x.ok && !x.unused; });
+      if (trouble.length || d.dismissed) {
+        var foot = el('div', 'inbox-foot');
+        trouble.forEach(function (x) {
+          var w = el('span', 'note');
+          w.appendChild(el('span', 'chip bad', 'Couldn’t check ' + x.host));
+          w.appendChild(document.createTextNode(' ' + x.why));
+          foot.appendChild(w);
+        });
+        if (d.dismissed) {
+          foot.appendChild(el('span', 'note', d.dismissed + ' dismissed'));
+          foot.appendChild(button('Show them', 'small', function () {
+            api('/api/inbox', { method: 'POST', body: JSON.stringify({ do: 'restore' }) }).then(draw).catch(function (e) { alert(e.message); });
+          }));
+        }
+        card.appendChild(foot);
+      }
+      sec.appendChild(card);
+    }
+    function load() { api('/api/inbox').then(draw).catch(function () {}); }
+    load();
+    every(15000, load);
+    return sec;
+  }
+
   // ---------- Search ----------
   function qwords(q) { return (q || '').toLowerCase().trim().split(/\s+/).filter(Boolean); }
   function matches(ws, text) { var t = (text || '').toLowerCase(); return ws.every(function (w) { return t.indexOf(w) >= 0; }); }
@@ -888,7 +1001,7 @@
                hay: 'default routine defaults' });
     return out;
   }
-  var S_KEY_OPTIONS = { mode: ['self', 'peer'], hunter_model: ['inherit', 'haiku', 'sonnet', 'opus', 'fable'], reviewer_model: ['inherit', 'haiku', 'sonnet', 'opus', 'fable'] };
+  var S_KEY_OPTIONS = { mode: ['self', 'peer'], hunter_model: ['inherit', 'haiku', 'sonnet', 'opus', 'fable'], reviewer_model: ['inherit', 'haiku', 'sonnet', 'opus', 'fable'], inbox: ['on', 'off'], inbox_every: ['5', '10', '30', '60'] };
 
   var KIND_LABELS = { page: 'Pages', setting: 'Settings', review: 'Reviews', finding: 'Findings', routine: 'Routines', skill: 'Review skills' };
   var KIND_ORDER = ['page', 'review', 'finding', 'routine', 'skill', 'setting'];
@@ -998,13 +1111,16 @@
     viewEl.appendChild(finder);
     var running = el('div', 'stack hide-when-searching');
     viewEl.appendChild(running);
+    var waiting = inboxSection();
+    waiting.classList.add('hide-when-searching');
+    viewEl.appendChild(waiting);
     var tiles = el('div', 'tiles');
     [['#/reviews/new', 'New Review', 'A branch of any repository, or a PR/MR link, with a routine.'],
      ['#/reviews', 'Reviews', 'Every review so far, with its findings, the hunter’s plan and the report.'],
      ['#/routines', 'Routines & Skills', 'What each routine runs, and every review skill in full.'],
      ['#/create', 'Create', 'A chat that makes a new review skill.'],
      ['#/store', 'Store', 'Every review skill and routine, to install, update or remove.'],
-     ['#/settings', 'Settings', 'The default mode, models, GitLab hosts, signature and Git tokens.']].forEach(function (t) {
+     ['#/settings', 'Settings', 'The default mode, models, review requests, GitLab hosts, signature and Git tokens.']].forEach(function (t) {
       var a = link('', t[0], 'tile');
       a.appendChild(el('div', 't', t[1]));
       a.appendChild(el('div', 'd', t[2]));
@@ -1048,6 +1164,7 @@
     if (rest[0]) return reviewPage(rest[0], rest[1] === 'finding' ? rest[2] : null);
     viewEl.appendChild(el('h1', 'view', 'Reviews'));
     var running = el('div', 'stack'), archive = el('div', 'stack');
+    viewEl.appendChild(inboxSection());
     viewEl.appendChild(running);
     viewEl.appendChild(archive);
     var repo = sessionStorage.getItem('cr-repo'), lastKey = '', query = '', hits = null, seq = 0;
@@ -2718,10 +2835,15 @@
       var routines = o.routines.length ? o.routines : ['default'];
       var routine = want && routines.indexOf(want) >= 0 ? want : routines.indexOf(d.routine) >= 0 ? d.routine : 'default';
       f = { mode: d.mode === 'peer' ? 'peer' : 'self', target: '', routine: routine, base: '', save: false, routines: routines, context: [] };
+      // From "Waiting for your review": that PR/MR, in peer mode.
+      var asked = sessionStorage.getItem('cr-review-target');
+      sessionStorage.removeItem('cr-review-target');
+      if (asked) { f.mode = 'peer'; f.target = asked; }
       st.repos = known.repos; st.current = known.current;
       st.pick = known.current || (known.repos[0] && known.repos[0].root) || OTHER;
       st.browsing = st.pick === OTHER;
       if (f.mode === 'self' && st.pick !== OTHER) loadRepo(st.pick); else draw();
+      if (asked) readLink();
       setFooter([(function () { var r = el('div', 'row-flex'); r.appendChild(msg); r.appendChild(start); return r; })()]);
     }).catch(function (e) { card.textContent = ''; card.appendChild(errorCard('Could not read the defaults: ' + e.message)); });
   }
@@ -3744,11 +3866,12 @@
   }
 
   // ---------- Settings ----------
-  var S_LABELS = { mode: 'Mode', routine: 'Routine', hunter_model: 'Hunter model', reviewer_model: 'Reviewer model', gitlab_hosts: 'GitLab hosts', signature: 'Generated signature' };
-  var S_OPTIONS = { self: 'Self: my branch', peer: "Peer: someone's PR/MR", session: 'Session: in the chat', md: 'Markdown file', pr: 'PR/MR comments (asks first)', inherit: "inherit: this session's model" };
+  var S_LABELS = { mode: 'Mode', routine: 'Routine', hunter_model: 'Hunter model', reviewer_model: 'Reviewer model', gitlab_hosts: 'GitLab hosts', signature: 'Generated signature', inbox: 'Check for review requests', inbox_every: 'How often' };
+  var S_OPTIONS = { self: 'Self: my branch', peer: "Peer: someone's PR/MR", session: 'Session: in the chat', md: 'Markdown file', pr: 'PR/MR comments (asks first)', inherit: "inherit: this session's model", on: 'On', off: 'Off', '5': 'Every 5 minutes', '10': 'Every 10 minutes', '30': 'Every 30 minutes', '60': 'Every hour' };
   var S_GROUPS = [
     { title: 'Defaults', keys: ['mode'], note: 'What a bare /cr self and the Review page start with. The default routine is set in Routines & Skills.' },
     { title: 'Models', keys: ['hunter_model', 'reviewer_model'], note: 'The hunter picks the skills; one reviewer runs per skill.' },
+    { title: 'Review requests', keys: ['inbox', 'inbox_every'], note: 'While Claude Code runs, counsel-review asks GitHub and GitLab (gitlab.com and the hosts below) which open PRs and MRs wait for your review, and lists them on Home and Reviews. It uses gh and glab, or the tokens below.' },
     { title: 'GitLab', keys: ['gitlab_hosts'], note: 'Self-hosted GitLab servers, comma-separated. gitlab.com needs no entry.' },
     { title: 'Comments', keys: ['signature'], note: 'The line under every comment Claude writes for you, like “🤖 Generated by Taylor-Bot”. A finding can turn it off or use its own in Your call; typed comments are never signed. Empty: no signature.' }
   ];
@@ -3972,6 +4095,8 @@
 
   show();
   pollState();
+  refreshInboxBadge();
+  setInterval(refreshInboxBadge, 60000);  // the Reviews tab's count, on every page
 })();
 </script>
 </body>

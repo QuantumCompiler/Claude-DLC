@@ -65,7 +65,8 @@ def cmd_phase(a):
 
 @command('state')
 def cmd_state(a):
-    return runs.state_for(a.cwd, latest=a.latest)
+    from counsel_core import inbox
+    return runs.state_for(a.cwd, latest=a.latest) | {'waiting': inbox.count()}
 
 
 @command('check')
