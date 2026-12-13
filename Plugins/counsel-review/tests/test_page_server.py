@@ -43,7 +43,7 @@ class AppServerTest(unittest.TestCase):
         self.proc = subprocess.Popen([sys.executable, str(SERVER), '--cwd', str(self.repo), '--idle', '3', '--port', str(free_port())],
                                      stdout=subprocess.PIPE, text=True, env=env)
         info = json.loads(self.proc.stdout.readline())
-        self.port, self.token, self.url = info['port'], info['token'], info['url']
+        self.port, self.token, self.url, self.home = info['port'], info['token'], info['url'], info['home']
 
     def tearDown(self):
         if self.proc.poll() is None:
@@ -63,15 +63,44 @@ class AppServerTest(unittest.TestCase):
         c.close()
         return r.status, (json.loads(data) if r.getheader('Content-Type', '').startswith('application/json') else data.decode())
 
-    def test_page_needs_the_token_and_a_local_host(self):
+    def raw(self, path, cookie=None, host=None):
+        c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=10)
+        headers = {'Host': host or f'127.0.0.1:{self.port}'}
+        if cookie:
+            headers['Cookie'] = cookie
+        c.request('GET', path, headers=headers)
+        r = c.getresponse()
+        body = r.read().decode()
+        c.close()
+        return r.status, r.getheader('Location'), r.getheader('Set-Cookie'), body
+
+    def test_the_token_link_leaves_a_cookie_and_the_app_lives_at_counsel_review(self):
         self.assertTrue(self.url.startswith(f'http://127.0.0.1:{self.port}/?t='))
-        status, page = self.call('GET', f'/?t={self.token}', token=False)
+        self.assertEqual(self.home, f'http://127.0.0.1:{self.port}/counsel-review')
+        # The token link: a cookie only this address can read, then the clean address.
+        status, where, cookie, _ = self.raw(f'/?t={self.token}')
+        self.assertEqual((status, where), (302, '/counsel-review'))
+        self.assertEqual(cookie, f'counsel_review={self.token}; Path=/; Max-Age=34560000; HttpOnly; SameSite=Strict')
+        jar = f'counsel_review={self.token}'
+        status, _, _, page = self.raw('/counsel-review', cookie=jar)
         self.assertEqual(status, 200)
         self.assertIn(f'content="{self.token}"', page)
         self.assertIn('Routines &amp; Skills', page)
-        self.assertEqual(self.call('GET', '/', token=False)[0], 403)
+        self.assertEqual(self.raw('/', cookie=jar)[:2], (302, '/counsel-review'))
+        self.assertEqual(self.raw('/counsel-review?t=' + self.token)[:2], (302, '/counsel-review'))
+        # No cookie, a wrong one, or another host: no page, and no token in what comes back.
+        for path, c, host in [('/counsel-review', None, None), ('/counsel-review', 'counsel_review=nope', None),
+                              ('/', None, None), ('/?t=wrong', None, None),
+                              ('/counsel-review', jar, 'evil.example:80')]:
+            status, _, set_cookie, body = self.raw(path, cookie=c, host=host)
+            self.assertIn(status, (401, 403), path)
+            self.assertIsNone(set_cookie)
+            self.assertNotIn(self.token, body)
+        self.assertIn('Run <code>/counsel-review</code>', self.raw('/counsel-review')[3])
+        # The API still wants the token itself; the cookie alone isn't enough.
+        self.assertEqual(self.call('GET', '/api/overview', token=False)[0], 403)
         self.assertEqual(self.call('GET', '/api/overview', host='evil.example:80')[0], 403)
-        self.assertEqual(self.call('GET', f'/?t={self.token}', token=False, host=f'localhost:{self.port}')[0], 200)
+        self.assertEqual(self.raw('/counsel-review', cookie=jar, host=f'localhost:{self.port}')[0], 200)
 
     def test_mod_state_reaches_the_page_and_page_events_reach_the_mod(self):
         got = {}

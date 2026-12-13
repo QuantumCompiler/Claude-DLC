@@ -18,7 +18,9 @@ it, the new one takes a free port and says so ("fixed": false). It:
     page long-polls it (GET /api/state); the page queues events (POST /api/event), the mod long-polls
     them (GET /mod/events).
 
-It prints one JSON line, {"port", "token", "url", "fixed"}, once it listens. It answers only requests that carry
+It prints one JSON line, {"port", "token", "url", "home", "fixed"}, once it listens. url is the token link: it
+leaves the token in a cookie and moves to home, http://127.0.0.1:<port>/counsel-review, which then works by
+itself in that browser. It answers only requests that carry
 the token and name 127.0.0.1 or localhost as their host, and it exits by itself once the mod has not
 asked for anything for IDLE_SECONDS (its session ended or reloaded). Standard library only.
 """
@@ -42,6 +44,14 @@ DEFAULT_PORT = 47823
 # A server whose mod hasn't asked for anything in this long, and isn't waiting on it now, belongs to a
 # session that ended: a new server may take its port.
 GONE_SECONDS = 30
+HOME = '/counsel-review'
+COOKIE = 'counsel_review'
+COOKIE_AGE = 400 * 24 * 3600  # the longest browsers keep one
+LOCKED = ('<!DOCTYPE html><meta charset="utf-8"><title>counsel-review</title>'
+          '<body style="font:15px -apple-system,system-ui,sans-serif;background:#16181c;color:#e6e7e9;padding:48px">'
+          '<h1 style="font-size:20px">counsel-review</h1><p>This browser hasn’t opened counsel-review yet. Run '
+          '<code>/counsel-review</code> in Claude Code once: it opens the app here, and from then on this address '
+          'works by itself in this browser.</p>')
 WAIT_SECONDS = 25
 MAX_BODY = 1 << 20
 CHAT_EVENTS = {'say', 'pick', 'save', 'talk', 'close', 'new_chat'}
@@ -318,14 +328,59 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
         def log_message(self, *args):  # quiet: stdout is the mod's channel
             pass
 
-        def _allowed(self) -> bool:
+        def _host_ok(self) -> bool:
             host = (self.headers.get('Host') or '').lower()
             port = port_box[0]
-            if host not in (f'127.0.0.1:{port}', f'localhost:{port}'):
+            return host in (f'127.0.0.1:{port}', f'localhost:{port}')
+
+        def _allowed(self) -> bool:
+            """An API call: the right host and the token in X-Token (the page sends it on every call)."""
+            if not self._host_ok():
                 return False
             q = parse_qs(urlparse(self.path).query)
             given = self.headers.get('X-Token') or (q.get('t') or [''])[0]
             return secrets.compare_digest(given, token)
+
+        def _cookie_ok(self) -> bool:
+            from http.cookies import CookieError, SimpleCookie
+            try:
+                c = SimpleCookie(self.headers.get('Cookie') or '')
+            except CookieError:
+                return False
+            m = c.get(COOKIE)
+            return m is not None and secrets.compare_digest(m.value, token)
+
+        def _home(self) -> bool:
+            """The page itself, at /counsel-review. The token link (/?t=… or /counsel-review?t=…) leaves the token in
+            a cookie only this address can read, then moves to the clean address; after that the cookie is enough.
+            True when this request was one of those."""
+            u = urlparse(self.path)
+            if u.path not in ('/', HOME):
+                return False
+            if not self._host_ok():
+                self._json(403, {'error': 'forbidden'})
+                return True
+            given = (parse_qs(u.query).get('t') or [''])[0]
+            if given and secrets.compare_digest(given, token):
+                self.send_response(302)
+                self.send_header('Location', HOME)
+                self.send_header('Set-Cookie', f'{COOKIE}={token}; Path=/; Max-Age={COOKIE_AGE}; HttpOnly; SameSite=Strict')
+                self.send_header('Cache-Control', 'no-store')
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+                return True
+            if not self._cookie_ok():
+                self._send(401, LOCKED.encode(), 'text/html; charset=utf-8')
+                return True
+            if u.path == '/':
+                self.send_response(302)
+                self.send_header('Location', HOME)
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+                return True
+            relay.page_seen = time.monotonic()
+            self._send(200, page.replace('__TOKEN__', token).encode(), 'text/html; charset=utf-8')
+            return True
 
         def _send(self, code: int, body: bytes, kind: str = 'application/json') -> None:
             self.send_response(code)
@@ -356,6 +411,8 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             return json.loads(self.rfile.read(n) or b'null')
 
         def do_GET(self):
+            if self._home():
+                return
             if not self._allowed():
                 return self._json(403, {'error': 'forbidden'})
             u = urlparse(self.path)
@@ -365,8 +422,6 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 relay.mod_seen = time.monotonic()
             else:
                 relay.page_seen = time.monotonic()
-            if u.path == '/':
-                return self._send(200, page.replace('__TOKEN__', token).encode(), 'text/html; charset=utf-8')
             if u.path == '/api/ping':
                 return self._json(200, {'ok': True})
             if u.path == '/srv/whoami':  # a newer server at this address asks whose this one is
@@ -605,7 +660,8 @@ def main(argv=None) -> int:
     server.daemon_threads = True
     port_box[0] = server.server_address[1]
     print(json.dumps({'port': port_box[0], 'token': token, 'fixed': fixed,
-                      'url': f'http://127.0.0.1:{port_box[0]}/?t={token}'}), flush=True)
+                      'url': f'http://127.0.0.1:{port_box[0]}/?t={token}',
+                      'home': f'http://127.0.0.1:{port_box[0]}{HOME}'}), flush=True)
 
     def watch_idle():
         while True:
