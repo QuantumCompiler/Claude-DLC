@@ -90,12 +90,12 @@
   .banner.warn { background: color-mix(in srgb, var(--warn) 15%, transparent); color: var(--warn); }
   .banner.bad { background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); }
   /* A choice of one: a sunken track, and the picked option raised on it with a tick, in the accent's colour. */
-  .seg { justify-self: start; display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); }
-  .seg button { font: inherit; font-size: 14px; padding: 6px 14px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--dim); cursor: pointer;
+  .seg { justify-self: start; display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 999px; background: color-mix(in srgb, var(--text) 9%, transparent); border: 0; }
+  .seg button { font: inherit; font-size: 14px; padding: 5px 14px; border: 0; border-radius: 999px; background: transparent; color: var(--dim); cursor: pointer;
                 display: inline-flex; align-items: center; gap: 6px; transition: background-color .14s, color .14s, border-color .14s; }
   .seg button:hover { color: var(--text); }
   .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .seg button.on { background: var(--panel); color: var(--accent); border-color: var(--accent); font-weight: 600; cursor: default; }
+  .seg button.on { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); font-weight: 600; cursor: default; }
   .seg button.on::before { content: ''; width: 4px; height: 8px; margin: -3px 2px 0 1px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
   select, input[type=text], input[type=password] {
     font: inherit; font-size: 14px; color: var(--text); background: var(--bg);
@@ -127,8 +127,16 @@
   .form-row .name { font-weight: 600; padding-top: 7px; }
   .form-row .meta, .form-row .help { grid-column: 2; display: flex; gap: 10px; align-items: center; font-size: 12px; color: var(--dim); flex-wrap: wrap; }
   @media (max-width: 580px) { .form-row { grid-template-columns: 1fr; } .form-row .meta, .form-row .help { grid-column: 1; } }
-  .check { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; font-size: 14px; }
+  /* A checkbox in a form is a toggle chip: a grey pill with its circle, turning the accent's blue when ticked.
+     One with a description under it can't be a pill, so it takes rounded corners. */
+  .check { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; font-size: 14px; padding: 6px 14px 6px 8px; border-radius: 999px;
+           background: color-mix(in srgb, var(--text) 9%, transparent); transition: background-color .14s, color .14s; }
+  .check:hover { background: color-mix(in srgb, var(--text) 14%, transparent); }
+  .check:has(input:checked) { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+  .check:has(input:checked):hover { background: color-mix(in srgb, var(--accent) 26%, transparent); }
+  .check:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
   .check input { width: 18px; height: 18px; }
+  .check input:focus-visible { outline: none; }
   /* Checkboxes: a round mark that fills with the accent and a white tick (a dash when only some are picked).
      :where keeps this at no specificity, so the hidden input inside a .switch stays hidden. */
   :where(input[type=checkbox]) {
@@ -274,9 +282,11 @@
   .m-sub { margin-top: 6px; }
   .m-foot { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
   .skill-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 14px; max-height: 300px; overflow: auto; padding: 2px; }
-  .skill-grid label.check, .m-sec label.check { align-items: flex-start; gap: 8px; }
+  .skill-grid label.check, .m-sec label.check { align-items: flex-start; gap: 8px; border-radius: 14px; padding: 10px 14px 10px 10px; }
+  .check:has(input:checked) .note { color: color-mix(in srgb, var(--accent) 70%, var(--dim)); }
   .skill-grid label.check input, .m-sec label.check input { margin-top: 3px; }
-  label.check.off { opacity: .6; }
+  label.check.off { opacity: .6; cursor: default; }
+  label.check.off:hover { background: color-mix(in srgb, var(--text) 9%, transparent); }
   .tile.starting { border-style: dashed; }
   .others-card .gh-thread.is-reply { margin-left: 24px; }
   .judgment { padding: 8px 14px 10px; border-top: 1px solid var(--line); background: var(--soft); font-size: 14px; }
@@ -482,9 +492,13 @@
   .msg.creator { align-self: flex-start; background: var(--panel); }
   .msg.note { align-self: center; background: var(--soft); color: var(--dim); font-size: 13px; border-style: dashed; }
   .choices { display: flex; flex-wrap: wrap; gap: 10px; }
-  .checklist { display: flex; flex-direction: column; gap: 2px; margin-bottom: 14px; }
-  .checklist label { display: grid; grid-template-columns: 20px 1fr; gap: 4px 12px; align-items: start; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
-  .checklist label:hover { background: var(--soft); }
+  .checklist { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+  .checklist label { display: grid; grid-template-columns: 20px 1fr; gap: 4px 12px; align-items: start; padding: 10px 14px 10px 10px; border-radius: 14px; cursor: pointer;
+                     background: color-mix(in srgb, var(--text) 9%, transparent); transition: background-color .14s; }
+  .checklist label:hover { background: color-mix(in srgb, var(--text) 14%, transparent); }
+  .checklist label:has(input:checked) { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+  .checklist label:has(input:checked):hover { background: color-mix(in srgb, var(--accent) 26%, transparent); }
+  .checklist label:has(input:checked) .name { color: var(--accent); }
   .checklist input { margin: 3px 0 0; width: 18px; height: 18px; }
   .checklist .name { font-weight: 600; }
   .checklist .detail { grid-column: 2; color: var(--dim); font-size: 13px; margin-top: -4px; }
