@@ -119,7 +119,12 @@
   .seg button:hover { color: var(--text); }
   .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .seg button.on { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); font-weight: 600; cursor: default; }
+  /* A choice of several (multiSeg): the review page's Add | Ignore | Auto pill. No tick; every option that is
+   * on has the same fill, and every one that is off the same plain look. */
+  .seg.multi { padding: 2px; gap: 2px; }
+  .seg.multi button { font-size: 12px; padding: 3px 11px; }
   .seg.multi button.on { cursor: pointer; }
+  .seg.multi button.on::before { content: none; }
   .author-pick { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
   .author-pick .row-flex { gap: 8px; }
   .author-pick .row-flex input { flex: 1 1 200px; min-width: 0; }
