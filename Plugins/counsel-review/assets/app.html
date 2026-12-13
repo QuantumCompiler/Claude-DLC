@@ -243,9 +243,7 @@
   .picker-name .ico { color: var(--dim); }
   .picker-name:hover { color: var(--accent); }
   .picker-row.repo .picker-name { font-weight: 600; }
-  .decide { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--dim); cursor: pointer; }
-  .decide .switch { width: 34px; height: 20px; }
-  .pick-pair { display: inline-flex; margin-left: 14px; padding: 2px; gap: 2px; border-radius: 999px; background: color-mix(in srgb, var(--text) 9%, transparent); }
+  .pick-pair { display: inline-flex; padding: 2px; gap: 2px; border-radius: 999px; background: color-mix(in srgb, var(--text) 9%, transparent); }
   .pick-pair button { font: inherit; font-size: 12px; padding: 3px 11px; border: 0; border-radius: 999px; background: transparent; color: var(--dim); cursor: pointer; white-space: nowrap; }
   .pick-pair button:hover:not(.on) { color: var(--text); }
   .pick-pair button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -256,8 +254,6 @@
   .chip.auto.left-out { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--dim); }
   .pick-pair .pick-ignore.on { background: color-mix(in srgb, var(--text) 16%, transparent); color: var(--text); font-weight: 600; }
   details.finding.ignored > summary .title, details.finding.ignored > summary .where { opacity: .5; }
-  .decide .switch span::after { width: 14px; height: 14px; }
-  .decide .switch input:checked + span::after { transform: translateX(14px); }
   .f-locked { font-size: 13px; color: var(--dim); border: 1px dashed var(--line); border-radius: var(--box-radius); padding: 8px 12px; margin: 0 0 10px; }
   .c-settings { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 4px; }
   .c-settings.off { opacity: .55; }
@@ -2247,8 +2243,7 @@
       var marks = el('span', 'marks');
       titleLine.appendChild(marks);
       var b = el('div', 'body');
-      var picks = el('span', 'row-picks');  // You decide and Add | Ignore stay together, at the right
-      picks.appendChild(decideSwitch(x, function () { fillBody(x, b, marks); }));
+      var picks = el('span', 'row-picks');  // Add | Ignore | Auto, at the right
       picks.appendChild(addToggle(x, function () { fillBody(x, b, marks); }, det));
       titleLine.appendChild(picks);
       det.appendChild(sum);
@@ -2262,34 +2257,29 @@
     function callOf(id) {
       return Object.assign({ verdict: null, note: '', added: false, custom: true, write: 'generated', length: 'standard', human: 70 }, tri[id] || {});
     }
-    /** One finding's body; redrawn whole when You decide or the comment's mode changes. */
+    /** One finding's body; redrawn whole when Auto or the comment's mode changes. */
     function fillBody(x, b, marks) {
       b.textContent = '';
       var locked = !callOf(x.id).custom;
       b.appendChild(el('p', 'f-summary', x.blurb));
-      if (locked) b.appendChild(el('div', 'f-locked', 'You decide is off: Claude picks the spot, whether the fix goes, and writes the comment when you generate the report. Your verdict and Add are still yours.'));
+      if (locked) {
+        var t0 = callOf(x.id), lk = el('div', 'f-locked');
+        lk.appendChild(document.createTextNode(t0.auto
+          ? 'Auto: Claude decides when you generate the report whether this goes in, and its spot, whether the fix goes, and its comment.'
+          : 'Claude picks the spot, whether the fix goes, and writes the comment when you generate the report. Your verdict and Add are still yours. '));
+        if (!t0.auto) {
+          var mine = link('Decide them yourself', '#');
+          mine.addEventListener('click', function (ev) { ev.preventDefault(); saveTriage(x.id, { custom: true }).then(function () { fillBody(x, b, marks); }).catch(function (e) { alert(e.message); }); });
+          lk.appendChild(mine);
+        }
+        b.appendChild(lk);
+      }
       b.appendChild(evidenceSection(x, locked));
       b.appendChild(contextSection(x));
       if (x.fix) b.appendChild(fixSection(x, locked));
       b.appendChild(triagePanel(x, marks, locked, function () { fillBody(x, b, marks); }));
     }
-    /** "You decide", beside the title: on, the spot, fix and comment follow your settings; off, Claude's call. */
-    function decideSwitch(x, redraw) {
-      var wrap = el('span', 'decide');
-      wrap.appendChild(el('span', 'decide-label', 'You decide'));
-      var sw = el('span', 'switch'), inp = el('input'); inp.type = 'checkbox'; inp.checked = callOf(x.id).custom;
-      inp.setAttribute('aria-label', 'You decide the spot, fix and comment for this finding');
-      sw.appendChild(inp); sw.appendChild(el('span'));
-      wrap.appendChild(sw);
-      wrap.title = 'On: the comment follows your choices below. Off: Claude decides the spot, the fix and the comment.';
-      wrap.addEventListener('click', function (ev) {
-        ev.preventDefault(); ev.stopPropagation();  // inside the summary: don't open or close the finding
-        var next = !callOf(x.id).custom;
-        saveTriage(x.id, { custom: next }).then(function () { inp.checked = next; redraw(); }).catch(function (e) { alert(e.message); });
-      });
-      return wrap;
-    }
-    /** Add | Ignore | Auto, beside You decide: one side at a time, without opening the finding. Add puts it in
+    /** Add | Ignore | Auto, at the end of the title line: one side at a time, without opening the finding. Add puts it in
      *  the review as valid (as Add to the review does); Ignore marks it not valid and keeps it out; Auto leaves it
      *  to Claude, which decides at Generate report whether it goes in, and its spot, fix and comment. Clicking
      *  the side that is on clears it: not judged, not added. */
@@ -2311,8 +2301,6 @@
           btns[k].title = TIPS[k][now === k ? 1 : 0]; btns[k].disabled = false;
         });
         if (det) det.classList.toggle('ignored', !t.added && t.verdict === 'invalid');
-        var sw = det && det.querySelector('.decide input');
-        if (sw) sw.checked = t.custom;  // Auto turns You decide off
       }
       function pick(which) {
         return function (ev) {

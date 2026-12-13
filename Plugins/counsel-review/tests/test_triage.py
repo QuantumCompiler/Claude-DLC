@@ -162,6 +162,10 @@ class TriageTest(DataDirCase):
         triage.save(d, 'F1', verdict='unsure', added=False)  # your own call takes Auto off
         t = triage.load(d)['findings']['F1']
         self.assertFalse(t.get('auto') or t.get('decided'))
+        self.assertTrue(t['custom'])  # the spot, fix and comment are yours again
+        triage.save(d, 'F2', auto=True)
+        triage.save(d, 'F2', auto=False)
+        self.assertTrue(triage.load(d)['findings']['F2']['custom'])
 
     def test_markdown_and_posting_come_from_a_generated_report(self):
         import subprocess
