@@ -607,7 +607,7 @@
   <nav id="nav">
     <a href="#/" data-view="home">Home</a>
     <a href="#/reviews" data-view="reviews">Reviews<span class="nav-count" id="nav-inbox" hidden></span></a>
-    <a href="#/auto" data-view="auto">Automatic reviews</a>
+    <a href="#/automation" data-view="automation">Automation</a>
     <a href="#/routines" data-view="routines">Routines &amp; Skills</a>
     <a href="#/create" data-view="create">Create</a>
     <a href="#/store" data-view="store">Store</a>
@@ -711,7 +711,8 @@
   function every(ms, fn) { timers.push(setInterval(fn, ms)); }
   function route() {
     var parts = (location.hash.replace(/^#\/?/, '') || '').split('/').map(decodeURIComponent);
-    return { view: parts[0] || 'home', rest: parts.slice(1) };
+    var view = parts[0] || 'home';
+    return { view: view === 'auto' ? 'automation' : view, rest: parts.slice(1) };  // #/auto: its old address
   }
   function go(hash) { if (location.hash === hash) show(); else location.hash = hash; }
   function show() {
@@ -885,7 +886,7 @@
     }
     if (it.auto) {
       var a = el('div', 'd auto-line');
-      var al = link('auto · ' + it.auto.policy, '#/auto');
+      var al = link('auto · ' + it.auto.policy, '#/automation');
       a.appendChild(al);
       a.appendChild(document.createTextNode(it.auto.why_not ? ': not now, ' + it.auto.why_not
         : it.auto.mode === 'post' ? ': will be reviewed and posted automatically' : ': will be reviewed automatically, for you to post'));
@@ -995,8 +996,8 @@
     { title: 'Home', href: '#/', words: 'home start running latest overview' },
     { title: 'Reviews', href: '#/reviews', words: 'reviews archive history past running findings reports' },
     { title: 'New Review', href: '#/reviews/new', words: 'new review start run self peer pr mr branch repository repo folder local copy' },
-    { title: 'Automatic reviews', href: '#/auto', words: 'automatic auto review policy policies post approve schedule background daily limit' },
-    { title: 'New automatic review policy', href: '#/auto', words: 'new automatic review policy set up auto' },
+    { title: 'Automation', href: '#/automation', words: 'automation automatic auto review policy policies post approve schedule background daily limit' },
+    { title: 'New automatic review policy', href: '#/automation', words: 'new automatic review policy set up auto automation' },
     { title: 'Routines & Skills', href: '#/routines', words: 'routines skills review skills' },
     { title: 'New routine', href: '#/routines/new', words: 'create new routine' },
     { title: 'New review skill', href: '#/create', words: 'create new skill review skill', chat: 'a new review skill' },
@@ -1132,7 +1133,7 @@
     var tiles = el('div', 'tiles');
     [['#/reviews/new', 'New Review', 'A branch of any repository, or a PR/MR link, with a routine.'],
      ['#/reviews', 'Reviews', 'Every review so far, with its findings, the hunter’s plan and the report.'],
-     ['#/auto', 'Automatic reviews', 'Let counsel-review review requests for you by your rules: which repositories, what to post, when to approve.'],
+     ['#/automation', 'Automation', 'Your automatic review policies: let counsel-review review requests for you by your rules: which repositories, what to post, when to approve.'],
      ['#/routines', 'Routines & Skills', 'What each routine runs, and every review skill in full.'],
      ['#/create', 'Create', 'A chat that makes a new review skill.'],
      ['#/store', 'Store', 'Every review skill and routine, to install, update or remove.'],
@@ -3898,9 +3899,9 @@
     if (p.request_changes_on !== 'never') bits.push('requests changes on ' + (p.request_changes_on === 'critical' ? 'Critical' : 'Medium and up'));
     return bits.join(' · ');
   }
-  VIEWS.auto = function () {
-    viewEl.appendChild(el('h1', 'view', 'Automatic reviews'));
-    viewEl.appendChild(el('p', 'lead', 'Your standing permission for counsel-review to review PRs and MRs that ask for your review, while Claude Code runs. ' +
+  VIEWS.automation = function () {
+    viewEl.appendChild(el('h1', 'view', 'Automation'));
+    viewEl.appendChild(el('p', 'lead', 'Your standing permission for counsel-review to review PRs and MRs that ask for your review, while its server runs (Claude Code open, or counsel-review start in a terminal). ' +
       'A policy says which repositories and authors, which routine, what may be posted and what decision to make. Plain rules, not Claude, decide what is posted: ' +
       'each finding at or above your level goes as its own comment. A new policy is off and in draft mode: its reviews wait for you to post them.'));
     var body = el('div', 'stack'); body.style.gap = '18px';
@@ -4074,7 +4075,7 @@
     { title: 'Models', keys: ['hunter_model', 'reviewer_model'], note: 'The hunter picks the skills; one reviewer runs per skill.' },
     { title: 'Review requests', keys: ['inbox', 'inbox_every'], note: 'While Claude Code runs, counsel-review asks GitHub and GitLab (gitlab.com and the hosts below) which open PRs and MRs wait for your review, and lists them on Home and Reviews. It uses gh and glab, or the tokens below.' },
     { title: 'Automatic reviews', keys: ['auto_daily_limit'], note: 'Policies that let counsel-review review requests that ask for you, and post within your rules, while Claude Code runs. Every policy is made and switched on here, never from the chat. The limit counts every policy’s reviews together.',
-      more: function () { var r = el('div', 'row-flex'); r.appendChild(button('Manage policies and see what ran', 'small', function () { go('#/auto'); })); return r; } },
+      more: function () { var r = el('div', 'row-flex'); r.appendChild(button('Manage policies and see what ran', 'small', function () { go('#/automation'); })); return r; } },
     { title: 'GitLab', keys: ['gitlab_hosts'], note: 'Self-hosted GitLab servers, comma-separated. gitlab.com needs no entry.' },
     { title: 'Comments', keys: ['signature'], note: 'The line under every comment Claude writes for you, like “🤖 Generated by Taylor-Bot”. A finding can turn it off or use its own in Your call; typed comments are never signed. Empty: no signature.' }
   ];

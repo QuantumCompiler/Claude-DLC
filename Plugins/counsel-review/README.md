@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.8.5.
+Status: version 0.8.6.
 
 ## Install
 
@@ -60,7 +60,7 @@ Change the defaults with **Save mode and routine as my defaults** on the New Rev
 - **Defaults:** mode and routine, for `/cr self` and the New Review form.
 - **Models:** the hunter's and the reviewers' (`inherit` is this session's model; `haiku`, `sonnet`, `opus`, `fable`).
 - **Review requests:** whether to check for PRs and MRs waiting for your review, and how often (every 5, 10, 30 or 60 minutes; see [Waiting for your review](#waiting-for-your-review)).
-- **Automatic reviews:** at most how many a day, and the page for policies and their log (see [Automatic reviews](#automatic-reviews)).
+- **Automatic reviews:** at most how many a day, and a link to the Automation tab, where policies and their log are (see [Automatic reviews](#automatic-reviews)).
 - **GitLab:** self-hosted GitLab servers, comma-separated.
 - **Git access tokens:** a GitHub and a GitLab token, each optional (see below).
 
@@ -295,7 +295,7 @@ A request an [automatic review](#automatic-reviews) policy covers says so under 
 
 ### Automatic reviews
 
-Settings → Automatic reviews → **Manage policies and see what ran** gives counsel-review your standing permission to review requests that ask for you, and to post within your rules, while Claude Code runs. Each permission is a **policy**, its own file in `auto/<name>.toml` in the data folder, so it never goes in a repository and is easy to copy to another policy. A policy says:
+The **Automation** tab, next to Reviews, gives counsel-review your standing permission to review requests that ask for you, and to post within your rules, while its server runs (Claude Code open, or `counsel-review start`). Each permission is a **policy**, its own file in `auto/<name>.toml` in the data folder, so it never goes in a repository and is easy to copy to another policy. A policy says:
 
 | | |
 |---|---|
