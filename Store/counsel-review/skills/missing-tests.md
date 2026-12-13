@@ -2,6 +2,9 @@
 name: missing-tests
 applies: Any change to behaviour in non-test code
 enabled: true
+version: 1.0.0
+author: QuantumCompiler
+min-plugin: 0.4.0
 ---
 # Missing tests
 

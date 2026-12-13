@@ -2,6 +2,9 @@
 name: error-handling
 applies: Code that calls things that can fail: I/O, network, parsing, external processes
 enabled: true
+version: 1.0.0
+author: QuantumCompiler
+min-plugin: 0.4.0
 ---
 # Error handling
 

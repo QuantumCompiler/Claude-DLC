@@ -2,6 +2,9 @@
 name: concurrency
 applies: Threads, async/await, locks, shared mutable state, background jobs, queues
 enabled: true
+version: 1.0.0
+author: QuantumCompiler
+min-plugin: 0.4.0
 ---
 # Concurrency
 

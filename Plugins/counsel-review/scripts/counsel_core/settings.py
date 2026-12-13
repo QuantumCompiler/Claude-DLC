@@ -1,4 +1,4 @@
-"""Local defaults, from <data>/settings.toml over the built-in ones."""
+"""Local defaults, from <data>/settings.toml over the plugin's own."""
 import json
 import re
 import tomllib

@@ -180,7 +180,7 @@ def cmd_post(a):
 def cmd_paths(a):
     d = paths.data_dir()
     return {'data': str(d), 'routines': str(d / 'routines'), 'skills': str(d / 'skills'),
-            'settings': str(d / 'settings.toml'), 'builtin_skills': str(paths.builtin_skills_dir())}
+            'settings': str(d / 'settings.toml'), 'store_skills': str(paths.local_dir('store') / 'skills')}
 
 
 @command('settings')

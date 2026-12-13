@@ -1,6 +1,0 @@
-# The built-in routine: every enabled review skill, the hunter choosing among them.
-name = "default"
-skills = "all"
-hunter = true
-min-level = "low"
-notes = ""

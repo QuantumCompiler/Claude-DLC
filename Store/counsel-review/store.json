@@ -28,6 +28,30 @@
     },
     {
       "kind": "skill",
+      "name": "breaking-changes",
+      "title": "Breaking changes",
+      "summary": "Changes to public functions, types, endpoints, schemas, config or CLI flags that others call or read",
+      "version": "1.0.0",
+      "author": "QuantumCompiler",
+      "min_plugin": "0.4.0",
+      "path": "skills/breaking-changes.md",
+      "sha256": "1dcb054df0d0d30e8224ac6fd4b0ea59f740acf537bace6e63c952a2f8031a0c",
+      "bytes": 2378
+    },
+    {
+      "kind": "skill",
+      "name": "bugs",
+      "title": "Bugs",
+      "summary": "Any change to logic: conditions, loops, arithmetic, state, null or missing values",
+      "version": "1.0.0",
+      "author": "QuantumCompiler",
+      "min_plugin": "0.4.0",
+      "path": "skills/bugs.md",
+      "sha256": "11c93b362cc44ba6f66e6db7a8db0cce3e2d56026124ecc6fca19865bc77b15b",
+      "bytes": 2451
+    },
+    {
+      "kind": "skill",
       "name": "ci-workflows",
       "title": "CI workflows",
       "summary": "GitHub Actions workflows, GitLab CI files, other CI/CD pipeline configuration, and the scripts they run",
@@ -40,6 +64,42 @@
     },
     {
       "kind": "skill",
+      "name": "concurrency",
+      "title": "Concurrency",
+      "summary": "Threads, async/await, locks, shared mutable state, background jobs, queues",
+      "version": "1.0.0",
+      "author": "QuantumCompiler",
+      "min_plugin": "0.4.0",
+      "path": "skills/concurrency.md",
+      "sha256": "4c7db95d1666ea94b4cac3eca62172a5c03f57cbca9dca5c2ef4fd7481c4ed7a",
+      "bytes": 2288
+    },
+    {
+      "kind": "skill",
+      "name": "data-and-migrations",
+      "title": "Data and migrations",
+      "summary": "Database schemas, migrations, serialisation formats, data transformations",
+      "version": "1.0.0",
+      "author": "QuantumCompiler",
+      "min_plugin": "0.4.0",
+      "path": "skills/data-and-migrations.md",
+      "sha256": "bab4bd47015b71ed2bf8bea30164f63f3f4801421d08eb6480f25f3cbf28be5a",
+      "bytes": 2204
+    },
+    {
+      "kind": "skill",
+      "name": "dependencies",
+      "title": "Dependencies",
+      "summary": "Changes to package manifests or lock files",
+      "version": "1.0.0",
+      "author": "QuantumCompiler",
+      "min_plugin": "0.4.0",
+      "path": "skills/dependencies.md",
+      "sha256": "29ee99eabd25e977daec0de7b8302643730068f91da55f30f0b1622b8eb32fda",
+      "bytes": 2085
+    },
+    {
+      "kind": "skill",
       "name": "docs-drift",
       "title": "Docs drift",
       "summary": "Changes to behaviour, commands, configuration, environment variables or public APIs in a repository with docs, READMEs or doc comments",
@@ -49,6 +109,18 @@
       "path": "skills/docs-drift.md",
       "sha256": "3c6e9964fd93e54d4ef2e50e8d44acfa42eaabf9b3211300a9271ba19c746017",
       "bytes": 2682
+    },
+    {
+      "kind": "skill",
+      "name": "error-handling",
+      "title": "Error handling",
+      "summary": "Code that calls things that can fail: I/O, network, parsing, external processes",
+      "version": "1.0.0",
+      "author": "QuantumCompiler",
+      "min_plugin": "0.4.0",
+      "path": "skills/error-handling.md",
+      "sha256": "a28092b100749506b8027331acb80640a5f87829ff7ecead0b1d2b3c1cd2a7a7",
+      "bytes": 2310
     },
     {
       "kind": "skill",
@@ -76,6 +148,18 @@
     },
     {
       "kind": "skill",
+      "name": "missing-tests",
+      "title": "Missing tests",
+      "summary": "Any change to behaviour in non-test code",
+      "version": "1.0.0",
+      "author": "QuantumCompiler",
+      "min_plugin": "0.4.0",
+      "path": "skills/missing-tests.md",
+      "sha256": "75fc8644f7fe9704ee2ece85001fc30341e8f2754a93884e40a633e5f7efcf7d",
+      "bytes": 2145
+    },
+    {
+      "kind": "skill",
       "name": "observability",
       "title": "Observability",
       "summary": "Code that logs, emits metrics or traces, handles failures in services and jobs, or adds a new service path",
@@ -85,6 +169,42 @@
       "path": "skills/observability.md",
       "sha256": "83b07ffa5fba3daede911fb2c54b0a16e45e6d99e2c14223cebeba08405bc44a",
       "bytes": 2901
+    },
+    {
+      "kind": "skill",
+      "name": "performance",
+      "title": "Performance",
+      "summary": "Loops over data, database queries, hot paths, caching, large allocations",
+      "version": "1.0.0",
+      "author": "QuantumCompiler",
+      "min_plugin": "0.4.0",
+      "path": "skills/performance.md",
+      "sha256": "29c34cc6cf64e0aef5fc604026298899f9ee7e833b3b105644208c483e57e612",
+      "bytes": 2130
+    },
+    {
+      "kind": "skill",
+      "name": "project-rules",
+      "title": "Project rules",
+      "summary": "Any change in a repository with CLAUDE.md, ADRs or contributing docs",
+      "version": "1.0.0",
+      "author": "QuantumCompiler",
+      "min_plugin": "0.4.0",
+      "path": "skills/project-rules.md",
+      "sha256": "fd3c1cba73c3dc0148076c8bebc09a1a68d9b0f5f483fb840daeda50bee1e2f0",
+      "bytes": 2285
+    },
+    {
+      "kind": "skill",
+      "name": "security",
+      "title": "Security",
+      "summary": "Code handling input, auth, permissions, secrets, crypto, files, shell, SQL or network calls",
+      "version": "1.0.0",
+      "author": "QuantumCompiler",
+      "min_plugin": "0.4.0",
+      "path": "skills/security.md",
+      "sha256": "09b0f6d32585cfec664c641a67003cdae0f809c6fb4d5aee3c6ecd80c0152142",
+      "bytes": 2793
     },
     {
       "kind": "routine",
@@ -105,6 +225,30 @@
         "observability",
         "bugs",
         "missing-tests"
+      ]
+    },
+    {
+      "kind": "routine",
+      "name": "default",
+      "title": "Default",
+      "summary": "",
+      "version": "1.0.0",
+      "author": "QuantumCompiler",
+      "min_plugin": "0.4.0",
+      "path": "routines/default.toml",
+      "sha256": "33c9e1fe6708c0dd95b00f68683dcfa26130d7bf1632b4a0a377c8cb04c569a5",
+      "bytes": 400,
+      "requires": [
+        "bugs",
+        "security",
+        "missing-tests",
+        "breaking-changes",
+        "error-handling",
+        "concurrency",
+        "performance",
+        "data-and-migrations",
+        "dependencies",
+        "project-rules"
       ]
     },
     {

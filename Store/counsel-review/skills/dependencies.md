@@ -2,6 +2,9 @@
 name: dependencies
 applies: Changes to package manifests or lock files
 enabled: true
+version: 1.0.0
+author: QuantumCompiler
+min-plugin: 0.4.0
 ---
 # Dependencies
 

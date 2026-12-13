@@ -2,6 +2,9 @@
 name: bugs
 applies: Any change to logic: conditions, loops, arithmetic, state, null or missing values
 enabled: true
+version: 1.0.0
+author: QuantumCompiler
+min-plugin: 0.4.0
 ---
 # Bugs
 

@@ -1,4 +1,5 @@
 import json
+import re
 import shutil
 import unittest
 from pathlib import Path
@@ -19,8 +20,10 @@ class StoreTest(DataDirCase):
         self.folder = Path(self.tmp) / 'store-src'
         shutil.copytree(SEED, self.folder)
         for f in list(self.folder.glob('*/*')):
-            f.write_text(f.read_text().replace('min-plugin: 0.2.0', 'min-plugin: 0.1.0').replace('min-plugin = "0.2.0"', 'min-plugin = "0.1.0"'))
+            f.write_text(re.sub(r'min-plugin(: | = ")[0-9.]+', r'min-plugin\g<1>0.1.0', f.read_text()))
         store.write_index(self.folder)
+        from support import install_starter
+        install_starter(self.data, self.folder)  # as installed from this folder, so nothing shows an update
         self.src = mock.patch.object(store, 'source', lambda: store.Folder(self.folder))
         self.src.start()
 
@@ -53,7 +56,7 @@ class StoreTest(DataDirCase):
         entry = store.lock()['items']['skill/accessibility']
         self.assertEqual((entry['source'], entry['commit'], entry['version'], entry['with']), ('folder', pre['commit'], '1.0.0', None))
         self.assertEqual(self.state('skill/accessibility')['state'], 'installed')
-        self.assertEqual(catalog.skills()['bugs']['source'], 'builtin')
+        self.assertEqual(catalog.skills()['bugs']['source'], 'store')
         # create counts store items among the names already taken
         self.assertTrue(any('already exists' in p for p in create.check({'skills': [{'name': 'accessibility'}], 'routine': None})))
 
@@ -70,7 +73,7 @@ class StoreTest(DataDirCase):
         # Removing the routine offers the skill that came with it, and removes it only when asked.
         self.assertEqual(store.removal('routine', 'ui-changes'), {'item': 'routine/ui-changes', 'used_by': [], 'came_with': ['accessibility']})
         self.assertEqual(store.remove('routine', 'ui-changes', with_skills=['accessibility'])['removed'], ['routine/ui-changes', 'skill/accessibility'])
-        self.assertEqual(store.lock()['items'], {})
+        self.assertFalse({'routine/ui-changes', 'skill/accessibility'} & set(store.lock()['items']))
         self.assertNotIn('accessibility', catalog.skills())
 
     def test_a_routine_needing_a_skill_found_nowhere_is_refused(self):
@@ -82,13 +85,13 @@ class StoreTest(DataDirCase):
         (self.folder / 'skills' / 'accessibility.md').write_text('---\nname: accessibility\n---\nchanged after the index\n')
         with self.assertRaisesRegex(ValueError, 'doesn’t match the store’s checksum'):
             store.install('routine', 'ui-changes', yes=True)
-        self.assertEqual(list(paths.local_dir('store').glob('skills/*')) + list(paths.local_dir('store').glob('routines/*')), [])
-        self.assertEqual(store.lock()['items'], {})
+        before = store.lock()['items']
+        self.assertFalse((paths.local_dir('store') / 'skills' / 'accessibility.md').exists())
+        self.assertFalse((paths.local_dir('store') / 'routines' / 'ui-changes.toml').exists())
+        self.assertEqual(store.lock()['items'], before)
 
     def test_names_never_shadow_silently(self):
-        bugs = (ROOT / 'review-skills' / 'bugs.md').read_text().replace('enabled: true', 'enabled: true\nversion: 1.0.0\nauthor: x\nmin-plugin: 0.1.0')
-        self.add('skills/bugs.md', bugs)
-        with self.assertRaisesRegex(ValueError, 'name of a built-in review skill'):
+        with self.assertRaisesRegex(ValueError, 'bugs is already installed'):
             store.install('skill', 'bugs', yes=True)
         mine = paths.local_dir('skills')
         mine.mkdir(parents=True)
@@ -169,11 +172,23 @@ class StoreTest(DataDirCase):
         with self.assertRaisesRegex(ValueError, 'broken entry'):
             store.install('skill', 'accessibility', yes=True)
 
-    def test_findings_from_store_skills_say_so(self):
-        from counsel_core import report
-        f = {'skills': ['accessibility', 'bugs'], 'store_skills': ['accessibility']}
-        self.assertEqual(report.skill_names(f), 'accessibility (store), bugs')
-        self.assertEqual(report.skill_names({'skills': ['bugs']}), 'bugs')
+    def test_several_skills_install_in_one_step_after_reading_them(self):
+        removed = store.remove('skill', 'bugs', force=True)['removed'] + store.remove('skill', 'security', force=True)['removed']
+        self.assertEqual(removed, ['skill/bugs', 'skill/security'])
+        pre = store.install_skills(['bugs', 'security', 'bugs'])
+        self.assertEqual(([p['name'] for p in pre['plan']], pre['installed']), (['bugs', 'security'], False))
+        self.assertNotIn('bugs', catalog.skills())
+        out = store.install_skills(['bugs', 'security'], yes=True, commit=pre['commit'])
+        self.assertTrue(out['installed'])
+        self.assertEqual((catalog.skills()['bugs']['source'], store.lock()['items']['skill/security']['with']), ('store', None))
+        with self.assertRaisesRegex(ValueError, 'bugs is already installed'):
+            store.install_skills(['bugs'])
+        with self.assertRaisesRegex(ValueError, 'no review skill named telepathy'):
+            store.install_skills(['telepathy'])
+
+    def test_findings_name_their_skills_plainly(self):
+        from counsel_core import report  # every skill comes from the store now, so none is marked as such
+        self.assertEqual(report.skill_names({'skills': ['accessibility', 'bugs'], 'store_skills': ['accessibility']}), 'accessibility, bugs')
 
     def test_the_folder_named_in_the_environment_is_the_source(self):
         self.src.stop()

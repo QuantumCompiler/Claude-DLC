@@ -152,6 +152,29 @@ def routines_and_skills() -> dict:
     return {'routines': out, 'skills': skills, 'default_routine': s['routine'], 'skills_off': s['skills_off']}
 
 
+def starter() -> dict:
+    """Whether reviews can run yet: the plugin ships no skills or routines, so a new install (or a routine whose
+    skills were removed) needs some from the Store. {needed, why, routine, missing}."""
+    from counsel_core import catalog, routines, settings
+    name = settings.load()['routine']
+    try:
+        r = routines.load(name)
+    except ValueError:
+        none = not routines.names()
+        return {'needed': True, 'routine': name, 'missing': [],
+                'why': 'Nothing is installed yet: counsel-review gets its review skills and routines from the Store.' if none
+                       else f'The default routine, {name}, isn’t installed.'}
+    if r['skills'] != 'all':
+        have = catalog.skills()
+        missing = [s for s in r['skills'] if s not in have]
+        if missing:
+            return {'needed': True, 'routine': r['name'], 'missing': missing,
+                    'why': f"The default routine, {r['name']}, names review skills that aren’t installed: {', '.join(missing)}."}
+    elif not catalog.pool(r):
+        return {'needed': True, 'routine': r['name'], 'missing': [], 'why': 'No review skill is installed and switched on.'}
+    return {'needed': False, 'routine': r['name'], 'missing': [], 'why': ''}
+
+
 def one_routine(name: str) -> dict:
     from counsel_core import catalog, routines
     r = routines.load(name)
@@ -279,6 +302,8 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 fn = {'/api/repos': lambda: repos.known(cwd), '/api/repo': lambda: repos.describe(arg),
                       '/api/folders': lambda: repos.folders(arg or None, files=(q.get('files') or [''])[0] == '1'), '/api/pr': lambda: repos.pr_link(arg, cwd)}[u.path]
                 return self._answer(fn)
+            if u.path == '/api/starter':
+                return self._answer(starter)
             if u.path == '/api/routines':
                 return self._answer(routines_and_skills)
             if u.path == '/api/routine':
@@ -300,6 +325,12 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             if u.path == '/api/store':
                 from counsel_core import store
                 return self._answer(store.listing)
+            if u.path == '/api/store/missing':
+                from counsel_core import store
+                st = starter()
+                if not st['missing']:
+                    return self._json(200, st | {'plan': []})
+                return self._answer(lambda: st | store.install_skills(st['missing']))
             if u.path == '/api/store/item':
                 t = _store_target({'kind': (q.get('kind') or [''])[0], 'name': (q.get('name') or [''])[0]})
                 if t is None:
@@ -386,6 +417,13 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                             and (body.get('target') is None or isinstance(body.get('target'), str))):
                         return self._json(400, {'error': 'expected {"target": "skill/<name>" or null, "commit": "...", "force": false}'})
                     return self._answer(lambda: store.update(body.get('target'), yes=True, force=body.get('force', False), commit=body.get('commit')))
+                if act == 'install-skills':
+                    from counsel_core import validate
+                    names = body.get('names') if isinstance(body, dict) else None
+                    if not (isinstance(names, list) and 0 < len(names) <= 50 and all(isinstance(n, str) and validate.NAME.match(n) for n in names)
+                            and isinstance(body.get('commit'), str) and _commit(body['commit'])):
+                        return self._json(400, {'error': 'expected {"names": [skill names], "commit": "the commit whose files you read"}'})
+                    return self._answer(lambda: store.install_skills(names, yes=True, commit=body['commit']))
                 t = _store_target(body)
                 if t is None or act not in ('install', 'remove', 'copy'):
                     return self._json(400, {'error': 'expected {"kind": "skill|routine", "name": "<name>", ...}'})

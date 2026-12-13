@@ -3,11 +3,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from support import ROOT, DataDirCase
+from support import ROOT, STORE, DataDirCase
 
 from counsel_core import catalog, manage, paths, routines, settings, store
 
-BUGS = (ROOT / 'review-skills' / 'bugs.md').read_text()
+BUGS = (STORE / 'skills' / 'bugs.md').read_text()
 
 
 class ManageTest(DataDirCase):
@@ -18,19 +18,19 @@ class ManageTest(DataDirCase):
         f.write_text(text)
         return f
 
-    def test_editing_a_builtin_saves_your_version_and_deleting_it_brings_the_builtin_back(self):
+    def test_editing_a_store_skill_keeps_its_store_keys_and_deleting_it_removes_it(self):
         w = manage.where('skill', 'bugs')
-        self.assertEqual((w['source'], w['can_delete']), ('builtin', False))
-        with self.assertRaisesRegex(ValueError, 'built in and can’t be deleted; turn it off with its switch in Routines & Skills'):
+        self.assertEqual((w['source'], w['delete_means']), ('store', 'removes it, as the Store does (install it again any time)'))
+        with self.assertRaisesRegex(ValueError, 'store key'):
+            manage.save_skill('bugs', w['text'].replace('author: QuantumCompiler\n', ''), sha=w['sha'])
+        out = manage.save_skill('bugs', w['text'].replace('# Bugs', '# Bugs, my way'), sha=w['sha'])
+        self.assertEqual((out['was'], out['source'], Path(out['path']).parent), ('store', 'store', store.install_dir('skill')))
+        self.assertIn('author: QuantumCompiler', Path(out['path']).read_text())
+        self.assertEqual(store._state('skill', 'bugs', None, store.lock())['edited'], True)
+        with self.assertRaisesRegex(ValueError, 'default uses it'):
             manage.delete('skill', 'bugs')
-        out = manage.save_skill('bugs', BUGS.replace('# Bugs', '# Bugs, my way'), sha=w['sha'])
-        self.assertEqual((out['was'], out['source'], out['overrides_builtin']), ('builtin', 'local', True))
-        self.assertEqual(catalog.skills()['bugs']['source'], 'local')
-        self.assertIn('Bugs, my way', (ROOT / 'review-skills' / 'bugs.md').read_text().replace('# Bugs\n', '# Bugs, my way\n'))
-        self.assertNotIn('my way', (ROOT / 'review-skills' / 'bugs.md').read_text())
-        gone = manage.delete('skill', 'bugs')
-        self.assertEqual(gone['how'], 'the built-in is used again')
-        self.assertEqual(catalog.skills()['bugs']['source'], 'builtin')
+        self.assertEqual(manage.delete('skill', 'bugs', force=True)['removed'], ['skill/bugs'])
+        self.assertNotIn('bugs', catalog.skills())
 
     def test_a_skill_is_checked_kept_to_its_name_and_never_overwritten_from_a_stale_page(self):
         f = self.mine('skill', 'contrast', BUGS.replace('name: bugs', 'name: contrast'))
@@ -59,9 +59,9 @@ class ManageTest(DataDirCase):
         settings.save({}, ['routine'])
         self.assertIn('trash', manage.delete('routine', 'front')['how'])
 
-    def test_a_routine_is_saved_from_the_form_and_the_builtin_default_stays(self):
+    def test_a_routine_is_saved_from_the_form_and_the_default_cant_be_deleted(self):
         w = manage.where('routine', 'default')
-        self.assertEqual(w['source'], 'builtin')
+        self.assertEqual(w['source'], 'store')
         with self.assertRaisesRegex(ValueError, 'no review skill named nope'):
             manage.save_routine('default', {'skills': ['nope'], 'hunter': True, 'min_level': 'low'}, sha=w['sha'])
         with self.assertRaisesRegex(ValueError, 'pick at least one skill'):
@@ -69,18 +69,18 @@ class ManageTest(DataDirCase):
         manage.save_routine('default', {'title': 'Mine', 'skills': ['bugs', 'security'], 'hunter': False, 'min_level': 'medium', 'notes': 'Careful.'}, sha=w['sha'])
         r = routines.load('default')
         self.assertEqual((r['title'], r['skills'], r['hunter'], r['min_level'], r['notes'], routines.source('default')),
-                         ('Mine', ['bugs', 'security'], False, 'medium', 'Careful.', 'local'))
-        self.assertIn('skills = "all"', (ROOT / 'routines' / 'default.toml').read_text())
-        self.assertEqual(manage.delete('routine', 'default')['how'], 'the built-in is used again')
-        self.assertEqual(routines.load('default')['skills'], 'all')
+                         ('Mine', ['bugs', 'security'], False, 'medium', 'Careful.', 'store'))
+        self.assertIn('version = "1.0.0"', Path(r['path']).read_text())
+        with self.assertRaisesRegex(ValueError, 'is the default routine; pick another'):
+            manage.delete('routine', 'default')
 
     def test_a_store_routine_keeps_its_store_keys_and_shows_as_edited(self):
         src = Path(self.tmp) / 'store-src'
         shutil.copytree(ROOT.parent.parent / 'Store' / 'counsel-review', src)
-        with mock.patch.object(store, 'source', lambda: store.Folder(src)), mock.patch.object(store, 'plugin_version', lambda: '0.2.0'):
+        with mock.patch.object(store, 'source', lambda: store.Folder(src)), mock.patch.object(store, 'plugin_version', lambda: '0.4.0'):
             store.install('routine', 'ui-changes', yes=True)
             w = manage.where('routine', 'ui-changes')
-            self.assertEqual((w['source'], w['delete_means']), ('store', 'removes it, as the Store does'))
+            self.assertEqual((w['source'], w['delete_means']), ('store', 'removes it, as the Store does (install it again any time)'))
             manage.save_routine('ui-changes', {'skills': ['accessibility', 'bugs'], 'hunter': True, 'min_level': 'medium'}, sha=w['sha'])
             text = Path(w['path']).read_text()
             self.assertIn('author = "QuantumCompiler"', text)
@@ -125,41 +125,14 @@ class ManageTest(DataDirCase):
             with self.subTest(kind=kind, new=new), self.assertRaisesRegex(ValueError, why):
                 manage.rename(kind, name, new)
         self.assertEqual(routines.load('front')['skills'], ['contrast'])
-        self.assertEqual(catalog.skills()['bugs']['source'], 'builtin')
+        self.assertEqual(catalog.skills()['bugs']['source'], 'store')
 
-    def test_a_builtin_skill_renamed_is_yours_under_the_new_name_and_deleting_it_brings_the_builtin_back(self):
-        from counsel_core import renames
-        self.mine('routine', 'front', 'skills = ["bugs", "security"]\n')
-        settings.save({'skills_off': 'bugs'}, [])
-        out = manage.rename('skill', 'bugs', 'logic')
-        self.assertEqual((out['source'], out['stands_in_for'], out['hid_builtin'], out['routines_updated']), ('local', 'bugs', 'bugs', ['front']))
-        self.assertNotIn('bugs', catalog.skills())
-        self.assertIn('name: logic', Path(out['path']).read_text())
-        self.assertIn('name: bugs', (ROOT / 'review-skills' / 'bugs.md').read_text())  # the plugin's file is untouched
-        self.assertEqual((routines.load('front')['skills'], settings.load()['skills_off']), (['logic', 'security'], ['logic']))
-        with self.assertRaisesRegex(ValueError, 'a built-in, renamed to logic'):
-            manage.rename('skill', 'security', 'bugs')
-        manage.rename('skill', 'logic', 'logic-checks')  # renamed again: the built-in stays hidden behind the new name
-        self.assertEqual(renames.hidden('skill'), {'bugs': 'logic-checks'})
-        gone = manage.delete('skill', 'logic-checks')
-        self.assertIn('the built-in bugs is back', gone['how'])
-        self.assertEqual((catalog.skills()['bugs']['source'], routines.load('front')['skills'], settings.load()['skills_off']),
-                         ('builtin', ['bugs', 'security'], ['bugs']))
-        self.assertEqual(renames.hidden('skill'), {})
-        self.assertNotIn('logic-checks', catalog.skills())
-
-    def test_the_default_routine_renamed_stays_the_default_and_renaming_it_back_restores_the_builtin(self):
+    def test_the_default_routine_renamed_stays_the_default(self):
         w = manage.where('routine', 'default')
         out = manage.save_routine('default', {'skills': ['bugs'], 'hunter': False, 'min_level': 'medium'}, sha=w['sha'], new_name='standard')
-        self.assertEqual((out['name'], settings.load()['routine'], routines.names()[0]), ('standard', 'standard', 'standard'))
-        self.assertNotIn('default', routines.names())
+        self.assertEqual((out['name'], out['source'], settings.load()['routine'], routines.names()), ('standard', 'local', 'standard', ['standard']))
         self.assertEqual(routines.load('default')['name'], 'standard')  # an old review's Run again still finds it
-        self.assertEqual(routines.load('standard')['title'], 'standard')
-        back = manage.rename('routine', 'standard', 'default')
-        self.assertEqual((back['restored_builtin'], back['overrides_builtin'], settings.load()['routine']), ('default', True, 'default'))
-        self.assertEqual(routines.load('default')['skills'], ['bugs'])  # your edits, now as your version of the built-in
-        manage.delete('routine', 'default')
-        self.assertEqual(routines.load('default')['skills'], 'all')
+        self.assertNotIn('routine/default', store.lock()['items'])
 
     def test_a_failed_step_puts_everything_back(self):
         self.mine('skill', 'contrast', BUGS.replace('name: bugs', 'name: contrast'))
@@ -189,7 +162,7 @@ class ManageTest(DataDirCase):
     def test_renaming_a_store_skill_makes_it_yours_and_updates_the_store_routine(self):
         src = Path(self.tmp) / 'store-src'
         shutil.copytree(ROOT.parent.parent / 'Store' / 'counsel-review', src)
-        with mock.patch.object(store, 'source', lambda: store.Folder(src)), mock.patch.object(store, 'plugin_version', lambda: '0.2.0'):
+        with mock.patch.object(store, 'source', lambda: store.Folder(src)), mock.patch.object(store, 'plugin_version', lambda: '0.4.0'):
             store.install('routine', 'ui-changes', yes=True)
             out = manage.rename('skill', 'accessibility', 'a11y')
             self.assertEqual((out['source'], out['left_store'], out['routines_updated']), ('local', True, ['ui-changes']))

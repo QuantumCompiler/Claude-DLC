@@ -24,8 +24,11 @@ class AppServerTest(unittest.TestCase):
         self.store = Path(self.tmp.name) / 'store'
         import shutil
         shutil.copytree(ROOT.parent.parent / 'Store' / 'counsel-review', self.store)
+        import re
         for f in self.store.glob('*/*'):
-            f.write_text(f.read_text().replace('min-plugin: 0.2.0', 'min-plugin: 0.1.0').replace('min-plugin = "0.2.0"', 'min-plugin = "0.1.0"'))
+            f.write_text(re.sub(r'min-plugin(: | = ")[0-9.]+', r'min-plugin\g<1>0.1.0', f.read_text()))
+        from support import install_starter
+        install_starter(self.data, self.store)
         sys.path.insert(0, str(ROOT / 'scripts'))
         from counsel_core import store
         store.write_index(self.store)
@@ -104,10 +107,11 @@ class AppServerTest(unittest.TestCase):
         code, ls = self.call('GET', '/api/store')
         self.assertEqual((code, ls['offline']), (200, False))
         states = {i['name']: i['state'] for i in ls['items']}
-        self.assertEqual((states['accessibility'], states['ui-changes'], set(states.values())), ('available', 'available', {'available'}))
+        self.assertEqual((states['accessibility'], states['ui-changes']), ('available', 'available'))
+        self.assertEqual(states['bugs'], 'installed')  # the starter
         code, item = self.call('GET', '/api/store/item?kind=routine&name=ui-changes')
         self.assertEqual([p['name'] for p in item['plan']], ['ui-changes', 'accessibility'])
-        self.assertFalse((self.data / 'store' / 'routines').exists())  # reading never installs
+        self.assertFalse((self.data / 'store' / 'routines' / 'ui-changes.toml').exists())  # reading never installs
         self.assertEqual(self.call('GET', '/api/store/item?kind=plugin&name=x')[0], 400)
         self.assertEqual(self.call('POST', '/api/store/install', {'kind': 'routine', 'name': 'ui-changes'})[0], 400)
         code, out = self.call('POST', '/api/store/install', {'kind': 'routine', 'name': 'ui-changes', 'commit': item['commit']})
@@ -119,7 +123,24 @@ class AppServerTest(unittest.TestCase):
         code, out = self.call('POST', '/api/store/copy', {'kind': 'skill', 'name': 'accessibility', 'new': 'my-a11y'})
         self.assertEqual(code, 200)
         skills = {k['name']: k['source'] for k in self.call('GET', '/api/routines')[1]['skills']}
-        self.assertEqual((skills['accessibility'], skills['my-a11y'], skills['bugs']), ('store', 'local', 'builtin'))
+        self.assertEqual((skills['accessibility'], skills['my-a11y'], skills['bugs']), ('store', 'local', 'store'))
+
+    def test_the_starter_is_offered_until_the_default_routine_can_run(self):
+        self.assertEqual(self.call('GET', '/api/starter')[1]['needed'], False)
+        (self.data / 'store' / 'skills' / 'bugs.md').unlink()
+        d = self.call('GET', '/api/starter')[1]
+        self.assertEqual((d['needed'], d['missing']), (True, ['bugs']))
+        m = self.call('GET', '/api/store/missing')[1]
+        self.assertEqual([p['name'] for p in m['plan']], ['bugs'])
+        self.assertEqual(self.call('POST', '/api/store/install-skills', {'names': ['bugs']})[0], 400)  # needs the commit read
+        code, out = self.call('POST', '/api/store/install-skills', {'names': ['bugs'], 'commit': m['commit']})
+        self.assertEqual((code, out['installed']), (200, True))
+        self.assertEqual(self.call('GET', '/api/starter')[1]['needed'], False)
+        import shutil
+        shutil.rmtree(self.data / 'store')
+        d = self.call('GET', '/api/starter')[1]
+        self.assertEqual((d['needed'], d['missing']), (True, []))
+        self.assertIn('Nothing is installed yet', d['why'])
 
     def test_says_whether_a_page_is_open(self):
         self.assertEqual(self.call('GET', '/mod/page')[1], {'seen_ago': None})

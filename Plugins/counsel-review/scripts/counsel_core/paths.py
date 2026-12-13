@@ -13,13 +13,5 @@ def data_dir() -> Path:
     return d
 
 
-def builtin_skills_dir() -> Path:
-    return PLUGIN_ROOT / 'review-skills'
-
-
-def builtin_routines_dir() -> Path:
-    return PLUGIN_ROOT / 'routines'
-
-
 def local_dir(name: str) -> Path:
     return data_dir() / name

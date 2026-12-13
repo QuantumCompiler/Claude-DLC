@@ -2,6 +2,9 @@
 name: breaking-changes
 applies: Changes to public functions, types, endpoints, schemas, config or CLI flags that others call or read
 enabled: true
+version: 1.0.0
+author: QuantumCompiler
+min-plugin: 0.4.0
 ---
 # Breaking changes
 

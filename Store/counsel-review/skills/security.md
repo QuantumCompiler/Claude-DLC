@@ -2,6 +2,9 @@
 name: security
 applies: Code handling input, auth, permissions, secrets, crypto, files, shell, SQL or network calls
 enabled: true
+version: 1.0.0
+author: QuantumCompiler
+min-plugin: 0.4.0
 ---
 # Security
 

@@ -35,19 +35,11 @@ def _routine_meta(text: str) -> dict:
             'requires': skills if isinstance(skills, list) else []}
 
 
-def _builtin_skills() -> set:
-    return {f.stem for f in paths.builtin_skills_dir().glob('*.md')}
-
-
-def _builtin_routines() -> set:
-    return {f.stem for f in paths.builtin_routines_dir().glob('*.toml')}
-
-
 KINDS = {
     'skill': {'folder': 'skills', 'ext': '.md', 'validate': validate.skill_file, 'meta': _skill_meta,
-              'builtins': _builtin_skills, 'label': 'review skill'},
+              'label': 'review skill'},
     'routine': {'folder': 'routines', 'ext': '.toml', 'validate': validate.routine_file, 'meta': _routine_meta,
-                'builtins': _builtin_routines, 'label': 'routine'},
+                'label': 'routine'},
 }
 
 
@@ -137,9 +129,8 @@ def write_index(folder, check: bool = False) -> dict:
 
 def check_folder(folder, main=None) -> list:
     """The checks a store pull request must pass, as problems: each file passes its kind's validator and has
-    the store keys; names are unique per kind and no built-in's; a changed file has a higher version than on
-    main (the store folder as it is on main, when given); a routine's skills exist in the store or among the
-    built-ins; store.json is up to date."""
+    the store keys; names are unique per kind; a changed file has a higher version than on main (the store
+    folder as it is on main, when given); a routine's skills exist in the store; store.json is up to date."""
     folder = Path(folder)
     out = []
     seen = {}
@@ -151,8 +142,6 @@ def check_folder(folder, main=None) -> list:
             continue
         text = f.read_text()
         out += [f'{where}: {p}' for p in item_problems(kind, name, text)]
-        if name in k['builtins']():
-            out.append(f"{where}: {name} is the name of a built-in {k['label']}; pick another name")
         seen.setdefault(kind, set()).add(name)
         if main is not None:
             old = Path(main) / where
@@ -160,12 +149,12 @@ def check_folder(folder, main=None) -> list:
                 new_v, old_v = k['meta'](text)['version'], k['meta'](old.read_text())['version']
                 if validate.semver(new_v) <= validate.semver(old_v):
                     out.append(f'{where}: it changed, so its version must go up from {old_v} (it is {new_v})')
-    skills = seen.get('skill', set()) | _builtin_skills()
+    skills = seen.get('skill', set())
     for kind, name, f in _files(folder):
         if kind == 'routine' and f.suffix == '.toml':
             missing = [s for s in KINDS['routine']['meta'](f.read_text())['requires'] if s not in skills]
             if missing:
-                out.append(f"routines/{f.name}: no review skill named {', '.join(missing)} in the store or built in")
+                out.append(f"routines/{f.name}: no review skill named {', '.join(missing)} in the store")
     try:
         write_index(folder, check=True)
     except ValueError as e:
@@ -393,9 +382,7 @@ def _fetch_text(commit: str, e: dict) -> str:
 # What is where: names taken, states.
 
 def _taken(kind: str, name: str) -> str | None:
-    """'built-in' or 'yours' when that name is in use outside the store."""
-    if name in KINDS[kind]['builtins']():
-        return 'built-in'
+    """'yours' when that name is in use outside the store."""
     if (_yours_dir(kind) / f"{name}{KINDS[kind]['ext']}").exists():
         return 'yours'
     return None
@@ -470,8 +457,8 @@ def show(kind: str, name: str) -> dict:
 
 
 def _plan(ix: dict, kind: str, name: str, strict: bool = True) -> list:
-    """The entries installing kind/name writes: the item, then any skill a routine needs that isn't built in,
-    yours or installed. Raises when a required skill is found nowhere."""
+    """The entries installing kind/name writes: the item, then any skill a routine needs that isn't yours
+    or installed already. Raises when a required skill is found nowhere."""
     e = _entry(ix, kind, name)
     if e is None:
         raise ValueError(f'the store has no {KINDS[kind]["label"]} named {name}')
@@ -500,8 +487,6 @@ def _refusals(plan: list, lk: dict) -> list:
         label = KINDS[e['kind']]['label']
         if st['installed']:
             out.append(f"{label} {e['name']} is already installed{'; use update' if st['update'] else ''}")
-        elif st['taken_by'] == 'built-in':
-            out.append(f"{label} {e['name']} has the name of a built-in {label}; the store’s can’t replace it")
         elif st['taken_by'] == 'yours':
             out.append(f"{label} {e['name']} has the name of one of yours ({_yours_dir(e['kind'])}); the store’s won’t replace it")
         if st['too_new']:
@@ -557,6 +542,42 @@ def install(kind: str, name: str, yes: bool = False, commit: str | None = None) 
             lk['items'][key(e['kind'], e['name'])] = {
                 'source': ix.get('source', 'official'), 'commit': ix['commit'], 'version': e['version'],
                 'sha256': e['sha256'], 'installed': _now(), 'with': key(kind, name) if i else None}
+        _save_lock(lk)
+    except Exception:
+        for f in written:
+            f.unlink(missing_ok=True)
+        raise
+    return {'commit': ix['commit'], 'plan': preview, 'installed': True, 'written': [str(f) for f in written]}
+
+
+def install_skills(names: list, yes: bool = False, commit: str | None = None) -> dict:
+    """Several review skills at once, such as the ones a routine of yours names and you don't have: without
+    yes, every file's whole text to read first; with yes, exactly that, from `commit`, all or nothing."""
+    ix = fetch_index(commit)
+    if ix['offline']:
+        raise Offline(ix['error'] + '; nothing can be installed until the store can be reached')
+    names = list(dict.fromkeys(names))
+    if not names:
+        raise ValueError('no review skill to install')
+    plan = [_entry(ix, 'skill', n) for n in names]
+    nowhere = [n for n, e in zip(names, plan) if e is None]
+    if nowhere:
+        raise ValueError(f"the store has no review skill named {', '.join(nowhere)}")
+    lk = lock()
+    bad = _refusals(plan, lk)
+    if bad:
+        raise ValueError('; '.join(bad))
+    texts = [(e, _fetch_text(ix['commit'], e)) for e in plan]
+    preview = [{'kind': 'skill', 'name': e['name'], 'version': e['version'], 'author': e['author'],
+                'sha256': e['sha256'], 'text': t} for e, t in texts]
+    if not yes:
+        return {'commit': ix['commit'], 'plan': preview, 'installed': False}
+    written = _write_all([(_installed_file('skill', e['name']), t, False) for e, t in texts])
+    try:
+        for e, _ in texts:
+            lk['items'][key('skill', e['name'])] = {
+                'source': ix.get('source', 'official'), 'commit': ix['commit'], 'version': e['version'],
+                'sha256': e['sha256'], 'installed': _now(), 'with': None}
         _save_lock(lk)
     except Exception:
         for f in written:
@@ -754,8 +775,6 @@ def publish(kind: str, name: str, into, author: str, version: str | None = None)
     folder = clone / PATH
     if not (clone / '.git').exists() or not folder.is_dir():
         raise ValueError(f'{clone} is not a clone of Claude-DLC (it has no {PATH}/); clone {REPO} and pass its folder')
-    if name in KINDS[kind]['builtins']():
-        raise ValueError(f"{name} is the name of a built-in {KINDS[kind]['label']}; copy it under another name first")
     target = folder / KINDS[kind]['folder'] / f"{name}{KINDS[kind]['ext']}"
     old = target.read_text() if target.is_file() else None
     if version is None:

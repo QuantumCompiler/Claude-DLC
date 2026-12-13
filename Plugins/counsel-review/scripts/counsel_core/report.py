@@ -23,9 +23,8 @@ def lang_of(path: str) -> str:
 
 
 def skill_names(f) -> str:
-    """The skills that found it, with "(store)" after any that came from the store."""
-    store = set(f.get('store_skills') or [])
-    return ', '.join(s + (' (store)' if s in store else '') for s in f['skills'])
+    """The skills that found it."""
+    return ', '.join(f['skills'])
 
 
 def location(f) -> str:

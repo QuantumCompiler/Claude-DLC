@@ -36,8 +36,33 @@ def commit(repo, message='change'):
     git(repo, 'commit', '-q', '-m', message)
 
 
+STORE = ROOT.parent.parent / 'Store' / 'counsel-review'
+STARTER_SKILLS = ('bugs', 'security', 'missing-tests', 'breaking-changes', 'error-handling', 'concurrency',
+                  'performance', 'data-and-migrations', 'dependencies', 'project-rules')
+
+
+def install_starter(data, src_folder=None):
+    """Installs the store's default routine and its ten skills into a data folder, as `store install
+    routine/default --yes` would (files under store/, entries in lock.json), without a network."""
+    import hashlib
+    import json
+    data, base = Path(data), Path(src_folder or STORE)
+    items = {}
+    for kind, name, folder, ext in [('routine', 'default', 'routines', '.toml')] + [('skill', n, 'skills', '.md') for n in STARTER_SKILLS]:
+        src = base / folder / f'{name}{ext}'
+        dst = data / 'store' / folder / f'{name}{ext}'
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes(src.read_bytes())
+        items[f'{kind}/{name}'] = {'source': 'official', 'commit': 'test', 'version': '1.0.0',
+                                   'sha256': hashlib.sha256(src.read_bytes()).hexdigest(), 'installed': '2026-12-12T00:00:00Z',
+                                   'with': None if kind == 'routine' else 'routine/default'}
+    (data / 'store' / 'lock.json').write_text(json.dumps({'items': items}, indent=2))
+
+
 class DataDirCase(unittest.TestCase):
-    """Each test gets its own CLAUDE_PLUGIN_DATA and a scratch folder."""
+    """Each test gets its own CLAUDE_PLUGIN_DATA and a scratch folder, with the starter installed from the
+    store (the default routine and its ten skills) unless the class sets STARTER = False."""
+    STARTER = True
 
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -45,6 +70,8 @@ class DataDirCase(unittest.TestCase):
         self.data = self.tmp / 'data'
         self._old = os.environ.get('CLAUDE_PLUGIN_DATA')
         os.environ['CLAUDE_PLUGIN_DATA'] = str(self.data)
+        if self.STARTER:
+            install_starter(self.data)
 
     def tearDown(self):
         if self._old is None:

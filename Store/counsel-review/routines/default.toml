@@ -1,0 +1,9 @@
+# The starting routine: the ten general review skills, the hunter choosing among them for each change.
+name = "Default"
+skills = ["bugs", "security", "missing-tests", "breaking-changes", "error-handling", "concurrency", "performance", "data-and-migrations", "dependencies", "project-rules"]
+hunter = true
+min-level = "low"
+notes = ""
+version = "1.0.0"
+author = "QuantumCompiler"
+min-plugin = "0.4.0"

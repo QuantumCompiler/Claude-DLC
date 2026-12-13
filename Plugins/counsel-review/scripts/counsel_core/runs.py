@@ -93,6 +93,9 @@ def start(repo, mode, target, routine, base, clone=False, diff_only=False, conte
     except ValueError as e:
         raise ValueError(f'routine: {e}')
     pool = catalog.pool(r)
+    if not pool and not skills:
+        raise ValueError(f"routine {r['name']} has no review skill to run: none is installed and switched on; "
+                         'install some from the Store (/cr store)')
     if skills:
         from . import renames
         known = catalog.skills()

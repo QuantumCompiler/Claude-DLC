@@ -64,6 +64,7 @@
   .count .dot { width: 9px; height: 9px; border-radius: 50%; }
   .lv-critical { --lv: var(--critical); } .lv-medium { --lv: var(--medium); } .lv-low { --lv: var(--low); }
   .count .dot, .finding .dot { background: var(--lv); }
+  .card.starter { border-color: var(--accent); margin-bottom: 14px; }
   .banner { padding: 10px 14px; border-radius: 8px; font-size: 14px; }
   .banner.ok { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
   .banner.warn { background: color-mix(in srgb, var(--warn) 15%, transparent); color: var(--warn); }
@@ -798,9 +799,32 @@
     setTimeout(function () { node.classList.remove('flash'); }, 1800);
   }
 
+  /** Shown while reviews can't run yet: nothing is installed, or the default routine's skills are missing.
+      Its button opens the Store's install preview for the default routine; nothing installs from here. */
+  function starterBanner() {
+    var box = el('div');
+    api('/api/starter').then(function (d) {
+      if (!d.needed) return;
+      var b = el('div', 'card starter');
+      b.appendChild(el('h2', '', 'Install review skills to start'));
+      b.appendChild(el('div', 'note', d.why + (d.missing.length ? ' They install in one step' : ' The default routine brings the ten general review skills (bugs, security, missing tests and seven more) in one install')
+        + '; you read every file before anything is installed.'));
+      var row = el('div', 'row-flex'); row.style.marginTop = '10px';
+      // Skills the default routine names but aren't installed: one preview of them all. Nothing installed: the default routine.
+      var to = d.missing.length ? '#/store/missing' : '#/store/routine/default';
+      row.appendChild(button(d.missing.length === 1 ? 'Install ' + d.missing[0] : d.missing.length ? 'Install the ' + d.missing.length + ' missing skills' : 'Install the default routine',
+        'primary', function () { go(to); }));
+      row.appendChild(link('Browse the Store', '#/store'));
+      b.appendChild(row);
+      box.appendChild(b);
+    }).catch(function () {});
+    return box;
+  }
+
   VIEWS.home = function () {
     viewEl.appendChild(el('h1', 'view', 'counsel-review'));
     viewEl.appendChild(el('p', 'lead', 'Reviews your branch, or someone else’s PR or MR, with findings rated Critical, Medium and Low.'));
+    viewEl.appendChild(starterBanner());
     var finder = el('div', 'stack finder');
     viewEl.appendChild(finder);
     var running = el('div', 'stack hide-when-searching');
@@ -810,8 +834,8 @@
      ['#/reviews', 'Reviews', 'Every review so far, with its findings, the hunter’s plan and the report.'],
      ['#/routines', 'Routines & Skills', 'What each routine runs, and every review skill in full.'],
      ['#/create', 'Create', 'A chat that makes a new review skill or routine.'],
-     ['#/store', 'Store', 'Review skills and routines others shared, to install, update or remove.'],
-     ['#/settings', 'Settings', 'Defaults, models, GitLab hosts, and which skills run.']].forEach(function (t) {
+     ['#/store', 'Store', 'Every review skill and routine, to install, update or remove.'],
+     ['#/settings', 'Settings', 'The default mode, models, GitLab hosts, signature and Git tokens.']].forEach(function (t) {
       var a = link('', t[0], 'tile');
       a.appendChild(el('div', 't', t[1]));
       a.appendChild(el('div', 'd', t[2]));
@@ -1513,10 +1537,9 @@
     return card;
   }
 
-  /** The skills that found a finding, with "(store)" after any that came from the store. */
+  /** The skills that found a finding. */
   function skillNames(f) {
-    var st = f.store_skills || [];
-    return (f.skills || []).map(function (n) { return n + (st.indexOf(n) >= 0 ? ' (store)' : ''); }).join(', ');
+    return (f.skills || []).join(', ');
   }
 
   function outLink(text, href) { var a = link(text, href); a.target = '_blank'; a.rel = 'noopener'; return a; }
@@ -2272,6 +2295,7 @@
     viewEl.appendChild(backTo('Reviews', '#/reviews'));
     viewEl.appendChild(el('h1', 'view', 'New Review'));
     viewEl.appendChild(el('p', 'lead', 'The review runs in your Claude Code conversation; it shows up under Reviews as it goes.'));
+    viewEl.appendChild(starterBanner());
     var card = el('div', 'card');
     card.appendChild(el('div', 'note', 'Loading…'));
     viewEl.appendChild(card);
@@ -2592,7 +2616,7 @@
         a.appendChild(el('span', 'd', (r.skills === 'all' ? 'every skill that is on' : r.skills.join(', '))));
         var tags = el('span', 'tags');
         if (r.name === data.default_routine) tags.appendChild(el('span', 'chip added', 'default'));
-        if (r.source === 'store') tags.appendChild(el('span', 'chip store-chip', 'store'));
+        if (r.source === 'local') tags.appendChild(el('span', 'chip', 'yours'));
         tags.appendChild(el('span', 'chip', r.hunter ? 'hunter picks' : 'all run'));
         tags.appendChild(el('span', 'chip', 'from ' + r.min_level));
         a.appendChild(tags);
@@ -2610,8 +2634,7 @@
         a.appendChild(el('span', 'n', k.name));
         a.appendChild(el('span', 'd', k.applies));
         var tags = el('span', 'tags');
-        if (k.local) tags.appendChild(el('span', 'chip', 'local'));
-        if (k.source === 'store') tags.appendChild(el('span', 'chip store-chip', 'store'));
+        if (k.local) tags.appendChild(el('span', 'chip', 'yours'));
         if (!k.file_enabled) tags.appendChild(el('span', 'chip', 'off in its own file'));
         a.appendChild(tags);
         var hit = hits && hits['skill:' + k.name];
@@ -2672,7 +2695,6 @@
 
   // ---------- Editing and deleting a routine or a skill ----------
   var MANAGE_NOTE = {
-    builtin: 'Built in. Editing saves your own version, used instead of the built-in (under the same name, or a new one if you rename it); the plugin’s file stays as it is and comes back if you delete yours.',
     local: 'Yours, in the plugin’s data folder.',
     store: 'Installed from the store. Your edits mark it as edited in the Store, which then asks before an update replaces them.'
   };
@@ -2682,17 +2704,10 @@
     box.appendChild(el('div', 'note', 'Loading…'));
     api('/api/manage?kind=' + kind + '&name=' + encodeURIComponent(name)).then(function (m) {
       box.textContent = '';
-      box.appendChild(el('div', 'note', m.overrides_builtin ? 'Your version, used instead of the built-in ' + kind + ' of the same name.'
-        : m.stands_in_for ? 'Yours, in place of the built-in ' + m.stands_in_for + ', which you renamed to ' + name + '.' : MANAGE_NOTE[m.source]));
+      box.appendChild(el('div', 'note', MANAGE_NOTE[m.source]));
       var row = el('div', 'row-flex wrap');
       row.appendChild(button('Edit', 'primary', function () { onEdit(m); }));
-      if (m.can_delete) {
-        var del = button(m.overrides_builtin ? 'Delete your version' : m.stands_in_for ? 'Delete and bring back ' + m.stands_in_for : 'Delete', '', function () { confirmDelete(false); });
-        row.appendChild(del);
-      } else {
-        row.appendChild(el('span', 'note', 'A built-in can’t be deleted.' + (kind === 'skill' ? ' Turn it off with its switch in the list instead.' : '')));
-        if (kind === 'skill') row.appendChild(link('Review skills', '#/routines'));
-      }
+      row.appendChild(button('Delete', '', function () { confirmDelete(false); }));
       box.appendChild(row);
       box.appendChild(msg);
       function confirmDelete(force) {
@@ -2726,19 +2741,17 @@
     foot.appendChild(row); foot.appendChild(msg);
     return foot;
   }
-  /** The Name field of an editor: editable for yours and the store's, fixed for a built-in's name. */
+  /** The Name field of an editor. */
   function nameField(kind, name, m) {
-    var fixed = false;
     var inp = el('input'); inp.type = 'text'; inp.value = name; inp.spellcheck = false; inp.autocomplete = 'off';
-    inp.maxLength = 48; inp.disabled = fixed; inp.setAttribute('aria-label', 'Name');
+    inp.maxLength = 48; inp.setAttribute('aria-label', 'Name');
     inp.addEventListener('input', function () { inp.value = inp.value.replace(/[^A-Za-z0-9-]/g, '-'); });
     var wrap = el('div');
     wrap.appendChild(formRow('Name', inp));
     wrap.appendChild(el('div', 'note', 'Letters, digits and dashes. Renaming updates everything that uses the name: '
         + (kind === 'skill' ? 'the routines that run it and whether it is on or off' : 'the default routine')
         + ', and past reviews still find it under the new name.'
-        + (m.source === 'store' ? ' Renamed, it becomes yours: the Store no longer updates it.' : '')
-        + (m.source === 'builtin' || m.overrides_builtin ? ' Renamed, a built-in is saved as yours under the new name and the original is hidden; deleting yours, or renaming it back to ' + name + ', brings the built-in back.' : '')));
+        + (m.source === 'store' ? ' Renamed, it becomes yours: the Store no longer updates it.' : '')));
     wrap.value = function () { var v = inp.value.trim(); return v && v !== name ? v : null; };
     return wrap;
   }
@@ -2755,7 +2768,7 @@
   function skillEditor(c, name, m) {
     c.textContent = '';
     c.appendChild(el('h2', '', 'Edit ' + name));
-    c.appendChild(el('div', 'note', (m.source === 'builtin' ? 'Saving makes this your version of ' + name + '. ' : '') +
+    c.appendChild(el('div', 'note', 
       'It’s checked like any review skill before it’s saved: frontmatter with name and applies, a "# " title, and the Investigate, Levels (Critical, Medium, Low), Not a finding and Example sections.'));
     var nf = nameField('skill', name, m); c.appendChild(nf);
     var ta = el('textarea', 'skill-text'); ta.value = m.text; ta.spellcheck = false;
@@ -2770,7 +2783,6 @@
   function routineForm(c, name, r, m) {
     c.textContent = '';
     c.appendChild(el('h2', '', 'Edit ' + name));
-    if (m.source === 'builtin') c.appendChild(el('div', 'note', 'Saving makes this your version of ' + name + '; the built-in stays as it is.'));
     var f = { title: r.title && r.title !== name ? r.title : '', all: r.skills === 'all', skills: r.skills === 'all' ? [] : r.skills.slice(),
               hunter: r.hunter, min_level: r.min_level, notes: r.notes || '' };
     var form = el('div', 'stack-sm'), skillsBox = el('div');
@@ -2798,7 +2810,7 @@
           var lab = el('label', 'check' + (k.on ? '' : ' off')), cb = el('input'); cb.type = 'checkbox'; cb.checked = f.skills.indexOf(k.name) >= 0;
           cb.addEventListener('change', function () { if (cb.checked) f.skills.push(k.name); else f.skills = f.skills.filter(function (n) { return n !== k.name; }); });
           lab.appendChild(cb);
-          var t = el('span'); t.appendChild(el('strong', '', k.name + (k.source === 'store' ? ' (store)' : '')));
+          var t = el('span'); t.appendChild(el('strong', '', k.name));
           if (!k.on) t.appendChild(el('span', 'note', ' (turned off)'));
           t.appendChild(el('div', 'note', k.applies));
           lab.appendChild(t); grid.appendChild(lab);
@@ -2858,7 +2870,7 @@
     viewEl.appendChild(el('h1', 'view', name));
     var c = el('div', 'card'); viewEl.appendChild(c);
     api('/api/skill?name=' + encodeURIComponent(name)).then(function (k) {
-      var lead = el('p', 'lead', k.source === 'store' ? 'Installed from the store. ' : k.local ? 'A local skill, kept in the plugin’s data folder.' : 'A built-in skill.');
+      var lead = el('p', 'lead', k.source === 'store' ? 'Installed from the store. ' : 'Yours, kept in the plugin’s data folder.');
       if (k.source === 'store') { lead.appendChild(link('Open it in the Store', '#/store/skill/' + encodeURIComponent(name))); lead.appendChild(document.createTextNode('.')); }
       viewEl.insertBefore(lead, c);
       c.appendChild(renderDoc(k.text));
@@ -2881,16 +2893,18 @@
   var STORE_KIND = { skill: ['Review skills', 'review skill'], routine: ['Routines', 'routine'] };
   function storeChip(it) {
     var c = el('span', 'chip st-' + it.state, STORE_STATE[it.state] || it.state);
-    if (it.state === 'shadowed') c.title = 'A ' + (it.shadowed_by === 'yours' ? 'skill of yours' : 'built-in') + ' has this name and is used instead.';
+    if (it.state === 'shadowed') c.title = 'A ' + 'skill of yours' + ' has this name and is used instead.';
     if (it.state === 'edited') c.title = 'Changed by hand since it was installed.';
     return c;
   }
   function storeAt(c) { return /^folder-/.test(c || '') ? 'a local store folder (COUNSEL_REVIEW_STORE)' : 'commit ' + (c || '').slice(0, 7); }
   function storeAge(at) { return at ? when(Date.parse(at) / 1000) : 'never'; }
   VIEWS.store = function (rest) {
+    if (rest && rest[0] === 'missing') return storeMissing();
     if (rest && rest[0] && rest[1]) return storeDetail(rest[0], rest[1]);
     viewEl.appendChild(el('h1', 'view', 'Store'));
-    viewEl.appendChild(el('p', 'lead', 'Review skills and routines that people shared in counsel-review’s repository. Nothing installs without your OK: you read every file first, and each install is pinned to one commit and checked against its checksum.'));
+    viewEl.appendChild(starterBanner());
+    viewEl.appendChild(el('p', 'lead', 'Every review skill and routine counsel-review uses, from its repository: the ten general skills and the default routine, and the ones people shared. Nothing installs without your OK: you read every file first, and each install is pinned to one commit and checked against its checksum.'));
     var top = el('div'), body = el('div', 'card');
     viewEl.appendChild(top); viewEl.appendChild(body);
     body.appendChild(el('div', 'note', 'Reading the store…'));
@@ -2950,6 +2964,27 @@
     var pre = el('pre', 'md-source'); pre.textContent = text;
     d.appendChild(pre);
     return d;
+  }
+  /** The skills the default routine names but aren't installed, read and installed in one step. */
+  function storeMissing() {
+    var r0 = el('div', 'row-flex'); r0.appendChild(link('← Store', '#/store')); viewEl.appendChild(r0);
+    viewEl.appendChild(el('h1', 'view', 'Install the missing skills'));
+    var c = el('div', 'card stack-sm'), msg = el('div', 'status');
+    c.appendChild(el('div', 'note', 'Reading them from the store…'));
+    viewEl.appendChild(c);
+    api('/api/store/missing').then(function (d) {
+      c.textContent = '';
+      if (!d.plan.length) { c.appendChild(el('div', 'note', 'Nothing is missing: ' + (d.routine || 'the default routine') + ' has every skill it names.')); return; }
+      c.appendChild(el('div', 'note', d.why + ' Read what will be installed: ' + d.plan.length + ' file' + (d.plan.length === 1 ? '' : 's') + ', from ' + storeAt(d.commit) + ', each checked against its sha256.'));
+      d.plan.forEach(function (p) { c.appendChild(storeFile(p.kind + '/' + p.name + ' · ' + p.version + ' · by ' + p.author, p.text, true)); });
+      var inst = button('I’ve read them: install ' + d.plan.length + ' skill' + (d.plan.length === 1 ? '' : 's'), 'primary', function () {
+        inst.disabled = true; msg.textContent = 'Installing…'; msg.className = 'status';
+        api('/api/store/install-skills', { method: 'POST', body: JSON.stringify({ names: d.plan.map(function (p) { return p.name; }), commit: d.commit }) })
+          .then(function () { sessionStorage.setItem('cr-flash', 'Installed ' + d.plan.map(function (p) { return p.name; }).join(', ') + '.'); go('#/routines'); })
+          .catch(function (e) { inst.disabled = false; msg.textContent = e.message; msg.className = 'status bad'; });
+      });
+      var row = el('div', 'row-flex'); row.appendChild(inst); c.appendChild(row); c.appendChild(msg);
+    }).catch(function (e) { c.textContent = ''; c.appendChild(errorCard(e.message)); });
   }
   function storeDetail(kind, name) {
     var r0 = el('div', 'row-flex'); r0.appendChild(link('← Store', '#/store')); viewEl.appendChild(r0);

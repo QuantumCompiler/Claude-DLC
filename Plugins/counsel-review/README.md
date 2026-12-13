@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.3.0.
+Status: version 0.4.0.
 
 ## Install
 
@@ -112,6 +112,8 @@ A toast says when a review finishes, and its page under Reviews lists its findin
 
 ## Review skills
 
+counsel-review ships no review skills or routines of its own: they all come from the [Store](#the-store). On a new install, Home and New Review show **Install review skills to start**, which opens the install preview for the **default** routine. It names the ten general skills below, which install with it in one step after you read them. The same card comes back if the default routine, or a skill it names, is removed.
+
 | Skill | Looks for |
 | --- | --- |
 | bugs | Logic errors: conditions, off-by-one, null and missing values, state |
@@ -125,11 +127,11 @@ A toast says when a review finishes, and its page under Reviews lists its findin
 | dependencies | New or changed packages: risk, licence, version pins |
 | project-rules | The repository's own `CLAUDE.md`, ADRs and contributing rules |
 
-Each is a markdown file in [review-skills/](review-skills/) with the same four sections: what to investigate, what makes a finding Critical, Medium or Low, what is not a finding, and an example.
+Each is a markdown file in [`Store/counsel-review/skills/`](../../Store/counsel-review/skills/) with the same four sections: what to investigate, what makes a finding Critical, Medium or Low, what is not a finding, and an example.
 
 ## Your own routines and skills
 
-Routines and review skills you make live in the plugin's data folder, outside every repository, so they are never committed. A local skill with a built-in's name replaces the built-in.
+Routines and review skills you make live in the plugin's data folder, outside every repository, so they are never committed. One of yours with the name of a store item is used instead of the store's (the Store shows that item as shadowed).
 
 A routine is a small TOML file:
 
@@ -148,17 +150,16 @@ Each routine's and skill's page in Routines & Skills has **Edit** and **Delete**
 | It is | Edit | Delete |
 |---|---|---|
 | Yours | Changes it in place | Moves it to `trash/` in the data folder (nothing is erased); refused while a routine names the skill, unless you choose **Delete it anyway**, and for the default routine |
-| Built in | Saves your own version, used instead of the built-in, under the same name or a new one (the plugin's file never changes) | Not possible; a skill can be turned off with its switch. **Delete your version** brings the built-in back |
-| From the store | Changes the installed file; the Store then shows it as edited and asks before an update replaces your edits | Removes it, as the Store does |
+| From the store | Changes the installed file; the Store then shows it as edited and asks before an update replaces your edits | Removes it, as the Store does; install it again from the Store any time |
 
-A routine is edited in a form: its title, every skill that is on or the ones you tick, whether the hunter picks or all run, the minimum level and its notes. A skill is edited as its whole text, and saved only if it passes the same checks as Create and the store, keeping its name. **Renaming.** Both editors have a **Name** field: letters (capitals too), digits and dashes. Two names that differ only in capitals, like `UI-Checks` and `ui-checks`, can't both exist, since they'd be the same file on macOS and Windows; changing only the capitals of one's own name works. Renaming updates everything that uses the name: the routines that run the skill (yours and ones from the store), whether it is on or off, and the default routine. Past reviews keep working: their **Run again** and `--routine <old name>` find it under the new name (the old names are kept in `renamed.json` in the data folder). Renaming one from the store makes it yours, so the Store no longer updates it, and a store routine whose skill you renamed shows as edited there. Renaming a built-in (or your version of one) saves it as yours under the new name and hides the built-in, whose file in the plugin never changes; deleting yours, or renaming it back to the built-in's name, brings the built-in back and points everything that used yours at it again. Renaming `default` keeps it the default routine. A save is refused if the file changed since the page opened it, so two tabs can't overwrite each other. Reviews are started from New Review, not from here.
+A routine is edited in a form: its title, every skill that is on or the ones you tick, whether the hunter picks or all run, the minimum level and its notes. A skill is edited as its whole text, and saved only if it passes the same checks as Create and the store, keeping its name. **Renaming.** Both editors have a **Name** field: letters (capitals too), digits and dashes. Two names that differ only in capitals, like `UI-Checks` and `ui-checks`, can't both exist, since they'd be the same file on macOS and Windows; changing only the capitals of one's own name works. Renaming updates everything that uses the name: the routines that run the skill (yours and ones from the store), whether it is on or off, and the default routine. Past reviews keep working: their **Run again** and `--routine <old name>` find it under the new name (the old names are kept in `renamed.json` in the data folder). Renaming one from the store makes it yours, so the Store no longer updates it, and a store routine whose skill you renamed shows as edited there. Renaming `default` keeps it the default routine. A save is refused if the file changed since the page opened it, so two tabs can't overwrite each other. Reviews are started from New Review, not from here.
 
 ### Creating one
 
 `/counsel-review:create` (or `/cr create`, or **New routine** / **New skill** under Routines & Skills) opens the app's **Create** view: a chat separate from your main conversation.
 
 1. It asks whether you want a new review skill or a new routine.
-2. **A skill:** it asks what the skill should look for and what makes a finding Critical, Medium or Low, then drafts it in the built-in skills' shape.
+2. **A skill:** it asks what the skill should look for and what makes a finding Critical, Medium or Low, then drafts it in the store skills' shape.
 3. **A routine:** it first asks whether to use **existing skills**, **brand new skills** made for the routine, or **a mix**. Existing skills come as a checklist, each with what it applies to. It drafts any new ones, then asks whether the hunter chooses the skills or all always run, the minimum level, notes and a name.
 4. It checks the draft and shows it as a card with **Save**, **Keep talking** and **Cancel**. Nothing is written until you press Save, and nothing that exists is ever replaced.
 
@@ -168,15 +169,14 @@ The mod runs the chat itself with this session's model, so there is no API key t
 
 ## The store
 
-The store holds review skills and routines that people shared, in this repository's [`Store/counsel-review/`](../../Store/counsel-review/). `/cr store` (or `/counsel-review:store`, or **Store** in the app) lists them by kind, each with its author, version and state: **available**, **installed**, **update** (the store has a newer version), **edited** (you changed the installed file by hand) or **shadowed** (a built-in or one of yours now has its name and is used instead).
+The store holds every review skill and routine, the ten general ones and those people shared, in this repository's [`Store/counsel-review/`](../../Store/counsel-review/). `/cr store` (or `/counsel-review:store`, or **Store** in the app) lists them by kind, each with its author, version and state: **available**, **installed**, **update** (the store has a newer version), **edited** (you changed the installed file by hand) or **shadowed** (one of yours now has its name and is used instead).
 
 - **Install:** opening an item shows its whole file; for a routine, also every review skill it needs that you don't have, which installs with it. Nothing is written until you press **I've read it: install**, and then exactly what you read is installed: every file comes from the one commit you saw, checked against the sha256 and size in the store's index and against the same checks Create uses. A routine whose skills don't all arrive installs nothing.
-- **Names:** a store item never replaces a built-in or one of yours; one with a taken name is refused, and says which.
+- **Names:** a store item never replaces one of yours; one with a taken name is refused, and says which.
 - **Update:** an item with a newer version shows what changed as a diff, and updates on **Update to …**. One you edited by hand is replaced only if you tick that you want your edits replaced. Nothing updates by itself.
 - **Remove:** refused while a routine of yours or the store's names the skill, unless you tick **Remove it anyway**. Removing a routine offers to remove the skills that came with it and nothing else uses.
 - **Copy to mine:** copies an installed item to your own skills or routines under a new name, without its store keys, to change freely.
 
-Findings from a store skill say so: "found by accessibility (store)" in the app, the report and the Markdown file.
 
 Installed items live in `store/` in the data folder, with `store/lock.json` recording the source, commit, version and sha256 of each. The store is read with `git ls-remote` (to pin `main`'s latest commit) and `raw.githubusercontent.com` at that commit; nothing about you or your repositories is sent. When GitHub can't be reached, the Store shows the last list it read, and installing is off.
 

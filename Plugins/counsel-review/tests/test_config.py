@@ -49,7 +49,7 @@ class SettingsTest(DataDirCase):
 class RoutineTest(DataDirCase):
     def test_default_routine(self):
         r = routines.load('default')
-        self.assertEqual(r['skills'], 'all')
+        self.assertEqual(r['skills'][:2], ['bugs', 'security'])
         self.assertIs(r['hunter'], True)
         self.assertEqual(r['min_level'], 'low')
 

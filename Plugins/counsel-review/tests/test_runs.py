@@ -27,7 +27,8 @@ class RunsTest(DataDirCase):
         self.assertTrue((run_dir / 'change.json').exists())
         self.assertEqual(r['inputs'], {'mode': 'self', 'target': None, 'routine': 'default',
                                        'forge': None, 'diff_only': False, 'context': [], 'skills': None,
-                                       'previous': None, 'carry': False, 'others': None, 'store_skills': []})
+                                       'previous': None, 'carry': False, 'others': None, 'store_skills': r['inputs']['store_skills']})
+        self.assertIn('bugs', r['inputs']['store_skills'])
         self.assertIn('bugs', [s['name'] for s in r['pool']])
         self.assertFalse(r['empty'])
         state = json.loads((run_dir / 'state.json').read_text())

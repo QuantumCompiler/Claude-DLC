@@ -97,7 +97,7 @@ The draft: {"skills": [new skills], "routine": null or {"name", "title", "skills
 export const TOOLS = [
   {
     name: 'list_skills',
-    description: "Every review skill there is: name, what changes it applies to, built-in or the user's own, on or off.",
+    description: "Every review skill there is: name, what changes it applies to, from the store or the user's own, on or off.",
     inputSchema: { type: 'object', properties: {} },
   },
   {

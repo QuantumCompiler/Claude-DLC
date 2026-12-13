@@ -2,6 +2,9 @@
 name: data-and-migrations
 applies: Database schemas, migrations, serialisation formats, data transformations
 enabled: true
+version: 1.0.0
+author: QuantumCompiler
+min-plugin: 0.4.0
 ---
 # Data and migrations
 

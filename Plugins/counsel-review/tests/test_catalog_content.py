@@ -2,20 +2,19 @@ import json
 import re
 import unittest
 
-from support import ROOT
+from support import STARTER_SKILLS, STORE
 
 from counsel_core import LEVELS, catalog
 
-BUILTINS = {'bugs', 'security', 'missing-tests', 'breaking-changes', 'error-handling', 'concurrency',
-            'performance', 'data-and-migrations', 'dependencies', 'project-rules'}
+BUILTINS = set(STARTER_SKILLS)
 SECTIONS = ('## Investigate', '## Levels', '## Not a finding', '## Example')
 FINDING_KEYS = {'level', 'title', 'file', 'start_line', 'end_line', 'blurb', 'confidence'}
 
 
-class BuiltinSkillsTest(unittest.TestCase):
-    def test_every_builtin_well_formed(self):
-        files = {f.stem: f for f in (ROOT / 'review-skills').glob('*.md')}
-        self.assertEqual(set(files), BUILTINS)
+class StoreSkillsTest(unittest.TestCase):
+    def test_every_store_skill_well_formed(self):
+        files = {f.stem: f for f in (STORE / 'skills').glob('*.md')}
+        self.assertLessEqual(BUILTINS, set(files))
         for name, f in files.items():
             with self.subTest(skill=name):
                 text = f.read_text()

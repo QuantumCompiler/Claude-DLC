@@ -2,6 +2,9 @@
 name: project-rules
 applies: Any change in a repository with CLAUDE.md, ADRs or contributing docs
 enabled: true
+version: 1.0.0
+author: QuantumCompiler
+min-plugin: 0.4.0
 ---
 # Project rules
 

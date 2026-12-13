@@ -1,18 +1,18 @@
 import unittest
 
-from support import ROOT
+from support import STORE
 
 from counsel_core import validate
 
-GOOD = (ROOT / 'review-skills' / 'bugs.md').read_text()
+GOOD = (STORE / 'skills' / 'bugs.md').read_text()
 
 
 class ValidateTest(unittest.TestCase):
-    def test_every_builtin_skill_and_the_default_routine_pass(self):
-        for f in sorted((ROOT / 'review-skills').glob('*.md')):
+    def test_every_store_skill_and_routine_passes(self):
+        for f in sorted((STORE / 'skills').glob('*.md')):
             with self.subTest(skill=f.stem):
                 self.assertEqual(validate.skill_file(f.read_text()), [])
-        for f in sorted((ROOT / 'routines').glob('*.toml')):
+        for f in sorted((STORE / 'routines').glob('*.toml')):
             with self.subTest(routine=f.stem):
                 self.assertEqual(validate.routine_file(f.read_text()), [])
 

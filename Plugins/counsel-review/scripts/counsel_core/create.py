@@ -96,7 +96,7 @@ def check(draft) -> list:
 
 
 def skill_markdown(s: dict) -> str:
-    """A review skill file in the built-in skills' shape."""
+    """A review skill file in the store skills' shape."""
     lines = ['---', f"name: {s['name']}", f"applies: {s['applies'].strip()}", 'enabled: true', '---',
              f"# {s['title'].strip()}", '', s['summary'].strip(), '', '## Investigate', '']
     lines += [f'- {x.strip()}' for x in s['investigate']]

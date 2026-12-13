@@ -2,8 +2,6 @@
 
 Where the one in use comes from decides what editing and deleting mean:
 - yours (<data>/skills, <data>/routines): edited in place; deleted by moving it to <data>/trash/.
-- built-in (the plugin's own): never changed. Editing saves your version under the same name, which is used
-  instead of the built-in; deleting your version brings the built-in back. A built-in itself can't be deleted.
 - store (<data>/store/...): edited in place, keeping its store keys (the Store then shows it as edited and
   asks before an update replaces your edits); deleted with the store's own remove.
 
@@ -52,11 +50,6 @@ def _routines_naming(skill: str, but: str | None = None) -> list:
     return out
 
 
-def _builtin(kind: str, name: str) -> Path:
-    d = paths.builtin_skills_dir() if kind == 'skill' else paths.builtin_routines_dir()
-    return d / f"{name}{'.md' if kind == 'skill' else '.toml'}"
-
-
 def _yours(kind: str, name: str) -> Path:
     return paths.local_dir('skills' if kind == 'skill' else 'routines') / f"{name}{'.md' if kind == 'skill' else '.toml'}"
 
@@ -66,8 +59,7 @@ def _store_file(kind: str, name: str) -> Path:
 
 
 def where(kind: str, name: str) -> dict:
-    """What can be done to the one in use under this name: {source, path, sha, overrides_builtin,
-    can_edit, can_delete, delete_means}."""
+    """What can be done to the one in use under this name: {source, path, sha, text, delete_means}."""
     if kind == 'skill':
         s = catalog.skills(apply_off=False).get(name)
         if s is None:
@@ -78,29 +70,21 @@ def where(kind: str, name: str) -> dict:
         if source is None:
             raise ValueError(f"no routine named {name!r}")
         f = routines._files()[name]
-    from . import renames
-    over = source == 'local' and _builtin(kind, name).exists()
-    stands_in = next((b for b, v in renames.hidden(kind).items() if v == name), None) if source == 'local' else None
-    means = {'local': 'restores the built-in' if over else
-             f'moves it to the trash folder and brings back the built-in {stands_in}' if stands_in else 'moves it to the trash folder',
-             'store': 'removes it, as the Store does', 'builtin': None}[source]
+    means = {'local': 'moves it to the trash folder', 'store': 'removes it, as the Store does (install it again any time)'}[source]
     return {'kind': kind, 'name': name, 'source': source, 'path': str(f), 'sha': _sha(f), 'text': f.read_text(),
-            'overrides_builtin': over, 'stands_in_for': stands_in, 'can_edit': True, 'can_delete': source != 'builtin', 'delete_means': means}
+            'delete_means': means}
 
 
 def _target(kind: str, name: str, sha: str | None) -> tuple:
-    """(file to write, its source, the current text or None) for saving, refusing a stale sha."""
+    """(file to write, its source, the current text) for saving, refusing a stale sha."""
     w = where(kind, name)
     if sha is not None and sha != w['sha']:
         raise ValueError('it changed since you opened it (another tab, or an edit by hand); reload to see it, then edit again')
-    if w['source'] == 'builtin':
-        return _yours(kind, name), 'builtin', w['text']
     return Path(w['path']), w['source'], w['text']
 
 
 def save_skill(name: str, text: str, sha: str | None = None, new_name: str | None = None) -> dict:
-    """Saves a skill's whole file. A built-in becomes your version under the same name. With new_name, it is
-    renamed first (see rename), once the text is known to pass its checks."""
+    """Saves a skill's whole file. With new_name, it is renamed first (see rename), once the text is known to pass its checks."""
     if new_name and new_name != name:
         text = '\n'.join(f'name: {new_name}' if ln.split(':', 1)[0].strip() == 'name' and i < 40 else ln
                           for i, ln in enumerate(text.replace('\r\n', '\n').split('\n')))
@@ -187,43 +171,32 @@ def save_routine(name: str, form: dict, sha: str | None = None, new_name: str | 
 
 
 def delete(kind: str, name: str, sha: str | None = None, force: bool = False) -> dict:
-    """Deletes the one in use under this name: yours to the trash (the built-in comes back if there is one),
-    a store one through the store. Refused for built-ins, for a skill a routine still names (unless force),
-    and for the routine Settings uses by default."""
+    """Deletes the one in use under this name: yours to the trash, a store one through the store. Refused for a
+    skill a routine still names (unless force), and for the default routine."""
     w = where(kind, name)
     if sha is not None and sha != w['sha']:
         raise ValueError('it changed since you opened it; reload to see it first')
-    if w['source'] == 'builtin':
-        raise ValueError(f"{name} is built in and can’t be deleted" + ('; turn it off with its switch in Routines & Skills instead' if kind == 'skill' else ''))
-    if kind == 'routine' and not w['overrides_builtin'] and not w['stands_in_for']:
+    if kind == 'routine':
         from . import settings
         if settings.load()['routine'] == name:
             raise ValueError(f'{name} is the default routine; pick another as the default in Routines & Skills first')
-    if kind == 'skill' and not w['overrides_builtin'] and not w['stands_in_for'] and not force:
+    if kind == 'skill' and not force:
         users = _routines_naming(name)
         if users:
             raise ValueError(f"{', '.join(users)} {'uses' if len(users) == 1 else 'use'} it; take it out of "
                              f"{'that routine' if len(users) == 1 else 'those routines'} first, or delete it anyway")
-    if w['stands_in_for']:
-        # Renamed back first (everything that uses it follows), then yours under the built-in's name goes.
-        b = w['stands_in_for']
-        rename(kind, name, b, sha=w['sha'])
-        moved = _trash(_yours(kind, b))
-        return {'deleted': f'{kind}/{name}', 'how': f'the built-in {b} is back, and everything that used {name} uses it',
-                'trash': str(moved)}
     if w['source'] == 'store':
         out = store.remove(kind, name, force=True)
         return {'deleted': f'{kind}/{name}', 'how': 'removed from the store installs', 'removed': out['removed']}
     moved = _trash(Path(w['path']))
-    return {'deleted': f'{kind}/{name}', 'how': 'the built-in is used again' if w['overrides_builtin'] else 'moved to the trash folder',
-            'trash': str(moved)}
+    return {'deleted': f'{kind}/{name}', 'how': 'moved to the trash folder', 'trash': str(moved)}
 
 
 
 # ---------------------------------------------------------------------------------------------------------------
 # Renaming. Everything that uses the name follows it: the routines that name a skill (yours and the store's
 # installed ones), Settings' default routine and its skills that are off, and, through renames.json, past
-# reviews (Run again) and anything still typed with the old name. Built-ins keep their names.
+# reviews (Run again) and anything still typed with the old name.
 
 def _routine_files() -> list:
     out = []
@@ -262,8 +235,7 @@ def _with_skill_renamed(text: str, old: str, new: str) -> str | None:
 
 def rename(kind: str, name: str, new: str, sha: str | None = None) -> dict:
     """Renames one, and points everything that used the old name at the new one, all or nothing. A store one
-    becomes yours (the Store no longer updates it). A built-in (or your version of one) is saved as yours under
-    the new name and the built-in is hidden; deleting yours, or renaming it back, brings the built-in back."""
+    becomes yours (the Store no longer updates it)."""
     import tomllib
     from . import renames, settings
     w = where(kind, name)
@@ -274,23 +246,16 @@ def rename(kind: str, name: str, new: str, sha: str | None = None) -> dict:
     if not validate.NAME.match(new or ''):
         raise ValueError('a name is letters, digits and dashes, starting with a letter or digit, such as UI-checks')
     label = 'review skill' if kind == 'skill' else 'routine'
-    hid = renames.hidden(kind)
-    back = hid.get(new) == name  # renaming the stand-in back to the built-in's own name
     ext = '.md' if kind == 'skill' else '.toml'
     every = set(catalog.skills(apply_off=False) if kind == 'skill' else routines._files())
-    for d in (_builtin(kind, 'x').parent, store.install_dir(kind)):  # hidden built-ins and shadowed store ones too
-        if d.is_dir():
-            every |= {f.stem for f in d.glob('*' + ext)}
+    d = store.install_dir(kind)  # store ones shadowed by yours too
+    if d.is_dir():
+        every |= {f.stem for f in d.glob('*' + ext)}
     every.discard(name)
-    if back:
-        every.discard(new)
     hit = validate.clash(new, every)
     if hit:
-        b = validate.clash(new, hid)
-        why = f' (a built-in, renamed to {hid[b]})' if b and not back else ''
-        raise ValueError(f'{hit} is already the name of a {label}{why}; pick another' if hit == new else
-                         f'{hit} is already the name of a {label}{why}, and names that differ only in capitals would be the same file; pick another')
-    from_builtin = w['source'] == 'builtin' or w['overrides_builtin']
+        raise ValueError(f'{hit} is already the name of a {label}; pick another' if hit == new else
+                         f'{hit} is already the name of a {label}, and names that differ only in capitals would be the same file; pick another')
 
     old_f = Path(w['path'])
     new_f = _yours(kind, new)
@@ -356,10 +321,8 @@ def rename(kind: str, name: str, new: str, sha: str | None = None) -> dict:
             settings.save(sets, [])
         if lk != lk_before:
             store._save_lock(lk)
-        if w['source'] != 'builtin' and not case_only:  # the plugin's own file is never touched; it is hidden instead
+        if not case_only:
             old_f.unlink()
-        if from_builtin:
-            renames.hide(kind, name, new)
         renames.record(kind, name, new)
     except Exception:
         if case_only:  # back to the old name and text (exists() can't tell the two apart on macOS)
@@ -371,12 +334,11 @@ def rename(kind: str, name: str, new: str, sha: str | None = None) -> dict:
                 f.unlink(missing_ok=True)
             else:
                 _atomic(f, t)
-        if w['source'] != 'builtin' and not old_f.exists():
+        if not old_f.exists():
             _atomic(old_f, w['text'])
         if lk != lk_before:
             store._save_lock(lk_before)
         raise
     out = where(kind, new)
     return out | {'renamed': True, 'from': name, 'routines_updated': users, 'settings_updated': sorted(sets),
-                  'left_store': w['source'] == 'store', 'hid_builtin': name if from_builtin else None,
-                  'restored_builtin': new if back else None}
+                  'left_store': w['source'] == 'store'}
