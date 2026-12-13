@@ -4097,6 +4097,13 @@
   pollState();
   refreshInboxBadge();
   setInterval(refreshInboxBadge, 60000);  // the Reviews tab's count, on every page
+  // Tells the server this page is still open (a click on the chip beside Claude's prompt asks), and when it
+  // goes, so a closed browser pane isn't taken for an open one. Closing the pane sends no goodbye, so the
+  // check-in is often: open means heard from in the last 5 s.
+  setInterval(function () { api('/api/ping').catch(function () {}); }, 2000);
+  window.addEventListener('pagehide', function () {
+    fetch('/api/bye', { keepalive: true, headers: { 'X-Token': TOKEN } }).catch(function () {});
+  });
 })();
 </script>
 </body>

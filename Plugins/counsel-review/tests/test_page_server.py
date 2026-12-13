@@ -200,6 +200,9 @@ class AppServerTest(unittest.TestCase):
         self.assertEqual(self.call('GET', '/mod/page')[1], {'seen_ago': None})
         self.call('GET', '/api/ping')
         self.assertLess(self.call('GET', '/mod/page')[1]['seen_ago'], 5)
+        self.call('GET', '/api/bye')  # the page closed
+        self.assertEqual(self.call('GET', '/mod/page')[1], {'seen_ago': None})
+        self.assertEqual(self.call('GET', '/api/bye', token=False)[0], 403)
 
     def test_reads_the_review_state_routines_and_skills(self):
         status, o = self.call('GET', '/api/overview')

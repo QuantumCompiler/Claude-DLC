@@ -458,6 +458,9 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 relay.page_seen = time.monotonic()
             if u.path == '/api/ping':
                 return self._json(200, {'ok': True})
+            if u.path == '/api/bye':  # the page is closing: it is open no longer
+                relay.page_seen = None
+                return self._json(200, {'ok': True})
             if u.path == '/srv/whoami':  # a newer server at this address asks whose this one is
                 return self._json(200, {'owner': owner, 'mod_idle': time.monotonic() - relay.mod_seen,
                                         'mod_waiting': relay.mod_waiting})

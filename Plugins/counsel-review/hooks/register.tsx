@@ -199,7 +199,7 @@ async function pageOpen($: EngineInterface, p: PageServer): Promise<boolean> {
   try {
     const got = await $.http.fetch(`${p.base}/mod/page`, { headers: { 'X-Token': p.token }, timeoutMs: 2000 })
     const seen = (JSON.parse(got.text) as { seen_ago: number | null }).seen_ago
-    return seen !== null && seen < 40
+    return seen !== null && seen < 5  // an open page checks in every 2 s; a closed pane says no goodbye
   } catch {
     return false
   }
