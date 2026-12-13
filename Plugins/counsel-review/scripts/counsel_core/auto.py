@@ -546,6 +546,9 @@ def run(name: str, key: str, claude: str | None = None, launch=_launch, runner=f
         if st.get('phase') != 'done':
             return log(base | {'event': 'failed', 'run_id': d.name,
                                'why': st.get('error') or f"the review ended at {st.get('phase')}, not done"})
+        if not (d / 'findings.json').exists():  # the review found no change between the branch and its base
+            return log(base | {'event': 'skipped', 'run_id': d.name,
+                               'why': 'nothing to review: no changes between the branch and its base'})
         result = apply(d, p)
         if p['mode'] == 'draft':
             return log(base | {'event': 'ready', 'run_id': d.name} | result)

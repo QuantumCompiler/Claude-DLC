@@ -209,6 +209,20 @@ class RunTest(AutoCase):
         self.assertNotIn('deny()', c['body'])  # include_fixes is off
         self.assertIn('1 comment below (1 Critical). 1 more at Medium or above are left out.', body['body'])
 
+    def test_a_review_with_nothing_to_review_is_skipped(self):
+        auto.save(policy(mode='post'))
+        self.waiting()
+        run = Runner()
+        launch = self.fake_review([])
+        def empty(cmd, cwd, timeout):
+            code, out = launch(cmd, cwd, timeout)
+            for f in runs.runs_dir().glob('*/findings.json'):
+                f.unlink()
+            return code, out
+        out = auto.run('app-auto', KEY, check_signin=self.OK, launch=empty, runner=run)
+        self.assertEqual((out['event'], out['why']), ('skipped', 'nothing to review: no changes between the branch and its base'))
+        self.assertEqual(run.calls, [])
+
     def test_a_failed_review_is_logged_and_posts_nothing(self):
         auto.save(policy(mode='post'))
         self.waiting()
