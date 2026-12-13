@@ -4,11 +4,10 @@ A draft is {"skills": [<new skill>...], "routine": <new routine> | null}. Nothin
 every part of it checks out, and nothing already there is ever replaced.
 """
 import json
-import re
 
-from . import LEVELS, catalog, paths, routines
+from . import LEVELS, catalog, paths, routines, validate
 
-NAME = re.compile(r'^[a-z0-9][a-z0-9-]{0,47}$')
+NAME = validate.NAME
 SKILL_TEXT = ('name', 'title', 'applies', 'summary')
 LEVEL_WORD = {'critical': 'Critical', 'medium': 'Medium', 'low': 'Low'}
 
@@ -124,6 +123,10 @@ def save(draft) -> dict:
     if problems:
         raise ValueError('; '.join(problems))
     files = [(paths.local_dir('skills') / f"{s['name']}.md", skill_markdown(s)) for s in draft.get('skills') or []]
+    for f, text in files:  # a skill made here is always one the store would take as it is
+        bad = validate.skill_file(text)
+        if bad:
+            raise ValueError(f'skill {f.stem!r}: ' + '; '.join(bad))
     if draft.get('routine') is not None:
         r = draft['routine']
         files.append((paths.local_dir('routines') / f"{r['name']}.toml", routine_toml(r)))

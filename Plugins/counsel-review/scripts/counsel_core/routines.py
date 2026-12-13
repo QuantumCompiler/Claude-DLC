@@ -2,7 +2,7 @@
 import tomllib
 from pathlib import Path
 
-from . import LEVELS, paths
+from . import paths, validate
 
 
 def _files() -> dict:
@@ -43,10 +43,7 @@ def parse(f: Path) -> dict:
         'notes': raw.get('notes', ''),
         'path': str(f),
     }
-    if r['skills'] != 'all' and not (isinstance(r['skills'], list) and all(isinstance(s, str) for s in r['skills'])):
-        raise ValueError(f'{f.name}: skills must be "all" or a list of skill names')
-    if r['min_level'] not in LEVELS:
-        raise ValueError(f"{f.name}: min-level must be one of {', '.join(LEVELS)}")
-    if not isinstance(r['hunter'], bool):
-        raise ValueError(f'{f.name}: hunter must be true or false')
+    problems = validate.routine_raw(raw)
+    if problems:
+        raise ValueError(f'{f.name}: {problems[0]}')
     return r
