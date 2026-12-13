@@ -108,7 +108,12 @@
     background-position: calc(100% - 19px) 55%, calc(100% - 14px) 55%;
     background-size: 5px 5px, 5px 5px; background-repeat: no-repeat;
   }
-  select:not([multiple]):hover { border-color: var(--dim); }
+  /* Dropdowns are pills tinted like the buttons and chips; the open list keeps the panel's colours. */
+  select:not([multiple]) { border-radius: 999px; border-color: transparent; padding-left: 14px; font-weight: 500;
+                           background-color: color-mix(in srgb, var(--text) 9%, transparent); transition: background-color .14s; }
+  select:not([multiple]):hover { background-color: color-mix(in srgb, var(--text) 15%, transparent); }
+  select:not([multiple]):focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  select option { background: var(--panel); color: var(--text); font-weight: 400; }
   select:focus, input[type=text]:focus, input[type=password]:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
   .form-row { display: grid; grid-template-columns: 160px 1fr; gap: 6px 18px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line); }
   .form-row:first-of-type { border-top: 0; }
@@ -147,14 +152,17 @@
 
   /* Home */
   .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
-  .search { display: flex; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 0 6px 0 12px; }
-  .search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }
+  /* Search boxes are pills too: the same grey tint, with the accent's ring while you type. */
+  .search { display: flex; align-items: center; gap: 8px; background: color-mix(in srgb, var(--text) 9%, transparent); border: 1px solid transparent;
+            border-radius: 999px; padding: 0 6px 0 16px; transition: background-color .14s; }
+  .search:hover { background: color-mix(in srgb, var(--text) 12%, transparent); }
+  .search:focus-within { background: color-mix(in srgb, var(--text) 12%, transparent); border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }
   .search .icon { color: var(--dim); font-size: 18px; line-height: 1; }
   .search input { flex: 1; border: 0; background: transparent; color: var(--text); font: inherit; padding: 9px 0; outline: none; min-width: 0; }
   .search input::-webkit-search-cancel-button { display: none; }
-  .search .clear { border: 0; background: none; color: var(--dim); font-size: 20px; line-height: 1; cursor: pointer; padding: 4px 8px; border-radius: 6px; }
+  .search .clear { border: 0; background: none; color: var(--dim); font-size: 20px; line-height: 1; cursor: pointer; padding: 4px 8px; border-radius: 999px; }
   .search .clear:hover { background: var(--soft); color: var(--text); }
-  .search.big { padding-left: 14px; }
+  .search.big { padding-left: 18px; }
   .search.big input { font-size: 16px; padding: 12px 0; }
   .finder.searching ~ .hide-when-searching { display: none; }
   .results-card { padding: 6px 8px; }
