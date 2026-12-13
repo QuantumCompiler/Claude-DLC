@@ -400,6 +400,19 @@ def signed_in(claude: str | None = None, fresh: bool = False, runner=subprocess.
     return {'ok': ok, 'why': why}
 
 
+def headless(args: list, cwd: str, claude: str | None = None) -> dict:
+    """A Claude Code run of its own that runs the review skill with these arguments, limited the same way as
+    an automatic review. Returns what to start it with: argv, cwd and env."""
+    script = Path(__file__).resolve().parent.parent / 'counsel.py'
+    data = paths.data_dir()
+    prompt = '/counsel-review:review ' + ' '.join(_quote(a) for a in args)
+    allowed = ['Read', 'Grep', 'Glob', 'Agent', f'Edit(/{data}/**)',
+               f'Bash(python3 "{script}" *)', f'Bash(python3 {script} *)', 'Bash(git *)']
+    argv = [claude or shutil.which('claude') or 'claude', '-p', prompt, '--permission-mode', 'dontAsk',
+            '--allowedTools', *allowed, '--no-session-persistence', '--output-format', 'text']
+    return {'argv': argv, 'cwd': cwd, 'env': clean_env()}
+
+
 def _launch(cmd: list, cwd: str, timeout: float) -> tuple[int, str]:
     env = clean_env()
     try:
@@ -408,7 +421,18 @@ def _launch(cmd: list, cwd: str, timeout: float) -> tuple[int, str]:
         return 127, f'{cmd[0]} is not installed or not on the PATH'
     except subprocess.TimeoutExpired:
         return 124, f'the review took longer than {int(timeout / 60)} minutes and was stopped'
-    return p.returncode, (p.stdout or '')[-2000:] + (p.stderr or '')[-2000:]
+    return p.returncode, (p.stdout or '')[-20000:] + ('\n' + p.stderr[-20000:] if p.stderr else '')
+
+
+def _keep_output(out: str) -> str:
+    """Keeps what the headless run printed, for the log: the newest 20 runs' output, in auto/output/."""
+    d = folder() / 'output'
+    d.mkdir(exist_ok=True)
+    f = d / (time.strftime('%Y%m%d-%H%M%S') + f'-{os.getpid()}.txt')
+    f.write_text(out or '(nothing printed)')
+    for old in sorted(d.glob('*.txt'))[:-20]:
+        old.unlink(missing_ok=True)
+    return str(f)
 
 
 def _find_run(url: str, since: float) -> Path | None:
@@ -510,10 +534,14 @@ def run(name: str, key: str, claude: str | None = None, launch=_launch, runner=f
         exe = claude or shutil.which('claude') or 'claude'
         cwd = os.path.expanduser(p['folder']) if p['copy'] == 'local' else str(paths.data_dir())
         code, out = launch(claude_command(p, item, exe), cwd, RUN_SECONDS)
+        output = _keep_output(out)
         d = _find_run(item['url'], t0)
         if d is None or code != 0:
-            why = out.strip().splitlines()[-1] if out.strip() else f'the review stopped (exit {code})'
-            return log(base | {'event': 'failed', 'why': why, 'run_id': d.name if d else None})
+            if code != 0:
+                why = f'Claude Code stopped with exit code {code}'
+            else:
+                why = 'Claude Code ended without starting the review'
+            return log(base | {'event': 'failed', 'why': why, 'output': output, 'run_id': d.name if d else None})
         st = json.loads((d / 'state.json').read_text())
         if st.get('phase') != 'done':
             return log(base | {'event': 'failed', 'run_id': d.name,

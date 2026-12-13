@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.7.0.
+Status: version 0.8.0.
 
 ## Install
 
@@ -204,6 +204,21 @@ python3 Plugins/counsel-review/scripts/counsel.py store publish skill/<name> --a
 ```
 
 prepares one of your skills or routines for the store in your clone: it copies the file into `Store/counsel-review/`, adds `version`, `author` and `min-plugin`, checks it, rebuilds `store.json`, and prints the `git` and `gh pr create` commands to run. It opens nothing itself. The store's [README](../../Store/counsel-review/README.md) has the rules a pull request is checked against.
+
+## Use it from other tools (MCP)
+
+counsel-review also runs as an MCP server (`scripts/mcp_server.py`, registered in `.mcp.json`), so an editor or an agent can use it too. It speaks stdio and standard library only.
+
+| Tool | What it does |
+|---|---|
+| `counsel_routines`, `counsel_skills` | The routines, and the review skills each runs |
+| `counsel_inbox` | PRs/MRs waiting for your review, as last checked, with their automatic-review status |
+| `counsel_review` | Starts a whole review in the background (`mode` self with a `folder`, or peer with a `target`); returns its run id. It runs one Claude Code process per review, so it uses Claude usage |
+| `counsel_status`, `counsel_findings`, `counsel_render` | One review's state, its findings, and the review as Markdown |
+| `counsel_draft` | What posting would send: the decision, summary and each inline comment. Posts nothing |
+| `counsel_post` | Posts the review. It refuses unless `confirm` is exactly `yes, post it`, which the client sends only after you have said yes to the draft |
+
+Posting is the one step that matters. The server can't tell who is asking, so the yes is the client's job: a client should show you `counsel_draft` and wait for your answer before it calls `counsel_post`.
 
 ## The web app
 

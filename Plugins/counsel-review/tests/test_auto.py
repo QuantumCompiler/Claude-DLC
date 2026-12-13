@@ -214,7 +214,8 @@ class RunTest(AutoCase):
         self.waiting()
         run = Runner()
         out = auto.run('app-auto', KEY, check_signin=self.OK, launch=lambda c, w, t: (1, 'gh: not logged in'), runner=run)
-        self.assertEqual((out['event'], out['why']), ('failed', 'gh: not logged in'))
+        self.assertEqual((out['event'], out['why']), ('failed', 'Claude Code stopped with exit code 1'))
+        self.assertIn('gh: not logged in', open(out['output']).read())
         # Not tried again by itself at the same commit; a new commit gets a new try.
         self.assertEqual(auto.run('app-auto', KEY, check_signin=self.OK, launch=self.fake_review([]), runner=run),
                          {'skipped': 'the last try at this commit failed; see the log'})

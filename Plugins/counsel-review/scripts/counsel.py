@@ -52,6 +52,18 @@ def cmd_start(a):
     return out
 
 
+@command('inbox')
+def cmd_inbox(a):
+    """The PRs/MRs waiting for your review, as last checked, each with its automatic-review status."""
+    from counsel_core import auto, inbox
+    v = inbox.view()
+    try:
+        plan = auto.plan(v['items'], inbox._read()['me'])
+    except Exception:
+        plan = {}
+    return v | {'items': [it | {'auto': plan.get(it['key'])} for it in v['items']]}
+
+
 @command('judged')
 def cmd_judged(a):
     from counsel_core import rerun
@@ -67,6 +79,17 @@ def cmd_phase(a):
 def cmd_state(a):
     from counsel_core import inbox
     return runs.state_for(a.cwd, latest=a.latest) | {'waiting': inbox.count()}
+
+
+@command('status')
+def cmd_status(a):
+    """One review's state: its phase, reviewers done, counts and any error."""
+    from counsel_core import archive
+    d = runs.run_dir(a.run)
+    st = runs.load_state(a.run)
+    return {'run_id': a.run, 'phase': st.get('phase'), 'reviewers': st.get('reviewers'), 'counts': st.get('counts'),
+            'started_at': st.get('started_at'), 'error': st.get('error'), 'inputs': st.get('inputs'),
+            'run_dir': str(d), 'done': st.get('phase') == 'done'}
 
 
 @command('check')
@@ -290,6 +313,7 @@ def parser():
     r.add_argument('action', choices=['list', 'show'])
     r.add_argument('name', nargs='?')
     sub.add_parser('skills')
+    sub.add_parser('inbox')
     sub.add_parser('paths')
     st = sub.add_parser('start')
     st.add_argument('--mode', choices=['self', 'peer'])
@@ -315,6 +339,7 @@ def parser():
     s = sub.add_parser('state')
     s.add_argument('--cwd', default='.')
     s.add_argument('--latest', action='store_true', help='the newest recent review of any repository')
+    sub.add_parser('status').add_argument('--run', required=True)
     for name in ('cleanup', 'check', 'findings'):
         sub.add_parser(name).add_argument('--run', required=True)
     cm = sub.add_parser('comments')
