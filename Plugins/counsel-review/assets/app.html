@@ -112,19 +112,15 @@
   .banner.ok { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
   .banner.warn { background: color-mix(in srgb, var(--warn) 15%, transparent); color: var(--warn); }
   .banner.bad { background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); }
-  /* A choice of one: a sunken track, and the picked option raised on it with a tick, in the accent's colour. */
-  .seg { justify-self: start; align-self: flex-start; max-width: 100%; display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 999px; background: color-mix(in srgb, var(--text) 9%, transparent); border: 0; }
-  .seg button { font: inherit; font-size: 14px; padding: 5px 14px; border: 0; border-radius: 999px; background: transparent; color: var(--dim); cursor: pointer;
+  /* A choice (one, or several with multiSeg), as the review page's Add | Ignore | Auto pill: a sunken track,
+   * every option that is on the same fill in the accent's colour, every one off the same plain look. No tick. */
+  .seg { justify-self: start; align-self: flex-start; max-width: 100%; display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: 999px; background: color-mix(in srgb, var(--text) 9%, transparent); border: 0; }
+  .seg button { font: inherit; font-size: 12px; padding: 3px 11px; border: 0; border-radius: 999px; background: transparent; color: var(--dim); cursor: pointer;
                 display: inline-flex; align-items: center; gap: 6px; transition: background-color .14s, color .14s, border-color .14s; }
   .seg button:hover { color: var(--text); }
   .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .seg button.on { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); font-weight: 600; cursor: default; }
-  /* A choice of several (multiSeg): the review page's Add | Ignore | Auto pill. No tick; every option that is
-   * on has the same fill, and every one that is off the same plain look. */
-  .seg.multi { padding: 2px; gap: 2px; }
-  .seg.multi button { font-size: 12px; padding: 3px 11px; }
   .seg.multi button.on { cursor: pointer; }
-  .seg.multi button.on::before { content: none; }
   .author-pick { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
   .author-pick .row-flex { gap: 8px; }
   .author-pick .row-flex input { flex: 1 1 200px; min-width: 0; }
@@ -134,7 +130,7 @@
   .people-list button { font: inherit; font-size: 13px; text-align: left; border: 0; background: transparent; color: var(--text); padding: 6px 10px; border-radius: var(--inner-radius); cursor: pointer; }
   .people-list button:hover, .people-list button:focus-visible { background: color-mix(in srgb, var(--accent) 14%, transparent); outline: none; }
   .people-list .note { padding: 6px 10px; }
-  .seg button.on::before { content: ''; width: 4px; height: 8px; margin: -3px 2px 0 1px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  /* no tick: the fill says it is on */
   select, input[type=text], input[type=password], input[type=number] {
     font: inherit; font-size: 14px; color: var(--text); background: var(--bg);
     border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; width: 100%; max-width: 420px;
