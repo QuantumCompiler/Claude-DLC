@@ -423,8 +423,6 @@
   .rs-head:first-child { margin-top: 8px; }
   .rs-head + .note { margin: 2px 0 10px; }
   .rs-head + .rs-list { margin-top: 10px; }
-  .rs-list { padding-top: 0; padding-bottom: 0; }
-  .rs-list .empty { padding: 14px 0; }
   .rs-row summary { grid-template-columns: var(--mark) 1fr auto; gap: 0 var(--row-gap); align-items: center; padding: var(--row-y) 0; }
   .rs-row.in summary { grid-template-columns: var(--grip) var(--mark) 1fr auto; }
   .rs-row .rs-main { display: flex; flex-direction: column; min-width: 0; }
@@ -444,8 +442,8 @@
   .grip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .grip:active { cursor: grabbing; }
   .rs-row.dragging { opacity: .4; }
-  .rs-row.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
-  .rs-row.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+  .rs-row.drop-before { box-shadow: 0 -4px 0 -1px var(--accent); }
+  .rs-row.drop-after { box-shadow: 0 4px 0 -1px var(--accent); }
   .filters .count { cursor: pointer; border: 1px solid transparent; }
   .filters .count.off { opacity: .45; }
 
@@ -541,6 +539,16 @@
   .review-row.pick a.main { text-decoration: none; color: var(--text); }
   .review-row.pick a.main:hover .t { color: var(--accent); }
   .review-row.picked .t { color: var(--accent); }
+  /* Rows you pick in a list are toggle tiles, like the checkboxes in forms: a faint grey tile, the accent's blue when
+     picked, with rounded corners and a little space between them in place of the dividing lines. */
+  .review-row.pick, .rs-row { border-top: 0; border-radius: 14px; margin: 6px calc(-1 * var(--row-gap)); padding-left: var(--row-gap); padding-right: var(--row-gap);
+                              background: color-mix(in srgb, var(--text) 6%, transparent); transition: background-color .14s; }
+  .review-row.pick:hover, .rs-row:hover { background: color-mix(in srgb, var(--text) 11%, transparent); }
+  .review-row.pick.picked, .rs-row.in { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  .review-row.pick.picked:hover, .rs-row.in:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+  .rs-row.in .title { color: var(--accent); }
+  .rs-list, .list-card:has(> .review-row.pick) { padding-top: 8px; padding-bottom: 8px; }
+  .rs-list .empty { padding: 14px 0; }
   /* In the skills list the circles wait for a hover (or keyboard focus); once one is picked they all show. */
   @media (hover: hover) {
     .list-card:not(.selecting) .review-row.pick > input[type=checkbox]:not(:focus-visible),
