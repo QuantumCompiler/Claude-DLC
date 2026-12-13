@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.8.3.
+Status: version 0.8.4.
 
 ## Install
 
@@ -205,6 +205,23 @@ python3 Plugins/counsel-review/scripts/counsel.py store publish skill/<name> --a
 
 prepares one of your skills or routines for the store in your clone: it copies the file into `Store/counsel-review/`, adds `version`, `author` and `min-plugin`, checks it, rebuilds `store.json`, and prints the `git` and `gh pr create` commands to run. It opens nothing itself. The store's [README](../../Store/counsel-review/README.md) has the rules a pull request is checked against.
 
+## From a terminal
+
+`scripts/cli.py` starts, stops and opens the web app's server without Claude Code. Link it onto your PATH once:
+
+```bash
+ln -s "$PWD/scripts/cli.py" ~/.local/bin/counsel-review
+```
+
+| Command | What it does |
+|---|---|
+| `counsel-review start` | Starts the server at the app's lasting address. It runs until you stop it |
+| `counsel-review open` | Opens the app in your browser, starting the server first if needed |
+| `counsel-review stop` | Stops the server, whoever started it |
+| `counsel-review status` | Whether it runs, where, its pid, and whether this command or a Claude Code session started it |
+
+Add `--json` for a result a script can read. It's the same server and the same data a Claude Code session uses. One started here doesn't stop by itself, since there is no session for it to follow; when a Claude Code session opens counsel-review later, its server takes the address over. While it runs, review requests are checked and automatic reviews run, as they do while Claude Code is open. It needs Python 3.11 or newer as `python3`; its log is `server.log` in the data folder.
+
 ## Use it from other tools (MCP)
 
 counsel-review also runs as an MCP server (`scripts/mcp_server.py`), so an editor or an agent can use it too. It speaks stdio and standard library only. The plugin doesn't register it; add it once, at user scope, with a Python 3.11 or newer given by its full path:
@@ -379,6 +396,6 @@ The first runs the helper's tests, the second the mod's. `claude plugin validate
 - Posting a review of your own branch needs the branch pushed and clean: the PR's head must be your local HEAD.
 - GitHub Enterprise hosts aren't recognised from the remote yet; name the PR as `#N` to review one.
 - A review of another repository than the conversation's own reads and runs commands there from this conversation; Claude Code may ask for permission to work in that folder.
-- Automatic reviews run only while Claude Code is open, one at a time. A review that fails isn't tried again at the same commit by itself; the log says why.
+- Automatic reviews run only while the server runs (Claude Code open, or `counsel-review start`), one at a time. A review that fails isn't tried again at the same commit by itself; the log says why.
 - Clones for reviews without a local copy stay in `<data>/clones/` until you delete them.
 - Peer mode hands the PR's description, comments and code to the review agents, which can run commands. Review PRs from people you don't trust with care.

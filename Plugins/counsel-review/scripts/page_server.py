@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import secrets
 import sys
@@ -518,7 +519,7 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 return self._json(200, {'ok': True})
             if u.path == '/srv/whoami':  # a newer server at this address asks whose this one is
                 return self._json(200, {'owner': owner, 'mod_idle': time.monotonic() - relay.mod_seen,
-                                        'mod_waiting': relay.mod_waiting})
+                                        'mod_waiting': relay.mod_waiting, 'pid': os.getpid(), 'port': port_box[0]})
             if u.path == '/api/state':
                 since = int((q.get('since') or ['0'])[0] or 0)
                 return self._json(200, relay.wait_state(since, WAIT_SECONDS))
@@ -751,7 +752,7 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser()
     p.add_argument('--cwd', help="the session's folder: its repository's latest review is the one shown")
     p.add_argument('--page', default=str(Path(__file__).resolve().parent.parent / 'assets' / 'app.html'))
-    p.add_argument('--idle', type=float, default=IDLE_SECONDS)
+    p.add_argument('--idle', type=float, default=IDLE_SECONDS, help='stop after this many seconds without the mod; 0: never')
     p.add_argument('--owner', default='', help='the session this server is for: a newer server of the same session takes its address at once')
     p.add_argument('--port', type=int, help='use this port from now on (saved in app.json)')
     p.add_argument('--gone', type=float, default=GONE_SECONDS, help=argparse.SUPPRESS)
@@ -778,7 +779,8 @@ def main(argv=None) -> int:
             if time.monotonic() - relay.mod_seen > a.idle:
                 server.shutdown()
                 return
-    threading.Thread(target=watch_idle, daemon=True).start()
+    if a.idle > 0:  # 0: started from the command line, it runs until stopped
+        threading.Thread(target=watch_idle, daemon=True).start()
     if not a.no_inbox:
         threading.Thread(target=watch_inbox, args=(relay,), daemon=True).start()
         threading.Thread(target=watch_auto, args=(relay,), daemon=True).start()
