@@ -5,6 +5,7 @@ KINDS is the one table that knows what a kind is. Everything else here (the inde
 install, update, remove, copy) works the same for every kind; a new kind is a row: a store folder, a file
 extension, a validator over the file's text, a reader for its store keys, and where it installs."""
 import hashlib
+import re
 import json
 import tomllib
 from pathlib import Path
@@ -203,3 +204,511 @@ def flags(folder, main=None) -> list:
                     out.append({'path': where, 'line': i, 'why': why, 'text': line.strip()[:200]})
                     break
     return out
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Fetching. Everything one operation reads comes from one pinned commit. Only git ls-remote and
+# raw.githubusercontent.com are contacted, and nothing about you or your repositories is sent.
+
+REPO = 'https://github.com/QuantumCompiler/Claude-DLC'
+RAW = 'https://raw.githubusercontent.com/QuantumCompiler/Claude-DLC'
+REF = 'refs/heads/main'
+PATH = 'Store/counsel-review'
+TIMEOUT = 15
+INDEX_MAX = 1024 * 1024
+ITEM_MAX = 32 * 1024
+
+
+class Offline(ValueError):
+    """The store couldn't be reached."""
+
+
+class GitHub:
+    """The official store: this repository's Store/counsel-review/ on main."""
+    name = 'official'
+
+    def pin(self) -> str:
+        import subprocess
+        try:
+            p = subprocess.run(['git', 'ls-remote', REPO, REF], capture_output=True, text=True, timeout=TIMEOUT)
+        except FileNotFoundError:
+            raise Offline('git is not installed, so the store can’t be reached')
+        except subprocess.TimeoutExpired:
+            raise Offline('GitHub didn’t answer in time; check your connection and try again')
+        sha = (p.stdout.split() or [''])[0]
+        if p.returncode != 0 or not re.fullmatch(r'[0-9a-f]{40}', sha):
+            raise Offline('couldn’t reach the store on GitHub: ' + (p.stderr.strip().splitlines() or ['no answer'])[-1])
+        return sha
+
+    def read(self, commit: str, rel: str, cap: int) -> bytes:
+        import urllib.error
+        import urllib.request
+        req = urllib.request.Request(f'{RAW}/{commit}/{PATH}/{rel}', headers={'User-Agent': 'counsel-review'})
+        try:
+            with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+                data = r.read(cap + 1)
+        except urllib.error.HTTPError as e:
+            raise Offline(f'the store has no {rel} at {commit[:7]} (HTTP {e.code})')
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            raise Offline(f'couldn’t reach the store on GitHub: {getattr(e, "reason", e)}')
+        if len(data) > cap:
+            raise ValueError(f'{rel} is over {cap // 1024} KB, more than a store file may be')
+        return data
+
+
+class Folder:
+    """A store in a local folder (`path` only): what the tests use, and a way to try a store change before
+    opening a pull request. Its "commit" is a hash of its store.json."""
+    name = 'folder'
+
+    def __init__(self, folder):
+        self.folder = Path(folder)
+
+    def pin(self) -> str:
+        f = self.folder / 'store.json'
+        if not f.is_file():
+            raise Offline(f'{self.folder} has no store.json')
+        return 'folder-' + sha256(f.read_bytes())[:40]
+
+    def read(self, commit: str, rel: str, cap: int) -> bytes:
+        f = self.folder / rel
+        if not f.is_file():
+            raise Offline(f'the store has no {rel}')
+        data = f.read_bytes()
+        if len(data) > cap:
+            raise ValueError(f'{rel} is over {cap // 1024} KB, more than a store file may be')
+        return data
+
+
+def source():
+    """Where the store is read from. The one place fetching is chosen: tests replace it with a Folder."""
+    return GitHub()
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# On your machine: <data>/store/{skills,routines,lock.json,cache/}.
+
+def store_dir() -> Path:
+    return paths.local_dir('store')
+
+
+def install_dir(kind: str) -> Path:
+    return store_dir() / KINDS[kind]['folder']
+
+
+def _installed_file(kind: str, name: str) -> Path:
+    return install_dir(kind) / f"{name}{KINDS[kind]['ext']}"
+
+
+def _yours_dir(kind: str) -> Path:
+    return paths.local_dir(KINDS[kind]['folder'])
+
+
+def _now() -> str:
+    import datetime
+    return datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+def _atomic(f: Path, text: str):
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tmp = f.with_name(f.name + '.tmp')
+    tmp.write_text(text)
+    tmp.replace(f)
+
+
+def lock() -> dict:
+    f = store_dir() / 'lock.json'
+    try:
+        d = json.loads(f.read_text())
+    except (OSError, ValueError):
+        return {'format': FORMAT, 'items': {}}
+    d.setdefault('items', {})
+    return d
+
+
+def _save_lock(d: dict):
+    _atomic(store_dir() / 'lock.json', json.dumps(d, indent=2) + '\n')
+
+
+def _check_index(ix) -> dict:
+    """An index read from the store, refused unless every entry is well formed and names its own file."""
+    if not (isinstance(ix, dict) and ix.get('format') == FORMAT and isinstance(ix.get('items'), list)):
+        raise ValueError('the store’s index is not one this version of counsel-review can read; update the plugin')
+    for e in ix['items']:
+        ok = (isinstance(e, dict) and e.get('kind') in KINDS and isinstance(e.get('name'), str)
+              and validate.NAME.match(e['name'])
+              and e.get('path') == f"{KINDS[e['kind']]['folder']}/{e['name']}{KINDS[e['kind']]['ext']}"
+              and isinstance(e.get('sha256'), str) and re.fullmatch(r'[0-9a-f]{64}', e['sha256'])
+              and isinstance(e.get('bytes'), int) and 0 < e['bytes'] <= ITEM_MAX)
+        if not ok:
+            raise ValueError(f'the store’s index has a broken entry ({e.get("kind")}/{e.get("name")}); nothing was read from it')
+    return ix
+
+
+def fetch_index(commit: str | None = None) -> dict:
+    """{commit, fetched_at, index, offline, error}: the index at `commit` (or main's latest), saved to
+    the cache; when the store can't be reached, the cached one with offline set."""
+    cache = store_dir() / 'cache' / 'index.json'
+    cached = None
+    try:
+        cached = json.loads(cache.read_text())
+    except (OSError, ValueError):
+        pass
+    try:
+        src = source()
+        pinned = commit or src.pin()
+        if cached and cached.get('commit') == pinned:
+            return cached | {'offline': False, 'error': None}
+        ix = _check_index(json.loads(src.read(pinned, 'store.json', INDEX_MAX)))
+        out = {'commit': pinned, 'fetched_at': _now(), 'source': src.name, 'index': ix}
+        _atomic(cache, json.dumps(out, indent=2) + '\n')
+        return out | {'offline': False, 'error': None}
+    except Offline as e:
+        if commit is None and cached:
+            return cached | {'offline': True, 'error': str(e)}
+        raise
+
+
+def _entry(ix: dict, kind: str, name: str) -> dict | None:
+    return next((e for e in ix['index']['items'] if e['kind'] == kind and e['name'] == name), None)
+
+
+def _fetch_text(commit: str, e: dict) -> str:
+    """One item's file at the commit, refused unless its bytes are exactly the ones the index names and it
+    passes its kind's checks."""
+    data = source().read(commit, e['path'], ITEM_MAX)
+    if len(data) != e['bytes'] or sha256(data) != e['sha256']:
+        raise ValueError(f"{e['kind']}/{e['name']} doesn’t match the store’s checksum, so nothing was installed")
+    text = data.decode('utf-8')
+    bad = item_problems(e['kind'], e['name'], text)
+    if bad:
+        raise ValueError(f"{e['kind']}/{e['name']} doesn’t pass its checks: " + '; '.join(bad))
+    return text
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# What is where: names taken, states.
+
+def _taken(kind: str, name: str) -> str | None:
+    """'built-in' or 'yours' when that name is in use outside the store."""
+    if name in KINDS[kind]['builtins']():
+        return 'built-in'
+    if (_yours_dir(kind) / f"{name}{KINDS[kind]['ext']}").exists():
+        return 'yours'
+    return None
+
+
+def _file_sha(f: Path) -> str | None:
+    return sha256(f.read_bytes()) if f.is_file() else None
+
+
+def _state(kind: str, name: str, e: dict | None, lk: dict) -> dict:
+    k = key(kind, name)
+    entry = lk['items'].get(k)
+    f = _installed_file(kind, name)
+    s = {'installed': bool(entry and f.is_file()), 'installed_version': entry and entry.get('version'),
+         'with': entry and entry.get('with'), 'edited': False, 'update': False, 'shadowed_by': None,
+         'taken_by': None, 'too_new': False, 'gone': e is None}
+    if s['installed']:
+        s['edited'] = _file_sha(f) != entry.get('sha256')
+        s['update'] = bool(e) and e['sha256'] != entry.get('sha256')
+        s['shadowed_by'] = _taken(kind, name)
+    else:
+        s['taken_by'] = _taken(kind, name)
+    if e:
+        s['too_new'] = validate.semver(e.get('min_plugin')) > validate.semver(plugin_version())
+    s['state'] = ('shadowed' if s['shadowed_by'] else 'edited' if s['edited'] else 'update' if s['update']
+                  else 'installed' if s['installed'] else 'available')
+    return s
+
+
+def listing(installed_only: bool = False) -> dict:
+    """The index with each item's state (available, installed, update, edited, shadowed), the commit it was
+    read at, and whether it came from the cache because the store couldn't be reached."""
+    lk = lock()
+    try:
+        ix = fetch_index()
+    except Offline as e:
+        ix = {'commit': None, 'fetched_at': None, 'index': {'items': []}, 'offline': True, 'error': str(e)}
+    items = []
+    seen = set()
+    for e in ix['index']['items']:
+        seen.add(key(e['kind'], e['name']))
+        it = dict(e) | _state(e['kind'], e['name'], e, lk)
+        if not installed_only or it['installed']:
+            items.append(it)
+    for k in sorted(lk['items']):  # installed, but no longer in the store
+        if k not in seen:
+            kind, name = k.split('/', 1)
+            if kind in KINDS:
+                st = _state(kind, name, None, lk)
+                if st['installed']:
+                    items.append({'kind': kind, 'name': name, 'title': name, 'summary': '',
+                                  'version': lk['items'][k].get('version')} | st)
+    return {'commit': ix['commit'], 'fetched_at': ix['fetched_at'], 'offline': ix['offline'], 'error': ix['error'],
+            'plugin_version': plugin_version(), 'kinds': list(KINDS), 'items': items}
+
+
+def show(kind: str, name: str) -> dict:
+    """An item's whole text at the index's commit; for a routine, also the skills installing it would add."""
+    ix = fetch_index()
+    if ix['offline']:
+        raise Offline(ix['error'] + '; the store’s files can’t be shown until it can be reached')
+    e = _entry(ix, kind, name)
+    if e is None:
+        raise ValueError(f'the store has no {KINDS[kind]["label"]} named {name}')
+    out = {'item': dict(e) | _state(kind, name, e, lock()), 'commit': ix['commit'], 'text': _fetch_text(ix['commit'], e)}
+    if kind == 'routine':
+        out['also'] = [p['name'] for p in _plan(ix, kind, name, strict=False)[1:]]
+    f = _installed_file(kind, name)
+    if f.is_file() and out['item']['update']:
+        out['diff'] = _diff(f.read_text(), out['text'], f'{key(kind, name)} installed', f'{key(kind, name)} in the store')
+    return out
+
+
+def _plan(ix: dict, kind: str, name: str, strict: bool = True) -> list:
+    """The entries installing kind/name writes: the item, then any skill a routine needs that isn't built in,
+    yours or installed. Raises when a required skill is found nowhere."""
+    e = _entry(ix, kind, name)
+    if e is None:
+        raise ValueError(f'the store has no {KINDS[kind]["label"]} named {name}')
+    out = [e]
+    if kind == 'routine':
+        from . import catalog as cat
+        have = set(cat.skills(apply_off=False))
+        missing = []
+        for s in e.get('requires') or []:
+            if s in have:
+                continue
+            se = _entry(ix, 'skill', s)
+            if se is None:
+                missing.append(s)
+            else:
+                out.append(se)
+        if missing and strict:
+            raise ValueError(f"routine {name} needs review skills that are nowhere, not even in the store: {', '.join(missing)}")
+    return out
+
+
+def _refusals(plan: list, lk: dict) -> list:
+    out = []
+    for e in plan:
+        st = _state(e['kind'], e['name'], e, lk)
+        label = KINDS[e['kind']]['label']
+        if st['installed']:
+            out.append(f"{label} {e['name']} is already installed{'; use update' if st['update'] else ''}")
+        elif st['taken_by'] == 'built-in':
+            out.append(f"{label} {e['name']} has the name of a built-in {label}; the store’s can’t replace it")
+        elif st['taken_by'] == 'yours':
+            out.append(f"{label} {e['name']} has the name of one of yours ({_yours_dir(e['kind'])}); the store’s won’t replace it")
+        if st['too_new']:
+            out.append(f"{label} {e['name']} needs counsel-review {e['min_plugin']} or later; this is {plugin_version()}. Update the plugin first")
+    return out
+
+
+def _write_all(writes: list) -> list:
+    """[(file, text, replace)], all or nothing: new files are created with open('x'); a replaced file is kept
+    aside until every write has worked, and put back if one fails."""
+    done, kept = [], []
+    try:
+        for f, text, replace in writes:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            if replace and f.exists():
+                aside = f.with_name(f.name + '.old')
+                f.replace(aside)
+                kept.append((f, aside))
+            with f.open('x') as fh:
+                fh.write(text)
+            done.append(f)
+    except Exception:
+        for f in done:
+            f.unlink(missing_ok=True)
+        for f, aside in kept:
+            aside.replace(f)
+        raise
+    for _, aside in kept:
+        aside.unlink(missing_ok=True)
+    return done
+
+
+def install(kind: str, name: str, yes: bool = False, commit: str | None = None) -> dict:
+    """Without yes: the plan with every file's whole text, to read first. With yes: installs exactly that,
+    at `commit` when given (the one the person saw), all or nothing, and records it in lock.json."""
+    ix = fetch_index(commit)
+    if ix['offline']:
+        raise Offline(ix['error'] + '; nothing can be installed until the store can be reached')
+    lk = lock()
+    plan = _plan(ix, kind, name)
+    bad = _refusals(plan, lk)
+    if bad:
+        raise ValueError('; '.join(bad))
+    texts = [(e, _fetch_text(ix['commit'], e)) for e in plan]
+    preview = [{'kind': e['kind'], 'name': e['name'], 'version': e['version'], 'author': e['author'],
+                'sha256': e['sha256'], 'text': t} for e, t in texts]
+    if not yes:
+        return {'commit': ix['commit'], 'plan': preview, 'installed': False,
+                'next': f'read every file above, then run `store install {key(kind, name)} --yes`'}
+    written = _write_all([(_installed_file(e['kind'], e['name']), t, False) for e, t in texts])
+    try:
+        for i, (e, _) in enumerate(texts):
+            lk['items'][key(e['kind'], e['name'])] = {
+                'source': ix.get('source', 'official'), 'commit': ix['commit'], 'version': e['version'],
+                'sha256': e['sha256'], 'installed': _now(), 'with': key(kind, name) if i else None}
+        _save_lock(lk)
+    except Exception:
+        for f in written:
+            f.unlink(missing_ok=True)
+        raise
+    return {'commit': ix['commit'], 'plan': preview, 'installed': True, 'written': [str(f) for f in written]}
+
+
+def _diff(old: str, new: str, a: str, b: str) -> str:
+    import difflib
+    return ''.join(difflib.unified_diff(old.splitlines(True), new.splitlines(True), a, b))
+
+
+def update(target: str | None = None, yes: bool = False, force: bool = False, commit: str | None = None) -> dict:
+    """Without yes: each installed item the store has changed, with its version change and a diff, plus any
+    skill an updated routine now needs. With yes: replaces them all, or none. An item you edited by hand is
+    refused unless force."""
+    ix = fetch_index(commit)
+    if ix['offline']:
+        raise Offline(ix['error'] + '; nothing can be updated until the store can be reached')
+    lk = lock()
+    keys = [key(*parse_key(target))] if target else sorted(lk['items'])
+    if target and keys[0] not in lk['items']:
+        raise ValueError(f'{target} is not installed from the store')
+    changes, refused, extra = [], [], []
+    for k in keys:
+        kind, name = k.split('/', 1)
+        e = _entry(ix, kind, name)
+        st = _state(kind, name, e, lk)
+        if not st['installed'] or not st['update']:
+            if target and not st['update']:
+                refused.append(f'{k} is up to date' if e else f'{k} is no longer in the store')
+            continue
+        if st['edited'] and not force:
+            refused.append(f'{k} was edited by hand since it was installed; copy it to yours first, or update with --force to replace your edits')
+            continue
+        if st['too_new']:
+            refused.append(f"{k} {e['version']} needs counsel-review {e['min_plugin']} or later; this is {plugin_version()}")
+            continue
+        new = _fetch_text(ix['commit'], e)
+        old = _installed_file(kind, name).read_text()
+        changes.append({'kind': kind, 'name': name, 'from': lk['items'][k].get('version'), 'to': e['version'],
+                        'sha256': e['sha256'], 'text': new, 'diff': _diff(old, new, f'{k} {lk["items"][k].get("version")}', f'{k} {e["version"]}')})
+        if kind == 'routine':
+            for se in _plan(ix, kind, name)[1:]:
+                if not _state('skill', se['name'], se, lk)['installed'] and se['name'] not in {x['name'] for x in extra}:
+                    extra.append({'kind': 'skill', 'name': se['name'], 'version': se['version'], 'sha256': se['sha256'],
+                                  'text': _fetch_text(ix['commit'], se), 'with': k})
+    bad = _refusals([_entry(ix, 'skill', x['name']) for x in extra], lk)
+    if bad:
+        refused += bad
+        extra = []
+    if not yes or not changes:
+        return {'commit': ix['commit'], 'changes': changes, 'adds': extra, 'refused': refused, 'updated': False}
+    writes = [(_installed_file(c['kind'], c['name']), c['text'], True) for c in changes]
+    writes += [(_installed_file('skill', x['name']), x['text'], False) for x in extra]
+    before = json.loads(json.dumps(lk))
+    written = _write_all(writes)
+    try:
+        for c in changes:
+            lk['items'][key(c['kind'], c['name'])].update({'commit': ix['commit'], 'version': c['to'], 'sha256': c['sha256'], 'installed': _now()})
+        for x in extra:
+            lk['items'][key('skill', x['name'])] = {'source': ix.get('source', 'official'), 'commit': ix['commit'], 'version': x['version'],
+                                                    'sha256': x['sha256'], 'installed': _now(), 'with': x['with']}
+        _save_lock(lk)
+    except Exception:
+        _save_lock(before)
+        raise
+    return {'commit': ix['commit'], 'changes': changes, 'adds': extra, 'refused': refused, 'updated': True,
+            'written': [str(f) for f in written]}
+
+
+def _users(name: str) -> list:
+    """The routines that name this skill: yours and the store's installed ones."""
+    out = []
+    for d, who in ((paths.local_dir('routines'), 'yours'), (install_dir('routine'), 'store')):
+        if d.is_dir():
+            for f in sorted(d.glob('*.toml')):
+                try:
+                    skills = tomllib.loads(f.read_text()).get('skills')
+                except (OSError, tomllib.TOMLDecodeError):
+                    continue
+                if isinstance(skills, list) and name in skills:
+                    out.append(f'{f.stem} ({who})')
+    return out
+
+
+def removal(kind: str, name: str) -> dict:
+    """What removing kind/name would do: what uses it, and for a routine, the skills that came with it and
+    that nothing else uses (offered, never removed unasked)."""
+    k = key(kind, name)
+    lk = lock()
+    if k not in lk['items']:
+        raise ValueError(f'{k} is not installed from the store')
+    out = {'item': k, 'used_by': _users(name) if kind == 'skill' else [], 'came_with': []}
+    if kind == 'routine':
+        for sk, entry in lk['items'].items():
+            if entry.get('with') == k:
+                others = [u for u in _users(sk.split('/', 1)[1]) if u != f'{name} (store)']
+                if not others:
+                    out['came_with'].append(sk.split('/', 1)[1])
+    return out
+
+
+def remove(kind: str, name: str, force: bool = False, with_skills=()) -> dict:
+    """Deletes an installed item and its lock entry; refused while a routine names the skill, unless force.
+    with_skills: skills that came with a removed routine, to remove too (only ones removal() offers)."""
+    r = removal(kind, name)
+    if r['used_by'] and not force:
+        raise ValueError(f"{key(kind, name)} is used by {', '.join(r['used_by'])}; remove or change those first, or use --force")
+    extra = [s for s in with_skills if s in r['came_with']]
+    unknown = [s for s in with_skills if s not in r['came_with']]
+    if unknown:
+        raise ValueError(f"{', '.join(unknown)} didn’t come with {key(kind, name)}, or something else still uses it")
+    lk = lock()
+    gone = [(kind, name)] + [('skill', s) for s in extra]
+    for kd, n in gone:
+        _installed_file(kd, n).unlink(missing_ok=True)
+        lk['items'].pop(key(kd, n), None)
+    _save_lock(lk)
+    return {'removed': [key(kd, n) for kd, n in gone], 'still_offered': [s for s in r['came_with'] if s not in extra]}
+
+
+def copy(kind: str, name: str, new: str) -> dict:
+    """Copies an installed item to yours under a new name, without its store keys, so you can change it
+    freely. The store's copy stays as it is."""
+    f = _installed_file(kind, name)
+    if not f.is_file():
+        raise ValueError(f'{key(kind, name)} is not installed from the store')
+    if not validate.NAME.match(new or ''):
+        raise ValueError('a name is lowercase letters, digits and dashes, such as my-accessibility')
+    in_use = _taken(kind, new) or ('the store' if _installed_file(kind, new).exists() else None)
+    if in_use:
+        raise ValueError(f"{new} is already the name of a {KINDS[kind]['label']} ({in_use}); pick another")
+    text = f.read_text()
+    drop = ('version', 'author', 'min-plugin')
+    if kind == 'skill':
+        lines, fence = [], 0
+        for line in text.splitlines(True):
+            if line.strip() == '---':
+                fence += 1
+            elif fence == 1:
+                k = line.split(':', 1)[0].strip()
+                if k in drop:
+                    continue
+                if k == 'name':
+                    line = f'name: {new}\n'
+            lines.append(line)
+        text = ''.join(lines)
+    else:
+        text = ''.join(f'name = {json.dumps(new)}\n' if re.match(r'\s*name\s*=', line) else line
+                       for line in text.splitlines(True) if not re.match(r'\s*(version|author|min-plugin)\s*=', line))
+    bad = KINDS[kind]['validate'](text)
+    if bad:
+        raise ValueError('the copy wouldn’t pass its checks: ' + '; '.join(bad))
+    target = _yours_dir(kind) / f"{new}{KINDS[kind]['ext']}"
+    _write_all([(target, text, False)])
+    return {'copied': key(kind, name), 'to': str(target)}

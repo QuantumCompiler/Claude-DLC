@@ -225,6 +225,23 @@ def cmd_store(a):
             raise ValueError('store check needs the store folder, like Store/counsel-review')
         problems = store.check_folder(a.target, main=a.main)
         return {'ok': not problems, 'problems': problems, 'flags': store.flags(a.target, main=a.main)}
+    if a.action == 'list':
+        return store.listing(installed_only=a.installed)
+    if a.action == 'update':
+        return store.update(a.target, yes=a.yes, force=a.force)
+    if not a.target:
+        raise ValueError(f'store {a.action} needs an item, like skill/accessibility')
+    kind, name = store.parse_key(a.target)
+    if a.action == 'show':
+        return store.show(kind, name)
+    if a.action == 'install':
+        return store.install(kind, name, yes=a.yes)
+    if a.action == 'remove':
+        return store.remove(kind, name, force=a.force, with_skills=[x for x in (a.with_skills or '').split(',') if x])
+    if a.action == 'copy':
+        if not a.new_name:
+            raise ValueError('store copy needs the new name: store copy skill/accessibility my-accessibility')
+        return store.copy(kind, name, a.new_name)
     raise ValueError(f'unknown store action {a.action!r}')
 
 
@@ -293,8 +310,13 @@ def parser():
     cr.add_argument('--draft', help='the draft as JSON: {"skills": [...], "routine": {...} or null}')
     cr.add_argument('--name')
     so = sub.add_parser('store', help='the counsel-review store: browse, install, update, remove; and its index')
-    so.add_argument('action', choices=['build-index', 'check'])
-    so.add_argument('target', nargs='?', help='build-index and check: the store folder')
+    so.add_argument('action', choices=['list', 'show', 'install', 'update', 'remove', 'copy', 'build-index', 'check'])
+    so.add_argument('target', nargs='?', help='an item, like skill/accessibility; build-index and check: the store folder')
+    so.add_argument('new_name', nargs='?', help='copy: the name of your copy')
+    so.add_argument('--installed', action='store_true', help='list: only what is installed')
+    so.add_argument('--yes', action='store_true', help='install, update: only after reading every file it shows')
+    so.add_argument('--force', action='store_true', help='update: replace your edits; remove: even while a routine uses it')
+    so.add_argument('--with-skills', help='remove a routine: also these skills that came with it, comma-separated')
     so.add_argument('--check', action='store_true', help='build-index: fail when store.json is out of date')
     so.add_argument('--main', help='check: the store folder as it is on main, to compare versions against')
     rd = sub.add_parser('render')

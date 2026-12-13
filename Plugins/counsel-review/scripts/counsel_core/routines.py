@@ -1,4 +1,5 @@
-"""Review routines: the built-in default and the local ones in <data>/routines/*.toml."""
+"""Review routines: the built-in default, yours in <data>/routines/*.toml and the store's in <data>/store/routines/.
+When names meet, yours win over a built-in, and a built-in over a store routine."""
 import tomllib
 from pathlib import Path
 
@@ -7,7 +8,7 @@ from . import paths, validate
 
 def _files() -> dict:
     found = {}
-    for d in (paths.builtin_routines_dir(), paths.local_dir('routines')):
+    for d in (paths.local_dir('store') / 'routines', paths.builtin_routines_dir(), paths.local_dir('routines')):
         if d.is_dir():
             for f in d.glob('*.toml'):
                 found[f.stem] = f
@@ -15,12 +16,25 @@ def _files() -> dict:
 
 
 def names() -> list:
-    """`default` first, then local routines, most recently changed first."""
+    """`default` first, then yours, most recently changed first, then the store's installed ones by name."""
     local_dir = paths.local_dir('routines')
     local = sorted(local_dir.glob('*.toml'), key=lambda f: f.stat().st_mtime, reverse=True) if local_dir.is_dir() else []
     out = ['default']
     out += [f.stem for f in local if f.stem != 'default']
+    store_dir = paths.local_dir('store') / 'routines'
+    taken = set(out) | {f.stem for f in paths.builtin_routines_dir().glob('*.toml')}
+    out += sorted(f.stem for f in store_dir.glob('*.toml') if f.stem not in taken) if store_dir.is_dir() else []
     return out
+
+
+def source(name: str) -> str | None:
+    """Where the routine in use under this name comes from: builtin, local or store."""
+    f = _files().get(name)
+    if f is None:
+        return None
+    if f.parent == paths.local_dir('routines'):
+        return 'local'
+    return 'store' if f.parent == paths.local_dir('store') / 'routines' else 'builtin'
 
 
 def load(name: str) -> dict:

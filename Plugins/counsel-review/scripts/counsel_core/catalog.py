@@ -1,4 +1,5 @@
-"""The review skills: built-in ones in review-skills/, local ones in <data>/skills/ (a local one overrides a built-in of the same name)."""
+"""The review skills: built-in ones in review-skills/, yours in <data>/skills/ and the store's in <data>/store/skills/.
+When names meet, yours win over a built-in, and a built-in over a store skill (the store marks that one shadowed)."""
 from pathlib import Path
 
 from . import paths
@@ -19,25 +20,32 @@ def frontmatter(text: str) -> dict:
     return meta
 
 
-def _read(f: Path, local: bool) -> dict:
+def _read(f: Path, source: str) -> dict:
     meta = frontmatter(f.read_text())
     return {
         'name': meta.get('name', f.stem),
         'path': str(f),
         'applies': meta.get('applies', ''),
         'enabled': meta.get('enabled', 'true').lower() != 'false',
-        'local': local,
+        'local': source == 'local',
+        'source': source,
     }
+
+
+def skill_dirs() -> list:
+    """(folder, source), lowest precedence first: each one overrides the ones before it."""
+    return [(paths.local_dir('store') / 'skills', 'store'), (paths.builtin_skills_dir(), 'builtin'),
+            (paths.local_dir('skills'), 'local')]
 
 
 def skills(apply_off: bool = True) -> dict:
     """Every review skill, a local one replacing a built-in of the same name. `enabled` is its file's own
     switch and, with apply_off, the skills_off setting; `file_enabled` is the file's switch alone."""
     out = {}
-    for d, local in ((paths.builtin_skills_dir(), False), (paths.local_dir('skills'), True)):
+    for d, source in skill_dirs():
         if d.is_dir():
             for f in sorted(d.glob('*.md')):
-                s = _read(f, local)
+                s = _read(f, source)
                 s['file_enabled'] = s['enabled']
                 out[s['name']] = s
     if apply_off:
