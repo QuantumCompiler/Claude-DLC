@@ -1056,7 +1056,7 @@
                hay: 'default routine defaults' });
     return out;
   }
-  var S_KEY_OPTIONS = { mode: ['self', 'peer'], hunter_model: ['inherit', 'haiku', 'sonnet', 'opus', 'fable'], reviewer_model: ['inherit', 'haiku', 'sonnet', 'opus', 'fable'], inbox: ['on', 'off'], inbox_every: ['5', '10', '30', '60'] };
+  var S_KEY_OPTIONS = { mode: ['self', 'peer'], hunter_model: ['inherit', 'fable', 'opus', 'sonnet', 'haiku'], reviewer_model: ['inherit', 'fable', 'opus', 'sonnet', 'haiku'], inbox: ['on', 'off'], inbox_every: ['5', '10', '30', '60'] };
 
   var KIND_LABELS = { page: 'Pages', setting: 'Settings', review: 'Reviews', finding: 'Findings', routine: 'Routines', skill: 'Review skills' };
   var KIND_ORDER = ['page', 'review', 'finding', 'routine', 'skill', 'setting'];
@@ -4114,8 +4114,8 @@
   var S_KEY_LABELS = { auto_daily_limit: { '1': '1 review', '3': '3 reviews', '5': '5 reviews', '10': '10 reviews', '20': '20 reviews', '50': '50 reviews', '100': '100 reviews' } };
   var S_GROUPS = [
     { title: 'Defaults', keys: ['mode'], note: 'What a bare /cr self and the Review page start with. The default routine is set in Routines & Skills.' },
-    { title: 'Models', keys: ['hunter_model', 'reviewer_model'], note: 'The hunter picks the skills; one reviewer runs per skill.' },
-    { title: 'Review requests', keys: ['inbox', 'inbox_every'], note: 'While Claude Code runs, counsel-review asks GitHub and GitLab (gitlab.com and the hosts below) which open PRs and MRs wait for your review, and lists them on Home and Reviews. It uses gh and glab, or the tokens below.' },
+    { title: 'Models', keys: ['hunter_model', 'reviewer_model'], note: 'The hunter picks the skills; one reviewer runs per skill. Each choice runs the newest model of its family, named here as it is today.' },
+    { title: 'Review requests', keys: ['inbox', 'inbox_every'], note: 'While its server runs (Claude Code open, or counsel-review start), counsel-review asks GitHub and GitLab (gitlab.com and the hosts below) which open PRs and MRs wait for your review, and lists them on Home and Reviews. It uses gh and glab, or the tokens below.' },
     { title: 'Automatic reviews', keys: ['auto_daily_limit'], note: 'Policies that let counsel-review review requests that ask for you, and post within your rules, while its server runs (Claude Code open, or counsel-review start). Policies are made and switched on in Automation, never from the chat. The limit counts every policy’s reviews together.',
       more: function () { var r = el('div', 'row-flex'); r.appendChild(button('Open Automation', 'small', function () { go('#/automation'); })); return r; } },
     { title: 'GitLab', keys: ['gitlab_hosts'], note: 'Self-hosted GitLab servers, comma-separated. gitlab.com needs no entry.' },
@@ -4162,7 +4162,7 @@
       }
       var opts = row.options.slice();
       if (opts.indexOf(value) < 0) opts.unshift(value);
-      var list = opts.map(function (o) { return { value: o, label: (S_KEY_LABELS[row.key] || {})[o] || S_OPTIONS[o] || o }; });
+      var list = opts.map(function (o) { return { value: o, label: (row.labels || {})[o] || (S_KEY_LABELS[row.key] || {})[o] || S_OPTIONS[o] || o }; });
       return opts.length <= 3 ? seg(list, value, function (v) { setEdit(row, v); }) : select(list, value, function (v) { setEdit(row, v); });
     }
     var top = 0;

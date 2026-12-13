@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.8.12.
+Status: version 0.8.13.
 
 ## Install
 
@@ -58,7 +58,7 @@ Change the defaults with **Save mode and routine as my defaults** on the New Rev
 `/counsel-review:settings` (or `/cr settings`) opens the app's Settings view, with every setting.
 
 - **Defaults:** mode and routine, for `/cr self` and the New Review form.
-- **Models:** the hunter's and the reviewers' (`inherit` is this session's model; `haiku`, `sonnet`, `opus`, `fable`).
+- **Models:** the hunter's and the reviewers': Same as this session (`inherit`), Fable 5.2 (`fable`), Opus 5.5 (`opus`), Sonnet 5.5 (`sonnet`) or Haiku 5.5 (`haiku`). Claude Code's Agent tool takes the family, so each runs that family's newest model; the names show which that is.
 - **Review requests:** whether to check for PRs and MRs waiting for your review, and how often (every 5, 10, 30 or 60 minutes; see [Waiting for your review](#waiting-for-your-review)).
 - **Automatic reviews:** at most how many a day, and a link to the Automation tab, where policies and their log are (see [Automatic reviews](#automatic-reviews)).
 - **GitLab:** self-hosted GitLab servers, comma-separated.

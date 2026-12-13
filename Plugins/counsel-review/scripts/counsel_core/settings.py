@@ -20,8 +20,12 @@ AUTO_LIMITS = ('1', '3', '5', '10', '20', '50', '100')
 SWITCH = ('on', 'off')
 SIGNATURE_MAX = 200
 
-# The Agent tool's model choices; inherit means the session's own model.
-MODELS = ('inherit', 'haiku', 'sonnet', 'opus', 'fable')
+# The Agent tool's model choices, most capable first; inherit means the session's own model. The Agent tool takes
+# a family, not a version: each runs that family's newest model. MODEL_NAMES says which that is today, for people
+# to read; update it when a new version comes out.
+MODELS = ('inherit', 'fable', 'opus', 'sonnet', 'haiku')
+MODEL_NAMES = {'inherit': 'Same as this session', 'fable': 'Fable 5.2', 'opus': 'Opus 5.5', 'sonnet': 'Sonnet 5.5',
+               'haiku': 'Haiku 5.5'}
 # The settings the settings pane shows, in its order.
 PANE_KEYS = ('mode', 'routine', 'hunter_model', 'reviewer_model', 'gitlab_hosts', 'signature', 'inbox', 'inbox_every', 'auto_daily_limit')
 TEXT_KEYS = ('signature',)
@@ -96,8 +100,10 @@ def describe() -> dict:
     for key in PANE_KEYS:
         options = _options(key)
         kind = 'text' if key in TEXT_KEYS else 'list' if options is None else 'choice'
-        rows.append({'key': key, 'kind': kind, 'value': s[key],
-                     'default': DEFAULTS[key], 'set': key in set_keys, 'options': options})
+        row = {'key': key, 'kind': kind, 'value': s[key], 'default': DEFAULTS[key], 'set': key in set_keys, 'options': options}
+        if key in ('hunter_model', 'reviewer_model'):
+            row['labels'] = dict(MODEL_NAMES)
+        rows.append(row)
     return {'file': str(_file()), 'settings': rows}
 
 
