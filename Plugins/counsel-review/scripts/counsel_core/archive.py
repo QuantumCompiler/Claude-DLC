@@ -56,6 +56,26 @@ def what(state: dict, change: dict | None) -> dict:
     return {'title': title, 'subtitle': sub, 'url': None}
 
 
+def group(state: dict, change: dict | None) -> str:
+    """What the review is of, as a key: runs with the same key are one review run again, shown together. A
+    PR/MR is itself (its link, or its forge, repository and number); a branch is the branch in its repository.
+    A run with neither stands alone."""
+    i = state.get('inputs', {}) or {}
+    c = change or {}
+    if i.get('mode') == 'peer':
+        pr = c.get('pr') or {}
+        remote = c.get('remote') or {}
+        if pr.get('url'):
+            return 'pr:' + str(pr['url']).rstrip('/')
+        if pr.get('number') and remote.get('repo'):
+            return f"pr:{remote.get('host') or ''}/{remote['repo']}#{pr['number']}"
+        if i.get('target'):
+            return 'pr:' + str(i['target']).rstrip('/')
+    elif c.get('head') and state.get('repo_root'):
+        return f"branch:{state['repo_root']}:{c['head']}"
+    return 'run:' + str(state.get('run_id'))
+
+
 def _summary(d: Path, now: float) -> dict | None:
     state = _load(d, 'state.json')
     if not isinstance(state, dict) or 'run_id' not in state:
@@ -80,6 +100,7 @@ def _summary(d: Path, now: float) -> dict | None:
         'error': state.get('error'),
         'outcome': outcome(d, state) if state.get('phase') == 'done' else None,
         'auto': _load(d, 'auto.json'),
+        'group': group(state, change),
     }
 
 
@@ -137,6 +158,11 @@ def detail(run_id: str, cwd: str | None = None) -> dict:
         'history': _history(d) if s['phase'] == 'done' else None,
         'others': _others(d),
     }
+    # The other runs of the same branch or PR/MR, newest first: the page links back to them together.
+    now = time.time()
+    out['group_runs'] = [x['run_id'] for x in sorted(
+        (s2 for d2 in runs.runs_dir().iterdir() if d2.is_dir() and RUN_ID.match(d2.name) for s2 in [_summary(d2, now)] if s2),
+        key=lambda x: x.get('started_at') or 0, reverse=True) if x['group'] == s['group']]
     return out
 
 

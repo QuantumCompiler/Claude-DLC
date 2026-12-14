@@ -664,6 +664,8 @@
   .bulk-bar .msg { font-size: 13px; flex: 1 1 260px; }
   .bulk-bar select { width: auto; max-width: 220px; font-size: 13px; padding-top: 4px; padding-bottom: 4px; padding-left: 12px; }
   [hidden] { display: none !important; }
+  .runs-chip { margin-left: 8px; font-weight: 600; }
+  .review-row .right .runs-chip { margin-left: 0; }
   /* On your phone: read only. Create (a chat with Claude) is the Mac's; the server refuses every change anyway. */
   body.phone nav a[data-view=create], body.phone #footer { display: none !important; }
   body.phone header { padding: 0 12px; gap: 4px 14px; }
@@ -1290,6 +1292,7 @@
   VIEWS.reviews = function (rest) {
     if (rest[0] === 'new') return reviewForm();
     if (rest[0] === 'latest') return latestReview();
+    if (rest[0] === 'runs') return runsPage(decodeURIComponent(rest.slice(1).join('/')));
     if (rest[0]) return reviewPage(rest[0], rest[1] === 'finding' ? rest[2] : null);
     viewEl.appendChild(el('h1', 'view', 'Reviews'));
     var running = el('div', 'stack'), archive = el('div', 'stack'), top = el('div', 'page-search');
@@ -1327,8 +1330,9 @@
         var h = el('div', 'row-flex');
         h.appendChild(el('h2', 'section', 'Completed'));
         h.appendChild(el('span', 'spacer'));
-        var opts = [{ value: 'all', label: 'All repositories (' + d.reviews.length + ')' }].concat(d.repos.map(function (x) {
-          var n = d.reviews.filter(function (r) { return r.repo_root === x.root; }).length;
+        function reviewsOf(list) { var seen = {}; list.forEach(function (r) { seen[r.group] = true; }); return Object.keys(seen).length; }
+        var opts = [{ value: 'all', label: 'All repositories (' + reviewsOf(d.reviews) + ')' }].concat(d.repos.map(function (x) {
+          var n = reviewsOf(d.reviews.filter(function (r) { return r.repo_root === x.root; }));
           return { value: x.root, label: x.name + (x.root === d.current_repo ? ' (this one)' : '') + ' (' + n + ')' };
         }));
         var sel = select(opts, repo, function (v) { repo = v; sessionStorage.setItem('cr-repo', v); lastKey = ''; load(); });
@@ -1341,10 +1345,18 @@
           card.appendChild(el('div', 'empty', hits ? 'No review ' + (repo === 'all' ? '' : 'of this repository ') + 'matches “' + query.trim() + '”.'
             : d.reviews.length ? 'No reviews of this repository yet.' : 'No reviews yet. Start one with New Review.'));
         }
+        // Runs of the same branch or PR/MR are one review: one row, newest run first, that opens its runs.
+        var groups = [], byKey = {};
         rows.forEach(function (r) {
-          card.appendChild(archiveRow(r, repo === 'all'));
-          var fs = hits && hits.findings[r.run_id];
-          if (fs) {
+          var g = byKey[r.group];
+          if (!g) { g = byKey[r.group] = { key: r.group, runs: [] }; groups.push(g); }
+          g.runs.push(r);
+        });
+        groups.forEach(function (g) {
+          var r = g.runs[0];
+          card.appendChild(g.runs.length > 1 ? groupRow(g, repo === 'all') : archiveRow(r, repo === 'all'));
+          var fs = hits && [].concat.apply([], g.runs.map(function (x) { return hits.findings[x.run_id] || []; }));
+          if (fs && fs.length) {
             var sub = el('div', 'sub-hits');
             fs.slice(0, 4).forEach(function (f) {
               var a = link('', f.href, 'sub-hit');
@@ -1403,6 +1415,57 @@
     return a;
   }
 
+  /** One row for several runs of the same branch or PR/MR: the newest run's title, findings and outcome, and
+   *  how many runs; it opens the list of runs. */
+  function groupRow(g, showRepo) {
+    var a = archiveRow(g.runs[0], showRepo);
+    a.href = '#/reviews/runs/' + encodeURIComponent(g.key);
+    var sub = a.querySelector('.t .sub');
+    if (sub && g.runs[0].inputs.mode !== 'peer') sub.remove();  // each run's base differs: the runs page says
+    var d = a.querySelector('.d');
+    d.textContent = d.textContent.replace(when(g.runs[0].started_at), 'latest ' + when(g.runs[0].started_at));
+    var n = el('span', 'chip runs-chip', g.runs.length + ' runs');
+    n.title = g.runs.length + ' runs of this ' + (g.runs[0].inputs.mode === 'peer' ? 'PR/MR' : 'branch') + '; the newest one’s findings are shown';
+    a.querySelector('.right').insertBefore(n, a.querySelector('.right').firstChild);
+    return a;
+  }
+
+  /** Every run of one branch or PR/MR, newest first. */
+  function runsPage(key) {
+    viewEl.appendChild(backTo('Reviews', '#/reviews'));
+    var head = el('div', 'stack'), body = el('div', 'stack');
+    viewEl.appendChild(head); viewEl.appendChild(body);
+    var lastKey = '';
+    function load() {
+      api('/api/reviews').then(function (d) {
+        var runs = d.running.concat(d.reviews).filter(function (r) { return r.group === key; });
+        runs.sort(function (x, y) { return (y.started_at || 0) - (x.started_at || 0); });
+        var k = JSON.stringify(runs.map(function (r) { return [r.run_id, r.status, r.counts, r.outcome]; }));
+        if (k === lastKey) return;
+        lastKey = k;
+        head.textContent = ''; body.textContent = '';
+        if (!runs.length) { body.appendChild(errorCard('No review runs of this are left.')); return; }
+        var r = runs[0], peer = r.inputs.mode === 'peer';
+        var h = el('h1', 'view', r.what.title);
+        if (peer && r.what.subtitle) h.appendChild(el('span', 'sub', ' ' + r.what.subtitle));
+        head.appendChild(h);
+        head.appendChild(el('p', 'lead', [r.repo, runs.length + (runs.length === 1 ? ' run' : ' runs'), 'latest ' + when(r.started_at)].join(' · ')));
+        var card = el('div', 'card list-card');
+        runs.forEach(function (x, i) {
+          var row = archiveRow(x, false);
+          var t = row.querySelector('.t');
+          t.firstChild.textContent = 'Run ' + (runs.length - i);
+          if (peer) { var s = t.querySelector('.sub'); if (s) s.remove(); }
+          if (i === 0) t.appendChild(el('span', 'chip runs-chip', 'latest'));
+          card.appendChild(row);
+        });
+        body.appendChild(card);
+      }).catch(function (e) { body.textContent = ''; body.appendChild(errorCard('Could not read the reviews: ' + e.message)); });
+    }
+    load();
+    every(3000, load);
+  }
+
   function latestReview() {
     api('/api/reviews').then(function (d) {
       var all = d.running.concat(d.reviews).filter(function (r) { return r.repo_root === d.current_repo; });
@@ -1419,7 +1482,8 @@
 
   var hidden = {};
   function reviewPage(id, findingId) {
-    viewEl.appendChild(backTo('Reviews', '#/reviews'));
+    var back = backTo('Reviews', '#/reviews');
+    viewEl.appendChild(back);
     var head = el('div', 'stack'), body = el('div', 'stack');
     viewEl.appendChild(head);
     viewEl.appendChild(body);
@@ -1427,6 +1491,15 @@
     function load() {
       api('/api/review?id=' + encodeURIComponent(id)).then(function (r) {
         var key = JSON.stringify([r.status, r.phase, r.reviewers, r.counts, r.findings.length, hidden, confirming, r.outcome]);
+        if (r.group_runs && r.group_runs.length > 1 && !back.dataset.runs) {
+          back.dataset.runs = '1';
+          var n = r.group_runs.length, at = n - r.group_runs.indexOf(id);
+          back.textContent = '';
+          back.appendChild(link('← Reviews', '#/reviews'));
+          back.appendChild(el('span', 'note', '/'));
+          back.appendChild(link('All ' + n + ' runs', '#/reviews/runs/' + encodeURIComponent(r.group)));
+          back.appendChild(el('span', 'note', 'Run ' + at + ' of ' + n));
+        }
         if (key === lastKey) return;
         lastKey = key;
         head.textContent = ''; body.textContent = '';

@@ -1,3 +1,4 @@
+import unittest
 import json
 import time
 from pathlib import Path
@@ -124,3 +125,19 @@ class ArchiveTest(DataDirCase):
                          {'forge': 'gitlab', 'pr': {'number': 97, 'title': 'Fix it', 'url': 'u'}})
         self.assertEqual((w['title'], w['subtitle']), ('MR !97', 'Fix it'))
         self.assertEqual(archive.what({'inputs': {'mode': 'peer', 'target': '482'}}, None)['title'], 'PR/MR 482')
+
+
+class GroupTest(unittest.TestCase):
+    """Runs of the same branch or PR/MR share a key, and show as one review."""
+
+    def test_same_branch_or_pr_is_one_review(self):
+        from counsel_core.archive import group
+        self_run = lambda rid, head, root='/r': ({'run_id': rid, 'repo_root': root, 'inputs': {'mode': 'self'}}, {'head': head, 'base': 'HEAD'})
+        self.assertEqual(group(*self_run('a', 'v0.0.2')), group(*self_run('b', 'v0.0.2')))
+        self.assertNotEqual(group(*self_run('a', 'v0.0.2')), group(*self_run('b', 'v0.0.3')))
+        self.assertNotEqual(group(*self_run('a', 'main', '/r1')), group(*self_run('b', 'main', '/r2')))
+        peer = lambda rid, url, root: ({'run_id': rid, 'repo_root': root, 'inputs': {'mode': 'peer'}}, {'pr': {'url': url, 'number': 7}})
+        # A PR reviewed twice, each time in its own clone, is still one review.
+        self.assertEqual(group(*peer('a', 'https://github.com/o/r/pull/7', '/c1')), group(*peer('b', 'https://github.com/o/r/pull/7/', '/c2')))
+        self.assertNotEqual(group(*peer('a', 'https://github.com/o/r/pull/7', '/c')), group(*peer('b', 'https://github.com/o/r/pull/8', '/c')))
+        self.assertEqual(group({'run_id': 'x', 'inputs': {'mode': 'self'}}, None), 'run:x')
