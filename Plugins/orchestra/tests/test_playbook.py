@@ -162,6 +162,11 @@ class StageCostTest(unittest.TestCase):
         self.assertEqual(out["check"], 20)
         self.assertEqual(out["fix"], 20)
         self.assertEqual(out["before"] + out["brief"] + out["review"], 0)
+        # only the run that started at 10:01: the inventory before it goes under 'before'
+        since = {k: Decimal(v) for k, v in pb.stage_costs(data, sid, RATES, projects, since="2026-12-10T10:00:30Z").items()}
+        self.assertEqual(since["inventory"], 0)
+        self.assertEqual(since["before"], 20)
+        self.assertEqual(since["draft"] + since["check"] + since["fix"], 70)
 
 
 if __name__ == "__main__":

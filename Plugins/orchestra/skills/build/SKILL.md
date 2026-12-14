@@ -1,0 +1,17 @@
+---
+name: build
+description: Run Orchestra's staged playbook for one change in place in this git repository (a GitHub issue, a feature, a fix across several files and docs) - Haiku 5.5 takes the inventory, Sonnet 5.5 drafts and fixes, the rules file's check runs, this session's model reviews, and a script writes the final report. Use only when a skill or the user asks for an Orchestra build with a rules file; the caller only relays next steps.
+argument-hint: --rules <file> [--root <dir>] [--max-rounds <n>] [--check-timeout <seconds>]
+allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/orchestra.py" *), Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/playbook_check.py" *)
+---
+
+!`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/orchestra.py" --data "${CLAUDE_PLUGIN_DATA}" build-start --session "${CLAUDE_SESSION_ID}" $ARGUMENTS`
+
+You are only the dispatcher of this playbook. If the output above says it could not start, report why and stop.
+
+Otherwise follow the "next step" instructions exactly, one at a time, until the run is over:
+- An Agent call: use the subagent_type and the one-word prompt given (Orchestra fills in the real prompt), in the foreground, never in the background.
+- The check: run the given Bash command with timeout 600000. A check can take many minutes; if it says it is still running, run the same command again.
+- The end: run the report command given and pass its output on unchanged. It starts with `RESULT: pass` or `RESULT: fail` and lists the files changed, the check summary and the cost of the run.
+
+Do not read, write or run anything else yourself, and do not explore the repository, fix files or retry a stage on your own: the agents and the check do the work, the reviewer judges it, and the loop is bounded by Orchestra. Do not commit, push or open a pull request: that is the caller's decision after the report.

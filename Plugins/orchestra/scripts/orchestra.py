@@ -232,6 +232,52 @@ def cmd_playbook_start(args) -> int:
     return 0
 
 
+def cmd_build_start(args) -> int:
+    data_dir, loaded = _settings(args)
+    if not loaded["values"]["enabled"]:
+        print("Orchestra is off for this session (ORCHESTRA=off or the 'enabled' setting): the playbook does not run.")
+        return 0
+    try:
+        state = playbook.start_build(data_dir, args.session, Path(os.getcwd()).resolve(), args.rest, loaded["values"])
+    except playbook.PlaybookError as exc:
+        print(f"Orchestra playbook could not start: {exc}")
+        return 0
+    r = state["rules"]
+    print(f"Orchestra build started: {r['title']}")
+    print(f"  repository {state['project']} at {state['base_commit'][:10]}   (rules: {state['rules_path']})")
+    print(f"  area: {len(state['area'])} file(s)" + (f", {len(state['area_new'])} to create" if state["area_new"] else ""))
+    if state["dirty_at_start"]:
+        print(f"  note: {len(state['dirty_at_start'])} file(s) already had uncommitted changes; they count as changed "
+              "only if the run changes them again")
+    if state.get("replaced_unfinished"):
+        print(f"  note: this replaces an unfinished run in this session ({state['replaced_unfinished']})")
+    print(f"  stages: inventory (Haiku 5.5), brief, draft (Sonnet 5.5), check, review (this session's model), "
+          f"fix (at most {state['max_rounds']} rounds), report")
+    print(f"  check, in {state['project']} (each command stopped after {state['check_timeout_s']} s): "
+          + " && ".join(r["check_commands"]))
+    print()
+    print(playbook.instruction(state, data_dir))
+    return 0
+
+
+def cmd_playbook_report(args) -> int:
+    data_dir = cfg.resolve_data_dir(args.data)
+    state = playbook.load(data_dir, args.session)
+    if state is None:
+        print("Orchestra playbook: no playbook run in this session.")
+        return 2
+    costs, err = None, None
+    try:
+        costs = playbook.stage_costs(data_dir, args.session, ledger.load_rates(), since=state.get("started"))
+    except (ledger.LedgerError, OSError) as exc:
+        err = str(exc)
+    text = playbook.report(state, data_dir, costs, err)
+    path = playbook.state_run_dir(state, data_dir) / "report.md"
+    path.write_text(text)
+    print(text + f"Report saved: {path}")
+    return 0
+
+
 def cmd_settings(args) -> int:
     """JSON for /orchestra:settings: every setting, after saving any --set and --reset. Errors as {"error"}."""
     try:
@@ -309,10 +355,19 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("playbook-start", help="open a playbook run (used by /orchestra:port)")
     p.add_argument("--session", required=True)
     p.add_argument("rest", nargs=argparse.REMAINDER)
+    p = sub.add_parser("build-start", help="open a build run: a change in place (used by /orchestra:build)")
+    p.add_argument("--session", required=True)  # the build's own options (--rules, ...) are read by playbook.py
+    p = sub.add_parser("playbook-report", help="the final report of this session's latest playbook run")
+    p.add_argument("--session", required=True)
 
-    args = parser.parse_args(argv)
+    args, extra = parser.parse_known_args(argv)
+    if args.command == "build-start":
+        args.rest = extra
+    elif extra:
+        parser.error(f"unrecognized arguments: {' '.join(extra)}")
     handlers = {"status": cmd_status, "cost": cmd_cost, "record": cmd_record, "compare": cmd_compare,
-                "playbook-start": cmd_playbook_start, "tune": cmd_tune, "why": cmd_why,
+                "playbook-start": cmd_playbook_start, "build-start": cmd_build_start,
+                "playbook-report": cmd_playbook_report, "tune": cmd_tune, "why": cmd_why,
                 "statusbar": cmd_statusbar, "settings": cmd_settings}
     try:
         return handlers[args.command](args)

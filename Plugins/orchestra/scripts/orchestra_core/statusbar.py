@@ -23,6 +23,9 @@ ROLE_SETTINGS = {
     "orchestra-draft": "roles.draft",
     "orchestra-draft-strong": "roles.strong_draft",
     "orchestra-review": "roles.review",
+    "orchestra-build": "roles.draft",
+    "orchestra-build-strong": "roles.strong_draft",
+    "orchestra-build-review": "roles.review",
 }
 
 # Decisions where Orchestra deliberately let through something it would otherwise handle. Routine

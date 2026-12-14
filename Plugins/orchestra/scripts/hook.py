@@ -299,7 +299,8 @@ def pre_playbook_agent(ctx: Ctx, ti: dict) -> None:
     state = pb.load(ctx.data_dir, ctx.session)
     agent = ti["subagent_type"]
     if state is None:
-        return deny(f"{agent} is started only by the /orchestra:port playbook, and no playbook run is open "
+        return deny(f"{agent} is started only by an Orchestra playbook (/orchestra:port or /orchestra:build), "
+                    "and no playbook run is open "
                     "in this session.")
     if not ctx.settings["enabled"]:
         return deny("Orchestra is off for this session: the playbook cannot continue.")
@@ -307,16 +308,20 @@ def pre_playbook_agent(ctx: Ctx, ti: dict) -> None:
     if nxt.get("agent") != agent:
         return deny("Not the playbook's next step. " + pb.instruction(state, ctx.data_dir))
     mode = nxt["mode"]
-    with pb.update(ctx.data_dir, ctx.session) as box:
-        st = box["data"]
-        pb.begin_round(st, mode)
-        st["pending_agent"] = {"tool_use_id": ctx.payload.get("tool_use_id"), "mode": mode}
-        if mode == "inventory":
-            prompt = pb.inventory_prompt(st)
-        elif mode == "review":
-            prompt = pb.review_prompt(st)
-        else:
-            prompt = pb.draft_prompt(st, mode)
+    try:
+        with pb.update(ctx.data_dir, ctx.session) as box:
+            st = box["data"]
+            pb.begin_round(st, mode)
+            st["pending_agent"] = {"tool_use_id": ctx.payload.get("tool_use_id"), "mode": mode}
+            if mode == "inventory":
+                prompt = pb.inventory_prompt(st)
+            elif mode == "review":
+                prompt = pb.review_prompt(st, ctx.data_dir)
+            else:
+                prompt = pb.draft_prompt(st, mode)
+    except pb.PlaybookError as exc:  # the state is left as it was
+        ctx.log(part="playbook", action="prompt_failed", mode=mode, detail=str(exc)[:200])
+        return deny(f"Orchestra playbook could not build the {mode} prompt: {exc}")
     stage = {"inventory": "inventory", "draft": "draft", "fix": "fix", "step_up": "fix", "review": "review"}[mode]
     ctx.log(part="playbook", action="stage", stage=stage, mode=mode, agent=agent,
             tool_use_id=ctx.payload.get("tool_use_id"), prompt_bytes=len(prompt))

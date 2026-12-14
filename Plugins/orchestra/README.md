@@ -2,7 +2,7 @@
 
 Orchestra is a Claude Code plugin that lowers the API bill for long coding work. It moves reading and drafting onto cheaper Claude models, keeps bulky content out of the main conversation, and measures the result in dollars.
 
-Status: version 0.1.3. The ledger works; the saving parts are not built yet.
+Status: version 0.2.0. The ledger works; the saving parts are not built yet.
 
 ## Install locally
 
@@ -33,9 +33,55 @@ claude --plugin-dir /path/to/Orchestra
 | `/orchestra:cost` | This session's cost so far, by model, by agent and by token kind |
 | `/orchestra:record <task> <pass\|fail>` | Save this session as a measured run of a task, with its check result |
 | `/orchestra:compare <task>` | The on and off runs of a task side by side, with the difference in dollars and percent |
-| `/orchestra:port <source> <target> --rules <file>` | The staged playbook: inventory (Haiku 5.5), brief, draft (Sonnet 5.5), check, review (this session's model), fix, report. The rules file says what the job is (a port, writing tests, ...); see `bench/port-regex-partial/rules.md` and `bench/tests-gguf-utility/rules.md` |
+| `/orchestra:port <source> <target> --rules <file>` | The staged playbook: inventory (Haiku 5.5), brief, draft (Sonnet 5.5), check, review (this session's model), fix, report. The rules file says what the job is (a port, writing tests, ...); see `bench/port-regex-partial/rules.md` and `bench/tests-gguf-utility/rules.md`. Only you can start it |
+| `/orchestra:build --rules <file> [--root <dir>] [--max-rounds <n>] [--check-timeout <seconds>]` | The same playbook for one change in place in a git repository (a GitHub issue across several files and docs). A model or another skill may start it with the Skill tool: skill `orchestra:build`, args `--rules <file> ...`. See [Build: a change in place](#build-a-change-in-place) |
 | `/orchestra:tune [--apply \| --undo]` | Proposes threshold changes from the measured records, each with its evidence; `--apply` writes them, `--undo` puts the previous file back |
 | `/orchestra:why` | Explains this session's latest read-gate, output-filter and Digest decisions |
+
+### Build: a change in place
+
+`/orchestra:build` runs inventory (Haiku 5.5), brief, draft (Sonnet 5.5, `orchestra-build`), check, review (the session's model, `orchestra-build-review`), fix (Sonnet 5.5; after two failed checks in a row, one step-up to the session's model), report. The session that starts it only relays Orchestra's next steps; the agents do the work. The draft agents can Read, Edit, Write, Grep and Glob, but not run commands: the check runs the build and tests, and its failures come back to the fix stage.
+
+Arguments:
+
+| Argument | Meaning |
+| --- | --- |
+| `--rules <file>` | Required. The rules file, absolute or relative to the repository root (or the current folder). Keep it outside the repository, or it is simply never counted as a change |
+| `--root <dir>` | The repository, or any folder in it. Default: the git repository of the current folder (a worktree is its own repository) |
+| `--max-rounds <n>` | Fix rounds after the first draft, 1 to 6, the step-up included. Default: `playbook.max_fix_rounds` (2) |
+| `--check-timeout <seconds>` | Each check command is stopped after this long and counts as failed. Default: `playbook.check_timeout_s` (1800) |
+
+The rules file is Markdown: `# Title`, then these sections.
+
+| Section | Required | Holds |
+| --- | --- | --- |
+| `## Job` | yes | What to do: for an issue, its title and body |
+| `## Files` | yes | The files or area, one per line: a path, a folder (its tracked and new files), or a glob, relative to the repository root. ``- `path`: note`` is fine. A path that does not exist yet is a file to create. At least one must exist; at most 80 files in all |
+| `## Rules` | no | Invariants the change must keep (`## Draft` is the same section) |
+| `## Inventory` | no | What the inventory should list, if not the default (the types, functions and tests the job touches, and the passages in docs) |
+| `## Review` | no | The reviewer's checklist |
+| `## Check` | yes | Shell commands, one per line (optionally in a code block), run one after another at the repository root; the first failure stops them |
+| `## Open questions` | no | Points the drafter and reviewer must settle |
+
+What changed is read from git: the files that differ from `HEAD`, leaving out any that already differed when the run started and were not changed again. The reviewer gets the diff. A check may take longer than the Bash tool's 10-minute limit: it runs in a detached process, and the check command waits up to `playbook.check_wait_s` (480 s), then says the check is still running and asks for the same command again.
+
+The run ends with `orchestra.py playbook-report`, whose output is the final report, also saved as `report.md` in the run's folder under the data folder:
+
+```
+Orchestra build report: <title>
+RESULT: pass | fail
+Why: <how the run ended>
+Rounds: <n> of <max> fix rounds; reviews: <verdicts>
+Files changed (<n>):
+- <path>
+Check: passed | FAILED, exit code <n> (run <n>; earlier: ...)
+Check summary:
+<exit code, result lines, failing tests, error lines and the last lines, copied from the log; the log's path>
+Cost of this run: $<total> (inventory $..., draft $..., check $..., review $..., fix $...)
+Report saved: <path>
+```
+
+`RESULT: pass` means the run finished, its last check passed, and no reviewer issue was left without a fix round. Nothing is committed: that is the caller's decision.
 
 Working in the background, with no command: **Digest** (the main model can ask a cheap reader one question about a large file; answers are cached by file content), the **read gate** (a whole read of a text file over 50 KB is stopped once, with a suggestion), and the **output filter** (long output from a successful build or test command is saved to a log and replaced by a summary; failing runs are never changed).
 
@@ -108,7 +154,7 @@ Every setting, with its default and what it does, is in [config/settings.default
 | `.claude-plugin/plugin.json` | Plugin manifest |
 | `.claude-plugin/marketplace.json` | Local marketplace entry for installing from this folder |
 | `skills/` | Slash commands (`/orchestra:*`) and the skills that tell the main model when to use Digest |
-| `agents/` | Sub-agents: digest reader, inventory, draft, review (Tasks 03, 05) |
+| `agents/` | Sub-agents: digest reader, inventory, draft, review (Tasks 03, 05), and the build playbook's draft and review |
 | `hooks/` | Gatekeeper hooks (Task 04), and the mod (`register.tsx`): status line, and starting the settings page |
 | `src/` | The mod's pure logic: `statusline.ts`, `settings.ts` |
 | `scripts/` | Local scripts: settings, ledger, cache, controller, and the settings page's server. No model calls. |

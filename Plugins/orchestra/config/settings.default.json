@@ -100,6 +100,14 @@
       "default": 1,
       "comment": "Playbook (Task 05): how many times the strong model reviews. Each review on Opus 5.5 cost about $0.21 in the first measured run; a second review found only finer points of ECMAScript fidelity."
     },
+    "playbook.check_timeout_s": {
+      "default": 1800,
+      "comment": "Playbook: each check command is stopped after this many seconds and counts as failed (exit code 124). /orchestra:build's --check-timeout overrides it for one run."
+    },
+    "playbook.check_wait_s": {
+      "default": 480,
+      "comment": "Playbook: one call of the check script waits this long for the check, then says it is still running and asks for the same command again. Keep it under the Bash tool's 600-second limit."
+    },
     "playbook.test_break_draft": {
       "default": false,
       "comment": "Playbook, testing only: after each mid-tier draft or fix, append a syntax error to the target so the check fails and the step-up path runs."
