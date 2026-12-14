@@ -77,8 +77,15 @@ def cmd_phase(a):
 
 @command('state')
 def cmd_state(a):
-    from counsel_core import inbox
-    return runs.state_for(a.cwd, latest=a.latest) | {'waiting': inbox.count()}
+    from counsel_core import inbox, phone
+    return runs.state_for(a.cwd, latest=a.latest) | {'waiting': inbox.count(), 'phone': phone.wanted()[0]}
+
+
+@command('info')
+def cmd_info(a):
+    """The app's addresses, for /counsel-review:info: printed as text, not JSON."""
+    from counsel_core import phone
+    return phone.info(a.desktop)
 
 
 @command('status')
@@ -359,6 +366,8 @@ def parser():
     ph.add_argument('--phase', required=True)
     ph.add_argument('--total', type=int)
     ph.add_argument('--done', type=int)
+    i = sub.add_parser('info', help="the app's address on this computer and on your phone, as text")
+    i.add_argument('--desktop', help="this computer's address, from the running server")
     s = sub.add_parser('state')
     s.add_argument('--cwd', default='.')
     s.add_argument('--latest', action='store_true', help='the newest recent review of any repository')
@@ -436,7 +445,7 @@ def main(argv=None):
     except Exception as e:  # every failure is reported as JSON for the skill to relay
         print(json.dumps({'error': str(e)}))
         return 1
-    print(json.dumps(out, indent=2, ensure_ascii=False))
+    print(out if isinstance(out, str) else json.dumps(out, indent=2, ensure_ascii=False))
     return 0
 
 

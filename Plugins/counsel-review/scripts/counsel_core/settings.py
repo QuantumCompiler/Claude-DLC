@@ -15,6 +15,8 @@ DEFAULTS = {
     'inbox': 'on',
     'inbox_every': '10',
     'auto_daily_limit': '10',
+    'phone_access': 'off',
+    'phone_port': '8378',
 }
 AUTO_LIMITS = ('1', '3', '5', '10', '20', '50', '100')
 SWITCH = ('on', 'off')
@@ -27,7 +29,9 @@ MODELS = ('inherit', 'fable', 'opus', 'sonnet', 'haiku')
 MODEL_NAMES = {'inherit': 'Same as this session', 'fable': 'Fable 5.2', 'opus': 'Opus 5.5', 'sonnet': 'Sonnet 5.5',
                'haiku': 'Haiku 5.5'}
 # The settings the settings pane shows, in its order.
-PANE_KEYS = ('mode', 'routine', 'hunter_model', 'reviewer_model', 'gitlab_hosts', 'signature', 'inbox', 'inbox_every', 'auto_daily_limit')
+PANE_KEYS = ('mode', 'routine', 'hunter_model', 'reviewer_model', 'gitlab_hosts', 'signature', 'inbox', 'inbox_every', 'auto_daily_limit',
+             'phone_access', 'phone_port')
+PORT_KEYS = ('phone_port',)
 TEXT_KEYS = ('signature',)
 _HOST = re.compile(r'^[A-Za-z0-9.-]+(:[0-9]+)?$')
 
@@ -59,7 +63,17 @@ def load() -> dict:
     if str(s['auto_daily_limit']) not in AUTO_LIMITS:
         raise ValueError(f"settings.toml: auto_daily_limit must be one of {', '.join(AUTO_LIMITS)}, not {s['auto_daily_limit']!r}")
     s['auto_daily_limit'] = str(s['auto_daily_limit'])
+    if s['phone_access'] not in SWITCH:
+        raise ValueError(f"settings.toml: phone_access must be on or off, not {s['phone_access']!r}")
+    s['phone_port'] = _port(s['phone_port'], 'settings.toml: phone_port')
     return s
+
+
+def _port(value, what: str) -> str:
+    text = str(value).strip()
+    if not text.isdigit() or not 1024 <= int(text) <= 65535:
+        raise ValueError(f'{what} must be a port number from 1024 to 65535, not {value!r}')
+    return str(int(text))
 
 
 def _file():
@@ -82,7 +96,7 @@ def _options(key: str) -> list | None:
         return list(MODELS)
     if key == 'routine':
         return routines.names()
-    if key == 'inbox':
+    if key in ('inbox', 'phone_access'):
         return list(SWITCH)
     if key == 'inbox_every':
         from . import inbox
@@ -99,7 +113,7 @@ def describe() -> dict:
     rows = []
     for key in PANE_KEYS:
         options = _options(key)
-        kind = 'text' if key in TEXT_KEYS else 'list' if options is None else 'choice'
+        kind = 'text' if key in TEXT_KEYS + PORT_KEYS else 'list' if options is None else 'choice'
         row = {'key': key, 'kind': kind, 'value': s[key], 'default': DEFAULTS[key], 'set': key in set_keys, 'options': options}
         if key in ('hunter_model', 'reviewer_model'):
             row['labels'] = dict(MODEL_NAMES)
@@ -119,6 +133,8 @@ def _parse(key: str, text: str):
             if bad:
                 raise ValueError(f"gitlab_hosts takes host names such as git.example.com, not {', '.join(bad)}")
         return items
+    if key in PORT_KEYS:
+        return _port(raw, key)
     if key in TEXT_KEYS:
         if '\n' in raw or len(raw) > SIGNATURE_MAX:
             raise ValueError(f'{key} must be one line of at most {SIGNATURE_MAX} characters')

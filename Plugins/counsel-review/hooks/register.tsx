@@ -89,6 +89,14 @@ async function refresh($: EngineInterface): Promise<void> {
     const finished = last?.active === true && !s.active && s.run_id === last.run_id
     last = s
     if (finished && s.run_id !== null) await finish($, s)
+    // The phone reaches the app only while its server runs: start it once phone access is on.
+    if (s.phone === true && app === undefined) {
+      try {
+        await startApp($)
+      } catch (error) {
+        $.ui.log(failed('counsel-review phone access', error), { to: 'debug' })
+      }
+    }
   } catch (error) {
     $.ui.log(`counsel-review: ${error instanceof Error ? error.message : String(error)}`, { to: 'debug' })
   } finally {
@@ -530,6 +538,20 @@ export const register: Register = on => {
       return await showView($, routinesView(e.args))
     } catch (error) {
       $.ui.log(failed('counsel-review app', error), { to: 'debug' })
+      return next(e)
+    }
+  })
+  // /counsel-review:info answers in the conversation, with no model call; without the mod, its skill prints
+  // the same through counsel.py.
+  on('command.run', { command: 'counsel-review:info' }, async ($, e, next) => {
+    try {
+      const p = await startApp($)
+      const py = await locatePython($)
+      const ran = await $.process.run([py.path, `${py.root}/scripts/counsel.py`, 'info', '--desktop', p.url], { env: py.env, timeoutMs: 15_000 })
+      if (ran.exitCode !== 0) return next(e)
+      return { text: ran.stdout.trim() }
+    } catch (error) {
+      $.ui.log(failed('counsel-review info', error), { to: 'debug' })
       return next(e)
     }
   })

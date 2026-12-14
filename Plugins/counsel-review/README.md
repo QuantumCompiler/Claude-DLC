@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.8.34.
+Status: version 0.8.35.
 
 ## Install
 
@@ -39,6 +39,7 @@ Every review ends the same way: the report in the conversation and the findings 
 | `/counsel-review:routines` (or `/cr routines`) | Opens **Routines & Skills**; `/cr routines show <name>` opens that routine |
 | `/counsel-review:create` (or `/cr create`) | Opens **Create**, a chat that makes a new review skill or routine; see [Your own routines and skills](#your-own-routines-and-skills) |
 | `/counsel-review:settings` (or `/cr settings`) | Opens **Settings**: the default mode, models, GitLab hosts, the comment signature and Git access tokens |
+| `/counsel-review:info` | The app's address on this computer, and on your phone with its code, printed in the conversation. See [On your phone](#on-your-phone) |
 
 You can also just ask: "review my branch", "review MR 97 and post it". The skills underneath are `/counsel-review:review` and `/counsel-review:routines`.
 
@@ -63,6 +64,7 @@ Change the defaults with **Save mode and routine as my defaults** on the New Rev
 - **Automatic reviews:** at most how many a day, and a link to the Automation tab, where policies and their log are (see [Automatic reviews](#automatic-reviews)).
 - **GitLab:** self-hosted GitLab servers, comma-separated.
 - **Git access tokens:** a GitHub and a GitLab token, each optional (see below).
+- **Phone:** whether to open the app on your phone, and its port (see [On your phone](#on-your-phone)).
 - **counsel-review:** the version that runs, with two buttons. **Check for updates** installs a newer version, as `claude plugin marketplace update` and `claude plugin update` do, then restarts the app into it; it says when it's already up to date. **Refresh** restarts the app from the files it runs from. Either way the app keeps its address and open pages reload. A Claude Code session that's open picks up a new version's commands and skills after `/reload-plugins` or a restart.
 
 Each setting shows whether it is the default, set in the file, or changed and not saved yet. **Reset to default** puts one back, and **Save** writes every change at once. A value that isn't allowed is refused with the reason, and nothing is saved.
@@ -280,6 +282,19 @@ A **Generated signature** goes under every comment Claude writes: set yours in *
 **Add | Ignore | Auto**, the pill at the end of each finding's title line, settles a finding without opening it: Add puts it in the review as valid (as Add to the review does); Ignore marks it not valid and keeps it out, dimming the row; Auto leaves it to Claude, which decides at Generate report whether it goes in (judging it against the code) and its spot, fix and comment. The row then says what Claude chose, with its reason on hover. Click the side that is on to clear it: not judged, not added. Remove from the review, inside a finding, clears it the same way. With any other choice the spot, the fix and the comment follow your choices inside the finding. A finding an automatic review left to Claude says so inside, with **Decide them yourself** to take them back.
 
 What reaches the author is short: the title, the comment, and the fix if it goes; the evidence and context are for you.
+
+### On your phone
+
+You can look at counsel-review on your phone while you're away from your desk: reviews and their findings, reports, routines and skills, automatic-review policies and their log, and settings. **The phone only reads.** Running a review, adding or ignoring a finding, generating a report, posting, changing a policy or a setting, installing from the Store and the Git tokens all stay on your Mac. The server refuses every one of those from the phone, whatever the page shows, and never sends the tokens there.
+
+1. Turn on **Settings → Phone → Open on your phone**. It's off by default. It's read from `settings.toml` in counsel-review's data folder only, so nothing in a repository can turn it on.
+2. Make sure the app's server runs. A Claude Code session starts it when phone access is on, or run `counsel-review start` in a terminal.
+3. On your phone, on the same Wi-Fi, open the address that **Settings → Phone** or `/counsel-review:info` gives, such as `http://your-mac.local:8378`.
+4. Type the 6-digit code shown with it. You type it once; the phone keeps a cookie for 30 days. After five wrong codes, no code is accepted for five minutes.
+
+The phone address uses port 8378 by default (Orchestra's is 8377); change it under **Port**. The listener answers only to your Mac's `.local` name and its network address. On your Mac, the app works as before, at `127.0.0.1` behind its own token.
+
+It's plain HTTP, so anyone on the same network can see what the phone loads. Use it on a network you trust, such as your home Wi-Fi, and turn it off otherwise. The code and the cookie's value are kept in `phone.json` in the data folder, readable by your user only; delete that file to make a new code, which signs every phone out.
 
 ### Waiting for your review
 

@@ -12,6 +12,8 @@ export type HelperState = {
   counts: Counts | null
   /** Open PRs/MRs waiting for your review (0 when checking is off). */
   waiting?: number
+  /** Phone access is on: the app's server should run, so the phone can reach it. */
+  phone?: boolean
 }
 
 /** One request new since the last check, as the page server tells the mod. */

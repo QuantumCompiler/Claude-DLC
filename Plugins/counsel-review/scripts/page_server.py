@@ -40,6 +40,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from counsel_core import phone as phone_mod  # noqa: E402
 
 IDLE_SECONDS = 120
 DEFAULT_PORT = 47823
@@ -423,9 +424,13 @@ def bind(port: int, token: str, owner: str, handler, wait: float = 5.0, gone: fl
 
 
 def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str | None, owner: str = '', stop=None,
-                 restart=None):
+                 restart=None, phone_hosts: list | None = None, attempts=None):
+    """With phone_hosts, the handler is the phone's (the listener on the local network): it answers only to
+    those names, signs in with the code shown on the Mac, never takes or gives the token, and only reads
+    (phone.READS); everything else is refused here, whatever the page shows."""
+    from counsel_core import app_update, phone
+    remote = phone_hosts is not None
     build = hashlib.sha256(page.encode()).hexdigest()[:12]  # changes with every new version of the page
-    from counsel_core import app_update
     version = app_update.version()
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):  # quiet: stdout is the mod's channel
@@ -434,12 +439,76 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
         def _host_ok(self) -> bool:
             host = (self.headers.get('Host') or '').lower()
             port = port_box[0]
+            if remote:
+                return host in [f'{n}:{port}' for n in phone_hosts]
             return host in (f'127.0.0.1:{port}', f'localhost:{port}')
 
+        def _phone_ok(self) -> bool:
+            """The phone's cookie, set when it typed the right code."""
+            from http.cookies import CookieError, SimpleCookie
+            try:
+                c = SimpleCookie(self.headers.get('Cookie') or '')
+            except CookieError:
+                return False
+            m = c.get(phone.COOKIE)
+            return m is not None and secrets.compare_digest(m.value, phone.secret()['cookie'])
+
+        def _sign_in_page(self, message: str, code: int = 200) -> None:
+            body = phone.SIGN_IN.replace('__MESSAGE__', message).encode()
+            self.send_response(code)
+            self.send_header('Content-Type', 'text/html; charset=utf-8')
+            self.send_header('Content-Length', str(len(body)))
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            self.send_header('Content-Security-Policy',
+                             "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _sign_in(self) -> None:
+            n = int(self.headers.get('Content-Length') or 0)
+            if not 0 < n <= 200:
+                return self._sign_in_page('Type the code shown on your Mac.', 400)
+            given = (parse_qs(self.rfile.read(n).decode('ascii', 'replace')).get('code') or [''])[0].strip()
+            s = phone.secret()
+            answer = attempts.check(given, s['code'])
+            if answer == 'locked':
+                return self._sign_in_page('Too many wrong codes. Wait five minutes.', 429)
+            if answer == 'wrong':
+                return self._sign_in_page('That code isn’t right. Type the code shown on your Mac.', 403)
+            self.send_response(303)
+            self.send_header('Location', HOME)
+            self.send_header('Set-Cookie', f"{phone.COOKIE}={s['cookie']}; Path=/; Max-Age={phone.COOKIE_AGE}; HttpOnly; SameSite=Strict")
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+
+        def _phone_home(self) -> bool:
+            """The phone's page, at /counsel-review, behind the code. True when this request was for it."""
+            u = urlparse(self.path)
+            if u.path not in ('/', HOME):
+                return False
+            if not self._host_ok():
+                self._json(403, {'error': 'forbidden'})
+            elif not self._phone_ok():
+                self._sign_in_page('Type the code shown on your Mac.')
+            elif u.path == '/':
+                self.send_response(302)
+                self.send_header('Location', HOME)
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+            else:
+                self._send(200, page.replace('__TOKEN__', '').replace('__BUILD__', build).replace('__PHONE__', '1').encode(),
+                           'text/html; charset=utf-8')
+            return True
+
         def _allowed(self) -> bool:
-            """An API call: the right host and the token in X-Token (the page sends it on every call)."""
+            """An API call: the right host and the token in X-Token (the page sends it on every call). On the
+            phone's listener: the right host and the phone's cookie, and only a read."""
             if not self._host_ok():
                 return False
+            if remote:
+                return self._phone_ok()
             q = parse_qs(urlparse(self.path).query)
             given = self.headers.get('X-Token') or (q.get('t') or [''])[0]
             return secrets.compare_digest(given, token)
@@ -482,7 +551,8 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 self.end_headers()
                 return True
             relay.page_seen = time.monotonic()
-            self._send(200, page.replace('__TOKEN__', token).replace('__BUILD__', build).encode(), 'text/html; charset=utf-8')
+            self._send(200, page.replace('__TOKEN__', token).replace('__BUILD__', build).replace('__PHONE__', '').encode(),
+                       'text/html; charset=utf-8')
             return True
 
         def _send(self, code: int, body: bytes, kind: str = 'application/json') -> None:
@@ -514,14 +584,17 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             return json.loads(self.rfile.read(n) or b'null')
 
         def do_GET(self):
-            if self._home():
+            if self._phone_home() if remote else self._home():
                 return
             if not self._allowed():
                 return self._json(403, {'error': 'forbidden'})
             u = urlparse(self.path)
             q = parse_qs(u.query)
             name = (q.get('name') or [''])[0]
-            if u.path.startswith('/mod/'):
+            if remote:  # the phone reads only, and counts as no open page on the Mac
+                if u.path not in phone.READS:
+                    return self._json(403, {'error': phone.REFUSED})
+            elif u.path.startswith('/mod/'):
                 relay.mod_seen = time.monotonic()
             else:
                 relay.page_seen = time.monotonic()
@@ -572,7 +645,7 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 return self._answer(one_skill, name)
             if u.path == '/api/settings':
                 from counsel_core import settings
-                return self._answer(settings.describe)
+                return self._answer(lambda: settings.describe() | {'phone': None if remote else phone.card(), 'remote': remote})
             if u.path == '/api/inbox':
                 return self._answer(inbox_view)
             if u.path == '/api/auto':
@@ -623,6 +696,10 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             return self._json(404, {'error': 'not found'})
 
         def do_POST(self):
+            if remote:  # the phone changes nothing: only its sign-in is a POST
+                if urlparse(self.path).path == '/signin' and self._host_ok():
+                    return self._sign_in()
+                return self._json(403, {'error': phone.REFUSED if self._allowed() else 'forbidden'})
             if not self._allowed():
                 return self._json(403, {'error': 'forbidden'})
             path = urlparse(self.path).path
@@ -815,6 +892,32 @@ def main(argv=None) -> int:
                       'url': f'http://127.0.0.1:{port_box[0]}/?t={token}',
                       'home': f'http://127.0.0.1:{port_box[0]}{HOME}'}), flush=True)
 
+    attempts = phone_mod.Attempts()
+    lan = [None]  # the phone's listener, while this process holds its port
+
+    def watch_phone():
+        """Opens or closes the phone's listener as the setting says, every few seconds. Another server may
+        hold the port (another session's): then it tries again later."""
+        while True:
+            on, port = phone_mod.wanted()
+            if lan[0] is not None and (not on or lan[0].server_address[1] != port):
+                lan[0].shutdown()
+                lan[0].server_close()
+                lan[0] = None
+            if on and lan[0] is None:
+                try:
+                    found = ThreadingHTTPServer(('0.0.0.0', port), make_handler(
+                        relay, token, page, [port], a.cwd, a.owner, phone_hosts=phone_mod.names(), attempts=attempts))
+                except (OSError, OverflowError):
+                    found = None
+                if found is not None:
+                    found.daemon_threads = True
+                    lan[0] = found
+                    threading.Thread(target=found.serve_forever, kwargs={'poll_interval': 0.5}, daemon=True).start()
+            time.sleep(5)
+    if not a.no_inbox:  # tests: no forge calls, and nothing opened on the network
+        threading.Thread(target=watch_phone, daemon=True).start()
+
     def watch_idle():
         while True:
             time.sleep(min(5.0, a.idle))
@@ -830,6 +933,8 @@ def main(argv=None) -> int:
         server.serve_forever(poll_interval=0.5)
     finally:
         server.server_close()
+        if lan[0] is not None:
+            lan[0].server_close()
     if again:  # Refresh or an update: the same process, pid and stdout (the mod keeps hearing it), new code
         args = list(sys.argv[1:] if argv is None else argv)
         os.execv(sys.executable, [sys.executable, again[-1], *args])
