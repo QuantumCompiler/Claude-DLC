@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="token" content="__TOKEN__">
 <meta name="build" content="__BUILD__">
 <meta name="phone" content="__PHONE__">
@@ -677,6 +677,65 @@
   body.phone nav { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
   body.phone nav a { padding: 12px 9px; white-space: nowrap; }
   .phone-note { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); color: var(--dim); font-size: 12px; text-align: center; padding: 6px 12px; border-bottom: 1px solid var(--line); }
+
+  /* The phone's layout: served only by the phone's listener (body.phone); the Mac's app keeps its own at any width.
+     A tab bar at the bottom, one column, controls sized for a thumb, nothing wider than the screen. */
+  body.phone { --row-x: 14px; --row-y: 14px; --mark: 22px; -webkit-text-size-adjust: 100%; }
+  body.phone .phone-note { font-size: 11px; padding: calc(4px + env(safe-area-inset-top)) 12px 4px; }
+  body.phone header { padding: 0 16px; }
+  body.phone header .brand { padding: 12px 0; font-size: 16px; }
+  body.phone #nav { order: 10; display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; background: var(--panel);
+    border-top: 1px solid var(--line); padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  body.phone #nav a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    padding: 8px 2px 6px; min-height: 56px; font-size: 11px; font-weight: 500; border: 0; color: var(--dim); -webkit-tap-highlight-color: transparent; }
+  body.phone #nav a.on { color: var(--accent); font-weight: 600; }
+  body.phone #nav a svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  body.phone #nav a.tab-more { display: none; }
+  body.phone #nav .nav-count { position: absolute; top: 4px; left: calc(50% + 8px); margin: 0; }
+  body.phone main { padding: 16px 12px 28px; }
+  body.phone .column { gap: 14px; }
+  body.phone h1.view { font-size: 24px; }
+  body.phone .card { padding: 16px 14px; }
+  body.phone .list-card { padding: 2px var(--row-x); }
+  body.phone footer { padding: 10px 12px; }
+  body.phone footer .row-flex > .btn { flex: 1; }
+  /* Thumb-sized controls; 16px text in fields, so iOS doesn't zoom in on them */
+  body.phone button.btn, body.phone a.btn { min-height: 42px; padding: 9px 18px; font-size: 15px; }
+  body.phone .btn.small { min-height: 36px; padding: 7px 14px; font-size: 14px; }
+  body.phone .btn.small.icon-btn { width: 40px; height: 40px; min-height: 0; padding: 0; }
+  body.phone .seg button, body.phone .pick-pair button { padding: 8px 14px; font-size: 14px; }
+  body.phone input[type=text], body.phone input[type=search], body.phone input[type=password], body.phone input[type=number],
+  body.phone select, body.phone textarea { font-size: 16px; }
+  body.phone .review-row.pick > input[type=checkbox], body.phone .pick-head > input[type=checkbox] { width: 22px; height: 22px; }
+  body.phone .list-card:not(.selecting) .review-row.pick > input[type=checkbox],
+  body.phone .list-card:not(.selecting) .pick-head > input[type=checkbox] { opacity: 1; }
+  /* One column where the Mac uses two, and long names wrap instead of running off the screen */
+  body.phone .kv { grid-template-columns: 1fr; gap: 0; }
+  body.phone .kv .k { font-size: 12px; margin-top: 10px; }
+  body.phone .kv .k:first-child { margin-top: 0; }
+  body.phone .kv > *, body.phone .plan-row > * { min-width: 0; overflow-wrap: anywhere; }
+  body.phone .plan-row { grid-template-columns: 1fr; }
+  body.phone main code { overflow-wrap: anywhere; }
+  body.phone main pre { max-width: 100%; overflow-x: auto; }
+  /* A finding: Add / Ignore / Auto across the full width, under its title */
+  body.phone .finding summary { padding: 14px 0; }
+  body.phone .finding .title-line { gap: 8px; }
+  body.phone .finding .row-picks { margin-left: 0; width: 100%; }
+  body.phone .finding .row-picks .pick-pair { flex: 1; }
+  body.phone .finding .row-picks .pick-pair button { flex: 1; }
+  body.phone .finding .where { overflow-wrap: anywhere; }
+  /* Rows: what a row shows on its right goes under its text */
+  body.phone .review-row { flex-wrap: wrap; row-gap: 8px; }
+  body.phone .review-row .t { white-space: normal; }
+  body.phone .review-row .right { flex-wrap: wrap; gap: 8px; }
+  body.phone .review-row .main + .right { width: 100%; justify-content: flex-start; }
+  body.phone .review-row.pick .main + .right { padding-left: calc(var(--mark) + var(--row-gap)); }
+  /* The selection's actions stay in reach while the list scrolls */
+  body.phone .bulk-bar { position: sticky; top: 0; z-index: 3; background: var(--panel); flex-wrap: wrap; }
+  /* Dialogs are sheets from the bottom */
+  body.phone .modal-back { align-items: flex-end; padding: 0; }
+  body.phone .modal { width: 100%; border-radius: 18px 18px 0 0; padding-bottom: calc(18px + env(safe-area-inset-bottom)); max-height: 92vh; overflow: auto; }
+  body.phone .qr-card { display: none; }
 </style>
 </head>
 <body>
@@ -705,6 +764,24 @@
   var PHONE_REFUSED = 'Read only on your phone: do this on your Mac.';
   if (PHONE) {
     document.body.classList.add('phone');
+    // The tab bar: five tabs at the bottom, each with an icon; Create and the Store are opened from Home.
+    var TAB_ICONS = {
+      home: '<path d="M4 10.5 12 4l8 6.5V20h-5v-6H9v6H4z"/>',
+      reviews: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="m10 14.5 2 2 4-4"/>',
+      automation: '<path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z"/>',
+      routines: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01" stroke-width="3"/>',
+      settings: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>'
+    };
+    var TAB_LABELS = { routines: 'Routines' };
+    var navEl = document.getElementById('nav');
+    navEl.querySelectorAll('a').forEach(function (a) {
+      var v = a.dataset.view;
+      if (!TAB_ICONS[v]) { a.classList.add('tab-more'); return; }
+      var label = a.firstChild;  // its text; Reviews also holds the inbox count
+      if (label && label.nodeType === 3) label.textContent = TAB_LABELS[v] || label.textContent;
+      a.insertAdjacentHTML('afterbegin', '<svg viewBox="0 0 24 24" aria-hidden="true">' + TAB_ICONS[v] + '</svg>');
+    });
+    document.body.appendChild(navEl);
     if (PHONE_RO) document.body.classList.add('phone-ro');
     var pn = document.createElement('div'); pn.className = 'phone-note';
     pn.textContent = PHONE_RO ? 'On your phone: look only. Run reviews, decide findings, post and change settings on your Mac.'
