@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from orchestra_core import conduct, controller, events, ledger, playbook, runs, statusbar  # noqa: E402
 from orchestra_core import digest as dg  # noqa: E402
+from orchestra_core import phone  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 from orchestra_core.ledger import usd  # noqa: E402
 
@@ -360,6 +361,12 @@ def cmd_conduct(args) -> int:
     return 0
 
 
+def cmd_info(args) -> int:
+    """The app's addresses, for /orchestra:info."""
+    print(phone.info(cfg.resolve_data_dir(args.data), args.desktop))
+    return 0
+
+
 def cmd_statusbar(args) -> int:
     """JSON for the status line mod. Always prints JSON and exits 0: a problem is reported as `error`."""
     try:
@@ -398,6 +405,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--reset", action="append", default=[], metavar="KEY")
     p.add_argument("--text", action="store_true", help="a readable table instead of JSON")
     sub.add_parser("conduct", help="the conductor's rules and brief (used by /orchestra:conduct)")
+    p = sub.add_parser("info", help="the app's addresses (used by /orchestra:info)")
+    p.add_argument("--desktop", help="this computer's address, from the running server")
     p = sub.add_parser("statusbar", help="JSON for the status line (used by the mod)")
     p.add_argument("--session", required=True)
     p.add_argument("--since", type=float, default=0.0, help="session start, seconds since the epoch")
@@ -420,7 +429,7 @@ def main(argv: list[str] | None = None) -> int:
                 "playbook-start": cmd_playbook_start, "build-start": cmd_build_start,
                 "playbook-report": cmd_playbook_report,
                 "playbook-next": cmd_playbook_next, "tune": cmd_tune, "why": cmd_why,
-                "statusbar": cmd_statusbar, "conduct": cmd_conduct, "settings": cmd_settings}
+                "statusbar": cmd_statusbar, "conduct": cmd_conduct, "info": cmd_info, "settings": cmd_settings}
     try:
         return handlers[args.command](args)
     except (cfg.SettingsError, ledger.LedgerError) as exc:

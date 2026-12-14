@@ -26,6 +26,17 @@ class SignInRulesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertFalse(phone.wanted(Path(tmp))[0])
 
+    def test_info(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp)
+            text = phone.info(data, "http://127.0.0.1:1/?t=x")
+            self.assertIn("This computer: http://127.0.0.1:1/?t=x", text)
+            self.assertIn("Phone: off", text)
+            (data / "settings.json").write_text('{"app.phone_access": true}')
+            text = phone.info(data, None)
+            self.assertIn(":8377", text)
+            self.assertIn("Code: " + phone.secret(data)["code"], text)
+
     def test_five_wrong_codes_lock_it(self):
         now = [0.0]
         a = phone.Attempts(clock=lambda: now[0])

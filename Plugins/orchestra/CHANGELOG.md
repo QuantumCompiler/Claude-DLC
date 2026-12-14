@@ -2,6 +2,7 @@
 
 ## 0.5.0
 
+- `/orchestra:info` prints the app's address for this computer and for your phone. The app now stops after ten minutes without a page, not two.
 - The app on your phone: `app.phone_access` (off by default) serves it, read only and behind a 6-digit code, on your local network at `app.phone_port`.
 
 ## 0.4.0

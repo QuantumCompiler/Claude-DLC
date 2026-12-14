@@ -184,6 +184,24 @@ export const register: Register = on => {
     }
   })
 
+  // /orchestra:info answers in the conversation, with no model call. Without this the skill still prints
+  // the phone's address.
+  on('command.run', { command: 'orchestra:info' }, async ($, e, next) => {
+    try {
+      const p = await startSettingsPage($)
+      const py = await locatePython($)
+      const ran = await $.process.run(
+        [py.path, `${py.root}/scripts/orchestra.py`, 'info', '--desktop', p.url],
+        { env: py.env, timeoutMs: 15_000 },
+      )
+      if (ran.exitCode !== 0) return next(e)
+      return { text: ran.stdout.trim() }
+    } catch (error) {
+      $.ui.log(failed('orchestra info', error), { to: 'debug' })
+      return next(e)
+    }
+  })
+
   // The chip beside the prompt. It keeps whatever other mods drew there.
   on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
     const others = await next(e)

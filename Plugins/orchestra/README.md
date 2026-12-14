@@ -29,6 +29,7 @@ claude --plugin-dir /path/to/Orchestra
 | Command | What it does |
 | --- | --- |
 | `/orchestra:open` | The Orchestra app: playbook runs, costs, measurements, activity and settings, in the browser pane; also the **◆ Orchestra** chip beside the prompt. See [The app](#the-app) |
+| `/orchestra:info` | The app's address for this computer, and for your phone with its code, printed in the conversation |
 | `/orchestra:settings` | A settings page (in the browser pane) with every setting, grouped, to change and save for all projects or this project; see [Settings](#settings) |
 | `/orchestra:status` | Version, whether Orchestra is on or off, the data folder, the thresholds in force, files marked "read directly" |
 | `/orchestra:cost` | This session's cost so far, by model, by agent and by token kind |
@@ -127,7 +128,7 @@ Every figure is computed from Claude Code's own session records and the prices i
 | Activity | The read gate's, output filter's and Digest's latest decisions |
 | Settings | Every setting; see [Settings](#settings) |
 
-Only Settings changes anything. The server listens on `127.0.0.1` behind a random token and stops two minutes after the tab closes.
+Only Settings changes anything. The server listens on `127.0.0.1` behind a random token and stops ten minutes after the tab closes.
 
 ### On your phone
 
@@ -191,7 +192,7 @@ It shows, for example, `orchestra $0.3259 · 1 sub-agent`.
 
 ## Settings
 
-`/orchestra:settings` opens the app at its Settings page, with every setting in groups (switches, read gate, Digest, output filter, playbook, conductor, status line names, tuning): switches for on/off, number fields, model menus and text fields, each with what it does. In the desktop app it opens in Claude's browser pane; in a terminal, in your browser. Each setting shows its value in force and where it comes from. **Save to** picks the file for all projects or for this project. **Remove the … value** drops that file's own value, and **Save** writes every change at once. A value of the wrong kind, such as text in a number field, is refused, and nothing is saved. Changes apply on the next tool call; the status line picks up new names within 5 seconds. The two playbook model settings are shown for reference only, because the agent files pin those models. The page is served by `scripts/page_server.py`, which the mod starts on `127.0.0.1` at a random port, behind a random token; it saves through the same checks as `orchestra.py settings`, and stops by itself two minutes after the tab is closed. If the mod isn't loaded, the same command prints the settings as text.
+`/orchestra:settings` opens the app at its Settings page, with every setting in groups (switches, read gate, Digest, output filter, playbook, conductor, status line names, tuning): switches for on/off, number fields, model menus and text fields, each with what it does. In the desktop app it opens in Claude's browser pane; in a terminal, in your browser. Each setting shows its value in force and where it comes from. **Save to** picks the file for all projects or for this project. **Remove the … value** drops that file's own value, and **Save** writes every change at once. A value of the wrong kind, such as text in a number field, is refused, and nothing is saved. Changes apply on the next tool call; the status line picks up new names within 5 seconds. The two playbook model settings are shown for reference only, because the agent files pin those models. The page is served by `scripts/page_server.py`, which the mod starts on `127.0.0.1` at a random port, behind a random token; it saves through the same checks as `orchestra.py settings`, and stops by itself ten minutes after the tab is closed. If the mod isn't loaded, the same command prints the settings as text.
 
 Every setting, with its default and what it does, is in [config/settings.default.json](config/settings.default.json). You can also override them by hand with flat `{"key": value}` pairs in:
 

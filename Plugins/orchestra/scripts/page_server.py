@@ -27,7 +27,7 @@ import orchestra  # noqa: E402
 from orchestra_core import ledger, phone, views  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 
-IDLE_SECONDS = 120
+IDLE_SECONDS = 600
 MAX_BODY = 1 << 20
 
 
