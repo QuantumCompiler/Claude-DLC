@@ -2,7 +2,7 @@
 
 Orchestra is a Claude Code plugin that lowers the API bill for long coding work. It moves reading and drafting onto cheaper Claude models, keeps bulky content out of the main conversation, and measures the result in dollars.
 
-Status: version 0.3.0. The ledger works; the saving parts are not built yet.
+Status: version 0.4.0. The ledger works; the saving parts are not built yet.
 
 ## Install locally
 
@@ -28,6 +28,7 @@ claude --plugin-dir /path/to/Orchestra
 
 | Command | What it does |
 | --- | --- |
+| `/orchestra:open` | The Orchestra app: playbook runs, costs, measurements, activity and settings, in the browser pane; also the **◆ Orchestra** chip beside the prompt. See [The app](#the-app) |
 | `/orchestra:settings` | A settings page (in the browser pane) with every setting, grouped, to change and save for all projects or this project; see [Settings](#settings) |
 | `/orchestra:status` | Version, whether Orchestra is on or off, the data folder, the thresholds in force, files marked "read directly" |
 | `/orchestra:cost` | This session's cost so far, by model, by agent and by token kind |
@@ -109,6 +110,21 @@ Working in the background, with no command: **Digest** (the main model can ask a
 
 Every figure is computed from Claude Code's own session records and the prices in [config/rates.json](config/rates.json).
 
+## The app
+
+`/orchestra:open`, or a click on **◆ Orchestra** beside the prompt, opens a local web app in the desktop app's browser pane (in a terminal, your browser).
+
+| Page | Shows |
+| --- | --- |
+| Home | On or off, the latest session's cost, the latest playbook runs |
+| Runs | Every `/orchestra:build` and `/orchestra:port` run with its result; open one for its report, checks, reviews, diff and brief |
+| Costs | The 30 sessions Orchestra saw most recently, by model, agent and token kind |
+| Measurements | Recorded on and off runs per task, and what `/orchestra:tune` would propose |
+| Activity | The read gate's, output filter's and Digest's latest decisions |
+| Settings | Every setting; see [Settings](#settings) |
+
+Only Settings changes anything. The server listens on `127.0.0.1` behind a random token and stops two minutes after the tab closes.
+
 ## Status line
 
 Orchestra puts one word in Claude Code's status line, under the prompt:
@@ -162,7 +178,7 @@ It shows, for example, `orchestra $0.3259 · 1 sub-agent`.
 
 ## Settings
 
-`/orchestra:settings` opens a settings page with every setting in groups (switches, read gate, Digest, output filter, playbook, conductor, status line names, tuning): switches for on/off, number fields, model menus and text fields, each with what it does. In the desktop app it opens in Claude's browser pane; in a terminal, in your browser. Each setting shows its value in force and where it comes from. **Save to** picks the file for all projects or for this project. **Remove the … value** drops that file's own value, and **Save** writes every change at once. A value of the wrong kind, such as text in a number field, is refused, and nothing is saved. Changes apply on the next tool call; the status line picks up new names within 5 seconds. The two playbook model settings are shown for reference only, because the agent files pin those models. The page is served by `scripts/page_server.py`, which the mod starts on `127.0.0.1` at a random port, behind a random token; it saves through the same checks as `orchestra.py settings`, and stops by itself two minutes after the tab is closed. If the mod isn't loaded, the same command prints the settings as text.
+`/orchestra:settings` opens the app at its Settings page, with every setting in groups (switches, read gate, Digest, output filter, playbook, conductor, status line names, tuning): switches for on/off, number fields, model menus and text fields, each with what it does. In the desktop app it opens in Claude's browser pane; in a terminal, in your browser. Each setting shows its value in force and where it comes from. **Save to** picks the file for all projects or for this project. **Remove the … value** drops that file's own value, and **Save** writes every change at once. A value of the wrong kind, such as text in a number field, is refused, and nothing is saved. Changes apply on the next tool call; the status line picks up new names within 5 seconds. The two playbook model settings are shown for reference only, because the agent files pin those models. The page is served by `scripts/page_server.py`, which the mod starts on `127.0.0.1` at a random port, behind a random token; it saves through the same checks as `orchestra.py settings`, and stops by itself two minutes after the tab is closed. If the mod isn't loaded, the same command prints the settings as text.
 
 Every setting, with its default and what it does, is in [config/settings.default.json](config/settings.default.json). You can also override them by hand with flat `{"key": value}` pairs in:
 
@@ -180,7 +196,7 @@ Every setting, with its default and what it does, is in [config/settings.default
 | `hooks/` | Gatekeeper hooks (Task 04), and the mod (`register.tsx`): status line, and starting the settings page |
 | `src/` | The mod's pure logic: `statusline.ts`, `settings.ts` |
 | `scripts/` | Local scripts: settings, ledger, cache, controller, and the settings page's server. No model calls. |
-| `assets/` | The settings page (`settings.html`). |
+| `assets/` | The app's page (`app.html`) and the conductor's brief. |
 | `config/` | Default settings |
 | `tests/` | Unit tests: `python3 -m unittest discover -s tests`; the mod's: `claude plugin test .` |
 | `bench/` | Benchmark tasks on a pinned llama.cpp copy, with acceptance checks and `run.sh` to measure a run |

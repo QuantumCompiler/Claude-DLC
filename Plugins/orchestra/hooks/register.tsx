@@ -2,9 +2,9 @@
 // - The status line: one word for the role running now (named in Orchestra's settings), or Skipped,
 //   Disabled or Error. Watches Orchestra's agent calls as they start and end, and asks orchestra.py
 //   for the rest every few seconds.
-// - The settings page: on /orchestra:settings it starts a small local web server (scripts/page_server.py)
-//   and hands its address to the plugin's skill, which opens it in the browser pane. Without the page,
-//   the skill shows the settings as text.
+// - The app: on /orchestra:open, /orchestra:settings or a click on the chip beside the prompt it starts a
+//   small local web server (scripts/page_server.py) and hands its address to the plugin's skill, which
+//   opens it in the browser pane. Without the app, /orchestra:settings shows the settings as text.
 // Every use of `$` stays in this file: the engine follows `$` only into functions declared here.
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
@@ -152,16 +152,55 @@ export const register: Register = on => {
     }
   })
 
-  // /orchestra:settings is the plugin's skill. Here the settings open on a local web page, and the skill
-  // runs only to open it in the browser pane (`--open <url>`); without the page, it shows them as text.
-  on('command.run', { command: 'orchestra:settings' }, async ($, e, next) => {
+  // /orchestra:open and /orchestra:settings are the plugin's skills. Here the app's server starts, and the
+  // skill runs only to open its address in the browser pane (`--open <url>`).
+  on('command.run', { command: 'orchestra:open' }, async ($, e, next) => {
     if (e.args.startsWith('--open ')) return next(e)
     try {
       const p = await startSettingsPage($)
       return next({ ...e, args: `--open ${p.url}` })
     } catch (error) {
-      $.ui.log(failed('orchestra settings page', error), { to: 'debug' })
+      $.ui.log(failed('orchestra app', error), { to: 'debug' })
       return next(e)
     }
+  })
+
+  on('command.run', { command: 'orchestra:settings' }, async ($, e, next) => {
+    if (e.args.startsWith('--open ')) return next(e)
+    try {
+      const p = await startSettingsPage($)
+      return next({ ...e, args: `--open ${p.url}#/settings` })
+    } catch (error) {
+      $.ui.log(failed('orchestra app', error), { to: 'debug' })
+      return next(e)
+    }
+  })
+
+  // The chip beside the prompt. It keeps whatever other mods drew there.
+  on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
+    const others = await next(e)
+    const table = $.ui.resolve(e)
+    if (e.props.maxColumns < 14 || !('Client' in table)) return others
+    const { Box, Client } = table
+    return (
+      <Box>
+        {others}
+        <Client key="orchestra-open" module="./open-chip.tsx" props={{}} />
+      </Box>
+    )
+  })
+
+  on('ui.message', async ($, e, next) => {
+    if (e.module !== 'hooks/open-chip.tsx' && !e.module.endsWith('/open-chip.tsx')) return next(e)
+    try {
+      const p = await startSettingsPage($)
+      // Not awaited: a command run from a hook waits on the turn.
+      $.command.run({ command: 'orchestra:open', args: `--open ${p.url}` }).catch(error => {
+        $.ui.toast(failed('Could not open Orchestra', error))
+      })
+    } catch (error) {
+      $.ui.toast(failed('Could not open Orchestra', error))
+    }
+    return {}
   })
 }

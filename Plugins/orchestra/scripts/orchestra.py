@@ -190,6 +190,17 @@ WHY = {
 }
 
 
+def describe_event(e: dict, values: dict) -> str:
+    """One gate, filter or Digest decision in words (/orchestra:why, and the app's Activity page)."""
+    if e["action"] == "stopped_read" and "threshold" not in e:
+        e = {**e, "threshold": values["gate.read_min_bytes"], "_threshold_now": True}
+    f = WHY.get((e["part"], e["action"]))
+    try:
+        return f(e) if f else f"{e['part']}: {e['action']}"
+    except (KeyError, TypeError, ValueError):
+        return f"{e['part']}: {e['action']} " + json.dumps({k: v for k, v in e.items() if k not in ('t', 'session', 'project')})
+
+
 def cmd_why(args) -> int:
     data_dir, loaded = _settings(args)
     values = loaded["values"]
@@ -199,13 +210,7 @@ def cmd_why(args) -> int:
         return 0
     print(f"The last {min(len(evs), args.limit)} decisions in this session:")
     for e in evs[-args.limit:]:
-        if e["action"] == "stopped_read" and "threshold" not in e:
-            e = {**e, "threshold": values["gate.read_min_bytes"], "_threshold_now": True}
-        f = WHY.get((e["part"], e["action"]))
-        try:
-            text = f(e) if f else f"{e['part']}: {e['action']}"
-        except (KeyError, TypeError, ValueError):
-            text = f"{e['part']}: {e['action']} " + json.dumps({k: v for k, v in e.items() if k not in ('t', 'session', 'project')})
+        text = describe_event(e, values)
         print(f"  {e['t'][11:19]}  {text}")
     return 0
 

@@ -1,0 +1,182 @@
+"""What the app (/orchestra:open) shows, read from the data folder and Claude Code's session records.
+
+Read only, except that describing a run never writes either. Standard library only. No model calls.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from decimal import Decimal
+from pathlib import Path
+
+from . import controller, ledger, playbook, runs
+from . import settings as cfg
+
+LIST_LIMIT = 50
+SESSION_LIMIT = 30
+TEXT_LIMIT = 200_000
+_NAME = re.compile(r"^[A-Za-z0-9_-]+$")
+_cost_cache: dict = {}
+
+
+def _read_json(path: Path) -> dict | None:
+    try:
+        value = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def _text(path: Path) -> str | None:
+    try:
+        with path.open(errors="replace") as fh:
+            return fh.read(TEXT_LIMIT)
+    except OSError:
+        return None
+
+
+# ---------------------------------------------------------------- playbook runs
+
+
+def _result(state: dict) -> str:
+    if not state.get("done"):
+        return "unfinished"
+    return "pass" if playbook.passed(state) else "fail"
+
+
+def list_runs(data_dir: Path) -> list[dict]:
+    """Every playbook run, newest first: each session's latest from its state, earlier ones from their report."""
+    out = []
+    base = data_dir / "playbook"
+    states = {p.stem: _read_json(p) for p in base.glob("*.json")}
+    for session, state in states.items():
+        if not state or "rules" not in state:
+            continue
+        out.append({"session": session, "run": state.get("run_id") or "", "title": state["rules"].get("title", "?"),
+                    "kind": state.get("kind", "port"), "started": state.get("started", ""),
+                    "project": state.get("project", ""), "result": _result(state),
+                    "rounds": state.get("rounds", 0), "outcome": state.get("outcome")})
+    for report in base.glob("*/*/report.md"):
+        run, session = report.parent.name, report.parent.parent.name
+        if (states.get(session) or {}).get("run_id") == run:
+            continue
+        text = _text(report) or ""
+        head = re.match(r"Orchestra (\w+) report: (.*)", text)
+        result = re.search(r"^RESULT: (pass|fail)", text, re.M)
+        stamp = re.match(r"(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)", run)
+        out.append({"session": session, "run": run, "title": head.group(2) if head else run,
+                    "kind": head.group(1) if head else "", "project": "",
+                    "started": "{}-{}-{}T{}:{}:{}Z".format(*stamp.groups()) if stamp else "",
+                    "result": result.group(1) if result else "unfinished", "rounds": None, "outcome": None})
+    out.sort(key=lambda r: r["started"], reverse=True)
+    return out
+
+
+def run_detail(data_dir: Path, session: str, run: str) -> dict | None:
+    """One run, with its saved report, brief and last diff. None when there is no such run."""
+    if not _NAME.match(session) or (run and not _NAME.match(run)):
+        return None
+    row = next((r for r in list_runs(data_dir) if r["session"] == session and r["run"] == run), None)
+    if row is None:
+        return None
+    folder = data_dir / "playbook" / session
+    if run:
+        folder = folder / run
+    state = _read_json(data_dir / "playbook" / f"{session}.json") or {}
+    current = (state.get("run_id") or "") == run
+    diffs = sorted(folder.glob("diff-*.patch"), key=lambda p: (len(p.name), p.name))
+    return {**row,
+            "report": _text(folder / "report.md"), "brief": _text(folder / "brief.md"),
+            "diff": _text(diffs[-1]) if diffs else None,
+            "checks": [{"ok": c.get("ok"), "exit": c.get("exit"), "summary": c.get("summary", "")}
+                       for c in state.get("checks", [])] if current else [],
+            "reviews": [{"verdict": h.get("verdict"), "issues": h.get("issues", "")}
+                        for h in state.get("review_history", [])] if current else []}
+
+
+# ---------------------------------------------------------------- sessions and their cost
+
+
+def recent_sessions(data_dir: Path) -> list[dict]:
+    """Sessions Orchestra has seen (decision log and playbook runs), latest activity first."""
+    seen: dict[str, dict] = {}
+    for e in controller.read_events(data_dir):
+        sid = e.get("session")
+        if not sid or not _NAME.match(sid):
+            continue
+        row = seen.setdefault(sid, {"session": sid, "project": "", "last": "", "events": 0})
+        row["events"] += 1
+        row["project"] = e.get("project") or row["project"]
+        row["last"] = max(row["last"], e.get("t", ""))
+    return sorted(seen.values(), key=lambda r: r["last"], reverse=True)[:SESSION_LIMIT]
+
+
+def session_cost(session: str, rates: dict) -> dict:
+    """One session's cost, or {"error"}: what the ledger cannot price is said, never guessed."""
+    if not _NAME.match(session):
+        return {"error": "not a session id"}
+    try:
+        transcript = ledger.find_transcript(session)
+        files = [transcript, *sorted((transcript.with_suffix("") / "subagents").glob("agent-*.jsonl"))]
+        stamp = tuple((str(f), f.stat().st_mtime_ns, f.stat().st_size) for f in files)
+        hit = _cost_cache.get(session)
+        if hit and hit[0] == stamp:
+            return hit[1]
+        out = ledger.cost_of_calls(ledger.session_calls(transcript), rates).as_dict()
+    except (ledger.LedgerError, OSError) as exc:
+        return {"error": str(exc)}
+    _cost_cache[session] = (stamp, out)
+    return out
+
+
+def costs(data_dir: Path) -> dict:
+    rates = ledger.load_rates()
+    rows = []
+    for s in recent_sessions(data_dir):
+        rows.append({**s, **session_cost(s["session"], rates)})
+    return {"rates_read_on": str(rates["read_on"]), "sessions": rows}
+
+
+# ---------------------------------------------------------------- measurements, activity, home
+
+
+def measurements(data_dir: Path) -> dict:
+    """Recorded on/off runs per task, and what /orchestra:tune would propose."""
+    tasks = []
+    base = runs.runs_dir(data_dir)
+    for folder in sorted(p for p in base.glob("*") if p.is_dir() and runs.TASK_RE.match(p.name)):
+        try:
+            records = runs.load_runs(data_dir, folder.name)
+        except ledger.LedgerError as exc:
+            tasks.append({"task": folder.name, "error": str(exc)})
+            continue
+        if records:
+            result = runs.compare(records)
+            tasks.append({"task": folder.name, **json.loads(json.dumps(result, default=str)),
+                          "records": [{"orchestra": r["orchestra"], "check": r["check"], "usd": r["total_usd"],
+                                       "start": r.get("start", "")} for r in records]})
+    try:
+        tune = controller.tune(data_dir, cfg.load(data_dir, None)["values"], ledger.load_rates())
+    except (ledger.LedgerError, cfg.SettingsError, OSError) as exc:
+        tune = {"proposals": [], "notes": [str(exc)]}
+    return {"tasks": tasks, "tune": json.loads(json.dumps(tune, default=str))}
+
+
+def activity(data_dir: Path, describe) -> list[dict]:
+    """The latest gate, filter and Digest decisions, in the words /orchestra:why uses."""
+    evs = [e for e in controller.read_events(data_dir) if e.get("part") in ("gate", "filter", "digest")]
+    return [{"t": e.get("t", ""), "session": e.get("session", ""), "project": e.get("project", ""),
+             "part": e["part"], "text": describe(e)} for e in reversed(evs[-LIST_LIMIT * 4:])]
+
+
+def home(data_dir: Path, project: Path | None) -> dict:
+    loaded = cfg.load(data_dir, project)
+    values = loaded["values"]
+    all_runs = list_runs(data_dir)
+    latest = recent_sessions(data_dir)[:1]
+    return {"version": cfg.plugin_version(), "enabled": values["enabled"], "enabled_source": loaded["sources"]["enabled"],
+            "parts": {"Digest": values["digest.enabled"], "Gatekeeper": values["gatekeeper.enabled"]},
+            "project": str(project) if project else None, "data": str(data_dir),
+            "runs": all_runs[:5], "runs_total": len(all_runs),
+            "latest": ({**latest[0], **session_cost(latest[0]["session"], ledger.load_rates())} if latest else None)}

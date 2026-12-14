@@ -46,7 +46,7 @@ class SettingsPageServerTest(unittest.TestCase):
     def test_page_needs_the_token_and_a_local_host(self):
         status, page = self.call('GET', f'/?t={self.token}', token=False)
         self.assertEqual(status, 200)
-        self.assertIn('Orchestra: settings', page)
+        self.assertIn('<title>Orchestra</title>', page)
         self.assertIn(f'content="{self.token}"', page)
         self.assertEqual(self.call('GET', '/api/settings', token=False)[0], 403)
         self.assertEqual(self.call('GET', '/api/settings', host='evil.example:80')[0], 403)
@@ -69,6 +69,13 @@ class SettingsPageServerTest(unittest.TestCase):
         status, d = self.call('POST', '/api/settings', {'scope': 'user', 'set': {}, 'reset': ['roles.draft']})
         self.assertEqual(self.row(d, 'roles.draft')['user'], None)
         self.assertEqual(self.call('POST', '/api/settings', {'scope': 'everyone', 'set': {}})[0], 400)
+
+    def test_read_only_pages_need_the_token(self):
+        for path in ('/api/home', '/api/runs', '/api/costs', '/api/measurements', '/api/activity'):
+            self.assertEqual(self.call('GET', path, token=False)[0], 403, path)
+            self.assertEqual(self.call('GET', path)[0], 200, path)
+        self.assertEqual(self.call('GET', '/api/run?session=..&run=x')[0], 404)
+        self.assertEqual(self.call('GET', '/api/nothing')[0], 404)
 
     def test_exits_once_the_page_stops_checking_in(self):
         self.assertEqual(self.call('GET', '/api/ping')[0], 200)

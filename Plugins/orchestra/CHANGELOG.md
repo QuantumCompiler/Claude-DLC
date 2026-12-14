@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0
+
+- New app, `/orchestra:open` or the **◆ Orchestra** chip: Home, Runs, Costs, Measurements, Activity and Settings. The settings page is now one of its pages.
+
 ## 0.3.0
 
 - New `/orchestra:conduct` skill: a session acts as conductor, starting one nested session per unit of work, relaying between it and you, and checking its report against git and `gh`. Each nested session gets the rules in a brief (`assets/conduct-brief.md`).

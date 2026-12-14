@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""The /orchestra:settings web page's local server.
+"""The Orchestra app's local server (/orchestra:open and /orchestra:settings).
 
-Serves assets/settings.html on 127.0.0.1, at a random port, behind a random token, and reads and saves the
+Serves assets/app.html on 127.0.0.1, at a random port, behind a random token, reads what its pages show
+through orchestra_core.views, and reads and saves the
 settings through orchestra_core.settings, which checks every value and writes a scope's file all or nothing.
 
 It prints one JSON line, {"port", "token", "url"}, once it listens. It answers only requests that carry the
@@ -22,6 +23,8 @@ from urllib.parse import parse_qs, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import orchestra  # noqa: E402
+from orchestra_core import ledger, views  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 
 IDLE_SECONDS = 120
@@ -64,6 +67,32 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
             except cfg.SettingsError as exc:  # a broken settings file: the page says so
                 return self._json(400, {'error': str(exc)})
 
+        def _view(self, path: str, query: dict):
+            """A read-only page's data, or None when the path is none of them."""
+            def one(name):
+                return (query.get(name) or [''])[0]
+
+            def describe(event):
+                return orchestra.describe_event(event, cfg.load(data_dir, project)['values'])
+
+            makers = {
+                '/api/home': lambda: views.home(data_dir, project),
+                '/api/runs': lambda: {'runs': views.list_runs(data_dir)},
+                '/api/run': lambda: views.run_detail(data_dir, one('session'), one('run')),
+                '/api/costs': lambda: views.costs(data_dir),
+                '/api/measurements': lambda: views.measurements(data_dir),
+                '/api/activity': lambda: {'events': views.activity(data_dir, describe)},
+            }
+            if path not in makers:
+                return self._json(404, {'error': 'not found'})
+            try:
+                value = makers[path]()
+            except (cfg.SettingsError, ledger.LedgerError, OSError) as exc:
+                return self._json(400, {'error': str(exc)})
+            if value is None:
+                return self._json(404, {'error': 'no such run'})
+            return self._json(200, value)
+
         def do_GET(self):
             if not self._allowed():
                 return self._json(403, {'error': 'forbidden'})
@@ -75,7 +104,7 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._json(200, {'ok': True})
             if path == '/api/settings':
                 return self._describe()
-            return self._json(404, {'error': 'not found'})
+            return self._view(path, parse_qs(urlparse(self.path).query))
 
         def do_POST(self):
             if not self._allowed():
@@ -109,7 +138,7 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser()
     p.add_argument('--data', help='the plugin data folder; CLAUDE_PLUGIN_DATA by default')
     p.add_argument('--project', help='the project whose .claude/orchestra.json is "This project"')
-    p.add_argument('--page', default=str(Path(__file__).resolve().parent.parent / 'assets' / 'settings.html'))
+    p.add_argument('--page', default=str(Path(__file__).resolve().parent.parent / 'assets' / 'app.html'))
     p.add_argument('--idle', type=float, default=IDLE_SECONDS)
     a = p.parse_args(argv)
     try:
