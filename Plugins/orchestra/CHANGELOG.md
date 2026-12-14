@@ -1,12 +1,9 @@
 # Changelog
 
-## 0.5.0
+## 0.4.0
 
 - Conductor: every question to the user now comes from the conductor, through the question tool; nested sessions send theirs to it.
 - Two standing permissions, both off by default: `conduct.merge_without_asking` and `conduct.start_next_without_asking`.
-
-## 0.4.0
-
 - New app, `/orchestra:open` or the **◆ Orchestra** chip: Home, Runs, Costs, Measurements, Activity and Settings. The settings page is now one of its pages.
 
 ## 0.3.0

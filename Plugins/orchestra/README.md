@@ -2,7 +2,7 @@
 
 Orchestra is a Claude Code plugin that lowers the API bill for long coding work. It moves reading and drafting onto cheaper Claude models, keeps bulky content out of the main conversation, and measures the result in dollars.
 
-Status: version 0.5.0. The ledger works; the saving parts are not built yet.
+Status: version 0.4.0. The ledger works; the saving parts are not built yet.
 
 ## Install locally
 
@@ -93,8 +93,8 @@ Report saved: <path>
 
 - The **conductor** starts the sessions, passes their questions and reports to you and your answers back, and checks their claims (commits, pull requests, CI) with read-only git and `gh` commands before telling you.
 - **One nested session per unit**, directly under the conductor, one at a time unless you ask otherwise. It does all of the unit's work, including fixes in other repositories, using `/orchestra:build` for each item. It starts no sessions of its own; subagents are fine.
-- **Every question comes from the conductor**, through the question tool. Sessions never ask you directly: they send their question, its options and a recommendation to the conductor, which asks you and sends your words back.
-- **Standing permissions are off** until you turn them on.
+- **Every question comes from the conductor**, through the question tool. This is how Orchestra works by default, and no setting changes it. Sessions never ask you directly: they send their question, its options and a recommendation to the conductor, which asks you and sends your words back.
+- **Standing permissions are off by default.** While one is off, the conductor asks you each time.
 - **Finished sessions stay** listed under the conductor as the record of their unit, and the conductor starts the next one.
 
 Each nested session gets its rules in a short brief, [assets/conduct-brief.md](assets/conduct-brief.md). Six settings, in `/orchestra:settings` (group **Conductor**) or the files under [Settings](#settings); set them for one project in `<conductor's project>/.claude/orchestra.json`:
