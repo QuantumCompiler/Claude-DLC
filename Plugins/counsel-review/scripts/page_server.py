@@ -756,6 +756,12 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 if out['restarting']:
                     restart(script)
                 return
+            if path == '/api/review/delete-many':
+                from counsel_core import archive
+                ids = body.get('ids') if isinstance(body, dict) else None
+                if not isinstance(ids, list) or not ids or not all(isinstance(i, str) for i in ids):
+                    return self._json(400, {'error': 'expected {"ids": ["<review id>", ...]}'})
+                return self._answer(archive.delete_many, ids)
             if path in ('/api/review/delete', '/api/review/delete-clone'):
                 from counsel_core import archive
                 if not isinstance(body, dict) or not isinstance(body.get('id'), str):

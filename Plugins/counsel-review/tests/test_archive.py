@@ -35,6 +35,19 @@ class ArchiveTest(DataDirCase):
             runs.set_phase(r['run_id'], 'done')
         return r['run_id']
 
+    def test_several_are_deleted_all_or_nothing(self):
+        repo = self.repo()
+        a, b = self.review(repo), self.review(repo)
+        with self.assertRaisesRegex(ValueError, 'no run'):
+            archive.delete_many([a, '20261201-100002-cccc'])
+        self.assertTrue(runs.run_dir(a).is_dir())
+        running = self.review(repo, finish=False)
+        with self.assertRaisesRegex(ValueError, 'still running'):
+            archive.delete_many([a, running])
+        self.assertTrue(runs.run_dir(a).is_dir())
+        self.assertEqual(archive.delete_many([a, b, a]), {'deleted': [a, b]})
+        self.assertFalse((runs.runs_dir() / a).exists() or (runs.runs_dir() / b).exists())
+
     def test_you_choose_what_happens_after_the_review(self):
         from counsel_core import triage
         repo = self.repo()
@@ -141,3 +154,4 @@ class GroupTest(unittest.TestCase):
         self.assertEqual(group(*peer('a', 'https://github.com/o/r/pull/7', '/c1')), group(*peer('b', 'https://github.com/o/r/pull/7/', '/c2')))
         self.assertNotEqual(group(*peer('a', 'https://github.com/o/r/pull/7', '/c')), group(*peer('b', 'https://github.com/o/r/pull/8', '/c')))
         self.assertEqual(group({'run_id': 'x', 'inputs': {'mode': 'self'}}, None), 'run:x')
+

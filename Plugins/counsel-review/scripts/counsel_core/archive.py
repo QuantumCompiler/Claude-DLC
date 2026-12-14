@@ -394,6 +394,17 @@ def delete_clone(run_id: str) -> dict:
     return {'deleted': run_id}
 
 
+def delete_many(run_ids: list) -> dict:
+    """Deletes several saved reviews. Every one is checked first (it exists, it isn't running): if any can't
+    go, none is deleted."""
+    ids = list(dict.fromkeys(run_ids))
+    for run_id in ids:
+        d = _check_id(run_id)
+        if status(_load(d, 'state.json', {}) or {}) == 'running':
+            raise ValueError(f'review {run_id} is still running; delete it once it has finished')
+    return {'deleted': [delete(run_id)['deleted'] for run_id in ids]}
+
+
 def delete(run_id: str) -> dict:
     """Removes a saved review for good. A running review is refused."""
     d = _check_id(run_id)
