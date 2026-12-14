@@ -116,6 +116,22 @@
       "default": 5,
       "comment": "Controller (Task 06): fewest recorded runs before /orchestra:tune proposes any change. Below it, it says the evidence is too thin and proposes nothing."
     },
+    "conduct.unit": {
+      "default": "release",
+      "comment": "Conductor (/orchestra:conduct): what one nested session covers, such as release, ticket, epic or milestone."
+    },
+    "conduct.title_pattern": {
+      "default": "v{major}.{minor}.{patch}",
+      "comment": "Conductor: the title of each nested session. Each {placeholder} is filled from the unit and every other character is kept: the default gives v1.2.3; {key} could give ABC-12, and 'Epic: {name}' an epic by name."
+    },
+    "conduct.keep_finished": {
+      "default": true,
+      "comment": "Conductor: finished sessions stay listed under the conductor, never archived or deleted. Off: the conductor may archive one once its report is checked."
+    },
+    "conduct.conductor_does_no_work": {
+      "default": true,
+      "comment": "Conductor: the conductor only starts sessions, relays and checks claims. Off: it may do small work itself; a unit's work still goes to its own session."
+    },
     "roles.main": {
       "default": "Conductor",
       "comment": "Status line: the name shown for the main session while no Orchestra agent is running. Any short text."

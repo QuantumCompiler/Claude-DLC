@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from orchestra_core import controller, events, ledger, playbook, runs, statusbar  # noqa: E402
+from orchestra_core import conduct, controller, events, ledger, playbook, runs, statusbar  # noqa: E402
 from orchestra_core import digest as dg  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 from orchestra_core.ledger import usd  # noqa: E402
@@ -345,6 +345,16 @@ def cmd_settings(args) -> int:
     return 0
 
 
+def cmd_conduct(args) -> int:
+    """The conductor's rules and brief, for /orchestra:conduct."""
+    _, loaded = _settings(args)
+    if not loaded["values"]["enabled"]:
+        print("Orchestra is off for this session (ORCHESTRA=off or the 'enabled' setting): it does not conduct.")
+        return 0
+    print(conduct.rules(loaded["values"]))
+    return 0
+
+
 def cmd_statusbar(args) -> int:
     """JSON for the status line mod. Always prints JSON and exits 0: a problem is reported as `error`."""
     try:
@@ -382,6 +392,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--set", action="append", default=[], metavar="KEY=VALUE")
     p.add_argument("--reset", action="append", default=[], metavar="KEY")
     p.add_argument("--text", action="store_true", help="a readable table instead of JSON")
+    sub.add_parser("conduct", help="the conductor's rules and brief (used by /orchestra:conduct)")
     p = sub.add_parser("statusbar", help="JSON for the status line (used by the mod)")
     p.add_argument("--session", required=True)
     p.add_argument("--since", type=float, default=0.0, help="session start, seconds since the epoch")
@@ -404,7 +415,7 @@ def main(argv: list[str] | None = None) -> int:
                 "playbook-start": cmd_playbook_start, "build-start": cmd_build_start,
                 "playbook-report": cmd_playbook_report,
                 "playbook-next": cmd_playbook_next, "tune": cmd_tune, "why": cmd_why,
-                "statusbar": cmd_statusbar, "settings": cmd_settings}
+                "statusbar": cmd_statusbar, "conduct": cmd_conduct, "settings": cmd_settings}
     try:
         return handlers[args.command](args)
     except (cfg.SettingsError, ledger.LedgerError) as exc:

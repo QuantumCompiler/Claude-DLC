@@ -1,0 +1,14 @@
+# Changelog
+
+## 0.3.0
+
+- New `/orchestra:conduct` skill: a session acts as conductor, starting one nested session per unit of work, relaying between it and you, and checking its report against git and `gh`. Each nested session gets the rules in a brief (`assets/conduct-brief.md`).
+- New settings: `conduct.unit`, `conduct.title_pattern`, `conduct.keep_finished`, `conduct.conductor_does_no_work`, in a **Conductor** group on the settings page.
+
+## 0.2.1
+
+- `/orchestra:build` works when the host runs stage agents in the background.
+
+## 0.2.0
+
+- New `/orchestra:build`: the staged playbook for one change in place in a git repository.

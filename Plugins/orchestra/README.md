@@ -2,7 +2,7 @@
 
 Orchestra is a Claude Code plugin that lowers the API bill for long coding work. It moves reading and drafting onto cheaper Claude models, keeps bulky content out of the main conversation, and measures the result in dollars.
 
-Status: version 0.2.1. The ledger works; the saving parts are not built yet.
+Status: version 0.3.0. The ledger works; the saving parts are not built yet.
 
 ## Install locally
 
@@ -35,6 +35,7 @@ claude --plugin-dir /path/to/Orchestra
 | `/orchestra:compare <task>` | The on and off runs of a task side by side, with the difference in dollars and percent |
 | `/orchestra:port <source> <target> --rules <file>` | The staged playbook: inventory (Haiku 5.5), brief, draft (Sonnet 5.5), check, review (this session's model), fix, report. The rules file says what the job is (a port, writing tests, ...); see `bench/port-regex-partial/rules.md` and `bench/tests-gguf-utility/rules.md`. Only you can start it |
 | `/orchestra:build --rules <file> [--root <dir>] [--max-rounds <n>] [--check-timeout <seconds>]` | The same playbook for one change in place in a git repository (a GitHub issue across several files and docs). A model or another skill may start it with the Skill tool: skill `orchestra:build`, args `--rules <file> ...`. See [Build: a change in place](#build-a-change-in-place) |
+| `/orchestra:conduct` | Makes this session a conductor: one nested session per unit of work, relayed and checked from here. A model may start it when you or the project ask for that. See [Conduct: one session per unit](#conduct-one-session-per-unit) |
 | `/orchestra:tune [--apply \| --undo]` | Proposes threshold changes from the measured records, each with its evidence; `--apply` writes them, `--undo` puts the previous file back |
 | `/orchestra:why` | Explains this session's latest read-gate, output-filter and Digest decisions |
 
@@ -84,6 +85,25 @@ Report saved: <path>
 ```
 
 `RESULT: pass` means the run finished, its last check passed, and no reviewer issue was left without a fix round. Nothing is committed: that is the caller's decision.
+
+### Conduct: one session per unit
+
+`/orchestra:conduct` (or asking for a conductor session) makes a long-lived session run a project as a series of nested sessions. It needs the Claude desktop app's session tools.
+
+- The **conductor** starts the sessions, passes their questions and reports to you and your answers back, and checks their claims (commits, pull requests, CI) with read-only git and `gh` commands before telling you.
+- **One nested session per unit**, directly under the conductor, one at a time unless you ask otherwise. It does all of the unit's work, including fixes in other repositories, using `/orchestra:build` for each item. It starts no sessions of its own; subagents are fine.
+- **Finished sessions stay** listed under the conductor as the record of their unit, and the conductor starts the next one.
+
+Each nested session gets its rules in a short brief, [assets/conduct-brief.md](assets/conduct-brief.md). Four settings, in `/orchestra:settings` (group **Conductor**) or the files under [Settings](#settings); set them for one project in `<conductor's project>/.claude/orchestra.json`:
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `conduct.unit` | `release` | What one nested session covers: a release, ticket, epic, milestone, ... |
+| `conduct.title_pattern` | `v{major}.{minor}.{patch}` | Each nested session's title. `{placeholders}` are filled from the unit, the rest is kept, for example `{key}` or `Epic: {name}` |
+| `conduct.keep_finished` | `true` | Finished sessions are never archived or deleted. `false`: the conductor may archive one once its report is checked |
+| `conduct.conductor_does_no_work` | `true` | The conductor only starts, relays and checks. `false`: it may do small work itself |
+
+The settings are read when the skill runs: after changing one, run `/orchestra:conduct` again. (The status line's name for any main session is also "Conductor", set by `roles.main`; it does not mean this skill is running.)
 
 Working in the background, with no command: **Digest** (the main model can ask a cheap reader one question about a large file; answers are cached by file content), the **read gate** (a whole read of a text file over 50 KB is stopped once, with a suggestion), and the **output filter** (long output from a successful build or test command is saved to a log and replaced by a summary; failing runs are never changed).
 
@@ -142,7 +162,7 @@ It shows, for example, `orchestra $0.3259 · 1 sub-agent`.
 
 ## Settings
 
-`/orchestra:settings` opens a settings page with every setting in groups (switches, read gate, Digest, output filter, playbook, status line names, tuning): switches for on/off, number fields, model menus and text fields, each with what it does. In the desktop app it opens in Claude's browser pane; in a terminal, in your browser. Each setting shows its value in force and where it comes from. **Save to** picks the file for all projects or for this project. **Remove the … value** drops that file's own value, and **Save** writes every change at once. A value of the wrong kind, such as text in a number field, is refused, and nothing is saved. Changes apply on the next tool call; the status line picks up new names within 5 seconds. The two playbook model settings are shown for reference only, because the agent files pin those models. The page is served by `scripts/page_server.py`, which the mod starts on `127.0.0.1` at a random port, behind a random token; it saves through the same checks as `orchestra.py settings`, and stops by itself two minutes after the tab is closed. If the mod isn't loaded, the same command prints the settings as text.
+`/orchestra:settings` opens a settings page with every setting in groups (switches, read gate, Digest, output filter, playbook, conductor, status line names, tuning): switches for on/off, number fields, model menus and text fields, each with what it does. In the desktop app it opens in Claude's browser pane; in a terminal, in your browser. Each setting shows its value in force and where it comes from. **Save to** picks the file for all projects or for this project. **Remove the … value** drops that file's own value, and **Save** writes every change at once. A value of the wrong kind, such as text in a number field, is refused, and nothing is saved. Changes apply on the next tool call; the status line picks up new names within 5 seconds. The two playbook model settings are shown for reference only, because the agent files pin those models. The page is served by `scripts/page_server.py`, which the mod starts on `127.0.0.1` at a random port, behind a random token; it saves through the same checks as `orchestra.py settings`, and stops by itself two minutes after the tab is closed. If the mod isn't loaded, the same command prints the settings as text.
 
 Every setting, with its default and what it does, is in [config/settings.default.json](config/settings.default.json). You can also override them by hand with flat `{"key": value}` pairs in:
 
