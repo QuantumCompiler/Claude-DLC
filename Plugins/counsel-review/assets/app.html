@@ -667,7 +667,7 @@
   .runs-chip { margin-left: 8px; font-weight: 600; }
   .review-row .right .runs-chip { margin-left: 0; }
   /* On your phone: read only. Create (a chat with Claude) is the Mac's; the server refuses every change anyway. */
-  body.phone nav a[data-view=create], body.phone #footer { display: none !important; }
+  body.phone-ro nav a[data-view=create], body.phone-ro #footer { display: none !important; }
   body.phone header { padding: 0 12px; gap: 4px 14px; }
   body.phone nav { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
   body.phone nav a { padding: 12px 9px; white-space: nowrap; }
@@ -693,14 +693,17 @@
 (function () {
   'use strict';
   var TOKEN = document.querySelector('meta[name=token]').content;
-  // Served to a phone on the local network: it can look, not change. The server refuses every change; the
-  // page says so before asking.
-  var PHONE = document.querySelector('meta[name=phone]').content === '1';
+  // Served to a phone on the local network: 1, it can look only; 2, it can also change things, but never the
+  // Git tokens or the Phone settings. The server refuses what it may not do; the page says so before asking.
+  var PHONE_MODE = document.querySelector('meta[name=phone]').content;
+  var PHONE = PHONE_MODE === '1' || PHONE_MODE === '2', PHONE_RO = PHONE_MODE === '1';
   var PHONE_REFUSED = 'Read only on your phone: do this on your Mac.';
   if (PHONE) {
     document.body.classList.add('phone');
+    if (PHONE_RO) document.body.classList.add('phone-ro');
     var pn = document.createElement('div'); pn.className = 'phone-note';
-    pn.textContent = 'On your phone: read only. Run reviews, decide findings, post and change settings on your Mac.';
+    pn.textContent = PHONE_RO ? 'On your phone: look only. Run reviews, decide findings, post and change settings on your Mac.'
+      : 'On your phone. Git tokens and the Phone settings are changed on your Mac.';
     document.body.insertBefore(pn, document.body.firstChild.nextSibling);
   }
   var viewEl = document.getElementById('view'), scroller = document.getElementById('scroller');
@@ -709,7 +712,7 @@
   // ---------- helpers ----------
   function api(path, opts) {
     opts = opts || {};
-    if (PHONE && opts.method && opts.method !== 'GET') return Promise.reject(new Error(PHONE_REFUSED));
+    if (PHONE_RO && opts.method && opts.method !== 'GET') return Promise.reject(new Error(PHONE_REFUSED));
     opts.headers = { 'X-Token': TOKEN, 'Content-Type': 'application/json' };
     return fetch(path, opts).then(function (r) {
       return r.json().then(function (body) { if (!r.ok) throw new Error(body.error || ('status ' + r.status)); return body; });
@@ -4703,16 +4706,16 @@
   };
 
   // ---------- Settings ----------
-  var S_LABELS = { mode: 'Mode', routine: 'Routine', hunter_model: 'Hunter model', reviewer_model: 'Reviewer model', gitlab_hosts: 'GitLab hosts', signature: 'Generated signature', phone_access: 'Open on your phone', phone_port: 'Port', inbox: 'Check for review requests', inbox_every: 'How often', auto_daily_limit: 'At most, a day' };
+  var S_LABELS = { mode: 'Mode', routine: 'Routine', hunter_model: 'Hunter model', reviewer_model: 'Reviewer model', gitlab_hosts: 'GitLab hosts', signature: 'Generated signature', phone_access: 'Open on your phone', phone_writes: 'What the phone can do', phone_port: 'Port', inbox: 'Check for review requests', inbox_every: 'How often', auto_daily_limit: 'At most, a day' };
   var S_OPTIONS = { self: 'Self: my branch', peer: "Peer: someone's PR/MR", session: 'Session: in the chat', md: 'Markdown file', pr: 'PR/MR comments (asks first)', inherit: "inherit: this session's model", on: 'On', off: 'Off', '5': 'Every 5 minutes', '10': 'Every 10 minutes', '30': 'Every 30 minutes', '60': 'Every hour' };
-  var S_KEY_LABELS = { auto_daily_limit: { '1': '1 review', '3': '3 reviews', '5': '5 reviews', '10': '10 reviews', '20': '20 reviews', '50': '50 reviews', '100': '100 reviews' } };
+  var S_KEY_LABELS = { phone_writes: { off: 'Look only', on: 'Look and change' }, auto_daily_limit: { '1': '1 review', '3': '3 reviews', '5': '5 reviews', '10': '10 reviews', '20': '20 reviews', '50': '50 reviews', '100': '100 reviews' } };
   var S_GROUPS = [
     { title: 'Defaults', keys: ['mode'], note: 'What a bare /cr self and the Review page start with. The default routine is set in Routines & Skills.' },
     { title: 'Models', keys: ['hunter_model', 'reviewer_model'], note: 'The hunter picks the skills; one reviewer runs per skill. Each choice runs the newest model of its family, named here as it is today.' },
     { title: 'Review requests', keys: ['inbox', 'inbox_every'], note: 'While its server runs (Claude Code open, or counsel-review start), counsel-review asks GitHub and GitLab (gitlab.com and the hosts below) which open PRs and MRs wait for your review, and lists them on Home and Reviews. It uses gh and glab, or the tokens below.' },
     { title: 'Automatic reviews', keys: ['auto_daily_limit'], note: 'Policies that let counsel-review review requests that ask for you, and post within your rules, while its server runs (Claude Code open, or counsel-review start). Policies are made and switched on in Automation, never from the chat. The limit counts every policy’s reviews together.',
       more: function () { var r = el('div', 'row-flex'); r.appendChild(button('Open Automation', 'small', function () { go('#/automation'); })); return r; } },
-    { title: 'Phone', keys: ['phone_access', 'phone_port'], note: 'Look at counsel-review on your phone, on the same Wi-Fi: reviews, findings, reports, routines, policies and settings, read only. Off by default. When on, the app’s server also listens on your local network at this port, while it runs; the phone types the address below, then the code, once. Plain HTTP, so only on a network you trust. Nothing can be changed or posted from the phone, and your Git tokens are never shown there. /counsel-review:info prints the address and the code.',
+    { title: 'Phone', keys: ['phone_access', 'phone_writes', 'phone_port'], note: 'Use counsel-review on your phone, on the same Wi-Fi. Off by default. When on, the app’s server also listens on your local network at this port, while it runs; the phone types the address below, then the code, once. Look only: reviews, findings, reports, routines, policies and settings, to look at. Look and change: also what the Mac can do (run reviews, decide findings, generate reports, policies, settings, the Store); posting still asks you in the chat. Never from the phone: your Git tokens, and these Phone settings. Plain HTTP, so only on a network you trust. /counsel-review:info prints the address and the code.',
       more: function (d) {
         if (!d || !d.phone) return el('span');
         var box = el('div', 'stack');
@@ -4807,7 +4810,7 @@
         groups.appendChild(sec);
       });
       if (!PHONE && (!ws.length || matches(ws, 'git token github gitlab access personal permissions scope pat gh glab'))) { tokensCard(); shownAny = true; }
-      if (!PHONE && (!ws.length || matches(ws, 'counsel-review version update upgrade refresh restart reload plugin'))) { appCard(); shownAny = true; }
+      if (!PHONE_RO && (!ws.length || matches(ws, 'counsel-review version update upgrade refresh restart reload plugin'))) { appCard(); shownAny = true; }
       if (!shownAny) groups.appendChild(el('div', 'card empty', 'No setting matches “' + box.input.value.trim() + '”.'));
       finish();
     }
@@ -4955,12 +4958,16 @@
       });
       groups.appendChild(card);
     }
-    api('/api/tokens').then(function (d) { tok = d; render(); }).catch(function (e) { tok = { github: { set: false }, gitlab: { set: false } }; tokMsg.github = { text: 'Could not read the tokens: ' + e.message, kind: 'bad' }; render(); });
+    if (!PHONE) api('/api/tokens').then(function (d) { tok = d; render(); }).catch(function (e) { tok = { github: { set: false }, gitlab: { set: false } }; tokMsg.github = { text: 'Could not read the tokens: ' + e.message, kind: 'bad' }; render(); });
     function finish() {
-      if (PHONE) {
+      if (PHONE_RO) {
         groups.querySelectorAll('input, select, textarea, button').forEach(function (x) { x.disabled = true; });
         footer.hidden = true;
-        fileNote.textContent = 'Read only on your phone. Change settings on your Mac.';
+        fileNote.textContent = 'Look only on your phone. Change settings on your Mac.';
+      } else if (PHONE) {  // the phone can't change its own access
+        groups.querySelectorAll('[data-key^="phone_"]').forEach(function (r) {
+          r.querySelectorAll('input, select, textarea, button').forEach(function (x) { x.disabled = true; });
+        });
       }
       var n = count();
       saveBtn.textContent = n ? 'Save ' + n + ' change' + (n === 1 ? '' : 's') : 'Save';

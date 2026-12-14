@@ -32,6 +32,31 @@ READS = frozenset({
     '/api/skill', '/api/settings', '/api/inbox', '/api/auto', '/api/store', '/api/store/item',
 })
 REFUSED = 'Read only on your phone: do this on your Mac.'
+# Never from a phone, even when it may change things: the Git tokens, the app's own channels with the mod
+# and between servers, and the Phone settings (so a phone can't widen or keep its own access).
+NEVER = frozenset({'/api/tokens', '/api/bye'})
+NEVER_UNDER = ('/mod/', '/srv/')
+PHONE_KEYS = frozenset({'phone_access', 'phone_port', 'phone_writes'})
+SECRET = 'Not from your phone: Git tokens and the Phone settings are changed on your Mac.'
+
+
+def writes() -> bool:
+    """Whether a phone may change things (Settings → Phone → What the phone can do), from the data folder's
+    settings.toml only. A broken file means look only."""
+    from . import settings
+    try:
+        return settings.load()['phone_writes'] == 'on'
+    except (OSError, ValueError):
+        return False
+
+
+def allowed(method: str, path: str, may_write: bool) -> str | None:
+    """None when a phone may make this request; otherwise what to tell it."""
+    if path in NEVER or path.startswith(NEVER_UNDER):
+        return SECRET
+    if may_write:
+        return None
+    return None if method == 'GET' and path in READS else REFUSED
 
 
 def wanted() -> tuple[bool, int]:
@@ -97,7 +122,7 @@ def card() -> dict | None:
     on, port = wanted()
     if not on:
         return None
-    return {'urls': [f'http://{n}:{port}' for n in names()], 'code': secret()['code'], 'up': listening(port)}
+    return {'urls': [f'http://{n}:{port}' for n in names()], 'code': secret()['code'], 'up': listening(port), 'writes': writes()}
 
 
 def info(desktop: str | None) -> str:
@@ -110,7 +135,8 @@ def info(desktop: str | None) -> str:
     else:
         lines += [f'Phone (same Wi-Fi): http://{n}:{port}' for n in names()]
         lines.append(f"Code: {secret()['code']}")
-        lines.append('Read only: reviews, findings, reports, routines, policies and settings, to look at.')
+        lines.append('It can look and change things (not Git tokens or the Phone settings).' if writes() else
+                     'Look only: reviews, findings, reports, routines, policies and settings.')
         if not listening(port):
             lines.append("The phone address is not up yet: it opens while the app's server runs. Open the app, "
                          'or run counsel-review start, then try again.')

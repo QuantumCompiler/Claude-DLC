@@ -17,6 +17,7 @@ DEFAULTS = {
     'auto_daily_limit': '10',
     'phone_access': 'off',
     'phone_port': '8378',
+    'phone_writes': 'off',
 }
 AUTO_LIMITS = ('1', '3', '5', '10', '20', '50', '100')
 SWITCH = ('on', 'off')
@@ -30,7 +31,7 @@ MODEL_NAMES = {'inherit': 'Same as this session', 'fable': 'Fable 5.2', 'opus': 
                'haiku': 'Haiku 5.5'}
 # The settings the settings pane shows, in its order.
 PANE_KEYS = ('mode', 'routine', 'hunter_model', 'reviewer_model', 'gitlab_hosts', 'signature', 'inbox', 'inbox_every', 'auto_daily_limit',
-             'phone_access', 'phone_port')
+             'phone_access', 'phone_writes', 'phone_port')
 PORT_KEYS = ('phone_port',)
 TEXT_KEYS = ('signature',)
 _HOST = re.compile(r'^[A-Za-z0-9.-]+(:[0-9]+)?$')
@@ -65,6 +66,8 @@ def load() -> dict:
     s['auto_daily_limit'] = str(s['auto_daily_limit'])
     if s['phone_access'] not in SWITCH:
         raise ValueError(f"settings.toml: phone_access must be on or off, not {s['phone_access']!r}")
+    if s['phone_writes'] not in SWITCH:
+        raise ValueError(f"settings.toml: phone_writes must be on or off, not {s['phone_writes']!r}")
     s['phone_port'] = _port(s['phone_port'], 'settings.toml: phone_port')
     return s
 
@@ -98,6 +101,8 @@ def _options(key: str) -> list | None:
         return routines.names()
     if key in ('inbox', 'phone_access'):
         return list(SWITCH)
+    if key == 'phone_writes':
+        return ['off', 'on']  # Look only, then Look and change
     if key == 'inbox_every':
         from . import inbox
         return list(inbox.EVERY)

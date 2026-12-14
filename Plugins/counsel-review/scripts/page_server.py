@@ -506,7 +506,8 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 self.send_header('Content-Length', '0')
                 self.end_headers()
             else:
-                self._send(200, page.replace('__TOKEN__', '').replace('__BUILD__', build).replace('__PHONE__', '1').encode(),
+                self._send(200, page.replace('__TOKEN__', '').replace('__BUILD__', build)
+                           .replace('__PHONE__', '2' if phone.writes() else '1').encode(),
                            'text/html; charset=utf-8')
             return True
 
@@ -599,9 +600,10 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             u = urlparse(self.path)
             q = parse_qs(u.query)
             name = (q.get('name') or [''])[0]
-            if remote:  # the phone reads only, and counts as no open page on the Mac
-                if u.path not in phone.READS:
-                    return self._json(403, {'error': phone.REFUSED})
+            if remote:  # the phone: as Settings → Phone allows; it counts as no open page on the Mac
+                why = phone.allowed('GET', u.path, phone.writes())
+                if why:
+                    return self._json(403, {'error': why})
             elif u.path.startswith('/mod/'):
                 relay.mod_seen = time.monotonic()
             else:
@@ -704,13 +706,15 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             return self._json(404, {'error': 'not found'})
 
         def do_POST(self):
-            if remote:  # the phone changes nothing: only its sign-in is a POST
-                if urlparse(self.path).path == '/signin' and self._host_ok():
-                    return self._sign_in()
-                return self._json(403, {'error': phone.REFUSED if self._allowed() else 'forbidden'})
+            if remote and urlparse(self.path).path == '/signin' and self._host_ok():
+                return self._sign_in()
             if not self._allowed():
                 return self._json(403, {'error': 'forbidden'})
             path = urlparse(self.path).path
+            if remote:  # the phone: only when Settings → Phone lets it change things, and never the secrets
+                why = phone.allowed('POST', path, phone.writes())
+                if why:
+                    return self._json(403, {'error': why})
             if path == '/srv/handover':  # a newer server takes this address: answer, then stop
                 self._json(200, {'stopping': True})
                 if stop is not None:
@@ -718,7 +722,7 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 return
             if path.startswith('/mod/'):
                 relay.mod_seen = time.monotonic()
-            else:
+            elif not remote:
                 relay.page_seen = time.monotonic()
             try:
                 body = self._body()
@@ -870,6 +874,8 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 if not (isinstance(values, dict) and all(isinstance(v, str) for v in values.values())
                         and isinstance(resets, list) and all(isinstance(k, str) for k in resets)):
                     return self._json(400, {'error': 'set takes text values and reset takes setting names'})
+                if remote and (phone.PHONE_KEYS & (set(values) | set(resets))):
+                    return self._json(403, {'error': phone.SECRET})
                 return self._answer(settings.save, values, resets)
             return self._json(404, {'error': 'not found'})
 

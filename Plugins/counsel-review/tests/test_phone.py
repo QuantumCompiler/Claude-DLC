@@ -97,7 +97,7 @@ class PhoneTest(unittest.TestCase):
                      '/api/store/update', '/api/review/rerun', '/srv/whoami', '/mod/events', '/mod/page', '/api/bye'):
             status, _, body = self.call('GET', path, cookie=c)
             self.assertEqual(status, 403, path)
-            self.assertIn('Read only on your phone', body)
+            self.assertRegex(body, 'Read only on your phone|Not from your phone')
         for path in ('/api/settings', '/api/tokens', '/api/triage', '/api/review/decision', '/api/review/generate',
                      '/api/event', '/api/auto', '/api/app/update', '/api/app/refresh', '/api/store/install',
                      '/api/manage/delete', '/srv/handover', '/mod/state'):
@@ -105,6 +105,24 @@ class PhoneTest(unittest.TestCase):
             self.assertEqual(status, 403, path)
         self.assertNotIn('phone_access = "on"', (Path(self.tmp.name) / 'settings.toml').read_text()
                          if (Path(self.tmp.name) / 'settings.toml').exists() else '')
+
+    def test_look_and_change_lets_it_change_things_but_never_secrets_or_its_own_access(self):
+        settings.save({'phone_writes': 'on'}, [])
+        c = self.cookie()
+        self.assertIn('<meta name="phone" content="2">', self.call('GET', '/counsel-review', cookie=c)[2])
+        status, _, body = self.call('POST', '/api/settings', {'set': {'signature': 'From my phone'}, 'reset': []}, cookie=c)
+        self.assertEqual(status, 200, body)
+        self.assertEqual(settings.load()['signature'], 'From my phone')
+        for change in ({'set': {'phone_writes': 'off'}, 'reset': []}, {'set': {}, 'reset': ['phone_access']},
+                       {'set': {'phone_port': '9000'}, 'reset': []}):
+            status, _, body = self.call('POST', '/api/settings', change, cookie=c)
+            self.assertEqual(status, 403, change)
+            self.assertIn('Not from your phone', body)
+        self.assertEqual(settings.load()['phone_writes'], 'on')
+        for method, path in (('GET', '/api/tokens'), ('POST', '/api/tokens'), ('GET', '/mod/events'), ('POST', '/mod/state'),
+                             ('POST', '/srv/handover'), ('GET', '/srv/whoami')):
+            self.assertEqual(self.call(method, path, {} if method == 'POST' else None, cookie=c)[0], 403, path)
+        self.assertEqual(self.call('POST', '/api/settings', {'set': {'signature': 'x'}, 'reset': []})[0], 403)  # no cookie
 
     def test_the_code_and_cookie_are_kept_for_you_only(self):
         s = phone.secret()

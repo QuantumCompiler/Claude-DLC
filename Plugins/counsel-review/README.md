@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.8.39.
+Status: version 0.8.40.
 
 ## Install
 
@@ -285,7 +285,7 @@ What reaches the author is short: the title, the comment, and the fix if it goes
 
 ### On your phone
 
-You can look at counsel-review on your phone while you're away from your desk: reviews and their findings, reports, routines and skills, automatic-review policies and their log, and settings. **The phone only reads.** Running a review, adding or ignoring a finding, generating a report, posting, changing a policy or a setting, installing from the Store and the Git tokens all stay on your Mac. The server refuses every one of those from the phone, whatever the page shows, and never sends the tokens there.
+You can look at counsel-review on your phone while you're away from your desk: reviews and their findings, reports, routines and skills, automatic-review policies and their log, and settings. **By default the phone only reads.** Running a review, adding or ignoring a finding, generating a report, posting, changing a policy or a setting, installing from the Store and the Git tokens all stay on your Mac. The server refuses every one of those from the phone, whatever the page shows, and never sends the tokens there.
 
 1. Turn on **Settings → Phone → Open on your phone**. It's off by default. It's read from `settings.toml` in counsel-review's data folder only, so nothing in a repository can turn it on.
 2. Make sure the app's server runs. A Claude Code session starts it when phone access is on, or run `counsel-review start` in a terminal.
@@ -293,6 +293,8 @@ You can look at counsel-review on your phone while you're away from your desk: r
 4. Type the 6-digit code shown with it. You type it once; the phone keeps a cookie for 30 days. After five wrong codes, no code is accepted for five minutes.
 
 The phone address uses port 8378 by default (Orchestra's is 8377); change it under **Port**. The listener answers only to your Mac's `.local` name and its network address. On your Mac, the app works as before, at `127.0.0.1` behind its own token.
+
+**What the phone can do** (under Settings → Phone) starts at **Look only**, as above. **Look and change** lets the phone do what your Mac can: start and re-run reviews, decide findings, write comments, generate reports, manage policies, settings and the Store, and delete. Posting still goes through Claude in your Claude Code chat, which asks you before anything is posted. Even then, the phone can never see or change your Git tokens, and it can't change the Phone settings themselves, so it can't keep or widen its own access.
 
 It's plain HTTP, so anyone on the same network can see what the phone loads. Use it on a network you trust, such as your home Wi-Fi, and turn it off otherwise. The code and the cookie's value are kept in `phone.json` in the data folder, readable by your user only; delete that file to make a new code, which signs every phone out.
 
