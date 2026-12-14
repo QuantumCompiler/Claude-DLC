@@ -682,7 +682,7 @@
      A tab bar at the bottom, one column, controls sized for a thumb, nothing wider than the screen. */
   body.phone { --row-x: 14px; --row-y: 14px; --mark: 22px; -webkit-text-size-adjust: 100%; }
   body.phone .phone-note { font-size: 11px; padding: calc(4px + env(safe-area-inset-top)) 12px 4px; }
-  body.phone header { padding: 0 16px; }
+  body.phone header { padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
   body.phone header .brand { padding: 12px 0; font-size: 16px; }
   body.phone #nav { order: 10; display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; background: var(--panel);
     border-top: 1px solid var(--line); padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
@@ -692,7 +692,7 @@
   body.phone #nav a svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   body.phone #nav a.tab-more { display: none; }
   body.phone #nav .nav-count { position: absolute; top: 4px; left: calc(50% + 8px); margin: 0; }
-  body.phone main { padding: 16px 12px 28px; }
+  body.phone main { padding: 16px max(12px, env(safe-area-inset-right)) 28px max(12px, env(safe-area-inset-left)); }
   body.phone .column { gap: 14px; }
   body.phone h1.view { font-size: 24px; }
   body.phone .card { padding: 16px 14px; }
@@ -736,6 +736,40 @@
   body.phone .modal-back { align-items: flex-end; padding: 0; }
   body.phone .modal { width: 100%; border-radius: 18px 18px 0 0; padding-bottom: calc(18px + env(safe-area-inset-bottom)); max-height: 92vh; overflow: auto; }
   body.phone .qr-card { display: none; }
+  /* By width, never by device: a folded iPhone Duo or a small phone, a phone, then anything 600px wide or more
+     (the Duo opened, a tablet, a phone on its side). The layout follows the screen as it changes, unfolding included. */
+  @media (max-width: 359px) {
+    body.phone main { padding-left: max(8px, env(safe-area-inset-left)); padding-right: max(8px, env(safe-area-inset-right)); }
+    body.phone .card { padding: 14px 12px; }
+    body.phone { --row-x: 12px; }
+    body.phone #nav a { font-size: 10px; padding: 7px 0 5px; }
+    body.phone #nav a svg { width: 22px; height: 22px; }
+    body.phone .seg button, body.phone .pick-pair button { padding: 8px 10px; }
+    /* Choices too long for one line stack, one per line, instead of wrapping into a lump */
+    body.phone .seg { display: flex; flex-direction: column; align-self: stretch; border-radius: 18px; }
+    body.phone .seg button, body.phone .seg.multi button.on { text-align: left; border-radius: 16px; }
+  }
+  @media (min-width: 600px) {
+    body.phone main { padding: 24px max(24px, env(safe-area-inset-right)) 32px max(24px, env(safe-area-inset-left)); }
+    body.phone .column { gap: 18px; }
+    body.phone .card { padding: 18px 20px; }
+    body.phone { --row-x: 20px; }
+    body.phone #nav { grid-template-columns: repeat(5, minmax(0, 150px)); justify-content: center; }
+    body.phone #nav a { flex-direction: row; gap: 8px; font-size: 14px; min-height: 52px; }
+    body.phone #nav .nav-count { position: static; }
+    body.phone .kv { grid-template-columns: 140px 1fr; gap: 6px 16px; }
+    body.phone .kv .k { font-size: inherit; margin-top: 0; }
+    body.phone .plan-row { grid-template-columns: 170px 1fr; }
+    body.phone .finding .row-picks { margin-left: auto; width: auto; }
+    body.phone .finding .row-picks .pick-pair, body.phone .finding .row-picks .pick-pair button { flex: none; }
+    body.phone .review-row { flex-wrap: nowrap; }
+    body.phone .review-row .main + .right { width: auto; padding-left: 0; justify-content: flex-end; }
+    body.phone .review-row.pick .main + .right { padding-left: 0; }
+    body.phone .modal-back { align-items: flex-start; padding: 6vh 24px; }
+    body.phone .modal { width: min(680px, 100%); border-radius: var(--radius); padding-bottom: 18px; max-height: none; }
+    body.phone footer .row-flex > .btn { flex: none; }
+  }
+  @media (min-width: 1100px) { body.phone .column { max-width: 960px; } }
 </style>
 </head>
 <body>
