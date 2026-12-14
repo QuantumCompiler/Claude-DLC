@@ -104,6 +104,21 @@
           }
         ]
       }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/hook.py",
+              "subagent-stop"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
     ]
   },
   "modules": [

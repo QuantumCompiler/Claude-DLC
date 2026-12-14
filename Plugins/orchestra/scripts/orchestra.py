@@ -260,6 +260,39 @@ def cmd_build_start(args) -> int:
     return 0
 
 
+def cmd_playbook_next(args) -> int:
+    """The next step, for a caller whose stage agent ran in the background: its result was taken by the
+    SubagentStop hook, so the caller asks here once the completion notice arrives."""
+    data_dir, loaded = _settings(args)
+    state = playbook.load(data_dir, args.session)
+    if state is None:
+        print("Orchestra playbook: no playbook run in this session.")
+        return 2
+    pending = state.get("pending_agent")
+    if pending and pending.get("stash") and pending["stash"].get("text", "").strip():
+        # the agent stopped but the Agent tool's own hook never ran: finish the stage from what it left
+        with playbook.update(data_dir, args.session) as box:
+            st = box["data"]
+            if st.get("pending_agent") and st["pending_agent"].get("stash"):
+                out = playbook.complete_agent(st, st["pending_agent"]["stash"]["text"], data_dir,
+                                              loaded["values"]["playbook.test_break_draft"])
+                _log(data_dir, args.session, part="playbook", action="returned", mode=out["mode"],
+                     bytes=out["bytes"], via="playbook_next")
+                if st["done"]:
+                    _log(data_dir, args.session, part="playbook", action="finished", outcome=st["outcome"])
+            state = st
+    elif pending:
+        print(playbook.waiting_instruction(state, data_dir)
+              + " If no completion notice has arrived yet, wait for it; do not start the agent again.")
+        return 0
+    print(playbook.instruction(state, data_dir))
+    return 0
+
+
+def _log(data_dir: Path, session: str, **event) -> None:
+    dg.log_event(data_dir, {"session": session, "project": os.environ.get("CLAUDE_PROJECT_DIR", ""), **event})
+
+
 def cmd_playbook_report(args) -> int:
     data_dir = cfg.resolve_data_dir(args.data)
     state = playbook.load(data_dir, args.session)
@@ -357,6 +390,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("rest", nargs=argparse.REMAINDER)
     p = sub.add_parser("build-start", help="open a build run: a change in place (used by /orchestra:build)")
     p.add_argument("--session", required=True)  # the build's own options (--rules, ...) are read by playbook.py
+    p = sub.add_parser("playbook-next", help="the next step of this session's playbook run (after a background agent)")
+    p.add_argument("--session", required=True)
     p = sub.add_parser("playbook-report", help="the final report of this session's latest playbook run")
     p.add_argument("--session", required=True)
 
@@ -367,7 +402,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"unrecognized arguments: {' '.join(extra)}")
     handlers = {"status": cmd_status, "cost": cmd_cost, "record": cmd_record, "compare": cmd_compare,
                 "playbook-start": cmd_playbook_start, "build-start": cmd_build_start,
-                "playbook-report": cmd_playbook_report, "tune": cmd_tune, "why": cmd_why,
+                "playbook-report": cmd_playbook_report,
+                "playbook-next": cmd_playbook_next, "tune": cmd_tune, "why": cmd_why,
                 "statusbar": cmd_statusbar, "settings": cmd_settings}
     try:
         return handlers[args.command](args)

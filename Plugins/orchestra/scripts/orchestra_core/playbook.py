@@ -386,8 +386,9 @@ def instruction(state: dict, data_dir: Path) -> str:
     if nxt.get("agent"):
         word = {"inventory": "INVENTORY", "draft": "DRAFT", "fix": "FIX", "step_up": "FIX", "review": "REVIEW"}[nxt["mode"]]
         return (f"Orchestra playbook, next step: call the Agent tool with subagent_type \"{nxt['agent']}\" "
-                f"and prompt \"{word}\" (one word; Orchestra fills in the brief), in the foreground. "
-                "Do nothing else in between.")
+                f"and prompt \"{word}\" (one word; Orchestra fills in the brief), in the foreground if you can. "
+                "If it is launched in the background instead, wait for its completion notice, then run with Bash, "
+                f"exactly: `{next_command(state, data_dir)}`, and follow what it prints. Do nothing else in between.")
     if nxt.get("check"):
         return ("Orchestra playbook, next step: run the check with Bash, with timeout 600000, exactly: "
                 f"`{check_command(state, data_dir)}`. If it says the check is still running, run the same "
@@ -402,12 +403,54 @@ def check_command(state: dict, data_dir: Path) -> str:
     return f'python3 "{root / "playbook_check.py"}" "{data_dir}" "{state["session"]}"'
 
 
+def next_command(state: dict, data_dir: Path) -> str:
+    root = Path(__file__).resolve().parents[1]
+    return f'python3 "{root / "orchestra.py"}" --data "{data_dir}" playbook-next --session "{state["session"]}"'
+
+
+def waiting_instruction(state: dict, data_dir: Path) -> str:
+    mode = (state.get("pending_agent") or {}).get("mode", "stage")
+    return (f"Orchestra playbook: the {mode} agent is running in the background. Do nothing else: wait for its "
+            f"completion notice, then run with Bash, exactly: `{next_command(state, data_dir)}`, and follow what "
+            "it prints.")
+
+
 def report_command(state: dict, data_dir: Path) -> str:
     root = Path(__file__).resolve().parents[1]
     return f'python3 "{root / "orchestra.py"}" --data "{data_dir}" playbook-report --session "{state["session"]}"'
 
 
 # ------------------------------------------------------------------ transitions
+
+
+def complete_agent(state: dict, text: str, data_dir: Path, break_draft: bool = False) -> dict:
+    """Apply the pending stage agent's final text and move the run on: the one place a stage ends,
+    whether its result came from the Agent tool (foreground) or from SubagentStop (background).
+    Returns what happened, for the caller's log and reply."""
+    mode = state["pending_agent"]["mode"]
+    state["pending_agent"] = None
+    out = {"mode": mode, "bytes": len(text), "replaced": None, "broken": None}
+    if mode == "inventory":
+        after_inventory(state, text, data_dir)
+        out["replaced"] = (f"Inventory saved ({len(text.splitlines())} lines) to {state['inventory_path']}; "
+                           f"brief built at {state['brief_path']}.")
+    elif mode == "review":
+        verdict, issues = parse_review(text)
+        after_review(state, verdict, issues)
+    else:
+        after_draft(state, mode)
+        if break_draft and mode in ("draft", "fix"):
+            out["broken"] = break_target(state)
+    return out
+
+
+def give_back_pending(state: dict) -> None:
+    """The pending agent produced nothing: forget it, and give back the round it opened."""
+    mode = state["pending_agent"]["mode"]
+    state["pending_agent"] = None
+    if mode in ("fix", "step_up"):
+        state["rounds"] -= 1
+        state["rounds_log"].pop()
 
 
 def after_inventory(state: dict, text: str, data_dir: Path) -> None:

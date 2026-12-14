@@ -10,7 +10,8 @@ allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/orchestra.py" *), Bas
 You are only the dispatcher of this playbook. If the output above says it could not start, report why and stop.
 
 Otherwise follow the "next step" instructions exactly, one at a time, until the run is over:
-- An Agent call: use the subagent_type and the one-word prompt given (Orchestra fills in the real prompt), in the foreground, never in the background.
+- An Agent call: use the subagent_type and the one-word prompt given (Orchestra fills in the real prompt), in the foreground if you can. The next step then comes back with the agent's result.
+- If the Agent call says it was launched in the background (some hosts run every agent that way), do not start it again and do nothing else: wait for its completion notice, then run the `playbook-next` command Orchestra gave you, and follow what it prints. Orchestra takes the agent's result itself when it stops, so you never copy that result anywhere. If `playbook-next` says the agent is still running, wait for the notice and run it again.
 - The check: run the given Bash command with timeout 600000. A check can take many minutes; if it says it is still running, run the same command again.
 - The end: run the report command given and pass its output on unchanged. It starts with `RESULT: pass` or `RESULT: fail` and lists the files changed, the check summary and the cost of the run.
 

@@ -2,7 +2,7 @@
 
 Orchestra is a Claude Code plugin that lowers the API bill for long coding work. It moves reading and drafting onto cheaper Claude models, keeps bulky content out of the main conversation, and measures the result in dollars.
 
-Status: version 0.2.0. The ledger works; the saving parts are not built yet.
+Status: version 0.2.1. The ledger works; the saving parts are not built yet.
 
 ## Install locally
 
@@ -50,6 +50,8 @@ Arguments:
 | `--root <dir>` | The repository, or any folder in it. Default: the git repository of the current folder (a worktree is its own repository) |
 | `--max-rounds <n>` | Fix rounds after the first draft, 1 to 6, the step-up included. Default: `playbook.max_fix_rounds` (2) |
 | `--check-timeout <seconds>` | Each check command is stopped after this long and counts as failed. Default: `playbook.check_timeout_s` (1800) |
+
+Stage agents in the background. Orchestra asks for each stage agent in the foreground. Some hosts run every agent in the background anyway: the Claude desktop app is one. When that happens, the Agent call returns at once, and Orchestra's `SubagentStop` hook takes the agent's final message when it stops and moves the run on. The dispatcher waits for the completion notice, then runs `orchestra.py playbook-next --session <id>`, which prints the next step. Until the agent stops, a second call to it is refused.
 
 The rules file is Markdown: `# Title`, then these sections.
 

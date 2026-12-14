@@ -304,6 +304,9 @@ def pre_playbook_agent(ctx: Ctx, ti: dict) -> None:
                     "in this session.")
     if not ctx.settings["enabled"]:
         return deny("Orchestra is off for this session: the playbook cannot continue.")
+    pending = state.get("pending_agent") or {}
+    if pending.get("background"):
+        return deny(pb.waiting_instruction(state, ctx.data_dir))
     nxt = state["next"]
     if nxt.get("agent") != agent:
         return deny("Not the playbook's next step. " + pb.instruction(state, ctx.data_dir))
@@ -327,56 +330,119 @@ def pre_playbook_agent(ctx: Ctx, ti: dict) -> None:
             tool_use_id=ctx.payload.get("tool_use_id"), prompt_bytes=len(prompt))
     out = {k: v for k, v in ti.items() if k != "model"}  # the agent file pins the model
     out["prompt"] = prompt
-    # In the foreground only: a background agent returns at once with no result, and its later
-    # completion starts a new turn, which ends the skill's permission grant for the check script.
+    # Foreground where the host allows it: the result then comes back in this turn. Some hosts run
+    # every agent in the background anyway; post_playbook_agent and subagent_stop handle that.
     out["run_in_background"] = False
     emit("PreToolUse", permissionDecision="allow", permissionDecisionReason=f"Orchestra playbook: {mode}",
          updatedInput=out)
+
+
+def _finish_stage(ctx: Ctx, st: dict, text: str, how: str) -> dict:
+    """End the pending stage with the agent's final text (inside a pb.update block)."""
+    out = pb.complete_agent(st, text, ctx.data_dir, ctx.settings["playbook.test_break_draft"])
+    if out["broken"] is not None:
+        ctx.log(part="playbook", action="test_broke_draft", files=len(out["broken"]))
+    if st["done"]:
+        ctx.log(part="playbook", action="finished", outcome=st["outcome"])
+    ctx.log(part="playbook", action="returned", mode=out["mode"], bytes=out["bytes"], via=how)
+    return out
 
 
 def post_playbook_agent(ctx: Ctx, ti: dict) -> None:
     state = pb.load(ctx.data_dir, ctx.session)
     if state is None or not state.get("pending_agent"):
         return
-    text = _response_text(ctx.payload.get("tool_response"))
+    tr = ctx.payload.get("tool_response")
     mode = state["pending_agent"]["mode"]
-    if not text.strip():
-        ctx.log(part="playbook", action="empty_result", mode=mode)
+    if isinstance(tr, dict) and tr.get("status") == "async_launched":
+        # The session ran the agent in the background (some hosts always do). Its result reaches
+        # Orchestra through SubagentStop; the caller fetches the next step with playbook-next.
+        agent_id = tr.get("agentId") or ""
         with pb.update(ctx.data_dir, ctx.session) as box:
-            box["data"]["pending_agent"] = None
-            if mode in ("fix", "step_up"):  # the round did not happen: give it back
-                box["data"]["rounds"] -= 1
-                box["data"]["rounds_log"].pop()
-        emit("PostToolUse", additionalContext=(
-            f"Orchestra playbook: the {mode} agent returned no result (was it run in the background?). "
-            f"Call it again in the foreground. " + pb.instruction(state, ctx.data_dir)))
+            st = box["data"]
+            pending = st.get("pending_agent")
+            if not pending:
+                return
+            pending["agent_id"] = agent_id
+            pending["background"] = True
+            stash = pending.get("stash")
+            done = None
+            if stash and stash.get("agent_id") == agent_id:  # it finished before this hook ran
+                done = _finish_stage(ctx, st, stash["text"], "subagent_stop")
+            msg = pb.instruction(st, ctx.data_dir) if done else pb.waiting_instruction(st, ctx.data_dir)
+        ctx.log(part="playbook", action="background", mode=mode, agent_id=agent_id)
+        emit("PostToolUse", additionalContext=msg)
         return
-    replaced = None
+    text = _response_text(tr)
     with pb.update(ctx.data_dir, ctx.session) as box:
         st = box["data"]
-        st["pending_agent"] = None
-        if mode == "inventory":
-            pb.after_inventory(st, text, ctx.data_dir)
-            replaced = (f"Inventory saved ({len(text.splitlines())} lines) to {st['inventory_path']}; "
-                        f"brief built at {st['brief_path']}.")
-        elif mode == "review":
-            verdict, issues = pb.parse_review(text)
-            pb.after_review(st, verdict, issues)
-        else:
-            pb.after_draft(st, mode)
-            if ctx.settings["playbook.test_break_draft"] and mode in ("draft", "fix"):
-                broken = pb.break_target(st)
-                ctx.log(part="playbook", action="test_broke_draft", files=len(broken))
-        if st["done"]:
-            ctx.log(part="playbook", action="finished", outcome=st["outcome"])
+        if not st.get("pending_agent"):
+            return
+        if not text.strip():
+            stash = st["pending_agent"].get("stash")
+            text = stash["text"] if stash else ""
+        if not text.strip():
+            ctx.log(part="playbook", action="empty_result", mode=mode)
+            pb.give_back_pending(st)
+            emit("PostToolUse", additionalContext=(
+                f"Orchestra playbook: the {mode} agent returned no result. Call it again. "
+                + pb.instruction(st, ctx.data_dir)))
+            return
+        out = _finish_stage(ctx, st, text, "agent_tool")
         nxt = pb.instruction(st, ctx.data_dir)
-    ctx.log(part="playbook", action="returned", mode=mode, bytes=len(text))
     fields = {"additionalContext": nxt}
-    if replaced:
-        tr = ctx.payload.get("tool_response")
-        if isinstance(tr, dict):
-            fields["updatedToolOutput"] = {**tr, "content": [{"type": "text", "text": replaced}]}
+    if out["replaced"] and isinstance(tr, dict):
+        fields["updatedToolOutput"] = {**tr, "content": [{"type": "text", "text": out["replaced"]}]}
     emit("PostToolUse", **fields)
+
+
+def subagent_stop(ctx: Ctx) -> None:
+    """A stage agent stopped: take its final message. In the background this is the only way its
+    result reaches Orchestra; in the foreground it is kept until the Agent tool's own result arrives."""
+    if ctx.payload.get("agent_type") not in pb.AGENTS:
+        return
+    state = pb.load(ctx.data_dir, ctx.session)
+    if state is None or not state.get("pending_agent"):
+        return
+    text = ctx.payload.get("last_assistant_message")
+    if not isinstance(text, str):
+        text = _last_text_in_transcript(ctx.payload.get("agent_transcript_path"))
+    agent_id = ctx.payload.get("agent_id") or ""
+    with pb.update(ctx.data_dir, ctx.session) as box:
+        st = box["data"]
+        pending = st.get("pending_agent")
+        if not pending:
+            return
+        if pending.get("background") and pending.get("agent_id") == agent_id:
+            if text.strip():
+                _finish_stage(ctx, st, text, "subagent_stop")
+            else:
+                ctx.log(part="playbook", action="empty_result", mode=pending["mode"], via="subagent_stop")
+                pb.give_back_pending(st)
+            return
+        pending["stash"] = {"agent_id": agent_id, "text": text}
+
+
+def _last_text_in_transcript(path) -> str:
+    """Fallback for hosts whose SubagentStop has no last_assistant_message."""
+    if not path:
+        return ""
+    last = ""
+    try:
+        with open(path) as fh:
+            for line in fh:
+                try:
+                    rec = json.loads(line)
+                except ValueError:
+                    continue
+                msg = rec.get("message") if isinstance(rec, dict) else None
+                if isinstance(msg, dict) and msg.get("role") == "assistant":
+                    t = _response_text(msg)
+                    if t.strip():
+                        last = t
+    except OSError:
+        return ""
+    return last
 
 
 def playbook_source_read(ctx: Ctx) -> None:
@@ -402,7 +468,7 @@ def playbook_source_read(ctx: Ctx) -> None:
 
 HANDLERS = {"pre-agent": pre_agent, "post-agent": post_agent, "post-read": post_read,
             "pre-read": pre_read, "post-edit": post_edit, "post-bash": post_bash,
-            "post-bash-failure": post_bash_failure}
+            "post-bash-failure": post_bash_failure, "subagent-stop": subagent_stop}
 
 
 def main() -> int:
