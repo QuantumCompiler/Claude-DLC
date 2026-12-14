@@ -2,7 +2,7 @@
 
 Orchestra is a Claude Code plugin that lowers the API bill for long coding work. It moves reading and drafting onto cheaper Claude models, keeps bulky content out of the main conversation, and measures the result in dollars.
 
-Status: version 0.4.0. The ledger works; the saving parts are not built yet.
+Status: version 0.5.0. The ledger works; the saving parts are not built yet.
 
 ## Install locally
 
@@ -93,9 +93,11 @@ Report saved: <path>
 
 - The **conductor** starts the sessions, passes their questions and reports to you and your answers back, and checks their claims (commits, pull requests, CI) with read-only git and `gh` commands before telling you.
 - **One nested session per unit**, directly under the conductor, one at a time unless you ask otherwise. It does all of the unit's work, including fixes in other repositories, using `/orchestra:build` for each item. It starts no sessions of its own; subagents are fine.
+- **Every question comes from the conductor**, through the question tool. Sessions never ask you directly: they send their question, its options and a recommendation to the conductor, which asks you and sends your words back.
+- **Standing permissions are off** until you turn them on.
 - **Finished sessions stay** listed under the conductor as the record of their unit, and the conductor starts the next one.
 
-Each nested session gets its rules in a short brief, [assets/conduct-brief.md](assets/conduct-brief.md). Four settings, in `/orchestra:settings` (group **Conductor**) or the files under [Settings](#settings); set them for one project in `<conductor's project>/.claude/orchestra.json`:
+Each nested session gets its rules in a short brief, [assets/conduct-brief.md](assets/conduct-brief.md). Six settings, in `/orchestra:settings` (group **Conductor**) or the files under [Settings](#settings); set them for one project in `<conductor's project>/.claude/orchestra.json`:
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
@@ -103,6 +105,8 @@ Each nested session gets its rules in a short brief, [assets/conduct-brief.md](a
 | `conduct.title_pattern` | `v{major}.{minor}.{patch}` | Each nested session's title. `{placeholders}` are filled from the unit, the rest is kept, for example `{key}` or `Epic: {name}` |
 | `conduct.keep_finished` | `true` | Finished sessions are never archived or deleted. `false`: the conductor may archive one once its report is checked |
 | `conduct.conductor_does_no_work` | `true` | The conductor only starts, relays and checks. `false`: it may do small work itself |
+| `conduct.merge_without_asking` | `false` | A session may merge its unit's pull request once checks pass |
+| `conduct.start_next_without_asking` | `false` | The conductor starts the next unit without asking |
 
 The settings are read when the skill runs: after changing one, run `/orchestra:conduct` again. (The status line's name for any main session is also "Conductor", set by `roles.main`; it does not mean this skill is running.)
 

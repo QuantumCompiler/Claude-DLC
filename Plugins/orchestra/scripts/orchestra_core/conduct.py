@@ -10,9 +10,15 @@ from .settings import PLUGIN_ROOT
 BRIEF_FILE = PLUGIN_ROOT / "assets" / "conduct-brief.md"
 
 
-def brief(unit: str) -> str:
+MERGE_ASK = ("Never merge until the conductor sends you the user's yes for that merge, unless the user's own words "
+             "quoted in the task already give it.")
+MERGE_FREE = "You may merge your own {unit}'s pull request once its checks pass, without asking (a standing permission)."
+
+
+def brief(unit: str, merge_without_asking: bool = False) -> str:
     """The brief for a nested session; <TITLE> and <TASK> are left for the conductor to fill."""
-    return BRIEF_FILE.read_text().replace("{unit}", unit).rstrip("\n")
+    merge = MERGE_FREE if merge_without_asking else MERGE_ASK
+    return BRIEF_FILE.read_text().replace("{merge}", merge).replace("{unit}", unit).rstrip("\n")
 
 
 def rules(values: dict) -> str:
@@ -23,6 +29,8 @@ def rules(values: dict) -> str:
         f"  title pattern  {values['conduct.title_pattern']}",
         f"  keep finished  {'on' if values['conduct.keep_finished'] else 'off'}",
         f"  no work        {'on' if values['conduct.conductor_does_no_work'] else 'off'}",
+        f"  merge without asking       {'on' if values['conduct.merge_without_asking'] else 'off'}",
+        f"  start next without asking  {'on' if values['conduct.start_next_without_asking'] else 'off'}",
         "",
         "Rules that follow from them:",
         f"- One nested session per {unit}, directly under you, never deeper.",
@@ -44,6 +52,14 @@ def rules(values: dict) -> str:
     else:
         lines.append("- You may do small work yourself, such as a read, one edit or a handful of commands. A "
                      f"{unit}'s work still goes to its own session.")
+    if values["conduct.merge_without_asking"]:
+        lines.append(f"- Standing permission to merge: a session may merge its {unit}'s pull request once checks pass.")
+    else:
+        lines.append("- No standing permission to merge: ask the user before each merge, and send the answer to the session.")
+    if values["conduct.start_next_without_asking"]:
+        lines.append(f"- Standing permission to start the next {unit}: start it once the last one is checked and reported.")
+    else:
+        lines.append(f"- No standing permission to start the next {unit}: ask the user first.")
     lines += ["", "Brief for each nested session (send it as the prompt, with <TITLE> and <TASK> filled in):",
-              "---", brief(unit), "---"]
+              "---", brief(unit, values["conduct.merge_without_asking"]), "---"]
     return "\n".join(lines)

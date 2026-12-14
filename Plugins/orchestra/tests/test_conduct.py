@@ -58,6 +58,22 @@ class ConductTest(unittest.TestCase):
                        "Stop when this epic is done"):
             self.assertIn(needed, text)
 
+    def test_standing_permissions_are_off_until_turned_on(self):
+        text = self.run_cli()
+        self.assertIn("No standing permission to merge", text)
+        self.assertIn("No standing permission to start the next release", text)
+        self.assertIn("Never merge until the conductor sends you the user's yes", text)
+        cfg.save(self.data, self.project, "user", {
+            "conduct.merge_without_asking": "on", "conduct.start_next_without_asking": "on"}, [])
+        text = self.run_cli()
+        self.assertIn("You may merge your own release's pull request", text)
+        self.assertIn("Standing permission to start the next release", text)
+
+    def test_questions_go_through_the_conductor(self):
+        self.assertIn("Never ask the user yourself", conduct.brief("release"))
+        self.assertNotIn("{merge}", conduct.brief("release"))
+        self.assertIn("AskUserQuestion", (ROOT / "skills" / "conduct" / "SKILL.md").read_text())
+
     def test_off(self):
         self.assertIn("Orchestra is off", self.run_cli({"ORCHESTRA": "off"}))
 

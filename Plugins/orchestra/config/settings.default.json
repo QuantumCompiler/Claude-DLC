@@ -132,6 +132,14 @@
       "default": true,
       "comment": "Conductor: the conductor only starts sessions, relays and checks claims. Off: it may do small work itself; a unit's work still goes to its own session."
     },
+    "conduct.merge_without_asking": {
+      "default": false,
+      "comment": "Conductor, standing permission: a nested session may merge its own unit's pull request once its checks pass. Off: the conductor asks you first."
+    },
+    "conduct.start_next_without_asking": {
+      "default": false,
+      "comment": "Conductor, standing permission: start the next unit's session when one is done. Off: the conductor asks you first."
+    },
     "roles.main": {
       "default": "Conductor",
       "comment": "Status line: the name shown for the main session while no Orchestra agent is running. Any short text."
