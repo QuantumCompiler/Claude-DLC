@@ -1512,32 +1512,88 @@
     viewEl.appendChild(backTo('Reviews', '#/reviews'));
     var head = el('div', 'stack'), body = el('div', 'stack');
     viewEl.appendChild(head); viewEl.appendChild(body);
-    var lastKey = '';
+    var lastKey = '', pick = {}, confirming = false, doneMsg = el('div', 'status');
+    function redraw() { lastKey = ''; load(); }
     function load() {
       api('/api/reviews').then(function (d) {
         var runs = d.running.concat(d.reviews).filter(function (r) { return r.group === key; });
         runs.sort(function (x, y) { return (y.started_at || 0) - (x.started_at || 0); });
-        var k = JSON.stringify(runs.map(function (r) { return [r.run_id, r.status, r.counts, r.outcome]; }));
+        var k = JSON.stringify([runs.map(function (r) { return [r.run_id, r.status, r.counts, r.outcome]; }), pick, confirming]);
         if (k === lastKey) return;
         lastKey = k;
         head.textContent = ''; body.textContent = '';
-        if (!runs.length) { body.appendChild(errorCard('No review runs of this are left.')); return; }
+        if (!runs.length) { go('#/reviews'); return; }
         var r = runs[0], peer = r.inputs.mode === 'peer';
         var h = el('h1', 'view', r.what.title);
         if (peer && r.what.subtitle) h.appendChild(el('span', 'sub', ' ' + r.what.subtitle));
         head.appendChild(h);
         head.appendChild(el('p', 'lead', [r.repo, runs.length + (runs.length === 1 ? ' run' : ' runs'), 'latest ' + when(r.started_at)].join(' · ')));
+        // Select runs as skills are selected in Routines & Skills; a running one can't be.
+        var ids = runs.filter(function (x) { return x.status !== 'running'; }).map(function (x) { return x.run_id; });
+        Object.keys(pick).forEach(function (id) { if (ids.indexOf(id) < 0) delete pick[id]; });
+        var picked = ids.filter(function (id) { return pick[id]; });
+        var num = {}; runs.forEach(function (x, i) { num[x.run_id] = runs.length - i; });
         var card = el('div', 'card list-card');
+        card.classList.toggle('selecting', picked.length > 0);
+        if (ids.length) {
+          var ph = el('div', 'pick-head');
+          var acb = el('input'); acb.type = 'checkbox'; acb.setAttribute('aria-label', 'Select every run');
+          acb.checked = picked.length > 0 && picked.length === ids.length;
+          acb.indeterminate = picked.length > 0 && picked.length < ids.length;
+          acb.addEventListener('change', function () { ids.forEach(function (id) { if (acb.checked) pick[id] = true; else delete pick[id]; }); confirming = false; redraw(); });
+          ph.appendChild(acb);
+          ph.appendChild(el('span', 'd', picked.length ? picked.length + ' of ' + runs.length + ' runs selected' : runs.length + ' runs · select some to act on them'));
+          card.appendChild(ph);
+          if (picked.length) card.appendChild(runsBar(picked, num, runs.length));
+        }
         runs.forEach(function (x, i) {
-          var row = archiveRow(x, false);
-          var t = row.querySelector('.t');
+          var a = archiveRow(x, false);
+          var t = a.querySelector('.t');
           t.firstChild.textContent = 'Run ' + (runs.length - i);
           if (peer) { var s = t.querySelector('.sub'); if (s) s.remove(); }
           if (i === 0) t.appendChild(el('span', 'chip runs-chip', 'latest'));
+          var row = el('div', 'review-row pick' + (pick[x.run_id] ? ' picked' : ''));
+          var cb = el('input'); cb.type = 'checkbox'; cb.checked = !!pick[x.run_id]; cb.setAttribute('aria-label', 'Select run ' + (runs.length - i));
+          if (x.status === 'running') { cb.disabled = true; cb.title = 'Still running'; }
+          cb.addEventListener('change', function () { if (cb.checked) pick[x.run_id] = true; else delete pick[x.run_id]; confirming = false; redraw(); });
+          row.appendChild(cb);
+          var main = a.querySelector('.main'), right = a.querySelector('.right');
+          a.className = 'main'; a.textContent = '';
+          while (main.firstChild) a.appendChild(main.firstChild);
+          row.appendChild(a); row.appendChild(right);
           card.appendChild(row);
         });
+        body.appendChild(doneMsg);
         body.appendChild(card);
       }).catch(function (e) { body.textContent = ''; body.appendChild(errorCard('Could not read the reviews: ' + e.message)); });
+    }
+    /** What can be done to the selected runs: open one, or delete them after a yes. */
+    function runsBar(picked, num, total) {
+      var bar = el('div', 'bulk-bar');
+      var names = picked.map(function (id) { return 'Run ' + num[id]; });
+      var them = picked.length === 1 ? names[0] : picked.length + ' runs';
+      if (confirming) {
+        bar.appendChild(el('span', 'msg', 'Delete ' + them + '? Their findings, reports and any kept clone are removed for good; posted comments stay on the PR/MR.'
+          + (picked.length === total ? ' That is every run, so this review goes from the list.' : '')));
+        var ask = el('div', 'grp');
+        ask.appendChild(button('Cancel', 'small', function () { confirming = false; redraw(); }));
+        ask.appendChild(button('Yes, delete', 'small danger', function () {
+          doneMsg.textContent = 'Deleting…'; doneMsg.className = 'status';
+          api('/api/review/delete-many', { method: 'POST', body: JSON.stringify({ ids: picked }) }).then(function () {
+            pick = {}; confirming = false;
+            doneMsg.textContent = 'Deleted ' + (picked.length === 1 ? names[0] : names.join(', ')) + '.'; doneMsg.className = 'status ok';
+            redraw();
+          }).catch(function (e) { confirming = false; doneMsg.textContent = 'Nothing deleted: ' + e.message; doneMsg.className = 'status bad'; redraw(); });
+        }));
+        bar.appendChild(ask);
+        return bar;
+      }
+      var left = el('div', 'grp'), right = el('div', 'grp');
+      if (picked.length === 1) left.appendChild(button('Open it', 'small', function () { go('#/reviews/' + picked[0]); }));
+      right.appendChild(button('Clear selection', 'small', function () { pick = {}; redraw(); }));
+      right.appendChild(button('Delete ' + them, 'small danger', function () { confirming = true; redraw(); }));
+      bar.appendChild(left); bar.appendChild(right);
+      return bar;
     }
     load();
     every(3000, load);
