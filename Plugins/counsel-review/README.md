@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.8.40.
+Status: version 0.8.41.
 
 ## Install
 
@@ -291,6 +291,8 @@ You can look at counsel-review on your phone while you're away from your desk: r
 2. Make sure the app's server runs. A Claude Code session starts it when phone access is on, or run `counsel-review start` in a terminal.
 3. On your phone, on the same Wi-Fi, open the address that **Settings → Phone** or `/counsel-review:info` gives, such as `http://your-mac.local:8378`.
 4. Type the 6-digit code shown with it. You type it once; the phone keeps a cookie for 30 days. After five wrong codes, no code is accepted for five minutes.
+
+Or skip steps 3 and 4: **Settings → Phone** on your Mac shows a QR code. Scan it with the phone's camera and counsel-review opens there, signed in. Each QR code works once, within ten minutes; **New QR code** makes another. It holds the Mac's network address and a one-time key, never the code or your token, and a phone can't make one.
 
 The phone address uses port 8378 by default (Orchestra's is 8377); change it under **Port**. The listener answers only to your Mac's `.local` name and its network address. On your Mac, the app works as before, at `127.0.0.1` behind its own token.
 

@@ -124,6 +124,41 @@ class PhoneTest(unittest.TestCase):
             self.assertEqual(self.call(method, path, {} if method == 'POST' else None, cookie=c)[0], 403, path)
         self.assertEqual(self.call('POST', '/api/settings', {'set': {'signature': 'x'}, 'reset': []})[0], 403)  # no cookie
 
+    def test_a_qr_link_signs_in_once_and_runs_out(self):
+        key = phone.LINKS.make()
+        self.assertEqual(self.call('GET', f'/join?k={key}', host='evil.example')[0], 403)
+        status, headers, _ = self.call('GET', f'/join?k={key}')
+        self.assertEqual(status, 303)
+        c = headers['Set-Cookie'].split(';')[0]
+        self.assertIn('content="1"', self.call('GET', '/counsel-review', cookie=c)[2])
+        status, _, body = self.call('GET', f'/join?k={key}')  # once only
+        self.assertEqual(status, 403)
+        self.assertIn('has been used or has run out', body)
+        self.assertEqual(self.call('GET', '/join?k=made-up')[0], 403)
+        self.assertEqual(self.call('GET', '/api/phone/qr', cookie=c)[0], 403)  # the phone can't make one
+
+    def test_links_run_out_and_only_the_newest_few_stay(self):
+        now = [0.0]
+        links = phone.Links(clock=lambda: now[0])
+        old = links.make()
+        now[0] = phone.LINK_S + 1
+        self.assertFalse(links.use(old))
+        keys = [links.make() for _ in range(7)]
+        self.assertFalse(links.use(keys[0]))
+        self.assertTrue(links.use(keys[-1]))
+        self.assertFalse(links.use(None))
+
+    def test_the_mac_gets_a_qr_code_only_while_phone_access_is_on(self):
+        from counsel_core import qr
+        with self.assertRaisesRegex(ValueError, 'Phone access is off'):
+            phone.qr_link()
+        settings.save({'phone_access': 'on'}, [])
+        with mock.patch.object(phone, 'names', return_value=['mac.local', '192.168.1.20']):
+            r = phone.qr_link()
+        self.assertRegex(r['url'], r'^http://192\.168\.1\.20:8378/join\?k=[\w-]+$')
+        self.assertEqual(r['rows'], qr.encode(r['url']))
+        self.assertTrue(phone.LINKS.use(r['url'].split('k=')[1]))
+
     def test_the_code_and_cookie_are_kept_for_you_only(self):
         s = phone.secret()
         self.assertRegex(s['code'], r'^[0-9]{6}$')

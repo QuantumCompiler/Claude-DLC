@@ -35,7 +35,7 @@ REFUSED = 'Read only on your phone: do this on your Mac.'
 # Never from a phone, even when it may change things: the Git tokens, the app's own channels with the mod
 # and between servers, and the Phone settings (so a phone can't widen or keep its own access).
 NEVER = frozenset({'/api/tokens', '/api/bye'})
-NEVER_UNDER = ('/mod/', '/srv/')
+NEVER_UNDER = ('/mod/', '/srv/', '/api/phone/')
 PHONE_KEYS = frozenset({'phone_access', 'phone_port', 'phone_writes'})
 SECRET = 'Not from your phone: Git tokens and the Phone settings are changed on your Mac.'
 
@@ -141,6 +141,52 @@ def info(desktop: str | None) -> str:
             lines.append("The phone address is not up yet: it opens while the app's server runs. Open the app, "
                          'or run counsel-review start, then try again.')
     return '\n'.join(lines)
+
+
+LINK_S = 600  # a QR code's sign-in link works once, for ten minutes
+JOIN = '/join'
+
+
+class Links:
+    """One-time sign-in links for the QR code on the Mac's Settings, kept in memory only: the Mac's server and
+    the phone's listener run in one process. A restart forgets them all."""
+
+    def __init__(self, clock=time.monotonic):
+        self.clock, self.keys, self.lock = clock, {}, threading.Lock()
+
+    def make(self) -> str:
+        with self.lock:
+            now = self.clock()
+            self.keys = {k: t for k, t in self.keys.items() if t > now}
+            while len(self.keys) >= 5:  # only the newest few stay usable
+                del self.keys[min(self.keys, key=self.keys.get)]
+            key = secrets.token_urlsafe(18)
+            self.keys[key] = now + LINK_S
+            return key
+
+    def use(self, key: str) -> bool:
+        """True once for a key made here in the last ten minutes; then never again."""
+        with self.lock:
+            until = self.keys.pop(key, None) if isinstance(key, str) else None
+            return until is not None and self.clock() < until
+
+
+LINKS = Links()
+
+
+def qr_link(desktop_ok: bool = True) -> dict:
+    """A fresh one-time sign-in link for the phone, and its QR code, while phone access is on. The address
+    is the Mac's on the network (phones without .local names reach it too), else its .local name."""
+    from . import qr
+    on, port = wanted()
+    if not on:
+        raise ValueError('Phone access is off: turn on "Open on your phone" first.')
+    hosts = names()
+    if not hosts:
+        raise ValueError('This Mac has no address on a network: join a Wi-Fi network, then try again.')
+    host = next((h for h in hosts if h[:1].isdigit()), hosts[0])
+    url = f'http://{host}:{port}{JOIN}?k={LINKS.make()}'
+    return {'url': url, 'rows': qr.encode(url), 'seconds': LINK_S}
 
 
 class Attempts:

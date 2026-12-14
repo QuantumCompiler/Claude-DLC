@@ -484,6 +484,10 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 return self._sign_in_page('Too many wrong codes. Wait five minutes.', 429)
             if answer == 'wrong':
                 return self._sign_in_page('That code isn’t right. Type the code shown on your Mac.', 403)
+            self._signed_in()
+
+        def _signed_in(self) -> None:
+            s = phone.secret()
             self.send_response(303)
             self.send_header('Location', HOME)
             self.send_header('Set-Cookie', f"{phone.COOKIE}={s['cookie']}; Path=/; Max-Age={phone.COOKIE_AGE}; HttpOnly; SameSite=Strict")
@@ -494,6 +498,15 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
         def _phone_home(self) -> bool:
             """The phone's page, at /counsel-review, behind the code. True when this request was for it."""
             u = urlparse(self.path)
+            if u.path == phone.JOIN:  # a QR code from the Mac: signs in once, without the code
+                if not self._host_ok():
+                    self._json(403, {'error': 'forbidden'})
+                elif not phone.LINKS.use((parse_qs(u.query).get('k') or [''])[0]):
+                    self._sign_in_page('That QR code has been used or has run out. Show a new one in Settings on '
+                                       'your Mac, or type the code shown there.', 403)
+                else:
+                    self._signed_in()
+                return True
             if u.path not in ('/', HOME):
                 return False
             if not self._host_ok():
@@ -653,6 +666,8 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 return self._answer(one_routine, name)
             if u.path == '/api/skill':
                 return self._answer(one_skill, name)
+            if u.path == '/api/phone/qr' and not remote:  # a QR code that signs a phone in once
+                return self._answer(phone.qr_link)
             if u.path == '/api/settings':
                 from counsel_core import settings
                 return self._answer(lambda: settings.describe() | {'phone': None if remote else phone.card(), 'remote': remote})
