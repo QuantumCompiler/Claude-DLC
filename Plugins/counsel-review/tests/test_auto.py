@@ -93,6 +93,24 @@ class PolicyTest(AutoCase):
         self.assertEqual(auto.plan([self.waiting()]), {})
 
 
+class ManyTest(AutoCase):
+    def test_switch_and_delete_several_all_or_nothing(self):
+        auto.save(policy(name='one', on=False))
+        auto.save(policy(name='two', on=False, mode='post'))
+        with self.assertRaisesRegex(ValueError, "no automatic review policy 'gone'"):
+            auto.switch_many(['one', 'gone'], True)
+        self.assertFalse(auto.load('one')['on'])
+        self.assertEqual(auto.switch_many(['one', 'two', 'one'], True), {'switched': ['one', 'two'], 'on': True})
+        self.assertTrue(auto.load('one')['on'] and auto.load('two')['on'])
+        self.assertEqual(auto.load('two')['mode'], 'post')  # only the switch changes
+        auto.switch_many(['two'], False)
+        self.assertFalse(auto.load('two')['on'])
+        with self.assertRaisesRegex(ValueError, "no policy 'gone'"):
+            auto.delete_many(['one', 'gone'])
+        self.assertEqual(auto.delete_many(['one', 'two']), {'deleted': ['one', 'two']})
+        self.assertEqual(auto.all_policies(), [])
+
+
 class MatchTest(AutoCase):
     def test_who_and_what_a_policy_covers_and_why_not(self):
         auto.save(policy(authors=['sam']))

@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.8.38.
+Status: version 0.8.39.
 
 ## Install
 
@@ -323,7 +323,7 @@ The **Automation** tab, next to Reviews, gives counsel-review your standing perm
 | **Permissions** | Draft or Post as me; comments at most in one review (the most severe first); its own daily limit, under the overall one in Settings (10 a day by default, every policy together). |
 | | **Draft** (the default): the review and its report wait in Reviews for you to press Post. **Post as me**: posted as soon as it is done, under your account. And **On** or **Off**: a new policy starts off. |
 
-Policies are made, changed and switched on only on that page: there is no command for it, and Claude doesn't edit them. Switching on a policy that posts asks you first.
+Policies are made, changed and switched on only on that page: there is no command for it, and Claude doesn't edit them. Switching on a policy that posts asks you first. The policies list selects several, as Routines & Skills selects skills, to switch them on or off or delete them together (all or none; deleting asks first, and their log stays); a policy's row opens it to edit.
 
 When a check finds a request a policy will review, counsel-review runs the review in a Claude Code process of its own (`claude -p` with the review skill), one at a time. That process may read, search, run `git` and counsel-review's own script, start the review agents and write in counsel-review's data folder; everything else is refused, so it can't post, push or change your files. Then plain code, not Claude, picks what goes: each finding at or above your level, most severe first, as its own comment, with the summary and decision from your rules. Findings that make the same point (in the same file, within 5 lines, with titles sharing at least two words and a fifth of their words) go as one comment, the most severe of them; the log says how many were merged. The review itself keeps them all. A toast says when a review is ready or posted, or failed. Reviews it started carry an **auto · <policy>** tag, and the page lists every review, post and skip with its reason.
 

@@ -188,8 +188,16 @@ def save_auto(body) -> dict:
         auto.save(body.get('policy'), old_name=old or None)
     elif body.get('do') == 'delete':
         auto.delete(body.get('name'))
+    elif body.get('do') in ('switch-on', 'switch-off', 'delete-many'):
+        names = body.get('names')
+        if not isinstance(names, list) or not names or not all(isinstance(n, str) for n in names):
+            raise ValueError('expected {"do": "%s", "names": ["<policy>", ...]}' % body.get('do'))
+        if body['do'] == 'delete-many':
+            auto.delete_many(names)
+        else:
+            auto.switch_many(names, body['do'] == 'switch-on')
     else:
-        raise ValueError('do must be save or delete')
+        raise ValueError('do must be save, delete, switch-on, switch-off or delete-many')
     return auto_state()
 
 

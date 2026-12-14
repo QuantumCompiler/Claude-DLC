@@ -4455,6 +4455,8 @@
     var body = el('div', 'stack'); body.style.gap = '18px';
     viewEl.appendChild(body);
     var d = null, editing = null, draft = null, msg = null, lastKey = '';
+    // Select policies as skills are selected in Routines & Skills; confirming: null, 'on' or 'delete'.
+    var pick = {}, confirming = null, okMsg = null;
     function load() {
       api('/api/auto').then(function (n) { d = n; draw(); })
         .catch(function (e) { body.textContent = ''; body.appendChild(errorCard('Could not read the policies: ' + e.message)); });
@@ -4470,7 +4472,7 @@
       send({ do: 'save', policy: c, old_name: p.name });
     }
     function draw() {
-      var key = JSON.stringify([d, editing, draft, msg]);
+      var key = JSON.stringify([d, editing, draft, msg, pick, confirming, okMsg]);
       if (key === lastKey) return;
       lastKey = key;
       body.textContent = '';
@@ -4478,7 +4480,7 @@
       if (!d) { body.appendChild(el('div', 'note', 'Loading…')); return; }
       if (d.claude && !d.claude.ok) body.appendChild(errorCard('Nothing runs yet: ' + d.claude.why + '.'));
       if (editing !== null) { body.appendChild(form()); return; }
-      var head = el('div', 'row-flex');
+      var head = el('div', 'row-flex sec-head');
       head.appendChild(el('h2', 'section', 'Policies'));
       head.appendChild(el('span', 'spacer'));
       head.appendChild(el('span', 'note', 'Today ' + d.started_today + ' of ' + d.daily_limit + ' started' + (d.running ? ' · one running now' : '')));
@@ -4487,11 +4489,33 @@
       }));
       body.appendChild(head);
       if (msg) body.appendChild(errorCard(msg));
+      if (okMsg) { var ok = el('div', 'status ok', okMsg); body.appendChild(ok); }
       var card = el('div', 'card list-card');
       if (!d.policies.length) card.appendChild(el('div', 'empty', 'No policies yet. Without one, nothing is reviewed or posted automatically.'));
+      var names = d.policies.map(function (p) { return p.name; });
+      Object.keys(pick).forEach(function (n) { if (names.indexOf(n) < 0) delete pick[n]; });
+      var picked = d.policies.filter(function (p) { return pick[p.name]; });
+      card.classList.toggle('selecting', picked.length > 0);
+      if (names.length) {
+        var ph = el('div', 'pick-head');
+        var acb = el('input'); acb.type = 'checkbox'; acb.setAttribute('aria-label', 'Select every policy');
+        acb.checked = picked.length > 0 && picked.length === names.length;
+        acb.indeterminate = picked.length > 0 && picked.length < names.length;
+        acb.addEventListener('change', function () { names.forEach(function (n) { if (acb.checked) pick[n] = true; else delete pick[n]; }); confirming = null; okMsg = null; draw(); });
+        ph.appendChild(acb);
+        var on = d.policies.filter(function (p) { return p.on; }).length;
+        ph.appendChild(el('span', 'd', picked.length ? picked.length + ' of ' + names.length + ' selected'
+          : names.length + (names.length === 1 ? ' policy' : ' policies') + ', ' + on + ' on · select some to act on them'));
+        card.appendChild(ph);
+        if (picked.length) card.appendChild(policiesBar(picked));
+      }
       d.policies.forEach(function (p) {
-        var row = el('div', 'review-row');
-        var main = el('div', 'main');
+        var row = el('div', 'review-row pick' + (pick[p.name] ? ' picked' : ''));
+        var cb = el('input'); cb.type = 'checkbox'; cb.checked = !!pick[p.name]; cb.setAttribute('aria-label', 'Select ' + (p.title || p.name));
+        cb.addEventListener('change', function () { if (cb.checked) pick[p.name] = true; else delete pick[p.name]; confirming = null; okMsg = null; draw(); });
+        row.appendChild(cb);
+        var main = el('a', 'main'); main.href = '#/automation';
+        main.addEventListener('click', function (ev) { ev.preventDefault(); if (p.problems.length) return; editing = p.name; draft = clean(p); msg = null; draw(); });
         var t = el('div', 't', p.title || p.name);
         if (p.title) t.appendChild(el('span', 'sub', ' ' + p.name));
         main.appendChild(t);
@@ -4502,16 +4526,48 @@
           right.appendChild(el('span', 'chip' + (p.mode === 'post' ? ' reset' : ''), p.mode === 'post' ? 'posts as you' : 'draft'));
           right.appendChild(el('span', 'chip' + (p.on ? ' added' : ''), p.on ? 'On' : 'Off'));
           right.appendChild(button(p.on ? 'Switch off' : 'Switch on', 'small', function () { toggle(p); }));
-          right.appendChild(button('Edit', 'small', function () { editing = p.name; draft = clean(p); msg = null; draw(); }));
         }
-        right.appendChild(button('Delete', 'small', function () {
-          if (confirm('Delete the policy “' + (p.title || p.name) + '”? Its log stays.')) send({ do: 'delete', name: p.name });
-        }));
         row.appendChild(right);
         card.appendChild(row);
       });
       body.appendChild(card);
       body.appendChild(logCard());
+    }
+    /** What can be done to the selected policies: switch them on or off, or delete them. Switching on one that
+     *  posts as you, and deleting, ask first. */
+    function policiesBar(picked) {
+      var bar = el('div', 'bulk-bar'), names = picked.map(function (p) { return p.name; });
+      var them = picked.length === 1 ? (picked[0].title || picked[0].name) : picked.length + ' policies';
+      function act(payload, text) {
+        send(payload, function () { pick = {}; confirming = null; okMsg = text; });
+      }
+      var posting = picked.filter(function (p) { return p.mode === 'post' && !p.on; });
+      if (confirming) {
+        bar.appendChild(el('span', 'msg', confirming === 'delete'
+          ? 'Delete ' + them + '? ' + (picked.length === 1 ? 'Its' : 'Their') + ' log stays.'
+          : 'Switch on ' + them + '? ' + posting.map(function (p) { return p.title || p.name; }).join(', ')
+            + (posting.length === 1 ? ' posts' : ' post') + ' reviews as you, without asking each time.'));
+        var ask = el('div', 'grp');
+        ask.appendChild(button('Cancel', 'small', function () { confirming = null; draw(); }));
+        ask.appendChild(confirming === 'delete'
+          ? button('Yes, delete', 'small danger', function () { act({ do: 'delete-many', names: names }, 'Deleted ' + them + '.'); })
+          : button('Yes, switch on', 'small primary', function () { act({ do: 'switch-on', names: names }, 'Switched on ' + them + '.'); }));
+        bar.appendChild(ask);
+        return bar;
+      }
+      var left = el('div', 'grp'), right = el('div', 'grp');
+      left.appendChild(button('Switch on', 'small', function () {
+        if (posting.length) { confirming = 'on'; okMsg = null; draw(); }
+        else act({ do: 'switch-on', names: names }, 'Switched on ' + them + '.');
+      }));
+      left.appendChild(button('Switch off', 'small', function () { act({ do: 'switch-off', names: names }, 'Switched off ' + them + '.'); }));
+      if (picked.length === 1 && !picked[0].problems.length) left.appendChild(button('Edit', 'small', function () {
+        editing = picked[0].name; draft = clean(picked[0]); msg = null; pick = {}; draw();
+      }));
+      right.appendChild(button('Clear selection', 'small', function () { pick = {}; confirming = null; draw(); }));
+      right.appendChild(button('Delete ' + them, 'small danger', function () { confirming = 'delete'; okMsg = null; draw(); }));
+      bar.appendChild(left); bar.appendChild(right);
+      return bar;
     }
     function logCard() {
       var wrap = el('div', 'stack');

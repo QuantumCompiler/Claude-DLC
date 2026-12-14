@@ -257,6 +257,29 @@ def delete(name: str) -> dict:
     return {'deleted': name}
 
 
+def switch_many(names: list, on: bool) -> dict:
+    """Switches several policies on or off. Every one is read first (it exists and can be used): if any
+    can't, none changes. Only the switch changes; nothing else in the policy."""
+    names = list(dict.fromkeys(names))
+    policies = [load(n) for n in names]  # raises, naming it, for a missing or unusable one
+    for p in policies:
+        if p['on'] != on:
+            f = _file(p['name'])
+            tmp = f.with_suffix('.tmp')
+            tmp.write_text(to_toml(p | {'on': on}))
+            os.replace(tmp, f)
+    return {'switched': names, 'on': on}
+
+
+def delete_many(names: list) -> dict:
+    """Deletes several policies; if any is missing, none is deleted. Their log stays."""
+    names = list(dict.fromkeys(names))
+    for n in names:
+        if not _file(n).exists():
+            raise ValueError(f'there is no policy {n!r}')
+    return {'deleted': [delete(n)['deleted'] for n in names]}
+
+
 # ---------- the log and the day's limits ----------
 
 def _log_file() -> Path:
