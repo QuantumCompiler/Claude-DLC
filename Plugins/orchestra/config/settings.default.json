@@ -140,6 +140,14 @@
       "default": false,
       "comment": "Conductor, standing permission: start the next unit's session when one is done. Off: the conductor asks you first."
     },
+    "app.phone_access": {
+      "default": false,
+      "comment": "The app on your phone: also serve it, read only, to your local network. The connection is not encrypted, so turn it on only on a network you trust. A phone signs in once with the code on the app's Home page. All projects only: a project's file cannot turn it on."
+    },
+    "app.phone_port": {
+      "default": 8377,
+      "comment": "The port the phone types after your Mac's name."
+    },
     "roles.main": {
       "default": "Conductor",
       "comment": "Status line: the name shown for the main session while no Orchestra agent is running. Any short text."

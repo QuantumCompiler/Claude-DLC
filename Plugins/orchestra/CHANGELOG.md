@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0
+
+- The app on your phone: `app.phone_access` (off by default) serves it, read only and behind a 6-digit code, on your local network at `app.phone_port`.
+
 ## 0.4.0
 
 - Conductor: every question to the user now comes from the conductor, through the question tool; nested sessions send theirs to it.

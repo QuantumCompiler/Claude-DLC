@@ -24,35 +24,71 @@ from urllib.parse import parse_qs, urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import orchestra  # noqa: E402
-from orchestra_core import ledger, views  # noqa: E402
+from orchestra_core import ledger, phone, views  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 
 IDLE_SECONDS = 120
 MAX_BODY = 1 << 20
 
 
-def make_handler(token: str, page: str, port_box: list, data_dir: Path, project: Path | None, seen: list):
+def make_handler(token: str, page: str, port_box: list, data_dir: Path, project: Path | None, seen: list,
+                 hosts: list | None = None, attempts=None):
+    """With `hosts`, the handler is the phone's: it answers to those names, signs in by code, and only reads."""
+    remote = hosts is not None
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):  # quiet: stdout is the mod's channel
             pass
 
+        def _local_name(self) -> bool:
+            host = (self.headers.get('Host') or '').lower()
+            return host in [f'{name}:{port_box[0]}' for name in hosts]
+
+        def _signed_in(self) -> bool:
+            want = f"orchestra={phone.secret(data_dir)['cookie']}"
+            given = [c.strip() for c in (self.headers.get('Cookie') or '').split(';')]
+            return any(secrets.compare_digest(c.encode(), want.encode()) for c in given)
+
+        def _sign_in_page(self, message: str, code: int = 200):
+            self._send(code, phone.SIGN_IN.replace('__MESSAGE__', message).encode(), 'text/html; charset=utf-8',
+                       "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'")
+
+        def _sign_in(self):
+            n = int(self.headers.get('Content-Length') or 0)
+            if not 0 < n <= 200:
+                return self._sign_in_page('Type the code shown on your Mac.', 400)
+            given = (parse_qs(self.rfile.read(n).decode('ascii', 'replace')).get('code') or [''])[0].strip()
+            secret = phone.secret(data_dir)
+            answer = attempts.check(given, secret['code'])
+            if answer == 'locked':
+                return self._sign_in_page('Too many wrong codes. Wait five minutes.', 429)
+            if answer == 'wrong':
+                return self._sign_in_page('That code is not right.', 403)
+            self.send_response(303)
+            self.send_header('Location', '/')
+            self.send_header('Set-Cookie', f"orchestra={secret['cookie']}; Max-Age=2592000; Path=/; HttpOnly; SameSite=Strict")
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+
         def _allowed(self) -> bool:
             host = (self.headers.get('Host') or '').lower()
             port = port_box[0]
+            if remote:
+                return self._local_name() and self._signed_in()
             if host not in (f'127.0.0.1:{port}', f'localhost:{port}'):
                 return False
             q = parse_qs(urlparse(self.path).query)
             given = self.headers.get('X-Token') or (q.get('t') or [''])[0]
             return secrets.compare_digest(given, token)
 
-        def _send(self, code: int, body: bytes, kind: str = 'application/json') -> None:
+        def _send(self, code: int, body: bytes, kind: str = 'application/json', policy: str | None = None) -> None:
             self.send_response(code)
             self.send_header('Content-Type', kind)
             self.send_header('Content-Length', str(len(body)))
             self.send_header('Cache-Control', 'no-store')
             self.send_header('X-Content-Type-Options', 'nosniff')
             if kind.startswith('text/html'):
-                self.send_header('Content-Security-Policy',
+                self.send_header('Content-Security-Policy', policy or
                                  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
                                  "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
             self.end_headers()
@@ -63,12 +99,18 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
 
         def _describe(self):
             try:
-                return self._json(200, cfg.describe(data_dir, project))
+                return self._json(200, {**cfg.describe(data_dir, project), 'remote': remote})
             except cfg.SettingsError as exc:  # a broken settings file: the page says so
                 return self._json(400, {'error': str(exc)})
 
         def _view(self, path: str, query: dict):
             """A read-only page's data, or None when the path is none of them."""
+            def phone_card():
+                on, fixed = phone.wanted(data_dir)
+                if not on:
+                    return None
+                return {'urls': [f'http://{name}:{fixed}' for name in phone.names()], 'code': phone.secret(data_dir)['code']}
+
             def one(name):
                 return (query.get(name) or [''])[0]
 
@@ -76,7 +118,7 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return orchestra.describe_event(event, cfg.load(data_dir, project)['values'])
 
             makers = {
-                '/api/home': lambda: views.home(data_dir, project),
+                '/api/home': lambda: {**views.home(data_dir, project), 'phone': None if remote else phone_card()},
                 '/api/runs': lambda: {'runs': views.list_runs(data_dir)},
                 '/api/run': lambda: views.run_detail(data_dir, one('session'), one('run')),
                 '/api/costs': lambda: views.costs(data_dir),
@@ -94,12 +136,14 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
             return self._json(200, value)
 
         def do_GET(self):
+            if remote and self._local_name() and not self._signed_in() and urlparse(self.path).path == '/':
+                return self._sign_in_page('Type the code shown on your Mac.')
             if not self._allowed():
                 return self._json(403, {'error': 'forbidden'})
             seen[0] = time.monotonic()
             path = urlparse(self.path).path
             if path == '/':
-                return self._send(200, page.replace('__TOKEN__', token).encode(), 'text/html; charset=utf-8')
+                return self._send(200, page.replace('__TOKEN__', '' if remote else token).encode(), 'text/html; charset=utf-8')
             if path == '/api/ping':
                 return self._json(200, {'ok': True})
             if path == '/api/settings':
@@ -107,9 +151,13 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
             return self._view(path, parse_qs(urlparse(self.path).query))
 
         def do_POST(self):
+            if remote and self._local_name() and urlparse(self.path).path == '/signin':
+                return self._sign_in()
             if not self._allowed():
                 return self._json(403, {'error': 'forbidden'})
             seen[0] = time.monotonic()
+            if remote:
+                return self._json(403, {'error': 'settings can only be changed on the Mac'})
             if urlparse(self.path).path != '/api/settings':
                 return self._json(404, {'error': 'not found'})
             n = int(self.headers.get('Content-Length') or 0)
@@ -156,10 +204,33 @@ def main(argv=None) -> int:
     print(json.dumps({'port': port_box[0], 'token': token,
                       'url': f'http://127.0.0.1:{port_box[0]}/?t={token}'}), flush=True)
 
+    project = Path(a.project) if a.project else None
+    attempts = phone.Attempts()
+    lan = [None]  # the phone's listener, while this process holds the fixed port
+
+    def phone_listener():
+        """Opens or closes it as the setting says. Another session may hold the port: try again later."""
+        on, port = phone.wanted(data_dir)
+        if lan[0] is not None and (not on or lan[0].server_address[1] != port):
+            lan[0].shutdown()
+            lan[0].server_close()
+            lan[0] = None
+        if on and lan[0] is None:
+            try:
+                found = ThreadingHTTPServer(('0.0.0.0', port), make_handler(
+                    token, page, [port], data_dir, project, [0.0], phone.names(), attempts))
+            except (OSError, OverflowError):
+                return on
+            found.daemon_threads = True
+            lan[0] = found
+            threading.Thread(target=found.serve_forever, daemon=True).start()
+        return on
+
     def watch_idle():
         while True:
+            keep = phone_listener()
             time.sleep(min(5.0, a.idle))
-            if time.monotonic() - seen[0] > a.idle:
+            if not keep and time.monotonic() - seen[0] > a.idle:
                 server.shutdown()
                 return
     threading.Thread(target=watch_idle, daemon=True).start()

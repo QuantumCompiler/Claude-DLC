@@ -2,7 +2,7 @@
 
 Orchestra is a Claude Code plugin that lowers the API bill for long coding work. It moves reading and drafting onto cheaper Claude models, keeps bulky content out of the main conversation, and measures the result in dollars.
 
-Status: version 0.4.0. The ledger works; the saving parts are not built yet.
+Status: version 0.5.0. The ledger works; the saving parts are not built yet.
 
 ## Install locally
 
@@ -128,6 +128,15 @@ Every figure is computed from Claude Code's own session records and the prices i
 | Settings | Every setting; see [Settings](#settings) |
 
 Only Settings changes anything. The server listens on `127.0.0.1` behind a random token and stops two minutes after the tab closes.
+
+### On your phone
+
+Turn on **Open on your phone** (`app.phone_access`) in Settings. On the same Wi-Fi, type the address on the app's Home page (your Mac's name and port, such as `http://my-mac.local:8377`), then its 6-digit code, once. The phone's view is read only.
+
+- **Not encrypted.** It is plain HTTP, so someone who can listen on that network could read the pages and the sign-in. Turn it on only on a network you trust.
+- **When it is up.** While it is on, the app stays running as long as a Claude Code session with Orchestra is open and the Mac is awake. macOS may ask once to let Python accept incoming connections.
+- **Signing out every phone:** delete `phone.json` in the data folder; a new code is made.
+- Off by default, and only the all-projects settings can turn it on.
 
 ## Status line
 

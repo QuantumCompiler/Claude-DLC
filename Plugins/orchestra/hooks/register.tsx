@@ -72,6 +72,14 @@ async function refresh($: EngineInterface): Promise<void> {
   if (failure !== undefined) $.ui.log(`orchestra status line: ${failure}`, { to: 'debug' })
   else if (bar?.error) $.ui.log(`orchestra status line: ${bar.error}`, { to: 'debug' })
   await show($)
+  // The phone can only reach the app while its server runs: start it, once it is asked for.
+  if (bar?.phone === true && settingsPage === undefined) {
+    try {
+      await startSettingsPage($)
+    } catch (error) {
+      $.ui.log(failed('orchestra phone access', error), { to: 'debug' })
+    }
+  }
 }
 
 function failed(what: string, error: unknown): string {

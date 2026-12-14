@@ -31,6 +31,7 @@
   nav a.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
   h1.view { font-size: 20px; margin: 0; }
   .lead { color: var(--dim); margin: -12px 0 0; font-size: 13px; overflow-wrap: anywhere; }
+  [hidden] { display: none !important; }
   .scope { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--dim); }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
   .card h2 { font-size: 15px; margin: 0 0 8px; }
@@ -130,6 +131,7 @@
     { title: 'Output filter', test: function (k) { return k.indexOf('filter.') === 0; } },
     { title: 'Playbook', test: function (k) { return k.indexOf('playbook.') === 0; } },
     { title: 'Conductor', test: function (k) { return k.indexOf('conduct.') === 0; } },
+    { title: 'Phone', test: function (k) { return k.indexOf('app.') === 0; } },
     { title: 'Status line names', test: function (k) { return k.indexOf('roles.') === 0; } },
     { title: 'Tuning', test: function () { return true; } }
   ];
@@ -142,6 +144,7 @@
     'playbook.inventory_model': 'Inventory model', 'playbook.draft_model': 'Draft model', 'playbook.max_fix_rounds': 'Fix rounds',
     'playbook.max_reviews': 'Reviews', 'playbook.check_timeout_s': 'Stop a check command after (s)', 'playbook.check_wait_s': 'Wait for a check per call (s)', 'playbook.test_break_draft': 'Break drafts (testing only)', 'tune.min_runs': 'Runs before tuning',
     'conduct.unit': 'One session per', 'conduct.title_pattern': 'Session title pattern', 'conduct.keep_finished': 'Keep finished sessions', 'conduct.conductor_does_no_work': 'Conductor does no work', 'conduct.merge_without_asking': 'Merge without asking', 'conduct.start_next_without_asking': 'Start the next unit without asking',
+    'app.phone_access': 'Open on your phone', 'app.phone_port': 'Port',
     'roles.main': 'Main session', 'roles.reader': 'Reader', 'roles.deep_reader': 'Step-up reader', 'roles.inventory': 'Inventory',
     'roles.draft': 'Draft', 'roles.strong_draft': 'Stepped-up draft', 'roles.review': 'Review'
   };
@@ -258,7 +261,7 @@
         r.appendChild(c);
         var meta = el('div', 'meta');
         var resetting = resets.indexOf(row.key) >= 0, changed = edits.hasOwnProperty(row.key);
-        if (row.readonly) meta.appendChild(el('span', 'chip', "informational: change it in the agent's file"));
+        if (row.readonly && !described.remote) meta.appendChild(el('span', 'chip', "informational: change it in the agent's file"));
         else meta.appendChild(el('span', 'chip' + (changed ? ' changed' : resetting ? ' reset' : ''),
           changed ? 'changed, not saved' : resetting ? 'override removed on save' : sourceText(row)));
         if (!row.readonly && overridden(row) && !resetting) {
@@ -350,6 +353,12 @@
       tile('Latest session', d.latest && d.latest.total_usd !== undefined ? money(d.latest.total_usd) : 'no figure', d.latest ? [folder(d.latest.project), when(d.latest.last), d.latest.error].filter(Boolean).join(' · ') : 'nothing recorded yet');
       tile('Playbook runs', String(d.runs_total), 'kept in the data folder');
       out.appendChild(tiles);
+      if (d.phone) {
+        var ph = card('On your phone');
+        ph.appendChild(el('div', 'note', 'On the same Wi-Fi, type one of these, then the code ' + d.phone.code + '.'));
+        d.phone.urls.forEach(function (u) { ph.appendChild(item(u)); });
+        out.appendChild(ph);
+      }
       out.appendChild(list('Latest runs', d.runs.map(runItem), 'No playbook runs yet.'));
     }],
     runs: ['Runs', '/api/runs', function (d, out) {
@@ -411,7 +420,16 @@
     fileEl = el('p', 'lead', 'Loading…'); groupsEl = el('div', 'column');
     viewEl.appendChild(bar); viewEl.appendChild(fileEl); viewEl.appendChild(groupsEl);
     render();
-    api('/api/settings').then(function (d) { described = d; render(); })
+    api('/api/settings').then(function (d) {
+      described = d;
+      if (d.remote) {
+        // A phone only reads: the settings are shown, and nothing can be changed.
+        d.settings.forEach(function (r) { r.readonly = true; });
+        document.getElementById('footer').hidden = true; bar.hidden = true;
+      }
+      render();
+      if (d.remote) fileEl.textContent = 'Read only here. Change settings on your Mac.';
+    })
       .catch(function (e) { status('Could not read the settings: ' + e.message, 'bad'); });
   }
 

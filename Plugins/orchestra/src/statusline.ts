@@ -9,6 +9,8 @@ export type BarState = {
   roles: Record<string, string>
   /** When Orchestra last let something through on purpose, in seconds since the epoch. */
   skipped_at: number | null
+  /** Set when the app is to be served to a phone, so it must be running. */
+  phone?: boolean
 }
 
 /** How long "Skipped" stays on the line after the decision, in seconds. */

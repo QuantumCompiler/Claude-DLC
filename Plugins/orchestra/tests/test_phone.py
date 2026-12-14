@@ -1,0 +1,103 @@
+"""The app on your phone: off by default, a code to sign in, read only."""
+
+import http.client
+import json
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+from orchestra_core import phone  # noqa: E402
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class SignInRulesTest(unittest.TestCase):
+    def test_off_by_default_and_not_turned_on_by_a_project(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertFalse(phone.wanted(Path(tmp))[0])
+
+    def test_five_wrong_codes_lock_it(self):
+        now = [0.0]
+        a = phone.Attempts(clock=lambda: now[0])
+        self.assertEqual([a.check("0", "123456") for _ in range(5)], ["wrong"] * 5)
+        self.assertEqual(a.check("123456", "123456"), "locked")
+        now[0] = 301
+        self.assertEqual(a.check("123456", "123456"), "ok")
+
+    def test_the_secret_is_kept_and_private(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            first = phone.secret(Path(tmp))
+            self.assertEqual(first, phone.secret(Path(tmp)))
+            self.assertRegex(first["code"], r"^\d{6}$")
+            self.assertEqual((Path(tmp) / phone.FILE).stat().st_mode & 0o777, 0o600)
+
+
+class PhoneServerTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.data = Path(self.tmp.name)
+        self.port = free_port()
+        (self.data / "settings.json").write_text(json.dumps({"app.phone_access": True, "app.phone_port": self.port}))
+        self.proc = subprocess.Popen([sys.executable, str(ROOT / "scripts" / "page_server.py"), "--data", str(self.data),
+                                      "--idle", "1"], stdout=subprocess.PIPE, text=True)
+        self.proc.stdout.readline()
+        self.host = f"{phone.names()[0]}:{self.port}"
+        for _ in range(100):
+            try:
+                socket.create_connection(("127.0.0.1", self.port), timeout=1).close()
+                break
+            except OSError:
+                time.sleep(0.05)
+
+    def tearDown(self):
+        self.proc.kill()
+        self.proc.wait()
+        self.proc.stdout.close()
+        self.tmp.cleanup()
+
+    def call(self, method, path, body=None, host=None, cookie=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=20)
+        headers = {"Host": host or self.host}
+        if cookie:
+            headers["Cookie"] = cookie
+        c.request(method, path, body=body, headers=headers)
+        r = c.getresponse()
+        out = (r.status, r.read().decode(), r.getheader("Set-Cookie"))
+        c.close()
+        return out
+
+    def test_signs_in_by_code_and_only_reads(self):
+        self.assertIn('action="/signin"', self.call("GET", "/")[1])
+        self.assertEqual(self.call("GET", "/api/home")[0], 403)
+        code = phone.secret(self.data)["code"]
+        wrong = f"{(int(code) + 1) % 10**6:06d}"
+        self.assertEqual(self.call("POST", "/signin", f"code={wrong}")[0], 403)
+        status, _, cookie = self.call("POST", "/signin", f"code={code}")
+        self.assertEqual(status, 303)
+        cookie = cookie.split(";")[0]
+        status, body, _ = self.call("GET", "/api/home", cookie=cookie)
+        self.assertEqual(status, 200)
+        self.assertIsNone(json.loads(body)["phone"])
+        self.assertNotIn(code, body)
+        self.assertIn('content=""', self.call("GET", "/", cookie=cookie)[1])
+        save = json.dumps({"scope": "user", "set": {"enabled": "off"}})
+        self.assertEqual(self.call("POST", "/api/settings", save, cookie=cookie)[0], 403)
+        self.assertEqual(self.call("GET", "/api/home", cookie=cookie, host="evil.example:80")[0], 403)
+
+    def test_stays_up_while_it_is_on(self):
+        time.sleep(3)
+        self.assertIsNone(self.proc.poll())
+
+
+if __name__ == "__main__":
+    unittest.main()

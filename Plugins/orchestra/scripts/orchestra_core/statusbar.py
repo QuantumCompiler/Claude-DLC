@@ -5,6 +5,7 @@ the agent calls it sees. Local files only: no model call.
 """
 
 from __future__ import annotations
+from . import phone
 
 import json
 import time
@@ -88,6 +89,8 @@ def state(data_dir: Path, project: Path | None, session: str, since: float = 0.0
             return out
         out["roles"][agent] = name.strip()
     out["disabled"] = not values["enabled"]
+    if phone.wanted(data_dir)[0]:
+        out["phone"] = True  # the mod keeps the app running
     out["error"] = _hook_error_since(data_dir, since)
     if not out["disabled"]:
         out["skipped_at"] = _last_skip(data_dir, session)
