@@ -220,9 +220,19 @@ SECDEF = {
 VISIBLE = [(i, SECDEF[i][0]) for i in SECDEF if i not in (opt('sections.hide') or [])]
 SECC = {'completed': 'done', 'current': 'prog', 'planned': 'warn', 'future': 'idea', 'maintenance': 'ok'}   # the section's colour class
 project = CFG.get('project', 'Project'); title = opt('title', 'Project Atlas')
+SHORT = {'completed': 'Completed', 'current': 'Current', 'planned': 'Planned', 'future': 'Future', 'maintenance': 'Maintenance'}
+WORK = 'current' if any(i == 'current' for i, _ in VISIBLE) else (VISIBLE[0][0] if VISIBLE else None)   # the section Work opens on
 def topbar(cur):
-    tabs = ''.join(f'<a href="#{i}"{" aria-current=page" if i == cur else ""}>{esc(t)}</a>' for i, t in [('home', 'Home')] + VISIBLE)
+    """Home and Work; Work is current on every work page (a section, a page below one, the ticket view)."""
+    tabs = [('home', 'Home', cur == 'home')] + ([(WORK, 'Work', cur in SECDEF or cur == 'ticket')] if WORK else [])
+    tabs = ''.join(f'<a href="#{i}"{" aria-current=page" if c else ""}>{t}</a>' for i, t, c in tabs)
     return f'<header class="crumbs"><div class="topin"><a class="brand" href="#home">{esc(project)}</a><nav class="tabs-nav sx" aria-label="Pages">{tabs}</nav></div></header>'
+COUNTS = {}   # each section's count, filled once the section pages are built
+def subnav(cur):
+    """The Work sub-navigation: the five sections with their counts, `cur` the one the page belongs to."""
+    here = ' aria-current="page"'
+    links = ''.join(f'<a href="#{i}"{here if i == cur else ""}>{SHORT[i]}<span class="cnt">{COUNTS[i]}</span></a>' for i, _ in VISIBLE)
+    return f'<nav class="subnav sx" aria-label="Work">{links}</nav>' if links else ''
 legend = ''.join(pill(c, w) for c, w in (('ready', 'Ready'), ('blocked', 'Blocked'), ('decide', 'Needs a decision'), ('prog', 'In progress'), ('done', 'Closed'), ('idea', 'Not yet designed')))
 def searchbox(results=False):
     return ('<div class="sbar"><div class="psearch"><svg class="si" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M10.7 9.6a5.5 5.5 0 1 0-1.1 1.1l3.4 3.4 1.1-1.1zM6.5 10A3.5 3.5 0 1 1 6.5 3a3.5 3.5 0 0 1 0 7z"/></svg>'
@@ -234,7 +244,7 @@ def clamp(h, narrow=False):
     return f'<div class="clamp{" clamp-n" if narrow else ""}">{h}</div><button type="button" class="more" hidden>More</button>'
 PAGES = []
 def page(pid, cur, inner):
-    PAGES.append(f'<section class="page" id="{pid}" data-page="{pid}">{topbar(cur)}<main class="main">{inner}</main></section>')
+    PAGES.append(f'<section class="page" id="{pid}" data-page="{pid}">{topbar(cur)}' + (f'@@SUBNAV:{cur}@@' if cur in SECDEF or cur == 'ticket' else '') + f'<main class="main">{inner}</main></section>')
 def phead(h, pill_html): return f'<header class="phead"><h1>{h}</h1>{pill_html}</header>'
 def plain(t):
     """Text for inside a link: a markdown link becomes its words, so links never nest."""
@@ -398,9 +408,10 @@ SECTIONS = [
     ('future', *SECDEF['future'], len(undesigned), 'not yet designed', [(None, fut_rows)]),
     ('maintenance', *SECDEF['maintenance'], len(maint_open), f'open, {len(maint_closed)} closed', [(None, maint_rows)])]
 for s in SECTIONS: secpage(*s)
+COUNTS.update({s[0]: s[3] for s in SECTIONS})
 
 # ---- the ticket view: one page, filled from tickets/<group>.json when a ticket is shown
-page('ticket', None, back('home') + '<div class="tgrid"><aside id="tl" class="tlist" aria-label="The group\'s tickets"></aside><article id="tm" class="tcol"></article><aside id="tr" class="trail sx"></aside></div>')
+page('ticket', 'ticket', back('home') + '<div class="tgrid"><aside id="tl" class="tlist" aria-label="The group\'s tickets"></aside><article id="tm" class="tcol"></article><aside id="tr" class="trail sx"></aside></div>')
 
 # ---- where the project stands
 spec = SPEC.read_text() if SPEC else ''
@@ -484,6 +495,7 @@ CSS = ((HERE / 'style.css').read_text() + f'\n:root{{color-scheme:{default};{dec
 one_plain = re.sub(r'[*`]', '', one)
 search = opt('search_description') or (f'The Project Atlas of {project}: where the project stands against its goal, then its completed, current, planned and future work and its maintenance, '
           f'with every release, feature and ticket shown whole. {one_plain} Also called a roadmap, release plan, project plan, backlog or status page.')
+pages_html = re.sub(r'@@SUBNAV:(\w*)@@', lambda m: subnav(m[1]), ''.join(PAGES))
 out = f'''<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{esc(opt('page_title') or f'{project}: {title}')}</title>
@@ -491,7 +503,7 @@ out = f'''<!DOCTYPE html>
 <style>{CSS}</style></head><body>
 <div class="wrap">
 {home}
-{''.join(PAGES)}
+{pages_html}
 </div>{render.JS}</body></html>'''
 
 # ---- the folder: index.html, and tickets/ (one JSON per group, search.json, built-files.json)

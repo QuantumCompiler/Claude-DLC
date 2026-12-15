@@ -265,6 +265,7 @@ function fill(d,id){var t=d.tickets[id];if(!t)return;
  var cl=$('#tl details.cl');if(cl&&$('a.on',cl))cl.open=true;
  $('#tm').innerHTML=t.main;$('#tr').innerHTML=t.rail;fades();clamps();}
 function load(c){var g=c.dataset.g,id=c.id,pg=c.closest('.page');$('#ticket .back').setAttribute('href','#'+(pg?pg.id:'home'));
+ var os=pg&&$('.subnav [aria-current]',pg),ot=$('#ticket .subnav');if(ot)$$('a',ot).forEach(function(a){if(os&&a.getAttribute('href')===os.getAttribute('href'))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
  if(cache[g])return fill(cache[g],id);
  fetch('tickets/'+g+'.json').then(function(r){return r.json();}).then(function(d){cache[g]=d;if(curId===id)fill(d,id);})
   .catch(function(){$('#tm').textContent='This ticket could not be loaded. Serve the folder over http (python3 -m http.server) and reload.';});}

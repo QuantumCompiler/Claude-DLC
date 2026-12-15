@@ -42,7 +42,19 @@ check('github: the page follows its own #links and keeps a stack of views for �
 check('github: no web fonts, no request but the page\'s own folder', 'fonts.googleapis' not in h and '<link ' not in h and "fetch('tickets/" in h)
 check('github: no-script fallback kept', "document.documentElement.classList.add('js')" in h and 'html:not(.js)' in h)
 check('github: home, five sections, groups and one ticket view', pages[0] == 'home' and all(s in pages for s in sections) and 'ticket' in pages and len(pages) > 10)
-check('github: the top bar is on every page, with a tab per page', h.count('<header class="crumbs">') == len(pages) and all(f'<a href="#{s}"' in pg(h, 'home') for s in sections))
+def tabs(p): return re.findall(r'<a href="#(\w+)"( aria-current=\S+)?>([^<]*)</a>', re.search(r'<nav class="tabs-nav[^>]*>(.*?)</nav>', pg(h, p), re.S).group(1))
+def subs(p):
+    m = re.search(r'<nav class="subnav[^>]*aria-label="Work">(.*?)</nav>', pg(h, p), re.S)
+    return re.findall(r'<a href="#(\w+)"( aria-current="page")?>(\w+)<span class="cnt">(\d+)</span></a>', m.group(1)) if m else []
+check('github: the top bar is on every page, with two tabs: Home and Work', h.count('<header class="crumbs">') == len(pages) and all([(a, c) for a, _, c in tabs(p)] == [('home', 'Home'), ('current', 'Work')] for p in pages))
+check('github: Work is current on a section page and on a page below a section, Home on the home page only',
+      all(tabs(p)[1][1] and not tabs(p)[0][1] for p in (*sections, 'release-v0-2-0', 'ticket')) and tabs('home')[0][1] and not tabs('home')[1][1])
+check('github: each work page has the Work sub-navigation, its own section current; the home page has none',
+      all([s[0] for s in subs(p)] == list(sections) and [s[2] for s in subs(p)] == ['Completed', 'Current', 'Planned', 'Future', 'Maintenance'] for p in pages if p != 'home')
+      and all([s[0] for s in subs(p) if s[1]] == [p] for p in sections) and [s[0] for s in subs('release-v0-2-0') if s[1]] and 'class="subnav' not in pg(h, 'home'))
+check('github: the ticket view takes its sub-navigation current section from the page it was opened from', "$('.subnav [aria-current]',pg)" in h and "$('#ticket .subnav')" in h)
+check('github: a sub-navigation count is the number its section header shows',
+      all(re.search(r'class="pill s-\w+">' + c + ' ', pg(h, a)) for a, _, _, c in subs('planned')))
 check('github: one ← Back pill on every page below a section', h.count('class="back"') == len(pages) - 6 and '← Back' in pg(h, 'release-v0-2-0') and 'class="back"' not in pg(h, 'planned'))
 check('github: the search with the six-pill legend is on every page that lists anything',
       all('class="psearch"' in pg(h, p) and pg(h, p).count('class="pill ') >= 6 for p in listing) and 'class="psearch"' not in pg(h, 'ticket'))
