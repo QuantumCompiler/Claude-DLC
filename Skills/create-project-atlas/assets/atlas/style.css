@@ -240,7 +240,9 @@ th{background:var(--soft)}
 @media (pointer:coarse){a.chip,.vl{display:inline-flex;align-items:center;min-height:38px}}
 
 /* the Work sub-navigation: a quieter second level of the top bar's tabs, full-bleed under its rule,
-   its first label starting where the brand's text starts; one row that scrolls sideways (.sx) */
+   its first label starting where the brand's text starts; one row that scrolls sideways (.sx) below 1100 pixels
+   (at 1100 and up it is a column on the left, see the block at the end) */
+.sublab{display:none}
 .subnav{display:flex;gap:20px;align-items:stretch;margin:0;padding:0 max(24px,calc((100% - 1480px)/2 + 24px));background:var(--paper);border-bottom:1px solid var(--rule)}
 .subnav a{display:inline-flex;align-items:center;flex:0 0 auto;min-height:40px;font-size:13px;color:var(--muted);white-space:nowrap;border-bottom:2px solid transparent}
 .subnav a[aria-current]{color:var(--ink);font-weight:600;border-bottom-color:var(--accent)}
@@ -266,4 +268,20 @@ th{background:var(--soft)}
 }
 @media (max-width:480px){
  .row .rbar .bar{display:none}
+}
+
+/* the Work sub-navigation as a column on the left, the user's call of 2026-12-15: at 1100 pixels and up, with script,
+   a work page or the ticket view is two columns under the full-width top bar: a 200 pixel sticky rail, a 32 pixel gap,
+   then the page's own content (up to 1480 pixels of width in all); below 1100, or with no script, the row above stays */
+@media (min-width:1100px){
+ html.js .page:not([hidden]):has(>.subnav){display:grid;grid-template-columns:minmax(24px,1fr) 200px 32px minmax(0,1200px) minmax(24px,1fr);align-items:start}
+ html.js .page>.crumbs{grid-area:1/1/2/-1}
+ html.js .page>.subnav{grid-area:2/2/3/3;position:sticky;top:61px;max-height:calc(100vh - 77px);margin:20px 0 0;padding:0;gap:2px;flex-direction:column;align-items:stretch;background:none;border-bottom:0;overflow-x:hidden;overflow-y:auto;-webkit-mask-image:none;mask-image:none}
+ html.js .page>.main{grid-area:2/4/3/5;padding-left:0;padding-right:0;max-width:none;margin:0}
+ html.js .subnav .sublab{display:block;margin:0 0 6px;padding:0 12px;font-size:12px;font-weight:600;letter-spacing:.08em;color:var(--muted)}
+ html.js .subnav a{display:flex;align-items:center;justify-content:space-between;min-height:36px;padding:0 12px;font-size:14px;border-bottom:0;border-radius:8px;text-decoration:none}
+ html.js .subnav a:hover{background:color-mix(in srgb,var(--ink) 4%,transparent)}
+ html.js .subnav a[aria-current]{background:color-mix(in srgb,var(--accent) 10%,transparent);box-shadow:inset 2px 0 0 var(--accent);text-decoration:none}
+ html.js .subnav .cnt{margin-left:auto;padding-left:6px}
+ @media (pointer:coarse){html.js .subnav a{min-height:38px}}
 }

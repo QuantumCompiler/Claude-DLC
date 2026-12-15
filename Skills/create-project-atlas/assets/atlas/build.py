@@ -231,8 +231,8 @@ COUNTS = {}   # each section's count, filled once the section pages are built
 def subnav(cur):
     """The Work sub-navigation: the five sections with their counts, `cur` the one the page belongs to."""
     here = ' aria-current="page"'
-    links = ''.join(f'<a href="#{i}"{here if i == cur else ""}>{SHORT[i]}<span class="cnt">{COUNTS[i]}</span></a>' for i, _ in VISIBLE)
-    return f'<nav class="subnav sx" aria-label="Work">{links}</nav>' if links else ''
+    links = ''.join(f'<a href="#{i}"{here if i == cur else ""}>{SHORT[i]}<span class="cnt">{COUNTS[i]}</span></a>' for i, _ in sorted(VISIBLE, key=lambda v: SHORT[v[0]]))
+    return f'<nav class="subnav sx" aria-label="Work"><span class="sublab">Work</span>{links}</nav>' if links else ''
 legend = ''.join(pill(c, w) for c, w in (('ready', 'Ready'), ('blocked', 'Blocked'), ('decide', 'Needs a decision'), ('prog', 'In progress'), ('done', 'Closed'), ('idea', 'Not yet designed')))
 def searchbox(results=False):
     return ('<div class="sbar"><div class="psearch"><svg class="si" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M10.7 9.6a5.5 5.5 0 1 0-1.1 1.1l3.4 3.4 1.1-1.1zM6.5 10A3.5 3.5 0 1 1 6.5 3a3.5 3.5 0 0 1 0 7z"/></svg>'

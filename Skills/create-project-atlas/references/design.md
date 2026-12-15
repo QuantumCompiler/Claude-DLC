@@ -33,14 +33,14 @@ The visual language of the user's counsel-review and Orchestra apps: GitHub's Pr
 
 - The theme follows the reader's system (`prefers-color-scheme`); `theme` in `atlas.json` only picks which one a viewer with no preference gets.
 - System fonts (`-apple-system`, `Segoe UI`, …) and the system monospace; no web fonts.
-- Radius 12 pixels on surfaces, 999 on pills and chips. No shadows; borders do the separating.
+- Radius 12 pixels on surfaces, 999 on pills and chips. No shadows; borders do the separating, except the inset accent bar that marks the current entry in the Work rail.
 - **State colours are one set everywhere**: Ready green, Blocked grey, Needs a decision amber, In progress blue, Closed purple, Not yet designed muted. A state is shown as a coloured dot or a tinted pill, never as a coloured block of text.
 - Words: sentence case in running text, Title Case in release names the tracker gives. Short labels. Version names are never repeated beside themselves ("v0.3.0 · Chat With…", not "v0.3.0 · v0.3.0 : Chat With…").
 
 ## The frame
 
-- **A top bar on every page**, pinned: the project's name on the left, then two tabs, Home and Work, the current one underlined in the accent. Work opens Current Work and is current on every work page. Under the bar, on every work page, a quieter **Work sub-navigation** lists Completed, Current, Planned, Future and Maintenance, each with its count; the page's own section is underlined. It never wraps: it scrolls sideways, its first label aligned with the name. On a narrow screen the name stays on one line and the tabs scroll sideways: the brand never shrinks (no ellipsis, not squeezed to "A.." at 393 px); the tabs scroll.
-- **Nested navigation is always this horizontal row, on the left** (the user's call, 2026-12-15). Any second level of navigation (a tab's own pages, or the parts of one page) is a quieter row of tabs directly under the top bar: left-aligned, its first label in line with the project's name, 13-pixel labels in the muted colour with a count beside each, the current one in ink, weight 600 and underlined in the accent, on the page background over a rule. It never becomes a side column, a dropdown or a vertical list, and on a narrow screen it scrolls sideways with fades like every other sideways row.
+- **A top bar on every page**, pinned: the project's name on the left, then two tabs, Home and Work, the current one underlined in the accent. Work opens Current Work and is current on every work page. Under the bar, on every work page, a quieter **Work sub-navigation** lists Completed, Current, Future, Maintenance and Planned (alphabetical), each with its count; the page's own section is marked (see the next bullet). On a narrow screen the name stays on one line and the tabs scroll sideways: the brand never shrinks (no ellipsis, not squeezed to "A.." at 393 px); the tabs scroll.
+- **Nested navigation is a column on the left on wide screens** (the user's call, 2026-12-15). At 1100 pixels and up it is a sticky rail beside the content (about 200 pixels wide, under the top bar, starting level with the page's first content) under a small "Work" label, the sections stacked one per line with their counts on the right, the current one marked by an accent bar on its left edge and a faint accent tint. Below 1100 pixels, where a column doesn't fit (and with no script), it becomes the quiet row of tabs under the top bar that scrolls sideways with fades like every other sideways row. Its entries are sorted alphabetically.
 - **No breadcrumbs and no "back to the home page" links.** A page below a section (a release, a group, a ticket) has one **← Back** pill at its top that returns to the view the reader came from (the page keeps its own stack of views: a ticket view replaces the browser's history entry, so `history.back()` is not enough). The top bar is the way home.
 - **A search on every page that lists anything**, at the top: a large rounded field with a search icon and a clear button, and **the state legend beside it** as six small tinted pills (Ready, Blocked, Needs a decision, In progress, Closed, Not yet designed). The legend appears nowhere else: no dot key under lists.
 - A row that scrolls sideways **fades at the edge it can still scroll to**, so it reads as more to see.
@@ -99,7 +99,7 @@ How the three columns give way:
 
 | Width | Layout |
 |---|---|
-| 1400 and up | List, ticket, rail side by side; the rail is pinned |
+| 1400 and up | List, ticket, rail side by side; the rail is pinned. From 1100 up the Work rail sits to the left of all of these, so the three columns share the content column beside it |
 | 821 to 1399 (a foldable open, a tablet, a narrow window) | List, then the ticket at full width with Details, Waits on and Unblocks **side by side under it** |
 | 820 and below (a phone) | One column: the list, the ticket, then Details and the rest; linked-ticket rows wrap and are 44 pixels tall |
 

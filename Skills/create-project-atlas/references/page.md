@@ -15,7 +15,7 @@ The page fetches from its own folder, so look at it served (`python3 -m http.ser
 
 ## The frame
 
-- **A top bar on every page**: the project's name, then two tabs, Home and Work (the current one underlined). Every work page has a sub-navigation under it: Completed, Current, Planned, Future, Maintenance, each with its count, the page's section underlined.
+- **A top bar on every page**: the project's name, then two tabs, Home and Work (the current one underlined). Every work page has a sub-navigation: a column on the left at 1100 pixels and up, a row under the bar below that. Its entries are alphabetical (Completed, Current, Future, Maintenance, Planned), each with its count, the page's section marked.
 - **One `← Back` pill** on every page below a section. The page keeps a stack of the views the reader came through, and the pill returns to the previous one. The top bar is the way home. There are no breadcrumbs and no "back to the home page" links.
 - **The search, with the six-pill state legend beside it**, on every page that lists anything. On the home page it searches every ticket (key, title, text) through `search.json`; on other pages it filters what the page lists. The legend appears nowhere else.
 - A page is chosen by the address's hash. With no script, one page shows at a time (the `html:not(.js)` rules).
@@ -59,7 +59,7 @@ A roadmap section with no tickets yet (Later, Ideas, Non-goals) is a **grid of c
 
 ## A ticket
 
-A ticket is drawn **whole and once**, as a view of its own: the group's list on the left (its open tickets under their state headings, closed ones folded), the ticket in the middle, the **Details** rail on the right.
+A ticket is drawn **whole and once**, as a view of its own: the group's list on the left (its open tickets under their state headings, closed ones folded), the ticket in the middle, the **Details** rail on the right. From 1100 pixels up the Work sub-navigation rail sits to the left of all of these, so the three columns share the content column beside it.
 
 - **The middle**: a muted "key · state" line, the title large (the part after a colon or dash as a muted subtitle), then **six section chips**: Description, Acceptance Criteria, Open Questions, Notes, Model Context, Testing. One section shows at a time; the row scrolls sideways when it must. A section's content sits in collapsible panels, open by default.
 - **Which section a body heading belongs to**, by its words and not by the tracker: *description, user story, background, summary* and the text before the first heading → Description; *acceptance criteria, done when, constraints* → Acceptance Criteria; *open questions* → Open Questions; *notes, decision log, comments* → Notes; *testing, test plan, verification* → Testing; anything else → Model Context. A chip with nothing in it is left out, except **Open Questions**, which always shows ("No open questions: every call on this ticket is settled.").

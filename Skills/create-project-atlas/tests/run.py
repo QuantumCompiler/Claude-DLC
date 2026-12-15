@@ -50,8 +50,11 @@ check('github: the top bar is on every page, with two tabs: Home and Work', h.co
 check('github: Work is current on a section page and on a page below a section, Home on the home page only',
       all(tabs(p)[1][1] and not tabs(p)[0][1] for p in (*sections, 'release-v0-2-0', 'ticket')) and tabs('home')[0][1] and not tabs('home')[1][1])
 check('github: each work page has the Work sub-navigation, its own section current; the home page has none',
-      all([s[0] for s in subs(p)] == list(sections) and [s[2] for s in subs(p)] == ['Completed', 'Current', 'Planned', 'Future', 'Maintenance'] for p in pages if p != 'home')
+      all(sorted(s[0] for s in subs(p)) == sorted(sections) and [s[2] for s in subs(p)] == ['Completed', 'Current', 'Future', 'Maintenance', 'Planned'] for p in pages if p != 'home')
       and all([s[0] for s in subs(p) if s[1]] == [p] for p in sections) and [s[0] for s in subs('release-v0-2-0') if s[1]] and 'class="subnav' not in pg(h, 'home'))
+check('github: the sub-navigation is alphabetical, carries the Work label, and is a column from 1100 px up',
+      all([s[2] for s in subs(p)] == sorted(s[2] for s in subs(p)) and '<span class="sublab">Work</span>' in pg(h, p) for p in pages if p != 'home')
+      and '@media (min-width:1100px){' in h and 'grid-template-columns:minmax(24px,1fr) 200px 32px' in h and 'flex-direction:column' in h)
 check('github: the ticket view takes its sub-navigation current section from the page it was opened from', "$('.subnav [aria-current]',pg)" in h and "$('#ticket .subnav')" in h)
 check('github: a sub-navigation count is the number its section header shows',
       all(re.search(r'class="pill s-\w+">' + c + ' ', pg(h, a)) for a, _, _, c in subs('planned')))
