@@ -74,6 +74,11 @@ check('github: the goal comes from the spec, without its dated note', 'Acme find
 check('github: a release before the one being built, with no ticket, is history', 'id="history-v0-1-0"' in h and 'id="future-v0-1-0"' not in h)
 check('github: the release being built is Current, the next is Planned', 'href="#release-v0-2-0"' in pg(h, 'current') and 'href="#release-v0-3-0"' in pg(h, 'planned') and 'release-v0-3-0' not in pg(h, 'current'))
 check('github: a section\'s rows are compact: the version as a pill, a bar, n/m, the open ones as dots', 'class="pill s-prog">v0.2.0' in pg(h, 'current') and 'class="rn">1/3' in pg(h, 'current') and 'class="dc"' in pg(h, 'current'))
+css_rows = h[h.index('the user\'s call of 2026-12-15'):h.index('</style>')] if 'the user\'s call of 2026-12-15' in h else ''
+narrow = css_rows[css_rows.find('@media (max-width:820px)'):css_rows.find('@media (max-width:480px)')]
+check('github: a section\'s rows stay on one line: subgrid at a narrow width, nothing moved to another line, only the title truncates',
+      'grid-template-columns:subgrid' in narrow and 'auto minmax(0,1fr) auto auto' in narrow and 'flex-wrap' not in css_rows and 'grid-row' not in narrow
+      and 'text-overflow:ellipsis' in css_rows and '.row .rt{' in css_rows)
 check('github: Completed Work splits Feature work and Maintenance', 'Feature work' in pg(h, 'completed') and '>Maintenance</h2>' in pg(h, 'completed'))
 check('github: closed maintenance sits under the branch that shipped it, with its record', 'id="maintenance-fixes"' in h and 'id="issue-13"' in pg(h, 'maintenance-fixes') and 'What shipped' in tj)
 check('github: a record with no ticket sits under its merged branch', 'id="shipped-prototype"' in h and 'The first prototype' in pg(h, 'shipped-prototype'))

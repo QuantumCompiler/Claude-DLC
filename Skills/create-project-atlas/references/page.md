@@ -32,7 +32,7 @@ All of it is one card, under the search:
 
 ## The section pages
 
-Each section is a heading with its count, one sentence, the search and legend, and its groups as **compact rows**: the version as a pill in the section's colour, its title (the roadmap's tagline), a thin bar and "n/m", then the open tickets counted by state as dots, or, with none open, "n closed" as a pill. A row links to the group's page.
+Each section is a heading with its count, one sentence, the search and legend, and its groups as **compact rows**: the version as a pill in the section's colour, its title (the roadmap's tagline), a thin bar and "n/m", then the open tickets counted by state as dots, or, with none open, "n closed" as a pill. A row links to the group's page. A row stays on one line at every width, only its title truncating; on narrow screens the rows of a list share their columns.
 
 | Section | Holds | Rows |
 |---|---|---|

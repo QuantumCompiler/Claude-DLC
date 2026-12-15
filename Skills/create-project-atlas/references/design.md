@@ -64,7 +64,7 @@ There are no section cards: the tiles and the top bar lead to the sections.
 
 ## A section's page
 
-A heading with its count, one sentence, the search and legend, then its groups as a **compact list**, one row per group: the version as a tinted pill in the section's colour (the colour of its tile on the home page: Completed purple, Current blue, Planned amber, Maintenance green, Future grey), its title (never repeating the version), a thin bar of tickets closed and "n/m", and the open tickets counted by state as coloured dots with numbers, or, where a row has no open tickets, its count ("7 closed") as a pill in the same colour. A row is a link to the group's page. Completed Work splits its rows under **Feature work** and **Maintenance**.
+A heading with its count, one sentence, the search and legend, then its groups as a **compact list**, one row per group: the version as a tinted pill in the section's colour (the colour of its tile on the home page: Completed purple, Current blue, Planned amber, Maintenance green, Future grey), its title (never repeating the version), a thin bar of tickets closed and "n/m", and the open tickets counted by state as coloured dots with numbers, or, where a row has no open tickets, its count ("7 closed") as a pill in the same colour. A row is a link to the group's page. A row stays on one line at every width, only its title truncating (with an ellipsis); on narrow screens (820 pixels and below) the rows of a list share their columns, and at 480 pixels and below the progress shows only its "n/m". Completed Work splits its rows under **Feature work** and **Maintenance**.
 
 ## A group's page (a release, a maintenance product, a branch)
 

@@ -245,3 +245,25 @@ th{background:var(--soft)}
 .subnav a{display:inline-flex;align-items:center;flex:0 0 auto;min-height:40px;font-size:13px;color:var(--muted);white-space:nowrap;border-bottom:2px solid transparent}
 .subnav a[aria-current]{color:var(--ink);font-weight:600;border-bottom-color:var(--accent)}
 @media (max-width:820px){.subnav{padding:0 12px;gap:16px}}
+
+/* a section page's compact rows, the user's call of 2026-12-15: a row is one line at every width (version pill,
+   title, progress, dots or count pill, in that order) and only its title gives way, with an ellipsis; at 820 pixels
+   and below the rows of a list share their columns through subgrid; at 480 only the "n/m" of the progress stays */
+.row{min-width:0}
+.row .rt{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:820px){
+ .rows{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;row-gap:8px;column-gap:0}
+ .row{display:grid;grid-column:1/-1;grid-template-columns:subgrid;gap:10px}
+ .row>.pill:first-child{grid-column:1}
+ .row .rt{grid-column:2;margin-right:0}
+ .row .rbar{grid-column:3}
+ .row .rbar .bar{width:44px}
+ .row .rbar~.pill,.row .rbar~.dots{grid-column:4}
+ .row .rt~.pill{grid-column:3/span 2;justify-self:end}
+ .row .rbar~.pill{grid-column:4;justify-self:auto}
+ .row .dots{gap:8px}
+ .row .rbar:empty{display:none}
+}
+@media (max-width:480px){
+ .row .rbar .bar{display:none}
+}
