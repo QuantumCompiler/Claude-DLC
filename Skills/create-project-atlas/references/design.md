@@ -39,7 +39,7 @@ The visual language of the user's counsel-review and Orchestra apps: GitHub's Pr
 
 ## The frame
 
-- **A top bar on every page**, pinned: the project's name on the left, then a tab per page (Home, Completed Work, Current Work, Planned Work, Future Work, Maintenance), the current one underlined in the accent. On a narrow screen the name stays on one line and the tabs scroll sideways.
+- **A top bar on every page**, pinned: the project's name on the left, then a tab per page (Home, Completed Work, Current Work, Planned Work, Future Work, Maintenance), the current one underlined in the accent. On a narrow screen the name stays on one line and the tabs scroll sideways: the brand never shrinks (no ellipsis, not squeezed to "A.." at 393 px); the tabs scroll.
 - **No breadcrumbs and no "back to the home page" links.** A page below a section (a release, a group, a ticket) has one **← Back** pill at its top that returns to the view the reader came from (the page keeps its own stack of views: a ticket view replaces the browser's history entry, so `history.back()` is not enough). The top bar is the way home.
 - **A search on every page that lists anything**, at the top: a large rounded field with a search icon and a clear button, and **the state legend beside it** as six small tinted pills (Ready, Blocked, Needs a decision, In progress, Closed, Not yet designed). The legend appears nowhere else: no dot key under lists.
 - A row that scrolls sideways **fades at the edge it can still scroll to**, so it reads as more to see.
@@ -78,7 +78,7 @@ A page of roadmap items with no tickets yet (Later, Ideas) is a **grid of cards*
 - **Header**: the item's code as a tinted pill (F9), its title in bold, its state pill (Not yet designed, 8 open, Designed, Built, Designed as a measurement).
 - **Summary**: the item's text, four lines and More at every width. A version named in it (`v0.4.0`) is a small link to that release's page. An idea's title is the first clause of its text and is not repeated at the start of the summary.
 - **Lands in**: every release the item names, oldest first, as chips that link to their pages; one row that scrolls sideways.
-- **Parts**, a collapsible panel (open by default) with its count, when the item has sub-items: each part a row with its bold label, its own status pill (Designed, Designed in part, Not drafted; a ruling or note as Ruled or Note in grey), its text (four lines and More) and its own release chips.
+- **Parts**, a collapsible panel (open by default) with its count, when the item has sub-items: each part a row with its bold label, its own status pill (Designed, Designed in part, Not drafted; a ruling or note as Ruled or Note in grey), its text (four lines and More) and its own release chips. The parts are grouped by what is specced, each group with a small heading and its count, in this order: **Specced out** (Designed), **Still to spec** (Not drafted, Designed in part, or no status), **Rulings and notes** (Note, Ruled) last; roadmap order holds within a group; an empty group is left out, and when every part falls in one group the list shows without headings. The panel's count stays the total.
 - **Tickets**: chips for the tickets it names, when it names any.
 
 The section's own list row for such a page shows plain words (the first clause of its first items), never raw markdown.

@@ -1,6 +1,6 @@
 """The skill's own tests: build the made-up project both ways and check the page and the folder. No network.
 Usage: python3 tests/run.py   (exit code 0 when everything passes)"""
-import json, pathlib, re, subprocess, sys, tempfile
+import json, pathlib, re, shutil, subprocess, sys, tempfile
 K = pathlib.Path(__file__).resolve().parent.parent; F = K / 'tests/fixtures'; B = K / 'assets/atlas/build.py'
 tmp = pathlib.Path(tempfile.mkdtemp()); fails = []
 def build(name, cfg, *extra):
@@ -68,6 +68,17 @@ check('github: a record with no ticket sits under its merged branch', 'id="shipp
 check('github: an open ticket with no release is shown', 'An orphan with no release' in pg(h, 'current-no-release') and 'id="current-no-release"' in h)
 check('github: Future Work is a grid of cards, with a code, a state and the search', 'class="cgrid"' in pg(h, 'future-later') and 'class="fc idea"' in pg(h, 'future-later') and 'pill-code">D1<' in pg(h, 'future-later') and 'class="psearch"' in pg(h, 'future-later'))
 check('github: a roadmap card names its tickets', 'class="fc prog"' in board and 'class="tks"' in board)
+pr = tmp / 'parts'; shutil.copytree(tmp / 'github', pr)
+rm = (pr / 'docs/ROADMAP.md').read_text()
+rm = rm.replace('- [ ] **D1 — Offline mode**: not designed.', '- [ ] **D1 — Offline mode**: not designed.\n  - [ ] **Sync queue**: still open.\n  - Plain ruling about storage.\n  - [x] **Cache**: settled.')
+rm = rm.replace('- [ ] **D2 — Everything, everywhere**: the destination.', '- [ ] **D2 — Everything, everywhere**: the destination.\n  - [x] **Alpha**: done.\n  - [x] **Beta**: done.')
+(pr / 'docs/ROADMAP.md').write_text(rm)
+(tmp / 'parts.json').write_text(json.dumps({**base, 'source': {'kind': 'github', 'repo': 'acme/acme'}}))
+subprocess.run([sys.executable, str(B), '--config', str(tmp / 'parts.json'), '--root', str(pr), '--out', str(tmp / 'parts-out'), '--model', str(F / 'github.model.json')], capture_output=True, text=True)
+ph = pg((tmp / 'parts-out/index.html').read_text(), 'future-later')
+d1 = ph[ph.find('Offline mode'):ph.find('Everything, everywhere')]; d2 = ph[ph.find('Everything, everywhere'):]
+check('parts: Specced out comes before Still to spec, then Rulings and notes', 0 < d1.find('Specced out') < d1.find('Still to spec') < d1.find('Rulings and notes') and d1.count('class="part"') == 3)
+check('parts: a card whose parts are all one kind shows no group headings', d2.count('class="part"') == 2 and 'ipgh' not in d2.split('</article>')[0])
 check('github: ideas and non-goals are cards too', 'Dark mode' in pg(h, 'future-ideas') and 'Non-goal' in pg(h, 'future-non-goals'))
 check('github: the ticket view: list, the six-chip row, Open Questions always, the Details rail',
       'Description</label>' in tj and 'Model Context</label>' in tj and 'Open Questions</label>' in tj and 'No open questions: every call on this ticket is settled.' in tj

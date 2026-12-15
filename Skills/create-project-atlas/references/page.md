@@ -55,7 +55,7 @@ Every ticket is drawn once, as a card on exactly one page. Opening a card (or a 
 
 ## Future Work's pages
 
-A roadmap section with no tickets yet (Later, Ideas, Non-goals) is a **grid of cards**. Each has: the item's code as a pill, its title, its state pill (*Not yet designed*, *n open*, *Shipped*; *Idea* or *Non-goal* for those sections); its text (four lines and **More**), with a version it names as a link to that release's page; **Lands in**, the releases it names as chips, oldest first; **Parts**, a collapsible panel, when it has sub-items without a ticket (each with its text and a pill: *Designed* for a ticked box, *Not drafted* for an unticked one, *Note* for a plain item); and chips for the tickets it names. The search filters the cards.
+A roadmap section with no tickets yet (Later, Ideas, Non-goals) is a **grid of cards**. Each has: the item's code as a pill, its title, its state pill (*Not yet designed*, *n open*, *Shipped*; *Idea* or *Non-goal* for those sections); its text (four lines and **More**), with a version it names as a link to that release's page; **Lands in**, the releases it names as chips, oldest first; **Parts**, a collapsible panel, when it has sub-items without a ticket (each with its text and a pill: *Designed* for a ticked box, *Not drafted* for an unticked one, *Note* for a plain item), grouped *Specced out*, *Still to spec*, *Rulings and notes* (empty groups left out; no headings when all parts are one kind); and chips for the tickets it names. The search filters the cards.
 
 ## A ticket
 

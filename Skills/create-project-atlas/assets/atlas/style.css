@@ -46,7 +46,7 @@ a.chip{color:var(--accent);font-weight:600}
 /* the top bar */
 .crumbs{position:sticky;top:0;z-index:5;background:var(--surface);border-bottom:1px solid var(--rule)}
 .topin{display:flex;align-items:center;gap:16px;max-width:1480px;margin:0 auto;padding:0 24px;min-width:0}
-.brand{flex:0 1 auto;max-width:40vw;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand{flex:none;font-weight:700;color:var(--ink);white-space:nowrap}
 .tabs-nav{display:flex;gap:2px;flex:1 1 auto;min-width:0}
 .tabs-nav a{display:inline-flex;align-items:center;flex:none;min-height:48px;padding:0 12px;color:var(--muted);white-space:nowrap;border-bottom:2px solid transparent}
 .tabs-nav a[aria-current]{color:var(--ink);font-weight:600;border-bottom-color:var(--accent)}
@@ -139,6 +139,10 @@ a.chip{color:var(--accent);font-weight:600}
 .vl{font-weight:600}
 .part{padding:10px 0;border-top:1px solid var(--rule)}
 .part:first-child{border-top:0}
+.ipgroup{min-width:0}
+.ipgroup+.ipgroup{margin-top:14px}
+.ipgh{display:flex;align-items:baseline;gap:8px;margin:8px 0 2px;font-size:13px;font-weight:600;color:var(--muted)}
+.ipgh .cnt{margin-left:0}
 .ph{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 .tks{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .recs{display:flex;flex-direction:column}

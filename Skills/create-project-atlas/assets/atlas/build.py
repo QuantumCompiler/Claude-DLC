@@ -300,13 +300,16 @@ def fcard(node, label=None):
     if not text.lstrip().startswith('**'): title_, rest = clause(title_)       # no bold lead: the first clause is the title
     tks = [k for k in ks if k in BY]; nopn = sum(1 for k in tks if BY[k]['open'])
     st = ('idea', label) if label else ('done', 'Shipped') if checked else ('prog', f'{nopn} open') if nopn else ('done', 'Closed') if tks else ('idea', 'Not yet designed')
-    parts = ''
+    rows = [[], [], []]       # specced out, still to spec, rulings and notes; roadmap order within each
     notes = [kid for kid in kids if not keys(kid[1])]
     for kid in notes:
         c2, t2, r2 = split_feature(strip_ref(kid[1])); lab, body = ((c2 + ' — ' if c2 else '') + t2, r2) if r2 else ('', t2)
         ps = ('ready', 'Designed') if kid[0] is True else ('idea', 'Not drafted') if kid[0] is False else ('idea', 'Note')
-        parts += (f'<div class="part"><div class="ph">{f"<b>{inline(lab)}</b>" if lab else ""}{pill(*ps)}</div>'
+        rows[0 if kid[0] is True else 1 if kid[0] is False else 2].append(f'<div class="part"><div class="ph">{f"<b>{inline(lab)}</b>" if lab else ""}{pill(*ps)}</div>'
                   + clamp(f'<p>{vlinks(inline(body))}</p>') + landing(kid[1]) + '</div>')
+    gs = [(n, g) for n, g in zip(('Specced out', 'Still to spec', 'Rulings and notes'), rows) if g]
+    parts = ''.join(''.join(g) for _, g in gs) if len(gs) < 2 else ''.join(
+        f'<div class="ipgroup"><h5 class="ipgh">{n}<span class="cnt">{len(g)}</span></h5>{"".join(g)}</div>' for n, g in gs)
     codepill = '<span class="pill-code">' + esc(code) + '</span>' if code else ''
     return (f'<article class="fc {st[0]}"><header>{codepill}<h4>{inline(title_)}</h4>{pill(*st)}</header>'
             + (clamp(f'<p>{vlinks(inline(strip_ref(rest)))}</p>') if rest else '') + landing(text)
