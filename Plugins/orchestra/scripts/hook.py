@@ -405,7 +405,9 @@ def subagent_stop(ctx: Ctx) -> None:
     if state is None or not state.get("pending_agent"):
         return
     text = ctx.payload.get("last_assistant_message")
-    if not isinstance(text, str):
+    if not isinstance(text, str) or not text.strip():
+        # a host may take the agent's report through a hand-back tool call (SubagentHandback), not
+        # its final message: the last message is then empty, and the report is in the transcript
         text = _last_text_in_transcript(ctx.payload.get("agent_transcript_path"))
     agent_id = ctx.payload.get("agent_id") or ""
     with pb.update(ctx.data_dir, ctx.session) as box:
@@ -423,6 +425,25 @@ def subagent_stop(ctx: Ctx) -> None:
         pending["stash"] = {"agent_id": agent_id, "text": text}
 
 
+def _handback_text(msg: dict) -> str:
+    """The report an agent handed back with a hand-back tool call (the Claude desktop app's
+    SubagentHandback), or ''."""
+    content = msg.get("content")
+    if not isinstance(content, list):
+        return ""
+    for block in reversed(content):
+        if (isinstance(block, dict) and block.get("type") == "tool_use"
+                and block.get("name") in HANDBACK_TOOLS and isinstance(block.get("input"), dict)):
+            for key in ("message", "report", "text", "result"):
+                val = block["input"].get(key)
+                if isinstance(val, str) and val.strip():
+                    return val
+    return ""
+
+
+HANDBACK_TOOLS = {"SubagentHandback"}
+
+
 def _last_text_in_transcript(path) -> str:
     """Fallback for hosts whose SubagentStop has no last_assistant_message."""
     if not path:
@@ -437,7 +458,7 @@ def _last_text_in_transcript(path) -> str:
                     continue
                 msg = rec.get("message") if isinstance(rec, dict) else None
                 if isinstance(msg, dict) and msg.get("role") == "assistant":
-                    t = _response_text(msg)
+                    t = _response_text(msg).strip() or _handback_text(msg)
                     if t.strip():
                         last = t
     except OSError:

@@ -301,6 +301,42 @@ class BackgroundAgentsTest(unittest.TestCase):
         self.assertIn("ITEMS", Path(st["inventory_path"]).read_text())
         self.assertIn(pb.BUILD_DRAFT, self.next_step())
 
+    def test_background_report_handed_back_by_tool_call(self):
+        # the Claude desktop app takes a background agent's report through a SubagentHandback tool
+        # call: the last message is then empty and the report is only in the transcript
+        self.launch(pb.INVENTORY, "t1", "a1")
+        tr = self.data / "a1.jsonl"
+        recs = [{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Reading."}]}},
+                {"type": "assistant", "message": {"role": "assistant", "content": [
+                    {"type": "thinking", "thinking": ""},
+                    {"type": "tool_use", "id": "x", "name": "SubagentHandback",
+                     "input": {"message": "SUMMARY: s\nITEMS:\n- Sampler"}}]}},
+                {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "x",
+                                                                          "content": "delivered"}]}}]
+        tr.write_text("\n".join(json.dumps(r) for r in recs) + "\n")
+        self.hook("subagent-stop", {"hook_event_name": "SubagentStop", "agent_id": "a1", "agent_type": pb.INVENTORY,
+                                    "agent_transcript_path": str(tr), "last_assistant_message": "",
+                                    "stop_hook_active": False})
+        st = pb.load(self.data, "s1")
+        self.assertIsNone(st["pending_agent"])
+        self.assertEqual(st["next"], {"agent": pb.BUILD_DRAFT, "mode": "draft"})
+        self.assertIn("Sampler", Path(st["inventory_path"]).read_text())
+
+    def test_background_agent_stopped_gives_the_stage_back(self):
+        post = self.launch(pb.INVENTORY, "t1", "a1")
+        self.assertIn("--stopped", post["additionalContext"])
+        self.assertIn("running in the background", self.next_step())
+        out = subprocess.run([sys.executable, str(ROOT / "scripts" / "orchestra.py"), "--data", str(self.data),
+                              "--project", str(self.repo), "playbook-next", "--session", "s1", "--stopped"],
+                             capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn(pb.INVENTORY, out.stdout)
+        st = pb.load(self.data, "s1")
+        self.assertIsNone(st["pending_agent"])
+        self.assertEqual(st["next"]["mode"], "inventory")
+        again = self.hook("pre-agent", self.call(pb.INVENTORY, "t2"))
+        self.assertEqual(again["permissionDecision"], "allow")
+
     def test_background_draft_then_check_and_review(self):
         self.launch(pb.INVENTORY, "t1", "a1")
         self.stop(pb.INVENTORY, "a1", "inv")

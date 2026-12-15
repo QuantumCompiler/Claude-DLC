@@ -412,7 +412,8 @@ def waiting_instruction(state: dict, data_dir: Path) -> str:
     mode = (state.get("pending_agent") or {}).get("mode", "stage")
     return (f"Orchestra playbook: the {mode} agent is running in the background. Do nothing else: wait for its "
             f"completion notice, then run with Bash, exactly: `{next_command(state, data_dir)}`, and follow what "
-            "it prints.")
+            "it prints. If the notice says the agent was stopped or killed, not finished, add ` --stopped` to "
+            "that command instead.")
 
 
 def report_command(state: dict, data_dir: Path) -> str:

@@ -287,6 +287,16 @@ def cmd_playbook_next(args) -> int:
                 if st["done"]:
                     _log(data_dir, args.session, part="playbook", action="finished", outcome=st["outcome"])
             state = st
+    elif pending and getattr(args, "stopped", False):
+        # the completion notice said the agent was stopped or killed: no SubagentStop will come, so
+        # give the stage back and ask for it again
+        with playbook.update(data_dir, args.session) as box:
+            st = box["data"]
+            if st.get("pending_agent"):
+                mode = st["pending_agent"]["mode"]
+                playbook.give_back_pending(st)
+                _log(data_dir, args.session, part="playbook", action="agent_stopped", mode=mode, via="playbook_next")
+            state = st
     elif pending:
         print(playbook.waiting_instruction(state, data_dir)
               + " If no completion notice has arrived yet, wait for it; do not start the agent again.")
@@ -417,6 +427,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--session", required=True)  # the build's own options (--rules, ...) are read by playbook.py
     p = sub.add_parser("playbook-next", help="the next step of this session's playbook run (after a background agent)")
     p.add_argument("--session", required=True)
+    p.add_argument("--stopped", action="store_true",
+                   help="the stage agent was stopped or killed, not finished: give the stage back")
     p = sub.add_parser("playbook-report", help="the final report of this session's latest playbook run")
     p.add_argument("--session", required=True)
 

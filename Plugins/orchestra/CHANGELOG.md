@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1
+
+- Build: a background stage agent whose report the host takes through a hand-back tool call (the Claude desktop app's `SubagentHandback`) no longer reads as an empty result; Orchestra finds the report in the agent's transcript.
+- Build: `playbook-next --stopped` gives a stage back when its background agent was stopped or killed, so the run no longer waits forever for a stop that never comes.
+
 ## 0.5.0
 
 - `/orchestra:info` prints the app's address for this computer and for your phone. The app now stops after ten minutes without a page, not two.
