@@ -29,11 +29,9 @@ One JSON file beside the builder. Paths are relative to the repository's root (`
 | `path.shipped_shown` | `3` | How many shipped releases the path keeps before folding the older ones into one step |
 | `sections.<id>.title`, `sections.<id>.blurb` | see the page reference | Rename a section or reword its sentence. Ids: `completed`, `current`, `planned`, `future`, `maintenance` |
 | `sections.hide` | `[]` | Section ids to leave out |
-| `card_rows` | `6` | How many groups a home-page card lists |
-| `panels` | none for GitHub; Description, Acceptance criteria, Constraints, Notes for Jira | Ticket-body headings to draw as coloured panels: `{"Description": "note", "Acceptance criteria": "tip", "Constraints": "warn", "Notes": "imp"}`. `{}` turns it off |
-| `theme` | `"dark"` | `"dark"` or `"light"` |
-| `colors` | none | Overrides for the stylesheet's variables, e.g. `{"accent": "#e0a030", "paper": "#0e0f12"}`. Names: `paper`, `surface`, `ink`, `muted`, `rule`, `accent`, `accent-soft`, `done`, `open`, `idea`, `ready`, `blocked`, `decide`, `prog` (each with a `-soft` background), `imp` |
-| `fonts` | `true` | `false` drops the Google Fonts request; the system fallbacks are used |
+| `panels` | none for GitHub; Description, Acceptance criteria, Constraints, Notes for Jira | Ticket-body headings to draw as coloured panels inside their section of the ticket view: `{"Description": "note", "Acceptance criteria": "tip", "Constraints": "warn", "Notes": "imp"}`. `{}` turns it off |
+| `theme` | `"dark"` | `"dark"` or `"light"`: only the default for a viewer with no colour-scheme preference. The page follows the viewer's system (`prefers-color-scheme`) |
+| `colors` | none | Overrides for the design's tokens, e.g. `{"accent": "#e0a030", "paper": "#0e0f12"}`. Names: `paper`, `surface`, `soft`, `ink`, `muted`, `rule`, `accent`, `ok`, `warn`, `done`, `orange`, `yellow`, `pink`. They apply to light and dark alike |
 | `search_description` | generated | The text the artifact is found by |
 | `artifact.url`, `artifact.slug` | none | Where the page is published. The builder does not read them; they are the project's record |
 

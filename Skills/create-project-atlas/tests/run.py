@@ -1,52 +1,110 @@
-"""The skill's own tests: build the made-up project both ways and check the page. No network.
+"""The skill's own tests: build the made-up project both ways and check the page and the folder. No network.
 Usage: python3 tests/run.py   (exit code 0 when everything passes)"""
 import json, pathlib, re, subprocess, sys, tempfile
 K = pathlib.Path(__file__).resolve().parent.parent; F = K / 'tests/fixtures'; B = K / 'assets/atlas/build.py'
 tmp = pathlib.Path(tempfile.mkdtemp()); fails = []
 def build(name, cfg, *extra):
-    """The documents name tickets as KEY-A, KEY-B...: write them with this tracker's own keys first."""
+    """The documents name tickets as KEY-A, KEY-B...: write them with this tracker's own keys first.
+    Returns the build, index.html, and every ticket body the tickets/ folder holds (one string), and the folder."""
     key = (lambda m: '#' + str(ord(m.group(1)) - 64)) if cfg['source']['kind'] == 'github' else (lambda m: 'ACM-' + str(ord(m.group(1)) - 64))
     root = tmp / name; (root / 'docs').mkdir(parents=True, exist_ok=True)
     for d in (F / 'docs').iterdir(): (root / 'docs' / d.name).write_text(re.sub(r'KEY-([A-Z])', key, d.read_text()))
-    c = tmp / f'{name}.json'; c.write_text(json.dumps(cfg)); out = tmp / f'{name}.html'
+    c = tmp / f'{name}.json'; c.write_text(json.dumps(cfg)); out = tmp / f'{name}-out'
     r = subprocess.run([sys.executable, str(B), '--config', str(c), '--root', str(root), '--out', str(out), *extra], capture_output=True, text=True)
-    return r, (out.read_text() if out.exists() else '')
+    page = (out / 'index.html').read_text() if (out / 'index.html').exists() else ''
+    tj = ''
+    for p in sorted((out / 'tickets').glob('*.json')) if (out / 'tickets').exists() else []:
+        if p.name in ('search.json', 'built-files.json'): continue
+        d = json.loads(p.read_text()); tj += d['list'] + ''.join(v['main'] + v['rail'] for v in d['tickets'].values())
+    return r, page, tj, out
 def check(name, ok):
     print(('ok   ' if ok else 'FAIL ') + name)
     if not ok: fails.append(name)
+def pg(h, pid):
+    """One page's markup."""
+    m = re.search(r'<section class="page" id="' + re.escape(pid) + r'".*?(?=<section class="page"|</div>\s*<script)', h, re.S)
+    return m.group(0) if m else ''
 base = {'project': 'Acme', 'docs': {'dir': 'docs'}, 'links': {'blob_base': 'https://example.test/blob/main/'}}
 
-r, h = build('github', {**base, 'source': {'kind': 'github', 'repo': 'acme/acme'}}, '--model', str(F / 'github.model.json'))
+r, h, tj, out = build('github', {**base, 'source': {'kind': 'github', 'repo': 'acme/acme'}}, '--model', str(F / 'github.model.json'))
+pages = re.findall(r'<section class="page" id="([^"]+)"', h)
+sections = ('completed', 'current', 'planned', 'future', 'maintenance')
+listing = [p for p in pages if p != 'ticket']
 check('github: the build passes its own checks', r.returncode == 0 and 'checks passed' in r.stdout)
-check('github: the page follows its own #links, so viewers that catch link clicks (VS Code) still navigate', "addEventListener('click'" in h and 'route(id)' in h and "addEventListener('popstate',route)" in h)
-check('github: six pages (home and five sections)', len(re.findall(r'<section class="page"', h)) == 6)
+check('github: every #link in the ticket bodies, rails and lists (tickets/*.json) lands on something',
+      set(re.findall(r'<a [^>]*href="#([^"]+)"', tj)) <= set(re.findall(r' id="([^"]+)"', h + tj)))
+check('github: the output is a folder: index.html, tickets/<group>.json, search.json, built-files.json',
+      all((out / f).is_file() for f in ('index.html', 'tickets/v0-2-0.json', 'tickets/search.json', 'tickets/built-files.json')))
+built = json.loads((out / 'tickets/built-files.json').read_text()) if (out / 'tickets/built-files.json').exists() else []
+check('github: built-files.json lists every file the build wrote', sorted(built) == sorted(str(p.relative_to(out)) for p in out.rglob('*') if p.is_file()))
+check('github: the search file holds every ticket', len(json.loads((out / 'tickets/search.json').read_text())) == 7)
+check('github: the page follows its own #links and keeps a stack of views for ← Back', "addEventListener('click'" in h and 'views.pop()' in h and "addEventListener('popstate',route)" in h)
+check('github: no web fonts, no request but the page\'s own folder', 'fonts.googleapis' not in h and '<link ' not in h and "fetch('tickets/" in h)
+check('github: no-script fallback kept', "document.documentElement.classList.add('js')" in h and 'html:not(.js)' in h)
+check('github: home, five sections, groups and one ticket view', pages[0] == 'home' and all(s in pages for s in sections) and 'ticket' in pages and len(pages) > 10)
+check('github: the top bar is on every page, with a tab per page', h.count('<header class="crumbs">') == len(pages) and all(f'<a href="#{s}"' in pg(h, 'home') for s in sections))
+check('github: one ← Back pill on every page below a section', h.count('class="back"') == len(pages) - 6 and '← Back' in pg(h, 'release-v0-2-0') and 'class="back"' not in pg(h, 'planned'))
+check('github: the search with the six-pill legend is on every page that lists anything',
+      all('class="psearch"' in pg(h, p) and pg(h, p).count('class="pill ') >= 6 for p in listing) and 'class="psearch"' not in pg(h, 'ticket'))
+check('github: the legend\'s six words', all(x in pg(h, 'home') for x in ('>Ready<', '>Blocked<', '>Needs a decision<', '>In progress<', '>Closed<', '>Not yet designed<')))
+check('github: no backhome link, breadcrumb, section card, dot key or dropdown filter', not any(x in h for x in ('backhome', 'class="home" href', 'scard', 'class="legend"', 'tctl', '<select', '<nav class="crumbs"')))
+check('github: the home page is one card with the goal, five tiles, what is in progress and the path',
+      pg(h, 'home').count('<section class="card') == 1 and pg(h, 'home').count('<a class="tile ') == 5 and 'class="goal"' in h and 'The path to the goal' in h and '<h2 class="sh">In progress</h2>' in h)
+check('github: the tiles', all(x in h for x in ('Tickets closed', 'Being built now', 'Maintenance</span>', 'Designed and waiting', 'Not yet designed</span>')))
+board = pg(h, 'release-v0-2-0')
+check('github: a group\'s page is a board of five columns, Closed included', len(re.findall(r'<section class="bcol ', board)) == 5 and all(f'</span>{n}<span class="bn">' in board for n in ('Needs you', 'In progress', 'Ready', 'Blocked', 'Closed')))
+check('github: an empty column says None.', 'None.' in board)
 check('github: every ticket has one card', all(h.count(f'id="issue-{n}"') == 1 for n in (1, 2, 3, 4, 13, 14, 26)))
-check('github: a ticket named by two roadmap items is drawn once, then referenced', h.count('class="seen"') == 1)
-check('github: states', all(x in h for x in ('pill prog">In progress', 'pill blocked">Blocked', 'pill decide">Needs a decision', 'pill ready">Ready', 'pill done">Closed')))
+check('github: a ticket named by two roadmap items is drawn once, then linked', h.count('id="issue-2"') == 1 and 'class="chip" href="#issue-2"' in h)
+check('github: states', all(x in h for x in ('kc prog', 'kc blocked', 'kc decide', 'kc ready', 'kc done')) and 'pill prog">In progress' in tj and 'Waits on' in tj)
+check('github: a blocked card says what it waits on', 'Waits on #1' in board)
 check('github: the goal comes from the spec, without its dated note', 'Acme finds anything a person owns' in h and 'Set 2026-01-02' not in h)
 check('github: a release before the one being built, with no ticket, is history', 'id="history-v0-1-0"' in h and 'id="future-v0-1-0"' not in h)
-check('github: the release being built is Current, the next is Planned', '<section class="page" id="current"' in h and h.index('id="release-v0-2-0"') < h.index('<section class="page" id="planned"') < h.index('id="release-v0-3-0"'))
-check('github: closed maintenance sits under the branch that shipped it, with its record', 'id="maintenance-fixes"' in h and 'What shipped' in h)
-check('github: a record with no ticket sits under its merged branch', 'id="shipped-prototype"' in h and 'The first prototype' in h)
-check('github: an open ticket with no release is shown', 'An orphan with no release' in h and 'id="current-no-release"' in h)
-check('github: callout, table, nested list and task boxes are rendered', all(x in h for x in ('class="callout note"', '<table>', '<ul><li>nested</li></ul>', 'class="box done"')))
+check('github: the release being built is Current, the next is Planned', 'href="#release-v0-2-0"' in pg(h, 'current') and 'href="#release-v0-3-0"' in pg(h, 'planned') and 'release-v0-3-0' not in pg(h, 'current'))
+check('github: a section\'s rows are compact: the version as a pill, a bar, n/m, the open ones as dots', 'class="pill s-prog">v0.2.0' in pg(h, 'current') and 'class="rn">1/3' in pg(h, 'current') and 'class="dc"' in pg(h, 'current'))
+check('github: Completed Work splits Feature work and Maintenance', 'Feature work' in pg(h, 'completed') and '>Maintenance</h2>' in pg(h, 'completed'))
+check('github: closed maintenance sits under the branch that shipped it, with its record', 'id="maintenance-fixes"' in h and 'id="issue-13"' in pg(h, 'maintenance-fixes') and 'What shipped' in tj)
+check('github: a record with no ticket sits under its merged branch', 'id="shipped-prototype"' in h and 'The first prototype' in pg(h, 'shipped-prototype'))
+check('github: an open ticket with no release is shown', 'An orphan with no release' in pg(h, 'current-no-release') and 'id="current-no-release"' in h)
+check('github: Future Work is a grid of cards, with a code, a state and the search', 'class="cgrid"' in pg(h, 'future-later') and 'class="fc idea"' in pg(h, 'future-later') and 'pill-code">D1<' in pg(h, 'future-later') and 'class="psearch"' in pg(h, 'future-later'))
+check('github: a roadmap card names its tickets', 'class="fc prog"' in board and 'class="tks"' in board)
+check('github: ideas and non-goals are cards too', 'Dark mode' in pg(h, 'future-ideas') and 'Non-goal' in pg(h, 'future-non-goals'))
+check('github: the ticket view: list, the six-chip row, Open Questions always, the Details rail',
+      'Description</label>' in tj and 'Model Context</label>' in tj and 'Open Questions</label>' in tj and 'No open questions: every call on this ticket is settled.' in tj
+      and '<h2>Details<' in tj and '<h2>Waits on' in tj and '<h2>Unblocks' in tj and 'class="lg"' in tj)
+check('github: Details leaves out a row the tracker has no value for (no dash)', '<dt>Type</dt>' in tj and '<dd>—</dd>' not in tj)
+check('github: callout, table, nested list and task boxes are rendered', all(x in tj for x in ('class="callout note"', '<table>', '<ul><li>nested</li></ul>', 'class="box done"')))
 check('github: a relative link goes to the code host, a fragment link is plain text', 'https://example.test/blob/main/docs/SPEC.md#sharing' in h and 'href="#later"' not in h)
-check('github: a way home on every section page', h.count('class="home" href="#home"') == 10)
-check('github: no markdown left in the cards', not re.search(r'\*\*[A-Za-z]', re.sub(r'<pre>.*?</pre>', '', h, flags=re.S)))
+check('github: no markdown left in the cards or the tickets', not re.search(r'\*\*[A-Za-z]', re.sub(r'<pre>.*?</pre>', '', h + tj, flags=re.S)))
+check('github: the theme follows the system and has a default', 'prefers-color-scheme:dark' in h and 'prefers-color-scheme:light' in h and ':root{color-scheme:dark;' in h)
 
-r, j = build('jira', {**base, 'source': {'kind': 'jira'}, 'theme': 'light'}, '--tickets', str(F / 'jira-1.json'), str(F / 'jira-2.json'))
+# the six chips, Given/Then and the mapping of headings, on a made-up ticket
+sys.path.insert(0, str(K / 'assets/atlas')); import render
+t = {'key': '#9', 'anchor': 'issue-9', 'title': 'A thing: with a subtitle', 'url': 'https://example.test/9', 'open': True, 'kind': '', 'priority': '', 'group': '',
+     'body': 'Intro text.\n\n## Acceptance criteria\n- Given a, then b\n- Given c\n- Then d\n- And more\n\n## Constraints\nNone.\n\n## Open questions\n- Which one?\n\n## Decision log\nWe chose x.\n\n## Test plan\nRun it.\n\n## Something else\nz\n'}
+view = render.main(t); rl = render.rail(t)
+check('chips: all six, in order, with their sections', [m for m in re.findall(r'class="chipl c-\w+"><span class="cd"></span>([^<]+)<', view)] == ['Description', 'Acceptance Criteria', 'Open Questions', 'Notes', 'Model Context', 'Testing'])
+check('chips: headings map to their chip', all(re.search(rf'class="tp tp-{c}">.*{x}', view, re.S) for c, x in (('ac', 'Constraints'), ('oq', 'Which one'), ('notes', 'We chose x'), ('test', 'Run it'), ('ctx', 'Something else'))))
+check('chips: Given/Then lines become a two-column table, the rest is All criteria', '<th>Given</th><th>Then</th>' in view and 'What done looks like' in view and 'All criteria' in view and '<td>a</td><td>b</td>' in view and '<td>c</td><td>d</td>' in view)
+check('chips: the rest of the title is a muted subtitle, and an empty chip is left out', 'class="tsub">with a subtitle' in view and 'c-oq' in view and 'Notes' in view
+      and 'c-notes' not in render.main({**t, 'body': 'Just text.'}) and 'c-oq' in render.main({**t, 'body': 'Just text.'}))
+check('chips: the rail has no Type or Priority row when the tracker gave none', '<dt>Type</dt>' not in rl and '<dt>Priority</dt>' not in rl and '<dt>Status</dt>' in rl)
+
+r, j, jt, jout = build('jira', {**base, 'source': {'kind': 'jira'}, 'theme': 'light'}, '--tickets', str(F / 'jira-1.json'), str(F / 'jira-2.json'))
 check('jira: the build passes its own checks', r.returncode == 0 and 'checks passed' in r.stdout)
 check('jira: every ticket has one card, epics have none', all(j.count(f'id="issue-acm-{n}"') == 1 for n in (1, 2, 3, 4, 13, 14, 26, 50)) and 'id="issue-acm-100"' not in j)
-check('jira: a subtask takes its parent story\'s release', j.index('id="release-v0-2-0"') < j.index('id="issue-acm-50"') < j.index('<section class="page" id="planned"'))
-check('jira: panel headings become coloured callouts', 'class="callout note"><h3>Description' in j and 'class="callout tip"><h3>Acceptance criteria' in j and 'class="callout imp"><h3>Notes' in j)
-check('jira: a browse link and a bare key both point at the card', j.count('<a class="ref" href="#issue-acm-1">ACM-1</a>') >= 2)
-check('jira: words that only look like keys stay words', 'UTF-8 and SHA-256 are not tickets' in j)
-check('jira: an HTML body is read', '<strong>HTML</strong> body' in j and '<li>one</li>' in j)
-check('jira: in progress comes from the status, blocked from a Blocks link', 'pill prog">In progress' in j and 'Blocked by <a class="chip" href="#issue-acm-1">' in j)
-check('jira: the roadmap\'s features hold their tickets, and a closed one has its record', j.index('Full-text search') < j.index('id="issue-acm-1"') and 'What shipped' in j)
-check('jira: the light theme is applied', 'color-scheme:light' in j)
+check('jira: a subtask takes its parent story\'s release', 'id="issue-acm-50"' in pg(j, 'release-v0-2-0'))
+check('jira: panel headings become coloured callouts inside their sections', 'class="callout note"' in jt and 'class="callout tip"' in jt and 'class="callout imp"' in jt)
+check('jira: Acceptance Criteria and Notes sit under their chips; Given/Then is a table', 'Acceptance Criteria</label>' in jt and 'Notes</label>' in jt
+      and 'What done looks like' in jt and '<th>Given</th><th>Then</th>' in jt and 'All criteria' in jt)
+check('jira: a browse link and a bare key both point at the ticket', jt.count('<a class="ref" href="#issue-acm-1">ACM-1</a>') >= 2)
+check('jira: words that only look like keys stay words', 'UTF-8 and SHA-256 are not tickets' in jt)
+check('jira: an HTML body is read', '<strong>HTML</strong> body' in jt and '<li>one</li>' in jt)
+check('jira: in progress comes from the status, blocked from a Blocks link', 'kc prog' in j and 'kc blocked' in j and '<h2>Waits on' in jt and 'class="lr" href="#issue-acm-1"' in jt)
+check('jira: the roadmap\'s features hold their tickets, and a closed one has its record', 'Full-text search' in j and 'class="chip" href="#issue-acm-1"' in j and 'What shipped' in jt)
+check('jira: the light theme is the default for a reader with no preference', ':root{color-scheme:light;' in j and 'prefers-color-scheme:dark' in j)
 check('jira: the page names its authority', 'Jira is the authority on every ticket' in j)
 
-r, _ = build('nojira', {**base, 'source': {'kind': 'jira'}})
+r, _, _, _ = build('nojira', {**base, 'source': {'kind': 'jira'}})
 check('a Jira source with no saved results stops with the reason', r.returncode != 0 and 'saved search results' in (r.stderr + r.stdout))
 print(f'\n{len(fails)} failed' if fails else '\nall passed'); sys.exit(1 if fails else 0)

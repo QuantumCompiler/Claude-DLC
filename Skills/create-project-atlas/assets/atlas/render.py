@@ -1,4 +1,4 @@
-"""Rendering for the Project Atlas: ticket markdown to HTML, the ticket card, and the page's script.
+"""Rendering for the Project Atlas: ticket markdown to HTML, the ticket view, and the page's script.
 
 Standard library only. Nothing here knows where tickets come from: sources.py turns a tracker's
 answer into the plain ticket dictionaries this module draws (see references/model.md in the skill).
@@ -8,6 +8,7 @@ import html, re
 # Set by build.py before anything is rendered.
 LINK = lambda u: u          # resolves a document's relative link to a URL ('' means: no link)
 KNOWN = {}                  # ticket key -> anchor id, for every ticket on the page
+TICKETS = {}                # ticket key -> ticket, for the linked rows of the ticket view
 BROWSE = None               # compiled regex matching a tracker URL of one ticket; group 1 is its key
 KEYREF = re.compile(r'(?<![\w&/#"=])#(\d+)\b')   # how a bare reference looks in ticket text
 
@@ -16,7 +17,7 @@ def anchor(key):
     return 'issue-' + re.sub(r'[^a-z0-9]+', '-', str(key).lower()).strip('-')
 
 def ref(key, cls='ref'):
-    """A reference to a ticket: a link to its card when it is on the page, plain text when it is not."""
+    """A reference to a ticket: a link to it when it is on the page, plain text when it is not."""
     if key in KNOWN: return f'<a class="{cls}" href="#{KNOWN[key]}">{html.escape(key)}</a>'
     return html.escape(key)
 
@@ -105,29 +106,9 @@ def listhtml(items):
         return s + f'</{tag}>', k
     return build(0, items[0][0])[0]
 
-def render_body(md, panels=None):
-    """A ticket body. `panels` maps a top-level heading ('Description') to a callout class, for
-    trackers whose coloured panels come back as plain headings; each such section is drawn as a callout."""
-    lines = (md or '').replace('\r\n', '\n').split('\n')
-    if not panels: return blocks(lines)
-    out = []; cur = None; buf = []
-    def flush():
-        if cur is None: out.append(blocks(buf))
-        else: out.append(f'<div class="callout {cur[1]}"><h3>{inline(cur[0])}</h3>{blocks(buf)}</div>')
-    for ln in lines:
-        m = re.match(r'^##\s+(.+?)\s*$', ln)
-        if m:
-            flush(); buf = []
-            cls = panels.get(m.group(1).strip().lower())
-            if cls: cur = (m.group(1).strip(), cls)
-            else: cur = None; buf.append(ln)
-            continue
-        buf.append(ln)
-    flush()
-    return ''.join(out)
-
-STATE_WORDS = {'ready': 'Ready', 'blocked': 'Blocked', 'decide': 'Needs a decision', 'prog': 'In progress',
-               'done': 'Closed', 'cancelled': 'Cancelled'}
+def render_body(md):
+    """A markdown text as HTML."""
+    return blocks((md or '').replace('\r\n', '\n').split('\n'))
 
 def state_of(t):
     """(class, words). Order matters: a closed ticket is closed whatever its labels say; an open one is
@@ -139,62 +120,190 @@ def state_of(t):
     if t.get('open_blockers'): return ('blocked', 'Blocked')
     return ('ready', 'Ready')
 
-def card(t, blurb='', record='', source_name='the tracker', panels=None):
-    """One ticket, whole: a closed <details> whose summary is the row and whose body is the ticket."""
-    st = state_of(t)
-    chips = lambda keys: ''.join(ref(k, 'chip') if k in KNOWN else f'<span class="chip">{html.escape(k)}</span>' for k in keys)
-    meta = ''.join(f'<span class="lab">{html.escape(x)}</span>' for x in (t.get('kind'), t.get('priority')) if x)
-    gates = ((f'<span class="gate">Blocked by {chips(t["blocked_by"])}</span>' if t.get('blocked_by') else '')
-             + (f'<span class="gate">Blocks {chips(t["blocks"])}</span>' if t.get('blocks') else ''))
-    when = (f'closed {t["closed_at"][:10]}' if t.get('closed_at') else f'updated {t["updated_at"][:10]}' if t.get('updated_at') else '')
-    return (f'<details class="ticket {st[0]}" id="{t["anchor"]}"><summary><span class="num">{html.escape(t["key"])}</span>'
-            f'<span class="tt2">{html.escape(t["title"])}</span><span class="pill {st[0]}">{st[1]}</span>{meta}'
-            f'{f"<span class=blurb>{blurb}</span>" if blurb else ""}</summary>'
-            f'<div class="tmeta">{gates}<a class="chip" href="{html.escape(t["url"])}">On {html.escape(source_name)}</a><span class="upd">{when}</span></div>'
-            f'<div class="tbody">{record}{render_body(t.get("body"), panels)}</div></details>')
-
 def order(ts):
     """Build order: the tracker's own order (priority then number, or rank), as sources.py recorded it."""
     return sorted(ts, key=lambda t: t['order'])
 
-# One .page is shown at a time, chosen by the address's hash. A hash that names something inside a
-# page (a release, a ticket) shows that page, opens every <details> around the target and scrolls to it.
-# The page follows its own #links rather than waiting for hashchange: viewers such as VS Code's preview
-# panels catch a #link click themselves and only scroll, so the hash never changes there. Links still
-# go into the history where the viewer allows it, so Back works in a browser.
+# The board's five columns, and the state class each holds.
+COLS = (('decide', 'Needs you'), ('prog', 'In progress'), ('ready', 'Ready'), ('blocked', 'Blocked'), ('done', 'Closed'))
+def col_of(t):
+    c = state_of(t)[0]
+    return 'done' if c == 'cancelled' else c
+
+# ---- the ticket view: the group's list | the ticket in six sections | the Details rail
+esc = html.escape
+CHIPS = (('desc', 'Description'), ('ac', 'Acceptance Criteria'), ('oq', 'Open Questions'),
+         ('notes', 'Notes'), ('ctx', 'Model Context'), ('test', 'Testing'))
+HEADS = {'desc': ('description', 'user story', 'background', 'summary'),
+         'ac': ('acceptance criteria', 'done when', 'constraints'),
+         'oq': ('open questions',),
+         'notes': ('notes', 'decision log', 'comments'),
+         'test': ('testing', 'test plan', 'verification')}
+def chip_of(heading):
+    """Which of the six sections a body heading belongs to; anything unnamed is Model Context."""
+    k = re.sub(r'[\s:]+$', '', heading.strip().lower())
+    return next((c for c, names in HEADS.items() if k in names), 'ctx')
+
+def split_body(md):
+    """(text before the first heading, [[heading, lines]]); headings of level 1 to 3 open a section."""
+    pre = []; secs = []; cur = None; fence = False
+    for ln in (md or '').replace('\r\n', '\n').split('\n'):
+        if ln.startswith('```'): fence = not fence
+        m = None if fence or ln.startswith('```') else re.match(r'^#{1,3}\s+(.+?)\s*#*\s*$', ln)
+        if m: cur = [m.group(1), []]; secs.append(cur); continue
+        (cur[1] if cur else pre).append(ln)
+    return pre, secs
+
+def pairs(lines):
+    """Given/Then lines (on one line or on two) as [(given, then)], and the lines they did not use."""
+    out = []; g = None; used = set()
+    for i, ln in enumerate(lines):
+        s = re.sub(r'\*\*', '', re.sub(r'^\s*(?:[-*]|\d+\.)\s+', '', ln)).strip()
+        m = re.match(r'^given\b[\s:,]*(.*)$', s, re.I)
+        if m:
+            mm = re.match(r'^(.*?)[,;]?\s+then\b[\s:,]*(.*)$', m.group(1), re.I)
+            if mm: out.append((mm.group(1), mm.group(2))); used.add(i); g = None
+            else: g = (m.group(1), i)
+            continue
+        m = re.match(r'^then\b[\s:,]*(.*)$', s, re.I)
+        if m and g: out.append((g[0], m.group(1))); used.update((g[1], i)); g = None
+    return out, [ln for i, ln in enumerate(lines) if i not in used and ln.strip()]
+
+def panel(name, body, count=None, extra=''):
+    """A collapsible panel, open by default: a header with a chevron, the name and a count, the body below a rule."""
+    return (f'<details class="pn" open><summary><span class="pnn">{name}</span>{extra}'
+            + (f'<span class="pnc">{count}</span>' if count else '') + f'</summary><div class="pnb">{body}</div></details>')
+
+def sections(t, panels=None, record='', record_name=''):
+    """The ticket's body as {chip: [panel html]}."""
+    panels = panels or {}; out = {c: [] for c, _ in CHIPS}
+    pre, secs = split_body(t.get('body'))
+    def wrap(name, lines):
+        body = blocks(lines); cls = panels.get(name.strip().lower())
+        return f'<div class="callout {cls}">{body}</div>' if cls else body
+    def count(body): n = body.count('<li>'); return n if n > 1 else None
+    if any(l.strip() for l in pre):
+        named = any(chip_of(h) == 'desc' and h.strip().lower() == 'description' for h, _ in secs)
+        b = wrap('Description', pre); out['desc'].append(panel('Overview' if named else 'Description', b, count(b)))
+    for h, lines in secs:
+        if not any(l.strip() for l in lines): continue
+        c = chip_of(h); b = wrap(h, lines)
+        if c == 'ac' and h.strip().lower() != 'constraints':
+            pr, rest = pairs(lines)
+            if pr:
+                tbl = ('<div class="tw"><table class="gt"><thead><tr><th>Given</th><th>Then</th></tr></thead><tbody>'
+                       + ''.join(f'<tr><td>{inline(a)}</td><td>{inline(z)}</td></tr>' for a, z in pr) + '</tbody></table></div>')
+                out[c].append(panel('What done looks like', tbl, len(pr)))
+                if rest: out[c].append(panel('All criteria', b, count(b)))
+                continue
+        out[c].append(panel(esc(h.strip()), b, count(b)))
+    if record:
+        out['desc'].append(panel('What shipped', record, None, f'<span class="src">from {esc(record_name)}</span>'))
+    return out
+
+def lrow(t):
+    """A linked ticket: a state dot, the key and the title."""
+    return f'<a class="lr" href="#{t["anchor"]}"><span class="sd {state_of(t)[0]}"></span><span class="lk">{esc(t["key"])}</span><span class="lt">{esc(t["title"])}</span></a>'
+
+def linked(title, keys):
+    rows = ''.join(lrow(TICKETS[k]) if k in TICKETS else f'<span class="lr"><span class="lk">{esc(k)}</span></span>' for k in keys or [])
+    return f'<section class="rp"><h2>{title}<span class="pnc">{len(keys or [])}</span></h2>{rows or "<p class=none>Nothing.</p>"}</section>'
+
+def main(t, panels=None, record='', record_name=''):
+    """The middle of the ticket view: its line, title, the six section chips, and the shown section."""
+    st = state_of(t); sec = sections(t, panels, record, record_name)
+    present = [(c, n) for c, n in CHIPS if c == 'oq' or sec[c]]
+    m = re.match(r'^(.{3,}?)(?::\s+|\s+[—–-]\s+)(.+)$', t['title'])
+    head, sub = (m.group(1), m.group(2)) if m else (t['title'], '')
+    radios = ''.join(f'<input type="radio" name="sec" id="sec-{c}" class="cr"{" checked" if k == 0 else ""}>' for k, (c, _) in enumerate(present))
+    labels = ''.join(f'<label for="sec-{c}" class="chipl c-{c}"><span class="cd"></span>{n}</label>' for c, n in present)
+    tps = ''.join(f'<div class="tp tp-{c}">' + (''.join(sec[c]) or '<p class="none">No open questions: every call on this ticket is settled.</p>') + '</div>' for c, _ in present)
+    return (f'<div class="tmain"><p class="tline"><span class="sd {st[0]}"></span>{esc(t["key"])} · {st[1]}</p><h1 class="tt">{esc(head)}</h1>'
+            + (f'<p class="tsub">{esc(sub)}</p>' if sub else '') + f'{radios}<nav class="chiprow sx" aria-label="Sections">{labels}</nav>{tps}</div>')
+
+def rail(t, group_href='', source_name='the tracker'):
+    """The Details panel, then Waits on and Unblocks."""
+    st = state_of(t)
+    when = ('Closed', t['closed_at'][:10]) if t.get('closed_at') else ('Updated', t['updated_at'][:10]) if t.get('updated_at') else None
+    g = esc(t.get('group') or 'No release')
+    rows = [('Status', f'<span class="pill {st[0]}">{st[1]}</span>')]
+    if t.get('kind'): rows.append(('Type', esc(t['kind'])))
+    if t.get('priority'): rows.append(('Priority', esc(t['priority'])))
+    rows.append(('Release', f'<a href="#{group_href}">{g}</a>' if group_href else g))
+    if when: rows.append(when)
+    rows.append(('File', f'<a href="{esc(t["url"])}" target="_blank" rel="noopener">On {esc(source_name)}</a>'))
+    dl = ''.join(f'<div><dt>{k}</dt><dd>{v}</dd></div>' for k, v in rows)
+    return f'<section class="rp"><h2>Details</h2><dl>{dl}</dl></section>' + linked('Waits on', t.get('blocked_by')) + linked('Unblocks', t.get('blocks'))
+
+def group_list(ts, name):
+    """The left of the ticket view: the group's open tickets under their state headings, then its closed ones folded."""
+    cols = {}
+    for t in order(ts): cols.setdefault(col_of(t), []).append(t)
+    out = [f'<h2 class="lh">{esc(name)}</h2>']
+    for c, label in COLS[:4]:
+        if cols.get(c): out.append(f'<h3 class="lg"><span class="sd {c}"></span>{label} · {len(cols[c])}</h3>' + ''.join(lrow(t) for t in cols[c]))
+    if cols.get('done'): out.append(f'<details class="cl"><summary class="lg"><span class="sd done"></span>Closed · {len(cols["done"])}</summary>' + ''.join(lrow(t) for t in cols['done']) + '</details>')
+    return ''.join(out)
+
+# The page's script. One .page shows at a time. The page follows its own #links rather than waiting for
+# hashchange: viewers such as VS Code's preview panels catch a #link click themselves. The router keeps a
+# stack of the views the reader came through, so the ← Back pill returns to the previous view (a ticket
+# view replaces the history entry, so history.back() alone would skip it). A ticket's body is fetched from
+# tickets/<group>.json when it is shown; the home search reads tickets/search.json.
 JS = '''<script>
-var pages=[].slice.call(document.querySelectorAll('.page'));
-function route(to){var id=typeof to==='string'?to:decodeURIComponent(location.hash.slice(1))||'home',e=document.getElementById(id)||document.getElementById('home');
- var pg=e.closest('.page');pages.forEach(function(p){p.hidden=p!==pg;});
+document.documentElement.classList.add('js');
+(function(){
+var $=function(s,r){return (r||document).querySelector(s);},$$=function(s,r){return [].slice.call((r||document).querySelectorAll(s));};
+var pages=$$('.page'),views=[],curId='home',cache={},tk=$('#ticket'),idx=null;
+function fade(el){if(!el.clientWidth)return;el.classList.toggle('fl',el.scrollLeft>2);el.classList.toggle('fr',el.scrollLeft+el.clientWidth<el.scrollWidth-2);}
+function fades(){$$('.sx').forEach(fade);}
+function clamps(){$$('.clamp').forEach(function(c){var b=c.nextElementSibling;if(!b||!b.classList.contains('more')||!c.offsetParent)return;b.hidden=!(c.classList.contains('open')||c.scrollHeight>c.clientHeight+1);});}
+function card(id){var e=/^issue-/.test(id)?document.getElementById(id):null;return e&&e.classList.contains('kc')?e:null;}
+function viewOf(id){if(card(id))return id;var e=document.getElementById(id),p=e&&e.closest('.page');return p?p.id:'home';}
+function fill(d,id){var t=d.tickets[id];if(!t)return;
+ $('#tl').innerHTML=d.list;$$('#tl a').forEach(function(a){a.classList.toggle('on',a.getAttribute('href')==='#'+id);});
+ var cl=$('#tl details.cl');if(cl&&$('a.on',cl))cl.open=true;
+ $('#tm').innerHTML=t.main;$('#tr').innerHTML=t.rail;fades();clamps();}
+function load(c){var g=c.dataset.g,id=c.id,pg=c.closest('.page');$('#ticket .back').setAttribute('href','#'+(pg?pg.id:'home'));
+ if(cache[g])return fill(cache[g],id);
+ fetch('tickets/'+g+'.json').then(function(r){return r.json();}).then(function(d){cache[g]=d;if(curId===id)fill(d,id);})
+  .catch(function(){$('#tm').textContent='This ticket could not be loaded. Serve the folder over http (python3 -m http.server) and reload.';});}
+function show(id){var c=card(id),e=document.getElementById(id)||document.getElementById('home'),pg=c?tk:(e.closest('.page')||document.getElementById('home'));
+ pages.forEach(function(p){p.hidden=p!==pg;});
  for(var p=e;p&&p!==pg;p=p.parentElement){if(p.tagName==='DETAILS')p.open=true;}
- if(e===pg)scrollTo(0,0);else e.scrollIntoView();}
+ curId=c?id:pg.id;if(c)load(c);
+ if(e===pg||c)scrollTo(0,0);else e.scrollIntoView();
+ fades();clamps();}
+function route(){show(decodeURIComponent(location.hash.slice(1))||'home');}
 addEventListener('hashchange',route);addEventListener('popstate',route);route();
 addEventListener('click',function(ev){
  var a=ev.target.closest&&ev.target.closest('a[href^="#"]');
  if(!a||ev.defaultPrevented||ev.button!==0||ev.metaKey||ev.ctrlKey||ev.shiftKey||ev.altKey)return;
  var id=decodeURIComponent(a.getAttribute('href').slice(1))||'home';
  ev.preventDefault();ev.stopPropagation();
- try{history.pushState(null,'','#'+encodeURIComponent(id));}catch(x){}
- route(id);},true);
-document.querySelectorAll('.tctl').forEach(function(ctl){
- var pg=ctl.closest('.page'),q=ctl.querySelector('input'),f=ctl.querySelector('select'),out=ctl.querySelector('.tcount');
- function filt(){var s=q.value.trim().toLowerCase(),st=f.value,on=!!(s||st);
-  pg.querySelectorAll('details.ticket').forEach(function(d){
-   var ok=(!s||d.textContent.toLowerCase().indexOf(s)>=0)&&(!st||d.classList.contains(st)||(st==='openall'&&!d.classList.contains('done')&&!d.classList.contains('cancelled')));d.hidden=!ok;});
-  pg.querySelectorAll('details.sub,details.feat-done,article.feat').forEach(function(c){
-   var any=c.querySelector('details.ticket:not([hidden])');c.hidden=on&&!any;if(on&&any&&c.tagName==='DETAILS')c.open=true;});
-  out.textContent=on?pg.querySelectorAll('details.ticket:not([hidden])').length+' match':'';}
- q.addEventListener('input',filt);f.addEventListener('change',filt);});
-var gq=document.getElementById('gq'),gres=document.getElementById('gres');
-gq.addEventListener('input',function(){var s=gq.value.trim().toLowerCase();gres.textContent='';if(s.length<2)return;var n=0;
- document.querySelectorAll('details.ticket[id^=issue-]').forEach(function(d){
-  var num=d.querySelector('.num').textContent,title=d.querySelector('.tt2').textContent;
-  if((num+' '+d.textContent).toLowerCase().indexOf(s)<0)return;n++;
-  var li=document.createElement('li'),a=document.createElement('a');a.href='#'+d.id;
-  var b=document.createElement('span');b.className='num';b.textContent=num;var c=document.createElement('span');c.textContent=title;
-  var p=d.querySelector('.pill').cloneNode(true),w=document.createElement('span');w.className='cnt';w.textContent=d.closest('.page').querySelector('.phead h1').textContent;
-  a.appendChild(b);a.appendChild(c);a.appendChild(p);a.appendChild(w);li.appendChild(a);gres.appendChild(li);});
- if(!n){var li=document.createElement('li');li.className='none';li.textContent='Nothing matches.';gres.appendChild(li);}});
+ if(a.classList.contains('back'))id=views.pop()||id;
+ else if(a.closest('.crumbs'))views.length=0;
+ else if(viewOf(id)!==curId)views.push(curId);
+ try{history[card(id)?'replaceState':'pushState'](null,'','#'+encodeURIComponent(id));}catch(x){}
+ show(id);},true);
+addEventListener('click',function(ev){var b=ev.target.closest&&ev.target.closest('.more');if(!b)return;
+ var c=b.previousElementSibling;c.classList.toggle('open');b.textContent=c.classList.contains('open')?'Less':'More';clamps();});
+addEventListener('scroll',function(ev){if(ev.target.classList&&ev.target.classList.contains('sx'))fade(ev.target);},true);
+addEventListener('resize',function(){fades();clamps();});
+function find(s,res){
+ function go(){var n=0;idx.forEach(function(e){if(n>=60||(e.k+' '+e.t+' '+e.g+' '+e.x).toLowerCase().indexOf(s)<0)return;n++;
+  var li=document.createElement('li'),a=document.createElement('a');a.className='lr';a.href='#'+e.a;
+  [['sd '+e.s,''],['lk',e.k],['lt',e.t],['pill '+e.s,e.w],['cnt',e.g]].forEach(function(x){var sp=document.createElement('span');sp.className=x[0];sp.textContent=x[1];a.appendChild(sp);});
+  li.appendChild(a);res.appendChild(li);});
+  if(!n){var li=document.createElement('li');li.className='none';li.textContent='Nothing matches.';res.appendChild(li);}}
+ if(idx)return go();
+ fetch('tickets/search.json').then(function(r){return r.json();}).then(function(d){idx=d;res.textContent='';go();})
+  .catch(function(){res.textContent='';var li=document.createElement('li');li.className='none';li.textContent='The search needs the folder served over http.';res.appendChild(li);});}
+$$('.psearch').forEach(function(box){var q=$('input',box),pg=box.closest('.page'),res=$('.sres',pg);
+ function run(){var s=q.value.trim().toLowerCase();box.classList.toggle('has',!!s);
+  $$('.row,.kc,.fc',pg).forEach(function(el){el.hidden=!!s&&el.textContent.toLowerCase().indexOf(s)<0;});
+  if(res){res.textContent='';if(s.length>=2)find(s,res);}}
+ q.addEventListener('input',run);
+ $('.qx',box).addEventListener('click',function(){q.value='';run();q.focus();});});
+})();
 </script>'''
-
-CONTROLS = '''<div class="tctl"><input type="search" placeholder="Filter the tickets on this page" aria-label="Filter the tickets on this page"><select aria-label="Show"><option value="">All tickets</option><option value="openall">Open</option><option value="ready">Ready</option><option value="blocked">Blocked</option><option value="decide">Needs a decision</option><option value="prog">In progress</option><option value="done">Closed</option></select><span class="tcount" role="status"></span></div>'''
