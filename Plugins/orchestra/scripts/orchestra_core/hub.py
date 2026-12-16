@@ -96,6 +96,11 @@ def app_of(name: str) -> dict | None:
         return None
     if not isinstance(declared, dict):
         return None
+    title, icon = str(declared.get('title') or name), str(declared.get('icon') or 'doc')
+    note = declared.get('note')
+    if declared.get('dist') is None and isinstance(note, str) and note:  # no app of its own: say so, and link out
+        return {'id': name, 'title': title, 'icon': icon, 'nav': [], 'note': note, 'embed': False, 'ink': None,
+                'root': root, 'data': found['data'], 'server': None, 'dist': None}
     dist = _inside(root, declared.get('dist'))
     if dist is None or not (dist / 'index.html').is_file():
         return None
@@ -111,7 +116,7 @@ def app_of(name: str) -> dict | None:
         page = (dist / 'index.html').read_text()
     except OSError:
         return None
-    return {'id': name, 'title': str(declared.get('title') or name), 'icon': str(declared.get('icon') or 'doc'),
+    return {'id': name, 'title': title, 'icon': icon, 'note': None,
             'nav': nav, 'dist': dist, 'root': root, 'data': found['data'], 'server': server,
             'embed': not INLINE_SCRIPT.search(page), 'ink': _ink_version(dist.parent)}
 
@@ -123,13 +128,13 @@ def apps() -> list[dict]:
 def listing(own_app: Path) -> list[dict]:
     """What the page needs to draw each plugin's group: no paths and no tokens."""
     mine = _ink_version(own_app)
-    return [{'id': a['id'], 'title': a['title'], 'icon': a['icon'], 'nav': a['nav'], 'embed': a['embed'],
+    return [{'id': a['id'], 'title': a['title'], 'icon': a['icon'], 'nav': a['nav'], 'embed': a['embed'], 'note': a['note'],
              'ink': a['ink'] if a['ink'] != mine else None} for a in apps()]
 
 
 def find(name: str) -> dict:
     app = app_of(name) if name in _names() else None
-    if app is None:
+    if app is None or app['dist'] is None:
         raise HubError(f'no app for {name}')
     return app
 
@@ -247,6 +252,7 @@ def projects(hub: Path | None, only: set[str] | None = None) -> list[dict]:
     if hub is None:
         return []
     shown = (_names() | {'orchestra'}) if only is None else only
+    own = pkey.real_hub(hub)
     out = []
     for folder in sorted((hub / 'projects').glob('*')):
         entries, name, paths, last = [], None, [], ''
@@ -265,12 +271,30 @@ def projects(hub: Path | None, only: set[str] | None = None) -> list[dict]:
             summary = [{'label': str(s.get('label', '')), 'value': str(s.get('value', ''))}
                        for s in d.get('summary') or [] if isinstance(s, dict)]
             route = str(d.get('route') or '')
+            url = str(d.get('url') or '')
             entries.append({'plugin': plugin, 'summary': summary, 'route': route if ROUTE.match(route) else '',
+                            'url': url if url.startswith('https://claude.ai/') else '',
                             'last_used': str(d.get('last_used') or '')})
-        if entries:
+        # demo repositories and test runs, recorded before registering refused them
+        if entries and not (own and paths and all(map(pkey.throwaway, paths))):
             out.append({'key': folder.name, 'name': name or folder.name, 'paths': paths, 'last_used': last,
-                        'plugins': entries})
+                        'hidden': (folder / HIDDEN).is_file(), 'plugins': entries})
     return sorted(out, key=lambda p: p['last_used'], reverse=True)
+
+
+HIDDEN = 'hidden'
+
+
+def hide(hub: Path | None, key: str, hidden: bool) -> None:
+    """Hide a project from the picker and the lists, or show it again. Nothing is deleted: a marker file in its
+    registry folder says it."""
+    folder = None if hub is None else hub / 'projects' / key
+    if folder is None or not ROUTE.match(key) or not folder.is_dir():
+        raise HubError('no such project')
+    if hidden:
+        (folder / HIDDEN).touch(mode=0o600)
+    else:
+        (folder / HIDDEN).unlink(missing_ok=True)
 
 
 class Keys:
@@ -278,7 +302,9 @@ class Keys:
     of the known project it sits inside; else none ('unknown'). Folders are looked at once."""
 
     def __init__(self, hub: Path | None):
-        self.known = [(path, p['key']) for p in projects(hub, only={'orchestra'}) for path in p['paths']]
+        listed = projects(hub, only={'orchestra'})
+        self.known = [(path, p['key']) for p in listed for path in p['paths']]
+        self.names = {p['key']: p['name'] for p in listed}
         self.seen: dict[str, str] = {}
 
     def __call__(self, path, recorded=None) -> str:
@@ -296,3 +322,11 @@ class Keys:
                 key = max(inside, key=lambda pk: len(pk[0]))[1] if inside else ''
             self.seen[path] = key
         return self.seen[path]
+
+    def name(self, key: str, path=None) -> str:
+        """The project's name for a row: the registry's; else the repository's own, never a worktree's folder."""
+        if key not in self.names and path and Path(str(path)).is_dir():
+            found = pkey.identify(path)
+            self.names[found.get('key')] = found.get('name')
+        return self.names.get(key) or ''
+

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "id": "charter",
+  "title": "Charter",
+  "app": {
+    "title": "Charter",
+    "icon": "chart",
+    "note": "Charter has no app to show here: each project's atlas is a private Claude artifact. Its link is below once Charter has published it, and /charter:info prints it."
+  }
+}

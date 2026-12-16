@@ -273,6 +273,16 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._describe()
             return self._view(path, parse_qs(urlparse(self.path).query))
 
+        def _hide(self):
+            """{"key", "hidden"}: a project out of the lists, or back. Nothing is deleted."""
+            n = int(self.headers.get('Content-Length') or 0)
+            try:
+                body = json.loads(self.rfile.read(n) if 0 < n <= 1000 else b'null')
+                hub.hide(pkey.hub_root(data_dir), str(body['key']), bool(body['hidden']))
+            except (ValueError, KeyError, TypeError, OSError, hub.HubError) as exc:
+                return self._json(400, {'error': str(exc)})
+            return self._json(200, {'ok': True})
+
         def do_POST(self):
             if remote and self._local_name() and urlparse(self.path).path == '/signin':
                 return self._sign_in()
@@ -283,6 +293,8 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
             seen[0] = time.monotonic()
             if remote:
                 return self._json(403, {'error': 'settings can only be changed on the Mac'})
+            if urlparse(self.path).path == '/api/hide':
+                return self._hide()
             if urlparse(self.path).path != '/api/settings':
                 return self._json(404, {'error': 'not found'})
             n = int(self.headers.get('Content-Length') or 0)

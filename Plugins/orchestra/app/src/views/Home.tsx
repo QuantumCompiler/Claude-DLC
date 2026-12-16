@@ -1,6 +1,6 @@
 import { Card, Grid, Mono, PageHeader, Section, Stack, StatCard } from '@ink/react'
 import { Loader } from '../Loader'
-import { folder, money, usePoll, useScoped, when } from '../lib'
+import { money, usePoll, useScoped, when } from '../lib'
 import { RunsTable } from './Runs'
 import type { RunRow } from './Runs'
 
@@ -8,7 +8,7 @@ type HomeData = {
   version: string
   enabled: boolean
   parts: Record<string, boolean>
-  latest: { total_usd?: number; project?: string; last?: string; error?: string } | null
+  latest: { total_usd?: number; name?: string; last?: string; error?: string } | null
   runs: RunRow[]
   runs_total: number
   phone: { urls: string[]; code: string } | null
@@ -23,7 +23,7 @@ export function Home() {
         {d => {
           const parts = Object.keys(d.parts).map(k => k + (d.parts[k] ? ' on' : ' off')).join(', ')
           const latest = d.latest
-          const name = latest ? folder(latest.project) : ''
+          const name = latest?.name ?? ''
           const rest = latest ? [when(latest.last), latest.error].filter(Boolean).join(' · ') : ''
           const note = latest ? <>{name ? <Mono>{name}</Mono> : null}{name && rest ? ' · ' : null}{rest}</> : 'nothing recorded yet'
           return (

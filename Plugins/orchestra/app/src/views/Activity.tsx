@@ -1,14 +1,14 @@
 import { Badge, Card, EmptyState, Mono, PageHeader, Table } from '@ink/react'
 import type { Column } from '@ink/react'
 import { Loader } from '../Loader'
-import { folder, usePoll, useScoped, when } from '../lib'
+import { usePoll, useScoped, when } from '../lib'
 
-type Event = { t: string; session: string; project: string; part: string; text: string }
+type Event = { t: string; session: string; project: string; name: string; part: string; text: string }
 
 const COLUMNS: Column<Event>[] = [
   { key: 'part', header: 'Part', cell: e => <Badge>{e.part}</Badge> },
   { key: 'text', header: 'Decision', cell: e => <span style={{ whiteSpace: 'normal' }}>{e.text}</span> },
-  { key: 'project', header: 'Project', cell: e => <Mono>{folder(e.project)}</Mono> },
+  { key: 'project', header: 'Project', cell: e => <Mono>{e.name || 'unknown'}</Mono> },
   { key: 't', header: 'When', cell: e => when(e.t) },
 ]
 

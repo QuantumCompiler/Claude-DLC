@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.15.1
+
+- The hub's sidebar has one entry per plugin, Orchestra included; a plugin's own pages are tabs above its page.
+  A plugin with no app (Charter) shows why, and its links.
+- Runs, costs and activity name the project, not the folder. A project can be hidden; test and demo projects
+  already recorded are left out.
+- A clone of a repository on this computer (of a worktree, say) is that repository's project. Temporary folders and
+  plugins' data folders are no longer written to your own hub as projects.
+
 ## 0.15.0
 
 - **Digest's reader agents and skill are Foundry's** (`foundry:digest`, `foundry:digest-deep`). The answer cache, the

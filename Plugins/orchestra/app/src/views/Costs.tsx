@@ -1,11 +1,11 @@
 import { Card, EmptyState, Mono, PageHeader, Stack, Table } from '@ink/react'
 import type { Column } from '@ink/react'
 import { Loader } from '../Loader'
-import { folder, money, usePoll, useScoped, when } from '../lib'
+import { money, usePoll, useScoped, when } from '../lib'
 
 type Session = {
   session: string
-  project?: string
+  name?: string
   last?: string
   calls?: number
   total_usd?: number
@@ -42,7 +42,7 @@ export function Costs() {
               <Card key={s.session}>
                 <details>
                   <summary>
-                    {s.total_usd === undefined ? 'no figure' : <Mono>{money(s.total_usd)}</Mono>} · {folder(s.project) ? <Mono>{folder(s.project)}</Mono> : 'unknown folder'} · {when(s.last)}
+                    {s.total_usd === undefined ? 'no figure' : <Mono>{money(s.total_usd)}</Mono>} · {s.name ? <Mono>{s.name}</Mono> : 'unknown project'} · {when(s.last)}
                   </summary>
                   <Stack gap={3} style={{ marginTop: 'var(--ink-space-3)' }}>
                     <span>Session <Mono>{s.session}</Mono>{s.calls ? <> · <Mono>{s.calls}</Mono> model calls</> : null}</span>

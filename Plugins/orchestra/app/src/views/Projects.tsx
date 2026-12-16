@@ -1,10 +1,16 @@
-import { Card, EmptyState, Mono, PageHeader, Stack, Table } from '@ink/react'
+import { Button, Card, EmptyState, Mono, PageHeader, Stack, Table } from '@ink/react'
 import type { Column } from '@ink/react'
 import type { HubData, ProjectRow } from '../hub'
 import { when } from '../lib'
+import { post } from '../api'
 import { Runs } from './Runs'
 
 const title = (hub: HubData, id: string): string => id === 'orchestra' ? 'Orchestra' : hub.plugins.find(p => p.id === id)?.title ?? id
+/** Out of the picker and the lists, or back. Nothing is deleted. */
+function hide(key: string, hidden: boolean): void {
+  post('api/hide', { key, hidden }).then(() => location.reload())
+}
+
 const summary = (s: { label: string; value: string }[]): string => s.map(x => `${x.value} ${x.label}`).join(' · ')
 
 export function Projects({ hub }: { hub: HubData }) {
@@ -18,10 +24,18 @@ export function Projects({ hub }: { hub: HubData }) {
     <>
       <PageHeader title="Projects" />
       <Card flush>
-        <Table rows={hub.projects} columns={columns} rowKey={p => p.key}
+        <Table rows={hub.projects.filter(p => !p.hidden)} columns={columns} rowKey={p => p.key}
           onRowClick={p => { location.hash = `#/projects/${encodeURIComponent(p.key)}` }}
           empty={<EmptyState title="No projects recorded yet." />} />
       </Card>
+      {hub.projects.some(p => p.hidden) && (
+        <details style={{ marginTop: 'var(--ink-space-4)' }}>
+          <summary>Hidden ({hub.projects.filter(p => p.hidden).length})</summary>
+          {hub.projects.filter(p => p.hidden).map(p => (
+            <div key={p.key} style={{ marginTop: 'var(--ink-space-2)' }}><Mono>{p.name}</Mono> <Button onClick={() => hide(p.key, false)}>Show again</Button></div>
+          ))}
+        </details>
+      )}
     </>
   )
 }
@@ -32,7 +46,8 @@ export function ProjectPage({ hub, id }: { hub: HubData; id: string }) {
   if (!project) return <EmptyState title="No such project." />
   return (
     <>
-      <PageHeader title={project.name} subtitle={<Mono>{project.paths[0] ?? project.key}</Mono>} />
+      <PageHeader title={project.name} subtitle={<Mono>{project.paths[0] ?? project.key}</Mono>}
+        actions={<Button onClick={() => hide(project.key, !project.hidden)}>{project.hidden ? 'Show in the list' : 'Hide from the list'}</Button>} />
       <Stack gap={4}>
         {project.plugins.map(u => {
           const plugin = hub.plugins.find(p => p.id === u.plugin)
@@ -40,7 +55,8 @@ export function ProjectPage({ hub, id }: { hub: HubData; id: string }) {
             <Card key={u.plugin} title={title(hub, u.plugin)} subtitle={<>Last used {when(u.last_used)}</>}>
               <Stack gap={2}>
                 <span>{summary(u.summary) || 'Nothing to count yet.'}</span>
-                {plugin && <a href={`#/${plugin.id}${u.route ? `/${u.route}` : ''}`}>Open {plugin.title}</a>}
+                {u.url && <a href={u.url} target="_blank" rel="noreferrer">Open the atlas</a>}
+                {plugin && !plugin.note && <a href={`#/${plugin.id}${u.route ? `/${u.route}` : ''}`}>Open {plugin.title}</a>}
               </Stack>
             </Card>
           )

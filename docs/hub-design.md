@@ -118,6 +118,8 @@ from several mods can share one line without naming each other is that plan's to
 - The hub serves the built `index.html` itself, at `/p/<id>/`: `__TOKEN__` becomes the hub's token and any other
   `content="__X__"` becomes empty. So an app's page must work with those empty.
 - Calls under `/p/<id>/api/` go to the plugin's server with `X-Token` (and a `t=` query) swapped for its token.
+- The sidebar has one entry per plugin; `nav` becomes tabs above that plugin's page. A plugin with no app declares
+  `note` instead of `dist`: the hub shows it, with the `url` of each of its registry entries.
 - A framed page is told it is embedded by its frame's name, `ink-embedded`; Ink's `AppShell` then draws the page alone.
 
 ## The phone

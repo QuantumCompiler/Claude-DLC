@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.3
+
+- A clone of a repository on this computer (of a worktree, say) is that repository's project. Temporary folders and
+  plugins' data folders are no longer written to your own hub as projects.
+
 ## 0.16.2
 
 - **Filter by repository lists each repository once.** It grouped by folder, so every review of a PR in a fresh clone
