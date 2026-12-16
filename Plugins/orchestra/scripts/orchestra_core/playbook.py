@@ -899,7 +899,7 @@ def report(state: dict, data_dir: Path, costs: dict | None, cost_error: str | No
     if state.get("review_history"):
         h = state["review_history"][-1]
         if h["verdict"] != "pass":
-            lines += [f"Last review asked for changes ({'fixed afterwards' if ok else 'still open'}):", h["issues"].strip()]
+            lines += [f"Last review asked for changes ({'then fixed, not reviewed again' if ok else 'still open'}):", h["issues"].strip()]
     lines += routine_lines(state)
     lines += gate_report_lines(state)
     if costs is not None:

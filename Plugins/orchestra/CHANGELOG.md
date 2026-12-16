@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.1
+
+- A build's report says a last review's fixes were not reviewed again, instead of "fixed afterwards".
+- The narrow-window navigation fix (Ink 0.5.1).
+
 ## 0.18.0
 
 - `orchestra.py app-data default` keeps a default build routine for a persona's app.

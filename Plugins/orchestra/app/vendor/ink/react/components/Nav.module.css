@@ -29,5 +29,10 @@
   .hasTabs .main { padding-bottom: calc(var(--ink-row-height) * 2 + env(safe-area-inset-bottom, 0px)); }
   .hasTabs .tabBar { display: flex; box-sizing: border-box; min-height: var(--ink-bar-bottom); position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; padding-bottom: env(safe-area-inset-bottom, 0px); background: var(--ink-surface-0); border-top: var(--ink-border) solid var(--ink-line); }
   .side { position: static; height: auto; border-right: 0; border-bottom: var(--ink-border) solid var(--ink-line); }
+  /* Without a tab bar the navigation sits above the page: items run in rows, one row a group, so the page is in sight. */
+  .shell:not(.hasTabs) .side { gap: var(--ink-space-2); padding: var(--ink-space-3); }
+  .shell:not(.hasTabs) .side .nav .nav { flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .shell:not(.hasTabs) .side .item { width: auto; }
+  .shell:not(.hasTabs) .side .group { padding: 0 var(--ink-space-2); }
   .content { padding: var(--ink-space-4); }
 }
