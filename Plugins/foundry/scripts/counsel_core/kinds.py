@@ -257,7 +257,7 @@ def _look_save(d):
 def _engine_existing(what):
     def existing():
         return [{k: x.get(k) for k in ('name', 'source', 'description', 'title') if x.get(k)}
-                for x in builds.library(os.getcwd())[what]]
+                for x in builds.library(os.getcwd(), 'here')[what]]
     return existing
 
 
@@ -312,37 +312,37 @@ ROUTINE_GUIDE = ('A routine is a choice of installed review skills. Use pick_man
                  'skill that doesn\'t exist yet is made first, as its own draft. Never reuse a name.' + NONE_YET)
 
 KINDS = [
-    {'id': 'skill', 'title': 'Review skill', 'writes': 'a new skill file in your skills folder',
+    {'id': 'skill', 'side': 'review', 'title': 'Review skill', 'writes': 'a new skill file in your skills folder',
      'starter': 'a new review skill', 'guide': SKILL_GUIDE, 'see': {'label': 'See Routines & Skills', 'hash': '#/routines'},
      'existing': _skill_existing, 'check': _skill_check, 'lines': _skill_lines, 'save': _skill_save},
-    {'id': 'routine', 'title': 'Routine', 'writes': 'a new routine file in your routines folder',
+    {'id': 'routine', 'side': 'review', 'title': 'Review routine', 'writes': 'a new routine file in your routines folder',
      'starter': 'a new routine', 'guide': ROUTINE_GUIDE, 'see': {'label': 'See Routines & Skills', 'hash': '#/routines'},
      'existing': _routine_existing, 'check': _routine_check, 'lines': _routine_lines, 'save': _routine_save},
-    {'id': 'policy', 'title': 'Automation policy',
+    {'id': 'policy', 'side': 'review', 'title': 'Automation policy',
      'writes': 'a new automatic review policy, switched off and in draft mode', 'starter': 'an automation policy',
      'guide': _policy_guide, 'see': {'label': 'See Automation', 'hash': '#/automation'},
      'existing': _policy_existing, 'check': _policy_check, 'lines': _policy_lines, 'post': _policy_post},
-    {'id': 'settings', 'title': 'Settings change', 'writes': 'your settings.toml', 'starter': 'a settings change',
+    {'id': 'settings', 'side': 'app', 'title': 'Settings change', 'writes': 'your settings.toml', 'starter': 'a settings change',
      'guide': 'The draft: {"set": {"<setting>": "<value>"}}; list_existing gives each setting, its value and choices. '
               'Phone access and the daily limit of automatic reviews are changed only on the Settings page.',
      'see': {'label': 'See Settings', 'hash': '#/settings'},
      'existing': _settings_existing, 'check': _settings_check, 'lines': _settings_lines, 'save': _settings_save},
-    {'id': 'look', 'title': 'Look of the app', 'writes': 'ui/custom.css in your data folder',
+    {'id': 'look', 'side': 'app', 'title': 'Look of the app', 'writes': 'ui/custom.css in your data folder',
      'starter': 'a change to how the app looks',
      'guide': 'The look is changed by setting the app\'s --ink-* style names (list_existing gives them). The draft: '
               '{"both"|"light"|"dark": {"--ink-accent": "#1f6feb"}}, or {"reset": true} for the shipped look. A change '
               'styles can\'t make (a new page, a moved control) is a change to the plugin itself: say so, and stop.',
      'see': {'label': 'Reload to see it', 'reload': True},
      'existing': _look_existing, 'check': _look_check, 'lines': _look_lines, 'save': _look_save},
-    {'id': 'build-routine', 'title': 'Build routine', 'writes': 'a new routine file in your build routines folder',
+    {'id': 'build-routine', 'side': 'build', 'title': 'Build routine', 'writes': 'a new routine file in your build routines folder',
      'starter': 'a new build routine', 'guide': BUILD_ROUTINE_GUIDE,
      'see': {'label': 'See Routines & Rules', 'hash': '#/library'}, 'existing': _engine_existing('routines'),
      'check': _engine_check('build-routine'), 'lines': _engine_lines('build-routine'), 'save': _engine_save('build-routine')},
-    {'id': 'build-skill', 'title': 'Build skill', 'writes': 'a new skill file in your build skills folder',
+    {'id': 'build-skill', 'side': 'build', 'title': 'Build skill', 'writes': 'a new skill file in your build skills folder',
      'starter': 'a new build skill', 'guide': BUILD_SKILL_GUIDE,
      'see': {'label': 'See Routines & Rules', 'hash': '#/library'}, 'existing': _engine_existing('skills'),
      'check': _engine_check('build-skill'), 'lines': _engine_lines('build-skill'), 'save': _engine_save('build-skill')},
-    {'id': 'rules', 'title': 'Rules file', 'writes': 'a new rules file in your rules folder', 'starter': 'a new rules file',
+    {'id': 'rules', 'side': 'build', 'title': 'Rules file', 'writes': 'a new rules file in your rules folder', 'starter': 'a new rules file',
      'guide': RULES_GUIDE, 'see': {'label': 'See Routines & Rules', 'hash': '#/library'},
      'existing': _engine_existing('rules'), 'check': _engine_check('rules'), 'lines': _engine_lines('rules'),
      'save': _engine_save('rules')},
@@ -354,7 +354,7 @@ def listing() -> list:
     out = []
     for k in KINDS:
         guide = k.get('guide')
-        out.append({'id': k['id'], 'title': k['title'], 'writes': k['writes'], 'available': 'check' in k,
+        out.append({'id': k['id'], 'side': k['side'], 'title': k['title'], 'writes': k['writes'], 'available': 'check' in k,
                     'note': k.get('note', ''), 'starter': k.get('starter', ''),
                     'guide': guide() if callable(guide) else guide or ''})
     return out

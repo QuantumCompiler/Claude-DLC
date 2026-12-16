@@ -15,12 +15,12 @@ const PAGES: Page[] = [
   { title: 'New Review', href: '#/reviews/new', words: 'new review start run self peer pr mr branch repository repo folder local copy' },
   { title: 'Automation', href: '#/automation', words: 'automation automatic auto review policy policies post approve schedule background daily limit' },
   { title: 'New automatic review policy', href: '#/automation', words: 'new automatic review policy set up auto automation' },
-  { title: 'Routines & Skills', href: '#/routines', words: 'routines skills review skills' },
-  { title: 'New routine', href: '#/routines/new', words: 'create new routine' },
+  { title: 'Review routines & skills', href: '#/routines', words: 'review routines skills review skills' },
+  { title: 'New review routine', href: '#/routines/new', words: 'create new review routine' },
   { title: 'New review skill', href: '#/create', words: 'create new skill review skill', chat: 'a new review skill' },
   { title: 'New build', href: '#/builds/new', words: 'build start new issue ticket change' },
   { title: 'Build runs', href: '#/builds', words: 'builds ports runs engine' },
-  { title: 'Routines & Rules', href: '#/library', words: 'build routines build skills rules files' },
+  { title: 'Build routines & skills', href: '#/library', words: 'build routines build skills rules files' },
   { title: 'New build routine', href: '#/create', words: 'create new build routine', chat: 'a new build routine' },
   { title: 'Create', href: '#/create', words: 'create chat make' },
   { title: 'Store', href: '#/store', words: 'store install share shared download update community marketplace' },
@@ -40,11 +40,11 @@ function settingItems(): SettingItem[] {
       })
     }
   }
-  out.push({ kind: 'setting', title: 'Default routine', detail: 'Routines & Skills · what a bare /foundry:run self and New Review start with', href: '#/routines', hay: 'default routine defaults' })
+  out.push({ kind: 'setting', title: 'Default review routine', detail: 'Review routines & skills · what a bare /foundry:run self and New Review start with', href: '#/routines', hay: 'default routine defaults' })
   return out
 }
 
-const KIND_LABELS: Record<string, string> = { page: 'Pages', setting: 'Settings', review: 'Reviews', finding: 'Findings', routine: 'Routines', skill: 'Review skills' }
+const KIND_LABELS: Record<string, string> = { page: 'Pages', setting: 'Settings', review: 'Reviews', finding: 'Findings', routine: 'Review routines', skill: 'Review skills' }
 const KIND_ORDER = ['page', 'review', 'finding', 'routine', 'skill', 'setting']
 
 /** In look-only mode on the phone, Create is not offered. */

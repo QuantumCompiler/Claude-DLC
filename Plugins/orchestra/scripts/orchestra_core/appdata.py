@@ -5,6 +5,7 @@ server never reads the engine's data folder or repeats its formats.
 Standard library only. No model calls."""
 from __future__ import annotations
 
+import json
 import os
 import re
 import time
@@ -88,7 +89,32 @@ def library(data_dir: Path, project: Path | None) -> dict:
         except routines.RoutineError as exc:
             item["problem"] = str(exc)
         found_skills.append(item)
-    return {"routines": found_routines, "skills": found_skills, "rules": _rules_files(project, data_dir)}
+    return {"routines": found_routines, "skills": found_skills, "rules": _rules_files(project, data_dir),
+            "default": default_routine(data_dir)}
+
+
+def default_routine(data_dir: Path) -> str:
+    """The build routine a build with none named starts on, or ''."""
+    try:
+        name = json.loads((data_dir / "app-defaults.json").read_text()).get("build_routine", "")
+    except (OSError, ValueError, AttributeError):
+        return ""
+    return name if isinstance(name, str) else ""
+
+
+def set_default(data_dir: Path, project: Path | None, name: str) -> dict:
+    """Makes a build routine the default; '' for none. It has to be one `project` can use."""
+    if name:
+        known = routines.routine_files(project, data_dir).get(name)
+        try:
+            ok = bool(known) and routines.parse_routine(_text(known[0]), known[0])["kind"] == "build"
+        except routines.RoutineError:
+            ok = False
+        if not ok:
+            return {"error": f"there is no build routine named {name} here"}
+    data_dir.mkdir(parents=True, exist_ok=True)
+    (data_dir / "app-defaults.json").write_text(json.dumps({"build_routine": name}) + "\n")
+    return {"default": name}
 
 
 # ------------------------------------------------------------------ making one

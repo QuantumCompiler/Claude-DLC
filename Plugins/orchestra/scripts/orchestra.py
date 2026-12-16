@@ -522,6 +522,9 @@ def cmd_app_data(args) -> int:
         out = appdata.run(data_dir, args.session or "", args.run or "")
     elif args.what == "library":
         out = appdata.library(data_dir, project)
+    elif args.what == "default":
+        out = appdata.set_default(data_dir, project, args.name or "") if args.name is not None \
+            else {"default": appdata.default_routine(data_dir)}
     else:
         try:
             draft = json.loads(Path(args.input).read_text())
@@ -687,12 +690,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--wait", type=float, default=packs.STOP_WAIT_S, help="seconds to wait for the run to end")
 
     p = sub.add_parser("app-data", help="runs, routines and rules files as JSON, for a persona's app")
-    p.add_argument("what", choices=("runs", "run", "library", "check", "save"))
+    p.add_argument("what", choices=("runs", "run", "library", "default", "check", "save"))
     p.add_argument("--project-key", help="runs of one project only")
     p.add_argument("--project-dir", help="the folder whose .claude/orchestra files are included")
     p.add_argument("--session")
     p.add_argument("--run")
     p.add_argument("--kind")
+    p.add_argument("--name", help="with default: the build routine to make the default, '' for none")
     p.add_argument("--input", help="the draft, a JSON file {name, text}")
 
     args, extra = parser.parse_known_args(argv)

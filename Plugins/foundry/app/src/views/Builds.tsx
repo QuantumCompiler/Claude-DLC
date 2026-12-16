@@ -58,7 +58,10 @@ function NewBuild() {
   const [how, setHow] = useState('')
   const [started, setStarted] = useState<Started | null>(null)
   const [error, setError] = useState('')
-  useEffect(() => { api<Library>('api/library').then(setLibrary).catch((e: Error) => setError(e.message)) }, [])
+  useEffect(() => { api<Library>('api/library?project=here').then(d => {
+      setLibrary(d)
+      if (d.routines.some(r => r.name === d.default && !r.problem)) setHow(h => h || 'routine:' + d.default)
+    }).catch((e: Error) => setError(e.message)) }, [])
 
   const options = [{ value: '', label: 'Let Claude work it out' },
     ...(library?.routines ?? []).filter(r => r.kind === 'build' && !r.problem).map(r => ({ value: 'routine:' + r.name, label: 'Routine: ' + r.name })),

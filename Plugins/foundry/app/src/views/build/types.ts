@@ -10,4 +10,4 @@ export interface LibraryItem {
   kind?: string
 }
 
-export interface Library { routines: LibraryItem[]; skills: LibraryItem[]; rules: LibraryItem[] }
+export interface Library { routines: LibraryItem[]; skills: LibraryItem[]; rules: LibraryItem[]; default: string }

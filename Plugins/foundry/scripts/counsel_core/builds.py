@@ -15,6 +15,7 @@ from . import engine, project
 NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$')
 RUN_ID = re.compile(r'^[A-Za-z0-9_-]*$')
 WHAT_MAX = 4000
+PARTS = ('routines', 'skills', 'rules')
 
 
 def _ask(*args) -> dict:
@@ -46,9 +47,42 @@ def folder_of(cwd: str | None, key: str) -> str | None:
 
 
 def library(cwd: str | None, key: str = '') -> dict:
-    """Build routines, build skills and rules files: a project's own (see folder_of), then yours."""
-    cwd = folder_of(cwd, key)
+    """Build routines, build skills and rules files. A project's key or 'here': that one's own, then yours. No key
+    (all projects): every project's that has run a build, the session's first, each item saying whose it is."""
+    if key:
+        return _library_of(folder_of(cwd, key))
+    got = _library_of(cwd)
+    seen = {x['path'] for part in PARTS for x in got[part]}
+    folders = {}
+    for r in runs(cwd)['runs']:  # newest first: a project's latest folder that still holds its files
+        folder, own = r.get('project'), r.get('key')
+        if own and own not in folders and folder and os.path.isdir(os.path.join(folder, '.claude', 'orchestra')):
+            folders[own] = (folder, r.get('name') or own)
+    here = project.here(cwd) if cwd else ''
+    for own, (folder, name) in folders.items():
+        if own == here:
+            continue
+        for part in PARTS:
+            for x in _library_of(folder)[part]:
+                if x['path'] not in seen:
+                    seen.add(x['path'])
+                    got[part].append(x | {'source': name if x['source'] != 'yours' else 'yours'})
+    return got
+
+
+def _library_of(cwd: str | None) -> dict:
     return _ask('library', *(['--project-dir', cwd] if cwd else []))
+
+
+def set_default(name, cwd: str | None) -> dict:
+    """The default build routine; '' for none."""
+    if not (isinstance(name, str) and (name == '' or NAME.match(name))):
+        raise ValueError('not a routine name')
+    return _ask('default', '--name', name, *(['--project-dir', cwd] if cwd else []))
+
+
+def default() -> str:
+    return _ask('default')['default']
 
 
 def _with_draft(what: str, kind: str, draft, cwd: str | None) -> dict:
@@ -80,7 +114,7 @@ def command(body: dict, cwd: str | None) -> str:
     if routine and not NAME.match(routine):
         raise ValueError('not a routine name')
     if rules:
-        known = {r['path'] for r in library(cwd)['rules']}
+        known = {r['path'] for r in library(cwd, 'here')['rules']}
         if rules not in known or '"' in rules:
             raise ValueError('not one of the rules files')
     if not (what or rules):

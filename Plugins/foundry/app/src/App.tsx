@@ -29,7 +29,7 @@ interface NavDef { id: string; label: string; hash: string; icon: NavItem['icon'
 const NAV: NavDef[] = [
   { id: 'home', label: 'Home', hash: '#/', icon: 'home' },
   { id: 'builds', label: 'Runs', hash: '#/builds', icon: 'bolt', group: 'Build' },
-  { id: 'library', label: 'Routines & Rules', hash: '#/library', icon: 'list', tab: 'Rules', group: 'Build' },
+  { id: 'library', label: 'Routines & Skills', hash: '#/library', icon: 'list', tab: 'Skills', group: 'Build' },
   { id: 'reviews', label: 'Reviews', hash: '#/reviews', icon: 'doc', group: 'Counsel Review' },
   { id: 'automation', label: 'Automation', hash: '#/automation', icon: 'bolt', group: 'Counsel Review' },
   { id: 'routines', label: 'Routines & Skills', hash: '#/routines', icon: 'list', tab: 'Skills', group: 'Counsel Review' },
@@ -157,7 +157,7 @@ export function App() {
     <AppShell
       name="Foundry"
       nav={<SideNav items={side} current={view} onSelect={select} />}
-      tabs={PHONE ? <TabBar items={tabs} current={view} onSelect={select} /> : undefined}
+      tabs={PHONE ? <TabBar items={tabs} current={view === 'library' ? 'routines' : view} onSelect={select} /> : undefined}
       footer={<>
         {!EMBEDDED && list.length > 0 && (
           <Select label="Project" value={shownProject} onChange={e => pick(e.target.value)}
