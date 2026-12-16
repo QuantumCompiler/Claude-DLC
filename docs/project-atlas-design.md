@@ -1,13 +1,13 @@
 # Design: Project Atlas, the skill grown into a plugin
 
-Status: proposed, 2026-12-15. Design only. The open choices are [at the end](#decisions-for-the-user); the text below
-follows the recommendation for each.
+Status: decided, 2026-12-15. The user's decisions are recorded [at the end](#decisions).
 
 ## Goal
 
 One plugin that gives any project what Sovereign has: the repository holds the truth (tickets, releases, roadmap), a
 build turns it into the **Project Atlas** page, and that page is the project's Claude artifact, kept in step by a gate
-that refuses to publish a stale copy.
+that refuses to publish a stale copy. Every project's atlas is listed in one **Library**, made to be opened on a
+phone.
 
 ## What exists today
 
@@ -166,6 +166,54 @@ it. The hidden `backlog` skill lets the model answer "what is next?" and write t
 `info` gives the artifact link for the phone (the user signed in to claude.ai) and a `127.0.0.1` preview of the built
 folder for this computer. There is no phone listener and no separate app: **the atlas is the app**.
 
+## The Library
+
+One place that lists every project's atlas made with the plugin, opened mainly on the user's phone.
+
+### A Library artifact, not a served page
+
+| | A Library artifact (chosen) | A page the plugin serves with phone access, as Orchestra and Counsel Review do |
+| --- | --- | --- |
+| On the phone | The Claude app or claude.ai, anywhere, signed in | A browser on the same network or tailnet, behind a sign-in code |
+| Needs the computer | No | Yes: awake, with the server running |
+| Figures | As of each project's last publish, like the atlases they link to | As of now |
+| Code | One page and a few database rows | A server, a phone listener, a sign-in page |
+
+The atlases are artifacts, so a list of them is only as useful as it is reachable where they are. Fresher figures would
+not help: the atlas a row opens is the published one.
+
+### The page
+
+A private artifact titled **Project Atlas Library**, in the atlas's look, laid out for a phone first. One card per
+project: its name, a link to its atlas, what is being built, what needs the user, tickets closed of all, and when it was
+published. Cards that need the user come first, then the latest published. An empty Library says how to add one.
+
+### Where the list is kept
+
+In the Library artifact's own database (the `db` capability): one row per project, `atlases/<id>`, written with
+`db_write`. The page reads the rows live, so adding a project never republishes the page and two projects publishing at
+once cannot overwrite each other. `<id>` comes from the repository's remote (`owner-name`), or from `project` in
+`atlas.json` when there is none.
+
+```json
+{"name": "Sovereign", "url": "https://claude.ai/artifact/...", "published": "2026-12-15T18:00:00Z",
+ "closed": 800, "total": 979, "building": "v0.5.0", "needs_you": 2}
+```
+
+The only thing kept outside it is which artifact is the Library: `library.json` in the plugin's data folder. A new
+computer finds it by its title with `list_artifacts`, and makes one only when there is none.
+
+### How an atlas joins
+
+- **`create`** adds the row after the first publish, making the Library first if the user has none. Adopting an existing
+  atlas adds it the same way.
+- **`publish`** writes the row again after every publish, from `atlas.py entry`, so the figures match the atlas. It also
+  republishes the Library's page when the plugin carries a newer one.
+- **Removing** a project is a capability of `create`. It deletes the row, never the atlas.
+
+A Library that cannot be written never fails a publish: the skill says so and the next publish writes the row.
+`info` prints the Library's link with the project's own.
+
 ## The mod and MCP
 
 - **Button.** `◆ Atlas` in the shared row above the prompt, only in a repository with an `atlas.json`. It opens the
@@ -210,14 +258,14 @@ builder.
 
 ## The existing skill
 
-It becomes `/project-atlas:create`; its references and builder move into the plugin with their history (`git mv`).
-`Skills/create-project-atlas/SKILL.md` stays for two releases as a few lines that point to the new command, then goes,
-along with the link in `~/.claude/skills`. A project that already copied the builder keeps working until `create`
-adopts it.
+It becomes `/project-atlas:create`, and is deleted when the plugin ships (step 4), with no pointer left behind:
+`Skills/create-project-atlas`, its link in `~/.claude/skills`, its row in `projects.md`, its line in the README, and its
+part of the `skill` routine. Until then it stays as it is, and the plugin works from a copy of its builder. A project
+that already copied the builder keeps working until `create` adopts it.
 
 ## Tests and the build routine
 
-- The skill's `tests/run.py` and fixtures move with the builder.
+- The skill's `tests/run.py` and fixtures go with the builder.
 - Sovereign's `test_atlas.py` cases are ported to the `files` source, over a fixture queue in a temporary git
   repository.
 - Gate tests: each refusal, over local bare remotes. No network.
@@ -225,8 +273,8 @@ adopts it.
 - `claude plugin test .`, and the front-matter test that only `create`, `info` and `publish` are visible.
 - A browser pass at the four sizes before a release, as `design.md` describes. It is not automated.
 
-`.claude/orchestra/routines/project-atlas.toml`, with the `atlas-builder` skill moved to the new paths and
-`skill-folder` for the skill texts:
+`.claude/orchestra/routines/project-atlas.toml`, with an `atlas-plugin` build skill for the new paths, and `skill-folder`
+for the skill texts from step 4:
 
 ```toml
 check = [
@@ -236,8 +284,8 @@ check = [
 ]
 ```
 
-`projects.md` gets a Project Atlas row (folder `Plugins/project-atlas`, routine `project-atlas`) in place of Create
-Project Atlas.
+`projects.md` gets a Project Atlas row (folder `Plugins/project-atlas`, routine `project-atlas`), which replaces Create
+Project Atlas at step 4.
 
 ## Migration plan
 
@@ -245,31 +293,35 @@ Each step is one `/orchestra:build` job, ships on its own and leaves Sovereign a
 
 | Step | Does | Done when |
 | --- | --- | --- |
-| 1 | Plugin skeleton, builder and tests moved, routine, `projects.md`, skill stub | The moved tests pass; the plugin installs |
+| 1 | Plugin skeleton, a copy of the builder and its tests, routine, `projects.md` | The copied tests pass; the plugin's manifests are valid |
 | 2 | `files` source, `check`, `releases.md`, tag rule, In review, pull request lines, config keys | Sovereign's test cases pass; the comparison above shows no other difference |
 | 3 | `gate`, `plan`, `published`, `status` | Gate and plan tests pass |
-| 4 | The three commands, the hidden skill, `serve` | Front-matter test passes; a new scratch project gets an atlas end to end |
-| 5 | The button, and the shared row with Orchestra and Counsel Review | `claude plugin test`; seen in the desktop app |
-| 6 | Sovereign's cutover (its own repository and sessions) | The same artifact, published by the plugin |
-| 7 | `search.json` shards | A fixture over the limit publishes |
+| 4 | The three commands, the hidden skill, `serve`; the old skill deleted | Front-matter test passes; a new scratch project gets an atlas end to end |
+| 5 | The Library: its page, `entry`, the rows | Two scratch projects show in it; a row's link opens its atlas on the phone |
+| 6 | The button, and the shared row with Orchestra and Counsel Review | `claude plugin test`; seen in the desktop app |
+| 7 | Sovereign's cutover (its own repository and sessions) | The same artifact, published by the plugin |
+| 8 | `search.json` shards | A fixture over the limit publishes |
 
-Steps 4 and 6 publish artifacts, so each asks first.
+Steps 4, 5 and 7 publish artifacts, so each asks first.
 
 ## Not verified
 
 - That a plugin's mod can open the local preview in the browser pane for this server (the two existing mods do it for
   theirs).
 - The artifact's limit on total files or size across several publishes. Only the per-call limits above are documented.
+- That a link from the Library to an atlas opens well in the Claude app on the phone. Step 5 tries it before the Library
+  counts as done.
 - Sovereign's builder and the skill's have not been compared output for output; step 2 does that.
 
-## Decisions for the user
+## Decisions
 
-| # | Question | Options (recommended first) |
-| --- | --- | --- |
-| 1 | The atlas's look | **Keep its own** · an Ink brand with the same colours · restyle to Ink's violet |
-| 2 | Where the builder lives | **In the plugin** · copied into each project, with a version check |
-| 3 | A new project's queue | **Ticket files in the repository** · ask each time · GitHub Issues |
-| 4 | The main command's name | **`publish`** · `sync` · `build` |
-| 5 | The old skill | **A pointer for two releases** · delete at once · keep both |
-| 6 | First version's extras | **No MCP server, no React app** · add an MCP server · add a status app on Ink |
-| 7 | When Sovereign moves | **Between releases, after the comparison** · as soon as it passes · Sovereign keeps its own builder |
+Made by the user, 2026-12-15.
+
+1. **The atlas keeps its own look.**
+2. **The builder lives in the plugin.**
+3. **A new project's queue is ticket files in the repository.**
+4. **The main command is `/project-atlas:publish`.**
+5. **The old skill is deleted at once** when the plugin ships, with no pointer.
+6. **No MCP server and no app; a Library instead**, one place for every project's atlas, mainly for the phone. It is
+   designed as [above](#the-library), and the choice of an artifact over a served page is this design's.
+7. **Sovereign moves between releases.**
