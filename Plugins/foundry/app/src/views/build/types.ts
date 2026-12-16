@@ -8,6 +8,8 @@ export interface LibraryItem {
   description?: string
   title?: string
   kind?: string
+  /** A project's own file: the project's name. */
+  project?: string
 }
 
 export interface Library { routines: LibraryItem[]; skills: LibraryItem[]; rules: LibraryItem[]; default: string }

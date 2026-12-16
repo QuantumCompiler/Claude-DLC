@@ -77,6 +77,31 @@ class Builds(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'no build routine'):
             builds.set_default('nope', None)
 
+    def _project(self, name, routine):
+        folder = self.root / name
+        files = folder / '.claude' / 'orchestra' / 'routines'
+        files.mkdir(parents=True)
+        (files / f'{routine}.toml').write_text(f'name = "{routine}"\nkind = "build"\nskills = []\ncheck = ["true"]\n')
+        return str(folder)
+
+    def test_another_projects_routine_can_be_the_default_from_all_projects_or_its_own(self):
+        here, theirs = self._project('mine', 'ours'), self._project('sovereign', 'sovereign-item')
+        rows = {'runs': [{'key': 'sov', 'name': 'sovereign', 'project': theirs}]}
+        with mock.patch.object(builds, 'runs', return_value=rows):
+            got = builds.library(here)['routines']
+            self.assertEqual({(x['name'], x['project']) for x in got},
+                             {('ours', 'mine'), ('sovereign-item', 'sovereign')})
+            for cwd, key in ((here, ''), (None, ''), (here, 'sov')):
+                with self.subTest(cwd=cwd, key=key):
+                    self.assertEqual(builds.set_default('sovereign-item', cwd, key), {'default': 'sovereign-item'})
+
+    def test_a_default_this_project_does_not_have_is_kept_without_an_error(self):
+        here, theirs = self._project('mine', 'ours'), self._project('sovereign', 'sovereign-item')
+        builds.set_default('sovereign-item', theirs)
+        got = builds.library(here, 'here')
+        self.assertEqual(got['default'], 'sovereign-item')
+        self.assertEqual([x['name'] for x in got['routines']], ['ours'])
+
     def test_the_sessions_own_project_is_its_folder(self):
         self.assertEqual(builds.folder_of('/x', ''), '/x')
         self.assertEqual(builds.folder_of('/x', 'here'), '/x')

@@ -926,7 +926,7 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 from counsel_core import builds
                 if not isinstance(body, dict):
                     return self._json(400, {'error': 'name a routine'})
-                return self._answer(builds.set_default, body.get('name'), cwd)
+                return self._answer(builds.set_default, body.get('name'), cwd, str(body.get('project') or ''))
             if path == '/api/triage':
                 return self._answer(set_triage, body)
             if path == '/api/review/decision':
