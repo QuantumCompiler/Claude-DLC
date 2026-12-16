@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.1
+
+- `page_server.py --preview PORT` for a one-click preview entry: the page needs no token link, so anything on this
+  computer can use the app while it runs. Sessions' servers are unchanged.
+
 ## 0.11.0
 
 - A `review` job pack (`persona.json`, `packs/review.json`, `scripts/pack.py`) lets Orchestra's engine run a

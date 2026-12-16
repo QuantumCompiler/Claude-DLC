@@ -44,7 +44,7 @@ PAGE_POLICY = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-
 
 
 def make_handler(token: str, page: str, port_box: list, data_dir: Path, project: Path | None, seen: list,
-                 hosts: list | None = None, attempts=None, assets: Path | None = None):
+                 hosts: list | None = None, attempts=None, assets: Path | None = None, preview: bool = False):
     """With `hosts`, the handler is the phone's: it answers to those names, signs in by code, and only reads.
     `assets` is the folder /assets/<name> files are read from (the page's own assets/ folder)."""
     remote = hosts is not None
@@ -195,7 +195,9 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                     return self._json(403, {'error': 'forbidden'})
                 seen[0] = time.monotonic()
                 return self._asset(urlparse(self.path).path)
-            if not self._allowed():
+            # A preview server (--preview) hands its page, token included, to anything on this computer.
+            open_page = preview and urlparse(self.path).path == '/'
+            if not self._allowed(need_token=not open_page):
                 return self._json(403, {'error': 'forbidden'})
             seen[0] = time.monotonic()
             path = urlparse(self.path).path
@@ -245,6 +247,8 @@ def main(argv=None) -> int:
     p.add_argument('--project', help='the project whose .claude/orchestra.json is "This project"')
     p.add_argument('--page', default=str(Path(__file__).resolve().parent.parent / 'app' / 'dist' / 'index.html'))
     p.add_argument('--idle', type=float, default=IDLE_SECONDS)
+    p.add_argument('--preview', type=int, metavar='PORT', help='serve on this port until stopped, the page needing no '
+                   'token: any program on this computer can then read and change what the app can')
     a = p.parse_args(argv)
     try:
         data_dir = cfg.resolve_data_dir(a.data)
@@ -255,8 +259,9 @@ def main(argv=None) -> int:
     assets = Path(a.page).resolve().parent / 'assets'
     token = secrets.token_urlsafe(24)
     port_box, seen = [0], [time.monotonic()]
-    server = ThreadingHTTPServer(('127.0.0.1', 0), make_handler(
-        token, page, port_box, data_dir, Path(a.project) if a.project else None, seen, assets=assets))
+    server = ThreadingHTTPServer(('127.0.0.1', a.preview or 0), make_handler(
+        token, page, port_box, data_dir, Path(a.project) if a.project else None, seen, assets=assets,
+        preview=a.preview is not None))
     server.daemon_threads = True
     port_box[0] = server.server_address[1]
     print(json.dumps({'port': port_box[0], 'token': token,
@@ -291,7 +296,8 @@ def main(argv=None) -> int:
             if not keep and time.monotonic() - seen[0] > a.idle:
                 server.shutdown()
                 return
-    threading.Thread(target=watch_idle, daemon=True).start()
+    if a.preview is None:  # a preview server runs until stopped and opens nothing on the network
+        threading.Thread(target=watch_idle, daemon=True).start()
     try:
         server.serve_forever(poll_interval=0.5)
     finally:
