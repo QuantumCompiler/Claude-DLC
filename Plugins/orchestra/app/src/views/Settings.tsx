@@ -1,0 +1,241 @@
+import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
+import { Badge, Banner, Button, Card, Mono, PageHeader, Progress, Section, Select, Stack, TextField, Toggle } from '@ink/react'
+import { get, post } from '../api'
+
+type Row = {
+  key: string
+  kind: 'bool' | 'int' | 'list' | 'str'
+  value: unknown
+  default: unknown
+  source: string
+  user: unknown
+  project: unknown
+  readonly: boolean
+  comment?: string
+}
+type Described = {
+  scopes: { user: string; project: string | null }
+  environment: string | null
+  settings: Row[]
+  remote: boolean
+}
+type Scope = 'user' | 'project'
+type Status = { text: string; kind: 'ok' | 'bad' } | null
+
+const MODELS = ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-2']
+
+const GROUPS: { title: string; test: (k: string) => boolean }[] = [
+  { title: 'Switches', test: k => k === 'enabled' || k === 'digest.enabled' || k === 'gatekeeper.enabled' },
+  { title: 'Read gate', test: k => k.startsWith('gate.') },
+  { title: 'Digest', test: k => k.startsWith('digest.') || k === 'read_directly' },
+  { title: 'Output filter', test: k => k.startsWith('filter.') },
+  { title: 'Playbook', test: k => k.startsWith('playbook.') },
+  { title: 'Conductor', test: k => k.startsWith('conduct.') },
+  { title: 'Phone', test: k => k.startsWith('app.') },
+  { title: 'Status line names', test: k => k.startsWith('roles.') },
+  { title: 'Tuning', test: () => true },
+]
+
+const LABELS: Record<string, string> = {
+  enabled: 'Orchestra', 'digest.enabled': 'Digest', 'gatekeeper.enabled': 'Gatekeeper',
+  'gate.read_min_bytes': 'Stop whole reads over (bytes)', 'gate.quiet_start_reads': 'Stay quiet for the first (reads)',
+  'digest.min_file_lines': 'Offer Digest from (lines)', 'digest.reader_model': 'Reader model', 'digest.step_up_model': 'Step-up model',
+  'digest.cache_max_mb': 'Cache limit (MB)', 'digest.reread_limit': 'Mark "read directly" after (re-reads)', read_directly: 'Always read directly',
+  'filter.noisy_commands': 'Noisy commands', 'filter.min_output_lines': 'Filter output from (lines)', 'filter.log_max_mb': 'Saved logs limit (MB)',
+  'playbook.inventory_model': 'Inventory model', 'playbook.draft_model': 'Draft model', 'playbook.max_fix_rounds': 'Fix rounds',
+  'playbook.max_reviews': 'Reviews', 'playbook.check_timeout_s': 'Stop a check command after (s)', 'playbook.check_wait_s': 'Wait for a check per call (s)',
+  'playbook.test_break_draft': 'Break drafts (testing only)', 'tune.min_runs': 'Runs before tuning',
+  'conduct.unit': 'One session per', 'conduct.title_pattern': 'Session title pattern', 'conduct.keep_finished': 'Keep finished sessions',
+  'conduct.conductor_does_no_work': 'Conductor does no work', 'conduct.merge_without_asking': 'Merge without asking',
+  'conduct.start_next_without_asking': 'Start the next unit without asking',
+  'app.phone_access': 'Open on your phone', 'app.phone_port': 'Port',
+  'roles.main': 'Main session', 'roles.reader': 'Reader', 'roles.deep_reader': 'Step-up reader', 'roles.inventory': 'Inventory',
+  'roles.draft': 'Draft', 'roles.strong_draft': 'Stepped-up draft', 'roles.review': 'Review',
+}
+
+function asText(kind: Row['kind'], v: unknown): string {
+  if (kind === 'bool') return v === true ? 'on' : 'off'
+  if (kind === 'list') return Array.isArray(v) ? v.join(', ') : String(v)
+  return String(v)
+}
+
+function sourceText(row: Row): string {
+  const s = row.source
+  if (s.startsWith('user')) return 'set for all projects'
+  if (s.startsWith('project')) return 'set for this project'
+  if (s.startsWith('environment')) return 'set by ' + s.slice(s.indexOf('(') + 1, -1)
+  return 'default'
+}
+
+function plural(n: number): string {
+  return `${n} change${n === 1 ? '' : 's'}`
+}
+
+export function Settings() {
+  const [described, setDescribed] = useState<Described | null>(null)
+  const [scope, setScope] = useState<Scope>('user')
+  const [edits, setEdits] = useState<Record<string, string>>({})
+  const [resets, setResets] = useState<string[]>([])
+  const [status, setStatus] = useState<Status>(null)
+  const [saving, setSaving] = useState(false)
+  // Bumped when the typed text must be dropped (saved, discarded, scope changed): the inputs start over from the values.
+  const [epoch, setEpoch] = useState(0)
+  // The same for one setting, when its edit is dropped by "Remove the value".
+  const [fresh, setFresh] = useState<Record<string, number>>({})
+
+  useEffect(() => {
+    let live = true
+    get<Described>('/api/settings').then(
+      d => { if (live) setDescribed(d) },
+      (e: Error) => { if (live) setStatus({ text: 'Could not read the settings: ' + e.message, kind: 'bad' }) },
+    )
+    return () => { live = false }
+  }, [])
+
+  const remote = !!described?.remote
+  const count = Object.keys(edits).length + resets.length
+  const shown = (row: Row) => (row.key in edits ? edits[row.key] : asText(row.kind, row.value))
+
+  /** Records an edit; back to the value in force is no edit. */
+  function setEdit(row: Row, text: string) {
+    setEdits(prev => {
+      const next = { ...prev }
+      if (text === asText(row.kind, row.value)) delete next[row.key]; else next[row.key] = text
+      return next
+    })
+    setResets(prev => prev.filter(k => k !== row.key))
+    setStatus(null)
+  }
+
+  function discard() {
+    setEdits({}); setResets([]); setStatus(null); setEpoch(e => e + 1)
+  }
+
+  function save() {
+    const n = count
+    if (!n) return
+    setSaving(true)
+    post<Described>('/api/settings', { scope, set: edits, reset: resets }).then(d => {
+      setDescribed(d); setEdits({}); setResets([]); setEpoch(e => e + 1)
+      setStatus({ text: `Saved ${plural(n)} ${scope === 'user' ? 'for all projects.' : 'for this project.'}`, kind: 'ok' })
+    }, (e: Error) => {
+      setStatus({ text: 'Not saved: ' + e.message, kind: 'bad' })
+    }).finally(() => setSaving(false))
+  }
+
+  function control(row: Row, ro: boolean): ReactNode {
+    const label = LABELS[row.key] || row.key
+    const value = shown(row)
+    if (row.kind === 'bool') {
+      return ro
+        ? <span>{label}: <Badge tone={value === 'on' ? 'ok' : 'neutral'}>{value}</Badge></span>
+        : <Toggle checked={value === 'on'} onChange={on => setEdit(row, on ? 'on' : 'off')} label={label} />
+    }
+    if (/_model$/.test(row.key)) {
+      const models = MODELS.includes(value) ? MODELS : [value, ...MODELS]
+      return <Select label={label} value={value} disabled={ro} options={models.map(m => ({ value: m, label: m }))} onChange={e => setEdit(row, e.target.value)} />
+    }
+    return (
+      <TextField
+        key={`${row.key}:${epoch}:${fresh[row.key] ?? 0}`}
+        label={label}
+        mono={row.kind === 'int' || row.kind === 'list'}
+        type={row.kind === 'int' ? 'number' : 'text'}
+        min={row.kind === 'int' ? 0 : undefined}
+        step={row.kind === 'int' ? 1 : undefined}
+        placeholder={row.kind === 'list' ? 'none (comma-separated)' : undefined}
+        defaultValue={value}
+        disabled={ro}
+        onChange={e => setEdit(row, e.target.value.trim())}
+        onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }}
+      />
+    )
+  }
+
+  function line(row: Row) {
+    const ro = row.readonly || remote
+    const resetting = resets.includes(row.key)
+    const changed = row.key in edits
+    const overridden = (scope === 'user' ? row.user : row.project) !== null
+    let badge: ReactNode
+    if (row.readonly && !remote) badge = <Badge>informational: change it in the agent's file</Badge>
+    else if (changed) badge = <Badge tone="accent">changed, not saved</Badge>
+    else if (resetting) badge = <Badge tone="warn">override removed on save</Badge>
+    else badge = <Badge>{sourceText(row)}</Badge>
+    return (
+      <Stack key={row.key} gap={2}>
+        {control(row, ro)}
+        <Stack row gap={2} align="center" wrap>
+          <Mono>{row.key}</Mono>
+          {badge}
+          {!ro && overridden && !resetting && (
+            <Button
+              variant="quiet"
+              size="s"
+              onClick={() => {
+                setEdits(prev => { const next = { ...prev }; delete next[row.key]; return next })
+                setResets(prev => (prev.includes(row.key) ? prev : [...prev, row.key]))
+                setStatus(null)
+                setFresh(prev => ({ ...prev, [row.key]: (prev[row.key] ?? 0) + 1 }))
+              }}
+            >
+              {scope === 'user' ? 'Remove the all-projects value' : "Remove this project's value"}
+            </Button>
+          )}
+        </Stack>
+        {row.comment && <span style={{ color: 'var(--ink-text-dim)', fontSize: 'var(--ink-text-s)' }}>{row.comment}</span>}
+      </Stack>
+    )
+  }
+
+  const scopeOptions = [{ value: 'user', label: 'All projects' }, ...(described?.scopes.project ? [{ value: 'project', label: 'This project' }] : [])]
+  const buckets = GROUPS.map(() => [] as Row[])
+  described?.settings.forEach(r => { buckets[GROUPS.findIndex(g => g.test(r.key))].push(r) })
+
+  return (
+    <>
+      <PageHeader
+        title="Settings"
+        actions={remote ? undefined : (
+          <>
+            <Button disabled={count === 0 || saving} onClick={discard}>Discard changes</Button>
+            <Button variant="primary" busy={saving} disabled={count === 0 || saving} onClick={save}>
+              {count ? `Save ${plural(count)}` : 'Save'}
+            </Button>
+          </>
+        )}
+      />
+      <Stack gap={4}>
+        {status && <Banner tone={status.kind}>{status.text}</Banner>}
+        {!described && !status && <Progress label="Loading…" />}
+        {described && (
+          <>
+            {!remote && (
+              <Select
+                label="Save to"
+                value={scope}
+                options={scopeOptions}
+                onChange={e => { setScope(e.target.value as Scope); setResets([]); setStatus(null) }}
+                hint={<>Saving to <Mono>{scope === 'user' ? described.scopes.user : described.scopes.project}</Mono>{scope === 'project' ? ' (wins over all projects)' : ''}</>}
+              />
+            )}
+            {remote && <span>Read only here. Change settings on your Mac.</span>}
+            {described.environment && (
+              <Banner tone="info">
+                {described.environment} is set in the environment: it decides whether Orchestra is on for this session, whatever "Orchestra" says below.
+              </Banner>
+            )}
+            {GROUPS.map((g, i) => buckets[i].length > 0 && (
+              <Section key={g.title} title={g.title}>
+                <Card>
+                  <Stack gap={5}>{buckets[i].map(line)}</Stack>
+                </Card>
+              </Section>
+            ))}
+          </>
+        )}
+      </Stack>
+    </>
+  )
+}

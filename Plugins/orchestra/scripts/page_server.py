@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The Orchestra app's local server (/orchestra:open and /orchestra:settings).
 
-Serves assets/app.html on 127.0.0.1, at a random port, behind a random token, reads what its pages show
+Serves app/dist/index.html (the built React app, with its files under app/dist/assets/) on 127.0.0.1, at a
+random port, behind a random token, reads what its pages show
 through orchestra_core.views, and reads and saves the
 settings through orchestra_core.settings, which checks every value and writes a scope's file all or nothing.
 
@@ -19,7 +20,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -29,11 +30,21 @@ from orchestra_core import settings as cfg  # noqa: E402
 
 IDLE_SECONDS = 600
 MAX_BODY = 1 << 20
+ASSET_TYPES = {
+    '.js': 'text/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.svg': 'image/svg+xml',
+    '.png': 'image/png',
+    '.woff2': 'font/woff2',
+}
+PAGE_POLICY = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+               "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
 
 
 def make_handler(token: str, page: str, port_box: list, data_dir: Path, project: Path | None, seen: list,
-                 hosts: list | None = None, attempts=None):
-    """With `hosts`, the handler is the phone's: it answers to those names, signs in by code, and only reads."""
+                 hosts: list | None = None, attempts=None, assets: Path | None = None):
+    """With `hosts`, the handler is the phone's: it answers to those names, signs in by code, and only reads.
+    `assets` is the folder /assets/<name> files are read from (the page's own assets/ folder)."""
     remote = hosts is not None
 
     class Handler(BaseHTTPRequestHandler):
@@ -70,13 +81,15 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
             self.send_header('Content-Length', '0')
             self.end_headers()
 
-        def _allowed(self) -> bool:
+        def _allowed(self, need_token: bool = True) -> bool:
             host = (self.headers.get('Host') or '').lower()
             port = port_box[0]
             if remote:
                 return self._local_name() and self._signed_in()
             if host not in (f'127.0.0.1:{port}', f'localhost:{port}'):
                 return False
+            if not need_token:
+                return True
             q = parse_qs(urlparse(self.path).query)
             given = self.headers.get('X-Token') or (q.get('t') or [''])[0]
             return secrets.compare_digest(given, token)
@@ -88,9 +101,7 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
             self.send_header('Cache-Control', 'no-store')
             self.send_header('X-Content-Type-Options', 'nosniff')
             if kind.startswith('text/html'):
-                self.send_header('Content-Security-Policy', policy or
-                                 "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
-                                 "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
+                self.send_header('Content-Security-Policy', policy or PAGE_POLICY)
             self.end_headers()
             self.wfile.write(body)
 
@@ -135,9 +146,29 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._json(404, {'error': 'no such run'})
             return self._json(200, value)
 
+        def _asset(self, path: str):
+            """A file of the app's assets/ folder: no data in it, so no token (the host check and sign-in still apply)."""
+            name = unquote(path[len('/assets/'):])
+            kind = ASSET_TYPES.get(Path(name).suffix.lower())
+            if assets is None or kind is None or not name or '/' in name or '\\' in name or '..' in name:
+                return self._json(404, {'error': 'not found'})
+            file = assets / name
+            if not file.is_file():
+                return self._json(404, {'error': 'not found'})
+            try:
+                body = file.read_bytes()
+            except OSError:
+                return self._json(404, {'error': 'not found'})
+            return self._send(200, body, kind)
+
         def do_GET(self):
             if remote and self._local_name() and not self._signed_in() and urlparse(self.path).path == '/':
                 return self._sign_in_page('Type the code shown on your Mac.')
+            if urlparse(self.path).path.startswith('/assets/'):
+                if not self._allowed(need_token=False):
+                    return self._json(403, {'error': 'forbidden'})
+                seen[0] = time.monotonic()
+                return self._asset(urlparse(self.path).path)
             if not self._allowed():
                 return self._json(403, {'error': 'forbidden'})
             seen[0] = time.monotonic()
@@ -186,7 +217,7 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser()
     p.add_argument('--data', help='the plugin data folder; CLAUDE_PLUGIN_DATA by default')
     p.add_argument('--project', help='the project whose .claude/orchestra.json is "This project"')
-    p.add_argument('--page', default=str(Path(__file__).resolve().parent.parent / 'assets' / 'app.html'))
+    p.add_argument('--page', default=str(Path(__file__).resolve().parent.parent / 'app' / 'dist' / 'index.html'))
     p.add_argument('--idle', type=float, default=IDLE_SECONDS)
     a = p.parse_args(argv)
     try:
@@ -195,10 +226,11 @@ def main(argv=None) -> int:
         print(json.dumps({'error': str(exc)}), flush=True)
         return 1
     page = Path(a.page).read_text()
+    assets = Path(a.page).resolve().parent / 'assets'
     token = secrets.token_urlsafe(24)
     port_box, seen = [0], [time.monotonic()]
     server = ThreadingHTTPServer(('127.0.0.1', 0), make_handler(
-        token, page, port_box, data_dir, Path(a.project) if a.project else None, seen))
+        token, page, port_box, data_dir, Path(a.project) if a.project else None, seen, assets=assets))
     server.daemon_threads = True
     port_box[0] = server.server_address[1]
     print(json.dumps({'port': port_box[0], 'token': token,
@@ -218,7 +250,7 @@ def main(argv=None) -> int:
         if on and lan[0] is None:
             try:
                 found = ThreadingHTTPServer(('0.0.0.0', port), make_handler(
-                    token, page, [port], data_dir, project, [0.0], phone.names(), attempts))
+                    token, page, [port], data_dir, project, [0.0], phone.names(), attempts, assets))
             except (OSError, OverflowError):
                 return on
             found.daemon_threads = True

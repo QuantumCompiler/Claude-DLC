@@ -17,8 +17,14 @@ class SettingsPageServerTest(unittest.TestCase):
         self.data = Path(self.tmp.name) / 'data'
         self.project = Path(self.tmp.name) / 'project'
         self.project.mkdir()
+        site = Path(self.tmp.name) / 'site'  # a small page and asset folder, in place of the built app
+        (site / 'assets').mkdir(parents=True)
+        (site / 'index.html').write_text('<!doctype html><title>Orchestra</title><meta name="token" content="__TOKEN__">'
+                                         '<script type="module" src="./assets/x.js"></script>')
+        (site / 'assets' / 'x.js').write_text('export {}')
+        (site / 'x').write_text('outside the assets folder')
         self.proc = subprocess.Popen([sys.executable, str(SERVER), '--data', str(self.data), '--project', str(self.project),
-                                      '--idle', '3'], stdout=subprocess.PIPE, text=True)
+                                      '--page', str(site / 'index.html'), '--idle', '3'], stdout=subprocess.PIPE, text=True)
         info = json.loads(self.proc.stdout.readline())
         self.port, self.token, self.url = info['port'], info['token'], info['url']
 
@@ -40,6 +46,19 @@ class SettingsPageServerTest(unittest.TestCase):
         c.close()
         return r.status, (json.loads(data) if r.getheader('Content-Type', '').startswith('application/json') else data.decode())
 
+    def fetch(self, path, token=False):
+        """Status and headers of a GET, with the body."""
+        c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=20)
+        headers = {'Host': f'127.0.0.1:{self.port}'}
+        if token:
+            headers['X-Token'] = self.token
+        c.request('GET', path, headers=headers)
+        r = c.getresponse()
+        data = r.read()
+        out = (r.status, {k.lower(): v for k, v in r.getheaders()}, data.decode())
+        c.close()
+        return out
+
     def row(self, described, key):
         return next(r for r in described['settings'] if r['key'] == key)
 
@@ -50,6 +69,30 @@ class SettingsPageServerTest(unittest.TestCase):
         self.assertIn(f'content="{self.token}"', page)
         self.assertEqual(self.call('GET', '/api/settings', token=False)[0], 403)
         self.assertEqual(self.call('GET', '/api/settings', host='evil.example:80')[0], 403)
+
+    def test_page_policy_allows_no_inline_script(self):
+        status, headers, page = self.fetch(f'/?t={self.token}')
+        self.assertEqual(status, 200)
+        self.assertIn(f'content="{self.token}"', page)
+        policy = headers['content-security-policy']
+        script = next(p for p in policy.split(';') if p.strip().startswith('script-src'))
+        self.assertEqual(script.strip(), "script-src 'self'")
+        self.assertNotIn("'unsafe-inline'", script)
+        self.assertIn("img-src 'self' data:", policy)
+
+    def test_assets_need_no_token_but_only_plain_file_names(self):
+        status, headers, body = self.fetch('/assets/x.js')
+        self.assertEqual(status, 200)
+        self.assertTrue(headers['content-type'].startswith('text/javascript'))
+        self.assertEqual(headers['cache-control'], 'no-store')
+        self.assertEqual(body, 'export {}')
+        for path in ('/assets/../x', '/assets/a/b.js', '/assets/missing.js', '/assets/%2e%2e/x', '/assets/x.txt'):
+            self.assertEqual(self.fetch(path)[0], 404, path)
+        c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=20)
+        c.request('GET', '/assets/x.js', headers={'Host': 'evil.example:80'})
+        self.assertEqual(c.getresponse().status, 403)
+        c.close()
+        self.assertEqual(self.fetch('/api/home')[0], 403)
 
     def test_saves_each_scope_through_the_settings_checks(self):
         status, d = self.call('POST', '/api/settings', {'scope': 'user', 'set': {'gate.read_min_bytes': '80000', 'roles.draft': 'Composer'}})

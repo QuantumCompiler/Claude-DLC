@@ -1,0 +1,52 @@
+import { Card, Grid, Mono, PageHeader, Section, Stack, StatCard } from '@ink/react'
+import { Loader } from '../Loader'
+import { folder, money, usePoll, when } from '../lib'
+import { RunsTable } from './Runs'
+import type { RunRow } from './Runs'
+
+type HomeData = {
+  version: string
+  enabled: boolean
+  parts: Record<string, boolean>
+  latest: { total_usd?: number; project?: string; last?: string; error?: string } | null
+  runs: RunRow[]
+  runs_total: number
+  phone: { urls: string[]; code: string } | null
+}
+
+export function Home() {
+  const state = usePoll<HomeData>('/api/home')
+  return (
+    <>
+      <PageHeader title="Home" />
+      <Loader state={state}>
+        {d => {
+          const parts = Object.keys(d.parts).map(k => k + (d.parts[k] ? ' on' : ' off')).join(', ')
+          const latest = d.latest
+          const note = latest ? [folder(latest.project), when(latest.last), latest.error].filter(Boolean).join(' · ') : 'nothing recorded yet'
+          return (
+            <Stack gap={5}>
+              <Grid>
+                <StatCard label="Orchestra" value={d.enabled ? 'On' : 'Off'} note={<>version <Mono>{d.version}</Mono> · {parts}</>} />
+                <StatCard
+                  label="Latest session"
+                  value={latest && latest.total_usd !== undefined ? <Mono>{money(latest.total_usd)}</Mono> : 'no figure'}
+                  note={note}
+                />
+                <StatCard label="Playbook runs" value={<Mono>{String(d.runs_total)}</Mono>} note="kept in the data folder" />
+              </Grid>
+              {d.phone && (
+                <Card title="On your phone" subtitle={<>On the same Wi-Fi, type one of these, then the code <Mono>{d.phone.code}</Mono>.</>}>
+                  <Stack gap={2}>{d.phone.urls.map(u => <Mono key={u}>{u}</Mono>)}</Stack>
+                </Card>
+              )}
+              <Section title="Latest runs">
+                <RunsTable rows={d.runs} empty="No playbook runs yet." />
+              </Section>
+            </Stack>
+          )
+        }}
+      </Loader>
+    </>
+  )
+}
