@@ -1,7 +1,8 @@
 # Design: personas, a suite of agentic plugins that works like a company
 
-Status: decided, 2026-12-15. One question is still open, [where Digest's cache and hooks live](#decisions). Design only:
-no plugin code changes with this document.
+Status: decided, 2026-12-15, and revised the same day: **Foundry is Counsel Review renamed**, not a new plugin. One
+question is still open, [where Digest's cache and hooks live](#decisions), and the revision raises
+[two more](#decisions). Design only: no plugin code changes with this document.
 
 ## Goal
 
@@ -11,7 +12,9 @@ Each role runs routines, and a routine can call another role's routine.
 
 **The direction, accepted by the user:** separate plugins per persona. Orchestra is the engine they run on (staged
 agents on cheaper models, routines and skills, nested sessions, the ledger, gates) and the Engineering Manager, not the
-home of other roles. Coding itself moves out into its own plugin, [the first step](#step-1-splitting-coding-out-of-orchestra). A persona plugs in
+home of other roles. Coding itself moves out of Orchestra into Foundry, which
+begins as Counsel Review: [first it moves onto Orchestra](#step-a-orchestra-drives-counsel-review), then
+[it is renamed and takes the code work](#step-b-the-rename-and-the-code-work). A persona plugs in
 the way Counsel Review does through `review_gate`: it ships routines and skills, and Orchestra runs them.
 
 **The main risk is coupling.** A persona never imports another's code or reads another's data folder. It talks only
@@ -27,33 +30,39 @@ ledger or conductor. There are two ways to plug in.
 | Holds | Routines, skills and agent prompts | Its own engine, for work Orchestra's stages cannot do |
 | Run by | Orchestra's runner, stages, gates and ledger | Itself; Orchestra calls it as a flow step or a build's gate |
 | Orchestra | **Required**, a declared dependency | Optional: it works alone |
-| Example | Foundry, Charter, Atelier | Counsel Review, through `review_gate`; Project Atlas, its builder and gate |
+| Example | Foundry, Charter, Atelier | Project Atlas, its builder and gate |
 
-A persona is a content plugin unless it needs code Orchestra should not hold: Counsel Review's hunter, reviewers and
-app, or Atlas's page builder. A content plugin may still ship scripts that its checks run. A content plugin without
-Orchestra, or with Orchestra off for the session, does nothing and says so. **The dependency only points one way:**
-Orchestra never depends on a persona. The one exception is the temporary stand-in for `/orchestra:build`
-([below](#old-names)).
+A persona is a content plugin unless it needs code Orchestra should not hold, such as Atlas's page builder. A content
+plugin may ship scripts its stages and checks run, and its own app. **Foundry is a content plugin in this sense, with
+a lot of its own code**: Orchestra drives its models; its helper keeps the runs, checks the findings, and serves the
+app and the forge. A content plugin without Orchestra, or with Orchestra off for the session, does no model work and
+says so. **The dependency only points one way:** Orchestra never depends on a persona. The one exception is the
+temporary stand-in for `/orchestra:build` ([below](#compatibility-for-two-releases)).
 
 ### Declaring the dependency
 
 `plugin.json` takes a `dependencies` list, and `claude plugin validate` accepts `"orchestra@orchestra-local"` in it.
 Every plugin here is its own marketplace, so the depending one also has to allow Orchestra's
-(`allowCrossMarketplaceDependenciesOn` in its `marketplace.json`). An install across the two is not tested yet, and is the first thing step 1
-checks.
+(`allowCrossMarketplaceDependenciesOn` in its `marketplace.json`). Tested on 2026-12-15 (CLI 2.1.345, scratch plugins, a
+throwaway config folder): **it works when that list is there and both marketplaces are added.** Also found:
+
+- Without either, the install still reports success and the dependent plugin does not load.
+- A dependency cannot be disabled from the CLI while a dependent is enabled. A settings file that turns it off anyway
+  unloads the dependent, with no commands left to say why; `claude plugin list` says it.
+- Orchestra's own off switch is not a plugin disable, so a dependent plugin has to check it.
+- `claude plugin uninstall` without `--keep-data`, and `marketplace remove`, delete a plugin's data folder.
 
 ## The persona map
 
 | Persona | Plugin (id) | Job | Reads | Writes | Verb | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | Engineering Manager | `orchestra` (engine and EM) | Assigns work, runs routines and conductors, checks claims | Tickets, routines | Nothing of its own: the sessions it starts write | `/orchestra:conduct` | ships |
-| Engineer | `foundry` (new, from Orchestra) | Builds and ports code | Tickets, the code | Code, `MILESTONES.md`, commit comments on tickets | `/foundry:build` | step 1 |
-| Staff and Principal reviewer | `counsel-review` | Reviews changes | The diff, tickets, review routines | Findings, the report, PR comments | `/counsel-review:run` | ships |
+| Engineer, Staff and Principal reviewer | `foundry` (today `counsel-review`) | Builds, ports and reviews code; its reviewers stay **Counsel** | Tickets, the code, the diff, routines | Code, `MILESTONES.md`, ticket comments, findings, reports, PR comments | `/foundry:run` | steps A and B |
 | Product Manager | `charter` (new) | Ideas into specs, tickets and acceptance criteria | Ideas, SPEC, ROADMAP, the queue, MILESTONES | SPEC, ROADMAP, ticket files | `/charter:spec` | to build |
 | Program Manager | `project-atlas` | Roadmaps, releases, cross-project status, the Library | The queue, releases, documents, git | `releases.md`, the atlas, the Library | `/project-atlas:publish` | being built |
 | Design | `atelier` (new) | Design specs and reviews; maybe a UI gate | Tickets, Ink, the app | A ticket's `## Design` section, design docs, gate findings | `/atelier:review` | later |
 
-**The engineering team** is Foundry plus Counsel Review: it works with Orchestra from the first day.
+**Foundry is the engineering team:** the engineer and Counsel, the reviewers, in one plugin on Orchestra.
 
 One persona is one plugin,
 and each keeps the three commands of [plugin-commands-design](plugin-commands-design.md).
@@ -61,18 +70,18 @@ and each keeps the three commands of [plugin-commands-design](plugin-commands-de
 ### Names
 
 The user chose company-style names, in the spirit of Orchestra and Counsel Review. Each name is the plugin's id and
-folder.
+folder. The name Counsel Review stays for the review side: Foundry's reviewers are Counsel.
 
 | Persona | Plugin | Commands | Why |
 | --- | --- | --- | --- |
-| Engineer | **Foundry** (`foundry`) | `/foundry:create`, `info`, `build` | Where things are made to a drawing and tested before they leave |
+| Engineer and reviewers | **Foundry** (`foundry`) | `/foundry:create`, `info`, `run` | Where things are made to a drawing and tested before they leave |
 | Product Manager | **Charter** (`charter`) | `/charter:create`, `info`, `spec` | A charter says what is to be built and what counts as done |
 | Design | **Atelier** (`atelier`) | `/atelier:create`, `info`, `review` | A design studio where work is made and critiqued |
 
 A day in the company:
 
 ```
-idea → charter (spec, tickets) → atelier (design section) → foundry (build) → counsel-review (gate)
+idea → charter (spec, tickets) → atelier (design section) → foundry (build) → foundry (Counsel's gate)
                                                                       ↓
                                     project-atlas (publish status) ← ticket closed
 ```
@@ -117,7 +126,7 @@ so two personas cannot collide.
 
 A capability plugin adds `"run": "scripts/<id>.py"`. Orchestra reads this file and, for a content plugin, its
 `routines/` and `build-skills/`, nothing else. It finds personas among the installed plugins (as it finds
-counsel-review today) and runs only those the user has switched on (`personas.enabled`).
+Counsel Review today) and runs only those the user has switched on (`personas.enabled`).
 
 ### Job packs: how a content plugin feeds the stage machine
 
@@ -153,9 +162,9 @@ It waits, and prints one JSON object:
  "session_ids": ["..."], "cost_usd": null, "summary": "..."}
 ```
 
-This is counsel-review's `gate` command, generalised, and only capability plugins have it. Counsel Review adds `run`
-as another name for `gate` and keeps `gate`; `review_gate = "counsel-review <routine>"` keeps working. A content
-plugin has no `run`: Orchestra runs its routines itself.
+This is Counsel Review's `gate` command, generalised, and only capability plugins have it (Project Atlas's builder). A
+content plugin has no `run`: Orchestra runs its routines itself. That includes Foundry's review gate after step A, so
+`review_gate` names a persona and a routine, not a script.
 
 ### Files a persona owns
 
@@ -168,7 +177,7 @@ One writer per file or field. Anyone may read.
 | `releases.md` | project-atlas |
 | Design documents, a ticket's `## Design` | atelier |
 | Code, `MILESTONES.md`, a ticket's flags and close | foundry |
-| Review runs and reports | counsel-review (its own data folder, plus a ticket comment through the build) |
+| Review runs and reports | foundry (its own data folder, plus a ticket comment through the build) |
 | `.claude/<id>/` | that persona |
 
 ### UI
@@ -250,62 +259,132 @@ A conduct routine gains `persona = "design"` (the session is titled for it and b
 [`.claude/orchestra/projects.md`](../.claude/orchestra/projects.md) fills today. The one-level rule stays: a conductor
 starts persona sessions; those sessions start none, and use flows for depth.
 
-## Step 1: splitting coding out of Orchestra
+## Step A: Orchestra drives Counsel Review
 
-Today Orchestra is the engine, the Engineering Manager and the engineer. Step 1 moves the engineer into a new content
-plugin, `foundry`. **Orchestra keeps the engine and the EM role**: the staged runner,
-routines and skills, the check, review gates, conducting (nested sessions, verify, units), the ledger and tune, the app,
-settings and status line. The plugin keeps its id and data folder, so **no user data moves**.
+Counsel Review becomes a plugin Orchestra drives, under the [persona contract](#the-persona-contract), still under its
+own name. It starts after its React move, Orchestra 0.9.0 and the three-command rollout have landed.
 
-It starts after Orchestra 0.9.0 and the three-command rollout have landed.
+### Who does what
 
-### First: the dependency install
+Today the review skill has the session start a hunter, one reviewer per skill in parallel and a judge, around calls to
+`counsel.py`; automatic and gate reviews are a headless session doing the same. After step A:
 
-Before any code moves, a throwaway plugin in its own local marketplace, depending on `orchestra@orchestra-local`, is
-installed the way `scripts/install.sh` installs, then updated and removed. If the dependency does not resolve across
-marketplaces, stop: the fallback (one marketplace for both) is the user's call.
+| Part | Today | After |
+| --- | --- | --- |
+| Order of stages, parallel reviewers, retries, limits, stopping | The review skill's prose | Orchestra's engine, from Counsel Review's `review` job pack |
+| Starting agents | The session's Agent tool | Orchestra's runner, one headless stage each |
+| Hunter, reviewer and judge prompts | `agents/counsel-*.md` | The same files, named by the pack |
+| Models | Counsel Review's settings | The routine and settings, read by the pack; the engine applies them |
+| Cost | Not tracked by Orchestra | In Orchestra's ledger, per run and stage |
+| Review routines and skills, the store, finding checks, triage, report, posting, the inbox, automatic-review policy, the app, the MCP server | Its own code | **Unchanged, its own code** |
 
-### File by file (`Plugins/orchestra`)
+So the hunter, reviewers and judge stay Counsel Review's: their prompts, skills and file formats. Orchestra only
+decides when each runs and counts what it cost. `counsel.py` commands (`start`, `check`, `render`, `judged`,
+`cleanup`) become the pack's script steps.
+
+```json
+{"jobs": {"review": {
+  "prepare": "counsel.py start",
+  "stages": [
+    {"id": "hunt",   "agent": "counsel-hunter",   "writes": "plan.json"},
+    {"id": "review", "agent": "counsel-reviewer", "for_each": "plan.json:run", "also": "counsel-judge"},
+    {"id": "check",  "run": "counsel.py check"}
+  ],
+  "finish": ["counsel.py render", "counsel.py cleanup"]
+}}}
+```
+
+### What Orchestra needs
+
+- **A pack that declares its own stages.** Build's stages are fixed today; `review` has different ones.
+- **Parallel stages** (`for_each`), with a limit on how many run at once. Orchestra's runner runs one at a time.
+- **Stage permissions from the pack.** Its runner starts a stage with `acceptEdits` and the agent's tools. A review
+  stage must keep today's limits: read, git, `counsel.py`, and writes only in its run folder, everything else refused.
+- **Runs keyed by run id**, not by session: an automatic review and a build can run at once.
+- **A start with no session**, for the app, the inbox, automatic reviews and the MCP server.
+- **The gate as a pack call.** `review_gate` runs the `review` job on the same engine, not a second Claude Code session.
+
+Orchestra becomes **required**: `dependencies` in the plugin's manifest and the allow list in its marketplace. With
+Orchestra missing, Counsel Review does not load at all; with Orchestra switched off, its app, reports and posting
+still work and a new review says what to turn on.
+
+**Done when:** the same sample change, routine and models give the same plan and comparable findings and cost before
+and after, from the command, the app, an automatic review and Sovereign's gate.
+
+## Step B: the rename, and the code work
+
+`counsel-review` becomes `foundry`, and takes Orchestra's code parts. **Orchestra keeps the engine and the EM role**:
+the staged runner, routines and skills, the check, review gates, conducting (nested sessions, verify, units), the
+ledger and tune, the app, settings and status line. Its id and data folder do not change.
+
+### Commands
+
+`/foundry:create`, `/foundry:info` and `/foundry:run`. `run` asks **build or review** when the request does not say.
+Its review side is what `/counsel-review:run` does; its build side is what `/orchestra:build` does.
+
+### What leaves Orchestra, file by file (`Plugins/orchestra`)
 
 | Files | Where | Note |
 | --- | --- | --- |
-| `agents/orchestra-inventory.md`, `orchestra-build.md`, `-build-strong.md`, `-build-review.md`, `-draft.md`, `-draft-strong.md`, `-review.md` | **Move** | Renamed to `inventory`, `build`, ... in the new plugin |
-| `agents/orchestra-digest.md`, `-digest-deep.md` | **Move** | The readers; step 1c |
-| `skills/build`, `port`, `record`, `compare`, `digest` | **Move** | `build` becomes Foundry's visible verb; `digest` moves in step 1c |
+| `agents/orchestra-inventory.md`, `orchestra-build.md`, `-build-strong.md`, `-build-review.md`, `-draft.md`, `-draft-strong.md`, `-review.md` | **Move** | Renamed to `inventory`, `build`, ... in Foundry |
+| `agents/orchestra-digest.md`, `-digest-deep.md` | **Move** | The readers; step B2 |
+| `skills/build`, `port`, `record`, `compare`, `digest` | **Move** | `build` and `port` become Foundry's `run`; `record` and `compare` hidden; `digest` in step B2 |
 | `skills/conduct`, `cost`, `info`, `open`, `routines`, `settings`, `status`, `tune`, `why` | Stay | As the command rollout leaves them; `conduct` no longer offers "build one change here" |
 | `scripts/orchestra_core/playbook.py` | **Split** | Stays: the stage machine, state, checks, rounds, gate verdict, report. Moves, as templates: `inventory_prompt`, `change_inventory_prompt`, `draft_prompt`, `change_draft_prompt`, `review_prompt`, `change_review_prompt`, `build_brief`, `build_change_brief`, `target_files` |
-| `scripts/orchestra_core/runner.py` | Stays, changed | Finds agent files through the pack, not its own folder |
+| `scripts/orchestra_core/runner.py` | Stays, changed | Agents and stages from packs; `run_gate` and `counsel_script` go once the gate is a pack call |
 | `scripts/hook.py`, `hooks/hooks.json` | Stay, changed | Guard the packs' agent names; offer Digest only where its readers are installed |
-| `scripts/orchestra_core/digest.py`, `gate.py` | Stay | The cache, read gate and output filter are hooks in the engine (decision 7) |
+| `scripts/orchestra_core/digest.py`, `gate.py` | Stay | The cache, read gate and output filter are hooks in the engine (decision 9) |
 | `scripts/orchestra_core/conduct.py`, `assets/conduct-brief.md` | Stay, changed | Name the routine's pack instead of `orchestra:build` |
 | `scripts/orchestra_core/routines.py`, `docs/routines-design.md` | Stay, changed | The `pack` key |
 | `scripts/orchestra_core/{controller,events,ledger,phone,runs,settings,statusbar,views}.py`, `scripts/{orchestra,page_server,playbook_check,statusline}.py` | Stay | `orchestra.py` keeps `build-*` and `playbook-*` as engine commands |
-| `app/`, `src/`, `types/`, `hooks/register.tsx` | Stay | The mod gains the old-name entries; the app's text names the new commands |
+| `app/`, `src/`, `types/`, `hooks/register.tsx` | Stay | The mod gains the old-name entries |
 | `config/settings.default.json`, `rates.json` | Stay | Settings keys keep their names |
 | `bench/` | **Move** | Port and code benchmarks; `digest-*` and `filter-logs` stay with the code they measure |
 | `tests/` | Split | Engine tests run against a fake pack; prompt and agent tests move |
-| `README.md`, `CHANGELOG.md`, `docs/counsel-gate-design.md`, `NOTES.md`, `REPORT.md` | Stay | README points to the new plugin |
+| `README.md`, `CHANGELOG.md`, `docs/counsel-gate-design.md`, `NOTES.md`, `REPORT.md` | Stay | README points to Foundry |
 
-The new plugin also gets its own manifests, `persona.json`, `create` and `info`, a build routine for this repository and
-its own row in `.claude/orchestra/projects.md`.
+The folder `Plugins/counsel-review` becomes `Plugins/foundry`; `counsel.py`, `counsel_core` and the `counsel-*`
+agents keep their names, since Counsel stays the review side's name and the paths are in people's allow rules.
 
-### Old names
+### Data moves on first run
 
-For two releases, `/orchestra:build`, `port`, `record` and `compare` keep working: a hidden Orchestra skill and the
-mod's old-name table hand them to the new plugin, and say to install it if it is missing. Agent names in old records are
-read as before.
+Foundry's data folder is `foundry-foundry-local`. On its first run it **copies** `counsel-review-counsel-review-local`
+(reviews, routines, skills, settings, store, automatic-review policies, inbox, phone and app settings) into it, and
+leaves the old folder untouched as the way back.
 
-### Sovereign
+- It waits while a review is running; temporary worktrees are not copied, and kept clones and saved paths
+  (`repos.json`, run state) are rewritten to the new folder.
+- It copies once, marks both folders, and after that the old name writes nowhere: one writer.
+- **The old folder must still exist.** Uninstalling `counsel-review` without `--keep-data`, or removing its
+  marketplace, deletes it. `scripts/install.sh` uninstalls before it installs, without `--keep-data`: it has to be
+  fixed before step B, and must never remove the old plugin's data. Removing the old plugin is the user's own step,
+  after Foundry shows the reviews.
 
-Its routines in `.claude/orchestra/` do not change. Its release skill and conductor tasks say `orchestra:build`, which
-keeps working through the stand-in. **Moving Sovereign to the new names is a task of its own, between releases, on the
-user's yes**, after step 1 has built something real here.
+### Compatibility for two releases
 
-### Done when
+| Old | How it keeps working |
+| --- | --- |
+| `/counsel-review`, `/counsel-review:<anything>`, `/cr` forms | Foundry's mod answers the typed names and hands them to the new commands, naming the new one |
+| `/orchestra:build`, `port`, `record`, `compare` | A hidden Orchestra skill and its old-name table hand them to Foundry, or say to install it |
+| `review_gate = "counsel-review <routine>"` (Sovereign, the routines here) | Orchestra reads `counsel-review` as `foundry`; the files change later, between releases |
+| `counsel.py` and its path | Same name in Foundry; allow rules that name the old folder are asked for again |
+| The `Counsel-Review-MCP` server and its `counsel_*` tools | Same server name and tool names; a small `mcp_server.py` stays at the old path and starts Foundry's, so a registration made with the old path still works |
+| `Store/counsel-review` | **Stays where it is.** Installed copies fetch it from this repository's `main` by that path; Foundry reads the same store. A move would be its own step, later |
+| The above-prompt button | Same button from Foundry, opening the same app; the old plugin is disabled after the move so there is only one |
+| `COUNSEL_*` environment variables | Kept |
 
-The same build, on a sample repository, with the same rules file, passes before and after with the same stages and a
-comparable cost; a Counsel Review gate run passes; a conductor session builds one item through the new plugin; and
-`/orchestra:build` typed still works.
+### A customised work copy
+
+The user has a customised copy of Counsel Review at work. This repository knows nothing of it, so this is what would
+hold, not what was checked:
+
+- **It keeps working as it is.** It is its own copy, with its own data. Nothing here reaches it unless changes are
+  pulled into it.
+- **It keeps its store** as long as `Store/counsel-review` stays on `main` and new items do not require a newer plugin
+  (`min-plugin`). Items written for Foundry should say so there.
+- **Pulling later changes gets hard at step A** (Orchestra becomes required and the review flow moves into the engine)
+  and harder at step B (the folder is renamed). If it must keep receiving fixes, or cannot install Orchestra, the
+  moment to branch a maintained standalone version is before step A: see [decision 11](#decisions).
 
 ## The shared ticket file
 
@@ -323,7 +402,7 @@ optional section, `## Design`, before Testing, which the reader already accepts.
 | charter | New tickets: header and whole body; answers moved from Open questions to the Decision log | Changes a ticket someone has `in-progress` |
 | atelier | `## Design`; `[user]` rows in Open questions, with `needs-decision`; a comment | The header otherwise |
 | foundry | `in-progress`, `in-review`; a comment naming the commit; `state: closed` | The acceptance criteria |
-| counsel-review | Nothing directly: the build adds a comment with the review's run id and verdict | |
+| foundry (Counsel) | Nothing directly: the build adds a comment with the review's run id and verdict | |
 | project-atlas | Nothing in tickets: it reads them and keeps `releases.md` | |
 
 Every writer re-reads the file, edits it, and runs the check (`atlas.py check`), as Sovereign's rules say. A project
@@ -334,39 +413,44 @@ A flow passes tickets as their numbers, so `for_each = "spec.outputs"` is a list
 
 ## Order
 
-**The split is first.** It proves the contract on code that already works, and leaves a second content plugin's worth of
-knowledge about what packs need. **Charter is the first new persona.** It is the front of the line: without it the
-tickets every other persona reads are written by hand. It ships its own job pack for writing (writing a ticket file is a
-change to the repository, checked by `atlas.py check`).
+**Counsel Review's React move, then step A, then step B.** Step A proves the contract on a plugin that already works,
+and step B then moves code into a plugin that is already on the engine. **Charter is the first new persona** after that:
+without it the tickets every other persona reads are written by hand.
 
 ## Step plan
 
-Each step is one `/orchestra:build` job or a few, ships on its own, and waits on what is listed.
+Each step is one build job or a few, ships on its own, and waits on what is listed.
 
 | Step | Where | Does | Waits on |
 | --- | --- | --- | --- |
-| 0 | (scratch) | The two-marketplace dependency install | Orchestra 0.9.0 and the command rollout |
-| 1a | orchestra | Job packs: prompts and agents read from a pack; its own pack first, behaviour unchanged | 0 |
-| 1b | foundry, orchestra | The new plugin takes the pack and the skills, all but `digest` and its readers; old names stand in | 1a |
-| 1c | orchestra, foundry | **Ask the user where Digest's cache and hooks live**, then move `digest` and its readers | 1b, the answer |
-| 2 | orchestra | `persona.json` discovery, `personas.enabled`, `<id>:<routine>` from any persona plugin | 1b |
+| 0 | (scratch) | The two-marketplace dependency install. **Done**, 2026-12-15 | |
+| 0a | install.sh | Keep plugin data across a reinstall | decision 10 |
+| — | counsel-review, orchestra | The React move; Orchestra 0.9.0; the command rollout | |
+| A1 | orchestra | Job packs with their own stages, parallel stages, pack permissions, runs by id, a start with no session; build runs on its own pack unchanged | the line above |
+| A2 | counsel-review | The `review` pack; depends on Orchestra; command, app and automatic reviews run on the engine | A1 |
+| A3 | orchestra, counsel-review | `review_gate` runs the pack | A2 |
+| B1 | foundry, orchestra | The rename, the data move, old names; the build pack and code skills arrive, all but `digest` | A3, 0a |
+| B2 | orchestra, foundry | **Ask the user where Digest's cache and hooks live**, then move `digest` and its readers | B1, the answer |
+| 2 | orchestra | `persona.json` discovery, `personas.enabled`, `<id>:<routine>` from any persona plugin | B1 |
 | 3 | project-atlas | The `files` source and `check` (underway); `## Design` in its checks and page | |
 | 4 | charter | Content plugin: `create`, `info`, `spec`; its pack; `idea-to-spec` and `spec-to-tickets` | 2, 3 |
-| 5 | orchestra, counsel-review | The `run` contract; `review_gate` for any persona; `run` as a name for `gate` | 2 |
-| 6 | orchestra | Runs keyed by run id; `flow` routines; limits; the cost tree | 5 |
+| 5 | orchestra, project-atlas | The `run` contract for capability plugins | 2 |
+| 6 | orchestra | `flow` routines; limits; the cost tree | 5 |
 | 7 | orchestra, charter | The first end-to-end flow, idea to publish | 4, 6 |
 | 8 | Ink | `Ink/server`, `Ink/mod` | |
-| 9 | atelier | The Design persona and its UI gate | 6 |
+| 9 | atelier | The Atelier persona and its UI gate | 6 |
 | 10 | orchestra | `persona` and `units` in conduct routines | 2 |
 
-Separately, between releases: Sovereign moves to the new names.
+Separately, between releases: Sovereign moves to the new names, on the user's yes.
 
 ## Not verified
 
-- That a headless step can carry everything a persona's in-session skill does; counsel-review's gate shows it for one.
+- That a headless step can carry everything a persona's in-session skill does; Counsel Review's gate shows it for one.
 - The cost and time of a deep flow. Step 6 measures it before limits are settled.
 - That `## Design` passes the atlas's page rendering unchanged.
-- That the stage prompts can become templates without changing what the agents are told; step 1a compares them.
+- That the stage prompts can become templates without changing what the agents are told; step B1 compares them.
+- That a review run by the engine, stage by stage, finds what one run by a session finds; step A2 compares them.
+- What the work copy of Counsel Review has changed.
 
 ## Decisions
 
@@ -376,12 +460,19 @@ Made by the user, 2026-12-15.
 2. **Charter is the first new persona.**
 3. **Personas need Orchestra installed.**
 4. **Flows are limited to depth 3 and a dollar budget per run.**
-5. **Split now:** coding moves out of Orchestra into Foundry, as the first step.
+5. **Coding leaves Orchestra first, into Foundry, and Foundry is Counsel Review renamed:** React move, then Orchestra
+   drives Counsel Review, then the rename and the code work. The review side keeps the name Counsel.
 6. **A flow that writes tickets stops and asks** before they are built.
+7. **One verb:** `/foundry:run`, which asks build or review.
+8. **Data moves on first run**, and old names keep working for two releases.
 
 Open:
 
-7. **Where Digest's cache and hooks live.** The user asked to be asked again. Its reader agents and skill move to
-   Foundry either way. The cache and hooks stay in Orchestra with the read gate and output filter (recommended: one
-   place for hooks, settings and `tune`), or move too, giving a content plugin its own hooks and data. It must be
-   answered before the split reaches Digest (step 1c).
+- **9. Digest.** The user asked to be asked again. Its reader agents and skill move to Foundry
+  either way. The cache and hooks stay in Orchestra with the read gate and output filter (recommended), or move too.
+  Answer before step B2.
+- **10. Keeping plugin data on reinstall.** Fix `scripts/install.sh` to pass `--keep-data` (recommended), before any
+  rename, or leave it.
+- **11. The work copy.** Do nothing now and port fixes to it by hand (recommended until it is known what it needs),
+  or keep a standalone Counsel Review branch that still receives fixes, or bring its changes into this repository
+  before step A so they survive the move.
