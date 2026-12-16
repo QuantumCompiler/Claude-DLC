@@ -167,13 +167,21 @@ def start(repo, mode, target, routine, base, clone=False, diff_only=False, conte
         repos.remember(root)
 
     d = runs_dir() / run_id
-    (d / 'findings').mkdir(parents=True)
+    work = paths.work_dir()
+    if work is not None:  # a headless run: its agents write in a folder outside ~/.claude (see paths.work_dir)
+        real = work / run_id
+        (real / 'findings').mkdir(parents=True)
+        d.symlink_to(real, target_is_directory=True)
+    else:
+        real = d
+        (d / 'findings').mkdir(parents=True)
     inputs = {'mode': mode, 'target': target, 'routine': r['name'], 'forge': None, 'context': attached,
               'skills': [s['name'] for s in pool] if skills else None, 'previous': previous, 'carry': bool(carry),
               'others': others, 'store_skills': [s['name'] for s in pool if s.get('source') == 'store'],
               'order': [s['name'] for s in pool],  # the routine's order: reviewers start in it, and findings of a level list in it
               'context_missing': missing,
-              'clone': {'keep': bool(keep_clone)} if clone else None}
+              'clone': {'keep': bool(keep_clone)} if clone else None,
+              'gate_id': os.environ.get('COUNSEL_GATE_ID') or None}  # set by `counsel.py gate`, to find this run
     state = {'run_id': run_id, 'repo_root': str(root) if root else None, 'inputs': inputs, 'phase': 'collecting',
              'reviewers': {'done': 0, 'total': 0}, 'counts': None, 'started_at': time.time(), 'report': None}
     _save_state(run_id, state)
@@ -209,9 +217,12 @@ def start(repo, mode, target, routine, base, clone=False, diff_only=False, conte
         state['counts'] = {'critical': 0, 'medium': 0, 'low': 0}
         finish(run_id)
     _save_state(run_id, state)
+    if empty:
+        settle(run_id)
+        real = d
     return {
         'run_id': run_id,
-        'run_dir': str(d),
+        'run_dir': str(real),
         'inputs': inputs,
         'empty': empty,
         'others': _others_brief(d) if others else None,
@@ -249,7 +260,23 @@ def set_phase(run_id: str, phase: str, total=None, done=None) -> dict:
     if done is not None:
         s['reviewers']['done'] = int(done)
     _save_state(run_id, s)
+    if phase in ('done', 'failed'):
+        settle(run_id)
     return s
+
+
+def settle(run_id: str) -> None:
+    """A run made in the work folder (a headless run) moves into the data folder once it has ended."""
+    import shutil
+    link = runs_dir() / run_id
+    if not link.is_symlink():
+        return
+    target = link.resolve()
+    link.unlink()
+    if target.is_dir():
+        shutil.move(str(target), str(link))
+    else:
+        link.mkdir()
 
 
 def set_counts(run_id: str, counts: dict) -> None:
