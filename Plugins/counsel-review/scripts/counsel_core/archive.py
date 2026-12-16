@@ -10,7 +10,7 @@ import shutil
 import time
 from pathlib import Path
 
-from . import gitx, paths, runs, triage
+from . import gitx, paths, project, runs, triage
 
 RUN_ID = re.compile(r'^\d{8}-\d{6}-[0-9a-f]{4}$')
 FINISHED = ('done', 'failed')
@@ -76,14 +76,18 @@ def group(state: dict, change: dict | None) -> str:
     return 'run:' + str(state.get('run_id'))
 
 
-def _summary(d: Path, now: float) -> dict | None:
+def _summary(d: Path, now: float, keys=None) -> dict | None:
     state = _load(d, 'state.json')
     if not isinstance(state, dict) or 'run_id' not in state:
         return None
     change = _load(d, 'change.json')
     root = state.get('repo_root') or ''
     stats = (change or {}).get('stats') or {}
+    key, name = (keys or project.Keys())(d, state) if status(state, now) != 'running' else (
+        state.get('project_key') or '', (state.get('project') or {}).get('name') or '')
     return {
+        'project': key,
+        'project_name': name,
         'run_id': state['run_id'],
         'repo_root': root,
         'repo': Path(root).name or root,
@@ -113,17 +117,41 @@ def current_repo(cwd: str | None) -> str | None:
         return None
 
 
-def listing(cwd: str | None = None) -> dict:
-    """Every saved review, newest first, with the running ones apart and the repositories they cover."""
-    now = time.time()
-    rows = [s for d in runs.runs_dir().iterdir() if d.is_dir() and RUN_ID.match(d.name) for s in [_summary(d, now)] if s]
+def _rows(now: float) -> list:
+    """Every saved review's summary, newest first."""
+    keys = project.Keys()
+    rows = [s for d in runs.runs_dir().iterdir() if d.is_dir() and RUN_ID.match(d.name)
+            for s in [_summary(d, now, keys)] if s]
+    for found in keys.new.values():
+        project.register(found)
     rows.sort(key=lambda r: r.get('started_at') or 0, reverse=True)
+    return rows
+
+
+def projects(cwd: str | None = None) -> dict:
+    """The projects with saved reviews, most recently reviewed first, and the key of the session's own."""
+    found: dict = {}
+    for r in _rows(time.time()):
+        p = found.setdefault(r['project'], {'key': r['project'], 'name': r['project_name'] or 'unknown',
+                                            'reviews': 0, 'running': 0, 'last_used': r.get('updated_at') or 0})
+        p['running' if r['status'] == 'running' else 'reviews'] += 1
+        p['last_used'] = max(p['last_used'], r.get('updated_at') or 0)
+    return {'projects': sorted((p for p in found.values() if p['key']), key=lambda p: p['last_used'], reverse=True),
+            'unknown': found.get('', {}).get('reviews', 0), 'here': project.here(cwd)}
+
+
+def listing(cwd: str | None = None, only: str = '') -> dict:
+    """Every saved review, newest first, with the running ones apart and the repositories they cover.
+    only: a project's key, or 'here' for the session's own; '' for all."""
+    if only == 'here':
+        only = project.here(cwd)
+    rows = [r for r in _rows(time.time()) if not only or r['project'] == only]
     repos: dict = {}
     for r in rows:
         repos.setdefault(r['repo_root'], {'root': r['repo_root'], 'name': r['repo'], 'count': 0})['count'] += 1
-    here = current_repo(cwd)
     return {
-        'current_repo': here,
+        'current_repo': current_repo(cwd),
+        'project': only,
         'repos': sorted(repos.values(), key=lambda x: x['name'].lower()),
         'running': [r for r in rows if r['status'] == 'running'],
         'reviews': [r for r in rows if r['status'] != 'running'],

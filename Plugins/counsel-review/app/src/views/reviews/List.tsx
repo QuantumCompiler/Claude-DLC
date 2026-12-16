@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Badge, Banner, Button, Card, LevelBadge, PageHeader, SearchBar, Section, Select, Stack } from '@ink/react'
 import { api, apiPost } from '../../api'
+import { withProject } from '../../project'
 import { qwords, took, useSessionState, usePoll, when } from '../../lib'
 import { go } from '../../router'
 import { Inbox } from '../home/Inbox'
@@ -66,7 +67,7 @@ export function ReviewsList({ onInbox }: { onInbox: (n: number) => void }) {
   const [msg, setMsg] = useState<DoneMsg | null>(null)
 
   const load = () => {
-    api<ReviewsData>('api/reviews').then(d => { setData(d); setError('') }).catch((e: Error) => setError(e.message))
+    api<ReviewsData>(withProject('api/reviews')).then(d => { setData(d); setError('') }).catch((e: Error) => setError(e.message))
   }
   usePoll(load, 3000)
 
@@ -79,7 +80,7 @@ export function ReviewsList({ onInbox }: { onInbox: (n: number) => void }) {
   useEffect(() => {
     if (!qwords(query).length) { setAnswer(null); return }
     let current = true
-    api<{ results: ReviewHit[] }>('api/search?scope=reviews&q=' + encodeURIComponent(query)).then(d => {
+    api<{ results: ReviewHit[] }>(withProject('api/search?scope=reviews&q=' + encodeURIComponent(query))).then(d => {
       if (!current) return
       const hits: ReviewHits = { runs: {}, findings: {} }
       d.results.forEach(r => {
@@ -95,7 +96,8 @@ export function ReviewsList({ onInbox }: { onInbox: (n: number) => void }) {
   const hits = searching && answer ? answer.hits : null
   const waiting = searching && !answer  // the first search answer is on its way
 
-  const repo = storedRepo || (data && data.current_repo && data.repos.some(x => x.root === data.current_repo) ? data.current_repo : 'all')
+  // Which repository's folder, within the picked project; a stored one that is not in it shows all.
+  const repo = data && data.repos.some(x => x.root === storedRepo) ? storedRepo : 'all'
 
   const groups = useMemo(() => {
     if (!data) return []

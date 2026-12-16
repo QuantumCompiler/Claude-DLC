@@ -143,5 +143,28 @@ class NeverFailsTests(ProjectCase):
         self.assertTrue(out['run_id'])
 
 
+class ProjectViewTests(ProjectCase):
+    """What the app's picker and all-projects view read."""
+
+    def test_reviews_are_filtered_by_project_and_old_ones_get_a_key(self):
+        from counsel_core import archive
+        a, b = self.repo('one', ORIGIN), self.repo('two', 'https://github.com/acme/other.git')
+        first, second = self.start(a)['run_id'], self.start(b)['run_id']
+        for run in (first, second):
+            runs.set_phase(run, 'done')
+        f = runs.run_dir(first) / 'state.json'
+        state = json.loads(f.read_text())
+        del state['project_key'], state['project']  # a review saved before projects were recorded
+        f.write_text(json.dumps(state))
+        key = project_key.identify(a)['key']
+        self.assertEqual([r['run_id'] for r in archive.listing(str(a), 'here')['reviews']], [first])
+        self.assertEqual(json.loads(f.read_text())['project_key'], key)
+        self.assertEqual(self.entry(key)['summary'], [{'label': 'reviews', 'value': 1}])
+        self.assertEqual(len(archive.listing(str(a))['reviews']), 2)
+        got = archive.projects(str(b))
+        self.assertEqual(sorted(p['name'] for p in got['projects']), sorted(['widget', 'other']))
+        self.assertEqual((got['unknown'], got['here']), (0, project_key.identify(b)['key']))
+
+
 if __name__ == '__main__':
     unittest.main()

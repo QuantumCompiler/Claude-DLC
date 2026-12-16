@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.14.0
+
+- The app opens inside Orchestra's hub (Orchestra 0.13.1 or later), under **Counsel Review** in its side bar. A server
+  says where it is in `~/.claude/hub/counsel-review.json` (your user only); one the hub starts stops after ten minutes
+  without a request, checks no inbox and runs no automatic reviews.
+- A **Project** picker and a **Projects** view: one project's reviews, or all of them. Older reviews get their project
+  the first time they are listed. Home, Reviews and search follow the picker.
+
 ## 0.13.3
 
 - Ink 0.4.1: inside the Orchestra hub the app draws its page alone and follows the hub's theme.

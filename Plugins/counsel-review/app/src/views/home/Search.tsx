@@ -1,3 +1,4 @@
+import { withProject } from '../../project'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Badge, Banner, Card, LevelBadge, SearchBar } from '@ink/react'
 import { api, PHONE_RO, postEvent } from '../../api'
@@ -98,7 +99,7 @@ export function Search({ onSearching }: { onSearching: (searching: boolean) => v
     const local: SearchResult[] = []
     for (const p of PAGES) if (matches(ws, p.title + ' ' + p.words)) local.push({ kind: 'page', title: p.title, href: p.href, chat: p.chat })
     for (const s of settingItems()) if (matches(ws, s.hay)) local.push({ kind: 'setting', title: s.title, href: s.href, detail: s.detail })
-    api<SearchAnswer>('api/search?q=' + encodeURIComponent(query)).then(d => {
+    api<SearchAnswer>(withProject('api/search?q=' + encodeURIComponent(query))).then(d => {
       if (!current) return
       setError('')
       setFound({ items: local.concat(d.results || []).filter(offered), more: d.more || 0 })

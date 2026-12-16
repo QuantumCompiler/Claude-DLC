@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { PageHeader, Stack } from '@ink/react'
 import { api } from '../api'
+import { withProject } from '../project'
 import { usePoll } from '../lib'
 import { Inbox } from './home/Inbox'
 import { Latest } from './home/Latest'
@@ -26,8 +27,8 @@ export function Home({ onInbox }: { onInbox: (n: number) => void }) {
 
   // The reviews, every 3 s. After an error the running ones are cleared; the latest stays.
   usePoll(() => {
-    api<ReviewsAnswer>('api/reviews').then(d => {
-      const mine = d.reviews.filter(r => r.repo_root === d.current_repo)
+    api<ReviewsAnswer>(withProject('api/reviews')).then(d => {
+      const mine = d.reviews  // already only the picked project's
       setError('')
       setRunning(d.running)
       setLatest(mine[0] || null)

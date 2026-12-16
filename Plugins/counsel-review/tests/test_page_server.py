@@ -385,6 +385,29 @@ class AddressTest(unittest.TestCase):
         self.assertEqual(answer.status, 403)
         self.assertIn('preview server', answer.read().decode())
 
+    def test_a_server_says_where_it_is_for_the_hub(self):
+        hub = Path(self.tmp.name) / 'hub'
+        self.env['CLAUDE_HUB_DIR'] = str(hub)
+        record = hub / 'counsel-review.json'
+        self.start('--preview', str(free_port()))
+        self.assertFalse(record.exists())  # a preview gives its token away
+        proc, info = self.start('--hub')
+        self.assertEqual(json.loads(record.read_text()), {'port': info['port'], 'token': info['token'], 'pid': proc.pid})
+        self.assertEqual(record.stat().st_mode & 0o777, 0o600)
+        self.assertFalse(info['fixed'])
+
+        def call(method, path, body=None):
+            c = http.client.HTTPConnection('127.0.0.1', info['port'], timeout=10)
+            c.request(method, path, body=body and json.dumps(body), headers={
+                'X-Token': info['token'], 'Host': f"127.0.0.1:{info['port']}", 'Content-Type': 'application/json'})
+            r = c.getresponse()
+            return r.status, json.loads(r.read())
+        self.assertFalse(call('GET', '/api/ping')[1]['session'])
+        status, answer = call('POST', '/api/event', {'kind': 'new_chat', 'args': ''})
+        self.assertEqual(status, 409)
+        self.assertIn('needs a Claude Code session', answer['error'])
+        self.assertEqual(call('GET', '/api/projects')[1]['projects'], [])
+
     def test_the_address_stays_and_moves_to_the_newest_server(self):
         port = free_port()
         a, first = self.start('--port', str(port), '--owner', 'one')
