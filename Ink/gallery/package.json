@@ -1,7 +1,7 @@
 {
   "name": "@ink/gallery",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": { "dev": "vite", "build": "tsc -p tsconfig.json --noEmit && vite build", "preview": "vite preview" },
   "dependencies": { "@ink/react": "*", "@ink/tokens": "*", "react": "^19.0.0", "react-dom": "^19.0.0" },
