@@ -59,6 +59,7 @@ PAGE = ('<!doctype html><head><meta name="token" content="__TOKEN__"><meta name=
 
 class HubServerTest(unittest.TestCase):
     PREVIEW = False
+    EXTRA: list = []
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -73,7 +74,7 @@ class HubServerTest(unittest.TestCase):
         env = {**os.environ, 'CLAUDE_CONFIG_DIR': str(config), 'CLAUDE_HUB_DIR': str(self.hub)}
         args = [sys.executable, str(SERVER), '--data', str(data), '--idle', '5']
         if self.PREVIEW:
-            args += ['--preview', '0']
+            args += ['--preview', '0', *self.EXTRA]
         self.proc = subprocess.Popen(args, stdout=subprocess.PIPE, text=True, env=env)
         info = json.loads(self.proc.stdout.readline())
         self.port, self.token = info['port'], info['token']
@@ -140,6 +141,18 @@ class PreviewHubTest(HubServerTest):
         self.assertEqual(json.loads(self.get('/api/hub', token=True)[2])['plugins'], [])
         self.assertEqual(self.get('/p/demo/api/x', token=True)[0], 404)
         self.assertFalse((self.hub / 'demo.json').exists())
+
+
+class ReadingPreviewTest(HubServerTest):
+    PREVIEW = True
+    EXTRA = ['--plugins']
+
+    def test_the_hub_preview_shows_plugins_and_only_reads_from_them(self):
+        self.assertIn('demo', [p['id'] for p in json.loads(self.get('/api/hub', token=True)[2])['plugins']])
+        self.assertEqual(self.get('/p/demo/api/x', token=True)[0], 200)
+        status, _, body = self.get('/p/demo/api/event', token=True, method='POST', body='{"kind": "start_review"}')
+        self.assertEqual(status, 403)
+        self.assertIn('only reads', body)
 
 
 class RegistryTest(unittest.TestCase):

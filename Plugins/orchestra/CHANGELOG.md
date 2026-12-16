@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.0
+
+- **The desktop app's servers list.** `/orchestra:create servers` writes `.claude/launch.json`: a Hub entry that
+  shows every plugin and only reads from them, Orchestra, and each plugin whose app declares a `preview`. Your own
+  entries are kept, git is told to ignore the file, and a list Orchestra wrote is brought up to date at session start.
+- `page_server.py --preview PORT --plugins`: the preview Hub.
+
 ## 0.15.1
 
 - The hub's sidebar has one entry per plugin, Orchestra included; a plugin's own pages are tabs above its page.

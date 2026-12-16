@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.4
+
+- Says how it is previewed, for the servers list Orchestra writes.
+
 ## 0.16.3
 
 - A clone of a repository on this computer (of a worktree, say) is that repository's project. Temporary folders and

@@ -3,6 +3,8 @@
   "id": "charter",
   "title": "Charter",
   "app": {
+    "preview": {"run": ["scripts/atlas.py", "serve", "--config", "{project}/.claude/charter/atlas.json", "--root", "{project}", "--port", "{port}"],
+                "port": 47824, "needs": "{project}/.claude/charter/atlas.json"},
     "title": "Charter",
     "icon": "chart",
     "note": "Charter has no app to show here: each project's atlas is a private Claude artifact. Its link is below once Charter has published it, and /charter:info prints it."
