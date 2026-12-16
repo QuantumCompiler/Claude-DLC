@@ -48,10 +48,12 @@ def folder_of(cwd: str | None, key: str) -> str | None:
 
 def library(cwd: str | None, key: str = '') -> dict:
     """Build routines, build skills and rules files. A project's key or 'here': that one's own, then yours. No key
-    (all projects): every project's that has run a build, the session's first, each item saying whose it is."""
+    (all projects): every project's that has run a build, the session's first. A project's own file says which
+    project it is of (`project`, its name) and where (`folder`); yours and the store's say neither."""
     if key:
-        return _library_of(folder_of(cwd, key))
-    got = _library_of(cwd)
+        folder = folder_of(cwd, key)
+        return _owned(_library_of(folder), folder)
+    got = _owned(_library_of(cwd), cwd)
     seen = {x['path'] for part in PARTS for x in got[part]}
     folders = {}
     for r in runs(cwd)['runs']:  # newest first: a project's latest folder that still holds its files
@@ -62,22 +64,37 @@ def library(cwd: str | None, key: str = '') -> dict:
     for own, (folder, name) in folders.items():
         if own == here:
             continue
+        found = _owned(_library_of(folder), folder, name)
         for part in PARTS:
-            for x in _library_of(folder)[part]:
+            for x in found[part]:
                 if x['path'] not in seen:
                     seen.add(x['path'])
                     got[part].append(x | {'source': name if x['source'] != 'yours' else 'yours'})
     return got
 
 
+def _owned(found: dict, folder: str | None, name: str = '') -> dict:
+    """Marks the files that lie in the project's folder with that project."""
+    if folder:
+        inside = os.path.realpath(folder) + os.sep
+        for part in PARTS:
+            for x in found[part]:
+                if os.path.realpath(x['path']).startswith(inside):
+                    x.update(project=name or os.path.basename(os.path.realpath(folder)), folder=folder)
+    return found
+
+
 def _library_of(cwd: str | None) -> dict:
     return _ask('library', *(['--project-dir', cwd] if cwd else []))
 
 
-def set_default(name, cwd: str | None) -> dict:
-    """The default build routine; '' for none."""
+def set_default(name, cwd: str | None, key: str = '') -> dict:
+    """The default build routine; '' for none. It may be any routine the list shows, a project's own among them."""
     if not (isinstance(name, str) and (name == '' or NAME.match(name))):
         raise ValueError('not a routine name')
+    if name:
+        item = next((x for x in library(cwd, key)['routines'] if x['name'] == name), None)
+        cwd = (item or {}).get('folder') or cwd  # checked where it lives, not where the app happens to run
     return _ask('default', '--name', name, *(['--project-dir', cwd] if cwd else []))
 
 

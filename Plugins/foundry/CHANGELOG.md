@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.19.2
+
+- Choosing another project's routine as the default build routine, from All projects, showed "there is no build
+  routine named … here". It is checked where the routine lives.
+- With several projects' files listed, each project's are under its name.
+- A default this project doesn't have is said in a line, not left to look like a fault.
+
 ## 0.19.1
 
 - A build's fixer is told to keep every stated requirement, and its reviewer to verify stated limits.
