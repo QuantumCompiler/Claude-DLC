@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.1
+
+- Internal: the project of a PR/MR link comes from the shared module's `from_remote`. No change in behaviour.
+
 ## 0.10.0
 
 - Each review records which project it belongs to (the repository reviewed, never the temporary checkout), and the
