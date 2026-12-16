@@ -2,6 +2,7 @@
   "schema": 1,
   "id": "charter",
   "title": "Charter",
+  "jobs": {"write": "packs/write.json"},
   "app": {
     "preview": {"run": ["scripts/atlas.py", "serve", "--config", "{project}/.claude/charter/atlas.json", "--root", "{project}", "--port", "{port}"],
                 "port": 47824, "needs": "{project}/.claude/charter/atlas.json"},

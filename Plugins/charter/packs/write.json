@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "agents": {
+    "inventory": "inventory",
+    "draft": "draft",
+    "step_up": "draft-strong",
+    "review": "review"
+  },
+  "prompts": "prompts/write",
+  "defaults": {
+    "inventory": "For each file: its headings and what each section says; the project's goals, scope and decisions that the job touches or depends on, quoted exactly; the existing specs and tickets that cover the same ground, with their numbers, titles, states and releases; the header and layout the existing tickets use; and, in documentation files, the passages the job would change.",
+    "rules": "(none beyond the job)",
+    "review": "That the documents do the whole job, keep every rule, say only what the sources say, state each acceptance criterion so that it can be tested, and settle the open questions."
+  }
+}

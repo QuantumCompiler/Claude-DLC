@@ -55,6 +55,31 @@ class Personas(unittest.TestCase):
         r = routines.load("atelier:item", self.project, self.data, kind="build")
         self.assertEqual((r["name"], r["source"]), ("atelier:item", "atelier"))
 
+    def test_persona_in_a_check_is_the_persona_folder_quoted(self):
+        folder = self.beside / "my atelier"
+        self.write(folder / "persona.json", "{}")
+        self.write(folder / "routines" / "q.toml", 'check = ["python3 {persona}/x.py"]\n')
+        self.write(self.data / "routines" / "mine.toml", 'check = ["python3 {persona}/x.py"]\n')
+        self.switch(["atelier"])
+        self.write(self.persona / "routines" / "item.toml", 'check = ["python3 {persona}/x.py", "true"]\n')
+        r = routines.load("atelier:item", self.project, self.data)
+        self.assertEqual(r["check"], [f"python3 {self.persona.resolve()}/x.py", "true"])
+        self.assertEqual(routines.load("mine", self.project, self.data)["check"], ["python3 {persona}/x.py"])
+
+    def test_installed_stage_packs_include_the_personas(self):
+        self.write(self.persona / "persona.json", json.dumps(
+            {"id": "atelier", "jobs": {"write": "packs/write.json", "walk": "packs/walk.json", "gone": "packs/gone.json"}}))
+        pack = {"agents": {"inventory": "i", "draft": "d", "step_up": "s", "review": "r"}, "prompts": "prompts/write",
+                "defaults": {"rules": "x"}}
+        self.write(self.persona / "packs" / "write.json", json.dumps(pack))
+        self.write(self.persona / "packs" / "walk.json", json.dumps({"steps": []}))
+        self.write(self.persona / "prompts" / "write" / "draft.md", "DRAFT")
+        self.write(self.beside / "broken" / "persona.json", "{not json")
+        from orchestra_core import packs, stages
+        with mock.patch.object(packs, "find_plugin", lambda n: {"root": (self.beside / n).resolve()}):
+            names = [s["name"] for s in stages.installed()]
+        self.assertEqual(names, ["atelier:write"])
+
     def test_the_default_is_foundry_and_charter(self):
         self.assertEqual(json.loads((ROOT / "config" / "settings.default.json").read_text())
                          ["settings"]["personas.enabled"]["default"], ["foundry", "charter"])
@@ -202,6 +227,12 @@ class Personas(unittest.TestCase):
         got = appdata.library(self.data, self.project)
         self.assertEqual([r["name"] for r in got["routines"]], ["mine"])
         self.assertEqual([s["name"] for s in got["skills"]], ["other"])
+
+    def test_the_app_library_leaves_out_a_routine_with_its_own_pack(self):
+        self.write(self.persona / "routines" / "write.toml", NO_SKILLS + 'pack = "atelier:write"\n')
+        names = [r["name"] for r in appdata.library(self.data, self.project)["routines"]]
+        self.assertNotIn("atelier:write", names)
+        self.assertIn("atelier:item", names)
 
     def test_a_saved_routine_cannot_use_a_persona_skill(self):
         draft = {"name": "mine", "text": ROUTINE}

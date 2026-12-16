@@ -11,7 +11,7 @@ import re
 import time
 from pathlib import Path
 
-from . import personas, playbook, routines, views
+from . import personas, playbook, routines, stages, views
 
 RUNNING_S = 30 * 60  # an unfinished run that wrote its state this recently is taken to be running
 LIMIT = 200
@@ -76,6 +76,9 @@ def library(data_dir: Path, project: Path | None) -> dict:
                 "kind": "build", "problem": ""}
         try:
             r = routines.parse_routine(item["text"], path)
+            # a persona's routine with a pack of its own (Charter writing specs) is not a build an app can start
+            if routines.persona_of(name) and r.get("pack") not in (None, stages.DEFAULT["build"]):
+                continue
             item.update(kind=r["kind"], description=r.get("description", ""))
         except routines.RoutineError as exc:
             item["problem"] = str(exc)

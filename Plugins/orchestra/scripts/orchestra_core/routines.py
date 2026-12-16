@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 import subprocess
 import tomllib
 from pathlib import Path
@@ -294,6 +295,9 @@ def load(name: str, project: Path | None, data_dir: Path, kind: str | None = Non
     r["source"] = source
     if pid:
         r["name"] = name
+        root = personas.find(pid)
+        if root is not None:  # `{persona}` in a check command is the persona's folder, shell-quoted
+            r["check"] = [c.replace("{persona}", shlex.quote(str(root))) for c in r.get("check", [])]
     if kind and r["kind"] != kind:
         raise RoutineError(f"Routine {name!r} is a {r['kind']} routine, not a {kind} routine.")
     return r

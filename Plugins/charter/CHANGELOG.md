@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0
+
+- Charter writes specs and tickets on Orchestra (0.19.1 or later, now a dependency): the stage pack `charter:write`
+  (agents `inventory`, `draft`, `draft-strong`, `review` and their prompts, written for documents, not code), the
+  routines `charter:idea-to-spec` and `charter:spec-to-tickets`, and the build skills `spec-format` and `ticket-format`.
+- `/charter:run` writes a spec from an idea and turns a spec into tickets; nothing is built from them without the
+  user's yes. The hidden `backlog` skill points to them.
+- New `atlas.py draft-check specs|tickets`: checks the specs or the tickets a write routine left (new or modified
+  against git HEAD), and is the routines' check.
+- A ticket's `## Design` section: the queue's check wants text under it and only one; the page shows it as a Design
+  panel in the Description chip, after the description.
+
 ## 0.2.7
 
 - Ink 0.6.1.
