@@ -9,10 +9,10 @@ import { parseArgs, toReviewArgs } from '../src/args'
 import { routinesView, sendArgs } from '../src/app'
 import type { View } from '../src/app'
 import {
-  SYSTEM, TOOLS, asDraft, asEvents, attachOf, attachedBlock, attachedNames, checklistOf, choiceOf, newChat, pageState, pickedAnswer, renderPrompt, textOf,
+  TOOLS, systemPrompt, asEvents, attachOf, attachedBlock, attachedNames, checklistOf, choiceOf, newChat, pageState, pickedAnswer, renderPrompt, textOf,
   toolCalls, waitsForPerson,
 } from '../src/creator'
-import type { Attached, Block, Chat, Turn } from '../src/creator'
+import type { Attached, Block, Chat, Kind, Proposal, Turn } from '../src/creator'
 import { BROWSER, answerText, buttonLabel, tabFor } from '../src/pane'
 import { autoToast, countsText, requestToast, statusLine } from '../src/status'
 import type { AutoEntry, HelperState, NewRequest } from '../src/status'
@@ -302,6 +302,8 @@ async function listen($: EngineInterface, p: PageServer): Promise<void> {
           say($, list === null ? `Picked: ${ev.picked.join(', ') || 'none'}` : pickedAnswer({ ...list, picked: ev.picked.filter(x => list.options.some(o => o.label === x)) }))
         } else if (ev.kind === 'save') {
           await saveCreated($).catch(err => changeChat($, { busy: false, lines: [...chat.lines, { who: 'note', text: failed('Not saved', err) }] }))
+        } else if (ev.kind === 'saved') {
+          if (chat.proposal?.post !== undefined) savedCreated($, chat.proposal.text ?? 'Saved.')
         } else if (ev.kind === 'talk') changeChat($, { proposal: null })
         else if (ev.kind === 'close') changeChat($, { closed: true, proposal: null, choices: null, checklist: null })
       }
@@ -340,23 +342,20 @@ function followReview($: EngineInterface, ev: Record<string, unknown>): void {
 async function answerTool($: EngineInterface, name: string, input: Record<string, unknown>, gen: number): Promise<{ result: string; isError: boolean }> {
   const toolResult = (result: string, isError = false) => ({ result, isError })
   try {
-    if (name === 'list_skills') {
-      const listed = await runHelper<{ skills: { name: string; applies: string; local: boolean; enabled: boolean }[] }>($, ['skills'])
-      return toolResult(JSON.stringify(listed.skills.map(k => ({ name: k.name, applies: k.applies, local: k.local }))))
+    if (name === 'list_existing') {
+      const got = await runHelper<{ existing: unknown }>($, ['create', 'existing', '--kind', String(input['kind'] ?? '')])
+      return toolResult(JSON.stringify(got.existing))
     }
     if (name === 'read_skill') {
       const shown = await runHelper<{ text: string }>($, ['create', 'show-skill', '--name', String(input['name'] ?? '')])
       return toolResult(shown.text)
     }
     if (name === 'check_draft' || name === 'propose_draft') {
-      const d = asDraft(input['draft'])
-      if (d.routine !== null) {
-        return toolResult('Problems:\n- this chat makes review skills only: set routine to null. Routines are made in Routines & Skills, New routine, by ticking skills.', name === 'propose_draft')
-      }
-      const checked = await runHelper<{ problems: string[] }>($, ['create', 'check', '--draft', JSON.stringify(d)])
+      const args = ['create', 'check', '--kind', String(input['kind'] ?? ''), '--draft', JSON.stringify(input['draft'] ?? {})]
+      const checked = await runHelper<Proposal & { problems: string[] }>($, args)
       if (checked.problems.length > 0) return toolResult(`Problems:\n- ${checked.problems.join('\n- ')}`, name === 'propose_draft')
       if (name === 'check_draft') return toolResult('No problems.')
-      if (gen === chatGen) changeChat($, { proposal: d, choices: null, checklist: null })
+      if (gen === chatGen) changeChat($, { proposal: checked, choices: null, checklist: null })
       return toolResult('Shown to the user with Save, Keep talking and Cancel. Their answer comes as their next message.')
     }
     if (name === 'pick_many') {
@@ -384,8 +383,10 @@ async function creatorTurn($: EngineInterface): Promise<void> {
   changeChat($, { busy: true })
   try {
     chatModel ??= await $.session.model()
+    const { kinds } = await runHelper<{ kinds: Kind[] }>($, ['create', 'kinds'])
+    const system = systemPrompt(kinds)
     for (let step = 0; step < CREATE_STEPS; step++) {
-      const reply = await $.model.complete({ model: chatModel, system: SYSTEM, prompt: renderPrompt(chat.turns), tools: TOOLS, maxTokens: 4000 })
+      const reply = await $.model.complete({ model: chatModel, system, prompt: renderPrompt(chat.turns), tools: TOOLS, maxTokens: 4000 })
       if (gen !== chatGen) return
       if (!reply.isAnswered) {
         changeChat($, { lines: [...chat.lines, { who: 'note', text: `The creator could not answer (${reply.reason}). Type again to retry.` }] })
@@ -466,15 +467,14 @@ function startChat($: EngineInterface, args: string, attached?: { block: string;
 
 async function saveCreated($: EngineInterface): Promise<void> {
   const d = chat.proposal
-  if (d === null) return
-  const saved = await runHelper<{ written: string[] }>($, ['create', 'save', '--draft', JSON.stringify(d)])
-  const name = d.routine !== null ? `routine "${String(d.routine['name'])}"` : `skill "${String(d.skills[0]?.['name'] ?? '')}"`
-  const use = d.routine !== null ? ` Use it with /counsel-review self --routine ${String(d.routine['name'])}, or pick it under New Review.` : ''
-  changeChat($, {
-    saved: true, proposal: null, choices: null, checklist: null,
-    savedText: `Saved the ${name}: ${saved.written.join(', ')}.${use}`,
-  })
-  $.ui.toast(`Saved the ${name}`)
+  if (d === null || d.post !== undefined) return // a kind with post is saved by the page itself
+  const saved = await runHelper<{ text: string }>($, ['create', 'save', '--kind', d.kind, '--draft', JSON.stringify(d.draft)])
+  savedCreated($, saved.text)
+}
+
+function savedCreated($: EngineInterface, text: string): void {
+  changeChat($, { saved: true, see: chat.proposal?.see ?? null, proposal: null, choices: null, checklist: null, savedText: text })
+  $.ui.toast('Saved')
 }
 
 /** The app failed to start: says why, for the command's reply. */

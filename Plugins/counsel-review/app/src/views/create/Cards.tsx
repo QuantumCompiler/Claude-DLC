@@ -2,17 +2,21 @@ import { useReducer } from 'react'
 import { Banner, Button, Card, Markdown, Spinner, Stack } from '@ink/react'
 import { postEvent } from '../../api'
 import { go } from '../../router'
-import { store, type Chat } from './types'
+import { store, type Chat, type Kind } from './types'
 
 const DIM = { fontSize: 'var(--ink-text-s)', color: 'var(--ink-text-dim)' } as const
 
-/** Nothing started yet. */
-export function StartCard({ onStart }: { onStart: () => void }) {
+/** Nothing started yet: a button for each kind the plugin's registry can make, and those still to come. */
+export function StartCard({ kinds, onStart }: { kinds: Kind[]; onStart: (starter: string) => void }) {
+  const later = kinds.filter(k => !k.available)
   return (
-    <Card title="A new review skill">
+    <Card title="What do you want to make or change?">
       <Stack gap={3} align="flex-start">
-        <Button variant="primary" onClick={onStart}>Start</Button>
-        <span style={DIM}>Or describe what it should look for below.</span>
+        <Stack row gap={2} wrap>
+          {kinds.filter(k => k.available).map(k => <Button key={k.id} title={'Writes ' + k.writes} onClick={() => onStart(k.starter)}>{k.title}</Button>)}
+        </Stack>
+        <span style={DIM}>Or describe it below and the chat works out which it is.</span>
+        {later.length > 0 && <span style={DIM}>{later[0].note + ': ' + later.map(k => k.title).join(', ') + '.'}</span>}
       </Stack>
     </Card>
   )
@@ -101,7 +105,9 @@ export function Ended({ chat, onAnother }: { chat: Chat; onAnother: () => void }
       <Banner tone={chat.saved ? 'ok' : 'warn'}>{chat.saved ? (chat.savedText || 'Saved.') : 'Cancelled. Nothing was saved.'}</Banner>
       <Stack row gap={2}>
         <Button onClick={onAnother}>Make another</Button>
-        {chat.saved && <Button onClick={() => go('#/routines')}>See Routines & Skills</Button>}
+        {chat.saved && chat.see && (
+          <Button onClick={() => (chat.see!.reload ? location.reload() : go(chat.see!.hash || '#/'))}>{chat.see.label}</Button>
+        )}
       </Stack>
     </Stack>
   )

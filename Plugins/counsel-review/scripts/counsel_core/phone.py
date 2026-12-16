@@ -29,7 +29,7 @@ PORT = '8378'  # Orchestra's phone port is 8377
 READS = frozenset({
     '/api/ping', '/api/state', '/api/overview', '/api/search', '/api/reviews', '/api/review',
     '/api/review/markdown', '/api/review/preview', '/api/starter', '/api/routines', '/api/routine',
-    '/api/skill', '/api/settings', '/api/inbox', '/api/auto', '/api/store', '/api/store/item',
+    '/api/skill', '/api/settings', '/api/inbox', '/api/auto', '/api/store', '/api/store/item', '/api/create/kinds',
 })
 REFUSED = 'Read only on your phone: do this on your Mac.'
 # Never from a phone, even when it may change things: the Git tokens, the app's own channels with the mod
