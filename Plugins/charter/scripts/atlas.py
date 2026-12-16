@@ -8,6 +8,8 @@
   atlas.py status --config <atlas.json> [--root <dir>] [--data <dir>]
   atlas.py build --config <atlas.json> [--root <dir>] [--tickets <file>...]
   atlas.py serve --config <atlas.json> [--root <dir>] [--port N] [--background] [--data <dir>]
+  atlas.py entry --config <atlas.json> [--root <dir>]
+  atlas.py library [--data <dir>] [--set --slug S --url U | --page]
   atlas.py queue next|init --config <atlas.json> [--root <dir>]
   atlas.py queue new --config <atlas.json> [--root <dir>] --title T --type X [--release R] [--priority p1|p2|p3] [--body-file F]
 
@@ -40,13 +42,22 @@ queue  next: the ready tickets in build order, "#<n> <priority> <release> <title
        new --title T --type story|task|bug [--release R] [--priority p1|p2|p3] [--body-file F]: writes the next
        tickets/<n>.md (release default: the first release not shipped; priority p2) and prints its path; an invalid
        value or a resulting queue problem writes nothing. With a github or jira source the queue belongs to the tracker.
-The build records its plugin version and commit in <out>/tickets/built-files.json.
+entry  prints one JSON object {"path": "atlases/<id>", "data": {name, url, published, closed, total, building, needs_you}}:
+       this atlas's row in the Library. name is the config's "project"; url is artifact.url; published is now (UTC);
+       the figures are the build record's summary. <id> is owner-name from the repository's origin remote (else its
+       first), else from "project", reduced to letters, digits, '-', '_' and '.'. It stops when there is no
+       artifact.url, the atlas is not built, or the record has no summary (an older build: build again).
+library  prints the recorded Library as {"slug", "url"} or "none" (kept in <--data>/library.json, default
+       $CLAUDE_PLUGIN_DATA). --set --slug S --url U records it. --page prints {"path", "version"}: the plugin's
+       Library page (assets/library.html) and its version.
+The build records its plugin version, commit and summary (closed, total, building, needs_you: what the home page
+shows) in <out>/tickets/built-files.json.
 Standard library only.
 """
 import argparse, importlib.util, json, os, pathlib, subprocess, sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / 'atlas_core'))
-import backlog, gate, plan, serve
+import backlog, gate, library, plan, serve
 
 # atlas_core/queue.py shares its name with the standard library's queue: load it by path, under another name
 _spec = importlib.util.spec_from_file_location('atlas_queue', pathlib.Path(__file__).resolve().parent / 'atlas_core' / 'queue.py')
@@ -108,6 +119,13 @@ def main(argv):
     v.add_argument('--port', type=int, default=0, help='default: any free port')
     v.add_argument('--background', action='store_true', help='start detached, print the address and return; reuse a running one')
     v.add_argument('--data', help='where the server state is kept; default: $CLAUDE_PLUGIN_DATA')
+    e = sub.add_parser('entry', help="print this atlas's Library row as JSON")
+    e.add_argument('--config', required=True); e.add_argument('--root', default='.')
+    l = sub.add_parser('library', help='the recorded Library, or its page')
+    l.add_argument('--data', help='default: $CLAUDE_PLUGIN_DATA')
+    l.add_argument('--set', action='store_true', help='record the Library (with --slug and --url)')
+    l.add_argument('--slug'); l.add_argument('--url')
+    l.add_argument('--page', action='store_true', help="print the path and version of the plugin's Library page")
     q = sub.add_parser('queue', help='the queue of ticket files: next, init, new')
     qs = q.add_subparsers(dest='action', required=True)
     for name, text in (('next', 'list the tickets ready to build'), ('init', 'write an empty queue'), ('new', 'write the next ticket')):
@@ -119,7 +137,7 @@ def main(argv):
             x.add_argument('--priority', default='p2'); x.add_argument('--body-file')
     args = ap.parse_args(argv)
     return {'check': check, 'gate': gate.gate, 'plan': plan.plan, 'published': plan.published, 'status': plan.status,
-            'build': build, 'serve': serve.serve, 'queue': queue.run}[args.command](args)
+            'build': build, 'serve': serve.serve, 'entry': library.entry, 'library': library.library, 'queue': queue.run}[args.command](args)
 
 
 if __name__ == '__main__':

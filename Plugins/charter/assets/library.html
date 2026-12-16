@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Project Atlas Library</title>
+<meta name="claude:search" content="Project Atlas Library: every project's atlas, what is being built, what needs you, tickets closed">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="charter-library" content="1">
+<style>
+:root{color-scheme:dark;--paper:#1b1d21;--surface:#24272c;--soft:#2c3036;--ink:#e6e7e9;--muted:#9aa0a6;--rule:#393d44;--accent:#4c8dff;--ok:#3fb950;--warn:#d29922;--done:#a371f7}
+@media (prefers-color-scheme:light){:root{color-scheme:light;--paper:#f7f7f5;--surface:#ffffff;--soft:#f0f0ee;--ink:#1f2328;--muted:#6a737d;--rule:#d9dbde;--accent:#2f6feb;--ok:#1a7f37;--warn:#9a6700;--done:#8250df}}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--paper:#1b1d21;--surface:#24272c;--soft:#2c3036;--ink:#e6e7e9;--muted:#9aa0a6;--rule:#393d44;--accent:#4c8dff;--ok:#3fb950;--warn:#d29922;--done:#a371f7}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+a{color:var(--accent);text-decoration:none}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1,h2,p{margin:0}
+code{background:var(--soft);border-radius:4px;padding:1px 5px;font-size:.9em;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+[hidden]{display:none!important}
+main{max-width:1100px;margin:0 auto;padding:20px 16px 64px}
+h1{font-size:22px;line-height:1.25;margin-bottom:4px}
+.sub{color:var(--muted);margin-bottom:18px}
+#cards{display:grid;grid-template-columns:1fr;gap:12px}
+@media (min-width:700px){#cards{grid-template-columns:repeat(2,1fr)}}
+@media (min-width:1000px){#cards{grid-template-columns:repeat(3,1fr)}}
+.card{background:var(--surface);border:1px solid var(--rule);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.card.needs{border-color:var(--warn)}
+.card h2{font-size:17px;line-height:1.3;overflow-wrap:anywhere}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pill{display:inline-flex;align-items:center;min-height:22px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:600;color:var(--sc,var(--muted));background:color-mix(in srgb,var(--sc,var(--muted)) 15%,transparent);overflow-wrap:anywhere}
+.pill.warn{--sc:var(--warn)}.pill.prog{--sc:var(--accent)}
+.fig{font-size:20px;font-weight:600}
+.fig small{font-size:13px;font-weight:400;color:var(--muted)}
+.bar{height:6px;border-radius:3px;background:var(--soft);overflow:hidden}
+.bar span{display:block;height:100%;background:var(--done)}
+.when{font-size:12px;color:var(--muted)}
+.open{align-self:flex-start;font-weight:600;min-height:32px;display:inline-flex;align-items:center}
+#msg{color:var(--muted);padding:12px 0}
+#msg.bad{color:var(--warn)}
+</style>
+</head>
+<body>
+<main>
+<h1>Project Atlas Library</h1>
+<p class="sub">Every project's atlas, as of its last publish.</p>
+<p id="msg">Loading the Library…</p>
+<div id="cards"></div>
+</main>
+<script>
+(async () => {
+  const msg = document.getElementById('msg'), cards = document.getElementById('cards');
+  const say = (text, bad) => { msg.textContent = text; msg.className = bad ? 'bad' : ''; msg.hidden = !text; };
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  const num = v => (typeof v === 'number' && isFinite(v) && v >= 0) ? v : 0;
+  const when = iso => { const d = new Date(iso); return isNaN(d) ? '' : 'Published ' + d.toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'}); };
+  let loaded = false;
+  const timer = setTimeout(() => { if (!loaded) say('The Library did not load in 10 seconds. Close this page and open it again.', true); }, 10000);
+
+  const card = d => {
+    const c = el('div', 'card' + (num(d.needs_you) > 0 ? ' needs' : ''));
+    c.appendChild(el('h2', '', typeof d.name === 'string' && d.name ? d.name : 'Unnamed project'));
+    if (typeof d.url === 'string' && d.url.startsWith('https://')) {
+      const a = el('a', 'open', 'Open the atlas'); a.href = d.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; c.appendChild(a);
+    }
+    const pills = el('div', 'row');
+    if (typeof d.building === 'string' && d.building) pills.appendChild(el('span', 'pill prog', 'Building ' + d.building));
+    if (num(d.needs_you) > 0) pills.appendChild(el('span', 'pill warn', num(d.needs_you) + ' need' + (num(d.needs_you) === 1 ? 's' : '') + ' you'));
+    if (pills.children.length) c.appendChild(pills);
+    const total = num(d.total), closed = num(d.closed);
+    const fig = el('div', 'fig', String(closed)); fig.appendChild(el('small', '', ' of ' + total + ' tickets closed')); c.appendChild(fig);
+    const bar = el('div', 'bar'), fill = el('span'); fill.style.width = (total ? Math.min(100, Math.round(100 * closed / total)) : 0) + '%';
+    bar.appendChild(fill); c.appendChild(bar);
+    const w = when(d.published); if (w) c.appendChild(el('div', 'when', w));
+    return c;
+  };
+
+  const draw = docs => {
+    loaded = true; clearTimeout(timer);
+    const rows = docs.map(x => x.data ? x.data() : x).filter(d => d && typeof d === 'object');
+    cards.replaceChildren();
+    if (!rows.length) {
+      say('');
+      const e = el('div', 'card'); e.appendChild(el('h2', '', 'No projects yet'));
+      const p = el('p'); p.appendChild(document.createTextNode('Run '));
+      p.appendChild(el('code', '', '/charter:create')); p.appendChild(document.createTextNode(' in a project to make its atlas, or '));
+      p.appendChild(el('code', '', '/charter:run')); p.appendChild(document.createTextNode(' to publish one you have. It appears here.'));
+      e.appendChild(p); cards.appendChild(e); return;
+    }
+    say('');
+    const t = d => { const n = Date.parse(d.published); return isNaN(n) ? 0 : n; };
+    rows.sort((a, b) => (num(b.needs_you) > 0) - (num(a.needs_you) > 0) || t(b) - t(a));
+    for (const d of rows) cards.appendChild(card(d));
+  };
+
+  const db = typeof claude === 'undefined' ? null : await claude.use("db").catch(() => null);
+  if (!db) { loaded = true; clearTimeout(timer); say('The Library needs the artifact database, which is not available here. Open it in the Claude app or on claude.ai.', true); return; }
+  try {
+    db.collection('atlases').onSnapshot(snap => draw(snap.docs || []), err => { loaded = true; clearTimeout(timer); say('The Library could not be read: ' + (err && err.message ? err.message : 'unknown error'), true); });
+  } catch (e) { loaded = true; clearTimeout(timer); say('The Library could not be read.', true); }
+})();
+</script>
+</body>
+</html>
