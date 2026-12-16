@@ -8,7 +8,7 @@ Everything here is what the plugin's builder (`scripts/atlas_core/build.py`) doe
 
 - `<dir>/index.html`: the whole page, with every view in it except the ticket bodies.
 - `<dir>/tickets/<group>.json`: one file per group of tickets. It holds the group's list for the ticket view and, for each ticket, its rendered middle and its rail. A ticket's body is fetched from here when the ticket is shown.
-- `<dir>/tickets/search.json`: one entry per ticket (key, title, state, group, the start of its text) for the home search.
+- `<dir>/tickets/search.json`: one entry per ticket (key, title, state, group, the start of its text) for the home search. A shard holds at most 8 MiB of UTF-8 bytes and an entry is never cut. When the whole index fits in one shard this file is the list; when it does not, it is `{"shards": ["search.1.json", ...]}` and each `tickets/search.<n>.json` is a list of entries, in order. The page fetches every shard and joins them in order; `plan` sends `search.json` after its shards.
 - `<dir>/tickets/built-files.json`: every file the build wrote. A file an earlier build wrote that this one did not is removed.
 
 The page fetches from its own folder, so look at it served (`atlas.py serve`), not as a file.

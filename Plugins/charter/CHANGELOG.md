@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.2
+
+- `tickets/search.json` is split into shards of at most 8 MiB when the index is larger: it then holds
+  `{"shards": ["search.1.json", ...]}` and each `tickets/search.<n>.json` is a list of entries. A smaller index is
+  written as before. The home search fetches every shard and joins them in order.
+- `plan` sends `tickets/search.json` after the shards it names.
+
 ## 0.3.1
 
 - The page matches Sovereign's before the move: a Future Work card counts every sub-item as a part (those naming a ticket

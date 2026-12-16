@@ -379,7 +379,8 @@ def group_list(ts, name=''):
 # hashchange: viewers such as VS Code's preview panels catch a #link click themselves. The router keeps a
 # stack of the views the reader came through, so the ← Back pill returns to the previous view (a ticket
 # view replaces the history entry, so history.back() alone would skip it). A ticket's body is fetched from
-# tickets/<group>.json when it is shown; the home search reads tickets/search.json.
+# tickets/<group>.json when it is shown; the home search reads tickets/search.json
+# (a list, or {"shards": [...]}: every shard is fetched and joined in order).
 JS = '''<script>
 document.documentElement.classList.add('js');
 (function(){
@@ -427,7 +428,10 @@ function find(s,res){
   li.appendChild(a);res.appendChild(li);});
   if(!n){var li=document.createElement('li');li.className='none';li.textContent='Nothing matches.';res.appendChild(li);}}
  if(idx)return go();
- fetch('tickets/search.json').then(function(r){return r.json();}).then(function(d){idx=d;res.textContent='';go();})
+ fetch('tickets/search.json').then(function(r){return r.json();}).then(function(d){
+  if(Array.isArray(d))return d;
+  return Promise.all(d.shards.map(function(f){return fetch('tickets/'+f).then(function(r){return r.json();});})).then(function(a){return [].concat.apply([],a);});})
+  .then(function(d){idx=d;res.textContent='';go();})
   .catch(function(){res.textContent='';var li=document.createElement('li');li.className='none';li.textContent='The search needs the folder served over http.';res.appendChild(li);});}
 $$('.psearch').forEach(function(box){var q=$('input',box),pg=box.closest('.page'),res=$('.sres',pg);
  function run(){var s=q.value.trim().toLowerCase();box.classList.toggle('has',!!s);

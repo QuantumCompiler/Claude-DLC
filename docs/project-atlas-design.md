@@ -222,7 +222,8 @@ The skill does the publishing, because only a session can call the artifact tool
 
 **Size limits.** One publish call takes 256 files, 64 MiB in all and 32 MiB a file. Sovereign is at 154 files and
 40.8 MiB, so a full publish still fits, but not for long. `plan` sends only what changed and splits a large first
-publish over several calls. After the migration, `search.json` is split into shards before it nears 32 MiB.
+publish over several calls. `search.json` is split into shards of at most 8 MiB (`search.<n>.json`, named by
+`search.json` as `{"shards": [...]}`) when the index is larger; `plan` sends it after its shards.
 
 **The first publish** creates the artifact, private to the user, and writes its link and slug into `atlas.json`. Sharing
 stays the user's, and the skill says first that the page holds every ticket's text.

@@ -288,6 +288,84 @@ class CommandTests(Base):
         page = (out / 'index.html').read_text()
         self.assertIn('the ticket files in <code>backlog/</code>, which are the authority on every ticket', page)
 
+    def build_with_shard_size(self, root, shard_bytes):
+        """Runs build.py in this process with its SHARD_BYTES constant set to shard_bytes; returns (exit code, out)."""
+        import contextlib, io
+        out = self.tmp / 'out'
+        src = BUILD.read_text(encoding='utf-8')
+        old = 'SHARD_BYTES = 8 * 1024 * 1024'
+        self.assertIn(old, src)
+        code = compile(src.replace(old, f'SHARD_BYTES = {shard_bytes}', 1), str(BUILD), 'exec')
+        argv, status = sys.argv, 0
+        sys.argv = [str(BUILD), '--config', str(self.write_config()), '--root', str(root), '--out', str(out)]
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                try: exec(code, {'__name__': '__main__', '__file__': str(BUILD)})
+                except SystemExit as e: status = e.code or 0
+        finally:
+            sys.argv = argv
+        return status, out
+
+    def test_an_index_over_the_shard_size_is_split_and_every_entry_kept(self):
+        root = self.queue(); self.docs(root)
+        status, out = self.build_with_shard_size(root, 400)
+        self.assertEqual(status, 0)
+        top = json.loads((out / 'tickets/search.json').read_text())
+        names = top['shards']
+        self.assertGreater(len(names), 1)
+        joined = []
+        for n in names:
+            text = (out / 'tickets' / n).read_text()
+            self.assertLessEqual(len(text.encode('utf-8')), 400)
+            joined += json.loads(text)
+        self.assertEqual(len(joined), 6)
+        rec = json.loads((out / 'tickets/built-files.json').read_text())['files']
+        self.assertTrue(all('tickets/' + n in rec for n in names))
+
+    def test_the_sharded_output_plans_within_the_limits_and_in_order(self):
+        import plan
+        root = self.queue(); self.docs(root)
+        status, out = self.build_with_shard_size(root, 400)
+        self.assertEqual(status, 0)
+        names = json.loads((out / 'tickets/search.json').read_text())['shards']
+        cfg = self.tmp / 'plan.json'; cfg.write_text(json.dumps({'out': str(out)}))
+        r = subprocess.run([sys.executable, str(ATLAS), 'plan', '--config', str(cfg), '--root', str(root)], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        p = json.loads(r.stdout)
+        sent = [f['as'] for b in p['batches'] for f in b]
+        self.assertEqual(sorted(sent), sorted(json.loads((out / 'tickets/built-files.json').read_text())['files']))
+        self.assertTrue(all((out / s).stat().st_size <= plan.MAX_FILE for s in sent))
+        self.assertTrue(all(len(b) <= plan.MAX_FILES for b in p['batches']))
+        self.assertEqual(sent[0], 'index.html')                                 # a first publish
+        # a republish where the page and the list changed, one file to a call
+        live = {s: {'path': s, 'sha256': plan.sha256_file(out / s)} for s in sent}
+        live['index.html']['sha256'] = live['tickets/search.json']['sha256'] = 'old'
+        from unittest import mock
+        with mock.patch.object(plan, 'MAX_FILES', 1):
+            q = plan.make_plan(out, set(sent), live)
+        order = [f['as'] for b in q['batches'] for f in b]
+        self.assertEqual(order, ['tickets/search.json', 'index.html'])
+        live = {s: {'path': s, 'sha256': 'old'} for s in sent}
+        with mock.patch.object(plan, 'MAX_FILES', 1):
+            order = [f['as'] for b in plan.make_plan(out, set(sent), live)['batches'] for f in b]
+        self.assertEqual(order[-1], 'index.html')
+        self.assertTrue(all(order.index('tickets/' + n) < order.index('tickets/search.json') for n in names))
+
+    def test_a_build_needing_fewer_shards_removes_the_stale_ones(self):
+        root = self.queue(); self.docs(root)
+        status, out = self.build_with_shard_size(root, 400)
+        self.assertEqual(status, 0)
+        names = json.loads((out / 'tickets/search.json').read_text())['shards']
+        self.assertGreater(len(names), 1)
+        for n in names: self.assertTrue((out / 'tickets' / n).is_file())
+        r, out2 = self.build(root)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(out2, out)
+        self.assertIsInstance(json.loads((out / 'tickets/search.json').read_text()), list)
+        for n in names: self.assertFalse((out / 'tickets' / n).exists(), n)
+        rec = json.loads((out / 'tickets/built-files.json').read_text())['files']
+        self.assertFalse([f for f in rec if re.match(r'tickets/search\.\d+\.json$', f)])
+
     def test_a_ticket_file_link_is_a_reference_to_its_ticket(self):
         root = self.queue(); self.docs(root)
         r, out = self.build(root)
