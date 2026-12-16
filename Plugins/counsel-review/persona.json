@@ -1,0 +1,6 @@
+{
+  "schema": 1,
+  "id": "counsel-review",
+  "title": "Counsel Review",
+  "jobs": {"review": "packs/review.json"}
+}

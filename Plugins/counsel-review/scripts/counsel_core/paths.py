@@ -19,6 +19,13 @@ def local_dir(name: str) -> Path:
     return data_dir() / name
 
 
+def worktrees_dir() -> Path:
+    """Where a peer review's temporary worktree goes: the data folder, or COUNSEL_WORKTREE_DIR (a job pack run,
+    whose agents may not read the data folder)."""
+    d = os.environ.get('COUNSEL_WORKTREE_DIR')
+    return Path(d) if d else local_dir('worktrees')
+
+
 def work_dir() -> Path | None:
     """Where a Claude Code run of its own writes a review's files (COUNSEL_WORK_DIR), or None for the data folder.
 
