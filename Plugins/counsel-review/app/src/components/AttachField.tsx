@@ -31,7 +31,7 @@ function Picker({ start, taken, onAttach, onAttachSelected }: {
   useEffect(() => {
     let current = true
     setD(null); setError('')
-    api<Listing>('/api/folders?files=1' + (at ? '&path=' + encodeURIComponent(at) : ''))
+    api<Listing>('api/folders?files=1' + (at ? '&path=' + encodeURIComponent(at) : ''))
       .then(x => { if (current) setD(x) }).catch((e: Error) => { if (current) setError(e.message) })
     return () => { current = false }
   }, [at])
@@ -121,9 +121,9 @@ export function AttachField({ items, onChange, label = 'Attach a file or folder'
   const addTyped = () => {
     const v = typed.trim()
     if (!v) return
-    api('/api/folders?path=' + encodeURIComponent(v)).then(() => add(v, 'folder')).catch(() => {
+    api('api/folders?path=' + encodeURIComponent(v)).then(() => add(v, 'folder')).catch(() => {
       const dir = v.replace(/\/[^/]*$/, '') || '/'
-      api<Listing>('/api/folders?files=1&path=' + encodeURIComponent(dir)).then(d => {
+      api<Listing>('api/folders?files=1&path=' + encodeURIComponent(dir)).then(d => {
         const hit = (d.files || []).filter(x => x.path === v || x.name === v.split('/').pop())[0]
         if (hit) add(hit.path, 'file'); else setError(v + ' isn’t a folder or file here.')
       }).catch((e: Error) => setError(e.message))

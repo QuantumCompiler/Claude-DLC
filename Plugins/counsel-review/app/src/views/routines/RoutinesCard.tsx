@@ -21,8 +21,8 @@ export function RoutinesCard({ data, hits, setData }: {
 
   // Saves the default and reads the routines again; the select shows what was saved.
   const choose = (v: string) => {
-    apiPost('/api/settings', { set: { routine: v }, reset: [] })
-      .then(() => api<RoutinesAnswer>('/api/routines'))
+    apiPost('api/settings', { set: { routine: v }, reset: [] })
+      .then(() => api<RoutinesAnswer>('api/routines'))
       .then(d => { setData(d); setMsg({ tone: 'ok', text: 'New reviews now start with ' + v + '.' }) })
       .catch((e: Error) => setMsg({ tone: 'bad', text: 'Not saved: ' + e.message }))
   }

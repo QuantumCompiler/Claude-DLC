@@ -134,7 +134,7 @@ function Actions({ r, g, hist, onExport }: { r: Review; g: Bundle; hist: History
 
   const exportMd = () => {
     setExporting(true)
-    apiPost('/api/review/export', { id: r.run_id }).then(onExport)
+    apiPost('api/review/export', { id: r.run_id }).then(onExport)
       .catch((e: Error) => setLine({ text: 'Not exported: ' + e.message, bad: true }))
       .finally(() => setExporting(false))
   }
@@ -245,7 +245,7 @@ export function HistoryCard({ r }: { r: Review }) {
   histRef.current = hist
 
   const refreshHistory = (): Promise<History> =>
-    api<Review>('/api/review?id=' + encodeURIComponent(r.run_id)).then(full => {
+    api<Review>('api/review?id=' + encodeURIComponent(r.run_id)).then(full => {
       const h = full.history || histRef.current
       histRef.current = h
       r.history = h
@@ -261,7 +261,7 @@ export function HistoryCard({ r }: { r: Review }) {
     setTab('reports')
     setPick(p => ({ ...p, reports: rep as number }))
     setViewing({ n, loading: true })
-    api<{ markdown: string; path?: string }>('/api/review/markdown?id=' + encodeURIComponent(r.run_id) + '&n=' + n).then(d => {
+    api<{ markdown: string; path?: string }>('api/review/markdown?id=' + encodeURIComponent(r.run_id) + '&n=' + n).then(d => {
       setViewing({ n, mode: 'rendered', ...d })
       setTimeout(() => document.querySelector('#history-card [data-md-viewer]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0)
     }).catch((e: Error) => setViewing({ n, error: e.message }))
@@ -279,7 +279,7 @@ export function HistoryCard({ r }: { r: Review }) {
 
   const checkReplies = () => {
     setChecking(true); setCheckMsg('')
-    apiPost<{ fetched?: unknown }>('/api/review/replies', { id: r.run_id }).then(d =>
+    apiPost<{ fetched?: unknown }>('api/review/replies', { id: r.run_id }).then(d =>
       refreshHistory().then(() => { setChecking(false); setCheckMsg(d.fetched ? '' : 'No replies yet') })
     ).catch((e: Error) => { setChecking(false); setCheckMsg('Couldn’t check: ' + e.message) })
   }

@@ -21,7 +21,7 @@ function CloneRow({ r, onReload }: { r: Review; onReload: () => void }) {
   const [err, setErr] = useState('')
   const remove = () => {
     setBusy(true)
-    apiPost('/api/review/delete-clone', { id: r.run_id }).then(onReload)
+    apiPost('api/review/delete-clone', { id: r.run_id }).then(onReload)
       .catch((e: Error) => { setBusy(false); setErr('Not deleted: ' + e.message) })
   }
   if (!clone.there) return <span style={DIM}>{clone.keep ? 'deleted' : 'deleted after the review'}</span>

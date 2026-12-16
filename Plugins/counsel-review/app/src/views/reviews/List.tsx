@@ -66,7 +66,7 @@ export function ReviewsList({ onInbox }: { onInbox: (n: number) => void }) {
   const [msg, setMsg] = useState<DoneMsg | null>(null)
 
   const load = () => {
-    api<ReviewsData>('/api/reviews').then(d => { setData(d); setError('') }).catch((e: Error) => setError(e.message))
+    api<ReviewsData>('api/reviews').then(d => { setData(d); setError('') }).catch((e: Error) => setError(e.message))
   }
   usePoll(load, 3000)
 
@@ -79,7 +79,7 @@ export function ReviewsList({ onInbox }: { onInbox: (n: number) => void }) {
   useEffect(() => {
     if (!qwords(query).length) { setAnswer(null); return }
     let current = true
-    api<{ results: ReviewHit[] }>('/api/search?scope=reviews&q=' + encodeURIComponent(query)).then(d => {
+    api<{ results: ReviewHit[] }>('api/search?scope=reviews&q=' + encodeURIComponent(query)).then(d => {
       if (!current) return
       const hits: ReviewHits = { runs: {}, findings: {} }
       d.results.forEach(r => {
@@ -133,7 +133,7 @@ export function ReviewsList({ onInbox }: { onInbox: (n: number) => void }) {
   const runsNote = ids.length > picked.length ? ' (' + ids.length + ' runs)' : ''
   const remove = () => {
     setMsg({ text: 'Deleting…', tone: 'info' })
-    apiPost<{ deleted: string[] }>('/api/review/delete-many', { ids }).then(d => {
+    apiPost<{ deleted: string[] }>('api/review/delete-many', { ids }).then(d => {
       setPick({}); setConfirming(false)
       setMsg({
         text: 'Deleted ' + (picked.length === 1 ? them : picked.length + ' reviews') + (d.deleted.length > picked.length ? ' (' + d.deleted.length + ' runs)' : '') + '.',

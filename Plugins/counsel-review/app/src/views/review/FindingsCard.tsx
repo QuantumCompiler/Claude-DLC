@@ -31,7 +31,7 @@ export function FindingsCard({ r, findingId, onChange, onShown }: { r: Review; f
   useEffect(() => { if (findingId && onShown) onShown() }, [])  // eslint-disable-line react-hooks/exhaustive-deps
 
   const save: Save = (id, change) =>
-    apiPost<{ triage: TriageMap }>('/api/triage', { id: r.run_id, finding: id, ...change }).then(d => {
+    apiPost<{ triage: TriageMap }>('api/triage', { id: r.run_id, finding: id, ...change }).then(d => {
       r.triage = d.triage
       setTri(d.triage)
       if (onChange) onChange()

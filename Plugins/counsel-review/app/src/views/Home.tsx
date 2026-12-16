@@ -20,13 +20,13 @@ export function Home({ onInbox }: { onInbox: (n: number) => void }) {
 
   useEffect(() => {
     let current = true
-    api<StarterAnswer>('/api/starter').then(d => { if (current && d.needed) setStarter(d) }).catch(() => {})
+    api<StarterAnswer>('api/starter').then(d => { if (current && d.needed) setStarter(d) }).catch(() => {})
     return () => { current = false }
   }, [])
 
   // The reviews, every 3 s. After an error the running ones are cleared; the latest stays.
   usePoll(() => {
-    api<ReviewsAnswer>('/api/reviews').then(d => {
+    api<ReviewsAnswer>('api/reviews').then(d => {
       const mine = d.reviews.filter(r => r.repo_root === d.current_repo)
       setError('')
       setRunning(d.running)

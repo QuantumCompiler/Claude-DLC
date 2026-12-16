@@ -79,7 +79,7 @@ export function ReviewPage({ id, findingId }: { id: string; findingId?: string }
 
   const load = () => {
     if (stopped.current) return
-    api<Review>('/api/review?id=' + encodeURIComponent(id)).then(d => {
+    api<Review>('api/review?id=' + encodeURIComponent(id)).then(d => {
       if (d.group_runs && d.group_runs.length > 1) {
         const n = d.group_runs.length
         setRuns(prev => prev || { n, at: n - d.group_runs!.indexOf(id), group: d.group || '' })

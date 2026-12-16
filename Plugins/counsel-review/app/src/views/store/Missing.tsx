@@ -16,7 +16,7 @@ export function StoreMissing() {
 
   useEffect(() => {
     let current = true
-    api<MissingAnswer>('/api/store/missing').then(x => { if (current) setD(x) }).catch((e: Error) => { if (current) setError(e.message) })
+    api<MissingAnswer>('api/store/missing').then(x => { if (current) setD(x) }).catch((e: Error) => { if (current) setError(e.message) })
     return () => { current = false }
   }, [])
 
@@ -24,7 +24,7 @@ export function StoreMissing() {
     if (!d) return
     const names = d.plan.map(p => p.name)
     setBusy(true); setMsg({ text: 'Installing…', tone: 'work' })
-    apiPost('/api/store/install-skills', { names, commit: d.commit })
+    apiPost('api/store/install-skills', { names, commit: d.commit })
       .then(() => { sessionStorage.setItem('cr-flash', 'Installed ' + names.join(', ') + '.'); go('#/routines') })
       .catch((e: Error) => { setBusy(false); setMsg({ text: e.message, tone: 'bad' }) })
   }

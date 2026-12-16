@@ -24,5 +24,5 @@ export interface AppEvent { kind: string; args?: string; [key: string]: unknown 
 
 /** An event for the mod, through the page server. */
 export function postEvent(event: AppEvent): Promise<unknown> {
-  return apiPost('/api/event', event)
+  return apiPost('api/event', event)
 }

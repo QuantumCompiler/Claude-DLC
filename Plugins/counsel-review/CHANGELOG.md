@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.2
+
+- The app calls its API by relative addresses, so it also works when served under another path.
+
 ## 0.9.1
 
 - The button above the prompt shares one row with other Claude-DLC plugins' buttons, through the shared

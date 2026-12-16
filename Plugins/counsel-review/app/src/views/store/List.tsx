@@ -50,8 +50,8 @@ export function StoreListView() {
 
   useEffect(() => {
     let current = true
-    api<StarterAnswer>('/api/starter').then(x => { if (current && x.needed) setStarter(x) }).catch(() => {})
-    api<StoreList>('/api/store').then(x => { if (current) setD(x) }).catch((e: Error) => { if (current) setError('Could not read the store: ' + e.message) })
+    api<StarterAnswer>('api/starter').then(x => { if (current && x.needed) setStarter(x) }).catch(() => {})
+    api<StoreList>('api/store').then(x => { if (current) setD(x) }).catch((e: Error) => { if (current) setError('Could not read the store: ' + e.message) })
     return () => { current = false }
   }, [])
 

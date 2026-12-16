@@ -37,7 +37,7 @@ export function AuthorPicker({ authors, repos, onChange }: {
     const mine = ++seq.current
     if (q.length < 2) { setFound({ kind: 'hidden' }); return }
     setFound({ kind: 'searching' })
-    api<PeopleAnswer>('/api/auto/people?q=' + encodeURIComponent(q) + '&by=' + how + '&hosts=' + encodeURIComponent(hostsOf(latest.current.repos)))
+    api<PeopleAnswer>('api/auto/people?q=' + encodeURIComponent(q) + '&by=' + how + '&hosts=' + encodeURIComponent(hostsOf(latest.current.repos)))
       .then(answer => { if (mine === seq.current) setFound({ kind: 'people', by: how, answer }) })
       .catch((e: Error) => { if (mine === seq.current) setFound({ kind: 'failed', message: e.message }) })
   }
