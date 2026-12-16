@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from orchestra_core import conduct, controller, events, ledger, playbook, runner, runs, statusbar  # noqa: E402
+from orchestra_core import conduct, controller, events, ledger, playbook, routines, runner, runs, statusbar  # noqa: E402
 from orchestra_core import digest as dg  # noqa: E402
 from orchestra_core import phone  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
@@ -155,6 +155,8 @@ def cmd_tune(args) -> int:
     print("Evidence considered:")
     for n in result["notes"]:
         print(f"  - {n}")
+    for line in routines.stats_lines(data_dir):
+        print("  " + line)
     if args.apply:
         if not props:
             print("Nothing to apply.")
@@ -250,14 +252,18 @@ def cmd_build_start(args) -> int:
         return 0
     r = state["rules"]
     print(f"Orchestra build started: {r['title']}")
-    print(f"  repository {state['project']} at {state['base_commit'][:10]}   (rules: {state['rules_path']})")
+    print(f"  repository {state['project']} at {state['base_commit'][:10]}"
+          + (f"   (rules: {state['rules_path']})" if state.get("rules_path") else ""))
+    for line in playbook.routine_lines(state):
+        print("  " + line[0].lower() + line[1:])
     print(f"  area: {len(state['area'])} file(s)" + (f", {len(state['area_new'])} to create" if state["area_new"] else ""))
     if state["dirty_at_start"]:
         print(f"  note: {len(state['dirty_at_start'])} file(s) already had uncommitted changes; they count as changed "
               "only if the run changes them again")
     if state.get("replaced_unfinished"):
         print(f"  note: this replaces an unfinished run in this session ({state['replaced_unfinished']})")
-    print(f"  stages: inventory (Haiku 5.5), brief, draft (Sonnet 5.5), check, review (this session's model), "
+    skip = state.get("inventory_path") and state["next"].get("mode") != "inventory"
+    print(f"  stages: {'inventory skipped by the routine' if skip else 'inventory (Haiku 5.5)'}, brief, draft (Sonnet 5.5), check, review (this session's model), "
           f"fix (at most {state['max_rounds']} rounds), report")
     print(f"  check, in {state['project']} (each command stopped after {state['check_timeout_s']} s): "
           + " && ".join(r["check_commands"]))
@@ -421,7 +427,63 @@ def cmd_conduct(args) -> int:
     if not loaded["values"]["enabled"]:
         print("Orchestra is off for this session (ORCHESTRA=off or the 'enabled' setting): it does not conduct.")
         return 0
-    print(conduct.rules(loaded["values"]))
+    routine, model = None, None
+    if args.routine:
+        try:
+            routine = routines.load(args.routine, _project(args), data_dir_of(args), kind="conduct")
+        except routines.RoutineError as exc:
+            print(f"Orchestra could not conduct by routine: {exc}")
+            return 0
+        model = runner.caller_model(args.session) if args.session else None
+    verify = (f'python3 "{Path(__file__).resolve()}" --data "{data_dir_of(args)}" --project "{_project(args)}" '
+              f"verify --routine {args.routine}") if args.routine else ""
+    print(conduct.rules(loaded["values"], routine, verify, model))
+    return 0
+
+
+def data_dir_of(args) -> Path:
+    return cfg.resolve_data_dir(args.data)
+
+
+def cmd_routines(args) -> int:
+    """/orchestra:routines: list, show or check the build and conduct routines and build skills."""
+    data_dir, project = cfg.resolve_data_dir(args.data), _project(args)
+    try:
+        if args.action == "show":
+            if not args.name:
+                print("Usage: routines show <name> [--files a,b]")
+                return 2
+            files = [f.strip() for f in args.files.split(",") if f.strip()] if args.files is not None else None
+            print(routines.show(args.name, project, data_dir, files))
+        elif args.action == "check":
+            problems = routines.check(project, data_dir, args.name)
+            print("\n".join(["Routine check: " + ("all good" if not problems else f"{len(problems)} problem(s)")]
+                            + [f"- {p}" for p in problems]))
+            return 1 if problems else 0
+        else:
+            print(routines.listing(project, data_dir))
+    except routines.RoutineError as exc:
+        print(f"Orchestra routines: {exc}")
+        return 1
+    return 0
+
+
+def cmd_verify(args) -> int:
+    """A conduct routine's checks, in one call: each command with its {placeholders} filled in."""
+    data_dir, project = cfg.resolve_data_dir(args.data), _project(args)
+    try:
+        routine = routines.load(args.routine, project, data_dir, kind="conduct")
+    except routines.RoutineError as exc:
+        print(f"Orchestra verify: {exc}")
+        return 2
+    values = {}
+    for pair in args.set:
+        if "=" not in pair:
+            print(f"Orchestra verify: --set takes key=value, not {pair!r}.")
+            return 2
+        k, v = pair.split("=", 1)
+        values[k.strip()] = v.strip()
+    print(routines.verify(routine, values, project, args.timeout))
     return 0
 
 
@@ -468,7 +530,17 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--set", action="append", default=[], metavar="KEY=VALUE")
     p.add_argument("--reset", action="append", default=[], metavar="KEY")
     p.add_argument("--text", action="store_true", help="a readable table instead of JSON")
-    sub.add_parser("conduct", help="the conductor's rules and brief (used by /orchestra:conduct)")
+    p = sub.add_parser("conduct", help="the conductor's rules and brief (used by /orchestra:conduct)")
+    p.add_argument("--routine", help="a conduct routine to conduct by")
+    p.add_argument("--session", help="this session's id, to compare its model with the routine's")
+    p = sub.add_parser("routines", help="list, show or check routines and build skills (used by /orchestra:routines)")
+    p.add_argument("action", nargs="?", default="list", choices=["list", "show", "check"])
+    p.add_argument("name", nargs="?")
+    p.add_argument("--files", help="with show: which skills apply to these files (comma-separated)")
+    p = sub.add_parser("verify", help="run a conduct routine's checks in one call")
+    p.add_argument("--routine", required=True)
+    p.add_argument("--set", action="append", default=[], metavar="KEY=VALUE")
+    p.add_argument("--timeout", type=int, default=120, help="seconds for each command")
     p = sub.add_parser("info", help="the app's addresses (used by /orchestra:info)")
     p.add_argument("--desktop", help="this computer's address, from the running server")
     p = sub.add_parser("statusbar", help="JSON for the status line (used by the mod)")
@@ -502,7 +574,7 @@ def main(argv: list[str] | None = None) -> int:
                 "playbook-report": cmd_playbook_report,
                 "build-runner": cmd_build_runner, "build-wait": cmd_build_wait,
                 "playbook-next": cmd_playbook_next, "tune": cmd_tune, "why": cmd_why,
-                "statusbar": cmd_statusbar, "conduct": cmd_conduct, "info": cmd_info, "settings": cmd_settings}
+                "statusbar": cmd_statusbar, "conduct": cmd_conduct, "routines": cmd_routines, "verify": cmd_verify, "info": cmd_info, "settings": cmd_settings}
     try:
         return handlers[args.command](args)
     except (cfg.SettingsError, ledger.LedgerError) as exc:

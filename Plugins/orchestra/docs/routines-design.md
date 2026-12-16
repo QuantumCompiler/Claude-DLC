@@ -1,0 +1,246 @@
+# Design: build routines and build skills
+
+Status: built in Orchestra 0.7.0, 2026-12-15. Builds on Orchestra 0.6.0 (one-turn builds, the review gate).
+
+## Goal
+
+Stop writing the same rules file again for every build. A project describes once how its changes are built (its
+invariants, its documentation duties, its check, its review gate), and each build names only its job and its files.
+The same routines also describe conducting: the conductor session that starts one nested session per unit.
+
+The idea comes from counsel-review's routines and skills. The content does not: counsel-review's skills say what
+to look for *after* a change. Orchestra's say what the drafter must know and keep *while* making it. Review
+concerns stay in counsel-review, and the review gate joins the two.
+
+## What it fixes
+
+In the Sovereign releases (v0.0.2 to v0.4.0), the release sessions wrote 64 rules files, about 3,000 characters
+each. Most of each file repeated the same text: the layer law, hermetic tests, the concurrency rules, the
+MILESTONES and ROADMAP duties, `lib/scripts/ci/test.sh`, `--check-timeout 2400`. That text was:
+
+- **written by the model every time**: about 47K output tokens on Sonnet 5.5;
+- **kept in the release session's context**, which every later turn re-reads;
+- **free to drift**: one item's rules file can leave out a rule another kept;
+- **awkward to write**: the ticket body had to be copied in with every heading moved one level down, because
+  Orchestra reads each `## ` line as a section.
+
+The token saving is modest. The larger gains are consistency, a short release skill, and routines that other
+projects (Apogee, iStation, EZ-Blackjack) can have too.
+
+## The two new things
+
+### A build skill: one concern the drafter must keep
+
+A Markdown file. Its front matter says when it applies; its sections are added to the build's own.
+
+```markdown
+---
+name: sovereign-layer-law
+applies: Any change to engine code
+when: ["lib/src/engine/**"]
+---
+# Sovereign: layer law and no dependencies
+
+## Rules
+- Layers depend only downward, as lib/src/engine/architecture/modules.json declares.
+- No third-party dependency and no Metal Performance Shaders.
+
+## Files
+- lib/src/engine/architecture/modules.json
+
+## Inventory
+- Each changed module's layer and its dependsOn list in modules.json.
+
+## Review
+- No import points upward or sideways.
+```
+
+| Section | Goes into |
+|---|---|
+| `## Rules` | the brief's Rules (the invariants the drafter keeps) |
+| `## Files` | the build's area, so the inventory reads them |
+| `## Inventory` | what the inventory lists |
+| `## Review` | what Orchestra's own reviewer checks (unused when a review gate runs) |
+
+**`when`** (optional) is a list of path globs. The skill applies only when a file in the build's area matches,
+so a kernels skill joins only builds that touch kernels. Plain code makes this choice, not a model; this is the
+part counsel-review gives to its hunter, and here it costs nothing.
+
+### A build routine: a named profile
+
+A TOML file: which skills, and how the build runs.
+
+```toml
+name = "sovereign-item"
+description = "One Sovereign backlog item, built to the engine guide's rules"
+skills = ["sovereign-layer-law", "sovereign-hermetic-tests", "sovereign-concurrency", "sovereign-docs-duties"]
+check = ["lib/scripts/ci/test.sh"]
+check_timeout = 2400
+max_rounds = 3
+review_gate = "counsel-review sovereign"
+notes = "Sovereign is a native Swift 6 + Metal inference engine. Tests are written first, so they fail without the change."
+job_drop_sections = ["Comments"]
+```
+
+| Key | Means |
+|---|---|
+| `skills` | the build skills it always includes (a skill's `when` can still leave it out) |
+| `check`, `check_timeout` | the check commands and their time limit |
+| `max_rounds` | fix rounds |
+| `review_gate` | the counsel-review routine that reviews the change (see the gate design) |
+| `notes` | a short paragraph put at the top of the brief |
+| `files` | paths every build of this routine includes (optional) |
+| `inventory` | `run` (default) or `skip`, for routines whose builds are small, such as docs-only ones |
+| `job_drop_sections` | headings of a job file to leave out (a ticket's `## Comments`) |
+
+## How a build uses them
+
+```
+/orchestra:build --routine sovereign-item --job lib/documentation/backlog/tickets/42.md --files a.swift,b.swift
+```
+
+- **`--job <file>`** reads the file as the Job, whole and raw: its `## ` headings stay as they are, because the job
+  file is never split into sections. Headings named in `job_drop_sections` are cut, with what is under them.
+- **`--files`** names the area (comma-separated). A ticket's own file list could also come from a project script.
+  Sovereign's could come from `backlog.py show --files`.
+- **A rules file still works**, with or without a routine. Given both, the rules file's sections are added to the
+  routine's (Rules, Files, Review); its `## Check` replaces the routine's.
+
+The build's start output, and its report, name the routine and the skills used, and say which skills `when` left out.
+
+### Which value wins
+
+One order, for every value:
+
+1. the build's arguments (`--max-rounds`, `--check-timeout`, `--counsel`);
+2. the rules file;
+3. the routine;
+4. the project's settings (`.claude/orchestra.json`);
+5. the user's settings (`<data>/settings.json`);
+6. Orchestra's defaults.
+
+## Where the files live
+
+| Place | For |
+|---|---|
+| `<project>/.claude/orchestra/routines/*.toml` and `skills/*.md` | a project's own, committed with it, reviewed with it |
+| `<data>/routines/*.toml` and `<data>/skills/*.md` | yours, for every project |
+
+A project's file wins over yours of the same name. This differs from counsel-review, whose Sovereign skills live
+in its data folder. A build's rules come from the project's own documents and change with them, so they belong in
+the repository.
+
+## Commands
+
+- `/orchestra:routines`: list the routines and skills this project can use, and where each comes from.
+- `/orchestra:routines show <name>`: the routine with its skills expanded: the brief sections a build would get.
+- `orchestra.py routine check [<name>]`: check that every named skill exists, every `when` glob is valid, every
+  section is known, and the check commands are not empty. The release skill runs it in its step 1.
+
+The Orchestra app gets a Routines page later, read only first.
+
+## Conducting: one nested session per unit
+
+This is how Sovereign's **Implementation** session works today, and routines should carry it, not replace it.
+
+### How it works now
+
+`/orchestra:conduct` makes the session it runs in a **conductor**:
+
+- **It starts one session per unit** (a release, ticket, epic or milestone) with the Claude desktop app's
+  `start_session`. The app shows each one **indented under the conductor** in the sidebar, because the conductor
+  started it. Implementation's are titled `v0.0.2` to `v0.4.0`, by `conduct.title_pattern` (`v{major}.{minor}.{patch}`).
+- **Nesting is one level only.** A unit's session starts no sessions of its own; subagents are fine.
+- **Every question goes through the conductor.** A unit's session sends its question with `SendMessage`; the
+  conductor asks you with the question tool and sends your answer back, quoting you.
+- **The conductor checks before it tells you.** A unit's report is a claim, so the conductor checks it with
+  `git` and `gh` and sends a failed claim back.
+- **Finished sessions stay** under the conductor, as the record of their unit (`conduct.keep_finished`).
+- **Standing permissions start off**: merging (`conduct.merge_without_asking`) and starting the next unit
+  (`conduct.start_next_without_asking`).
+- **Each unit's session gets the brief** in `assets/conduct-brief.md`, with its task filled in. It does all of its
+  unit's work, building each item through `orchestra:build`.
+
+What a unit's session actually does (Sovereign's whole release procedure) lives in the project's own skill,
+`/sovereign-release-execute-version`. The conductor only knows to start it.
+
+### What a conduct routine adds
+
+The `conduct.*` settings today are one set per project. A routine of kind `conduct` names everything a conductor
+needs for one kind of work, so a project can have more than one (releases, and maintenance sweeps), and so the
+unit's sessions get the right build routine without each skill having to say so.
+
+```toml
+name = "sovereign-releases"
+kind = "conduct"
+unit = "release"
+title_pattern = "v{major}.{minor}.{patch}"
+unit_skill = "/sovereign-release-execute-version"   # what each unit's session runs first
+build_routine = "sovereign-item"                     # how its items are built
+keep_finished = true
+merge_without_asking = false
+start_next_without_asking = false
+conductor_model = "claude-sonnet-5-5"               # see below
+verify = ["git ls-remote origin {branch}", "gh pr view {pr} --json state,mergeable", "gh pr checks {pr}"]
+```
+
+`/orchestra:conduct --routine sovereign-releases` then:
+
+- **starts each unit's session** under the conductor exactly as now, titled by the pattern;
+- **briefs it to run `unit_skill`**, and to build every item with `--routine <build_routine>`;
+- **checks claims with `verify`** through one script call, `orchestra.py verify --routine <name> --pr <n>`, which
+  prints a short verdict. Today the conductor runs those checks itself: 43 `git fetch` calls and many `gh` calls in
+  Implementation, each a turn at about 230K tokens of context on Opus;
+- **says which model the conductor should run on.** The conductor only starts, relays and checks. Implementation
+  ran on Opus 5.5 and cost about $105 of the $508 measured, more than any single release. With
+  `conductor_model`, `/orchestra:conduct` says when the session is on a different model and asks once whether to
+  go on, as the release skill already does for Sonnet.
+
+What does not change: one level of nesting, every question through the conductor, checks before telling,
+finished sessions kept, standing permissions off until you turn them on.
+
+## Measuring
+
+Every run records its routine and skills in the ledger. `/orchestra:tune` then compares cost and outcome by
+routine, and can propose a change to one routine's settings (`max_rounds`, `inventory`, `check_timeout`) from its
+own runs, not from every build at once.
+
+## What this does not do
+
+- **No review skills.** What to look for after a change is counsel-review's, through the review gate.
+- **No store** for now. Files in the project and the data folder are enough until there is something to share.
+- **No model choosing skills.** `when` globs decide, for nothing.
+- **No new settings layer beyond the routine.** The precedence above is the whole of it.
+
+## Sovereign, before and after
+
+| | Today | With a routine |
+|---|---|---|
+| Rules file | ~3,000 characters written by the model per item | none: `--routine sovereign-item --job <ticket> --files <list>` |
+| Ticket headings | moved one level down by hand | read raw |
+| Release skill step 3 | a page of what each section holds | one line, and `routine check` in step 1 |
+| A new invariant | edit the release skill, hope each rules file carries it | edit one skill file in the repository |
+| The conductor | `conduct.*` settings, checks run one command per turn on Opus | `--routine sovereign-releases`: the same nested sessions, `verify` in one call, on Sonnet |
+
+## Work, in order
+
+1. Skill and routine files: parsing, the `when` match, merging into the rules, and the precedence order, with tests.
+2. `/orchestra:build --routine --job --files`; the start output and report name the routine and skills.
+3. `/orchestra:routines` and `routine check`.
+4. Sovereign: write `sovereign-item` and its skills from the engine guide, change the release skill's steps 1 and 3,
+   then measure one release against v0.4.0.
+5. Conduct routines: `kind = "conduct"`, `/orchestra:conduct --routine`, `orchestra.py verify`, and the
+   conductor model check. The `conduct.*` settings stay as the defaults for a conductor started without a routine.
+6. The ledger and `/orchestra:tune` by routine.
+
+## Decided when building (0.7.0)
+
+- **The check is the routine's alone.** A skill with a `## Check` is refused; a rules file's `## Check` replaces
+  the routine's.
+- **The caller always gives the files** (`--files`, the routine's `files`, a rules file's `## Files`, and each used
+  skill's `## Files`). A build with none is refused.
+- **The Orchestra routine names its review gate.** counsel-review knows nothing of Orchestra.
+- **`when` is matched against the area before the skills' own files join it**, so a skill's `## Files` cannot make
+  another skill apply.
+- **Not built yet:** `/orchestra:tune` lists each routine's runs, passes, fix rounds and cost, but proposes no change
+  to a routine's settings; and the Orchestra app has no Routines page.

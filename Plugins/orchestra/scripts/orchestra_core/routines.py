@@ -1,0 +1,478 @@
+"""Build routines and build skills (docs/routines-design.md).
+
+A build skill is a Markdown file: front matter (name, applies, when) and the sections it adds to a build's rules
+(## Rules, ## Files, ## Inventory, ## Review). A routine is a TOML file naming its skills and how the build runs;
+a routine of kind "conduct" describes a conductor instead. A project's own files, in <project>/.claude/orchestra/,
+win over yours, in the data folder, of the same name.
+
+Standard library only. No model calls: a skill's `when` globs decide whether it joins a build.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import tomllib
+from pathlib import Path
+
+PROJECT_DIR = Path(".claude") / "orchestra"
+SKILL_SECTIONS = {"rules": "draft", "files": "files", "inventory": "inventory", "review": "review"}
+NAME_RE = re.compile(r"[A-Za-z0-9_.-]+")
+
+BUILD_KEYS = {"name": str, "kind": str, "description": str, "skills": list, "check": list, "check_timeout": int,
+              "max_rounds": int, "review_gate": str, "notes": str, "files": list, "inventory": str,
+              "job_drop_sections": list}
+CONDUCT_KEYS = {"name": str, "kind": str, "description": str, "unit": str, "title_pattern": str, "unit_skill": str,
+                "build_routine": str, "keep_finished": bool, "conductor_does_no_work": bool,
+                "merge_without_asking": bool, "start_next_without_asking": bool, "conductor_model": str,
+                "verify": list}
+
+
+class RoutineError(Exception):
+    pass
+
+
+# ------------------------------------------------------------------ where they live
+
+
+def dirs(kind: str, project: Path | None, data_dir: Path) -> list[tuple[Path, str]]:
+    """Folders holding routines or skills, the winning one first."""
+    out = []
+    if project is not None:
+        out.append((project / PROJECT_DIR / kind, "project"))
+    out.append((data_dir / kind, "yours"))
+    return out
+
+
+def _files(kind: str, suffix: str, project: Path | None, data_dir: Path) -> dict[str, tuple[Path, str]]:
+    found: dict[str, tuple[Path, str]] = {}
+    for d, source in reversed(dirs(kind, project, data_dir)):  # the project's last, so it wins
+        if d.is_dir():
+            for f in sorted(d.glob(f"*{suffix}")):
+                found[f.stem] = (f, source)
+    return found
+
+
+# ------------------------------------------------------------------ skills
+
+
+def parse_skill(text: str, path: Path | None = None) -> dict:
+    where = f" ({path})" if path else ""
+    m = re.match(r"---\n(.*?)\n---\n?(.*)\Z", text, re.S)
+    if not m:
+        raise RoutineError(f"A build skill starts with front matter between '---' lines{where}.")
+    meta: dict[str, str] = {}
+    for line in m.group(1).splitlines():
+        if line.strip() and ":" in line:
+            k, v = line.split(":", 1)
+            meta[k.strip().lower()] = v.strip()
+    name = meta.get("name") or (path.stem if path else "")
+    if not NAME_RE.fullmatch(name or ""):
+        raise RoutineError(f"A build skill needs a name of letters, digits, '-', '_' or '.'{where}.")
+    skill = {"name": name, "applies": meta.get("applies", ""), "when": _when(meta.get("when", ""), where),
+             "title": "", "path": str(path) if path else None}
+    sections: dict[str, list[str]] = {}
+    current = None
+    for line in m.group(2).splitlines():
+        if line.startswith("# ") and not skill["title"]:
+            skill["title"] = line[2:].strip()
+            continue
+        if line.startswith("## "):
+            head = line[3:].strip().lower()
+            if head == "check":
+                raise RoutineError(f"Build skill {name!r} has a '## Check': the check is the routine's alone{where}.")
+            current = SKILL_SECTIONS.get(head)
+            if current is None:
+                raise RoutineError(f"Unknown section '## {line[3:].strip()}' in build skill {name!r}{where}. "
+                                   "Known: ## Rules, ## Files, ## Inventory, ## Review.")
+            sections[current] = []
+            continue
+        if current:
+            sections[current].append(line)
+    for k in SKILL_SECTIONS.values():
+        skill[k] = "\n".join(sections.get(k, [])).strip()
+    if not any(skill[k] for k in SKILL_SECTIONS.values()):
+        raise RoutineError(f"Build skill {name!r} adds nothing: give it ## Rules, ## Files, ## Inventory or ## Review{where}.")
+    return skill
+
+
+def _when(raw: str, where: str) -> list[str]:
+    if not raw:
+        return []
+    if raw.startswith("["):
+        try:
+            value = json.loads(raw)
+        except json.JSONDecodeError:
+            raise RoutineError(f"'when' must be a list such as [\"lib/**\"]{where}.") from None
+    else:
+        value = [p.strip() for p in raw.split(",")]
+    if not isinstance(value, list) or not all(isinstance(p, str) and p.strip() for p in value):
+        raise RoutineError(f"'when' must be a list of path globs{where}.")
+    for p in value:
+        if p.startswith("/") or ".." in p.split("/"):
+            raise RoutineError(f"'when' glob {p!r} must be relative to the repository{where}.")
+    return [p.strip() for p in value]
+
+
+def skills(project: Path | None, data_dir: Path) -> dict[str, dict]:
+    out = {}
+    for name, (f, source) in _files("skills", ".md", project, data_dir).items():
+        s = parse_skill(f.read_text(), f)
+        s["source"] = source
+        out[s["name"]] = s
+    return out
+
+
+def glob_regex(pattern: str) -> re.Pattern:
+    """A path glob: '**' any folders, '*' and '?' within one name. A plain folder matches what is under it."""
+    p = pattern.strip().rstrip("/")
+    out, i = "", 0
+    while i < len(p):
+        if p.startswith("**/", i):
+            out, i = out + "(?:.*/)?", i + 3
+        elif p.startswith("**", i):
+            out, i = out + ".*", i + 2
+        elif p[i] == "*":
+            out, i = out + "[^/]*", i + 1
+        elif p[i] == "?":
+            out, i = out + "[^/]", i + 1
+        else:
+            out, i = out + re.escape(p[i]), i + 1
+    return re.compile(out + "(?:/.*)?")
+
+
+def applies(skill: dict, files: list[str]) -> bool:
+    if not skill["when"]:
+        return True
+    pats = [glob_regex(p) for p in skill["when"]]
+    return any(r.fullmatch(f) for r in pats for f in files)
+
+
+# ------------------------------------------------------------------ routines
+
+
+def parse_routine(text: str, path: Path | None = None) -> dict:
+    where = f" ({path})" if path else ""
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        raise RoutineError(f"The routine is not valid TOML{where}: {exc}") from None
+    data.setdefault("name", path.stem if path else "")
+    data.setdefault("kind", "build")
+    if data["kind"] not in ("build", "conduct"):
+        raise RoutineError(f"A routine's kind is 'build' or 'conduct', not {data['kind']!r}{where}.")
+    keys = BUILD_KEYS if data["kind"] == "build" else CONDUCT_KEYS
+    for k, v in data.items():
+        if k not in keys:
+            raise RoutineError(f"Unknown key {k!r} in {data['kind']} routine {data['name']!r}{where}. "
+                               f"Known: {', '.join(keys)}.")
+        if not isinstance(v, keys[k]) or (keys[k] is int and isinstance(v, bool)):
+            raise RoutineError(f"{k!r} in routine {data['name']!r} must be a {keys[k].__name__}{where}.")
+        if keys[k] is list and not all(isinstance(x, str) and x.strip() for x in v):
+            raise RoutineError(f"{k!r} in routine {data['name']!r} must list non-empty strings{where}.")
+    if not NAME_RE.fullmatch(data["name"]):
+        raise RoutineError(f"A routine needs a name of letters, digits, '-', '_' or '.'{where}.")
+    if data["kind"] == "build":
+        data.setdefault("skills", [])
+        if not data.get("check"):
+            raise RoutineError(f"Build routine {data['name']!r} needs a check: check = [\"<command>\"]{where}.")
+        if data.get("inventory", "run") not in ("run", "skip"):
+            raise RoutineError(f"'inventory' in routine {data['name']!r} is 'run' or 'skip'{where}.")
+        if "max_rounds" in data and not 1 <= data["max_rounds"] <= 6:
+            raise RoutineError(f"'max_rounds' in routine {data['name']!r} must be between 1 and 6{where}.")
+        if "check_timeout" in data and not 30 <= data["check_timeout"] <= 4 * 3600:
+            raise RoutineError(f"'check_timeout' in routine {data['name']!r} must be between 30 and 14400{where}.")
+    else:
+        for need in ("unit",):
+            if not data.get(need, "").strip():
+                raise RoutineError(f"Conduct routine {data['name']!r} needs {need!r}{where}.")
+    data["path"] = str(path) if path else None
+    return data
+
+
+def routine_files(project: Path | None, data_dir: Path) -> dict[str, tuple[Path, str]]:
+    return _files("routines", ".toml", project, data_dir)
+
+
+def load(name: str, project: Path | None, data_dir: Path, kind: str | None = None) -> dict:
+    if not NAME_RE.fullmatch(name or ""):
+        raise RoutineError(f"{name!r} is not a routine name.")
+    found = routine_files(project, data_dir)
+    if name not in found:
+        where = " or ".join(str(d) for d, _ in dirs("routines", project, data_dir))
+        raise RoutineError(f"No routine {name!r} (looked for {name}.toml in {where}).")
+    f, source = found[name]
+    r = parse_routine(f.read_text(), f)
+    r["source"] = source
+    if kind and r["kind"] != kind:
+        raise RoutineError(f"Routine {name!r} is a {r['kind']} routine, not a {kind} routine.")
+    return r
+
+
+def pick_skills(routine: dict, known: dict, files: list[str]) -> tuple[list[dict], list[str]]:
+    """The routine's skills that apply to these files, and the names `when` left out."""
+    missing = [n for n in routine["skills"] if n not in known]
+    if missing:
+        raise RoutineError(f"Routine {routine['name']!r} names build skills that do not exist: {', '.join(missing)}.")
+    used, left = [], []
+    for n in routine["skills"]:
+        if applies(known[n], files):
+            used.append(known[n])
+        else:
+            left.append(n)
+    return used, left
+
+
+# ------------------------------------------------------------------ a job file
+
+
+def read_job(text: str, drop: list[str]) -> tuple[str, str]:
+    """A job file, raw: (its first '# ' title, its text without the headings named in `drop` and what is under them)."""
+    lines = text.splitlines()
+    if lines and lines[0].strip() == "---":  # front matter (a ticket's header) is not the job
+        end = next((i for i, ln in enumerate(lines[1:], 1) if ln.strip() == "---"), None)
+        if end is not None:
+            lines = lines[end + 1:]
+    title = next((ln[2:].strip() for ln in lines if ln.startswith("# ")), "")
+    dropped = {d.strip().lower() for d in drop}
+    out, cut_level = [], None
+    for ln in lines:
+        m = re.match(r"(#{1,6})\s+(.*)", ln)
+        if m:
+            level = len(m.group(1))
+            if cut_level is not None and level <= cut_level:
+                cut_level = None
+            if cut_level is None and m.group(2).strip().lower() in dropped:
+                cut_level = level
+        if cut_level is None:
+            out.append(ln)
+    return title, "\n".join(out).strip()
+
+
+# ------------------------------------------------------------------ into a build's rules
+
+
+def _join(*parts: str) -> str:
+    return "\n\n".join(p.strip() for p in parts if p and p.strip())
+
+
+def build_rules(routine: dict, used: list[dict], job: str, job_title: str, files: list[str],
+                rules_file: dict | None) -> dict:
+    """The rules a build runs by: the routine's, its skills' sections added, then a rules file's on top."""
+    rf = rules_file or {}
+    tagged = lambda key: _join(*(f"From build skill {s['name']}:\n{s[key]}" for s in used if s[key]))
+    rules = {
+        "title": rf.get("title") if rf.get("title") and rf.get("title") != "Playbook job" else (job_title or routine["name"]),
+        "job": _join(routine.get("notes", ""), rf.get("job", ""), job),
+        "draft": _join(tagged("draft"), rf.get("draft", "")),
+        "inventory": _join(tagged("inventory"), rf.get("inventory", "")),
+        "review": _join(tagged("review"), rf.get("review", "")),
+        "open_questions": rf.get("open_questions", ""),
+        "files": "",
+        "review_gate": "",
+    }
+    if not (job.strip() or rf.get("job", "").strip()):
+        raise RoutineError("The build has no job: give --job <file>, or a rules file with a '## Job'.")
+    entries: list[str] = []
+    for e in list(routine.get("files", [])) + files + list(rf.get("file_entries", [])):
+        if e not in entries:
+            entries.append(e)
+    from . import playbook  # late: playbook imports this module
+    for s in used:
+        for e in playbook.file_entries(s["files"]):
+            if e not in entries:
+                entries.append(e)
+    if not entries:
+        raise RoutineError("The build names no files: give --files a,b, or list them in the routine or a rules file.")
+    rules["file_entries"] = entries
+    rules["files"] = "\n".join(f"- `{e}`" for e in entries)
+    rules["check_commands"] = list(rf.get("check_commands") or routine["check"])
+    gate = rf.get("counsel_routine")
+    if not gate and routine.get("review_gate"):
+        gate = playbook.parse_review_gate(routine["review_gate"])
+    rules["counsel_routine"] = gate
+    return rules
+
+
+# ------------------------------------------------------------------ listing and checking
+
+
+def check(project: Path | None, data_dir: Path, name: str | None = None) -> list[str]:
+    """Problems in the routines and skills (all, or one routine and its skills); empty when all is well."""
+    problems: list[str] = []
+    known: dict = {}
+    for n, (f, _) in _files("skills", ".md", project, data_dir).items():
+        try:
+            s = parse_skill(f.read_text(), f)
+            if s["name"] != f.stem:
+                problems.append(f"{f}: its name is {s['name']!r}; name the file {s['name']}.md")
+            for p in s["when"]:
+                glob_regex(p)
+            known[s["name"]] = s
+        except RoutineError as exc:
+            problems.append(str(exc))
+    found = routine_files(project, data_dir)
+    names = [name] if name else sorted(found)
+    if name and name not in found:
+        return [f"No routine {name!r}."]
+    for n in names:
+        f, _ = found[n]
+        try:
+            r = parse_routine(f.read_text(), f)
+        except RoutineError as exc:
+            problems.append(str(exc))
+            continue
+        if r["kind"] == "build":
+            for s in r["skills"]:
+                if s not in known:
+                    problems.append(f"Routine {n!r} names build skill {s!r}, which does not exist (or did not parse).")
+            if r.get("review_gate"):
+                from . import playbook
+                try:
+                    playbook.parse_review_gate(r["review_gate"])
+                except playbook.PlaybookError as exc:
+                    problems.append(f"Routine {n!r}: {exc}")
+        else:
+            b = r.get("build_routine")
+            if b and (b not in found or parse_routine(found[b][0].read_text(), found[b][0])["kind"] != "build"):
+                problems.append(f"Conduct routine {n!r} names build routine {b!r}, which does not exist.")
+    return problems
+
+
+def listing(project: Path | None, data_dir: Path) -> str:
+    lines = ["Orchestra routines" + (f" for {project}" if project else "") + ":"]
+    found = routine_files(project, data_dir)
+    if not found:
+        lines.append("  (none)")
+    for n, (f, source) in sorted(found.items()):
+        try:
+            r = parse_routine(f.read_text(), f)
+            what = r.get("description") or (f"{len(r['skills'])} skill(s)" if r["kind"] == "build" else f"one session per {r['unit']}")
+            lines.append(f"  {n:24} {r['kind']:8} {source:8} {what}")
+        except RoutineError as exc:
+            lines.append(f"  {n:24} {'?':8} {source:8} BROKEN: {exc}")
+    lines += ["", "Build skills:"]
+    sk = _files("skills", ".md", project, data_dir)
+    if not sk:
+        lines.append("  (none)")
+    for n, (f, source) in sorted(sk.items()):
+        try:
+            s = parse_skill(f.read_text(), f)
+            when = f" [when {', '.join(s['when'])}]" if s["when"] else ""
+            lines.append(f"  {n:24} {source:8} {s['applies'] or s['title']}{when}")
+        except RoutineError as exc:
+            lines.append(f"  {n:24} {source:8} BROKEN: {exc}")
+    lines += ["", "Where: " + "; ".join(f"{s} {d}" for d, s in dirs("routines", project, data_dir))
+              + " (skills in the sibling skills/ folders). A project's file wins over yours of the same name."]
+    return "\n".join(lines)
+
+
+def show(name: str, project: Path | None, data_dir: Path, files: list[str] | None = None) -> str:
+    r = load(name, project, data_dir)
+    lines = [f"Routine {name} ({r['kind']}, {r['source']}: {r['path']})"]
+    if r.get("description"):
+        lines.append(r["description"])
+    if r["kind"] == "conduct":
+        for k in CONDUCT_KEYS:
+            if k in r and k not in ("name", "kind", "description"):
+                lines.append(f"  {k:26} {r[k]}")
+        return "\n".join(lines)
+    known = skills(project, data_dir)
+    lines += [f"  check          {' && '.join(r['check'])}"
+              + (f"   (each stopped after {r['check_timeout']} s)" if "check_timeout" in r else ""),
+              f"  fix rounds     {r.get('max_rounds', '(settings)')}",
+              f"  inventory      {r.get('inventory', 'run')}",
+              f"  review gate    {r.get('review_gate') or '(none: Orchestra reviews)'}"]
+    if r.get("files"):
+        lines.append(f"  files          {', '.join(r['files'])}")
+    if r.get("job_drop_sections"):
+        lines.append(f"  job drops      {', '.join(r['job_drop_sections'])}")
+    if files is not None:
+        used, left = pick_skills(r, known, files)
+        lines.append(f"  for {', '.join(files)}: uses {', '.join(s['name'] for s in used) or 'none'}"
+                     + (f"; leaves out {', '.join(left)}" if left else ""))
+    else:
+        used = [known[n] for n in r["skills"] if n in known]
+    for s in used:
+        lines += ["", f"--- {s['name']} ({s['source']})" + (f", when {', '.join(s['when'])}" if s["when"] else "")]
+        for key, head in (("draft", "Rules"), ("files", "Files"), ("inventory", "Inventory"), ("review", "Review")):
+            if s[key]:
+                lines += [f"## {head}", s[key]]
+    return "\n".join(lines)
+
+
+# ------------------------------------------------------------------ a conductor's checks
+
+
+PLACEHOLDER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+SAFE_VALUE = re.compile(r"[A-Za-z0-9_./:#@+=-]+")
+
+
+def verify(routine: dict, values: dict, project: Path, timeout: int = 120) -> str:
+    """Run a conduct routine's `verify` commands with their placeholders filled; a short verdict per command."""
+    cmds = routine.get("verify") or []
+    if not cmds:
+        return f"VERIFY: nothing to run (routine {routine['name']} has no verify commands)."
+    needed = sorted({m for c in cmds for m in PLACEHOLDER.findall(c)})
+    missing = [k for k in needed if k not in values]
+    if missing:
+        return ("VERIFY: not run. Give " + " ".join(f"--set {k}=<value>" for k in missing)
+                + f" (the commands use {', '.join('{' + k + '}' for k in needed)}).")
+    bad = [k for k in needed if not SAFE_VALUE.fullmatch(values[k])]
+    if bad:
+        return f"VERIFY: not run. Values may hold only letters, digits and ./:#@+=-_ ({', '.join(bad)})."
+    lines, failed = [], 0
+    for c in cmds:
+        cmd = PLACEHOLDER.sub(lambda m: values[m.group(1)], c)
+        try:
+            r = subprocess.run(cmd, shell=True, cwd=project, capture_output=True, text=True, timeout=timeout)
+            code, out = r.returncode, (r.stdout + r.stderr).strip()
+        except subprocess.TimeoutExpired:
+            code, out = None, f"stopped after {timeout} s"
+        ok = code == 0
+        failed += not ok
+        tail = out.splitlines()[-15:]
+        lines.append(f"{'ok' if ok else 'FAILED'} ({'exit ' + str(code) if code is not None else 'timeout'}): {cmd}")
+        lines += [f"    {t}" for t in tail]
+    head = f"VERIFY: {'all ' + str(len(cmds)) + ' passed' if not failed else f'{failed} of {len(cmds)} failed'}"
+    return "\n".join([head] + lines)
+
+
+# ------------------------------------------------------------------ measured, by routine
+
+
+def stats(data_dir: Path) -> dict[str, dict]:
+    """Each routine's finished builds, read from their saved reports: runs, passes, fix rounds, cost."""
+    out: dict[str, dict] = {}
+    for report in (data_dir / "playbook").glob("*/*/report.md"):
+        try:
+            text = report.read_text()
+        except OSError:
+            continue
+        m = re.search(r"^Routine: (\S+)", text, re.M)
+        if not m:
+            continue
+        row = out.setdefault(m.group(1), {"runs": 0, "passed": 0, "rounds": [], "costs": []})
+        row["runs"] += 1
+        row["passed"] += bool(re.search(r"^RESULT: pass", text, re.M))
+        r = re.search(r"^Rounds: (\d+) of", text, re.M)
+        if r:
+            row["rounds"].append(int(r.group(1)))
+        c = re.search(r"^Cost of this run: \$([0-9.,]+)", text, re.M)
+        if c:
+            row["costs"].append(float(c.group(1).replace(",", "")))
+    return out
+
+
+def stats_lines(data_dir: Path) -> list[str]:
+    rows = stats(data_dir)
+    if not rows:
+        return ["Build routines: no build by routine on record yet."]
+    lines = ["Build routines (finished builds, from their reports):"]
+    for name, r in sorted(rows.items()):
+        mid = lambda xs: sorted(xs)[len(xs) // 2] if xs else None
+        cost = f", median cost ${mid(r['costs']):.2f}, total ${sum(r['costs']):.2f}" if r["costs"] else ""
+        rounds = f", median fix rounds {mid(r['rounds'])}, most {max(r['rounds'])}" if r["rounds"] else ""
+        lines.append(f"  {name}: {r['runs']} run(s), {r['passed']} passed{rounds}{cost}")
+    return lines
