@@ -35,6 +35,14 @@ def of_review(root, target=None, clone=False, diff_only=False) -> dict | None:
         return None
 
 
+def is_clone(root) -> bool:
+    """Whether a review's folder is one of the fresh clones made for a review."""
+    try:
+        return bool(root) and Path(root).resolve().is_relative_to(paths.local_dir('clones').resolve())
+    except OSError:
+        return False
+
+
 class Keys:
     """The project of a saved review: the one it carries; else, for an older one, that of its folder (if still
     there) or of its PR/MR link; else none. What is worked out is written into the review, once."""
@@ -53,7 +61,7 @@ class Keys:
         if at not in self.seen:
             found = None
             if root and Path(root).is_dir():
-                found = of_review(root, at[1])
+                found = of_review(root, at[1], clone=is_clone(root))
             if found is None and at[1]:
                 found = of_review(None, at[1], diff_only=True)
             self.seen[at] = found

@@ -45,5 +45,5 @@ export function answerText(r: unknown): string {
 
 /** The button's label: how many review requests wait for you, when any do. */
 export function buttonLabel(waiting: number): string {
-  return waiting > 0 ? `◆ Counsel Review · ${waiting}` : '◆ Counsel Review'
+  return waiting > 0 ? `◆ Foundry · ${waiting}` : '◆ Foundry'
 }

@@ -6,7 +6,7 @@ interface UpdateAnswer { restarting?: boolean; updated?: boolean; from?: string;
 
 const dim = { color: 'var(--ink-text-dim)' }
 
-/** Counsel Review itself: its version, Check for updates (install a newer one, then restart into it) and
+/** Foundry itself: its version, Check for updates (install a newer one, then restart into it) and
  *  Refresh (restart from the files it runs from). Either way the page reloads once the server is back. */
 export function AppCard() {
   const [version, setVersion] = useState<string | null>(null)
@@ -48,7 +48,7 @@ export function AppCard() {
       }
       setBusy(false)
       setSay(d.folder
-        ? <>Up to date: Counsel Review is read from <Mono>{d.folder}</Mono>, so its files are already the newest. Refresh picks up edits.</>
+        ? <>Up to date: Foundry is read from <Mono>{d.folder}</Mono>, so its files are already the newest. Refresh picks up edits.</>
         : <>Up to date: version <Mono>{d.to}</Mono>.</>)
     }).catch((e: Error) => { setBusy(false); setSay('Not updated: ' + e.message) })
   }
@@ -60,7 +60,7 @@ export function AppCard() {
   }
 
   return (
-    <Card title="Counsel Review" data-key="app">
+    <Card title="Foundry" data-key="app">
       <Stack gap={3}>
         <span style={dim}>{version === null ? 'Version …' : <>Version <Mono>{version}</Mono>.</>}</span>
         <span style={dim}>

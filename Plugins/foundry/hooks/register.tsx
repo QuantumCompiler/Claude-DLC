@@ -544,7 +544,7 @@ export const register: Register = on => {
     return started
   })
 
-  // The Counsel Review button above the prompt: a press opens the app's home page, as `/foundry:info open` does,
+  // The Foundry button above the prompt: a press opens the app's home page, as `/foundry:info open` does,
   // with no model call. It shows how many review requests wait for you. buttonRow puts it in one row with the
   // buttons of other plugins that use the same file (Ink/mod/buttonRow.tsx).
   on('ui.render', { plugin: 'foundry', component: 'openButton' }, ($, e) => {

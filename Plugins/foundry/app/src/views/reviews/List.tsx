@@ -96,12 +96,12 @@ export function ReviewsList({ onInbox }: { onInbox: (n: number) => void }) {
   const hits = searching && answer ? answer.hits : null
   const waiting = searching && !answer  // the first search answer is on its way
 
-  // Which repository's folder, within the picked project; a stored one that is not in it shows all.
-  const repo = data && data.repos.some(x => x.root === storedRepo) ? storedRepo : 'all'
+  // Which repository, within the picked project; a stored one that is not in it shows all.
+  const repo = data && data.repos.some(x => x.id === storedRepo) ? storedRepo : 'all'
 
   const groups = useMemo(() => {
     if (!data) return []
-    const rows = data.reviews.filter(r => (repo === 'all' || r.repo_root === repo) && (!hits || hits.runs[r.run_id]))
+    const rows = data.reviews.filter(r => (repo === 'all' || r.repo_id === repo) && (!hits || hits.runs[r.run_id]))
     const gs = groupRuns(rows)
     if (sort === 'oldest') gs.reverse()
     else if (sort === 'most') gs.sort((x, y) => found(y) - found(x))
@@ -147,7 +147,7 @@ export function ReviewsList({ onInbox }: { onInbox: (n: number) => void }) {
 
   const chooseRepo = (v: string) => { setStoredRepo(v) }
   const nRuns = picked.reduce((n, g) => n + g.runs.length, 0)
-  const elsewhere = data && hits && repo !== 'all' ? data.reviews.filter(r => r.repo_root !== repo && hits.runs[r.run_id]).length : 0
+  const elsewhere = data && hits && repo !== 'all' ? data.reviews.filter(r => r.repo_id !== repo && hits.runs[r.run_id]).length : 0
 
   return (
     <Stack gap={5}>
@@ -160,8 +160,8 @@ export function ReviewsList({ onInbox }: { onInbox: (n: number) => void }) {
           <Stack row gap={2} align="center">
             <Select aria-label="Filter by repository" value={repo} onChange={e => chooseRepo(e.target.value)}
               options={[{ value: 'all', label: 'All repositories (' + reviewsOf(data.reviews) + ')' }].concat(data.repos.map(x => ({
-                value: x.root,
-                label: x.name + (x.root === data.current_repo ? ' (this one)' : '') + ' (' + reviewsOf(data.reviews.filter(r => r.repo_root === x.root)) + ')',
+                value: x.id,
+                label: x.name + (x.id === data.current_repo ? ' (this one)' : '') + ' (' + reviewsOf(data.reviews.filter(r => r.repo_id === x.id)) + ')',
               })))} />
             <Select aria-label="Sort" value={sort} onChange={e => setSort(e.target.value)} options={SORTS} />
           </Stack>

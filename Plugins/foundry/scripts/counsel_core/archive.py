@@ -91,6 +91,7 @@ def _summary(d: Path, now: float, keys=None) -> dict | None:
         'run_id': state['run_id'],
         'repo_root': root,
         'repo': Path(root).name or root,
+        'repo_id': key or root,  # what the repository filter groups by: a clone and its original are one
         'inputs': state.get('inputs', {}),
         'phase': state.get('phase'),
         'status': status(state, now),
@@ -147,10 +148,16 @@ def listing(cwd: str | None = None, only: str = '') -> dict:
         only = project.here(cwd)
     rows = [r for r in _rows(time.time()) if not only or r['project'] == only]
     repos: dict = {}
+    named: set = set()  # repositories already named after a folder of the user's, not a temporary clone
     for r in rows:
-        repos.setdefault(r['repo_root'], {'root': r['repo_root'], 'name': r['repo'], 'count': 0})['count'] += 1
+        x = repos.setdefault(r['repo_id'], {'id': r['repo_id'], 'name': r['repo'], 'count': 0})
+        x['count'] += 1
+        if r['repo_id'] not in named and not project.is_clone(r['repo_root']):
+            x['name'] = r['repo']
+            named.add(r['repo_id'])
+    mine = current_repo(cwd)
     return {
-        'current_repo': current_repo(cwd),
+        'current_repo': (project.here(cwd) or mine) if mine else None,
         'project': only,
         'repos': sorted(repos.values(), key=lambda x: x['name'].lower()),
         'running': [r for r in rows if r['status'] == 'running'],

@@ -6,6 +6,8 @@ import type { RunListed } from '../routines/types'
 export type ListedRun = RunListed & {
   group: string
   repo_root: string
+  /** The repository's project key (its folder when it has none): what the filter groups by. */
+  repo_id: string
   inputs: { mode?: string; target?: string; routine?: string }
   phase?: string
   reviewers?: { done: number; total: number }
@@ -14,7 +16,7 @@ export type ListedRun = RunListed & {
 export interface ReviewsData {
   running: ListedRun[]
   reviews: ListedRun[]
-  repos: { root: string; name: string; count?: number }[]
+  repos: { id: string; name: string; count?: number }[]
   current_repo?: string | null
 }
 

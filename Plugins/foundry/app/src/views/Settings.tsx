@@ -22,7 +22,7 @@ function rowMatches(ws: string[], g: SettingsGroup, k: string, row: SettingRow):
   return matches(ws, [S_LABELS[k] || k, k, g.title, g.note, opts, asText(row.value)].join(' '))
 }
 
-/** Settings: the settings file's rows by group, the phone, Counsel Review itself and the Git tokens. */
+/** Settings: the settings file's rows by group, the phone, Foundry itself and the Git tokens. */
 export function Settings({ rest }: { rest: string[] }) {
   const target = rest[0]
   // A link to one setting clears the search, so that setting is on the page.

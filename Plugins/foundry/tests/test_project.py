@@ -165,6 +165,26 @@ class ProjectViewTests(ProjectCase):
         self.assertEqual(sorted(p['name'] for p in got['projects']), sorted(['widget', 'other']))
         self.assertEqual((got['unknown'], got['here']), (0, project_key.identify(b)['key']))
 
+    def test_a_review_of_a_temporary_clone_is_filed_under_its_repository(self):
+        from counsel_core import archive, paths
+        mine = self.repo(origin=ORIGIN)
+        own = self.start(mine)['run_id']
+        theirs = self.start(mine)['run_id']
+        clone = make_repo(paths.local_dir('clones') / theirs / 'widget')
+        git(clone, 'remote', 'add', 'origin', ORIGIN)
+        for run in (own, theirs):
+            runs.set_phase(run, 'done')
+        f = runs.run_dir(theirs) / 'state.json'
+        state = json.loads(f.read_text()) | {'repo_root': str(clone)}
+        del state['project_key'], state['project']  # an older record, saved with only the clone's folder
+        f.write_text(json.dumps(state))
+        out = archive.listing(str(mine))
+        key = project_key.identify(mine)['key']
+        self.assertEqual(out['repos'], [{'id': key, 'name': 'widget', 'count': 2}])
+        self.assertEqual({r['repo_id'] for r in out['reviews']}, {key})
+        self.assertEqual(out['current_repo'], key)
+        self.assertNotIn(str(clone), json.dumps(self.entry(key)))
+
 
 if __name__ == '__main__':
     unittest.main()
