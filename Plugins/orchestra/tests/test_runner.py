@@ -33,9 +33,9 @@ FAKE_CLAUDE = textwrap.dedent('''\
     with log.open("a") as fh:
         fh.write(json.dumps({"description": defn["description"], "model": defn.get("model"),
                              "tools": defn["tools"], "prompt_head": prompt[:40]}) + "\\n")
-    if "orchestra-inventory" in defn["description"]:
+    if "(inventory)" in defn["description"]:
         text = "SUMMARY: a sampler\\nITEMS:\\n- type Sampler (lines 1-1): empty\\nOPEN:\\n- none"
-    elif "orchestra-build-review" in defn["description"]:
+    elif "(build-review)" in defn["description"]:
         text = "VERDICT: pass\\nISSUES:\\nnone"
     else:
         pathlib.Path("Sources/Sampler.swift").write_text("struct Sampler { var clamp = false }\\n")
@@ -47,15 +47,15 @@ FAKE_CLAUDE = textwrap.dedent('''\
 
 class AgentSpecTest(unittest.TestCase):
     def test_build_agents(self):
-        d = runner.agent_spec(pb.BUILD_DRAFT)
+        d = runner.agent_spec("foundry:build")
         self.assertEqual(d["model"], "claude-sonnet-5-5")
         self.assertEqual(d["tools"], ["Read", "Write", "Edit", "Grep", "Glob"])
         self.assertIn("FILES:", d["prompt"])
-        self.assertIsNone(runner.agent_spec(pb.BUILD_REVIEW)["model"])  # inherit: the caller's model
-        self.assertEqual(runner.agent_spec(pb.INVENTORY)["model"], "claude-haiku-5-5")
+        self.assertIsNone(runner.agent_spec("foundry:build-review")["model"])  # inherit: the caller's model
+        self.assertEqual(runner.agent_spec("foundry:inventory")["model"], "claude-haiku-5-5")
 
     def test_command_pins_tools_and_model(self):
-        spec = runner.agent_spec(pb.BUILD_REVIEW)
+        spec = runner.agent_spec("foundry:build-review")
         cmd = runner.agent_command(spec, "sid", "claude-opus-5-5", "claude")
         self.assertEqual(cmd[cmd.index("--tools") + 1], "Read,Grep,Glob")
         self.assertEqual(cmd[cmd.index("--model") + 1], "claude-opus-5-5")
@@ -172,14 +172,14 @@ class OneTurnCliTest(unittest.TestCase):
         self.assertIn("Cost note:", report)  # no transcripts under the stand-in config folder
         calls = [json.loads(x) for x in (self.fake.parent / "calls.jsonl").read_text().splitlines()]
         self.assertEqual([c["description"].split("(")[1].rstrip(")") for c in calls],
-                         ["orchestra-inventory", "orchestra-build", "orchestra-build-review"])
+                         ["inventory", "build", "build-review"])
         self.assertEqual(calls[0]["tools"], ["Read", "Grep", "Glob"])
         st = pb.load(self.data, "s1")
         self.assertTrue(st["one_turn"])
         # the hook refuses a stage agent the caller tries to start itself
         hook = subprocess.run([sys.executable, str(ROOT / "scripts" / "hook.py"), "pre-agent"],
                               input=json.dumps({"session_id": "s1", "cwd": str(self.repo), "tool_name": "Agent",
-                                                "tool_input": {"subagent_type": pb.BUILD_DRAFT, "prompt": "DRAFT"}}),
+                                                "tool_input": {"subagent_type": "foundry:build", "prompt": "DRAFT"}}),
                               env={**self.env, "CLAUDE_PLUGIN_DATA": str(self.data)}, capture_output=True, text=True)
         self.assertIn("own runner", hook.stdout)
 
@@ -256,6 +256,7 @@ class GateTest(unittest.TestCase):
 
     def test_rules_and_args(self):
         self.assertEqual(pb.parse_review_gate("counsel-review sovereign"), "sovereign")
+        self.assertEqual(pb.parse_review_gate("foundry sovereign"), "sovereign")
         self.assertEqual(pb.parse_review_gate("- `counsel-review default`"), "default")
         self.assertIsNone(pb.parse_review_gate(""))
         for bad in ("counsel sovereign", "counsel-review a\ncounsel-review b"):
@@ -285,7 +286,7 @@ class GateTest(unittest.TestCase):
         self.assertTrue(pb.passed(st), st["outcome"])
         self.assertEqual([h["session"] for h in st["headless"] if h["mode"] == "gate"], ["gate1", "gate2"])
         text = pb.report(st, self.data, None)
-        self.assertIn("Review gate: counsel-review sovereign, 2 review(s), last run2: passed after fixing 1 finding(s)", text)
+        self.assertIn("Review gate: Counsel Review sovereign, 2 review(s), last run2: passed after fixing 1 finding(s)", text)
         self.assertIn("Low: Sources/Sampler.swift:1-1 name could be clearer", text)
 
     def test_still_blocked_after_the_last_review_fails(self):
@@ -298,7 +299,7 @@ class GateTest(unittest.TestCase):
     def test_gate_failure_is_retried_then_ends_the_run(self):
         err = runner.RunnerError("not signed in")
         st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.agent, gate_fn=self.gate(err, err))
-        self.assertIn("counsel-review gate failed 2 times: not signed in", st["outcome"])
+        self.assertIn("Counsel Review gate failed 2 times: not signed in", st["outcome"])
         self.assertFalse(pb.passed(st))
 
     def test_falls_back_to_orchestras_reviewer_without_counsel(self):
@@ -306,12 +307,12 @@ class GateTest(unittest.TestCase):
             st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.agent)
         self.assertEqual(self.modes, ["inventory", "draft", "review"])
         self.assertTrue(pb.passed(st))
-        self.assertIn("did not run (counsel-review is not installed", pb.report(st, self.data, None))
+        self.assertIn("did not run (Foundry, which holds Counsel Review, is not installed", pb.report(st, self.data, None))
 
     def test_finds_the_review_pack_next_to_orchestra(self):
-        if (ROOT.parent / "counsel-review").is_dir():
+        if (ROOT.parent / "foundry").is_dir():
             self.assertTrue(runner.gate_available())
-            self.assertEqual(packs.load_pack(runner.GATE_PACK)["plugin"]["name"], "counsel-review")
+            self.assertEqual(packs.load_pack(runner.GATE_PACK)["plugin"]["name"], "foundry")
 
     def engine(self, status, result=None, error=None, sessions=("a", "b")):
         """Stands in for the pack engine: pack-start makes the run's folder, pack-wait says how it ended."""
@@ -338,7 +339,7 @@ class GateTest(unittest.TestCase):
             out = runner.run_gate(pb.load(self.data, "s1"), self.data, "claude-sonnet-5-5")
         self.assertEqual(out, {"run_id": "r1", "sessions": ["a", "b"], "counts": {"critical": 1}, "findings": [CRIT]})
         pack, want, session, model = self.started[0]
-        self.assertEqual((pack, session, model), ("counsel-review:review", "s1", "claude-sonnet-5-5"))
+        self.assertEqual((pack, session, model), ("foundry:review", "s1", "claude-sonnet-5-5"))
         self.assertEqual(want["repo"], str(self.repo.resolve()))
         self.assertIsNone(pb.load(self.data, "s1")["gate"]["pack_run"])
 
@@ -346,7 +347,7 @@ class GateTest(unittest.TestCase):
         with self.engine("fail", error="Step prepare exited with code 1 (log: x)"):
             with self.assertRaises(runner.RunnerError) as got:
                 runner.run_gate(pb.load(self.data, "s1"), self.data, None)
-        self.assertIn("counsel-review: no routine sovereign", str(got.exception))
+        self.assertIn("Counsel Review: no routine sovereign", str(got.exception))
         self.assertEqual(got.exception.sessions, ["a", "b"])
 
     def test_takes_up_a_review_a_dead_runner_left(self):

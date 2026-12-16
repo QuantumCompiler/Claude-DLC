@@ -22,7 +22,7 @@ NAME_RE = re.compile(r"[A-Za-z0-9_.-]+")
 
 BUILD_KEYS = {"name": str, "kind": str, "description": str, "skills": list, "check": list, "check_timeout": int,
               "max_rounds": int, "review_gate": str, "notes": str, "files": list, "inventory": str, "review": str,
-              "job_drop_sections": list}
+              "job_drop_sections": list, "pack": str}
 CONDUCT_KEYS = {"name": str, "kind": str, "description": str, "unit": str, "title_pattern": str, "unit_skill": str,
                 "build_routine": str, "keep_finished": bool, "conductor_does_no_work": bool,
                 "merge_without_asking": bool, "start_next_without_asking": bool, "conductor_model": str,

@@ -284,7 +284,7 @@ def cmd_build_start(args) -> int:
         print("  one turn: Orchestra's runner carries out every stage in the background (each agent a headless "
               "session that starts small); this session only waits for the report.")
         if state.get("gate"):
-            print(f"  review gate: counsel-review {state['gate']['routine']} on {state['gate']['model']} reviews the "
+            print(f"  review gate: Counsel Review {state['gate']['routine']} on {state['gate']['model']} reviews the "
                   f"change; findings rated {', '.join(state['gate']['fix_levels'])} go back to a fix round, the "
                   "rest are listed in the report.")
         print()
@@ -294,6 +294,15 @@ def cmd_build_start(args) -> int:
         print("  note: the review gate runs only in one-turn builds; this run uses Orchestra's own reviewer.")
     print(playbook.instruction(state, data_dir))
     return 0
+
+
+def cmd_run_start(args) -> int:
+    """A run of a persona's stage pack: a port job's pack opens a port, any other a build."""
+    name, _ = playbook.take_pack(args.rest)
+    if name is None:
+        print("Orchestra run could not start: --pack <plugin>:<job> says whose job it is.")
+        return 1
+    return cmd_playbook_start(args) if name.endswith(":port") else cmd_build_start(args)
 
 
 def cmd_build_runner(args) -> int:
@@ -611,6 +620,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("rest", nargs=argparse.REMAINDER)
     p = sub.add_parser("build-start", help="open a build run: a change in place (used by /orchestra:build)")
     p.add_argument("--session", required=True)  # the build's own options (--rules, ...) are read by playbook.py
+    p = sub.add_parser("run-start", help="open a run of a persona's stage pack (used by /orchestra:run)")
+    p.add_argument("--session", required=True)
     p = sub.add_parser("playbook-next", help="the next step of this session's playbook run (after a background agent)")
     p.add_argument("--session", required=True)
     p.add_argument("--stopped", action="store_true",
@@ -639,12 +650,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--wait", type=float, default=packs.STOP_WAIT_S, help="seconds to wait for the run to end")
 
     args, extra = parser.parse_known_args(argv)
-    if args.command == "build-start":
+    if args.command in ("build-start", "run-start"):
         args.rest = extra
     elif extra:
         parser.error(f"unrecognized arguments: {' '.join(extra)}")
     handlers = {"status": cmd_status, "cost": cmd_cost, "record": cmd_record, "compare": cmd_compare,
                 "playbook-start": cmd_playbook_start, "build-start": cmd_build_start,
+                "run-start": cmd_run_start,
                 "playbook-report": cmd_playbook_report,
                 "build-runner": cmd_build_runner, "build-wait": cmd_build_wait,
                 "pack-start": cmd_pack_start, "pack-run": cmd_pack_run, "pack-wait": cmd_pack_wait,

@@ -16,16 +16,16 @@ export type OldName = {
   /** Where it is heard. */
   heard: 'command.run' | 'prompt.submit'
   /** The visible command that does it now, and the words that go before the typed arguments. */
-  command: 'conduct' | 'create' | 'info'
+  command: 'conduct' | 'create' | 'info' | 'foundry:run'
   words: string
   /** Answered by the mod itself, with no model, when it can: the app, or the settings page (its hash). */
   own?: { hash: string }
 }
 
 export const OLD_NAMES: readonly OldName[] = [
-  { name: 'build', heard: 'command.run', command: 'conduct', words: 'build' },
+  { name: 'build', heard: 'command.run', command: 'foundry:run', words: 'build' },
   { name: 'routines', heard: 'command.run', command: 'info', words: 'routines' },
-  { name: 'port', heard: 'command.run', command: 'conduct', words: 'port' },
+  { name: 'port', heard: 'command.run', command: 'foundry:run', words: 'port' },
   { name: 'open', heard: 'prompt.submit', command: 'info', words: 'open', own: { hash: '' } },
   { name: 'settings', heard: 'prompt.submit', command: 'create', words: 'settings', own: { hash: '#/settings' } },
   { name: 'record', heard: 'prompt.submit', command: 'conduct', words: 'record' },
@@ -51,12 +51,13 @@ export function typedOld(line: string): { old: OldName; args: string } | undefin
 
 /** What the old name now runs: the visible command and its arguments, with the typed arguments passed on. */
 export function renamed(old: OldName, args: string): { command: string; args: string } {
-  return { command: `orchestra:${old.command}`, args: [old.words, args.trim()].filter(w => w !== '').join(' ') }
+  const command = old.command.includes(':') ? old.command : `orchestra:${old.command}`
+  return { command, args: [old.words, args.trim()].filter(w => w !== '').join(' ') }
 }
 
 /** The one line that says the new name. */
 export function notice(old: OldName): string {
-  return `/orchestra:${old.name} is now /orchestra:${old.command} ${old.words}.`
+  return `/orchestra:${old.name} is now /${renamed(old, '').command} ${old.words}.`
 }
 
 /** True when a command was typed or sent by the person: false for a plugin's own call, which is not answered again. */

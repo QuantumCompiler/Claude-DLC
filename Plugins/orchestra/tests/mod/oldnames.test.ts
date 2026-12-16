@@ -6,7 +6,7 @@ test('every old name maps to one of the three visible commands', () => {
   expect(OLD_NAMES.map(o => o.name).sort()).toEqual(
     ['build', 'compare', 'cost', 'open', 'port', 'record', 'routines', 'settings', 'status', 'tune', 'why'],
   )
-  for (const o of OLD_NAMES) expect(['conduct', 'create', 'info']).toContain(o.command)
+  for (const o of OLD_NAMES) expect(['conduct', 'create', 'foundry:run', 'info']).toContain(o.command)
 })
 
 test('hidden skills are heard in command.run, removed ones in prompt.submit', () => {
@@ -30,8 +30,8 @@ test('the arguments are passed on to the new command', () => {
     const r = renamed(o, args)
     return r.args === '' ? `/${r.command}` : `/${r.command} ${r.args}`
   }
-  expect(renamed(at('build', 'command.run'), '--rules r.md')).toEqual({ command: 'orchestra:conduct', args: 'build --rules r.md' })
-  expect(newLine(at('port', 'command.run'), 'a b --rules r.md')).toBe('/orchestra:conduct port a b --rules r.md')
+  expect(renamed(at('build', 'command.run'), '--rules r.md')).toEqual({ command: 'foundry:run', args: 'build --rules r.md' })
+  expect(newLine(at('port', 'command.run'), 'a b --rules r.md')).toBe('/foundry:run port a b --rules r.md')
   expect(newLine(at('record', 'prompt.submit'), 'task pass')).toBe('/orchestra:conduct record task pass')
   expect(newLine(at('compare', 'prompt.submit'), 'task')).toBe('/orchestra:conduct compare task')
   expect(newLine(at('tune', 'prompt.submit'), '--apply')).toBe('/orchestra:create tune --apply')
@@ -62,7 +62,7 @@ test('a typed line is read for a removed name only', () => {
 
 test('one line says the new name', () => {
   expect(notice(oldName('cost', 'prompt.submit')!)).toBe('/orchestra:cost is now /orchestra:info cost.')
-  expect(notice(oldName('build', 'command.run')!)).toBe('/orchestra:build is now /orchestra:conduct build.')
+  expect(notice(oldName('build', 'command.run')!)).toBe('/orchestra:build is now /foundry:run build.')
 })
 
 test('a plugin\'s own call is not a typed command', () => {

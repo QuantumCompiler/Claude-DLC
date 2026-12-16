@@ -409,6 +409,15 @@ leaves the old folder untouched as the way back.
 | The above-prompt button | Same button from Foundry, opening the same app; the old plugin is disabled after the move so there is only one |
 | `COUNSEL_*` environment variables | Kept |
 
+### As built (B1)
+
+Done: the rename, the data move, the old names, and the build and port packs. Where it differs from the tables above:
+
+- `record` and `compare` stay in `/orchestra:conduct`: they measure Orchestra's ledger and call its scripts.
+- The benchmarks stay in `Plugins/orchestra/bench`.
+- Most engine tests run against Foundry's pack, its neighbour in the repository; `tests/test_stages.py` uses a made-up one.
+- `digest` and its readers are B2.
+
 ## Order
 
 **Counsel Review's React move, then step A, then step B.** Step A proves the contract on a plugin that already works,

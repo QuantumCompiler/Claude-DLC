@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SKILLS = ROOT / "skills"
 VISIBLE = {"conduct", "create", "info"}
-HIDDEN = {"build", "digest", "routines", "port"}
+HIDDEN = {"build", "digest", "routines", "port", "run"}
 
 
 def front_matter(path: Path) -> dict:
@@ -70,6 +70,9 @@ class CommandsTest(unittest.TestCase):
                 named = re.findall(r"`([^`]+)`", cells[2])
                 files = [t for t in named if t.endswith(".md")]
                 skills = [t for t in named if re.fullmatch(r"orchestra:[a-z-]+", t)]
+                if any(t == "foundry:run" for t in named):
+                    self.assertTrue((ROOT.parent / "foundry" / "skills" / "run" / "SKILL.md").is_file())
+                    continue
                 self.assertTrue(files or skills, f"{name}: {cells[0]} names no file or skill")
                 for t in files:
                     self.assertTrue((SKILLS / name / t).is_file(), f"{name}: {t}")

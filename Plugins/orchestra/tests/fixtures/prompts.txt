@@ -1,0 +1,1076 @@
+=== port inventory
+SOURCE: src.py
+
+## What to list
+
+Public functions, types, behaviours and existing tests.
+
+INVENTORY now, in the fixed format from your instructions.
+=== port brief
+# Brief: T
+
+## The job
+
+Do {it} with $x.
+
+## Rules for the draft
+
+(none beyond the job)
+
+## Target
+
+Write to `out` (relative to the project root). Create folders as needed.
+
+## Source
+
+`src.py` (2 lines). You may Read the source only for a named line range (offset and limit), and only when the inventory is not enough; each such read is recorded.
+
+## Inventory of the source
+
+inv
+
+## Open questions
+
+(none)
+
+=== port review, no check
+# Review: T
+
+## The job
+
+Do {it} with $x.
+
+## What to check
+
+That the draft does the job, matches the inventory, and the open questions are settled.
+
+## Inventory of the source
+
+the inventory
+
+## Open questions
+
+(none)
+
+## Source
+
+`src.py`: open it only for a named line range (offset and limit); each read is recorded.
+
+## Draft files (read these in full)
+
+- `out/a.py` (1 lines)
+
+## Last check (from the real run)
+
+(no check run)
+
+REVIEW now. Reply in the fixed format from your instructions.
+=== port draft
+# Brief: T
+
+## The job
+
+Do {it} with $x.
+
+## Rules for the draft
+
+(none beyond the job)
+
+## Target
+
+Write to `out` (relative to the project root). Create folders as needed.
+
+## Source
+
+`src.py` (2 lines). You may Read the source only for a named line range (offset and limit), and only when the inventory is not enough; each such read is recorded.
+
+## Inventory of the source
+
+inv
+
+## Open questions
+
+(none)
+
+---
+
+## This round
+
+DRAFT: write the target from the brief above. Reply with the list of files you wrote.
+=== port fix from check
+# Brief: T
+
+## The job
+
+Do {it} with $x.
+
+## Rules for the draft
+
+(none beyond the job)
+
+## Target
+
+Write to `out` (relative to the project root). Create folders as needed.
+
+## Source
+
+`src.py` (2 lines). You may Read the source only for a named line range (offset and limit), and only when the inventory is not enough; each such read is recorded.
+
+## Inventory of the source
+
+inv
+
+## Open questions
+
+(none)
+
+---
+
+## This round
+
+FIX (round 1 of 3): the files under the target already exist; change them, do not start over.
+The check failed. Its summary (exit code and failures copied from the real run):
+exit 1: boom
+Reply with the list of files you changed and one line per fix.
+=== port step_up from check
+# Brief: T
+
+## The job
+
+Do {it} with $x.
+
+## Rules for the draft
+
+(none beyond the job)
+
+## Target
+
+Write to `out` (relative to the project root). Create folders as needed.
+
+## Source
+
+`src.py` (2 lines). You may Read the source only for a named line range (offset and limit), and only when the inventory is not enough; each such read is recorded.
+
+## Inventory of the source
+
+inv
+
+## Open questions
+
+(none)
+
+---
+
+## This round
+
+FIX (round 1 of 3, stepped up to the strong model): the files under the target already exist; change them, do not start over.
+The check failed. Its summary (exit code and failures copied from the real run):
+exit 1: boom
+Reply with the list of files you changed and one line per fix.
+=== port fix from review
+# Brief: T
+
+## The job
+
+Do {it} with $x.
+
+## Rules for the draft
+
+(none beyond the job)
+
+## Target
+
+Write to `out` (relative to the project root). Create folders as needed.
+
+## Source
+
+`src.py` (2 lines). You may Read the source only for a named line range (offset and limit), and only when the inventory is not enough; each such read is recorded.
+
+## Inventory of the source
+
+inv
+
+## Open questions
+
+(none)
+
+---
+
+## This round
+
+FIX (round 1 of 3): the files under the target already exist; change them, do not start over.
+The reviewer asked for these changes:
+1. fix it
+Reply with the list of files you changed and one line per fix.
+=== port review
+# Review: T
+
+## The job
+
+Do {it} with $x.
+
+## What to check
+
+That the draft does the job, matches the inventory, and the open questions are settled.
+
+## Inventory of the source
+
+the inventory
+
+## Open questions
+
+(none)
+
+## Source
+
+`src.py`: open it only for a named line range (offset and limit); each read is recorded.
+
+## Draft files (read these in full)
+
+- `out/a.py` (1 lines)
+
+## Last check (from the real run)
+
+exit 1: boom
+
+REVIEW now. Reply in the fixed format from your instructions.
+=== build inventory
+SOURCE: the files below, in the repository at <tmp>/project (paths relative to it). Read each one.
+- `src.py`
+
+## The job (for what is relevant; do not do it)
+
+Do {it} with $x.
+
+## What to list
+
+For each file: the types, functions, properties and constants the job touches or depends on, with exact signatures and line ranges; how the code around them is written (naming, error handling, documentation comments, access control); the existing tests that cover them; and, in documentation files, the passages the job would change.
+
+INVENTORY now, in the fixed format from your instructions.
+=== build brief
+# Brief: T
+
+## The job
+
+Do {it} with $x.
+
+## Rules (invariants the change must keep)
+
+(none beyond the job)
+
+## Repository
+
+`<tmp>/project`. Paths below are relative to it. Change the files in place.
+
+## Files and area
+
+- `src.py`
+
+## Inventory of the area
+
+inv
+
+## Open questions
+
+(none)
+
+## The check that runs after you
+
+```
+make test
+make lint
+```
+
+=== build review, no check
+# Review: T
+
+## The job
+
+Do {it} with $x.
+
+## Rules (invariants the change must keep)
+
+(none beyond the job)
+
+## What to check
+
+That the change does the whole job, keeps every rule, and settles the open questions.
+
+## Repository
+
+`<tmp>/project` (paths relative to it).
+
+## Inventory of the area (taken before the change)
+
+the inventory
+
+## Open questions
+
+(none)
+
+## Files changed (read the changed parts, and enough around them to judge)
+
+(none: nothing changed)
+
+## The change
+
+(not available)
+
+## Last check (from the real run)
+
+(no check run)
+
+REVIEW now. Reply in the fixed format from your instructions.
+=== build draft
+# Brief: T
+
+## The job
+
+Do {it} with $x.
+
+## Rules (invariants the change must keep)
+
+(none beyond the job)
+
+## Repository
+
+`<tmp>/project`. Paths below are relative to it. Change the files in place.
+
+## Files and area
+
+- `src.py`
+
+## Inventory of the area
+
+inv
+
+## Open questions
+
+(none)
+
+## The check that runs after you
+
+```
+make test
+make lint
+```
+
+---
+
+## This round
+
+DRAFT: make the change the job asks for, in place. Reply with the list of files you changed or created and one line each on what changed.
+=== build fix from check
+# Brief: T
+
+## The job
+
+Do {it} with $x.
+
+## Rules (invariants the change must keep)
+
+(none beyond the job)
+
+## Repository
+
+`<tmp>/project`. Paths below are relative to it. Change the files in place.
+
+## Files and area
+
+- `src.py`
+
+## Inventory of the area
+
+inv
+
+## Open questions
+
+(none)
+
+## The check that runs after you
+
+```
+make test
+make lint
+```
+
+---
+
+## This round
+
+FIX (round 1 of 3): your change is already in the files; correct it, do not start over.
+The check failed. Its summary (exit code and failures copied from the real run):
+exit 1: boom
+Reply with the list of files you changed and one line per fix.
+=== build step_up from check
+# Brief: T
+
+## The job
+
+Do {it} with $x.
+
+## Rules (invariants the change must keep)
+
+(none beyond the job)
+
+## Repository
+
+`<tmp>/project`. Paths below are relative to it. Change the files in place.
+
+## Files and area
+
+- `src.py`
+
+## Inventory of the area
+
+inv
+
+## Open questions
+
+(none)
+
+## The check that runs after you
+
+```
+make test
+make lint
+```
+
+---
+
+## This round
+
+FIX (round 1 of 3, stepped up to the strong model): your change is already in the files; correct it, do not start over.
+The check failed. Its summary (exit code and failures copied from the real run):
+exit 1: boom
+Reply with the list of files you changed and one line per fix.
+=== build fix from review
+# Brief: T
+
+## The job
+
+Do {it} with $x.
+
+## Rules (invariants the change must keep)
+
+(none beyond the job)
+
+## Repository
+
+`<tmp>/project`. Paths below are relative to it. Change the files in place.
+
+## Files and area
+
+- `src.py`
+
+## Inventory of the area
+
+inv
+
+## Open questions
+
+(none)
+
+## The check that runs after you
+
+```
+make test
+make lint
+```
+
+---
+
+## This round
+
+FIX (round 1 of 3): your change is already in the files; correct it, do not start over.
+The reviewer asked for these changes:
+1. fix it
+Reply with the list of files you changed and one line per fix.
+=== build review
+# Review: T
+
+## The job
+
+Do {it} with $x.
+
+## Rules (invariants the change must keep)
+
+(none beyond the job)
+
+## What to check
+
+That the change does the whole job, keeps every rule, and settles the open questions.
+
+## Repository
+
+`<tmp>/project` (paths relative to it).
+
+## Inventory of the area (taken before the change)
+
+the inventory
+
+## Open questions
+
+(none)
+
+## Files changed (read the changed parts, and enough around them to judge)
+
+(none: nothing changed)
+
+## The change
+
+20,000 bytes: Read `<tmp>/d.patch` in full.
+
+## Last check (from the real run)
+
+exit 1: boom
+
+REVIEW now. Reply in the fixed format from your instructions.
+=== port full inventory
+SOURCE: src.py
+
+## What to list
+
+List the classes.
+
+INVENTORY now, in the fixed format from your instructions.
+=== port full brief
+# Brief: T
+
+## The job
+
+Do {it} with $x.
+
+## Rules for the draft
+
+Keep the API.
+
+## Target
+
+Write to `out` (relative to the project root). Create folders as needed.
+
+## Source
+
+`src.py` (2 lines). You may Read the source only for a named line range (offset and limit), and only when the inventory is not enough; each such read is recorded.
+
+## Inventory of the source
+
+inv
+
+## Open questions
+
+Why?
+
+=== port full review, no check
+# Review: T
+
+## The job
+
+Do {it} with $x.
+
+## What to check
+
+Look at errors.
+
+## Inventory of the source
+
+the inventory
+
+## Open questions
+
+Why?
+
+## Source
+
+`src.py`: open it only for a named line range (offset and limit); each read is recorded.
+
+## Draft files (read these in full)
+
+- `out/a.py` (1 lines)
+
+## Last check (from the real run)
+
+(no check run)
+
+REVIEW now. Reply in the fixed format from your instructions.
+=== port full draft
+# Brief: T
+
+## The job
+
+Do {it} with $x.
+
+## Rules for the draft
+
+Keep the API.
+
+## Target
+
+Write to `out` (relative to the project root). Create folders as needed.
+
+## Source
+
+`src.py` (2 lines). You may Read the source only for a named line range (offset and limit), and only when the inventory is not enough; each such read is recorded.
+
+## Inventory of the source
+
+inv
+
+## Open questions
+
+Why?
+
+---
+
+## This round
+
+DRAFT: write the target from the brief above. Reply with the list of files you wrote.
+=== port full fix from check
+# Brief: T
+
+## The job
+
+Do {it} with $x.
+
+## Rules for the draft
+
+Keep the API.
+
+## Target
+
+Write to `out` (relative to the project root). Create folders as needed.
+
+## Source
+
+`src.py` (2 lines). You may Read the source only for a named line range (offset and limit), and only when the inventory is not enough; each such read is recorded.
+
+## Inventory of the source
+
+inv
+
+## Open questions
+
+Why?
+
+---
+
+## This round
+
+FIX (round 1 of 3): the files under the target already exist; change them, do not start over.
+The check failed. Its summary (exit code and failures copied from the real run):
+exit 1: boom
+Reply with the list of files you changed and one line per fix.
+=== port full step_up from check
+# Brief: T
+
+## The job
+
+Do {it} with $x.
+
+## Rules for the draft
+
+Keep the API.
+
+## Target
+
+Write to `out` (relative to the project root). Create folders as needed.
+
+## Source
+
+`src.py` (2 lines). You may Read the source only for a named line range (offset and limit), and only when the inventory is not enough; each such read is recorded.
+
+## Inventory of the source
+
+inv
+
+## Open questions
+
+Why?
+
+---
+
+## This round
+
+FIX (round 1 of 3, stepped up to the strong model): the files under the target already exist; change them, do not start over.
+The check failed. Its summary (exit code and failures copied from the real run):
+exit 1: boom
+Reply with the list of files you changed and one line per fix.
+=== port full fix from review
+# Brief: T
+
+## The job
+
+Do {it} with $x.
+
+## Rules for the draft
+
+Keep the API.
+
+## Target
+
+Write to `out` (relative to the project root). Create folders as needed.
+
+## Source
+
+`src.py` (2 lines). You may Read the source only for a named line range (offset and limit), and only when the inventory is not enough; each such read is recorded.
+
+## Inventory of the source
+
+inv
+
+## Open questions
+
+Why?
+
+---
+
+## This round
+
+FIX (round 1 of 3): the files under the target already exist; change them, do not start over.
+The reviewer asked for these changes:
+1. fix it
+Reply with the list of files you changed and one line per fix.
+=== port full review
+# Review: T
+
+## The job
+
+Do {it} with $x.
+
+## What to check
+
+Look at errors.
+
+## Inventory of the source
+
+the inventory
+
+## Open questions
+
+Why?
+
+## Source
+
+`src.py`: open it only for a named line range (offset and limit); each read is recorded.
+
+## Draft files (read these in full)
+
+- `out/a.py` (1 lines)
+
+## Last check (from the real run)
+
+exit 1: boom
+
+REVIEW now. Reply in the fixed format from your instructions.
+=== build full inventory
+SOURCE: the files below, in the repository at <tmp>/project (paths relative to it). Read each one.
+- `src.py`
+- `new.py` (does not exist yet)
+
+## The job (for what is relevant; do not do it)
+
+Do {it} with $x.
+
+## What to list
+
+List the classes.
+
+INVENTORY now, in the fixed format from your instructions.
+=== build full brief
+# Brief: T
+
+## The job
+
+Do {it} with $x.
+
+## Rules (invariants the change must keep)
+
+Keep the API.
+
+## Repository
+
+`<tmp>/project`. Paths below are relative to it. Change the files in place.
+
+## Files and area
+
+- `src.py`
+- `new.py` (does not exist yet)
+
+## Inventory of the area
+
+inv
+
+## Open questions
+
+Why?
+
+## The check that runs after you
+
+```
+make test
+make lint
+```
+
+=== build full review, no check
+# Review: T
+
+## The job
+
+Do {it} with $x.
+
+## Rules (invariants the change must keep)
+
+Keep the API.
+
+## What to check
+
+Look at errors.
+
+## Repository
+
+`<tmp>/project` (paths relative to it).
+
+## Inventory of the area (taken before the change)
+
+the inventory
+
+## Open questions
+
+Why?
+
+## Files changed (read the changed parts, and enough around them to judge)
+
+- `src.py`
+
+## The change
+
+(also saved at `<tmp>/d.patch`)
+```diff
++a
+```
+
+## Last check (from the real run)
+
+(no check run)
+
+REVIEW now. Reply in the fixed format from your instructions.
+=== build full draft
+# Brief: T
+
+## The job
+
+Do {it} with $x.
+
+## Rules (invariants the change must keep)
+
+Keep the API.
+
+## Repository
+
+`<tmp>/project`. Paths below are relative to it. Change the files in place.
+
+## Files and area
+
+- `src.py`
+- `new.py` (does not exist yet)
+
+## Inventory of the area
+
+inv
+
+## Open questions
+
+Why?
+
+## The check that runs after you
+
+```
+make test
+make lint
+```
+
+---
+
+## This round
+
+DRAFT: make the change the job asks for, in place. Reply with the list of files you changed or created and one line each on what changed.
+=== build full fix from check
+# Brief: T
+
+## The job
+
+Do {it} with $x.
+
+## Rules (invariants the change must keep)
+
+Keep the API.
+
+## Repository
+
+`<tmp>/project`. Paths below are relative to it. Change the files in place.
+
+## Files and area
+
+- `src.py`
+- `new.py` (does not exist yet)
+
+## Inventory of the area
+
+inv
+
+## Open questions
+
+Why?
+
+## The check that runs after you
+
+```
+make test
+make lint
+```
+
+---
+
+## This round
+
+FIX (round 1 of 3): your change is already in the files; correct it, do not start over.
+Files changed so far:
+- `src.py`
+The check failed. Its summary (exit code and failures copied from the real run):
+exit 1: boom
+The full output is in `<tmp>/log`: Read it, with offset and limit for a long log, when the summary does not show the cause.
+Reply with the list of files you changed and one line per fix.
+=== build full step_up from check
+# Brief: T
+
+## The job
+
+Do {it} with $x.
+
+## Rules (invariants the change must keep)
+
+Keep the API.
+
+## Repository
+
+`<tmp>/project`. Paths below are relative to it. Change the files in place.
+
+## Files and area
+
+- `src.py`
+- `new.py` (does not exist yet)
+
+## Inventory of the area
+
+inv
+
+## Open questions
+
+Why?
+
+## The check that runs after you
+
+```
+make test
+make lint
+```
+
+---
+
+## This round
+
+FIX (round 1 of 3, stepped up to the strong model): your change is already in the files; correct it, do not start over.
+Files changed so far:
+- `src.py`
+The check failed. Its summary (exit code and failures copied from the real run):
+exit 1: boom
+The full output is in `<tmp>/log`: Read it, with offset and limit for a long log, when the summary does not show the cause.
+Reply with the list of files you changed and one line per fix.
+=== build full fix from review
+# Brief: T
+
+## The job
+
+Do {it} with $x.
+
+## Rules (invariants the change must keep)
+
+Keep the API.
+
+## Repository
+
+`<tmp>/project`. Paths below are relative to it. Change the files in place.
+
+## Files and area
+
+- `src.py`
+- `new.py` (does not exist yet)
+
+## Inventory of the area
+
+inv
+
+## Open questions
+
+Why?
+
+## The check that runs after you
+
+```
+make test
+make lint
+```
+
+---
+
+## This round
+
+FIX (round 1 of 3): your change is already in the files; correct it, do not start over.
+Files changed so far:
+- `src.py`
+The reviewer asked for these changes:
+1. fix it
+Reply with the list of files you changed and one line per fix.
+=== build full review
+# Review: T
+
+## The job
+
+Do {it} with $x.
+
+## Rules (invariants the change must keep)
+
+Keep the API.
+
+## What to check
+
+Look at errors.
+
+## Repository
+
+`<tmp>/project` (paths relative to it).
+
+## Inventory of the area (taken before the change)
+
+the inventory
+
+## Open questions
+
+Why?
+
+## Files changed (read the changed parts, and enough around them to judge)
+
+- `src.py`
+
+## The change
+
+(also saved at `<tmp>/d.patch`)
+```diff
++a
+```
+
+## Last check (from the real run)
+
+exit 1: boom
+
+REVIEW now. Reply in the fixed format from your instructions.

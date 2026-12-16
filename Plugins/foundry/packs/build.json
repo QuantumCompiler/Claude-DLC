@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "agents": {
+    "inventory": "inventory",
+    "draft": "build",
+    "step_up": "build-strong",
+    "review": "build-review"
+  },
+  "prompts": "prompts/build",
+  "defaults": {
+    "inventory": "For each file: the types, functions, properties and constants the job touches or depends on, with exact signatures and line ranges; how the code around them is written (naming, error handling, documentation comments, access control); the existing tests that cover them; and, in documentation files, the passages the job would change.",
+    "rules": "(none beyond the job)",
+    "review": "That the change does the whole job, keeps every rule, and settles the open questions."
+  }
+}

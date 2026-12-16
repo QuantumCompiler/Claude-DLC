@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.14.0
+
+- **Building and porting are Foundry's** (`/foundry:run`). The stage agents and prompts moved to Foundry's `build` and
+  `port` packs; Orchestra keeps the stage machine, checks, gates and ledger. `/orchestra:build` and `port` still work
+  for two releases and need Foundry installed. A build routine may name its pack (`pack = "foundry:build"`).
+- The review gate runs Foundry's review. `review_gate = "counsel-review <routine>"` still works; `foundry <routine>`
+  is the new form.
+- `/orchestra:conduct` conducts and measures; it no longer offers to build or port.
+
 ## 0.13.1
 
 - **The hub** (docs/hub-design.md, H1): Orchestra's app is one place for every installed plugin that declares an

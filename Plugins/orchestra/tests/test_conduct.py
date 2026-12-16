@@ -81,7 +81,7 @@ class ConductTest(unittest.TestCase):
         text = "\n".join(conduct.routine_lines(routine, "verify-cmd", None))
         self.assertIn("--routine main", text)
         self.assertIn("uses that one instead", text)
-        self.assertIn("title its session 'Alpha'; put orchestra:build --routine own in that session's <TASK>", text)
+        self.assertIn("title its session 'Alpha'; put foundry:build --routine own in that session's <TASK>", text)
         self.assertIn("Project 'B': title its session by the pattern", text)
         self.assertIn("Standing session 'Room' is not a project. It covers: Everything else.", text)
         plain = "\n".join(conduct.routine_lines({"name": "r", "unit": "project", "build_routine": "main"}, "", None))

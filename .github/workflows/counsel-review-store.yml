@@ -33,7 +33,7 @@ jobs:
       - name: Check the store
         run: |
           status=0
-          python3 base/Plugins/counsel-review/scripts/counsel.py store check pr/Store/counsel-review \
+          python3 base/Plugins/foundry/scripts/counsel.py store check pr/Store/counsel-review \
             --main base/Store/counsel-review > result.json || status=$?
           python3 - <<'PY'
           import json, os

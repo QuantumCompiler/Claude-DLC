@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "agents": {
+    "inventory": "inventory",
+    "draft": "draft",
+    "step_up": "draft-strong",
+    "review": "review"
+  },
+  "prompts": "prompts/port",
+  "defaults": {
+    "inventory": "Public functions, types, behaviours and existing tests.",
+    "rules": "(none beyond the job)",
+    "review": "That the draft does the job, matches the inventory, and the open questions are settled."
+  }
+}

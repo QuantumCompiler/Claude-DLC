@@ -4,6 +4,10 @@ Orchestra is a Claude Code plugin that lowers the API bill for long coding work.
 
 Status: version 0.12.6. The ledger works; the saving parts are not built yet.
 
+**Building and porting are [Foundry](../foundry/README.md)'s.** From 0.14.0 Orchestra is the engine: the stage machine,
+checks, gates, conducting and the ledger. The agents each stage starts and the text they are told are Foundry's
+(`packs/build.json`, `packs/port.json`), so `/foundry:run` needs both plugins.
+
 ## Install locally
 
 This folder is both the plugin and a one-plugin marketplace named `orchestra-local`. From this folder:
@@ -33,8 +37,8 @@ The menu shows three commands. Each is a short router: with arguments it does wh
 | Command | What it does |
 | --- | --- |
 | `/orchestra:conduct` | Orchestra's main job. With no arguments it asks: build one change here, run this as one session per unit, or port or measure a job |
-| `/orchestra:conduct build --rules <file> \| --routine <name> --job <file> --files a,b [...]` | The staged playbook for one change in place in a git repository (a GitHub issue across several files and docs): inventory (Haiku 5.5), brief, draft (Sonnet 5.5), check, review (this session's model), fix, report. It hands to the hidden skill `orchestra:build`, which a model or another skill may also start with the Skill tool (args `--rules <file> ...`). See [Build: a change in place](#build-a-change-in-place) |
-| `/orchestra:conduct port <source> <target> --rules <file>` | The same playbook over a source and a target. The rules file says what the job is (a port, writing tests, ...); see `bench/port-regex-partial/rules.md` and `bench/tests-gguf-utility/rules.md`. Hands to the hidden skill `orchestra:port` |
+| `/foundry:run build --rules <file> \| --routine <name> --job <file> --files a,b [...]` | The staged playbook for one change in place in a git repository (a GitHub issue across several files and docs): inventory (Haiku 5.5), brief, draft (Sonnet 5.5), check, review (this session's model), fix, report. It hands to the hidden skill `orchestra:build`, which a model or another skill may also start with the Skill tool (args `--rules <file> ...`). See [Build: a change in place](#build-a-change-in-place) |
+| `/foundry:run port <source> <target> --rules <file>` | The same playbook over a source and a target. The rules file says what the job is (a port, writing tests, ...); see `bench/port-regex-partial/rules.md` and `bench/tests-gguf-utility/rules.md`. Hands to the hidden skill `orchestra:port` |
 | `/orchestra:conduct record <task> <pass\|fail>` | Save this session as a measured run of a task, with its check result |
 | `/orchestra:conduct compare <task>` | The on and off runs of a task side by side, with the difference in dollars and percent |
 | `/orchestra:conduct [--routine <name>]` | Makes this session a conductor: one nested session per unit of work, relayed and checked from here. A model starts it only when you or the project ask for that. See [Conduct: one session per unit](#conduct-one-session-per-unit) |
@@ -58,8 +62,8 @@ The old commands still work for two releases, through the mod (`src/oldnames.ts`
 
 | Old | New |
 | --- | --- |
-| `/orchestra:build …` | `/orchestra:conduct build …` |
-| `/orchestra:port …` | `/orchestra:conduct port …` |
+| `/orchestra:build …` | `/foundry:run build …` |
+| `/orchestra:port …` | `/foundry:run port …` |
 | `/orchestra:record …`, `/orchestra:compare …` | `/orchestra:conduct record …`, `/orchestra:conduct compare …` |
 | `/orchestra:tune …` | `/orchestra:create tune …` |
 | `/orchestra:settings` | `/orchestra:create settings` |
@@ -70,7 +74,7 @@ The old commands still work for two releases, through the mod (`src/oldnames.ts`
 
 ### Build: a change in place
 
-`/orchestra:conduct build` runs inventory (Haiku 5.5), brief, draft (Sonnet 5.5, `orchestra-build`), check, review (the session's model, `orchestra-build-review`), fix (Sonnet 5.5; after two failed checks in a row, one step-up to the session's model), report. The session that starts it only relays Orchestra's next steps; the agents do the work. The draft agents can Read, Edit, Write, Grep and Glob, but not run commands: the check runs the build and tests, and its failures come back to the fix stage.
+`/foundry:run build` runs inventory (Haiku 5.5), brief, draft (Sonnet 5.5, `foundry:build`), check, review (the session's model, `foundry:build-review`), fix (Sonnet 5.5; after two failed checks in a row, one step-up to the session's model), report. The session that starts it only relays Orchestra's next steps; the agents do the work. The draft agents can Read, Edit, Write, Grep and Glob, but not run commands: the check runs the build and tests, and its failures come back to the fix stage.
 
 Arguments:
 
@@ -79,7 +83,7 @@ Arguments:
 | `--routine <name>` | Build by a routine: its skills, check and settings. See [Routines and build skills](#routines-and-build-skills) |
 | `--job <file>` | With a routine: the job, read as it is (a ticket, an issue saved to a file); its `## ` headings stay |
 | `--files a,b` | With a routine: the area, comma-separated, as in `## Files` |
-| `--counsel <routine>` | counsel-review's routine reviews the change instead of Orchestra's reviewer (one-turn builds) |
+| `--counsel <routine>` | Counsel Review's routine reviews the change instead of Orchestra's reviewer (one-turn builds) |
 | `--rules <file>` | Required without a routine. With one, its sections are added to the routine's, and its `## Check` replaces the routine's. The rules file, absolute or relative to the repository root (or the current folder). Keep it outside the repository, or it is simply never counted as a change |
 | `--root <dir>` | The repository, or any folder in it. Default: the git repository of the current folder (a worktree is its own repository) |
 | `--max-rounds <n>` | Fix rounds after the first draft, 1 to 6, the step-up included. Default: `playbook.max_fix_rounds` (2) |
@@ -124,7 +128,7 @@ Report saved: <path>
 A build routine says once how a project's changes are built, so each build names only its job and its files:
 
 ```
-/orchestra:conduct build --routine item --job docs/tickets/42.md --files Sources/Sampler.swift,README.md
+/foundry:run build --routine item --job docs/tickets/42.md --files Sources/Sampler.swift,README.md
 ```
 
 A **build skill** is a Markdown file holding one thing the drafter must keep. Its `when` globs (optional) say which
@@ -153,7 +157,7 @@ A **build routine** is a TOML file:
 | `skills` | Its build skills, by name |
 | `check` | Required. The check commands |
 | `check_timeout`, `max_rounds` | Like `--check-timeout` and `--max-rounds` |
-| `review_gate` | `"counsel-review <routine>"`: counsel-review reviews the change, its `review` job run on Orchestra's engine |
+| `review_gate` | `"foundry <routine>"` (`"counsel-review <routine>"` still works): Counsel Review reviews the change, its `review` job run on Orchestra's engine |
 | `notes` | A paragraph put before the job |
 | `files` | Paths every build of it includes |
 | `inventory` | `"run"` (default) or `"skip"` for small builds |
@@ -231,7 +235,7 @@ Every figure is computed from Claude Code's own session records and the prices i
 | Page | Shows |
 | --- | --- |
 | Home | On or off, the latest session's cost, the latest playbook runs |
-| Runs | Every `/orchestra:conduct build` and `/orchestra:conduct port` run with its result; open one for its report, checks, reviews, diff and brief |
+| Runs | Every `/foundry:run build` and `/foundry:run port` run with its result; open one for its report, checks, reviews, diff and brief |
 | Costs | The 30 sessions Orchestra saw most recently, by model, agent and token kind |
 | Measurements | Recorded on and off runs per task, and what `/orchestra:create tune` would propose |
 | Activity | The read gate's, output filter's and Digest's latest decisions |

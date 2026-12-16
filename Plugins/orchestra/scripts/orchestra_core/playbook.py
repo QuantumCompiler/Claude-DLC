@@ -22,23 +22,8 @@ import uuid
 from decimal import Decimal
 from pathlib import Path
 
-from . import ledger, routines
+from . import ledger, routines, stages
 from .digest import key_of, locked_json, touch_registry
-
-INVENTORY = "orchestra:orchestra-inventory"
-DRAFT = "orchestra:orchestra-draft"
-DRAFT_STRONG = "orchestra:orchestra-draft-strong"
-REVIEW = "orchestra:orchestra-review"
-BUILD_DRAFT = "orchestra:orchestra-build"
-BUILD_DRAFT_STRONG = "orchestra:orchestra-build-strong"
-BUILD_REVIEW = "orchestra:orchestra-build-review"
-AGENTS = {INVENTORY: "inventory", DRAFT: "draft", DRAFT_STRONG: "step_up", REVIEW: "review",
-          BUILD_DRAFT: "draft", BUILD_DRAFT_STRONG: "step_up", BUILD_REVIEW: "review"}
-# Which agent runs each role, by kind of job. The inventory agent is shared.
-KIND_AGENTS = {
-    "port": {"inventory": INVENTORY, "draft": DRAFT, "step_up": DRAFT_STRONG, "review": REVIEW},
-    "build": {"inventory": INVENTORY, "draft": BUILD_DRAFT, "step_up": BUILD_DRAFT_STRONG, "review": BUILD_REVIEW},
-}
 
 STAGES = ["inventory", "brief", "draft", "check", "review", "fix"]  # "fix" includes the final report
 SECTION_KEYS = {"job": "job", "inventory": "inventory", "draft": "draft", "review": "review",
@@ -54,12 +39,45 @@ MAX_AREA_FILES = 80
 DIFF_INLINE_BYTES = 12_000
 
 
-def agent_for(state: dict, role: str) -> str:
-    return KIND_AGENTS[state.get("kind", "port")][role]
-
-
 class PlaybookError(Exception):
     pass
+
+
+def stage_pack(state: dict) -> dict:
+    """The run's stage pack, as it was read when the run started."""
+    if state.get("stage_pack"):
+        return state["stage_pack"]
+    try:
+        return stages.load(stages.DEFAULT[state.get("kind", "port")])
+    except stages.StageError as exc:
+        raise PlaybookError(str(exc)) from None
+
+
+def _load_pack(name: str) -> dict:
+    try:
+        return stages.load(name)
+    except stages.StageError as exc:
+        raise PlaybookError(str(exc)) from None
+
+
+def agent_for(state: dict, role: str) -> str:
+    return stage_pack(state)["agents"][role]
+
+
+def stage_agents() -> set[str]:
+    """Every stage agent of the installed packs: started only by a run."""
+    return {a for pack in stages.installed() for a in pack["agents"].values()}
+
+
+def _fill(state: dict, template: str, **slots) -> str:
+    try:
+        return stages.fill(stage_pack(state), template, **slots)
+    except stages.StageError as exc:
+        raise PlaybookError(str(exc)) from None
+
+
+def _default(state: dict, key: str) -> str:
+    return stage_pack(state).get("defaults", {}).get(key, "")
 
 
 # ------------------------------------------------------------------ rules
@@ -108,14 +126,15 @@ def parse_rules(text: str, kind: str = "port", require: bool = True) -> dict:
 
 
 def parse_review_gate(text: str) -> str | None:
-    """'## Review gate' -> the counsel-review routine it names ('counsel-review sovereign' -> 'sovereign')."""
+    """'## Review gate' -> the Counsel Review routine it names ('foundry sovereign' -> 'sovereign')."""
     lines = [re.sub(r"^[-*+]\s+", "", ln.strip()).strip("`").strip() for ln in text.splitlines()
              if ln.strip() and not ln.strip().startswith(("```", "#"))]
     if not lines:
         return None
-    m = re.fullmatch(r"counsel-review\s+([A-Za-z0-9_.-]+)", lines[0])
+    m = re.fullmatch(r"(?:foundry|counsel-review)\s+([A-Za-z0-9_.-]+)", lines[0])
     if not m or len(lines) > 1:
-        raise PlaybookError("'## Review gate' takes one line: counsel-review <routine>, such as 'counsel-review sovereign'.")
+        raise PlaybookError("'## Review gate' takes one line: foundry <routine>, such as 'foundry sovereign' ('counsel-review <routine>' "
+                            "still works).")
     return m.group(1)
 
 
@@ -186,6 +205,23 @@ def _stamp_project(state: dict, data_dir: Path) -> None:
         pass
 
 
+def take_pack(argv: list[str]) -> tuple[str | None, list[str]]:
+    """(--pack's value or None, the other arguments)."""
+    rest, pack = [], None
+    i = 0
+    while i < len(argv):
+        if argv[i] == "--pack" and i + 1 < len(argv):
+            pack = argv[i + 1]
+            i += 2
+            continue
+        if argv[i].startswith("--pack="):
+            pack = argv[i].split("=", 1)[1]
+        else:
+            rest.append(argv[i])
+        i += 1
+    return pack, rest
+
+
 def parse_args(argv: list[str]) -> tuple[str, str, str]:
     rest, rules = [], None
     i = 0
@@ -206,6 +242,7 @@ def parse_args(argv: list[str]) -> tuple[str, str, str]:
 
 
 def start(data_dir: Path, session_id: str, project: Path, argv: list[str], settings: dict) -> dict:
+    pack_name, argv = take_pack(argv)
     source, target, rules_path = parse_args(argv)
     rp = (project / rules_path).resolve()
     sp = (project / source).resolve()
@@ -214,6 +251,7 @@ def start(data_dir: Path, session_id: str, project: Path, argv: list[str], setti
     if not sp.exists():
         raise PlaybookError(f"No source at {source}.")
     rules = parse_rules(rp.read_text())
+    pack = _load_pack(pack_name or stages.DEFAULT["port"])
     state = {
         "schema": 1, "session": session_id, "project": str(project), "started": _now(),
         "source": source, "source_abs": str(sp), "target": target, "target_abs": str((project / target).resolve()),
@@ -223,7 +261,7 @@ def start(data_dir: Path, session_id: str, project: Path, argv: list[str], setti
         "inventory_path": None, "brief_path": None, "done": False, "outcome": None,
         "kind": "port", "run_id": _new_run_id(), "check_timeout_s": settings.get("playbook.check_timeout_s", CHECK_TIMEOUT_S),
         "check_wait_s": settings.get("playbook.check_wait_s", CHECK_WAIT_S),
-        "next": {"agent": INVENTORY, "mode": "inventory"},
+        "stage_pack": pack, "next": {"agent": pack["agents"]["inventory"], "mode": "inventory"},
     }
     _stamp_project(state, data_dir)
     with update(data_dir, session_id) as box:
@@ -340,6 +378,7 @@ def _hash(p: Path) -> str | None:
 
 
 def start_build(data_dir: Path, session_id: str, cwd: Path, argv: list[str], settings: dict) -> dict:
+    pack_name, argv = take_pack(argv)
     opts = parse_build_args(argv)
     base = Path(opts["root"]).expanduser() if opts["root"] else cwd
     if not base.is_absolute():
@@ -355,6 +394,7 @@ def start_build(data_dir: Path, session_id: str, cwd: Path, argv: list[str], set
     else:
         rules, routine = parse_rules(rp.read_text(), "build"), {}
     area, new = expand_area(root, rules["file_entries"])
+    pack = _load_pack(routine.get("pack") or pack_name or stages.DEFAULT["build"])
     head = _git(root, "rev-parse", "--verify", "HEAD").strip()
     max_rounds = next(v for v in (opts["max_rounds"], routine.get("max_rounds"), settings["playbook.max_fix_rounds"])
                       if v is not None)
@@ -369,15 +409,15 @@ def start_build(data_dir: Path, session_id: str, cwd: Path, argv: list[str], set
         "rounds": 0, "fails_in_row": 0, "stepped_up": False, "reviews": 0, "changed_since_review": False,
         "checks": [], "review_history": [], "rounds_log": [], "opened_originals": [],
         "inventory_path": None, "brief_path": None, "done": False, "outcome": None,
-        "next": {"agent": INVENTORY, "mode": "inventory"},
+        "stage_pack": pack, "next": {"agent": pack["agents"]["inventory"], "mode": "inventory"},
     }
     if routine_info:
         state["routine"] = routine_info
     counsel = opts["counsel"] or rules.get("counsel_routine")
     if counsel:
         if not re.fullmatch(r"[A-Za-z0-9_.-]+", counsel):
-            raise PlaybookError(f"--counsel needs a counsel-review routine name, not {counsel!r}.")
-        # the review stage becomes a counsel-review gate (orchestra_core/runner.py runs it)
+            raise PlaybookError(f"--counsel needs a Counsel Review routine name, not {counsel!r}.")
+        # the review stage becomes a Counsel Review gate (orchestra_core/runner.py runs it)
         state["gate"] = {"routine": counsel, "fix_levels": list(settings.get("playbook.counsel_fix_levels", ["critical"])),
                          "runs": [], "fell_back": None}
         # a fix the gate asked for is reviewed again by the gate, so the gate may run more than once
@@ -637,37 +677,29 @@ def break_target(state: dict) -> list[str]:
 def build_brief(state: dict, inventory: str) -> str:
     r = state["rules"]
     lines = sum(1 for _ in open(state["source_abs"], errors="replace")) if Path(state["source_abs"]).is_file() else None
-    parts = [
-        f"# Brief: {r['title']}",
-        "## The job", r["job"],
-        "## Rules for the draft", r["draft"] or "(none beyond the job)",
-        "## Target", f"Write to `{state['target']}` (relative to the project root). Create folders as needed.",
-        "## Source",
-        f"`{state['source']}`" + (f" ({lines} lines)" if lines else "") + ". You may Read the source only for a "
-        "named line range (offset and limit), and only when the inventory is not enough; each such read is recorded.",
-        "## Inventory of the source", inventory.strip(),
-        "## Open questions", r["open_questions"] or "(none)",
-    ]
-    return "\n\n".join(parts) + "\n"
+    return _fill(state, "brief", title=r["title"], job=r["job"], rules=r["draft"] or _default(state, "rules"),
+                 target=state["target"], source=state["source"], lines=f" ({lines} lines)" if lines else "",
+                 inventory=inventory.strip(), questions=r["open_questions"] or "(none)") + "\n"
 
 
 def draft_prompt(state: dict, mode: str) -> str:
     if state.get("kind") == "build":
         return change_draft_prompt(state, mode)
-    brief = Path(state["brief_path"]).read_text()
-    if mode == "draft":
-        tail = "DRAFT: write the target from the brief above. Reply with the list of files you wrote."
+    tail = _fill(state, "draft") if mode == "draft" else _fix_tail(state, mode)
+    return _fill(state, "round", brief=Path(state["brief_path"]).read_text(), tail=tail)
+
+
+def _fix_tail(state: dict, mode: str, **more) -> str:
+    if state["next"].get("from") == "review":
+        why = _fill(state, "from-review", issues=state["review_history"][-1]["issues"])
     else:
-        tail = f"FIX (round {state['rounds']} of {state['max_rounds']}"
-        tail += ", stepped up to the strong model" if mode == "step_up" else ""
-        tail += "): the files under the target already exist; change them, do not start over.\n"
-        if state["next"].get("from") == "review":
-            tail += "The reviewer asked for these changes:\n" + state["review_history"][-1]["issues"]
-        else:
-            tail += "The check failed. Its summary (exit code and failures copied from the real run):\n"
-            tail += state["checks"][-1]["summary"]
-        tail += "\nReply with the list of files you changed and one line per fix."
-    return brief + "\n---\n\n## This round\n\n" + tail
+        last = state["checks"][-1]
+        log = ""
+        if state.get("kind") == "build" and last.get("log"):
+            log = _fill(state, "log", log=last["log"])
+        why = _fill(state, "from-check", summary=last["summary"], log=log)
+    return _fill(state, "fix", round=state["rounds"], max_rounds=state["max_rounds"],
+                 stepped=", stepped up to the strong model" if mode == "step_up" else "", why=why, **more)
 
 
 def target_files(state: dict) -> list[str]:
@@ -691,28 +723,18 @@ def review_prompt(state: dict, data_dir: Path | None = None) -> str:
     if state.get("kind") == "build":
         return change_review_prompt(state, data_dir)
     r = state["rules"]
-    inv = Path(state["inventory_path"]).read_text()
-    last = state["checks"][-1]["summary"] if state["checks"] else "(no check run)"
-    parts = [
-        f"# Review: {r['title']}",
-        "## The job", r["job"],
-        "## What to check", r["review"] or "That the draft does the job, matches the inventory, and the open questions are settled.",
-        "## Inventory of the source", inv.strip(),
-        "## Open questions", r["open_questions"] or "(none)",
-        "## Source", f"`{state['source']}`: open it only for a named line range (offset and limit); each read is recorded.",
-        "## Draft files (read these in full)", "\n".join(target_files(state)) or "(none found)",
-        "## Last check (from the real run)", last,
-    ]
-    return "\n\n".join(parts) + "\n\nREVIEW now. Reply in the fixed format from your instructions."
+    return _fill(state, "review", title=r["title"], job=r["job"], check=r["review"] or _default(state, "review"),
+                 inventory=Path(state["inventory_path"]).read_text().strip(),
+                 questions=r["open_questions"] or "(none)", source=state["source"],
+                 files="\n".join(target_files(state)) or "(none found)",
+                 last=state["checks"][-1]["summary"] if state["checks"] else "(no check run)")
 
 
 def inventory_prompt(state: dict) -> str:
-    r = state["rules"]
     if state.get("kind") == "build":
         return change_inventory_prompt(state)
-    return (f"SOURCE: {state['source']}\n\n## What to list\n\n"
-            + (r["inventory"] or "Public functions, types, behaviours and existing tests.")
-            + "\n\nINVENTORY now, in the fixed format from your instructions.")
+    return _fill(state, "inventory", source=state["source"],
+                 what=state["rules"]["inventory"] or _default(state, "inventory"))
 
 
 def parse_review(text: str) -> tuple[str, str]:
@@ -784,86 +806,47 @@ def _area_lines(state: dict) -> str:
 
 def change_inventory_prompt(state: dict) -> str:
     r = state["rules"]
-    return ("SOURCE: the files below, in the repository at " + state["project"] + " (paths relative to it). "
-            "Read each one.\n" + _area_lines(state) + "\n\n## The job (for what is relevant; do not do it)\n\n"
-            + r["job"] + "\n\n## What to list\n\n"
-            + (r["inventory"] or "For each file: the types, functions, properties and constants the job touches or "
-               "depends on, with exact signatures and line ranges; how the code around them is written (naming, error "
-               "handling, documentation comments, access control); the existing tests that cover them; and, in "
-               "documentation files, the passages the job would change.")
-            + "\n\nINVENTORY now, in the fixed format from your instructions.")
+    return _fill(state, "inventory", project=state["project"], area=_area_lines(state), job=r["job"],
+                 what=r["inventory"] or _default(state, "inventory"))
 
 
 def build_change_brief(state: dict, inventory: str) -> str:
     r = state["rules"]
-    parts = [
-        f"# Brief: {r['title']}",
-        "## The job", r["job"],
-        "## Rules (invariants the change must keep)", r["draft"] or "(none beyond the job)",
-        "## Repository", f"`{state['project']}`. Paths below are relative to it. Change the files in place.",
-        "## Files and area", _area_lines(state),
-        "## Inventory of the area", inventory.strip(),
-        "## Open questions", r["open_questions"] or "(none)",
-        "## The check that runs after you", "```\n" + "\n".join(r["check_commands"]) + "\n```",
-    ]
-    return "\n\n".join(parts) + "\n"
+    return _fill(state, "brief", title=r["title"], job=r["job"], rules=r["draft"] or _default(state, "rules"),
+                 project=state["project"], area=_area_lines(state), inventory=inventory.strip(),
+                 questions=r["open_questions"] or "(none)", commands="\n".join(r["check_commands"])) + "\n"
 
 
 def change_draft_prompt(state: dict, mode: str) -> str:
-    brief = Path(state["brief_path"]).read_text()
     if mode == "draft":
-        tail = ("DRAFT: make the change the job asks for, in place. Reply with the list of files you changed or "
-                "created and one line each on what changed.")
+        tail = _fill(state, "draft")
     else:
-        tail = f"FIX (round {state['rounds']} of {state['max_rounds']}"
-        tail += ", stepped up to the strong model" if mode == "step_up" else ""
-        tail += "): your change is already in the files; correct it, do not start over.\n"
         try:
             files = changed_files(state)
         except PlaybookError:
             files = []
-        if files:
-            tail += "Files changed so far:\n" + "\n".join(f"- `{f}`" for f in files) + "\n"
-        if state["next"].get("from") == "review":
-            tail += "The reviewer asked for these changes:\n" + state["review_history"][-1]["issues"]
-        else:
-            last = state["checks"][-1]
-            tail += "The check failed. Its summary (exit code and failures copied from the real run):\n"
-            tail += last["summary"]
-            if last.get("log"):
-                tail += (f"\nThe full output is in `{last['log']}`: Read it, with offset and limit for a long log, "
-                         "when the summary does not show the cause.")
-        tail += "\nReply with the list of files you changed and one line per fix."
-    return brief + "\n---\n\n## This round\n\n" + tail
+        changed = _fill(state, "changed", files="\n".join(f"- `{f}`" for f in files)) if files else ""
+        tail = _fix_tail(state, mode, changed=changed)
+    return _fill(state, "round", brief=Path(state["brief_path"]).read_text(), tail=tail)
 
 
 def change_review_prompt(state: dict, data_dir: Path | None) -> str:
     r = state["rules"]
-    inv = Path(state["inventory_path"]).read_text()
-    last = state["checks"][-1]["summary"] if state["checks"] else "(no check run)"
     files = changed_files(state)
     if data_dir is not None:
         diff_path, patch = write_diff(state, data_dir)
         if len(patch.encode()) <= DIFF_INLINE_BYTES:
-            diff = f"(also saved at `{diff_path}`)\n```diff\n{patch.rstrip()}\n```"
+            diff = _fill(state, "diff-inline", path=diff_path, patch=patch.rstrip())
         else:
-            diff = f"{len(patch.encode()):,} bytes: Read `{diff_path}` in full."
+            diff = _fill(state, "diff-file", bytes=f"{len(patch.encode()):,}", path=diff_path)
     else:
         diff = "(not available)"
-    parts = [
-        f"# Review: {r['title']}",
-        "## The job", r["job"],
-        "## Rules (invariants the change must keep)", r["draft"] or "(none beyond the job)",
-        "## What to check", r["review"] or "That the change does the whole job, keeps every rule, and settles the open questions.",
-        "## Repository", f"`{state['project']}` (paths relative to it).",
-        "## Inventory of the area (taken before the change)", inv.strip(),
-        "## Open questions", r["open_questions"] or "(none)",
-        "## Files changed (read the changed parts, and enough around them to judge)",
-        "\n".join(f"- `{f}`" for f in files) or "(none: nothing changed)",
-        "## The change", diff,
-        "## Last check (from the real run)", last,
-    ]
-    return "\n\n".join(parts) + "\n\nREVIEW now. Reply in the fixed format from your instructions."
+    return _fill(state, "review", title=r["title"], job=r["job"], rules=r["draft"] or _default(state, "rules"),
+                 check=r["review"] or _default(state, "review"), project=state["project"],
+                 inventory=Path(state["inventory_path"]).read_text().strip(),
+                 questions=r["open_questions"] or "(none)",
+                 files="\n".join(f"- `{f}`" for f in files) or "(none: nothing changed)", diff=diff,
+                 last=state["checks"][-1]["summary"] if state["checks"] else "(no check run)")
 
 
 # ------------------------------------------------------------------ final report
@@ -931,14 +914,14 @@ def report(state: dict, data_dir: Path, costs: dict | None, cost_error: str | No
     return "\n".join(lines) + "\n"
 
 
-# ------------------------------------------------------------------ counsel-review gate
+# ------------------------------------------------------------------ Counsel Review gate
 
 
 LEVELS = ("critical", "medium", "low")
 
 
 def gate_verdict(state: dict, result: dict) -> tuple[str, str]:
-    """A counsel-review gate's findings -> the playbook's review verdict and the issues for the FIX round."""
+    """A Counsel Review gate's findings -> the playbook's review verdict and the issues for the FIX round."""
     levels = state["gate"]["fix_levels"]
     blocking = [f for f in result.get("findings", []) if f.get("level") in levels]
     if not blocking:
@@ -974,14 +957,14 @@ def gate_report_lines(state: dict) -> list[str]:
     if not g:
         return []
     if g.get("fell_back"):
-        return [f"Review gate: counsel-review {g['routine']} did not run ({g['fell_back']}); Orchestra's own reviewer "
+        return [f"Review gate: Counsel Review {g['routine']} did not run ({g['fell_back']}); Orchestra's own reviewer "
                 "reviewed the change instead."]
     if not g["runs"]:
-        return [f"Review gate: counsel-review {g['routine']}: never ran"]
+        return [f"Review gate: Counsel Review {g['routine']}: never ran"]
     last = g["runs"][-1]
     counts = last.get("counts") or {}
     fixed = sum(len(r.get("blocking", [])) for r in g["runs"][:-1])
-    lines = [f"Review gate: counsel-review {g['routine']}, {len(g['runs'])} review(s), last {last['run_id']}: "
+    lines = [f"Review gate: Counsel Review {g['routine']}, {len(g['runs'])} review(s), last {last['run_id']}: "
              + ("passed" if not last.get("blocking") else "still blocked")
              + (f" after fixing {fixed} finding(s)" if fixed else ""),
              "  Left in the last review: " + ", ".join(f"{lv} {counts.get(lv, 0)}" for lv in LEVELS)]
@@ -990,5 +973,5 @@ def gate_report_lines(state: dict) -> list[str]:
             continue
         for f in [f for f in last.get("findings", []) if f.get("level") == lv]:
             lines.append(f"  {lv.title()}: {f.get('file')}:{f.get('start_line')}-{f.get('end_line')} {f.get('title')}")
-    lines.append(f"  Every finding, with its evidence: /counsel-review, review {last['run_id']}.")
+    lines.append(f"  Every finding, with its evidence: /foundry:info open, review {last['run_id']}.")
     return lines

@@ -52,14 +52,14 @@ def routine_lines(routine: dict, verify_cmd: str, session_model: str | None) -> 
     if routine.get("build_routine"):
         own = " A unit listed below that names its own build routine uses that one instead." if any(
             u.get("build_routine") for u in units) else ""
-        lines.append(f"- Each {unit}'s session builds every item with orchestra:build --routine {routine['build_routine']} "
+        lines.append(f"- Each {unit}'s session builds every item with foundry:build --routine {routine['build_routine']} "
                      f"(with --job and --files for the item): say so in its <TASK>.{own}")
     for u in units:
         line = f"- {unit.capitalize()} {u['name']!r}" + (f" (folder {u['folder']})" if u.get("folder") else "") + ": "
         line += (f"title its session {u['title']!r}" if u.get("title")
                  else f"title its session by the pattern, from the {unit}'s name {u['name']!r}")
         if u.get("build_routine"):
-            line += (f"; put orchestra:build --routine {u['build_routine']} in that session's <TASK> "
+            line += (f"; put foundry:build --routine {u['build_routine']} in that session's <TASK> "
                      "(with --job and --files for the item)")
         lines.append(line + ".")
     for s in routine.get("standing") or []:

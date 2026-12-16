@@ -30,7 +30,7 @@ echo done
 def fresh_state(max_rounds=2):
     return {"rounds": 0, "max_rounds": max_rounds, "max_reviews": 2, "fails_in_row": 0, "stepped_up": False, "reviews": 0,
             "changed_since_review": False, "checks": [], "review_history": [], "rounds_log": [],
-            "next": {"agent": pb.INVENTORY, "mode": "inventory"}, "done": False}
+            "next": {"agent": "foundry:inventory", "mode": "inventory"}, "done": False}
 
 
 def step(st, mode):
@@ -63,29 +63,29 @@ class RulesTest(unittest.TestCase):
 class FlowTest(unittest.TestCase):
     def test_happy_path(self):
         st = fresh_state()
-        st["next"] = {"agent": pb.DRAFT, "mode": "draft"}
+        st["next"] = {"agent": "foundry:draft", "mode": "draft"}
         step(st, "draft")
         self.assertTrue(st["next"]["check"])
         pb.after_check(st, True, 0, "ok", "")
-        self.assertEqual(st["next"]["agent"], pb.REVIEW)
+        self.assertEqual(st["next"]["agent"], "foundry:review")
         pb.after_review(st, "pass", "none")
         self.assertTrue(st["done"])
         self.assertEqual(st["rounds"], 0)
 
     def test_two_failures_step_up(self):
         st = fresh_state()
-        st["next"] = {"agent": pb.DRAFT, "mode": "draft"}
+        st["next"] = {"agent": "foundry:draft", "mode": "draft"}
         step(st, "draft")
         pb.after_check(st, False, 1, "F", "l")
-        self.assertEqual(st["next"], {"agent": pb.DRAFT, "mode": "fix"})
+        self.assertEqual(st["next"], {"agent": "foundry:draft", "mode": "fix"})
         step(st, "fix")
         pb.after_check(st, False, 1, "F", "l")
-        self.assertEqual(st["next"], {"agent": pb.DRAFT_STRONG, "mode": "step_up"})
+        self.assertEqual(st["next"], {"agent": "foundry:draft-strong", "mode": "step_up"})
         step(st, "step_up")
         self.assertTrue(st["stepped_up"])
         self.assertEqual(st["rounds"], 2)
         pb.after_check(st, True, 0, "ok", "")
-        self.assertEqual(st["next"]["agent"], pb.REVIEW)
+        self.assertEqual(st["next"]["agent"], "foundry:review")
         pb.after_review(st, "fix", "1. a.py:3: wrong")
         self.assertTrue(st["done"])  # no rounds left
         self.assertIn("no fix rounds are left", st["outcome"])
@@ -93,20 +93,20 @@ class FlowTest(unittest.TestCase):
 
     def test_review_fix_then_second_review(self):
         st = fresh_state()
-        st["next"] = {"agent": pb.DRAFT, "mode": "draft"}
+        st["next"] = {"agent": "foundry:draft", "mode": "draft"}
         step(st, "draft")
         pb.after_check(st, True, 0, "ok", "")
         pb.after_review(st, "fix", "1. x")
-        self.assertEqual(st["next"], {"agent": pb.DRAFT, "mode": "fix", "from": "review"})
+        self.assertEqual(st["next"], {"agent": "foundry:draft", "mode": "fix", "from": "review"})
         step(st, "fix")
         pb.after_check(st, True, 0, "ok", "")
-        self.assertEqual(st["next"]["agent"], pb.REVIEW)
+        self.assertEqual(st["next"]["agent"], "foundry:review")
         pb.after_review(st, "pass", "none")
         self.assertTrue(st["done"])
 
     def test_failing_after_all_rounds_finishes(self):
         st = fresh_state(max_rounds=1)
-        st["next"] = {"agent": pb.DRAFT, "mode": "draft"}
+        st["next"] = {"agent": "foundry:draft", "mode": "draft"}
         step(st, "draft")
         pb.after_check(st, False, 2, "F", "l")
         step(st, "fix")
@@ -119,15 +119,6 @@ class FlowTest(unittest.TestCase):
         v, issues = pb.parse_review("VERDICT: Fix\nISSUES:\n1. a.py:2: bad")
         self.assertEqual((v, issues), ("fix", "1. a.py:2: bad"))
         self.assertEqual(pb.parse_review("garbled")[0], "fix")
-
-
-class AgentFilesTest(unittest.TestCase):
-    def body(self, name):
-        text = (ROOT / "agents" / f"{name}.md").read_text()
-        return text.split("\n---\n", 1)[1]
-
-    def test_step_up_has_the_same_instructions(self):
-        self.assertEqual(self.body("orchestra-draft"), self.body("orchestra-draft-strong"))
 
 
 class StageCostTest(unittest.TestCase):
@@ -150,7 +141,7 @@ class StageCostTest(unittest.TestCase):
                            rec("d", "2026-12-10T10:09:00Z")])                # $20 report -> fix
         sub = main.with_suffix("") / "subagents"
         write_jsonl(sub / "agent-x.jsonl", [rec("s", "2026-12-10T10:01:30Z", model="claude-sonnet-5-5")])  # $10
-        (sub / "agent-x.meta.json").write_text(json.dumps({"agentType": pb.DRAFT, "toolUseId": "tu_draft"}))
+        (sub / "agent-x.meta.json").write_text(json.dumps({"agentType": "foundry:draft", "toolUseId": "tu_draft"}))
         ev = [{"session": sid, "part": "playbook", "action": "stage", "stage": "inventory", "tool_use_id": "tu_inv"},
               {"session": sid, "part": "playbook", "action": "stage", "stage": "draft", "tool_use_id": "tu_draft"},
               {"session": sid, "part": "playbook", "action": "stage", "stage": "check", "tool_use_id": "tu_check"},

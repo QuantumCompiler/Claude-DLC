@@ -100,7 +100,7 @@ class BuildRunTest(unittest.TestCase):
         self.assertEqual(st["area_new"], ["Sources/New.swift"])
         self.assertEqual(st["max_rounds"], 3)
         self.assertEqual(list(st["dirty_at_start"]), ["README.md"])
-        self.assertEqual(st["next"], {"agent": pb.INVENTORY, "mode": "inventory"})
+        self.assertEqual(st["next"], {"agent": "foundry:inventory", "mode": "inventory"})
         self.assertFalse(pb.passed(st))  # not finished
         self.assertIn("RESULT: fail", pb.report(st, self.data, None))
         self.assertEqual(pb.load(self.data, "s1")["run_id"], st["run_id"])
@@ -122,7 +122,7 @@ class BuildRunTest(unittest.TestCase):
         st = self.start()
         self.assertIn("Sources/Sampler.swift", pb.inventory_prompt(st))
         pb.after_inventory(st, "SUMMARY: x\nITEMS:\n- type Sampler (lines 1-1): empty", self.data)
-        self.assertEqual(st["next"], {"agent": pb.BUILD_DRAFT, "mode": "draft"})
+        self.assertEqual(st["next"], {"agent": "foundry:build", "mode": "draft"})
         brief = Path(st["brief_path"]).read_text()
         for part in ("No new dependencies.", "swift build && swift test", "`Sources/New.swift` (does not exist yet)"):
             self.assertIn(part, brief)
@@ -132,14 +132,14 @@ class BuildRunTest(unittest.TestCase):
         pb.after_draft(st, "draft")
         self.assertEqual(pb.changed_files(st), ["Sources/New.swift", "Sources/Sampler.swift"])
         pb.after_check(st, False, 1, "Sampler.swift:1: error: boom", "/logs/check-1-1.log")
-        self.assertEqual(st["next"], {"agent": pb.BUILD_DRAFT, "mode": "fix"})
+        self.assertEqual(st["next"], {"agent": "foundry:build", "mode": "fix"})
         pb.begin_round(st, "fix")
         prompt = pb.draft_prompt(st, "fix")
         for part in ("error: boom", "/logs/check-1-1.log", "- `Sources/Sampler.swift`", "round 1 of 2"):
             self.assertIn(part, prompt)
         pb.after_draft(st, "fix")
         pb.after_check(st, True, 0, "ok", "")
-        self.assertEqual(st["next"], {"agent": pb.BUILD_REVIEW, "mode": "review"})
+        self.assertEqual(st["next"], {"agent": "foundry:build-review", "mode": "review"})
         review = pb.review_prompt(st, self.data)
         self.assertIn("+struct Sampler { var clamp = false }", review)
         self.assertIn("+// new", review)
@@ -161,7 +161,7 @@ class BuildRunTest(unittest.TestCase):
         pb.begin_round(st, "fix")
         pb.after_draft(st, "fix")
         pb.after_check(st, False, 1, "F", "l")
-        self.assertEqual(st["next"], {"agent": pb.BUILD_DRAFT_STRONG, "mode": "step_up"})
+        self.assertEqual(st["next"], {"agent": "foundry:build-strong", "mode": "step_up"})
         pb.begin_round(st, "step_up")
         pb.after_draft(st, "step_up")
         pb.after_check(st, False, 1, "F again", "l")
@@ -233,7 +233,7 @@ class CheckRunnerTest(unittest.TestCase):
         self.assertIn("check 1: passed", r.stdout)
         st = pb.load(self.data, "s1")
         self.assertEqual(len(st["checks"]), 1)
-        self.assertEqual(st["next"]["agent"], pb.BUILD_REVIEW)
+        self.assertEqual(st["next"]["agent"], "foundry:build-review")
         self.assertEqual(len(list((self.data / "playbook").rglob("runner.json"))), 1)  # one runner, not two
 
 
@@ -284,27 +284,27 @@ class BackgroundAgentsTest(unittest.TestCase):
                                            "last_assistant_message": text, "stop_hook_active": False})
 
     def test_background_inventory_then_next(self):
-        post = self.launch(pb.INVENTORY, "t1", "a1")
+        post = self.launch("foundry:inventory", "t1", "a1")
         self.assertIn("running in the background", post["additionalContext"])
         self.assertIn("playbook-next", post["additionalContext"])
         self.assertIn("running in the background", self.next_step())
         # starting it again while it runs is refused, and opens no second run of it
-        again = self.hook("pre-agent", self.call(pb.INVENTORY, "t2"))
+        again = self.hook("pre-agent", self.call("foundry:inventory", "t2"))
         self.assertEqual(again["permissionDecision"], "deny")
         # another agent's stop is not taken for it
-        self.assertIsNone(self.stop(pb.INVENTORY, "other", "not mine"))
+        self.assertIsNone(self.stop("foundry:inventory", "other", "not mine"))
         self.assertEqual(pb.load(self.data, "s1")["next"]["mode"], "inventory")
-        self.stop(pb.INVENTORY, "a1", "SUMMARY: s\nITEMS:\n- Sampler")
+        self.stop("foundry:inventory", "a1", "SUMMARY: s\nITEMS:\n- Sampler")
         st = pb.load(self.data, "s1")
         self.assertIsNone(st["pending_agent"])
-        self.assertEqual(st["next"], {"agent": pb.BUILD_DRAFT, "mode": "draft"})
+        self.assertEqual(st["next"], {"agent": "foundry:build", "mode": "draft"})
         self.assertIn("ITEMS", Path(st["inventory_path"]).read_text())
-        self.assertIn(pb.BUILD_DRAFT, self.next_step())
+        self.assertIn("foundry:build", self.next_step())
 
     def test_background_report_handed_back_by_tool_call(self):
         # the Claude desktop app takes a background agent's report through a SubagentHandback tool
         # call: the last message is then empty and the report is only in the transcript
-        self.launch(pb.INVENTORY, "t1", "a1")
+        self.launch("foundry:inventory", "t1", "a1")
         tr = self.data / "a1.jsonl"
         recs = [{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Reading."}]}},
                 {"type": "assistant", "message": {"role": "assistant", "content": [
@@ -314,40 +314,40 @@ class BackgroundAgentsTest(unittest.TestCase):
                 {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "x",
                                                                           "content": "delivered"}]}}]
         tr.write_text("\n".join(json.dumps(r) for r in recs) + "\n")
-        self.hook("subagent-stop", {"hook_event_name": "SubagentStop", "agent_id": "a1", "agent_type": pb.INVENTORY,
+        self.hook("subagent-stop", {"hook_event_name": "SubagentStop", "agent_id": "a1", "agent_type": "foundry:inventory",
                                     "agent_transcript_path": str(tr), "last_assistant_message": "",
                                     "stop_hook_active": False})
         st = pb.load(self.data, "s1")
         self.assertIsNone(st["pending_agent"])
-        self.assertEqual(st["next"], {"agent": pb.BUILD_DRAFT, "mode": "draft"})
+        self.assertEqual(st["next"], {"agent": "foundry:build", "mode": "draft"})
         self.assertIn("Sampler", Path(st["inventory_path"]).read_text())
 
     def test_background_agent_stopped_gives_the_stage_back(self):
-        post = self.launch(pb.INVENTORY, "t1", "a1")
+        post = self.launch("foundry:inventory", "t1", "a1")
         self.assertIn("--stopped", post["additionalContext"])
         self.assertIn("running in the background", self.next_step())
         out = subprocess.run([sys.executable, str(ROOT / "scripts" / "orchestra.py"), "--data", str(self.data),
                               "--project", str(self.repo), "playbook-next", "--session", "s1", "--stopped"],
                              capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stderr)
-        self.assertIn(pb.INVENTORY, out.stdout)
+        self.assertIn("foundry:inventory", out.stdout)
         st = pb.load(self.data, "s1")
         self.assertIsNone(st["pending_agent"])
         self.assertEqual(st["next"]["mode"], "inventory")
-        again = self.hook("pre-agent", self.call(pb.INVENTORY, "t2"))
+        again = self.hook("pre-agent", self.call("foundry:inventory", "t2"))
         self.assertEqual(again["permissionDecision"], "allow")
 
     def test_background_draft_then_check_and_review(self):
-        self.launch(pb.INVENTORY, "t1", "a1")
-        self.stop(pb.INVENTORY, "a1", "inv")
-        self.launch(pb.BUILD_DRAFT, "t2", "a2")
+        self.launch("foundry:inventory", "t1", "a1")
+        self.stop("foundry:inventory", "a1", "inv")
+        self.launch("foundry:build", "t2", "a2")
         (self.repo / "Sources" / "Sampler.swift").write_text("struct Sampler { var clamp = false }\n")
-        self.stop(pb.BUILD_DRAFT, "a2", "Done: changed Sampler.swift")
+        self.stop("foundry:build", "a2", "Done: changed Sampler.swift")
         self.assertIn("playbook_check.py", self.next_step())
         with pb.update(self.data, "s1") as box:
             pb.after_check(box["data"], True, 0, "ok", "")
-        self.launch(pb.BUILD_REVIEW, "t3", "a3")
-        self.stop(pb.BUILD_REVIEW, "a3", "VERDICT: pass\nISSUES: none")
+        self.launch("foundry:build-review", "t3", "a3")
+        self.stop("foundry:build-review", "a3", "VERDICT: pass\nISSUES: none")
         st = pb.load(self.data, "s1")
         self.assertTrue(st["done"])
         self.assertTrue(pb.passed(st))
@@ -355,37 +355,37 @@ class BackgroundAgentsTest(unittest.TestCase):
 
     def test_stop_before_launch_hook(self):
         """The agent finishes before the Agent tool's own hook has run: the stash is used."""
-        pre = self.hook("pre-agent", self.call(pb.INVENTORY, "t1"))
+        pre = self.hook("pre-agent", self.call("foundry:inventory", "t1"))
         self.assertEqual(pre["permissionDecision"], "allow")
-        self.stop(pb.INVENTORY, "a1", "inv text")
+        self.stop("foundry:inventory", "a1", "inv text")
         resp = {"status": "async_launched", "agentId": "a1"}
-        post = self.hook("post-agent", {**self.call(pb.INVENTORY, "t1"), "tool_response": resp})
-        self.assertIn(pb.BUILD_DRAFT, post["additionalContext"])
+        post = self.hook("post-agent", {**self.call("foundry:inventory", "t1"), "tool_response": resp})
+        self.assertIn("foundry:build", post["additionalContext"])
         self.assertEqual(pb.load(self.data, "s1")["next"]["mode"], "draft")
 
     def test_foreground_still_works_with_subagent_stop_first(self):
         """In the foreground SubagentStop fires first and only stashes; the Agent result ends the stage once."""
-        self.hook("pre-agent", self.call(pb.INVENTORY, "t1"))
-        self.stop(pb.INVENTORY, "a1", "inv text")
+        self.hook("pre-agent", self.call("foundry:inventory", "t1"))
+        self.stop("foundry:inventory", "a1", "inv text")
         self.assertEqual(pb.load(self.data, "s1")["next"]["mode"], "inventory")
         resp = {"status": "completed", "content": [{"type": "text", "text": "inv text"}]}
-        post = self.hook("post-agent", {**self.call(pb.INVENTORY, "t1"), "tool_response": resp})
-        self.assertIn(pb.BUILD_DRAFT, post["additionalContext"])
+        post = self.hook("post-agent", {**self.call("foundry:inventory", "t1"), "tool_response": resp})
+        self.assertIn("foundry:build", post["additionalContext"])
         self.assertIn("Inventory saved", post["updatedToolOutput"]["content"][0]["text"])
         st = pb.load(self.data, "s1")
         self.assertEqual(st["next"]["mode"], "draft")
         self.assertIsNone(st["pending_agent"])
 
     def test_empty_foreground_result_uses_stash(self):
-        self.hook("pre-agent", self.call(pb.INVENTORY, "t1"))
-        self.stop(pb.INVENTORY, "a1", "inv text")
-        post = self.hook("post-agent", {**self.call(pb.INVENTORY, "t1"), "tool_response": {"content": []}})
-        self.assertIn(pb.BUILD_DRAFT, post["additionalContext"])
+        self.hook("pre-agent", self.call("foundry:inventory", "t1"))
+        self.stop("foundry:inventory", "a1", "inv text")
+        post = self.hook("post-agent", {**self.call("foundry:inventory", "t1"), "tool_response": {"content": []}})
+        self.assertIn("foundry:build", post["additionalContext"])
 
     def test_next_finishes_from_stash_when_launch_hook_missed(self):
-        self.hook("pre-agent", self.call(pb.INVENTORY, "t1"))
-        self.stop(pb.INVENTORY, "a1", "inv text")
-        self.assertIn(pb.BUILD_DRAFT, self.next_step())
+        self.hook("pre-agent", self.call("foundry:inventory", "t1"))
+        self.stop("foundry:inventory", "a1", "inv text")
+        self.assertIn("foundry:build", self.next_step())
         self.assertEqual(pb.load(self.data, "s1")["next"]["mode"], "draft")
 
     def test_subagent_stop_is_registered(self):
@@ -393,28 +393,12 @@ class BackgroundAgentsTest(unittest.TestCase):
         self.assertIn("subagent-stop", hooks["SubagentStop"][0]["hooks"][0]["args"])
 
 
-class AgentFilesTest(unittest.TestCase):
-    def front_and_body(self, name):
-        text = (ROOT / "agents" / f"{name}.md").read_text()
-        front, body = text.split("\n---\n", 1)
-        return front, body
-
-    def test_build_agents(self):
-        draft, body = self.front_and_body("orchestra-build")
-        strong, strong_body = self.front_and_body("orchestra-build-strong")
-        self.assertEqual(body, strong_body)
-        self.assertIn("model: claude-sonnet-5-5", draft)
-        self.assertIn("model: inherit", strong)
-        self.assertIn("Grep, Glob", draft)
-        self.assertNotIn("Bash", draft)
-        self.assertIn("model: inherit", self.front_and_body("orchestra-build-review")[0])
-        self.assertIn("model: claude-haiku-5-5", self.front_and_body("orchestra-inventory")[0])
-
-    def test_build_skill_is_model_invocable(self):
-        skill = (ROOT / "skills" / "build" / "SKILL.md").read_text()
-        front = skill.split("\n---\n", 1)[0]
-        self.assertNotIn("disable-model-invocation", front)
-        self.assertIn("build-start", skill)
+class SkillTest(unittest.TestCase):
+    def test_build_skills_are_model_invocable_and_start_a_run(self):
+        for name, word in (("build", "orchestra:run"), ("run", "run-start")):
+            skill = (ROOT / "skills" / name / "SKILL.md").read_text()
+            self.assertNotIn("disable-model-invocation", skill.split("\n---\n", 1)[0])
+            self.assertIn(word, skill)
 
 
 if __name__ == "__main__":
