@@ -6,12 +6,9 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 SERVER = ROOT / 'scripts' / 'page_server.py'
-sys.path.insert(0, str(ROOT / 'scripts'))
-import page_server  # noqa: E402
 
 
 class SettingsPageServerTest(unittest.TestCase):
@@ -73,27 +70,6 @@ class SettingsPageServerTest(unittest.TestCase):
         self.assertEqual(self.call('POST', '/api/open-artifact', [])[0], 400)
         self.assertEqual(self.call('POST', '/api/open-artifact', {'url': 'https://claude.ai/artifact/abcdefgh'},
                                    token=False)[0], 403)
-
-    def test_open_artifact_accepts_both_artifact_addresses(self):
-        for url in ['https://claude.ai/artifact/abcdefgh', 'https://claude.ai/artifact/abcdefgh/',
-                    'https://claude.ai/code/artifact/abc_DEF-123']:
-            self.assertEqual(page_server.artifact_id(url), url.rstrip('/').rsplit('/', 1)[1], url)
-
-    def test_open_artifact_runs_open_on_macos_only_and_says_if_it_worked(self):
-        done = mock.Mock(returncode=0)
-        with mock.patch.object(page_server.sys, 'platform', 'darwin'), \
-                mock.patch.object(page_server.subprocess, 'run', return_value=done) as run:
-            self.assertTrue(page_server.open_artifact('abcdefgh'))
-            self.assertEqual(run.call_args.args[0], ['open', 'claude://claude.ai/artifact/abcdefgh'])
-            self.assertIn('timeout', run.call_args.kwargs)
-            done.returncode = 1
-            self.assertFalse(page_server.open_artifact('abcdefgh'))
-            run.side_effect = OSError('no open')
-            self.assertFalse(page_server.open_artifact('abcdefgh'))
-        with mock.patch.object(page_server.sys, 'platform', 'linux'), \
-                mock.patch.object(page_server.subprocess, 'run') as run:
-            self.assertFalse(page_server.open_artifact('abcdefgh'))
-            run.assert_not_called()
 
     def test_page_needs_the_token_and_a_local_host(self):
         status, page = self.call('GET', f'/?t={self.token}', token=False)
@@ -208,7 +184,7 @@ class OpenArtifactTest(unittest.TestCase):
             self.ps.subprocess.run = fake
             self.ps.sys.platform = 'darwin'
             self.assertTrue(self.ps.open_artifact('abcdefgh'))
-            self.assertEqual(calls[0][0], ['open', 'claude://claude.ai/artifact/abcdefgh'])
+            self.assertEqual(calls[0][0], ['open', 'https://claude.ai/artifact/abcdefgh'])
             self.assertIn('timeout', calls[0][1])
             self.ps.sys.platform = 'linux'
             self.assertFalse(self.ps.open_artifact('abcdefgh'))

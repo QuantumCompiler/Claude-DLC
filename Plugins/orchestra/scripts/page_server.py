@@ -58,11 +58,11 @@ def artifact_id(url) -> str | None:
 
 
 def open_artifact(art_id: str) -> bool:
-    """Open the artifact in the desktop app (macOS only); False when it could not be opened."""
+    """Open the artifact in the default browser (macOS only); False when it could not be opened."""
     if sys.platform != 'darwin':
         return False
     try:
-        done = subprocess.run(['open', f'claude://claude.ai/artifact/{art_id}'], timeout=10,
+        done = subprocess.run(['open', f'https://claude.ai/artifact/{art_id}'], timeout=10,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):
         return False
@@ -312,7 +312,7 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
             return self._json(200, {'ok': True})
 
         def _open_artifact(self):
-            """{"url"}: an atlas artifact, opened in the desktop app (signed in). Nothing else is ever run."""
+            """{"url"}: an atlas artifact, opened in the default browser (the desktop app stays as it is). Nothing else is ever run."""
             n = int(self.headers.get('Content-Length') or 0)
             try:
                 body = json.loads(self.rfile.read(n) if 0 < n <= 1000 else b'null')

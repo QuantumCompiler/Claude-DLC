@@ -121,8 +121,9 @@ from several mods can share one line without naming each other is that plan's to
 - The sidebar has one entry per plugin; `nav` becomes tabs above that plugin's page. A plugin with no app declares
   `note` instead of `dist`: the hub shows it, with the `url` of each of its registry entries.
 - "Open the atlas" (that `url`) is a plain link, `target="_blank"`. On `127.0.0.1` or `localhost` a left click is posted to
-  `POST /api/open-artifact` instead: the hub's server runs `open claude://claude.ai/artifact/<id>` (macOS; only for a
-  `https://claude.ai/artifact/<id>` or `/code/artifact/<id>` address), so the desktop app shows it signed in. If that
+  `POST /api/open-artifact` instead: the hub's server runs `open https://claude.ai/artifact/<id>` (macOS; only for a
+  `https://claude.ai/artifact/<id>` or `/code/artifact/<id>` address), so the default browser shows it and the desktop
+  app is left as it is. If that
   answers `{"ok": false}` or fails, the link opens the https address in a new tab.
 - A framed page is told it is embedded by its frame's name, `ink-embedded`; Ink's `AppShell` then draws the page alone.
 
