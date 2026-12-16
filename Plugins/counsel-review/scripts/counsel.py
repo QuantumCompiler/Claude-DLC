@@ -330,6 +330,18 @@ def cmd_store(a):
     raise ValueError(f'unknown store action {a.action!r}')
 
 
+@command('gate')
+def cmd_gate(a):
+    """A self review that a script waits for (Orchestra's review stage): runs it in a Claude Code run of its own,
+    with the model pinned and the session kept, and prints the findings."""
+    from counsel_core import gate
+    s = settings.load()
+    return gate.run(Path(a.repo).resolve(), a.base, a.routine or s['routine'], context=a.context,
+                    skills=[x.strip() for x in (a.skills or '').split(',') if x.strip()] or None,
+                    previous=getattr(a, 'from'), carry=a.carry, model=a.model, session_id=a.session_id,
+                    timeout=a.timeout)
+
+
 @command('cleanup')
 def cmd_cleanup(a):
     return runs.finish(a.run)
@@ -424,6 +436,17 @@ def parser():
     so.add_argument('--with-skills', help='remove a routine: also these skills that came with it, comma-separated')
     so.add_argument('--check', action='store_true', help='build-index: fail when store.json is out of date')
     so.add_argument('--main', help='check: the store folder as it is on main, to compare versions against')
+    ga = sub.add_parser('gate', help='run a self review and wait for it (for scripts such as Orchestra)')
+    ga.add_argument('--repo', required=True, help='the repository whose change is reviewed')
+    ga.add_argument('--base', required=True, help='the commit or branch the change is compared against')
+    ga.add_argument('--routine')
+    ga.add_argument('--context', action='append', default=[], help='a folder or file the reviewers read as extra context')
+    ga.add_argument('--skills', help="the skills to run, comma-separated, in place of the routine's")
+    ga.add_argument('--from', help='the review this one is run again from')
+    ga.add_argument('--carry', action='store_true', help="give the reviewers the earlier review's findings")
+    ga.add_argument('--model', help='the model the review runs on (its reviewers inherit it)')
+    ga.add_argument('--session-id', help="the review's Claude Code session id, to price it later")
+    ga.add_argument('--timeout', type=int, default=3600, help='seconds before the review is stopped')
     rd = sub.add_parser('render')
     rd.add_argument('--run', required=True)
     rd.add_argument('--output', choices=['session', 'md'], default='session', help='md: write the Markdown file')

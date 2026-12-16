@@ -481,6 +481,7 @@ def claude_command(p: dict, item: dict, claude: str = 'claude') -> list:
     data = paths.data_dir()
     prompt = '/counsel-review:review ' + ' '.join(_quote(a) for a in review_args(p, item))
     allowed = ['Read', 'Grep', 'Glob', 'Agent', f'Edit(/{data}/**)',  # Edit rules cover every file-writing tool
+               f'Edit(/{paths.default_work_dir()}/**)',  # the run's own folder (paths.work_dir)
                f'Bash(python3 "{script}" *)', f'Bash(python3 {script} *)', 'Bash(git *)']
     return [claude, '-p', prompt, '--permission-mode', 'dontAsk', '--allowedTools', *allowed,
             '--no-session-persistence', '--output-format', 'text']
@@ -491,7 +492,7 @@ def clean_env() -> dict:
     the page server (a desktop app session signs in through the app, which a run of its own can't)."""
     env = {k: v for k, v in os.environ.items()
            if not (k.startswith('CLAUDE') or k.startswith('ANTHROPIC')) or k == 'CLAUDE_PLUGIN_DATA'}
-    return env | {'COUNSEL_AUTO': '1'}
+    return env | {'COUNSEL_AUTO': '1', 'COUNSEL_WORK_DIR': str(paths.default_work_dir())}
 
 
 _signin = {'at': 0.0, 'ok': None, 'why': None}
@@ -526,7 +527,7 @@ def headless(args: list, cwd: str, claude: str | None = None) -> dict:
     script = Path(__file__).resolve().parent.parent / 'counsel.py'
     data = paths.data_dir()
     prompt = '/counsel-review:review ' + ' '.join(_quote(a) for a in args)
-    allowed = ['Read', 'Grep', 'Glob', 'Agent', f'Edit(/{data}/**)',
+    allowed = ['Read', 'Grep', 'Glob', 'Agent', f'Edit(/{data}/**)', f'Edit(/{paths.default_work_dir()}/**)',
                f'Bash(python3 "{script}" *)', f'Bash(python3 {script} *)', 'Bash(git *)']
     argv = [claude or shutil.which('claude') or 'claude', '-p', prompt, '--permission-mode', 'dontAsk',
             '--allowedTools', *allowed, '--no-session-persistence', '--output-format', 'text']

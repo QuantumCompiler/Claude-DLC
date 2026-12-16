@@ -2,7 +2,7 @@
 
 counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.8.43.
+Status: version 0.8.44.
 
 ## Install
 
@@ -224,6 +224,22 @@ ln -s "$PWD/scripts/cli.py" ~/.local/bin/counsel-review
 | `counsel-review status` | Whether it runs, where, its pid, and whether this command or a Claude Code session started it |
 
 Add `--json` for a result a script can read. It's the same server and the same data a Claude Code session uses. One started here doesn't stop by itself, since there is no session for it to follow; when a Claude Code session opens counsel-review later, its server takes the address over. While it runs, review requests are checked and automatic reviews run, as they do while Claude Code is open. It needs Python 3.11 or newer as `python3`; its log is `server.log` in the data folder.
+
+### A review a script waits for: `gate`
+
+`python3 scripts/counsel.py gate --repo <folder> --base <commit> --routine <name>` runs a self review of the
+folder's change (everything that differs from `--base`, uncommitted work included) in a Claude Code run of its
+own, waits for it and prints one JSON object: the run id, its counts and its findings. Orchestra's
+`/orchestra:build` uses it as its review stage (`## Review gate: counsel-review <routine>`). Its options:
+
+- `--model <id>` pins the model; the reviewers inherit it.
+- `--session-id <uuid>` keeps the run's session under that id, so the caller can price it from its transcript.
+- `--context <path>` (repeatable) gives the reviewers background to read, such as a build's inventory.
+- `--skills a,b`, `--from <run> --carry` run it again narrowly: only those skills, told what the earlier review found.
+
+The review opens in the app like any other. Like every review run on its own (automatic reviews, `counsel_review`),
+its agents write in a work folder outside `~/.claude` (Claude Code refuses a headless run's writes there), and the
+run moves into the data folder when it ends.
 
 ## Use it from other tools (MCP)
 

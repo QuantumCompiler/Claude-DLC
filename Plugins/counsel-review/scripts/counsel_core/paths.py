@@ -1,4 +1,6 @@
 """Where counsel-review keeps its files."""
+from __future__ import annotations
+
 import os
 from pathlib import Path
 
@@ -15,3 +17,23 @@ def data_dir() -> Path:
 
 def local_dir(name: str) -> Path:
     return data_dir() / name
+
+
+def work_dir() -> Path | None:
+    """Where a Claude Code run of its own writes a review's files (COUNSEL_WORK_DIR), or None for the data folder.
+
+    Claude Code refuses a headless run's writes under ~/.claude, allow rule or not (seen with 2.1.289), so a
+    review run that way could not write its plan or findings into the data folder. Its run folder is made here
+    instead, linked from the data folder, and moved back into the data folder when the review ends."""
+    w = os.environ.get('COUNSEL_WORK_DIR')
+    if not w:
+        return None
+    d = Path(w)
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def default_work_dir() -> Path:
+    """The work folder headless runs are given: outside ~/.claude, in the system's per-user temporary folder."""
+    import tempfile
+    return (Path(tempfile.gettempdir()) / 'counsel-review-work').resolve()
