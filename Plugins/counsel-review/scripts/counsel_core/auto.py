@@ -318,8 +318,7 @@ def _today_start(now: float) -> float:
 def started_today(now: float | None = None, policy: str | None = None) -> int:
     now = time.time() if now is None else now
     since = _today_start(now)
-    return sum(1 for e in read_log(5000) if e.get('event') == 'started' and e.get('at', 0) >= since
-               and (policy is None or e.get('policy') == policy))
+    return sum(1 for e in _starts() if e.get('at', 0) >= since and (policy is None or e.get('policy') == policy))
 
 
 def daily_limit() -> int:
@@ -330,10 +329,26 @@ def daily_limit() -> int:
         return int(settings.DEFAULTS['auto_daily_limit'])
 
 
+def _starts() -> list:
+    """The log's reviews that started, newest first: not the ones Orchestra was not ready for, which are tried
+    again and don't count against the day."""
+    out, unready = [], {}
+    for e in read_log(5000):
+        who = (e.get('policy'), e.get('key'))
+        if e.get('unready'):
+            unready[who] = unready.get(who, 0) + 1
+        elif e.get('event') == 'started':
+            if unready.get(who):
+                unready[who] -= 1
+            else:
+                out.append(e)
+    return out
+
+
 def _done_before(key: str, head_sha: str, policy: str) -> dict | None:
     """The last time this policy started on this request: any commit, or this commit when given."""
-    for e in read_log(5000):
-        if e.get('event') == 'started' and e.get('key') == key and e.get('policy') == policy:
+    for e in _starts():
+        if e.get('key') == key and e.get('policy') == policy:
             if not head_sha or e.get('head_sha') == head_sha:
                 return e
     return None
@@ -466,7 +481,8 @@ def clean_env() -> dict:
     """The environment for a Claude Code run of its own: without the variables of the session that started
     the page server (a desktop app session signs in through the app, which a run of its own can't)."""
     env = {k: v for k, v in os.environ.items()
-           if not (k.startswith('CLAUDE') or k.startswith('ANTHROPIC')) or k == 'CLAUDE_PLUGIN_DATA'}
+           if not (k.startswith('CLAUDE') or k.startswith('ANTHROPIC'))
+           or k in ('CLAUDE_PLUGIN_DATA', 'CLAUDE_CONFIG_DIR', 'CLAUDE_HUB_DIR')}  # where things are, not who
     return env | {'COUNSEL_AUTO': '1', 'COUNSEL_WORK_DIR': str(paths.default_work_dir())}
 
 
@@ -715,6 +731,10 @@ def run(name: str, key: str, claude: str | None = None, launch=_launch, runner=f
         if done['status'] in ('fail', 'stopped') or not run_id:
             why = done.get('error') or 'the engine ended without starting the review'
             return log(base | {'event': 'failed', 'why': why, 'output': output, 'run_id': run_id})
+        failed = [a['id'] for a in done.get('agents') or [] if not a['ok']]
+        if failed:  # part of the review is missing: nothing is decided or posted on it
+            return log(base | {'event': 'failed', 'run_id': run_id, 'output': output,
+                               'why': f"part of the review failed ({', '.join(failed)}); open it to see the rest"})
         d = runs_folder(run_id)
         if done['status'] == 'empty':  # no change between the branch and its base
             return log(base | {'event': 'skipped', 'run_id': run_id,
@@ -737,6 +757,8 @@ def run(name: str, key: str, claude: str | None = None, launch=_launch, runner=f
         return log(base | {'event': 'posted', 'run_id': d.name, 'link': posted.get('url')} | result)
     except Busy:
         raise
+    except engine.EngineError as e:  # Orchestra is off or missing: the request is tried again once it is back
+        return log(base | {'event': 'failed', 'why': str(e), 'unready': True})
     except Exception as e:  # anything else: logged, so it shows in the app
         return log(base | {'event': 'failed', 'why': str(e)})
     finally:
@@ -754,13 +776,20 @@ def start(name: str, key: str) -> None:
                      start_new_session=True, env=os.environ.copy())
 
 
-def consider(items: list, me: dict | None = None, starter=start, check_signin=signed_in) -> list:
+def consider(items: list, me: dict | None = None, starter=start, check_signin=signed_in, ready=engine.find) -> list:
     """After each check: starts the first request a policy will review now (one at a time); returns
     what was started as [(policy, key)]. Nothing starts while Claude Code's command line is signed out."""
     if running():
         return []
     todo = [(k, a) for k, a in plan(items, me).items() if a['why_not'] is None]
     if not todo or not check_signin()['ok']:
+        return []
+    try:
+        ready()
+    except engine.EngineError:  # the app's inbox says why when a review is started by hand
+        return []
+    last = next(iter(read_log(1)), {})
+    if last.get('unready') and time.time() - last.get('at', 0) < SIGNIN_SECONDS:  # Orchestra is off: not every check
         return []
     for key, a in todo:
         starter(a['policy'], key)

@@ -51,6 +51,7 @@ class GateTest(DataDirCase):
         self.assertNotIn('--no-session-persistence', argv)
         self.assertEqual(argv[argv.index('--model') + 1], 'claude-sonnet-5-5')
         self.assertEqual(argv[argv.index('--permission-mode') + 1], 'dontAsk')
+        self.assertFalse([a for a in argv if a in ('Bash', 'Bash(*)', 'Bash(gh *)') or a.startswith('Bash(git')])
         prompt = argv[2]
         for part in ('Arguments: `self --repo', f'--base {self.base}', '--context /tmp/inventory.md'):
             self.assertIn(part, prompt)

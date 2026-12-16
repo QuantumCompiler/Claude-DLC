@@ -13,6 +13,8 @@ import tempfile
 import time
 from pathlib import Path
 
+from . import paths
+
 PACK = 'counsel-review:review'
 POLL = 2  # seconds between looks at a run
 
@@ -84,19 +86,24 @@ def start(inputs: dict, session: str | None = None, env: dict | None = None) -> 
         os.unlink(f.name)
 
 
-def _reason(run: str) -> str | None:
-    """What pack.py said when a step of this run failed: the engine only says which step did."""
-    _, data = find()
-    logs = Path(data) / 'runs' / run / 'logs'
-    for name in ('check', 'plan', 'prepare'):
-        try:
-            lines = (logs / f'{name}.log').read_text(errors='replace').splitlines()
-        except OSError:
-            continue
-        for line in reversed(lines):
-            if line.startswith('error: '):
-                return line[len('error: '):]
-    return None
+def _reason_file(run: str) -> Path:
+    return paths.local_dir('engine-errors') / Path(run).name
+
+
+def keep_reason(run: str, why: str) -> None:
+    """A step of this run failed: what to tell whoever waits for it. The engine only says which step did."""
+    f = _reason_file(run)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(why)
+    for old in sorted(f.parent.iterdir())[:-20]:
+        old.unlink(missing_ok=True)
+
+
+def reason(run: str) -> str | None:
+    try:
+        return _reason_file(run).read_text() or None
+    except OSError:
+        return None
 
 
 def wait(run: str, wait_s: float = 0) -> dict:
@@ -104,7 +111,7 @@ def wait(run: str, wait_s: float = 0) -> dict:
     error, agents and cost."""
     out = _call(['pack-wait', '--run', run, '--wait', str(wait_s)], None, wait_s + 60)
     if out.get('status') == 'fail':
-        out['error'] = _reason(run) or out.get('error')
+        out['error'] = reason(run) or out.get('error')
     return out
 
 
@@ -124,7 +131,8 @@ def begin(inputs: dict, session: str | None = None, env: dict | None = None,
     end = time.monotonic() + wait_s
     while True:
         out = wait(run)
-        if out['status'] != 'running' or review_id(out) or time.monotonic() >= end:
+        prepared = review_id(out) and not (out.get('result') or {}).get('empty')  # an empty one is about to end
+        if out['status'] != 'running' or prepared or time.monotonic() >= end:
             return run, out
         time.sleep(POLL)
 
@@ -133,10 +141,17 @@ def review(inputs: dict, session: str | None = None, env: dict | None = None, ti
     """A whole review, waited for; one that runs past `timeout` is stopped."""
     run = start(inputs, session, env)
     end = time.monotonic() + timeout
-    while True:
-        out = wait(run, min(30, max(0, end - time.monotonic())))
-        if out['status'] != 'running':
-            return out
-        if time.monotonic() >= end:
+    try:
+        while True:
+            out = wait(run, min(30, max(0, end - time.monotonic())))
+            if out['status'] != 'running':
+                return out
+            if time.monotonic() >= end:
+                stop(run)
+                return wait(run) | {'error': f'the review took longer than {int(timeout / 60)} minutes and was stopped'}
+    except Exception:  # nobody is left to follow it
+        try:
             stop(run)
-            return wait(run) | {'error': f'the review took longer than {int(timeout / 60)} minutes and was stopped'}
+        except EngineError:
+            pass
+        raise

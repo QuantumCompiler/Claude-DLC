@@ -30,7 +30,7 @@ Below, `counsel` means `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py"`. Eve
 
 1. **Start.** Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" pack-start --session ${CLAUDE_SESSION_ID}` with `--mode`, `--target`, `--routine`, `--base`, `--repo` (quoted), one `--context` (quoted) per attached path, `--skills`, `--from`, `--carry`, `--others`, `--clone`, `--keep-clone` and `--diff-only` as given. Keep `engine_run`.
 
-2. **Wait.** Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" pack-wait --run <engine_run>` with a Bash timeout of 600000 ms. While `status` is `running`, run it again; say nothing between calls unless the user asks (then `run_id` names the review, which shows in the app). If the user asks to stop the review, run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" pack-stop --run <engine_run>`.
+2. **Wait.** Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" pack-wait --run <engine_run>` with a Bash timeout of 600000 ms. While `status` is `running`, run it again; When the output is too long and is saved to a file, read that file with Read. Say nothing between calls unless the user asks (then `run_id` names the review, which shows in the app). If the user asks to stop the review, run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" pack-stop --run <engine_run>`.
 
 3. **Report.** When `status` is:
    - `pass`: show `markdown` to the user exactly as printed, with nothing added before it.

@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from counsel_core import findings, paths, report, rerun, routines, runs, settings  # noqa: E402
+from counsel_core import engine, findings, paths, report, rerun, routines, runs, settings  # noqa: E402
 
 COUNSEL = Path(__file__).resolve().parent / 'counsel.py'
 GIT = f'python3 "{COUNSEL}" git'
@@ -207,6 +207,9 @@ def _close(run_id: str, phase: str) -> None:
 def cleanup(data: dict) -> dict:
     result = (data.get('steps', {}).get('prepare') or {}).get('result')
     if result and not result.get('empty'):
+        if data.get('status') != 'pass' and data.get('error'):
+            why = engine.reason(data.get('run_id')) or data['error']
+            runs.set_error(result['run_id'], why)
         _close(result['run_id'], 'done' if data.get('status') == 'pass' else 'failed')
     return {}
 
@@ -219,10 +222,12 @@ def main(argv=None) -> int:
     if len(argv) != 1 or argv[0] not in STEPS:
         print(f"Usage: pack.py {'|'.join(STEPS)}", file=sys.stderr)
         return 2
+    data = json.load(sys.stdin)
     try:
-        out = STEPS[argv[0]](json.load(sys.stdin))
-    except ValueError as e:  # what the caller is told: counsel_core.engine reads this line from the step's log
+        out = STEPS[argv[0]](data)
+    except Exception as e:  # what the caller is told, by counsel_core.engine
         print(f'error: {e}', file=sys.stderr)
+        engine.keep_reason(str(data.get('run_id')), str(e))
         return 1
     print(json.dumps(out, ensure_ascii=False))
     return 0

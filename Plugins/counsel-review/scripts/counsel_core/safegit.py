@@ -35,6 +35,11 @@ def _allowed_folder(folder: list) -> None:
     path = Path(folder[1]).resolve() if folder else None
     if path is None or not any(path == r or path.is_relative_to(r) for r in allowed):
         raise ValueError('git here needs -C with the folder under review (or one inside it)')
+    # git looks upward for the repository: the one it opens must be readable too
+    top = subprocess.run(['git', *SAFE, '-C', str(path), 'rev-parse', '--show-toplevel'], capture_output=True,
+                         text=True, stdin=subprocess.DEVNULL, timeout=TIMEOUT).stdout.strip()
+    if top and not any(Path(top).resolve().is_relative_to(r) for r in allowed):
+        raise ValueError('that folder belongs to a repository outside the review; read its files directly')
 
 
 def command(args: list) -> list:

@@ -13,16 +13,23 @@ from counsel_core import gate, safegit
 
 
 class Rules(unittest.TestCase):
-    def test_in_a_pack_run_git_looks_only_into_the_read_folders(self):
-        here = Path(__file__).resolve().parent
+    def test_git_does_not_climb_into_a_repository_outside_the_read_folders(self):
+        here = Path(__file__).resolve().parent  # a folder inside this repository, which is not itself readable
         with mock.patch.dict(os.environ, {'COUNSEL_GIT_ROOTS': str(here)}):
-            self.assertEqual(safegit.command(['-C', str(here), 'log'])[-4:-3], [str(here)])
-            safegit.command(['-C', str(here / 'mod'), 'diff'])
-            for args in (['log'], ['-C', str(here.parent), 'log'], ['-C', str(here / '..'), 'log'], ['-C', '/', 'log']):
+            with self.assertRaisesRegex(ValueError, 'outside the review'):
+                safegit.command(['-C', str(here), 'show', 'HEAD:README.md'])
+
+    def test_in_a_pack_run_git_looks_only_into_the_read_folders(self):
+        here = Path(__file__).resolve().parents[1]
+        top = here.parents[1]
+        with mock.patch.dict(os.environ, {'COUNSEL_GIT_ROOTS': str(top)}):
+            self.assertEqual(safegit.command(['-C', str(top), 'log'])[-4:-3], [str(top)])
+            safegit.command(['-C', str(here), 'diff'])
+            for args in (['log'], ['-C', str(top.parent), 'log'], ['-C', str(top / '..'), 'log'], ['-C', '/', 'log']):
                 with self.subTest(args=args), self.assertRaisesRegex(ValueError, 'folder under review'):
                     safegit.command(args)
         with mock.patch.dict(os.environ, {'COUNSEL_GIT_ROOTS': ''}), self.assertRaises(ValueError):
-            safegit.command(['-C', str(here), 'log'])  # a diff-only review has no checkout
+            safegit.command(['-C', str(top), 'log'])  # a diff-only review has no checkout
 
     def test_refused_forms(self):
         for args in (

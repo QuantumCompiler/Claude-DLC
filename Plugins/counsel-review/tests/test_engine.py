@@ -5,6 +5,7 @@ import unittest
 from unittest import mock
 
 import support
+import counsel
 from counsel_core import engine
 
 FAKE = '''import json, sys
@@ -52,10 +53,28 @@ class Engine(support.DataDirCase):
         self.assertIn('--pack counsel-review:review', (data / 'args').read_text())
         self.assertIn('--session s1', (data / 'args').read_text())
 
+    def test_a_run_past_its_time_is_stopped(self):
+        data = self.install()
+        support.write(data, 'answer.json', json.dumps({'status': 'running'}))
+        out = engine.review({'mode': 'self'}, timeout=0)
+        self.assertIn('was stopped', out['error'])
+
+    def test_the_commands_the_skill_runs(self):
+        data = self.install()
+        answer = {'status': 'pass', 'agents': [{'id': 'r-1', 'ok': False}], 'result': {'run_id': 'r1', 'markdown': 'M'}}
+        support.write(data, 'answer.json', json.dumps(answer))
+        repo = support.make_repo(self.tmp / 'repo')
+        started = counsel.cmd_pack_start(counsel.parser()[0].parse_args(
+            ['pack-start', '--mode', 'self', '--repo', str(repo), '--skills', 'bugs, security', '--session', 's1']))
+        self.assertEqual(started, {'engine_run': 'e1'})
+        self.assertEqual(json.loads((data / 'given.json').read_text())['skills'], ['bugs', 'security'])
+        seen = counsel.cmd_pack_wait(counsel.parser()[0].parse_args(['pack-wait', '--run', 'e1']))
+        self.assertEqual((seen['markdown'], seen['failed_agents']), ('M', ['r-1']))
+
     def test_a_failed_run_says_what_the_step_said(self):
         data = self.install()
         support.write(data, 'answer.json', json.dumps({'status': 'fail', 'error': 'Step prepare exited with code 1'}))
-        support.write(data, 'runs/e1/logs/prepare.log', 'noise\nerror: no review routine named x\n')
+        engine.keep_reason('e1', 'no review routine named x')
         run, out = engine.begin({'mode': 'self'})
         self.assertEqual((run, out['error']), ('e1', 'no review routine named x'))
 

@@ -4,7 +4,7 @@ import unittest
 
 from support import DataDirCase
 
-from counsel_core import auto, inbox, runs, settings
+from counsel_core import auto, engine, inbox, runs, settings
 
 URL = 'https://github.com/acme/app/pull/482'
 KEY = 'github:github.com/acme/app#482'
@@ -194,12 +194,12 @@ class MatchTest(AutoCase):
         started = []
         ok = lambda *a: {'ok': True, 'why': None}
         add = lambda p, k: started.append((p, k))
-        out = auto.consider([self.waiting()], {}, starter=add, check_signin=lambda *a: {'ok': False, 'why': 'x'})
+        out = auto.consider([self.waiting()], {}, starter=add, ready=lambda: None, check_signin=lambda *a: {'ok': False, 'why': 'x'})
         self.assertEqual((out, started), ([], []))  # signed out: nothing starts
-        self.assertEqual(auto.consider([self.waiting()], {}, starter=add, check_signin=ok), [('app-auto', KEY)])
+        self.assertEqual(auto.consider([self.waiting()], {}, starter=add, ready=lambda: None, check_signin=ok), [('app-auto', KEY)])
         self.assertEqual(started, [('app-auto', KEY)])
         auto._take_lock('k', 'p')  # this process is alive: a run is going on
-        self.assertEqual(auto.consider([self.waiting()], {}, starter=add, check_signin=ok), [])
+        self.assertEqual(auto.consider([self.waiting()], {}, starter=add, ready=lambda: None, check_signin=ok), [])
         auto._lock().unlink()
 
 
@@ -385,6 +385,27 @@ class RunTest(AutoCase):
         self.assertIn('What is wrong in F2.', c['body'])
         self.assertNotIn('deny()', c['body'])  # include_fixes is off
         self.assertIn('1 comment below (1 Critical). 1 more at Medium or above are left out. Also found 1 Low, not commented on.', body['body'])
+
+    def test_a_review_with_a_failed_reviewer_posts_nothing(self):
+        auto.save(policy(mode='post', approve_when='none_found'))
+        self.waiting()
+        run = Runner()
+        def partly(inputs):
+            return self.fake_review([])(inputs) | {'agents': [{'id': 'r-1', 'ok': True}, {'id': 'r-2', 'ok': False}]}
+        out = auto.run('app-auto', KEY, check_signin=self.OK, review=partly, runner=run)
+        self.assertEqual((out['event'], run.calls), ('failed', []))
+        self.assertIn('r-2', out['why'])
+
+    def test_orchestra_not_ready_is_tried_again(self):
+        auto.save(policy())
+        self.waiting()
+
+        def unready(inputs):
+            raise engine.EngineError(engine.OFF)
+        out = auto.run('app-auto', KEY, check_signin=self.OK, review=unready, runner=Runner())
+        self.assertTrue(out['unready'])
+        self.assertEqual(auto.started_today(), 0)
+        self.assertIsNone(auto.why_not(auto.load('app-auto'), self.waiting(), 'taylor'))
 
     def test_a_review_with_nothing_to_review_is_skipped(self):
         auto.save(policy(mode='post'))

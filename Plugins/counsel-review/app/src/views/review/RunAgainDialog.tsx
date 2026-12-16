@@ -100,6 +100,7 @@ function RunAgain({ r, onClose }: { r: Review; onClose: () => void }) {
     setStarting(true)
     const diffOnly = !!r.inputs.diff_only
     const cloned = !diffOnly && !!r.inputs.clone
+    const at = Date.now()  // before the server prepares the run, so its card replaces this one
     postEvent({
       kind: 'start_review', mode: r.inputs.mode, target: r.inputs.target || '', routine: ch.routine,
       base: r.inputs.mode === 'self' ? (r.base || '') : '',
@@ -108,7 +109,7 @@ function RunAgain({ r, onClose }: { r: Review; onClose: () => void }) {
       context: ch.ctx.map(x => x.path),
       skills: ch.how === 'skills' ? ch.skills : [], from: r.run_id, carry: ch.carry, others: ch.others,
     }).then(() => {
-      sessionStorage.setItem('cr-starting', JSON.stringify({ at: Date.now(), title: r.what.title, subtitle: r.what.subtitle || '' }))
+      sessionStorage.setItem('cr-starting', JSON.stringify({ at, title: r.what.title, subtitle: r.what.subtitle || '' }))
       onClose()
       go('#/reviews')
     }).catch((e: Error) => { setStarting(false); setMsg('Not started: ' + e.message) })

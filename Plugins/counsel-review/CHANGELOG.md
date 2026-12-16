@@ -6,7 +6,10 @@
   server. Orchestra 0.12.5 or later is now required and comes in as a dependency; with it off, a new review says
   what to turn on. Writing comments for a report, and `counsel.py gate`, run as before.
 - The app starts a review itself, without a turn in your conversation.
-- Security: in a review, the reviewers' `git -C` reaches only the folders they may read.
+- A review that runs without a session (automatic, MCP, or from a terminal's server) gives reviewers set to
+  `inherit` Sonnet 5.5, not your default model, and needs `claude auth login`.
+- An automatic review where a reviewer failed posts nothing. One that Orchestra was not ready for is tried again.
+- Security: in a review, the reviewers' git reaches only the folders they may read, and no repository around them.
 
 ## 0.11.1
 
