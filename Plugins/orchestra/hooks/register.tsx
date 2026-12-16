@@ -11,6 +11,7 @@
 // Every use of `$` stays in this file: the engine follows `$` only into functions declared here.
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
+import { buttonRow } from '../vendor/ink-mod/buttonRow'
 import { notice, oldName, renamed, typedByPerson, typedLine, typedOld } from '../src/oldnames'
 import type { OldName } from '../src/oldnames'
 import { BROWSER, answerText, tabFor } from '../src/pane'
@@ -265,25 +266,13 @@ export const register: Register = on => {
     return { drop: notice(old) }
   })
 
-  // The Orchestra button above the prompt: a press opens the app, with no model call. counsel-review's
-  // button, when it is installed, sits beside it in the same row, and its own row is then left out.
-  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (e.props.hasSurvey) return next(e)
-    const { Box, Button } = $.ui.resolve(e)
-    const counsel = await $.ui.render({ plugin: 'counsel-review', component: 'openButton', props: {} })
-    return (
-      <Box flexDirection="row" gap={1}>
-        <Button key="orchestra-open" label="◆ Orchestra" onPress={() => void pressed($)} />
-        {counsel}
-      </Box>
-    )
+  // The Orchestra button above the prompt: a press opens the app, with no model call. The row is the shared
+  // one (Ink/mod/buttonRow.tsx): other plugins that use it add their buttons to the same row.
+  on('ui.render', { plugin: 'orchestra', component: 'openButton' }, ($, e) => {
+    const { Button } = $.ui.resolve(e)
+    return <Button key={`claude-dlc-button-orchestra-${e.requestId}`} label="◆ Orchestra" onPress={() => void pressed($)} />
   })
-
-  on('ui.render', { plugin: '*', component: 'AbovePromptList' }, ($, e, next) => {
-    const rows = e.props.rows
-    if (!rows.some(r => isPlugin(r.plugin, 'orchestra'))) return next(e)
-    return next({ ...e, props: { ...e.props, rows: rows.filter(r => !isPlugin(r.plugin, 'counsel-review')) } })
-  })
+  buttonRow(on)
 }
 
 /**
@@ -310,6 +299,19 @@ async function runOld($: EngineInterface, old: OldName, args: string): Promise<v
   await $.command.run({ command: now.command, args: now.args })
 }
 
+/** A press of the Orchestra button: the app in the browser pane, else the page in the person's browser. */
+async function pressed($: EngineInterface): Promise<void> {
+  try {
+    if ((await openApp($, '')) !== undefined) return
+    const p = await startSettingsPage($)
+    void $.command
+      .run({ command: 'orchestra:info', args: `open --open ${p.url}` })
+      .catch(error => $.ui.toast(failed('Could not open Orchestra', error)))
+  } catch (error) {
+    $.ui.toast(failed('Could not open Orchestra', error))
+  }
+}
+
 /** A typed hidden old name: says the new one in one line, and runs it just after. */
 function answerHidden($: EngineInterface, name: string, args: string): { text: string; isTextDisplayOnly: true } {
   const old = oldName(name, 'command.run')
@@ -318,21 +320,3 @@ function answerHidden($: EngineInterface, name: string, args: string): { text: s
   return { text: notice(old), isTextDisplayOnly: true }
 }
 
-/** A band row's plugin, as the engine names it (`counsel-review`, or with its marketplace after an `@`). */
-function isPlugin(name: string, plugin: string): boolean {
-  return name === plugin || name.startsWith(`${plugin}@`)
-}
-
-async function pressed($: EngineInterface): Promise<void> {
-  try {
-    if ((await openApp($, '')) !== undefined) return
-    const p = await startSettingsPage($)
-    // No browser pane here: the visible command opens the address (a hidden or removed skill cannot be started
-    // from a hook). Not awaited: a command run from a hook waits on the turn.
-    $.command.run({ command: 'orchestra:info', args: `open --open ${p.url}` }).catch(error => {
-      $.ui.toast(failed('Could not open Orchestra', error))
-    })
-  } catch (error) {
-    $.ui.toast(failed('Could not open Orchestra', error))
-  }
-}
