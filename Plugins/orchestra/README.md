@@ -248,7 +248,7 @@ Every figure is computed from Claude Code's own session records and the prices i
 
 The page is React on Ink (the house design system), built from `app/` into the committed `app/dist/` with `cd app && npm install && npm run build`. Installs need only Python: the built files are served as they are.
 
-Only Settings changes anything. The server listens on `127.0.0.1` behind a random token and stops ten minutes after the tab closes.
+Only Settings changes anything (and hiding a project from the lists). The hub's "Open the atlas" link opens the artifact in the desktop app, signed in: on this Mac the page asks the server (`POST /api/open-artifact`) to run `open claude://claude.ai/artifact/<id>`, and only for a `claude.ai` artifact address; if that fails, or on the phone, the link opens the https address in a new tab. The server listens on `127.0.0.1` behind a random token and stops ten minutes after the tab closes.
 
 ### On your phone
 

@@ -3,6 +3,7 @@ import type { Column } from '@ink/react'
 import type { HubData, ProjectRow } from '../hub'
 import { when } from '../lib'
 import { post } from '../api'
+import { ArtifactLink } from '../ArtifactLink'
 import { Runs } from './Runs'
 
 const title = (hub: HubData, id: string): string => id === 'orchestra' ? 'Orchestra' : hub.plugins.find(p => p.id === id)?.title ?? id
@@ -55,7 +56,7 @@ export function ProjectPage({ hub, id }: { hub: HubData; id: string }) {
             <Card key={u.plugin} title={title(hub, u.plugin)} subtitle={<>Last used {when(u.last_used)}</>}>
               <Stack gap={2}>
                 <span>{summary(u.summary) || 'Nothing to count yet.'}</span>
-                {u.url && <a href={u.url} target="_blank" rel="noreferrer">Open the atlas</a>}
+                {u.url && <ArtifactLink url={u.url}>Open the atlas</ArtifactLink>}
                 {plugin && !plugin.note && <a href={`#/${plugin.id}${u.route ? `/${u.route}` : ''}`}>Open {plugin.title}</a>}
               </Stack>
             </Card>

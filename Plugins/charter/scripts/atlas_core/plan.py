@@ -127,8 +127,9 @@ def published(args):
     p = record_path(data, root, config)
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(rec, indent=1), encoding='utf-8')
-    library.register_atlas(cfg, root, data)
+    why = library.register_atlas(cfg, root, data)
     print(f'recorded version {args.version} in {p}')
+    if why: print(f'note: not recorded in the hub: {why}')
     return 0
 
 

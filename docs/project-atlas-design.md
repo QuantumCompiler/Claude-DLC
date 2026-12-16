@@ -282,7 +282,10 @@ once cannot overwrite each other. `<id>` is the project key (`identify(<root>)["
 its worktrees, and different for the same `owner-name` on different hosts; see docs/projects-design.md). `entry` also
 prints `replaces`, the paths the row may have had before (the old `owner-name` id, the old id from `project`, and
 `atlases/<alias>` for each alias of the key); a publish deletes any that exist. `published` and `serve` register the
-project in the shared registry with the build's counts.
+project in the shared registry with the build's counts. A checkout in a temporary folder (a worktree) of a repository
+whose main folder is not temporary is recorded with that main folder as its path; a project that is temporary itself
+is not recorded in the person's own hub, and `published` says so in a `note: not recorded in the hub: ...` line (still
+exit 0).
 
 ```json
 {"name": "Sovereign", "url": "https://claude.ai/artifact/...", "published": "2026-12-15T18:00:00Z",
