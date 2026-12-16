@@ -30,7 +30,7 @@ export function RunsTable({ rows, empty }: { rows: RunRow[]; empty: string }) {
 }
 
 export function Runs() {
-  const state = usePoll<{ runs: RunRow[] }>('/api/runs')
+  const state = usePoll<{ runs: RunRow[] }>('api/runs')
   return (
     <>
       <PageHeader title="Runs" />

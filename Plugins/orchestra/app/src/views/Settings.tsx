@@ -87,7 +87,7 @@ export function Settings() {
 
   useEffect(() => {
     let live = true
-    get<Described>('/api/settings').then(
+    get<Described>('api/settings').then(
       d => { if (live) setDescribed(d) },
       (e: Error) => { if (live) setLoadError('Could not read the settings: ' + e.message) },
     )
@@ -117,7 +117,7 @@ export function Settings() {
     const n = count
     if (!n) return
     setSaving(true)
-    post<Described>('/api/settings', { scope, set: edits, reset: resets }).then(d => {
+    post<Described>('api/settings', { scope, set: edits, reset: resets }).then(d => {
       setDescribed(d); setEdits({}); setResets([]); setEpoch(e => e + 1)
       setStatus({ text: `Saved ${plural(n)} ${scope === 'user' ? 'for all projects.' : 'for this project.'}`, kind: 'ok' })
     }, (e: Error) => {

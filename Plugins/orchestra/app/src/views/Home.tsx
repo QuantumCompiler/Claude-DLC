@@ -15,7 +15,7 @@ type HomeData = {
 }
 
 export function Home() {
-  const state = usePoll<HomeData>('/api/home')
+  const state = usePoll<HomeData>('api/home')
   return (
     <>
       <PageHeader title="Home" />
