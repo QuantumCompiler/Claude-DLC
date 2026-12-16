@@ -54,10 +54,13 @@ def unquote_path(path: str) -> str:
 
 
 def make_handler(token: str, page: str, port_box: list, data_dir: Path, project: Path | None, seen: list,
-                 hosts: list | None = None, attempts=None, assets: Path | None = None, preview: bool = False):
+                 hosts: list | None = None, attempts=None, assets: Path | None = None, preview: bool = False,
+                 plugins: bool = False):
     """With `hosts`, the handler is the phone's: it answers to those names, signs in by code, and only reads.
-    `assets` is the folder /assets/<name> files are read from (the page's own assets/ folder)."""
+    `assets` is the folder /assets/<name> files are read from (the page's own assets/ folder). `plugins`: a preview
+    that shows the other plugins' apps too, forwarding reads only."""
     remote = hosts is not None
+    closed = remote or (preview and not plugins)
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):  # quiet: stdout is the mod's channel
@@ -143,7 +146,6 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
             def hub_view():
                 # the phone and a preview see Orchestra's own views only: a request forwarded from here would reach
                 # another plugin as a local one, past its own phone rules and token
-                closed = remote or preview
                 folder = pkey.hub_root(data_dir)
                 here = pkey.identify(project).get('key') if project else None
                 return {'plugins': [] if closed else hub.listing(APP), 'here': here,
@@ -205,8 +207,11 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
             url = urlparse(self.path)
             name, slash, rest = url.path[len('/p/'):].partition('/')
             folder = pkey.hub_root(data_dir)
-            if remote or preview or folder is None:
+            if closed or folder is None:
                 return self._json(404, {'error': 'not found'})
+            if preview and method != 'GET':  # its token is anyone's on this computer: nothing is changed or started
+                return self._json(403, {'error': 'a preview of the hub only reads: open the app with '
+                                                 '/orchestra:info open'})
             api = rest.startswith('api/')
             if not self._allowed(need_token=api or rest == ''):
                 return self._json(403, {'error': 'forbidden'})
@@ -327,6 +332,8 @@ def main(argv=None) -> int:
     p.add_argument('--idle', type=float, default=IDLE_SECONDS)
     p.add_argument('--preview', type=int, metavar='PORT', help='serve on this port until stopped, the page needing no '
                    'token: any program on this computer can then read and change what the app can')
+    p.add_argument('--plugins', action='store_true', help='with --preview: show the other plugins\' apps too; '
+                   'what they are asked is only ever read')
     a = p.parse_args(argv)
     try:
         data_dir = cfg.resolve_data_dir(a.data)
@@ -339,7 +346,7 @@ def main(argv=None) -> int:
     port_box, seen = [0], [time.monotonic()]
     server = ThreadingHTTPServer(('127.0.0.1', a.preview or 0), make_handler(
         token, page, port_box, data_dir, Path(a.project) if a.project else None, seen, assets=assets,
-        preview=a.preview is not None))
+        preview=a.preview is not None, plugins=a.plugins))
     server.daemon_threads = True
     port_box[0] = server.server_address[1]
     print(json.dumps({'port': port_box[0], 'token': token,

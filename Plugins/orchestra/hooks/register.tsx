@@ -167,6 +167,20 @@ async function startSettingsPage($: EngineInterface): Promise<PageServer> {
   return started
 }
 
+/** A servers list Orchestra wrote follows what is installed now. A project without one gets none. */
+async function refreshServers($: EngineInterface): Promise<void> {
+  try {
+    if (cwd === undefined) return
+    const py = await locatePython($)
+    await $.process.run(
+      [py.path, `${py.root}/scripts/orchestra.py`, '--project', cwd, 'servers', '--refresh'],
+      { env: py.env, timeoutMs: 15_000 },
+    )
+  } catch (error) {
+    $.ui.log(failed('orchestra servers list', error), { to: 'debug' })
+  }
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const started = await next(e)
@@ -181,6 +195,7 @@ export const register: Register = on => {
     running = []
     poll?.cancel()
     void refresh($)
+    void refreshServers($)
     // Polls a little faster than Skipped lasts, so a skip is seen while it still shows.
     poll = $.clock.every(Math.min(POLL_MS, (SKIPPED_FOR * 1000) / 2), () => void refresh($))
     return started

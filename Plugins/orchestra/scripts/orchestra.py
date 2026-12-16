@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from orchestra_core import conduct, controller, events, ledger, packs, playbook, routines, runner, runs, statusbar  # noqa: E402
+from orchestra_core import conduct, controller, events, ledger, packs, playbook, routines, runner, runs, servers, statusbar  # noqa: E402
 from orchestra_core import digest as dg  # noqa: E402
 from orchestra_core import phone  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
@@ -554,6 +554,17 @@ def cmd_verify(args) -> int:
     return 0
 
 
+def cmd_servers(args) -> int:
+    project = Path(args.project or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
+    try:
+        result = servers.write(project, cfg.resolve_data_dir(args.data), adopt=args.adopt, refresh=args.refresh)
+    except (servers.ServersError, OSError) as exc:
+        print(f"orchestra: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2))
+    return 0
+
+
 def cmd_info(args) -> int:
     """The app's addresses, for /orchestra:info."""
     print(phone.info(cfg.resolve_data_dir(args.data), args.desktop))
@@ -612,6 +623,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--timeout", type=int, default=120, help="seconds for each command")
     p = sub.add_parser("info", help="the app's addresses (used by /orchestra:info)")
     p.add_argument("--desktop", help="this computer's address, from the running server")
+    p = sub.add_parser("servers", help="write the desktop app's servers list, .claude/launch.json")
+    p.add_argument("--adopt", action="store_true", help="also replace hand-made entries of the same names")
+    p.add_argument("--refresh", action="store_true", help="only update a list that already has Orchestra's entries")
     p = sub.add_parser("statusbar", help="JSON for the status line (used by the mod)")
     p.add_argument("--session", required=True)
     p.add_argument("--since", type=float, default=0.0, help="session start, seconds since the epoch")
@@ -662,7 +676,7 @@ def main(argv: list[str] | None = None) -> int:
                 "pack-start": cmd_pack_start, "pack-run": cmd_pack_run, "pack-wait": cmd_pack_wait,
                 "pack-stop": cmd_pack_stop,
                 "playbook-next": cmd_playbook_next, "tune": cmd_tune, "why": cmd_why,
-                "statusbar": cmd_statusbar, "conduct": cmd_conduct, "routines": cmd_routines, "verify": cmd_verify, "info": cmd_info, "settings": cmd_settings}
+                "statusbar": cmd_statusbar, "conduct": cmd_conduct, "routines": cmd_routines, "verify": cmd_verify, "info": cmd_info, "settings": cmd_settings, "servers": cmd_servers}
     try:
         return handlers[args.command](args)
     except (cfg.SettingsError, ledger.LedgerError) as exc:

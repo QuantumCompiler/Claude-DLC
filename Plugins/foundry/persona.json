@@ -4,6 +4,7 @@
   "title": "Foundry",
   "jobs": {"review": "packs/review.json", "build": "packs/build.json", "port": "packs/port.json"},
   "app": {
+    "preview": {"run": ["scripts/page_server.py", "--preview", "{port}"], "port": 47822},
     "title": "Foundry",
     "icon": "doc",
     "dist": "app/dist",
