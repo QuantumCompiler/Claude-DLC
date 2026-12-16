@@ -30,14 +30,15 @@ READS = frozenset({
     '/api/ping', '/api/state', '/api/overview', '/api/search', '/api/reviews', '/api/review',
     '/api/review/markdown', '/api/review/preview', '/api/starter', '/api/routines', '/api/routine',
     '/api/skill', '/api/settings', '/api/inbox', '/api/auto', '/api/store', '/api/store/item', '/api/create/kinds', '/api/projects',
+    '/api/builds', '/api/build', '/api/library',
 })
 REFUSED = 'Read only on your phone: do this on your Mac.'
 # Never from a phone, even when it may change things: the Git tokens, the app's own channels with the mod
 # and between servers, and the Phone settings (so a phone can't widen or keep its own access).
-NEVER = frozenset({'/api/tokens', '/api/bye'})
+NEVER = frozenset({'/api/tokens', '/api/bye', '/api/build/start'})  # a build writes code: the Mac only
 NEVER_UNDER = ('/mod/', '/srv/', '/api/phone/')
 PHONE_KEYS = frozenset({'phone_access', 'phone_port', 'phone_writes'})
-SECRET = 'Not from your phone: Git tokens and the Phone settings are changed on your Mac.'
+SECRET = 'Not from your phone: builds are started, and Git tokens and the Phone settings changed, on your Mac.'
 
 
 def writes() -> bool:

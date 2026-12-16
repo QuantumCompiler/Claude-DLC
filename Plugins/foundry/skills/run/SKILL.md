@@ -18,6 +18,8 @@ This skill is a router. Match the arguments to one row, read or hand to what its
 
 The files the table names are read as they are, so no variables are filled in there. Where they write `<root>` or `<data>`, use: `<root>` = `${CLAUDE_PLUGIN_ROOT}`, `<data>` = `${CLAUDE_PLUGIN_DATA}`.
 
+**A build asked for in plain words** (the app's New build button sends `build <words>`, with `--routine <name>` or `--rules <file>` when one was picked): `foundry:build` needs a rules file, or a routine with a job file and the files. Make what is missing before handing over: find the files the words concern, write the job file (or a whole rules file) outside the repository, and pass `--job`, `--files` or `--rules`. Ask only when the check command or the files can't be worked out.
+
 **When the request does not say whether to build or to review** (no arguments, or words that match neither), ask with the question tool (`AskUserQuestion`, load it with ToolSearch if it is deferred): **review my branch**, **review a PR or MR** (then ask which), **build a change** (then ask for the rules file or routine, the job and the files), or **open the app to choose** (`/foundry:info open`).
 
 A session whose brief says never to ask the user directly sends this question to its conductor instead, and waits for the answer.

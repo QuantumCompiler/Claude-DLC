@@ -5,6 +5,8 @@ import { EMBEDDED, pick, picked } from './project'
 import { usePoll } from './lib'
 import { go, useRoute } from './router'
 import { Automation } from './views/Automation'
+import { Builds } from './views/Builds'
+import { BuildLibrary } from './views/Library'
 import { Create } from './views/Create'
 import type { ModState } from './views/create/types'
 import { Home } from './views/Home'
@@ -16,30 +18,32 @@ import { Store } from './views/Store'
 
 /** The views this app draws: every view, every reviews route included (the list, New Review, the latest review, the
  *  runs pages and a review page with its finding links). An unknown view shows Home. */
-const VIEWS = ['home', 'reviews', 'automation', 'routines', 'create', 'store', 'projects', 'settings']
+const VIEWS = ['home', 'builds', 'library', 'reviews', 'automation', 'routines', 'create', 'store', 'projects', 'settings']
 
 interface InboxCount { on: boolean; items: unknown[] }
 interface PingAnswer { build?: string; session?: boolean }
 interface StateAnswer { version: number; state?: ModState }
 
-interface NavDef { id: string; label: string; hash: string; icon: NavItem['icon']; tab?: string }
+interface NavDef { id: string; label: string; hash: string; icon: NavItem['icon']; tab?: string; group?: string }
 
 const NAV: NavDef[] = [
   { id: 'home', label: 'Home', hash: '#/', icon: 'home' },
-  { id: 'reviews', label: 'Reviews', hash: '#/reviews', icon: 'doc' },
-  { id: 'automation', label: 'Automation', hash: '#/automation', icon: 'bolt' },
-  { id: 'routines', label: 'Routines & Skills', hash: '#/routines', icon: 'list', tab: 'Routines' },
-  { id: 'create', label: 'Create', hash: '#/create', icon: 'sparkle' },
-  { id: 'store', label: 'Store', hash: '#/store', icon: 'bag' },
-  { id: 'projects', label: 'Projects', hash: '#/projects', icon: 'bag' },
-  { id: 'settings', label: 'Settings', hash: '#/settings', icon: 'sliders' },
+  { id: 'builds', label: 'Runs', hash: '#/builds', icon: 'bolt', group: 'Build' },
+  { id: 'library', label: 'Routines & Rules', hash: '#/library', icon: 'list', tab: 'Rules', group: 'Build' },
+  { id: 'reviews', label: 'Reviews', hash: '#/reviews', icon: 'doc', group: 'Counsel Review' },
+  { id: 'automation', label: 'Automation', hash: '#/automation', icon: 'bolt', group: 'Counsel Review' },
+  { id: 'routines', label: 'Routines & Skills', hash: '#/routines', icon: 'list', tab: 'Skills', group: 'Counsel Review' },
+  { id: 'create', label: 'Create', hash: '#/create', icon: 'sparkle', group: 'Shared' },
+  { id: 'store', label: 'Store', hash: '#/store', icon: 'bag', group: 'Shared' },
+  { id: 'projects', label: 'Projects', hash: '#/projects', icon: 'bag', group: 'Shared' },
+  { id: 'settings', label: 'Settings', hash: '#/settings', icon: 'sliders', group: 'Shared' },
 ]
-// On a narrow phone screen: five tabs; Create and the Store open from Home.
-const TAB_IDS = ['home', 'reviews', 'automation', 'routines', 'settings']
+// On a narrow phone screen: five tabs; the other pages open from Home.
+const TAB_IDS = ['home', 'builds', 'reviews', 'routines', 'settings']
 
 const PHONE_NOTE = PHONE_RO
   ? 'On your phone: look only. Run reviews, decide findings, post and change settings on your Mac.'
-  : 'On your phone. Git tokens and the Phone settings are changed on your Mac.'
+  : 'On your phone. Builds are started, and Git tokens and the Phone settings changed, on your Mac.'
 
 /** True while a field is being edited, so a reload would lose what was typed. */
 function editing(): boolean {
@@ -142,7 +146,7 @@ export function App() {
   const labelOf = (id: string, text: string) =>
     id === 'reviews' && count !== undefined ? <span title={waitingTitle}>{text}</span> : text
   const side: NavItem[] = NAV.filter(n => !(PHONE_RO && n.id === 'create')).map(n => ({
-    id: n.id, label: labelOf(n.id, n.label), icon: n.icon, count: n.id === 'reviews' ? count : undefined,
+    id: n.id, label: labelOf(n.id, n.label), icon: n.icon, group: n.group, count: n.id === 'reviews' ? count : undefined,
   }))
   const tabs: NavItem[] = NAV.filter(n => TAB_IDS.includes(n.id)).map(n => ({
     id: n.id, label: labelOf(n.id, n.tab ?? n.label), icon: n.icon, count: n.id === 'reviews' ? count : undefined,
@@ -171,10 +175,12 @@ export function App() {
       )}
       {updated && (
         <Banner tone="warn" action={<Button variant="primary" onClick={() => location.reload()}>Reload</Button>}>
-          Counsel Review was updated. Reload to use the new version; anything unsaved here is lost.
+          Foundry was updated. Reload to use the new version; anything unsaved here is lost.
         </Banner>
       )}
       {view === 'home' && <Home key={shown.current.n} onInbox={setWaiting} />}
+      {view === 'builds' && <Builds key={shown.current.n} rest={route.rest} />}
+      {view === 'library' && <BuildLibrary key={shown.current.n} />}
       {view === 'reviews' && <Reviews key={shown.current.n} rest={route.rest} onInbox={setWaiting} />}
       {view === 'create' &&<Create key={shown.current.n} chat={modState.chat} setChat={chat => setModState(s => ({ ...s, chat }))} />}
       {view === 'automation' && <Automation key={shown.current.n} />}

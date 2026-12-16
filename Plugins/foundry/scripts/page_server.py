@@ -76,6 +76,7 @@ class Relay:
         self.version = 0
         self.events: list = []
         self.mod_seen = time.monotonic()
+        self.mod_heard = False  # a mod has asked for events at least once
         self.mod_waiting = 0  # the mod's long polls open now
         self.page_seen: float | None = None
 
@@ -137,6 +138,17 @@ def valid_event(body) -> bool:
 
 
 START_WAIT = 25  # seconds the page's Start review waits to hear that the run is prepared, or why not
+
+
+def start_build(body: dict, cwd: str | None, hub: bool, relay) -> dict:
+    """The New build form. A build runs in a Claude Code session, so the command is handed to the one behind this
+    server (its mod hears it); with none listening, the person gets the command to run."""
+    from counsel_core import builds
+    command = builds.command(body, cwd)
+    listening = not hub and (relay.mod_waiting > 0 or (relay.mod_heard and time.monotonic() - relay.mod_seen < 60))
+    if listening:
+        relay.add_event({'kind': 'start_build', 'args': command.removeprefix('/foundry:run ')})
+    return {'ok': True, 'sent': bool(listening), 'command': command}
 
 
 def start_review(body: dict, cwd: str | None, owner: str, relay) -> dict:
@@ -767,12 +779,21 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 from counsel_core import search
                 return self._answer(search.search, (q.get('q') or [''])[0], (q.get('scope') or ['all'])[0],
                                     (q.get('project') or [''])[0], cwd)
+            if u.path == '/api/builds':
+                from counsel_core import builds
+                return self._answer(builds.runs, cwd, (q.get('project') or [''])[0])
+            if u.path == '/api/build':
+                from counsel_core import builds
+                return self._answer(builds.run, (q.get('session') or [''])[0], (q.get('run') or [''])[0])
+            if u.path == '/api/library':
+                from counsel_core import builds
+                return self._answer(builds.library, cwd, (q.get('project') or [''])[0])
             if u.path == '/api/reviews':
                 from counsel_core import archive
                 return self._answer(archive.listing, cwd, (q.get('project') or [''])[0])
             if u.path == '/api/projects':
-                from counsel_core import archive
-                return self._answer(archive.projects, cwd)
+                from counsel_core import archive, builds
+                return self._answer(lambda: builds.with_builds(archive.projects(cwd), cwd))
             if u.path == '/api/review/rerun':
                 from counsel_core import archive
                 return self._answer(archive.rerun_options, (q.get('id') or [''])[0])
@@ -843,6 +864,7 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 target = (q.get('target') or [''])[0] or None
                 return self._answer(store.update, target)
             if u.path == '/mod/events':
+                relay.mod_heard = True
                 wait = min(float((q.get('wait') or [str(WAIT_SECONDS)])[0]), WAIT_SECONDS)
                 relay.mod_waiting += 1
                 try:
@@ -894,6 +916,12 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                     return self._json(409, {'error': 'this needs a Claude Code session: open Counsel Review with /foundry:info open'})
                 relay.add_event(body)
                 return self._json(200, {'ok': True})
+            if path == '/api/build/start':
+                if preview:  # it needs no token link, so it must not be able to spend
+                    return self._json(403, {'error': 'a preview server can’t start builds: use /foundry:info open'})
+                if not isinstance(body, dict):
+                    return self._json(400, {'error': 'say what to build'})
+                return self._answer(start_build, body, cwd, hub, relay)
             if path == '/api/triage':
                 return self._answer(set_triage, body)
             if path == '/api/review/decision':

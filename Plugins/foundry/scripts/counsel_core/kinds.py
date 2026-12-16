@@ -11,10 +11,11 @@ that isn't here yet has only id, title, writes and note.
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 
-from . import auto, catalog, create, paths, routines, settings
+from . import auto, builds, catalog, create, paths, routines, settings
 
 LOOK_START, LOOK_END = '/* counsel-review look: start */', '/* counsel-review look: end */'
 TOKENS = Path(__file__).resolve().parents[2] / 'app' / 'dist' / 'assets'
@@ -251,6 +252,51 @@ def _look_save(d):
     return f'Saved the look: {f}. Reload the page to see it.'
 
 
+# ---------- the build side: the engine's formats, so the engine checks and writes them ----------
+
+def _engine_existing(what):
+    def existing():
+        return [{k: x.get(k) for k in ('name', 'source', 'description', 'title') if x.get(k)}
+                for x in builds.library(os.getcwd())[what]]
+    return existing
+
+
+def _engine_check(kind):
+    def check(draft):
+        got = builds.check(kind, _object(draft))
+        return got['problems'], got['draft']
+    return check
+
+
+def _engine_lines(kind):
+    return lambda draft: builds.check(kind, draft)['lines']
+
+
+def _engine_save(kind):
+    def save(draft):
+        got = builds.save(kind, draft)
+        use = {'build-routine': f"/foundry:run build --routine {draft['name']} <what to build>",
+               'build-skill': 'a build routine that lists it', 'rules': f"/foundry:run build --rules \"{got['path']}\""}[kind]
+        return f"Saved {got['path']}. Use it with {use}."
+    return save
+
+
+DRAFT = 'The draft is {"name": "<file name without its ending>", "text": "<the whole file>"}. Never reuse a name. '
+BUILD_ROUTINE_GUIDE = ('A build routine is a TOML file saying how a build of one sort of job runs. ' + DRAFT +
+    'Keys: name (the same as the draft\'s), kind = "build", description, check = ["<command>"] (required: what proves '
+    'the change works), skills = ["<build skill>"] (existing ones only), max_rounds (1 to 6), review_gate = '
+    '"foundry <review routine>" for Counsel Review to review the change, inventory and review ("run" or "skip"), '
+    'notes. Ask what the job is and which command checks it; do not guess the command.')
+BUILD_SKILL_GUIDE = ('A build skill is a Markdown file of rules a build follows. ' + DRAFT +
+    'Front matter between --- lines: name (the draft\'s), applies (one line), when (a list of path globs, or leave it '
+    'out for always). Then "# <Title>" and at least one of "## Rules", "## Files", "## Inventory", "## Review". '
+    'It has no "## Check": the check is the routine\'s.')
+RULES_GUIDE = ('A rules file says what one job is, for /foundry:run build --rules. ' + DRAFT +
+    'Markdown: "# <Title>", "## Job" (what to do), "## Files" (required: the files or folders, one per line), '
+    '"## Rules" (what must stay true), "## Review" (what the reviewer checks), "## Check" (required: commands, one per '
+    'line). Ask for the job, the files and the check.')
+
+
 # ---------- the registry ----------
 
 NONE_YET = ' With no routines or skills installed yet, say they are installed from the Store page (Install review skills).'
@@ -288,10 +334,18 @@ KINDS = [
               'styles can\'t make (a new page, a moved control) is a change to the plugin itself: say so, and stop.',
      'see': {'label': 'Reload to see it', 'reload': True},
      'existing': _look_existing, 'check': _look_check, 'lines': _look_lines, 'save': _look_save},
-    # The engineering kinds Foundry takes over from Orchestra in step B: fill in as the entries above.
-    {'id': 'build-routine', 'title': 'Build routine', 'writes': 'a build routine', 'note': 'Arrives with Foundry'},
-    {'id': 'build-skill', 'title': 'Build skill', 'writes': 'a build skill', 'note': 'Arrives with Foundry'},
-    {'id': 'rules', 'title': 'Rules file', 'writes': 'a rules file', 'note': 'Arrives with Foundry'},
+    {'id': 'build-routine', 'title': 'Build routine', 'writes': 'a new routine file in your build routines folder',
+     'starter': 'a new build routine', 'guide': BUILD_ROUTINE_GUIDE,
+     'see': {'label': 'See Routines & Rules', 'hash': '#/library'}, 'existing': _engine_existing('routines'),
+     'check': _engine_check('build-routine'), 'lines': _engine_lines('build-routine'), 'save': _engine_save('build-routine')},
+    {'id': 'build-skill', 'title': 'Build skill', 'writes': 'a new skill file in your build skills folder',
+     'starter': 'a new build skill', 'guide': BUILD_SKILL_GUIDE,
+     'see': {'label': 'See Routines & Rules', 'hash': '#/library'}, 'existing': _engine_existing('skills'),
+     'check': _engine_check('build-skill'), 'lines': _engine_lines('build-skill'), 'save': _engine_save('build-skill')},
+    {'id': 'rules', 'title': 'Rules file', 'writes': 'a new rules file in your rules folder', 'starter': 'a new rules file',
+     'guide': RULES_GUIDE, 'see': {'label': 'See Routines & Rules', 'hash': '#/library'},
+     'existing': _engine_existing('rules'), 'check': _engine_check('rules'), 'lines': _engine_lines('rules'),
+     'save': _engine_save('rules')},
 ]
 
 

@@ -1,33 +1,9 @@
-import { Badge, Card, EmptyState, Mono, PageHeader, Table } from '@ink/react'
-import type { Column } from '@ink/react'
+import { PageHeader, RunsTable, type RunRow } from '@ink/react'
 import { Loader } from '../Loader'
 import { runHref, usePoll, useScoped, when } from '../lib'
 
-export type RunRow = { session: string; run: string; title: string; kind: string; started: string; project: string; name: string; result: string }
-
-const TONES: Record<string, 'ok' | 'bad' | 'warn'> = { pass: 'ok', fail: 'bad', unfinished: 'warn' }
-
-export const RUN_COLUMNS: Column<RunRow>[] = [
-  { key: 'title', header: 'Run', cell: r => r.title, sortBy: r => r.title },
-  { key: 'kind', header: 'Kind', cell: r => r.kind, sortBy: r => r.kind },
-  { key: 'project', header: 'Project', cell: r => <Mono>{r.name || 'unknown'}</Mono>, sortBy: r => r.name },
-  { key: 'started', header: 'Started', cell: r => when(r.started), sortBy: r => r.started },
-  { key: 'result', header: 'Result', cell: r => <Badge tone={TONES[r.result] ?? 'neutral'}>{r.result}</Badge>, sortBy: r => r.result },
-]
-
-export function RunsTable({ rows, empty }: { rows: RunRow[]; empty: string }) {
-  return (
-    <Card flush>
-      <Table
-        rows={rows}
-        columns={RUN_COLUMNS}
-        rowKey={r => r.session + '/' + r.run}
-        onRowClick={r => { location.hash = runHref(r) }}
-        empty={<EmptyState title={empty} />}
-      />
-    </Card>
-  )
-}
+export type { RunRow }
+export const openRun = (r: RunRow) => { location.hash = runHref(r) }
 
 export function Runs() {
   const state = usePoll<{ runs: RunRow[] }>(useScoped('api/runs'))
@@ -35,7 +11,7 @@ export function Runs() {
     <>
       <PageHeader title="Runs" />
       <Loader state={state}>
-        {d => <RunsTable rows={d.runs} empty="No playbook runs yet. /foundry:run starts one." />}
+        {d => <RunsTable rows={d.runs} onOpen={openRun} when={when} empty="No playbook runs yet. /foundry:run starts one." />}
       </Loader>
     </>
   )

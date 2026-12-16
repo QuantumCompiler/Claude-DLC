@@ -1,6 +1,8 @@
 import { useEffect } from 'react'
-import { Badge, Banner, Button, Card, Grid, Mono, Progress, Section } from '@ink/react'
-import { progressPct, progressText, useSessionState, when } from '../../lib'
+import { Badge, Banner, Button, Card, Grid, Mono, Progress, Section, Stack, type RunRow } from '@ink/react'
+import { PHONE } from '../../api'
+import { runHash } from '../Builds'
+import { progressPct, progressText, useSessionState, when, whenIso } from '../../lib'
 import { go } from '../../router'
 import { LinkCard } from './LinkCard'
 import type { RunningRow } from './types'
@@ -31,8 +33,20 @@ function RunningCard({ r }: { r: RunningRow }) {
   )
 }
 
-/** "Running now": the review being prepared, and a card per running review. `rows` is null after an error. */
-export function Running({ rows, error, newPrimary }: { rows: RunningRow[] | null; error: string; newPrimary: boolean }) {
+function BuildCard({ r }: { r: RunRow }) {
+  return (
+    <LinkCard href={runHash(r)} title={r.title} subtitle={r.kind === 'port' ? 'Port' : 'Build'}
+      aside={<span style={{ ...dim, fontSize: 'var(--ink-text-s)' }}>{'started ' + whenIso(r.started).replace(/^Today, /, '')}</span>}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--ink-space-2)' }}>
+        <Mono>{r.name || 'unknown'}</Mono>
+        <Progress label="Running" />
+      </div>
+    </LinkCard>
+  )
+}
+
+/** "Running now": the builds and ports running, the review being prepared, and a card per running review. `rows` is null after an error. */
+export function Running({ rows, builds = [], error, newPrimary }: { rows: RunningRow[] | null; builds?: RunRow[]; error: string; newPrimary: boolean }) {
   const [raw, setRaw] = useSessionState('cr-starting')
   const parsed = raw ? parseStarting(raw) : null
   const list = rows || []
@@ -45,15 +59,23 @@ export function Running({ rows, error, newPrimary }: { rows: RunningRow[] | null
 
   return (
     <Section title="Running now"
-      aside={<Button variant={newPrimary ? 'primary' : 'secondary'} icon="plus" onClick={() => go('#/reviews/new')}>New Review</Button>}>
+      aside={<Stack row gap={2}>
+        {!PHONE && <Button icon="plus" onClick={() => go('#/builds/new')}>New build</Button>}
+        <Button variant={newPrimary ? 'primary' : 'secondary'} icon="plus" onClick={() => go('#/reviews/new')}>New review</Button>
+      </Stack>}>
       {error && <Banner tone="bad">{'Could not read the reviews: ' + error}</Banner>}
       {starting && (
         <Grid>
           <StartingCard title={starting.title + (starting.subtitle ? ' — ' + starting.subtitle : '')} />
         </Grid>
       )}
-      {!error && list.length === 0 && !starting && <p style={dim}>No review is running.</p>}
-      {list.length > 0 && <Grid>{list.map(r => <RunningCard key={r.run_id} r={r} />)}</Grid>}
+      {!error && list.length === 0 && builds.length === 0 && !starting && <p style={dim}>No build or review is running.</p>}
+      {(list.length > 0 || builds.length > 0) && (
+        <Grid>
+          {builds.map(b => <BuildCard key={b.session + b.run} r={b} />)}
+          {list.map(r => <RunningCard key={r.run_id} r={r} />)}
+        </Grid>
+      )}
     </Section>
   )
 }

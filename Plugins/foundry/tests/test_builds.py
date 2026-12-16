@@ -1,0 +1,69 @@
+"""Foundry's build side (counsel_core/builds.py) over the real engine: the command New build makes, the files a
+project's builds can use, and Create's engineering kinds."""
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import sys
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+
+from counsel_core import builds, engine, kinds, project  # noqa: E402
+
+ORCHESTRA = ROOT.parent / 'orchestra' / 'scripts' / 'orchestra.py'
+RULES = '# Tidy\n## Job\nTidy it.\n## Files\nREADME.md\n## Check\ntrue\n'
+
+
+class Builds(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.data = self.root / 'data'
+        self.data.mkdir()
+        patch = mock.patch.object(engine, 'find', return_value=(ORCHESTRA, self.data))
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_the_command_the_form_means(self):
+        cwd = str(self.root)
+        self.assertEqual(builds.command({'what': 'add a\ndark  mode'}, cwd), '/foundry:run build add a dark mode')
+        self.assertEqual(builds.command({'what': 'x', 'routine': 'ink'}, cwd), '/foundry:run build --routine ink x')
+        for body in ({}, {'routine': 'ink'}, {'what': 'x', 'routine': 'a b'}, {'what': 'x', 'rules': '/etc/passwd'},
+                     {'what': 'x' * 5000}):
+            with self.subTest(body=body), self.assertRaises(ValueError):
+                builds.command(body, cwd)
+
+    def test_create_saves_a_rules_file_the_form_can_then_name(self):
+        kind = kinds.get('rules')
+        problems, draft = kind['check']({'name': 'tidy', 'text': RULES})
+        self.assertEqual(problems, [])
+        self.assertIn('Saved', kind['save'](draft))
+        path = str(self.data / 'rules' / 'tidy.md')
+        self.assertEqual(builds.command({'rules': path}, str(self.root)), f'/foundry:run build --rules "{path}"')
+        self.assertEqual([x['name'] for x in kind['existing']()], ['tidy'])
+        self.assertIn('already', kind['check']({'name': 'tidy', 'text': RULES})[0][0])
+
+    def test_no_kind_is_a_placeholder(self):
+        self.assertEqual([k['id'] for k in kinds.listing() if k.get('note')], [])
+
+    def test_projects_count_builds_and_keep_working_without_the_engine(self):
+        rows = [{'key': 'a', 'name': 'a', 'started': '2026-01-02T00:00:00Z'}]
+        answer = {'projects': [{'key': 'b', 'name': 'b', 'reviews': 1, 'running': 0, 'last_used': 1}], 'unknown': 0}
+        with mock.patch.object(builds, 'runs', return_value={'runs': rows}):
+            got = builds.with_builds(answer, None)['projects']
+        self.assertEqual([(p['key'], p['reviews'], p['builds']) for p in got], [('a', 0, 1), ('b', 1, 0)])
+        with mock.patch.object(builds, 'runs', side_effect=engine.EngineError('no engine')):
+            self.assertEqual(builds.with_builds(answer, None), answer)
+
+    def test_the_sessions_own_project_is_its_folder(self):
+        self.assertEqual(builds.folder_of('/x', ''), '/x')
+        self.assertEqual(builds.folder_of('/x', 'here'), '/x')
+
+
+if __name__ == '__main__':
+    unittest.main()

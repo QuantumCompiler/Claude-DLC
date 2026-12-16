@@ -13,6 +13,11 @@ export function when(t: number | null | undefined): string {
   return d.toLocaleDateString([], { month: 'short', day: 'numeric', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' }) + ', ' + time
 }
 
+/** `when` for the engine's times, which are written as text. */
+export function whenIso(t: string): string {
+  return t ? when(Date.parse(t) / 1000) : ''
+}
+
 export function ago(t: number): string {
   const s = Math.max(0, Date.now() / 1000 - t)
   if (s < 60) return 'just now'

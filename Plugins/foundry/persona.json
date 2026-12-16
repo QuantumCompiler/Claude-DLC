@@ -10,9 +10,11 @@
     "server": ["scripts/page_server.py", "--hub"],
     "nav": [
       {"route": "home", "label": "Home", "icon": "home"},
+      {"route": "builds", "label": "Build runs", "icon": "bolt"},
+      {"route": "library", "label": "Build routines", "icon": "list"},
       {"route": "reviews", "label": "Reviews", "icon": "doc"},
       {"route": "automation", "label": "Automation", "icon": "bolt"},
-      {"route": "routines", "label": "Routines & Skills", "icon": "list"},
+      {"route": "routines", "label": "Review routines", "icon": "list"},
       {"route": "create", "label": "Create", "icon": "sparkle"},
       {"route": "store", "label": "Store", "icon": "bag"},
       {"route": "settings", "label": "Settings", "icon": "sliders"}

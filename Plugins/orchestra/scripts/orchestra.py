@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from orchestra_core import conduct, controller, events, ledger, packs, playbook, routines, runner, runs, statusbar  # noqa: E402
+from orchestra_core import appdata, conduct, controller, events, ledger, packs, playbook, routines, runner, runs, statusbar  # noqa: E402
 from orchestra_core import digest as dg  # noqa: E402
 from orchestra_core import phone  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
@@ -512,6 +512,29 @@ def data_dir_of(args) -> Path:
     return cfg.resolve_data_dir(args.data)
 
 
+def cmd_app_data(args) -> int:
+    """What a persona's app reads and writes of the engine (orchestra_core/appdata.py); prints one JSON object."""
+    data_dir = data_dir_of(args)
+    project = Path(args.project_dir) if args.project_dir else None
+    if args.what == "runs":
+        out = appdata.runs(data_dir, args.project_key)
+    elif args.what == "run":
+        out = appdata.run(data_dir, args.session or "", args.run or "")
+    elif args.what == "library":
+        out = appdata.library(data_dir, project)
+    else:
+        try:
+            draft = json.loads(Path(args.input).read_text())
+        except (OSError, ValueError, TypeError):
+            draft = None
+        if args.kind not in appdata.KINDS or not isinstance(draft, dict):
+            out = {"error": "app-data check and save take --kind and --input <a JSON file>"}
+        else:
+            out = getattr(appdata, args.what)(data_dir, project, args.kind, draft)
+    print(json.dumps(out))
+    return 0
+
+
 def cmd_routines(args) -> int:
     """/orchestra:routines: list, show or check the build and conduct routines and build skills."""
     data_dir, project = cfg.resolve_data_dir(args.data), _project(args)
@@ -649,6 +672,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--run", required=True)
     p.add_argument("--wait", type=float, default=packs.STOP_WAIT_S, help="seconds to wait for the run to end")
 
+    p = sub.add_parser("app-data", help="runs, routines and rules files as JSON, for a persona's app")
+    p.add_argument("what", choices=("runs", "run", "library", "check", "save"))
+    p.add_argument("--project-key", help="runs of one project only")
+    p.add_argument("--project-dir", help="the folder whose .claude/orchestra files are included")
+    p.add_argument("--session")
+    p.add_argument("--run")
+    p.add_argument("--kind")
+    p.add_argument("--input", help="the draft, a JSON file {name, text}")
+
     args, extra = parser.parse_known_args(argv)
     if args.command in ("build-start", "run-start"):
         args.rest = extra
@@ -662,7 +694,7 @@ def main(argv: list[str] | None = None) -> int:
                 "pack-start": cmd_pack_start, "pack-run": cmd_pack_run, "pack-wait": cmd_pack_wait,
                 "pack-stop": cmd_pack_stop,
                 "playbook-next": cmd_playbook_next, "tune": cmd_tune, "why": cmd_why,
-                "statusbar": cmd_statusbar, "conduct": cmd_conduct, "routines": cmd_routines, "verify": cmd_verify, "info": cmd_info, "settings": cmd_settings}
+                "app-data": cmd_app_data, "statusbar": cmd_statusbar, "conduct": cmd_conduct, "routines": cmd_routines, "verify": cmd_verify, "info": cmd_info, "settings": cmd_settings}
     try:
         return handlers[args.command](args)
     except (cfg.SettingsError, ledger.LedgerError) as exc:

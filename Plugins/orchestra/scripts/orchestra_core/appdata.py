@@ -1,0 +1,160 @@
+"""What a persona's app reads and writes of the engine: its build and port runs, and the build routines, build
+skills and rules files a run can use. `orchestra.py app-data <what>` prints one JSON object, so another plugin's
+server never reads the engine's data folder or repeats its formats.
+
+Standard library only. No model calls."""
+from __future__ import annotations
+
+import os
+import re
+import time
+from pathlib import Path
+
+from . import playbook, routines, views
+
+RUNNING_S = 30 * 60  # an unfinished run that wrote its state this recently is taken to be running
+LIMIT = 200
+TEXT_LIMIT = 60_000
+KINDS = {"build-routine": ("routines", ".toml"), "build-skill": ("skills", ".md"), "rules": ("rules", ".md")}
+_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+
+
+def _running(data_dir: Path, row: dict, now: float) -> bool:
+    if row["result"] != "unfinished":
+        return False
+    state_file = data_dir / "playbook" / f"{row['session']}.json"
+    state = views._read_json(state_file) or {}
+    if (state.get("run_id") or "") != row["run"]:
+        return False  # an earlier run of the session: a later one took its place
+    try:
+        return now - state_file.stat().st_mtime < RUNNING_S
+    except OSError:
+        return False
+
+
+def runs(data_dir: Path, project: str | None = None, now: float | None = None) -> dict:
+    now = time.time() if now is None else now
+    rows = views.list_runs(data_dir, project)[:LIMIT]
+    return {"runs": [{**r, "running": _running(data_dir, r, now)} for r in rows]}
+
+
+def run(data_dir: Path, session: str, run_id: str) -> dict:
+    got = views.run_detail(data_dir, session, run_id)
+    if got is None:
+        return {"error": "There is no such run."}
+    return {"run": {**got, "running": _running(data_dir, got, time.time())}}
+
+
+def _text(path: Path) -> str:
+    try:
+        with path.open(errors="replace") as fh:
+            return fh.read(TEXT_LIMIT)
+    except OSError:
+        return ""
+
+
+def _rules_files(project: Path | None, data_dir: Path) -> list[dict]:
+    out = []
+    for name, (path, source) in sorted(routines._files("rules", ".md", project, data_dir).items()):
+        text = _text(path)
+        item = {"name": name, "source": source, "path": str(path), "text": text, "title": name, "problem": ""}
+        try:
+            rules = playbook.parse_rules(text, "build", require=False)
+            item["title"] = rules["title"]
+        except playbook.PlaybookError as exc:
+            item["problem"] = str(exc)
+        out.append(item)
+    return out
+
+
+def library(data_dir: Path, project: Path | None) -> dict:
+    """Every build routine, build skill and rules file a run in `project` can use; a broken one says why."""
+    found_routines = []
+    for name, (path, source) in sorted(routines.routine_files(project, data_dir).items()):
+        item = {"name": name, "source": source, "path": str(path), "text": _text(path), "description": "",
+                "kind": "build", "problem": ""}
+        try:
+            r = routines.parse_routine(item["text"], path)
+            item.update(kind=r["kind"], description=r.get("description", ""))
+        except routines.RoutineError as exc:
+            item["problem"] = str(exc)
+        found_routines.append(item)
+    found_skills = []
+    for name, (path, source) in sorted(routines._files("skills", ".md", project, data_dir).items()):
+        item = {"name": name, "source": source, "path": str(path), "text": _text(path), "description": "", "problem": ""}
+        try:
+            s = routines.parse_skill(item["text"], path)
+            item["description"] = s["applies"] or s["title"]
+        except routines.RoutineError as exc:
+            item["problem"] = str(exc)
+        found_skills.append(item)
+    return {"routines": found_routines, "skills": found_skills, "rules": _rules_files(project, data_dir)}
+
+
+# ------------------------------------------------------------------ making one
+
+
+def _checked(data_dir: Path, project: Path | None, kind: str, draft: dict) -> tuple[list[str], str, list[str]]:
+    """(problems, the file's text, the draft in readable lines)."""
+    name, text = str(draft.get("name") or ""), str(draft.get("text") or "")
+    if not _NAME.match(name):
+        return ["the draft needs a name of letters, digits, '-', '_' or '.'"], text, []
+    if not text.strip() or len(text) > TEXT_LIMIT:
+        return ["the draft needs the file's whole text in 'text'"], text, []
+    text = text.rstrip("\n") + "\n"
+    folder, suffix = KINDS[kind]
+    target = data_dir / folder / f"{name}{suffix}"
+    if target.exists():
+        return [f"there is already one named {name}; choose another name"], text, []
+    try:
+        if kind == "build-routine":
+            r = routines.parse_routine(text, target)
+            if r["kind"] != "build" or r["name"] != name:
+                return ["a build routine's kind is \"build\" and its name is the draft's name"], text, []
+            known = routines.skills(project, data_dir)
+            missing = [s for s in r["skills"] if s not in known]
+            if missing:
+                return [f"there is no build skill named {', '.join(missing)}; make it first"], text, []
+            if r.get("review_gate"):
+                playbook.parse_review_gate(r["review_gate"])
+            lines = [f'Build routine "{name}"', f"  check: {' && '.join(r['check'])}",
+                     f"  build skills: {', '.join(r['skills']) or 'none'}",
+                     f"  review gate: {r.get('review_gate') or 'Orchestra reviews'}"]
+        elif kind == "build-skill":
+            s = routines.parse_skill(text, target)
+            if s["name"] != name:
+                return ["the front matter's name must be the draft's name"], text, []
+            for pattern in s["when"]:
+                routines.glob_regex(pattern)
+            lines = [f'Build skill "{name}": {s["applies"] or s["title"]}',
+                     *(f"  {label}: {s[key].splitlines()[0]}" for key, label in
+                       (("draft", "rules"), ("files", "files"), ("inventory", "inventory"), ("review", "review")) if s[key])]
+        else:
+            r = playbook.parse_rules(text, "build", require=True)
+            lines = [f'Rules file "{name}": {r["title"]}', f"  files: {', '.join(e for e in r['files'].split())[:200]}",
+                     f"  check: {' && '.join(r['check_commands'])}"]
+    except (routines.RoutineError, playbook.PlaybookError) as exc:
+        return [str(exc)], text, []
+    return [], text, lines
+
+
+def check(data_dir: Path, project: Path | None, kind: str, draft: dict) -> dict:
+    problems, text, lines = _checked(data_dir, project, kind, draft)
+    return {"problems": problems, "lines": lines, "draft": {"name": draft.get("name"), "text": text}}
+
+
+def save(data_dir: Path, project: Path | None, kind: str, draft: dict) -> dict:
+    """Writes a new one into your own folder; never over an existing file."""
+    problems, text, _ = _checked(data_dir, project, kind, draft)
+    if problems:
+        return {"error": "; ".join(problems)}
+    folder, suffix = KINDS[kind]
+    target = data_dir / folder / f"{draft['name']}{suffix}"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+    except FileExistsError:
+        return {"error": f"there is already one named {draft['name']}"}
+    with os.fdopen(fd, "w") as fh:
+        fh.write(text)
+    return {"path": str(target)}

@@ -17,17 +17,12 @@ class KindsTest(support.DataDirCase):
 
     def test_every_available_kind_has_what_the_page_and_chat_need(self):
         listed = kinds.listing()
-        self.assertEqual([k['id'] for k in listed if k['available']], ['skill', 'routine', 'policy', 'settings', 'look'])
-        self.assertEqual([k['id'] for k in listed if not k['available']], ['build-routine', 'build-skill', 'rules'])
+        self.assertEqual([k['id'] for k in listed if k['available']],
+                         ['skill', 'routine', 'policy', 'settings', 'look', 'build-routine', 'build-skill', 'rules'])
         for k in listed:
-            self.assertTrue(k['title'] and k['writes'], k['id'])
-            if k['available']:
-                self.assertTrue(k['starter'] and k['guide'], k['id'])
+            self.assertTrue(k['title'] and k['writes'] and k['starter'] and k['guide'], k['id'])
+            if not k['id'].startswith('build') and k['id'] != 'rules':  # the engine's: tests/test_builds.py
                 kinds.existing(k['id'])
-            else:
-                self.assertTrue(k['note'])
-                with self.assertRaisesRegex(ValueError, 'nothing of kind'):
-                    kinds.check(k['id'], {})
         json.dumps(listed)
 
     def test_a_skill_is_checked_then_saved(self):

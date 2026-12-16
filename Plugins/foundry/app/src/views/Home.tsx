@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { PageHeader, Stack } from '@ink/react'
+import { PageHeader, Stack, type RunRow } from '@ink/react'
 import { api } from '../api'
 import { withProject } from '../project'
 import { usePoll } from '../lib'
 import { Inbox } from './home/Inbox'
-import { Latest } from './home/Latest'
+import { Latest, LatestBuild } from './home/Latest'
 import { Running } from './home/Running'
 import { Search } from './home/Search'
 import { Starter } from './home/Starter'
@@ -17,6 +17,7 @@ export function Home({ onInbox }: { onInbox: (n: number) => void }) {
   const [searching, setSearching] = useState(false)
   const [running, setRunning] = useState<RunningRow[] | null>([])
   const [latest, setLatest] = useState<ReviewRow | null>(null)
+  const [builds, setBuilds] = useState<RunRow[]>([])
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -38,18 +39,23 @@ export function Home({ onInbox }: { onInbox: (n: number) => void }) {
     })
   }, 3000)
 
+  usePoll(() => {
+    api<{ runs: RunRow[] }>(withProject('api/builds')).then(d => setBuilds(d.runs)).catch(() => setBuilds([]))
+  }, 3000)
+
   return (
     <Stack gap={5}>
-      <PageHeader title="Counsel Review"
-        subtitle="Reviews your branch, or someone else’s PR or MR, with findings rated Critical, Medium and Low." />
+      <PageHeader title="Foundry"
+        subtitle="Builds changes on Orchestra’s engine, and reviews branches, PRs and MRs with Counsel Review." />
       {starter && <Starter starter={starter} />}
       <Search onSearching={setSearching} />
       {!searching && (
         <>
-          <Running rows={running} error={error} newPrimary={!starter} />
+          <Running rows={running} builds={builds.filter(b => b.running)} error={error} newPrimary={!starter} />
           <Inbox onCount={onInbox} />
           <Tiles />
           {latest && <Latest review={latest} />}
+          {builds[0] && !builds[0].running && <LatestBuild run={builds[0]} />}
         </>
       )}
     </Stack>
