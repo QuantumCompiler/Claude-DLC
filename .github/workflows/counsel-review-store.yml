@@ -33,7 +33,10 @@ jobs:
       - name: Check the store
         run: |
           status=0
-          python3 base/Plugins/foundry/scripts/counsel.py store check pr/Store/counsel-review \
+          # the base branch may be from before the plugin became Foundry
+          scripts=base/Plugins/foundry/scripts
+          [ -d "$scripts" ] || scripts=base/Plugins/counsel-review/scripts
+          python3 "$scripts/counsel.py" store check pr/Store/counsel-review \
             --main base/Store/counsel-review > result.json || status=$?
           python3 - <<'PY'
           import json, os
