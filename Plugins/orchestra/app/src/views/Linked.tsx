@@ -1,6 +1,7 @@
 import { Card, EmptyState, PageHeader, Stack } from '@ink/react'
 import type { HubData, Plugin } from '../hub'
 import { when } from '../lib'
+import { ArtifactLink } from '../ArtifactLink'
 
 /** A plugin with no app to frame: why, and its page for each project that has one. */
 export function Linked({ hub, plugin, project }: { hub: HubData; plugin: Plugin; project: string }) {
@@ -14,7 +15,7 @@ export function Linked({ hub, plugin, project }: { hub: HubData; plugin: Plugin;
           <Card key={p.key} title={p.name} subtitle={<>Last used {when(u.last_used)}</>}>
             <Stack gap={2}>
               <span>{u.summary.map(x => `${x.value} ${x.label}`).join(' · ')}</span>
-              {u.url && <a href={u.url} target="_blank" rel="noreferrer">Open the atlas</a>}
+              {u.url && <ArtifactLink url={u.url}>Open the atlas</ArtifactLink>}
             </Stack>
           </Card>
         ))}

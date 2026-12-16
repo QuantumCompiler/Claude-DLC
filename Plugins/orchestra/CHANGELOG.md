@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.19.2
+
+- The hub's "Open the atlas" opens the artifact in the desktop app, signed in, when the hub is open on this Mac: the
+  link posts to the new `POST /api/open-artifact`, which runs `open claude://claude.ai/artifact/<id>` on macOS and
+  accepts only a `https://claude.ai/artifact/<id>` or `https://claude.ai/code/artifact/<id>` address. When that does
+  not work the https address opens in a new tab; on the phone the link is as before.
+
 ## 0.19.1
 
 - In a persona routine's `check` commands, `{persona}` is replaced by the persona's folder, shell-quoted, when the

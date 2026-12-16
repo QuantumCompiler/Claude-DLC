@@ -181,6 +181,41 @@ class RegistryTests(Folder):
         self.record({'files': ['index.html']}); hub = self.tmp / 'hub'
         r = self.published(hub); self.assertEqual(r.returncode, 0, r.stderr)
 
+    def publish_here(self, root, hub, temporary):
+        """Run `published` in this process with the hub named, `temporary` the folders that count as throwaway and
+        the hub taken for the person's own."""
+        import argparse, contextlib, io, os
+        from unittest import mock
+        import plan
+        args = argparse.Namespace(version='v1', config=str(self.config), root=str(root), data=str(self.tmp / 'data'))
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {'CLAUDE_HUB_DIR': str(hub)}), \
+                mock.patch.object(project_key, 'real_hub', lambda h: True), \
+                mock.patch.object(project_key, 'throwaway', lambda p: bool(p) and str(p).startswith(tuple(temporary))), \
+                contextlib.redirect_stdout(out):
+            code = plan.published(args)
+        return code, out.getvalue()
+
+    def test_a_temporary_worktree_of_a_real_repository_is_recorded_with_the_main_folder(self):
+        main = self.tmp / 'main'; main.mkdir(); wt = self.tmp / 'wt'
+        git(main, 'init', '-q'); git(main, 'remote', 'add', 'origin', 'https://github.com/acme/atlas.git')
+        git(main, 'commit', '--allow-empty', '-q', '-m', 'one'); git(main, 'worktree', 'add', '-q', str(wt))
+        self.set_config(); p = wt / 'atlas/tickets/built-files.json'; p.parent.mkdir(parents=True)
+        p.write_text(json.dumps({'files': ['index.html'], 'summary': self.SUMMARY}))
+        hub = self.tmp / 'hub'
+        code, out = self.publish_here(wt, hub, [str(wt), str(wt.resolve())])
+        self.assertEqual(code, 0); self.assertNotIn('not recorded', out)
+        key = project_key.identify(main)['key']
+        reg = json.loads((hub / 'projects' / key / 'charter.json').read_text())
+        self.assertEqual(reg['project']['paths'], [str(main.resolve())])
+        self.assertEqual(reg['url'], URL)
+        self.assertEqual(reg['summary'][0], {'label': 'tickets closed', 'value': 5})
+
+    def test_a_wholly_temporary_repository_is_not_recorded_and_published_says_so(self):
+        self.built(); self.remote('https://github.com/acme/atlas.git'); hub = self.tmp / 'hub'
+        code, out = self.publish_here(self.work, hub, [str(self.tmp), str(self.tmp.resolve())])
+        self.assertEqual(code, 0); self.assertIn('note: not recorded in the hub: ', out)
+        self.assertFalse((hub / 'projects').exists())
 
     def test_serve_with_a_data_folder_writes_the_registry(self):
         import time

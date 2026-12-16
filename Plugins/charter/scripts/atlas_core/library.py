@@ -59,21 +59,41 @@ def replaces(root, project, ident):
     return out
 
 
+def main_folder(ident):
+    """The main folder of the repository a checkout belongs to (the parent of its common git folder, when that is
+    named .git and exists), else None."""
+    common = ident.get('common_dir')
+    if not common: return None
+    c = pathlib.Path(common)
+    return str(c.parent) if c.name == '.git' and c.parent.is_dir() else None
+
+
 def register_atlas(cfg, root, data):
-    """Record this project in the shared registry with the build's counts. Never fails the caller."""
+    """Record this project in the shared registry with the build's counts. Never fails the caller.
+    Returns None when it recorded the project or there is no hub; else why the hub was to be written and was not.
+    A checkout in a temporary folder (a worktree) of a repository whose main folder is not temporary is recorded
+    with that main folder as its path."""
     try:
         hub = project_key.hub_root(data)
-        if hub is None: return
+        if hub is None: return None
+        ident = project_key.identify(root)
+        if project_key.throwaway(ident.get('path')):
+            main = main_folder(ident)
+            if main and not project_key.throwaway(main):
+                ident = dict(ident, path=main)
+            elif project_key.real_hub(hub):
+                return f'{root} is in a temporary folder'
         rec = read_json(pathlib.Path(root) / cfg['out'] / 'tickets' / 'built-files.json') if cfg.get('out') else None
         s = rec.get('summary') if isinstance(rec, dict) else None
         summary = None
         if isinstance(s, dict) and all(k in s for k in ('closed', 'total', 'needs_you')):
             summary = [{'label': 'tickets closed', 'value': s['closed']}, {'label': 'tickets total', 'value': s['total']},
                        {'label': 'waiting for you', 'value': s['needs_you']}]
-        project_key.register(hub, 'charter', project_key.identify(root), summary=summary, route='atlas',
-                             url=str((cfg.get('artifact') or {}).get('url') or ''))
-    except Exception:
-        pass
+        done = project_key.register(hub, 'charter', ident, summary=summary, route='atlas',
+                                    url=str((cfg.get('artifact') or {}).get('url') or ''))
+        return None if done else f'the hub at {hub} could not be written'
+    except Exception as e:
+        return f'{type(e).__name__}: {e}'
 
 
 def entry(args):

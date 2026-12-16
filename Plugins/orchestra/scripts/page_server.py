@@ -15,7 +15,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import secrets
+import subprocess
 import sys
 import threading
 import time
@@ -44,6 +46,27 @@ CUSTOM_CSS = 'custom.css'  # <data>/ui/custom.css: the person's own look, linked
 PAGE_POLICY = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
                "connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
 APP = Path(__file__).resolve().parent.parent / 'app'
+
+
+ARTIFACT_URL = re.compile(r'https://claude\.ai/(?:code/)?artifact/([A-Za-z0-9_-]{8,64})/?')
+
+
+def artifact_id(url) -> str | None:
+    """The id of an https://claude.ai/artifact/<id> (or /code/artifact/<id>) address, else None."""
+    m = ARTIFACT_URL.fullmatch(url) if isinstance(url, str) else None
+    return m.group(1) if m else None
+
+
+def open_artifact(art_id: str) -> bool:
+    """Open the artifact in the desktop app (macOS only); False when it could not be opened."""
+    if sys.platform != 'darwin':
+        return False
+    try:
+        done = subprocess.run(['open', f'claude://claude.ai/artifact/{art_id}'], timeout=10,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return done.returncode == 0
 
 
 def unquote_path(path: str) -> str:
@@ -288,6 +311,18 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._json(400, {'error': str(exc)})
             return self._json(200, {'ok': True})
 
+        def _open_artifact(self):
+            """{"url"}: an atlas artifact, opened in the desktop app (signed in). Nothing else is ever run."""
+            n = int(self.headers.get('Content-Length') or 0)
+            try:
+                body = json.loads(self.rfile.read(n) if 0 < n <= 1000 else b'null')
+                art_id = artifact_id(body['url'])
+            except (ValueError, KeyError, TypeError):
+                art_id = None
+            if art_id is None:
+                return self._json(400, {'error': 'not an artifact address'})
+            return self._json(200, {'ok': open_artifact(art_id)})
+
         def do_POST(self):
             if remote and self._local_name() and urlparse(self.path).path == '/signin':
                 return self._sign_in()
@@ -300,6 +335,8 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._json(403, {'error': 'settings can only be changed on the Mac'})
             if urlparse(self.path).path == '/api/hide':
                 return self._hide()
+            if urlparse(self.path).path == '/api/open-artifact':
+                return self._open_artifact()
             if urlparse(self.path).path != '/api/settings':
                 return self._json(404, {'error': 'not found'})
             n = int(self.headers.get('Content-Length') or 0)

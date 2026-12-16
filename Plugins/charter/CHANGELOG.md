@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.3
+
+- A publish from a temporary checkout (a git worktree, say) of a repository whose main folder is not temporary now
+  records the project in the Orchestra hub, with the main folder as its path. Before, it recorded nothing, silently.
+- `published` says `note: not recorded in the hub: <why>` when the hub was to be written and was not (it still exits
+  0). It says nothing when there is no hub.
+
 ## 0.3.2
 
 - `tickets/search.json` is split into shards of at most 8 MiB when the index is larger: it then holds
