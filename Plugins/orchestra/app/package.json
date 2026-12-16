@@ -1,7 +1,7 @@
 {
   "name": "@orchestra/app",
   "private": true,
-  "version": "0.12.4",
+  "version": "0.12.5",
   "type": "module",
   "scripts": { "build": "tsc -p tsconfig.json --noEmit && vite build", "dev": "vite" },
   "dependencies": { "react": "^19.0.0", "react-dom": "^19.0.0" },

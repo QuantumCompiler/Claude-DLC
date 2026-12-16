@@ -21,7 +21,7 @@ SKILL_SECTIONS = {"rules": "draft", "files": "files", "inventory": "inventory", 
 NAME_RE = re.compile(r"[A-Za-z0-9_.-]+")
 
 BUILD_KEYS = {"name": str, "kind": str, "description": str, "skills": list, "check": list, "check_timeout": int,
-              "max_rounds": int, "review_gate": str, "notes": str, "files": list, "inventory": str,
+              "max_rounds": int, "review_gate": str, "notes": str, "files": list, "inventory": str, "review": str,
               "job_drop_sections": list}
 CONDUCT_KEYS = {"name": str, "kind": str, "description": str, "unit": str, "title_pattern": str, "unit_skill": str,
                 "build_routine": str, "keep_finished": bool, "conductor_does_no_work": bool,
@@ -202,6 +202,8 @@ def parse_routine(text: str, path: Path | None = None) -> dict:
             raise RoutineError(f"Build routine {data['name']!r} needs a check: check = [\"<command>\"]{where}.")
         if data.get("inventory", "run") not in ("run", "skip"):
             raise RoutineError(f"'inventory' in routine {data['name']!r} is 'run' or 'skip'{where}.")
+        if data.get("review", "run") not in ("run", "skip"):
+            raise RoutineError(f"'review' in routine {data['name']!r} is 'run' or 'skip'{where}.")
         if "max_rounds" in data and not 1 <= data["max_rounds"] <= 6:
             raise RoutineError(f"'max_rounds' in routine {data['name']!r} must be between 1 and 6{where}.")
         if "check_timeout" in data and not 30 <= data["check_timeout"] <= 4 * 3600:

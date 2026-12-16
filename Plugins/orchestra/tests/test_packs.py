@@ -562,13 +562,17 @@ class GateAgent:
 
     def __init__(self, record_path: Path):
         self.record_path, self.lock, self.running, self.peak = record_path, threading.Lock(), 0, 0
+        self.a1_started = threading.Event()  # so the two always overlap, however quick a2 is
 
     def __call__(self, cmd, prompt, cwd, env, log_path, timeout):
         with self.lock:
             self.running += 1
             self.peak = max(self.peak, self.running)
         try:
+            if prompt != "p1":
+                self.a1_started.wait(20)
             if prompt == "p1":
+                self.a1_started.set()
                 end = time.monotonic() + 20
                 while time.monotonic() < end:
                     if self.record_path.exists() and '"mode": "then"' in self.record_path.read_text():

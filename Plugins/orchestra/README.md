@@ -2,7 +2,7 @@
 
 Orchestra is a Claude Code plugin that lowers the API bill for long coding work. It moves reading and drafting onto cheaper Claude models, keeps bulky content out of the main conversation, and measures the result in dollars.
 
-Status: version 0.12.4. The ledger works; the saving parts are not built yet.
+Status: version 0.12.5. The ledger works; the saving parts are not built yet.
 
 ## Install locally
 
@@ -157,6 +157,7 @@ A **build routine** is a TOML file:
 | `notes` | A paragraph put before the job |
 | `files` | Paths every build of it includes |
 | `inventory` | `"run"` (default) or `"skip"` for small builds |
+| `review` | `"run"` (default) or `"skip"`: no review stage, for version bumps, syncs and doc-only edits |
 | `job_drop_sections` | Headings of a job file to leave out, with what is under them, such as `["Comments"]` |
 
 A project's own go in `.claude/orchestra/routines/*.toml` and `.claude/orchestra/skills/*.md`, committed with it;

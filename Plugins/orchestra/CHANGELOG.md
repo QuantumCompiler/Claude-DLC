@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.5
+
+- A build routine may say `review = "skip"`: no review stage, the check alone decides.
+
 ## 0.12.4
 
 - **The job pack engine is whole (part A1b).** The agents of a step run up to the pack's `parallel` at a time; their results, `progress` and `then` are taken one at a time, and `items` and the run's agent list keep the order the entries were listed in. Entry ids must be unique within a step.

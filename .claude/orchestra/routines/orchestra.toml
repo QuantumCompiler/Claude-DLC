@@ -19,5 +19,5 @@ check = [
   "(cd Plugins/orchestra && claude plugin validate . && claude plugin test .)",
 ]
 check_timeout = 1800
-max_rounds = 3
+max_rounds = 2
 notes = """Orchestra is a Claude Code plugin (Plugins/orchestra) that moves reading and drafting onto cheaper Claude models and measures the result: hooks and skills, Python scripts (scripts/orchestra.py, scripts/orchestra_core/, scripts/page_server.py, standard library only), a mod (hooks/register.tsx with its pure logic in src/) and a web app. The app is React 19 + TypeScript on Ink, the house design system, in Plugins/orchestra/app/, built by Vite into the committed app/dist/ and served by scripts/page_server.py. Ink is vendored into app/vendor/ink/ by Ink/scripts/sync.mjs; the app imports it as @ink/react and @ink/tokens. The plugin's name, as people read it, is "Orchestra"; its id, commands and folder stay orchestra."""

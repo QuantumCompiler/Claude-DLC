@@ -91,6 +91,7 @@ job_drop_sections = ["Comments"]
 | `notes` | a short paragraph put at the top of the brief |
 | `files` | paths every build of this routine includes (optional) |
 | `inventory` | `run` (default) or `skip`, for routines whose builds are small, such as docs-only ones |
+| `review` | `run` (default) or `skip`: no review stage, the check alone decides; for mechanical changes. A review gate still runs |
 | `job_drop_sections` | headings of a job file to leave out (a ticket's `## Comments`) |
 
 ## How a build uses them

@@ -480,3 +480,13 @@ class UnitsTest(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReviewKey(unittest.TestCase):
+    def parse(self, extra):
+        return routines.parse_routine('name = "r"\nkind = "build"\ndescription = "d"\ncheck = ["true"]\n' + extra)
+
+    def test_review_is_run_or_skip(self):
+        self.assertEqual(self.parse('review = "skip"\n')["review"], "skip")
+        with self.assertRaises(routines.RoutineError):
+            self.parse('review = "never"\n')
