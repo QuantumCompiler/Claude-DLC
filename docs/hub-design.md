@@ -15,7 +15,7 @@ network is not part of this design. Telling projects apart, and seeing a plugin 
 | | Orchestra | Counsel Review (Foundry) | Charter |
 | --- | --- | --- | --- |
 | App | React on Ink, built to `app/dist` | One HTML page, moving to React on Ink | A built page per project, published as an artifact |
-| Server | `127.0.0.1`, random port, token in `X-Token`, exits when idle | `127.0.0.1`, a lasting port and token (`app.json`), lives with its mod | A local preview, planned |
+| Server | `127.0.0.1`, random port, token in `X-Token`, exits when idle | `127.0.0.1`, a lasting port and token (`app.json`), lives with its mod | A local preview (`atlas.py serve`) |
 | Phone | LAN listener, port 8377, 6-digit code, read only | LAN listener, port 8378, code or QR, read only or writes if switched on | Through claude.ai |
 | Page rules | `script-src 'self'` | `script-src 'unsafe-inline'` | Its own page |
 
