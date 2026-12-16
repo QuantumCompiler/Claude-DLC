@@ -304,6 +304,11 @@ def pre_playbook_agent(ctx: Ctx, ti: dict) -> None:
                     "in this session.")
     if not ctx.settings["enabled"]:
         return deny("Orchestra is off for this session: the playbook cannot continue.")
+    if state.get("one_turn"):
+        from orchestra_core import runner
+        return deny("This build runs in Orchestra's own runner, which starts every stage itself; do not call "
+                    "its agents. " + (runner.wait_instruction(state, ctx.data_dir) if not state.get("done") else
+                    "The run is over: " + runner.wait_instruction(state, ctx.data_dir)))
     pending = state.get("pending_agent") or {}
     if pending.get("background"):
         return deny(pb.waiting_instruction(state, ctx.data_dir))

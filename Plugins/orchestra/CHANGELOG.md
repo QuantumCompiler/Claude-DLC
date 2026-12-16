@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+
+- Build, one turn: `/orchestra:build` now runs the whole playbook in Orchestra's own background runner. Each agent stage is a headless `claude -p` session defined from `agents/*.md` (it starts at a few thousand tokens, with no MCP servers), and the check runs in the runner. The calling session runs `build-wait` until the report, instead of relaying about three turns per stage at its full context. `playbook.one_turn` (on) switches it; off, or without `claude` on PATH, the relay works as before.
+- Build, review gate: a rules file's `## Review gate` (`counsel-review <routine>`), or `--counsel <routine>`, makes counsel-review the review stage. It runs headless through `counsel.py gate`, given the inventory and brief as context. Findings at `playbook.counsel_fix_levels` (critical) go back to a fix round that reuses the brief, and the next review runs only the skills that blocked, with `--from --carry`. The report gets a Review gate section, and the review's cost counts in the run's cost. Without counsel-review, Orchestra's own reviewer runs and the report says so.
+- Build: a run whose agent, gate or runner failed is reported as `RESULT: fail`, even when its last check passed.
+
 ## 0.5.1
 
 - Build: a background stage agent whose report the host takes through a hand-back tool call (the Claude desktop app's `SubagentHandback`) no longer reads as an empty result; Orchestra finds the report in the agent's transcript.

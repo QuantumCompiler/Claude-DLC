@@ -1,0 +1,320 @@
+"""One-turn builds: the runner carries out every stage; the caller only waits (orchestra_core/runner.py)."""
+
+import json
+import os
+import stat
+import subprocess
+import sys
+import tempfile
+import textwrap
+import time
+import unittest
+import unittest.mock
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from orchestra_core import playbook as pb  # noqa: E402
+from orchestra_core import runner  # noqa: E402
+
+from test_build import RULES, SETTINGS, make_repo  # noqa: E402
+
+CHECK_RULES = RULES.replace("swift build && swift test", "grep -q clamp Sources/Sampler.swift")
+
+FAKE_CLAUDE = textwrap.dedent('''\
+    #!/usr/bin/env python3
+    """Stands in for `claude -p`: acts as the stage agent named in --agents, prints a JSON result."""
+    import json, pathlib, sys
+    args = sys.argv[1:]
+    defn = json.loads(args[args.index("--agents") + 1])["orchestra-stage"]
+    sid = args[args.index("--session-id") + 1]
+    prompt = sys.stdin.read()
+    log = pathlib.Path(__file__).with_name("calls.jsonl")
+    with log.open("a") as fh:
+        fh.write(json.dumps({"description": defn["description"], "model": defn.get("model"),
+                             "tools": defn["tools"], "prompt_head": prompt[:40]}) + "\\n")
+    if "orchestra-inventory" in defn["description"]:
+        text = "SUMMARY: a sampler\\nITEMS:\\n- type Sampler (lines 1-1): empty\\nOPEN:\\n- none"
+    elif "orchestra-build-review" in defn["description"]:
+        text = "VERDICT: pass\\nISSUES:\\nnone"
+    else:
+        pathlib.Path("Sources/Sampler.swift").write_text("struct Sampler { var clamp = false }\\n")
+        text = "FILES:\\n- Sources/Sampler.swift: added clamp\\nNOTES: none"
+    print("[claude-code:warning] something on stdout first")
+    print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": text, "session_id": sid}))
+''')
+
+
+class AgentSpecTest(unittest.TestCase):
+    def test_build_agents(self):
+        d = runner.agent_spec(pb.BUILD_DRAFT)
+        self.assertEqual(d["model"], "claude-sonnet-5-5")
+        self.assertEqual(d["tools"], ["Read", "Write", "Edit", "Grep", "Glob"])
+        self.assertIn("FILES:", d["prompt"])
+        self.assertIsNone(runner.agent_spec(pb.BUILD_REVIEW)["model"])  # inherit: the caller's model
+        self.assertEqual(runner.agent_spec(pb.INVENTORY)["model"], "claude-haiku-5-5")
+
+    def test_command_pins_tools_and_model(self):
+        spec = runner.agent_spec(pb.BUILD_REVIEW)
+        cmd = runner.agent_command(spec, "sid", "claude-opus-5-5", "claude")
+        self.assertEqual(cmd[cmd.index("--tools") + 1], "Read,Grep,Glob")
+        self.assertEqual(cmd[cmd.index("--model") + 1], "claude-opus-5-5")
+        self.assertIn("--strict-mcp-config", cmd)
+        self.assertEqual(json.loads(cmd[cmd.index("--agents") + 1])["orchestra-stage"]["model"], "claude-opus-5-5")
+        self.assertNotIn("--model", runner.agent_command(spec, "sid", None, "claude"))
+
+    def test_parse_result_skips_warnings(self):
+        out = '[warn] x\n{"type":"result","result":"ok","session_id":"a"}\n'
+        self.assertEqual(runner.parse_result(out)["result"], "ok")
+        with self.assertRaises(runner.RunnerError):
+            runner.parse_result("nothing here")
+
+
+class DriveTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name)
+        self.repo = make_repo(self.base)
+        self.data = self.base / "data"
+        self.data.mkdir()
+        (self.base / "rules.md").write_text(CHECK_RULES)
+        self.st = pb.start_build(self.data, "s1", self.repo, ["--rules", str(self.base / "rules.md")], SETTINGS)
+        self.calls = []
+
+    def agent(self, reviews=("VERDICT: pass\nISSUES:\nnone",), fail_modes=()):
+        reviews = list(reviews)
+
+        def fn(agent, prompt, cwd, model, log_path):
+            mode = pb.load(self.data, "s1")["pending_agent"]["mode"]
+            self.calls.append(mode)
+            if mode in fail_modes:
+                raise runner.RunnerError("boom")
+            if mode == "inventory":
+                return "SUMMARY: x\nITEMS:\n- none\nOPEN:\n- none", f"h{len(self.calls)}"
+            if mode == "review":
+                return reviews.pop(0), f"h{len(self.calls)}"
+            if mode == "draft":  # a first draft that misses the job: the check fails
+                (Path(cwd) / "Sources" / "Sampler.swift").write_text("struct Sampler { var x = 1 }\n")
+            else:
+                (Path(cwd) / "Sources" / "Sampler.swift").write_text("struct Sampler { var clamp = false }\n")
+            return "FILES:\n- Sources/Sampler.swift: changed", f"h{len(self.calls)}"
+        return fn
+
+    def test_whole_run_with_real_check(self):
+        st = runner.drive(self.data, "s1", self.st["run_id"],
+                          agent_fn=self.agent(reviews=["VERDICT: fix\nISSUES:\n1. a.swift:1: add a test", "VERDICT: pass"]))
+        self.assertTrue(st["done"])
+        # the review asks for a change: one more fix round, its check, and no second review (max_reviews 1)
+        self.assertEqual(self.calls, ["inventory", "draft", "fix", "review", "fix"])
+        self.assertEqual([c["ok"] for c in st["checks"]], [False, True, True])
+        self.assertTrue(pb.passed(st))
+        self.assertEqual([h["stage"] for h in st["headless"]], ["inventory", "draft", "fix", "review", "fix"])
+        self.assertIsNone(st["pending_agent"])
+
+    def test_agent_failure_is_retried_once_then_ends_the_run(self):
+        st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.agent(fail_modes=("draft",)))
+        self.assertEqual(self.calls, ["inventory", "draft", "draft"])
+        self.assertTrue(st["done"])
+        self.assertIn("draft agent failed 2 times", st["outcome"])
+        self.assertFalse(pb.passed(st))
+
+    def test_a_replaced_run_stops_the_runner(self):
+        with self.assertRaises(runner.RunnerError):
+            runner.drive(self.data, "s1", "another-run", agent_fn=self.agent())
+
+    def test_main_ends_the_run_on_an_unexpected_error(self):
+        with unittest.mock.patch.object(runner, "drive", side_effect=ValueError("bad")):
+            self.assertEqual(runner.main(self.data, "s1", self.st["run_id"]), 1)
+        st = pb.load(self.data, "s1")
+        self.assertTrue(st["done"])
+        self.assertIn("the runner stopped: ValueError: bad", st["outcome"])
+
+
+class OneTurnCliTest(unittest.TestCase):
+    """build-start launches the runner (with a stand-in claude); build-wait prints the report."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name)
+        self.repo = make_repo(self.base)
+        self.data = self.base / "data"
+        self.data.mkdir()
+        (self.base / "rules.md").write_text(CHECK_RULES)
+        fake = self.base / "bin" / "claude"
+        fake.parent.mkdir()
+        fake.write_text(FAKE_CLAUDE)
+        fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+        self.fake = fake
+        self.env = {**os.environ, "ORCHESTRA_CLAUDE_BIN": str(fake), "CLAUDE_CONFIG_DIR": str(self.base / "cfg")}
+        self.env.pop("CLAUDE_PROJECT_DIR", None)
+        self.env.pop("ORCHESTRA", None)
+
+    def cli(self, *args):
+        return subprocess.run([sys.executable, str(ROOT / "scripts" / "orchestra.py"), "--data", str(self.data), *args],
+                              cwd=self.repo, env=self.env, capture_output=True, text=True, timeout=120)
+
+    def test_one_turn_build(self):
+        out = self.cli("build-start", "--session", "s1", "--rules", str(self.base / "rules.md")).stdout
+        self.assertIn("one turn", out)
+        self.assertIn("build-wait", out)
+        self.assertNotIn("Agent tool", out)
+        report = ""
+        for _ in range(20):
+            r = self.cli("build-wait", "--session", "s1", "--wait", "5")
+            if "RESULT:" in r.stdout:
+                report = r.stdout
+                break
+            self.assertIn("still running", r.stdout)
+        self.assertIn("RESULT: pass", report, report)
+        self.assertIn("- Sources/Sampler.swift", report)
+        self.assertIn("Cost note:", report)  # no transcripts under the stand-in config folder
+        calls = [json.loads(x) for x in (self.fake.parent / "calls.jsonl").read_text().splitlines()]
+        self.assertEqual([c["description"].split("(")[1].rstrip(")") for c in calls],
+                         ["orchestra-inventory", "orchestra-build", "orchestra-build-review"])
+        self.assertEqual(calls[0]["tools"], ["Read", "Grep", "Glob"])
+        st = pb.load(self.data, "s1")
+        self.assertTrue(st["one_turn"])
+        # the hook refuses a stage agent the caller tries to start itself
+        hook = subprocess.run([sys.executable, str(ROOT / "scripts" / "hook.py"), "pre-agent"],
+                              input=json.dumps({"session_id": "s1", "cwd": str(self.repo), "tool_name": "Agent",
+                                                "tool_input": {"subagent_type": pb.BUILD_DRAFT, "prompt": "DRAFT"}}),
+                              env={**self.env, "CLAUDE_PLUGIN_DATA": str(self.data)}, capture_output=True, text=True)
+        self.assertIn("own runner", hook.stdout)
+
+    def test_off_falls_back_to_relay(self):
+        (self.repo / ".claude").mkdir()
+        (self.repo / ".claude" / "orchestra.json").write_text(json.dumps({"playbook.one_turn": False}))
+        out = self.cli("build-start", "--session", "s2", "--rules", str(self.base / "rules.md")).stdout
+        self.assertIn("call the Agent tool", out)
+        self.assertNotIn("one turn", out)
+
+    def test_dead_runner_is_relaunched_then_given_up(self):
+        out = self.cli("build-start", "--session", "s3", "--rules", str(self.base / "rules.md")).stdout
+        self.assertIn("build-wait", out)
+        st = pb.load(self.data, "s3")
+        rf = runner.runner_file(st, self.data)
+        # wait for the real runner to finish, then pretend it died early, twice
+        for _ in range(100):
+            if pb.load(self.data, "s3")["done"]:
+                break
+            time.sleep(0.2)
+        with pb.update(self.data, "s3") as box:
+            box["data"]["done"] = False
+            box["data"]["next"] = {"check": True}
+            box["data"]["checks"] = []
+        rf.write_text(json.dumps({"pid": 999999, "started": time.time(), "launches": runner.MAX_RELAUNCHES}))
+        r = self.cli("build-wait", "--session", "s3", "--wait", "5")
+        self.assertIn("RESULT: fail", r.stdout)
+        self.assertIn("the runner stopped 2 times", r.stdout)
+
+
+GATE_RULES = CHECK_RULES.replace("## Check", "## Review gate\ncounsel-review sovereign\n\n## Check")
+CRIT = {"level": "critical", "title": "clamp ignores lo > hi", "file": "Sources/Sampler.swift", "start_line": 1,
+        "end_line": 1, "blurb": "No error when lo > hi.", "evidence": ["no guard"], "skills": ["bugs"]}
+LOW = {"level": "low", "title": "name could be clearer", "file": "Sources/Sampler.swift", "start_line": 1,
+       "end_line": 1, "blurb": "Minor.", "skills": ["project-rules"]}
+
+
+class GateTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name)
+        self.repo = make_repo(self.base)
+        self.data = self.base / "data"
+        self.data.mkdir()
+        (self.base / "rules.md").write_text(GATE_RULES)
+        self.st = pb.start_build(self.data, "s1", self.repo, ["--rules", str(self.base / "rules.md")],
+                                 {**SETTINGS, "playbook.counsel_fix_levels": ["critical"], "playbook.counsel_max_reviews": 3})
+        self.modes, self.prompts, self.gates = [], [], []
+
+    def agent(self, agent, prompt, cwd, model, log_path):
+        mode = pb.load(self.data, "s1")["pending_agent"]["mode"]
+        self.modes.append(mode)
+        self.prompts.append(prompt)
+        if mode == "inventory":
+            return "SUMMARY: x\nITEMS:\n- none\nOPEN:\n- none", "inv"
+        if mode == "review":
+            return "VERDICT: pass", "rev"
+        (Path(cwd) / "Sources" / "Sampler.swift").write_text("struct Sampler { var clamp = false }\n")
+        return "FILES:\n- Sources/Sampler.swift", mode
+
+    def gate(self, *results):
+        results = list(results)
+
+        def fn(state, data_dir, model):
+            self.gates.append({"model": model, "cmd": runner.gate_command(state, Path("/c/counsel.py"), model, "sid")})
+            r = results.pop(0)
+            if isinstance(r, Exception):
+                raise r
+            n = len(self.gates)
+            counts = {lv: sum(1 for f in r if f["level"] == lv) for lv in pb.LEVELS}
+            return {"run_id": f"run{n}", "session_id": f"gate{n}", "counts": counts, "findings": r, "error": None}
+        return fn
+
+    def test_rules_and_args(self):
+        self.assertEqual(pb.parse_review_gate("counsel-review sovereign"), "sovereign")
+        self.assertEqual(pb.parse_review_gate("- `counsel-review default`"), "default")
+        self.assertIsNone(pb.parse_review_gate(""))
+        for bad in ("counsel sovereign", "counsel-review a\ncounsel-review b"):
+            with self.assertRaises(pb.PlaybookError):
+                pb.parse_review_gate(bad)
+        self.assertEqual(self.st["gate"]["routine"], "sovereign")
+        self.assertEqual(self.st["max_reviews"], 3)
+        (self.base / "plain.md").write_text(CHECK_RULES)
+        st = pb.start_build(self.data, "s2", self.repo, ["--rules", str(self.base / "plain.md"), "--counsel", "default"], SETTINGS)
+        self.assertEqual(st["gate"]["routine"], "default")
+        self.assertNotIn("gate", pb.start_build(self.data, "s3", self.repo, ["--rules", str(self.base / "plain.md")], SETTINGS))
+
+    def test_critical_goes_to_a_fix_round_then_a_narrow_review(self):
+        st = runner.drive(self.data, "s1", self.st["run_id"], review_model="claude-sonnet-5-5",
+                          agent_fn=self.agent, gate_fn=self.gate([CRIT, LOW], [LOW]))
+        self.assertEqual(self.modes, ["inventory", "draft", "fix"])  # Orchestra's own reviewer never runs
+        self.assertIn("clamp ignores lo > hi", self.prompts[-1])  # the finding is the fix round's brief
+        self.assertIn("Evidence: no guard", self.prompts[-1])
+        first, second = self.gates[0]["cmd"], self.gates[1]["cmd"]
+        self.assertEqual(self.gates[0]["model"], "claude-sonnet-5-5")
+        self.assertNotIn("--from", first)
+        self.assertEqual(first.count("--context"), 2)  # the inventory and the brief
+        self.assertEqual(second[second.index("--skills") + 1], "bugs")  # only the skill that blocked
+        self.assertEqual(second[second.index("--from") + 1], "run1")
+        self.assertIn("--carry", second)
+        self.assertTrue(st["done"])
+        self.assertTrue(pb.passed(st), st["outcome"])
+        self.assertEqual([h["session"] for h in st["headless"] if h["mode"] == "gate"], ["gate1", "gate2"])
+        text = pb.report(st, self.data, None)
+        self.assertIn("Review gate: counsel-review sovereign, 2 review(s), last run2: passed after fixing 1 finding(s)", text)
+        self.assertIn("Low: Sources/Sampler.swift:1-1 name could be clearer", text)
+
+    def test_still_blocked_after_the_last_review_fails(self):
+        st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.agent,
+                          gate_fn=self.gate([CRIT], [CRIT], [CRIT]))
+        self.assertTrue(st["done"])
+        self.assertFalse(pb.passed(st))
+        self.assertIn("still blocked", pb.report(st, self.data, None))
+
+    def test_gate_failure_is_retried_then_ends_the_run(self):
+        err = runner.RunnerError("not signed in")
+        st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.agent, gate_fn=self.gate(err, err))
+        self.assertIn("counsel-review gate failed 2 times: not signed in", st["outcome"])
+        self.assertFalse(pb.passed(st))
+
+    def test_falls_back_to_orchestras_reviewer_without_counsel(self):
+        with unittest.mock.patch.dict(os.environ, {"ORCHESTRA_COUNSEL_SCRIPT": str(self.base / "missing.py")}):
+            st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.agent)
+        self.assertEqual(self.modes, ["inventory", "draft", "review"])
+        self.assertTrue(pb.passed(st))
+        self.assertIn("did not run (counsel-review is not installed", pb.report(st, self.data, None))
+
+    def test_finds_counsel_next_to_orchestra(self):
+        with unittest.mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("ORCHESTRA_COUNSEL_SCRIPT", None)
+            found = runner.counsel_script()
+        if (ROOT.parent / "counsel-review").is_dir():
+            self.assertEqual(found, ROOT.parent / "counsel-review" / "scripts" / "counsel.py")
+
+
+if __name__ == "__main__":
+    unittest.main()

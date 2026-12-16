@@ -108,6 +108,22 @@
       "default": 480,
       "comment": "Playbook: one call of the check script waits this long for the check, then says it is still running and asks for the same command again. Keep it under the Bash tool's 600-second limit."
     },
+    "playbook.one_turn": {
+      "default": true,
+      "comment": "Playbook (/orchestra:build): run the whole build in Orchestra's own background runner, each agent stage a headless 'claude -p' session that starts from a few thousand tokens, so the calling session spends one or two turns per build instead of about three per stage, each re-reading its whole context. Off, or with no 'claude' command on PATH: the calling session relays every stage itself, as before."
+    },
+    "playbook.counsel_fix_levels": {
+      "default": ["critical"],
+      "comment": "Playbook, review gate (a build whose rules file has '## Review gate: counsel-review <routine>', or --counsel): counsel-review findings at these levels (critical, medium, low) send the change back to a fix round; the others are listed in the report for the caller to fix or file."
+    },
+    "playbook.counsel_max_reviews": {
+      "default": 3,
+      "comment": "Playbook, review gate: how many times counsel-review may review one build. The first reviews the whole change; each later one runs only the skills whose findings sent it back, told what they found. A build whose last review still has blocking findings fails."
+    },
+    "playbook.counsel_model": {
+      "default": "",
+      "comment": "Playbook, review gate: the model counsel-review's review runs on (its reviewers inherit it), as a full id. Empty: the calling session's model, as when the review ran in that session."
+    },
     "playbook.test_break_draft": {
       "default": false,
       "comment": "Playbook, testing only: after each mid-tier draft or fix, append a syntax error to the target so the check fails and the step-up path runs."
