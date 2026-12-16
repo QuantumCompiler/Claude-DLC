@@ -15,7 +15,7 @@ reading that plugin's files.
 | --- | --- | --- |
 | Orchestra | The folder's path (the session's folder, or the repository's top folder) | Settings, routines and skills in the repository's `.claude/`; events, runs and costs in one data folder, stamped with the path |
 | Counsel Review | The repository's top folder; the remote's `owner/repo` for PRs and policies | Nothing in the repository; runs in one data folder, stamped with the folder reviewed |
-| Project Atlas | `atlas.json` in the repository; the Library's row is `owner-name` from the remote | The atlas and its config in the repository |
+| Charter | `atlas.json` in the repository; the Library's row is `owner-name` from the remote | The atlas and its config in the repository |
 
 **A path is not a project.** On this Mac today, Counsel Review's runs name 11 different folders, 9 of them temporary
 checkouts inside its own data folder. Orchestra's events name 9 folders, 2 of which no longer exist, and worktrees of
@@ -60,7 +60,7 @@ Split by kind.
 | --- | --- |
 | Orchestra | Events and run states carry the key beside the path they already carry |
 | Counsel Review / Foundry | A run carries the key, taken from the repository or PR it reviews, not from its temporary checkout |
-| Project Atlas / Charter | The Library's row id becomes the key (`owner-name` alone collides across hosts) |
+| Charter | The Library's row id becomes the key (`owner-name` alone collides across hosts) |
 
 Old records get a key the first time they are read, from their recorded path. A path that no longer exists is matched
 to a known project's folder when it sits inside one, and otherwise listed under "unknown", where it can be assigned.
@@ -129,7 +129,7 @@ So Charter can show that Foundry has reviews waiting in a project, without knowi
 | P1b | counsel-review | Its copy of the module; new runs carry the key; it writes the registry | Counsel Review | P1a, the React move |
 | P2 | orchestra, counsel-review | The picker and "all projects" in each app; old records get keys | Each its own | P1a, P1b |
 | P3 | orchestra | The hub's picker and project page | Orchestra | P2, H1 |
-| P4 | charter | The module's copy; registry writes; the Library's row id | Project Atlas | P1a, the rename |
+| P4 | charter | The module's copy; registry writes; the Library's row id | Project Atlas | P1a |
 
 **P1 starts as soon as the React move lands, before step A** (decided): every run recorded without a key has to be
 guessed at later, and temporary checkouts cannot be.

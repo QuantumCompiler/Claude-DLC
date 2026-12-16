@@ -12,7 +12,7 @@ network is not part of this design. Telling projects apart, and seeing a plugin 
 
 ## What exists today
 
-| | Orchestra | Counsel Review (Foundry) | Project Atlas (Charter) |
+| | Orchestra | Counsel Review (Foundry) | Charter |
 | --- | --- | --- | --- |
 | App | React on Ink, built to `app/dist` | One HTML page, moving to React on Ink | A built page per project, published as an artifact |
 | Server | `127.0.0.1`, random port, token in `X-Token`, exits when idle | `127.0.0.1`, a lasting port and token (`app.json`), lives with its mod | A local preview, planned |
@@ -122,7 +122,7 @@ address stays the way to it.
 | H0 | counsel-review, orchestra | The two app rules (relative addresses, no inline script), held during the React move | |
 | H1 | Ink, orchestra | `AppShell` embedded mode; the hub: discovery, prefixes, forwarding, one navigation | H0, step A |
 | H2 | counsel-review | Declares its `app` and registers its server; opens inside the hub | H1 |
-| H3 | project-atlas / charter | Its static entry | H1, the rename |
+| H3 | charter | Its static entry | H1 |
 
 **H1 and H2 come after step A and before step B** (decided). After A, Counsel Review depends on Orchestra and has a
 `persona.json`; before B, the rename is one change of id in a hub that already works. Step A and H1 both change
