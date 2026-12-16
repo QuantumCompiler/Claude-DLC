@@ -1,7 +1,7 @@
 # Design: personas, a suite of agentic plugins that works like a company
 
 Status: decided, 2026-12-15, and revised the same day, twice: **Foundry is Counsel Review renamed**, and **Charter is
-Project Atlas renamed**, with the product work added. Open: [three questions](#decisions). Design only: no plugin code
+Project Atlas renamed**, with the product work added. Open: [where Digest's cache and hooks live](#decisions). Design only: no plugin code
 changes with this document.
 
 ## Goal
@@ -58,7 +58,7 @@ throwaway config folder): **it works when that list is there and both marketplac
 | --- | --- | --- | --- | --- | --- | --- |
 | Engineering Manager | `orchestra` (engine and EM) | Assigns work, runs routines and conductors, checks claims | Tickets, routines | Nothing of its own: the sessions it starts write | `/orchestra:conduct` | ships |
 | Engineer, Staff and Principal reviewer | `foundry` (today `counsel-review`) | Builds, ports and reviews code; its reviewers stay **Counsel** | Tickets, the code, the diff, routines | Code, `MILESTONES.md`, ticket comments, findings, reports, PR comments | `/foundry:run` | steps A and B |
-| Product Manager | `charter` (today `project-atlas`) | Product conversation, specs, tickets, priorities; builds and publishes the atlas, the Library and cross-project status | Ideas, SPEC, ROADMAP, the queue, releases, MILESTONES, git | SPEC, ROADMAP, tickets, `releases.md`, the atlas, the Library | `/charter:run` (decision 13) | atlas being built; product work to build |
+| Product Manager | `charter` (today `project-atlas`) | Product conversation, specs, tickets, priorities; builds and publishes the atlas, the Library and cross-project status | Ideas, SPEC, ROADMAP, the queue, releases, MILESTONES, git | SPEC, ROADMAP, tickets, `releases.md`, the atlas, the Library | `/charter:run` | atlas being built; product work to build |
 | Design | `atelier` (new) | Design specs and reviews; maybe a UI gate | Tickets, Ink, the app | A ticket's `## Design` section, design docs, gate findings | `/atelier:review` | later |
 
 **Foundry is the engineering team:** the engineer and Counsel, the reviewers, in one plugin on Orchestra.
@@ -74,7 +74,7 @@ folder. The name Counsel Review stays for the review side: Foundry's reviewers a
 | Persona | Plugin | Commands | Why |
 | --- | --- | --- | --- |
 | Engineer and reviewers | **Foundry** (`foundry`) | `/foundry:create`, `info`, `run` | Where things are made to a drawing and tested before they leave |
-| Product Manager | **Charter** (`charter`) | `/charter:create`, `info`, `run` (decision 13) | A charter says what is to be built and what counts as done |
+| Product Manager | **Charter** (`charter`) | `/charter:create`, `info`, `run` | A charter says what is to be built and what counts as done |
 | Design | **Atelier** (`atelier`) | `/atelier:create`, `info`, `review` | A design studio where work is made and critiqued |
 
 A day in the company:
@@ -116,11 +116,10 @@ A rename now is a folder, an id and some strings, with no old names to keep and 
 things that carry the name: `gate` and the config path (step 3), the commands (4), the Library (5), the button (6),
 Sovereign's cutover (7).
 
-| When | For | Against |
-| --- | --- | --- |
-| **After the builder's look-matching merges, before step 3** (recommended) | Cheapest point that does not collide with work in flight; everything later is built under the final name | One short pause in the atlas steps |
-| Now | Nothing to pause for later | Moves files the running session is editing |
-| After step 7 | The atlas steps run without a pause | Old commands, config path, Library and data all need compatibility, and Sovereign moves twice |
+**Decided: after the pull request that matches the builder's look merges, and before step 3 (the gate).** That is the
+cheapest point that does not collide with work in flight, and everything later is built under the final name. Renaming
+at once would move files that work is editing; renaming after step 7 would need old commands, the config path, the
+Library and the data carried across, and Sovereign would move twice.
 
 The rename itself: the folder and ids become `charter`, a project's config is `.claude/charter/atlas.json`, the script
 and builder keep their names, and the Orchestra routine and `projects.md` follow. Orchestra becomes a dependency when
@@ -372,7 +371,7 @@ Its review side is what `/counsel-review:run` does; its build side is what `/orc
 | `scripts/orchestra_core/playbook.py` | **Split** | Stays: the stage machine, state, checks, rounds, gate verdict, report. Moves, as templates: `inventory_prompt`, `change_inventory_prompt`, `draft_prompt`, `change_draft_prompt`, `review_prompt`, `change_review_prompt`, `build_brief`, `build_change_brief`, `target_files` |
 | `scripts/orchestra_core/runner.py` | Stays, changed | Agents and stages from packs; `run_gate` and `counsel_script` go once the gate is a pack call |
 | `scripts/hook.py`, `hooks/hooks.json` | Stay, changed | Guard the packs' agent names; offer Digest only where its readers are installed |
-| `scripts/orchestra_core/digest.py`, `gate.py` | Stay | The cache, read gate and output filter are hooks in the engine (decision 11) |
+| `scripts/orchestra_core/digest.py`, `gate.py` | Stay | The cache, read gate and output filter are hooks in the engine (decision 13) |
 | `scripts/orchestra_core/conduct.py`, `assets/conduct-brief.md` | Stay, changed | Name the routine's pack instead of `orchestra:build` |
 | `scripts/orchestra_core/routines.py`, `docs/routines-design.md` | Stay, changed | The `pack` key |
 | `scripts/orchestra_core/{controller,events,ledger,phone,runs,settings,statusbar,views}.py`, `scripts/{orchestra,page_server,playbook_check,statusline}.py` | Stay | `orchestra.py` keeps `build-*` and `playbook-*` as engine commands |
@@ -426,7 +425,7 @@ Each step is one build job or a few, ships on its own, and waits on what is list
 | Step | Where | Does | Waits on |
 | --- | --- | --- | --- |
 | 0 | (scratch) | The two-marketplace dependency install. **Done**, 2026-12-15 | |
-| 0a | install.sh | Keep plugin data across a reinstall (in review) | |
+| 0a | install.sh | Keep plugin data across a reinstall. **Done**, 2026-12-15 | |
 | — | counsel-review, orchestra | The React move; Orchestra 0.9.0; the command rollout | |
 | A1 | orchestra | Job packs with their own stages, parallel stages, pack permissions, runs by id, a start with no session; build runs on its own pack unchanged | the line above |
 | A2 | counsel-review | The `review` pack; depends on Orchestra; command, app and automatic reviews run on the engine | A1 |
@@ -434,8 +433,8 @@ Each step is one build job or a few, ships on its own, and waits on what is list
 | B1 | foundry, orchestra | The rename, the data move, old names; the build pack and code skills arrive, all but `digest` | A3, 0a |
 | B2 | orchestra, foundry | **Ask the user where Digest's cache and hooks live**, then move `digest` and its readers | B1, the answer |
 | 2 | orchestra | `persona.json` discovery, `personas.enabled`, `<id>:<routine>` from any persona plugin | B1 |
-| C0 | project-atlas | The builder matched to Sovereign's look (underway) | |
-| C1 | charter | The rename | C0, decision 12 |
+| C0 | project-atlas | The builder matched to Sovereign's look, merged (underway) | |
+| C1 | charter | The rename | C0 |
 | C2 | charter | Atlas migration steps 3 to 7 (gate, commands, Library, button, Sovereign) | C1 |
 | 4 | charter | Product work: its pack; `idea-to-spec` and `spec-to-tickets`; `## Design` in the checks and page | 2, C1 |
 | 6 | orchestra | `flow` routines; limits; the cost tree | 2 |
@@ -470,12 +469,11 @@ Made by the user, 2026-12-15.
 9. **Charter owns the atlas.** Project Atlas becomes part of Charter; there is no Program persona.
 10. **`scripts/install.sh` is fixed now**, in its own change.
 
+11. **`project-atlas` is renamed to `charter` after the builder's look-matching merges**, before step 3, the gate.
+12. **Charter's verb is `/charter:run`**, which asks what you are after, as Foundry's does.
+
 Open:
 
-- **11. Digest's cache and hooks.** The user asked to be asked again. Its reader agents and skill move to Foundry either
+- **13. Digest's cache and hooks.** The user asked to be asked again. Its reader agents and skill move to Foundry either
   way. The cache and hooks stay in Orchestra with the read gate and output filter (recommended), or move too. Answer
   before step B2.
-- **12. When to rename `project-atlas`.** After the builder's look-matching merges and before step 3 (recommended), now,
-  or after step 7.
-- **13. Charter's verb.** `/charter:run`, which asks what you are after, as Foundry's does (recommended); `/charter:spec`;
-  or `/charter:publish`, keeping the atlas's verb.
