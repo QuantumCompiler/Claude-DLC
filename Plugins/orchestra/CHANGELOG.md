@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17.1
+
+- One button above the prompt: the Orchestra button now stands for every plugin's, which are all in its app.
+
 ## 0.17.0
 
 - `orchestra.py app-data` gives a persona's app its build and port runs, and lists, checks and saves build routines,

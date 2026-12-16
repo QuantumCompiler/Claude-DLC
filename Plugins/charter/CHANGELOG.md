@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.5
+
+- With Orchestra installed, the Atlas button above the prompt gives way to the Orchestra button.
+
 ## 0.2.4
 
 - Says how its atlas is previewed, for the servers list Orchestra writes.

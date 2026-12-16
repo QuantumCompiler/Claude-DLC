@@ -285,7 +285,7 @@ export const register: Register = on => {
   // one (Ink/mod/buttonRow.tsx): other plugins that use it add their buttons to the same row.
   on('ui.render', { plugin: 'orchestra', component: 'openButton' }, ($, e) => {
     const { Button } = $.ui.resolve(e)
-    return <Button key={`claude-dlc-button-orchestra-${e.requestId}`} label="◆ Orchestra" onPress={() => void pressed($)} />
+    return <Button key={`claude-dlc-button-hub-orchestra-${e.requestId}`} label="◆ Orchestra" onPress={() => void pressed($)} />
   })
   buttonRow(on)
 }
