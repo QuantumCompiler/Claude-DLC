@@ -13,12 +13,24 @@ Read the artifact tools' guide first if this session has not published yet. Work
 5. **Publish.** `publish_files` each batch in order, into the same artifact, with `as` as the file's name in the artifact and `path` as the file to read. Put the `remove` list in the last call. The plan has `index.html` last on a republish and first on a first publish; keep that order.
 6. **A version conflict** means another publish landed first. Nothing of theirs is merged: run the gate again (it rebuilds), plan again from a fresh `list_files`, and publish. Never send an older file to settle a conflict.
 7. **Record.** `atlas.py published --version <the version id the last call returned> --data "${CLAUDE_PLUGIN_DATA}"`.
-8. **Commit** the built folder (and `.claude/charter/atlas.json` after a first publish) when the project's own rule says to, with the change that caused it, and push when its rule says to. Follow its rule for branches. Fetch before every push, never force-push.
+8. **The Library row.** Write this project's row as [The Library row](#the-library-row) says. It never fails the publish.
+9. **Commit** the built folder (and `.claude/charter/atlas.json` after a first publish) when the project's own rule says to, with the change that caused it, and push when its rule says to. Follow its rule for branches. Fetch before every push, never force-push.
 
 ## The first publish
 
 The artifact is created private to the user, its title the page's title. **Before writing it, say** that the page holds every ticket's text, and that sharing it is the user's to decide. After it, write the artifact's `url` and `slug` into `artifact` in `.claude/charter/atlas.json` before step 7, so the record matches the config, and put the link in the project's upkeep rule ([new](../../create/references/new.md) step 7).
 
+## The Library row
+
+The Library is one private artifact, **Project Atlas Library**, that lists every project's atlas (the design's "The Library"). Its rows are documents in its own database, `atlases/<id>`. `atlas.py library` takes no `--config`: run it as `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas.py" library ...`.
+
+1. `atlas.py entry` prints `{"path", "data"}`. If it stops (no `artifact.url`, an older build with no summary), say why and go to the report: the next publish writes the row.
+2. **Find the Library.** `atlas.py library --data "${CLAUDE_PLUGIN_DATA}"` prints `{"slug", "url"}` or `none`. With `none`, `list_artifacts` and take the exact title `Project Atlas Library` among the user's own. With none there either, **say you are making the Library, a private artifact that lists the user's atlases**, then make it: `atlas.py library --page` prints `{"path", "version"}`; `publish_files` the page's path as `index.html`, then `declare_capabilities` `{"db": {}}`, private. Record it: `atlas.py library --set --slug <slug> --url <url> --data "${CLAUDE_PLUGIN_DATA}"`.
+3. **Write the row.** If the document at `path` exists, read it first for its version. `db_write` a `set` of `data` at `path`.
+4. **The page.** Compare `atlas.py library --page`'s `version` with the live page's `charter-library` meta (`read_file` of `index.html`). Republish the page, as `index.html`, only when the plugin's is higher.
+
+A Library that cannot be written (no artifact tools for it, a failed `db_write`) never fails a publish: say so in the report.
+
 ## Report
 
-The artifact's link, the version, the counts (files sent, unchanged, removed), and every `note:`.
+The artifact's link, the version, the counts (files sent, unchanged, removed), the Library row (written, or why not), and every `note:`.

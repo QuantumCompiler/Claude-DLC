@@ -280,6 +280,12 @@ once cannot overwrite each other. `<id>` comes from the repository's remote (`ow
  "closed": 800, "total": 979, "building": "v0.5.0", "needs_you": 2}
 ```
 
+The figures are the build's own: it records them as `summary` (`closed`, `total`, `building`, `needs_you`) in
+`tickets/built-files.json`, the same numbers the home page shows, and `atlas.py entry` reads them from there. The id
+keeps only letters, digits, `-`, `_` and `.`. The page itself is `assets/library.html`, with a version in its
+`charter-library` meta; `atlas.py library --page` prints it, and `run` republishes the page only when it is newer than
+the live one. Every value from the database is set as text, never as markup, and a link is drawn only for an `https://` url.
+
 The only thing kept outside it is which artifact is the Library: `library.json` in the plugin's data folder. A new
 computer finds it by its title with `list_artifacts`, and makes one only when there is none.
 

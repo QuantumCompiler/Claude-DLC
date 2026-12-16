@@ -35,7 +35,7 @@ The counts in the build's report must equal the source's. Then `atlas.py serve -
 
 ## 6. First publish
 
-Hand over to [publish](../../run/references/publish.md): the first publish creates the artifact, private to the user.
+Hand over to [publish](../../run/references/publish.md): the first publish creates the artifact, private to the user. After it, write the project's row in the Library as publish's "The Library row" says, making the Library first if the user has none. A Library that cannot be written does not fail the publish: say so.
 
 ## 7. The upkeep rule
 

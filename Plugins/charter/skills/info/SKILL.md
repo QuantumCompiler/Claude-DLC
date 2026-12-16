@@ -9,7 +9,8 @@ Prints the addresses and ends. It asks nothing. Run from the project's root; `at
 
 1. **The artifact link:** `artifact.url` in `.claude/charter/atlas.json`, the page for the phone (signed in to claude.ai). With none, say it has not been published: [/charter:run](../run/SKILL.md) does that.
 2. **The local preview:** `atlas.py serve --background --data "${CLAUDE_PLUGIN_DATA}"` prints `http://127.0.0.1:<port>/index.html`, for this computer only. If it stops saying there is no built `index.html`, say to build with `/charter:run`.
-3. With no `.claude/charter/atlas.json`: say there is no atlas, and that [/charter:create](../create/SKILL.md) makes one.
+3. **The Library link,** when there is one: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas.py" library --data "${CLAUDE_PLUGIN_DATA}"` (no `--config`) prints `{"slug", "url"}`; print its `url` as the Library of every project's atlas. With `none`, say nothing of it.
+4. With no `.claude/charter/atlas.json`: say there is no atlas, and that [/charter:create](../create/SKILL.md) makes one. The Library link still prints.
 
 Then end. Only on request:
 

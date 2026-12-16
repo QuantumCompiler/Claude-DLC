@@ -42,20 +42,31 @@ The skills call `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas.py" <command> --co
   [--release R] [--priority p1|p2|p3] [--body-file F]` writes the next ticket and prints its path. A github or jira
   source's queue belongs to the tracker.
 
-A build writes `tickets/built-files.json` as `{"plugin": <version>, "commit": <HEAD sha, "" outside git>, "files": [...]}`;
-the old bare list of files is still read.
+- `entry` prints this atlas's Library row as JSON, `{"path": "atlases/<id>", "data": {name, url, published, closed, total,
+  building, needs_you}}`, from the config's `project` and `artifact.url` and the build record's summary; it stops when
+  there is no url, no build, or no summary. `<id>` is `owner-name` from the git remote, else from `project`.
+- `library [--data <dir>]` prints the recorded Library as `{"slug", "url"}` or `none`; `library --set --slug S --url U`
+  records it in `<data>/library.json`; `library --page` prints the path and version of the Library page. It takes no `--config`.
+
+A build writes `tickets/built-files.json` as `{"plugin": <version>, "commit": <HEAD sha, "" outside git>, "files": [...],
+"summary": {"closed", "total", "building", "needs_you"}}`; the old bare list of files, and a record with no summary, are
+still read. The summary is what the home page shows; the Library lists it.
+
+The **Library** is one private artifact, *Project Atlas Library* (`assets/library.html`), with one card per project, read
+live from its own database (`atlases/<id>`). `/charter:run` and `/charter:create` write the row after a publish;
+`/charter:create` removes one; `/charter:info` prints the Library's link. See the design's "The Library".
 
 ## Layout
 
 | Path | What it holds |
 | --- | --- |
 | `.claude-plugin/` | The plugin and marketplace manifests |
-| `scripts/atlas.py` | The entry point: `check`, `gate`, `plan`, `published`, `status`, `build`, `serve`, `queue` |
-| `scripts/atlas_core/` | The builder: `build.py`, `render.py`, `sources.py`, and `backlog.py` (reads and checks the queue of ticket files); `queue.py` (queue next, init, new); `serve.py` (the local preview server); `gate.py` (the publish gate, the build record); `plan.py` (plan, published, status) |
+| `scripts/atlas.py` | The entry point: `check`, `gate`, `plan`, `published`, `status`, `build`, `serve`, `entry`, `library`, `queue` |
+| `scripts/atlas_core/` | The builder: `build.py`, `render.py`, `sources.py`, and `backlog.py` (reads and checks the queue of ticket files); `queue.py` (queue next, init, new); `serve.py` (the local preview server); `gate.py` (the publish gate, the build record); `plan.py` (plan, published, status); `library.py` (entry, library) |
 | `skills/` | `create`, `run` and `info` (visible) and `backlog` (hidden), each a `SKILL.md`; `create` and `run` have `references/` |
 | `references/` | The settings, the sources, the page and the design, which the skills point to |
-| `assets/` | `style.css` and `atlas.example.json` |
-| `tests/` | `run.py` (builder tests), `test_files_source.py` (the files source), `test_releases.py`, `test_ticket_sections.py`, `test_gate.py` (the gate, the build record), `test_plan.py` (plan, published, status), `test_serve_queue.py` (serve, queue), `test_skills.py` (the skills' front matter, links and commands), `test_plugin.py` (manifests), `make_fixtures.py`, `fixtures/` |
+| `assets/` | `style.css`, `library.html` (the Library page) and `atlas.example.json` |
+| `tests/` | `run.py` (builder tests), `test_library.py` (the summary, entry, library, the page), `test_files_source.py` (the files source), `test_releases.py`, `test_ticket_sections.py`, `test_gate.py` (the gate, the build record), `test_plan.py` (plan, published, status), `test_serve_queue.py` (serve, queue), `test_skills.py` (the skills' front matter, links and commands), `test_plugin.py` (manifests), `make_fixtures.py`, `fixtures/` |
 
 ## Test
 
