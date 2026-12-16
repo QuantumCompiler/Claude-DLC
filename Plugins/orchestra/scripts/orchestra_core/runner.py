@@ -1,0 +1,505 @@
+"""One-turn builds: the whole playbook driven by one detached process, not by the calling session.
+
+Without this, a build is a relay: for every stage the caller makes an Agent call, wakes on its completion
+notice and runs `playbook-next`, each a model turn that re-reads the caller's whole context. Measured on a
+long release session (about 250K tokens of context), that relay cost more than the inventory stage itself.
+
+Here `build-start` opens the run as before and then starts this runner, detached. The runner does every
+stage itself: each agent stage is a headless `claude -p` session with the stage's agent defined inline
+(prompt, tools and model read from the plugin's agents/*.md), so it starts from a context of a few thousand
+tokens; the check runs the rules file's commands directly. The caller only runs `build-wait`, which waits
+up to `playbook.check_wait_s` per call and prints the final report once the run is over.
+
+The order of stages, the prompts and the limits are the playbook's own (playbook.py): this module only
+replaces who carries the steps out.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import time
+import uuid
+from decimal import Decimal
+from pathlib import Path
+
+from . import ledger
+from . import playbook as pb
+from .digest import log_event
+
+PLUGIN_ROOT = Path(__file__).resolve().parents[2]
+AGENTS_DIR = PLUGIN_ROOT / "agents"
+SCRIPTS_DIR = PLUGIN_ROOT / "scripts"
+AGENT_TIMEOUT_S = 3600   # one headless stage, before it is stopped
+AGENT_ATTEMPTS = 2       # a stage whose agent fails is tried once more, then the run ends
+MAX_RELAUNCHES = 2       # build-wait restarts a runner that died this many times at most
+STAGE_OF = {"inventory": "inventory", "draft": "draft", "fix": "fix", "step_up": "fix", "review": "review"}
+
+
+class RunnerError(Exception):
+    pass
+
+
+# ------------------------------------------------------------------ agents
+
+
+def agent_spec(agent: str) -> dict:
+    """agents/<name>.md -> {'name', 'prompt', 'tools', 'model'} ('model' None when the file says inherit)."""
+    name = agent.split(":", 1)[-1]
+    path = AGENTS_DIR / f"{name}.md"
+    try:
+        text = path.read_text()
+    except FileNotFoundError:
+        raise RunnerError(f"no agent file {path}") from None
+    m = re.match(r"^---\n(.*?)\n---\n(.*)\Z", text, re.DOTALL)
+    if not m:
+        raise RunnerError(f"{path.name} has no front matter")
+    front = {}
+    for line in m.group(1).splitlines():
+        if ":" in line:
+            k, v = line.split(":", 1)
+            front[k.strip()] = v.strip()
+    tools = [t.strip() for t in front.get("tools", "").split(",") if t.strip()]
+    if not tools:
+        raise RunnerError(f"{path.name} names no tools")
+    model = front.get("model") or "inherit"
+    return {"name": name, "prompt": m.group(2).strip(), "tools": tools,
+            "model": None if model == "inherit" else model}
+
+
+def claude_bin() -> str | None:
+    return os.environ.get("ORCHESTRA_CLAUDE_BIN") or shutil.which("claude")
+
+
+def caller_model(session: str) -> str | None:
+    """The model the calling session last ran on: what an 'inherit' agent (the reviewer) would have used."""
+    try:
+        calls = ledger.read_calls(ledger.find_transcript(session), "main")
+    except (ledger.LedgerError, OSError):
+        return None
+    for call in reversed(calls):
+        if call.model:
+            return call.model
+    return None
+
+
+def agent_command(spec: dict, session_id: str, model: str | None, binary: str) -> list[str]:
+    defn = {"description": f"Orchestra playbook stage ({spec['name']})", "prompt": spec["prompt"],
+            "tools": spec["tools"]}
+    model = spec["model"] or model
+    if model:
+        defn["model"] = model
+    cmd = [binary, "-p", "--agents", json.dumps({"orchestra-stage": defn}), "--agent", "orchestra-stage",
+           "--session-id", session_id, "--permission-mode", "acceptEdits", "--tools", ",".join(spec["tools"]),
+           "--strict-mcp-config", "--output-format", "json"]
+    if model:
+        cmd += ["--model", model]
+    return cmd
+
+
+def parse_result(stdout: str) -> dict:
+    """The JSON result object `claude -p --output-format json` prints last (warnings may come first)."""
+    for line in reversed(stdout.strip().splitlines()):
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(obj, dict) and ("result" in obj or obj.get("type") == "result"):
+            return obj
+    raise RunnerError("no result object in the agent's output: " + stdout.strip()[-400:])
+
+
+def run_agent(agent: str, prompt: str, cwd: str, model: str | None, log_path: Path,
+              timeout: int = AGENT_TIMEOUT_S) -> tuple[str, str]:
+    """Run one stage headless. Returns (final text, headless session id). Raises RunnerError."""
+    binary = claude_bin()
+    if not binary:
+        raise RunnerError("the claude command is not on PATH")
+    spec = agent_spec(agent)
+    sid = str(uuid.uuid4())
+    cmd = agent_command(spec, sid, model, binary)
+    env = {**os.environ, "ORCHESTRA_PLAYBOOK": "1", "ORCHESTRA_HEADLESS_STAGE": "1"}
+    with open(log_path, "w") as err_fh:
+        proc = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err_fh,
+                                text=True, env=env, start_new_session=True)
+        try:
+            out, _ = proc.communicate(prompt, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            _kill_group(proc)
+            raise RunnerError(f"the agent ran past {timeout} s and was stopped") from None
+    try:
+        res = parse_result(out)
+    except RunnerError as exc:
+        raise RunnerError(f"{exc} (exit code {proc.returncode}; stderr in {log_path})") from None
+    text = res.get("result") if isinstance(res.get("result"), str) else ""
+    if res.get("is_error") or proc.returncode != 0:
+        raise RunnerError(f"the agent ended with an error ({res.get('subtype') or proc.returncode}): {text[:300]}")
+    if not text.strip():
+        raise RunnerError("the agent returned no text")
+    return text, res.get("session_id") or sid
+
+
+def _kill_group(proc: subprocess.Popen) -> None:
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+        proc.wait(timeout=10)
+    except (ProcessLookupError, subprocess.TimeoutExpired, PermissionError):
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+        proc.wait()
+
+
+# ------------------------------------------------------------------ the run
+
+
+def _log(data_dir: Path, session: str, **event) -> None:
+    log_event(data_dir, {"session": session, "part": "playbook", "via": "runner", **event})
+
+
+def runner_file(state: dict, data_dir: Path) -> Path:
+    return pb.state_run_dir(state, data_dir) / "runner.json"
+
+
+def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = None,
+          agent_fn=run_agent, check_fn=None, gate_fn=None) -> dict:
+    """Carry the run to its end. `agent_fn`, `check_fn` and `gate_fn` are seams for tests."""
+    if check_fn is None:
+        check_fn = run_check
+    if gate_fn is None:
+        gate_fn = run_gate
+    failures = 0
+    while True:
+        state = pb.load(data_dir, session)
+        if state is None or state.get("run_id") != run_id:
+            raise RunnerError("the run was replaced by another one in this session")
+        if state["done"]:
+            return state
+        nxt = state["next"]
+        gate = state.get("gate")
+        if nxt.get("agent") and nxt["mode"] == "review" and gate and not gate.get("fell_back"):
+            if gate_fn is run_gate and counsel_script() is None:
+                with pb.update(data_dir, session) as box:
+                    box["data"]["gate"]["fell_back"] = "counsel-review is not installed where Orchestra can find it"
+                _log(data_dir, session, action="gate_fell_back")
+                continue
+            with pb.update(data_dir, session) as box:
+                st = box["data"]
+                st["pending_agent"] = {"mode": "review", "headless": True, "gate": True}
+                st["runner_stage"] = {"mode": "review gate", "since": pb._now()}
+            _log(data_dir, session, action="stage", stage="review", mode="gate", agent="counsel-review")
+            try:
+                result = gate_fn(state, data_dir, gate.get("model") or review_model)
+            except RunnerError as exc:
+                failures += 1
+                with pb.update(data_dir, session) as box:
+                    st = box["data"]
+                    pb.give_back_pending(st)
+                    if failures >= AGENT_ATTEMPTS:
+                        st["aborted"] = True
+                        pb._finish(st, f"the counsel-review gate failed {failures} times: {exc}")
+                _log(data_dir, session, action="gate_failed", detail=str(exc)[:300])
+                continue
+            failures = 0
+            with pb.update(data_dir, session) as box:
+                st = box["data"]
+                st["pending_agent"] = None
+                verdict, issues = pb.gate_verdict(st, result)
+                keep = ("level", "title", "file", "start_line", "end_line", "skills")
+                found = [{k: f.get(k) for k in keep} for f in result.get("findings", [])]
+                st["gate"]["runs"].append({
+                    "run_id": result["run_id"], "session": result.get("session_id"), "counts": result.get("counts"),
+                    "findings": found, "blocking": [f for f in found if f["level"] in st["gate"]["fix_levels"]]})
+                if result.get("session_id"):
+                    st.setdefault("headless", []).append({"session": result["session_id"], "stage": "review",
+                                                          "mode": "gate"})
+                pb.after_review(st, verdict, issues)
+                if st["done"]:
+                    _log(data_dir, session, action="finished", outcome=st["outcome"])
+            _log(data_dir, session, action="gate", run=result["run_id"], verdict=verdict, counts=result.get("counts"))
+            continue
+        if nxt.get("agent"):
+            mode = nxt["mode"]
+            with pb.update(data_dir, session) as box:
+                st = box["data"]
+                if st.get("pending_agent"):  # left by a runner that died mid-stage
+                    pb.give_back_pending(st)
+                pb.begin_round(st, mode)
+                st["pending_agent"] = {"mode": mode, "headless": True}
+                if mode == "inventory":
+                    prompt = pb.inventory_prompt(st)
+                elif mode == "review":
+                    prompt = pb.review_prompt(st, data_dir)
+                else:
+                    prompt = pb.draft_prompt(st, mode)
+                st["runner_stage"] = {"mode": mode, "since": pb._now()}
+            _log(data_dir, session, action="stage", stage=STAGE_OF[mode], mode=mode, agent=nxt["agent"],
+                 prompt_bytes=len(prompt))
+            n = len(state.get("headless", [])) + 1
+            log_path = pb.state_run_dir(state, data_dir) / f"agent-{n}-{mode}.err"
+            try:
+                text, sid = agent_fn(nxt["agent"], prompt, state["project"], review_model, log_path)
+            except RunnerError as exc:
+                failures += 1
+                with pb.update(data_dir, session) as box:
+                    st = box["data"]
+                    pb.give_back_pending(st)
+                    if failures >= AGENT_ATTEMPTS:
+                        st["aborted"] = True
+                        pb._finish(st, f"the {mode} agent failed {failures} times: {exc}")
+                _log(data_dir, session, action="agent_failed", mode=mode, detail=str(exc)[:300])
+                continue
+            failures = 0
+            with pb.update(data_dir, session) as box:
+                st = box["data"]
+                st.setdefault("headless", []).append({"session": sid, "stage": STAGE_OF[mode], "mode": mode})
+                out = pb.complete_agent(st, text, data_dir)
+                if st["done"]:
+                    _log(data_dir, session, action="finished", outcome=st["outcome"])
+            _log(data_dir, session, action="returned", mode=out["mode"], bytes=out["bytes"], session_id=sid)
+            continue
+        if nxt.get("check"):
+            n = len(state["checks"]) + 1
+            with pb.update(data_dir, session) as box:
+                box["data"]["runner_stage"] = {"mode": "check", "since": pb._now()}
+            _log(data_dir, session, action="check_started", n=n)
+            code, summary, failed_log = check_fn(data_dir, session, n)
+            with pb.update(data_dir, session) as box:
+                st = box["data"]
+                if len(st["checks"]) + 1 == n and st["next"].get("check"):
+                    pb.after_check(st, code == 0, code, summary, failed_log)
+                    if st["done"]:
+                        _log(data_dir, session, action="finished", outcome=st["outcome"])
+            _log(data_dir, session, action="check", n=n, exit=code)
+            continue
+        raise RunnerError(f"the run has no next step it can take: {nxt}")
+
+
+def run_check(data_dir: Path, session: str, n: int) -> tuple[int, str, str]:
+    """The rules file's check, run here in the runner (no Bash time limit applies to it)."""
+    if str(SCRIPTS_DIR) not in sys.path:
+        sys.path.insert(0, str(SCRIPTS_DIR))
+    import playbook_check  # noqa: E402  (a script module next to orchestra.py)
+
+    playbook_check.run_commands(data_dir, session, n)
+    state = pb.load(data_dir, session)
+    res = json.loads((playbook_check.job_dir(state, data_dir, n) / "result.json").read_text())
+    return res["code"], res["summary"], res["failed_log"]
+
+
+# ------------------------------------------------------------------ counsel-review gate
+
+
+COUNSEL_DATA = Path.home() / ".claude" / "plugins" / "data" / "counsel-review-counsel-review-local"
+
+
+def counsel_script() -> Path | None:
+    """counsel-review's counsel.py: ORCHESTRA_COUNSEL_SCRIPT, else the plugin next to this one, else installed."""
+    env = os.environ.get("ORCHESTRA_COUNSEL_SCRIPT")
+    if env:
+        return Path(env) if Path(env).is_file() else None
+    sibling = PLUGIN_ROOT.parent / "counsel-review" / "scripts" / "counsel.py"
+    if sibling.is_file():
+        return sibling
+    try:
+        installed = json.loads((ledger.config_dir() / "plugins" / "installed_plugins.json").read_text())
+    except (OSError, json.JSONDecodeError):
+        return None
+    entries = (installed.get("plugins", installed) or {}).get("counsel-review@counsel-review-local") or []
+    for e in sorted(entries, key=lambda e: e.get("lastUpdated", ""), reverse=True):
+        p = Path(e.get("installPath", "")) / "scripts" / "counsel.py"
+        if p.is_file():
+            return p
+    return None
+
+
+def gate_command(state: dict, script: Path, model: str | None, session_id: str) -> list[str]:
+    g = state["gate"]
+    cmd = [sys.executable, str(script), "gate", "--repo", state["project"], "--base", state["base_commit"],
+           "--routine", g["routine"], "--session-id", session_id, "--timeout", str(AGENT_TIMEOUT_S)]
+    if model:
+        cmd += ["--model", model]
+    for p in (state.get("inventory_path"), state.get("brief_path")):
+        if p:  # what Orchestra already knows about the area: the reviewers read it as background
+            cmd += ["--context", p]
+    if g["runs"]:  # a review after a fix: only the skills that blocked, told what they found
+        skills = pb.gate_rerun_skills(state)
+        if skills:
+            cmd += ["--skills", ",".join(skills)]
+        cmd += ["--from", g["runs"][-1]["run_id"], "--carry"]
+    return cmd
+
+
+def run_gate(state: dict, data_dir: Path, model: str | None) -> dict:
+    """Run counsel-review's gate (a self review of the run's change) and wait for it."""
+    script = counsel_script()
+    if script is None:
+        raise RunnerError("counsel-review is not installed where Orchestra can find it")
+    sid = str(uuid.uuid4())
+    cmd = gate_command(state, script, model, sid)
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PLUGIN_DATA"}
+    env["CLAUDE_PLUGIN_DATA"] = os.environ.get("ORCHESTRA_COUNSEL_DATA") or str(COUNSEL_DATA)
+    log = pb.state_run_dir(state, data_dir) / f"gate-{len(state['gate']['runs']) + 1}.log"
+    try:
+        p = subprocess.run(cmd, cwd=state["project"], env=env, capture_output=True, text=True,
+                           timeout=AGENT_TIMEOUT_S + 120, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        raise RunnerError("the counsel-review gate ran past its time limit") from None
+    log.write_text(p.stdout + "\n" + p.stderr)
+    try:
+        result = json.loads(p.stdout)
+    except json.JSONDecodeError:
+        raise RunnerError(f"counsel-review's gate printed no result (exit code {p.returncode}; see {log})") from None
+    if result.get("error"):
+        raise RunnerError(f"counsel-review: {result['error']}")
+    return result
+
+
+def main(data_dir: Path, session: str, run_id: str) -> int:
+    """The detached process: `orchestra.py build-runner`."""
+    state = pb.load(data_dir, session)
+    if state is None or state.get("run_id") != run_id:
+        return 2
+    try:
+        drive(data_dir, session, run_id, state.get("review_model"))
+    except Exception as exc:  # the run must end with a reason, never hang half-done
+        with pb.update(data_dir, session) as box:
+            st = box["data"]
+            if isinstance(st, dict) and st.get("run_id") == run_id and not st.get("done"):
+                if st.get("pending_agent"):
+                    pb.give_back_pending(st)
+                st["aborted"] = True
+                pb._finish(st, f"the runner stopped: {type(exc).__name__}: {exc}")
+        _log(data_dir, session, action="runner_error", detail=f"{type(exc).__name__}: {exc}"[:300])
+        return 1
+    return 0
+
+
+def launch(data_dir: Path, session: str) -> dict:
+    """Start the runner for this session's open run, detached, and note its pid."""
+    state = pb.load(data_dir, session)
+    rf = runner_file(state, data_dir)
+    err = pb.state_run_dir(state, data_dir) / "runner.err"
+    with open(err, "a") as err_fh:
+        proc = subprocess.Popen([sys.executable, str(SCRIPTS_DIR / "orchestra.py"), "--data", str(data_dir),
+                                 "build-runner", "--session", session, "--run", state["run_id"]],
+                                cwd=state["project"], start_new_session=True, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=err_fh)
+    info = {"pid": proc.pid, "started": time.time(),
+            "launches": (json.loads(rf.read_text()).get("launches", 0) if rf.exists() else 0) + 1}
+    rf.write_text(json.dumps(info))
+    _log(data_dir, session, action="runner_started", pid=proc.pid, launches=info["launches"])
+    return info
+
+
+def alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    try:
+        done, _ = os.waitpid(pid, os.WNOHANG)
+        return done == 0
+    except ChildProcessError:
+        return True
+
+
+# ------------------------------------------------------------------ waiting and cost
+
+
+def wait_command(state: dict, data_dir: Path) -> str:
+    return (f'python3 "{SCRIPTS_DIR / "orchestra.py"}" --data "{data_dir}" build-wait '
+            f'--session "{state["session"]}"')
+
+
+def wait_instruction(state: dict, data_dir: Path) -> str:
+    return ("Orchestra build, next step: run with Bash, with timeout 600000, exactly: "
+            f"`{wait_command(state, data_dir)}`. It prints the final report when the run is over; if it says the "
+            "run is still going, run the same command again. Do nothing else in between.")
+
+
+def wait(data_dir: Path, session: str, wait_s: float) -> tuple[dict | None, str]:
+    """Wait up to wait_s for the run to end. Returns (state, progress line); state is None if no run."""
+    deadline = time.monotonic() + wait_s
+    while True:
+        state = pb.load(data_dir, session)
+        if state is None:
+            return None, "no playbook run in this session"
+        if state["done"]:
+            return state, ""
+        rf = runner_file(state, data_dir)
+        info = json.loads(rf.read_text()) if rf.exists() else {}
+        if not info or not alive(info.get("pid", -1)):
+            time.sleep(0.3)  # it may have finished just now
+            state = pb.load(data_dir, session)
+            if state["done"]:
+                return state, ""
+            if info.get("launches", 0) >= MAX_RELAUNCHES:
+                with pb.update(data_dir, session) as box:
+                    st = box["data"]
+                    if not st["done"]:
+                        if st.get("pending_agent"):
+                            pb.give_back_pending(st)
+                        st["aborted"] = True
+                        pb._finish(st, f"the runner stopped {info.get('launches')} times without finishing "
+                                       f"(see {pb.state_run_dir(st, data_dir) / 'runner.err'})")
+                continue
+            launch(data_dir, session)
+            continue
+        if time.monotonic() >= deadline:
+            stage = state.get("runner_stage") or {}
+            ran = int(time.time() - info.get("started", time.time()))
+            return state, (f"Orchestra build: still running ({ran} s so far; now: {stage.get('mode', 'starting')}, "
+                           f"fix rounds {state['rounds']} of {state['max_rounds']}).")
+        time.sleep(min(1.0, max(0.05, deadline - time.monotonic())))
+
+
+def headless_costs(state: dict, rates: dict, projects: Path | None = None) -> tuple[dict, list[str]]:
+    """Cost of the run's headless stage sessions, by stage; and the sessions that could not be priced."""
+    out: dict[str, Decimal] = {}
+    missing = []
+    for h in state.get("headless", []):
+        try:
+            transcript = ledger.find_transcript(h["session"], projects)
+            calls = ledger.read_calls(transcript, h["mode"])
+            for f in sorted((transcript.with_suffix("") / "subagents").glob("agent-*.jsonl")):
+                calls += ledger.read_calls(f, f.stem)  # a gate's hunter and reviewers
+        except (ledger.LedgerError, OSError):
+            missing.append(h["session"])
+            continue
+        out[h["stage"]] = out.get(h["stage"], Decimal(0)) + sum(
+            (sum(ledger.price_call(c, rates).values()) for c in calls), Decimal(0))
+    return out, missing
+
+
+def dispatch_cost(session: str, since: str, rates: dict, projects: Path | None = None) -> Decimal:
+    """The calling session's own calls since the run started: what relaying the run cost it."""
+    calls = ledger.read_calls(ledger.find_transcript(session, projects), "main")
+    return sum((sum(ledger.price_call(c, rates).values()) for c in calls
+                if c.timestamp and c.timestamp[:19] >= since[:19]), Decimal(0))
+
+
+def run_costs(state: dict, rates: dict, projects: Path | None = None) -> tuple[dict | None, str | None]:
+    costs = {s: Decimal(0) for s in pb.STAGES}
+    stages, missing = headless_costs(state, rates, projects)
+    for k, v in stages.items():
+        costs[k] += v
+    err = None
+    try:
+        costs["dispatch"] = dispatch_cost(state["session"], state["started"], rates, projects)
+    except (ledger.LedgerError, OSError) as exc:
+        err = f"the calling session's own cost is missing ({exc})"
+    if missing:
+        err = (err + "; " if err else "") + f"{len(missing)} stage session(s) not found"
+    return {k: str(v) for k, v in costs.items()}, err

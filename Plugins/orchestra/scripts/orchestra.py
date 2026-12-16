@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from orchestra_core import conduct, controller, events, ledger, playbook, runs, statusbar  # noqa: E402
+from orchestra_core import conduct, controller, events, ledger, playbook, runner, runs, statusbar  # noqa: E402
 from orchestra_core import digest as dg  # noqa: E402
 from orchestra_core import phone  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
@@ -262,7 +262,70 @@ def cmd_build_start(args) -> int:
     print(f"  check, in {state['project']} (each command stopped after {state['check_timeout_s']} s): "
           + " && ".join(r["check_commands"]))
     print()
+    if loaded["values"]["playbook.one_turn"] and runner.claude_bin():
+        with playbook.update(data_dir, args.session) as box:
+            st = box["data"]
+            st["one_turn"] = True
+            st["review_model"] = runner.caller_model(args.session)
+            if st.get("gate"):
+                st["gate"]["model"] = loaded["values"]["playbook.counsel_model"] or st["review_model"] or "claude-sonnet-5-5"
+            state = st
+        runner.launch(data_dir, args.session)
+        print("  one turn: Orchestra's runner carries out every stage in the background (each agent a headless "
+              "session that starts small); this session only waits for the report.")
+        if state.get("gate"):
+            print(f"  review gate: counsel-review {state['gate']['routine']} on {state['gate']['model']} reviews the "
+                  f"change; findings rated {', '.join(state['gate']['fix_levels'])} go back to a fix round, the "
+                  "rest are listed in the report.")
+        print()
+        print(runner.wait_instruction(state, data_dir))
+        return 0
+    if state.get("gate"):
+        print("  note: the review gate runs only in one-turn builds; this run uses Orchestra's own reviewer.")
     print(playbook.instruction(state, data_dir))
+    return 0
+
+
+def cmd_build_runner(args) -> int:
+    """The detached process build-start launches; not for a model to run."""
+    data_dir = cfg.resolve_data_dir(args.data)
+    return runner.main(data_dir, args.session, args.run)
+
+
+def cmd_build_wait(args) -> int:
+    data_dir, loaded = _settings(args)
+    state = playbook.load(data_dir, args.session)
+    if state is not None and not state.get("one_turn"):
+        print(playbook.instruction(state, data_dir))
+        return 2
+    wait_s = args.wait if args.wait is not None else loaded["values"]["playbook.check_wait_s"]
+    state, progress = runner.wait(data_dir, args.session, wait_s)
+    if state is None:
+        print(f"Orchestra build: {progress}.")
+        return 2
+    if progress:
+        print(progress + "\n")
+        print(runner.wait_instruction(state, data_dir))
+        return 0
+    return _print_report(data_dir, state)
+
+
+def _print_report(data_dir: Path, state: dict) -> int:
+    rates = ledger.load_rates()
+    if state.get("one_turn"):
+        costs, err = runner.run_costs(state, rates)
+    else:
+        costs, err = None, None
+        try:
+            costs = playbook.stage_costs(data_dir, state["session"], rates, since=state.get("started"))
+        except (ledger.LedgerError, OSError) as exc:
+            err = str(exc)
+    text = playbook.report(state, data_dir, costs, err)
+    if costs is not None and err:
+        text += f"Cost note: {err}\n"
+    path = playbook.state_run_dir(state, data_dir) / "report.md"
+    path.write_text(text)
+    print(text + f"Report saved: {path}")
     return 0
 
 
@@ -315,16 +378,7 @@ def cmd_playbook_report(args) -> int:
     if state is None:
         print("Orchestra playbook: no playbook run in this session.")
         return 2
-    costs, err = None, None
-    try:
-        costs = playbook.stage_costs(data_dir, args.session, ledger.load_rates(), since=state.get("started"))
-    except (ledger.LedgerError, OSError) as exc:
-        err = str(exc)
-    text = playbook.report(state, data_dir, costs, err)
-    path = playbook.state_run_dir(state, data_dir) / "report.md"
-    path.write_text(text)
-    print(text + f"Report saved: {path}")
-    return 0
+    return _print_report(data_dir, state)
 
 
 def cmd_settings(args) -> int:
@@ -429,6 +483,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--session", required=True)
     p.add_argument("--stopped", action="store_true",
                    help="the stage agent was stopped or killed, not finished: give the stage back")
+    p = sub.add_parser("build-runner", help="the detached runner of a one-turn build (started by build-start)")
+    p.add_argument("--session", required=True)
+    p.add_argument("--run", required=True)
+    p = sub.add_parser("build-wait", help="wait for this session's one-turn build; prints the report when it ends")
+    p.add_argument("--session", required=True)
+    p.add_argument("--wait", type=float, help="seconds to wait in this call (default: playbook.check_wait_s)")
     p = sub.add_parser("playbook-report", help="the final report of this session's latest playbook run")
     p.add_argument("--session", required=True)
 
@@ -440,6 +500,7 @@ def main(argv: list[str] | None = None) -> int:
     handlers = {"status": cmd_status, "cost": cmd_cost, "record": cmd_record, "compare": cmd_compare,
                 "playbook-start": cmd_playbook_start, "build-start": cmd_build_start,
                 "playbook-report": cmd_playbook_report,
+                "build-runner": cmd_build_runner, "build-wait": cmd_build_wait,
                 "playbook-next": cmd_playbook_next, "tune": cmd_tune, "why": cmd_why,
                 "statusbar": cmd_statusbar, "conduct": cmd_conduct, "info": cmd_info, "settings": cmd_settings}
     try:

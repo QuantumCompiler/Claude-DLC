@@ -44,7 +44,7 @@ STAGES = ["inventory", "brief", "draft", "check", "review", "fix"]  # "fix" incl
 SECTION_KEYS = {"job": "job", "inventory": "inventory", "draft": "draft", "review": "review",
                 "check": "check", "open questions": "open_questions"}
 # A build's rules file: '## Files' names the area, '## Rules' (or '## Draft') holds the invariants.
-BUILD_SECTION_KEYS = {**SECTION_KEYS, "files": "files", "rules": "draft"}
+BUILD_SECTION_KEYS = {**SECTION_KEYS, "files": "files", "rules": "draft", "review gate": "review_gate"}
 REQUIRED = {"port": ("job", "check"), "build": ("job", "files", "check")}
 
 CHECK_TIMEOUT_S = 1800   # one check command, before it is stopped
@@ -97,13 +97,26 @@ def parse_rules(text: str, kind: str = "port") -> dict:
         raise PlaybookError("The '## Check' section lists no commands.")
     rules["check_commands"] = commands
     rules["title"] = title or "Playbook job"
-    for k in ("inventory", "draft", "review", "open_questions", "files"):
+    for k in ("inventory", "draft", "review", "open_questions", "files", "review_gate"):
         rules.setdefault(k, "")
     if kind == "build":
+        rules["counsel_routine"] = parse_review_gate(rules["review_gate"])
         rules["file_entries"] = file_entries(rules["files"])
         if not rules["file_entries"]:
             raise PlaybookError("The '## Files' section names no files.")
     return rules
+
+
+def parse_review_gate(text: str) -> str | None:
+    """'## Review gate' -> the counsel-review routine it names ('counsel-review sovereign' -> 'sovereign')."""
+    lines = [re.sub(r"^[-*+]\s+", "", ln.strip()).strip("`").strip() for ln in text.splitlines()
+             if ln.strip() and not ln.strip().startswith(("```", "#"))]
+    if not lines:
+        return None
+    m = re.fullmatch(r"counsel-review\s+([A-Za-z0-9_.-]+)", lines[0])
+    if not m or len(lines) > 1:
+        raise PlaybookError("'## Review gate' takes one line: counsel-review <routine>, such as 'counsel-review sovereign'.")
+    return m.group(1)
 
 
 def file_entries(text: str) -> list[str]:
@@ -206,12 +219,13 @@ def start(data_dir: Path, session_id: str, project: Path, argv: list[str], setti
 
 
 BUILD_USAGE = ("Usage: /orchestra:build --rules <file> [--root <dir>] [--max-rounds <n>] "
-               "[--check-timeout <seconds>]")
+               "[--check-timeout <seconds>] [--counsel <routine>]")
 
 
 def parse_build_args(argv: list[str]) -> dict:
-    opts = {"rules": None, "root": None, "max_rounds": None, "check_timeout": None}
-    names = {"--rules": "rules", "--root": "root", "--max-rounds": "max_rounds", "--check-timeout": "check_timeout"}
+    opts = {"rules": None, "root": None, "max_rounds": None, "check_timeout": None, "counsel": None}
+    names = {"--rules": "rules", "--root": "root", "--max-rounds": "max_rounds", "--check-timeout": "check_timeout",
+             "--counsel": "counsel"}
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -331,6 +345,15 @@ def start_build(data_dir: Path, session_id: str, cwd: Path, argv: list[str], set
         "inventory_path": None, "brief_path": None, "done": False, "outcome": None,
         "next": {"agent": INVENTORY, "mode": "inventory"},
     }
+    routine = opts["counsel"] or rules.get("counsel_routine")
+    if routine:
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+", routine):
+            raise PlaybookError(f"--counsel needs a counsel-review routine name, not {routine!r}.")
+        # the review stage becomes a counsel-review gate (orchestra_core/runner.py runs it)
+        state["gate"] = {"routine": routine, "fix_levels": list(settings.get("playbook.counsel_fix_levels", ["critical"])),
+                         "runs": [], "fell_back": None}
+        # a fix the gate asked for is reviewed again by the gate, so the gate may run more than once
+        state["max_reviews"] = max(state["max_reviews"], settings.get("playbook.counsel_max_reviews", 3))
     rules_rel = _rules_rel(state)
     state["dirty_at_start"] = {k: v for k, v in _dirty(root).items() if k != rules_rel}
     with update(data_dir, session_id) as box:
@@ -772,6 +795,11 @@ def passed(state: dict) -> bool:
     """The run finished, its last check passed and no reviewer issue was left without a fix round."""
     if not state.get("done") or not state.get("checks") or not state["checks"][-1]["ok"]:
         return False
+    if state.get("aborted"):
+        return False  # an agent, the gate or the runner failed: a stage the run needed never finished
+    g = state.get("gate")
+    if g and not g.get("fell_back") and g["runs"] and g["runs"][-1].get("blocking"):
+        return False  # the gate's last word was blocking findings: fixed or not, no review has passed them
     return "no fix rounds are left" not in (state.get("outcome") or "")
 
 
@@ -811,6 +839,7 @@ def report(state: dict, data_dir: Path, costs: dict | None, cost_error: str | No
         h = state["review_history"][-1]
         if h["verdict"] != "pass":
             lines += [f"Last review asked for changes ({'fixed afterwards' if ok else 'still open'}):", h["issues"].strip()]
+    lines += gate_report_lines(state)
     if costs is not None:
         run = {k: Decimal(v) for k, v in costs.items() if k != "before"}
         total = sum(run.values(), Decimal(0))
@@ -821,3 +850,66 @@ def report(state: dict, data_dir: Path, costs: dict | None, cost_error: str | No
     if state.get("opened_originals"):
         lines.append(f"Source reads by line range: {len(state['opened_originals'])}")
     return "\n".join(lines) + "\n"
+
+
+# ------------------------------------------------------------------ counsel-review gate
+
+
+LEVELS = ("critical", "medium", "low")
+
+
+def gate_verdict(state: dict, result: dict) -> tuple[str, str]:
+    """A counsel-review gate's findings -> the playbook's review verdict and the issues for the FIX round."""
+    levels = state["gate"]["fix_levels"]
+    blocking = [f for f in result.get("findings", []) if f.get("level") in levels]
+    if not blocking:
+        return "pass", "(none)"
+    out = []
+    for i, f in enumerate(blocking[:8], 1):
+        item = f"{i}. {f.get('file')}:{f.get('start_line')}-{f.get('end_line')} [{f.get('level')}] {f.get('title')}: {f.get('blurb', '').strip()}"
+        if f.get("evidence"):
+            item += "\n   Evidence: " + "; ".join(str(e) for e in f["evidence"][:4])
+        if f.get("fix"):
+            item += "\n   Suggested fix: " + str(f["fix"]).strip()[:600]
+        out.append(item)
+    if len(blocking) > 8:
+        out.append(f"({len(blocking) - 8} more of these levels; fix the ones above first)")
+    return "fix", "\n".join(out)
+
+
+def gate_rerun_skills(state: dict) -> list[str] | None:
+    """The skills to run in the next gate: those whose findings blocked the last one (None: the routine's)."""
+    runs = state["gate"]["runs"]
+    if not runs:
+        return None
+    names = []
+    for f in runs[-1].get("blocking", []):
+        for sk in f.get("skills") or []:
+            if sk not in names:
+                names.append(sk)
+    return names or None
+
+
+def gate_report_lines(state: dict) -> list[str]:
+    g = state.get("gate")
+    if not g:
+        return []
+    if g.get("fell_back"):
+        return [f"Review gate: counsel-review {g['routine']} did not run ({g['fell_back']}); Orchestra's own reviewer "
+                "reviewed the change instead."]
+    if not g["runs"]:
+        return [f"Review gate: counsel-review {g['routine']}: never ran"]
+    last = g["runs"][-1]
+    counts = last.get("counts") or {}
+    fixed = sum(len(r.get("blocking", [])) for r in g["runs"][:-1])
+    lines = [f"Review gate: counsel-review {g['routine']}, {len(g['runs'])} review(s), last {last['run_id']}: "
+             + ("passed" if not last.get("blocking") else "still blocked")
+             + (f" after fixing {fixed} finding(s)" if fixed else ""),
+             "  Left in the last review: " + ", ".join(f"{lv} {counts.get(lv, 0)}" for lv in LEVELS)]
+    for lv in LEVELS:
+        if lv in g["fix_levels"] and not last.get("blocking"):
+            continue
+        for f in [f for f in last.get("findings", []) if f.get("level") == lv]:
+            lines.append(f"  {lv.title()}: {f.get('file')}:{f.get('start_line')}-{f.get('end_line')} {f.get('title')}")
+    lines.append(f"  Every finding, with its evidence: /counsel-review, review {last['run_id']}.")
+    return lines
