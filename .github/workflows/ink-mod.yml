@@ -1,13 +1,16 @@
-# Every plugin's copy of Ink's shared mod code (vendor/ink-mod) matches Ink/mod: none drifts.
+# Every plugin's copy of Ink's shared mod code (vendor/ink-mod) and shared server code (vendor/ink-server) matches
+# Ink: none drifts. The server package's own tests run too.
 name: ink mod copies
 
 on:
   pull_request:
     paths:
       - 'Ink/mod/**'
+      - 'Ink/server/**'
       - 'Ink/scripts/sync.mjs'
       - 'Ink/package.json'
       - 'Plugins/*/vendor/ink-mod/**'
+      - 'Plugins/*/vendor/ink-server/**'
 
 permissions:
   contents: read
@@ -24,3 +27,7 @@ jobs:
           node-version: '22'
       - name: Check every vendored copy
         run: node Ink/scripts/sync.mjs --mod --check
+      - name: Check every vendored server copy
+        run: node Ink/scripts/sync.mjs --server --check
+      - name: Test the server package
+        run: python3 -m unittest discover -s Ink/server/tests

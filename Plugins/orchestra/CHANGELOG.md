@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.1
+
+- **Shared server code.** The page server and the phone's sign-in now stand on Ink's `ink_server`, carried in
+  `vendor/ink-server/`. Nothing behaves differently, except that a linked asset pointing outside the app's `assets/`
+  folder is no longer served, and the phone's secret file is written in one step.
+
 ## 0.21.0
 
 - **Personas in conduct routines.** A conduct routine, and each of its `[[units]]`, can name a `persona`: a plugin with

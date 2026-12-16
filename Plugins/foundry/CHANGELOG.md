@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.19.4
+
+- **Shared server code.** The page server and the phone's sign-in now stand on Ink's `ink_server`, carried in
+  `vendor/ink-server/`. Nothing behaves differently.
+
 ## 0.19.3
 
 - A project's own default build routine is used, shown and marked on Routines & Rules.

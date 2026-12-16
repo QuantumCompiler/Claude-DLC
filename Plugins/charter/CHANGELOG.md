@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+
+- Carries Ink 0.7.0's copy of the mod parts. Nothing behaves differently.
+
 ## 0.4.0
 
 - The first end-to-end flow, `charter:idea-to-publish` (a `flow` routine, budget $15): it writes a spec from an idea,

@@ -21,27 +21,22 @@ import subprocess
 import sys
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import orchestra  # noqa: E402
-from orchestra_core import hub, ledger, phone, views  # noqa: E402
+from orchestra_core import hub, ledger, phone, views  # noqa: E402  (orchestra_core puts vendor/ink-server on sys.path)
 from orchestra_core import project_key as pkey  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
+from ink_server import http as ink_http  # noqa: E402
 
 IDLE_SECONDS = 600
 MAX_BODY = 1 << 20
 MAX_FORWARD = 32 << 20   # a plugin's request body, passed through
-ASSET_TYPES = {
-    '.js': 'text/javascript; charset=utf-8',
-    '.css': 'text/css; charset=utf-8',
-    '.svg': 'image/svg+xml',
-    '.png': 'image/png',
-    '.woff2': 'font/woff2',
-}
+ASSET_TYPES = ink_http.ASSET_TYPES
 CUSTOM_CSS = 'custom.css'  # <data>/ui/custom.css: the person's own look, linked after the built-in styles
 PAGE_POLICY = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
                "connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
@@ -85,18 +80,17 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
     remote = hosts is not None
     closed = remote or (preview and not plugins)
 
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):  # quiet: stdout is the mod's channel
-            pass
+    class Handler(ink_http.Handler):
+        page_policy = PAGE_POLICY
+        _send = ink_http.Handler.send
+        _json = ink_http.Handler.json
 
         def _local_name(self) -> bool:
-            host = (self.headers.get('Host') or '').lower()
-            return host in [f'{name}:{port_box[0]}' for name in hosts]
+            return self.host() in [f'{name}:{port_box[0]}' for name in hosts]
 
         def _signed_in(self) -> bool:
-            want = f"orchestra={phone.secret(data_dir)['cookie']}"
-            given = [c.strip() for c in (self.headers.get('Cookie') or '').split(';')]
-            return any(secrets.compare_digest(c.encode(), want.encode()) for c in given)
+            given = self.cookie('orchestra')
+            return given is not None and secrets.compare_digest(given.encode(), phone.secret(data_dir)['cookie'].encode())
 
         def _sign_in_page(self, message: str, code: int = 200):
             self._send(code, phone.SIGN_IN.replace('__MESSAGE__', message).encode(), 'text/html; charset=utf-8',
@@ -113,38 +107,16 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._sign_in_page('Too many wrong codes. Wait five minutes.', 429)
             if answer == 'wrong':
                 return self._sign_in_page('That code is not right.', 403)
-            self.send_response(303)
-            self.send_header('Location', '/')
-            self.send_header('Set-Cookie', f"orchestra={secret['cookie']}; Max-Age=2592000; Path=/; HttpOnly; SameSite=Strict")
-            self.send_header('Content-Length', '0')
-            self.end_headers()
+            self.redirect(303, '/', f"orchestra={secret['cookie']}; Max-Age=2592000; Path=/; HttpOnly; SameSite=Strict")
 
         def _allowed(self, need_token: bool = True) -> bool:
-            host = (self.headers.get('Host') or '').lower()
-            port = port_box[0]
             if remote:
                 return self._local_name() and self._signed_in()
-            if host not in (f'127.0.0.1:{port}', f'localhost:{port}'):
+            if not self.local_host(port_box[0]):
                 return False
             if not need_token:
                 return True
-            q = parse_qs(urlparse(self.path).query)
-            given = self.headers.get('X-Token') or (q.get('t') or [''])[0]
-            return secrets.compare_digest(given, token)
-
-        def _send(self, code: int, body: bytes, kind: str = 'application/json', policy: str | None = None) -> None:
-            self.send_response(code)
-            self.send_header('Content-Type', kind)
-            self.send_header('Content-Length', str(len(body)))
-            self.send_header('Cache-Control', 'no-store')
-            self.send_header('X-Content-Type-Options', 'nosniff')
-            if kind.startswith('text/html'):
-                self.send_header('Content-Security-Policy', policy or PAGE_POLICY)
-            self.end_headers()
-            self.wfile.write(body)
-
-        def _json(self, code: int, value) -> None:
-            self._send(code, json.dumps(value).encode())
+            return secrets.compare_digest(self.token_given(), token)
 
         def _describe(self):
             try:
@@ -196,18 +168,10 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
 
         def _asset(self, path: str):
             """A file of the app's assets/ folder: no data in it, so no token (the host check and sign-in still apply)."""
-            name = unquote(path[len('/assets/'):])
-            kind = ASSET_TYPES.get(Path(name).suffix.lower())
-            if assets is None or kind is None or not name or '/' in name or '\\' in name or '..' in name:
+            found = ink_http.asset(assets, unquote(path[len('/assets/'):]))
+            if found is None:
                 return self._json(404, {'error': 'not found'})
-            file = assets / name
-            if not file.is_file():
-                return self._json(404, {'error': 'not found'})
-            try:
-                body = file.read_bytes()
-            except OSError:
-                return self._json(404, {'error': 'not found'})
-            return self._send(200, body, kind)
+            return self._send(200, found[0], found[1])
 
         def _custom_css(self) -> bytes | None:
             """The person's own look, <data>/ui/custom.css, or None when there is none. No other file of ui/ is read."""
@@ -220,10 +184,7 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
         def _page(self) -> bytes:
             """The built page, with the token, and a link to custom.css after the built-in styles when the file exists."""
             text = page.replace('__TOKEN__', '' if remote else token)
-            if self._custom_css() is not None:
-                link = f'<link rel="stylesheet" href="{CUSTOM_CSS}">'
-                text = text.replace('</head>', link + '</head>', 1) if '</head>' in text else text + link
-            return text.encode()
+            return ink_http.with_custom_css(text, self._custom_css() is not None, CUSTOM_CSS).encode()
 
         def _plugin(self, method: str):
             """/p/<plugin>/...: that plugin's built files, and its API forwarded to its own server."""
@@ -391,25 +352,13 @@ def main(argv=None) -> int:
 
     project = Path(a.project) if a.project else None
     attempts = phone.Attempts()
-    lan = [None]  # the phone's listener, while this process holds the fixed port
+    lan = phone.Listener()  # the phone's listener, while this process holds the fixed port
 
     def phone_listener():
         """Opens or closes it as the setting says. Another session may hold the port: try again later."""
         on, port = phone.wanted(data_dir)
-        if lan[0] is not None and (not on or lan[0].server_address[1] != port):
-            lan[0].shutdown()
-            lan[0].server_close()
-            lan[0] = None
-        if on and lan[0] is None:
-            try:
-                found = ThreadingHTTPServer(('0.0.0.0', port), make_handler(
-                    token, page, [port], data_dir, project, [0.0], phone.names(), attempts, assets))
-            except (OSError, OverflowError):
-                return on
-            found.daemon_threads = True
-            lan[0] = found
-            threading.Thread(target=found.serve_forever, daemon=True).start()
-        return on
+        return lan.update(on, port, lambda p: ThreadingHTTPServer(('0.0.0.0', p), make_handler(
+            token, page, [p], data_dir, project, [0.0], phone.names(), attempts, assets)))
 
     def watch_idle():
         while True:
