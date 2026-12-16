@@ -35,8 +35,11 @@ check('github: every #link in the ticket bodies, rails and lists (tickets/*.json
       set(re.findall(r'<a [^>]*href="#([^"]+)"', tj)) <= set(re.findall(r' id="([^"]+)"', h + tj)))
 check('github: the output is a folder: index.html, tickets/<group>.json, search.json, built-files.json',
       all((out / f).is_file() for f in ('index.html', 'tickets/v0-2-0.json', 'tickets/search.json', 'tickets/built-files.json')))
-built = json.loads((out / 'tickets/built-files.json').read_text()) if (out / 'tickets/built-files.json').exists() else []
+built = json.loads((out / 'tickets/built-files.json').read_text()).get('files', []) if (out / 'tickets/built-files.json').exists() else []
 check('github: built-files.json lists every file the build wrote', sorted(built) == sorted(str(p.relative_to(out)) for p in out.rglob('*') if p.is_file()))
+rec = json.loads((out / 'tickets/built-files.json').read_text())
+check('github: built-files.json records the plugin version and the commit ("" outside git)',
+      rec.get('plugin') == json.loads((K / '.claude-plugin/plugin.json').read_text())['version'] and rec.get('commit') == '' and isinstance(rec.get('files'), list))
 check('github: the search file holds every ticket', len(json.loads((out / 'tickets/search.json').read_text())) == 7)
 check('github: the page follows its own #links and keeps a stack of views for ← Back', "addEventListener('click'" in h and 'views.pop()' in h and "addEventListener('popstate',route)" in h)
 check('github: no web fonts, no request but the page\'s own folder', 'fonts.googleapis' not in h and '<link ' not in h and "fetch('tickets/" in h)

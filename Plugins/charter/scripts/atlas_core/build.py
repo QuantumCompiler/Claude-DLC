@@ -8,7 +8,8 @@ Usage:
   --config   the project's settings (see assets/atlas.example.json)
   --out      the folder to write: <dir>/index.html, and <dir>/tickets/ with one JSON per group (its
              tickets' rendered bodies, loaded when a ticket is shown), search.json (the home search) and
-             built-files.json (every file the build wrote). Serve the folder to look at it; it is not
+             built-files.json (the record of the build: {"plugin": the plugin's version, "commit": HEAD of --root, "" outside
+             git, "files": every file the build wrote}; an older build's bare list of files is read too). Serve the folder to look at it; it is not
              committed as one file, it is published as a version of the artifact
   --root     the repository the settings' paths are relative to (default: the current directory)
   --tickets  saved Jira search results, one or more JSON files (a Jira source only)
@@ -46,7 +47,7 @@ Settings read here besides those in assets/atlas.example.json (each with its def
 import argparse, datetime, html, json, pathlib, posixpath, re, sys
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import render, sources
+import gate, render, sources
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument('--config', required=True); ap.add_argument('--out', required=True); ap.add_argument('--root', default='.')
@@ -654,9 +655,10 @@ flat = lambda b: re.sub(r'\s+', ' ', re.sub(r'[#>*`|\[\]_\\-]+', ' ', b or '')).
 put('tickets/search.json', json.dumps([{'a': t['anchor'], 'k': t['key'], 't': t['title'], 's': render.state_of(t)[0], 'w': render.state_of(t)[1], 'g': grp(t), 'x': flat(t.get('body'))} for t in TICKETS], ensure_ascii=False))
 old = OUT / 'tickets/built-files.json'
 if old.exists():                    # a file an earlier build wrote and this one did not is stale: remove it
-    for f in json.loads(old.read_text()):
+    for f in gate.read_record(old)['files']:        # the record is {"plugin", "commit", "files"}, or an older build's bare list
         if f not in written and f != 'tickets/built-files.json' and (OUT / f).is_file(): (OUT / f).unlink()
-put('tickets/built-files.json', json.dumps(sorted(written + ['tickets/built-files.json']), indent=1))
+put('tickets/built-files.json', json.dumps({'plugin': gate.plugin_version(), 'commit': gate.head_commit(ROOT),
+                                            'files': sorted(written + ['tickets/built-files.json'])}, indent=1))
 
 # ---- the report, and the checks a page must pass before it is published
 ids = re.findall(r' id="([^"]+)"', out); hrefs = set(re.findall(r'<a [^>]*href="#([^"]+)"', out))   # real links only: ticket text may quote one
