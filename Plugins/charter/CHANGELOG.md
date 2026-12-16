@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0
+
+- The first end-to-end flow, `charter:idea-to-publish` (a `flow` routine, budget $15): it writes a spec from an idea,
+  asks whether to write tickets, writes them, asks whether to build them, builds each with the project's own `ticket`
+  routine and validates the queue with `atlas.py check`. It does not publish: a session does, with `/charter:run`.
+- `/charter:run` has a row for it ("build this idea end to end") and `references/idea-to-publish.md`.
+- Needs Orchestra 0.20.0 or later, which runs flow routines.
+
 ## 0.3.3
 
 - A publish from a temporary checkout (a git worktree, say) of a repository whose main folder is not temporary now

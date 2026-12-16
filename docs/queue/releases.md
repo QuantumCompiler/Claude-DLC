@@ -50,7 +50,7 @@ Six entries in Foundry's navigation, each section's pages under it.
 
 ## Charter 0.3
 
-state: open
+state: shipped
 
 Move Sovereign onto Charter, then the Product Manager's own work.
 

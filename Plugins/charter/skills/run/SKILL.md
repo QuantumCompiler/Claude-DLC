@@ -19,6 +19,7 @@ In these files `atlas.py <command>` stands for `python3 "${CLAUDE_PLUGIN_ROOT}/s
 | Comments | "answer the comments", "the review on the atlas" | [references/comments.md](references/comments.md) |
 | Write a spec from an idea | "write a spec for…", "spec this idea" | [references/spec.md](references/spec.md) |
 | Turn a spec into tickets | "make tickets from the spec", "break this spec down" | [references/tickets.md](references/tickets.md) |
+| From an idea to a published atlas | "build this idea end to end", "idea to publish" | [references/idea-to-publish.md](references/idea-to-publish.md) |
 
 With arguments, match them to a row and do it, asking only for what is missing.
 
