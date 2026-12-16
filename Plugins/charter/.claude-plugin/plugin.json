@@ -1,6 +1,6 @@
 {
   "name": "charter",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Charter builds a project's Project Atlas, one page published as a Claude artifact, from the project's own files or tracker.",
   "author": {
     "name": "Taylor"

@@ -386,26 +386,50 @@ def landing(text):
     vs = sorted({m for m in re.findall(r'\bv\d+\.\d+(?:\.\d+)?\b', text) if vpage(m)}, key=lambda v: version(v) or (0,))
     return ('<div class="lands"><span class="ll">Lands in</span><span class="lc sx">' + ''.join(f'<a class="chip" href="#{vpage(v)}">{v}</a>' for v in vs) + '</span></div>') if vs else ''
 def fkeys(node): return keys(node[1]) + [k for kid in node[2] for k in keys(kid[1])]
+BOLDLEAD = re.compile(r'^\*\*(.+?)\*\*\s*(.*)$', re.S)
+STATUS = re.compile(r'^\*([^*]+?):?\*:?\s*(.*)$', re.S)
+def part_of(box, text):
+    """One sub-item of a roadmap item as a part: (group, html). Group 0 is specced out, 1 still to spec, 2 rulings and notes."""
+    m = BOLDLEAD.match(text)
+    if not m:
+        return 2, (f'<div class="part"><div class="ph">{pill("idea", "Ruled" if text.startswith("Ruled") else "Note")}</div>'
+                   + clamp(f'<p>{vlinks(inline(text))}</p>') + landing(text) + '</div>')
+    lab, body = m.group(1).rstrip(':'), m.group(2).lstrip(' :,;').strip(); low = body.lower()
+    designed = low.startswith('(designed') and not low.startswith('(designed in part')
+    ps = (('decide', 'Designed in part') if low.startswith('(designed in part') else ('ready', 'Designed') if low.startswith('(designed') or box is True
+          else ('idea', 'Not drafted') if 'not drafted' in lab.lower() or box is False else None)
+    return (0 if designed or box is True else 1), (f'<div class="part"><div class="ph"><b>{inline(lab)}</b>{pill(*ps) if ps else ""}</div>'
+                                                    + clamp(f'<p>{vlinks(inline(body))}</p>') + landing(text) + '</div>')
+def idea_title(text):
+    """An idea's title and the text after it: the words up to a bracket, ';' or ': ', links read as their words."""
+    flat = re.sub(r'\*\*', '', re.sub(r'\[([^\]]+)\]\([^)]+\)', r'\1', text))
+    title_ = re.split(r'\s[(\[]|;|:\s', flat, maxsplit=1)[0].strip().rstrip('.,'); words = title_.split()
+    m = re.match(r'^[\s*_`]*' + r'[\s*_`]+'.join(map(re.escape, words)) + r'[*_`]*', text, re.I) if words else None
+    return title_[:1].upper() + title_[1:], (text[m.end():].lstrip(' .,;:') if m else text)
 def fcard(node, label=None):
-    """A roadmap item as a card: code, title and state; its text; the releases it lands in; its parts; its tickets."""
-    checked, text, kids = node; code, title_, rest = split_feature(strip_ref(text)); ks = list(dict.fromkeys(fkeys(node)))
-    if not text.lstrip().startswith('**'): title_, rest = clause(title_)       # no bold lead: the first clause is the title
-    tks = [k for k in ks if k in BY]; nopn = sum(1 for k in tks if BY[k]['open'])
-    st = ('idea', label) if label else ('done', 'Shipped') if checked else ('prog', f'{nopn} open') if nopn else ('done', 'Closed') if tks else ('idea', 'Not yet designed')
+    """A roadmap item as a card: code, title and state; its text; the releases it lands in; its parts; its tickets.
+    `label` makes it an idea or non-goal: the pill is the label, or the item's own leading *status:*."""
+    checked, text, kids = node; text = strip_ref(text); ks = list(dict.fromkeys(fkeys(node)))
+    st = None
+    if label:
+        st = ('idea', label); sm = STATUS.match(text)
+        if sm: text = sm.group(2); st = ('ready' if sm.group(1).strip().lower().startswith('built') else 'decide', sm.group(1).strip().rstrip(':'))
+    code, title_, rest = split_feature(text)
+    if not text.lstrip().startswith('**'):                                    # no bold lead: the first clause is the title
+        title_, rest = idea_title(text) if label else clause(title_)
+    tks = [k for k in ks if k in BY]; tks = [k for k in tks if BY[k]['open']] + [k for k in tks if not BY[k]['open']]
+    nopn = sum(1 for k in tks if BY[k]['open'])
+    st = st or (('done', 'Shipped') if checked else ('prog', f'{nopn} open') if nopn else ('idea', 'Not yet designed'))
     rows = [[], [], []]       # specced out, still to spec, rulings and notes; roadmap order within each
-    notes = [kid for kid in kids if not keys(kid[1])]
-    for kid in notes:
-        c2, t2, r2 = split_feature(strip_ref(kid[1])); lab, body = ((c2 + ' — ' if c2 else '') + t2, r2) if r2 else ('', t2)
-        ps = ('ready', 'Designed') if kid[0] is True else ('idea', 'Not drafted') if kid[0] is False else ('idea', 'Note')
-        rows[0 if kid[0] is True else 1 if kid[0] is False else 2].append(f'<div class="part"><div class="ph">{f"<b>{inline(lab)}</b>" if lab else ""}{pill(*ps)}</div>'
-                  + clamp(f'<p>{vlinks(inline(body))}</p>') + landing(kid[1]) + '</div>')
+    for kid in kids:
+        g, h = part_of(kid[0], kid[1]); rows[g].append(h)
     gs = [(n, g) for n, g in zip(('Specced out', 'Still to spec', 'Rulings and notes'), rows) if g]
     parts = ''.join(''.join(g) for _, g in gs) if len(gs) < 2 else ''.join(
         f'<div class="ipgroup"><h5 class="ipgh">{n}<span class="cnt">{len(g)}</span></h5>{"".join(g)}</div>' for n, g in gs)
     codepill = '<span class="pill-code">' + esc(code) + '</span>' if code else ''
     return (f'<article class="fc {st[0]}"><header>{codepill}<h4>{inline(title_)}</h4>{pill(*st)}</header>'
-            + (clamp(f'<p>{vlinks(inline(strip_ref(rest)))}</p>') if rest else '') + landing(text)
-            + (render.panel('Parts', parts, len(notes)) if parts else '')
+            + (clamp(f'<p>{vlinks(inline(rest))}</p>') if rest else '') + landing(text)
+            + (render.panel('Parts', parts, len(kids)) if parts else '')
             + (f'<div class="tks">{"".join(render.ref(k, "chip") for k in tks)}</div>' if tks else '') + '</article>')
 def fgrid(nodes, label=None): return '<div class="cgrid">' + ''.join(fcard(n, label) for n in nodes) + '</div>'
 def gpage(pid, secid, h1, ts, body, lead_html='', parent=None, done=False, name=None):
@@ -503,8 +527,9 @@ if maint_closed:
         p = PN.get(k); name = p['name'] if p else ('Closed' if not MERGES else 'Closed, not yet merged'); pid = 'maintenance-' + slug(name)
         lead_ = f'<p class="order">{esc(ptag(p))}. Merged {p["merged_at"][:10]} as <a href="{esc(p["url"])}">pull request {p["number"]}</a>.</p>' if p else ''
         gpage(pid, msec, esc(name), v, grid(v), lead_, done=True)
-        comp_maint.append(row(pid, msec, '', name, None, f'{len(v)} closed')); nav[msec].append((name, f'{len(v)} closed'))
-        if not PRODUCTS: maint_rows.append(row(pid, msec, '', name, v))
+        chip, rt = (name, ptag(p)) if p else ('', name)       # a merged branch is the chip and its pull request's title the row's words
+        comp_maint.append(row(pid, msec, chip, rt, None, f'{len(v)} closed')); nav[msec].append((name, f'{len(v)} closed'))
+        if not PRODUCTS: maint_rows.append(row(pid, msec, chip, rt, v))
 undesigned = [f for r in releases for f in r['feats'] if not f[0] and not any(k in BY and BY[k]['open'] for k in fkeys(f))]
 
 def secpage(gid, title_, blurb_text, n, unit, groups):
@@ -544,26 +569,40 @@ shipped_rel = sorted((_vname(x) for x in RELEASED), key=version) if SHIP == 'tag
     {v for v in versions if (of(v) and not any(t['open'] for t in of(v))) or v in hist_names} | {_vname(x) for x in TAGGED}, key=version)
 def tile(secid, label, big, sub, bar=None, chips=''):
     if secid not in [v[0] for v in VISIBLE]: return ''
-    return (f'<a class="tile s-{SECC[secid]}" href="#{secid}"><span class="tl">{label}</span><span class="tn">{big}</span>'
+    # the tile is a div: label and figure are one stretched link to its page (its hit area is the whole tile); the chips and any other link sit above it
+    return (f'<div class="tile s-{SECC[secid]}"><a class="tlink" href="#{secid}"><span class="tl">{label}</span><span class="tn">{big}</span></a>'
             + (f'<span class="bar"><span style="width:{bar}%"></span></span>' if bar is not None else '') + (f'<span class="ts">{sub}</span>' if sub else '')
-            + (f'<span class="tc">{chips}</span>' if chips else '') + '</a>')
-def capped(names, show):
-    return ''.join(f'<span class="chip">{esc(n)}</span>' for n in names[:show]) + (f'<span class="chip more">+{len(names) - show}</span>' if len(names) > show else '')
+            + (f'<span class="tc">{chips}</span>' if chips else '') + '</div>')
+def capped(names, show, count=None, href=None, more=None):
+    """The first `show` names as chips; with `count`, each chip's number follows its name in a quieter span.
+    `href(name)` gives a chip's page id (None leaves a span); `more` is the page id of the "+N" chip."""
+    def chip(n):
+        c = esc(n) + (f'<span>{count(n)}</span>' if count else ''); h = href(n) if href else None
+        return f'<a class="chip" href="#{h}">{c}</a>' if h else f'<span class="chip">{c}</span>'
+    return ''.join(chip(n) for n in names[:show]) + ((f'<a class="chip more" href="#{more}">+{len(names) - show}</a>' if more else f'<span class="chip more">+{len(names) - show}</span>') if len(names) > show else '')
+def cpage(v):
+    """The Completed Work page of a shipped version (its history or finished-release page), or None."""
+    for n in (v, v.lstrip('v')):
+        if n in hist_names: return 'history-' + slug(n)
+        if of(n) and not is_maint(of(n)[0]) and gpid(n).startswith('completed-'): return gpid(n)
+    return None
 def nprog(its): return (sum(1 for t in its if t['open'] and t.get('in_progress')), len(its))
 cur_names = [v for v in versions if v in current]
 pct = lambda a, b: round(100 * a / b) if b else 0
 und_names = [split_feature(strip_ref(f[1]))[1] if f[1].lstrip().startswith('**') else clause(f[1])[0] for f in undesigned]
 mprog = nprog(maint_open)[0]
 tiles = [tile('completed', 'Tickets closed', f'{nclosed}<small> of {tot}</small>', f'{len(shipped_rel)} releases shipped' if shipped_rel else 'No release has shipped yet', pct(nclosed, tot),
-              capped(shipped_rel[-2:], 2) + (f'<span class="chip more">+{len(shipped_rel) - 2}</span>' if len(shipped_rel) > 2 else ''))]
+              capped(shipped_rel[-2:], 2, href=cpage) + (f'<a class="chip more" href="#completed">+{len(shipped_rel) - 2}</a>' if len(shipped_rel) > 2 else ''))]
 for v in cur_names:
     its = of(v); d = sum(1 for t in its if not t['open']); tl = tally(its)
     tiles.append(tile('current', 'Being built now', esc(v), (inline(tagline(v)) + ' · ' if tagline(v) else '') + f'{d} of {len(its)} closed' + (f'; {tl}' if tl else '; in review'), pct(d, len(its))))
-tiles.append(tile('maintenance', 'Maintenance', f'{len(maint_open)}<small> planned</small>', (f'{mprog} in progress · ' if mprog else '') + f'{len(maint_closed)} finished'))
+_mfin = f'{len(maint_closed)} finished'
+if maint_closed: _mfin = f'<a href="#{"completed" if PRODUCTS else "maintenance"}">{_mfin}</a>'      # where the finished maintenance work is listed
+tiles.append(tile('maintenance', 'Maintenance', f'{len(maint_open)}<small> planned</small>', (f'{mprog} in progress · ' if mprog else '') + _mfin))
 if planned:
-    tiles.append(tile('planned', 'Designed and waiting', f'{len(planned)}<small> releases</small>', f'{sum(nopen(v) for v in planned)} tickets, to {planned[-1]}', None, capped(planned, 2)))
+    tiles.append(tile('planned', 'Designed and waiting', f'{len(planned)}<small> releases</small>', f'{sum(nopen(v) for v in planned)} tickets, to {planned[-1]}', None, capped(planned, 2, nopen, vpage, 'planned')))
 if undesigned:
-    tiles.append(tile('future', 'Not yet designed', f'{len(undesigned)}<small> items</small>', 'between there and the goal', None, capped(und_names, 1)))
+    tiles.append(tile('future', 'Not yet designed', f'{len(undesigned)}<small> items</small>', 'between there and the goal', None, capped(und_names, 1, href=lambda n: 'future', more='future')))
 tiles = ''.join(tiles)
 # In progress: every ticket being built now, wherever it belongs; each is Building, or In review when flagged
 inprog = [t for t in render.order(TICKETS) if t['open'] and t.get('in_progress')]
