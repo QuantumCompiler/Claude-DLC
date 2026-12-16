@@ -13,8 +13,9 @@ it, the new one takes a free port and says so ("fixed": false). It:
   - keeps your verdict, note and "added" on each finding of a review (counsel_core.triage);
   - deletes a saved review when the page asks (the page confirms first; a running one is refused);
   - saves the settings through counsel_core.settings, which checks every value and writes all or nothing;
+  - starts a review on Orchestra's job-pack engine (counsel_core.engine);
   - relays between the page and the mod for what needs Claude Code: the creator's chat (the mod runs the
-    model), starting a review (the mod runs the review skill), and which view the page shows (the mod
+    model), sending a review (the mod runs the send skill), and which view the page shows (the mod
     sends the page to a view when a command names one). The mod posts its state (POST /mod/state), the
     page long-polls it (GET /api/state); the page queues events (POST /api/event), the mod long-polls
     them (GET /mod/events).
@@ -132,6 +133,48 @@ def valid_event(body) -> bool:
         return (isinstance(body.get('id'), str) and bool(archive.RUN_ID.match(body['id']))
                 and body.get('what', 'post') in ('post', 'report'))
     return False
+
+
+START_WAIT = 25  # seconds the page's Start review waits to hear that the run is prepared, or why not
+
+
+def start_review(body: dict, cwd: str | None, owner: str, relay) -> dict:
+    """The page's Start review, on Orchestra's engine. A server a Claude Code session started (owner is its
+    transcript) runs it as that session's, signed in as it is; one started from a terminal signs in by itself."""
+    from counsel_core import auto, engine, settings
+    mode = 'peer' if body.get('mode') == 'peer' else 'self'
+    text = lambda k: body.get(k, '').strip()  # noqa: E731
+    want = engine.want(mode, repo=text('repo') or cwd or str(Path.home()), context=body.get('context'),
+                       target=text('target') if mode == 'peer' else None, routine=text('routine') or 'default',
+                       base=text('base') if mode == 'self' else None, clone=body.get('clone'),
+                       keep_clone=body.get('clone') and body.get('keep_clone'), diff_only=body.get('diff'),
+                       skills=body.get('skills'), previous=body.get('from'), carry=body.get('carry'),
+                       others=body.get('others'))
+    if body.get('save'):
+        settings.save_defaults(mode, text('routine') or 'default')
+    session = Path(owner).stem if owner.endswith('.jsonl') else None
+    env = None if session else auto.clean_env()
+    run, out = engine.begin(want, session=session, env=env, wait_s=START_WAIT)
+    if out['status'] in ('fail', 'stopped', 'empty'):
+        raise ValueError(out.get('error') or 'the review did not start')
+    # elsewhere: not this session's folder, so the mod follows the newest review anywhere
+    relay.add_event({'kind': 'review_started', 'elsewhere': bool(text('repo') or body.get('clone') or body.get('diff'))})
+    if out['status'] == 'running':
+        threading.Thread(target=watch_review, args=(run, relay), daemon=True).start()
+    return {'ok': True, 'run_id': engine.review_id(out)}
+
+
+def watch_review(run: str, relay) -> None:
+    """Says why a review started here failed: nothing else would."""
+    from counsel_core import engine
+    try:
+        out = engine.wait(run)
+        while out['status'] == 'running':
+            out = engine.wait(run, 30)
+    except ValueError as e:
+        out = {'status': 'fail', 'error': str(e)}
+    if out['status'] == 'fail':
+        relay.add_event({'kind': 'review_failed', 'why': out.get('error') or 'the review failed'})
 
 
 def inbox_view(v: dict | None = None) -> dict:
@@ -778,6 +821,8 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             if path == '/api/event':
                 if not valid_event(body):
                     return self._json(400, {'error': 'unknown event'})
+                if body['kind'] == 'start_review':
+                    return self._answer(start_review, body, cwd, owner, relay)
                 relay.add_event(body)
                 return self._json(200, {'ok': True})
             if path == '/api/triage':

@@ -1,8 +1,9 @@
 """A review that a script waits for: `counsel.py gate`.
 
 Another tool (Orchestra's build runner) uses this as its review stage: it runs a self review of a repository's
-change in a Claude Code run of its own, the same run an automatic review uses (reading, git and counsel.py
-only), waits for it, and prints the findings. Unlike an automatic review:
+change in a Claude Code run of its own that does the whole review in one session (reading, git and counsel.py
+only), waits for it, and prints the findings. Until Orchestra's review_gate runs the job pack itself, it does not use the
+engine. Unlike an automatic review:
 
 - the model is pinned (`model`): the reviewers say `inherit`, and a run of its own would otherwise inherit the
   user's default model;
@@ -10,16 +11,18 @@ only), waits for it, and prints the findings. Unlike an automatic review:
 - the run is found by a gate id put in its environment, recorded by `runs.start`, not guessed from timing.
 
 Everything about the review itself (the routine, the skills, the hunter, the checks on findings) stays the
-review skill's, so a gate review is an ordinary review: it opens in the app like any other.
+same (assets/gate-review.md), so a gate review is an ordinary review: it opens in the app like any other.
 """
 from __future__ import annotations
 
 import json
+import re
 import secrets
+import shutil
 import subprocess
 import uuid
 
-from . import auto, runs
+from . import auto, paths, runs
 
 TIMEOUT = 3600  # one gate review, before it is stopped
 LEVELS = ('critical', 'medium', 'low')
@@ -38,10 +41,31 @@ def review_args(repo, base, routine, context=(), skills=None, previous=None, car
     return args
 
 
+def _quote(a: str) -> str:
+    return a if re.fullmatch(r'[A-Za-z0-9_./:@#!%+=,-]+', a) else '"' + a.replace('"', '\\"') + '"'
+
+
+def headless(args: list, cwd: str, claude: str | None = None) -> dict:
+    """A Claude Code run of its own that does the review in one session (assets/gate-review.md): it may read and
+    search, run counsel-review's own script (which reads git, safegit), start the review agents and write the
+    review's files; everything else is refused (dontAsk). Returns what to start it with: argv, cwd and env."""
+    script = paths.PLUGIN_ROOT / 'scripts' / 'counsel.py'
+    data = paths.data_dir()
+    text = (paths.PLUGIN_ROOT / 'assets' / 'gate-review.md').read_text()
+    prompt = text.replace('${CLAUDE_PLUGIN_ROOT}', str(paths.PLUGIN_ROOT)).replace(
+        '$ARGUMENTS', ' '.join(_quote(a) for a in args))
+    allowed = ['Read', 'Grep', 'Glob', 'Agent', f'Edit(/{data}/**)',  # Edit rules cover every file-writing tool
+               f'Edit(/{paths.default_work_dir()}/**)',  # the run's own folder (paths.work_dir)
+               f'Bash(python3 "{script}" *)', f'Bash(python3 {script} *)']
+    argv = [claude or shutil.which('claude') or 'claude', '-p', prompt, '--permission-mode', 'dontAsk',
+            '--allowedTools', *allowed, '--no-session-persistence', '--output-format', 'text']
+    return {'argv': argv, 'cwd': cwd, 'env': auto.clean_env()}
+
+
 def command(args: list, cwd: str, gate_id: str, session_id: str, model: str | None = None,
             claude: str | None = None) -> dict:
-    """What to start the gate's run with: auto.headless's command, keeping the session and pinning the model."""
-    cmd = auto.headless(args, cwd, claude)
+    """What to start the gate's run with: headless(), keeping the session and pinning the model."""
+    cmd = headless(args, cwd, claude)
     argv = list(cmd['argv'])
     i = argv.index('--no-session-persistence')
     argv[i:i + 1] = ['--session-id', session_id]

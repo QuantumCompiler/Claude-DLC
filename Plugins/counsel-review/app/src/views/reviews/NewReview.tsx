@@ -44,7 +44,7 @@ function OtherPath({ value, onText, onRead }: { value: string; onText: (v: strin
   )
 }
 
-/** New Review: self (my branch) or peer (a PR or MR), the repository or local copy, the routine and extra context; Start review sends it to the conversation. */
+/** New Review: self (my branch) or peer (a PR or MR), the repository or local copy, the routine and extra context; Start review runs it on Orchestra’s engine. */
 export function NewReview() {
   const [starter, setStarter] = useState<StarterAnswer | null>(null)
   const [routines, setRoutines] = useState<string[] | null>(null)
@@ -235,7 +235,7 @@ export function NewReview() {
   return (
     <Stack gap={5}>
       <div><a href="#/reviews">← Reviews</a></div>
-      <PageHeader title="New Review" subtitle="The review runs in your Claude Code conversation; it shows up under Reviews as it goes." />
+      <PageHeader title="New Review" subtitle="The review runs on its own, on Orchestra; it shows up under Reviews as it goes." />
       {starter && <Starter starter={starter} primary={false} />}
       {loadError && <Banner tone="bad">{'Could not read the defaults: ' + loadError}</Banner>}
       {!loadError && !routines && <Card><span style={DIM}>Loading…</span></Card>}

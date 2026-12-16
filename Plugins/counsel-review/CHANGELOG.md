@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.0
+
+- Reviews run on Orchestra's job-pack engine: from the command and skill, the app, automatic reviews and the MCP
+  server. Orchestra 0.12.5 or later is now required and comes in as a dependency; with it off, a new review says
+  what to turn on. Writing comments for a report, and `counsel.py gate`, run as before.
+- The app starts a review itself, without a turn in your conversation.
+- Security: in a review, the reviewers' `git -C` reaches only the folders they may read.
+
 ## 0.11.1
 
 - `page_server.py --preview PORT` for a one-click preview entry: the page needs no token link, so anything on this

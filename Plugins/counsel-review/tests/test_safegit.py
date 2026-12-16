@@ -9,10 +9,21 @@ from unittest import mock
 
 import support
 import counsel
-from counsel_core import auto, safegit
+from counsel_core import gate, safegit
 
 
 class Rules(unittest.TestCase):
+    def test_in_a_pack_run_git_looks_only_into_the_read_folders(self):
+        here = Path(__file__).resolve().parent
+        with mock.patch.dict(os.environ, {'COUNSEL_GIT_ROOTS': str(here)}):
+            self.assertEqual(safegit.command(['-C', str(here), 'log'])[-4:-3], [str(here)])
+            safegit.command(['-C', str(here / 'mod'), 'diff'])
+            for args in (['log'], ['-C', str(here.parent), 'log'], ['-C', str(here / '..'), 'log'], ['-C', '/', 'log']):
+                with self.subTest(args=args), self.assertRaisesRegex(ValueError, 'folder under review'):
+                    safegit.command(args)
+        with mock.patch.dict(os.environ, {'COUNSEL_GIT_ROOTS': ''}), self.assertRaises(ValueError):
+            safegit.command(['-C', str(here), 'log'])  # a diff-only review has no checkout
+
     def test_refused_forms(self):
         for args in (
             ['-c', 'core.pager=touch pwned', 'log'], ['-c', 'alias.x=!touch pwned', 'x'],
@@ -70,6 +81,6 @@ class Cli(support.DataDirCase):
         self.assertEqual(code, 0)
 
     def test_the_headless_runs_allow_no_git_of_their_own(self):
-        cmd = auto.headless(['self'], '.', 'claude')['argv']
+        cmd = gate.headless(['self'], '.', 'claude')['argv']
         self.assertFalse([a for a in cmd if a.startswith('Bash(git')])
 

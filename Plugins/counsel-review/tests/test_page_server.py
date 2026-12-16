@@ -203,9 +203,6 @@ class AppServerTest(unittest.TestCase):
         self.assertEqual(got['page'], {'version': 1, 'state': state})
         events = [{'kind': 'new_chat', 'args': 'a new routine'}, {'kind': 'say', 'text': 'A mix'},
                   {'kind': 'say', 'text': 'Use this checklist', 'attach': ['/tmp/checklist.md']},
-                  {'kind': 'start_review', 'mode': 'peer', 'target': '!97', 'routine': 'default', 'base': '', 'save': False},
-                  {'kind': 'start_review', 'mode': 'peer', 'target': 'https://github.com/a/b/pull/1', 'routine': 'default',
-                   'base': '', 'repo': '', 'clone': True, 'save': False},
                   {'kind': 'send_review', 'id': '20261212-144747-5e1d'},
                   {'kind': 'send_review', 'id': '20261212-144747-5e1d', 'what': 'report'}]
         for e in events:
@@ -226,8 +223,11 @@ class AppServerTest(unittest.TestCase):
         self.assertEqual((code, st['github']['set']), (200, False))
         for bad in ({'skills': ['Bad Name']}, {'from': 'yesterday'}, {'others': 'maybe'}, {'carry': 'yes'}):
             self.assertEqual(self.call('POST', '/api/event', {'kind': 'start_review', **bad})[0], 400)
-        self.assertEqual(self.call('POST', '/api/event', {'kind': 'start_review', 'mode': 'self', 'skills': ['bugs'],
-                                                          'from': '20261212-144747-5e1d', 'carry': True, 'others': 'judge'})[0], 200)
+        # a start the server takes runs on Orchestra's engine; with none here, it says what to turn on
+        code, out = self.call('POST', '/api/event', {'kind': 'start_review', 'mode': 'self', 'skills': ['bugs'],
+                                                     'from': '20261212-144747-5e1d', 'carry': True, 'others': 'judge'})
+        self.assertEqual(code, 400)
+        self.assertIn('enable the orchestra plugin', out['error'])
         self.assertEqual(self.call('POST', '/api/event', {'kind': 'send_review', 'id': '; rm -rf'})[0], 400)
 
     def test_the_store_routes_need_the_token_and_install_only_through_post(self):

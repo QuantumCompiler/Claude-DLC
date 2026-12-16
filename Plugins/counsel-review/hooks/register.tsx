@@ -1,14 +1,13 @@
 // Counsel Review's mod: the /counsel-review command, the status line, and the web app's bridge.
 // The web app (scripts/page_server.py serving app/dist/) shows the home page and every view; this mod
-// starts its server, sends it to the view a command names, runs the creator's model, and starts the
-// reviews the app asks for. The review itself is the plugin's skills and agents.
+// starts its server, sends it to the view a command names, runs the creator's model, and follows the
+// reviews the app starts. The review itself is Orchestra's engine running the plugin's job pack.
 // Every use of `$` stays in this file: the engine follows `$` only into functions declared here.
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import { parseArgs, toReviewArgs } from '../src/args'
-import { reviewEvent, routinesView, sendArgs } from '../src/app'
+import { routinesView, sendArgs } from '../src/app'
 import type { View } from '../src/app'
-import { runArgs } from '../src/setup'
 import {
   SYSTEM, TOOLS, asDraft, asEvents, attachOf, attachedBlock, attachedNames, checklistOf, choiceOf, newChat, pageState, pickedAnswer, renderPrompt, textOf,
   toolCalls, waitsForPerson,
@@ -108,7 +107,7 @@ async function refresh($: EngineInterface): Promise<void> {
 
 async function finish($: EngineInterface, s: HelperState): Promise<void> {
   if (s.phase === 'done' && s.counts !== null) $.ui.toast(countsText(s.counts))
-  if (s.phase === 'failed') $.ui.toast('The review stopped; the conversation says why')
+  if (s.phase === 'failed') $.ui.toast('The review stopped')
   // An open review page updates by itself; an app the review was started from goes to the finished review.
   if (showsReviewWhenDone && s.run_id !== null) await sendTo($, `reviews/${s.run_id}`)
   showsReviewWhenDone = false
@@ -282,7 +281,8 @@ async function listen($: EngineInterface, p: PageServer): Promise<void> {
       misses = 0
       const raw = JSON.parse(got.text) as { events?: Record<string, unknown>[] }
       for (const ev of raw.events ?? []) {
-        if (ev['kind'] === 'start_review') await startReviewFromApp($, ev)
+        if (ev['kind'] === 'review_started') followReview($, ev)
+        else if (ev['kind'] === 'review_failed') $.ui.toast(`Counsel Review: ${String(ev['why'] ?? 'the review failed')}`)
         else if (ev['kind'] === 'new_chat') await startChatWith($, typeof ev['args'] === 'string' ? ev['args'] : '', attachOf(ev['attach']))
         else if (ev['kind'] === 'send_review') sendReview($, ev)
         else if (ev['kind'] === 'auto') {
@@ -328,23 +328,12 @@ function sendReview($: EngineInterface, ev: Record<string, unknown>): void {
   runAfterCommand($, 'counsel-review:send', args)
 }
 
-/** Start review in the app: the review skill on its choices, as if /counsel-review:review had been typed. */
-async function startReviewFromApp($: EngineInterface, ev: Record<string, unknown>): Promise<void> {
-  const s = reviewEvent(ev)
-  const ready = runArgs(s)
-  if ('problem' in ready) {
-    $.ui.toast(ready.problem)
-    return
-  }
-  if (s.save) {
-    await runHelper($, ['settings', '--mode', s.mode, '--routine', s.routine])
-      .catch(err => $.ui.toast(failed('Could not save your defaults', err)))
-  }
+/** A review the app's server started on Orchestra's engine: follow it, and go to it when it finishes. */
+function followReview($: EngineInterface, ev: Record<string, unknown>): void {
   showsReviewWhenDone = true
   // A review of another repository (or of a clone) is not this folder's: follow the newest review anywhere.
-  watchAny = s.clone || s.diff || s.repo.trim() !== ''
+  watchAny = ev['elsewhere'] === true
   startPolling($)
-  runAfterCommand($, 'counsel-review:review', ready.args)
 }
 
 /** Answers one of the creator's tools; ask_choice and propose_draft only change what the pane shows. */

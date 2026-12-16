@@ -1,5 +1,4 @@
 // The web app's views and what its events carry, as plain values. Pure: no `$`.
-import type { Setup } from './setup'
 
 /** A view of the app: its hash route without the leading `#/`. */
 export type View = string
@@ -9,29 +8,6 @@ export function routinesView(args: string): View {
   const words = args.trim().split(/\s+/).filter(w => w !== '')
   if (words[0] === 'show' && words[1] !== undefined) return `routines/routine/${encodeURIComponent(words[1])}`
   return 'routines'
-}
-
-/** The page's Start review, as the setup that `runArgs` checks and turns into the review skill's arguments. */
-export function reviewEvent(e: Record<string, unknown>): Setup & { save: boolean } {
-  const text = (k: string): string => (typeof e[k] === 'string' ? (e[k] as string) : '')
-  return {
-    mode: text('mode') === 'peer' ? 'peer' : 'self',
-    target: text('target'),
-    routine: text('routine') || 'default',
-    base: text('base'),
-    repo: text('repo'),
-    clone: e['clone'] === true,
-    keepClone: e['keep_clone'] === true,
-    diff: e['diff'] === true,
-    routines: [],
-    context: Array.isArray(e['context']) ? (e['context'] as unknown[]).filter((c): c is string => typeof c === 'string') : [],
-    from: text('from'),
-    skills: Array.isArray(e['skills']) ? (e['skills'] as unknown[]).filter((c): c is string => typeof c === 'string') : [],
-    carry: e['carry'] === true,
-    others: text('others') === 'read' || text('others') === 'judge' ? (text('others') as 'read' | 'judge') : '',
-    note: '',
-    save: e['save'] === true,
-  }
 }
 
 /** The review id a Send event names, or null when it isn't one (the server checks too). */

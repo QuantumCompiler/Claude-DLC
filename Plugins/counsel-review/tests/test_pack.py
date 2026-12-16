@@ -25,8 +25,11 @@ class ReviewPack(support.DataDirCase):
         config = (self.tmp / 'config').resolve()
         self.data = config / 'plugins' / 'data' / 'counsel-review-local'
         self.work = (self.tmp / 'work').resolve()
+        signed_in = support.write(self.tmp, 'claude', '#!/bin/sh\necho \'{"loggedIn": true}\'\n')
+        signed_in.chmod(0o755)  # the engine asks `claude auth status` before its first agent
         patched = mock.patch.dict(os.environ, {'CLAUDE_CONFIG_DIR': str(config), 'CLAUDE_PLUGIN_DATA': str(self.data),
-                                               'COUNSEL_WORK_DIR': str(self.work)})
+                                               'COUNSEL_WORK_DIR': str(self.work),
+                                               'ORCHESTRA_CLAUDE_BIN': str(signed_in)})
         patched.start()
         self.addCleanup(patched.stop)
         support.install_starter(self.data)
@@ -88,6 +91,7 @@ class ReviewPack(support.DataDirCase):
             self.assertEqual(env['COUNSEL_AUTO'], '1')
             self.assertFalse([a for a in cmd if a.startswith('Bash(git')])
             self.assertIn('counsel.py" git', prompt)
+            self.assertEqual(env['COUNSEL_GIT_ROOTS'], str(self.repo.resolve()), 'their git looks only there')
             added = [cmd[i + 1] for i, a in enumerate(cmd) if a == '--add-dir']
             self.assertFalse([a for a in added if a.startswith(str(self.data))], 'agents never read the data folder')
 

@@ -45,9 +45,9 @@ class AutoCase(DataDirCase):
         return inbox.view()['items'][0]
 
     def fake_review(self, found, phase='done'):
-        """What the headless review leaves behind: a finished run of this PR."""
-        def launch(cmd, cwd, timeout):
-            self.launched = {'cmd': cmd, 'cwd': cwd}
+        """Stands in for the review on the engine: what it leaves behind is a finished run of this PR."""
+        def review(inputs):
+            self.launched = inputs
             d = runs.runs_dir() / time.strftime('%Y%m%d-%H%M%S-a1b2')
             d.mkdir()
             (d / 'state.json').write_text(json.dumps({'run_id': d.name, 'phase': phase, 'started_at': time.time(),
@@ -59,8 +59,8 @@ class AutoCase(DataDirCase):
                 'pr': {'number': 482, 'url': URL, 'title': 'Fix totals', 'author': 'sam'}}))
             counts = {lv: sum(1 for x in found if x['level'] == lv) for lv in ('critical', 'medium', 'low')}
             (d / 'findings.json').write_text(json.dumps({'findings': found, 'rejected': [], 'counts': counts}))
-            return 0, 'done'
-        return launch
+            return {'status': 'pass', 'result': {'run_id': d.name}, 'error': None}
+        return review
 
 
 class PolicyTest(AutoCase):
@@ -262,8 +262,6 @@ class HowItPostsTest(AutoCase):
         review, briefs = self.fake_review([finding('F1', 'medium')]), []
 
         def launch(cmd, cwd, timeout):
-            if not any('counsel-review:send' in c for c in cmd):
-                return review(cmd, cwd, timeout)
             d = sorted(runs.runs_dir().iterdir())[-1]
             for f in triage.picked(d)['findings']:
                 if f['pending']:
@@ -272,7 +270,7 @@ class HowItPostsTest(AutoCase):
             generated.generate(d)
             return 0, 'done'
         run = Runner()
-        out = auto.run('app-auto', KEY, check_signin=self.OK, launch=launch, runner=run)
+        out = auto.run('app-auto', KEY, check_signin=self.OK, review=review, launch=launch, runner=run)
         self.assertEqual((out['event'], out['report']), ('posted', 1))
         self.assertEqual(briefs, [({'decides': False, 'length': 'concise', 'human': 30, 'context': 'Keep it friendly.',
                                     'attachments': []}, '— bot')])
@@ -285,8 +283,7 @@ class HowItPostsTest(AutoCase):
         self.waiting()
         review = self.fake_review([finding('F1', 'medium')])
         run = Runner()
-        out = auto.run('app-auto', KEY, check_signin=self.OK, runner=run,
-                       launch=lambda c, w, t: review(c, w, t) if not any('send' in x for x in c) else (1, 'no'))
+        out = auto.run('app-auto', KEY, check_signin=self.OK, runner=run, review=review, launch=lambda c, w, t: (1, 'no'))
         self.assertEqual(out['event'], 'failed')
         self.assertIn('Generate report', out['why'])
         self.assertEqual(run.calls, [])
@@ -317,7 +314,7 @@ class MergeTest(AutoCase):
         found = [finding('F1', 'medium', title='Manual dispatch publishes from any branch'),
                  finding('F2', 'medium', start_line=4, end_line=4, title='Manual dispatch now publishes from a branch'),
                  finding('F3', 'low', title='Token scope too wide for build jobs')]
-        out = auto.run('app-auto', KEY, check_signin=self.OK, launch=self.fake_review(found), runner=run)
+        out = auto.run('app-auto', KEY, check_signin=self.OK, review=self.fake_review(found), runner=run)
         self.assertEqual((out['comments'], out['merged']), (2, 1))
         [call] = run.calls
         self.assertEqual(len(call['body']['comments']), 2)
@@ -329,7 +326,7 @@ class RunTest(AutoCase):
     def test_signed_out_is_said_and_tried_again_later(self):
         auto.save(policy(mode='post'))
         self.waiting()
-        out = auto.run('app-auto', KEY, launch=self.fake_review([]), runner=Runner(),
+        out = auto.run('app-auto', KEY, review=self.fake_review([]), runner=Runner(),
                        check_signin=lambda *a: {'ok': False, 'why': 'run claude auth login'})
         self.assertEqual((out['event'], out['why']), ('failed', 'run claude auth login'))
         self.assertIsNone(auto.why_not(auto.load('app-auto'), self.waiting(), None))
@@ -345,33 +342,31 @@ class RunTest(AutoCase):
         env = auto.clean_env()
         self.assertFalse(any(k.startswith('ANTHROPIC') for k in env))
 
-    def test_the_headless_run_may_only_review(self):
-        cmd = auto.claude_command(auto.normalized(policy(routine='default')), self.waiting(), 'claude')
-        self.assertEqual(cmd[:3], ['claude', '-p', f'/counsel-review:review peer {URL} --routine default --clone'])
-        self.assertEqual(cmd[cmd.index('--permission-mode') + 1], 'dontAsk')
-        allowed = cmd[cmd.index('--allowedTools') + 1:cmd.index('--no-session-persistence')]
-        self.assertFalse([a for a in allowed if a.startswith('Bash(git')])
-        self.assertTrue(any(a.startswith('Edit(//') for a in allowed))
-        self.assertFalse(any(a in ('Bash', 'Bash(*)', 'Bash(gh *)') for a in allowed))
-        self.assertIn('--diff-only', auto.review_args(auto.normalized(policy(copy='diff')), self.waiting()))
-        self.assertNotIn('--keep-clone', auto.review_args(auto.normalized(policy(copy='clone')), self.waiting()))
-        self.assertIn('--keep-clone', auto.review_args(auto.normalized(policy(copy='clone', keep_clone=True)), self.waiting()))
-        self.assertFalse(auto.normalized(policy(copy='diff', keep_clone=True))['keep_clone'])  # only with a clone
+    def test_what_a_policy_starts_the_review_with(self):
+        item = self.waiting()
+        given = auto.review_input(auto.normalized(policy(routine='default')), item)
+        self.assertEqual((given['mode'], given['target'], given['routine'], given['clone']), ('peer', URL, 'default', True))
+        self.assertNotIn('keep_clone', given)
+        diff = auto.review_input(auto.normalized(policy(copy='diff', keep_clone=True)), item)
+        self.assertEqual((diff['diff_only'], 'clone' in diff, 'keep_clone' in diff), (True, False, False))
+        self.assertTrue(auto.review_input(auto.normalized(policy(keep_clone=True)), item)['keep_clone'])
+        local = auto.review_input(auto.normalized(policy(copy='local', folder=str(self.tmp))), item)
+        self.assertEqual(local['repo'], str(self.tmp))
 
     def test_draft_mode_reviews_and_waits(self):
         auto.save(policy(approve_when='clean'))
         self.waiting()
         run = Runner()
-        out = auto.run('app-auto', KEY, check_signin=self.OK, launch=self.fake_review([finding('F1', 'low')]), runner=run)
+        out = auto.run('app-auto', KEY, check_signin=self.OK, review=self.fake_review([finding('F1', 'low')]), runner=run)
         self.assertEqual((out['event'], out['decision'], out['comments']), ('ready', 'approve', 0))
         self.assertEqual(run.calls, [])  # nothing posted
-        self.assertEqual(self.launched['cmd'][1], '-p')
+        self.assertEqual(self.launched['target'], URL)
         self.assertEqual([e['event'] for e in auto.read_log()], ['ready', 'started'])
         d = runs.runs_dir() / out['run_id']
         self.assertEqual(json.loads((d / 'auto.json').read_text())['policy'], 'app-auto')
         self.assertIsNone(auto.running())
         # Done at this commit: the next check leaves it alone.
-        self.assertEqual(auto.run('app-auto', KEY, check_signin=self.OK, launch=self.fake_review([]), runner=run),
+        self.assertEqual(auto.run('app-auto', KEY, check_signin=self.OK, review=self.fake_review([]), runner=run),
                          {'skipped': 'already reviewed at this commit'})
 
     def test_post_mode_posts_what_the_policy_allows(self):
@@ -379,7 +374,7 @@ class RunTest(AutoCase):
         self.waiting()
         run = Runner()
         found = [finding('F1', 'medium'), finding('F2', 'critical', fix='deny()', fix_lang='py'), finding('F3', 'low')]
-        out = auto.run('app-auto', KEY, check_signin=self.OK, launch=self.fake_review(found), runner=run)
+        out = auto.run('app-auto', KEY, check_signin=self.OK, review=self.fake_review(found), runner=run)
         self.assertEqual((out['event'], out['decision'], out['comments'], out['link']),
                          ('posted', 'request_changes', 1, URL + '#review-1'))
         [call] = run.calls
@@ -395,13 +390,9 @@ class RunTest(AutoCase):
         auto.save(policy(mode='post'))
         self.waiting()
         run = Runner()
-        launch = self.fake_review([])
-        def empty(cmd, cwd, timeout):
-            code, out = launch(cmd, cwd, timeout)
-            for f in runs.runs_dir().glob('*/findings.json'):
-                f.unlink()
-            return code, out
-        out = auto.run('app-auto', KEY, check_signin=self.OK, launch=empty, runner=run)
+        def empty(inputs):
+            return self.fake_review([])(inputs) | {'status': 'empty'}
+        out = auto.run('app-auto', KEY, check_signin=self.OK, review=empty, runner=run)
         self.assertEqual((out['event'], out['why']), ('skipped', 'nothing to review: no changes between the branch and its base'))
         self.assertEqual(run.calls, [])
 
@@ -409,15 +400,16 @@ class RunTest(AutoCase):
         auto.save(policy(mode='post'))
         self.waiting()
         run = Runner()
-        out = auto.run('app-auto', KEY, check_signin=self.OK, launch=lambda c, w, t: (1, 'gh: not logged in'), runner=run)
-        self.assertEqual((out['event'], out['why']), ('failed', 'Claude Code stopped with exit code 1'))
+        failed = {'status': 'fail', 'result': None, 'error': 'gh: not logged in'}
+        out = auto.run('app-auto', KEY, check_signin=self.OK, review=lambda i: failed, runner=run)
+        self.assertEqual((out['event'], out['why']), ('failed', 'gh: not logged in'))
         self.assertIn('gh: not logged in', open(out['output']).read())
         # Not tried again by itself at the same commit; a new commit gets a new try.
-        self.assertEqual(auto.run('app-auto', KEY, check_signin=self.OK, launch=self.fake_review([]), runner=run),
+        self.assertEqual(auto.run('app-auto', KEY, check_signin=self.OK, review=self.fake_review([]), runner=run),
                          {'skipped': 'the last try at this commit failed; see the log'})
         auto.save(policy(mode='post', rereview=True), old_name='app-auto')
         self.waiting(head_sha='NEWSHA')
-        out = auto.run('app-auto', KEY, check_signin=self.OK, launch=self.fake_review([], phase='reviewing'), runner=run)
+        out = auto.run('app-auto', KEY, check_signin=self.OK, review=self.fake_review([], phase='reviewing'), runner=run)
         self.assertEqual((out['event'], out['why']), ('failed', 'the review ended at reviewing, not done'))
         self.assertEqual(run.calls, [])
 

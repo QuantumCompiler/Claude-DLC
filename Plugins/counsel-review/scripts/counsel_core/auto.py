@@ -7,7 +7,7 @@ many) and what decision to make (approve when clean, request changes on a level,
 switched on only from the app; a new one starts in draft mode, where the review waits for your click.
 
 While Claude Code runs, the request checker hands each new request to consider(): one that a policy
-covers, within the day's limits, gets a headless `claude -p` review (run()), and then plain code, not
+covers, within the day's limits, gets a review on Orchestra's engine (run()), and then plain code, not
 Claude, picks the findings, sets the decision, generates the report and, in post mode, posts it. Every
 step goes in auto/log.jsonl.
 """
@@ -21,7 +21,7 @@ import time
 import tomllib
 from pathlib import Path
 
-from . import LEVELS, forge, paths
+from . import LEVELS, engine, forge, paths
 
 NAME = re.compile(r'^[a-z0-9][a-z0-9-]{0,47}$')
 COPIES = ('clone', 'diff', 'local')
@@ -455,36 +455,11 @@ def _take_lock(key: str, policy: str) -> None:
     os.replace(tmp, _lock())
 
 
-def review_args(p: dict, item: dict) -> list:
-    """The arguments of /counsel-review:review for this request under this policy."""
-    args = ['peer', item['url'], '--routine', p['routine']]
-    if p['copy'] == 'clone':
-        args.append('--clone')
-        if p['keep_clone']:
-            args.append('--keep-clone')
-    elif p['copy'] == 'diff':
-        args.append('--diff-only')
-    else:
-        args += ['--repo', os.path.expanduser(p['folder'])]
-    return args
-
-
-def _quote(a: str) -> str:
-    return a if re.fullmatch(r'[A-Za-z0-9_./:@#!%+=,-]+', a) else '"' + a.replace('"', '\\"') + '"'
-
-
-def claude_command(p: dict, item: dict, claude: str = 'claude') -> list:
-    """The headless Claude Code run: the review and nothing else. It may read and search, run
-    counsel-review's own script (which reads git, safegit), start the review agents and write in counsel-review's data folder;
-    everything else is refused (dontAsk), so it can't post, push or change your files."""
-    script = Path(__file__).resolve().parent.parent / 'counsel.py'
-    data = paths.data_dir()
-    prompt = '/counsel-review:review ' + ' '.join(_quote(a) for a in review_args(p, item))
-    allowed = ['Read', 'Grep', 'Glob', 'Agent', f'Edit(/{data}/**)',  # Edit rules cover every file-writing tool
-               f'Edit(/{paths.default_work_dir()}/**)',  # the run's own folder (paths.work_dir)
-               f'Bash(python3 "{script}" *)', f'Bash(python3 {script} *)']
-    return [claude, '-p', prompt, '--permission-mode', 'dontAsk', '--allowedTools', *allowed,
-            '--no-session-persistence', '--output-format', 'text']
+def review_input(p: dict, item: dict) -> dict:
+    """What a review of this request under this policy is started with (engine.want)."""
+    kind = {'clone': {'clone': True, 'keep_clone': p['keep_clone']}, 'diff': {'diff_only': True}}.get(p['copy'])
+    repo = str(paths.data_dir()) if kind else os.path.expanduser(p['folder'])
+    return engine.want('peer', repo=repo, target=item['url'], routine=p['routine'], **(kind or {}))
 
 
 def clean_env() -> dict:
@@ -521,19 +496,6 @@ def signed_in(claude: str | None = None, fresh: bool = False, runner=subprocess.
     return {'ok': ok, 'why': why}
 
 
-def headless(args: list, cwd: str, claude: str | None = None) -> dict:
-    """A Claude Code run of its own that runs the review skill with these arguments, limited the same way as
-    an automatic review. Returns what to start it with: argv, cwd and env."""
-    script = Path(__file__).resolve().parent.parent / 'counsel.py'
-    data = paths.data_dir()
-    prompt = '/counsel-review:review ' + ' '.join(_quote(a) for a in args)
-    allowed = ['Read', 'Grep', 'Glob', 'Agent', f'Edit(/{data}/**)', f'Edit(/{paths.default_work_dir()}/**)',
-               f'Bash(python3 "{script}" *)', f'Bash(python3 {script} *)']
-    argv = [claude or shutil.which('claude') or 'claude', '-p', prompt, '--permission-mode', 'dontAsk',
-            '--allowedTools', *allowed, '--no-session-persistence', '--output-format', 'text']
-    return {'argv': argv, 'cwd': cwd, 'env': clean_env()}
-
-
 def _launch(cmd: list, cwd: str, timeout: float) -> tuple[int, str]:
     env = clean_env()
     try:
@@ -556,18 +518,9 @@ def _keep_output(out: str) -> str:
     return str(f)
 
 
-def _find_run(url: str, since: float) -> Path | None:
+def runs_folder(run_id: str) -> Path:
     from . import runs
-    best = None
-    for d in runs.runs_dir().iterdir():
-        try:
-            st = json.loads((d / 'state.json').read_text())
-        except (OSError, ValueError):
-            continue
-        if st.get('inputs', {}).get('target') == url and st.get('started_at', 0) >= since - 5:
-            if best is None or st['started_at'] > best[0]:
-                best = (st['started_at'], d)
-    return best[1] if best else None
+    return runs.run_dir(run_id)
 
 
 def _upto(level: str) -> list:
@@ -721,9 +674,14 @@ def write_comments(d: Path, exe: str, launch) -> dict | None:
     return reps[-1]
 
 
+def _review(inputs: dict) -> dict:
+    """The review, on Orchestra's engine, with no session."""
+    return engine.review(inputs, env=clean_env(), timeout=RUN_SECONDS)
+
+
 def run(name: str, key: str, claude: str | None = None, launch=_launch, runner=forge.run_cli,
-        check_signin=signed_in) -> dict:
-    """Reviews one request under one policy, start to end: the headless review, then the post step. What
+        check_signin=signed_in, review=_review) -> dict:
+    """Reviews one request under one policy, start to end: the review, then the post step. What
     happened is logged and returned. Raises Busy when another automatic review is running."""
     from . import comments, inbox
     p = load(name)
@@ -750,25 +708,21 @@ def run(name: str, key: str, claude: str | None = None, launch=_launch, runner=f
         base['revoked'] = item['revoked']['run_id']
     try:
         log(base | {'event': 'started', 'mode': p['mode']})
-        t0 = time.time()
         exe = claude or shutil.which('claude') or 'claude'
-        cwd = os.path.expanduser(p['folder']) if p['copy'] == 'local' else str(paths.data_dir())
-        code, out = launch(claude_command(p, item, exe), cwd, RUN_SECONDS)
-        output = _keep_output(out)
-        d = _find_run(item['url'], t0)
-        if d is None or code != 0:
-            if code != 0:
-                why = f'Claude Code stopped with exit code {code}'
-            else:
-                why = 'Claude Code ended without starting the review'
-            return log(base | {'event': 'failed', 'why': why, 'output': output, 'run_id': d.name if d else None})
+        done = review(review_input(p, item))
+        output = _keep_output(json.dumps(done, indent=2))
+        run_id = engine.review_id(done)
+        if done['status'] in ('fail', 'stopped') or not run_id:
+            why = done.get('error') or 'the engine ended without starting the review'
+            return log(base | {'event': 'failed', 'why': why, 'output': output, 'run_id': run_id})
+        d = runs_folder(run_id)
+        if done['status'] == 'empty':  # no change between the branch and its base
+            return log(base | {'event': 'skipped', 'run_id': run_id,
+                               'why': 'nothing to review: no changes between the branch and its base'})
         st = json.loads((d / 'state.json').read_text())
         if st.get('phase') != 'done':
             return log(base | {'event': 'failed', 'run_id': d.name,
                                'why': st.get('error') or f"the review ended at {st.get('phase')}, not done"})
-        if not (d / 'findings.json').exists():  # the review found no change between the branch and its base
-            return log(base | {'event': 'skipped', 'run_id': d.name,
-                               'why': 'nothing to review: no changes between the branch and its base'})
         result = apply(d, p)
         if result.pop('writing'):
             made = write_comments(d, exe, launch)

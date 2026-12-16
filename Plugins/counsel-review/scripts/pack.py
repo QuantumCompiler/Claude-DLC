@@ -125,8 +125,12 @@ def _prepared(out: dict, s: dict, env: dict, run_dir: Path, result: dict) -> dic
         plan = {'run': [{'skill': p['name'], 'files': files, 'why': 'the routine runs every skill'} for p in pool],
                 'skipped': []}
         (run_dir / 'plan.json').write_text(json.dumps(plan, indent=2))
+    notes = {'context_left_out': left, 'context_missing': out['inputs'].get('context_missing'),
+             'others_error': (out.get('others') or {}).get('error')}
     return {'agents': agents, 'read_dirs': read + folders, 'write_dir': str(run_dir), 'env': env,
-            'result': result | ({'context_left_out': left} if left else {})}
+            # agents' git may only look into what they may read (counsel_core.safegit)
+            'agent_env': {'COUNSEL_GIT_ROOTS': os.pathsep.join(read + folders)},
+            'result': result | {k: v for k, v in notes.items() if v}}
 
 
 def _job(data: dict) -> tuple[str, Path, dict]:
@@ -215,7 +219,12 @@ def main(argv=None) -> int:
     if len(argv) != 1 or argv[0] not in STEPS:
         print(f"Usage: pack.py {'|'.join(STEPS)}", file=sys.stderr)
         return 2
-    print(json.dumps(STEPS[argv[0]](json.load(sys.stdin)), ensure_ascii=False))
+    try:
+        out = STEPS[argv[0]](json.load(sys.stdin))
+    except ValueError as e:  # what the caller is told: counsel_core.engine reads this line from the step's log
+        print(f'error: {e}', file=sys.stderr)
+        return 1
+    print(json.dumps(out, ensure_ascii=False))
     return 0
 
 

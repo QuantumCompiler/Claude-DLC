@@ -52,7 +52,7 @@ class GateTest(DataDirCase):
         self.assertEqual(argv[argv.index('--model') + 1], 'claude-sonnet-5-5')
         self.assertEqual(argv[argv.index('--permission-mode') + 1], 'dontAsk')
         prompt = argv[2]
-        for part in ('/counsel-review:review self', f'--base {self.base}', '--context /tmp/inventory.md'):
+        for part in ('Arguments: `self --repo', f'--base {self.base}', '--context /tmp/inventory.md'):
             self.assertIn(part, prompt)
         self.assertEqual(runs.load_state(out['run_id'])['inputs']['gate_id'], self.cmd['env']['COUNSEL_GATE_ID'])
 
@@ -95,8 +95,8 @@ class WorkDirTest(DataDirCase):
         self.assertFalse((work / r['run_id']).exists())
 
     def test_headless_commands_allow_the_work_folder(self):
-        from counsel_core import auto, paths
-        cmd = auto.headless(['self'], str(self.tmp))
+        from counsel_core import paths
+        cmd = gate.headless(['self'], str(self.tmp))
         self.assertIn(f'Edit(/{paths.default_work_dir()}/**)', cmd['argv'])
         self.assertEqual(cmd['env']['COUNSEL_WORK_DIR'], str(paths.default_work_dir()))
         self.assertNotIn('/.claude', str(paths.default_work_dir()))
