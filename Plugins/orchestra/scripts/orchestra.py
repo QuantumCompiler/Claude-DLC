@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from orchestra_core import conduct, controller, events, ledger, playbook, routines, runner, runs, statusbar  # noqa: E402
+from orchestra_core import conduct, controller, events, ledger, packs, playbook, routines, runner, runs, statusbar  # noqa: E402
 from orchestra_core import digest as dg  # noqa: E402
 from orchestra_core import phone  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
@@ -320,6 +320,38 @@ def cmd_build_wait(args) -> int:
     return _print_report(data_dir, state)
 
 
+def cmd_pack_start(args) -> int:
+    """Check a job pack, make its run and start it detached. Prints {"run_id"} or {"error"}."""
+    data_dir, loaded = _settings(args)
+    if not loaded["values"]["enabled"]:
+        print(json.dumps({"error": "Orchestra is off for this session (ORCHESTRA=off or the 'enabled' setting): "
+                                   "the job pack does not run."}))
+        return 1
+    try:
+        run_id = packs.start(data_dir, args.pack, Path(args.input), args.session, args.model)
+    except packs.PackError as exc:
+        print(json.dumps({"error": str(exc)}))
+        return 1
+    print(json.dumps({"run_id": run_id}))
+    return 0
+
+
+def cmd_pack_run(args) -> int:
+    """The detached process pack-start launches; not for a model to run."""
+    return packs.main(cfg.resolve_data_dir(args.data), args.run)
+
+
+def cmd_pack_wait(args) -> int:
+    """Wait for a job pack run; prints its result object (status "running" if it is not over yet)."""
+    try:
+        result = packs.wait(cfg.resolve_data_dir(args.data), args.run, args.wait)
+    except packs.PackError as exc:
+        print(json.dumps({"error": str(exc)}))
+        return 1
+    print(json.dumps(result))
+    return 0
+
+
 def _print_report(data_dir: Path, state: dict) -> int:
     rates = ledger.load_rates()
     if state.get("one_turn"):
@@ -580,6 +612,16 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--wait", type=float, help="seconds to wait in this call (default: playbook.check_wait_s)")
     p = sub.add_parser("playbook-report", help="the final report of this session's latest playbook run")
     p.add_argument("--session", required=True)
+    p = sub.add_parser("pack-start", help="check and start a job pack run: prints {\"run_id\"}")
+    p.add_argument("--pack", required=True, help="<plugin>:<job>")
+    p.add_argument("--input", required=True, help="a JSON file the pack's scripts get as `input`")
+    p.add_argument("--session", help="the calling session, if any")
+    p.add_argument("--model", help="the caller's model, for agents that inherit")
+    p = sub.add_parser("pack-run", help="the detached process of a job pack run (started by pack-start)")
+    p.add_argument("--run", required=True)
+    p = sub.add_parser("pack-wait", help="wait for a job pack run; prints its result object")
+    p.add_argument("--run", required=True)
+    p.add_argument("--wait", type=float, default=packs.WAIT_S, help="seconds to wait in this call")
 
     args, extra = parser.parse_known_args(argv)
     if args.command == "build-start":
@@ -590,6 +632,7 @@ def main(argv: list[str] | None = None) -> int:
                 "playbook-start": cmd_playbook_start, "build-start": cmd_build_start,
                 "playbook-report": cmd_playbook_report,
                 "build-runner": cmd_build_runner, "build-wait": cmd_build_wait,
+                "pack-start": cmd_pack_start, "pack-run": cmd_pack_run, "pack-wait": cmd_pack_wait,
                 "playbook-next": cmd_playbook_next, "tune": cmd_tune, "why": cmd_why,
                 "statusbar": cmd_statusbar, "conduct": cmd_conduct, "routines": cmd_routines, "verify": cmd_verify, "info": cmd_info, "settings": cmd_settings}
     try:

@@ -2,7 +2,7 @@
 
 Orchestra is a Claude Code plugin that lowers the API bill for long coding work. It moves reading and drafting onto cheaper Claude models, keeps bulky content out of the main conversation, and measures the result in dollars.
 
-Status: version 0.12.1. The ledger works; the saving parts are not built yet.
+Status: version 0.12.2. The ledger works; the saving parts are not built yet.
 
 ## Install locally
 
@@ -312,7 +312,7 @@ Every setting, with its default and what it does, is in [config/settings.default
 | `agents/` | Sub-agents: digest reader, inventory, draft, review (Tasks 03, 05), and the build playbook's draft and review |
 | `hooks/` | Gatekeeper hooks (Task 04), and the mod (`register.tsx`): status line, the **◆ Orchestra** button (the shared button row), and starting the settings page |
 | `src/` | The mod's pure logic: `statusline.ts`, `settings.ts`, `oldnames.ts` |
-| `scripts/` | Local scripts: settings, ledger, cache, controller, and the settings page's server. No model calls. |
+| `scripts/` | Local scripts: settings, ledger, cache, controller, the settings page's server, and the job pack engine (`orchestra_core/packs.py`: `pack-start` and `pack-wait`; nothing calls it yet, see `docs/job-packs-design.md`). No model calls. |
 | `app/` | The app's source (React 19 + TypeScript, built by Vite into the committed `app/dist/`) |
 | `app/vendor/ink/` | Ink's tokens and components, copied by `node Ink/scripts/sync.mjs Plugins/orchestra/app`; never edited by hand |
 | `vendor/ink-mod/` | Ink's shared button row (`buttonRow.tsx`), copied by `node Ink/scripts/sync.mjs --mod Plugins/orchestra`; never edited by hand |
