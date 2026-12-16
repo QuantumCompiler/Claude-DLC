@@ -77,7 +77,7 @@ export function App() {
       footer={<Select label="Theme" value={theme} onChange={e => setTheme(e.target.value as Theme)} options={THEMES} />}
     >
       <Stack gap={4}>
-        {down && <Banner tone="bad">The settings server is not answering. Run /orchestra:open again.</Banner>}
+        {down && <Banner tone="bad">The settings server is not answering. Run /orchestra:info open again.</Banner>}
         {view}
       </Stack>
     </AppShell>

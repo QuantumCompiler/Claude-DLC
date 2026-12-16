@@ -162,9 +162,9 @@ def cmd_tune(args) -> int:
             print("Nothing to apply.")
             return 0
         path = controller.apply(data_dir, props)
-        print(f"Applied to {path}. The previous file is kept: '/orchestra:tune --undo' puts it back.")
+        print(f"Applied to {path}. The previous file is kept: '/orchestra:create tune --undo' puts it back.")
     elif props:
-        print("Nothing has changed. '/orchestra:tune --apply' writes these; '/orchestra:tune --undo' then reverses it.")
+        print("Nothing has changed. '/orchestra:create tune --apply' writes these; '/orchestra:create tune --undo' then reverses it.")
     return 0
 
 

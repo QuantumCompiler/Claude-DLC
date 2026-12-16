@@ -44,7 +44,7 @@ export function Measurements() {
       <Loader state={state}>
         {d => (
           <Stack gap={3}>
-            {d.tasks.length === 0 && <EmptyState title="No recorded runs. /orchestra:record <task> <pass|fail> saves one." />}
+            {d.tasks.length === 0 && <EmptyState title="No recorded runs. /orchestra:conduct record <task> <pass|fail> saves one." />}
             {d.tasks.map(t => (
               <Card key={t.task} title={t.task}>
                 {t.error ? <span>{t.error}</span> : (
@@ -61,7 +61,7 @@ export function Measurements() {
                 {d.tune.proposals.map(p => (
                   <span key={p.key}><Mono>{`${p.key}: ${String(p.old)} → ${String(p.new)}`}</Mono> {p.evidence}</span>
                 ))}
-                {d.tune.proposals.length === 0 && <span>No changes proposed. <Mono>/orchestra:tune --apply</Mono> is how proposals are written.</span>}
+                {d.tune.proposals.length === 0 && <span>No changes proposed. <Mono>/orchestra:create tune --apply</Mono> is how proposals are written.</span>}
                 {d.tune.notes.map((n, i) => <Banner key={i} tone="info">{n}</Banner>)}
               </Stack>
             </Card>

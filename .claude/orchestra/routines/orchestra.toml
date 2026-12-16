@@ -14,7 +14,7 @@ check = [
   "node Ink/scripts/sync.mjs --check Plugins/orchestra/app",
   "test -f Plugins/orchestra/app/dist/index.html && grep -q '__TOKEN__' Plugins/orchestra/app/dist/index.html && ! grep -q '<script>' Plugins/orchestra/app/dist/index.html",
   "(cd Plugins/orchestra && python3 -m unittest discover -s tests)",
-  "(cd Plugins/orchestra && claude plugin test .)",
+  "(cd Plugins/orchestra && claude plugin validate . && claude plugin test .)",
 ]
 check_timeout = 1800
 max_rounds = 3

@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.10.0
+
+- The menu shows three commands: `/orchestra:conduct`, `/orchestra:create` and `/orchestra:info`. Each is a short router with a capability table; with no arguments `conduct` and `create` ask what to do (`info` prints the addresses at once). The steps moved into `references/` files. `build`, `port`, `routines` and `digest` stay as hidden skills (`user-invocable: false`) that the model can still start; `disable-model-invocation` is gone.
+- Old names keep working for two releases, answered by the mod, which says the new name each time. The table is removed in 0.13.0.
+
+  | Old | New |
+  | --- | --- |
+  | `/orchestra:conduct` | the same |
+  | `/orchestra:build …` | `/orchestra:conduct build …` (the skill stays hidden) |
+  | `/orchestra:port …` | `/orchestra:conduct port …` |
+  | `/orchestra:record …`, `/orchestra:compare …` | `/orchestra:conduct record …`, `/orchestra:conduct compare …` |
+  | `/orchestra:tune …` | `/orchestra:create tune …` (`--apply` now asks you to confirm first) |
+  | `/orchestra:settings` | `/orchestra:create settings` |
+  | `/orchestra:open` | `/orchestra:info open`, or the ◆ Orchestra button |
+  | `/orchestra:cost`, `/orchestra:status`, `/orchestra:why` | `/orchestra:info cost`, `status`, `why` |
+  | `/orchestra:routines …` | `/orchestra:info routines …` |
+  | `/orchestra:info`, `/orchestra:digest` | the same |
+
+- The ◆ Orchestra button, where there is no browser pane, opens the address through `/orchestra:info open --open <url>` instead of the removed `open` skill.
+- The app's own look: if `<data folder>/ui/custom.css` exists, the page links it after the built-in styles (at `/custom.css`; no other file of `ui/` is served). `/orchestra:create look` writes it, overriding Ink's `--ink-*` properties; "reset the look" deletes it.
+- Messages and app pages name the new commands. `orchestra.py info` keeps its shape; only the two command names inside it changed.
+
 ## 0.9.0
 
 - Routines and build skills are found from inside a git submodule: a build with `--root MCP/<name>` also reads the superproject's `.claude/orchestra/` (and its superproject's, for nested submodules). The submodule's own files win, then the superproject's, then yours. Their source reads `superproject`.

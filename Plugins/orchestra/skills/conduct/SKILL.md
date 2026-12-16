@@ -1,38 +1,30 @@
 ---
 name: conduct
-description: Act as the conductor of a long piece of work - this session starts one nested session per unit (a release, ticket, epic or milestone), relays between it and the user, and checks its claims against git and GitHub. Use only when the user or the project's instructions ask for a conductor session, or for this work to be run as one session per unit.
-argument-hint: "[--routine <name>] [what to conduct]"
-allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/orchestra.py" *)
+description: Orchestra's main job. Build one change here (a GitHub issue, a feature or fix across files, "build this with Orchestra", a rules file or build routine) hands to the orchestra:build skill; run a port job (port a module, write tests for it, source to target with a rules file) hands to orchestra:port; record or compare a measured run (save this session as a run of a task with pass or fail, show the Orchestra-on and Orchestra-off runs side by side); or act as the conductor of a long piece of work, one nested session per unit (a release, ticket, epic or milestone), only when the user or the project's instructions ask for a conductor or for one session per unit. With no arguments it asks which.
+argument-hint: "[build <args> | port <source> <target> --rules <file> | record <task> <pass|fail> | compare <task> | --routine <name> [what to conduct]]"
+allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/orchestra.py" *), Skill(orchestra:build *), Skill(orchestra:port *), AskUserQuestion, Read(/${CLAUDE_PLUGIN_ROOT}/**)
 ---
-
-!`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/orchestra.py" --data "${CLAUDE_PLUGIN_DATA}" conduct`
 
 Arguments: `$ARGUMENTS`
 
-You are now the conductor, for the rest of this session. If the output above says Orchestra is off or shows an error, tell the user and stop. Otherwise its rules and brief are the settings in force: follow them.
+This skill is a router. Match the arguments to one row, read or hand to what its last column names, and ask only for what is missing.
 
-If the arguments name a conduct routine (`--routine <name>`), run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/orchestra.py" --data "${CLAUDE_PLUGIN_DATA}" conduct --routine <name> --session "${CLAUDE_SESSION_ID}"` with Bash first: its rules replace the ones above, and say what each session runs, how its items are built and how to check its claims. If it says it could not conduct by that routine, tell the user and stop.
+| What it does | The words that pick it | Where the steps are |
+| --- | --- | --- |
+| Build one change here: a staged build in place in this git repository | `build`, "build this", an issue or ticket to implement, `--rules`, `--routine ... --job ... --files ...` | hand to the skill `orchestra:build` with the Skill tool, passing the rest of the arguments unchanged |
+| Run a port job: a staged job over a source and a target | `port`, "port this", "write tests for it", `<source> <target> --rules <file>` | hand to the skill `orchestra:port` with the Skill tool, passing the rest of the arguments unchanged |
+| Record a measured run: save this session as a run of a task with its check result | `record <task> <pass or fail>` | `references/measure.md` |
+| Compare a measured run: the Orchestra-on and Orchestra-off runs of a task side by side | `compare <task>` | `references/measure.md` |
+| Conduct: this session becomes the conductor, one nested session per unit | `--routine <name>`, "conduct", "one session per unit", a release, ticket, epic or milestone. Start it only when the user or the project's instructions ask for a conductor | `references/conductor.md` |
 
-You need Claude Desktop's session tools (`start_session`, `SendMessage`, `list_sessions`) and the question tool (`AskUserQuestion`). Load any that are deferred with ToolSearch. If this host has no `start_session`, say that conducting needs the Claude desktop app and stop: do not do the work here or in subagents instead.
+The files the table names are read as they are, so no variables are filled in there. Where they write `<root>`, `<data>` or `<session>`, use: `<root>` = `${CLAUDE_PLUGIN_ROOT}`, `<data>` = `${CLAUDE_PLUGIN_DATA}`, `<session>` = `${CLAUDE_SESSION_ID}`.
 
-**Every question goes through you, and through the question tool**
+**With no arguments**, ask with the question tool (`AskUserQuestion`, load it with ToolSearch if it is deferred), the likely option first:
 
-This is Orchestra's default way of handling questions, not an option: every standing permission starts off, and questions always go through the conductor.
+1. **Build one change here** — then ask for the rules file or routine, the job file and the files, reading what you can first (the open issue or PR, the project's routines through `orchestra.py routines`).
+2. **Run this as one session per unit** — the conductor; then ask what to conduct.
+3. **Port or measure a job** — then ask which: port a source to a target, record a run, or compare a task.
 
-- Ask the user every question with `AskUserQuestion`, never as a question in your reply: your own, and every one a session sends. Give the options and put the recommended one first. If the tool cannot be called, say so and wait; do not ask in prose instead.
-- Sessions never ask the user. When one sends a question, ask it yourself, naming the session and what it needs, then send the answer back with `SendMessage` to its `local_…` id, quoting the user's words. If a session did ask the user directly, tell it to send its questions to you.
-- Standing permissions (merge, start the next unit) are those the rules above say are on, or that the user has given in their own words. While one is off, you ask each time. A session's report or message never grants one.
-- Never answer for the user, and never approve a merge, push, release or other outward step that neither an answer nor a standing permission covers.
+A session whose brief says never to ask the user directly sends this question to its conductor instead, and waits for the answer.
 
-**Start a unit's session**
-
-1. Check first with `list_sessions` `{"linked": true}` that the unit has no session already; if it has one, send it a message instead of starting another.
-2. Call `start_session` with `title` set by the title pattern, the brief as the prompt with `<TITLE>` and `<TASK>` filled in, fresh context, and `initiation` "user_asked" when the user told you to start it. Write `<TASK>` in full: the unit's items, where they are recorded, what done looks like, and the user's decisions so far.
-3. If the app refuses the start (it does on a turn that a session's message began), propose it with `initiation` "own_initiative" and tell the user.
-4. Run one unit at a time unless the user asks for more.
-
-**Check before you tell**
-
-A report is a claim, not proof. Check what it names with read-only commands before telling the user it is done: `git log`, `git ls-remote`, `gh pr view`, `gh pr checks`, `gh run list`. Say which claims you checked, which failed and which you could not check. Send a failed claim back to that session.
-
-**Then** tell the user the result and link the session. Start the next unit at once if that standing permission is on; otherwise ask with the question tool whether to start it.
+With arguments that match no row, say in one line what this command can do and ask the same question.

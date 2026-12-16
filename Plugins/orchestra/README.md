@@ -2,7 +2,7 @@
 
 Orchestra is a Claude Code plugin that lowers the API bill for long coding work. It moves reading and drafting onto cheaper Claude models, keeps bulky content out of the main conversation, and measures the result in dollars.
 
-Status: version 0.9.0. The ledger works; the saving parts are not built yet.
+Status: version 0.10.0. The ledger works; the saving parts are not built yet.
 
 ## Install locally
 
@@ -28,23 +28,49 @@ claude --plugin-dir /path/to/Orchestra
 
 | Command | What it does |
 | --- | --- |
-| `/orchestra:open` | The Orchestra app: playbook runs, costs, measurements, activity and settings, in the browser pane; also the **◆ Orchestra** button above the prompt. See [The app](#the-app) |
+The menu shows three commands. Each is a short router: with arguments it does what they name, with none it asks (`info` prints the addresses at once).
+
+| Command | What it does |
+| --- | --- |
+| `/orchestra:conduct` | Orchestra's main job. With no arguments it asks: build one change here, run this as one session per unit, or port or measure a job |
+| `/orchestra:conduct build --rules <file> \| --routine <name> --job <file> --files a,b [...]` | The staged playbook for one change in place in a git repository (a GitHub issue across several files and docs): inventory (Haiku 5.5), brief, draft (Sonnet 5.5), check, review (this session's model), fix, report. It hands to the hidden skill `orchestra:build`, which a model or another skill may also start with the Skill tool (args `--rules <file> ...`). See [Build: a change in place](#build-a-change-in-place) |
+| `/orchestra:conduct port <source> <target> --rules <file>` | The same playbook over a source and a target. The rules file says what the job is (a port, writing tests, ...); see `bench/port-regex-partial/rules.md` and `bench/tests-gguf-utility/rules.md`. Hands to the hidden skill `orchestra:port` |
+| `/orchestra:conduct record <task> <pass\|fail>` | Save this session as a measured run of a task, with its check result |
+| `/orchestra:conduct compare <task>` | The on and off runs of a task side by side, with the difference in dollars and percent |
+| `/orchestra:conduct [--routine <name>]` | Makes this session a conductor: one nested session per unit of work, relayed and checked from here. A model starts it only when you or the project ask for that. See [Conduct: one session per unit](#conduct-one-session-per-unit) |
+| `/orchestra:create` | Makes or changes anything Orchestra holds. With no arguments it asks what: a build routine, conduct routine, build skill or rules file; a setting; thresholds; the app's look |
+| `/orchestra:create settings` | A settings page (in the browser pane) with every setting, grouped, to change and save for all projects or this project; see [Settings](#settings) |
+| `/orchestra:create tune [--apply \| --undo]` | Proposes threshold changes from the measured records, each with its evidence; `--apply` asks you to confirm, then writes them; `--undo` puts the previous file back |
+| `/orchestra:create look <change>` | Changes the app's look by writing `<data folder>/ui/custom.css`; "reset the look" deletes it. See [The app](#the-app) |
+| `/orchestra:create list \| show <name> \| check` | The build routines, conduct routines and build skills this project can use; `show` expands one, `check` checks them all. See [Routines and build skills](#routines-and-build-skills) |
 | `/orchestra:info` | The app's address for this computer, and for your phone with its code, printed in the conversation |
-| `/orchestra:settings` | A settings page (in the browser pane) with every setting, grouped, to change and save for all projects or this project; see [Settings](#settings) |
-| `/orchestra:status` | Version, whether Orchestra is on or off, the data folder, the thresholds in force, files marked "read directly" |
-| `/orchestra:cost` | This session's cost so far, by model, by agent and by token kind |
-| `/orchestra:record <task> <pass\|fail>` | Save this session as a measured run of a task, with its check result |
-| `/orchestra:compare <task>` | The on and off runs of a task side by side, with the difference in dollars and percent |
-| `/orchestra:port <source> <target> --rules <file>` | The staged playbook: inventory (Haiku 5.5), brief, draft (Sonnet 5.5), check, review (this session's model), fix, report. The rules file says what the job is (a port, writing tests, ...); see `bench/port-regex-partial/rules.md` and `bench/tests-gguf-utility/rules.md`. Only you can start it |
-| `/orchestra:build --rules <file> \| --routine <name> --job <file> --files a,b [...]` | The same playbook for one change in place in a git repository (a GitHub issue across several files and docs). A model or another skill may start it with the Skill tool: skill `orchestra:build`, args `--rules <file> ...`. See [Build: a change in place](#build-a-change-in-place) |
-| `/orchestra:routines [show <name> \| check]` | The build routines, conduct routines and build skills this project can use; `show` expands one, `check` checks them all. See [Routines and build skills](#routines-and-build-skills) |
-| `/orchestra:conduct [--routine <name>]` | Makes this session a conductor: one nested session per unit of work, relayed and checked from here. A model may start it when you or the project ask for that. See [Conduct: one session per unit](#conduct-one-session-per-unit) |
-| `/orchestra:tune [--apply \| --undo]` | Proposes threshold changes from the measured records, each with its evidence; `--apply` writes them, `--undo` puts the previous file back |
-| `/orchestra:why` | Explains this session's latest read-gate, output-filter and Digest decisions |
+| `/orchestra:info open` | The Orchestra app: playbook runs, costs, measurements, activity and settings, in the browser pane; also the **◆ Orchestra** button above the prompt. See [The app](#the-app) |
+| `/orchestra:info cost` | This session's cost so far, by model, by agent and by token kind |
+| `/orchestra:info status` | Version, whether Orchestra is on or off, the data folder, the thresholds in force, files marked "read directly" |
+| `/orchestra:info why` | Explains this session's latest read-gate, output-filter and Digest decisions |
+| `/orchestra:info routines [show <name> \| check]` | The same list, show and check of routines and build skills |
+
+Four skills are hidden from the menu (`user-invocable: false`) and stay open to the model: `build`, `port`, `routines` and `digest`.
+
+### Old names
+
+The old commands still work for two releases, through the mod (`src/oldnames.ts`), which says the new name each time. Without the mod a hidden name answers "can only be invoked by Claude" and a removed one is unknown. The table goes in 0.13.0.
+
+| Old | New |
+| --- | --- |
+| `/orchestra:build …` | `/orchestra:conduct build …` |
+| `/orchestra:port …` | `/orchestra:conduct port …` |
+| `/orchestra:record …`, `/orchestra:compare …` | `/orchestra:conduct record …`, `/orchestra:conduct compare …` |
+| `/orchestra:tune …` | `/orchestra:create tune …` |
+| `/orchestra:settings` | `/orchestra:create settings` |
+| `/orchestra:open` | `/orchestra:info open` |
+| `/orchestra:cost`, `/orchestra:status`, `/orchestra:why` | `/orchestra:info cost`, `/orchestra:info status`, `/orchestra:info why` |
+| `/orchestra:routines …` | `/orchestra:info routines …` |
+| `/orchestra:conduct`, `/orchestra:info`, `/orchestra:digest` | unchanged |
 
 ### Build: a change in place
 
-`/orchestra:build` runs inventory (Haiku 5.5), brief, draft (Sonnet 5.5, `orchestra-build`), check, review (the session's model, `orchestra-build-review`), fix (Sonnet 5.5; after two failed checks in a row, one step-up to the session's model), report. The session that starts it only relays Orchestra's next steps; the agents do the work. The draft agents can Read, Edit, Write, Grep and Glob, but not run commands: the check runs the build and tests, and its failures come back to the fix stage.
+`/orchestra:conduct build` runs inventory (Haiku 5.5), brief, draft (Sonnet 5.5, `orchestra-build`), check, review (the session's model, `orchestra-build-review`), fix (Sonnet 5.5; after two failed checks in a row, one step-up to the session's model), report. The session that starts it only relays Orchestra's next steps; the agents do the work. The draft agents can Read, Edit, Write, Grep and Glob, but not run commands: the check runs the build and tests, and its failures come back to the fix stage.
 
 Arguments:
 
@@ -98,7 +124,7 @@ Report saved: <path>
 A build routine says once how a project's changes are built, so each build names only its job and its files:
 
 ```
-/orchestra:build --routine item --job docs/tickets/42.md --files Sources/Sampler.swift,README.md
+/orchestra:conduct build --routine item --job docs/tickets/42.md --files Sources/Sampler.swift,README.md
 ```
 
 A **build skill** is a Markdown file holding one thing the drafter must keep. Its `when` globs (optional) say which
@@ -138,7 +164,7 @@ yours for every project in the data folder's `routines/` and `skills/`. A build 
 (`--root MCP/<name>`) also finds those folders in its superproject (and that one's, for nested submodules): source
 `superproject` in `routines list`, `show` and the report. A project's file wins over its superproject's, and that
 over yours, of the same name. For each value, the build's arguments win, then a rules file, then the routine, then the settings. The start
-output and the report name the routine, the skills used and the skills their `when` left out, and `/orchestra:tune`
+output and the report name the routine, the skills used and the skills their `when` left out, and `/orchestra:create tune`
 lists each routine's runs, passes, fix rounds and cost. The design is [docs/routines-design.md](docs/routines-design.md).
 
 ### Conduct: one session per unit
@@ -146,12 +172,12 @@ lists each routine's runs, passes, fix rounds and cost. The design is [docs/rout
 `/orchestra:conduct` (or asking for a conductor session) makes a long-lived session run a project as a series of nested sessions. It needs the Claude desktop app's session tools.
 
 - The **conductor** starts the sessions, passes their questions and reports to you and your answers back, and checks their claims (commits, pull requests, CI) with read-only git and `gh` commands before telling you.
-- **One nested session per unit**, directly under the conductor, one at a time unless you ask otherwise. It does all of the unit's work, including fixes in other repositories, using `/orchestra:build` for each item. It starts no sessions of its own; subagents are fine.
+- **One nested session per unit**, directly under the conductor, one at a time unless you ask otherwise. It does all of the unit's work, including fixes in other repositories, using `orchestra:build` (the hidden skill) for each item. It starts no sessions of its own; subagents are fine.
 - **Every question comes from the conductor**, through the question tool. This is how Orchestra works by default, and no setting changes it. Sessions never ask you directly: they send their question, its options and a recommendation to the conductor, which asks you and sends your words back.
 - **Standing permissions are off by default.** While one is off, the conductor asks you each time.
 - **Finished sessions stay** listed under the conductor as the record of their unit, and the conductor starts the next one.
 
-Each nested session gets its rules in a short brief, [assets/conduct-brief.md](assets/conduct-brief.md). Six settings, in `/orchestra:settings` (group **Conductor**) or the files under [Settings](#settings); set them for one project in `<conductor's project>/.claude/orchestra.json`:
+Each nested session gets its rules in a short brief, [assets/conduct-brief.md](assets/conduct-brief.md). Six settings, in `/orchestra:create settings` (group **Conductor**) or the files under [Settings](#settings); set them for one project in `<conductor's project>/.claude/orchestra.json`:
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
@@ -189,14 +215,16 @@ Every figure is computed from Claude Code's own session records and the prices i
 
 ## The app
 
-`/orchestra:open`, or the **◆ Orchestra** button above the prompt, opens a local web app in the desktop app's browser pane (in a terminal, your browser). In the desktop app Orchestra opens the pane itself, with no model call, and reuses a tab already showing the app.
+`/orchestra:info open`, or the **◆ Orchestra** button above the prompt, opens a local web app in the desktop app's browser pane (in a terminal, your browser). In the desktop app Orchestra opens the pane itself, with no model call, and reuses a tab already showing the app.
+
+**The app's look.** If `<data folder>/ui/custom.css` exists, the page links it after its own styles (served at `/custom.css`; no other file of `ui/` is served). `/orchestra:create look <change>` writes only that file, overriding Ink's `--ink-*` custom properties, and "reset the look" deletes it. A change CSS cannot make (a new page, a moved control) is a change to the plugin: `create` says so and offers to make it in a clone of the repository.
 
 | Page | Shows |
 | --- | --- |
 | Home | On or off, the latest session's cost, the latest playbook runs |
-| Runs | Every `/orchestra:build` and `/orchestra:port` run with its result; open one for its report, checks, reviews, diff and brief |
+| Runs | Every `/orchestra:conduct build` and `/orchestra:conduct port` run with its result; open one for its report, checks, reviews, diff and brief |
 | Costs | The 30 sessions Orchestra saw most recently, by model, agent and token kind |
-| Measurements | Recorded on and off runs per task, and what `/orchestra:tune` would propose |
+| Measurements | Recorded on and off runs per task, and what `/orchestra:create tune` would propose |
 | Activity | The read gate's, output filter's and Digest's latest decisions |
 | Settings | Every setting; see [Settings](#settings) |
 
@@ -256,17 +284,17 @@ It shows, for example, `orchestra $0.3259 · 1 sub-agent`.
 
 ## Switch one part off
 
-`digest.enabled` and `gatekeeper.enabled` (both `true` by default) turn Digest or Gatekeeper off on their own, in `<data folder>/settings.json` or `<project>/.claude/orchestra.json`. `/orchestra:status` shows every threshold in force and where it comes from. All settings, with their reasons, are in [config/settings.default.json](config/settings.default.json). The measured result is in [REPORT.md](REPORT.md).
+`digest.enabled` and `gatekeeper.enabled` (both `true` by default) turn Digest or Gatekeeper off on their own, in `<data folder>/settings.json` or `<project>/.claude/orchestra.json`. `/orchestra:info status` shows every threshold in force and where it comes from. All settings, with their reasons, are in [config/settings.default.json](config/settings.default.json). The measured result is in [REPORT.md](REPORT.md).
 
 ## Switch it off
 
 - For one session: start Claude Code with `ORCHESTRA=off` in the environment, for example `ORCHESTRA=off claude`.
-- Until changed: put `{"enabled": false}` in `settings.json` in the data folder (`/orchestra:status` shows where it is).
+- Until changed: put `{"enabled": false}` in `settings.json` in the data folder (`/orchestra:info status` shows where it is).
 - Completely: `claude plugin disable orchestra@orchestra-local --scope local`.
 
 ## Settings
 
-`/orchestra:settings` opens the app at its Settings page, with every setting in groups (switches, read gate, Digest, output filter, playbook, conductor, status line names, tuning): switches for on/off, number fields, model menus and text fields, each with what it does. In the desktop app it opens in Claude's browser pane; in a terminal, in your browser. Each setting shows its value in force and where it comes from. **Save to** picks the file for all projects or for this project. **Remove the … value** drops that file's own value, and **Save** writes every change at once. A value of the wrong kind, such as text in a number field, is refused, and nothing is saved. Changes apply on the next tool call; the status line picks up new names within 5 seconds. The two playbook model settings are shown for reference only, because the agent files pin those models. The page is served by `scripts/page_server.py`, which the mod starts on `127.0.0.1` at a random port, behind a random token; it saves through the same checks as `orchestra.py settings`, and stops by itself ten minutes after the tab is closed. If the mod isn't loaded, the same command prints the settings as text.
+`/orchestra:create settings` opens the app at its Settings page, with every setting in groups (switches, read gate, Digest, output filter, playbook, conductor, status line names, tuning): switches for on/off, number fields, model menus and text fields, each with what it does. In the desktop app it opens in Claude's browser pane; in a terminal, in your browser. Each setting shows its value in force and where it comes from. **Save to** picks the file for all projects or for this project. **Remove the … value** drops that file's own value, and **Save** writes every change at once. A value of the wrong kind, such as text in a number field, is refused, and nothing is saved. Changes apply on the next tool call; the status line picks up new names within 5 seconds. The two playbook model settings are shown for reference only, because the agent files pin those models. The page is served by `scripts/page_server.py`, which the mod starts on `127.0.0.1` at a random port, behind a random token; it saves through the same checks as `orchestra.py settings`, and stops by itself ten minutes after the tab is closed. If the mod isn't loaded, the same command prints the settings as text.
 
 Every setting, with its default and what it does, is in [config/settings.default.json](config/settings.default.json). You can also override them by hand with flat `{"key": value}` pairs in:
 
@@ -279,10 +307,10 @@ Every setting, with its default and what it does, is in [config/settings.default
 | --- | --- |
 | `.claude-plugin/plugin.json` | Plugin manifest |
 | `.claude-plugin/marketplace.json` | Local marketplace entry for installing from this folder |
-| `skills/` | Slash commands (`/orchestra:*`) and the skills that tell the main model when to use Digest |
+| `skills/` | The three slash commands (`conduct`, `create`, `info`, each a router with `references/`), the hidden skills (`build`, `port`, `routines`, `digest`) |
 | `agents/` | Sub-agents: digest reader, inventory, draft, review (Tasks 03, 05), and the build playbook's draft and review |
 | `hooks/` | Gatekeeper hooks (Task 04), and the mod (`register.tsx`): status line, and starting the settings page |
-| `src/` | The mod's pure logic: `statusline.ts`, `settings.ts` |
+| `src/` | The mod's pure logic: `statusline.ts`, `settings.ts`, `oldnames.ts` |
 | `scripts/` | Local scripts: settings, ledger, cache, controller, and the settings page's server. No model calls. |
 | `app/` | The app's source (React 19 + TypeScript, built by Vite into the committed `app/dist/`) |
 | `app/vendor/ink/` | Ink's tokens and components, copied by `node Ink/scripts/sync.mjs Plugins/orchestra/app`; never edited by hand |
