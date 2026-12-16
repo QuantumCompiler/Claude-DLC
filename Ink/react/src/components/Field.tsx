@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
+import { useEffect, useId, useRef, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { Icon } from './Icon'
 import s from './Field.module.css'
 
@@ -29,7 +29,21 @@ export function TextField({ label, hint, error, mono, id, className, ...rest }: 
   )
 }
 
-export type SearchBarProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value'> & {
+export type TextAreaProps = TextareaHTMLAttributes<HTMLTextAreaElement> & FieldFrame & { mono?: boolean }
+
+/** Several lines of text, with a label, a hint and an error like TextField. `rows` sets its height; it can be resized taller. */
+export function TextArea({ label, hint, error, mono, id, className, rows = 4, ...rest }: TextAreaProps) {
+  const auto = useId()
+  const fid = id ?? auto
+  return (
+    <Frame id={fid} label={label} hint={hint} error={error}>
+      <textarea id={fid} rows={rows} className={[s.area, error && s.invalid, mono && s.mono, className].filter(Boolean).join(' ')}
+        aria-invalid={error ? true : undefined} aria-describedby={error || hint ? `${fid}-msg` : undefined} {...rest} />
+    </Frame>
+  )
+}
+
+export type SearchBarProps =Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value'> & {
   value: string
   onChange: (value: string) => void
   /** Focus it with "/" from anywhere on the page (default on). */

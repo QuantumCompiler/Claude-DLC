@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import {
-  AppShell, Badge, Banner, Button, Card, EmptyState, FooterBar, Grid, Icon, IconButton, LevelBadge, Mono, PageHeader, Panel,
-  Progress, QrCode, SearchBar, Section, Segmented, Select, SideNav, Spinner, Stack, StatCard, TabBar, Table, Tabs, TextField, Toast, Toggle,
+  AppShell, Badge, Banner, Button, Card, EmptyState, FooterBar, Grid, Icon, IconButton, LevelBadge, Markdown, Mono, PageHeader, Panel,
+  Progress, QrCode, SearchBar, Section, Segmented, Select, SideNav, Spinner, Stack, StatCard, TabBar, Table, Tabs, TextArea, TextField, Toast, Toggle,
   useTheme, type Column, type IconName, type Level, type Theme,
 } from '@ink/react'
 import { tokens } from '@ink/tokens'
@@ -187,10 +187,28 @@ function Buttons() {
   )
 }
 
+const MARKDOWN_SAMPLE = `# A review skill
+
+## Investigate
+
+- Read **every** changed file, and the \`tests\` beside it
+- Follow *each* call across layers; see [the docs](https://example.com/docs)
+- A link like [this](javascript:alert) stays text
+
+| Level | Means |
+| --- | --- |
+| Critical | Data is lost |
+| Low | A nit |
+
+\`\`\`
+swift test --filter CacheTests
+\`\`\``
+
 function Fields() {
   const [q, setQ] = useState('')
   const [name, setName] = useState('sovereign-item')
   const [on, setOn] = useState(true)
+  const [notes, setNotes] = useState('')
   return (
     <Section id="fields" title="Fields and search">
       <Card subtitle="Press / anywhere to focus the search bar; Escape clears it.">
@@ -201,8 +219,13 @@ function Fields() {
               hint="Letters, numbers and hyphens." error={/^[a-z0-9-]+$/.test(name) ? undefined : 'Use letters, numbers and hyphens only.'} />
             <Select label="Model" defaultValue="sonnet" options={[{ value: 'haiku', label: 'Haiku 5.5' }, { value: 'sonnet', label: 'Sonnet 5.5' }, { value: 'opus', label: 'Opus 5.5' }]} />
           </Grid>
+          <TextArea label="Notes" rows={3} value={notes} onChange={e => setNotes(e.target.value)}
+            hint="Anything the reviewers should keep in mind." error={notes.length > 200 ? 'Keep it under 200 characters.' : undefined} />
           <Toggle checked={on} onChange={setOn} label="Review each build with counsel-review" />
         </Stack>
+      </Card>
+      <Card title="Markdown" subtitle="A small subset, drawn as elements: headings, lists, tables, code, bold, code, emphasis and http(s) links. Never HTML.">
+        <Markdown text={MARKDOWN_SAMPLE} />
       </Card>
     </Section>
   )

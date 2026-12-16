@@ -5,11 +5,12 @@ import { usePoll } from './lib'
 import { go, useRoute } from './router'
 import { Automation } from './views/Automation'
 import { Home } from './views/Home'
+import { Routines } from './views/Routines'
 import { Settings } from './views/Settings'
 
 /** The views this app draws. Every other view is still the old page's, at /counsel-review/classic.
  *  Keep in step with MOVED in assets/app.html. */
-const MOVED = ['home', 'automation', 'settings']
+const MOVED = ['home', 'automation', 'routines', 'settings']
 
 const VIEWS = ['home', 'reviews', 'automation', 'routines', 'create', 'store', 'settings']
 
@@ -40,7 +41,7 @@ function editing(): boolean {
   const a = document.activeElement
   if (a instanceof HTMLTextAreaElement || a instanceof HTMLSelectElement) return true
   if (a instanceof HTMLInputElement && !/^(button|checkbox|radio|range|submit)$/.test(a.type)) return true
-  return document.querySelector('[data-editing]') !== null  // an open policy form
+  return document.querySelector('[data-editing]') !== null  // an open policy form, routine form or skill editor
 }
 
 function followNav(state: StateAnswer['state']): boolean {
@@ -153,7 +154,8 @@ export function App() {
       )}
       {view === 'home' && <Home key={shown.current.n} onInbox={setWaiting} />}
       {view === 'automation' && <Automation key={shown.current.n} />}
-      {view === 'settings' &&<Settings key={shown.current.n} rest={route.rest} />}
+      {view === 'routines' && <Routines key={shown.current.n} rest={route.rest} />}
+      {view === 'settings' && <Settings key={shown.current.n} rest={route.rest} />}
     </AppShell>
   )
 }

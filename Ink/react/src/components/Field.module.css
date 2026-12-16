@@ -9,6 +9,15 @@
 }
 .box:focus-within { border-color: var(--ink-focus); box-shadow: 0 0 0 3px var(--ink-accent-soft); }
 .box.invalid { border-color: var(--ink-bad); }
+.area {
+  display: block; width: 100%; box-sizing: border-box; padding: var(--ink-space-2) var(--ink-space-3); resize: vertical;
+  background: var(--ink-surface-1); border: var(--ink-border) solid var(--ink-line-strong); border-radius: var(--ink-radius-s);
+  color: var(--ink-text); font: inherit; transition: border-color var(--ink-motion-fast) var(--ink-ease);
+}
+.area::placeholder { color: var(--ink-text-faint); }
+.area:focus { outline: 0; border-color: var(--ink-focus); box-shadow: 0 0 0 3px var(--ink-accent-soft); }
+.area.invalid { border-color: var(--ink-bad); }
+.area.mono { font-family: var(--ink-font-mono); font-size: var(--ink-text-s); }
 .input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: var(--ink-text); font: inherit; }
 .input::placeholder { color: var(--ink-text-faint); }
 .input::-webkit-search-cancel-button { display: none; }

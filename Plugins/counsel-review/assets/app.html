@@ -942,7 +942,7 @@
     var view = parts[0] || 'home';
     return { view: view === 'auto' ? 'automation' : view, rest: parts.slice(1) };  // #/auto: its old address
   }
-  var MOVED = ['home', 'automation', 'settings'];  // the views the new page (app/) draws; keep in step with MOVED in app/src/App.tsx
+  var MOVED = ['home', 'automation', 'routines', 'settings'];  // the views the new page (app/) draws; keep in step with MOVED in app/src/App.tsx
   function go(hash) { if (location.hash === hash) show(); else location.hash = hash; }
   function show() {
     timers.forEach(clearInterval); timers = [];
