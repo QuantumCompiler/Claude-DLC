@@ -64,8 +64,10 @@ atlas gets it at its next build. Two guards stop an old installed plugin from un
 
 - `atlas.json` names the oldest plugin version that may build it (`requires`);
 - every build records the plugin version and the commit it was built from, in `out/tickets/built-files.json` as
-  `{"plugin": "<version>", "commit": "<full sha of HEAD, "" outside git>", "files": [...]}`, and the gate refuses to go
-  backwards. The build also reads the older bare list of files (Sovereign's live page has one), which has no version or
+  `{"plugin": "<version>", "commit": "<full sha of HEAD, "" outside git>", "sources": "<sources digest>", "files": [...]}`,
+  and the gate refuses to go backwards. The sources digest is a sha256 over the git object ids, at that commit, of the
+  atlas's inputs (the config, the documents, a files source's queue folder; never the out folder), so a rebase or
+  squash merge, which leaves the commit out of main's history, still passes when main holds the same inputs. The build also reads the older bare list of files (Sovereign's live page has one), which has no version or
   commit; the gate notes that and goes on.
 
 The cost: a machine without the plugin cannot rebuild the atlas, and a project can no longer change the page's design in
@@ -204,7 +206,8 @@ The skill does the publishing, because only a session can call the artifact tool
    - the checkout is behind its upstream;
    - anything under `gate.clean` differs from HEAD;
    - the installed plugin is older than `requires`, or than the version that built the live page;
-   - **the live page was built from a commit that is not an ancestor of HEAD** (new: Sovereign's gate lets a branch
+   - **the live page was built from a commit that is not an ancestor of HEAD, and no commit within 500 back from HEAD
+     has its sources digest** (a rebase or squash merge passes with a note) (new: Sovereign's gate lets a branch
      that lacks another branch's tickets overwrite the newer page; `--diverged` overrides after the user says so);
    - the build fails or prints `CHECKS FAILED`.
 3. `atlas.py plan --live-files <list_files saved as JSON>` compares the built folder's hashes with it and prints one JSON

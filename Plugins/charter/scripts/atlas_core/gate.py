@@ -6,8 +6,11 @@ gate refuses, with one "refuse:" line and exit 1, at the first of: HEAD detached
 be fetched, the checkout behind it, a change under the config's gate.clean paths, the installed plugin older than
 the config's "requires", (with --live) the plugin older than the one that built the live page or the live page's
 commit not an ancestor of HEAD (--diverged overrides these two), the build failing or printing CHECKS FAILED.
+A live commit that is not an ancestor (or not in this clone) still passes, with a note, when HEAD or a commit within
+500 back from it has the same "sources digest" as the live record: a sha256 over the git object ids of the atlas's
+inputs (the config, the documents, a files source's queue folder), so a rebase or squash merge does not refuse.
 """
-import json, os, pathlib, re, subprocess, sys
+import hashlib, json, os, pathlib, re, subprocess, sys
 
 PLUGIN_DIR = pathlib.Path(__file__).resolve().parent.parent.parent
 BUILD = pathlib.Path(__file__).resolve().parent / 'build.py'
@@ -56,14 +59,57 @@ def head_commit(root):
 
 
 def read_record(path):
-    """A built-files.json: the new record {"plugin", "commit", "files"}, or the old bare list of files.
-    Returns {"plugin", "commit", "files"}; plugin and commit are None when the record holds none."""
+    """A built-files.json: the new record {"plugin", "commit", "sources", "files"}, or the old bare list of files.
+    Returns {"plugin", "commit", "sources", "files"}; plugin, commit and sources are None when the record holds none."""
     d = json.loads(pathlib.Path(path).read_text(encoding='utf-8'))
     if isinstance(d, list):
-        return {'plugin': None, 'commit': None, 'files': d}
+        return {'plugin': None, 'commit': None, 'sources': None, 'files': d}
     if isinstance(d, dict) and isinstance(d.get('files'), list):
-        return {'plugin': d.get('plugin') or None, 'commit': d.get('commit') or None, 'files': d['files']}
+        return {'plugin': d.get('plugin') or None, 'commit': d.get('commit') or None,
+                'sources': d.get('sources') or None, 'files': d['files']}
     raise ValueError('not a list of files, nor an object with a "files" list')
+
+
+def source_paths(root, config, cfg):
+    """The atlas's inputs, as paths relative to root: the config file, the documents it reads and, for a files
+    source, the queue folder. Never the out folder."""
+    def opt(*keys):
+        cur = cfg
+        for k in keys:
+            if not isinstance(cur, dict) or k not in cur: return None
+            cur = cur[k]
+        return cur
+    paths = [os.path.relpath(pathlib.Path(config).resolve(), pathlib.Path(root).resolve()).replace(os.sep, '/')]
+    docdir = opt('docs', 'dir') or ''
+    for name, default in (('roadmap', 'ROADMAP.md'), ('spec', 'SPEC.md'), ('milestones', 'MILESTONES.md')):
+        f = opt('docs', name)
+        f = default if f is None else f
+        if f: paths.append(os.path.normpath(os.path.join(docdir, f)).replace(os.sep, '/'))
+    if (opt('source', 'kind')) == 'files':
+        paths.append(os.path.normpath(opt('source', 'dir') or 'backlog').replace(os.sep, '/'))
+    return paths
+
+
+def sources_digest(root, config, cfg, commit):
+    """A sha256 over the git object ids of the atlas's inputs at `commit` (a missing path counts as absent), so
+    two commits with the same inputs have the same digest whatever their history. "" when there is no commit."""
+    if not commit: return ''
+    h = hashlib.sha256()
+    for p in source_paths(root, config, cfg):
+        spec = f'{commit}:' + (p if p.startswith('../') else './' + p)
+        r = git(root, 'rev-parse', '--verify', '--quiet', spec)
+        h.update(f'{p}\t{r.stdout.strip() if r.returncode == 0 else "absent"}\n'.encode())
+    return h.hexdigest()
+
+
+def same_content(root, config, cfg, live):
+    """True when HEAD, or a commit within 500 back from it, has the live record's sources digest."""
+    want = live['sources']
+    if not want and live['commit'] and git(root, 'cat-file', '-e', f'{live["commit"]}^{{commit}}').returncode == 0:
+        want = sources_digest(root, config, cfg, live['commit'])
+    if not want: return False
+    r = git(root, 'rev-list', '--max-count=500', 'HEAD')
+    return any(sources_digest(root, config, cfg, c) == want for c in r.stdout.split())
 
 
 def build_problem(returncode, stdout, stderr):
@@ -137,12 +183,16 @@ def gate(args):
             lc = live['commit']
             if lc:
                 if git(root, 'cat-file', '-e', f'{lc}^{{commit}}').returncode != 0:
-                    if args.diverged: print(f'note: --diverged: the live page was built from {lc}, which this clone does not have')
+                    if same_content(root, args.config, cfg, live):
+                        print(f'note: the live page was built from {lc}, which this clone does not have; its sources are the same as in this branch')
+                    elif args.diverged: print(f'note: --diverged: the live page was built from {lc}, which this clone does not have')
                     else: return refuse(f'the live page was built from {lc}, which this clone does not have; fetch it, or pass --diverged if the user says so')
                 else:
                     a = git(root, 'merge-base', '--is-ancestor', lc, 'HEAD')
                     if a.returncode == 1:
-                        if args.diverged: print(f'note: --diverged: the live page was built from {lc}, which is not an ancestor of HEAD')
+                        if same_content(root, args.config, cfg, live):
+                            print(f'note: the live page was built from {lc}, which is not an ancestor of HEAD; its sources are the same as in this branch')
+                        elif args.diverged: print(f'note: --diverged: the live page was built from {lc}, which is not an ancestor of HEAD')
                         else: return refuse(f'the live page was built from {lc}, which is not an ancestor of HEAD; this branch lacks work the live page has (pass --diverged if the user says so)')
                     elif a.returncode != 0:
                         return refuse(f'cannot compare {lc} with HEAD: {a.stderr.strip()}')

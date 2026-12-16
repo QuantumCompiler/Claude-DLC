@@ -9,7 +9,7 @@ Usage:
   --out      the folder to write: <dir>/index.html, and <dir>/tickets/ with one JSON per group (its
              tickets' rendered bodies, loaded when a ticket is shown), search.json (the home search) and
              built-files.json (the record of the build: {"plugin": the plugin's version, "commit": HEAD of --root, "" outside
-             git, "files": every file the build wrote, "summary": {"closed", "total", "building", "needs_you"}: the home page's figures, for the Library}; an older build's bare list of files, or a record without a summary, is read too). Serve the folder to look at it; it is not
+             git, "sources": a sha256 over the git object ids of the config, documents and queue folder at HEAD ("" outside git), "files": every file the build wrote, "summary": {"closed", "total", "building", "needs_you"}: the home page's figures, for the Library}; an older build's bare list of files, or a record without a summary, is read too). Serve the folder to look at it; it is not
              committed as one file, it is published as a version of the artifact
   --root     the repository the settings' paths are relative to (default: the current directory)
   --tickets  saved Jira search results, one or more JSON files (a Jira source only)
@@ -670,7 +670,9 @@ old = OUT / 'tickets/built-files.json'
 if old.exists():                    # a file an earlier build wrote and this one did not is stale: remove it
     for f in gate.read_record(old)['files']:        # the record is {"plugin", "commit", "files"}, or an older build's bare list
         if f not in written and f != 'tickets/built-files.json' and (OUT / f).is_file(): (OUT / f).unlink()
-put('tickets/built-files.json', json.dumps({'plugin': gate.plugin_version(), 'commit': gate.head_commit(ROOT),
+HEAD = gate.head_commit(ROOT)
+put('tickets/built-files.json', json.dumps({'plugin': gate.plugin_version(), 'commit': HEAD,
+                                            'sources': gate.sources_digest(ROOT, A.config, CFG, HEAD),
                                             'summary': {'closed': nclosed, 'total': tot, 'building': ', '.join(cur_names),
                                                         'needs_you': sum(1 for t in TICKETS if t['open'] and render.state_of(t)[0] == 'decide')},
                                             'files': sorted(written + ['tickets/built-files.json'])}, indent=1))
