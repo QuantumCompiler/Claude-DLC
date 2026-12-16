@@ -204,6 +204,12 @@ th,td{padding:6px 10px;border:1px solid var(--rule);text-align:left;vertical-ali
 th{background:var(--soft)}
 .gt{table-layout:fixed;min-width:420px}
 .gt th{width:50%}
+.lead{font-size:15px;font-weight:500}
+ol.crit{list-style:none;padding-left:0}
+ol.crit li{display:flex;gap:10px;margin:6px 0}
+.cn{color:var(--muted);font-variant-numeric:tabular-nums}
+.cmt{margin:10px 0;padding-left:10px;border-left:3px solid var(--rule)}
+.cmh{margin:0 0 4px;font-weight:600;color:var(--muted)}
 .box{display:inline-block;width:12px;height:12px;vertical-align:-1px;border:1.5px solid var(--muted);border-radius:3px}
 .box.done{background:var(--ok);border-color:var(--ok)}
 

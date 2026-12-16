@@ -108,7 +108,10 @@ Sovereign's format, adopted as it is, so its 979 ticket files move over unedited
 | `blocked_by`, `parent` | Ticket numbers |
 | `created`, `closed` | Dates |
 
-The body is markdown in the callout layout; `## Comments` holds comments. `releases.md` has one `## <title>` section per
+The body is markdown in the callout layout; `## Comments` holds comments. A ticket body in the callout layout (a
+`> [!NOTE]`-style callout, with `## Description` and `## Acceptance criteria`) is split as the reference atlas splits it:
+the lead paragraph, "What done looks like", "All criteria", Constraints, Approach, Decisions and Comments panels under the
+six chips; any other body is split by its headings. `releases.md` has one `## <title>` section per
 release: `state:`, optional `pr:` and `pr-status:`, then the story. Maintenance is a release whose title starts with
 the configured prefix. `atlas.py check` validates all of it, as `backlog.py check` does, and a build stops when it
 fails.

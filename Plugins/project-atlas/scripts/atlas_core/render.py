@@ -174,8 +174,93 @@ def panel(name, body, count=None, extra=''):
     return (f'<details class="pn" open><summary><span class="pnn">{name}</span>{extra}'
             + (f'<span class="pnc">{count}</span>' if count else '') + f'</summary><div class="pnb">{body}</div></details>')
 
+CALLOUT_LINE = re.compile(r'^>\s*\[!\w+\]\s*$', re.M)
+
+def template_sections(md):
+    """A callout-format ticket's '## ' sections as {name: text}, callout markers and '> ' dropped; None when the
+    body has no callout, or lacks '## Description' or '## Acceptance criteria' (it is then split by its headings)."""
+    md = (md or '').replace('\r\n', '\n')
+    if not CALLOUT_LINE.search(md): return None
+    lines = [re.sub(r'^> ?', '', l) for l in md.split('\n')]
+    out = {}; cur = None
+    for l in lines:
+        if re.match(r'^\[!\w+\]\s*$', l): continue
+        m = re.match(r'^## (.+?)\s*$', l)
+        if m: cur = m.group(1); out[cur] = []; continue
+        if cur: out[cur].append(l)
+    if 'Description' not in out or 'Acceptance criteria' not in out: return None
+    return {k: '\n'.join(v).strip() for k, v in out.items()}
+
+def bullets(text):
+    """The top-level list items of a section, each joined into one line."""
+    items = []
+    for l in text.split('\n'):
+        m = re.match(r'^(?:[-*]|\d+\.)\s+(.*)$', l)
+        if m: items.append(m.group(1))
+        elif items and l.startswith('  ') and l.strip(): items[-1] += ' ' + l.strip()
+    return items
+
+def lead_split(par):
+    """The first two sentences of a paragraph, and the rest ('' when it is short or would cut a span in two)."""
+    ss = re.split(r'(?<=[.!?])\s+(?=[A-Z#`*(])', par)
+    if len(ss) <= 3: return par, ''
+    lead = ' '.join(ss[:2])
+    if lead.count('`') % 2 == 0 and lead.count('**') % 2 == 0: return lead, ' '.join(ss[2:])
+    return par, ''
+
+def comments_html(text):
+    """A '## Comments' section: each '### <date> · <who>' heading and its words; (html, number of entries)."""
+    parts = re.split(r'^### (.+?)\s*$', text, flags=re.M)
+    if len(parts) < 3: return render_body(text), 0
+    return ('<div class="comments">' + ''.join(
+        f'<div class="cmt"><p class="cmh">{inline(parts[k])}</p>{render_body(parts[k+1].strip())}</div>'
+        for k in range(1, len(parts), 2)) + '</div>', len(parts) // 2)
+
+def template_panels(S, record, record_name):
+    """The chips and panels of a callout-format ticket, as the reference atlas splits them."""
+    out = {c: [] for c, _ in CHIPS}
+    parts = re.split(r'^### (.+?)\s*$', S['Description'], flags=re.M)
+    desc = parts[0].strip(); dsub = {parts[k]: parts[k+1].strip() for k in range(1, len(parts), 2)}
+    first, _, more = desc.partition('\n\n'); lead, rest = lead_split(first.replace('\n', ' '))
+    rest = (rest + '\n\n' + more).strip()
+    if lead.strip() or rest:
+        out['desc'].append(panel('Description', (f'<p class="lead">{inline(lead)}</p>' if lead.strip() else '')
+                                 + (render_body(rest) if rest else '')))
+    for k in ('User story', 'Background'):
+        if dsub.get(k): out['desc'].append(panel(k, render_body(dsub[k])))
+    for k, v in dsub.items():
+        if k not in ('User story', 'Background') and v: out['desc'].append(panel(inline(k), render_body(v)))
+    crit = bullets(S['Acceptance criteria'])
+    pr = [(g, z) for c in crit for g, z in re.findall(
+        r'\*\*Given\*\*\s*(.*?)\s*\*\*then\*\*\s*(.*?)(?=\s*\*\*Given\*\*|$)', c, flags=re.I | re.S)]
+    if pr:
+        out['ac'].append(panel('What done looks like', '<div class="tw"><table class="gt"><thead><tr><th>Given</th><th>Then</th></tr></thead><tbody>'
+                               + ''.join(f'<tr><td>{inline(g)}</td><td>{inline(z)}</td></tr>' for g, z in pr) + '</tbody></table></div>', len(pr)))
+    if crit and len(crit) > len(pr):
+        out['ac'].append(panel('Criteria' if not pr else 'All criteria', '<ol class="crit">' + ''.join(
+            f'<li><span class="cn">{k+1:02d}</span><span>{inline(c)}</span></li>' for k, c in enumerate(crit)) + '</ol>', len(crit)))
+    if S.get('Constraints'): out['ac'].append(panel('Constraints', render_body(S['Constraints']), len(bullets(S['Constraints'])) or None))
+    names = {'Technical approach': 'Approach', 'Decision log': 'Decisions'}
+    place = {'Testing': 'test', 'Notes': 'notes', 'Open questions': 'oq', 'Decision log': 'notes'}
+    comments = ''
+    for k, v in S.items():
+        if k in ('Description', 'Acceptance criteria', 'Constraints') or not v: continue
+        if k == 'Comments': comments = v; continue
+        nb = len(bullets(v)); g = place.get(k, 'ctx')
+        if g == 'test': n = None
+        elif g == 'oq': n = nb or None
+        else: n = nb if nb and k not in ('Technical approach', 'Notes') else None
+        out[g].append(panel(esc(names.get(k, k)), render_body(v), n))
+    if comments:
+        body, n = comments_html(comments); out['notes'].append(panel('Comments', body, n or None))
+    if record:
+        out['desc'].append(panel('What shipped', record, None, f'<span class="src">from {esc(record_name)}</span>'))
+    return out
+
 def sections(t, panels=None, record='', record_name=''):
     """The ticket's body as {chip: [panel html]}."""
+    S = template_sections(t.get('body'))
+    if S is not None: return template_panels(S, record, record_name)
     panels = panels or {}; out = {c: [] for c, _ in CHIPS}
     pre, secs = split_body(t.get('body'))
     def wrap(name, lines):
