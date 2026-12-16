@@ -132,11 +132,12 @@ model asks first; choosing "a review skill" then opens the chat.
 
 ### Changing the app's look locally
 
-An installed plugin's files are replaced on update, so local changes must live in the data folder. Both apps are one
-`assets/app.html`; each page server adds one thing: if `<data>/ui/custom.css` exists, it is served after the built-in
-styles, and `create` writes only there (overriding the page's custom properties; Ink's `--ink-*` once the app uses
-Ink). "Reset the look" deletes the file. A change CSS cannot make (new pages, moved controls) is a change to the
-plugin: `create` says so and offers to make it in a clone of the repository, installed from that clone.
+An installed plugin's files are replaced on update, so local changes must live in the data folder. Each page server
+adds one thing: if `<data>/ui/custom.css` exists, it is linked as a stylesheet after the built-in styles, and
+`create` writes only there, overriding custom properties (Ink's `--ink-*` where the app is built on Ink: Orchestra's
+built app in `app/dist/`; counsel-review's `assets/app.html` until it moves). "Reset the look" deletes the file. A
+change CSS cannot make (new pages, moved controls) is a change to the plugin: `create` says so and offers to make it
+in a clone of the repository, rebuild, and install from that clone.
 
 ### Adding a capability later
 
