@@ -1,7 +1,8 @@
 # Design: personas, a suite of agentic plugins that works like a company
 
-Status: proposed. The decisions the user still has to make are [at the end](#decisions-for-the-user). Design only:
-no plugin code changes with this document.
+Status: proposed. Two things are still open: [whether a persona needs Orchestra](#open-does-a-persona-need-orchestra) and
+[the two new plugins' names](#open-names). The other decisions are recorded [at the end](#decisions). Design only: no
+plugin code changes with this document.
 
 ## Goal
 
@@ -25,11 +26,45 @@ ledger or conductor. There are two ways to plug in.
 | --- | --- | --- |
 | Holds | Routines, skills and agent prompts | Its own engine, for work Orchestra's stages cannot do |
 | Run by | Orchestra's runner, stages, gates and ledger | Itself; Orchestra calls it as a flow step or a build's gate |
-| Orchestra | A declared dependency | Optional: it works alone |
+| Orchestra | [Open](#open-does-a-persona-need-orchestra): required, or optional with a simpler path alone | Optional: it works alone |
 | Example | Product, Design | Counsel Review, through `review_gate`; Project Atlas, its builder and gate |
 
 A persona is a content plugin unless it needs code Orchestra should not hold: Counsel Review's hunter, reviewers and
 app, or Atlas's page builder. A content plugin may still ship scripts that its checks run.
+
+### Open: does a persona need Orchestra?
+
+This asks about content plugins only. In both options the persona plugs into Orchestra and carries none of its
+machinery.
+
+| | A: works alone, better with Orchestra | B: Orchestra required |
+| --- | --- | --- |
+| Without Orchestra | The verb still works: the session reads the persona's skills and follows them itself, running checks with its shell | The persona does nothing |
+| With Orchestra | Cheap staged agents, gates, the ledger, flows, nesting | The same |
+| Orchestra switched off for a session | Falls back to the simple path | The persona stops too |
+| "Orchestra is the engine" | The engine is an accelerator: routines are written for it, and also read as instructions | The engine is the only thing that runs a routine |
+| Paths to build and test | Two for every verb | One |
+| Risk | The two paths drift: a routine passes one way and not the other | An Orchestra change can break every persona at once |
+| Cost of running | Alone, everything runs on the session's model, unmeasured | Cheap models and measured |
+| Install | Just the persona | The persona and Orchestra, across two marketplaces (not tested) |
+| Possible only here | Someone takes one persona without the rest; a persona keeps working in a host without Orchestra's mod | Personas can rely on flows, gates and the cost tree from their first line |
+
+**What A needs from a persona**, beyond B:
+
+- `plugin.json` lists no dependency; the verb skill checks whether Orchestra is installed and on, and takes one path or
+  the other;
+- every build skill and agent prompt reads correctly as plain instructions to a session, with no engine-only step;
+- every check runs from the shell without Orchestra's scripts;
+- no flow is needed for the verb itself (flows, nesting and `ask` steps exist only with Orchestra);
+- a test of the alone path for every routine.
+
+The persona never gets a runner, ledger or conductor of its own; "alone" means the model following the skill.
+
+**Recommendation: B to start.** The plugins here are all the user's own and installed together, there is one path to
+keep right, and moving a persona from B to A later only adds a path. Moving from A to B takes something away from
+whoever used it alone.
+
+### Declaring the dependency
 
 `plugin.json` takes a `dependencies` list, and `claude plugin validate` accepts `"orchestra@orchestra-local"` in it.
 Every plugin here is its own marketplace, so the depending one also has to allow Orchestra's
@@ -45,8 +80,24 @@ Every plugin here is its own marketplace, so the depending one also has to allow
 | Engineering Manager | `orchestra` | Assigns work to cheaper engineers, runs builds and conductors | Tickets, build routines and skills | Code; a ticket's flags, comments and close | `/orchestra:conduct` | ships |
 | Staff and Principal reviewer | `counsel-review` | Reviews changes | The diff, tickets, review routines | Findings, the report, PR comments | `/counsel-review:run` | ships |
 
-Names (`product`, `design`) and the two new verbs are proposals. One persona is one plugin, and each keeps the three
+`product` and `design` stand in for [names still to be chosen](#open-names). One persona is one plugin, and each keeps the three
 commands of [plugin-commands-design](plugin-commands-design.md).
+
+### Open: names
+
+The user wants company-style names, in the spirit of Orchestra and Counsel Review. The name sets the plugin's id and
+folder, so it is chosen before step 3.
+
+| Persona | Name | Commands | Why |
+| --- | --- | --- | --- |
+| Product | **Charter** (recommended) | `/charter:spec` | A charter says what is to be built and what counts as done |
+| | Libretto | `/libretto:spec` | Orchestra's own world: the text the performance follows |
+| | Commission | `/commission:spec` | A commission states the work, its terms and what counts as delivered |
+| | Brief Room (`brief-room`) | `/brief-room:spec` | Where the team is briefed before work; named like Counsel Review |
+| Design | **Atelier** (recommended) | `/atelier:review` | A design studio where work is made and critiqued |
+| | Studio Review (`studio-review`) | `/studio-review:review` | Named like Counsel Review: who, and what they do |
+| | Maquette | `/maquette:review` | The scale model made before the real thing |
+| | Drafting Table (`draft-table`) | `/draft-table:review` | Where a design is drawn before it is built |
 
 A day in the company:
 
@@ -64,7 +115,7 @@ Every arrow is a file in the repository or a routine step. No arrow is one plugi
 
 ```
 Plugins/<id>/                       a content plugin
-  .claude-plugin/{plugin.json, marketplace.json}    plugin.json depends on orchestra
+  .claude-plugin/{plugin.json, marketplace.json}    plugin.json depends on orchestra (option B)
   persona.json                      what the engine needs to know (below)
   skills/{create,info,<verb>}/      the three visible commands; anything else user-invocable: false
   routines/*.toml                   the persona's routines
@@ -277,7 +328,7 @@ Each step is one `/orchestra:build` job or a few, ships on its own, and waits on
 | --- | --- | --- | --- |
 | 1 | project-atlas | The `files` source and `check` (underway); `## Design` in its checks and page | |
 | 2 | orchestra | `persona.json` discovery, `personas.enabled`, `<id>:<routine>` routines and skills from a persona plugin | |
-| 3 | product | Content plugin: `create`, `info`, `spec`; build routines `idea-to-spec` and `spec-to-tickets`; test the cross-marketplace dependency install | 1, 2 |
+| 3 | product | Content plugin: `create`, `info`, `spec`; build routines `idea-to-spec` and `spec-to-tickets`; test the cross-marketplace dependency install (option A: the alone path and its tests) | 1, 2, the two open decisions |
 | 4 | orchestra | The `run` contract; `review_gate` for any persona | 2 |
 | 5 | counsel-review | `run` as a name for `gate`, `persona.json` | 4 |
 | 6 | orchestra | Runs keyed by run id; `flow` routines with `run`, `agent`, `check`, `ask`; limits; the cost tree | 4 |
@@ -292,13 +343,13 @@ Each step is one `/orchestra:build` job or a few, ships on its own, and waits on
 - The cost and time of a deep flow. Step 6 measures it before limits are settled.
 - That `## Design` passes the atlas's page rendering unchanged.
 
-## Decisions for the user
+## Decisions
 
-1. **New plugin names:** `product` and `design` (recommended: plain role names) or company-style names.
-2. **First persona:** Product (recommended) or Design.
-3. **Product as a content plugin:** it declares Orchestra as a dependency and Orchestra runs it (recommended), or it
-   is a capability plugin that also works alone, with its own engine to write and keep.
-4. **Flow limits:** depth 3 and a per-run dollar budget, stopping the run when spent (recommended), or depth only.
-5. **Engine split:** later, on the triggers above (recommended), or now.
-6. **Where the user approves:** a flow stops to ask before building the tickets it wrote (recommended), or runs
-   straight through under its budget.
+Made by the user, 2026-12-15.
+
+1. **The new plugins get company-style names**, chosen from [the shortlist](#open-names). The names are still open.
+2. **Product is built first.**
+3. **Whether a persona needs Orchestra is still open.** Both options are [laid out above](#open-does-a-persona-need-orchestra).
+4. **Flows are limited to depth 3 and a dollar budget per run.**
+5. **The engine splits from Orchestra later**, on the triggers above.
+6. **A flow that writes tickets stops and asks** before they are built.
