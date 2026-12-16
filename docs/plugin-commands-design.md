@@ -1,6 +1,6 @@
 # Plugin commands: three in the menu, everything else behind them
 
-One convention for every Claude-DLC plugin. Design only; each plugin's own session applies it.
+One convention for every Claude-DLC plugin. Design only; each plugin's own session applies it. The user's decisions are recorded [at the end](#decisions).
 
 **The rule:** a plugin shows exactly three slash commands. Everything else it can do stays reachable by the model, and
 by the person through those three.
@@ -125,8 +125,8 @@ model asks first; choosing "a review skill" then opens the chat.
 - A hidden skill keeps its `description`, so the model picks it up as today.
 - A capability that is only a reference file is reached through its router, whose `description` names every capability
   and trigger phrase. Router descriptions are written for that and stay under 1024 characters.
-- `disable-model-invocation` goes from everything but what posts or writes outward. Those steps confirm with the
-  question tool instead: posting comments, `tune --apply`, installing from the store.
+- `disable-model-invocation` goes. What posts or writes outward confirms with the question tool instead: posting
+  review comments (`run` may post only after that confirmation), `tune --apply`, installing from the store.
 - The mods never start a hidden skill with `$.command.run`. They run the visible command
   (`counsel-review:run self …`, `counsel-review:run post <id>`), which routes on.
 
@@ -153,7 +153,7 @@ exists. A new plugin starts from the same three files.
 
 ## Old to new, and what breaks
 
-A renamed or hidden name no longer shows in the menu. To keep typed habits working for a release or two, each mod keeps
+A renamed or hidden name no longer shows in the menu. To keep typed habits working for **two releases**, each mod keeps
 **one table** of old names and answers them: in its `command.run` hook for names that are still hidden skills, and in
 `prompt.submit` for names that no longer exist. An answer that needs no model (open a page, print the addresses) is
 given by the mod; the rest submits the new command with `$.prompt.submit`. A line says what the new name is.
@@ -178,7 +178,13 @@ Without the mod (mods off), a hidden name answers "can only be invoked by Claude
 | `counsel-review:settings` | `create settings` | hook answers itself |
 | `counsel-review:store` | `create store` | hook answers itself |
 | `counsel-review:open`, `send` | internal to `run` | the mod is their only caller |
-| `/counsel-review`, `/cr` | `run`, `info open` | see open question 2 |
+| `/counsel-review`, `/cr` | `run`, `info open` | the registration goes; the mod answers them when typed (see below) |
+
+`/counsel-review` and `/cr` leave the menu, so they are no longer registered and only `prompt.submit` can hear them.
+That was tested headless, not in the desktop app's composer: if the composer will not send an unlisted name, they stop
+working there, and the Counsel Review session says so to the user.
+
+The table is removed in the third release after the change.
 
 Code that changes with the names:
 
@@ -190,12 +196,13 @@ Code that changes with the names:
 - **Texts** that tell the user to type an old name (app pages, hook messages, READMEs, skill descriptions) are updated.
 - **Versions.** Both plugins raise a minor version and list the table in their changelog or README.
 
-## Decisions for the user
+## Decisions
 
-1. **Orchestra's verb:** `conduct` (recommended: the user's own word, and existing habits keep working) or `run`,
-   the same word in every plugin.
-2. **`/counsel-review` and `/cr`:** remove them from the menu (recommended: three means three; the mod still answers
-   them when typed, pending the desktop check) or keep them as a fourth command that opens the app.
-3. **Old names:** answer them for two releases (recommended) or drop them at once.
-4. **Posting from the model:** let `run` post a report after a confirmation (recommended), or keep posting to the app's
-   button only.
+Made by the user, 2026-12-15.
+
+1. **Orchestra's main command is `/orchestra:conduct`.**
+2. **`/counsel-review` and `/cr` are removed from the menu.**
+3. **Old names work for two releases.**
+4. **Posting review comments:** `/counsel-review:run` may post after a confirmation in the question tool.
+
+`/<plugin>:info` prints the addresses straight away instead of asking; the user was told.
