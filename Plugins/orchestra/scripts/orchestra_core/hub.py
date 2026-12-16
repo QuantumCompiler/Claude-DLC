@@ -1,0 +1,298 @@
+"""The hub (docs/hub-design.md): one place for every installed plugin's app, under Orchestra's own page server.
+
+A plugin declares its app in its persona.json:
+
+    "app": {"title": "...", "icon": "bolt", "dist": "app/dist", "server": ["scripts/page_server.py"],
+            "nav": [{"route": "reviews", "label": "Reviews", "icon": "list"}]}
+
+The hub serves its built files under /p/<id>/ and forwards /p/<id>/api/... to the plugin's own server on
+127.0.0.1, adding that server's token. A running server says where it is in <hub>/<id>.json ({port, token, pid},
+the user's only); with none running, the hub starts the declared script, which must write that file. Without
+"server" the app is static. Orchestra keeps no list of plugins, and reads nothing else of theirs but the project
+registry files. No model calls. Standard library only.
+"""
+from __future__ import annotations
+
+import http.client
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+from urllib.parse import parse_qsl, urlencode
+
+from . import ledger, packs, runner
+from . import project_key as pkey  # a copy: Shared/projects/sync.py writes it
+
+POLICY = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+          "font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
+FILE_TYPES = {
+    '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml',
+    '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.woff2': 'font/woff2',
+    '.json': 'application/json', '.html': 'text/html; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
+}
+START_S = 10        # a plugin's server has this long to say where it is
+FORWARD_S = 120     # one forwarded request
+ROUTE = re.compile(r'^[A-Za-z0-9_-]+$')
+INLINE_SCRIPT = re.compile(r'<script\b(?![^>]*\ssrc\s*=)[^>]*>\s*[^\s<]|\son[a-z]+\s*=\s*["\']', re.I)
+_starting: dict[str, threading.Lock] = {}
+_guard = threading.Lock()
+
+
+class HubError(Exception):
+    pass
+
+
+# ------------------------------------------------------------------ finding the apps
+
+
+def _enabled() -> dict:
+    try:
+        value = json.loads((ledger.config_dir() / 'settings.json').read_text()).get('enabledPlugins')
+    except (OSError, ValueError, AttributeError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _names() -> set[str]:
+    """Plugins that are installed and not switched off, and those beside Orchestra (a checkout)."""
+    off = _enabled()
+    names = {key.partition('@')[0] for key in packs._installed() if off.get(key) is not False}
+    try:
+        for folder in packs.PLUGIN_ROOT.parent.iterdir():
+            if (folder / 'persona.json').is_file():
+                names.add(folder.name)
+    except OSError:
+        pass
+    names.discard('orchestra')
+    return names
+
+
+def _inside(root: Path, value) -> Path | None:
+    if not isinstance(value, str) or not value:
+        return None
+    path = (root / value).resolve()
+    return path if path.is_relative_to(root) else None
+
+
+def _ink_version(folder: Path) -> str | None:
+    try:
+        return (folder / 'vendor' / 'ink' / 'VERSION').read_text().split()[0]
+    except (OSError, IndexError):
+        return None
+
+
+def app_of(name: str) -> dict | None:
+    """The app a plugin declares, checked; None when it declares none or what it declares is unusable."""
+    try:
+        found = packs.find_plugin(name)
+        root = found['root']
+        declared = json.loads((root / 'persona.json').read_text()).get('app')
+    except (packs.PackError, OSError, ValueError, AttributeError):
+        return None
+    if not isinstance(declared, dict):
+        return None
+    dist = _inside(root, declared.get('dist'))
+    if dist is None or not (dist / 'index.html').is_file():
+        return None
+    server = declared.get('server')
+    if server is not None:
+        script = _inside(root, server[0]) if isinstance(server, list) and server else None
+        if script is None or not script.is_file() or not all(isinstance(a, str) for a in server):
+            return None
+        server = [str(script), *server[1:]]
+    nav = [{'route': n['route'], 'label': str(n.get('label') or n['route']), 'icon': str(n.get('icon') or 'doc')}
+           for n in declared.get('nav') or [] if isinstance(n, dict) and ROUTE.match(str(n.get('route', '')))]
+    try:
+        page = (dist / 'index.html').read_text()
+    except OSError:
+        return None
+    return {'id': name, 'title': str(declared.get('title') or name), 'icon': str(declared.get('icon') or 'doc'),
+            'nav': nav, 'dist': dist, 'root': root, 'data': found['data'], 'server': server,
+            'embed': not INLINE_SCRIPT.search(page), 'ink': _ink_version(dist.parent)}
+
+
+def apps() -> list[dict]:
+    return sorted((a for a in map(app_of, _names()) if a), key=lambda a: a['title'].lower())
+
+
+def listing(own_app: Path) -> list[dict]:
+    """What the page needs to draw each plugin's group: no paths and no tokens."""
+    mine = _ink_version(own_app)
+    return [{'id': a['id'], 'title': a['title'], 'icon': a['icon'], 'nav': a['nav'], 'embed': a['embed'],
+             'ink': a['ink'] if a['ink'] != mine else None} for a in apps()]
+
+
+def find(name: str) -> dict:
+    app = app_of(name) if name in _names() else None
+    if app is None:
+        raise HubError(f'no app for {name}')
+    return app
+
+
+# ------------------------------------------------------------------ files
+
+
+def page(app: dict, token: str, custom_css: bool) -> bytes:
+    """The plugin's built index.html with the hub's token where its own server would put one."""
+    text = (app['dist'] / 'index.html').read_text().replace('__TOKEN__', token)
+    text = re.sub(r'content="__[A-Z_]+__"', 'content=""', text)
+    if custom_css:
+        link = '<link rel="stylesheet" href="custom.css">'
+        text = text.replace('</head>', link + '</head>', 1) if '</head>' in text else text + link
+    return text.encode()
+
+
+def custom_css(app: dict) -> bytes | None:
+    try:
+        file = app['data'] / 'ui' / 'custom.css'
+        return file.read_bytes() if file.is_file() else None
+    except OSError:
+        return None
+
+
+def asset(app: dict, relative: str) -> tuple[bytes, str] | None:
+    """A file of the built app, never one outside it, and never index.html (which carries the token)."""
+    path = (app['dist'] / relative).resolve()
+    kind = FILE_TYPES.get(path.suffix.lower())
+    if kind is None or not path.is_relative_to(app['dist']) or path == app['dist'] / 'index.html' or not path.is_file():
+        return None
+    try:
+        return path.read_bytes(), kind
+    except OSError:
+        return None
+
+
+# ------------------------------------------------------------------ the plugin's server
+
+
+def _record(hub: Path, name: str) -> tuple[int, str] | None:
+    """(port, token) of the plugin's running server, from <hub>/<name>.json."""
+    try:
+        d = json.loads((hub / f'{name}.json').read_text())
+        port, token, pid = d['port'], d['token'], d['pid']
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if not (isinstance(port, int) and 0 < port < 65536 and isinstance(token, str) and isinstance(pid, int)
+            and pid > 0 and runner.alive(pid)):
+        return None
+    conn = http.client.HTTPConnection('127.0.0.1', port, timeout=2)
+    try:
+        conn.connect()
+    except OSError:
+        return None
+    finally:
+        conn.close()
+    return port, token
+
+
+def server_for(app: dict, hub: Path) -> tuple[int, str]:
+    found = _record(hub, app['id'])
+    if found:
+        return found
+    if not app['server']:
+        raise HubError(f"{app['title']} has no server")
+    with _guard:
+        lock = _starting.setdefault(app['id'], threading.Lock())
+    with lock:  # several requests arrive at once: one server
+        found = _record(hub, app['id'])
+        if found:
+            return found
+        app['data'].mkdir(parents=True, exist_ok=True)
+        env = {**os.environ, 'CLAUDE_PLUGIN_DATA': str(app['data']), 'CLAUDE_PLUGIN_ROOT': str(app['root']),
+               'CLAUDE_HUB_DIR': str(hub)}
+        with open(app['data'] / 'hub-server.log', 'a') as err:
+            proc = subprocess.Popen([sys.executable, *app['server']], cwd=tempfile.gettempdir(), env=env,
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err,
+                                    start_new_session=True)
+        end = time.monotonic() + START_S
+        while time.monotonic() < end and proc.poll() is None:
+            found = _record(hub, app['id'])
+            if found:
+                return found
+            time.sleep(0.1)
+        raise HubError(f"{app['title']}'s server did not start; see {app['data'] / 'hub-server.log'}")
+
+
+def forward(app: dict, hub: Path, method: str, path: str, query: str, body: bytes | None,
+            content_type: str | None) -> tuple[int, str, bytes]:
+    """One API call to the plugin's server, with its token in place of the hub's. Returns (status, type, body)."""
+    port, token = server_for(app, hub)
+    if query:
+        query = urlencode([(k, token if k == 't' else v) for k, v in parse_qsl(query, keep_blank_values=True)])
+    headers = {'X-Token': token}
+    if content_type:
+        headers['Content-Type'] = content_type
+    conn = http.client.HTTPConnection('127.0.0.1', port, timeout=FORWARD_S)
+    try:
+        conn.request(method, path + (f'?{query}' if query else ''), body=body, headers=headers)
+        r = conn.getresponse()
+        return r.status, r.headers.get('Content-Type') or 'application/octet-stream', r.read()
+    except (OSError, http.client.HTTPException) as exc:
+        raise HubError(f"{app['title']}'s server did not answer: {exc}") from None
+    finally:
+        conn.close()
+
+
+# ------------------------------------------------------------------ projects
+
+
+def projects(hub: Path | None, only: set[str] | None = None) -> list[dict]:
+    """Every project of the registry (<hub>/projects/<key>/<plugin>.json), most recently used first, with each
+    installed plugin's summary there. `only`: the plugins to show."""
+    if hub is None:
+        return []
+    shown = (_names() | {'orchestra'}) if only is None else only
+    out = []
+    for folder in sorted((hub / 'projects').glob('*')):
+        entries, name, paths, last = [], None, [], ''
+        for file in sorted(folder.glob('*.json')):
+            try:
+                d = json.loads(file.read_text())
+                project = d['project']
+                plugin = str(d['plugin'])
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            if plugin not in shown or not isinstance(project, dict):
+                continue
+            name = name or project.get('name')
+            paths += [p for p in project.get('paths') or [] if isinstance(p, str) and p not in paths]
+            last = max(last, str(d.get('last_used') or ''))
+            summary = [{'label': str(s.get('label', '')), 'value': str(s.get('value', ''))}
+                       for s in d.get('summary') or [] if isinstance(s, dict)]
+            route = str(d.get('route') or '')
+            entries.append({'plugin': plugin, 'summary': summary, 'route': route if ROUTE.match(route) else '',
+                            'last_used': str(d.get('last_used') or '')})
+        if entries:
+            out.append({'key': folder.name, 'name': name or folder.name, 'paths': paths, 'last_used': last,
+                        'plugins': entries})
+    return sorted(out, key=lambda p: p['last_used'], reverse=True)
+
+
+class Keys:
+    """The project key of a record: the one it carries; else its folder's, if the folder is still there; else that
+    of the known project it sits inside; else none ('unknown'). Folders are looked at once."""
+
+    def __init__(self, hub: Path | None):
+        self.known = [(path, p['key']) for p in projects(hub, only={'orchestra'}) for path in p['paths']]
+        self.seen: dict[str, str] = {}
+
+    def __call__(self, path, recorded=None) -> str:
+        if recorded:
+            return recorded
+        path = str(path or '')
+        if not path:
+            return ''
+        if path not in self.seen:
+            key = ''
+            if Path(path).is_dir():
+                key = pkey.identify(path).get('key') or ''
+            if not key:
+                inside = [(p, k) for p, k in self.known if path == p or path.startswith(p.rstrip('/') + '/')]
+                key = max(inside, key=lambda pk: len(pk[0]))[1] if inside else ''
+            self.seen[path] = key
+        return self.seen[path]

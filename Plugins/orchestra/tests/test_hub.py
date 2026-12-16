@@ -1,0 +1,197 @@
+"""The hub: another plugin's app under Orchestra's page server, its API forwarded with its own token."""
+import http.client
+import json
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / 'scripts'))
+from orchestra_core import hub, project_key as pkey  # noqa: E402
+
+SERVER = ROOT / 'scripts' / 'page_server.py'
+
+# A plugin's own server: says where it is in the hub folder, and answers with what it was asked.
+FAKE = '''
+import json, os
+from http.server import BaseHTTPRequestHandler, HTTPServer
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def _go(self):
+        n = int(self.headers.get('Content-Length') or 0)
+        body = json.dumps({'method': self.command, 'path': self.path, 'token': self.headers.get('X-Token'),
+                           'host': self.headers.get('Host'), 'body': self.rfile.read(n).decode()}).encode()
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+    do_GET = do_POST = _go
+s = HTTPServer(('127.0.0.1', 0), H)
+f = os.path.join(os.environ['CLAUDE_HUB_DIR'], 'demo.json')
+with open(f, 'w') as fh:
+    json.dump({'port': s.server_address[1], 'token': 'plugin-secret', 'pid': os.getpid()}, fh)
+s.serve_forever()
+'''
+
+
+def make_plugin(base: Path, page: str) -> Path:
+    plugin = base / 'demo'
+    (plugin / 'dist' / 'assets').mkdir(parents=True)
+    (plugin / 'dist' / 'index.html').write_text(page)
+    (plugin / 'dist' / 'assets' / 'a.js').write_text('export {}')
+    (plugin / 'secret.js').write_text('outside dist')
+    (plugin / 'server.py').write_text(FAKE)
+    (plugin / 'persona.json').write_text(json.dumps({'schema': 1, 'id': 'demo', 'title': 'Demo', 'app': {
+        'title': 'Demo', 'icon': 'bolt', 'dist': 'dist', 'server': ['server.py'],
+        'nav': [{'route': 'reviews', 'label': 'Reviews', 'icon': 'list'}, {'route': '../x'}]}}))
+    return plugin
+
+
+PAGE = ('<!doctype html><head><meta name="token" content="__TOKEN__"><meta name="phone" content="__PHONE__">'
+        '<script type="module" src="./assets/a.js"></script></head><body></body>')
+
+
+class HubServerTest(unittest.TestCase):
+    PREVIEW = False
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        base = Path(self.tmp.name).resolve()
+        config, self.hub, data = base / 'config', base / 'hub', base / 'data'
+        plugin = make_plugin(base, PAGE)
+        (config / 'plugins').mkdir(parents=True)
+        self.hub.mkdir()
+        data.mkdir()
+        (config / 'plugins' / 'installed_plugins.json').write_text(json.dumps(
+            {'plugins': {'demo@demo-local': [{'installPath': str(plugin)}]}}))
+        env = {**os.environ, 'CLAUDE_CONFIG_DIR': str(config), 'CLAUDE_HUB_DIR': str(self.hub)}
+        args = [sys.executable, str(SERVER), '--data', str(data), '--idle', '5']
+        if self.PREVIEW:
+            args += ['--preview', '0']
+        self.proc = subprocess.Popen(args, stdout=subprocess.PIPE, text=True, env=env)
+        info = json.loads(self.proc.stdout.readline())
+        self.port, self.token = info['port'], info['token']
+
+    def tearDown(self):
+        self.proc.kill()
+        self.proc.wait()
+        self.proc.stdout.close()
+        record = self.hub / 'demo.json'
+        if record.exists():
+            os.kill(json.loads(record.read_text())['pid'], signal.SIGKILL)
+        self.tmp.cleanup()
+
+    def get(self, path, token=False, method='GET', body=None):
+        c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=20)
+        headers = {'Host': f'127.0.0.1:{self.port}'}
+        if token:
+            headers['X-Token'] = self.token
+        c.request(method, path, body=body, headers=headers)
+        r = c.getresponse()
+        data = r.read().decode()
+        out = r.status, dict((k.lower(), v) for k, v in r.getheaders()), data
+        c.close()
+        return out
+
+
+class HubTest(HubServerTest):
+    def test_lists_the_app_without_paths_or_tokens(self):
+        status, _, body = self.get('/api/hub', token=True)
+        demo = next(p for p in json.loads(body)['plugins'] if p['id'] == 'demo')
+        self.assertEqual(demo, {'id': 'demo', 'title': 'Demo', 'icon': 'bolt', 'embed': True, 'ink': None,
+                                'nav': [{'route': 'reviews', 'label': 'Reviews', 'icon': 'list'}]})
+
+    def test_page_carries_the_hubs_token_and_the_hubs_rules(self):
+        self.assertEqual(self.get('/p/demo/')[0], 403)
+        status, headers, page = self.get(f'/p/demo/?t={self.token}')
+        self.assertEqual(status, 200)
+        self.assertIn(f'name="token" content="{self.token}"', page)
+        self.assertIn('name="phone" content=""', page)
+        self.assertEqual(headers['content-security-policy'], hub.POLICY)
+
+    def test_only_files_of_the_built_app(self):
+        self.assertEqual(self.get('/p/demo/assets/a.js')[0], 200)
+        for path in ('/p/demo/../demo/secret.js', '/p/demo/%2e%2e/secret.js', '/p/demo/index.html', '/p/none/'):
+            self.assertNotEqual(self.get(path, token=True)[0], 200, path)
+        self.assertEqual(self.get('/p/demo/assets/a.js', token=False)[0], 200)
+
+    def test_forwards_the_api_with_the_plugins_token(self):
+        self.assertEqual(self.get('/p/demo/api/x')[0], 403)
+        status, _, body = self.get(f'/p/demo/api/reviews?t={self.token}&n=1')
+        asked = json.loads(body)
+        self.assertEqual(status, 200)
+        self.assertEqual((asked['path'], asked['token']), ('/api/reviews?t=plugin-secret&n=1', 'plugin-secret'))
+        self.assertTrue(asked['host'].startswith('127.0.0.1:'))
+        asked = json.loads(self.get('/p/demo/api/post', token=True, method='POST', body='{"a":1}')[2])
+        self.assertEqual((asked['method'], asked['body'], asked['token']), ('POST', '{"a":1}', 'plugin-secret'))
+        self.assertEqual(self.get('/p/demo/api/%2e%2e/x', token=True)[0], 502)
+
+
+class PreviewHubTest(HubServerTest):
+    PREVIEW = True
+
+    def test_a_preview_forwards_to_no_plugin(self):
+        self.assertEqual(json.loads(self.get('/api/hub', token=True)[2])['plugins'], [])
+        self.assertEqual(self.get('/p/demo/api/x', token=True)[0], 404)
+        self.assertFalse((self.hub / 'demo.json').exists())
+
+
+class RegistryTest(unittest.TestCase):
+    def test_projects_and_keys(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            here = base / 'repo'
+            here.mkdir()
+            project = pkey.identify(here)
+            pkey.register(base / 'hub', 'orchestra', project, summary=[{'label': 'runs', 'value': 2}])
+            listed = hub.projects(base / 'hub', only={'orchestra'})
+            self.assertEqual([(p['key'], p['plugins'][0]['summary']) for p in listed],
+                             [(project['key'], [{'label': 'runs', 'value': '2'}])])
+            keys = hub.Keys(base / 'hub')
+            self.assertEqual(keys(str(here)), project['key'])
+            self.assertEqual(keys(str(here / 'gone' / 'deeper')), project['key'])  # inside a known one
+            self.assertEqual(keys('/no/such/place'), '')
+            self.assertEqual(keys(str(here), recorded='other'), 'other')
+
+
+class PhoneHubTest(unittest.TestCase):
+    def test_the_phone_listener_forwards_nothing(self):
+        import page_server
+        import threading
+        from http.server import ThreadingHTTPServer
+        from orchestra_core import phone
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp) / 'data'
+            data.mkdir()
+            port_box = [0]
+            handler = page_server.make_handler('t', 'page', port_box, data, None, [0.0], ['127.0.0.1'], phone.Attempts())
+            server = ThreadingHTTPServer(('127.0.0.1', 0), handler)
+            port_box[0] = server.server_address[1]
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                cookie = f"orchestra={phone.secret(data)['cookie']}"
+
+                def call(path, method='GET'):
+                    c = http.client.HTTPConnection('127.0.0.1', port_box[0], timeout=20)
+                    c.request(method, path, headers={'Host': f'127.0.0.1:{port_box[0]}', 'Cookie': cookie})
+                    r = c.getresponse()
+                    out = r.status, r.read().decode()
+                    c.close()
+                    return out
+
+                self.assertEqual(call('/p/counsel-review/')[0], 404)
+                self.assertEqual(call('/p/counsel-review/api/state')[0], 404)
+                self.assertEqual(call('/p/counsel-review/api/post', 'POST')[0], 404)
+                self.assertEqual(json.loads(call('/api/hub')[1])['plugins'], [])
+            finally:
+                server.shutdown()
+                server.server_close()
+
+
+if __name__ == '__main__':
+    unittest.main()

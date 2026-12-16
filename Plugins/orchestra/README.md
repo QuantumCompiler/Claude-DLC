@@ -168,6 +168,13 @@ over yours, of the same name. For each value, the build's arguments win, then a 
 output and the report name the routine, the skills used and the skills their `when` left out, and `/orchestra:create tune`
 lists each routine's runs, passes, fix rounds and cost. The design is [docs/routines-design.md](docs/routines-design.md).
 
+### The hub: every plugin's app in one place
+
+`/orchestra:info open` opens Orchestra's app. Each installed plugin that declares an `app` in its `persona.json` has
+its own group in the navigation, and its page is shown in place; a **Project** picker and a **Projects** page work
+across them. The plugin's own server keeps its token: the browser holds only Orchestra's. On the phone, the app shows
+Orchestra's own pages only. How a plugin declares itself is in [hub-design](../../docs/hub-design.md).
+
 ### Conduct: one session per unit
 
 `/orchestra:conduct` (or asking for a conductor session) makes a long-lived session run a project as a series of nested sessions. It needs the Claude desktop app's session tools.

@@ -108,6 +108,18 @@ The queued button plan lets each plugin add its own button without editing anoth
 button opens `hub#/<id>` when the hub is running and its own app otherwise. No button names another plugin. How rows
 from several mods can share one line without naming each other is that plan's to prove; it is not verified here.
 
+## The contract, as built (H1)
+
+- `persona.json`'s `app`: `title`, `icon`, `dist` (inside the plugin), `server` (a script inside the plugin, then its
+  arguments; left out for a static app) and `nav` (`route`, `label`, `icon`).
+- A plugin's server, on start, writes `<hub>/<id>.json`: `{"port", "token", "pid"}`, mode 0600. `<hub>` is
+  `$CLAUDE_HUB_DIR`, else `~/.claude/hub`. A server the hub starts gets `CLAUDE_PLUGIN_DATA`, `CLAUDE_PLUGIN_ROOT` and
+  `CLAUDE_HUB_DIR`.
+- The hub serves the built `index.html` itself, at `/p/<id>/`: `__TOKEN__` becomes the hub's token and any other
+  `content="__X__"` becomes empty. So an app's page must work with those empty.
+- Calls under `/p/<id>/api/` go to the plugin's server with `X-Token` (and a `t=` query) swapped for its token.
+- A framed page is told it is embedded by its frame's name, `ink-embedded`; Ink's `AppShell` then draws the page alone.
+
 ## The phone
 
 **The LAN phone mode of each app stays as it is today.** One thing the hub must not do: forward to other plugins on its
@@ -119,8 +131,8 @@ address stays the way to it.
 
 | Step | Where | Does | Waits on |
 | --- | --- | --- | --- |
-| H0 | counsel-review, orchestra | The two app rules (relative addresses, no inline script). Counsel Review **done**; Orchestra's addresses left | |
-| H1 | Ink, orchestra | `AppShell` embedded mode; the hub: discovery, prefixes, forwarding, one navigation | H0, step A |
+| H0 | counsel-review, orchestra | The two app rules (relative addresses, no inline script). **Done** | |
+| H1 | Ink, orchestra | `AppShell` embedded mode; the hub: discovery, prefixes, forwarding, one navigation. **Done** (Orchestra 0.13.1) | H0, step A |
 | H2 | counsel-review | Declares its `app` and registers its server; opens inside the hub | H1 |
 | H3 | charter | Its static entry | H1 |
 

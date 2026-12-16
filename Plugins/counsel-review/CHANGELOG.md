@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.3
+
+- Ink 0.4.1: inside the Orchestra hub the app draws its page alone and follows the hub's theme.
+- Create's list of kinds is asked for by a relative address, so it works under the hub.
+
 ## 0.13.2
 
 - Docs: from Orchestra 0.13.0 a build's review gate runs the `review` job pack. `counsel.py gate` stays, unchanged,

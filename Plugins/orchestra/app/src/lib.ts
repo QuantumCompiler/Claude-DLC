@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import { get } from './api'
 
 export function money(v: unknown): string {
@@ -36,4 +36,13 @@ export function usePoll<T = any>(path: string | null, every = 0): Loaded<T> {
     return () => { live = false; if (timer) clearInterval(timer) }
   }, [path, every])
   return state.path === path ? { data: state.data, error: state.error } : { data: null, error: null }
+}
+
+/** The project picked above the navigation: its key, or '' for all of them. */
+export const Project = createContext('')
+
+/** `path`, asking for the picked project only. */
+export function useScoped(path: string): string {
+  const key = useContext(Project)
+  return key ? `${path}${path.includes('?') ? '&' : '?'}project=${encodeURIComponent(key)}` : path
 }

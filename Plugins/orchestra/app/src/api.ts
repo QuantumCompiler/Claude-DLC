@@ -1,4 +1,4 @@
-const TOKEN = document.querySelector<HTMLMetaElement>('meta[name=token]')?.content ?? ''
+export const TOKEN = document.querySelector<HTMLMetaElement>('meta[name=token]')?.content ?? ''
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const r = await fetch(path, { ...init, headers: { 'X-Token': TOKEN, 'Content-Type': 'application/json' } })

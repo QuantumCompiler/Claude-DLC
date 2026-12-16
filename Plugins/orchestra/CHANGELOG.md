@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.13.1
+
+- **The hub** (docs/hub-design.md, H1): Orchestra's app is one place for every installed plugin that declares an
+  `app` in its `persona.json`. Its built files are served under `/p/<id>/`, its API is forwarded to its own server
+  with its own token, and its pages sit in one navigation. No Orchestra change per new plugin.
+- A **project picker** above the navigation filters Orchestra's runs, costs and activity, and reaches framed apps as
+  `?project=<key>`. A **Projects** page shows every plugin used in a project.
+- The phone listener and `--preview` servers forward to no other plugin and start none.
+- Ink 0.4.1.
+
 ## 0.13.0
 
 - **The review gate runs the review job pack.** A build's `## Review gate` (or `--counsel`) starts counsel-review's

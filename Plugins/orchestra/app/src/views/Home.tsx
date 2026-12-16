@@ -1,6 +1,6 @@
 import { Card, Grid, Mono, PageHeader, Section, Stack, StatCard } from '@ink/react'
 import { Loader } from '../Loader'
-import { folder, money, usePoll, when } from '../lib'
+import { folder, money, usePoll, useScoped, when } from '../lib'
 import { RunsTable } from './Runs'
 import type { RunRow } from './Runs'
 
@@ -15,7 +15,7 @@ type HomeData = {
 }
 
 export function Home() {
-  const state = usePoll<HomeData>('api/home')
+  const state = usePoll<HomeData>(useScoped('api/home'))
   return (
     <>
       <PageHeader title="Home" />

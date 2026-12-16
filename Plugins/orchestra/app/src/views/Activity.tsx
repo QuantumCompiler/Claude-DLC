@@ -1,7 +1,7 @@
 import { Badge, Card, EmptyState, Mono, PageHeader, Table } from '@ink/react'
 import type { Column } from '@ink/react'
 import { Loader } from '../Loader'
-import { folder, usePoll, when } from '../lib'
+import { folder, usePoll, useScoped, when } from '../lib'
 
 type Event = { t: string; session: string; project: string; part: string; text: string }
 
@@ -13,7 +13,7 @@ const COLUMNS: Column<Event>[] = [
 ]
 
 export function Activity() {
-  const state = usePoll<{ events: Event[] }>('api/activity')
+  const state = usePoll<{ events: Event[] }>(useScoped('api/activity'))
   return (
     <>
       <PageHeader title="Activity" />

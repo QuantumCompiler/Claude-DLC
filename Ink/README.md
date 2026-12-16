@@ -37,5 +37,8 @@ In a page: import `@ink/tokens/tokens.css`, then `@ink/react/base.css`, then com
 focus it), `Select`, `Toggle`; `Card`, `Panel`, `StatCard`; `Badge`, `LevelBadge`; `Table` (sortable);
 `ActionBar` (sticks to the bottom of the viewport), `Banner`, `EmptyState`, `Progress`, `Spinner`, `Toast`; `Stack`, `Grid`, `Section`, `Mono`; `Icon`.
 
+Added in 0.4.1, for the hub (docs/hub-design.md): inside a frame it names `ink-embedded`, `AppShell` draws the
+page alone; `bare` drops the page's margins; `useTheme` follows a change made by another page of the origin.
+
 Added in 0.4.0, for Counsel Review: `TabBar` (with `AppShell`'s `tabs`, on a narrow screen), `TextArea`,
 `Segmented`, `Dialog`, `Markdown`, `Code`, `Diff`, `QrCode`; `ActionBar` takes `stacked` for a composer.

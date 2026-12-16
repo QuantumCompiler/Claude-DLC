@@ -27,7 +27,7 @@ export function Create({ chat, setChat }: { chat: Chat | null | undefined; setCh
   const [attach, setAttach] = useState<AttachItem[]>(store.attach)
   const [error, setError] = useState('')
   const [kinds, setKinds] = useState<Kind[]>([])
-  useEffect(() => { api<{ kinds: Kind[] }>('/api/create/kinds').then(r => setKinds(r.kinds)).catch(() => {}) }, [])
+  useEffect(() => { api<{ kinds: Kind[] }>('api/create/kinds').then(r => setKinds(r.kinds)).catch(() => {}) }, [])
 
   // Keep the end of the chat in view when it was in view before this draw.
   const wasNear = useRef(true)
