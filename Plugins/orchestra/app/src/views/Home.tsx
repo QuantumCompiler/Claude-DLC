@@ -23,7 +23,9 @@ export function Home() {
         {d => {
           const parts = Object.keys(d.parts).map(k => k + (d.parts[k] ? ' on' : ' off')).join(', ')
           const latest = d.latest
-          const note = latest ? [folder(latest.project), when(latest.last), latest.error].filter(Boolean).join(' · ') : 'nothing recorded yet'
+          const name = latest ? folder(latest.project) : ''
+          const rest = latest ? [when(latest.last), latest.error].filter(Boolean).join(' · ') : ''
+          const note = latest ? <>{name ? <Mono>{name}</Mono> : null}{name && rest ? ' · ' : null}{rest}</> : 'nothing recorded yet'
           return (
             <Stack gap={5}>
               <Grid>
