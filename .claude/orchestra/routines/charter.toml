@@ -7,6 +7,8 @@ check = [
   "(cd Plugins/charter && python3 tests/run.py)",
   "(cd Plugins/charter && python3 -m unittest discover -s tests)",
   "claude plugin validate Plugins/charter",
+  "claude plugin test Plugins/charter",
+  "node Ink/scripts/sync.mjs --mod --check Plugins/charter",
 ]
 check_timeout = 600
 max_rounds = 2

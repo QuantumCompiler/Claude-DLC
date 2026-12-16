@@ -303,7 +303,10 @@ A Library that cannot be written never fails a publish: the skill says so and th
 ## The mod and MCP
 
 - **Button.** `◆ Atlas` in the shared row above the prompt, only in a repository with an `atlas.json`. It opens the
-  local preview in the browser pane without the model, and reads `◆ Atlas · stale` when `status` says so.
+  local preview in the browser pane without the model, and reads `◆ Atlas · stale` when `status` says so. Built in
+  `hooks/register.tsx` with its pure helpers in `src/atlas.ts`: the status is read at session start, every two minutes
+  and after a press, never during a render; a press runs `serve --background`, opens the printed address in the pane
+  (else shows it in a toast), and a failure is a toast with the reason. The mod registers no command.
 - **The row needs work.** Orchestra's mod renders the row and names counsel-review by hand, so a third button needs
   both mods to change. That belongs in `Ink/mod`, which the Ink design plans and does not yet exist. Until then the
   change is a small one in Orchestra's and Counsel Review's mods, done by their sessions.

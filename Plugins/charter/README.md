@@ -15,6 +15,16 @@ the project's own files or its tracker. The design and its step-by-step plan are
 A hidden skill, `backlog`, lets the model answer "what is next?" and write tickets and releases without a menu entry.
 A project's settings are one file, `.claude/charter/atlas.json`; the builder stays in the plugin.
 
+## The Atlas button
+
+In the desktop app, a project with `.claude/charter/atlas.json` gets a `◆ Atlas` button in the shared row above the
+prompt (the row Orchestra's and Counsel Review's buttons share; `vendor/ink-mod/buttonRow.tsx`, never edited here). It
+reads `◆ Atlas · stale` when `atlas.py status` prints a line starting `stale`. A press runs `atlas.py serve
+--background` and opens the printed `http://127.0.0.1` address in the browser pane with no model call; without a browser
+pane the address is shown in a toast, and a failure (no built `index.html`, no Python) is a toast with the reason. The
+status is read at session start, every two minutes and after a press, never during a render. The mod registers no
+command. Outside a project with an `atlas.json` there is no button.
+
 ## Installing
 
 ```
@@ -66,11 +76,15 @@ live from its own database (`atlases/<id>`). `/charter:run` and `/charter:create
 | `skills/` | `create`, `run` and `info` (visible) and `backlog` (hidden), each a `SKILL.md`; `create` and `run` have `references/` |
 | `references/` | The settings, the sources, the page and the design, which the skills point to |
 | `assets/` | `style.css`, `library.html` (the Library page) and `atlas.example.json` |
-| `tests/` | `run.py` (builder tests), `test_library.py` (the summary, entry, library, the page), `test_files_source.py` (the files source), `test_releases.py`, `test_ticket_sections.py`, `test_gate.py` (the gate, the build record), `test_plan.py` (plan, published, status), `test_serve_queue.py` (serve, queue), `test_skills.py` (the skills' front matter, links and commands), `test_plugin.py` (manifests), `make_fixtures.py`, `fixtures/` |
+| `hooks/` | `hooks.json` (modules only) and `register.tsx`, the Atlas button; every use of `$` stays there |
+| `src/atlas.ts` | The button's pure helpers: the label, the commands' arguments, the address, the toasts, the browser pane's tools |
+| `vendor/ink-mod/` | The shared button row, copied by `Ink/scripts/sync.mjs --mod`; never edited here |
+| `tests/` | `mod/register.test.tsx` (the button; run by `claude plugin test`), `run.py` (builder tests), `test_library.py` (the summary, entry, library, the page), `test_files_source.py` (the files source), `test_releases.py`, `test_ticket_sections.py`, `test_gate.py` (the gate, the build record), `test_plan.py` (plan, published, status), `test_serve_queue.py` (serve, queue), `test_skills.py` (the skills' front matter, links and commands), `test_plugin.py` (manifests), `make_fixtures.py`, `fixtures/` |
 
 ## Test
 
 ```
 python3 tests/run.py
 python3 -m unittest discover -s tests
+claude plugin test Plugins/charter   # from the repository root: the mod
 ```
