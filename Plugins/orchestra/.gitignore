@@ -3,3 +3,6 @@ __pycache__/
 .DS_Store
 .claude/settings.local.json
 .claude-plugin/types/
+node_modules/
+.vite/
+*.tsbuildinfo
