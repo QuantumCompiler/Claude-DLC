@@ -58,7 +58,7 @@ throwaway config folder): **it works when that list is there and both marketplac
 | --- | --- | --- | --- | --- | --- | --- |
 | Engineering Manager | `orchestra` (engine and EM) | Assigns work, runs routines and conductors, checks claims | Tickets, routines | Nothing of its own: the sessions it starts write | `/orchestra:conduct` | ships |
 | Engineer, Staff and Principal reviewer | `foundry` (today `counsel-review`) | Builds, ports and reviews code; its reviewers stay **Counsel** | Tickets, the code, the diff, routines | Code, `MILESTONES.md`, ticket comments, findings, reports, PR comments | `/foundry:run` | steps A and B |
-| Product Manager | `charter` (`Plugins/charter`, was `project-atlas`) | Product conversation, specs, tickets, priorities; builds and publishes the atlas, the Library and cross-project status | Ideas, SPEC, ROADMAP, the queue, releases, MILESTONES, git | SPEC, ROADMAP, tickets, `releases.md`, the atlas, the Library | `/charter:run`, not built yet | renamed; atlas being built; product work to build |
+| Product Manager | `charter` (`Plugins/charter`, was `project-atlas`) | Product conversation, specs, tickets, priorities; builds and publishes the atlas, the Library and cross-project status | Ideas, SPEC, ROADMAP, the queue, releases, MILESTONES, git | SPEC, ROADMAP, tickets, `releases.md`, the atlas, the Library | `/charter:run` | renamed; atlas commands and Library built; button, Sovereign and product work to come |
 | Design | `atelier` (new) | Design specs and reviews; maybe a UI gate | Tickets, Ink, the app | A ticket's `## Design` section, design docs, gate findings | `/atelier:review` | later |
 
 **Foundry is the engineering team:** the engineer and Counsel, the reviewers, in one plugin on Orchestra.
@@ -114,7 +114,7 @@ page keeps the name **Project Atlas** and the Library stays the **Project Atlas 
 **Done:** the plugin is `Plugins/charter`. It happened after the builder was matched to Sovereign's look and before the
 publish gate, so nothing had to be carried over: no project had its config and Sovereign had not moved. A project's
 config is `.claude/charter/atlas.json`, the script and builder kept their names, and the Orchestra routine is
-`charter`. The command `/charter:run` is not built yet; it comes with the atlas's commands step. Orchestra becomes a
+`charter`. `/charter:create`, `info` and `run` are built, and so are the publish gate and the Library. Orchestra becomes a
 dependency when the first job pack arrives.
 
 ## The persona contract
@@ -436,7 +436,7 @@ Each step is one build job or a few, ships on its own, and waits on what is list
 | 2 | orchestra | `persona.json` discovery, `personas.enabled`, `<id>:<routine>` from any persona plugin | B1 |
 | C0 | charter | The builder matched to Sovereign's look. **Done** | |
 | C1 | charter | The rename. **Done** | C0 |
-| C2 | charter | Atlas migration steps 3 to 7 (gate, commands, Library, button, Sovereign) | C1 |
+| C2 | charter | Atlas migration steps 3 to 7: gate, commands and Library **done**; the button and Sovereign left | C1 |
 | 4 | charter | Product work: its pack; `idea-to-spec` and `spec-to-tickets`; `## Design` in the checks and page | 2, C1 |
 | 6 | orchestra | `flow` routines; limits; the cost tree | 2 |
 | 7 | orchestra, charter | The first end-to-end flow, idea to publish | 4, 6, C2 |
