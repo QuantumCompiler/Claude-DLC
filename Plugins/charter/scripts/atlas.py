@@ -6,6 +6,10 @@
   atlas.py plan --config <atlas.json> [--root <dir>] [--live-files <json>]
   atlas.py published --config <atlas.json> --version <id> [--root <dir>] [--data <dir>]
   atlas.py status --config <atlas.json> [--root <dir>] [--data <dir>]
+  atlas.py build --config <atlas.json> [--root <dir>] [--tickets <file>...]
+  atlas.py serve --config <atlas.json> [--root <dir>] [--port N] [--background] [--data <dir>]
+  atlas.py queue next|init --config <atlas.json> [--root <dir>]
+  atlas.py queue new --config <atlas.json> [--root <dir>] --title T --type X [--release R] [--priority p1|p2|p3] [--body-file F]
 
 check  validates the queue of ticket files the config names (source kind "files"): every header,
        the releases, and what ties tickets together. It prints each problem, then
@@ -26,13 +30,42 @@ published  records what went out (version, commit, plugin version, UTC time, has
        <data>/published/. --data defaults to $CLAUDE_PLUGIN_DATA.
 status prints "current", "stale: <what changed>" or "never published": the config, the documents, the queue
        folder and the git tags against the record. A github or jira tracker is not fetched, and the line says so.
+build  runs the builder into <root>/<out> (--tickets: saved Jira results), prints its report and exits with its code.
+serve  serves <root>/<out> on 127.0.0.1 only (--port, default any free one) and prints "http://127.0.0.1:<port>/index.html".
+       Nothing outside the folder is served (404). --background starts it detached, prints the same line and returns;
+       a server already answering for the folder is reused (its state is kept in <--data>/serve/, default
+       $CLAUDE_PLUGIN_DATA). No built index.html: it stops saying so.
+queue  next: the ready tickets in build order, "#<n> <priority> <release> <title>" each, or "nothing ready".
+       init: writes an empty queue (releases.md, tickets/) where source.dir points; refuses if one is there.
+       new --title T --type story|task|bug [--release R] [--priority p1|p2|p3] [--body-file F]: writes the next
+       tickets/<n>.md (release default: the first release not shipped; priority p2) and prints its path; an invalid
+       value or a resulting queue problem writes nothing. With a github or jira source the queue belongs to the tracker.
 The build records its plugin version and commit in <out>/tickets/built-files.json.
 Standard library only.
 """
-import argparse, json, os, pathlib, sys
+import argparse, importlib.util, json, os, pathlib, subprocess, sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / 'atlas_core'))
-import backlog, gate, plan
+import backlog, gate, plan, serve
+
+# atlas_core/queue.py shares its name with the standard library's queue: load it by path, under another name
+_spec = importlib.util.spec_from_file_location('atlas_queue', pathlib.Path(__file__).resolve().parent / 'atlas_core' / 'queue.py')
+queue = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(queue)
+
+
+def build(args):
+    try:
+        cfg = json.loads(pathlib.Path(args.config).read_text(encoding='utf-8'))
+    except (OSError, ValueError) as e:
+        sys.exit(f'{args.config}: cannot be read: {e}')
+    if not isinstance(cfg, dict) or not cfg.get('out'):
+        sys.exit('the config has no "out" folder')
+    root = pathlib.Path(args.root).resolve()
+    cmd = [sys.executable, str(gate.BUILD), '--config', args.config, '--root', str(root), '--out', str(root / cfg['out'])]
+    if args.tickets: cmd += ['--tickets', *args.tickets]
+    sys.stdout.flush()
+    return subprocess.run(cmd).returncode
 
 
 def check(args):
@@ -67,8 +100,26 @@ def main(argv):
     u.add_argument('--version', required=True, help="the artifact's version id"); u.add_argument('--data', help='default: $CLAUDE_PLUGIN_DATA')
     s = sub.add_parser('status', help='say whether what was published is current')
     s.add_argument('--config', required=True); s.add_argument('--root', default='.'); s.add_argument('--data', help='default: $CLAUDE_PLUGIN_DATA')
+    b = sub.add_parser('build', help='build the atlas into <root>/<out>')
+    b.add_argument('--config', required=True); b.add_argument('--root', default='.')
+    b.add_argument('--tickets', nargs='*', help='saved Jira search results')
+    v = sub.add_parser('serve', help='serve the built folder on 127.0.0.1')
+    v.add_argument('--config', required=True); v.add_argument('--root', default='.')
+    v.add_argument('--port', type=int, default=0, help='default: any free port')
+    v.add_argument('--background', action='store_true', help='start detached, print the address and return; reuse a running one')
+    v.add_argument('--data', help='where the server state is kept; default: $CLAUDE_PLUGIN_DATA')
+    q = sub.add_parser('queue', help='the queue of ticket files: next, init, new')
+    qs = q.add_subparsers(dest='action', required=True)
+    for name, text in (('next', 'list the tickets ready to build'), ('init', 'write an empty queue'), ('new', 'write the next ticket')):
+        x = qs.add_parser(name, help=text)
+        x.add_argument('--config', required=True); x.add_argument('--root', default='.')
+        if name == 'new':
+            x.add_argument('--title', required=True); x.add_argument('--type', required=True)
+            x.add_argument('--release', help="default: the first release of releases.md not shipped")
+            x.add_argument('--priority', default='p2'); x.add_argument('--body-file')
     args = ap.parse_args(argv)
-    return {'check': check, 'gate': gate.gate, 'plan': plan.plan, 'published': plan.published, 'status': plan.status}[args.command](args)
+    return {'check': check, 'gate': gate.gate, 'plan': plan.plan, 'published': plan.published, 'status': plan.status,
+            'build': build, 'serve': serve.serve, 'queue': queue.run}[args.command](args)
 
 
 if __name__ == '__main__':

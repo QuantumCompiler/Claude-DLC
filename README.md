@@ -39,7 +39,6 @@ Each folder under [Skills/](Skills/) is one skill: a `SKILL.md` plus the referen
 | --- | --- |
 | [create-project-structure](Skills/create-project-structure/) | Sets up and maintains a repository for agent-driven, docs-first development: a four-layer architecture (Infrastructure, Data, Business, Presentation) with a check that fails on upward dependencies, a network of `CLAUDE.md` files, docs split by kind and application, and a backlog kept in Jira. Modes: `create`, `update`, `sync`. |
 | [create-mvvm-architecture](Skills/create-mvvm-architecture/) | Writes the rules for how a GUI app's UI is structured (feature modules with Views and ViewModels, a shared `styles` module, previews for every view, view-model tests) into a project's docs as ADRs, layer cards, `CLAUDE.md` rules and `DEVELOPER.md` recipes. Works with most UI frameworks. |
-| [create-project-atlas](Skills/create-project-atlas/) | Builds one page, a Claude artifact, showing where a project stands against its goal, with its roadmap and every ticket in its GitHub Issues or Jira queue. Tests: `python3 tests/run.py` from the skill's folder. |
 
 `create-mvvm-architecture` works best in a project set up by `create-project-structure`, and the two refer to each other by name.
 
@@ -76,7 +75,7 @@ Run a skill with `/<skill-name>`, or let Claude pick it up from its description.
 | Plugin | What it does |
 | --- | --- |
 | [orchestra](Plugins/orchestra/) | Lowers the API bill for long coding work by moving reading and drafting onto cheaper Claude models, and measures the result in dollars. Shows the role running now in the status line; a settings page (`/orchestra:settings`). Version 0.1.3. See its [README](Plugins/orchestra/README.md). |
-| [charter](Plugins/charter/) | Builds a project's Project Atlas, one page published as a Claude artifact, from the project's own files or tracker. Being built: no commands yet, so use `/create-project-atlas` for now. See its [README](Plugins/charter/README.md) and the [design](docs/project-atlas-design.md). |
+| [charter](Plugins/charter/) | Builds a project's Project Atlas, one page published as a Claude artifact, from the project's own files or tracker. Commands: `/charter:create`, `/charter:run`, `/charter:info`. See its [README](Plugins/charter/README.md) and the [design](docs/project-atlas-design.md). |
 | [counsel-review](Plugins/counsel-review/) | Reviews your branch before you open a PR, or someone else's PR (GitHub) or MR (GitLab): a hunter picks review skills, reviewers investigate beyond the diff, and findings come back line by line as Critical, Medium or Low, in the session and the app, where you generate a report from your choices and export it as Markdown or post it as PR/MR comments. Adds `/counsel-review` (`/cr`), which opens a web app: a home page with a search over everything and the reviews running now, an archive of every review with its findings, plan and report, a verdict and note on each finding and posting only the ones you add, routines and skills, creating new ones, a store of shared review skills and routines, and settings (with Git access tokens), and a status line. Version 0.2.0. See its [README](Plugins/counsel-review/README.md). |
 
 ### Install a plugin

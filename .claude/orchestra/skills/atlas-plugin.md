@@ -11,7 +11,7 @@ when: ["Plugins/charter/**"]
 - Python 3, standard library only. The atlas is one self-contained HTML page with its own look, not Ink and not React.
 - Every new or changed behaviour has a test that fails without the change. Tests use `tests/fixtures/` and temporary folders only: no network, no tracker, no real project.
 - The fixtures `jira-1.json`, `jira-2.json` and `github.model.json` are written by `tests/make_fixtures.py`: change that script and run it rather than editing them by hand.
-- `Skills/create-project-atlas` is not changed: the plugin has its own copy of the builder.
+- The page's shape, look, settings and sources are `Plugins/charter/references/`; a change to them changes the reference too.
 
 ## Files
 - docs/project-atlas-design.md

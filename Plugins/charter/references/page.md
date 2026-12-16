@@ -1,6 +1,6 @@
 # The page, in detail
 
-Everything here is what `assets/atlas/build.py` does. Read it before changing the page's shape, and keep it true when the builder changes. How the page *looks* (tokens, sizes, the responsive rules) is in `design.md`; this file says what is on it.
+Everything here is what the plugin's builder (`scripts/atlas_core/build.py`) does. Read it before changing the page's shape, and keep it true when the builder changes. How the page *looks* (tokens, sizes, the responsive rules) is in `design.md`; this file says what is on it.
 
 ## The output is a folder
 
@@ -11,7 +11,7 @@ Everything here is what `assets/atlas/build.py` does. Read it before changing th
 - `<dir>/tickets/search.json`: one entry per ticket (key, title, state, group, the start of its text) for the home search.
 - `<dir>/tickets/built-files.json`: every file the build wrote. A file an earlier build wrote that this one did not is removed.
 
-The page fetches from its own folder, so look at it served (`python3 -m http.server` in `<dir>`), not as a file.
+The page fetches from its own folder, so look at it served (`atlas.py serve`), not as a file.
 
 ## The frame
 

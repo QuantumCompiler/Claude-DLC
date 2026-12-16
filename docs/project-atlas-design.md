@@ -76,7 +76,7 @@ its own branch. Sovereign does that today (design work rides the open release br
 ### Config: `.claude/charter/atlas.json`
 
 One fixed place, so every command finds it with no argument. Paths are from the repository root. It keeps the skill's
-keys ([settings reference](../Skills/create-project-atlas/references/settings.md)) and adds:
+keys ([settings reference](../Plugins/charter/references/settings.md)) and adds:
 
 ```json
 {
@@ -179,6 +179,13 @@ six chips; any other body is split by its headings. `releases.md` has one `## <t
 release: `state:`, optional `pr:` and `pr-status:`, then the story. Maintenance is a release whose title starts with
 the configured prefix. `atlas.py check` validates all of it, as `backlog.py check` does, and a build stops when it
 fails.
+
+`atlas.py queue next` lists the tickets ready to build (priority, then number), `queue init` writes an empty queue
+(`releases.md` with no release, and `tickets/`) and refuses where one exists, and `queue new` writes the next-numbered
+ticket (one more than the highest file; release defaults to the first release not shipped, priority to `p2`) and
+refuses, writing nothing, on an invalid value or a queue problem. `atlas.py serve` serves the built folder on
+`127.0.0.1` only, and `--background` reuses a server already answering for the folder (state under the plugin's data
+folder).
 
 `github` and `jira` stay as sources, unchanged from the skill. With them the tracker is the authority and the repository
 holds only the built copy. All three produce one model, so the page does not differ by source.
@@ -300,8 +307,8 @@ A Library that cannot be written never fails a publish: the skill says so and th
 ## The design scheme
 
 "This design scheme" is taken to mean the atlas as it looks and behaves now: the frame, home card and tiles, section
-indexes, boards, the ticket view, the colours, and the sizes it is checked at. [design.md](../Skills/create-project-atlas/references/design.md)
-and [page.md](../Skills/create-project-atlas/references/page.md) move into the plugin and stay the specification.
+indexes, boards, the ticket view, the colours, and the sizes it is checked at. [design.md](../Plugins/charter/references/design.md)
+and [page.md](../Plugins/charter/references/page.md) moved into the plugin and stay the specification.
 
 **It keeps its own look.** The page is a self-contained document, not a plugin app: it stays Python-built HTML with no
 React and no build step in a project. Its colours live in one token block in `assets/style.css`.
@@ -334,10 +341,9 @@ builder.
 
 ## The existing skill
 
-It becomes `/charter:create`, and is deleted when the plugin ships (step 4), with no pointer left behind:
-`Skills/create-project-atlas`, its link in `~/.claude/skills`, its row in `projects.md`, its line in the README, and its
-part of the `skill` routine. Until then it stays as it is, and the plugin works from a copy of its builder. A project
-that already copied the builder keeps working until `create` adopts it.
+It became `/charter:create` and was deleted at step 4, with no pointer left behind: `Skills/create-project-atlas`, its
+line in the README, its unit in the conduct routine and its part of the `skill` routine. Its link in `~/.claude/skills`
+is removed when the plugin is installed. A project that copied the old builder keeps working until `create` adopts it.
 
 ## Tests and the build routine
 
