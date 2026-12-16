@@ -10,5 +10,9 @@
   "source": {
     "kind": "files",
     "dir": "docs/queue"
+  },
+  "artifact": {
+    "url": "https://claude.ai/artifact/VmTMkGuEjQ82PmCZLC8mn2",
+    "slug": "e8f4da13-c5d5-42f3-9b23-24cce4027d8b"
   }
 }
