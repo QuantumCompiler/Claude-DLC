@@ -10,6 +10,8 @@ export interface LibraryItem {
   kind?: string
   /** A project's own file: the project's name. */
   project?: string
+  /** The default its project keeps with its files. */
+  project_default?: boolean
 }
 
-export interface Library { routines: LibraryItem[]; skills: LibraryItem[]; rules: LibraryItem[]; default: string }
+export interface Library { routines: LibraryItem[]; skills: LibraryItem[]; rules: LibraryItem[]; default: string; default_from?: 'project' | 'yours' }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.19.3
+
+- A project's own default build routine is used, shown and marked on Routines & Rules.
+- A project picked in the hub is read from its main checkout, not from whichever worktree ran the last build.
+
 ## 0.19.2
 
 - Choosing another project's routine as the default build routine, from All projects, showed "there is no build

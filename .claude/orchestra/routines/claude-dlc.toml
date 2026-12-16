@@ -28,7 +28,7 @@ build_routine = "orchestra"
 [[units]]
 name = "Counsel Review"
 folder = "Plugins/foundry"
-build_routine = "counsel-review"
+build_routine = "foundry"
 
 [[units]]
 name = "Ink"

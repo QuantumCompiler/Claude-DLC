@@ -102,6 +102,29 @@ class Builds(unittest.TestCase):
         self.assertEqual(got['default'], 'sovereign-item')
         self.assertEqual([x['name'] for x in got['routines']], ['ours'])
 
+    def test_a_projects_own_default_travels_with_it(self):
+        here = self._project('mine', 'ours')
+        theirs = self._project('other', 'theirs')
+        builds.set_default('theirs', theirs)  # yours
+        (Path(here) / '.claude' / 'orchestra' / 'defaults.json').write_text('{"build_routine": "ours"}')
+        got = builds.library(here, 'here')
+        self.assertEqual((got['default'], got['default_from']), ('ours', 'project'))
+        self.assertEqual(builds.default(here), 'ours')
+        self.assertEqual(builds.default(theirs), 'theirs')
+        with mock.patch.object(builds, 'runs', return_value={'runs': []}):
+            every = builds.library(here)
+        self.assertEqual(every['default'], 'theirs')
+        self.assertEqual([x['name'] for x in every['routines'] if x.get('project_default')], ['ours'])
+
+    def test_a_run_in_a_worktree_reads_the_main_checkouts_files(self):
+        main = self._project('repo', 'current')
+        tree = self._project('tree', 'behind')
+        (Path(tree) / '.git').write_text(f'gitdir: {main}/.git/worktrees/tree\n')
+        rows = {'runs': [{'key': 'r', 'name': 'repo', 'project': tree}]}
+        with mock.patch.object(builds, 'runs', return_value=rows):
+            self.assertEqual(builds.folder_of(None, 'r'), main)
+        self.assertEqual(builds.main_checkout(main), main)
+
     def test_the_sessions_own_project_is_its_folder(self):
         self.assertEqual(builds.folder_of('/x', ''), '/x')
         self.assertEqual(builds.folder_of('/x', 'here'), '/x')

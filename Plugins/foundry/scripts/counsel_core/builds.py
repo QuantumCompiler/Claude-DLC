@@ -41,9 +41,20 @@ def folder_of(cwd: str | None, key: str) -> str | None:
     if key and key not in ('here', project.here(cwd)):
         for r in runs(cwd, key)['runs']:
             if r.get('project') and os.path.isdir(os.path.join(r['project'], '.claude', 'orchestra')):
-                return r['project']
+                return main_checkout(r['project'])
         return None
     return cwd
+
+
+def main_checkout(folder: str) -> str:
+    """A linked worktree's main checkout, when that holds the project's files too: the last run may have been in a
+    worktree that is behind, or about to go. Any other folder as it is."""
+    try:
+        link = Path(folder, '.git').read_text()  # a linked worktree's .git is a file naming the repository's
+    except OSError:
+        return folder
+    found = re.match(r'gitdir: (.+)/\.git/worktrees/[^/\n]+\s*$', link)
+    return found[1] if found and os.path.isdir(os.path.join(found[1], '.claude', 'orchestra')) else folder
 
 
 def library(cwd: str | None, key: str = '') -> dict:
@@ -52,25 +63,35 @@ def library(cwd: str | None, key: str = '') -> dict:
     project it is of (`project`, its name) and where (`folder`); yours and the store's say neither."""
     if key:
         folder = folder_of(cwd, key)
-        return _owned(_library_of(folder), folder)
-    got = _owned(_library_of(cwd), cwd)
+        return _marked(_owned(_library_of(folder), folder))
+    got = _marked(_owned(_library_of(cwd), cwd))
+    got.update(default=default(), default_from='yours')  # all projects: yours; a project's own is marked on its card
     seen = {x['path'] for part in PARTS for x in got[part]}
     folders = {}
     for r in runs(cwd)['runs']:  # newest first: a project's latest folder that still holds its files
         folder, own = r.get('project'), r.get('key')
         if own and own not in folders and folder and os.path.isdir(os.path.join(folder, '.claude', 'orchestra')):
-            folders[own] = (folder, r.get('name') or own)
+            folders[own] = (main_checkout(folder), r.get('name') or own)
     here = project.here(cwd) if cwd else ''
     for own, (folder, name) in folders.items():
         if own == here:
             continue
-        found = _owned(_library_of(folder), folder, name)
+        found = _marked(_owned(_library_of(folder), folder, name))
         for part in PARTS:
             for x in found[part]:
                 if x['path'] not in seen:
                     seen.add(x['path'])
                     got[part].append(x | {'source': name if x['source'] != 'yours' else 'yours'})
     return got
+
+
+def _marked(found: dict) -> dict:
+    """Marks the routine a project's own files name as its default."""
+    if found.get('default_from') == 'project':
+        for x in found['routines']:
+            if x['name'] == found['default'] and x.get('project'):
+                x['project_default'] = True
+    return found
 
 
 def _owned(found: dict, folder: str | None, name: str = '') -> dict:
@@ -98,8 +119,9 @@ def set_default(name, cwd: str | None, key: str = '') -> dict:
     return _ask('default', '--name', name, *(['--project-dir', cwd] if cwd else []))
 
 
-def default() -> str:
-    return _ask('default')['default']
+def default(cwd: str | None = None) -> str:
+    """The default build routine: the one the project in `cwd` keeps, else yours."""
+    return _ask('default', *(['--project-dir', cwd] if cwd else []))['default']
 
 
 def _with_draft(what: str, kind: str, draft, cwd: str | None) -> dict:

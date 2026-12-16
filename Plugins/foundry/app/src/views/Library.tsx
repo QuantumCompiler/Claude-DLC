@@ -18,7 +18,7 @@ function Items({ title, items, starter, button, empty, def, note, controls }: {
   const card = (x: LibraryItem) => (
     <Card key={x.path} title={<Mono>{x.name}</Mono>} subtitle={x.description || (x.title !== x.name ? x.title : undefined)}
       aside={<Stack row gap={2}>
-        {def === x.name && <Badge tone="ok">default</Badge>}
+        {(x.project_default || def === x.name) && <Badge tone="ok">default</Badge>}
         {x.problem && <Badge tone="bad">broken</Badge>}
         <Badge tone="neutral">{x.source}</Badge>
       </Stack>}>
@@ -69,6 +69,7 @@ export function BuildLibrary() {
   const choose = (name: string) => {
     apiPost('api/build/default', { name, project: picked() }).then(() => { setError(''); return load() }).catch((e: Error) => setError(e.message))
   }
+  const kept = data?.default_from === 'project'  // the project's files say which: not changed from here
   const none = (what: string) => words.length ? 'No ' + what + ' matches.' : 'No ' + what + 's yet.'
   return (
     <Stack gap={5}>
@@ -78,8 +79,8 @@ export function BuildLibrary() {
       {error && <Banner tone="bad">{error}</Banner>}
       {!data && !error && <Progress label="Loading…" />}
       {data && <>
-        <Items title="Build routines" items={found(builds)} starter="a new build routine" button="New build routine" empty={none('build routine')} def={def} note={stale}
-          controls={<Select aria-label="Default build routine" title="The default build routine: what a build with no routine or rules file starts on"
+        <Items title="Build routines" items={found(builds)} starter="a new build routine" button="New build routine" empty={none('build routine')} def={def} note={stale ?? (kept ? 'This project’s default, set in its .claude/orchestra/defaults.json.' : undefined)}
+          controls={<Select aria-label="Default build routine" title="The default build routine: what a build with no routine or rules file starts on" disabled={kept}
             value={def} options={options} onChange={e => choose(e.target.value)} />} />
         <Items title="Build skills" items={found(data.skills)} starter="a new build skill" button="New build skill" empty={none('build skill')} />
         <Items title="Rules files" items={found(data.rules)} starter="a new rules file" button="New rules file" empty={none('rules file')} />

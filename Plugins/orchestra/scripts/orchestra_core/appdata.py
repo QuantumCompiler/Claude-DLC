@@ -90,11 +90,25 @@ def library(data_dir: Path, project: Path | None) -> dict:
             item["problem"] = str(exc)
         found_skills.append(item)
     return {"routines": found_routines, "skills": found_skills, "rules": _rules_files(project, data_dir),
-            "default": default_routine(data_dir)}
+            "default": default_routine(data_dir, project),
+            "default_from": "project" if project_default(project) else "yours"}
 
 
-def default_routine(data_dir: Path) -> str:
-    """The build routine a build with none named starts on, or ''."""
+def project_default(project: Path | None) -> str:
+    """The default the project keeps with its files (.claude/orchestra/defaults.json), or ''."""
+    if project is None:
+        return ""
+    try:
+        name = json.loads((project / ".claude" / "orchestra" / "defaults.json").read_text()).get("build_routine", "")
+    except (OSError, ValueError, AttributeError):
+        return ""
+    return name if isinstance(name, str) else ""
+
+
+def default_routine(data_dir: Path, project: Path | None = None) -> str:
+    """The build routine a build with none named starts on, or '': the project's, else yours."""
+    if project_default(project):
+        return project_default(project)
     try:
         name = json.loads((data_dir / "app-defaults.json").read_text()).get("build_routine", "")
     except (OSError, ValueError, AttributeError):
