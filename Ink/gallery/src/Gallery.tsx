@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
-  AppShell, Badge, Banner, Button, Card, Diff, EmptyState, FooterBar, Grid, Icon, IconButton, LevelBadge, Markdown, Mono, PageHeader, Panel,
+  AppShell, Badge, Banner, Button, Card, Code, Diff, EmptyState, FooterBar, Grid, Icon, IconButton, LevelBadge, Markdown, Mono, PageHeader, Panel,
   Progress, QrCode, SearchBar, Section, Segmented, Select, SideNav, Spinner, Stack, StatCard, TabBar, Table, Tabs, TextArea, TextField, Toast, Toggle,
   useTheme, type Column, type IconName, type Level, type Theme,
 } from '@ink/react'
@@ -213,6 +213,13 @@ const DIFF_SAMPLE = `--- a/bugs.md
 +and the tests beside it.
  Report only what you can show.`
 
+const CODE_SAMPLE = [
+  'func load(id: String) throws -> Review {',
+  '  let data = cache[id]',
+  '  return try decode(data!)',
+  '}',
+]
+
 function Fields() {
   const [q, setQ] = useState('')
   const [name, setName] = useState('sovereign-item')
@@ -238,6 +245,12 @@ function Fields() {
       </Card>
       <Card title="Diff" subtitle="A unified diff: added, removed and hunk lines tinted, context plain. Text only, never HTML.">
         <Diff text={DIFF_SAMPLE} />
+      </Card>
+      <Card title="Code" subtitle="Code lines, numbered from `start` with the flagged ones highlighted, or plain text. Text only, never HTML.">
+        <Stack gap={3}>
+          <Code start={40} flagged={[41, 42]} lines={CODE_SAMPLE} label="Numbered code, two lines flagged" />
+          <Code text={'swift test --filter CacheTests'} label="A command" />
+        </Stack>
       </Card>
     </Section>
   )
