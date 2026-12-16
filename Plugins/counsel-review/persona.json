@@ -2,5 +2,20 @@
   "schema": 1,
   "id": "counsel-review",
   "title": "Counsel Review",
-  "jobs": {"review": "packs/review.json"}
+  "jobs": {"review": "packs/review.json"},
+  "app": {
+    "title": "Counsel Review",
+    "icon": "doc",
+    "dist": "app/dist",
+    "server": ["scripts/page_server.py", "--hub"],
+    "nav": [
+      {"route": "home", "label": "Home", "icon": "home"},
+      {"route": "reviews", "label": "Reviews", "icon": "doc"},
+      {"route": "automation", "label": "Automation", "icon": "bolt"},
+      {"route": "routines", "label": "Routines & Skills", "icon": "list"},
+      {"route": "create", "label": "Create", "icon": "sparkle"},
+      {"route": "store", "label": "Store", "icon": "bag"},
+      {"route": "settings", "label": "Settings", "icon": "sliders"}
+    ]
+  }
 }

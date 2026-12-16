@@ -49,6 +49,7 @@ DEFAULT_PORT = 47823
 # A server whose mod hasn't asked for anything in this long, and isn't waiting on it now, belongs to a
 # session that ended: a new server may take its port.
 GONE_SECONDS = 30
+HUB_IDLE_SECONDS = 600  # a server the hub started stops after this long without a request
 HOME = '/counsel-review'
 COOKIE = 'counsel_review'
 COOKIE_AGE = 400 * 24 * 3600  # the longest browsers keep one
@@ -498,9 +499,38 @@ def with_look(page: str) -> bytes:
     return page.encode()
 
 
+def register_in_hub(port: int, token: str) -> Path | None:
+    """Says where this server is, for the Orchestra hub: <hub>/counsel-review.json, readable by you only. The
+    newest server wins. None when there is no hub folder."""
+    from counsel_core import paths, project_key
+    folder = project_key.hub_root(paths.data_dir())
+    if folder is None:
+        return None
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        f = folder / 'counsel-review.json'
+        tmp = folder / f'counsel-review.json.{os.getpid()}'
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, 'w') as out:
+            json.dump({'port': port, 'token': token, 'pid': os.getpid()}, out)
+        os.replace(tmp, f)
+        return f
+    except OSError:
+        return None
+
+
+def leave_hub(record: Path) -> None:
+    """Removes this server's entry, unless a newer server has written its own."""
+    try:
+        if json.loads(record.read_text()).get('pid') == os.getpid():
+            record.unlink()
+    except (OSError, ValueError, AttributeError):
+        pass
+
+
 def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str | None, owner: str = '', stop=None,
                  restart=None, phone_hosts: list | None = None, attempts=None,
-                 assets: Path | None = None, preview: bool = False):
+                 assets: Path | None = None, preview: bool = False, hub: bool = False, seen: list | None = None):
     """With phone_hosts, the handler is the phone's (the listener on the local network): it answers only to
     those names, signs in with the code shown on the Mac, never takes or gives the token, and only reads
     (phone.READS); everything else is refused here, whatever the page shows."""
@@ -628,7 +658,10 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 return self._phone_ok()
             q = parse_qs(urlparse(self.path).query)
             given = self.headers.get('X-Token') or (q.get('t') or [''])[0]
-            return secrets.compare_digest(given, token)
+            ok = secrets.compare_digest(given, token)
+            if ok and seen is not None:
+                seen[0] = time.monotonic()
+            return ok
 
         def _cookie_ok(self) -> bool:
             from http.cookies import CookieError, SimpleCookie
@@ -718,7 +751,7 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             else:
                 relay.page_seen = time.monotonic()
             if u.path == '/api/ping':  # build: the page this server serves; an open page on another reloads
-                return self._json(200, {'ok': True, 'build': build, 'version': version})
+                return self._json(200, {'ok': True, 'build': build, 'version': version, 'session': not hub})
             if u.path == '/api/bye':  # the page is closing: it is open no longer
                 relay.page_seen = None
                 return self._json(200, {'ok': True})
@@ -732,10 +765,14 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 return self._answer(overview, cwd)
             if u.path == '/api/search':
                 from counsel_core import search
-                return self._answer(search.search, (q.get('q') or [''])[0], (q.get('scope') or ['all'])[0])
+                return self._answer(search.search, (q.get('q') or [''])[0], (q.get('scope') or ['all'])[0],
+                                    (q.get('project') or [''])[0], cwd)
             if u.path == '/api/reviews':
                 from counsel_core import archive
-                return self._answer(archive.listing, cwd)
+                return self._answer(archive.listing, cwd, (q.get('project') or [''])[0])
+            if u.path == '/api/projects':
+                from counsel_core import archive
+                return self._answer(archive.projects, cwd)
             if u.path == '/api/review/rerun':
                 from counsel_core import archive
                 return self._answer(archive.rerun_options, (q.get('id') or [''])[0])
@@ -853,6 +890,8 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                     if preview:  # it needs no token link, so it must not be able to spend
                         return self._json(403, {'error': 'a preview server can’t start reviews: use /counsel-review'})
                     return self._answer(start_review, body, cwd, owner, relay)
+                if hub:  # the hub started this server: no Claude Code session is behind it
+                    return self._json(409, {'error': 'this needs a Claude Code session: open Counsel Review with /counsel-review'})
                 relay.add_event(body)
                 return self._json(200, {'ok': True})
             if path == '/api/triage':
@@ -1012,16 +1051,21 @@ def main(argv=None) -> int:
     p.add_argument('--preview', type=int, metavar='PORT', help='serve on this port until stopped, the page needing no '
                    'token link, with no phone, inbox or reviews started: any program on this computer can then '
                    'read and change what the app can')
+    p.add_argument('--hub', action='store_true', help='started by the Orchestra hub: a free port, no inbox, phone or '
+                   'automatic reviews, and it stops when no page has asked for anything for a while')
     a = p.parse_args(argv)
+    if a.hub:
+        a.no_inbox = True
     if a.preview is not None:
         a.idle, a.no_inbox = 0, True
     page = Path(a.page).read_text()
     assets = Path(a.page).resolve().parent / 'assets'
     addr = app_address(a.port)
     # A preview server gives its token away, so never the lasting one.
-    token = addr['token'] if a.preview is None else secrets.token_urlsafe(24)
+    token = addr['token'] if a.preview is None and not a.hub else secrets.token_urlsafe(24)
     relay = Relay()
     port_box = [0]
+    seen = [time.monotonic()]  # the last request, for a server with no session
     box = []
     again = []  # set by restart(): the page_server.py this process becomes once it has stopped serving
 
@@ -1029,14 +1073,17 @@ def main(argv=None) -> int:
         again.append(str(script))
         threading.Thread(target=box[0].shutdown, daemon=True).start()
     handler = make_handler(relay, token, page, port_box, a.cwd, a.owner, stop=lambda: box[0].shutdown(), restart=restart,
-                           assets=assets, preview=a.preview is not None)
-    if a.preview is None:
+                           assets=assets, preview=a.preview is not None, hub=a.hub, seen=seen)
+    if a.hub:
+        server, fixed = ThreadingHTTPServer(('127.0.0.1', 0), handler), False
+    elif a.preview is None:
         server, fixed = bind(addr['port'], token, a.owner, handler, gone=a.gone)
     else:
         server, fixed = ThreadingHTTPServer(('127.0.0.1', a.preview), handler), False
     box.append(server)
     server.daemon_threads = True
     port_box[0] = server.server_address[1]
+    record = register_in_hub(port_box[0], token) if a.preview is None else None
     print(json.dumps({'port': port_box[0], 'token': token, 'fixed': fixed,
                       'url': f'http://127.0.0.1:{port_box[0]}/?t={token}',
                       'home': f'http://127.0.0.1:{port_box[0]}{HOME}'}), flush=True)
@@ -1071,7 +1118,8 @@ def main(argv=None) -> int:
     def watch_idle():
         while True:
             time.sleep(min(5.0, a.idle))
-            if time.monotonic() - relay.mod_seen > a.idle:
+            quiet = time.monotonic() - (seen[0] if a.hub else relay.mod_seen)
+            if quiet > (max(a.idle, HUB_IDLE_SECONDS) if a.hub else a.idle):
                 server.shutdown()
                 return
     if a.idle > 0:  # 0: started from the command line, it runs until stopped
@@ -1083,6 +1131,8 @@ def main(argv=None) -> int:
         server.serve_forever(poll_interval=0.5)
     finally:
         server.server_close()
+        if record is not None and not again:
+            leave_hub(record)
         if lan[0] is not None:
             lan[0].server_close()
     if again:  # Refresh or an update: the same process, pid and stdout (the mod keeps hearing it), new code

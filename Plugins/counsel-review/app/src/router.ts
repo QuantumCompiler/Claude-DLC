@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
+import { keeping } from './project'
 
 export interface Route { view: string; rest: string[] }
 
 /** The hash route: `#/<view>/<rest…>`. `#/auto` is the old address of `#/automation`; empty is home. */
 export function route(): Route {
-  const parts = (location.hash.replace(/^#\/?/, '') || '').split('/').map(p => {
+  const parts = (location.hash.replace(/^#\/?/, '').replace(/\?.*$/, '') || '').split('/').map(p => {
     try { return decodeURIComponent(p) } catch { return p }
   })
   const view = parts[0] || 'home'
@@ -23,7 +24,8 @@ export function useRoute(): Route {
 }
 
 /** Goes to a hash; when it is already the current one, shows the view again. */
-export function go(hash: string): void {
+export function go(to: string): void {
+  const hash = keeping(to)
   if (location.hash === hash) window.dispatchEvent(new Event('hashchange'))
   else location.hash = hash
 }

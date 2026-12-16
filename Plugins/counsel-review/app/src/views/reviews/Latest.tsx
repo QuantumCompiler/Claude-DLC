@@ -1,3 +1,4 @@
+import { withProject } from '../../project'
 import { useEffect } from 'react'
 import { Spinner } from '@ink/react'
 import { api } from '../../api'
@@ -8,9 +9,9 @@ import type { ReviewsData } from './types'
 export function Latest() {
   useEffect(() => {
     let current = true
-    api<ReviewsData>('api/reviews').then(d => {
+    api<ReviewsData>(withProject('api/reviews')).then(d => {
       if (!current) return
-      const all = d.running.concat(d.reviews).filter(r => r.repo_root === d.current_repo)
+      const all = d.running.concat(d.reviews)
       all.sort((x, y) => (y.started_at || 0) - (x.started_at || 0))
       go(all[0] ? '#/reviews/' + all[0].run_id : '#/reviews')
     }).catch(() => { if (current) go('#/reviews') })

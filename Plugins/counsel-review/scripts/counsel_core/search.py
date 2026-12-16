@@ -107,7 +107,8 @@ def _routines(ws, out):
                         'href': f"#/routines/skill/{k['name']}", 'name': k['name'], 'score': score})
 
 
-def search(q: str, scope: str = 'all') -> dict:
+def search(q: str, scope: str = 'all', project: str = '', cwd: str | None = None) -> dict:
+    """project: only that project's reviews (its key, or 'here' for the session's own); '' for all."""
     if scope not in SCOPES:
         raise ValueError(f"scope must be one of {', '.join(SCOPES)}")
     ws = words(q)
@@ -116,6 +117,10 @@ def search(q: str, scope: str = 'all') -> dict:
     out: list = []
     if scope in ('all', 'reviews'):
         _reviews(ws, out)
+        if project:
+            from . import archive
+            keep = {r['run_id'] for k in ('running', 'reviews') for r in archive.listing(cwd, project)[k]}
+            out = [r for r in out if r['href'].split('/')[2] in keep]
     if scope in ('all', 'routines'):
         _routines(ws, out)
     out.sort(key=lambda r: (-r['score'], -(r.get('started_at') or 0)))

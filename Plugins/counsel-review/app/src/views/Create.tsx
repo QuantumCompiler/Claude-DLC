@@ -11,11 +11,6 @@ import type { AttachItem } from './routines/types'
 
 const LEAD = 'A chat that makes or changes anything in this plugin. It is separate from your Claude Code conversation, and nothing is saved until you press Save.'
 
-function newChat(args: string) {
-  postEvent({ kind: 'new_chat', args }).catch(() => {})
-  go('#/create')
-}
-
 const nearBottom = () => {
   const d = document.documentElement
   return d.scrollHeight - window.scrollY - window.innerHeight < 80
@@ -45,6 +40,7 @@ export function Create({ chat, setChat }: { chat: Chat | null | undefined; setCh
   }
 
   const fail = (e: Error) => setError(e.message)
+  const newChat = (args: string) => { postEvent({ kind: 'new_chat', args }).then(() => go('#/create')).catch(fail) }
   const say = (value: string) => {
     const t = value.trim()
     if (!t || (chat && chat.busy)) return

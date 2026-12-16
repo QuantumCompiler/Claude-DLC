@@ -133,7 +133,7 @@ address stays the way to it.
 | --- | --- | --- | --- |
 | H0 | counsel-review, orchestra | The two app rules (relative addresses, no inline script). **Done** | |
 | H1 | Ink, orchestra | `AppShell` embedded mode; the hub: discovery, prefixes, forwarding, one navigation. **Done** (Orchestra 0.13.1) | H0, step A |
-| H2 | counsel-review | Declares its `app` and registers its server; opens inside the hub | H1 |
+| H2 | counsel-review | Declares its `app` and registers its server; opens inside the hub. **Done** (Counsel Review 0.14.0) | H1 |
 | H3 | charter | Its static entry | H1 |
 
 **H1 and H2 come after step A and before step B** (decided). After A, Counsel Review depends on Orchestra and has a

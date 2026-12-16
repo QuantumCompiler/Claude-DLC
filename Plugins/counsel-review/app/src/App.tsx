@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { AppShell, Banner, Button, Select, SideNav, TabBar, useTheme, type NavItem, type Theme } from '@ink/react'
 import { api, BUILD, PHONE, PHONE_RO, TOKEN } from './api'
+import { EMBEDDED, pick, picked } from './project'
 import { usePoll } from './lib'
 import { go, useRoute } from './router'
 import { Automation } from './views/Automation'
 import { Create } from './views/Create'
 import type { ModState } from './views/create/types'
 import { Home } from './views/Home'
+import { Projects, type ProjectsAnswer } from './views/Projects'
 import { Reviews } from './views/Reviews'
 import { Routines } from './views/Routines'
 import { Settings } from './views/Settings'
@@ -14,10 +16,10 @@ import { Store } from './views/Store'
 
 /** The views this app draws: every view, every reviews route included (the list, New Review, the latest review, the
  *  runs pages and a review page with its finding links). An unknown view shows Home. */
-const VIEWS = ['home', 'reviews', 'automation', 'routines', 'create', 'store', 'settings']
+const VIEWS = ['home', 'reviews', 'automation', 'routines', 'create', 'store', 'projects', 'settings']
 
 interface InboxCount { on: boolean; items: unknown[] }
-interface PingAnswer { build?: string }
+interface PingAnswer { build?: string; session?: boolean }
 interface StateAnswer { version: number; state?: ModState }
 
 interface NavDef { id: string; label: string; hash: string; icon: NavItem['icon']; tab?: string }
@@ -29,6 +31,7 @@ const NAV: NavDef[] = [
   { id: 'routines', label: 'Routines & Skills', hash: '#/routines', icon: 'list', tab: 'Routines' },
   { id: 'create', label: 'Create', hash: '#/create', icon: 'sparkle' },
   { id: 'store', label: 'Store', hash: '#/store', icon: 'bag' },
+  { id: 'projects', label: 'Projects', hash: '#/projects', icon: 'bag' },
   { id: 'settings', label: 'Settings', hash: '#/settings', icon: 'sliders' },
 ]
 // On a narrow phone screen: five tabs; Create and the Store open from Home.
@@ -63,6 +66,8 @@ export function App() {
   const [theme, setTheme] = useTheme()
   const [waiting, setWaiting] = useState(0)
   const [updated, setUpdated] = useState(false)
+  const [alone, setAlone] = useState(false)  // the hub started this server: no session behind it
+  const [projects, setProjects] = useState<ProjectsAnswer | null>(null)
   const [modState, setModState] = useState<ModState>({})  // what the mod last wrote; the Create chat draws it
 
   // Every show of a view (even of the same hash) starts it afresh, as the old page's show() did.
@@ -105,6 +110,7 @@ export function App() {
   useEffect(() => {
     const id = setInterval(() => {
       api<PingAnswer>('api/ping').then(body => {
+        if (body) setAlone(body.session === false)
         if (!body || !body.build || body.build === BUILD || !/^[0-9a-f]{12}$/.test(BUILD)) return
         if (!editing()) location.reload()
         else setUpdated(true)
@@ -120,6 +126,15 @@ export function App() {
     window.addEventListener('pagehide', bye)
     return () => window.removeEventListener('pagehide', bye)
   }, [])
+
+  // The projects for the picker; in the hub, the hub's own picker is used.
+  useEffect(() => {
+    if (!EMBEDDED) api<ProjectsAnswer>('api/projects').then(setProjects).catch(() => {})
+  }, [route])
+  const chosen = picked()
+  const list = projects?.projects ?? []
+  const mine = list.find(p => p.key === projects?.here)
+  const shownProject = chosen === 'here' ? (mine ? mine.key : '') : chosen
 
   const hashOf = (id: string) => NAV.find(n => n.id === id)?.hash ?? '#/'
   const count = waiting > 0 ? waiting : undefined
@@ -139,12 +154,21 @@ export function App() {
       name="Counsel Review"
       nav={<SideNav items={side} current={view} onSelect={select} />}
       tabs={PHONE ? <TabBar items={tabs} current={view} onSelect={select} /> : undefined}
-      footer={
+      footer={<>
+        {!EMBEDDED && list.length > 0 && (
+          <Select label="Project" value={shownProject} onChange={e => pick(e.target.value)}
+            options={[{ value: '', label: 'All projects' },
+              ...(mine ? [{ value: mine.key, label: `This project (${mine.name})` }] : []),
+              ...list.filter(p => p !== mine).map(p => ({ value: p.key, label: p.name }))]} />
+        )}
         <Select label="Theme" value={theme} onChange={e => setTheme(e.target.value as Theme)}
           options={[{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
-      }
+      </>}
     >
       {PHONE && <div style={{ marginBottom: 'var(--ink-space-4)' }}><Banner tone="info">{PHONE_NOTE}</Banner></div>}
+      {alone && (view === 'create' || view === 'reviews') && (
+        <Banner tone="info">The hub started this app, with no Claude Code session behind it: starting a review works, but Create, reports and posting need <code>/counsel-review</code> in a session.</Banner>
+      )}
       {updated && (
         <Banner tone="warn" action={<Button variant="primary" onClick={() => location.reload()}>Reload</Button>}>
           Counsel Review was updated. Reload to use the new version; anything unsaved here is lost.
@@ -156,6 +180,7 @@ export function App() {
       {view === 'automation' && <Automation key={shown.current.n} />}
       {view === 'routines' && <Routines key={shown.current.n} rest={route.rest} />}
       {view === 'store' && <Store key={shown.current.n} rest={route.rest} />}
+      {view === 'projects' && <Projects key={shown.current.n} />}
       {view === 'settings' && <Settings key={shown.current.n} rest={route.rest} />}
     </AppShell>
   )
