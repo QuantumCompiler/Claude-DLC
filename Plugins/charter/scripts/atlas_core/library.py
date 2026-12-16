@@ -5,6 +5,8 @@ library  the recorded Library ({"slug", "url"} in <data>/library.json), or its p
 """
 import datetime, json, os, pathlib, re, subprocess, sys
 
+import project_key
+
 PAGE = pathlib.Path(__file__).resolve().parent.parent.parent / 'assets' / 'library.html'
 VERSION = re.compile(r'<meta\s+name="charter-library"\s+content="(\d+)"')
 
@@ -41,8 +43,36 @@ def owner_name(url):
     return clean('-'.join(parts[-2:])) if len(parts) >= 2 else ''
 
 
-def entry_id(root, project):
-    return owner_name(remote_url(root)) or clean(project) or 'project'
+def old_ids(root, project):
+    """The one id this project's row had before the project key: owner-name from the remote, else from "project"
+    (never both: with a remote, a row named after "project" belongs to some other project)."""
+    return [owner_name(remote_url(root)) or clean(project) or 'project']
+
+
+def replaces(root, project, ident):
+    """The paths an earlier row of this project may sit at: the old ids and the aliases, not the new path, no duplicates."""
+    new = 'atlases/' + ident['key']
+    out = []
+    for i in [*old_ids(root, project), *ident.get('aliases', [])]:
+        p = 'atlases/' + i
+        if p != new and p not in out: out.append(p)
+    return out
+
+
+def register_atlas(cfg, root, data):
+    """Record this project in the shared registry with the build's counts. Never fails the caller."""
+    try:
+        hub = project_key.hub_root(data)
+        if hub is None: return
+        rec = read_json(pathlib.Path(root) / cfg['out'] / 'tickets' / 'built-files.json') if cfg.get('out') else None
+        s = rec.get('summary') if isinstance(rec, dict) else None
+        summary = None
+        if isinstance(s, dict) and all(k in s for k in ('closed', 'total', 'needs_you')):
+            summary = [{'label': 'tickets closed', 'value': s['closed']}, {'label': 'tickets total', 'value': s['total']},
+                       {'label': 'waiting for you', 'value': s['needs_you']}]
+        project_key.register(hub, 'charter', project_key.identify(root), summary=summary, route='atlas')
+    except Exception:
+        pass
 
 
 def entry(args):
@@ -65,7 +95,8 @@ def entry(args):
     project = cfg.get('project') or 'Project'
     data = {'name': project, 'url': url, 'published': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
             'closed': s['closed'], 'total': s['total'], 'building': s['building'], 'needs_you': s['needs_you']}
-    print(json.dumps({'path': 'atlases/' + entry_id(root, project), 'data': data}))
+    ident = project_key.identify(root)
+    print(json.dumps({'path': 'atlases/' + ident['key'], 'data': data, 'replaces': replaces(root, project, ident)}))
     return 0
 
 

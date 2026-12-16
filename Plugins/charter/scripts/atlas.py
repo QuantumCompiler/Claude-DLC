@@ -28,8 +28,9 @@ plan   prints one JSON object {"batches", "remove", "unchanged", "bytes"}: the b
        batches that each fit a publish call (256 files, 64 MiB, 32 MiB a file), and the live tickets/ files the
        build no longer has. Without --live-files everything is new, index.html in the first batch; otherwise
        index.html is in the last.
-published  records what went out (version, commit, plugin version, UTC time, hash of the sources) in
-       <data>/published/. --data defaults to $CLAUDE_PLUGIN_DATA.
+published  records what went out (version, commit, plugin version, UTC time, hash of the sources, project key) in
+       <data>/published/. --data defaults to $CLAUDE_PLUGIN_DATA. It also registers the project in the shared hub
+       (serve does too, when it has a data folder); a hub that cannot be written never fails the command.
 status prints "current", "stale: <what changed>" or "never published": the config, the documents, the queue
        folder and the git tags against the record. A github or jira tracker is not fetched, and the line says so.
 build  runs the builder into <root>/<out> (--tickets: saved Jira results), prints its report and exits with its code.
@@ -42,11 +43,12 @@ queue  next: the ready tickets in build order, "#<n> <priority> <release> <title
        new --title T --type story|task|bug [--release R] [--priority p1|p2|p3] [--body-file F]: writes the next
        tickets/<n>.md (release default: the first release not shipped; priority p2) and prints its path; an invalid
        value or a resulting queue problem writes nothing. With a github or jira source the queue belongs to the tracker.
-entry  prints one JSON object {"path": "atlases/<id>", "data": {name, url, published, closed, total, building, needs_you}}:
-       this atlas's row in the Library. name is the config's "project"; url is artifact.url; published is now (UTC);
-       the figures are the build record's summary. <id> is owner-name from the repository's origin remote (else its
-       first), else from "project", reduced to letters, digits, '-', '_' and '.'. It stops when there is no
-       artifact.url, the atlas is not built, or the record has no summary (an older build: build again).
+entry  prints one JSON object {"path": "atlases/<id>", "data": {name, url, published, closed, total, building, needs_you},
+       "replaces": [paths]}: this atlas's row in the Library. name is the config's "project"; url is artifact.url;
+       published is now (UTC); the figures are the build record's summary. <id> is the project key
+       (identify(<root>)["key"]). replaces holds the paths the row may have had before: owner-name from the origin
+       remote (else the first), the id from "project", and atlases/<alias> for each alias of the key. It stops when
+       there is no artifact.url, the atlas is not built, or the record has no summary (an older build: build again).
 library  prints the recorded Library as {"slug", "url"} or "none" (kept in <--data>/library.json, default
        $CLAUDE_PLUGIN_DATA). --set --slug S --url U records it. --page prints {"path", "version"}: the plugin's
        Library page (assets/library.html) and its version.

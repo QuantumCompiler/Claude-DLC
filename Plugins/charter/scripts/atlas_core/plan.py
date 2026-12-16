@@ -7,7 +7,7 @@ status     compares the sources with that record: current, stale, or never publi
 """
 import datetime, hashlib, json, os, pathlib, re, sys
 
-import gate
+import gate, library, project_key
 
 MAX_FILES = 256                 # one publish call: files
 MAX_BYTES = 64 * 1024 * 1024    # one publish call: bytes in all
@@ -123,9 +123,11 @@ def published(args):
     rec = {'version': args.version, 'commit': gate.head_commit(root), 'plugin': gate.plugin_version(),
            'time': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
            'sources': hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest(), 'parts': parts}
+    rec['project'] = project_key.identify(root)['key']
     p = record_path(data, root, config)
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(rec, indent=1), encoding='utf-8')
+    library.register_atlas(cfg, root, data)
     print(f'recorded version {args.version} in {p}')
     return 0
 

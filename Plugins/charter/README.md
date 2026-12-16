@@ -53,8 +53,8 @@ The skills call `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas.py" <command> --co
   source's queue belongs to the tracker.
 
 - `entry` prints this atlas's Library row as JSON, `{"path": "atlases/<id>", "data": {name, url, published, closed, total,
-  building, needs_you}}`, from the config's `project` and `artifact.url` and the build record's summary; it stops when
-  there is no url, no build, or no summary. `<id>` is `owner-name` from the git remote, else from `project`.
+  building, needs_you}, "replaces": [paths of older ids]}`, from the config's `project` and `artifact.url` and the build record's summary; it stops when
+  there is no url, no build, or no summary. `<id>` is the project key.
 - `library [--data <dir>]` prints the recorded Library as `{"slug", "url"}` or `none`; `library --set --slug S --url U`
   records it in `<data>/library.json`; `library --page` prints the path and version of the Library page. It takes no `--config`.
 
