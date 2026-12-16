@@ -423,6 +423,16 @@ def cmd_settings(args) -> int:
 
 def cmd_conduct(args) -> int:
     """The conductor's rules and brief, for /orchestra:conduct."""
+    if args.action == "units":
+        if not args.routine:
+            print("Usage: conduct units --routine <name>")
+            return 2
+        try:
+            print(conduct.units_text(routines.load(args.routine, _project(args), data_dir_of(args), kind="conduct")))
+        except routines.RoutineError as exc:
+            print(f"Orchestra conduct units: {exc}")
+            return 1
+        return 0
     _, loaded = _settings(args)
     if not loaded["values"]["enabled"]:
         print("Orchestra is off for this session (ORCHESTRA=off or the 'enabled' setting): it does not conduct.")
@@ -531,6 +541,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--reset", action="append", default=[], metavar="KEY")
     p.add_argument("--text", action="store_true", help="a readable table instead of JSON")
     p = sub.add_parser("conduct", help="the conductor's rules and brief (used by /orchestra:conduct)")
+    p.add_argument("action", nargs="?", default="rules", choices=["rules", "units"],
+                   help="rules (default): the conductor's rules; units: a routine's units and standing sessions")
     p.add_argument("--routine", help="a conduct routine to conduct by")
     p.add_argument("--session", help="this session's id, to compare its model with the routine's")
     p = sub.add_parser("routines", help="list, show or check routines and build skills (used by /orchestra:routines)")

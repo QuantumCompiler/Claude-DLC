@@ -74,6 +74,29 @@ class ConductTest(unittest.TestCase):
         self.assertNotIn("{merge}", conduct.brief("release"))
         self.assertIn("AskUserQuestion", (ROOT / "skills" / "conduct" / "SKILL.md").read_text())
 
+    def test_routine_lines_for_units_and_standing(self):
+        routine = {"name": "r", "unit": "project", "build_routine": "main",
+                   "units": [{"name": "A", "title": "Alpha", "build_routine": "own"}, {"name": "B"}],
+                   "standing": [{"name": "Room", "covers": "Everything else."}]}
+        text = "\n".join(conduct.routine_lines(routine, "verify-cmd", None))
+        self.assertIn("--routine main", text)
+        self.assertIn("uses that one instead", text)
+        self.assertIn("title its session 'Alpha'; put orchestra:build --routine own in that session's <TASK>", text)
+        self.assertIn("Project 'B': title its session by the pattern", text)
+        self.assertIn("Standing session 'Room' is not a project. It covers: Everything else.", text)
+        plain = "\n".join(conduct.routine_lines({"name": "r", "unit": "project", "build_routine": "main"}, "", None))
+        self.assertNotIn("uses that one instead", plain)
+
+    def test_units_text(self):
+        routine = {"name": "r", "unit": "project", "build_routine": "main",
+                   "units": [{"name": "A", "folder": "a", "build_routine": "own"}, {"name": "B"}],
+                   "standing": [{"name": "Room", "covers": "Else"}]}
+        text = conduct.units_text(routine)
+        self.assertIn("A: folder a; title (by the pattern); build routine own", text)
+        self.assertIn("B: folder -; title (by the pattern); build routine main", text)
+        self.assertIn("Room: covers Else", text)
+        self.assertIn("build routine none", conduct.units_text({"name": "r", "unit": "p", "units": [{"name": "C"}]}))
+
     def test_off(self):
         self.assertIn("Orchestra is off", self.run_cli({"ORCHESTRA": "off"}))
 
