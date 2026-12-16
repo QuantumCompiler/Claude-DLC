@@ -483,7 +483,8 @@ make lint
 ## This round
 
 FIX (round 1 of 3): your change is already in the files; correct it, do not start over.
-The reviewer asked for these changes:
+The reviewer asked for these changes. Your fix keeps every requirement of the job: count or check any stated limit
+before you finish, and undo none that was already met. The reviewer asked:
 1. fix it
 Reply with the list of files you changed and one line per fix.
 === build review
@@ -1028,7 +1029,8 @@ make lint
 FIX (round 1 of 3): your change is already in the files; correct it, do not start over.
 Files changed so far:
 - `src.py`
-The reviewer asked for these changes:
+The reviewer asked for these changes. Your fix keeps every requirement of the job: count or check any stated limit
+before you finish, and undo none that was already met. The reviewer asked:
 1. fix it
 Reply with the list of files you changed and one line per fix.
 === build full review

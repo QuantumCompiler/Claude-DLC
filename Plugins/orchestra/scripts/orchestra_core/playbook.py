@@ -864,12 +864,18 @@ def passed(state: dict) -> bool:
     return "no fix rounds are left" not in (state.get("outcome") or "")
 
 
+def unreviewed(state: dict) -> bool:
+    """A review asked for changes and what was changed after it was never reviewed: the check alone has seen it."""
+    return bool(state.get("review_history")) and state["review_history"][-1]["verdict"] != "pass" \
+        and bool(state.get("changed_since_review"))
+
+
 def report(state: dict, data_dir: Path, costs: dict | None, cost_error: str | None = None) -> str:
     r = state["rules"]
     ok = passed(state)
     kind = state.get("kind", "port")
     lines = [f"Orchestra {kind} report: {r['title']}",
-             f"RESULT: {'pass' if ok else 'fail'}",
+             f"RESULT: {'pass' if ok else 'fail'}{' (last fix not reviewed)' if ok and unreviewed(state) else ''}",
              f"Why: {state.get('outcome') or 'the run has not finished'}"]
     verdicts = [h["verdict"] for h in state.get("review_history", [])]
     lines.append(f"Rounds: {state['rounds']} of {state['max_rounds']} fix rounds"

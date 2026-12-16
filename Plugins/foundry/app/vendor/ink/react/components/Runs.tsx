@@ -20,7 +20,7 @@ export type RunData = {
   reviews: { verdict: string; issues: string }[]
 }
 
-const TONES: Record<string, 'ok' | 'bad' | 'warn'> = { pass: 'ok', fail: 'bad', unfinished: 'warn' }
+const TONES: Record<string, 'ok' | 'bad' | 'warn'> = { pass: 'ok', fail: 'bad', unfinished: 'warn', unreviewed: 'warn' }
 
 export function RunResult({ result, running }: { result: string; running?: boolean }) {
   return running ? <Badge tone="accent">running</Badge> : <Badge tone={TONES[result] ?? 'neutral'}>{result}</Badge>
