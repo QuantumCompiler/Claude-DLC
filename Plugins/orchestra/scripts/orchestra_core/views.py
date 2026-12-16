@@ -10,7 +10,8 @@ import re
 from decimal import Decimal
 from pathlib import Path
 
-from . import controller, ledger, playbook, runs
+from . import controller, hub, ledger, playbook, runs
+from . import project_key as pkey
 from . import settings as cfg
 
 LIST_LIMIT = 50
@@ -45,9 +46,19 @@ def _result(state: dict) -> str:
     return "pass" if playbook.passed(state) else "fail"
 
 
-def list_runs(data_dir: Path) -> list[dict]:
+def keys_for(data_dir: Path) -> hub.Keys:
+    return hub.Keys(pkey.hub_root(data_dir))
+
+
+def _only(rows: list[dict], project: str | None) -> list[dict]:
+    """The rows of one project; all of them when none is named."""
+    return [r for r in rows if r.get("key") == project] if project else rows
+
+
+def list_runs(data_dir: Path, project: str | None = None) -> list[dict]:
     """Every playbook run, newest first: each session's latest from its state, earlier ones from their report."""
     out = []
+    key = keys_for(data_dir)
     base = data_dir / "playbook"
     states = {p.stem: _read_json(p) for p in base.glob("*.json")}
     for session, state in states.items():
@@ -56,6 +67,7 @@ def list_runs(data_dir: Path) -> list[dict]:
         out.append({"session": session, "run": state.get("run_id") or "", "title": state["rules"].get("title", "?"),
                     "kind": state.get("kind", "port"), "started": state.get("started", ""),
                     "project": state.get("project", ""), "result": _result(state),
+                    "key": key(state.get("project"), state.get("project_key")),
                     "rounds": state.get("rounds", 0), "outcome": state.get("outcome")})
     for report in base.glob("*/*/report.md"):
         run, session = report.parent.name, report.parent.parent.name
@@ -67,10 +79,11 @@ def list_runs(data_dir: Path) -> list[dict]:
         stamp = re.match(r"(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)", run)
         out.append({"session": session, "run": run, "title": head.group(2) if head else run,
                     "kind": head.group(1) if head else "", "project": "",
+                    "key": (_text(report.parent / "project_key") or "").strip(),
                     "started": "{}-{}-{}T{}:{}:{}Z".format(*stamp.groups()) if stamp else "",
                     "result": result.group(1) if result else "unfinished", "rounds": None, "outcome": None})
     out.sort(key=lambda r: r["started"], reverse=True)
-    return out
+    return _only(out, project)
 
 
 def run_detail(data_dir: Path, session: str, run: str) -> dict | None:
@@ -98,9 +111,10 @@ def run_detail(data_dir: Path, session: str, run: str) -> dict | None:
 # ---------------------------------------------------------------- sessions and their cost
 
 
-def recent_sessions(data_dir: Path) -> list[dict]:
+def recent_sessions(data_dir: Path, project: str | None = None) -> list[dict]:
     """Sessions Orchestra has seen (decision log and playbook runs), latest activity first."""
     seen: dict[str, dict] = {}
+    key = keys_for(data_dir)
     for e in controller.read_events(data_dir):
         sid = e.get("session")
         if not sid or not _NAME.match(sid):
@@ -108,8 +122,10 @@ def recent_sessions(data_dir: Path) -> list[dict]:
         row = seen.setdefault(sid, {"session": sid, "project": "", "last": "", "events": 0})
         row["events"] += 1
         row["project"] = e.get("project") or row["project"]
+        row["key"] = key(e.get("project"), e.get("project_key")) or row.get("key", "")
         row["last"] = max(row["last"], e.get("t", ""))
-    return sorted(seen.values(), key=lambda r: r["last"], reverse=True)[:SESSION_LIMIT]
+    rows = _only(sorted(seen.values(), key=lambda r: r["last"], reverse=True), project)
+    return rows[:SESSION_LIMIT]
 
 
 def session_cost(session: str, rates: dict) -> dict:
@@ -130,10 +146,10 @@ def session_cost(session: str, rates: dict) -> dict:
     return out
 
 
-def costs(data_dir: Path) -> dict:
+def costs(data_dir: Path, project: str | None = None) -> dict:
     rates = ledger.load_rates()
     rows = []
-    for s in recent_sessions(data_dir):
+    for s in recent_sessions(data_dir, project):
         rows.append({**s, **session_cost(s["session"], rates)})
     return {"rates_read_on": str(rates["read_on"]), "sessions": rows}
 
@@ -163,18 +179,21 @@ def measurements(data_dir: Path) -> dict:
     return {"tasks": tasks, "tune": json.loads(json.dumps(tune, default=str))}
 
 
-def activity(data_dir: Path, describe) -> list[dict]:
+def activity(data_dir: Path, describe, project: str | None = None) -> list[dict]:
     """The latest gate, filter and Digest decisions, in the words /orchestra:why uses."""
     evs = [e for e in controller.read_events(data_dir) if e.get("part") in ("gate", "filter", "digest")]
+    if project:
+        key = keys_for(data_dir)
+        evs = [e for e in evs if key(e.get("project"), e.get("project_key")) == project]
     return [{"t": e.get("t", ""), "session": e.get("session", ""), "project": e.get("project", ""),
              "part": e["part"], "text": describe(e)} for e in reversed(evs[-LIST_LIMIT * 4:])]
 
 
-def home(data_dir: Path, project: Path | None) -> dict:
+def home(data_dir: Path, project: Path | None, only: str | None = None) -> dict:
     loaded = cfg.load(data_dir, project)
     values = loaded["values"]
-    all_runs = list_runs(data_dir)
-    latest = recent_sessions(data_dir)[:1]
+    all_runs = list_runs(data_dir, only)
+    latest = recent_sessions(data_dir, only)[:1]
     return {"version": cfg.plugin_version(), "enabled": values["enabled"], "enabled_source": loaded["sources"]["enabled"],
             "parts": {"Digest": values["digest.enabled"], "Gatekeeper": values["gatekeeper.enabled"]},
             "project": str(project) if project else None, "data": str(data_dir),

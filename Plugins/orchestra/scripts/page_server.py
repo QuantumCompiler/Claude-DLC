@@ -26,11 +26,13 @@ from urllib.parse import parse_qs, unquote, urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import orchestra  # noqa: E402
-from orchestra_core import ledger, phone, views  # noqa: E402
+from orchestra_core import hub, ledger, phone, views  # noqa: E402
+from orchestra_core import project_key as pkey  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 
 IDLE_SECONDS = 600
 MAX_BODY = 1 << 20
+MAX_FORWARD = 32 << 20   # a plugin's request body, passed through
 ASSET_TYPES = {
     '.js': 'text/javascript; charset=utf-8',
     '.css': 'text/css; charset=utf-8',
@@ -40,7 +42,15 @@ ASSET_TYPES = {
 }
 CUSTOM_CSS = 'custom.css'  # <data>/ui/custom.css: the person's own look, linked after the built-in styles
 PAGE_POLICY = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
-               "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
+               "connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
+APP = Path(__file__).resolve().parent.parent / 'app'
+
+
+def unquote_path(path: str) -> str:
+    """The forwarded path stays as the browser encoded it; only what would leave /api/ is refused."""
+    if '..' in unquote(path).split('/') or any(c in path for c in '\r\n '):
+        raise hub.HubError('bad path')
+    return path
 
 
 def make_handler(token: str, page: str, port_box: list, data_dir: Path, project: Path | None, seen: list,
@@ -130,13 +140,24 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
             def describe(event):
                 return orchestra.describe_event(event, cfg.load(data_dir, project)['values'])
 
+            def hub_view():
+                # the phone and a preview see Orchestra's own views only: a request forwarded from here would reach
+                # another plugin as a local one, past its own phone rules and token
+                closed = remote or preview
+                folder = pkey.hub_root(data_dir)
+                here = pkey.identify(project).get('key') if project else None
+                return {'plugins': [] if closed else hub.listing(APP), 'here': here,
+                        'projects': hub.projects(folder, only={'orchestra'} if closed else None)}
+
+            only = one('project') or None
             makers = {
-                '/api/home': lambda: {**views.home(data_dir, project), 'phone': None if remote else phone_card()},
-                '/api/runs': lambda: {'runs': views.list_runs(data_dir)},
+                '/api/hub': hub_view,
+                '/api/home': lambda: {**views.home(data_dir, project, only), 'phone': None if remote else phone_card()},
+                '/api/runs': lambda: {'runs': views.list_runs(data_dir, only)},
                 '/api/run': lambda: views.run_detail(data_dir, one('session'), one('run')),
-                '/api/costs': lambda: views.costs(data_dir),
+                '/api/costs': lambda: views.costs(data_dir, only),
                 '/api/measurements': lambda: views.measurements(data_dir),
-                '/api/activity': lambda: {'events': views.activity(data_dir, describe)},
+                '/api/activity': lambda: {'events': views.activity(data_dir, describe, only)},
             }
             if path not in makers:
                 return self._json(404, {'error': 'not found'})
@@ -179,7 +200,50 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 text = text.replace('</head>', link + '</head>', 1) if '</head>' in text else text + link
             return text.encode()
 
+        def _plugin(self, method: str):
+            """/p/<plugin>/...: that plugin's built files, and its API forwarded to its own server."""
+            url = urlparse(self.path)
+            name, slash, rest = url.path[len('/p/'):].partition('/')
+            folder = pkey.hub_root(data_dir)
+            if remote or preview or folder is None:
+                return self._json(404, {'error': 'not found'})
+            api = rest.startswith('api/')
+            if not self._allowed(need_token=api or rest == ''):
+                return self._json(403, {'error': 'forbidden'})
+            seen[0] = time.monotonic()
+            try:
+                app = hub.find(name)
+                if api:
+                    body = None
+                    if method != 'GET':
+                        n = int(self.headers.get('Content-Length') or 0)
+                        if not 0 <= n <= MAX_FORWARD:
+                            return self._json(400, {'error': 'body too large'})
+                        body = self.rfile.read(n)
+                    code, kind, out = hub.forward(app, folder, method, '/' + unquote_path(rest), url.query, body,
+                                                  self.headers.get('Content-Type'))
+                    return self._send(code, out, kind, hub.POLICY)
+                if method != 'GET' or not slash:
+                    return self._json(404, {'error': 'not found'})
+                if rest == '':
+                    if not app['embed']:
+                        return self._json(404, {'error': 'this app uses inline script, so it is not shown here'})
+                    return self._send(200, hub.page(app, token, hub.custom_css(app) is not None),
+                                      'text/html; charset=utf-8', hub.POLICY)
+                if rest == CUSTOM_CSS:
+                    found = hub.custom_css(app)
+                    return (self._send(200, found, ASSET_TYPES['.css']) if found is not None
+                            else self._json(404, {'error': 'not found'}))
+                file = hub.asset(app, unquote(rest))
+                if file is None:
+                    return self._json(404, {'error': 'not found'})
+                return self._send(200, file[0], file[1], hub.POLICY)
+            except (hub.HubError, OSError) as exc:
+                return self._json(502, {'error': str(exc)})
+
         def do_GET(self):
+            if urlparse(self.path).path.startswith('/p/'):
+                return self._plugin('GET')
             if remote and self._local_name() and not self._signed_in() and urlparse(self.path).path == '/':
                 return self._sign_in_page('Type the code shown on your Mac.')
             if urlparse(self.path).path == f'/{CUSTOM_CSS}':
@@ -212,6 +276,8 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
         def do_POST(self):
             if remote and self._local_name() and urlparse(self.path).path == '/signin':
                 return self._sign_in()
+            if urlparse(self.path).path.startswith('/p/'):
+                return self._plugin('POST')
             if not self._allowed():
                 return self._json(403, {'error': 'forbidden'})
             seen[0] = time.monotonic()

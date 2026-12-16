@@ -2,8 +2,14 @@ import type { ReactNode } from 'react'
 import { Icon, type IconName } from './Icon'
 import s from './Nav.module.css'
 
-/** Every Ink app's frame: the side navigation with the plugin's name, and the page beside it. */
-export function AppShell({ name, nav, footer, tabs, children }: { name: ReactNode; nav: ReactNode; footer?: ReactNode; tabs?: ReactNode; children: ReactNode }) {
+/** True in a frame of the hub (Orchestra's app), which names its frames so: the hub draws the navigation there. */
+export const EMBEDDED = typeof window !== 'undefined' && window.name === 'ink-embedded'
+
+/** Every Ink app's frame: the side navigation with the plugin's name, and the page beside it. Embedded in the hub it
+ *  is the page alone. `bare` leaves the page without margins or a width limit, for content that fills it. */
+export function AppShell({ name, nav, footer, tabs, bare, children }: { name: ReactNode; nav: ReactNode; footer?: ReactNode; tabs?: ReactNode; bare?: boolean; children: ReactNode }) {
+  const page = <main className={s.main}><div className={bare ? undefined : s.content}>{children}</div></main>
+  if (EMBEDDED) return page
   return (
     <div className={[s.shell, tabs && s.hasTabs].filter(Boolean).join(' ')}>
       <aside className={s.side}>
@@ -11,7 +17,7 @@ export function AppShell({ name, nav, footer, tabs, children }: { name: ReactNod
         {nav}
         {footer && <div style={{ marginTop: 'auto' }}>{footer}</div>}
       </aside>
-      <main className={s.main}><div className={s.content}>{children}</div></main>
+      {page}
       {tabs}
     </div>
   )

@@ -1,7 +1,7 @@
 import { Card, EmptyState, Mono, PageHeader, Stack, Table } from '@ink/react'
 import type { Column } from '@ink/react'
 import { Loader } from '../Loader'
-import { folder, money, usePoll, when } from '../lib'
+import { folder, money, usePoll, useScoped, when } from '../lib'
 
 type Session = {
   session: string
@@ -28,7 +28,7 @@ function Breakdown({ title, map }: { title: string; map: Record<string, number> 
 }
 
 export function Costs() {
-  const state = usePoll<{ rates_read_on: string; sessions: Session[] }>('api/costs')
+  const state = usePoll<{ rates_read_on: string; sessions: Session[] }>(useScoped('api/costs'))
   return (
     <>
       <PageHeader

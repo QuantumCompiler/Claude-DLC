@@ -1,7 +1,7 @@
 import { Badge, Card, EmptyState, Mono, PageHeader, Table } from '@ink/react'
 import type { Column } from '@ink/react'
 import { Loader } from '../Loader'
-import { folder, runHref, usePoll, when } from '../lib'
+import { folder, runHref, usePoll, useScoped, when } from '../lib'
 
 export type RunRow = { session: string; run: string; title: string; kind: string; started: string; project: string; result: string }
 
@@ -30,7 +30,7 @@ export function RunsTable({ rows, empty }: { rows: RunRow[]; empty: string }) {
 }
 
 export function Runs() {
-  const state = usePoll<{ runs: RunRow[] }>('api/runs')
+  const state = usePoll<{ runs: RunRow[] }>(useScoped('api/runs'))
   return (
     <>
       <PageHeader title="Runs" />
