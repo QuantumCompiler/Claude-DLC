@@ -1,7 +1,7 @@
 # Design: personas, a suite of agentic plugins that works like a company
 
-Status: proposed. Still open: [the plugins' names](#open-names) and merging this design. The other decisions are recorded
-[at the end](#decisions). Design only: no plugin code changes with this document.
+Status: decided, 2026-12-15. One question is still open, [where Digest's cache and hooks live](#decisions). Design only:
+no plugin code changes with this document.
 
 ## Goal
 
@@ -27,7 +27,7 @@ ledger or conductor. There are two ways to plug in.
 | Holds | Routines, skills and agent prompts | Its own engine, for work Orchestra's stages cannot do |
 | Run by | Orchestra's runner, stages, gates and ledger | Itself; Orchestra calls it as a flow step or a build's gate |
 | Orchestra | **Required**, a declared dependency | Optional: it works alone |
-| Example | Engineering, Product, Design | Counsel Review, through `review_gate`; Project Atlas, its builder and gate |
+| Example | Foundry, Charter, Atelier | Counsel Review, through `review_gate`; Project Atlas, its builder and gate |
 
 A persona is a content plugin unless it needs code Orchestra should not hold: Counsel Review's hunter, reviewers and
 app, or Atlas's page builder. A content plugin may still ship scripts that its checks run. A content plugin without
@@ -47,41 +47,32 @@ checks.
 | Persona | Plugin (id) | Job | Reads | Writes | Verb | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | Engineering Manager | `orchestra` (engine and EM) | Assigns work, runs routines and conductors, checks claims | Tickets, routines | Nothing of its own: the sessions it starts write | `/orchestra:conduct` | ships |
-| Engineer | `engineering` (new, from Orchestra) | Builds and ports code | Tickets, the code | Code, `MILESTONES.md`, commit comments on tickets | `/engineering:build` | step 1 |
+| Engineer | `foundry` (new, from Orchestra) | Builds and ports code | Tickets, the code | Code, `MILESTONES.md`, commit comments on tickets | `/foundry:build` | step 1 |
 | Staff and Principal reviewer | `counsel-review` | Reviews changes | The diff, tickets, review routines | Findings, the report, PR comments | `/counsel-review:run` | ships |
-| Product Manager | `product` (new) | Ideas into specs, tickets and acceptance criteria | Ideas, SPEC, ROADMAP, the queue, MILESTONES | SPEC, ROADMAP, ticket files | `/product:spec` | to build |
+| Product Manager | `charter` (new) | Ideas into specs, tickets and acceptance criteria | Ideas, SPEC, ROADMAP, the queue, MILESTONES | SPEC, ROADMAP, ticket files | `/charter:spec` | to build |
 | Program Manager | `project-atlas` | Roadmaps, releases, cross-project status, the Library | The queue, releases, documents, git | `releases.md`, the atlas, the Library | `/project-atlas:publish` | being built |
-| Design | `design` (new) | Design specs and reviews; maybe a UI gate | Tickets, Ink, the app | A ticket's `## Design` section, design docs, gate findings | `/design:review` | later |
+| Design | `atelier` (new) | Design specs and reviews; maybe a UI gate | Tickets, Ink, the app | A ticket's `## Design` section, design docs, gate findings | `/atelier:review` | later |
 
-**The engineering team** is the Engineer plugin plus Counsel Review: it works with Orchestra from the first day.
+**The engineering team** is Foundry plus Counsel Review: it works with Orchestra from the first day.
 
-`engineering`, `product` and `design` stand in for [names still to be chosen](#open-names). One persona is one plugin,
+One persona is one plugin,
 and each keeps the three commands of [plugin-commands-design](plugin-commands-design.md).
 
-### Open: names
+### Names
 
-The user wants company-style names, in the spirit of Orchestra and Counsel Review. The name sets the plugin's id and
-folder, so the Engineer's is chosen before step 1b and Product's before step 4.
+The user chose company-style names, in the spirit of Orchestra and Counsel Review. Each name is the plugin's id and
+folder.
 
-| Persona | Name | Commands | Why |
+| Persona | Plugin | Commands | Why |
 | --- | --- | --- | --- |
-| Engineer | **Foundry** (recommended) | `/foundry:build` | Where things are made to a drawing and tested before they leave |
-| | Shipwright | `/shipwright:build` | The builder of the thing that ships |
-| | Workshop | `/workshop:build` | The bench where the hands-on work is done; plain |
-| | Guild | `/guild:build` | A body of skilled makers, named like Counsel Review's counsel |
-| Product | **Charter** (recommended) | `/charter:spec` | A charter says what is to be built and what counts as done |
-| | Libretto | `/libretto:spec` | Orchestra's own world: the text the performance follows |
-| | Commission | `/commission:spec` | A commission states the work, its terms and what counts as delivered |
-| | Brief Room (`brief-room`) | `/brief-room:spec` | Where the team is briefed before work; named like Counsel Review |
-| Design | **Atelier** (recommended) | `/atelier:review` | A design studio where work is made and critiqued |
-| | Studio Review (`studio-review`) | `/studio-review:review` | Named like Counsel Review: who, and what they do |
-| | Maquette | `/maquette:review` | The scale model made before the real thing |
-| | Drafting Table (`draft-table`) | `/draft-table:review` | Where a design is drawn before it is built |
+| Engineer | **Foundry** (`foundry`) | `/foundry:create`, `info`, `build` | Where things are made to a drawing and tested before they leave |
+| Product Manager | **Charter** (`charter`) | `/charter:create`, `info`, `spec` | A charter says what is to be built and what counts as done |
+| Design | **Atelier** (`atelier`) | `/atelier:create`, `info`, `review` | A design studio where work is made and critiqued |
 
 A day in the company:
 
 ```
-idea → product (spec, tickets) → design (design section) → engineering (build) → counsel-review (gate)
+idea → charter (spec, tickets) → atelier (design section) → foundry (build) → counsel-review (gate)
                                                                       ↓
                                     project-atlas (publish status) ← ticket closed
 ```
@@ -115,8 +106,8 @@ so two personas cannot collide.
 ```json
 {
   "schema": 1,
-  "id": "design",
-  "title": "Design",
+  "id": "atelier",
+  "title": "Atelier",
   "verb": "review",
   "routines": {"ui-spec": "Writes a ticket's design section", "ui-review": "Reviews a built screen"},
   "gates": ["ui-review"],
@@ -143,8 +134,8 @@ declares it:
 
 The prompts are templates with named slots (the job, the files, the diff, the check's output, the review's issues). The
 engine decides which stage and mode runs, fills the slots, guards that only its runs start these agents, and reads the
-same reply formats as today. A build routine names a pack, such as `pack = "engineering:build"`; one that names none
-uses `engineering:build` for two releases, so existing project routines keep working.
+same reply formats as today. A build routine names a pack, such as `pack = "foundry:build"`; one that names none
+uses `foundry:build` for two releases, so existing project routines keep working.
 
 A persona's skill starts a run through a hidden Orchestra skill (`orchestra:run --pack … --routine …`), so it never
 needs the path to Orchestra's scripts.
@@ -172,11 +163,11 @@ One writer per file or field. Anyone may read.
 
 | File or field | Writer |
 | --- | --- |
-| `SPEC.md`, `ROADMAP.md` | product |
-| `tickets/<n>.md` header and body | product creates; see [Tickets](#the-shared-ticket-file) for who changes what later |
+| `SPEC.md`, `ROADMAP.md` | charter |
+| `tickets/<n>.md` header and body | charter creates; see [Tickets](#the-shared-ticket-file) for who changes what later |
 | `releases.md` | project-atlas |
-| Design documents, a ticket's `## Design` | design |
-| Code, `MILESTONES.md`, a ticket's flags and close | engineering |
+| Design documents, a ticket's `## Design` | atelier |
+| Code, `MILESTONES.md`, a ticket's flags and close | foundry |
 | Review runs and reports | counsel-review (its own data folder, plus a ticket comment through the build) |
 | `.claude/<id>/` | that persona |
 
@@ -201,7 +192,7 @@ budget_usd = 15
 
 [[step]]
 id = "spec"
-run = "product:idea-to-tickets"      # another persona's routine
+run = "charter:idea-to-tickets"      # another persona's routine
 input = { idea = "{idea}" }
 
 [[step]]
@@ -211,12 +202,12 @@ needs = ["spec"]
 
 [[step]]
 id = "design"
-run = "design:ui-spec"
+run = "atelier:ui-spec"
 for_each = "spec.outputs"
 
 [[step]]
 id = "build"
-run = "engineering:ticket"            # a flow of its own: build, then gate
+run = "foundry:ticket"            # a flow of its own: build, then gate
 for_each = "spec.outputs"
 
 [[step]]
@@ -262,7 +253,7 @@ starts persona sessions; those sessions start none, and use flows for depth.
 ## Step 1: splitting coding out of Orchestra
 
 Today Orchestra is the engine, the Engineering Manager and the engineer. Step 1 moves the engineer into a new content
-plugin, called `engineering` here until it is named. **Orchestra keeps the engine and the EM role**: the staged runner,
+plugin, `foundry`. **Orchestra keeps the engine and the EM role**: the staged runner,
 routines and skills, the check, review gates, conducting (nested sessions, verify, units), the ledger and tune, the app,
 settings and status line. The plugin keeps its id and data folder, so **no user data moves**.
 
@@ -279,8 +270,8 @@ marketplaces, stop: the fallback (one marketplace for both) is the user's call.
 | Files | Where | Note |
 | --- | --- | --- |
 | `agents/orchestra-inventory.md`, `orchestra-build.md`, `-build-strong.md`, `-build-review.md`, `-draft.md`, `-draft-strong.md`, `-review.md` | **Move** | Renamed to `inventory`, `build`, ... in the new plugin |
-| `agents/orchestra-digest.md`, `-digest-deep.md` | **Move** | The readers |
-| `skills/build`, `port`, `record`, `compare`, `digest` | **Move** | `build` becomes the new plugin's visible verb |
+| `agents/orchestra-digest.md`, `-digest-deep.md` | **Move** | The readers; step 1c |
+| `skills/build`, `port`, `record`, `compare`, `digest` | **Move** | `build` becomes Foundry's visible verb; `digest` moves in step 1c |
 | `skills/conduct`, `cost`, `info`, `open`, `routines`, `settings`, `status`, `tune`, `why` | Stay | As the command rollout leaves them; `conduct` no longer offers "build one change here" |
 | `scripts/orchestra_core/playbook.py` | **Split** | Stays: the stage machine, state, checks, rounds, gate verdict, report. Moves, as templates: `inventory_prompt`, `change_inventory_prompt`, `draft_prompt`, `change_draft_prompt`, `review_prompt`, `change_review_prompt`, `build_brief`, `build_change_brief`, `target_files` |
 | `scripts/orchestra_core/runner.py` | Stays, changed | Finds agent files through the pack, not its own folder |
@@ -329,9 +320,9 @@ optional section, `## Design`, before Testing, which the reader already accepts.
 
 | Persona | Writes | Never |
 | --- | --- | --- |
-| product | New tickets: header and whole body; answers moved from Open questions to the Decision log | Changes a ticket someone has `in-progress` |
-| design | `## Design`; `[user]` rows in Open questions, with `needs-decision`; a comment | The header otherwise |
-| engineering | `in-progress`, `in-review`; a comment naming the commit; `state: closed` | The acceptance criteria |
+| charter | New tickets: header and whole body; answers moved from Open questions to the Decision log | Changes a ticket someone has `in-progress` |
+| atelier | `## Design`; `[user]` rows in Open questions, with `needs-decision`; a comment | The header otherwise |
+| foundry | `in-progress`, `in-review`; a comment naming the commit; `state: closed` | The acceptance criteria |
 | counsel-review | Nothing directly: the build adds a comment with the review's run id and verdict | |
 | project-atlas | Nothing in tickets: it reads them and keeps `releases.md` | |
 
@@ -344,7 +335,7 @@ A flow passes tickets as their numbers, so `for_each = "spec.outputs"` is a list
 ## Order
 
 **The split is first.** It proves the contract on code that already works, and leaves a second content plugin's worth of
-knowledge about what packs need. **Product is the first new persona.** It is the front of the line: without it the
+knowledge about what packs need. **Charter is the first new persona.** It is the front of the line: without it the
 tickets every other persona reads are written by hand. It ships its own job pack for writing (writing a ticket file is a
 change to the repository, checked by `atlas.py check`).
 
@@ -356,15 +347,16 @@ Each step is one `/orchestra:build` job or a few, ships on its own, and waits on
 | --- | --- | --- | --- |
 | 0 | (scratch) | The two-marketplace dependency install | Orchestra 0.9.0 and the command rollout |
 | 1a | orchestra | Job packs: prompts and agents read from a pack; its own pack first, behaviour unchanged | 0 |
-| 1b | engineering, orchestra | The new plugin takes the pack and the skills; old names stand in | 1a, its name |
+| 1b | foundry, orchestra | The new plugin takes the pack and the skills, all but `digest` and its readers; old names stand in | 1a |
+| 1c | orchestra, foundry | **Ask the user where Digest's cache and hooks live**, then move `digest` and its readers | 1b, the answer |
 | 2 | orchestra | `persona.json` discovery, `personas.enabled`, `<id>:<routine>` from any persona plugin | 1b |
 | 3 | project-atlas | The `files` source and `check` (underway); `## Design` in its checks and page | |
-| 4 | product | Content plugin: `create`, `info`, `spec`; its pack; `idea-to-spec` and `spec-to-tickets` | 2, 3, its name |
+| 4 | charter | Content plugin: `create`, `info`, `spec`; its pack; `idea-to-spec` and `spec-to-tickets` | 2, 3 |
 | 5 | orchestra, counsel-review | The `run` contract; `review_gate` for any persona; `run` as a name for `gate` | 2 |
 | 6 | orchestra | Runs keyed by run id; `flow` routines; limits; the cost tree | 5 |
-| 7 | orchestra, product | The first end-to-end flow, idea to publish | 4, 6 |
+| 7 | orchestra, charter | The first end-to-end flow, idea to publish | 4, 6 |
 | 8 | Ink | `Ink/server`, `Ink/mod` | |
-| 9 | design | The Design persona and its UI gate | 6 |
+| 9 | atelier | The Design persona and its UI gate | 6 |
 | 10 | orchestra | `persona` and `units` in conduct routines | 2 |
 
 Separately, between releases: Sovereign moves to the new names.
@@ -380,15 +372,16 @@ Separately, between releases: Sovereign moves to the new names.
 
 Made by the user, 2026-12-15.
 
-1. **The new plugins get company-style names**, chosen from [the shortlist](#open-names). The names are still open.
-2. **Product is the first new persona.**
+1. **Company-style names:** Foundry (engineering), Charter (product), Atelier (design).
+2. **Charter is the first new persona.**
 3. **Personas need Orchestra installed.**
 4. **Flows are limited to depth 3 and a dollar budget per run.**
-5. **Split now:** coding moves out of Orchestra into its own plugin, as the first step.
+5. **Split now:** coding moves out of Orchestra into Foundry, as the first step.
 6. **A flow that writes tickets stops and asks** before they are built.
 
 Open:
 
-7. **Where Digest's code lives.** Its reader agents and skill move to the engineering plugin; its cache and hooks, with
-   the read gate and output filter, stay in Orchestra (recommended: one place for hooks, settings and `tune`), or move
-   with them, giving a content plugin its own hooks and data.
+7. **Where Digest's cache and hooks live.** The user asked to be asked again. Its reader agents and skill move to
+   Foundry either way. The cache and hooks stay in Orchestra with the read gate and output filter (recommended: one
+   place for hooks, settings and `tune`), or move too, giving a content plugin its own hooks and data. It must be
+   answered before the split reaches Digest (step 1c).
