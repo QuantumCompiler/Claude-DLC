@@ -221,7 +221,7 @@ One writer per file or field. Anyone may read.
 ### Projects
 
 Every persona names a project the same way and records that it worked there in a shared registry, which is how one
-persona learns what another has touched without reading its files: [projects-design](projects-design.md) (proposed).
+persona learns what another has touched without reading its files: [projects-design](projects-design.md).
 
 ### UI
 
@@ -433,7 +433,8 @@ Each step is one build job or a few, ships on its own, and waits on what is list
 | 0 | (scratch) | The two-marketplace dependency install. **Done**, 2026-12-15 | |
 | 0a | install.sh | Keep plugin data across a reinstall. **Done**, 2026-12-15 | |
 | — | counsel-review, orchestra | The React move; Orchestra 0.9.0; the command rollout | |
-| A1 | orchestra | Job packs with their own stages, parallel stages, pack permissions, runs by id, a start with no session; build runs on its own pack unchanged | the line above |
+| P1 | orchestra, counsel-review | [Project identity](projects-design.md#steps): new records carry the project's key, and each plugin writes the shared registry | the React move |
+| A1 | orchestra | Job packs with their own stages, parallel stages, pack permissions, runs by id, a start with no session; build runs on its own pack unchanged | P1 |
 | A2 | counsel-review | The `review` pack; depends on Orchestra; command, app and automatic reviews run on the engine | A1 |
 | A3 | orchestra, counsel-review | `review_gate` runs the pack | A2 |
 | H1 | Ink, orchestra | [The hub](hub-design.md): one navigation for every plugin's app | A3, the apps in React |
