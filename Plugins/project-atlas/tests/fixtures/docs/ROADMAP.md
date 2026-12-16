@@ -32,7 +32,7 @@ Bugs and upkeep.
 
 ## Ideas
 
-- Dark mode.
+- Dark mode. See [the spec](SPEC.md#sharing) and [here](#later).
 
 ## Non-goals
 

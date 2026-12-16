@@ -90,7 +90,68 @@ keys ([settings reference](../Skills/create-project-atlas/references/settings.md
 }
 ```
 
-`shipped_by` is `tag` (Sovereign's rule) or `closed` (every ticket in the release is closed, the skill's rule).
+`shipped_by` is `tag` (Sovereign's rule) or `closed` (every ticket in the release is closed, the skill's rule; the
+default). With `tag` a version has shipped only when a git tag matching `tag_pattern` exists. The current releases are
+then the lowest version with an open ticket, any version with a ticket in progress, and any version under review (no
+tag, above the highest tag, no open ticket, at least one done).
+
+How the page matches the reference atlas: under either rule the home tile "Tickets closed" counts every released
+version tag (two- or three-part, patches included; under `closed` also the versions whose tickets are all closed), in "<n> releases shipped" and its chips. Completed Work rows show the version, its title
+and "<n> closed" (or "<n> records"), with no bar; a completed group's page heading reads "<n> closed", and its
+roadmap-feature headings carry no count, the tickets no feature names last under "Other tickets". Future Work rows
+open with the section name (Later, Ideas, Non-goals), then the tagline, else the first sentence of the first paragraph,
+else the item short names with a leading `*status:*` removed (one rule for every item: a bold lead's title, else the text up to a bracket, `;`, `: ` or its first clause; every item for a Later row, the first three for Ideas and Non-goals, as the reference does), and "none" for no items. A section row's dots show all four states (needs a decision, in progress, ready, blocked) in that order, zeros included. With `maintenance.products`
+set, the Maintenance blurb is the default text alone, with no roadmap paragraphs appended.
+
+The home page, top bar, Work menu and section lists look like the reference's, by eye: the home page has no eyebrow line
+unless `eyebrow` is set, and its search reads "Search every ticket by number, title or text"; each tile has its section
+colour as a left bar, a tinted border and background, a coloured uppercase label and tinted version chips; "In progress"
+and "The path to the goal" are small muted headings; the path is a vertical timeline (a dot per step joined by a line,
+the name in bold with its tagline below, the bar and "n of m" at the right). A section's list is one bordered table with
+thin dividers, the release chips in a fixed-width column so the titles line up; the count beside its title is plain muted
+text, and its search reads "Search <section title>", for example "Search Completed Work". The narrow-screen rules (a phone,
+the unfolded iPhone Duo in both orientations) follow the reference's: tiles and the legend scroll sideways, rows share
+their columns, the path's bar and count shrink.
+
+The home page's column is centred like the reference's (the rail's grid
+cell is taken only by a page that has the rail). The "Not yet designed" tile and its chips are pink (the `pink` token), and
+the "+N" chip is left off a tile at 1100 pixels and wider. A Completed Work row for a merged branch or a history release
+is a chip (the branch or release) and a title, like every other row. A release board's heading carries "k of n closed" as
+plain muted text (a finished group: "n closed"), its search reads "Search <release>'s tickets", its ticket cards are a
+coloured state dot beside a blue key with no coloured edge, and the ← Back button is small and muted.
+
+The ticket view lists the tickets of the page the reader came from, as the reference does: each ticket's list is the one
+of the page that lists it (a release, a merged branch for closed maintenance, a product board), under Needs you, In
+progress, Ready, Blocked and Closed headings with their counts (for example "Closed · 5"), one truncated line each. Open tickets keep the tracker's order; closed ones (here and in a board's Closed
+column) read by the number in their key, ascending, as the reference lists finished work. A release page's description
+is shown whole on a phone, as in the reference; only the home goal box keeps its More button. A
+group's file in `tickets/` therefore holds one page's tickets, named after that page's group or branch; the card names
+its file. The article has no card around it, its section chips are small, the subtitle and title show backticks as code.
+The Details list reads Status, Type (capitalised), Priority (P2), Release (plain text), Closed or Updated, and File
+("<n>.md ↗" for a ticket file, "On <source> ↗" otherwise); "Waits on n open · m closed" and "Unblocks n" are small lists
+shown only when there are any, and a line under them counts the criteria, constraints and open questions the body holds.
+The reference's narrow rules apply: at 1399 pixels and under the list sits beside the ticket with its Details under it
+side by side (the iPhone Duo open); at 820 and under (a phone) the list, the ticket and the Details are one column, the
+list at most 45% of the screen high, with rows big enough to tap; a short screen (700 pixels high) pins nothing.
+
+The page matches the reference atlas (Sovereign's) in its pages, counts and wording; where the reference names
+Sovereign, a key stands in, with its default:
+
+| Key | Default | Effect |
+| --- | --- | --- |
+| `brand` | `<project> Atlas` | The name in the top bar |
+| `maintenance.patch_marker` | `Maintenance Patch` | A release whose title holds it is a patch: listed under Maintenance in Completed Work, newest first |
+| `maintenance.products` | none | `[["engine","Engine"],...]`: Maintenance is one board per product (label `product:<key>`; the files source adds `product:<name>` to a ticket whose release is `Maintenance: <Name>`) |
+| `path.planned_shown` | 5 | Planned releases the path names before "N more releases" |
+| `path.shipped_shown` | 0 | Shipped releases the path names; 0 lists all |
+
+A release's title is the first sentence of its `releases.md` story without the leading version, falling back to the
+roadmap tagline. The path to the goal and the "Being built now" tile show the roadmap heading's tagline only
+(`v0.5.0 — images` shows "images"; nothing when the roadmap gives none). Under "In progress" each ticket is Building,
+or In review when flagged `in-review`, followed by the pull request lines of `releases.md` (as of the build, `merged`
+when git shows the merge). A release's line is listed only when its `releases.md` state is `open` or it is not among the
+shipped releases; a closed, released release has none. With no line and nothing in progress, the "as of this page's last
+build" note does not appear.
 
 ### The queue: `files`, the default
 
@@ -249,8 +310,11 @@ ways, then iPhone.
 
 A separate task in Sovereign, after the plugin passes the comparison, **between releases**, on the user's yes.
 
-1. **Compare.** Build a clean Sovereign checkout with both builders, the same day. Differences are limited to the
-   recorded version and commit, or are fixed in the plugin first.
+1. **Compare.** Build a clean Sovereign checkout with both builders, the same day, and look at the two atlases side
+   by side at 1440 × 900, on the iPhone Duo open both ways, and on iPhone. The bar is a visual match, not
+   byte-identical output (the user's choice, 2026-12-15): the plugin's builder is a rewrite, so its HTML and page
+   addresses need not be the same. Pages, counts and ticket sections match by eye; any difference a reader would see
+   is fixed in the plugin first.
 2. **Add** `.claude/project-atlas/atlas.json` with the existing artifact's slug and `out`.
 3. **Repoint** the rules: the root and engine `CLAUDE.md`, the backlog README, the release and backlog skills.
 4. **Remove** `lib/scripts/roadmap-artifact/` and its CI step (CI keeps `backlog.py check`). `backlog.py` stays.
@@ -297,7 +361,7 @@ Each step is one `/orchestra:build` job, ships on its own and leaves Sovereign a
 | Step | Does | Done when |
 | --- | --- | --- |
 | 1 | Plugin skeleton, a copy of the builder and its tests, routine, `projects.md` | The copied tests pass; the plugin's manifests are valid |
-| 2 | `files` source, `check`, `releases.md`, tag rule, In review, pull request lines, config keys | Sovereign's test cases pass; the comparison above shows no other difference |
+| 2 | `files` source, `check`, `releases.md`, tag rule, In review, pull request lines, config keys | Sovereign's test cases pass; the two atlases match by eye at the four sizes (the comparison above) |
 | 3 | `gate`, `plan`, `published`, `status` | Gate and plan tests pass |
 | 4 | The three commands, the hidden skill, `serve`; the old skill deleted | Front-matter test passes; a new scratch project gets an atlas end to end |
 | 5 | The Library: its page, `entry`, the rows | Two scratch projects show in it; a row's link opens its atlas on the phone |

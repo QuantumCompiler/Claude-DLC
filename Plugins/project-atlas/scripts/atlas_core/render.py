@@ -120,9 +120,15 @@ def state_of(t):
     if t.get('open_blockers'): return ('blocked', 'Blocked')
     return ('ready', 'Ready')
 
+def number_of(t):
+    """The digit runs of a ticket's key, in order (#652 -> [652], ACM-12 -> [12]); [0] when it has none."""
+    return [int(x) for x in re.findall(r'\d+', t['key'])] or [0]
+
 def order(ts):
-    """Build order: the tracker's own order (priority then number, or rank), as sources.py recorded it."""
-    return sorted(ts, key=lambda t: t['order'])
+    """Build order: open tickets in the tracker's own order (priority then number, or rank), as sources.py
+    recorded it; closed tickets, after them, by the number in their key, as the reference lists finished work."""
+    op = sorted((t for t in ts if t['open']), key=lambda t: t['order'])
+    return op + sorted((t for t in ts if not t['open']), key=number_of)
 
 # The board's five columns, and the state class each holds.
 COLS = (('decide', 'Needs you'), ('prog', 'In progress'), ('ready', 'Ready'), ('blocked', 'Blocked'), ('done', 'Closed'))
@@ -290,9 +296,40 @@ def lrow(t):
     """A linked ticket: a state dot, the key and the title."""
     return f'<a class="lr" href="#{t["anchor"]}"><span class="sd {state_of(t)[0]}"></span><span class="lk">{esc(t["key"])}</span><span class="lt">{esc(t["title"])}</span></a>'
 
-def linked(title, keys):
-    rows = ''.join(lrow(TICKETS[k]) if k in TICKETS else f'<span class="lr"><span class="lk">{esc(k)}</span></span>' for k in keys or [])
-    return f'<section class="rp"><h2>{title}<span class="pnc">{len(keys or [])}</span></h2>{rows or "<p class=none>Nothing.</p>"}</section>'
+def srow(t):
+    """A ticket in the list beside the ticket view: its key and one line of title (backticks dropped, the line is cut by CSS)."""
+    return f'<a class="lr srow" href="#{t["anchor"]}"><span class="lk">{esc(t["key"])}</span><span class="lt">{esc(t["title"].replace("`", ""))}</span></a>'
+
+def dep(key):
+    """A ticket the open one waits on or unblocks: a dot in its state's colour, its key, its title on one line."""
+    j = TICKETS.get(key)
+    if not j: return f'<span class="dep idea"><span class="d" aria-hidden="true"></span><span class="n">{esc(key)}</span><span class="t">not on this page</span></span>'
+    return (f'<a class="dep {state_of(j)[0]}" href="#{j["anchor"]}"><span class="d" aria-hidden="true"></span>'
+            f'<span class="n">{esc(j["key"])}</span><span class="t">{esc(j["title"].replace("`", ""))}</span></a>')
+
+def gate(t):
+    """'Waits on' (open ones first, then closed) and 'Unblocks', each only when the ticket has any."""
+    wait = t.get('blocked_by') or []; ob = t.get('open_blockers') or []
+    opn = [b for b in wait if b in ob]; shut = [b for b in wait if b not in ob]
+    out = ''
+    if wait:
+        out += (f'<div class="rgate"><span class="rh">Waits on {len(opn)} open' + (f' · {len(shut)} closed' if shut else '') + '</span>'
+                + ''.join(dep(b) for b in opn + shut) + '</div>')
+    if t.get('blocks'):
+        out += f'<div class="rgate"><span class="rh">Unblocks {len(t["blocks"])}</span>' + ''.join(dep(b) for b in t['blocks']) + '</div>'
+    return out
+
+def counts(t):
+    """The line under the Details: '10 criteria · 9 constraints · 1 open question', each only when there are any."""
+    S = template_sections(t.get('body'))
+    if S is None:
+        S = {}
+        for h, lines in split_body(t.get('body'))[1]: S.setdefault(h.strip().lower(), '\n'.join(lines))
+    else: S = {k.lower(): v for k, v in S.items()}
+    crit = len(bullets(S.get('acceptance criteria') or S.get('done when') or '')); cons = len(bullets(S.get('constraints', '')))
+    nq = len(bullets(S.get('open questions', '')))
+    return ' · '.join(x for x in (f'{crit} criteria' if crit else '', f'{cons} constraints' if cons else '',
+                                  f'{nq} open question{"" if nq == 1 else "s"}' if nq else '') if x)
 
 def main(t, panels=None, record='', record_name=''):
     """The middle of the ticket view: its line, title, the six section chips, and the shown section."""
@@ -303,32 +340,33 @@ def main(t, panels=None, record='', record_name=''):
     radios = ''.join(f'<input type="radio" name="sec" id="sec-{c}" class="cr"{" checked" if k == 0 else ""}>' for k, (c, _) in enumerate(present))
     labels = ''.join(f'<label for="sec-{c}" class="chipl c-{c}"><span class="cd"></span>{n}</label>' for c, n in present)
     tps = ''.join(f'<div class="tp tp-{c}">' + (''.join(sec[c]) or '<p class="none">No open questions: every call on this ticket is settled.</p>') + '</div>' for c, _ in present)
-    return (f'<div class="tmain"><p class="tline"><span class="sd {st[0]}"></span>{esc(t["key"])} · {st[1]}</p><h1 class="tt">{esc(head)}</h1>'
-            + (f'<p class="tsub">{esc(sub)}</p>' if sub else '') + f'{radios}<nav class="chiprow sx" aria-label="Sections">{labels}</nav>{tps}</div>')
+    return (f'<div class="tmain"><p class="tline"><span class="sd {st[0]}"></span>{esc(t["key"])} · {st[1]}</p><h1 class="tt">{inline_plain(head)}</h1>'
+            + (f'<p class="tsub">{inline_plain(sub)}</p>' if sub else '') + f'{radios}<nav class="chiprow sx" aria-label="Sections">{labels}</nav>{tps}</div>')
 
 def rail(t, group_href='', source_name='the tracker'):
-    """The Details panel, then Waits on and Unblocks."""
+    """The Details panel as the reference lays it out (Type capitalised, Priority as P2, the release as plain text,
+    the file as '<n>.md ↗' for a ticket file), then Waits on and Unblocks when there are any, then the counts line.
+    `group_href` is no longer used: the release is plain text."""
     st = state_of(t)
     when = ('Closed', t['closed_at'][:10]) if t.get('closed_at') else ('Updated', t['updated_at'][:10]) if t.get('updated_at') else None
-    g = esc(t.get('group') or 'No release')
     rows = [('Status', f'<span class="pill {st[0]}">{st[1]}</span>')]
-    if t.get('kind'): rows.append(('Type', esc(t['kind'])))
-    if t.get('priority'): rows.append(('Priority', esc(t['priority'])))
-    rows.append(('Release', f'<a href="#{group_href}">{g}</a>' if group_href else g))
+    if t.get('kind'): rows.append(('Type', esc(t['kind'][:1].upper() + t['kind'][1:])))
+    if t.get('priority'): rows.append(('Priority', esc(t['priority'].upper() if re.match(r'^p\d+$', t['priority'], re.I) else t['priority'])))
+    rows.append(('Release', esc(t.get('group') or 'No release')))
     if when: rows.append(when)
-    rows.append(('File', f'<a href="{esc(t["url"])}" target="_blank" rel="noopener">On {esc(source_name)}</a>'))
-    dl = ''.join(f'<div><dt>{k}</dt><dd>{v}</dd></div>' for k, v in rows)
-    return f'<section class="rp"><h2>Details</h2><dl>{dl}</dl></section>' + linked('Waits on', t.get('blocked_by')) + linked('Unblocks', t.get('blocks'))
+    if t.get('url'):
+        m = re.search(r'/([^/?#]+\.md)$', t['url'])
+        rows.append(('File', f'<a class="gh" href="{esc(t["url"])}" target="_blank" rel="noopener">' + (f'{esc(m.group(1))} ↗' if m else f'On {esc(source_name)} ↗') + '</a>'))
+    dl = ''.join(f'<dt>{k}</dt><dd>{v}</dd>' for k, v in rows)
+    c = counts(t)
+    return f'<section class="rp"><h2>Details</h2><dl class="fields">{dl}</dl></section>' + gate(t) + (f'<p class="rcount">{c}</p>' if c else '')
 
-def group_list(ts, name):
-    """The left of the ticket view: the group's open tickets under their state headings, then its closed ones folded."""
+def group_list(ts, name=''):
+    """The left of the ticket view: the tickets of the page the reader came from, under their state headings
+    (Needs you, In progress, Ready, Blocked, Closed), one line each. `name` is no longer shown."""
     cols = {}
     for t in order(ts): cols.setdefault(col_of(t), []).append(t)
-    out = [f'<h2 class="lh">{esc(name)}</h2>']
-    for c, label in COLS[:4]:
-        if cols.get(c): out.append(f'<h3 class="lg"><span class="sd {c}"></span>{label} · {len(cols[c])}</h3>' + ''.join(lrow(t) for t in cols[c]))
-    if cols.get('done'): out.append(f'<details class="cl"><summary class="lg"><span class="sd done"></span>Closed · {len(cols["done"])}</summary>' + ''.join(lrow(t) for t in cols['done']) + '</details>')
-    return ''.join(out)
+    return ''.join(f'<h3 class="lg"><span class="sd {c}"></span>{label} · {len(cols[c])}</h3>' + ''.join(srow(t) for t in cols[c]) for c, label in COLS if cols.get(c))
 
 # The page's script. One .page shows at a time. The page follows its own #links rather than waiting for
 # hashchange: viewers such as VS Code's preview panels catch a #link click themselves. The router keeps a
@@ -347,7 +385,6 @@ function card(id){var e=/^issue-/.test(id)?document.getElementById(id):null;retu
 function viewOf(id){if(card(id))return id;var e=document.getElementById(id),p=e&&e.closest('.page');return p?p.id:'home';}
 function fill(d,id){var t=d.tickets[id];if(!t)return;
  $('#tl').innerHTML=d.list;$$('#tl a').forEach(function(a){a.classList.toggle('on',a.getAttribute('href')==='#'+id);});
- var cl=$('#tl details.cl');if(cl&&$('a.on',cl))cl.open=true;
  $('#tm').innerHTML=t.main;$('#tr').innerHTML=t.rail;fades();clamps();}
 function load(c){var g=c.dataset.g,id=c.id,pg=c.closest('.page');$('#ticket .back').setAttribute('href','#'+(pg?pg.id:'home'));
  var os=pg&&$('.subnav [aria-current]',pg),ot=$('#ticket .subnav');if(ot)$$('a',ot).forEach(function(a){if(os&&a.getAttribute('href')===os.getAttribute('href'))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
