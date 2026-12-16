@@ -17,7 +17,7 @@ export function RoutinesList() {
   const [hits, setHits] = useState<Record<string, SearchHit> | null>(null)
 
   useEffect(() => {
-    api<RoutinesAnswer>('/api/routines').then(setData)
+    api<RoutinesAnswer>('api/routines').then(setData)
       .catch((e: Error) => setLoadError('Could not read the routines: ' + e.message))
   }, [])
 
@@ -29,7 +29,7 @@ export function RoutinesList() {
   useEffect(() => {
     if (!qwords(query).length) { setHits(null); return }
     let current = true  // an out-of-date answer is ignored
-    api<{ results: SearchHit[] }>('/api/search?scope=routines&q=' + encodeURIComponent(query)).then(d => {
+    api<{ results: SearchHit[] }>('api/search?scope=routines&q=' + encodeURIComponent(query)).then(d => {
       if (!current) return
       const h: Record<string, SearchHit> = {}
       d.results.forEach(r => { h[r.kind + ':' + r.name] = r })

@@ -42,13 +42,13 @@ export function FinishCard({ r, changes, onReload }: { r: Review; changes: numbe
     if (!hasReport) return
     clearTimeout(checking.current)
     checking.current = setTimeout(() => {
-      api<Review>('/api/review?id=' + encodeURIComponent(r.run_id)).then(d => setFresh(!!(d.final && d.final.fresh))).catch(() => {})
+      api<Review>('api/review?id=' + encodeURIComponent(r.run_id)).then(d => setFresh(!!(d.final && d.final.fresh))).catch(() => {})
     }, 400)
   }
   useEffect(() => { if (changes) recheck() }, [changes])  // eslint-disable-line react-hooks/exhaustive-deps
 
   const saveReview = (change: Partial<ReviewChoices>) =>
-    apiPost<{ review: Partial<ReviewChoices> }>('/api/review/decision', { id: r.run_id, ...change }).then(d => {
+    apiPost<{ review: Partial<ReviewChoices> }>('api/review/decision', { id: r.run_id, ...change }).then(d => {
       const next = { ...reviewRef.current, ...d.review }
       reviewRef.current = next
       r.review = next
@@ -73,13 +73,13 @@ export function FinishCard({ r, changes, onReload }: { r: Review; changes: numbe
 
   const later = () => {
     setLaterBusy(true)
-    apiPost('/api/review/save', { id: r.run_id })
+    apiPost('api/review/save', { id: r.run_id })
       .then(() => setMsg({ text: 'Saved. Your choices stay with this review: open it from Reviews any time to generate the report.', kind: 'good' }))
       .catch((e: Error) => { setLaterBusy(false); setMsg({ text: 'Not saved: ' + e.message, kind: 'bad' }) })
   }
   const generate = () => {
     setGenBusy(true)
-    apiPost<{ needs_claude?: unknown[]; to_decide?: unknown[] }>('/api/review/generate', { id: r.run_id }).then(d => {
+    apiPost<{ needs_claude?: unknown[]; to_decide?: unknown[] }>('api/review/generate', { id: r.run_id }).then(d => {
       if (d.needs_claude) {
         return postEvent({ kind: 'send_review', id: r.run_id, what: 'report' }).then(() => {
           const nd = (d.to_decide || []).length

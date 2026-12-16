@@ -19,7 +19,7 @@ export function SkillEditor({ name, m }: { name: string; m: Managed }) {
         <TextArea mono rows={28} value={text} spellCheck={false} aria-label="The skill’s text" autoFocus
           onChange={e => setText(e.target.value)} />
         <EditorFoot onCancel={show}
-          onSave={() => apiPost<SaveAnswer>('/api/manage/save', { kind: 'skill', name, sha: m.sha, text, new_name: renamed(newName, name) })
+          onSave={() => apiPost<SaveAnswer>('api/manage/save', { kind: 'skill', name, sha: m.sha, text, new_name: renamed(newName, name) })
             .then(d => afterSave('skill', name, d))} />
       </Stack>
     </Card>

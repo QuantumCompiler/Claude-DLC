@@ -78,24 +78,24 @@ export function Inbox({ onCount }: { onCount: (n: number) => void }) {
     onCount(a && a.on ? a.items.length : 0)
   }
 
-  usePoll(() => { api<InboxAnswer>('/api/inbox').then(setD).catch(() => {}) }, 15000)
+  usePoll(() => { api<InboxAnswer>('api/inbox').then(setD).catch(() => {}) }, 15000)
 
   if (!d || !d.on) return null
 
   const check = () => {
     setChecking(true)
     setError('')
-    apiPost<InboxAnswer>('/api/inbox', { do: 'check' })
+    apiPost<InboxAnswer>('api/inbox', { do: 'check' })
       .then(r => { setChecking(false); setD(r) })
       .catch((e: Error) => { setChecking(false); setError('Could not check: ' + e.message) })
   }
   const dismiss = (it: InboxItem) => {
     setError('')
-    apiPost<InboxAnswer>('/api/inbox', { do: 'dismiss', key: it.key }).then(setD).catch((e: Error) => setError(e.message))
+    apiPost<InboxAnswer>('api/inbox', { do: 'dismiss', key: it.key }).then(setD).catch((e: Error) => setError(e.message))
   }
   const restore = () => {
     setError('')
-    apiPost<InboxAnswer>('/api/inbox', { do: 'restore' }).then(setD).catch((e: Error) => setError(e.message))
+    apiPost<InboxAnswer>('api/inbox', { do: 'restore' }).then(setD).catch((e: Error) => setError(e.message))
   }
 
   const trouble = (d.sources || []).filter(s => !s.ok && !s.unused)

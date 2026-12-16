@@ -8,7 +8,7 @@ import type { ReviewsData } from './types'
 export function Latest() {
   useEffect(() => {
     let current = true
-    api<ReviewsData>('/api/reviews').then(d => {
+    api<ReviewsData>('api/reviews').then(d => {
       if (!current) return
       const all = d.running.concat(d.reviews).filter(r => r.repo_root === d.current_repo)
       all.sort((x, y) => (y.started_at || 0) - (x.started_at || 0))

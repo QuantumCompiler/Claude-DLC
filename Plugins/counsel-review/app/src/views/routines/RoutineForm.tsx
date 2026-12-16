@@ -40,12 +40,12 @@ export function RoutineForm({ name, r, m }: { name: string; r: RoutineStart | Ro
   const save = (): Promise<void> => {
     const body = { title: title.trim(), skills: all ? 'all' : skills, hunter, min_level: minLevel, notes: notes.trim(), attach: attach.map(a => a.path) }
     if (m === null) {
-      return apiPost<SaveAnswer>('/api/manage/new', { name: newName.trim(), routine: body }).then(d => {
+      return apiPost<SaveAnswer>('api/manage/new', { name: newName.trim(), routine: body }).then(d => {
         sessionStorage.setItem('cr-flash', 'Made ' + d.name + '.')
         go('#/routines/routine/' + encodeURIComponent(d.name || ''))
       })
     }
-    return apiPost<SaveAnswer>('/api/manage/save', { kind: 'routine', name, sha: m.sha, routine: body, new_name: renamed(newName, name) })
+    return apiPost<SaveAnswer>('api/manage/save', { kind: 'routine', name, sha: m.sha, routine: body, new_name: renamed(newName, name) })
       .then(d => afterSave('routine', name, d))
   }
 

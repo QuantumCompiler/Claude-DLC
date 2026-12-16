@@ -25,14 +25,14 @@ export function Automation() {
   open.current = editing
 
   const load = () => {
-    api<AutoState>('/api/auto').then(n => { setD(n); setLoadError('') })
+    api<AutoState>('api/auto').then(n => { setD(n); setLoadError('') })
       .catch((e: Error) => setLoadError('Could not read the policies: ' + e.message))
   }
   // At once, then every 5 seconds, except while a form is open (a reload would lose what was typed).
   usePoll(() => { if (open.current === null) load() }, 5000)
 
   const send = (payload: object, after?: () => void): Promise<void> =>
-    apiPost<AutoState>('/api/auto', payload).then(n => { setD(n); setMsg(null); if (after) after() })
+    apiPost<AutoState>('api/auto', payload).then(n => { setD(n); setMsg(null); if (after) after() })
       .catch((e: Error) => { setMsg(e.message) })
 
   const clean = (p: Policy): Policy => {

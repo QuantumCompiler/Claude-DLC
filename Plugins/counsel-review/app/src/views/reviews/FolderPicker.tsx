@@ -14,7 +14,7 @@ export function FolderPicker({ start, onPick }: { start: string; onPick: (path: 
   useEffect(() => {
     let current = true
     setD(null); setError('')
-    api<FolderListing>('/api/folders' + (at ? '?path=' + encodeURIComponent(at) : ''))
+    api<FolderListing>('api/folders' + (at ? '?path=' + encodeURIComponent(at) : ''))
       .then(x => { if (current) setD(x) }).catch((e: Error) => { if (current) setError(e.message) })
     return () => { current = false }
   }, [at])

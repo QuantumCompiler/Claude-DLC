@@ -85,7 +85,7 @@ export function TokensCard() {
 
   useEffect(() => {
     let current = true
-    api<TokensAnswer>('/api/tokens').then(d => { if (current) setTok(d) }).catch((e: Error) => {
+    api<TokensAnswer>('api/tokens').then(d => { if (current) setTok(d) }).catch((e: Error) => {
       if (!current) return
       setTok({ github: { set: false }, gitlab: { set: false } })
       setMsg(m => ({ ...m, github: { text: 'Could not read the tokens: ' + e.message, kind: 'bad' } }))
@@ -96,7 +96,7 @@ export function TokensCard() {
   const act = (kind: TokenKind, body: { do: 'save' | 'check' | 'clear'; token?: string }) => {
     setBusy(b => ({ ...b, [kind]: true }))
     setMsg(m => ({ ...m, [kind]: null }))
-    apiPost<TokensAnswer>('/api/tokens', { kind, ...body }).then(d => {
+    apiPost<TokensAnswer>('api/tokens', { kind, ...body }).then(d => {
       setTok(d)
       setBusy(b => ({ ...b, [kind]: false }))
       setDraft(x => ({ ...x, [kind]: '' }))

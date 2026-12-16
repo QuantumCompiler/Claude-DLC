@@ -41,7 +41,7 @@ export function Settings({ rest }: { rest: string[] }) {
 
   useEffect(() => {
     let current = true
-    api<Described>('/api/settings').then(d => { if (current) setDescribed(d) })
+    api<Described>('api/settings').then(d => { if (current) setDescribed(d) })
       .catch((e: Error) => { if (current) setLoadError('Could not read the settings: ' + e.message) })
     return () => { current = false }
   }, [])
@@ -88,7 +88,7 @@ export function Settings({ rest }: { rest: string[] }) {
     const n = count
     if (!n) return
     setSaving(true)
-    apiPost<Described>('/api/settings', { set: { ...edits }, reset: resets }).then(d => {
+    apiPost<Described>('api/settings', { set: { ...edits }, reset: resets }).then(d => {
       setDescribed(d)
       setEdits({})
       setResets([])

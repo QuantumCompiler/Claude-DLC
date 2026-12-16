@@ -32,10 +32,10 @@ export function SkillDetail({ name }: { name: string }) {
 
   useEffect(() => {
     let current = true
-    api<SkillFull>('/api/skill?name=' + encodeURIComponent(name)).then(x => {
+    api<SkillFull>('api/skill?name=' + encodeURIComponent(name)).then(x => {
       if (!current) return
       setK(x)
-      api<RoutinesAnswer>('/api/routines').then(d => {
+      api<RoutinesAnswer>('api/routines').then(d => {
         if (current) setBy(d.routines.filter(r => r.skills === 'all' || r.skills.indexOf(name) >= 0).map(r => r.name))
       }).catch(() => {})
     }).catch((e: Error) => { if (current) setError(e.message) })

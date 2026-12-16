@@ -17,7 +17,7 @@ export function RunsPage({ groupKey }: { groupKey: string }) {
   const [msg, setMsg] = useState<DoneMsg | null>(null)
 
   const load = () => {
-    api<ReviewsData>('/api/reviews').then(d => { setData(d); setError('') }).catch((e: Error) => setError(e.message))
+    api<ReviewsData>('api/reviews').then(d => { setData(d); setError('') }).catch((e: Error) => setError(e.message))
   }
   usePoll(load, 3000)
 
@@ -43,7 +43,7 @@ export function RunsPage({ groupKey }: { groupKey: string }) {
   const them = picked.length === 1 ? names[0] : picked.length + ' runs'
   const remove = () => {
     setMsg({ text: 'Deleting…', tone: 'info' })
-    apiPost('/api/review/delete-many', { ids: picked }).then(() => {
+    apiPost('api/review/delete-many', { ids: picked }).then(() => {
       setPick({}); setConfirming(false)
       setMsg({ text: 'Deleted ' + (picked.length === 1 ? names[0] : names.join(', ')) + '.', tone: 'ok' })
       load()

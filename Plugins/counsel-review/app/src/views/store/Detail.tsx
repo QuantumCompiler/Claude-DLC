@@ -20,7 +20,7 @@ function Loaded({ kind, name, reload }: { kind: string; name: string; reload: ()
 
   useEffect(() => {
     let current = true
-    api<ItemAnswer>('/api/store/item?kind=' + kind + '&name=' + encodeURIComponent(name))
+    api<ItemAnswer>('api/store/item?kind=' + kind + '&name=' + encodeURIComponent(name))
       .then(x => { if (current) setD(x) }).catch((e: Error) => { if (current) setError(e.message) })
     return () => { current = false }
   }, [kind, name])
@@ -28,7 +28,7 @@ function Loaded({ kind, name, reload }: { kind: string; name: string; reload: ()
   const fail = (e: Error) => { setBusy(''); setMsg({ text: e.message, tone: 'bad' }) }
   const act = <T,>(key: string, path: string, body: unknown, done: (x: T) => void) => {
     setBusy(key); setMsg({ text: 'Working…', tone: 'work' })
-    apiPost<T>('/api/store/' + path, body).then(done).catch(fail)
+    apiPost<T>('api/store/' + path, body).then(done).catch(fail)
   }
 
   const back = <div><a href="#/store">← Store</a></div>
@@ -116,7 +116,7 @@ function Loaded({ kind, name, reload }: { kind: string; name: string; reload: ()
       if (kind === 'skill' && rm.used_by.length) {
         // Through Delete, which takes it out of the routines that use it first, all or nothing.
         setBusy('remove'); setMsg({ text: 'Working…', tone: 'work' })
-        apiPost<DeleteAnswer>('/api/manage/delete', { kind, name })
+        apiPost<DeleteAnswer>('api/manage/delete', { kind, name })
           .then(x => { sessionStorage.setItem('cr-flash', name + ': ' + x.how + '.'); go('#/routines') }).catch(fail)
         return
       }

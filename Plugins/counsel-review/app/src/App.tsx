@@ -73,7 +73,7 @@ export function App() {
 
   // The number of review requests waiting, at start and every minute.
   usePoll(() => {
-    api<InboxCount>('/api/inbox').then(d => setWaiting(d && d.on ? d.items.length : 0)).catch(() => {})
+    api<InboxCount>('api/inbox').then(d => setWaiting(d && d.on ? d.items.length : 0)).catch(() => {})
   }, 60000)
 
   // The mod's state, by long poll, with the old page's back-off.
@@ -83,7 +83,7 @@ export function App() {
     let failures = 0
     let timer: ReturnType<typeof setTimeout> | undefined
     const poll = () => {
-      api<StateAnswer>('/api/state?since=' + version, { signal: ctl.signal }).then(r => {
+      api<StateAnswer>('api/state?since=' + version, { signal: ctl.signal }).then(r => {
         failures = 0
         if (r.version !== version) {
           version = r.version
@@ -104,7 +104,7 @@ export function App() {
   // Another build of the page: reload, or say so when something is being typed.
   useEffect(() => {
     const id = setInterval(() => {
-      api<PingAnswer>('/api/ping').then(body => {
+      api<PingAnswer>('api/ping').then(body => {
         if (!body || !body.build || body.build === BUILD || !/^[0-9a-f]{12}$/.test(BUILD)) return
         if (!editing()) location.reload()
         else setUpdated(true)
@@ -116,7 +116,7 @@ export function App() {
   // The page is closing: it is open no longer.
   useEffect(() => {
     if (PHONE) return
-    const bye = () => { fetch('/api/bye', { keepalive: true, headers: { 'X-Token': TOKEN } }).catch(() => {}) }
+    const bye = () => { fetch('api/bye', { keepalive: true, headers: { 'X-Token': TOKEN } }).catch(() => {}) }
     window.addEventListener('pagehide', bye)
     return () => window.removeEventListener('pagehide', bye)
   }, [])

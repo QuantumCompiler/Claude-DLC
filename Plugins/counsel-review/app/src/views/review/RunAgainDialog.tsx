@@ -55,7 +55,7 @@ function RunAgain({ r, onClose }: { r: Review; onClose: () => void }) {
 
   useEffect(() => {
     let current = true
-    api<Rerun>('/api/review/rerun?id=' + encodeURIComponent(r.run_id)).then(d => {
+    api<Rerun>('api/review/rerun?id=' + encodeURIComponent(r.run_id)).then(d => {
       if (!current) return
       const gone = d.routines.indexOf(d.routine) < 0
       setO(d)

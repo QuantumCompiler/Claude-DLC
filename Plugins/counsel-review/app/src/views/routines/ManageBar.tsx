@@ -26,7 +26,7 @@ export function ManageBar({ kind, name, onEdit }: { kind: 'skill' | 'routine'; n
 
   useEffect(() => {
     setM(null); setLoadError('')
-    api<Managed>('/api/manage?kind=' + kind + '&name=' + encodeURIComponent(name))
+    api<Managed>('api/manage?kind=' + kind + '&name=' + encodeURIComponent(name))
       .then(setM).catch((e: Error) => setLoadError(e.message))
   }, [kind, name, again])
 
@@ -36,7 +36,7 @@ export function ManageBar({ kind, name, onEdit }: { kind: 'skill' | 'routine'; n
   const reset = () => { setAsking(false); setFailed(''); setBusy(false); setAgain(n => n + 1) }
   const remove = () => {
     setBusy(true)
-    apiPost<{ how: string; trash?: string }>('/api/manage/delete', { kind, name, sha: m.sha }).then(d => {
+    apiPost<{ how: string; trash?: string }>('api/manage/delete', { kind, name, sha: m.sha }).then(d => {
       sessionStorage.setItem('cr-flash', name + ': ' + d.how + (d.trash ? ' (' + shortPath(d.trash) + ')' : '') + '.')
       go('#/routines')
     }).catch((e: Error) => { setBusy(false); setFailed(e.message) })

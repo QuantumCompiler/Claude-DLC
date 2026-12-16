@@ -26,10 +26,10 @@ export function RoutineDetail({ name }: { name: string }) {
 
   useEffect(() => {
     let current = true
-    api<RoutineFull>('/api/routine?name=' + encodeURIComponent(name)).then(x => {
+    api<RoutineFull>('api/routine?name=' + encodeURIComponent(name)).then(x => {
       if (!current) return
       setR(x)
-      return api<ListedReviews>('/api/reviews').then(d => {
+      return api<ListedReviews>('api/reviews').then(d => {
         if (current) setUsed(d.running.concat(d.reviews).filter(v => v.inputs.routine === name).slice(0, 5))
       })
     }).catch((e: Error) => { if (current) setError(e.message) })

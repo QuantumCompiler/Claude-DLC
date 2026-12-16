@@ -13,7 +13,7 @@ function Body({ name, cache }: { name: string; cache: Record<string, string> }) 
   useEffect(() => {
     if (text !== null) return
     let current = true
-    api<SkillFull>('/api/skill?name=' + encodeURIComponent(name))
+    api<SkillFull>('api/skill?name=' + encodeURIComponent(name))
       .then(x => { cache[name] = x.text; if (current) setText(x.text) })
       .catch((e: Error) => { if (current) setError(e.message) })
     return () => { current = false }
@@ -44,7 +44,7 @@ export function SkillPicker({ skills, onChange }: { skills: string[]; onChange: 
   const focus = useRef<string | null>(null)
 
   useEffect(() => {
-    api<RoutinesAnswer>('/api/routines').then(d => {
+    api<RoutinesAnswer>('api/routines').then(d => {
       const k: Record<string, SkillRow> = {}
       d.skills.forEach(s => { k[s.name] = s })
       setKnown(k)

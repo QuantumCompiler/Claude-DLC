@@ -82,7 +82,7 @@ export function NewReview() {
     const mine = ++repoSeq.current
     setRepo(null); setRepoErr('')
     if (!path) return
-    api<RepoInfo>('/api/repo?path=' + encodeURIComponent(path)).then(d => {
+    api<RepoInfo>('api/repo?path=' + encodeURIComponent(path)).then(d => {
       if (mine !== repoSeq.current) return
       setRepo(d); setBase(d.base || '')
     }).catch((e: Error) => { if (mine === repoSeq.current) setRepoErr(e.message) })
@@ -94,7 +94,7 @@ export function NewReview() {
     const t = link.trim()
     if (!t) { setPr(null); setPrErr(''); return }
     prTimer.current = setTimeout(() => {
-      api<PrInfo>('/api/pr?link=' + encodeURIComponent(t)).then(d => {
+      api<PrInfo>('api/pr?link=' + encodeURIComponent(t)).then(d => {
         setPr(d); setPrErr('')
         const now = live.current
         const none = now.copy === DIFF || now.copy === NONE
@@ -110,8 +110,8 @@ export function NewReview() {
 
   useEffect(() => {
     let alive = true
-    api<StarterAnswer>('/api/starter').then(d => { if (alive && d.needed) setStarter(d) }).catch(() => {})
-    Promise.all([api<Overview>('/api/overview'), api<KnownRepos>('/api/repos')]).then(([o, known]) => {
+    api<StarterAnswer>('api/starter').then(d => { if (alive && d.needed) setStarter(d) }).catch(() => {})
+    Promise.all([api<Overview>('api/overview'), api<KnownRepos>('api/repos')]).then(([o, known]) => {
       if (!alive) return
       sessionStorage.removeItem('cr-routine')
       sessionStorage.removeItem('cr-review-target')

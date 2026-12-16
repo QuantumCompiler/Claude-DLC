@@ -19,7 +19,7 @@ export function Head({ r, confirming, setConfirming, onReload }: {
   const [again, setAgain] = useState(false)
   const remove = () => {
     setBusy(true)
-    apiPost('/api/review/delete', { id: r.run_id }).then(() => go('#/reviews'))
+    apiPost('api/review/delete', { id: r.run_id }).then(() => go('#/reviews'))
       .catch((e: Error) => { setMsg('Not deleted: ' + e.message); setBusy(false) })
   }
   const actions = r.status === 'running' ? undefined : (

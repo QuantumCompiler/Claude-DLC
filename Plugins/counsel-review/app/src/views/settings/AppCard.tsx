@@ -16,7 +16,7 @@ export function AppCard() {
 
   useEffect(() => {
     let current = true
-    api<{ version?: string }>('/api/ping').then(d => { if (current) setVersion(d.version || 'unknown') }).catch(() => {})
+    api<{ version?: string }>('api/ping').then(d => { if (current) setVersion(d.version || 'unknown') }).catch(() => {})
     return () => { current = false; clearTimeout(timer.current) }
   }, [])
 
@@ -26,7 +26,7 @@ export function AppCard() {
     let tries = 0
     const wait = () => {
       timer.current = setTimeout(() => {
-        api('/api/ping').then(() => location.reload()).catch(() => {
+        api('api/ping').then(() => location.reload()).catch(() => {
           if (++tries < 40) wait()
           else {
             setBusy(false)
@@ -41,7 +41,7 @@ export function AppCard() {
   const update = () => {
     setBusy(true)
     setSay('Checking for a newer version…')
-    apiPost<UpdateAnswer>('/api/app/update', {}).then(d => {
+    apiPost<UpdateAnswer>('api/app/update', {}).then(d => {
       if (d.restarting) {
         backThenReload(d.updated ? 'Updated ' + d.from + ' → ' + d.to + '. Restarting the app…' : 'Up to date (' + d.to + '). Restarting the app…')
         return
@@ -55,7 +55,7 @@ export function AppCard() {
 
   const refresh = () => {
     setBusy(true)
-    apiPost('/api/app/refresh', {}).then(() => backThenReload('Restarting the app…'))
+    apiPost('api/app/refresh', {}).then(() => backThenReload('Restarting the app…'))
       .catch((e: Error) => { setBusy(false); setSay('Not refreshed: ' + e.message) })
   }
 

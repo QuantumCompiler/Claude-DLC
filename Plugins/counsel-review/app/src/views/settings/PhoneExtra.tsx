@@ -13,7 +13,7 @@ const subscribe = (l: () => void) => { listeners.add(l); return () => { listener
 
 function fresh() {
   keep({ loading: true })
-  api<{ url: string; rows: string[]; seconds: number }>('/api/phone/qr')
+  api<{ url: string; rows: string[]; seconds: number }>('api/phone/qr')
     .then(r => keep({ url: r.url, rows: r.rows, until: Date.now() + r.seconds * 1000 }))
     .catch((e: Error) => keep({ error: e.message }))
 }

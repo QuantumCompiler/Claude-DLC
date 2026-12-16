@@ -72,14 +72,14 @@ export function SkillsCard({ data, hits, q, setData }: {
 
   const bulk = (body: BulkBody) => {
     setMsg({ tone: 'info', text: 'Working…' })
-    apiPost<BulkAnswer>('/api/manage/bulk', body).then(d => {
+    apiPost<BulkAnswer>('api/manage/bulk', body).then(d => {
       const text = body.do === 'delete'
         ? 'Deleted ' + d.deleted.join(', ') + (d.taken_out_of.length ? '; taken out of ' + d.taken_out_of.join(', ') : '') + '.'
         : body.do === 'add'
           ? (d.added.length ? 'Added ' + d.added.join(', ') + ' to ' + d.routine : 'Nothing to add') + (d.had.length ? '; it already had ' + d.had.join(', ') : '') + '.'
           : (d.taken_out.length ? 'Took ' + d.taken_out.join(', ') + ' out of ' + d.routine : body.routine + ' didn’t run any of them') + '.'
       if (body.do === 'delete') setPick({})
-      return api<RoutinesAnswer>('/api/routines').then(x => { setData(x); setMsg({ tone: 'ok', text }) })
+      return api<RoutinesAnswer>('api/routines').then(x => { setData(x); setMsg({ tone: 'ok', text }) })
     }).catch((e: Error) => setMsg({ tone: 'bad', text: e.message }))
   }
 
