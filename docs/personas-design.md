@@ -1,7 +1,7 @@
 # Design: personas, a suite of agentic plugins that works like a company
 
 Status: decided, 2026-12-15, and revised the same day, twice: **Foundry is Counsel Review renamed**, and **Charter is
-Project Atlas renamed**, with the product work added. Open: [four questions](#decisions). Design only: no plugin code
+Project Atlas renamed**, with the product work added. Open: [three questions](#decisions). Design only: no plugin code
 changes with this document.
 
 ## Goal
@@ -58,7 +58,7 @@ throwaway config folder): **it works when that list is there and both marketplac
 | --- | --- | --- | --- | --- | --- | --- |
 | Engineering Manager | `orchestra` (engine and EM) | Assigns work, runs routines and conductors, checks claims | Tickets, routines | Nothing of its own: the sessions it starts write | `/orchestra:conduct` | ships |
 | Engineer, Staff and Principal reviewer | `foundry` (today `counsel-review`) | Builds, ports and reviews code; its reviewers stay **Counsel** | Tickets, the code, the diff, routines | Code, `MILESTONES.md`, ticket comments, findings, reports, PR comments | `/foundry:run` | steps A and B |
-| Product Manager | `charter` (today `project-atlas`) | Product conversation, specs, tickets, priorities; builds and publishes the atlas, the Library and cross-project status | Ideas, SPEC, ROADMAP, the queue, releases, MILESTONES, git | SPEC, ROADMAP, tickets, `releases.md`, the atlas, the Library | `/charter:run` (decision 14) | atlas being built; product work to build |
+| Product Manager | `charter` (today `project-atlas`) | Product conversation, specs, tickets, priorities; builds and publishes the atlas, the Library and cross-project status | Ideas, SPEC, ROADMAP, the queue, releases, MILESTONES, git | SPEC, ROADMAP, tickets, `releases.md`, the atlas, the Library | `/charter:run` (decision 13) | atlas being built; product work to build |
 | Design | `atelier` (new) | Design specs and reviews; maybe a UI gate | Tickets, Ink, the app | A ticket's `## Design` section, design docs, gate findings | `/atelier:review` | later |
 
 **Foundry is the engineering team:** the engineer and Counsel, the reviewers, in one plugin on Orchestra.
@@ -74,7 +74,7 @@ folder. The name Counsel Review stays for the review side: Foundry's reviewers a
 | Persona | Plugin | Commands | Why |
 | --- | --- | --- | --- |
 | Engineer and reviewers | **Foundry** (`foundry`) | `/foundry:create`, `info`, `run` | Where things are made to a drawing and tested before they leave |
-| Product Manager | **Charter** (`charter`) | `/charter:create`, `info`, `run` (decision 14) | A charter says what is to be built and what counts as done |
+| Product Manager | **Charter** (`charter`) | `/charter:create`, `info`, `run` (decision 13) | A charter says what is to be built and what counts as done |
 | Design | **Atelier** (`atelier`) | `/atelier:create`, `info`, `review` | A design studio where work is made and critiqued |
 
 A day in the company:
@@ -412,44 +412,6 @@ leaves the old folder untouched as the way back.
 | The above-prompt button | Same button from Foundry, opening the same app; the old plugin is disabled after the move so there is only one |
 | `COUNSEL_*` environment variables | Kept |
 
-### A customised work copy
-
-The user has a customised copy of Counsel Review at work. This repository knows nothing of it, so this is what would
-hold, not what was checked:
-
-- **It keeps working as it is.** It is its own copy, with its own data. Nothing here reaches it unless changes are
-  pulled into it.
-- **It keeps its store** as long as `Store/counsel-review` stays on `main` and new items do not require a newer plugin
-  (`min-plugin`). Items written for Foundry should say so there.
-- **Pulling later changes gets hard at step A** (Orchestra becomes required and the review flow moves into the engine)
-  and harder at step B (the folder is renamed). If it must keep receiving fixes, or cannot install Orchestra, the
-  moment to branch a maintained standalone version is before step A: see [decision 12](#decisions).
-
-## The shared ticket file
-
-The base is Project Atlas's (Charter's) `files` queue ([project-atlas-design](project-atlas-design.md), reader in
-`Plugins/project-atlas/scripts/atlas_core/backlog.py`), which is Sovereign's: `tickets/<n>.md` and `releases.md`.
-
-**The header does not change.** Its eleven keys (`number`, `title`, `type`, `priority`, `release`, `state`, `flags`,
-`blocked_by`, `parent`, `created`, `closed`) are fixed, and the reader rejects any other key. Personas put what they
-add in the **body**, in Sovereign's layout: the Description, Acceptance criteria, Constraints and Notes callouts; the
-Evidence, Technical approach, Testing, Open questions and Decision log sections; `## Comments` last. Personas add one
-optional section, `## Design`, before Testing, which the reader already accepts.
-
-| Persona | Writes | Never |
-| --- | --- | --- |
-| charter | New tickets: header and whole body; answers moved from Open questions to the Decision log | Changes a ticket someone has `in-progress` |
-| atelier | `## Design`; `[user]` rows in Open questions, with `needs-decision`; a comment | The header otherwise |
-| foundry | `in-progress`, `in-review`; a comment naming the commit; `state: closed` | The acceptance criteria |
-| foundry (Counsel) | Nothing directly: the build adds a comment with the review's run id and verdict | |
-| orchestra (EM) | Through a conductor session: `needs-decision` or `blocked` on a unit it stops, and a comment saying why | The description and criteria |
-
-Every writer re-reads the file, edits it, and runs the check (`atlas.py check`), as Sovereign's rules say. A project
-without Charter can still keep the files; the check needs the plugin. GitHub and Jira queues stay readable by the
-atlas, but personas write tickets only to the `files` source at first.
-
-A flow passes tickets as their numbers, so `for_each = "spec.outputs"` is a list such as `[42, 43]`.
-
 ## Order
 
 **Counsel Review's React move, then step A, then step B.** Step A proves the contract on a plugin that already works,
@@ -473,7 +435,7 @@ Each step is one build job or a few, ships on its own, and waits on what is list
 | B2 | orchestra, foundry | **Ask the user where Digest's cache and hooks live**, then move `digest` and its readers | B1, the answer |
 | 2 | orchestra | `persona.json` discovery, `personas.enabled`, `<id>:<routine>` from any persona plugin | B1 |
 | C0 | project-atlas | The builder matched to Sovereign's look (underway) | |
-| C1 | charter | The rename | C0, decision 13 |
+| C1 | charter | The rename | C0, decision 12 |
 | C2 | charter | Atlas migration steps 3 to 7 (gate, commands, Library, button, Sovereign) | C1 |
 | 4 | charter | Product work: its pack; `idea-to-spec` and `spec-to-tickets`; `## Design` in the checks and page | 2, C1 |
 | 6 | orchestra | `flow` routines; limits; the cost tree | 2 |
@@ -491,7 +453,6 @@ Separately, between releases: Sovereign moves to the new names, on the user's ye
 - That `## Design` passes the atlas's page rendering unchanged.
 - That the stage prompts can become templates without changing what the agents are told; step B1 compares them.
 - That a review run by the engine, stage by stage, finds what one run by a session finds; step A2 compares them.
-- What the work copy of Counsel Review has changed.
 
 ## Decisions
 
@@ -514,10 +475,7 @@ Open:
 - **11. Digest's cache and hooks.** The user asked to be asked again. Its reader agents and skill move to Foundry either
   way. The cache and hooks stay in Orchestra with the read gate and output filter (recommended), or move too. Answer
   before step B2.
-- **12. The work copy.** Do nothing now and port fixes to it by hand (recommended until it is known what it needs), or
-  keep a standalone Counsel Review branch that still receives fixes, or bring its changes into this repository before
-  step A so they survive the move.
-- **13. When to rename `project-atlas`.** After the builder's look-matching merges and before step 3 (recommended), now,
+- **12. When to rename `project-atlas`.** After the builder's look-matching merges and before step 3 (recommended), now,
   or after step 7.
-- **14. Charter's verb.** `/charter:run`, which asks what you are after, as Foundry's does (recommended); `/charter:spec`;
+- **13. Charter's verb.** `/charter:run`, which asks what you are after, as Foundry's does (recommended); `/charter:spec`;
   or `/charter:publish`, keeping the atlas's verb.
