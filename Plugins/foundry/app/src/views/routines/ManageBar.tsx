@@ -38,7 +38,7 @@ export function ManageBar({ kind, name, onEdit }: { kind: 'skill' | 'routine'; n
     setBusy(true)
     apiPost<{ how: string; trash?: string }>('api/manage/delete', { kind, name, sha: m.sha }).then(d => {
       sessionStorage.setItem('cr-flash', name + ': ' + d.how + (d.trash ? ' (' + shortPath(d.trash) + ')' : '') + '.')
-      go('#/routines')
+      go('#/reviews/routines')
     }).catch((e: Error) => { setBusy(false); setFailed(e.message) })
   }
   const users = m.used_by || []

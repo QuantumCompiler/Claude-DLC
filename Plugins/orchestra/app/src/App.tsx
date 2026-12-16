@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { AppShell, Banner, Select, SideNav, Stack, Tabs, useTheme } from '@ink/react'
+import { AppShell, Banner, Select, SideNav, Stack, SubNav, useTheme } from '@ink/react'
 import type { IconName, NavItem, Theme } from '@ink/react'
 import { get } from './api'
 import { Home } from './views/Home'
@@ -113,8 +113,8 @@ export function App() {
   ]
   const framed = !!plugin && plugin.embed
   const bar = tabs.length > 0 && (
-    <div style={{ overflowX: 'auto', whiteSpace: 'nowrap', padding: framed ? '0 var(--ink-space-4)' : 0 }}>
-      <Tabs tabs={tabs} current={plugin ? route.split('/')[0] || tabs[0].id : current}
+    <div style={{ padding: framed ? '0 var(--ink-space-4)' : 0 }}>
+      <SubNav label={`${plugin?.title ?? 'Orchestra'} pages`} items={tabs} current={plugin ? route.split('/')[0] || tabs[0].id : current}
         onSelect={id => { location.hash = plugin ? `#/${plugin.id}/${id}` : id === 'home' ? '#/' : `#/${id}` }} />
     </div>
   )

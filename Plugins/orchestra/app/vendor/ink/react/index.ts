@@ -6,7 +6,7 @@ export { TextField, TextArea, SearchBar, Select, Toggle } from './components/Fie
 export { Markdown } from './components/Markdown'
 export { Diff } from './components/Diff'
 export { Code } from './components/Code'
-export { AppShell, SideNav, TabBar, Tabs, PageHeader, type NavItem } from './components/Nav'
+export { AppShell, SideNav, TabBar, Tabs, SubNav, PageHeader, type NavItem } from './components/Nav'
 export { QrCode } from './components/QrCode'
 export { Dialog } from './components/Dialog'
 export { Segmented, type SegmentedOption } from './components/Segmented'

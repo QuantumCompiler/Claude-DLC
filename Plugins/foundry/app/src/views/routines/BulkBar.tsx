@@ -49,7 +49,7 @@ export function BulkBar({ picked, routines, usedBy, onDo, onClear }: {
             <Button size="s" onClick={() => onDo({ do: 'take-out', routine: to, names: picked })}>Take out of it</Button>
           </>
         )}
-        <Button size="s" onClick={() => { sessionStorage.setItem('cr-new-routine', JSON.stringify(picked)); go('#/routines/new') }}>
+        <Button size="s" onClick={() => { sessionStorage.setItem('cr-new-routine', JSON.stringify(picked)); go('#/reviews/routines/new') }}>
           {'New routine with ' + (picked.length === 1 ? 'it' : 'them')}
         </Button>
         <span style={{ marginRight: 'auto' }} />

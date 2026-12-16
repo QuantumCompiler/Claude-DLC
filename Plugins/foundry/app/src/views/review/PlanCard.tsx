@@ -6,7 +6,7 @@ const ROW = { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 3f
 const FOLD = { borderTop: 'var(--ink-border) solid var(--ink-line)', paddingTop: 'var(--ink-space-2)' } as const
 const SUMMARY = { cursor: 'pointer', fontWeight: 'var(--ink-weight-strong)' } as const
 
-const skillLink = (skill: string) => <a href={'#/routines/skill/' + encodeURIComponent(skill)}><Mono>{skill}</Mono></a>
+const skillLink = (skill: string) => <a href={'#/reviews/routines/skill/' + encodeURIComponent(skill)}><Mono>{skill}</Mono></a>
 
 /** What the hunter chose: the skills that ran, with why and the files they read, and the ones it skipped. */
 export function PlanCard({ plan }: { plan: Plan }) {

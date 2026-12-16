@@ -75,6 +75,18 @@ export function Tabs({ tabs, current, onSelect }: { tabs: { id: string; label: R
   )
 }
 
+/** The pages inside one section of the navigation: a row under it, the current one marked. Links, not tabs: each has
+ *  its own address, and Tab moves between them. `label` names the landmark ("Reviews pages"). */
+export function SubNav({ label, items, current, onSelect }: { label: string; items: { id: string; label: ReactNode }[]; current: string; onSelect: (id: string) => void }) {
+  return (
+    <nav className={s.subNav} aria-label={label}>
+      {items.map(t => (
+        <button key={t.id} type="button" className={s.tab} aria-current={t.id === current ? 'page' : undefined} onClick={() => onSelect(t.id)}>{t.label}</button>
+      ))}
+    </nav>
+  )
+}
+
 /** A page's heading, its one-line description, and its actions on the right. */
 export function PageHeader({ title, subtitle, actions }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
   return (

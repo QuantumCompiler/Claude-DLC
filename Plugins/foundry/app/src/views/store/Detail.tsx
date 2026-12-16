@@ -51,7 +51,7 @@ function Loaded({ kind, name, reload }: { kind: string; name: string; reload: ()
   if (kind === 'routine' && it.requires) {
     rows.push(['Runs', (
       <Stack row gap={2} wrap>
-        {it.requires.map(n => <a key={n} href={'#/routines/skill/' + encodeURIComponent(n)}><Mono>{n}</Mono></a>)}
+        {it.requires.map(n => <a key={n} href={'#/reviews/routines/skill/' + encodeURIComponent(n)}><Mono>{n}</Mono></a>)}
       </Stack>
     )])
   }
@@ -80,7 +80,7 @@ function Loaded({ kind, name, reload }: { kind: string; name: string; reload: ()
       sessionStorage.setItem('cr-flash', 'Installed ' + name + (extra.length ? ' and ' + extra.map(p => p.name).join(', ') : '')
         + (x.trashed && x.trashed.length ? '; what it replaced is in the trash folder' : '')
         + (x.default_routine ? '. It’s now the default routine.' : '.'))
-      go('#/routines/routine/' + encodeURIComponent(name))
+      go('#/reviews/routines/routine/' + encodeURIComponent(name))
     })
     install = (
       <Button variant="primary" disabled={busy === 'install'} busy={busy === 'install'} onClick={go1}>
@@ -117,7 +117,7 @@ function Loaded({ kind, name, reload }: { kind: string; name: string; reload: ()
         // Through Delete, which takes it out of the routines that use it first, all or nothing.
         setBusy('remove'); setMsg({ text: 'Working…', tone: 'work' })
         apiPost<DeleteAnswer>('api/manage/delete', { kind, name })
-          .then(x => { sessionStorage.setItem('cr-flash', name + ': ' + x.how + '.'); go('#/routines') }).catch(fail)
+          .then(x => { sessionStorage.setItem('cr-flash', name + ': ' + x.how + '.'); go('#/reviews/routines') }).catch(fail)
         return
       }
       act('remove', 'remove', { kind, name, force: false, with_skills: also }, () => go('#/store'))

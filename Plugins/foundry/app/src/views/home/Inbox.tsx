@@ -37,7 +37,7 @@ function AutoLine({ auto }: { auto: NonNullable<InboxItem['auto']> }) {
   const text = auto.why_not ? ': not now, ' + auto.why_not
     : auto.mode === 'post' ? ': will be reviewed and posted automatically'
     : ': will be reviewed automatically, for you to post'
-  return <div style={dim}><a href="#/automation">{'auto · ' + auto.policy}</a>{text}</div>
+  return <div style={dim}><a href="#/reviews/automation">{'auto · ' + auto.policy}</a>{text}</div>
 }
 
 function Request({ it, onDismiss }: { it: InboxItem; onDismiss: (it: InboxItem) => void }) {

@@ -23,7 +23,7 @@ function Body({ name, cache }: { name: string; cache: Record<string, string> }) 
   return (
     <Stack gap={2}>
       <Markdown text={text} skipTitle />
-      <div><a href={'#/routines/skill/' + encodeURIComponent(name)}>Open its page</a></div>
+      <div><a href={'#/reviews/routines/skill/' + encodeURIComponent(name)}>Open its page</a></div>
     </Stack>
   )
 }

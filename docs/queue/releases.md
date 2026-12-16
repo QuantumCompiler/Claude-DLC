@@ -42,6 +42,12 @@ state: shipped
 
 Build and review routines and skills are kept apart.
 
+## Foundry 0.19
+
+state: shipped
+
+Six entries in Foundry's navigation, each section's pages under it.
+
 ## Charter 0.3
 
 state: open

@@ -8,11 +8,11 @@ import type { Library } from './build/types'
 
 const DIM = { fontSize: 'var(--ink-text-s)', color: 'var(--ink-text-dim)' } as const
 
-export const runHash = (r: { session: string; run: string }): string => `#/builds/${r.session}/${r.run || '-'}`
+export const runHash = (r: { session: string; run: string }): string => `#/implement/${r.session}/${r.run || '-'}`
 export const openRun = (r: RunRow) => go(runHash(r))
 
 const newButton = (primary = true) => PHONE ? undefined
-  : <Button variant={primary ? 'primary' : 'secondary'} icon="plus" onClick={() => go('#/builds/new')}>New build</Button>
+  : <Button variant={primary ? 'primary' : 'secondary'} icon="plus" onClick={() => go('#/implement/new')}>New build</Button>
 
 /** Build: the runs, one run, or the New build form, by the route's rest. */
 export function Builds({ rest }: { rest: string[] }) {
@@ -44,7 +44,7 @@ function BuildRun({ session, run }: { session: string; run: string }) {
     api<RunData>(`api/build?session=${encodeURIComponent(session)}&run=${encodeURIComponent(run)}`)
       .then(d => { setData(d); setError('') }).catch((e: Error) => setError(e.message))
   }, 5000)
-  const back = <Button onClick={() => go('#/builds')}>All runs</Button>
+  const back = <Button onClick={() => go('#/implement')}>All runs</Button>
   if (!data) return error ? <Stack gap={3}><Banner tone="bad">{'Could not read this run: ' + error}</Banner>{back}</Stack> : <Progress label="Loading…" />
   return <RunReport data={data} when={whenIso} actions={back} />
 }
@@ -76,7 +76,7 @@ function NewBuild() {
   return (
     <Stack gap={4}>
       <PageHeader title="New build" subtitle="A staged change in this session’s repository: inventory, draft, check, review."
-        actions={<Button onClick={() => go('#/builds')}>All runs</Button>} />
+        actions={<Button onClick={() => go('#/implement')}>All runs</Button>} />
       <Card>
         <Stack gap={3}>
           <TextArea label="What to build" rows={5} value={what} maxLength={4000} data-editing={what ? true : undefined}

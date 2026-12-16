@@ -3,7 +3,7 @@ import { RoutineDetail } from './routines/RoutineDetail'
 import { RoutinesList } from './routines/List'
 import { SkillDetail } from './routines/SkillDetail'
 
-/** Routines & Skills: the list, a new routine, and one routine or skill (`#/routines`, `/new`, `/routine/<name>`, `/skill/<name>`). */
+/** Routines & Skills: the list, a new routine, and one routine or skill (`#/reviews/routines`, `/new`, `/routine/<name>`, `/skill/<name>`). */
 export function Routines({ rest }: { rest: string[] }) {
   if (rest[0] === 'new') return <NewRoutine />
   if (rest[0] === 'routine' && rest[1]) return <RoutineDetail name={rest[1]} />

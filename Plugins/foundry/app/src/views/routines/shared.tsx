@@ -25,7 +25,7 @@ export function Back() {
   const flash = useFlash()
   return (
     <Stack gap={2}>
-      <div><a href="#/routines">← Routines &amp; Skills</a></div>
+      <div><a href="#/reviews/routines">← Routines &amp; Skills</a></div>
       {flash && <Banner tone="ok">{flash}</Banner>}
     </Stack>
   )
@@ -40,7 +40,7 @@ export function afterSave(kind: 'skill' | 'routine', name: string, d: SaveAnswer
     sessionStorage.setItem('cr-flash', 'Renamed ' + name + ' to ' + d.name
       + (d.routines_updated && d.routines_updated.length ? '; ' + d.routines_updated.join(', ') + (d.routines_updated.length === 1 ? ' runs' : ' run') + ' it under the new name' : '')
       + (d.settings_updated && d.settings_updated.indexOf('routine') >= 0 ? '; it is still the default routine' : '') + '.')
-    go('#/routines/' + kind + '/' + encodeURIComponent(d.name || name))
+    go('#/reviews/routines/' + kind + '/' + encodeURIComponent(d.name || name))
   } else {
     sessionStorage.setItem('cr-flash', 'Saved ' + name + '.')
     show()

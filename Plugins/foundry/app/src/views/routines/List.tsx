@@ -4,7 +4,6 @@ import { api } from '../../api'
 import { qwords, useSessionState } from '../../lib'
 import { RoutinesCard } from './RoutinesCard'
 import { useFlash } from './shared'
-import { SideSwitch } from '../SideSwitch'
 import { SkillsCard } from './SkillsCard'
 import type { RoutinesAnswer, SearchHit } from './types'
 
@@ -42,7 +41,6 @@ export function RoutinesList() {
   return (
     <Stack gap={5}>
       <PageHeader title="Routines & Skills" subtitle="What reviews run." />
-      <SideSwitch side="review" />
       {flash && <Banner tone="ok">{flash}</Banner>}
       <SearchBar value={q} onChange={setQ} placeholder="Search review routines and review skills, including what each skill looks for" />
       {loadError && <Banner tone="bad">{loadError}</Banner>}
