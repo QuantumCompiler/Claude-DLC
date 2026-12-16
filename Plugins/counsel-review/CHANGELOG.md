@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.3
+
+- Security: the reviewers' git refuses paths outside the repository, which `git diff` would have read.
+
 ## 0.10.2
 
 - Security: reviewers no longer get `git *`. A prompt injected by the code under review could have used it to run
