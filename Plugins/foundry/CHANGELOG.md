@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17.1
+
+- With Orchestra installed, the Foundry button above the prompt gives way to the Orchestra button.
+
 ## 0.17.0
 
 Foundry's app is both sides, building and reviewing. Needs Orchestra 0.17.0.
