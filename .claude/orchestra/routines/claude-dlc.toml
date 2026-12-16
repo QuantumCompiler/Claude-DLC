@@ -14,5 +14,6 @@ verify = [
   "git fetch -q origin && git log -1 --format='%h %s' origin/{branch}",
   "git diff --stat origin/main...origin/{branch} | tail -25",
   "gh pr view {pr} --json state,isDraft,mergeable,mergeStateStatus,headRefName,baseRefName,url",
-  "gh pr checks {pr}",
+  # Claude-DLC's CI covers only Store/counsel-review, so most branches have no checks: that is not a failure.
+  "out=$(gh pr checks {pr} 2>&1); s=$?; echo \"$out\"; case \"$out\" in *'no checks reported'*) exit 0;; esac; exit $s",
 ]
