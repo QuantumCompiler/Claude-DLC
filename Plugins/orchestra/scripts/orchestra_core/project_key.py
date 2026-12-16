@@ -190,6 +190,19 @@ def _fallback(folder) -> dict:
             "common_dir": None, "path": real, "parent": None, "aliases": []}
 
 
+def from_remote(url: str) -> dict | None:
+    """The project of a repository known only by its remote URL (a PR or MR link, say), with the same key that
+    identify() gives a checkout whose origin is that remote and that has no id file. path is "", common_dir and
+    parent are None. None when the URL gives no usable remote."""
+    remote = normalise_remote(url)
+    if not remote:
+        return None
+    identity = "remote:" + remote
+    name = remote.rsplit("/", 1)[-1]
+    return {"key": _make_key(name, identity), "name": _slug(name), "identity": identity, "kind": "remote",
+            "remote": remote, "common_dir": None, "path": "", "parent": None, "aliases": []}
+
+
 def identify(folder) -> dict:
     """The project a folder belongs to: key, name, identity, kind (id, remote, git or path), remote, common_dir,
     path (this checkout's top folder), parent (a submodule's superproject folder) and aliases (the keys the same
