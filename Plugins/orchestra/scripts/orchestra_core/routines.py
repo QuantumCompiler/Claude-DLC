@@ -16,6 +16,8 @@ import subprocess
 import tomllib
 from pathlib import Path
 
+from . import personas
+
 PROJECT_DIR = Path(".claude") / "orchestra"
 SKILL_SECTIONS = {"rules": "draft", "files": "files", "inventory": "inventory", "review": "review"}
 NAME_RE = re.compile(r"[A-Za-z0-9_.-]+")
@@ -73,7 +75,8 @@ def _files(kind: str, suffix: str, project: Path | None, data_dir: Path) -> dict
     for d, source in reversed(dirs(kind, project, data_dir)):  # the project's last, so it wins
         if d.is_dir():
             for f in sorted(d.glob(f"*{suffix}")):
-                found[f.stem] = (f, source)
+                if ":" not in f.stem:  # a name with ':' is a persona's alone (<id>:<routine>)
+                    found[f.stem] = (f, source)
     return found
 
 
@@ -138,8 +141,14 @@ def _when(raw: str, where: str) -> list[str]:
     return [p.strip() for p in value]
 
 
-def skills(project: Path | None, data_dir: Path) -> dict[str, dict]:
+def skills(project: Path | None, data_dir: Path, persona: str | None = None) -> dict[str, dict]:
+    """The build skills a routine can name. With `persona` (the id in a routine's `<id>:<name>`), that persona's
+    `build-skills/` come last in the order: the project's, its superprojects', yours, then the persona's."""
     out = {}
+    for f in (personas.skill_files(persona).values() if persona else []):
+        s = parse_skill(f.read_text(), f)
+        s["source"] = persona
+        out[s["name"]] = s
     for name, (f, source) in _files("skills", ".md", project, data_dir).items():
         s = parse_skill(f.read_text(), f)
         s["source"] = source
@@ -246,20 +255,45 @@ def _table(entry, key: str, i: int, allowed: dict[str, bool], seen: set[str], ro
     seen.add(entry["name"])
 
 
+persona_of = personas.persona_of
+
+
 def routine_files(project: Path | None, data_dir: Path) -> dict[str, tuple[Path, str]]:
-    return _files("routines", ".toml", project, data_dir)
+    """Every routine by name: the project's, its superprojects' and yours, and `<id>:<name>` for each routine of each
+    persona switched on in `personas.enabled` (the persona's id is its source)."""
+    found = _files("routines", ".toml", project, data_dir)
+    for pid in personas.enabled(project, data_dir):
+        for name, f in personas.routine_files(pid).items():
+            found[f"{pid}:{name}"] = (f, pid)
+    return found
+
+
+def _persona_missing(name: str, pid: str, rest: str, project: Path | None, data_dir: Path) -> RoutineError:
+    root = personas.find(pid)
+    if root is None:
+        return RoutineError(f"Routine {name!r} is a persona's, and no plugin {pid} with a persona.json is beside "
+                            "Orchestra or installed.")
+    if pid not in personas.enabled(project, data_dir):
+        return RoutineError(f"Routine {name!r} is a persona's, and {pid} is switched off: add {pid!r} to the "
+                            f"setting {personas.SETTING}.")
+    return RoutineError(f"No routine {name!r} (looked for {rest}.toml in {root / 'routines'}).")
 
 
 def load(name: str, project: Path | None, data_dir: Path, kind: str | None = None) -> dict:
-    if not NAME_RE.fullmatch(name or ""):
+    pid = persona_of(name)
+    if not (NAME_RE.fullmatch(name or "") or pid):
         raise RoutineError(f"{name!r} is not a routine name.")
     found = routine_files(project, data_dir)
     if name not in found:
+        if pid:
+            raise _persona_missing(name, pid, name.partition(":")[2], project, data_dir)
         where = " or ".join(str(d) for d, _ in dirs("routines", project, data_dir))
         raise RoutineError(f"No routine {name!r} (looked for {name}.toml in {where}).")
     f, source = found[name]
     r = parse_routine(f.read_text(), f)
     r["source"] = source
+    if pid:
+        r["name"] = name
     if kind and r["kind"] != kind:
         raise RoutineError(f"Routine {name!r} is a {r['kind']} routine, not a {kind} routine.")
     return r
@@ -363,21 +397,32 @@ def build_rules(routine: dict, used: list[dict], job: str, job_title: str, files
 def check(project: Path | None, data_dir: Path, name: str | None = None) -> list[str]:
     """Problems in the routines and skills (all, or one routine and its skills); empty when all is well."""
     problems: list[str] = []
-    known: dict = {}
-    for n, (f, _) in _files("skills", ".md", project, data_dir).items():
-        try:
-            s = parse_skill(f.read_text(), f)
-            if s["name"] != f.stem:
-                problems.append(f"{f}: its name is {s['name']!r}; name the file {s['name']}.md")
-            for p in s["when"]:
-                glob_regex(p)
-            known[s["name"]] = s
-        except RoutineError as exc:
-            problems.append(str(exc))
+
+    def skill_set(files: dict) -> dict:
+        got: dict = {}
+        for f in files.values():
+            try:
+                s = parse_skill(f.read_text(), f)
+                if s["name"] != f.stem:
+                    problems.append(f"{f}: its name is {s['name']!r}; name the file {s['name']}.md")
+                for p in s["when"]:
+                    glob_regex(p)
+                got[s["name"]] = s
+            except RoutineError as exc:
+                problems.append(str(exc))
+        return got
+
+    known = skill_set({n: f for n, (f, _) in _files("skills", ".md", project, data_dir).items()})
     found = routine_files(project, data_dir)
     names = [name] if name else sorted(found)
     if name and name not in found:
+        if persona_of(name):
+            try:
+                load(name, project, data_dir)
+            except RoutineError as exc:
+                return [str(exc)]
         return [f"No routine {name!r}."]
+    persona_known: dict[str, dict] = {}  # a persona's skills, read once, when one of its routines is checked
     for n in names:
         f, _ = found[n]
         try:
@@ -386,8 +431,12 @@ def check(project: Path | None, data_dir: Path, name: str | None = None) -> list
             problems.append(str(exc))
             continue
         if r["kind"] == "build":
+            pid = persona_of(n)
+            if pid and pid not in persona_known:
+                persona_known[pid] = skill_set(personas.skill_files(pid))
+            have = {**persona_known[pid], **known} if pid else known
             for s in r["skills"]:
-                if s not in known:
+                if s not in have:
                     problems.append(f"Routine {n!r} names build skill {s!r}, which does not exist (or did not parse).")
             if r.get("review_gate"):
                 from . import playbook
@@ -440,9 +489,13 @@ def listing(project: Path | None, data_dir: Path) -> str:
             lines.append(f"  {n:24} {source:8} {s['applies'] or s['title']}{when}")
         except RoutineError as exc:
             lines.append(f"  {n:24} {source:8} BROKEN: {exc}")
+    state = personas.status(project, data_dir)
+    lines += ["", "Personas: " + (", ".join(f"{i} ({'on' if on else 'off'})" for i, on in state) if state
+                                  else "none installed")
+              + f". A persona's routines are named <id>:<routine>; the setting {personas.SETTING} switches them on."]
     lines += ["", "Where: " + "; ".join(f"{s} {d}" for d, s in dirs("routines", project, data_dir))
               + " (skills in the sibling skills/ folders). A project's file wins over its superproject's, and that over yours, "
-              "of the same name."]
+              "of the same name. A persona's routines are in its plugin's routines/ folder, its skills in build-skills/."]
     return "\n".join(lines)
 
 
@@ -465,7 +518,7 @@ def show(name: str, project: Path | None, data_dir: Path, files: list[str] | Non
             lines += ["", "Standing sessions:"]
             lines += [f"  {s['name']}: covers {s['covers']}" for s in r["standing"]]
         return "\n".join(lines)
-    known = skills(project, data_dir)
+    known = skills(project, data_dir, persona_of(name))
     lines += [f"  check          {' && '.join(r['check'])}"
               + (f"   (each stopped after {r['check_timeout']} s)" if "check_timeout" in r else ""),
               f"  fix rounds     {r.get('max_rounds', '(settings)')}",

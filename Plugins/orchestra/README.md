@@ -52,7 +52,7 @@ The menu shows three commands. Each is a short router: with arguments it does wh
 | `/orchestra:info cost` | This session's cost so far, by model, by agent and by token kind |
 | `/orchestra:info status` | Version, whether Orchestra is on or off, the data folder, the thresholds in force, files marked "read directly" |
 | `/orchestra:info why` | Explains this session's latest read-gate, output-filter and Digest decisions |
-| `/orchestra:info routines [show <name> \| check]` | The same list, show and check of routines and build skills |
+| `/orchestra:info routines [show <name> \| check]` | The same list, show and check of routines and build skills, with the routines of the personas switched on (`<id>:<routine>`) |
 
 Skills hidden from the menu (`user-invocable: false`) and open to the model: `build`, `port`, `routines` and `run`.
 
@@ -168,7 +168,12 @@ A project's own go in `.claude/orchestra/routines/*.toml` and `.claude/orchestra
 yours for every project in the data folder's `routines/` and `skills/`. A build inside a git submodule
 (`--root MCP/<name>`) also finds those folders in its superproject (and that one's, for nested submodules): source
 `superproject` in `routines list`, `show` and the report. A project's file wins over its superproject's, and that
-over yours, of the same name. For each value, the build's arguments win, then a rules file, then the routine, then the settings. The start
+over yours, of the same name. A persona (a plugin with a `persona.json`) ships its own routines in its `routines/`
+folder and their build skills in `build-skills/`; they are named `<id>:<routine>` (such as `charter:ticket`) and run
+only for the personas listed in the setting `personas.enabled` (default `foundry` and `charter`; job packs and stage
+packs are not affected). A persona routine's build skills are found in the order project, superproject, yours, then
+the persona's; a project's or your own routine does not see a persona's skills, and no file of a project or yours
+can take a name with `:`. For each value, the build's arguments win, then a rules file, then the routine, then the settings. The start
 output and the report name the routine, the skills used and the skills their `when` left out, and `/orchestra:create tune`
 lists each routine's runs, passes, fix rounds and cost. The design is [docs/routines-design.md](docs/routines-design.md).
 

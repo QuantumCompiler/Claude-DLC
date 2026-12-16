@@ -459,7 +459,7 @@ def _routine_rules(opts: dict, root: Path, cwd: Path, rp: Path | None, data_dir:
         entries = list(dict.fromkeys(routine.get("files", []) + opts["files"] + (rf or {}).get("file_entries", [])))
         if not entries:
             raise PlaybookError("The build names no files: give --files a,b, or list them in the routine or a rules file.")
-        known = routines.skills(root, data_dir)
+        known = routines.skills(root, data_dir, routines.persona_of(routine["name"]))
         existing, new = expand_area(root, entries)
         used, left = routines.pick_skills(routine, known, existing + new)
         rules = routines.build_rules(routine, used, job, title, opts["files"], rf)

@@ -443,7 +443,7 @@ Each step is one build job or a few, ships on its own, and waits on what is list
 | H2 | counsel-review | Its app opens inside the hub | H1 |
 | B1 | foundry, orchestra | The rename, the data move, old names; the build pack and code skills arrive, all but `digest` | A3, H2, 0a |
 | B2 | orchestra, foundry | **Ask the user where Digest's cache and hooks live**, then move `digest` and its readers | B1, the answer |
-| 2 | orchestra | `persona.json` discovery, `personas.enabled`, `<id>:<routine>` from any persona plugin | B1 |
+| 2 | orchestra | `persona.json` discovery, `personas.enabled`, `<id>:<routine>` from any persona plugin. **Done** | B1 |
 | C0 | charter | The builder matched to Sovereign's look. **Done** | |
 | C1 | charter | The rename. **Done** | C0 |
 | C2 | charter | Atlas migration steps 3 to 7: gate, commands and Library **done**; the button and Sovereign left | C1 |
