@@ -1,7 +1,7 @@
 import type { HTMLAttributes, ReactNode } from 'react'
 import s from './Card.module.css'
 
-export type CardProps = HTMLAttributes<HTMLDivElement> & {
+export type CardProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
   title?: ReactNode
   subtitle?: ReactNode
   /** Right of the title: a badge, a button. */

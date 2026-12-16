@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""counsel-review's local web app: Home, Reviews (running and archived, each review in full), Routines & Skills,
+"""Counsel Review's local web app: Home, Reviews (running and archived, each review in full), Routines & Skills,
 Create and Settings.
 
-One server for the session, started by the mod. It serves assets/app.html on 127.0.0.1, always at the same
+One server for the session, started by the mod. It serves app/dist/index.html (the React app, built from app/)
+on 127.0.0.1, with its files from app/dist/assets/ at /assets/<name>. It serves them always at the same
 address: the port and token kept in app.json in the data folder (made once, readable by you only), so a
 bookmark or an open tab keeps working across sessions. When a server of an earlier session (or a reload of
 this one) still holds the port, the new one asks it to step aside; when another live session's server holds
@@ -37,7 +38,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from counsel_core import phone as phone_mod  # noqa: E402
@@ -50,9 +51,14 @@ GONE_SECONDS = 30
 HOME = '/counsel-review'
 COOKIE = 'counsel_review'
 COOKIE_AGE = 400 * 24 * 3600  # the longest browsers keep one
-LOCKED = ('<!DOCTYPE html><meta charset="utf-8"><title>counsel-review</title>'
+ASSET_TYPES = {'.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml',
+               '.png': 'image/png', '.woff2': 'font/woff2'}
+# The new page loads its own script and styles from /assets/ and runs no inline script.
+PAGE_POLICY = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+               "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
+LOCKED = ('<!DOCTYPE html><meta charset="utf-8"><title>Counsel Review</title>'
           '<body style="font:15px -apple-system,system-ui,sans-serif;background:#16181c;color:#e6e7e9;padding:48px">'
-          '<h1 style="font-size:20px">counsel-review</h1><p>This browser hasn’t opened counsel-review yet. Run '
+          '<h1 style="font-size:20px">Counsel Review</h1><p>This browser hasn’t opened Counsel Review yet. Run '
           '<code>/counsel-review</code> in Claude Code once: it opens the app here, and from then on this address '
           'works by itself in this browser.</p>')
 WAIT_SECONDS = 25
@@ -287,7 +293,7 @@ def starter() -> dict:
     except ValueError:
         none = not routines.names()
         return {'needed': True, 'routine': name, 'missing': [],
-                'why': 'Nothing is installed yet: counsel-review gets its review skills and routines from the Store.' if none
+                'why': 'Nothing is installed yet: Counsel Review gets its review skills and routines from the Store.' if none
                        else f'The default routine, {name}, isn’t installed.'}
     if r['skills'] != 'all':
         have = catalog.skills()
@@ -432,13 +438,15 @@ def bind(port: int, token: str, owner: str, handler, wait: float = 5.0, gone: fl
 
 
 def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str | None, owner: str = '', stop=None,
-                 restart=None, phone_hosts: list | None = None, attempts=None):
+                 restart=None, phone_hosts: list | None = None, attempts=None,
+                 assets: Path | None = None):
     """With phone_hosts, the handler is the phone's (the listener on the local network): it answers only to
     those names, signs in with the code shown on the Mac, never takes or gives the token, and only reads
     (phone.READS); everything else is refused here, whatever the page shows."""
     from counsel_core import app_update, phone
     remote = phone_hosts is not None
-    build = hashlib.sha256(page.encode()).hexdigest()[:12]  # changes with every new version of the page
+    # Changes with every new version of the page: an open page reloads into it.
+    build = hashlib.sha256(page.encode()).hexdigest()[:12]
     version = app_update.version()
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):  # quiet: stdout is the mod's channel
@@ -521,7 +529,26 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             else:
                 self._send(200, page.replace('__TOKEN__', '').replace('__BUILD__', build)
                            .replace('__PHONE__', '2' if phone.writes() else '1').encode(),
-                           'text/html; charset=utf-8')
+                           'text/html; charset=utf-8', PAGE_POLICY)
+            return True
+
+        def _asset(self) -> bool:
+            """A file of the new page, at /assets/<name>: one plain file name, of a known type. They hold no data,
+            so no token; the Host check and, on the phone's listener, the phone's cookie still apply."""
+            u = urlparse(self.path)
+            if not u.path.startswith('/assets/'):
+                return False
+            if not self._host_ok() or (remote and not self._phone_ok()):
+                self._json(403, {'error': 'forbidden'})
+                return True
+            name = unquote(u.path[len('/assets/'):])
+            kind = ASSET_TYPES.get(Path(name).suffix.lower())
+            file = assets / name if assets is not None and name and kind else None
+            if (file is None or '/' in name or '\\' in name or '..' in name or '\0' in name
+                    or not file.is_file() or file.resolve().parent != assets.resolve()):
+                self._json(404, {'error': 'not found'})
+                return True
+            self._send(200, file.read_bytes(), kind)
             return True
 
         def _allowed(self) -> bool:
@@ -573,20 +600,19 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 self.end_headers()
                 return True
             relay.page_seen = time.monotonic()
-            self._send(200, page.replace('__TOKEN__', token).replace('__BUILD__', build).replace('__PHONE__', '').encode(),
-                       'text/html; charset=utf-8')
+            self._send(200, page.replace('__TOKEN__', token).replace('__BUILD__', build)
+                       .replace('__PHONE__', '').encode(),
+                       'text/html; charset=utf-8', PAGE_POLICY)
             return True
 
-        def _send(self, code: int, body: bytes, kind: str = 'application/json') -> None:
+        def _send(self, code: int, body: bytes, kind: str = 'application/json', policy: str = PAGE_POLICY) -> None:
             self.send_response(code)
             self.send_header('Content-Type', kind)
             self.send_header('Content-Length', str(len(body)))
             self.send_header('Cache-Control', 'no-store')
             self.send_header('X-Content-Type-Options', 'nosniff')
             if kind.startswith('text/html'):
-                self.send_header('Content-Security-Policy',
-                                 "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; "
-                                 "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
+                self.send_header('Content-Security-Policy', policy)
             self.end_headers()
             self.wfile.write(body)
 
@@ -607,6 +633,8 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
 
         def do_GET(self):
             if self._phone_home() if remote else self._home():
+                return
+            if self._asset():
                 return
             if not self._allowed():
                 return self._json(403, {'error': 'forbidden'})
@@ -900,7 +928,7 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
 def main(argv=None) -> int:
     p = argparse.ArgumentParser()
     p.add_argument('--cwd', help="the session's folder: its repository's latest review is the one shown")
-    p.add_argument('--page', default=str(Path(__file__).resolve().parent.parent / 'assets' / 'app.html'))
+    p.add_argument('--page', default=str(Path(__file__).resolve().parent.parent / 'app' / 'dist' / 'index.html'))
     p.add_argument('--idle', type=float, default=IDLE_SECONDS, help='stop after this many seconds without the mod; 0: never')
     p.add_argument('--owner', default='', help='the session this server is for: a newer server of the same session takes its address at once')
     p.add_argument('--port', type=int, help='use this port from now on (saved in app.json)')
@@ -908,6 +936,7 @@ def main(argv=None) -> int:
     p.add_argument('--no-inbox', action='store_true', help=argparse.SUPPRESS)  # tests: no forge calls
     a = p.parse_args(argv)
     page = Path(a.page).read_text()
+    assets = Path(a.page).resolve().parent / 'assets'
     addr = app_address(a.port)
     token = addr['token']
     relay = Relay()
@@ -918,7 +947,8 @@ def main(argv=None) -> int:
     def restart(script):
         again.append(str(script))
         threading.Thread(target=box[0].shutdown, daemon=True).start()
-    handler = make_handler(relay, token, page, port_box, a.cwd, a.owner, stop=lambda: box[0].shutdown(), restart=restart)
+    handler = make_handler(relay, token, page, port_box, a.cwd, a.owner, stop=lambda: box[0].shutdown(), restart=restart,
+                           assets=assets)
     server, fixed = bind(addr['port'], token, a.owner, handler, gone=a.gone)
     box.append(server)
     server.daemon_threads = True
@@ -942,7 +972,8 @@ def main(argv=None) -> int:
             if on and lan[0] is None:
                 try:
                     found = ThreadingHTTPServer(('0.0.0.0', port), make_handler(
-                        relay, token, page, [port], a.cwd, a.owner, phone_hosts=phone_mod.names(), attempts=attempts))
+                        relay, token, page, [port], a.cwd, a.owner, phone_hosts=phone_mod.names(), attempts=attempts,
+                        assets=assets))
                 except (OSError, OverflowError):
                     found = None
                 if found is not None:

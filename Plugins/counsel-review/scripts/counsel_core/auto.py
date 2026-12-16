@@ -194,7 +194,7 @@ def normalized(raw: dict) -> dict:
 
 
 def to_toml(p: dict) -> str:
-    lines = ['# A counsel-review automatic review policy. Switch it on in the app’s Settings.']
+    lines = ['# A Counsel Review automatic review policy. Switch it on in the app’s Settings.']
     for k in ORDER:
         lines.append(f'{k} = {json.dumps(p[k], ensure_ascii=False)}')
     return '\n'.join(lines) + '\n'
@@ -860,7 +860,7 @@ def find_people(q: str, by: str = 'user', hosts=None, runner=forge.run_cli) -> d
                         people.append({'host': host, 'login': u['username'], 'name': u.get('name') or '',
                                        'email': (u.get('public_email') or u.get('email') or '').lower()})
             else:
-                errors.append(f'{host}: not a forge counsel-review knows; add a self-hosted GitLab in Settings')
+                errors.append(f'{host}: not a forge Counsel Review knows; add a self-hosted GitLab in Settings')
         except (forge.ForgeError, ValueError) as e:
             errors.append(f'{host}: {e}')
     if by == 'email':  # only people whose email the forge shows can be matched by email

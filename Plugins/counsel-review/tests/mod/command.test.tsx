@@ -31,7 +31,7 @@ test('/counsel-review self starts the review at once, on the defaults', async ($
   const clock = engine(on, submitted)
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
   const ran = await $.command.run(typed('self'))
-  expect(ran.text).toBe('counsel-review: starting self')
+  expect(ran.text).toBe('Counsel Review: starting self')
   await clock.advance(1)
   expect(submitted).toEqual(['/counsel-review:review self'])
 })

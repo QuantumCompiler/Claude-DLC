@@ -1,0 +1,16 @@
+.doc { display: flex; flex-direction: column; gap: var(--ink-space-3); color: var(--ink-text); overflow-wrap: anywhere; }
+.doc > * { margin: 0; }
+.doc h1 { font-size: var(--ink-text-xl); }
+.doc h2 { font-size: var(--ink-text-l); }
+.doc h3 { font-size: var(--ink-text-m); }
+.doc ul { padding-left: var(--ink-space-5); display: flex; flex-direction: column; gap: var(--ink-space-1); }
+.doc a { color: var(--ink-accent-text); }
+.doc code { font-family: var(--ink-font-mono); font-size: var(--ink-text-s); }
+.doc pre {
+  font-family: var(--ink-font-mono); font-size: var(--ink-text-s); overflow-x: auto; white-space: pre;
+  background: var(--ink-surface-2); border-radius: var(--ink-radius-m); padding: var(--ink-space-3);
+}
+.table { border-collapse: collapse; font-size: var(--ink-text-s); }
+.table th, .table td { text-align: left; vertical-align: top; padding: var(--ink-space-2) var(--ink-space-3); border: var(--ink-border) solid var(--ink-line); }
+.table th { background: var(--ink-surface-2); font-weight: var(--ink-weight-strong); }
+.sub { color: var(--ink-text-dim); font-size: var(--ink-text-s); }

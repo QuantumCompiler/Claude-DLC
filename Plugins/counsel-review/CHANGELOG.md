@@ -1,0 +1,10 @@
+# Changelog
+
+## 0.9.0
+
+- The web app moves to React 19 and TypeScript on Ink 0.1.0, the house design system. Its source is in `app/` and the built app is committed in `app/dist/`, so installing the plugin still needs only Python. The views, the data and the behaviour are the same as before; the old single page is gone.
+- A stricter security policy: the page runs no inline script, only its own files from `/assets/`.
+- A tab bar on phones, in place of the side menu.
+- A theme choice in the footer: System, Light or Dark.
+- The name people read is now "Counsel Review": on the button above the prompt, in the command's replies, in the app, and in the headings and footers of reports and posted comments. The plugin id, the commands (`/counsel-review`, `/counsel-review:*`, `counsel-review start`), the MCP server name and the folders keep their names.
+- New Ink components, added to Ink for this app: the tab bar, the segmented control, the QR code, the dialog, the diff and the markdown view among them.

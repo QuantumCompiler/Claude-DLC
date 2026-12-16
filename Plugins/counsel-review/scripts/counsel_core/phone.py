@@ -1,4 +1,4 @@
-"""counsel-review on your phone: the app's pages, read only, on the local network, behind a code.
+"""Counsel Review on your phone: the app's pages, read only, on the local network, behind a code.
 
 A second listener, on a fixed port, serves the same page to a phone on the same Wi-Fi. The phone types the
 address and a 6-digit code shown on the Mac once, then keeps a cookie. It can only read: every request that
@@ -127,7 +127,7 @@ def card() -> dict | None:
 
 def info(desktop: str | None) -> str:
     """What /counsel-review:info says: where to open the app on this computer and on a phone."""
-    lines = ['counsel-review app', '']
+    lines = ['Counsel Review app', '']
     lines.append(f'This computer: {desktop}' if desktop else 'This computer: run /counsel-review, or counsel-review open in a terminal')
     on, port = wanted()
     if not on:
@@ -211,7 +211,7 @@ class Attempts:
 
 SIGN_IN = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>counsel-review</title>
+<title>Counsel Review</title>
 <style>
   :root { color-scheme: dark; }
   body { font: 16px/1.5 -apple-system, system-ui, sans-serif; background: #16181d; color: #e6e8ec; max-width: 320px; margin: 15vh auto; padding: 0 20px; text-align: center; }
@@ -219,7 +219,7 @@ SIGN_IN = """<!DOCTYPE html>
   input, button { font: inherit; font-size: 22px; width: 100%; box-sizing: border-box; padding: 10px; margin-top: 12px; border-radius: 999px; border: 1px solid #3a3f49; background: #23262d; color: inherit; text-align: center; }
   button { background: #4c8dff; border-color: #4c8dff; color: #fff; font-weight: 600; }
 </style></head><body>
-<h1>counsel-review</h1>
+<h1>Counsel Review</h1>
 <p>__MESSAGE__</p>
 <form method="post" action="/signin">
   <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Code" autofocus>

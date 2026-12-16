@@ -1,4 +1,4 @@
-"""counsel-review's store: review skills and routines shared in this plugin's repository (Store/counsel-review/),
+"""Counsel Review's store: review skills and routines shared in this plugin's repository (Store/counsel-review/),
 installed by choice, pinned to one commit and checked byte for byte.
 
 KINDS is the one table that knows what a kind is. Everything else here (the index, fetching, the lock,
@@ -327,7 +327,7 @@ def _save_lock(d: dict):
 def _check_index(ix) -> dict:
     """An index read from the store, refused unless every entry is well formed and names its own file."""
     if not (isinstance(ix, dict) and ix.get('format') == FORMAT and isinstance(ix.get('items'), list)):
-        raise ValueError('the store’s index is not one this version of counsel-review can read; update the plugin')
+        raise ValueError('the store’s index is not one this version of Counsel Review can read; update the plugin')
     for e in ix['items']:
         ok = (isinstance(e, dict) and e.get('kind') in KINDS and isinstance(e.get('name'), str)
               and validate.NAME.match(e['name'])
@@ -495,7 +495,7 @@ def _refusals(plan: list, lk: dict) -> list:
         elif st['taken_by'] == 'yours':
             out.append(f"{label} {e['name']} has the name of one of yours ({_yours_dir(e['kind'])}); the store’s won’t replace it")
         if st['too_new']:
-            out.append(f"{label} {e['name']} needs counsel-review {e['min_plugin']} or later; this is {plugin_version()}. Update the plugin first")
+            out.append(f"{label} {e['name']} needs Counsel Review {e['min_plugin']} or later; this is {plugin_version()}. Update the plugin first")
     return out
 
 
@@ -586,7 +586,7 @@ def _install_plan(ix: dict, kind: str, name: str, lk: dict) -> tuple:
                 steps.append({'e': se, 'action': 'install', 'replaces': None})
         if nowhere:
             raise ValueError(f"routine {name} needs review skills that are nowhere, not even in the store: {', '.join(nowhere)}")
-    old = [f"{KINDS[x['e']['kind']]['label']} {x['e']['name']} needs counsel-review {x['e']['min_plugin']} or later; this is "
+    old = [f"{KINDS[x['e']['kind']]['label']} {x['e']['name']} needs Counsel Review {x['e']['min_plugin']} or later; this is "
            f"{plugin_version()}. Update the plugin first" for x in steps if _state(x['e']['kind'], x['e']['name'], x['e'], lk)['too_new']]
     if old:
         raise ValueError('; '.join(old))
@@ -724,7 +724,7 @@ def update(target: str | None = None, yes: bool = False, force: bool = False, co
             refused.append(f'{k} was edited by hand since it was installed; copy it to yours first, or update with --force to replace your edits')
             continue
         if st['too_new']:
-            refused.append(f"{k} {e['version']} needs counsel-review {e['min_plugin']} or later; this is {plugin_version()}")
+            refused.append(f"{k} {e['version']} needs Counsel Review {e['min_plugin']} or later; this is {plugin_version()}")
             continue
         new = _fetch_text(ix['commit'], e)
         old = _installed_file(kind, name).read_text()
@@ -915,7 +915,7 @@ def publish(kind: str, name: str, into, author: str, version: str | None = None)
     branch = f'store/{kind}-{name}'
     what = f"{'add' if old is None else 'update'} {kind} {name} {version}"
     rel = target.relative_to(clone).as_posix()
-    body = f"Adds the {KINDS[kind]['label']} {name} {version} by {author} to the counsel-review store."
+    body = f"Adds the {KINDS[kind]['label']} {name} {version} by {author} to the Counsel Review store."
     commands = [
         f'cd {shlex.quote(str(clone))}',
         f'git switch -c {branch}',

@@ -176,7 +176,7 @@ class StoreTest(DataDirCase):
     def test_an_item_for_a_newer_plugin_is_refused(self):
         self.bump('skills/accessibility.md', 'min-plugin: 0.1.0', 'min-plugin: 9.0.0')
         self.assertTrue(self.state('skill/accessibility')['too_new'])
-        with self.assertRaisesRegex(ValueError, 'needs counsel-review 9.0.0 or later'):
+        with self.assertRaisesRegex(ValueError, 'needs Counsel Review 9.0.0 or later'):
             store.install('skill', 'accessibility', yes=True)
 
     def test_copy_to_mine_drops_the_store_keys(self):

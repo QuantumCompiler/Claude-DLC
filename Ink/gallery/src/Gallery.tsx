@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import {
-  ActionBar, AppShell, Badge, Banner, Button, Card, EmptyState, Grid, IconButton, LevelBadge, Mono, PageHeader, Panel,
-  Progress, SearchBar, Section, Select, SideNav, Spinner, Stack, StatCard, Table, Tabs, TextField, Toast, Toggle,
-  useTheme, type Column, type Level, type Theme,
+  ActionBar, AppShell, Badge, Banner, Button, Card, Code, Dialog, Diff, EmptyState, Grid, Icon, IconButton, LevelBadge, Markdown, Mono, PageHeader, Panel,
+  Progress, QrCode, SearchBar, Section, Segmented, Select, SideNav, Spinner, Stack, StatCard, TabBar, Table, Tabs, TextArea, TextField, Toast, Toggle,
+  useTheme, type Column, type IconName, type Level, type Theme,
 } from '@ink/react'
 import { tokens } from '@ink/tokens'
 
@@ -13,9 +13,14 @@ const SECTIONS = [
   { id: 'buttons', label: 'Buttons', icon: 'plus' as const, group: 'Components' },
   { id: 'fields', label: 'Fields and search', icon: 'search' as const, group: 'Components' },
   { id: 'cards', label: 'Cards and badges', icon: 'home' as const, group: 'Components' },
+  { id: 'more', label: 'Segmented, QR code, footer bar', icon: 'sliders' as const, group: 'Components' },
   { id: 'tables', label: 'Tables', icon: 'list' as const, group: 'Components' },
   { id: 'feedback', label: 'Feedback', icon: 'info' as const, group: 'Components' },
+  { id: 'dialog', label: 'Dialog', icon: 'clip' as const, group: 'Components' },
+  { id: 'icons', label: 'Icons and tab bar', icon: 'sparkle' as const, group: 'Components' },
 ]
+
+const ICON_NAMES: IconName[] = ['search', 'close', 'check', 'chevron', 'plus', 'info', 'alert', 'home', 'list', 'gear', 'chart', 'doc', 'bolt', 'sliders', 'sparkle', 'bag', 'clip']
 
 export function Gallery() {
   const [theme, setTheme] = useTheme()
@@ -25,6 +30,7 @@ export function Gallery() {
     <AppShell
       name="Ink"
       nav={<SideNav items={SECTIONS} current={current} onSelect={go} />}
+      tabs={<TabBar items={SECTIONS.slice(0, 5)} current={current} onSelect={go} />}
       footer={<Select label="Theme" value={theme} onChange={e => setTheme(e.target.value as Theme)}
         options={[{ value: 'system', label: 'Follow the system' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />}
     >
@@ -36,9 +42,50 @@ export function Gallery() {
       <Buttons />
       <Fields />
       <Cards />
+      <More />
       <Tables />
       <Feedback />
+      <DialogDemo />
+      <Icons />
     </AppShell>
+  )
+}
+
+function DialogDemo() {
+  const [open, setOpen] = useState(false)
+  return (
+    <Section id="dialog" title="Dialog">
+      <Card title="Dialog" subtitle="A modal on the native dialog element: Escape closes it, focus stays inside and returns to the button, a press on the backdrop closes it.">
+        <Button onClick={() => setOpen(true)}>Open the dialog</Button>
+        <Dialog open={open} onClose={() => setOpen(false)} title="Run again">
+          <Stack gap={3}>
+            <span style={{ color: 'var(--ink-text-dim)' }}>Anything you leave as it is runs as it did last time.</span>
+            <Stack row gap={2} align="center">
+              <span style={{ flex: 1 }} />
+              <Button onClick={() => setOpen(false)}>Cancel</Button>
+              <Button variant="primary" onClick={() => setOpen(false)}>Start review</Button>
+            </Stack>
+          </Stack>
+        </Dialog>
+      </Card>
+    </Section>
+  )
+}
+
+function Icons() {
+  return (
+    <Section id="icons" title="Icons and tab bar">
+      <Card title="Icons" subtitle="16-unit line icons in currentColor">
+        <Grid min="120px">
+          {ICON_NAMES.map(n => (
+            <Stack key={n} row align="center" gap={2}><Icon name={n} /><Mono>{n}</Mono></Stack>
+          ))}
+        </Grid>
+      </Card>
+      <Banner tone="info" title="Tab bar">
+        On a narrow screen (720 or less) the side navigation gives way to a TabBar fixed at the bottom: icon over label, the count, the current one marked. Narrow this window to see it.
+      </Banner>
+    </Section>
   )
 }
 
@@ -47,6 +94,14 @@ const COLOR_GROUPS: { name: string; keys: string[] }[] = [
   { name: 'Accent', keys: ['accent', 'accent-hover', 'accent-text', 'accent-soft', 'accent-ink', 'focus'] },
   { name: 'Status', keys: ['ok', 'ok-soft', 'warn', 'warn-soft', 'bad', 'bad-soft', 'info', 'info-soft'] },
   { name: 'Review levels', keys: ['level-critical', 'level-critical-soft', 'level-medium', 'level-medium-soft', 'level-low', 'level-low-soft'] },
+  { name: 'QR code (the same in light and dark)', keys: ['qr-ink', 'qr-paper'] },
+]
+
+const QR_SAMPLE = [
+  '1111111000101111111', '1000001010101000001', '1011101001001011101', '1011101110101011101', '1011101001001011101',
+  '1000001010101000001', '1111111010101111111', '0000000011100000000', '1011011100110101101', '0100100101001010010',
+  '1101111010110111011', '0000000010101010101', '1111111001010101110', '1000001011101001010', '1011101010010111001',
+  '1011101100101010110', '1011101011010101001', '1000001010101110100', '1111111001010010111',
 ]
 
 function Swatch({ name }: { name: string }) {
@@ -155,10 +210,44 @@ function Buttons() {
   )
 }
 
+const MARKDOWN_SAMPLE = `# A review skill
+
+## Investigate
+
+- Read **every** changed file, and the \`tests\` beside it
+- Follow *each* call across layers; see [the docs](https://example.com/docs)
+- A link like [this](javascript:alert) stays text
+
+| Level | Means |
+| --- | --- |
+| Critical | Data is lost |
+| Low | A nit |
+
+\`\`\`
+swift test --filter CacheTests
+\`\`\``
+
+const DIFF_SAMPLE = `--- a/bugs.md
++++ b/bugs.md
+@@ -3,4 +3,5 @@
+ Look for logic errors.
+-Read the changed files.
++Read every changed file,
++and the tests beside it.
+ Report only what you can show.`
+
+const CODE_SAMPLE = [
+  'func load(id: String) throws -> Review {',
+  '  let data = cache[id]',
+  '  return try decode(data!)',
+  '}',
+]
+
 function Fields() {
   const [q, setQ] = useState('')
   const [name, setName] = useState('sovereign-item')
   const [on, setOn] = useState(true)
+  const [notes, setNotes] = useState('')
   return (
     <Section id="fields" title="Fields and search">
       <Card subtitle="Press / anywhere to focus the search bar; Escape clears it.">
@@ -167,9 +256,23 @@ function Fields() {
           <Grid min="240px" gap={4}>
             <TextField label="Routine name" value={name} onChange={e => setName(e.target.value)} mono
               hint="Letters, numbers and hyphens." error={/^[a-z0-9-]+$/.test(name) ? undefined : 'Use letters, numbers and hyphens only.'} />
-            <Select label="Model" defaultValue="sonnet" options={[{ value: 'haiku', label: 'Haiku 5.5' }, { value: 'sonnet', label: 'Sonnet 5.5' }, { value: 'opus', label: 'Opus 5.5' }]} />
+            <Select label="Model" defaultValue="sonnet" options={[{ value: 'haiku', label: 'Haiku 5.5' }, { value: 'sonnet', label: 'Sonnet 5.5' }, { value: 'opus', label: 'Opus 5.5' }, { value: 'sonnet-next', label: 'Next model (not yet)', disabled: true }]} />
           </Grid>
+          <TextArea label="Notes" rows={3} value={notes} onChange={e => setNotes(e.target.value)}
+            hint="Anything the reviewers should keep in mind." error={notes.length > 200 ? 'Keep it under 200 characters.' : undefined} />
           <Toggle checked={on} onChange={setOn} label="Review each build with counsel-review" />
+        </Stack>
+      </Card>
+      <Card title="Markdown" subtitle="A small subset, drawn as elements: headings, lists, tables, code, bold, code, emphasis and http(s) links. Never HTML.">
+        <Markdown text={MARKDOWN_SAMPLE} />
+      </Card>
+      <Card title="Diff" subtitle="A unified diff: added, removed and hunk lines tinted, context plain. Text only, never HTML.">
+        <Diff text={DIFF_SAMPLE} />
+      </Card>
+      <Card title="Code" subtitle="Code lines, numbered from `start` with the flagged ones highlighted, or plain text. Text only, never HTML.">
+        <Stack gap={3}>
+          <Code start={40} flagged={[41, 42]} lines={CODE_SAMPLE} label="Numbered code, two lines flagged" />
+          <Code text={'swift test --filter CacheTests'} label="A command" />
         </Stack>
       </Card>
     </Section>
@@ -208,6 +311,27 @@ function Cards() {
           <LevelBadge level="critical" count={1} /><LevelBadge level="medium" count={3} /><LevelBadge level="low" count={7} />
         </Stack>
       </Card>
+    </Section>
+  )
+}
+
+function More() {
+  const [mode, setMode] = useState('self')
+  return (
+    <Section id="more" title="Segmented, QR code, footer bar">
+      <Grid min="300px">
+        <Card title="Segmented" subtitle="A radiogroup of a few options; more than three: use Select.">
+          <Stack gap={3}>
+            <Segmented label="Mode" value={mode} onChange={setMode}
+              options={[{ value: 'self', label: 'Self: my branch' }, { value: 'peer', label: 'Peer: someone’s PR/MR' }]} />
+            <Segmented label="Disabled" value="off" onChange={() => {}} disabled
+              options={[{ value: 'off', label: 'Look only' }, { value: 'on', label: 'Look and change' }]} />
+          </Stack>
+        </Card>
+        <Card title="QR code" subtitle="Dark on light in both themes, with a four-module quiet zone.">
+          <QrCode rows={QR_SAMPLE} label="Sample QR code" />
+        </Card>
+      </Grid>
     </Section>
   )
 }

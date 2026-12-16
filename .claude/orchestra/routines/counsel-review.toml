@@ -1,0 +1,20 @@
+# One counsel-review change, built by Orchestra: the app in React on Ink, the server, the mod and the tests.
+# Its skills restate what every counsel-review change keeps (docs/ink-design.md, the plugin's README).
+name = "counsel-review"
+description = "One counsel-review change: Ink-only styling, the same API, standard-library Python, every test passing"
+skills = [
+  "counsel-review-ink-only",
+  "counsel-review-api-stays",
+  "counsel-review-stdlib-python",
+]
+check = [
+  "node Ink/scripts/sync.mjs Plugins/counsel-review/app",
+  "(cd Plugins/counsel-review/app && npm install --no-audit --no-fund --loglevel=error && npm run build)",
+  "node Ink/scripts/sync.mjs --check Plugins/counsel-review/app",
+  "test -f Plugins/counsel-review/app/dist/index.html && grep -q '__TOKEN__' Plugins/counsel-review/app/dist/index.html && ! grep -q '<script>' Plugins/counsel-review/app/dist/index.html",
+  "(cd Plugins/counsel-review/tests && python3 -m unittest discover -s .)",
+  "(cd Plugins/counsel-review && claude plugin test .)",
+]
+check_timeout = 1800
+max_rounds = 3
+notes = """counsel-review is a Claude Code plugin (Plugins/counsel-review): a Python page server (scripts/page_server.py, standard library only) serving a web app, a mod (hooks/register.tsx) and review skills. Its app is moving from one HTML file (assets/app.html) to React 19 + TypeScript on Ink, the house design system, in Plugins/counsel-review/app/, built by Vite into the committed app/dist/. Ink is vendored into app/vendor/ink/ by Ink/scripts/sync.mjs; the app imports it as @ink/react and @ink/tokens. The plugin's name, as people read it, is "Counsel Review"; its id, commands, MCP server and folder stay counsel-review."""

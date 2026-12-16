@@ -1,8 +1,8 @@
-# counsel-review
+# Counsel Review
 
-counsel-review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
+Counsel Review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.8.46.
+Status: version 0.9.0 (see the [changelog](CHANGELOG.md)).
 
 ## Install
 
@@ -24,7 +24,7 @@ It needs Python 3.11 or later, and `gh` for GitHub or `glab` for GitLab when rev
 /counsel-review <self|peer> [PR/MR] [--routine name] [--base ref]
 ```
 
-`/cr` is the same command. With no arguments it opens counsel-review's home page (see [The web app](#the-web-app)); with a mode it starts the review right away.
+`/cr` is the same command. With no arguments it opens Counsel Review's home page (see [The web app](#the-web-app)); with a mode it starts the review right away.
 
 Every review ends the same way: the report in the conversation and the findings in the app. Nothing is posted or written until you generate a report on the review's page and choose to export it as Markdown or post it to the PR/MR (see [Generate report](#generate-report)).
 
@@ -65,7 +65,7 @@ Change the defaults with **Save mode and routine as my defaults** on the New Rev
 - **GitLab:** self-hosted GitLab servers, comma-separated.
 - **Git access tokens:** a GitHub and a GitLab token, each optional (see below).
 - **Phone:** whether to open the app on your phone, and its port (see [On your phone](#on-your-phone)).
-- **counsel-review:** the version that runs, with two buttons. **Check for updates** installs a newer version, as `claude plugin marketplace update` and `claude plugin update` do, then restarts the app into it; it says when it's already up to date. **Refresh** restarts the app from the files it runs from. Either way the app keeps its address and open pages reload. A Claude Code session that's open picks up a new version's commands and skills after `/reload-plugins` or a restart.
+- **Counsel Review:** the version that runs, with two buttons. **Check for updates** installs a newer version, as `claude plugin marketplace update` and `claude plugin update` do, then restarts the app into it; it says when it's already up to date. **Refresh** restarts the app from the files it runs from. Either way the app keeps its address and open pages reload. A Claude Code session that's open picks up a new version's commands and skills after `/reload-plugins` or a restart.
 
 Each setting shows whether it is the default, set in the file, or changed and not saved yet. **Reset to default** puts one back, and **Save** writes every change at once. A value that isn't allowed is refused with the reason, and nothing is saved.
 
@@ -86,7 +86,7 @@ auto_daily_limit = "10"                 # automatic reviews a day, every policy 
 
 ### Git access tokens
 
-counsel-review reaches GitHub through `gh` and GitLab through `glab`, which normally use your `gh auth login` / `glab auth login`. A token set in Settings takes its place for counsel-review only: it goes to `gh` as `GH_TOKEN` and to `glab` as `GITLAB_TOKEN`, and to nothing else. **Check and save** asks GitHub or GitLab who the token belongs to first; a token it refuses is not kept. The token is kept in `tokens.json` in the data folder, readable by your user account only, and the page never gets it back: it shows the last four characters, who it signs in as, the scopes GitHub or GitLab report, and what is missing. **Check again** and **Remove** act at once.
+Counsel Review reaches GitHub through `gh` and GitLab through `glab`, which normally use your `gh auth login` / `glab auth login`. A token set in Settings takes its place for Counsel Review only: it goes to `gh` as `GH_TOKEN` and to `glab` as `GITLAB_TOKEN`, and to nothing else. **Check and save** asks GitHub or GitLab who the token belongs to first; a token it refuses is not kept. The token is kept in `tokens.json` in the data folder, readable by your user account only, and the page never gets it back: it shows the last four characters, who it signs in as, the scopes GitHub or GitLab report, and what is missing. **Check again** and **Remove** act at once.
 
 **GitHub** (github.com). A fine-grained token, with:
 
@@ -115,7 +115,7 @@ Self · Default · 2 to review
 
 The last shows PRs and MRs waiting for your review (see [Waiting for your review](#waiting-for-your-review)); outside a repository, that is all it shows.
 
-Above the message box a **◆ counsel-review** button opens the app's home page, as `/counsel-review` does, with the number of review requests waiting after it. In the desktop app it opens the browser pane itself, with no model call, and brings forward a tab already showing the app; only where there is no browser pane does the `open` skill do it. The status line itself takes no clicks.
+Above the message box a **◆ Counsel Review** button opens the app's home page, as `/counsel-review` does, with the number of review requests waiting after it. In the desktop app it opens the browser pane itself, with no model call, and brings forward a tab already showing the app; only where there is no browser pane does the `open` skill do it. The status line itself takes no clicks.
 
 Claude Code labels the item with the plugin's name and gives it about 40 columns, so it is kept short; the app's Home and Reviews pages spell it out.
 
@@ -123,7 +123,7 @@ A toast says when a review finishes, and its page under Reviews lists its findin
 
 ## Review skills
 
-counsel-review ships no review skills or routines of its own: they all come from the [Store](#the-store). On a new install, Home and New Review show **Install review skills to start**, which opens the install preview for the **default** routine. It names the ten general skills below, which install with it in one step after you read them. The same card comes back if the default routine, or a skill it names, is removed.
+Counsel Review ships no review skills or routines of its own: they all come from the [Store](#the-store). On a new install, Home and New Review show **Install review skills to start**, which opens the install preview for the **default** routine. It names the ten general skills below, which install with it in one step after you read them. The same card comes back if the default routine, or a skill it names, is removed.
 
 | Skill | Looks for |
 | --- | --- |
@@ -198,7 +198,7 @@ Installed items live in `store/` in the data folder, with `store/lock.json` reco
 
 From the command line: `counsel.py store list [--installed]`, `store show <kind>/<name>`, `store install <kind>/<name> [--yes]`, `store update [<kind>/<name>] [--yes] [--force]`, `store remove <kind>/<name> [--force] [--with-skills a,b]` and `store copy <kind>/<name> <new-name>`. Without `--yes`, install and update show every file and change and write nothing.
 
-To try a store change before opening a pull request, set `COUNSEL_REVIEW_STORE` to a store folder (with its `store.json`), and counsel-review reads that instead of GitHub.
+To try a store change before opening a pull request, set `COUNSEL_REVIEW_STORE` to a store folder (with its `store.json`), and Counsel Review reads that instead of GitHub.
 
 ### Sharing yours
 
@@ -223,7 +223,7 @@ ln -s "$PWD/scripts/cli.py" ~/.local/bin/counsel-review
 | `counsel-review stop` | Stops the server, whoever started it |
 | `counsel-review status` | Whether it runs, where, its pid, and whether this command or a Claude Code session started it |
 
-Add `--json` for a result a script can read. It's the same server and the same data a Claude Code session uses. One started here doesn't stop by itself, since there is no session for it to follow; when a Claude Code session opens counsel-review later, its server takes the address over. While it runs, review requests are checked and automatic reviews run, as they do while Claude Code is open. It needs Python 3.11 or newer as `python3`; its log is `server.log` in the data folder.
+Add `--json` for a result a script can read. It's the same server and the same data a Claude Code session uses. One started here doesn't stop by itself, since there is no session for it to follow; when a Claude Code session opens Counsel Review later, its server takes the address over. While it runs, review requests are checked and automatic reviews run, as they do while Claude Code is open. It needs Python 3.11 or newer as `python3`; its log is `server.log` in the data folder.
 
 ### A review a script waits for: `gate`
 
@@ -243,7 +243,7 @@ run moves into the data folder when it ends.
 
 ## Use it from other tools (MCP)
 
-counsel-review also runs as an MCP server (`scripts/mcp_server.py`), so an editor or an agent can use it too. It speaks stdio and standard library only. The plugin doesn't register it; add it once, at user scope, with a Python 3.11 or newer given by its full path:
+Counsel Review also runs as an MCP server (`scripts/mcp_server.py`), so an editor or an agent can use it too. It speaks stdio and standard library only. The plugin doesn't register it; add it once, at user scope, with a Python 3.11 or newer given by its full path:
 
 ```bash
 claude mcp add --scope user Counsel-Review-MCP -- /opt/homebrew/bin/python3 /path/to/counsel-review/scripts/mcp_server.py
@@ -262,7 +262,9 @@ Posting is the one step that matters. The server can't tell who is asking, so th
 
 ## The web app
 
-`/cr` opens counsel-review's home page; every other command opens its own view of the same app. In the desktop app it opens in Claude's browser pane; in a terminal, in your browser. Each view links to the others from the bar at the top.
+`/cr` opens Counsel Review's home page; every other command opens its own view of the same app. In the desktop app it opens in Claude's browser pane; in a terminal, in your browser. Each view links to the others from the bar at the top.
+
+The app is React on Ink, the house design system: its source is in `app/`, built by Vite into the committed `app/dist/` with `cd app && npm install && npm run build`. Installing the plugin needs only Python, because `app/dist/` is committed. Ink is copied into `app/vendor/ink/` by `node Ink/scripts/sync.mjs Plugins/counsel-review/app` and is never edited by hand. Every view is in it, the single review page included (its finish card, the report, the reports and posts, other people’s comments and the Run again dialog). Its security policy allows no inline script, and on a phone a tab bar replaces the side menu. The footer offers a theme choice: System, Light or Dark.
 
 | View | Shows |
 | --- | --- |
@@ -277,7 +279,7 @@ Posting is the one step that matters. The server can't tell who is asking, so th
 **New Review** says exactly what will be reviewed:
 
 - **My branch (local):** pick the **Repository** (the conversation's own, any you picked or reviewed before, or **Another folder…**, typed or browsed to). It shows the branch checked out there, how far ahead it is and whether there are uncommitted changes; **Compare with** lists that repository's branches, starting on its default.
-- **A PR or MR:** paste its link; the form reads which forge, repository and number it is. **Local copy** starts on **Git Diff Only**, and offers the copies of that repository on this machine (matched by their `origin` remote), **Another folder…**, or **None: clone the repository**. Git Diff Only downloads nothing but the PR's diff: reviewers see the changed lines and the lines around them, and findings must point at lines the diff shows (a Markdown report stays with the review, as there is no repository to put it in). With a local copy, reviewers read your code as it is on your machine (your CLAUDE.md, your setup), with the PR checked out on the side. With none, a fresh clone is made for this review in counsel-review's data folder (blobless), so reviewers still see the whole repository and not just the diff; **After the review** says whether it is deleted when the review finishes (the default) or kept. A kept clone shows on the review's page, under Review metadata, with **Delete clone**; deleting the review deletes it too. Posting and Run again work either way: posting names the repository to gh/glab, and Run again clones afresh. A folder that is a copy of another repository is refused.
+- **A PR or MR:** paste its link; the form reads which forge, repository and number it is. **Local copy** starts on **Git Diff Only**, and offers the copies of that repository on this machine (matched by their `origin` remote), **Another folder…**, or **None: clone the repository**. Git Diff Only downloads nothing but the PR's diff: reviewers see the changed lines and the lines around them, and findings must point at lines the diff shows (a Markdown report stays with the review, as there is no repository to put it in). With a local copy, reviewers read your code as it is on your machine (your CLAUDE.md, your setup), with the PR checked out on the side. With none, a fresh clone is made for this review in Counsel Review's data folder (blobless), so reviewers still see the whole repository and not just the diff; **After the review** says whether it is deleted when the review finishes (the default) or kept. A kept clone shows on the review's page, under Review metadata, with **Delete clone**; deleting the review deletes it too. Posting and Run again work either way: posting names the repository to gh/glab, and Run again clones afresh. A folder that is a copy of another repository is refused.
 - **Extra context** (either kind): folders and files the reviewers read as background, like a spec, design notes or a related repository. **Browse…** lets you tick several folders and files, across as many folders as you like, then **Attach selected**; **Attach this folder** takes the folder you're in; or paste a full path and **Add**. Up to 20. The hunter uses them to choose skills, and each reviewer reads what bears on its concern, so a change that goes against the attached spec can be a finding. Findings are only ever on the reviewed code. **Run again…** keeps them unless you remove them.
 
 **A review's page** opens with **Review metadata**: the repository (linked on GitHub or GitLab) and its local folder; for a PR/MR, its link, state, author, assignees, reviewers and labels; the source and target branches with the commits compared; where the code was read from (your checkout, a local copy, a clone, or the diff only); the routine; the **Extra context** you attached (each folder with its number of files, each file with its size); and timing, status and what you did with it. The hunter's plan comes next, then the findings.
@@ -303,14 +305,14 @@ What reaches the author is short: the title, the comment, and the fix if it goes
 
 You can look at counsel-review on your phone while you're away from your desk: reviews and their findings, reports, routines and skills, automatic-review policies and their log, and settings. **By default the phone only reads.** Running a review, adding or ignoring a finding, generating a report, posting, changing a policy or a setting, installing from the Store and the Git tokens all stay on your Mac. The server refuses every one of those from the phone, whatever the page shows, and never sends the tokens there.
 
-1. Turn on **Settings → Phone → Open on your phone**. It's off by default. It's read from `settings.toml` in counsel-review's data folder only, so nothing in a repository can turn it on.
+1. Turn on **Settings → Phone → Open on your phone**. It's off by default. It's read from `settings.toml` in Counsel Review's data folder only, so nothing in a repository can turn it on.
 2. Make sure the app's server runs. A Claude Code session starts it when phone access is on, or run `counsel-review start` in a terminal.
 3. On your phone, on the same Wi-Fi, open the address that **Settings → Phone** or `/counsel-review:info` gives, such as `http://your-mac.local:8378`.
 4. Type the 6-digit code shown with it. You type it once; the phone keeps a cookie for 30 days. After five wrong codes, no code is accepted for five minutes.
 
 On the phone the app has a layout of its own: a tab bar at the bottom (Home, Reviews, Automation, Routines, Settings; Create and the Store open from Home), one column, controls sized for a thumb, a finding's Add / Ignore / Auto across the screen, the selection's actions pinned while a list scrolls, and dialogs as sheets from the bottom. It follows the screen's width, not the device: from 600 points wide (a tablet, a phone on its side, or the iPhone Duo opened) details sit side by side again, a row's buttons go back to its right and the tabs show their labels beside the icons; folding or unfolding the Duo switches it as you go, without a reload. Your Mac's app looks as before at any width.
 
-Or skip steps 3 and 4: **Settings → Phone** on your Mac shows a QR code. Scan it with the phone's camera and counsel-review opens there, signed in. Each QR code works once, within ten minutes; **New QR code** makes another. It holds the Mac's network address and a one-time key, never the code or your token, and a phone can't make one.
+Or skip steps 3 and 4: **Settings → Phone** on your Mac shows a QR code. Scan it with the phone's camera and Counsel Review opens there, signed in. Each QR code works once, within ten minutes; **New QR code** makes another. It holds the Mac's network address and a one-time key, never the code or your token, and a phone can't make one.
 
 The phone address uses port 8378 by default (Orchestra's is 8377); change it under **Port**. The listener answers only to your Mac's `.local` name and its network address. On your Mac, the app works as before, at `127.0.0.1` behind its own token.
 
@@ -320,20 +322,20 @@ It's plain HTTP, so anyone on the same network can see what the phone loads. Use
 
 ### Waiting for your review
 
-While Claude Code runs, counsel-review asks GitHub and GitLab every 10 minutes (Settings changes how often, or turns it off) which open PRs and MRs wait for your review, and lists them on Home and at the top of Reviews, with their count on the Reviews tab and in the status line. A toast says when a new one arrives.
+While Claude Code runs, Counsel Review asks GitHub and GitLab every 10 minutes (Settings changes how often, or turns it off) which open PRs and MRs wait for your review, and lists them on Home and at the top of Reviews, with their count on the Reviews tab and in the status line. A toast says when a new one arrives.
 
 - **GitHub:** github.com, where a review is requested from you or from one of your teams.
 - **GitLab:** gitlab.com and each self-hosted server in Settings, where you are a reviewer.
 
 It asks; nothing is sent to it. So it needs no public address, webhook or admin rights on a repository: only `gh` and `glab` signed in, or the tokens in Settings, with the scopes they already need. A forge without its CLI installed is skipped; one that can't be reached keeps its last list and says why under the list.
 
-Each request shows its repository, author and last update, and **reviewed before** (with **new commits since** when it moved on) when you've reviewed it already, **review asked for again** when the author re-requested your review since, and **your approval was revoked** for a PR/MR whose approval, posted from counsel-review in the last 30 days, was dismissed, reset or withdrawn (such a PR/MR is listed even when it no longer asks for you). **Review** opens New Review on it, as a PR or MR; **Open** opens it on GitHub or GitLab; **Dismiss** hides it until it gets new commits, and **Show them** brings the dismissed ones back. **Check now** asks at once. What it found is kept in `inbox.json` in the data folder. Nothing checks while Claude Code is closed.
+Each request shows its repository, author and last update, and **reviewed before** (with **new commits since** when it moved on) when you've reviewed it already, **review asked for again** when the author re-requested your review since, and **your approval was revoked** for a PR/MR whose approval, posted from Counsel Review in the last 30 days, was dismissed, reset or withdrawn (such a PR/MR is listed even when it no longer asks for you). **Review** opens New Review on it, as a PR or MR; **Open** opens it on GitHub or GitLab; **Dismiss** hides it until it gets new commits, and **Show them** brings the dismissed ones back. **Check now** asks at once. What it found is kept in `inbox.json` in the data folder. Nothing checks while Claude Code is closed.
 
 A request an [automatic review](#automatic-reviews) policy covers says so under it: **auto · <policy>**, and whether it will be reviewed now or why not (a draft, your own, already reviewed at this commit, a daily limit reached, or Claude Code's command line signed out).
 
 ### Automatic reviews
 
-The **Automation** tab, next to Reviews, gives counsel-review your standing permission to review requests that ask for you, and to post within your rules, while its server runs (Claude Code open, or `counsel-review start`). Each permission is a **policy**, its own file in `auto/<name>.toml` in the data folder, so it never goes in a repository and is easy to copy to another policy. A policy says:
+The **Automation** tab, next to Reviews, gives Counsel Review your standing permission to review requests that ask for you, and to post within your rules, while its server runs (Claude Code open, or `counsel-review start`). Each permission is a **policy**, its own file in `auto/<name>.toml` in the data folder, so it never goes in a repository and is easy to copy to another policy. A policy says:
 
 | | |
 |---|---|
@@ -347,7 +349,7 @@ The **Automation** tab, next to Reviews, gives counsel-review your standing perm
 
 Policies are made, changed and switched on only on that page: there is no command for it, and Claude doesn't edit them. Switching on a policy that posts asks you first. The policies list selects several, as Routines & Skills selects skills, to switch them on or off or delete them together (all or none; deleting asks first, and their log stays); a policy's row opens it to edit.
 
-When a check finds a request a policy will review, counsel-review runs the review in a Claude Code process of its own (`claude -p` with the review skill), one at a time. That process may read, search, run `git` and counsel-review's own script, start the review agents and write in counsel-review's data folder; everything else is refused, so it can't post, push or change your files. Then plain code, not Claude, picks what goes: each finding at or above your level, most severe first, as its own comment, with the summary and decision from your rules. Findings that make the same point (in the same file, within 5 lines, with titles sharing at least two words and a fifth of their words) go as one comment, the most severe of them; the log says how many were merged. The review itself keeps them all. A toast says when a review is ready or posted, or failed. Reviews it started carry an **auto · <policy>** tag, and the page lists every review, post and skip with its reason.
+When a check finds a request a policy will review, Counsel Review runs the review in a Claude Code process of its own (`claude -p` with the review skill), one at a time. That process may read, search, run `git` and Counsel Review's own script, start the review agents and write in Counsel Review's data folder; everything else is refused, so it can't post, push or change your files. Then plain code, not Claude, picks what goes: each finding at or above your level, most severe first, as its own comment, with the summary and decision from your rules. Findings that make the same point (in the same file, within 5 lines, with titles sharing at least two words and a fifth of their words) go as one comment, the most severe of them; the log says how many were merged. The review itself keeps them all. A toast says when a review is ready or posted, or failed. Reviews it started carry an **auto · <policy>** tag, and the page lists every review, post and skip with its reason.
 
 It needs Claude Code's command line signed in on its own: run `claude auth login` in a terminal once (the desktop app's sign-in doesn't carry over). Until then nothing runs, and the page says so.
 
@@ -412,7 +414,8 @@ How it works: the mod starts one small server for the session (`scripts/page_ser
 | `skills/send` | Run by the app's Generate report and Post: writes the comments Claude owes and generates the report, or shows the report's draft and posts it only on your yes |
 | `scripts/counsel.py` | The helper: collects the change (a worktree for peer mode), keeps run state, checks every finding against the real file, removes duplicates, renders the report, builds and posts comments |
 | `hooks/register.tsx` | The mod: the `/counsel-review` command, the status line, and the web app's bridge (its server, the creator's model, starting reviews) |
-| `scripts/page_server.py`, `assets/app.html` | The web app: its server and its one page; `counsel_core/archive.py` reads and deletes saved reviews for it, `counsel_core/search.py` searches reviews, findings, routines and skills |
+| `app/` | The web app's source: React and TypeScript on Ink, built into the committed `app/dist/` (`cd app && npm install && npm run build`). `app/vendor/ink/` is copied by `node Ink/scripts/sync.mjs Plugins/counsel-review/app` and never edited by hand |
+| `scripts/page_server.py` | The web app's server, which serves the built app from `app/dist/`. `counsel_core/archive.py` reads and deletes saved reviews for it, `counsel_core/search.py` searches reviews, findings, routines and skills |
 
 Findings whose file or lines don't exist are dropped before you see them, and overlapping findings from two skills are merged.
 

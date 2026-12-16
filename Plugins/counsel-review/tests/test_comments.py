@@ -97,7 +97,7 @@ class CommentsTest(DataDirCase):
         self.assertEqual((pos['new_path'], pos['new_line'], pos['head_sha'], pos['base_sha']),
                          ('src/x.py', 4, 'HEADSHA', 'BASESHA'))
         self.assertIn('projects/:id/merge_requests/482/notes', note['args'])
-        self.assertIn('counsel-review', note['stdin']['body'])
+        self.assertIn('## Counsel Review', note['stdin']['body'])
         self.assertEqual(out['posted'], 1)
 
     def test_self_finds_open_pr(self):
