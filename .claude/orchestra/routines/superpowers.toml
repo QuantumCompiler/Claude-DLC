@@ -1,0 +1,15 @@
+# MCP/superpowers (third-party: github.com/obra/superpowers): a plugin of agent skills. Run the build with
+# --root MCP/superpowers: the check runs at the submodule's root.
+name = "superpowers"
+description = "One change to the Superpowers skills plugin, checked by its skill-size, layout, structure and shell-lint tests"
+skills = ["upstream-submodule"]
+check = [
+  "bash tests/skill-size/test-skill-size.sh",
+  "bash tests/skill-layout/test-no-dev-files-in-skills.sh",
+  "bash tests/diagnosing-superpowers/test-skill-structure.sh",
+  "bash tests/shell-lint/test-lint-shell.sh",
+]
+check_timeout = 600
+max_rounds = 2
+files = ["AGENTS.md"]
+notes = """Superpowers is a plugin of agent skills (skills/<name>/SKILL.md) for Claude Code and other harnesses. Its AGENTS.md sets a high bar: the skills' wording is tuned by evals, so do not reword, restructure or reformat a skill beyond what the job needs, and keep its terms ("your human partner") as they are. Each SKILL.md stays under 20,000 bytes. The behaviour evals (superpowers-evals) are not run here."""

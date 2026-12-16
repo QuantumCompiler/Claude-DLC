@@ -1,0 +1,10 @@
+# MCP/unity-mcp (third-party: github.com/CoplayDev/unity-mcp, branch beta): MCP for Unity, a Unity package
+# (MCPForUnity/, C#) and its Python server (Server/). Run the build with --root MCP/unity-mcp.
+name = "unity-mcp"
+description = "One change to MCP for Unity's Python server (Server/), tested with its pytest suite; the C# side needs Unity"
+skills = ["upstream-submodule"]
+check = ["cd Server && uv run --frozen --extra dev pytest -q tests"]
+check_timeout = 1200
+max_rounds = 2
+files = ["CLAUDE.md"]
+notes = """unity-mcp (MCP for Unity) has a Unity package (MCPForUnity/, C#) and a Python MCP server (Server/src, run through uvx, tests in Server/tests). The check runs the server's pytest suite. The C# package compiles only inside Unity, which is not installed here: a change to MCPForUnity/ is checked by reading, and the reply says it was not compiled. A tool added on one side is added on the other in the same change."""

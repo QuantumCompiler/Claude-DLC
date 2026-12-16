@@ -1,0 +1,18 @@
+# The Claude-DLC conductor (/orchestra:conduct --routine claude-dlc): one nested session per project, plus the
+# standing "Thinking Room" session for everything that belongs to no project. Which session and which build
+# routine each request belongs to is in .claude/orchestra/projects.md.
+name = "claude-dlc"
+kind = "conduct"
+description = "One session per Claude-DLC project (plugin, MCP server, skill, Ink, the Store), titled by its display name, plus the Thinking Room"
+unit = "project"
+title_pattern = "{name}"
+keep_finished = true
+conductor_does_no_work = true
+merge_without_asking = false
+start_next_without_asking = false
+verify = [
+  "git fetch -q origin && git log -1 --format='%h %s' origin/{branch}",
+  "git diff --stat origin/main...origin/{branch} | tail -25",
+  "gh pr view {pr} --json state,isDraft,mergeable,mergeStateStatus,headRefName,baseRefName,url",
+  "gh pr checks {pr}",
+]
