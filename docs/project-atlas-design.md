@@ -63,7 +63,10 @@ A project holds its data and one config file, not a builder. A design change is 
 atlas gets it at its next build. Two guards stop an old installed plugin from undoing a newer page:
 
 - `atlas.json` names the oldest plugin version that may build it (`requires`);
-- every build records the plugin version and the commit it was built from, and the gate refuses to go backwards.
+- every build records the plugin version and the commit it was built from, in `out/tickets/built-files.json` as
+  `{"plugin": "<version>", "commit": "<full sha of HEAD, "" outside git>", "files": [...]}`, and the gate refuses to go
+  backwards. The build also reads the older bare list of files (Sovereign's live page has one), which has no version or
+  commit; the gate notes that and goes on.
 
 The cost: a machine without the plugin cannot rebuild the atlas, and a project can no longer change the page's design in
 its own branch. Sovereign does that today (design work rides the open release branch), so that rule changes at cutover.
@@ -197,9 +200,12 @@ The skill does the publishing, because only a session can call the artifact tool
    - **the live page was built from a commit that is not an ancestor of HEAD** (new: Sovereign's gate lets a branch
      that lacks another branch's tickets overwrite the newer page; `--diverged` overrides after the user says so);
    - the build fails or prints `CHECKS FAILED`.
-3. `atlas.py plan` compares the built folder's hashes with `list_files` and prints the files to send and to remove.
+3. `atlas.py plan --live-files <list_files saved as JSON>` compares the built folder's hashes with it and prints one JSON
+   object: batches of `{"as", "path"}` to send (index.html first on a first publish, last on a republish), the live
+   `tickets/` files to remove (never index.html, never an entry marked `of_type`), and the counts unchanged and bytes.
 4. `publish_files` with exactly those, into the same artifact. On a version conflict: rebuild, plan again, publish.
-5. `atlas.py published <version>` records what went out (in the plugin's data folder), for `status`.
+5. `atlas.py published --version <id>` records what went out (in the plugin's data folder, one file named for the
+   repository and config), for `status`.
 6. Commit the built folder when the project's own rule says to.
 
 **Size limits.** One publish call takes 256 files, 64 MiB in all and 32 MiB a file. Sovereign is at 154 files and
@@ -211,7 +217,9 @@ stays the user's, and the skill says first that the page holds every ticket's te
 
 **Keeping in step** stays a rule, not an automation: `create` writes the upkeep rule into the project's `CLAUDE.md`
 (change a ticket, a release or the roadmap: run `/charter:run` and publish in the same pass). Nothing publishes on its
-own. `atlas.py status` compares a hash of the sources with what was last published, so staleness is visible.
+own. `atlas.py status` compares a hash of the sources (the config, the documents the builder reads, the queue folder and
+the git tags) with what was last published, so staleness is visible; for a github or jira source the tracker is not
+fetched, and the line says so.
 
 ## The three commands
 
