@@ -16,6 +16,25 @@ the way Counsel Review does through `review_gate`: it ships routines and skills,
 **The main risk is coupling.** A persona never imports another's code or reads another's data folder. It talks only
 through three things: **files in the project**, **routines run through one command contract**, and **gates**.
 
+## What "Orchestra is the engine" means
+
+**Other plugins plug into Orchestra. Its machinery is never copied into them.** No persona carries its own runner,
+ledger or conductor. There are two ways to plug in.
+
+| | Content plugin | Capability plugin |
+| --- | --- | --- |
+| Holds | Routines, skills and agent prompts | Its own engine, for work Orchestra's stages cannot do |
+| Run by | Orchestra's runner, stages, gates and ledger | Itself; Orchestra calls it as a flow step or a build's gate |
+| Orchestra | A declared dependency | Optional: it works alone |
+| Example | Product, Design | Counsel Review, through `review_gate`; Project Atlas, its builder and gate |
+
+A persona is a content plugin unless it needs code Orchestra should not hold: Counsel Review's hunter, reviewers and
+app, or Atlas's page builder. A content plugin may still ship scripts that its checks run.
+
+`plugin.json` takes a `dependencies` list, and `claude plugin validate` accepts `"orchestra@orchestra-local"` in it.
+Every plugin here is its own marketplace, so the depending one also has to allow Orchestra's
+(`allowCrossMarketplaceDependenciesOn` in its `marketplace.json`). An install across the two is not tested yet.
+
 ## The persona map
 
 | Persona | Plugin (id) | Job | Reads | Writes | Verb | Status |
@@ -44,20 +63,21 @@ Every arrow is a file in the repository or a routine step. No arrow is one plugi
 ### Layout
 
 ```
-Plugins/<id>/
-  .claude-plugin/{plugin.json, marketplace.json}
-  persona.json                   what the engine needs to know (below)
-  skills/{create,info,<verb>}/   the three visible commands; anything else user-invocable: false
-  routines/*.toml                the persona's own routines
-  review-skills/ or job-skills/  the skills its routines name
-  scripts/<id>.py                one entry point, with `run` (below)
-  app/ or assets/                any UI: Ink only
+Plugins/<id>/                       a content plugin
+  .claude-plugin/{plugin.json, marketplace.json}    plugin.json depends on orchestra
+  persona.json                      what the engine needs to know (below)
+  skills/{create,info,<verb>}/      the three visible commands; anything else user-invocable: false
+  routines/*.toml                   the persona's routines
+  build-skills/*.md                 the skills its routines name
+  agents/                           agent prompts, where a stage needs its own
+  scripts/                          only what its checks run
   tests/
 ```
 
-Python 3, standard library only, as the three plugins are today. A project's own routines and skills go in
-`<project>/.claude/<id>/routines` and `skills`; the user's in the plugin's data folder; a project's wins over the user's,
-which wins over the plugin's.
+A capability plugin adds its engine (`scripts/<id>.py` with `run`) and any UI. Scripts are Python 3, standard library
+only, as today. A project's own routines and skills go in `<project>/.claude/orchestra/`, where Orchestra already
+looks; a project's wins over the user's, which wins over a plugin's. A persona's routines are named `<id>:<routine>`,
+so two personas cannot collide.
 
 ### `persona.json`
 
@@ -67,16 +87,15 @@ which wins over the plugin's.
   "id": "design",
   "title": "Design",
   "verb": "review",
-  "run": "scripts/design.py",
   "routines": {"ui-spec": "Writes a ticket's design section", "ui-review": "Reviews a built screen"},
   "gates": ["ui-review"],
   "owns": ["docs/design/**"]
 }
 ```
 
-The engine reads nothing else of another plugin. It finds personas among the installed plugins (as it finds
-counsel-review today) and runs only those the user has switched on (`personas.enabled`), because running one executes its
-script.
+A capability plugin adds `"run": "scripts/<id>.py"`. Orchestra reads this file and, for a content plugin, its
+`routines/` and `build-skills/`, nothing else. It finds personas among the installed plugins (as it finds
+counsel-review today) and runs only those the user has switched on (`personas.enabled`).
 
 ### `run`: the one call between personas
 
@@ -91,12 +110,9 @@ It waits, and prints one JSON object:
  "session_ids": ["..."], "cost_usd": null, "summary": "..."}
 ```
 
-This is counsel-review's `gate` command, generalised. Counsel Review adds `run` as another name for `gate` and keeps
-`gate`; `review_gate = "counsel-review <routine>"` keeps working.
-
-A persona with no runner of its own writes its routines as **flows** (next section) and `run` hands them to
-Orchestra. A persona must not be required to have Orchestra for its own verb: its skill can carry the steps out in the
-session, as Counsel Review's does. Orchestra adds cheap staged running and nesting.
+This is counsel-review's `gate` command, generalised, and only capability plugins have it. Counsel Review adds `run`
+as another name for `gate` and keeps `gate`; `review_gate = "counsel-review <routine>"` keeps working. A content
+plugin has no `run`: Orchestra runs its routines itself.
 
 ### Files a persona owns
 
@@ -114,9 +130,9 @@ One writer per file or field. Anyone may read.
 
 ### UI
 
-Ink only, vendored into the plugin with `Ink/scripts/sync.mjs` and its hash check, as Orchestra does. `Ink/server` and
-`Ink/mod` (planned in [ink-design](ink-design.md)) come before a second new persona with a UI, so the page server and
-mod are not written a fourth time.
+Ink only. A capability plugin with its own app vendors it with `Ink/scripts/sync.mjs` and its hash check, as Orchestra
+does; `Ink/server` and `Ink/mod` (planned in [ink-design](ink-design.md)) come before another plugin writes a page
+server and mod of its own. A content plugin has no app: its runs show in Orchestra's.
 
 ## Routines that nest
 
@@ -158,7 +174,7 @@ run = "project-atlas:build"
 
 | Step | Does |
 | --- | --- |
-| `run = "<persona>:<routine>"` | Calls that persona's `run`. A flow there may run more flows: this is the sub-routine tree |
+| `run = "<persona>:<routine>"` | Runs that persona's routine: itself for a content plugin, through `run` for a capability plugin. A flow may run more flows: this is the sub-routine tree |
 | `agent = "<skill>"`, `tier = "cheap\|strong"` | One headless agent following that skill |
 | `check = [...]` | Commands; the first failure fails the step |
 | `ask = "..."` | A question for the user |
@@ -191,21 +207,34 @@ A conduct routine gains `persona = "design"` (the session is titled for it and b
 [`.claude/orchestra/projects.md`](../.claude/orchestra/projects.md) fills today. The one-level rule stays: a conductor
 starts persona sessions; those sessions start none, and use flows for depth.
 
-## Whether the engine splits from the EM persona
+## The later split: a core, with EM as one persona on it
 
-**Not now.** Orchestra is both, and one repository with three plugins costs less than a fourth package with a version
-to keep in step. The boundary is drawn now so a split stays cheap: other personas reach the engine only through
-`run` and routine files, never `orchestra_core` imports.
+Today Orchestra is both the engine and the Engineering Manager. The split would make the engine a plugin of its own
+(a core: runner, stages, gates, ledger, conductor, flows, its app) and turn Engineering Manager into a content plugin
+on it like the rest. The core stays one installed plugin that others depend on; it is never copied into them.
 
-Split when any one of these is true:
+**Not now.** The boundary is drawn now so the split stays cheap: personas reach the engine only through routine
+files, `persona.json` and `run`, never `orchestra_core` imports.
 
-- someone wants a persona's flows without installing Orchestra's build and cost features;
-- a change to Orchestra's build side breaks another persona's runs a second time;
-- the engine's settings and pages (flows, runs, ledger) no longer fit beside the EM's in one app without confusing;
-- a second program has to copy part of `orchestra_core` to work.
+**What triggers it.** Any one of:
 
-The split would then follow Ink: an `Engine/` source folder vendored into each plugin with a hash check, not a plugin
-that other plugins depend on.
+- the user wants a persona without EM's build features and commands installed;
+- a change made for EM breaks another persona's runs a second time;
+- the engine's settings and pages (flows, runs, ledger) no longer fit beside EM's in one app without confusing;
+- a second persona needs an engine change that only makes sense if it is not about code.
+
+**What it costs.**
+
+| Cost | Detail |
+| --- | --- |
+| A new plugin and a version contract | Every content plugin depends on the core's version; an engine change means releasing in order |
+| Every persona's manifest | `dependencies` moves from `orchestra` to the core |
+| User data | The ledger, runs, settings and routines in Orchestra's data folder move to the core's, once, without loss |
+| Names | `/orchestra:conduct`, `review_gate`, agent names and `.claude/orchestra/` are in projects and briefs: keep them or answer the old ones for two releases |
+| Code and tests | `orchestra_core`, the mod and the app are divided, and each half tested alone |
+
+The cheapest time is after two content plugins exist, when what they share is known, and before outside users
+depend on the names.
 
 ## The shared ticket file
 
@@ -234,9 +263,11 @@ A flow passes tickets as their numbers, so `for_each = "spec.outputs"` is a list
 
 ## Which persona first
 
-**Product.** It is the front of the line: without it the tickets every other persona reads are written by hand. It
-needs no UI and no nesting to be useful, and it tests the contract on the smallest surface. Design depends on Ink
-maturing and on a UI to review; Program is already being built as Project Atlas.
+**Product.** It is the front of the line: without it the tickets every other persona reads are written by hand. It is a
+content plugin with no UI, and it can be built from what Orchestra already runs: writing a ticket file is a change to
+the repository, so `spec-to-tickets` is a build routine (skills, then `atlas.py check` as its check). Orchestra only
+has to learn to read routines from a dependent plugin. Design depends on Ink maturing and on a UI to review; Program is
+already being built as Project Atlas.
 
 ## Step plan
 
@@ -245,14 +276,15 @@ Each step is one `/orchestra:build` job or a few, ships on its own, and waits on
 | Step | Where | Does | Waits on |
 | --- | --- | --- | --- |
 | 1 | project-atlas | The `files` source and `check` (underway); `## Design` in its checks and page | |
-| 2 | product | Plugin with `create`, `info`, `spec`; routines `idea-to-spec` and `spec-to-tickets` run in the session; no engine change | 1 |
-| 3 | orchestra | `persona.json` discovery, `personas.enabled`, the `run` contract; `review_gate` for any persona | |
-| 4 | counsel-review | `run` as a name for `gate`, `persona.json` | 3 |
-| 5 | orchestra | Runs keyed by run id; `flow` routines with `run`, `agent`, `check`, `ask`; limits; the cost tree | 3 |
-| 6 | product, orchestra | `run` for product; an `orchestra:ticket` flow; the first end-to-end flow, idea to publish | 2, 4, 5 |
-| 7 | Ink | `Ink/server`, `Ink/mod` | |
-| 8 | design | The Design persona and its UI gate | 5, 7 |
-| 9 | orchestra | `persona` and `units` in conduct routines | 3 |
+| 2 | orchestra | `persona.json` discovery, `personas.enabled`, `<id>:<routine>` routines and skills from a persona plugin | |
+| 3 | product | Content plugin: `create`, `info`, `spec`; build routines `idea-to-spec` and `spec-to-tickets`; test the cross-marketplace dependency install | 1, 2 |
+| 4 | orchestra | The `run` contract; `review_gate` for any persona | 2 |
+| 5 | counsel-review | `run` as a name for `gate`, `persona.json` | 4 |
+| 6 | orchestra | Runs keyed by run id; `flow` routines with `run`, `agent`, `check`, `ask`; limits; the cost tree | 4 |
+| 7 | orchestra, product | An `orchestra:ticket` flow; the first end-to-end flow, idea to publish | 3, 5, 6 |
+| 8 | Ink | `Ink/server`, `Ink/mod` | |
+| 9 | design | The Design persona and its UI gate | 6 |
+| 10 | orchestra | `persona` and `units` in conduct routines | 2 |
 
 ## Not verified
 
@@ -264,8 +296,8 @@ Each step is one `/orchestra:build` job or a few, ships on its own, and waits on
 
 1. **New plugin names:** `product` and `design` (recommended: plain role names) or company-style names.
 2. **First persona:** Product (recommended) or Design.
-3. **Do personas need Orchestra?** Each works alone for its verb, and Orchestra adds cheap runs and nesting
-   (recommended), or Orchestra is required and personas ship only routines.
+3. **Product as a content plugin:** it declares Orchestra as a dependency and Orchestra runs it (recommended), or it
+   is a capability plugin that also works alone, with its own engine to write and keep.
 4. **Flow limits:** depth 3 and a per-run dollar budget, stopping the run when spent (recommended), or depth only.
 5. **Engine split:** later, on the triggers above (recommended), or now.
 6. **Where the user approves:** a flow stops to ask before building the tickets it wrote (recommended), or runs
