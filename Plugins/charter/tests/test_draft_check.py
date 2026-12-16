@@ -205,7 +205,7 @@ class Pack(unittest.TestCase):
 
     def test_the_manifests_depend_on_orchestra(self):
         plugin = json.loads((K / '.claude-plugin/plugin.json').read_text())
-        self.assertEqual(plugin['dependencies'], [{'name': 'orchestra', 'marketplace': 'orchestra-local', 'version': '>=0.19.1'}])
+        self.assertEqual(plugin['dependencies'], [{'name': 'orchestra', 'marketplace': 'orchestra-local', 'version': '>=0.20.0'}])
         market = json.loads((K / '.claude-plugin/marketplace.json').read_text())
         self.assertEqual(market['allowCrossMarketplaceDependenciesOn'], ['orchestra-local'])
 
@@ -242,6 +242,52 @@ class Pack(unittest.TestCase):
             self.assertEqual((r['pack'], r['kind'], r['skills']), ('charter:write', 'build', [skill]))
             self.assertTrue(r['description'] and r['notes'])
             self.assertEqual(r['check'], [f'python3 {{persona}}/scripts/atlas.py draft-check {what} --config .claude/charter/atlas.json'])
+
+    @unittest.skipUnless((ORCHESTRA / 'scripts/orchestra_core/flows.py').is_file(), 'Orchestra is not beside Charter')
+    def test_the_idea_to_publish_flow_parses_and_needs_the_projects_ticket_routine(self):
+        sys.path.insert(0, str(ORCHESTRA / 'scripts'))
+        from orchestra_core import flows, routines
+        from orchestra_core import settings as cfg
+        f = K / 'routines' / 'idea-to-publish.toml'
+        r = routines.parse_routine(f.read_text(), f)
+        self.assertEqual((r['kind'], r['budget_usd']), ('flow', 15))
+        self.assertEqual([s['id'] for s in r['step']], ['spec', 'write_tickets', 'tickets', 'build_tickets', 'build', 'atlas'])
+        spec, ask1, tickets, ask2, build, atlas = r['step']
+        self.assertEqual((spec['run'], spec['input']),
+                         ('charter:idea-to-spec', {'idea': '{idea}', 'files': 'docs/specs/{name}.md,.claude/charter/atlas.json'}))
+        # {persona} in the atlas check is filled in by Orchestra, not given by the user.
+        self.assertEqual([m for m in flows.missing_inputs(r, {}) if m != 'persona'], ['idea', 'name', 'queue', 'release'])
+        given = dict(idea='i', name='n', queue='q', release='r')
+        self.assertEqual([m for m in flows.missing_inputs(r, given) if m != 'persona'], [])
+        # every build step but `build` (the ticket routine lists its own files) gives files
+        self.assertEqual([s['id'] for s in r['step'] if s.get('run') and 'files' not in s.get('input', {})], ['build'])
+        self.assertIn('{spec.outputs}', ask1['ask'])
+        self.assertEqual((ask1['needs'], ask2['needs']), (['spec'], ['tickets']))
+        self.assertEqual((tickets['run'], tickets['input'], tickets['needs']),
+                         ('charter:spec-to-tickets',
+                          {'job': '{spec.outputs}', 'release': '{release}', 'files': '{spec.outputs},{queue}/tickets'},
+                          ['write_tickets']))
+        self.assertIn('{tickets.outputs}', ask2['ask'])
+        self.assertEqual((build['run'], build['for_each'], build['input'], build['needs']),
+                         ('ticket', 'tickets.outputs', {'job': '{item}'}, ['build_tickets', 'tickets']))
+        self.assertEqual(atlas['check'], ['python3 {persona}/scripts/atlas.py check --config .claude/charter/atlas.json'])
+        self.assertEqual(atlas['needs'], ['build'])
+        # the check's command is one atlas.py really has
+        self.assertIn('check', subprocess.run([sys.executable, str(ATLAS), 'check', '--help'], capture_output=True, text=True).stdout)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = pathlib.Path(tmp)
+            data, with_ticket, without = base / 'data', base / 'with', base / 'without'
+            for d in (data, with_ticket, without):
+                d.mkdir()
+            (with_ticket / '.claude/orchestra/routines').mkdir(parents=True)
+            (with_ticket / '.claude/orchestra/routines/ticket.toml').write_text('check = ["true"]\n')
+            settings = cfg.load_defaults()
+            table = flows.graph('charter:idea-to-publish', with_ticket, data, settings)
+            self.assertEqual(sorted(table), ['charter:idea-to-publish', 'charter:idea-to-spec', 'charter:spec-to-tickets', 'ticket'])
+            with self.assertRaises(flows.FlowError) as ctx:
+                flows.graph('charter:idea-to-publish', without, data, settings)
+            self.assertIn('ticket', str(ctx.exception))
 
 
 if __name__ == '__main__':
