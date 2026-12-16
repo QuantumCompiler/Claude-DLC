@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.1
+
+- **The app is called Foundry**: its header, page titles and its entry in the hub. The review side keeps the name
+  Counsel Review.
+
 ## 0.16.0
 
 - **Digest is here**: its reader agents (`foundry:digest`, `foundry:digest-deep`) and skill moved from Orchestra, whose

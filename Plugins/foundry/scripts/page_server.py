@@ -58,9 +58,9 @@ ASSET_TYPES = {'.js': 'text/javascript; charset=utf-8', '.css': 'text/css; chars
 # The new page loads its own script and styles from /assets/ and runs no inline script.
 PAGE_POLICY = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
                "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
-LOCKED = ('<!DOCTYPE html><meta charset="utf-8"><title>Counsel Review</title>'
+LOCKED = ('<!DOCTYPE html><meta charset="utf-8"><title>Foundry</title>'
           '<body style="font:15px -apple-system,system-ui,sans-serif;background:#16181c;color:#e6e7e9;padding:48px">'
-          '<h1 style="font-size:20px">Counsel Review</h1><p>This browser hasn’t opened Counsel Review yet. Run '
+          '<h1 style="font-size:20px">Foundry</h1><p>This browser hasn’t opened Foundry yet. Run '
           '<code>/foundry:info open</code> in Claude Code once: it opens the app here, and from then on this address '
           'works by itself in this browser.</p>')
 WAIT_SECONDS = 25

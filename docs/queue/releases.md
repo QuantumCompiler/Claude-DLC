@@ -24,11 +24,11 @@ state: open
 
 The next Orchestra work: the review gate on the engine, personas, flows and the hub.
 
-## Counsel Review 0.14
+## Foundry 0.16
 
-state: open
+state: shipped
 
-Reviews run on Orchestra's engine, then the rename to Foundry.
+Reviews run on Orchestra's engine, then the rename to Foundry. Planned as Counsel Review 0.14.
 
 ## Charter 0.3
 

@@ -114,7 +114,7 @@ class AppServerTest(unittest.TestCase):
         self.assertIn(f'content="{self.token}"', page)
         self.assertNotIn('__BUILD__', page)  # the page knows its version, to reload into a new one
         self.assertIn('<div id="root">', page)  # the React app; its views come from files under /assets/
-        self.assertIn('<title>Counsel Review</title>', page)
+        self.assertIn('<title>Foundry</title>', page)
         self.assertEqual(self.raw('/', cookie=jar)[:2], (302, '/counsel-review'))
         self.assertEqual(self.raw('/counsel-review?t=' + self.token)[:2], (302, '/counsel-review'))
         # No cookie, a wrong one, or another host: no page, and no token in what comes back.
