@@ -1,7 +1,7 @@
 # Design: personas, a suite of agentic plugins that works like a company
 
 Status: decided, 2026-12-15, and revised the same day, twice: **Foundry is Counsel Review renamed**, and **Charter is
-Project Atlas renamed**, with the product work added. Open: [where Digest's cache and hooks live](#decisions). Design only: no plugin code
+Project Atlas renamed** (done: `Plugins/charter`), with the product work added. Open: [where Digest's cache and hooks live](#decisions). Design only: no plugin code
 changes with this document.
 
 ## Goal
@@ -58,7 +58,7 @@ throwaway config folder): **it works when that list is there and both marketplac
 | --- | --- | --- | --- | --- | --- | --- |
 | Engineering Manager | `orchestra` (engine and EM) | Assigns work, runs routines and conductors, checks claims | Tickets, routines | Nothing of its own: the sessions it starts write | `/orchestra:conduct` | ships |
 | Engineer, Staff and Principal reviewer | `foundry` (today `counsel-review`) | Builds, ports and reviews code; its reviewers stay **Counsel** | Tickets, the code, the diff, routines | Code, `MILESTONES.md`, ticket comments, findings, reports, PR comments | `/foundry:run` | steps A and B |
-| Product Manager | `charter` (today `project-atlas`) | Product conversation, specs, tickets, priorities; builds and publishes the atlas, the Library and cross-project status | Ideas, SPEC, ROADMAP, the queue, releases, MILESTONES, git | SPEC, ROADMAP, tickets, `releases.md`, the atlas, the Library | `/charter:run` | atlas being built; product work to build |
+| Product Manager | `charter` (`Plugins/charter`, was `project-atlas`) | Product conversation, specs, tickets, priorities; builds and publishes the atlas, the Library and cross-project status | Ideas, SPEC, ROADMAP, the queue, releases, MILESTONES, git | SPEC, ROADMAP, tickets, `releases.md`, the atlas, the Library | `/charter:run`, not built yet | renamed; atlas being built; product work to build |
 | Design | `atelier` (new) | Design specs and reviews; maybe a UI gate | Tickets, Ink, the app | A ticket's `## Design` section, design docs, gate findings | `/atelier:review` | later |
 
 **Foundry is the engineering team:** the engineer and Counsel, the reviewers, in one plugin on Orchestra.
@@ -106,24 +106,16 @@ The atlas then shows what happened, and Charter republishes it.
 **Publishing stays in a session.** Only a session can call the artifact tools, so no headless stage and no flow step can
 publish. A flow builds and checks the page, then hands back to the session to publish it.
 
-Everything in [project-atlas-design](project-atlas-design.md) still holds except the plugin's name and its commands. The
+[project-atlas-design](project-atlas-design.md) describes the atlas under Charter's names. The
 page keeps the name **Project Atlas** and the Library stays the **Project Atlas Library**.
 
-### When to rename `project-atlas`
+### The rename
 
-It is not released: steps 1 and 2 of its migration are merged, no project has its config, and Sovereign has not moved.
-A rename now is a folder, an id and some strings, with no old names to keep and no data to move. Each later step adds
-things that carry the name: `gate` and the config path (step 3), the commands (4), the Library (5), the button (6),
-Sovereign's cutover (7).
-
-**Decided: after the pull request that matches the builder's look merges, and before step 3 (the gate).** That is the
-cheapest point that does not collide with work in flight, and everything later is built under the final name. Renaming
-at once would move files that work is editing; renaming after step 7 would need old commands, the config path, the
-Library and the data carried across, and Sovereign would move twice.
-
-The rename itself: the folder and ids become `charter`, a project's config is `.claude/charter/atlas.json`, the script
-and builder keep their names, and the Orchestra routine and `projects.md` follow. Orchestra becomes a dependency when
-the first job pack arrives, not at the rename.
+**Done:** the plugin is `Plugins/charter`. It happened after the builder was matched to Sovereign's look and before the
+publish gate, so nothing had to be carried over: no project had its config and Sovereign had not moved. A project's
+config is `.claude/charter/atlas.json`, the script and builder kept their names, and the Orchestra routine is
+`charter`. The command `/charter:run` is not built yet; it comes with the atlas's commands step. Orchestra becomes a
+dependency when the first job pack arrives.
 
 ## The persona contract
 
@@ -421,7 +413,7 @@ leaves the old folder untouched as the way back.
 
 **Counsel Review's React move, then step A, then step B.** Step A proves the contract on a plugin that already works,
 and step B then moves code into a plugin that is already on the engine. **Charter is the first new persona work**: its
-rename runs beside this, on its own [timing](#when-to-rename-project-atlas), and its product work follows job packs
+rename runs beside this, on its own [timing](#the-rename), and its product work follows job packs
 (A1). Without it the tickets every other persona reads are written by hand.
 
 ## Step plan
@@ -442,8 +434,8 @@ Each step is one build job or a few, ships on its own, and waits on what is list
 | B1 | foundry, orchestra | The rename, the data move, old names; the build pack and code skills arrive, all but `digest` | A3, H2, 0a |
 | B2 | orchestra, foundry | **Ask the user where Digest's cache and hooks live**, then move `digest` and its readers | B1, the answer |
 | 2 | orchestra | `persona.json` discovery, `personas.enabled`, `<id>:<routine>` from any persona plugin | B1 |
-| C0 | project-atlas | The builder matched to Sovereign's look, merged (underway) | |
-| C1 | charter | The rename | C0 |
+| C0 | charter | The builder matched to Sovereign's look. **Done** | |
+| C1 | charter | The rename. **Done** | C0 |
 | C2 | charter | Atlas migration steps 3 to 7 (gate, commands, Library, button, Sovereign) | C1 |
 | 4 | charter | Product work: its pack; `idea-to-spec` and `spec-to-tickets`; `## Design` in the checks and page | 2, C1 |
 | 6 | orchestra | `flow` routines; limits; the cost tree | 2 |
@@ -478,7 +470,7 @@ Made by the user, 2026-12-15.
 9. **Charter owns the atlas.** Project Atlas becomes part of Charter; there is no Program persona.
 10. **`scripts/install.sh` is fixed now**, in its own change.
 
-11. **`project-atlas` is renamed to `charter` after the builder's look-matching merges**, before step 3, the gate.
+11. **`project-atlas` is renamed to `charter` after the builder's look-matching merges**, before step 3, the gate. Done.
 12. **Charter's verb is `/charter:run`**, which asks what you are after, as Foundry's does.
 
 The hub's decisions, including that it lands after step A, are in [hub-design](hub-design.md#decisions).
