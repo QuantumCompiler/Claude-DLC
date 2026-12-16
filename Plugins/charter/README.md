@@ -1,7 +1,7 @@
-# Project Atlas
+# Charter
 
-A Claude Code plugin that will build a project's Project Atlas, one page published as a Claude artifact, from the
-project's own files or its tracker. The design and its step-by-step plan are in
+Charter is a Claude Code plugin that will build a project's Project Atlas, one page published as a Claude artifact, from
+the project's own files or its tracker. The design and its step-by-step plan are in
 [docs/project-atlas-design.md](../../docs/project-atlas-design.md).
 
 It is being built. Its one command so far is `python3 scripts/atlas.py check --config <atlas.json> [--root <dir>]`, which

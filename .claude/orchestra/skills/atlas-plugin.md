@@ -1,9 +1,9 @@
 ---
 name: atlas-plugin
-applies: Changes to the project-atlas plugin
-when: ["Plugins/project-atlas/**"]
+applies: Changes to the charter plugin
+when: ["Plugins/charter/**"]
 ---
-# Project Atlas: the plugin
+# Charter: the atlas plugin
 
 ## Rules
 - The design is `docs/project-atlas-design.md`; a change that departs from it changes it too.

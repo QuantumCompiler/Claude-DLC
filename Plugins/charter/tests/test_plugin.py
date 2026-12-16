@@ -14,9 +14,9 @@ class ManifestTests(unittest.TestCase):
         self.market = load('marketplace.json')
 
     def test_names_agree(self):
-        self.assertEqual(self.plugin['name'], 'project-atlas')
+        self.assertEqual(self.plugin['name'], 'charter')
         self.assertEqual(self.market['plugins'][0]['name'], self.plugin['name'])
-        self.assertEqual(self.market['name'], 'project-atlas-local')
+        self.assertEqual(self.market['name'], 'charter-local')
 
     def test_versions_agree(self):
         self.assertEqual(self.market['plugins'][0]['version'], self.plugin['version'])
