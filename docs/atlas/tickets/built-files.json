@@ -1,11 +1,11 @@
 {
- "plugin": "0.3.3",
- "commit": "309b49a95af13cb13757399027d0853f029b4101",
- "sources": "529b6ec0fdc89f7f3b010c71fd96101fc32c2b8eda04e02448ba9e8842695df9",
+ "plugin": "0.4.0",
+ "commit": "051d3c63333245f8b866dace9303311a11a6b4fb",
+ "sources": "3300d5cf6f2a4d79fb099e8c95231b2c4455ab020907310e6fa78745be2e0364",
  "summary": {
-  "closed": 56,
+  "closed": 57,
   "total": 60,
-  "building": "Charter 0.3",
+  "building": "Ink 0.5",
   "needs_you": 0
  },
  "files": [
