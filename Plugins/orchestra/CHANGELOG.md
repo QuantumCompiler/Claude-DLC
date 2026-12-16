@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.1
+
+- The **◆ Orchestra** button above the prompt now comes from the shared button row (`Ink/mod/buttonRow.tsx`, copied into `vendor/ink-mod/` by `node Ink/scripts/sync.mjs --mod`). Every plugin that uses it adds its button to one row, and Orchestra no longer places or hides another plugin's button by name. Until Counsel Review uses the shared row too, its button sits in its own row.
+
 ## 0.10.0
 
 - The menu shows three commands: `/orchestra:conduct`, `/orchestra:create` and `/orchestra:info`. Each is a short router with a capability table; with no arguments `conduct` and `create` ask what to do (`info` prints the addresses at once). The steps moved into `references/` files. `build`, `port`, `routines` and `digest` stay as hidden skills (`user-invocable: false`) that the model can still start; `disable-model-invocation` is gone.

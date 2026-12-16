@@ -9,6 +9,7 @@ they belong together. The design is in [`../docs/ink-design.md`](../docs/ink-des
 | `tokens/` | `tokens.json`, the only source of values. `build.mjs` makes `dist/tokens.css` (custom properties named `--ink-*`, light and dark) and `dist/tokens.ts`. `contrast.mjs` checks every text and background pair against WCAG. |
 | `react/` | `@ink/react`: React 19 components styled by CSS Modules that read tokens only. |
 | `gallery/` | A page showing every token and component in light and dark. |
+| `mod/` | Shared mod code for plugins (`buttonRow.tsx`, the one button row above the prompt). Copied into a plugin with `node Ink/scripts/sync.mjs --mod <plugin folder>` (to `vendor/ink-mod/`; add `--check` to verify). |
 | `brands/` | Token overrides for a brand (the work brand comes later): `node tokens/build.mjs --brand <name>`. |
 
 ## Using it
