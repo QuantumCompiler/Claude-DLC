@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.1
+
+- Save and Discard changes stay in view at the bottom of Settings, in Ink 0.2.0's new `ActionBar`. The save status moves into the bar.
+- A long file path under a field wraps, so Settings no longer overflows sideways on a phone.
+
 ## 0.8.0
 
 - The app moves to React on Ink 0.1.0: the page is built from `app/` into `app/dist/` and drawn with Ink's components and tokens. Same views at the same routes, same `/api/*` data, same settings editing.

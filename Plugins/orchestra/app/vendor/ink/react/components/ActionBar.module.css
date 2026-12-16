@@ -1,0 +1,12 @@
+.bar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; gap: var(--ink-space-4); padding: var(--ink-space-3) var(--ink-space-4); background: var(--ink-surface-1); border-top: var(--ink-border) solid var(--ink-line); border-radius: var(--ink-radius-m) var(--ink-radius-m) 0 0; }
+.status { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: var(--ink-text-s); }
+.neutral { color: var(--ink-text-dim); }
+.ok { color: var(--ink-ok); }
+.bad { color: var(--ink-bad); }
+.actions { display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: var(--ink-space-2); }
+@media (max-width: 720px) {
+  .bar { flex-direction: column; align-items: stretch; gap: var(--ink-space-3); }
+  .actions { justify-content: flex-end; }
+  /* Keeps the live region in the page without its gap while there is nothing to say. */
+  .status:empty { margin-bottom: calc(-1 * var(--ink-space-3)); }
+}

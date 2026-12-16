@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Badge, Banner, Button, Card, Mono, PageHeader, Progress, Section, Select, Stack, TextField, Toggle } from '@ink/react'
+import { ActionBar, Badge, Banner, Button, Card, Mono, PageHeader, Progress, Section, Select, Stack, TextField, Toggle } from '@ink/react'
 import { get, post } from '../api'
 
 type Row = {
@@ -78,6 +78,7 @@ export function Settings() {
   const [edits, setEdits] = useState<Record<string, string>>({})
   const [resets, setResets] = useState<string[]>([])
   const [status, setStatus] = useState<Status>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   // Bumped when the typed text must be dropped (saved, discarded, scope changed): the inputs start over from the values.
   const [epoch, setEpoch] = useState(0)
@@ -88,7 +89,7 @@ export function Settings() {
     let live = true
     get<Described>('/api/settings').then(
       d => { if (live) setDescribed(d) },
-      (e: Error) => { if (live) setStatus({ text: 'Could not read the settings: ' + e.message, kind: 'bad' }) },
+      (e: Error) => { if (live) setLoadError('Could not read the settings: ' + e.message) },
     )
     return () => { live = false }
   }, [])
@@ -189,26 +190,18 @@ export function Settings() {
     )
   }
 
+  const barStatus: { text: string; kind: 'neutral' | 'ok' | 'bad' } | null =
+    status ?? (count ? { text: `${plural(count)}, not saved`, kind: 'neutral' } : null)
   const scopeOptions = [{ value: 'user', label: 'All projects' }, ...(described?.scopes.project ? [{ value: 'project', label: 'This project' }] : [])]
   const buckets = GROUPS.map(() => [] as Row[])
   described?.settings.forEach(r => { buckets[GROUPS.findIndex(g => g.test(r.key))].push(r) })
 
   return (
     <>
-      <PageHeader
-        title="Settings"
-        actions={remote ? undefined : (
-          <>
-            <Button disabled={count === 0 || saving} onClick={discard}>Discard changes</Button>
-            <Button variant="primary" busy={saving} disabled={count === 0 || saving} onClick={save}>
-              {count ? `Save ${plural(count)}` : 'Save'}
-            </Button>
-          </>
-        )}
-      />
+      <PageHeader title="Settings" />
       <Stack gap={4}>
-        {status && <Banner tone={status.kind}>{status.text}</Banner>}
-        {!described && !status && <Progress label="Loading…" />}
+        {loadError && <Banner tone="bad">{loadError}</Banner>}
+        {!described && !loadError && <Progress label="Loading…" />}
         {described && (
           <>
             {!remote && (
@@ -236,6 +229,14 @@ export function Settings() {
           </>
         )}
       </Stack>
+      {described && !remote && (
+        <ActionBar status={barStatus?.text} tone={barStatus?.kind ?? 'neutral'}>
+          <Button disabled={count === 0 || saving} onClick={discard}>Discard changes</Button>
+          <Button variant="primary" busy={saving} disabled={count === 0 || saving} onClick={save}>
+            {count ? `Save ${plural(count)}` : 'Save'}
+          </Button>
+        </ActionBar>
+      )}
     </>
   )
 }
