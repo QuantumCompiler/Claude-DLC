@@ -2,7 +2,7 @@
 
 Orchestra is a Claude Code plugin that lowers the API bill for long coding work. It moves reading and drafting onto cheaper Claude models, keeps bulky content out of the main conversation, and measures the result in dollars.
 
-Status: version 0.6.0. The ledger works; the saving parts are not built yet.
+Status: version 0.7.0. The ledger works; the saving parts are not built yet.
 
 ## Install locally
 
@@ -36,8 +36,9 @@ claude --plugin-dir /path/to/Orchestra
 | `/orchestra:record <task> <pass\|fail>` | Save this session as a measured run of a task, with its check result |
 | `/orchestra:compare <task>` | The on and off runs of a task side by side, with the difference in dollars and percent |
 | `/orchestra:port <source> <target> --rules <file>` | The staged playbook: inventory (Haiku 5.5), brief, draft (Sonnet 5.5), check, review (this session's model), fix, report. The rules file says what the job is (a port, writing tests, ...); see `bench/port-regex-partial/rules.md` and `bench/tests-gguf-utility/rules.md`. Only you can start it |
-| `/orchestra:build --rules <file> [--root <dir>] [--max-rounds <n>] [--check-timeout <seconds>]` | The same playbook for one change in place in a git repository (a GitHub issue across several files and docs). A model or another skill may start it with the Skill tool: skill `orchestra:build`, args `--rules <file> ...`. See [Build: a change in place](#build-a-change-in-place) |
-| `/orchestra:conduct` | Makes this session a conductor: one nested session per unit of work, relayed and checked from here. A model may start it when you or the project ask for that. See [Conduct: one session per unit](#conduct-one-session-per-unit) |
+| `/orchestra:build --rules <file> \| --routine <name> --job <file> --files a,b [...]` | The same playbook for one change in place in a git repository (a GitHub issue across several files and docs). A model or another skill may start it with the Skill tool: skill `orchestra:build`, args `--rules <file> ...`. See [Build: a change in place](#build-a-change-in-place) |
+| `/orchestra:routines [show <name> \| check]` | The build routines, conduct routines and build skills this project can use; `show` expands one, `check` checks them all. See [Routines and build skills](#routines-and-build-skills) |
+| `/orchestra:conduct [--routine <name>]` | Makes this session a conductor: one nested session per unit of work, relayed and checked from here. A model may start it when you or the project ask for that. See [Conduct: one session per unit](#conduct-one-session-per-unit) |
 | `/orchestra:tune [--apply \| --undo]` | Proposes threshold changes from the measured records, each with its evidence; `--apply` writes them, `--undo` puts the previous file back |
 | `/orchestra:why` | Explains this session's latest read-gate, output-filter and Digest decisions |
 
@@ -49,7 +50,11 @@ Arguments:
 
 | Argument | Meaning |
 | --- | --- |
-| `--rules <file>` | Required. The rules file, absolute or relative to the repository root (or the current folder). Keep it outside the repository, or it is simply never counted as a change |
+| `--routine <name>` | Build by a routine: its skills, check and settings. See [Routines and build skills](#routines-and-build-skills) |
+| `--job <file>` | With a routine: the job, read as it is (a ticket, an issue saved to a file); its `## ` headings stay |
+| `--files a,b` | With a routine: the area, comma-separated, as in `## Files` |
+| `--counsel <routine>` | counsel-review's routine reviews the change instead of Orchestra's reviewer (one-turn builds) |
+| `--rules <file>` | Required without a routine. With one, its sections are added to the routine's, and its `## Check` replaces the routine's. The rules file, absolute or relative to the repository root (or the current folder). Keep it outside the repository, or it is simply never counted as a change |
 | `--root <dir>` | The repository, or any folder in it. Default: the git repository of the current folder (a worktree is its own repository) |
 | `--max-rounds <n>` | Fix rounds after the first draft, 1 to 6, the step-up included. Default: `playbook.max_fix_rounds` (2) |
 | `--check-timeout <seconds>` | Each check command is stopped after this long and counts as failed. Default: `playbook.check_timeout_s` (1800) |
@@ -88,6 +93,52 @@ Report saved: <path>
 
 `RESULT: pass` means the run finished, its last check passed, and no reviewer issue was left without a fix round. Nothing is committed: that is the caller's decision.
 
+### Routines and build skills
+
+A build routine says once how a project's changes are built, so each build names only its job and its files:
+
+```
+/orchestra:build --routine item --job docs/tickets/42.md --files Sources/Sampler.swift,README.md
+```
+
+A **build skill** is a Markdown file holding one thing the drafter must keep. Its `when` globs (optional) say which
+files make it apply; plain code decides, so it costs nothing. Its sections are added to the build's:
+
+```markdown
+---
+name: layer-law
+applies: Any engine change
+when: ["lib/src/engine/**"]
+---
+## Rules
+- Layers depend only downward.
+## Files
+- lib/src/engine/architecture/modules.json
+## Inventory
+- Each changed module's layer and dependencies.
+## Review
+- No import points upward.
+```
+
+A **build routine** is a TOML file:
+
+| Key | Means |
+| --- | --- |
+| `skills` | Its build skills, by name |
+| `check` | Required. The check commands |
+| `check_timeout`, `max_rounds` | Like `--check-timeout` and `--max-rounds` |
+| `review_gate` | `"counsel-review <routine>"`: counsel-review reviews the change |
+| `notes` | A paragraph put before the job |
+| `files` | Paths every build of it includes |
+| `inventory` | `"run"` (default) or `"skip"` for small builds |
+| `job_drop_sections` | Headings of a job file to leave out, with what is under them, such as `["Comments"]` |
+
+A project's own go in `.claude/orchestra/routines/*.toml` and `.claude/orchestra/skills/*.md`, committed with it;
+yours for every project in the data folder's `routines/` and `skills/`. A project's file wins over yours of the same
+name. For each value, the build's arguments win, then a rules file, then the routine, then the settings. The start
+output and the report name the routine, the skills used and the skills their `when` left out, and `/orchestra:tune`
+lists each routine's runs, passes, fix rounds and cost. The design is [docs/routines-design.md](docs/routines-design.md).
+
 ### Conduct: one session per unit
 
 `/orchestra:conduct` (or asking for a conductor session) makes a long-lived session run a project as a series of nested sessions. It needs the Claude desktop app's session tools.
@@ -108,6 +159,18 @@ Each nested session gets its rules in a short brief, [assets/conduct-brief.md](a
 | `conduct.conductor_does_no_work` | `true` | The conductor only starts, relays and checks. `false`: it may do small work itself |
 | `conduct.merge_without_asking` | `false` | A session may merge its unit's pull request once checks pass |
 | `conduct.start_next_without_asking` | `false` | The conductor starts the next unit without asking |
+
+**A conduct routine** (`kind = "conduct"`) holds the same six values as `unit`, `title_pattern`, `keep_finished`,
+`conductor_does_no_work`, `merge_without_asking` and `start_next_without_asking`, and adds:
+
+| Key | Means |
+| --- | --- |
+| `unit_skill` | The skill each unit's session runs first, such as `/my-release` |
+| `build_routine` | The build routine its items are built with |
+| `verify` | Commands that check a unit's claims, with `{placeholders}`; the conductor runs them all in one call, `orchestra.py verify --routine <name> --set pr=12 --set branch=v1.2.0` |
+| `conductor_model` | The model the conductor should run on; when the session is on another, it asks you once whether to go on |
+
+`/orchestra:conduct --routine <name>` uses it; the settings stay the defaults without one.
 
 The settings are read when the skill runs: after changing one, run `/orchestra:conduct` again. (The status line's name for any main session is also "Conductor", set by `roles.main`; it does not mean this skill is running.)
 

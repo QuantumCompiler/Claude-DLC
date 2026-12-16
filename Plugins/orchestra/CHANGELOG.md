@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0
+
+- Routines: `/orchestra:build --routine <name> --job <file> --files a,b` builds by a build routine (`.claude/orchestra/routines/*.toml` in the project, or `routines/` in the data folder): its build skills, check, fix rounds, check timeout, review gate and notes. The job file is read as it is, its `## ` headings kept, with `job_drop_sections` left out. A rules file still works, alone or on top of a routine.
+- Build skills (`.claude/orchestra/skills/*.md`): one concern each, whose `## Rules`, `## Files`, `## Inventory` and `## Review` join the build. Their `when` globs decide, without a model, which builds they join. The start output and the report name the routine and the skills used and left out.
+- `/orchestra:routines` lists, shows (`show <name> [--files a,b]`) and checks (`check`) routines and build skills.
+- Conduct routines (`kind = "conduct"`): `/orchestra:conduct --routine <name>` takes the conductor's settings from the routine, tells each unit's session which skill to run and which build routine to use, checks claims in one `orchestra.py verify` call, and asks once when the session is not on the routine's `conductor_model`.
+- `/orchestra:tune` lists each routine's builds: runs, passes, fix rounds and cost.
+
 ## 0.6.0
 
 - Build, one turn: `/orchestra:build` now runs the whole playbook in Orchestra's own background runner. Each agent stage is a headless `claude -p` session defined from `agents/*.md` (it starts at a few thousand tokens, with no MCP servers), and the check runs in the runner. The calling session runs `build-wait` until the report, instead of relaying about three turns per stage at its full context. `playbook.one_turn` (on) switches it; off, or without `claude` on PATH, the relay works as before.

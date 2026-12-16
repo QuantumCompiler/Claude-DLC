@@ -1,7 +1,7 @@
 ---
 name: build
-description: Run Orchestra's staged playbook for one change in place in this git repository (a GitHub issue, a feature, a fix across several files and docs) - Haiku 5.5 takes the inventory, Sonnet 5.5 drafts and fixes, the rules file's check runs, this session's model reviews, and a script writes the final report. Use only when a skill or the user asks for an Orchestra build with a rules file; the caller only relays next steps.
-argument-hint: --rules <file> [--root <dir>] [--max-rounds <n>] [--check-timeout <seconds>]
+description: Run Orchestra's staged playbook for one change in place in this git repository (a GitHub issue, a feature, a fix across several files and docs) - Haiku 5.5 takes the inventory, Sonnet 5.5 drafts and fixes, the rules file's check runs, this session's model reviews, and a script writes the final report. Use only when a skill or the user asks for an Orchestra build with a rules file or a build routine; the caller only relays next steps.
+argument-hint: --rules <file> | --routine <name> --job <file> --files a,b [--root <dir>] [--max-rounds <n>] [--check-timeout <seconds>] [--counsel <routine>]
 allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/orchestra.py" *), Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/playbook_check.py" *)
 ---
 

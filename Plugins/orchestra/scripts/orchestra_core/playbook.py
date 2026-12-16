@@ -22,7 +22,7 @@ import uuid
 from decimal import Decimal
 from pathlib import Path
 
-from . import ledger
+from . import ledger, routines
 from .digest import locked_json
 
 INVENTORY = "orchestra:orchestra-inventory"
@@ -65,7 +65,7 @@ class PlaybookError(Exception):
 # ------------------------------------------------------------------ rules
 
 
-def parse_rules(text: str, kind: str = "port") -> dict:
+def parse_rules(text: str, kind: str = "port", require: bool = True) -> dict:
     """A rules file: '# Title', then '## Job', '## Inventory', '## Draft', '## Review', '## Check'
     (commands, one per line, optionally in a code block) and '## Open questions'. A build's also has
     '## Files' (required: the files or area, one per line) and may call '## Draft' '## Rules'."""
@@ -88,21 +88,21 @@ def parse_rules(text: str, kind: str = "port") -> dict:
         if current:
             sections[current].append(line)
     rules = {k: "\n".join(v).strip() for k, v in sections.items()}
-    for need in REQUIRED[kind]:
+    for need in REQUIRED[kind] if require else ():
         if not rules.get(need):
             raise PlaybookError(f"The rules file needs a '## {need.title()}' section.")
-    commands = [ln.strip() for ln in rules["check"].splitlines()
+    commands = [ln.strip() for ln in rules.get("check", "").splitlines()
                 if ln.strip() and not ln.strip().startswith(("```", "#"))]
-    if not commands:
+    if not commands and (require or "check" in rules):
         raise PlaybookError("The '## Check' section lists no commands.")
     rules["check_commands"] = commands
     rules["title"] = title or "Playbook job"
-    for k in ("inventory", "draft", "review", "open_questions", "files", "review_gate"):
+    for k in ("job", "inventory", "draft", "review", "open_questions", "files", "review_gate"):
         rules.setdefault(k, "")
     if kind == "build":
         rules["counsel_routine"] = parse_review_gate(rules["review_gate"])
         rules["file_entries"] = file_entries(rules["files"])
-        if not rules["file_entries"]:
+        if not rules["file_entries"] and (require or rules["files"]):
             raise PlaybookError("The '## Files' section names no files.")
     return rules
 
@@ -218,14 +218,15 @@ def start(data_dir: Path, session_id: str, project: Path, argv: list[str], setti
 # ------------------------------------------------------------------ build: a change in place
 
 
-BUILD_USAGE = ("Usage: /orchestra:build --rules <file> [--root <dir>] [--max-rounds <n>] "
-               "[--check-timeout <seconds>] [--counsel <routine>]")
+BUILD_USAGE = ("Usage: /orchestra:build --rules <file> | --routine <name> [--job <file>] [--files a,b] [--rules <file>]; "
+               "options [--root <dir>] [--max-rounds <n>] [--check-timeout <seconds>] [--counsel <routine>]")
 
 
 def parse_build_args(argv: list[str]) -> dict:
-    opts = {"rules": None, "root": None, "max_rounds": None, "check_timeout": None, "counsel": None}
+    opts = {"rules": None, "root": None, "max_rounds": None, "check_timeout": None, "counsel": None,
+             "routine": None, "job": None, "files": None}
     names = {"--rules": "rules", "--root": "root", "--max-rounds": "max_rounds", "--check-timeout": "check_timeout",
-             "--counsel": "counsel"}
+             "--counsel": "counsel", "--routine": "routine", "--job": "job", "--files": "files"}
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -239,8 +240,12 @@ def parse_build_args(argv: list[str]) -> dict:
         else:
             raise PlaybookError(f"Unexpected argument {a!r}. {BUILD_USAGE}")
         opts[key] = value
-    if not opts["rules"]:
+    if not opts["rules"] and not opts["routine"]:
         raise PlaybookError(BUILD_USAGE)
+    if (opts["job"] or opts["files"]) and not opts["routine"]:
+        raise PlaybookError("--job and --files go with --routine; without one, the rules file holds the job and files. "
+                            + BUILD_USAGE)
+    opts["files"] = [f.strip() for f in (opts["files"] or "").split(",") if f.strip()]
     for key, low, high in (("max_rounds", 1, MAX_ROUNDS_LIMIT), ("check_timeout", 30, 4 * 3600)):
         if opts[key] is not None:
             try:
@@ -325,43 +330,84 @@ def start_build(data_dir: Path, session_id: str, cwd: Path, argv: list[str], set
     root = git_root(base) if base.is_dir() else None
     if root is None:
         raise PlaybookError(f"{base} is not inside a git repository: a build reads what changed from git.")
-    rp = Path(opts["rules"]).expanduser()
-    rp = rp if rp.is_absolute() else (root / rp if (root / rp).is_file() else cwd / rp)
-    if not rp.is_file():
-        raise PlaybookError(f"No rules file at {opts['rules']} (looked in {root} and {cwd}).")
-    rules = parse_rules(rp.read_text(), "build")
+    rp = _find(opts["rules"], root, cwd, "rules file") if opts["rules"] else None
+    routine_info = None
+    if opts["routine"]:
+        rules, routine_info = _routine_rules(opts, root, cwd, rp, data_dir)
+        routine = routine_info.pop("_routine")
+    else:
+        rules, routine = parse_rules(rp.read_text(), "build"), {}
     area, new = expand_area(root, rules["file_entries"])
     head = _git(root, "rev-parse", "--verify", "HEAD").strip()
-    max_rounds = opts["max_rounds"] if opts["max_rounds"] is not None else settings["playbook.max_fix_rounds"]
+    max_rounds = next(v for v in (opts["max_rounds"], routine.get("max_rounds"), settings["playbook.max_fix_rounds"])
+                      if v is not None)
     state = {
         "schema": 2, "kind": "build", "run_id": _new_run_id(), "session": session_id, "project": str(root),
-        "started": _now(), "rules_path": str(rp), "rules": rules, "area": area, "area_new": new,
+        "started": _now(), "rules_path": str(rp) if rp else None, "rules": rules, "area": area, "area_new": new,
         "base_commit": head, "dirty_at_start": {},
         "max_rounds": max_rounds, "max_reviews": settings["playbook.max_reviews"],
-        "check_timeout_s": opts["check_timeout"] or settings.get("playbook.check_timeout_s", CHECK_TIMEOUT_S),
+        "check_timeout_s": (opts["check_timeout"] or routine.get("check_timeout")
+                            or settings.get("playbook.check_timeout_s", CHECK_TIMEOUT_S)),
         "check_wait_s": settings.get("playbook.check_wait_s", CHECK_WAIT_S),
         "rounds": 0, "fails_in_row": 0, "stepped_up": False, "reviews": 0, "changed_since_review": False,
         "checks": [], "review_history": [], "rounds_log": [], "opened_originals": [],
         "inventory_path": None, "brief_path": None, "done": False, "outcome": None,
         "next": {"agent": INVENTORY, "mode": "inventory"},
     }
-    routine = opts["counsel"] or rules.get("counsel_routine")
-    if routine:
-        if not re.fullmatch(r"[A-Za-z0-9_.-]+", routine):
-            raise PlaybookError(f"--counsel needs a counsel-review routine name, not {routine!r}.")
+    if routine_info:
+        state["routine"] = routine_info
+    counsel = opts["counsel"] or rules.get("counsel_routine")
+    if counsel:
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+", counsel):
+            raise PlaybookError(f"--counsel needs a counsel-review routine name, not {counsel!r}.")
         # the review stage becomes a counsel-review gate (orchestra_core/runner.py runs it)
-        state["gate"] = {"routine": routine, "fix_levels": list(settings.get("playbook.counsel_fix_levels", ["critical"])),
+        state["gate"] = {"routine": counsel, "fix_levels": list(settings.get("playbook.counsel_fix_levels", ["critical"])),
                          "runs": [], "fell_back": None}
         # a fix the gate asked for is reviewed again by the gate, so the gate may run more than once
         state["max_reviews"] = max(state["max_reviews"], settings.get("playbook.counsel_max_reviews", 3))
     rules_rel = _rules_rel(state)
     state["dirty_at_start"] = {k: v for k, v in _dirty(root).items() if k != rules_rel}
+    if routine.get("inventory") == "skip":
+        after_inventory(state, "(No inventory: routine " + routine["name"] + " skips it. Read the files listed under "
+                        "Files and area yourself before changing them.)", data_dir)
     with update(data_dir, session_id) as box:
         old = box["data"]
         if isinstance(old, dict) and not old.get("done"):
             state["replaced_unfinished"] = old.get("rules", {}).get("title")
         box["data"] = state
     return state
+
+
+def _find(given: str, root: Path, cwd: Path, what: str) -> Path:
+    p = Path(given).expanduser()
+    p = p if p.is_absolute() else (root / p if (root / p).is_file() else cwd / p)
+    if not p.is_file():
+        raise PlaybookError(f"No {what} at {given} (looked in {root} and {cwd}).")
+    return p
+
+
+def _routine_rules(opts: dict, root: Path, cwd: Path, rp: Path | None, data_dir: Path) -> tuple[dict, dict]:
+    """A build by routine: its rules, and what the report says about the routine and its skills."""
+    try:
+        routine = routines.load(opts["routine"], root, data_dir, kind="build")
+        rf = parse_rules(rp.read_text(), "build", require=False) if rp else None
+        job, title, jp = "", "", None
+        if opts["job"]:
+            jp = _find(opts["job"], root, cwd, "job file")
+            title, job = routines.read_job(jp.read_text(), routine.get("job_drop_sections", []))
+        entries = list(dict.fromkeys(routine.get("files", []) + opts["files"] + (rf or {}).get("file_entries", [])))
+        if not entries:
+            raise PlaybookError("The build names no files: give --files a,b, or list them in the routine or a rules file.")
+        known = routines.skills(root, data_dir)
+        existing, new = expand_area(root, entries)
+        used, left = routines.pick_skills(routine, known, existing + new)
+        rules = routines.build_rules(routine, used, job, title, opts["files"], rf)
+    except routines.RoutineError as exc:
+        raise PlaybookError(str(exc)) from None
+    info = {"name": routine["name"], "source": routine["source"], "path": routine["path"],
+            "skills": [s["name"] for s in used], "left_out": left, "job_path": str(jp) if jp else None,
+            "_routine": routine}
+    return rules, info
 
 
 def changed_files(state: dict) -> list[str]:
@@ -378,8 +424,19 @@ def _rules_rel(state: dict) -> str | None:
     """The rules file's path in the repository, if it is kept there: never counted as a change."""
     try:
         return str(Path(state["rules_path"]).resolve().relative_to(Path(state["project"]).resolve()))
-    except (KeyError, ValueError):
+    except (KeyError, ValueError, TypeError):
         return None
+
+
+def routine_lines(state: dict) -> list[str]:
+    """What the start output and the report say about a build's routine."""
+    r = state.get("routine")
+    if not r:
+        return []
+    out = [f"Routine: {r['name']} ({r['source']}); build skills: {', '.join(r['skills']) or 'none'}"]
+    if r.get("left_out"):
+        out.append(f"  left out by their 'when' (no file in the area matches): {', '.join(r['left_out'])}")
+    return out
 
 
 def write_diff(state: dict, data_dir: Path) -> tuple[str, str]:
@@ -839,6 +896,7 @@ def report(state: dict, data_dir: Path, costs: dict | None, cost_error: str | No
         h = state["review_history"][-1]
         if h["verdict"] != "pass":
             lines += [f"Last review asked for changes ({'fixed afterwards' if ok else 'still open'}):", h["issues"].strip()]
+    lines += routine_lines(state)
     lines += gate_report_lines(state)
     if costs is not None:
         run = {k: Decimal(v) for k, v in costs.items() if k != "before"}

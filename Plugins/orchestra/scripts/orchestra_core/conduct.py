@@ -21,7 +21,47 @@ def brief(unit: str, merge_without_asking: bool = False) -> str:
     return BRIEF_FILE.read_text().replace("{merge}", merge).replace("{unit}", unit).rstrip("\n")
 
 
-def rules(values: dict) -> str:
+ROUTINE_KEYS = ("unit", "title_pattern", "keep_finished", "conductor_does_no_work", "merge_without_asking",
+                "start_next_without_asking")
+
+
+def with_routine(values: dict, routine: dict | None) -> dict:
+    """The conduct.* settings, with a conduct routine's values on top."""
+    out = dict(values)
+    for k in ROUTINE_KEYS:
+        if routine and k in routine:
+            out[f"conduct.{k}"] = routine[k]
+    return out
+
+
+def routine_lines(routine: dict, verify_cmd: str, session_model: str | None) -> list[str]:
+    unit = routine["unit"]
+    lines = ["", f"Conduct routine {routine['name']} ({routine.get('source', '?')}: {routine.get('path')}):"]
+    if routine.get("description"):
+        lines.append(f"  {routine['description']}")
+    if routine.get("unit_skill"):
+        lines.append(f"- Each {unit}'s session runs {routine['unit_skill']} first, for its {unit}: say so in its <TASK>.")
+    if routine.get("build_routine"):
+        lines.append(f"- Each {unit}'s session builds every item with orchestra:build --routine {routine['build_routine']} "
+                     "(with --job and --files for the item): say so in its <TASK>.")
+    if routine.get("verify"):
+        lines.append(f"- Check a {unit}'s claims with one command, not one git or gh call per turn: {verify_cmd} "
+                     "--set pr=<number> --set branch=<name> (and any other {placeholder} it reports missing). It runs: "
+                     + "; ".join(routine["verify"]) + ". Tell the user only what it confirms; send a failed claim back.")
+    want = routine.get("conductor_model")
+    if want:
+        if session_model and session_model != want:
+            lines.append(f"- This routine's conductor runs on {want}; this session runs on {session_model}. The "
+                         "conductor only starts sessions, relays and checks, so a cheaper model is enough. Before "
+                         "anything else, ask the user once (the question tool) whether to go on here or restart on "
+                         f"{want}; then do as they say.")
+        else:
+            lines.append(f"- This routine's conductor runs on {want}" + (" (as this session does)." if session_model else "."))
+    return lines
+
+
+def rules(values: dict, routine: dict | None = None, verify_cmd: str = "", session_model: str | None = None) -> str:
+    values = with_routine(values, routine)
     unit = values["conduct.unit"].strip()
     lines = [
         "Conductor settings in force:",
@@ -60,6 +100,8 @@ def rules(values: dict) -> str:
         lines.append(f"- Standing permission to start the next {unit}: start it once the last one is checked and reported.")
     else:
         lines.append(f"- No standing permission to start the next {unit}: ask the user first.")
+    if routine:
+        lines += routine_lines(routine, verify_cmd, session_model)
     lines += ["", "Brief for each nested session (send it as the prompt, with <TITLE> and <TASK> filled in):",
               "---", brief(unit, values["conduct.merge_without_asking"]), "---"]
     return "\n".join(lines)

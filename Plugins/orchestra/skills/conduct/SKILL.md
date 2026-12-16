@@ -1,7 +1,7 @@
 ---
 name: conduct
 description: Act as the conductor of a long piece of work - this session starts one nested session per unit (a release, ticket, epic or milestone), relays between it and the user, and checks its claims against git and GitHub. Use only when the user or the project's instructions ask for a conductor session, or for this work to be run as one session per unit.
-argument-hint: "[what to conduct]"
+argument-hint: "[--routine <name>] [what to conduct]"
 allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/orchestra.py" *)
 ---
 
@@ -10,6 +10,8 @@ allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/orchestra.py" *)
 Arguments: `$ARGUMENTS`
 
 You are now the conductor, for the rest of this session. If the output above says Orchestra is off or shows an error, tell the user and stop. Otherwise its rules and brief are the settings in force: follow them.
+
+If the arguments name a conduct routine (`--routine <name>`), run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/orchestra.py" --data "${CLAUDE_PLUGIN_DATA}" conduct --routine <name> --session "${CLAUDE_SESSION_ID}"` with Bash first: its rules replace the ones above, and say what each session runs, how its items are built and how to check its claims. If it says it could not conduct by that routine, tell the user and stop.
 
 You need Claude Desktop's session tools (`start_session`, `SendMessage`, `list_sessions`) and the question tool (`AskUserQuestion`). Load any that are deferred with ToolSearch. If this host has no `start_session`, say that conducting needs the Claude desktop app and stop: do not do the work here or in subagents instead.
 
