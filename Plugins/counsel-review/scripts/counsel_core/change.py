@@ -284,7 +284,7 @@ def collect_peer(repo, target, run_id, kind=None, runner=None) -> dict:
     fetched = gitx.ok(['fetch', '--quiet', 'origin', f"+refs/heads/{pr['base']}:{remote_base}"], root)
     base_ref = remote_base if fetched or gitx.ok(['rev-parse', '--verify', '--quiet', remote_base], root) else pr['base']
     base_sha = gitx.merge_base(root, base_ref, head_sha)
-    wt = paths.local_dir('worktrees') / run_id
+    wt = paths.worktrees_dir() / run_id
     wt.parent.mkdir(parents=True, exist_ok=True)
     gitx.run(['worktree', 'add', '--detach', '--quiet', str(wt), head_sha], root)
     try:

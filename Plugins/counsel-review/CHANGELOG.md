@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0
+
+- A `review` job pack (`persona.json`, `packs/review.json`, `scripts/pack.py`) lets Orchestra's engine run a
+  review: Orchestra 0.12.2 or later, `orchestra.py pack-start --pack counsel-review:review`. Nothing uses it yet:
+  the command, the app and automatic reviews work as before, and Orchestra is not required.
+
 ## 0.10.3
 
 - Security: the reviewers' git refuses paths outside the repository, which `git diff` would have read.
