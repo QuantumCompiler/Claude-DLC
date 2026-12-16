@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
-  AppShell, Badge, Banner, Button, Card, EmptyState, FooterBar, Grid, Icon, IconButton, LevelBadge, Markdown, Mono, PageHeader, Panel,
+  AppShell, Badge, Banner, Button, Card, Diff, EmptyState, FooterBar, Grid, Icon, IconButton, LevelBadge, Markdown, Mono, PageHeader, Panel,
   Progress, QrCode, SearchBar, Section, Segmented, Select, SideNav, Spinner, Stack, StatCard, TabBar, Table, Tabs, TextArea, TextField, Toast, Toggle,
   useTheme, type Column, type IconName, type Level, type Theme,
 } from '@ink/react'
@@ -204,6 +204,15 @@ const MARKDOWN_SAMPLE = `# A review skill
 swift test --filter CacheTests
 \`\`\``
 
+const DIFF_SAMPLE = `--- a/bugs.md
++++ b/bugs.md
+@@ -3,4 +3,5 @@
+ Look for logic errors.
+-Read the changed files.
++Read every changed file,
++and the tests beside it.
+ Report only what you can show.`
+
 function Fields() {
   const [q, setQ] = useState('')
   const [name, setName] = useState('sovereign-item')
@@ -226,6 +235,9 @@ function Fields() {
       </Card>
       <Card title="Markdown" subtitle="A small subset, drawn as elements: headings, lists, tables, code, bold, code, emphasis and http(s) links. Never HTML.">
         <Markdown text={MARKDOWN_SAMPLE} />
+      </Card>
+      <Card title="Diff" subtitle="A unified diff: added, removed and hunk lines tinted, context plain. Text only, never HTML.">
+        <Diff text={DIFF_SAMPLE} />
       </Card>
     </Section>
   )

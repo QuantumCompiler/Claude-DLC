@@ -7,10 +7,11 @@ import { Automation } from './views/Automation'
 import { Home } from './views/Home'
 import { Routines } from './views/Routines'
 import { Settings } from './views/Settings'
+import { Store } from './views/Store'
 
 /** The views this app draws. Every other view is still the old page's, at /counsel-review/classic.
  *  Keep in step with MOVED in assets/app.html. */
-const MOVED = ['home', 'automation', 'routines', 'settings']
+const MOVED = ['home', 'automation', 'routines', 'store', 'settings']
 
 const VIEWS = ['home', 'reviews', 'automation', 'routines', 'create', 'store', 'settings']
 
@@ -155,6 +156,7 @@ export function App() {
       {view === 'home' && <Home key={shown.current.n} onInbox={setWaiting} />}
       {view === 'automation' && <Automation key={shown.current.n} />}
       {view === 'routines' && <Routines key={shown.current.n} rest={route.rest} />}
+      {view === 'store' && <Store key={shown.current.n} rest={route.rest} />}
       {view === 'settings' && <Settings key={shown.current.n} rest={route.rest} />}
     </AppShell>
   )
