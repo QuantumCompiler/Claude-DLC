@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.17.0
+
+Foundry's app is both sides, building and reviewing. Needs Orchestra 0.17.0.
+
+- **Home** is titled Foundry, shows what is running across builds, ports and reviews, and has **New build** beside
+  **New review**.
+- **Build** pages: Build runs (each run's report, checks, reviews and change), New build, and Routines & Rules (build
+  routines, build skills and rules files). The navigation has Build, Counsel Review and shared pages; Projects counts
+  builds too.
+- **New build** hands `/foundry:run build …` to the Claude Code session behind the app, or shows it to run when none
+  is listening. It can't be started from the phone.
+- **Create** makes build routines, build skills and rules files, saved to your own Orchestra folders.
+
+## 0.16.4
+
+- Says how it is previewed, for the servers list Orchestra writes.
+
 ## 0.16.3
 
 - A clone of a repository on this computer (of a worktree, say) is that repository's project. Temporary folders and

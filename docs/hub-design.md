@@ -122,6 +122,16 @@ from several mods can share one line without naming each other is that plan's to
   `note` instead of `dist`: the hub shows it, with the `url` of each of its registry entries.
 - A framed page is told it is embedded by its frame's name, `ink-embedded`; Ink's `AppShell` then draws the page alone.
 
+## The servers list
+
+`orchestra_core/servers.py` writes the desktop app's `.claude/launch.json` (`/orchestra:create servers`): a **Hub**
+entry, Orchestra's, and one per installed plugin whose `app` has
+`"preview": {"run": [script, args...], "port": N, "needs": "{project}/file"}` (`{port}`, `{project}` and `{data}` are
+filled in; `needs` is optional). Entries it writes carry `"managedBy": "orchestra"`; all others are kept. No entry holds
+a token. The Hub entry is `page_server.py --preview PORT --plugins`: it shows the other plugins' apps and forwards only
+`GET`, because a preview's token is anyone's on this computer and so it must not start paid work or change anything in
+another plugin.
+
 ## The phone
 
 **The LAN phone mode of each app stays as it is today.** One thing the hub must not do: forward to other plugins on its

@@ -97,10 +97,11 @@ def app_of(name: str) -> dict | None:
     if not isinstance(declared, dict):
         return None
     title, icon = str(declared.get('title') or name), str(declared.get('icon') or 'doc')
+    preview = declared.get('preview')  # how the desktop app's servers list runs it: orchestra_core.servers
     note = declared.get('note')
     if declared.get('dist') is None and isinstance(note, str) and note:  # no app of its own: say so, and link out
         return {'id': name, 'title': title, 'icon': icon, 'nav': [], 'note': note, 'embed': False, 'ink': None,
-                'root': root, 'data': found['data'], 'server': None, 'dist': None}
+                'root': root, 'data': found['data'], 'server': None, 'dist': None, 'preview': preview}
     dist = _inside(root, declared.get('dist'))
     if dist is None or not (dist / 'index.html').is_file():
         return None
@@ -118,7 +119,8 @@ def app_of(name: str) -> dict | None:
         return None
     return {'id': name, 'title': title, 'icon': icon, 'note': None,
             'nav': nav, 'dist': dist, 'root': root, 'data': found['data'], 'server': server,
-            'embed': not INLINE_SCRIPT.search(page), 'ink': _ink_version(dist.parent)}
+            'embed': not INLINE_SCRIPT.search(page), 'ink': _ink_version(dist.parent),
+            'preview': preview}
 
 
 def apps() -> list[dict]:

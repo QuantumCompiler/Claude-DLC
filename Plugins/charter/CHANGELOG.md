@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.4
+
+- Says how its atlas is previewed, for the servers list Orchestra writes.
+
 ## 0.2.3
 
 - Declares itself to the Orchestra hub, and records its atlas's address there.
