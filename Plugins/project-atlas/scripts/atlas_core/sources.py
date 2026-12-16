@@ -1,4 +1,4 @@
-"""Where the Project Atlas gets its tickets: GitHub Issues or Jira, turned into one plain model.
+"""Where the Project Atlas gets its tickets: ticket files in the repository, GitHub Issues or Jira, turned into one plain model.
 
 The tracker is the authority; this module only reads it. If the tracker cannot be reached the build
 stops: it never falls back on a document or an old copy. The model (references/model.md):
@@ -12,7 +12,8 @@ stops: it never falls back on a document or an old copy. The model (references/m
 
 Standard library only.
 """
-import json, re, subprocess, sys
+import json, os, re, subprocess, sys
+import backlog
 from render import anchor
 
 def run(*cmd):
@@ -75,6 +76,79 @@ def github_merges(repo, key_pattern):
         out.append({'name': p['headRefName'], 'title': p['title'], 'number': p['number'], 'url': p['url'], 'merged_at': p['mergedAt'],
                     'commits': [c['sha'] for c in commits], 'tickets': sorted(named)})
     return out
+
+# ---------------------------------------------------------------- the ticket files
+
+def files(cfg, root):
+    """The queue of ticket files in the repository (`source: {"kind": "files", "dir": ...}`): tickets/<n>.md
+    and releases.md in `dir`, which is from the repository root `root`. `cfg` is the whole configuration
+    (a bare source dict also works, with no blob link). A release is a group. A queue with problems stops
+    the build with the problems listed: a ticket read wrongly may be hidden or offered too early."""
+    src = cfg.get('source', cfg); d = src['dir'].strip('/')
+    qdir = os.path.join(str(root), d)
+    T, probs = backlog.scan(qdir)
+    if probs: sys.exit(f'The ticket files in {d} have problems; fix them, then build again:\n' + '\n'.join(probs))
+    blob = ((cfg.get('links') or {}).get('blob_base') or '').rstrip('/')
+    prios = ['p1', 'p2', 'p3']
+    tickets = []
+    for n, t in sorted(T.items()):
+        tickets.append({
+            'key': f'#{n}', 'title': t['title'], 'url': f'{blob}/{d}/tickets/{n}.md' if blob else '',
+            'open': t['state'] == 'open', 'cancelled': t['state'] == 'cancelled',
+            'in_progress': 'in-progress' in t['flags'], 'needs_decision': 'needs-decision' in t['flags'],
+            'split_first': 'split-first' in t['flags'], 'kind': t['type'], 'priority': t['priority'],
+            'order': (prios.index(t['priority']) if t['priority'] in prios else len(prios), n),
+            'group': t['release'], 'labels': list(t['flags']), 'body': t['body'],
+            'blocked_by': [f'#{b}' for b in t['blocked_by']], 'closed_at': t['closed'], 'updated_at': t['created']})
+    groups = {r['title']: {'description': r['description'], 'url': '', 'state': r['state'],
+                           'pr': r['pr'], 'pr_status': r['pr_status']} for r in backlog.releases(qdir)}
+    return {'source': {'kind': 'files', 'name': src.get('name', 'the ticket files')}, 'tickets': tickets, 'groups': groups}
+
+def git(root, *args):
+    r = subprocess.run(['git', '-C', str(root), *args], capture_output=True, text=True)
+    if r.returncode: sys.exit(f'git {" ".join(args[:2])} failed: {r.stderr.strip()}')
+    return r.stdout
+
+def closed_in(root, rev, tickets_dir):
+    """The numbers of the tickets whose files said closed as of that commit."""
+    r = subprocess.run(['git', '-C', str(root), 'grep', '-l', '-e', '^state: closed$', rev, '--', tickets_dir], capture_output=True, text=True)
+    if r.returncode > 1: sys.exit(f'git grep failed: {r.stderr.strip()}')   # 1 only means no file matched
+    return {int(n) for n in re.findall(r'/(\d+)\.md$', r.stdout, flags=re.M)}
+
+def files_merges(cfg, root):
+    """Merged pull requests, oldest first, read from the merge commits on the main branch with git alone:
+    each with its branch, title, merge date, commits, and the tickets it shipped. A commit's body names its
+    ticket as '#n'; older commits marked it '(#n)' in the subject. No git repository gives no merges."""
+    def ok(*args):
+        try: return subprocess.run(['git', '-C', str(root), *args], capture_output=True).returncode == 0
+        except OSError: return False
+    if not ok('rev-parse', '--git-dir'): return []
+    main = (cfg.get('releases') or {}).get('main') or 'main'
+    ref = next((r for r in (f'origin/{main}', main) if ok('rev-parse', '-q', '--verify', r)), None)
+    if not ref: return []
+    blob = ((cfg.get('links') or {}).get('blob_base') or '')
+    gh = re.match(r'https://github\.com/([^/\s]+)/([^/\s]+)', blob)
+    pull = f'https://github.com/{gh.group(1)}/{gh.group(2)}/pull/' if gh else ''
+    tdir = cfg['source']['dir'].strip('/') + '/tickets'
+    prs = []
+    for rec in git(root, 'log', '--merges', '--first-parent', '--reverse', '--format=%H%x1f%P%x1f%cI%x1f%B%x1e', ref).split('\x1e'):
+        if not rec.strip(): continue
+        h, parents, when, msg = rec.strip('\n').split('\x1f', 3)
+        m = re.match(r'Merge pull request #(\d+) from [^/\s]+/(\S+)', msg)
+        ps = parents.split()
+        if not m or len(ps) < 2: continue
+        lines = [l for l in msg.split('\n')[1:] if l.strip()]
+        log = git(root, 'log', '--format=%H%x1f%B%x1e', f'{ps[0]}..{ps[1]}').split('\x1e')
+        commits = [c.strip('\n').split('\x1f', 1) for c in log if c.strip()]
+        parts = [text.partition('\n\n') for _, text in commits]
+        marked = {int(n) for sub, _, _ in parts for n in re.findall(r'\(#(\d+)\)', sub)}
+        named = {int(n) for _, _, text in parts for n in re.findall(r'(?<![\w/&])(?<!PR )(?<!pull request )#(\d+)\b', text, flags=re.I)}
+        # a body also mentions tickets it only files or cites, so it counts only for one this merge closes
+        if named: named &= closed_in(root, h, tdir) - closed_in(root, ps[0], tdir)
+        prs.append({'name': m.group(2), 'title': lines[0] if lines else m.group(2), 'number': int(m.group(1)),
+                    'url': pull + m.group(1) if pull else '', 'merged_at': when, 'commits': [c for c, _ in commits],
+                    'tickets': [f'#{n}' for n in sorted(marked | named)]})
+    return prs
 
 # ---------------------------------------------------------------- Jira
 
@@ -166,15 +240,19 @@ def html_to_markdown(text):
 
 # ---------------------------------------------------------------- entry
 
-def load(cfg, files=None):
-    """The model for one configuration. `files` are saved Jira search results (Jira only)."""
+def load(cfg, tickets=None, root='.'):
+    """The model for one configuration. `tickets` are saved Jira search results (Jira only); `root` is
+    the repository root, which a files source reads its queue and its merges from."""
     src = cfg['source']; kind = src['kind']
     if kind == 'github': model = github(src)
+    elif kind == 'files': model = files(cfg, root)
     elif kind == 'jira':
-        if not files: sys.exit('A Jira source needs its saved search results: pass them with --tickets (references/sources.md says how to save them).')
-        model = jira(src, files)
-    else: sys.exit(f'Unknown source kind {kind!r}: use "github" or "jira".')
+        if not tickets: sys.exit('A Jira source needs its saved search results: pass them with --tickets (references/sources.md says how to save them).')
+        model = jira(src, tickets)
+    else: sys.exit(f'Unknown source kind {kind!r}: use "files", "github" or "jira".')
     model = finish(model)
     m = cfg.get('merges')
-    if m and m.get('repo'): model['merges'] = github_merges(m['repo'], cfg['_key_pattern'])
+    if kind == 'files':
+        if m: model['merges'] = files_merges(cfg, root)
+    elif isinstance(m, dict) and m.get('repo'): model['merges'] = github_merges(m['repo'], cfg['_key_pattern'])
     return model

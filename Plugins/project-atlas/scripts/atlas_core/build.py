@@ -46,9 +46,9 @@ def opt(path, default=None):
         cur = cur[k]
     return cur
 KIND = CFG['source']['kind']
-KEYP = opt('source.key_pattern') or (r'#\d+' if KIND == 'github' else r'[A-Z][A-Z0-9]+-\d+')
+KEYP = opt('source.key_pattern') or (r'#\d+' if KIND in ('github', 'files') else r'[A-Z][A-Z0-9]+-\d+')
 CFG['_key_pattern'] = KEYP
-SRC_NAME = opt('source.name') or ('GitHub' if KIND == 'github' else 'Jira')
+SRC_NAME = opt('source.name') or {'github': 'GitHub', 'files': 'the ticket files'}.get(KIND, 'Jira')
 PANELS = {k.lower(): v for k, v in (opt('panels') or ({'description': 'note', 'acceptance criteria': 'tip', 'constraints': 'warn', 'notes': 'imp'} if KIND == 'jira' else {})).items()}
 d_ = datetime.date.today(); TODAY = f'{d_.day} {d_.strftime("%B %Y")}'
 esc = html.escape
@@ -74,7 +74,7 @@ inline = render.inline
 
 # ---- the tracker
 if A.model: MODEL = sources.finish(json.loads(pathlib.Path(A.model).read_text()))
-else: MODEL = sources.load(CFG, A.tickets)
+else: MODEL = sources.load(CFG, A.tickets, ROOT)
 if A.dump: pathlib.Path(A.dump).write_text(json.dumps(MODEL, indent=1))
 for t in MODEL['tickets']: t['order'] = tuple(t['order'])
 TICKETS = MODEL['tickets']; BY = {t['key']: t for t in TICKETS}; GROUPS_INFO = MODEL.get('groups', {}); MERGES = MODEL.get('merges', [])
@@ -103,11 +103,20 @@ def items(blocks):
         if b[1] == 0 or not out: out.append(node)
         else: out[-1][2].append(node)
     return ps, out
-REF = re.compile(r'\(?\[(' + KEYP + r')\]\((https?://[^)]+)\)\)?')
-def keys(text): return [k for k, _ in REF.findall(text)]
+if KIND == 'files':
+    # a link to a ticket file (…backlog/tickets/<n>.md, relative or a full URL) is a reference to ticket #<n>
+    _qb = re.escape(posixpath.basename(opt('source.dir', '').rstrip('/')) or 'backlog')
+    _file = r'(?:[^)\s]*/)?' + _qb + r'/tickets/%s\.md(?:#[^)\s]*)?'
+    REF = re.compile(r'\(?\[[^\]]*\]\(' + _file % r'(\d+)' + r'\)\)?')
+    LTEXT, LTARGET = r'[^\]]*', _file % r'\d+'
+    def keys(text): return ['#' + n for n in REF.findall(text)]
+else:
+    REF = re.compile(r'\(?\[(' + KEYP + r')\]\((https?://[^)]+)\)\)?')
+    LTEXT, LTARGET = '(?:' + KEYP + ')', r'[^)]+'
+    def keys(text): return [k for k, _ in REF.findall(text)]
 def strip_ref(text):
-    text = re.sub(r'\s*\(\[(?:' + KEYP + r')\]\([^)]+\)\)', '', text)
-    return re.sub(r'^\[(?:' + KEYP + r')\]\([^)]+\)\s*—\s*', '', text)
+    text = re.sub(r'\s*\(\[' + LTEXT + r'\]\(' + LTARGET + r'\)\)', '', text)
+    return re.sub(r'^\[' + LTEXT + r'\]\(' + LTARGET + r'\)\s*—\s*', '', text)
 FEATCODE = re.compile(opt('roadmap.feature_code', r'^([A-Z]{1,3}\d+[a-z]?)\s—\s(.*)$'))
 def split_feature(text):
     """'**F1 — Title**: rest' -> (code, title, rest). An item with no bold lead is all title."""
@@ -471,7 +480,7 @@ path = ''.join(f'<li class="{st}"><a href="{href}" class="sx"><span class="sn">{
 docs_named = ', '.join(f'<code>{esc(p.name)}</code>' for p in (ROADMAP, SPEC, RECORDS) if p)
 goal_html = (f'<div class="goal"><p class="gl">The goal</p>' + (f'<p class="gone">{inline(one)}</p>' if one else '')
              + (clamp(f'<p>{inline(goal)}</p>', True) if goal else '')
-             + f'<p class="asof">Built on {TODAY} from {docs_named + " and " if docs_named else ""}{esc(SRC_NAME)}. {esc(SRC_NAME)} is the authority on every ticket; this page is a copy for reading.</p></div>')
+             + f'<p class="asof">Built on {TODAY} from {docs_named + " and " if docs_named else ""}{esc(SRC_NAME)}. {esc(SRC_NAME[:1].upper() + SRC_NAME[1:])} {"are" if KIND == "files" else "is"} the authority on every ticket; this page is a copy for reading.</p></div>')
 eyebrow = esc(opt('eyebrow', project))
 home = (f'<section class="page" id="home" data-page="home">{topbar("home")}<main class="main">{searchbox(True)}<section class="card home">'
         f'<p class="eyebrow">{eyebrow}</p><h1>{esc(title)}</h1>{goal_html}'

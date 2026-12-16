@@ -50,7 +50,7 @@ Plugins/project-atlas/
     backlog/    SKILL.md                 (hidden: read and change the queue)
   hooks/{hooks.json,register.tsx}        the button above the prompt
   scripts/atlas.py                       one entry point: build, check, gate, queue, serve, status
-  scripts/atlas_core/                    config, sources/{files,github,jira}, model, render, gate, plan
+  scripts/atlas_core/                    config, sources (files, github, jira), backlog, model, render, gate, plan
   assets/style.css
   tests/
 ```
