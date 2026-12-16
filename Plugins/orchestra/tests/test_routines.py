@@ -159,18 +159,20 @@ class SkillAndRoutineTest(Base):
 
     def test_read_job_drops_sections_and_front_matter(self):
         title, job = routines.read_job(TICKET, ["Comments"])
-        self.assertEqual(title, "42 Add a clamp option")
+        self.assertEqual(title, "42 Add a clamp option (#42)")
         self.assertIn("### Detail", job)
         self.assertIn("## Acceptance", job)
         self.assertNotIn("Old discussion", job)
         self.assertNotIn("number: 42", job)
+        title, _ = routines.read_job('---\nnumber: 9\ntitle: "Stop on the end token"\n---\n> ## Goal\nx\n', [])
+        self.assertEqual(title, "Stop on the end token (#9)")
 
 
 class BuildByRoutineTest(Base):
     def test_routine_build(self):
         st = self.start("--routine", "item", "--job", "ticket.md", "--files", "Sources/Sampler.swift")
         r = st["rules"]
-        self.assertEqual(r["title"], "42 Add a clamp option")
+        self.assertEqual(r["title"], "42 Add a clamp option (#42)")
         self.assertTrue(r["job"].startswith("A Swift project."))
         self.assertIn("## Goal", r["job"])  # the ticket's headings are kept as they are
         self.assertIn("From build skill layer-law", r["draft"])
