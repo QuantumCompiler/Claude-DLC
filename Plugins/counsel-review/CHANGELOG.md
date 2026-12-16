@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.1
+
+- The button above the prompt shares one row with other Claude-DLC plugins' buttons, through the shared
+  `buttonRow` file. Orchestra no longer has to place it.
+
 ## 0.9.0
 
 - The web app moves to React 19 and TypeScript on Ink 0.1.0, the house design system. Its source is in `app/` and the built app is committed in `app/dist/`, so installing the plugin still needs only Python. The views, the data and the behaviour are the same as before; the old single page is gone.

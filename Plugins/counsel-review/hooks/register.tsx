@@ -17,6 +17,7 @@ import type { Attached, Block, Chat, Turn } from '../src/creator'
 import { BROWSER, answerText, buttonLabel, tabFor } from '../src/pane'
 import { autoToast, countsText, requestToast, statusLine } from '../src/status'
 import type { AutoEntry, HelperState, NewRequest } from '../src/status'
+import { buttonRow } from '../vendor/ink-mod/buttonRow'
 
 const CREATE_STEPS = 12 // model calls in one go before the creator must hand back to the person
 const POLL_MS = 3000
@@ -508,22 +509,17 @@ export const register: Register = on => {
   })
 
   // The Counsel Review button above the prompt: a press opens the app's home page, as /counsel-review does,
-  // with no model call. It shows how many review requests wait for you. The button is also a component
-  // other plugins may place in their own row (Orchestra puts it beside its own, so the two share one row).
+  // with no model call. It shows how many review requests wait for you. buttonRow puts it in one row with the
+  // buttons of other plugins that use the same file (Ink/mod/buttonRow.tsx).
   on('ui.render', { plugin: 'counsel-review', component: 'openButton' }, ($, e) => {
     const { Button } = $.ui.resolve(e)
     return (
-      <Button key={`counsel-open-${e.requestId}`} label={buttonLabel(last?.waiting ?? 0)} onPress={() => {
+      <Button key={`claude-dlc-button-counsel-review-${e.requestId}`} label={buttonLabel(last?.waiting ?? 0)} onPress={() => {
         showView($, '').catch(error => $.ui.toast(failed('Could not open the app', error)))
       }} />
     )
   })
-
-  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (e.props.hasSurvey) return next(e)
-    const { Box } = $.ui.resolve(e)
-    return <Box>{await $.ui.render({ plugin: 'counsel-review', component: 'openButton', props: {} })}</Box>
-  })
+  buttonRow(on)
 
   on('command.run', { command: 'counsel-review' }, async ($, e) => {
     const parsed = parseArgs(e.args)
