@@ -1,0 +1,15 @@
+{
+  "name": "project-atlas-local",
+  "description": "Local development marketplace holding the project-atlas plugin from this folder.",
+  "owner": {
+    "name": "Taylor"
+  },
+  "plugins": [
+    {
+      "name": "project-atlas",
+      "source": "./",
+      "description": "Builds a project's Project Atlas, one page published as a Claude artifact, from the project's own files or tracker.",
+      "version": "0.1.0"
+    }
+  ]
+}

@@ -15,6 +15,7 @@ commit.
 | Counsel Review | `Plugins/counsel-review` | Counsel Review | `counsel-review` | (its session's routine) |
 | Ink | `Ink` | Ink | `ink` | `cd Ink && npm ci && npm run build` |
 | Store | `Store/counsel-review` | Store | `store` | `counsel.py store check Store/counsel-review --main <origin/main's copy>` |
+| Project Atlas | `Plugins/project-atlas` | Project Atlas | `project-atlas` | `python3 tests/run.py` and `python3 -m unittest discover -s tests` in the plugin |
 | create-mvvm-architecture | `Skills/create-mvvm-architecture` | Create MVVM Architecture | `skill` | `python3 .claude/orchestra/checks/check_skill.py Skills/*` |
 | create-project-atlas | `Skills/create-project-atlas` | Create Project Atlas | `skill` | the skill check, then `python3 tests/run.py` in the skill |
 | create-project-structure | `Skills/create-project-structure` | Create Project Structure | `skill` | `python3 .claude/orchestra/checks/check_skill.py Skills/*` |
