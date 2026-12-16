@@ -1,0 +1,13 @@
+{
+  "name": "@ink/workspace",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Ink: the house style for Taylor's Claude Code plugins and MCP servers.",
+  "workspaces": ["tokens", "react", "gallery"],
+  "scripts": {
+    "tokens": "node tokens/build.mjs",
+    "contrast": "node tokens/contrast.mjs",
+    "gallery": "npm run tokens && npm --workspace gallery run dev",
+    "build": "npm run tokens && npm run contrast && npm --workspace react run typecheck && npm --workspace gallery run build"
+  }
+}

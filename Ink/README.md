@@ -1,0 +1,37 @@
+# Ink
+
+The house style for every Claude Code plugin and MCP server in Claude-DLC: one set of tokens (colors, type,
+space, corners) and one React component library, so Orchestra, counsel-review and every future plugin look like
+they belong together. The design is in [`../docs/ink-design.md`](../docs/ink-design.md).
+
+| Folder | What it is |
+|---|---|
+| `tokens/` | `tokens.json`, the only source of values. `build.mjs` makes `dist/tokens.css` (custom properties named `--ink-*`, light and dark) and `dist/tokens.ts`. `contrast.mjs` checks every text and background pair against WCAG. |
+| `react/` | `@ink/react`: React 19 components styled by CSS Modules that read tokens only. |
+| `gallery/` | A page showing every token and component in light and dark. |
+| `brands/` | Token overrides for a brand (the work brand comes later): `node tokens/build.mjs --brand <name>`. |
+
+## Using it
+
+```bash
+npm install            # once, in Ink/
+npm run gallery        # the gallery at http://localhost:5199
+npm run build          # tokens, contrast check, type check, gallery build
+```
+
+In a page: import `@ink/tokens/tokens.css`, then `@ink/react/base.css`, then components from `@ink/react`.
+
+## Rules
+
+- Every value comes from a token: no hex colors or pixel sizes in a component. A value that is missing becomes a
+  token first.
+- System fonts only: `--ink-font-ui` for the interface, `--ink-font-mono` for code, paths, ids and figures.
+- One primary button per view. Hairline borders; shadows only on menus, popovers and dialogs.
+- `npm run contrast` must pass after any color change.
+- The theme follows the system unless the page sets `data-theme="light"` or `"dark"` on `<html>` (`useTheme`).
+
+## Components (0.1.0)
+
+`AppShell`, `SideNav`, `Tabs`, `PageHeader`; `Button`, `IconButton`; `TextField`, `SearchBar` (press `/` to
+focus it), `Select`, `Toggle`; `Card`, `Panel`, `StatCard`; `Badge`, `LevelBadge`; `Table` (sortable);
+`Banner`, `EmptyState`, `Progress`, `Spinner`, `Toast`; `Stack`, `Grid`, `Section`, `Mono`; `Icon`.
