@@ -218,6 +218,11 @@ One writer per file or field. Anyone may read.
 | Review runs and reports | foundry (its own data folder, plus a ticket comment through the build) |
 | `.claude/<id>/` | that persona |
 
+### Projects
+
+Every persona names a project the same way and records that it worked there in a shared registry, which is how one
+persona learns what another has touched without reading its files: [projects-design](projects-design.md) (proposed).
+
 ### UI
 
 [hub-design](hub-design.md) makes Orchestra's app the one place for every plugin's app.
