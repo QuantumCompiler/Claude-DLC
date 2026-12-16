@@ -49,7 +49,7 @@ def gate_message(rel: str, size: int, lines: int, digest_ok: bool) -> str:
     msg = (f"Orchestra read gate: {rel} is {kb:,.0f} KB ({lines:,} lines). Reading it whole puts all of it in "
            f"context for the rest of the session. ")
     if digest_ok:
-        msg += ("If you need one fact from it, ask the orchestra:orchestra-digest agent with a two-line prompt "
+        msg += ("If you need one fact from it, ask the foundry:digest agent with a two-line prompt "
                 "'FILE: <path>' and 'QUESTION: <one specific question>'. ")
     msg += ("If you know where to look, Grep for it or Read with offset and limit. "
             "If you really need the whole file, read it again: the gate stops each file only once.")

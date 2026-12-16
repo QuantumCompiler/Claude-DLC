@@ -25,15 +25,16 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from . import project_key as pkey  # a copy: Shared/projects/sync.py writes it
-from .settings import PLUGIN_ROOT
 
-READER = "orchestra:orchestra-digest"
-DEEP_READER = "orchestra:orchestra-digest-deep"
+# The readers are Foundry's agents; the cache and the hooks stay here (decision 13).
+READER = "foundry:digest"
+DEEP_READER = "foundry:digest-deep"
 READERS = {READER: "reader", DEEP_READER: "deep"}
-AGENT_FILES = {
-    "reader": PLUGIN_ROOT / "agents" / "orchestra-digest.md",
-    "deep": PLUGIN_ROOT / "agents" / "orchestra-digest-deep.md",
-}
+READERS_BY_TIER = {"reader": READER, "deep": DEEP_READER}
+# Reader costs in the records: the agents' names now, and as Orchestra's own before they moved.
+AGENT_LABELS = ("foundry:digest", "orchestra:orchestra-digest")
+NEEDS = "Digest's readers are Foundry's agents, and Foundry is not installed."
+
 
 _FIELD = re.compile(r"^\s*(FILE|QUESTION)\s*:\s*(.+?)\s*$", re.IGNORECASE | re.MULTILINE)
 
@@ -91,8 +92,30 @@ def file_fingerprint(path: Path) -> str:
 ALIASES = {"haiku", "sonnet", "opus", "fable"}
 
 
+def agent_file(tier: str) -> Path:
+    """The reader's agent file in the Foundry that is beside Orchestra or installed."""
+    from . import packs  # here: packs imports this module
+    try:
+        root = packs.find_plugin("foundry")["root"]
+    except packs.PackError:
+        raise DigestRequestError(NEEDS) from None
+    path = root / "agents" / f"{READERS_BY_TIER[tier].partition(':')[2]}.md"
+    if not path.is_file():
+        raise DigestRequestError(NEEDS)
+    return path
+
+
+def installed() -> bool:
+    """Whether Digest can be offered at all."""
+    try:
+        agent_file("reader")
+    except DigestRequestError:
+        return False
+    return True
+
+
 def agent_model(tier: str) -> str:
-    m = re.search(r"^model:\s*(\S+)\s*$", AGENT_FILES[tier].read_text(), re.MULTILINE)
+    m = re.search(r"^model:\s*(\S+)\s*$", agent_file(tier).read_text(), re.MULTILINE)
     return m.group(1) if m else "inherit"
 
 
@@ -113,7 +136,7 @@ def model_override(tier: str, setting: str) -> tuple[str | None, str]:
 
 
 def instructions_version(tier: str) -> str:
-    return hashlib.sha256(AGENT_FILES[tier].read_bytes()).hexdigest()[:12]
+    return hashlib.sha256(agent_file(tier).read_bytes()).hexdigest()[:12]
 
 
 def cache_key(fingerprint: str, question: str, model: str, version: str) -> str:

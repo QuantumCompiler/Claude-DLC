@@ -54,7 +54,7 @@ The menu shows three commands. Each is a short router: with arguments it does wh
 | `/orchestra:info why` | Explains this session's latest read-gate, output-filter and Digest decisions |
 | `/orchestra:info routines [show <name> \| check]` | The same list, show and check of routines and build skills |
 
-Four skills are hidden from the menu (`user-invocable: false`) and stay open to the model: `build`, `port`, `routines` and `digest`.
+Skills hidden from the menu (`user-invocable: false`) and open to the model: `build`, `port`, `routines` and `run`.
 
 ### Old names
 
@@ -70,7 +70,7 @@ The old commands still work for two releases, through the mod (`src/oldnames.ts`
 | `/orchestra:open` | `/orchestra:info open` |
 | `/orchestra:cost`, `/orchestra:status`, `/orchestra:why` | `/orchestra:info cost`, `/orchestra:info status`, `/orchestra:info why` |
 | `/orchestra:routines …` | `/orchestra:info routines …` |
-| `/orchestra:conduct`, `/orchestra:info`, `/orchestra:digest` | unchanged |
+| `/orchestra:conduct`, `/orchestra:info` | unchanged |
 
 ### Build: a change in place
 
@@ -222,7 +222,7 @@ carry the same, one line each, and `routines show <name>` prints them readably. 
 
 The settings are read when the skill runs: after changing one, run `/orchestra:conduct` again. (The status line's name for any main session is also "Conductor", set by `roles.main`; it does not mean this skill is running.)
 
-Working in the background, with no command: **Digest** (the main model can ask a cheap reader one question about a large file; answers are cached by file content), the **read gate** (a whole read of a text file over 50 KB is stopped once, with a suggestion), and the **output filter** (long output from a successful build or test command is saved to a log and replaced by a summary; failing runs are never changed).
+Working in the background, with no command: **Digest** (the main model can ask a cheap reader one question about a large file; answers are cached by file content; the reader agents and the skill are [Foundry](../foundry/README.md)'s, so Digest is offered only where Foundry is installed), the **read gate** (a whole read of a text file over 50 KB is stopped once, with a suggestion), and the **output filter** (long output from a successful build or test command is saved to a log and replaced by a summary; failing runs are never changed).
 
 Every figure is computed from Claude Code's own session records and the prices in [config/rates.json](config/rates.json).
 
@@ -271,8 +271,8 @@ The names are Orchestra's own and can be changed in the settings, for example `{
 | Setting | Role | Default name |
 | --- | --- | --- |
 | `roles.main` | the main session | Conductor |
-| `roles.reader` | orchestra-digest | Reader |
-| `roles.deep_reader` | orchestra-digest-deep | Senior Reader |
+| `roles.reader` | foundry:digest | Reader |
+| `roles.deep_reader` | foundry:digest-deep | Senior Reader |
 | `roles.inventory` | orchestra-inventory | Inventory |
 | `roles.draft` | orchestra-draft | Drafter |
 | `roles.strong_draft` | orchestra-draft-strong | Senior Drafter |
@@ -320,8 +320,7 @@ Every setting, with its default and what it does, is in [config/settings.default
 | --- | --- |
 | `.claude-plugin/plugin.json` | Plugin manifest |
 | `.claude-plugin/marketplace.json` | Local marketplace entry for installing from this folder |
-| `skills/` | The three slash commands (`conduct`, `create`, `info`, each a router with `references/`), the hidden skills (`build`, `port`, `routines`, `digest`) |
-| `agents/` | Sub-agents: digest reader, inventory, draft, review (Tasks 03, 05), and the build playbook's draft and review |
+| `skills/` | The three slash commands (`conduct`, `create`, `info`, each a router with `references/`), the hidden skills (`build`, `port`, `routines`, `run`) |
 | `hooks/` | Gatekeeper hooks (Task 04), and the mod (`register.tsx`): status line, the **◆ Orchestra** button (the shared button row), and starting the settings page |
 | `src/` | The mod's pure logic: `statusline.ts`, `settings.ts`, `oldnames.ts` |
 | `scripts/` | Local scripts: settings, ledger, cache, controller, the settings page's server, and the job pack engine (`orchestra_core/packs.py`: `pack-start`, `pack-wait` and `pack-stop`: agents in parallel, a sign-in check, `cost_usd` in the result; nothing calls it yet, see `docs/job-packs-design.md`). A session start writes `<hub>/engine.json`. No model calls. |

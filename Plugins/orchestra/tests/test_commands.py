@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SKILLS = ROOT / "skills"
 VISIBLE = {"conduct", "create", "info"}
-HIDDEN = {"build", "digest", "routines", "port", "run"}
+HIDDEN = {"build", "routines", "port", "run"}
 
 
 def front_matter(path: Path) -> dict:

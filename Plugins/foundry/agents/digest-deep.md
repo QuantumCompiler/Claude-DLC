@@ -1,5 +1,5 @@
 ---
-name: orchestra-digest-deep
+name: digest-deep
 description: Second, stronger reader for a Digest answer that came back unsure. Same prompt as orchestra-digest. Use once per question, only after an unsure answer.
 tools: Read, Grep
 model: claude-sonnet-5-5

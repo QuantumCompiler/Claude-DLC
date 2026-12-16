@@ -60,6 +60,10 @@ It needs Python 3.11 or later, and `gh` for GitHub or `glab` for GitLab when rev
 
 You can also just ask: "review my branch", "review MR 97 and post it".
 
+**Digest**, the cheap reader for one question about a large file, is here too: its agents (`foundry:digest`,
+`foundry:digest-deep`) and a hidden skill. Orchestra's hooks cache the answers and route the calls, and its settings
+(`digest.*`) govern it.
+
 ## The status line
 
 While the plugin is installed, its item in the status line under the prompt shows mode · routine (what a bare run would do), then the run's progress or its counts:

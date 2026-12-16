@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Twenty file/question pairs through the Digest reader (as the session's agent), scored automatically.
 
-Usage: run.py <bench-copy> <out-dir> [--agent orchestra:orchestra-digest]
+Usage: run.py <bench-copy> <out-dir> [--agent foundry:digest]
 Right = every expected term appears in ANSWER (case-insensitive).
 Evidence = a cited LINES range overlaps the evidence range. Misses are printed in full for review.
 """
@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 from orchestra_core import digest as dg  # noqa: E402
 
 bench, out = Path(sys.argv[1]), Path(sys.argv[2])
-agent = sys.argv[sys.argv.index("--agent") + 1] if "--agent" in sys.argv else "orchestra:orchestra-digest"
+agent = sys.argv[sys.argv.index("--agent") + 1] if "--agent" in sys.argv else "foundry:digest"
 out.mkdir(parents=True, exist_ok=True)
 pairs = json.loads((Path(__file__).parent / "pairs.json").read_text())
 

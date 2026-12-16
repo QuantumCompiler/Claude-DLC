@@ -54,7 +54,8 @@ test('blank until the first read comes back', () => {
 })
 
 test("only Orchestra's agents count", () => {
-  expect(orchestraAgent('orchestra:orchestra-digest')).toBe('orchestra-digest')
+  expect(orchestraAgent('foundry:digest')).toBe('orchestra-digest')
+  expect(orchestraAgent('foundry:digest-deep')).toBe('orchestra-digest-deep')
   expect(orchestraAgent('general-purpose')).toBe(undefined)
   expect(orchestraAgent(undefined)).toBe(undefined)
 })
