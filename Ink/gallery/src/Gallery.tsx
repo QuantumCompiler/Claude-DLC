@@ -226,7 +226,7 @@ function Fields() {
           <Grid min="240px" gap={4}>
             <TextField label="Routine name" value={name} onChange={e => setName(e.target.value)} mono
               hint="Letters, numbers and hyphens." error={/^[a-z0-9-]+$/.test(name) ? undefined : 'Use letters, numbers and hyphens only.'} />
-            <Select label="Model" defaultValue="sonnet" options={[{ value: 'haiku', label: 'Haiku 5.5' }, { value: 'sonnet', label: 'Sonnet 5.5' }, { value: 'opus', label: 'Opus 5.5' }]} />
+            <Select label="Model" defaultValue="sonnet" options={[{ value: 'haiku', label: 'Haiku 5.5' }, { value: 'sonnet', label: 'Sonnet 5.5' }, { value: 'opus', label: 'Opus 5.5' }, { value: 'sonnet-next', label: 'Next model (not yet)', disabled: true }]} />
           </Grid>
           <TextArea label="Notes" rows={3} value={notes} onChange={e => setNotes(e.target.value)}
             hint="Anything the reviewers should keep in mind." error={notes.length > 200 ? 'Keep it under 200 characters.' : undefined} />

@@ -3,7 +3,7 @@ import { go } from '../../router'
 import type { StarterAnswer } from './types'
 
 /** Offered while no review skill can run: installs the missing ones, or the default routine, from the Store. */
-export function Starter({ starter }: { starter: StarterAnswer }) {
+export function Starter({ starter, primary = true }: { starter: StarterAnswer; primary?: boolean }) {
   const missing = starter.missing || []
   const note = starter.why
     + (missing.length ? ' They install in one step' : ' The default routine brings the ten general review skills (bugs, security, missing tests and seven more) in one install')
@@ -16,7 +16,7 @@ export function Starter({ starter }: { starter: StarterAnswer }) {
     <Card title="Install review skills to start">
       <p style={{ color: 'var(--ink-text-dim)' }}>{note}</p>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--ink-space-2)', marginTop: 'var(--ink-space-3)' }}>
-        <Button variant="primary" onClick={() => go(target)}>{label}</Button>
+        <Button variant={primary ? 'primary' : 'secondary'} onClick={() => go(target)}>{label}</Button>
         <Button onClick={() => go('#/store')}>Browse the Store</Button>
       </div>
     </Card>

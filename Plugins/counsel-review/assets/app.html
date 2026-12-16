@@ -944,10 +944,16 @@
   }
   var MOVED = ['home', 'automation', 'routines', 'create', 'store', 'settings'];  // the views the new page (app/) draws; keep in step with MOVED in app/src/App.tsx
   function go(hash) { if (location.hash === hash) show(); else location.hash = hash; }
+  /** Whether the new page draws this route: a moved view, or of Reviews the list, New Review, the latest review and
+   *  the runs pages (a review page, #/reviews/<run-id>, is still drawn here). Keep in step with drawnHere in app/src/App.tsx. */
+  function movedRoute(r) {
+    if (r.view === 'reviews') return !r.rest[0] || ['new', 'latest', 'runs'].indexOf(r.rest[0]) >= 0;
+    return MOVED.indexOf(r.view) >= 0;
+  }
   function show() {
     timers.forEach(clearInterval); timers = [];
     var r = route();
-    if (MOVED.indexOf(r.view) >= 0) { location.replace('/counsel-review' + location.hash); return; }
+    if (movedRoute(r)) { location.replace('/counsel-review' + location.hash); return; }
     current = r.view;
     document.querySelectorAll('#nav a').forEach(function (a) { a.classList.toggle('on', a.dataset.view === r.view); });
     viewEl.textContent = '';

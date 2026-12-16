@@ -48,7 +48,7 @@ export interface Outcome { posted?: string; markdown?: string; report?: string; 
 export function outcomeText(o?: Outcome | null): string {
   if (!o) return ''
   const parts: string[] = []
-  if (o.posted) parts.push(o.posted)
+  if (o.posted) parts.push('posted')
   if (o.markdown) parts.push('Markdown saved')
   if (!parts.length && o.report) parts.push('report generated')
   if (!parts.length && o.saved_at) parts.push('saved for later')

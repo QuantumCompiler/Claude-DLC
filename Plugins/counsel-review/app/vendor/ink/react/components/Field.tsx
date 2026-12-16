@@ -79,7 +79,8 @@ export function SearchBar({ value, onChange, slashToFocus = true, placeholder = 
   )
 }
 
-export type SelectProps = SelectHTMLAttributes<HTMLSelectElement> & FieldFrame & { options: { value: string; label: string }[] }
+/** `disabled` options are shown but can't be picked. */
+export type SelectProps = SelectHTMLAttributes<HTMLSelectElement> & FieldFrame & { options: { value: string; label: string; disabled?: boolean }[] }
 
 export function Select({ label, hint, error, options, id, ...rest }: SelectProps) {
   const auto = useId()
@@ -88,7 +89,7 @@ export function Select({ label, hint, error, options, id, ...rest }: SelectProps
     <Frame id={fid} label={label} hint={hint} error={error}>
       <div className={s.box}>
         <select id={fid} className={[s.input, s.select].join(' ')} {...rest}>
-          {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+          {options.map(o => <option key={o.value} value={o.value} disabled={o.disabled}>{o.label}</option>)}
         </select>
         <Icon name="chevron" size={14} />
       </div>

@@ -87,11 +87,17 @@ function Picker({ start, taken, onAttach, onAttachSelected }: {
   )
 }
 
-/** Folders and files that go with every review a routine runs, or with a Create message. `items` is what is attached; `onChange` gets the new list. */
-export function AttachField({ items, onChange, label = 'Attach a file or folder' }: {
+/** Folders and files that go with every review a routine runs, with a Create message, or with a New Review. `items` is what
+ *  is attached; `onChange` gets the new list. Compact (the default) is one button that opens the browser, closed again once
+ *  something is attached; `compact={false}` is the field of New Review (the path field and Browse… always there, paths in
+ *  full, a note when nothing is attached). `start` is the folder the browser opens on; `locked` stops removing and adding. */
+export function AttachField({ items, onChange, label = 'Attach a file or folder', compact = true, start = '', locked }: {
   items: AttachItem[]
   onChange: (items: AttachItem[]) => void
   label?: string
+  compact?: boolean
+  start?: string
+  locked?: boolean
 }) {
   const [browsing, setBrowsing] = useState(false)
   const [typed, setTyped] = useState('')
@@ -102,7 +108,7 @@ export function AttachField({ items, onChange, label = 'Attach a file or folder'
     setError('')
     if (taken.includes(path)) return
     if (items.length >= MAX) { setError('At most ' + MAX + ' folders and files.'); return }
-    setBrowsing(false)
+    if (compact) setBrowsing(false)
     setTyped('')
     onChange(items.concat({ path, kind }))
   }
@@ -124,22 +130,24 @@ export function AttachField({ items, onChange, label = 'Attach a file or folder'
     })
   }
 
+  const showPath = compact ? browsing : true
   return (
     <Stack gap={2}>
-      {(items.length > 0 || !browsing) && (
+      {(items.length > 0 || !browsing) && (compact || items.length > 0) && (
         <Stack row gap={2} align="center" wrap>
           {items.map((c, i) => (
             <span key={c.path} title={c.path}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--ink-space-1)', border: 'var(--ink-border) solid var(--ink-line)', borderRadius: 'var(--ink-radius-s)', paddingLeft: 'var(--ink-space-2)' }}>
               <Badge>{c.kind === 'file' ? 'file' : 'folder'}</Badge>
-              <Mono>{c.path.replace(/\/+$/, '').split('/').pop() || c.path}</Mono>
-              <IconButton icon="close" label="Remove" size="s" onClick={() => onChange(items.filter((_, j) => j !== i))} />
+              <Mono>{compact ? c.path.replace(/\/+$/, '').split('/').pop() || c.path : shortPath(c.path)}</Mono>
+              <IconButton icon="close" label="Remove" size="s" disabled={locked} onClick={() => onChange(items.filter((_, j) => j !== i))} />
             </span>
           ))}
-          {!browsing && <Button size="s" onClick={() => setBrowsing(true)}>{label}</Button>}
+          {compact && !browsing && <Button size="s" disabled={locked} onClick={() => setBrowsing(true)}>{label}</Button>}
         </Stack>
       )}
-      {browsing && (
+      {!compact && items.length === 0 && <span style={DIM}>None. Attach folders or files the reviewers should read, like a spec or design notes.</span>}
+      {showPath && (
         <>
           <Stack row gap={2} align="center">
             <div style={{ flex: 1 }}>
@@ -148,13 +156,15 @@ export function AttachField({ items, onChange, label = 'Attach a file or folder'
                 onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addTyped() } }} />
             </div>
             <Button onClick={addTyped}>Add</Button>
-            <Button onClick={() => { setBrowsing(false); setError('') }}>Done</Button>
+            <Button onClick={() => { setBrowsing(compact ? false : !browsing); setError('') }}>
+              {compact ? 'Done' : browsing ? 'Close browser' : 'Browse…'}
+            </Button>
           </Stack>
           {error && <span style={{ fontSize: 'var(--ink-text-s)', color: 'var(--ink-bad)' }}>{error}</span>}
-          <Picker start="" taken={taken} onAttach={add} onAttachSelected={addSelected} />
         </>
       )}
-      {!browsing && error && <span style={{ fontSize: 'var(--ink-text-s)', color: 'var(--ink-bad)' }}>{error}</span>}
+      {browsing && <Picker start={start} taken={taken} onAttach={add} onAttachSelected={addSelected} />}
+      {!showPath && error && <span style={{ fontSize: 'var(--ink-text-s)', color: 'var(--ink-bad)' }}>{error}</span>}
     </Stack>
   )
 }

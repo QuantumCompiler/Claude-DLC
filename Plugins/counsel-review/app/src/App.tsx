@@ -7,6 +7,7 @@ import { Automation } from './views/Automation'
 import { Create } from './views/Create'
 import type { ModState } from './views/create/types'
 import { Home } from './views/Home'
+import { Reviews } from './views/Reviews'
 import { Routines } from './views/Routines'
 import { Settings } from './views/Settings'
 import { Store } from './views/Store'
@@ -14,6 +15,12 @@ import { Store } from './views/Store'
 /** The views this app draws. Every other view is still the old page's, at /counsel-review/classic.
  *  Keep in step with MOVED in assets/app.html. */
 const MOVED = ['home', 'automation', 'routines', 'create', 'store', 'settings']
+
+/** Of Reviews, the list, New Review, the latest review and the runs pages are drawn here; a review page
+ *  (`#/reviews/<run-id>`) is still the old page's. Keep in step with moved() in assets/app.html. */
+const REVIEWS_HERE = ['new', 'latest', 'runs']
+const drawnHere = (view: string, rest: string[]): boolean =>
+  view === 'reviews' ? !rest[0] || REVIEWS_HERE.includes(rest[0]) : MOVED.includes(view)
 
 const VIEWS = ['home', 'reviews', 'automation', 'routines', 'create', 'store', 'settings']
 
@@ -71,7 +78,7 @@ export function App() {
   if (shown.current.route !== route) shown.current = { route, n: shown.current.n + 1 }
 
   const view = VIEWS.includes(route.view) ? route.view : 'home'
-  const moved = MOVED.includes(view)
+  const moved = drawnHere(view, route.rest)
 
   // A view not moved yet is the old page's, at the same hash.
   useEffect(() => {
@@ -158,7 +165,8 @@ export function App() {
         </Banner>
       )}
       {view === 'home' && <Home key={shown.current.n} onInbox={setWaiting} />}
-      {view === 'create' && <Create key={shown.current.n} chat={modState.chat} setChat={chat => setModState(s => ({ ...s, chat }))} />}
+      {view === 'reviews' && moved && <Reviews key={shown.current.n} rest={route.rest} onInbox={setWaiting} />}
+      {view === 'create' &&<Create key={shown.current.n} chat={modState.chat} setChat={chat => setModState(s => ({ ...s, chat }))} />}
       {view === 'automation' && <Automation key={shown.current.n} />}
       {view === 'routines' && <Routines key={shown.current.n} rest={route.rest} />}
       {view === 'store' && <Store key={shown.current.n} rest={route.rest} />}
