@@ -64,7 +64,7 @@ LOCKED = ('<!DOCTYPE html><meta charset="utf-8"><title>Counsel Review</title>'
           'works by itself in this browser.</p>')
 WAIT_SECONDS = 25
 MAX_BODY = 1 << 20
-CHAT_EVENTS = {'say', 'pick', 'save', 'talk', 'close', 'new_chat'}
+CHAT_EVENTS = {'say', 'pick', 'save', 'saved', 'talk', 'close', 'new_chat'}
 REVIEW_FIELDS = ('mode', 'target', 'routine', 'base', 'repo')
 
 
@@ -480,6 +480,24 @@ def bind(port: int, token: str, owner: str, handler, wait: float = 5.0, gone: fl
     return at(0), False
 
 
+def own_look() -> bytes | None:
+    """<data>/ui/custom.css, when the person has changed the look; no other file of ui/ is served."""
+    from counsel_core import kinds
+    try:
+        f = kinds.look_file()
+        return f.read_bytes() if f.is_file() else None
+    except OSError:
+        return None
+
+
+def with_look(page: str) -> bytes:
+    """The page, linking the person's own look after its own styles when there is one."""
+    if own_look() is not None:
+        link = '<link rel="stylesheet" href="/custom.css">'
+        page = page.replace('</head>', link + '</head>', 1) if '</head>' in page else page + link
+    return page.encode()
+
+
 def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str | None, owner: str = '', stop=None,
                  restart=None, phone_hosts: list | None = None, attempts=None,
                  assets: Path | None = None, preview: bool = False):
@@ -570,8 +588,8 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 self.send_header('Content-Length', '0')
                 self.end_headers()
             else:
-                self._send(200, page.replace('__TOKEN__', '').replace('__BUILD__', build)
-                           .replace('__PHONE__', '2' if phone.writes() else '1').encode(),
+                self._send(200, with_look(page.replace('__TOKEN__', '').replace('__BUILD__', build)
+                                          .replace('__PHONE__', '2' if phone.writes() else '1')),
                            'text/html; charset=utf-8', PAGE_POLICY)
             return True
 
@@ -579,10 +597,17 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             """A file of the new page, at /assets/<name>: one plain file name, of a known type. They hold no data,
             so no token; the Host check and, on the phone's listener, the phone's cookie still apply."""
             u = urlparse(self.path)
-            if not u.path.startswith('/assets/'):
+            if not (u.path.startswith('/assets/') or u.path == '/custom.css'):
                 return False
             if not self._host_ok() or (remote and not self._phone_ok()):
                 self._json(403, {'error': 'forbidden'})
+                return True
+            if u.path == '/custom.css':  # the person's own look (Create, Look of the app); it holds no data
+                css = own_look()
+                if css is None:
+                    self._json(404, {'error': 'not found'})
+                else:
+                    self._send(200, css, ASSET_TYPES['.css'])
                 return True
             name = unquote(u.path[len('/assets/'):])
             kind = ASSET_TYPES.get(Path(name).suffix.lower())
@@ -643,8 +668,8 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 self.end_headers()
                 return True
             relay.page_seen = time.monotonic()
-            self._send(200, page.replace('__TOKEN__', token).replace('__BUILD__', build)
-                       .replace('__PHONE__', '').encode(),
+            self._send(200, with_look(page.replace('__TOKEN__', token).replace('__BUILD__', build)
+                                      .replace('__PHONE__', '')),
                        'text/html; charset=utf-8', PAGE_POLICY)
             return True
 
@@ -729,6 +754,9 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 fn = {'/api/repos': lambda: repos.known(cwd), '/api/repo': lambda: repos.describe(arg),
                       '/api/folders': lambda: repos.folders(arg or None, files=(q.get('files') or [''])[0] == '1'), '/api/pr': lambda: repos.pr_link(arg, cwd)}[u.path]
                 return self._answer(fn)
+            if u.path == '/api/create/kinds':
+                from counsel_core import kinds
+                return self._answer(lambda: {'kinds': [{k: v for k, v in x.items() if k != 'guide'} for x in kinds.listing()]})
             if u.path == '/api/starter':
                 return self._answer(starter)
             if u.path == '/api/routines':

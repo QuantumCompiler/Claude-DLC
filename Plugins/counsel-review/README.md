@@ -2,7 +2,7 @@
 
 Counsel Review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.12.0 (see the [changelog](CHANGELOG.md)).
+Status: version 0.13.0 (see the [changelog](CHANGELOG.md)).
 
 Each review records which project it belongs to: the repository being reviewed, not the temporary checkout. The plugin writes the number of reviews per project to `~/.claude/hub` (or the folder in `CLAUDE_HUB_DIR`), counts only, never code or findings.
 
@@ -41,7 +41,7 @@ Every review ends the same way: the report in the conversation and the findings 
 | `/cr setup` | Opens **New Review**: the repository and branch to compare with, or a PR/MR link and (optionally) your local copy of its repository, plus the routine, then **Start review** |
 | `/cr pane` | Opens the latest review of this repository, with its findings |
 | `/counsel-review:routines` (or `/cr routines`) | Opens **Routines & Skills**; `/cr routines show <name>` opens that routine |
-| `/counsel-review:create` (or `/cr create`) | Opens **Create**, a chat that makes a new review skill or routine; see [Your own routines and skills](#your-own-routines-and-skills) |
+| `/counsel-review:create` (or `/cr create`) | Opens **Create**, a chat that makes or changes anything in the plugin; see [Your own routines and skills](#your-own-routines-and-skills) |
 | `/counsel-review:settings` (or `/cr settings`) | Opens **Settings**: the default mode, models, GitLab hosts, the comment signature and Git access tokens |
 | `/counsel-review:info` | The app's address on this computer, and on your phone with its code, printed in the conversation. See [On your phone](#on-your-phone) |
 
@@ -177,14 +177,16 @@ A routine is edited in a form: its title, every installed skill or the ones you 
 **A routine** is only a choice of skills, so it is a form: **New routine** under Routines & Skills (or **New routine with them** after selecting skills in the list). Give it a name, tick its skills (or every installed skill), and choose whether the hunter picks among them or all run, the minimum level and any notes. A name already taken is refused.
 Each skill is a row that opens, like a finding, to what it checks. The routine's own skills come first, numbered: drag one by its handle (or focus the handle and use the arrow keys) to set their order. Reviewers are started in that order, and findings of the same level are listed in it. A routine of every installed skill runs them in name order.
 
-**A review skill** is made in a chat: `/counsel-review:create` (or `/cr create`, or **New skill** under Routines & Skills) opens the app's **Create** view, separate from your main conversation.
+**Create** makes or changes anything the plugin holds from one chat: a review skill, a routine, an automation policy (saved switched off and in draft mode), a settings change (not phone access or the daily limit, which stay on Settings) or the app's look (`ui/custom.css` in your data folder, linked after the app's own styles; ask it to reset the look to delete it). Say what you want, or press one of its buttons. Build routines, build skills and rules files are listed there as still to come. A new kind is one entry in `scripts/counsel_core/kinds.py`.
 
-1. It asks what the skill should look for and what makes a finding Critical, Medium or Low, then drafts it in the store skills' shape. Asked for a routine, it points you to the New routine form.
+**A review skill** is made there too: `/counsel-review:create` (or `/cr create`, or **New skill** under Routines & Skills) opens the app's **Create** view, separate from your main conversation.
+
+1. It asks what the skill should look for and what makes a finding Critical, Medium or Low, then drafts it in the store skills' shape.
 2. It checks the draft and shows it as a card with **Save**, **Keep talking** and **Cancel**. Nothing is written until you press Save, and nothing that exists is ever replaced.
 
 The reply box grows as you type (Enter sends, Shift+Enter starts a new line) and can be resized by its corner.
 
-The mod runs the chat itself with this session's model, so there is no API key to set up and your main conversation sees none of it. The model can only list and read review skills, check a draft and propose it. Without the mod, the same command asks the same questions in the main conversation, and there it can also make a routine by picking installed skills.
+The mod runs the chat itself with this session's model, so there is no API key to set up and your main conversation sees none of it. The model can only list what exists, read review skills, check a draft and propose it. Without the mod, the same command asks the same questions in the main conversation, except that automation policies are saved only in the app.
 
 ## The store
 
@@ -276,7 +278,7 @@ The app is React on Ink, the house design system: its source is in `app/`, built
 | **Reviews** | A search of every review and its findings at the top, then **Running now**, **Waiting for your review** and **Completed**: every review on this machine, newest first, filtered by repository (it starts on the one you are in). Runs of the same branch or the same PR/MR are one row, with the newest run's findings and how many runs; it opens that review's runs, newest first, and each run's page links back to them (**All 8 runs · Run 7 of 8**). Completed sorts by newest, oldest, most findings or most runs, and you can select several reviews, as you select skills in Routines & Skills, to delete them (every run of each, after a yes). A review's runs page selects runs the same way, to open one or delete some. **New Review** opens the form (see below), then **Start review** |
 | A review | Everything about one review: what was reviewed, when, how long it took; its findings by level (click a count to hide a level), each opening to the code, the reasoning, what lies beyond the diff, the suggested fix and why the reviewer thinks it is real, with your own call on it (see below); the hunter's plan (which skills ran on which files, and which were skipped and why); the findings the checker dropped and why, folded under **Dropped** at the foot of Findings; the Generate report steps; and **Reports and posts**, every report and post with their threads and replies (see [Reports and posts](#reports-and-posts)). **Run again…** opens a dialog to run the review again with changes (see [Run again](#run-again)); **Delete** removes it for good, after asking |
 | **Routines & Skills** | Every routine (its skills, who picks them, the minimum level, its recent reviews) and every review skill in full, with the routines that use it. Ones installed from the store carry a **store** tag and link to their Store entry. Laid out like Reviews: each section has its controls on the right of its title and one list below. **Default:** beside Routines picks the one a bare `/cr self` and New Review start with (marked **default**). The search under Review skills looks through their whole text. Review skills can be filtered (yours or the store's, by routine, or in no routine), sorted (by name, by how many routines use them, yours first), and selected several at a time to **add them to a routine**, **take them out of one**, start a **new routine with them**, or **delete** them. **Edit** and **Delete** on each one (see [Editing and deleting](#editing-and-deleting)). **New routine** opens a form; **New skill** starts a Create chat |
-| **Create** | The creator chat. **Attach a file or folder** above the box sends files with your next message only (a team checklist or spec to turn into a skill): their text goes into that message, up to 60 files and 300k characters, skipping files that aren't text |
+| **Create** | A chat that makes or changes anything here (skill, routine, automation policy, settings, look), saving only when you press **Save**. **Attach a file or folder** above the box sends files with your next message only (a team checklist or spec, say): their text goes into that message, up to 60 files and 300k characters, skipping files that aren't text |
 | **Store** | Every review skill and routine, to install, update, remove or copy to yours (see [The store](#the-store)). Laid out like Reviews: pick the kind and a state (installed, not installed, has an update, edited, shadowed) beside the title, and search by name, what it's for or author |
 | **Settings** | Every setting, saved all at once |
 

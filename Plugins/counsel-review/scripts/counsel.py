@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from counsel_core import catalog, paths, change, comments, create, findings, report, routines, runs, safegit, settings  # noqa: E402
+from counsel_core import catalog, paths, change, comments, create, findings, kinds, report, routines, runs, safegit, settings  # noqa: E402
 
 COMMANDS = {}
 # What a Claude Code run of its own (an automatic, gate or MCP review: COUNSEL_AUTO) may call. It reads other
@@ -324,6 +324,10 @@ def cmd_auto(a):
 
 @command('create')
 def cmd_create(a):
+    if a.action == 'kinds':
+        return {'kinds': kinds.listing()}
+    if a.action == 'existing':
+        return {'existing': kinds.existing(a.kind)}
     if a.action == 'show-skill':
         if not a.name:
             raise ValueError('create show-skill needs --name')
@@ -331,6 +335,8 @@ def cmd_create(a):
     if a.draft is None:
         raise ValueError(f'create {a.action} needs --draft <json>')
     draft = json.loads(a.draft)
+    if a.kind:
+        return kinds.check(a.kind, draft) if a.action == 'check' else kinds.save(a.kind, draft)
     if a.action == 'check':
         return {'problems': create.check(draft)}
     return create.save(draft)
@@ -474,8 +480,9 @@ def parser():
     au.add_argument('--policy')
     au.add_argument('--key', help='run: the review request, as the app lists it')
     au.add_argument('--limit', type=int, default=200)
-    cr = sub.add_parser('create', help='check or save a draft of new review skills and a routine')
-    cr.add_argument('action', choices=['check', 'save', 'show-skill'])
+    cr = sub.add_parser('create', help='what Create can make (see counsel_core/kinds.py): list, check or save a draft')
+    cr.add_argument('action', choices=['kinds', 'existing', 'check', 'save', 'show-skill'])
+    cr.add_argument('--kind', help='which kind of thing the draft is, from create kinds')
     cr.add_argument('--draft', help='the draft as JSON: {"skills": [...], "routine": {...} or null}')
     cr.add_argument('--name')
     so = sub.add_parser('store', help='the counsel-review store: browse, install, update, remove; and its index')

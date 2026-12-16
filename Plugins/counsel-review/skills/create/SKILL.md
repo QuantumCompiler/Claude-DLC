@@ -1,20 +1,16 @@
 ---
 name: create
-description: Create a new counsel-review review skill, or (without the app) a routine by picking installed skills. Use when the user runs /counsel-review:create or asks to make a review skill or routine.
+description: Make or change anything counsel-review holds - a review skill, a routine, an automation policy, settings or the app's look. Use when the user runs /counsel-review:create or asks to make or change one of these.
 allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" *)
 ---
 
 Arguments: `$ARGUMENTS`
 
-counsel-review's web app normally answers this command (its Create view). You are reading this because the app could not start (the mod is not loaded, or its server failed), so help the user create a new review skill or a new routine for counsel-review here, in the main conversation:
+counsel-review's web app normally answers this command (its Create view). You are reading this because the app could not start (the mod is not loaded, or its server failed), so help the user here, in the main conversation.
 
-Ask one question at a time, in plain words, and offer the choices as a short list. Use the AskUserQuestion tool for questions with fixed choices where it is available.
+1. **What can be made.** Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" create kinds`. Each kind says what it writes and, in `guide`, how its draft is shaped. Unless the arguments already say, ask which one, with the AskUserQuestion tool where it is available. A kind with `available: false` can't be made yet.
+2. **What there is.** Run `... counsel.py create existing --kind <id>`, then ask one question at a time, in plain words, until the draft is complete.
+3. **Check.** `... counsel.py create check --kind <id> --draft '<json>'`; fix every problem it lists, asking the user where only they can answer.
+4. **Confirm, then save.** Show the returned `lines` and ask. Only on their yes, `... counsel.py create save --kind <id> --draft '<json>'` and report its `text`.
 
-1. **Skill or routine.** Unless the arguments already say, ask: a new review skill, or a new routine?
-2. **New skill.** Ask what it should look for, and what makes a finding Critical, Medium or Low for it. Read one installed skill as the model (`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" create show-skill --name bugs`, or any name from `counsel.py skills`; if none is installed, follow the shape described here), then draft the skill: `name` (letters, digits and dashes), `title`, `applies` (one line: which changes it is for), `summary` (one or two sentences), `investigate` (concrete steps, each one line), `levels` (`critical`, `medium`, `low`, one line each), `not_a_finding` (lines), and `example` (one finding: `level`, `title`, `file`, `start_line`, `end_line`, `blurb`, optional `fix`, `confidence`).
-3. **New routine.** A routine is only a choice of installed skills (in the app it is a form: Routines & Skills, New routine). List the skills (`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" skills`) by name and what each applies to, and let the user pick several (or "all"); with AskUserQuestion, use `multiSelect` (split the list into questions of up to four). If a skill they want doesn't exist, make it first as in step 2, as its own draft.
-   - Then ask: should the hunter choose among the skills for each change, or should all of them always run (`hunter`)? The minimum level to report (`low`, `medium` or `critical`)? Any notes for the reviewers? And a name (letters, digits and dashes).
-4. **Check.** Build the draft as JSON: a new skill is `{"skills": [<the skill>], "routine": null}`, a routine `{"skills": [], "routine": <routine>}`, with the routine as `{"name", "title", "skills": [...] or "all", "hunter": true|false, "min_level", "notes"}`. Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" create check --draft '<json>'` and fix every problem it lists, asking the user where only they can answer.
-5. **Confirm, then save.** Show the draft in a few readable lines (each new skill's name, what it applies to and its levels; the routine's skills, hunter, minimum level, notes) and ask the user to save it. Only on their yes, run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" create save --draft '<json>'` and report the files written. Tell them how to use it: `/counsel-review self --routine <name>`, or pick it under New review (`/cr setup`).
-
-Never edit or replace an existing skill or routine here; a name already taken means choosing another one.
+An automation policy is saved only on the app's Automation page: say what you would fill in there, and do not write the file. Never replace an existing skill, routine or policy; a name already taken means choosing another one.

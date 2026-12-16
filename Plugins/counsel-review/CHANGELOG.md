@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.0
+
+- Create makes or changes anything in the plugin from one chat: a review skill, a routine, an automation policy
+  (saved switched off and in draft mode, by the page's own Save), a settings change or the app's look
+  (`<data>/ui/custom.css`, which the app now links). What it can make is a list in `counsel_core/kinds.py`; build
+  routines, build skills and rules files are listed there as still to come.
+
 ## 0.12.0
 
 - Reviews run on Orchestra's job-pack engine: from the command and skill, the app, automatic reviews and the MCP

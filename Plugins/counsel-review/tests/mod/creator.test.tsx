@@ -2,7 +2,7 @@ import { expect, mock, test } from 'claude-code/testing'
 
 import { parseArgs } from '../../src/args'
 import {
-  SYSTEM, TOOLS, asDraft, asEvents, attachOf, attachedBlock, attachedNames, checklistOf, newChat, pageState, choiceOf, draftLines, pickAll, pickedAnswer, renderPrompt, textOf, toggle, toolCalls, waitsForPerson,
+  TOOLS, asEvents, attachOf, attachedBlock, attachedNames, checklistOf, newChat, pageState, choiceOf, pickAll, pickedAnswer, renderPrompt, systemPrompt, textOf, toggle, toolCalls, waitsForPerson,
 } from '../../src/creator'
 
 test('/cr create passes what to create along', () => {
@@ -10,11 +10,18 @@ test('/cr create passes what to create along', () => {
   expect(parseArgs('create a routine for releases').create).toBe('a routine for releases')
 })
 
-test('the creator makes review skills only, and sends routines to the New routine form', () => {
-  expect(SYSTEM).toContain('You help the user create ONE new review skill.')
-  expect(SYSTEM).toContain('Routines & Skills, New routine')
-  expect(SYSTEM).toContain('"routine": null')
-  expect(TOOLS.map(t => t.name)).toEqual(['list_skills', 'read_skill', 'ask_choice', 'pick_many', 'check_draft', 'propose_draft'])
+const KINDS = [
+  { id: 'skill', title: 'Review skill', writes: 'a new skill file', available: true, note: '', starter: 's', guide: 'Shape of a skill.' },
+  { id: 'rules', title: 'Rules file', writes: 'a rules file', available: false, note: 'Arrives with Foundry', starter: '', guide: '' },
+]
+const SYSTEM = systemPrompt(KINDS)
+
+test('the creator offers what the registry can make, and says what is still to come', () => {
+  expect(SYSTEM).toContain('- skill (Review skill): writes a new skill file.')
+  expect(SYSTEM).toContain('## skill\nShape of a skill.')
+  expect(SYSTEM).toContain('Not available yet: Rules file (Arrives with Foundry).')
+  expect(SYSTEM).not.toContain('- rules (')
+  expect(TOOLS.map(t => t.name)).toEqual(['list_existing', 'read_skill', 'ask_choice', 'pick_many', 'check_draft', 'propose_draft'])
 })
 
 test('reply blocks are read into text and tool calls', () => {
@@ -59,26 +66,16 @@ test('picking existing skills is a checklist, not typed names', () => {
   expect(checklistOf({ question: 'q', options: [] })).toBe(null)
 })
 
-test('a draft reads back as a short card', () => {
-  const d = asDraft({
-    skills: [{ name: 'api-contracts', applies: 'HTTP handlers', levels: { critical: 'a', medium: 'b', low: 'c' } }],
-    routine: { name: 'api-release', title: 'API release', skills: ['security', 'api-contracts'], hunter: false, min_level: 'medium', notes: 'n' },
-  })
-  expect(draftLines(d)).toEqual([
-    'Routine "api-release": API release', '  skills: security, api-contracts', '  every skill always runs · minimum level: medium', '  notes: n',
-    'New skill "api-contracts": HTTP handlers', '  Critical: a', '  Medium: b', '  Low: c',
-  ])
-  expect(asDraft('nonsense')).toEqual({ skills: [], routine: null })
-})
-
-test('the page gets the chat with the draft as readable lines', () => {
+test('the page gets the chat with the proposal lines, and what only the page saves', () => {
+  const post = { path: '/api/auto', body: { do: 'save' } }
   const chat = { ...newChat(), lines: [{ who: 'you' as const, text: 'Hi' }], busy: true,
-    proposal: asDraft({ skills: [], routine: { name: 'r', skills: 'all', hunter: true, min_level: 'low' } }) }
+    proposal: { kind: 'policy', draft: { secret: 1 }, lines: ['Automatic review policy "p"'], post } }
   const p = pageState(chat)
   expect(p.lines).toEqual([{ who: 'you', text: 'Hi' }])
   expect(p.busy).toBe(true)
-  expect(p.proposal?.lines[0]).toBe('Routine "r"')
+  expect(p.proposal).toEqual({ lines: ['Automatic review policy "p"'], post })
   expect(JSON.stringify(p)).not.toContain('turns')
+  expect(asEvents({ events: [{ kind: 'saved' }] })).toEqual([{ kind: 'saved' }])
 })
 
 test("only the page's known events are acted on", () => {
