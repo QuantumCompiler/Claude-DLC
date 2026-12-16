@@ -2,7 +2,7 @@
 
 Orchestra is a Claude Code plugin that lowers the API bill for long coding work. It moves reading and drafting onto cheaper Claude models, keeps bulky content out of the main conversation, and measures the result in dollars.
 
-Status: version 0.8.1. The ledger works; the saving parts are not built yet.
+Status: version 0.9.0. The ledger works; the saving parts are not built yet.
 
 ## Install locally
 
@@ -134,8 +134,10 @@ A **build routine** is a TOML file:
 | `job_drop_sections` | Headings of a job file to leave out, with what is under them, such as `["Comments"]` |
 
 A project's own go in `.claude/orchestra/routines/*.toml` and `.claude/orchestra/skills/*.md`, committed with it;
-yours for every project in the data folder's `routines/` and `skills/`. A project's file wins over yours of the same
-name. For each value, the build's arguments win, then a rules file, then the routine, then the settings. The start
+yours for every project in the data folder's `routines/` and `skills/`. A build inside a git submodule
+(`--root MCP/<name>`) also finds those folders in its superproject (and that one's, for nested submodules): source
+`superproject` in `routines list`, `show` and the report. A project's file wins over its superproject's, and that
+over yours, of the same name. For each value, the build's arguments win, then a rules file, then the routine, then the settings. The start
 output and the report name the routine, the skills used and the skills their `when` left out, and `/orchestra:tune`
 lists each routine's runs, passes, fix rounds and cost. The design is [docs/routines-design.md](docs/routines-design.md).
 
@@ -168,9 +170,16 @@ Each nested session gets its rules in a short brief, [assets/conduct-brief.md](a
 | `unit_skill` | The skill each unit's session runs first, such as `/my-release` |
 | `build_routine` | The build routine its items are built with |
 | `verify` | Commands that check a unit's claims, with `{placeholders}`; the conductor runs them all in one call, `orchestra.py verify --routine <name> --set pr=12 --set branch=v1.2.0` |
+| `verify_no_checks` | `"fail"` (default) or `"pass"`: with `"pass"`, a `verify` command that exits non-zero with `no checks reported` in its output counts as passed, shown as `ok (no checks on this branch)` |
 | `conductor_model` | The model the conductor should run on; when the session is on another, it asks you once whether to go on |
+| `[[units]]` | The units, one table each: `name` (required, unique), and optional `folder`, `title` (the session's title, instead of `title_pattern`) and `build_routine` (instead of the top-level one) |
+| `[[standing]]` | Standing sessions, which are not units: `name` (the session's title) and `covers` (what it takes), both required. Started when first needed and kept |
 
-`/orchestra:conduct --routine <name>` uses it; the settings stay the defaults without one.
+Top-level keys come before the first `[[...]]` table. `/orchestra:conduct --routine <name>` uses the routine; the
+settings stay the defaults without one. `orchestra.py conduct units --routine <name>` prints each unit (name, folder,
+title, the build routine it gets: its own, else the top-level one, else `none`) and each standing session; the rules
+carry the same, one line each, and `routines show <name>` prints them readably. `routines check` reports a unit's
+`build_routine` that is missing or is not a build routine.
 
 The settings are read when the skill runs: after changing one, run `/orchestra:conduct` again. (The status line's name for any main session is also "Conductor", set by `roles.main`; it does not mean this skill is running.)
 

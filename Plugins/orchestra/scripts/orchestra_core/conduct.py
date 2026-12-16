@@ -41,9 +41,23 @@ def routine_lines(routine: dict, verify_cmd: str, session_model: str | None) -> 
         lines.append(f"  {routine['description']}")
     if routine.get("unit_skill"):
         lines.append(f"- Each {unit}'s session runs {routine['unit_skill']} first, for its {unit}: say so in its <TASK>.")
+    units = routine.get("units") or []
     if routine.get("build_routine"):
+        own = " A unit listed below that names its own build routine uses that one instead." if any(
+            u.get("build_routine") for u in units) else ""
         lines.append(f"- Each {unit}'s session builds every item with orchestra:build --routine {routine['build_routine']} "
-                     "(with --job and --files for the item): say so in its <TASK>.")
+                     f"(with --job and --files for the item): say so in its <TASK>.{own}")
+    for u in units:
+        line = f"- {unit.capitalize()} {u['name']!r}" + (f" (folder {u['folder']})" if u.get("folder") else "") + ": "
+        line += (f"title its session {u['title']!r}" if u.get("title")
+                 else f"title its session by the pattern, from the {unit}'s name {u['name']!r}")
+        if u.get("build_routine"):
+            line += (f"; put orchestra:build --routine {u['build_routine']} in that session's <TASK> "
+                     "(with --job and --files for the item)")
+        lines.append(line + ".")
+    for s in routine.get("standing") or []:
+        lines.append(f"- Standing session {s['name']!r} is not a {unit}. It covers: {s['covers'].rstrip('.')}. "
+                     "Start it when it is first needed and keep it.")
     if routine.get("verify"):
         lines.append(f"- Check a {unit}'s claims with one command, not one git or gh call per turn: {verify_cmd} "
                      "--set pr=<number> --set branch=<name> (and any other {placeholder} it reports missing). It runs: "
@@ -58,6 +72,20 @@ def routine_lines(routine: dict, verify_cmd: str, session_model: str | None) -> 
         else:
             lines.append(f"- This routine's conductor runs on {want}" + (" (as this session does)." if session_model else "."))
     return lines
+
+
+def units_text(routine: dict) -> str:
+    """A conduct routine's units (each with the build routine it gets) and standing sessions, one per line."""
+    units, standing = routine.get("units") or [], routine.get("standing") or []
+    lines = [f"Conduct routine {routine['name']}: {len(units)} {routine['unit']} unit(s), {len(standing)} standing session(s)."]
+    for u in units:
+        build = u.get("build_routine") or routine.get("build_routine") or "none"
+        lines.append(f"  {u['name']}: folder {u.get('folder') or '-'}; title {u.get('title') or '(by the pattern)'}; "
+                     f"build routine {build}")
+    if standing:
+        lines += ["", "Standing sessions (not units: each takes what it covers, is started when first needed and is kept):"]
+        lines += [f"  {s['name']}: covers {s['covers']}" for s in standing]
+    return "\n".join(lines)
 
 
 def rules(values: dict, routine: dict | None = None, verify_cmd: str = "", session_model: str | None = None) -> str:

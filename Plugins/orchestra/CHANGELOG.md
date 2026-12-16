@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0
+
+- Routines and build skills are found from inside a git submodule: a build with `--root MCP/<name>` also reads the superproject's `.claude/orchestra/` (and its superproject's, for nested submodules). The submodule's own files win, then the superproject's, then yours. Their source reads `superproject`.
+- A conduct routine can list its units in `[[units]]` (`name`, `folder`, `title`, `build_routine`) and its standing sessions in `[[standing]]` (`name`, `covers`). Each unit builds with its own routine, else the top-level `build_routine`. The conductor's rules carry one line for each, `routines show` prints them, and `routines check` checks each unit's build routine.
+- New `orchestra.py conduct units --routine <name>` prints the units, the build routine each gets, and the standing sessions. `conduct` alone is unchanged.
+- New conduct key `verify_no_checks = "pass"`: a `verify` command that fails with `no checks reported` counts as passed, for branches with no CI.
+
 ## 0.8.1
 
 - Save and Discard changes stay in view at the bottom of Settings, in Ink 0.2.0's new `ActionBar`. The save status moves into the bar.
