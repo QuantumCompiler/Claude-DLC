@@ -96,16 +96,15 @@ not React; it uses Ink's tokens only through the names its surface allows (`sugg
 `Ink/server` is a Python package, standard library only, with what both page servers repeat:
 the listener on 127.0.0.1 at a random port, the token check, the host check, the idle exit, the phone listener
 behind a code with its sign-in page, JSON responses, the event stream, and the static file serving for a built app.
-A plugin's server keeps only its routes:
+A plugin's server keeps only its routes.
 
-```python
-from ink.server import App
-
-app = App(name='orchestra', dist=ROOT / 'app' / 'dist', idle=600)
-app.get('/api/home', lambda q: views.home(data_dir, project))
-app.post('/api/settings', save_settings)
-app.run()
-```
+*What was built (0.7.0):* the package is `ink_server` (`Ink/server/ink_server/`), vendored into a plugin as
+`vendor/ink-server/ink_server/` (`node Ink/scripts/sync.mjs --server`, checked in CI like `vendor/ink-mod`). It is a
+base request handler and helpers, not the `App` route registration sketched here: `ink_server.http` has `Handler`
+(quiet log, `send`, `json`, host, token and cookie reads, `redirect`), `asset`, `with_custom_css` and
+`serve_background`; `ink_server.phone` has the code and cookie file, the Mac's names, wrong-code counting and the
+phone's `Listener`. Each plugin's handler subclasses `Handler` and keeps its routes, what the phone may do, its
+sign-in page and its Host names. Charter's static preview server is not moved.
 
 ### The MCP servers
 
@@ -119,7 +118,8 @@ An installed plugin can only read files inside its own folder (Claude Code copie
 a work machine). A `../../Ink` reference works on this Mac and breaks anywhere else. So:
 
 - `Ink/scripts/sync` copies the parts a plugin uses into `<plugin>/vendor/ink/`, with `vendor/ink/VERSION`
-  holding Ink's version and a hash of what was copied.
+  holding Ink's version and a hash of what was copied. The mod code goes to `vendor/ink-mod/` and the server
+  package to `vendor/ink-server/` the same way.
 - Each plugin's tests check that hash against its copy, and a check in the repository fails when a plugin's copy
   is older than `Ink/`. Editing a vendored file by hand is refused the same way.
 - Ink has its own version and changelog. A plugin's changelog names the Ink version it moved to.
@@ -163,7 +163,8 @@ published as an artifact, so the house style has one page to point at.
    *Started in 0.1.0: shell, navigation, tabs, buttons, fields, search, cards, badges, a sortable table, banners,
    progress and empty states. More join as the two apps need them.*
 3. **`Ink/server` and `Ink/mod`**: lift the shared code out of both plugins with their tests, and move both to it
-   without changing a page.
+   without changing a page. *Done for both page servers (Ink 0.7.0): Orchestra's and Foundry's servers and phone
+   modules are built on `ink_server`. Charter's static preview server is not moved.*
 4. **Orchestra's app in React**: the first app, and the Orchestra UI work already planned. Small: home, runs, costs,
    measurements, activity, settings.
 5. **counsel-review's app in React**, view by view: Home, Reviews, Routines & Skills, Create, Store, Settings. The old

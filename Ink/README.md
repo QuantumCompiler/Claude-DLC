@@ -10,6 +10,7 @@ they belong together. The design is in [`../docs/ink-design.md`](../docs/ink-des
 | `react/` | `@ink/react`: React 19 components styled by CSS Modules that read tokens only. |
 | `gallery/` | A page showing every token and component in light and dark. |
 | `mod/` | Shared mod code for plugins (`buttonRow.tsx`, the one button row above the prompt). Copied into a plugin with `node Ink/scripts/sync.mjs --mod <plugin folder>` (to `vendor/ink-mod/`; add `--check` to verify, and `--mod --check` with no folder to verify every plugin that has a copy, as CI does). After a change in `mod/`, sync each of them. |
+| `server/` | `ink_server`, the shared Python code of a plugin's local page server and its phone sign-in (standard library only): a base request handler and helpers (`http.py`), the phone's code and cookie, names, wrong-code counting and listener (`phone.py`). Routes and rules stay in the plugin. Copied into a plugin with `node Ink/scripts/sync.mjs --server <plugin folder>` (to `vendor/ink-server/ink_server/`; add `--check` to verify, and `--server --check` with no folder to verify every plugin that has a copy, as CI does). Its tests: `python3 -m unittest discover -s Ink/server/tests`. After a change in `server/`, sync each plugin. |
 | `brands/` | Token overrides for a brand (the work brand comes later): `node tokens/build.mjs --brand <name>`. |
 
 ## Using it
@@ -31,7 +32,7 @@ In a page: import `@ink/tokens/tokens.css`, then `@ink/react/base.css`, then com
 - `npm run contrast` must pass after any color change.
 - The theme follows the system unless the page sets `data-theme="light"` or `"dark"` on `<html>` (`useTheme`).
 
-## Components (0.6.1)
+## Components (0.7.0)
 
 `AppShell`, `SideNav`, `Tabs`, `PageHeader`; `Button`, `IconButton`; `TextField`, `SearchBar` (press `/` to
 focus it), `Select`, `Toggle`; `Card`, `Panel`, `StatCard`; `Badge`, `LevelBadge`; `Table` (sortable);

@@ -13,10 +13,18 @@
 //   node Ink/scripts/sync.mjs --mod --check <plugin folder>
 //   node Ink/scripts/sync.mjs --mod --check                  every plugin in Plugins/ that has a vendor/ink-mod
 //
+// With --server, the same for Ink's shared server code (Python, standard library only): copies the ink_server
+// package of Ink/server into <plugin folder>/vendor/ink-server/ink_server/ with a VERSION file beside it. No name
+// is substituted, and __pycache__ and *.pyc are never copied or hashed.
+//
+//   node Ink/scripts/sync.mjs --server <plugin folder>
+//   node Ink/scripts/sync.mjs --server --check <plugin folder>
+//   node Ink/scripts/sync.mjs --server --check               every plugin in Plugins/ that has a vendor/ink-server
+//
 // Node standard library only.
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 
@@ -24,31 +32,42 @@ const ink = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const args = process.argv.slice(2)
 const check = args.includes('--check')
 const mod = args.includes('--mod')
+const server = args.includes('--server')
 const app = args.find(a => !a.startsWith('--'))
-if (!app && mod && check) {
+if (mod && server) { console.error('usage: sync.mjs takes --mod or --server, not both'); process.exit(2) }
+if (!app && (mod || server) && check) {
+  const flag = mod ? '--mod' : '--server'
+  const vendored = mod ? 'ink-mod' : 'ink-server'
   const plugins = join(ink, '..', 'Plugins')
-  const carriers = readdirSync(plugins).filter(p => existsSync(join(plugins, p, 'vendor', 'ink-mod'))).sort()
+  const carriers = readdirSync(plugins).filter(p => existsSync(join(plugins, p, 'vendor', vendored))).sort()
   let failed = 0
   for (const p of carriers) {
     try {
-      execFileSync(process.execPath, [fileURLToPath(import.meta.url), '--mod', '--check', join(plugins, p)], { stdio: 'inherit' })
+      execFileSync(process.execPath, [fileURLToPath(import.meta.url), flag, '--check', join(plugins, p)], { stdio: 'inherit' })
     } catch { failed += 1 }
   }
-  if (!carriers.length) console.error(`${plugins}: no plugin has a vendor/ink-mod`)
+  if (!carriers.length) console.error(`${plugins}: no plugin has a vendor/${vendored}`)
   process.exit(failed || !carriers.length ? 1 : 0)
 }
-if (!app) { console.error('usage: sync.mjs [--check] <app folder> | sync.mjs --mod [--check] <plugin folder>'); process.exit(2) }
-const dest = join(resolve(app), 'vendor', mod ? 'ink-mod' : 'ink')
+if (!app) {
+  console.error('usage: sync.mjs [--check] <app folder> | sync.mjs --mod [--check] <plugin folder> | sync.mjs --server [--check] <plugin folder>')
+  process.exit(2)
+}
+const dest = join(resolve(app), 'vendor', mod ? 'ink-mod' : server ? 'ink-server' : 'ink')
 
 // What a plugin's app gets: the built tokens and the component library's source.
 // With --mod, a plugin gets Ink's mod folder, laid directly in vendor/ink-mod/.
-const PARTS = mod ? [['mod', '']] : [['tokens/dist', 'tokens'], ['react/src', 'react']]
-const sync = mod ? 'node Ink/scripts/sync.mjs --mod' : 'node Ink/scripts/sync.mjs'
-const what = mod ? 'Ink mod copy' : 'Ink copy'
+// With --server, it gets the ink_server package, in vendor/ink-server/ink_server/.
+const PARTS = mod ? [['mod', '']] : server ? [['server/ink_server', 'ink_server']] : [['tokens/dist', 'tokens'], ['react/src', 'react']]
+const sync = mod ? 'node Ink/scripts/sync.mjs --mod' : server ? 'node Ink/scripts/sync.mjs --server' : 'node Ink/scripts/sync.mjs'
+const what = mod ? 'Ink mod copy' : server ? 'Ink server copy' : 'Ink copy'
+
+// Python's byte-code caches are not part of the package.
+const skipped = name => server && (name === '__pycache__' || name.endsWith('.pyc'))
 
 function files(dir) {
   if (!existsSync(dir)) return []
-  return readdirSync(dir).flatMap(name => {
+  return readdirSync(dir).filter(name => !skipped(name)).flatMap(name => {
     const p = join(dir, name)
     return statSync(p).isDirectory() ? files(p) : [p]
   }).sort()
@@ -96,17 +115,17 @@ if (check) {
   const actual = digest(dest)
   if (!recorded) { console.error(`${dest}: no ${what}; run ${sync} ${app}`); process.exit(1) }
   if (recorded !== actual) { console.error(`${dest}: edited by hand; change Ink instead, then sync`); process.exit(1) }
-  if ((mod || existsSync(join(ink, 'tokens', 'tokens.json'))) && actual !== source()) {
+  if ((mod || server || existsSync(join(ink, 'tokens', 'tokens.json'))) && actual !== source()) {
     console.error(`${dest}: older than Ink; run ${sync} ${app}`); process.exit(1)
   }
   console.log(`${relative(process.cwd(), dest) || dest}: Ink ${version}, current`)
   process.exit(0)
 }
 
-if (!mod) execFileSync(process.execPath, [join(ink, 'tokens', 'build.mjs')], { stdio: 'inherit' })
+if (!mod && !server) execFileSync(process.execPath, [join(ink, 'tokens', 'build.mjs')], { stdio: 'inherit' })
 rmSync(dest, { recursive: true, force: true })
 mkdirSync(dest, { recursive: true })
-for (const [from, to] of PARTS) cpSync(join(ink, from), join(dest, to), { recursive: true })
+for (const [from, to] of PARTS) cpSync(join(ink, from), join(dest, to), { recursive: true, filter: src => !skipped(basename(src)) })
 if (mod) for (const f of files(dest)) writeFileSync(f, content(f))
 const sum = digest(dest)
 writeFileSync(join(dest, 'VERSION'), `Ink ${version}\nsha256 ${sum}\nCopied by Ink/scripts/sync.mjs: do not edit; change Ink, then sync.\n`)

@@ -37,12 +37,13 @@ import secrets
 import sys
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from counsel_core import phone as phone_mod  # noqa: E402
+from counsel_core import phone as phone_mod  # noqa: E402  (counsel_core puts vendor/ink-server on sys.path)
+from ink_server import http as ink_http  # noqa: E402
 
 IDLE_SECONDS = 120
 DEFAULT_PORT = 47823
@@ -53,8 +54,7 @@ HUB_IDLE_SECONDS = 600  # a server the hub started stops after this long without
 HOME = '/counsel-review'
 COOKIE = 'counsel_review'
 COOKIE_AGE = 400 * 24 * 3600  # the longest browsers keep one
-ASSET_TYPES = {'.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml',
-               '.png': 'image/png', '.woff2': 'font/woff2'}
+ASSET_TYPES = ink_http.ASSET_TYPES
 # The new page loads its own script and styles from /assets/ and runs no inline script.
 PAGE_POLICY = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
                "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
@@ -505,10 +505,7 @@ def own_look() -> bytes | None:
 
 def with_look(page: str) -> bytes:
     """The page, linking the person's own look after its own styles when there is one."""
-    if own_look() is not None:
-        link = '<link rel="stylesheet" href="/custom.css">'
-        page = page.replace('</head>', link + '</head>', 1) if '</head>' in page else page + link
-    return page.encode()
+    return ink_http.with_custom_css(page, own_look() is not None, '/custom.css').encode()
 
 
 def register_in_hub(port: int, token: str) -> Path | None:
@@ -551,38 +548,27 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
     # Changes with every new version of the page: an open page reloads into it.
     build = hashlib.sha256(page.encode()).hexdigest()[:12]
     version = app_update.version()
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):  # quiet: stdout is the mod's channel
-            pass
+    class Handler(ink_http.Handler):
+        page_policy = PAGE_POLICY
+        _send = ink_http.Handler.send
+        _json = ink_http.Handler.json
 
         def _host_ok(self) -> bool:
-            host = (self.headers.get('Host') or '').lower()
-            port = port_box[0]
             if remote:
-                return host in [f'{n}:{port}' for n in phone_hosts]
-            return host in (f'127.0.0.1:{port}', f'localhost:{port}')
+                return self.host() in [f'{n}:{port_box[0]}' for n in phone_hosts]
+            return self.local_host(port_box[0])
+
+        def _has_cookie(self, name: str, want: str) -> bool:
+            given = self.cookie(name)
+            return given is not None and secrets.compare_digest(given.encode(), want.encode())
 
         def _phone_ok(self) -> bool:
             """The phone's cookie, set when it typed the right code."""
-            from http.cookies import CookieError, SimpleCookie
-            try:
-                c = SimpleCookie(self.headers.get('Cookie') or '')
-            except CookieError:
-                return False
-            m = c.get(phone.COOKIE)
-            return m is not None and secrets.compare_digest(m.value, phone.secret()['cookie'])
+            return self._has_cookie(phone.COOKIE, phone.secret()['cookie'])
 
         def _sign_in_page(self, message: str, code: int = 200) -> None:
-            body = phone.SIGN_IN.replace('__MESSAGE__', message).encode()
-            self.send_response(code)
-            self.send_header('Content-Type', 'text/html; charset=utf-8')
-            self.send_header('Content-Length', str(len(body)))
-            self.send_header('Cache-Control', 'no-store')
-            self.send_header('X-Content-Type-Options', 'nosniff')
-            self.send_header('Content-Security-Policy',
-                             "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
-            self.end_headers()
-            self.wfile.write(body)
+            self._send(code, phone.SIGN_IN.replace('__MESSAGE__', message).encode(), 'text/html; charset=utf-8',
+                       "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 
         def _sign_in(self) -> None:
             n = int(self.headers.get('Content-Length') or 0)
@@ -599,12 +585,8 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
 
         def _signed_in(self) -> None:
             s = phone.secret()
-            self.send_response(303)
-            self.send_header('Location', HOME)
-            self.send_header('Set-Cookie', f"{phone.COOKIE}={s['cookie']}; Path=/; Max-Age={phone.COOKIE_AGE}; HttpOnly; SameSite=Strict")
-            self.send_header('Cache-Control', 'no-store')
-            self.send_header('Content-Length', '0')
-            self.end_headers()
+            self.redirect(303, HOME, f"{phone.COOKIE}={s['cookie']}; Path=/; Max-Age={phone.COOKIE_AGE}; HttpOnly; SameSite=Strict",
+                          no_store=True)
 
         def _phone_home(self) -> bool:
             """The phone's page, at /foundry:info open, behind the code. True when this request was for it."""
@@ -625,10 +607,7 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             elif not self._phone_ok():
                 self._sign_in_page('Type the code shown on your Mac.')
             elif u.path == '/':
-                self.send_response(302)
-                self.send_header('Location', HOME)
-                self.send_header('Content-Length', '0')
-                self.end_headers()
+                self.redirect(302, HOME)
             else:
                 self._send(200, with_look(page.replace('__TOKEN__', '').replace('__BUILD__', build)
                                           .replace('__PHONE__', '2' if phone.writes() else '1')),
@@ -651,14 +630,11 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 else:
                     self._send(200, css, ASSET_TYPES['.css'])
                 return True
-            name = unquote(u.path[len('/assets/'):])
-            kind = ASSET_TYPES.get(Path(name).suffix.lower())
-            file = assets / name if assets is not None and name and kind else None
-            if (file is None or '/' in name or '\\' in name or '..' in name or '\0' in name
-                    or not file.is_file() or file.resolve().parent != assets.resolve()):
+            found = ink_http.asset(assets, unquote(u.path[len('/assets/'):]))
+            if found is None:
                 self._json(404, {'error': 'not found'})
-                return True
-            self._send(200, file.read_bytes(), kind)
+            else:
+                self._send(200, found[0], found[1])
             return True
 
         def _allowed(self) -> bool:
@@ -668,21 +644,13 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 return False
             if remote:
                 return self._phone_ok()
-            q = parse_qs(urlparse(self.path).query)
-            given = self.headers.get('X-Token') or (q.get('t') or [''])[0]
-            ok = secrets.compare_digest(given, token)
+            ok = secrets.compare_digest(self.token_given(), token)
             if ok and seen is not None:
                 seen[0] = time.monotonic()
             return ok
 
         def _cookie_ok(self) -> bool:
-            from http.cookies import CookieError, SimpleCookie
-            try:
-                c = SimpleCookie(self.headers.get('Cookie') or '')
-            except CookieError:
-                return False
-            m = c.get(COOKIE)
-            return m is not None and secrets.compare_digest(m.value, token)
+            return self._has_cookie(COOKIE, token)
 
         def _home(self) -> bool:
             """The page itself, at /counsel-review. The token link (/?t=… or /counsel-review?t=…) leaves the token in
@@ -696,41 +664,20 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 return True
             given = (parse_qs(u.query).get('t') or [''])[0]
             if given and secrets.compare_digest(given, token):
-                self.send_response(302)
-                self.send_header('Location', HOME)
-                self.send_header('Set-Cookie', f'{COOKIE}={token}; Path=/; Max-Age={COOKIE_AGE}; HttpOnly; SameSite=Strict')
-                self.send_header('Cache-Control', 'no-store')
-                self.send_header('Content-Length', '0')
-                self.end_headers()
+                self.redirect(302, HOME, f'{COOKIE}={token}; Path=/; Max-Age={COOKIE_AGE}; HttpOnly; SameSite=Strict',
+                              no_store=True)
                 return True
             if not (preview or self._cookie_ok()):  # --preview: no token link needed
                 self._send(401, LOCKED.encode(), 'text/html; charset=utf-8')
                 return True
             if u.path == '/':
-                self.send_response(302)
-                self.send_header('Location', HOME)
-                self.send_header('Content-Length', '0')
-                self.end_headers()
+                self.redirect(302, HOME)
                 return True
             relay.page_seen = time.monotonic()
             self._send(200, with_look(page.replace('__TOKEN__', token).replace('__BUILD__', build)
                                       .replace('__PHONE__', '')),
                        'text/html; charset=utf-8', PAGE_POLICY)
             return True
-
-        def _send(self, code: int, body: bytes, kind: str = 'application/json', policy: str = PAGE_POLICY) -> None:
-            self.send_response(code)
-            self.send_header('Content-Type', kind)
-            self.send_header('Content-Length', str(len(body)))
-            self.send_header('Cache-Control', 'no-store')
-            self.send_header('X-Content-Type-Options', 'nosniff')
-            if kind.startswith('text/html'):
-                self.send_header('Content-Security-Policy', policy)
-            self.end_headers()
-            self.wfile.write(body)
-
-        def _json(self, code: int, value) -> None:
-            self._send(code, json.dumps(value).encode())
 
         def _answer(self, fn, *args) -> None:
             try:
@@ -1122,28 +1069,16 @@ def main(argv=None) -> int:
                       'home': f'http://127.0.0.1:{port_box[0]}{HOME}'}), flush=True)
 
     attempts = phone_mod.Attempts()
-    lan = [None]  # the phone's listener, while this process holds its port
+    lan = phone_mod.Listener()  # the phone's listener, while this process holds its port
 
     def watch_phone():
         """Opens or closes the phone's listener as the setting says, every few seconds. Another server may
         hold the port (another session's): then it tries again later."""
         while True:
             on, port = phone_mod.wanted()
-            if lan[0] is not None and (not on or lan[0].server_address[1] != port):
-                lan[0].shutdown()
-                lan[0].server_close()
-                lan[0] = None
-            if on and lan[0] is None:
-                try:
-                    found = ThreadingHTTPServer(('0.0.0.0', port), make_handler(
-                        relay, token, page, [port], a.cwd, a.owner, phone_hosts=phone_mod.names(), attempts=attempts,
-                        assets=assets))
-                except (OSError, OverflowError):
-                    found = None
-                if found is not None:
-                    found.daemon_threads = True
-                    lan[0] = found
-                    threading.Thread(target=found.serve_forever, kwargs={'poll_interval': 0.5}, daemon=True).start()
+            lan.update(on, port, lambda p: ThreadingHTTPServer(('0.0.0.0', p), make_handler(
+                relay, token, page, [p], a.cwd, a.owner, phone_hosts=phone_mod.names(), attempts=attempts,
+                assets=assets)))
             time.sleep(5)
     if not a.no_inbox:  # tests: no forge calls, and nothing opened on the network
         threading.Thread(target=watch_phone, daemon=True).start()
@@ -1166,8 +1101,8 @@ def main(argv=None) -> int:
         server.server_close()
         if record is not None and not again:
             leave_hub(record)
-        if lan[0] is not None:
-            lan[0].server_close()
+        if lan.server is not None:
+            lan.server.server_close()
     if again:  # Refresh or an update: the same process, pid and stdout (the mod keeps hearing it), new code
         args = list(sys.argv[1:] if argv is None else argv)
         os.execv(sys.executable, [sys.executable, again[-1], *args])
