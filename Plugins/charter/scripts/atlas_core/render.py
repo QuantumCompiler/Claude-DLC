@@ -354,7 +354,8 @@ def rail(t, group_href='', source_name='the tracker'):
     the file as '<n>.md ↗' for a ticket file), then Waits on and Unblocks when there are any, then the counts line.
     `group_href` is no longer used: the release is plain text."""
     st = state_of(t)
-    when = ('Closed', t['closed_at'][:10]) if t.get('closed_at') else ('Updated', t['updated_at'][:10]) if t.get('updated_at') else None
+    opened = t.get('created_at') or t.get('updated_at')       # a model with no created date gives the date it has
+    when = ('Closed', t['closed_at'][:10]) if t.get('closed_at') else ('Opened', opened[:10]) if opened else None
     rows = [('Status', f'<span class="pill {st[0]}">{st[1]}</span>')]
     if t.get('kind'): rows.append(('Type', esc(t['kind'][:1].upper() + t['kind'][1:])))
     if t.get('priority'): rows.append(('Priority', esc(t['priority'].upper() if re.match(r'^p\d+$', t['priority'], re.I) else t['priority'])))

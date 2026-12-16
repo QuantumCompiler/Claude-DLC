@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.1
+
+- The page matches Sovereign's before the move: a Future Work card counts every sub-item as a part (those naming a ticket
+  too), groups them Specced out, Still to spec and Rulings and notes, and labels and pills them as the reference does; its
+  state is never "Closed" and its ticket chips list open tickets first.
+- Lands-in chips keep their width and the row scrolls sideways. The Designed and waiting chips show each release's open
+  tickets. Tile figures are in the ink colour; the goal box's paragraphs are at most 80ch with the reference's type sizes.
+- An Ideas card takes a leading `*status:*` as its pill (else "Idea") and is titled by the words up to a bracket, `;` or
+  `: `; code in a title does not break the line.
+- A merged branch's Maintenance row shows the pull request's title after the branch chip. An open ticket's Details say
+  "Opened <date>" (the model may carry `created_at`).
+- `references/settings.md` lists `maintenance.products`.
+- A home tile is a `div`: its label and figure are a stretched link to its page, its chips and Maintenance's "N finished"
+  are links of their own, and a chip's count has a gap after the version.
+
 ## 0.3.0
 
 - Charter writes specs and tickets on Orchestra (0.19.1 or later, now a dependency): the stage pack `charter:write`

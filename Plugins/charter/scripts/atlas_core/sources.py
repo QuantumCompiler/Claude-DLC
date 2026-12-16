@@ -6,7 +6,7 @@ stops: it never falls back on a document or an old copy. The model (references/m
   {"source":  {"kind", "name"},
    "tickets": [{"key", "anchor", "title", "url", "open", "cancelled", "in_progress", "needs_decision",
                 "split_first", "kind", "priority", "order", "group", "labels", "body",
-                "blocked_by", "blocks", "open_blockers", "closed_at", "updated_at"}],
+                "blocked_by", "blocks", "open_blockers", "closed_at", "created_at" (optional), "updated_at"}],
    "groups":  {name: {"description", "url"}},          # a release or a standing group, by its name
    "merges":  [{"name", "title", "number", "url", "merged_at", "commits", "tickets"}],
    "tags":    [git tag names]}      # read only when releases.shipped_by is "tag"
@@ -45,7 +45,7 @@ def github(cfg):
     repo = cfg['repo']; lab = cfg.get('labels', {})
     prios = lab.get('priorities', ['p1', 'p2', 'p3']); tp = lab.get('type_prefix', 'type:')
     issues = json.loads(run('gh', 'issue', 'list', '-R', repo, '--state', 'all', '--limit', '2000', '--json',
-                            'number,title,state,stateReason,labels,milestone,body,closedAt,updatedAt,url'))
+                            'number,title,state,stateReason,labels,milestone,body,closedAt,createdAt,updatedAt,url'))
     tickets = []
     for i in sorted(issues, key=lambda i: i['number']):
         labels = [l['name'] for l in i['labels']]
@@ -60,7 +60,7 @@ def github(cfg):
             'kind': next((l[len(tp):] for l in labels if l.startswith(tp)), ''), 'priority': prio,
             'order': (prios.index(prio) if prio in prios else len(prios), i['number']),
             'group': (i.get('milestone') or {}).get('title') or '', 'labels': labels, 'body': i.get('body') or '',
-            'blocked_by': [f'#{n}' for n in blocked], 'closed_at': i.get('closedAt') or '', 'updated_at': i.get('updatedAt') or ''})
+            'blocked_by': [f'#{n}' for n in blocked], 'closed_at': i.get('closedAt') or '', 'created_at': i.get('createdAt') or '', 'updated_at': i.get('updatedAt') or ''})
     ms = json.loads(run('gh', 'api', '--paginate', '--slurp', f'repos/{repo}/milestones?state=all&per_page=100'))
     groups = {m['title']: {'description': m.get('description') or '', 'url': m.get('html_url', '')} for page in ms for m in page}
     return {'source': {'kind': 'github', 'name': cfg.get('name', 'GitHub')}, 'tickets': tickets, 'groups': groups}
@@ -103,7 +103,7 @@ def files(cfg, root):
             'split_first': 'split-first' in t['flags'], 'kind': t['type'], 'priority': t['priority'],
             'order': (prios.index(t['priority']) if t['priority'] in prios else len(prios), n),
             'group': t['release'], 'labels': list(t['flags']) + product, 'body': t['body'],
-            'blocked_by': [f'#{b}' for b in t['blocked_by']], 'closed_at': t['closed'], 'updated_at': t['created']})
+            'blocked_by': [f'#{b}' for b in t['blocked_by']], 'closed_at': t['closed'], 'created_at': t['created'], 'updated_at': t['created']})
     groups = {r['title']: {'description': r['description'], 'url': '', 'state': r['state'],
                            'pr': r['pr'], 'pr_status': r['pr_status']} for r in backlog.releases(qdir)}
     return {'source': {'kind': 'files', 'name': src.get('name', 'the ticket files')}, 'tickets': tickets, 'groups': groups}
@@ -211,7 +211,8 @@ def jira(cfg, files):
             'kind': f['issuetype']['name'].lower(), 'priority': '' if prio in cfg.get('quiet_priorities', ['Medium']) else prio,
             'order': (rank, k), 'group': e['fields']['summary'] if e else '', 'labels': labels,
             'body': html_to_markdown(f.get('description') or ''), 'blocked_by': blocked,
-            'closed_at': f.get('resolutiondate') or (f.get('updated') or '' if done(f) else ''), 'updated_at': f.get('updated') or ''})
+            'closed_at': f.get('resolutiondate') or (f.get('updated') or '' if done(f) else ''),
+            'created_at': f.get('created') or '', 'updated_at': f.get('updated') or ''})
     return {'source': {'kind': 'jira', 'name': cfg.get('name', 'Jira'), 'site': site}, 'tickets': tickets, 'groups': groups}
 
 def html_to_markdown(text):

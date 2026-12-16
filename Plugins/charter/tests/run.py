@@ -72,7 +72,7 @@ check('github: the search with the six-pill legend is on every page that lists a
 check('github: the legend\'s six words', all(x in pg(h, 'home') for x in ('>Ready<', '>Blocked<', '>Needs a decision<', '>In progress<', '>Closed<', '>Not yet designed<')))
 check('github: no backhome link, breadcrumb, section card, dot key or dropdown filter', not any(x in h for x in ('backhome', 'class="home" href', 'scard', 'class="legend"', 'tctl', '<select', '<nav class="crumbs"')))
 check('github: the home page is one card with the goal, five tiles, what is in progress and the path',
-      pg(h, 'home').count('<section class="card') == 1 and pg(h, 'home').count('<a class="tile ') == 5 and 'class="goal"' in h and 'The path to the goal' in h and '<h2 class="sh">In progress</h2>' in h)
+      pg(h, 'home').count('<section class="card') == 1 and pg(h, 'home').count('<div class="tile ') == 5 and 'class="goal"' in h and 'The path to the goal' in h and '<h2 class="sh">In progress</h2>' in h)
 check('github: the tiles', all(x in h for x in ('Tickets closed', 'Being built now', 'Maintenance</span>', 'Designed and waiting', 'Not yet designed</span>')))
 board = pg(h, 'release-v0-2-0')
 check('github: a group\'s page is a board of five columns, Closed included', len(re.findall(r'<section class="bcol ', board)) == 5 and all(f'</span>{n}<span class="bn">' in board for n in ('Needs you', 'In progress', 'Ready', 'Blocked', 'Closed')))
@@ -107,6 +107,8 @@ ph = pg((tmp / 'parts-out/index.html').read_text(), 'future-later')
 d1 = ph[ph.find('Offline mode'):ph.find('Everything, everywhere')]; d2 = ph[ph.find('Everything, everywhere'):]
 check('parts: Specced out comes before Still to spec, then Rulings and notes', 0 < d1.find('Specced out') < d1.find('Still to spec') < d1.find('Rulings and notes') and d1.count('class="part"') == 3)
 check('parts: a card whose parts are all one kind shows no group headings', d2.count('class="part"') == 2 and 'ipgh' not in d2.split('</article>')[0])
+check('github: a closed maintenance row of a merged branch shows the pull request\'s title after the branch chip, "<branch>:" removed',
+      '<span class="pill s-ok">fixes</span><span class="rt">upkeep</span>' in pg(h, 'completed'))
 comp_pages = [p for p in pages if p.startswith('completed-')]
 check('github: a completed group page (if any) says "<n> closed" in its heading, in plain muted text, with no "of"', all(re.search(r'<header class="phead"><h1>[^<]*</h1><span class="cnt">\d+ closed</span>', pg(h, p)) and ' of ' not in re.search(r'<header class="phead">.*?</header>', pg(h, p), re.S).group(0) for p in comp_pages))
 check('github: a release board says "k of n closed" beside its title as plain muted text, and its search names the release',

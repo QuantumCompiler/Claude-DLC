@@ -108,14 +108,15 @@ class TagRuleTests(ReleaseBase):
         _, h, _ = self.build({**TICKETS, **PATCHES}, self.TAG, tags=['v0.1.0', 'v0.2.1', 'v0.2.2'])
         home = pg(h, 'home')
         self.assertIn('3 releases shipped', home)                  # the patches count too
-        self.assertIn('<span class="chip">v0.2.1</span><span class="chip">v0.2.2</span>', home)
-        self.assertIn('<span class="chip more">+1</span>', home)
+        self.assertRegex(home, r'<a class="chip" href="#history-v0-2-1">v0.2.1</a><a class="chip" href="#history-v0-2-2">v0.2.2</a>|'
+                               r'<a class="chip" href="#completed-v0-2-1">v0.2.1</a><a class="chip" href="#completed-v0-2-2">v0.2.2</a>')
+        self.assertIn('<a class="chip more" href="#completed">+1</a>', home)
 
     def test_patch_tags_are_counted_under_the_default_rule(self):
         _, h, _ = self.build({**TICKETS, **PATCHES}, tags=['v0.1.0', 'v0.2.1', 'v0.2.2'])
         home = pg(h, 'home')
         self.assertRegex(home, r'[3-9] releases shipped')
-        self.assertIn('<span class="chip">v0.2.1</span><span class="chip">v0.2.2</span>', home)
+        self.assertRegex(home, r'<a class="chip" href="#(history|completed)-v0-2-1">v0\.2\.1</a><a class="chip" href="#(history|completed)-v0-2-2">v0\.2\.2</a>')
 
     def test_a_version_below_the_highest_tag_is_not_under_review(self):
         _, h, _ = self.build(TICKETS, self.TAG, tags=['v0.2.0'])
@@ -273,6 +274,124 @@ class PathTests(ReleaseBase):
         home = pg(h, 'home')
         for v in ('v0.1.0', 'v0.2.0', 'v0.2.1', 'v0.2.2'): self.assertIn(f'<span class="sn">{v}</span>', home)
         self.assertNotIn('earlier releases', home)
+
+
+class SovereignMatchTests(ReleaseBase):
+    """Where the page differed from the reference's: Future Work cards, the Designed and waiting chips, Ideas, Details."""
+    LATER = """# Roadmap
+
+### Later
+
+- [ ] **D1 — Offline mode**: not designed.
+  - [x] **Sync** the engine.
+  - **Cache** (designed in part) half of it.
+  - **Index** (designed in v0.3.0) done.
+  - [ ] **Queue**: not drafted.
+  - **Locks**: still open.
+  - Ruled: no accounts.
+  - [Sharing](backlog/tickets/3.md) — waits on sharing.
+- [ ] **D2 — Other**: see [a](backlog/tickets/1.md) and [b](backlog/tickets/3.md).
+- [ ] **D3 — Third**: nothing yet.
+"""
+
+    def test_every_sub_item_is_a_part_grouped_and_labelled(self):
+        _, h, _ = self.build(TICKETS, roadmap=self.LATER)
+        later = pg(h, 'future-later'); d1 = later[later.find('Offline mode'):later.find('Other')]
+        self.assertTrue(0 < d1.find('Specced out') < d1.find('Still to spec') < d1.find('Rulings and notes'))
+        self.assertEqual(d1.count('class="part"'), 7)                      # the sub-item naming a ticket is a part too
+        self.assertRegex(d1, r'class="pnc">7<')
+        for pill in ('Designed in part', 'Designed', 'Not drafted', 'Ruled', 'Note'): self.assertIn(f'>{pill}</span>', d1)
+        specced = d1[d1.find('Specced out'):d1.find('Still to spec')]
+        self.assertIn('<b>Sync</b>', specced); self.assertIn('<b>Index</b>', specced); self.assertNotIn('<b>Cache</b>', specced)
+        self.assertEqual(re.findall(r'<b>Locks</b></div>', d1), ['<b>Locks</b></div>'])      # no pill without a sign
+        self.assertIn('1 open', d1)
+
+    def test_a_card_is_never_closed_and_lists_open_tickets_first(self):
+        _, h, _ = self.build(TICKETS, roadmap=self.LATER)
+        later = pg(h, 'future-later'); d2 = later[later.find('Other'):later.find('Third')]
+        self.assertIn('>1 open</span>', d2); self.assertNotIn('class="fc done', later)
+        self.assertRegex(d2, r'>#3</a>\s*<a[^>]*>#1</a>')
+        d3 = later[later.find('Third'):]
+        self.assertIn('>Not yet designed</span>', d3)
+
+    def test_the_planned_tile_chips_carry_their_open_counts(self):
+        _, h, _ = self.build(TICKETS)
+        home = pg(h, 'home')
+        self.assertRegex(home, r'<a class="chip" href="#release-v0-4-0">v0\.4\.0<span>1</span></a>')
+        self.assertIn('<div class="tile s-warn"><a class="tlink" href="#planned">', home)   # the tile is a div, its label and figure one link
+
+    def test_tile_links_and_chips_point_at_existing_pages(self):
+        _, h, _ = self.build(TICKETS)
+        home = pg(h, 'home')
+        self.assertNotIn('<a class="tile', home)
+        hrefs = re.findall(r'href="#([^"]+)"', home[home.find('class="tiles'):home.find('class="tiles') + home[home.find('class="tiles'):].find('</div></div>') + 1])
+        self.assertTrue(hrefs)
+        for href in hrefs:
+            self.assertIn(f'id="{href}"', h)
+
+    def test_the_closed_chips_go_to_completed_work_or_stay_spans(self):
+        TAG = {'releases': {'shipped_by': 'tag'}}
+        _, h, _ = self.build(TICKETS, TAG, tags=['v0.1.0', 'v0.3.0', 'v9.9.9'])
+        home = pg(h, 'home'); tile = home[home.find('Tickets closed'):home.find('Maintenance</span>')]
+        self.assertNotIn('href="#release-v0-3-0"', tile)            # tagged but still open: no Completed Work page
+        self.assertIn('<span class="chip">v9.9.9</span>', tile)      # no page at all
+        self.assertIn('<a class="chip more" href="#completed">+1</a>', tile)
+        self.setUp(); _, h, _ = self.build(TICKETS, TAG, tags=['v0.1.0', 'v0.3.0'])
+        tile = pg(h, 'home'); tile = tile[tile.find('Tickets closed'):tile.find('Maintenance</span>')]
+        self.assertIn('<span class="chip">v0.3.0</span>', tile)
+        self.assertRegex(tile, r'<a class="chip" href="#(history|completed)-v0-1-0">v0\.1\.0</a>')
+
+    def test_the_maintenance_finished_text_is_a_link_only_when_work_is_finished(self):
+        done = {9: ticket(9, 'Done upkeep', release='Maintenance', state='closed', closed='2026-02-08')}
+        _, h, _ = self.build({**TICKETS, **MAINT, **done})
+        self.assertIn('<a href="#maintenance">1 finished</a>', pg(h, 'home'))
+        self.setUp(); _, h, _ = self.build({**TICKETS, **MAINT})
+        home = pg(h, 'home')
+        self.assertIn('0 finished', home); self.assertNotIn('>0 finished</a>', home)
+
+    NOTYET = """# Roadmap
+
+### Later
+
+- [ ] **A1 — Alpha**: x.
+- [ ] **A2 — Beta**: y.
+- [ ] **A3 — Gamma**: z.
+"""
+
+    def test_the_not_yet_designed_chip_and_more_go_to_future(self):
+        _, h, _ = self.build(TICKETS, roadmap=self.NOTYET)
+        home = pg(h, 'home')
+        self.assertRegex(home, r'<a class="chip" href="#future">[^<]+</a>')
+        self.assertIn('<a class="chip more" href="#future">+2</a>', home)
+
+    def test_the_count_sits_inside_its_chip_with_a_gap(self):
+        _, h, _ = self.build(TICKETS)
+        self.assertIn('.tc .chip span{margin-left:5px;', h)
+        self.assertRegex(pg(h, 'home'), r'<a class="chip" href="#release-v0-4-0">v0\.4\.0<span>1</span></a>')
+
+    IDEAS = """# Roadmap
+
+## Ideas
+
+- *Designed:* Dark mode; follows the system.
+- *Built:* Export. Done.
+- A plain `code` title (see x): more words.
+"""
+
+    def test_an_idea_takes_its_status_as_its_pill(self):
+        _, h, _ = self.build(TICKETS, roadmap=self.IDEAS)
+        ideas = pg(h, 'future-ideas')
+        self.assertIn('<h4>Dark mode</h4><span class="pill decide">Designed</span>', ideas)
+        self.assertIn('follows the system.', ideas); self.assertNotIn('*Designed', ideas); self.assertNotIn('Designed:', ideas)
+        self.assertIn('<span class="pill ready">Built</span>', ideas)
+        self.assertIn('<h4>A plain <code>code</code> title</h4><span class="pill idea">Idea</span>', ideas)
+        self.assertIn('more words.', ideas)
+
+    def test_details_say_opened_for_an_open_ticket_and_closed_for_a_closed_one(self):
+        _, _, out = self.build(TICKETS)
+        text = ''.join(p.read_text() for p in (out / 'tickets').glob('*.json'))
+        self.assertIn('<dt>Opened</dt><dd>2026-01-01</dd>', text); self.assertIn('<dt>Closed</dt><dd>2026-01-05</dd>', text)
+        self.assertNotIn('<dt>Updated</dt>', text)
 
 
 if __name__ == '__main__':

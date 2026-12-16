@@ -23,6 +23,7 @@ One JSON file, `.claude/charter/atlas.json`, in the project. Paths are relative 
 | `roadmap.sections` | `{"maintenance": "Maintenance", "ideas": "Ideas", "non_goals": "Non-goals"}` | The roadmap's headings for those three sections |
 | `maintenance.prefix` | `"Maintenance"` | A group whose name starts with this is maintenance |
 | `maintenance.blurb` | `"Upkeep outside any release."` | The Maintenance section's sentence (the roadmap's Maintenance paragraphs follow it) |
+| `maintenance.products` | none | The products maintenance is planned for, as `[["engine", "Engine"], ...]` (key, name): one board per product, its tickets those labelled `product:<key>` (a ticket whose release is `Maintenance: Engine` has it). A ticket with none is under "No product named yet". Finished maintenance is then under Completed Work only |
 | `maintenance.in_path` | `false` | Whether maintenance is the first step of the path to the goal |
 | `maintenance.path_title`, `maintenance.path_tag` | `Maintenance`, `upkeep outside any release` | That step's words |
 | `path.last_item_is_goal` | `true` | Whether the roadmap's last undesigned item is drawn as the destination |
