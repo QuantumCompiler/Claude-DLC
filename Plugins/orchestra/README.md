@@ -153,7 +153,7 @@ A **build routine** is a TOML file:
 | `skills` | Its build skills, by name |
 | `check` | Required. The check commands |
 | `check_timeout`, `max_rounds` | Like `--check-timeout` and `--max-rounds` |
-| `review_gate` | `"counsel-review <routine>"`: counsel-review reviews the change |
+| `review_gate` | `"counsel-review <routine>"`: counsel-review reviews the change, its `review` job run on Orchestra's engine |
 | `notes` | A paragraph put before the job |
 | `files` | Paths every build of it includes |
 | `inventory` | `"run"` (default) or `"skip"` for small builds |

@@ -1,9 +1,9 @@
 """A review that a script waits for: `counsel.py gate`.
 
-Another tool (Orchestra's build runner) uses this as its review stage: it runs a self review of a repository's
-change in a Claude Code run of its own that does the whole review in one session (reading, git and counsel.py
-only), waits for it, and prints the findings. Until Orchestra's review_gate runs the job pack itself, it does not use the
-engine. Unlike an automatic review:
+A script can use this as its review stage: it runs a self review of a repository's change in a Claude Code run of
+its own that does the whole review in one session (reading, git and counsel.py only), waits for it, and prints the
+findings. It does not use Orchestra's engine; Orchestra's review_gate did until 0.13.0, when it began to run the
+job pack itself. Unlike an automatic review:
 
 - the model is pinned (`model`): the reviewers say `inherit`, and a run of its own would otherwise inherit the
   user's default model;
