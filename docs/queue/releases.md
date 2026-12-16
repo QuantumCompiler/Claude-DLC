@@ -20,7 +20,7 @@ What Charter has shipped, from its changelog.
 
 ## Orchestra 0.13
 
-state: open
+state: shipped
 
 The next Orchestra work: the review gate on the engine, personas, flows and the hub.
 

@@ -27,13 +27,14 @@ NAME_RE = re.compile(r"[A-Za-z0-9_.-]+")
 BUILD_KEYS = {"name": str, "kind": str, "description": str, "skills": list, "check": list, "check_timeout": int,
               "max_rounds": int, "review_gate": str, "notes": str, "files": list, "inventory": str, "review": str,
               "job_drop_sections": list, "pack": str}
-CONDUCT_KEYS = {"name": str, "kind": str, "description": str, "unit": str, "title_pattern": str, "unit_skill": str,
+CONDUCT_KEYS = {"name": str, "kind": str, "description": str, "unit": str, "persona": str, "title_pattern": str,
+                "unit_skill": str,
                 "build_routine": str, "keep_finished": bool, "conductor_does_no_work": bool,
                 "merge_without_asking": bool, "start_next_without_asking": bool, "conductor_model": str,
                 "verify": list, "verify_no_checks": str, "units": list, "standing": list,
                 "branch_rule": str}
 # The keys of one table in a conduct routine's [[units]] and [[standing]] lists, and which of them are required.
-UNIT_KEYS = {"name": True, "folder": False, "title": False, "build_routine": False}
+UNIT_KEYS = {"name": True, "folder": False, "title": False, "persona": False, "build_routine": False}
 STANDING_KEYS = {"name": True, "covers": True}
 # A flow routine: its own keys, and the keys of one [[step]] table.
 FLOW_KEYS = ("name", "kind", "description", "budget_usd", "step")
@@ -240,6 +241,9 @@ def parse_routine(text: str, path: Path | None = None) -> dict:
             if not rule or "\n" in rule or "\r" in rule:
                 raise RoutineError(f"'branch_rule' in routine {data['name']!r} must be a non-empty one-line string{where}.")
             data["branch_rule"] = rule
+        if "persona" in data and not (data["persona"].strip() and personas.ID_RE.fullmatch(data["persona"])):
+            raise RoutineError(f"'persona' in routine {data['name']!r} must be a persona id (letters, digits, '-' or "
+                               f"'_', starting with a letter or digit){where}.")
         seen: set[str] = set()
         for key, allowed in (("units", UNIT_KEYS), ("standing", STANDING_KEYS)):
             for i, entry in enumerate(data.get(key, []), 1):
@@ -341,6 +345,9 @@ def _table(entry, key: str, i: int, allowed: dict[str, bool], seen: set[str], ro
             raise RoutineError(f"Unknown key {k!r} in {label} of routine {routine!r}{where}. Known: {', '.join(allowed)}.")
         if not isinstance(v, str) or not v.strip():
             raise RoutineError(f"{k!r} in {label} of routine {routine!r} must be a non-empty string{where}.")
+        if k == "persona" and not personas.ID_RE.fullmatch(v):
+            raise RoutineError(f"'persona' in {label} of routine {routine!r} must be a persona id (letters, digits, "
+                               f"'-' or '_', starting with a letter or digit){where}.")
     for k, required in allowed.items():
         if required and k not in entry:
             raise RoutineError(f"The {label} of routine {routine!r} needs {k!r}{where}.")
@@ -374,6 +381,22 @@ def _persona_missing(name: str, pid: str, rest: str, project: Path | None, data_
     return RoutineError(f"No routine {name!r} (looked for {rest}.toml in {root / 'routines'}).")
 
 
+def _conduct_persona_problems(r: dict, project: Path | None, data_dir: Path) -> list[str]:
+    """What is wrong with the personas a conduct routine and its units name: not installed, or switched off."""
+    named = [(f"Conduct routine {r['name']!r}", r["persona"])] if r.get("persona") else []
+    named += [(f"Conduct routine {r['name']!r}: unit {u['name']!r}", u["persona"])
+              for u in r.get("units", []) if u.get("persona")]
+    out = []
+    for who, pid in named:
+        if personas.find(pid) is None:
+            out.append(f"{who} names persona {pid!r}, and no plugin {pid} with a persona.json is beside Orchestra "
+                       "or installed.")
+        elif pid not in personas.enabled(project, data_dir):
+            out.append(f"{who} names persona {pid!r}, and {pid} is switched off: add {pid!r} to the setting "
+                       f"{personas.SETTING}.")
+    return out
+
+
 def load(name: str, project: Path | None, data_dir: Path, kind: str | None = None) -> dict:
     pid = persona_of(name)
     if not (NAME_RE.fullmatch(name or "") or pid):
@@ -400,6 +423,10 @@ def load(name: str, project: Path | None, data_dir: Path, kind: str | None = Non
                 r["check"] = [c.replace("{persona}", quoted) for c in r.get("check", [])]
     if kind and r["kind"] != kind:
         raise RoutineError(f"Routine {name!r} is a {r['kind']} routine, not a {kind} routine.")
+    if r["kind"] == "conduct":
+        problems = _conduct_persona_problems(r, project, data_dir)
+        if problems:
+            raise RoutineError(problems[0])
     return r
 
 
@@ -551,6 +578,7 @@ def check(project: Path | None, data_dir: Path, name: str | None = None) -> list
         elif r["kind"] == "flow":
             problems += _flow_problems(n, project, data_dir)
         else:
+            problems += _conduct_persona_problems({**r, "name": n}, project, data_dir)
             b = r.get("build_routine")
             if b and not _is_build(b, found):
                 problems.append(f"Conduct routine {n!r} names build routine {b!r}, which does not exist.")
@@ -635,7 +663,8 @@ def show(name: str, project: Path | None, data_dir: Path, files: list[str] | Non
         if r.get("units"):
             lines += ["", "Units:"]
             for u in r["units"]:
-                bits = [f"{label} {u[key]}" for key, label in (("folder", "folder"), ("title", "title")) if u.get(key)]
+                bits = [f"{label} {u[key]}" for key, label in (("folder", "folder"), ("title", "title"),
+                                                               ("persona", "persona")) if u.get(key)]
                 bits.append(f"build routine {u.get('build_routine') or r.get('build_routine') or 'none'}")
                 lines.append(f"  {u['name']}: " + "; ".join(bits))
         if r.get("standing"):

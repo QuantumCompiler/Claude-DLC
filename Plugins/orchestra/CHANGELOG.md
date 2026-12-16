@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.21.0
+
+- **Personas in conduct routines.** A conduct routine, and each of its `[[units]]`, can name a `persona`: a plugin with
+  a `persona.json`. The conductor then titles that session by the pattern with the persona's title in front, tells it
+  to work as the persona, and, when no build routine is named, to build with the persona's routines (`<id>:<name>`).
+  `routines load` and `routines check` report a persona that is not installed or is switched off, `routines show` and
+  `conduct units` print each unit's persona. Without the key nothing changes.
+
 ## 0.20.0
 
 - **Flow routines.** A third kind of routine, `kind = "flow"`: ordered steps that a detached Orchestra process runs one
