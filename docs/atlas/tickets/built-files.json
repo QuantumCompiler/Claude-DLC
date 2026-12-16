@@ -1,9 +1,9 @@
 {
  "plugin": "0.3.1",
- "commit": "393666c92de784d1284fcd7e1eb59903571ac62e",
- "sources": "93b008d1e7144f5bc5317505adba4af8a928e25b47539c50739704a40a5e342c",
+ "commit": "a37e94e0bdc7b1ac6964e1123c2394835d462bcf",
+ "sources": "7a03612f2366dcaffc5c4dfd4d447ebf94aebe136d6b3699d8cb6f90c3fcdd40",
  "summary": {
-  "closed": 52,
+  "closed": 53,
   "total": 60,
   "building": "Charter 0.3",
   "needs_you": 0
