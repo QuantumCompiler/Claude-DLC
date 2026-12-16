@@ -86,11 +86,11 @@
     },
     "playbook.inventory_model": {
       "default": "claude-haiku-5-5",
-      "comment": "Playbook (Task 05): informational; the inventory agent pins this model in agents/orchestra-inventory.md (a per-call model may only be an alias, and the alias 'haiku' ran Haiku 4.5 here)."
+      "comment": "Playbook (Task 05): informational; the inventory agent pins this model in Foundry's agents/inventory.md (a per-call model may only be an alias, and the alias 'haiku' ran Haiku 4.5 here)."
     },
     "playbook.draft_model": {
       "default": "claude-sonnet-5-5",
-      "comment": "Playbook (Task 05): informational; the draft agent pins this model in agents/orchestra-draft.md. Review and step-up run on the session's model (model: inherit)."
+      "comment": "Playbook (Task 05): informational; the draft agent pins this model in Foundry's agents/draft.md. Review and step-up run on the session's model (model: inherit)."
     },
     "playbook.max_fix_rounds": {
       "default": 2,
@@ -114,15 +114,15 @@
     },
     "playbook.counsel_fix_levels": {
       "default": ["critical"],
-      "comment": "Playbook, review gate (a build whose rules file has '## Review gate: counsel-review <routine>', or --counsel): counsel-review findings at these levels (critical, medium, low) send the change back to a fix round; the others are listed in the report for the caller to fix or file."
+      "comment": "Playbook, review gate (a build whose rules file has '## Review gate: foundry <routine>', or --counsel): Counsel Review findings at these levels (critical, medium, low) send the change back to a fix round; the others are listed in the report for the caller to fix or file."
     },
     "playbook.counsel_max_reviews": {
       "default": 3,
-      "comment": "Playbook, review gate: how many times counsel-review may review one build. The first reviews the whole change; each later one runs only the skills whose findings sent it back, told what they found. A build whose last review still has blocking findings fails."
+      "comment": "Playbook, review gate: how many times Counsel Review may review one build. The first reviews the whole change; each later one runs only the skills whose findings sent it back, told what they found. A build whose last review still has blocking findings fails."
     },
     "playbook.counsel_model": {
       "default": "",
-      "comment": "Playbook, review gate: the model counsel-review's review runs on (its reviewers inherit it), as a full id. Empty: the calling session's model, as when the review ran in that session."
+      "comment": "Playbook, review gate: the model Counsel Review's review runs on (its reviewers inherit it), as a full id. Empty: the calling session's model, as when the review ran in that session."
     },
     "playbook.test_break_draft": {
       "default": false,

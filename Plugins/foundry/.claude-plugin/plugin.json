@@ -1,0 +1,23 @@
+{
+  "name": "foundry",
+  "version": "0.15.0",
+  "description": "Foundry: builds code on Orchestra, and Counsel Review, which reviews a branch or a PR/MR like a careful colleague: a hunter picks the review skills that fit the change, reviewers investigate beyond the diff, and findings come back line-anchored as Critical, Medium or Low.",
+  "author": {
+    "name": "Taylor"
+  },
+  "license": "MIT",
+  "keywords": [
+    "code-review",
+    "pull-request",
+    "merge-request",
+    "review"
+  ],
+  "types": "./types/index.d.ts",
+  "dependencies": [
+    {
+      "name": "orchestra",
+      "marketplace": "orchestra-local",
+      "version": ">=0.14.0"
+    }
+  ]
+}

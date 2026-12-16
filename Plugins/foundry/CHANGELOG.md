@@ -1,0 +1,105 @@
+# Changelog
+
+## 0.15.0
+
+- **Counsel Review is now part of Foundry** (`foundry`, marketplace `foundry-local`, folder `Plugins/foundry`). The
+  review side keeps the name Counsel Review. Commands: `/foundry:run` (build or review), `/foundry:create` (skills,
+  routines, settings, the Store, the look) and `/foundry:info` (addresses, `routines`, `open`).
+- **Data moves on first use**: `counsel-review-counsel-review-local` is copied once into `foundry-foundry-local`, after
+  any running review ends; the old folder is left as it was. Saved paths and the hub's project entries follow.
+- **Old names for two releases**: `/counsel-review`, `/cr` and `/counsel-review:…` run the new commands and say so.
+  `mcp_server.py` and `cli.py` at the old path start Foundry's, so an MCP registration or a PATH link keeps working.
+  The MCP server and tool names, `counsel.py`, the `counsel-*` agents, `COUNSEL_*` and `Store/counsel-review` keep
+  their names.
+- **Builds and ports** arrive from Orchestra (0.14.0): their agents (`foundry:inventory`, `build`, `build-strong`,
+  `build-review`, `draft`, `draft-strong`, `review`), prompt templates and packs. The prompts read as before.
+- Needs Orchestra 0.14.0.
+
+## 0.14.0
+
+- The app opens inside Orchestra's hub (Orchestra 0.13.1 or later), under **Counsel Review** in its side bar. A server
+  says where it is in `~/.claude/hub/counsel-review.json` (your user only); one the hub starts stops after ten minutes
+  without a request, checks no inbox and runs no automatic reviews.
+- A **Project** picker and a **Projects** view: one project's reviews, or all of them. Older reviews get their project
+  the first time they are listed. Home, Reviews and search follow the picker.
+
+## 0.13.3
+
+- Ink 0.4.1: inside the Orchestra hub the app draws its page alone and follows the hub's theme.
+- Create's list of kinds is asked for by a relative address, so it works under the hub.
+
+## 0.13.2
+
+- Docs: from Orchestra 0.13.0 a build's review gate runs the `review` job pack. `counsel.py gate` stays, unchanged,
+  for older Orchestra and for other scripts.
+
+## 0.13.1
+
+- Security: a `--preview` server, which needs no token link, refuses to start reviews. Since 0.12.0 it could.
+
+## 0.13.0
+
+- Create makes or changes anything in the plugin from one chat: a review skill, a routine, an automation policy
+  (saved switched off and in draft mode, by the page's own Save), a settings change or the app's look
+  (`<data>/ui/custom.css`, which the app now links). What it can make is a list in `counsel_core/kinds.py`; build
+  routines, build skills and rules files are listed there as still to come.
+
+## 0.12.0
+
+- Reviews run on Orchestra's job-pack engine: from the command and skill, the app, automatic reviews and the MCP
+  server. Orchestra 0.12.5 or later is now required and comes in as a dependency; with it off, a new review says
+  what to turn on. Writing comments for a report, and `counsel.py gate`, run as before.
+- The app starts a review itself, without a turn in your conversation.
+- A review that runs without a session (automatic, MCP, or from a terminal's server) gives reviewers set to
+  `inherit` Sonnet 5.5, not your default model, and needs `claude auth login`.
+- An automatic review where a reviewer failed posts nothing. One that Orchestra was not ready for is tried again.
+- Security: in a review, the reviewers' git reaches only the folders they may read, and no repository around them.
+
+## 0.11.1
+
+- `page_server.py --preview PORT` for a one-click preview entry: the page needs no token link, so anything on this
+  computer can use the app while it runs. Sessions' servers are unchanged.
+
+## 0.11.0
+
+- A `review` job pack (`persona.json`, `packs/review.json`, `scripts/pack.py`) lets Orchestra's engine run a
+  review: Orchestra 0.12.2 or later, `orchestra.py pack-start --pack counsel-review:review`. Nothing uses it yet:
+  the command, the app and automatic reviews work as before, and Orchestra is not required.
+
+## 0.10.3
+
+- Security: the reviewers' git refuses paths outside the repository, which `git diff` would have read.
+
+## 0.10.2
+
+- Security: reviewers no longer get `git *`. A prompt injected by the code under review could have used it to run
+  any command. They read git through `counsel.py git`, which allows only reading subcommands.
+- Security: a review that runs on its own (automatic, gate or MCP) can no longer post, or change settings,
+  policies, routines or skills, through `counsel.py`.
+
+## 0.10.1
+
+- Internal: the project of a PR/MR link comes from the shared module's `from_remote`. No change in behaviour.
+
+## 0.10.0
+
+- Each review records which project it belongs to (the repository reviewed, never the temporary checkout), and the
+  plugin writes the number of reviews per project to `~/.claude/hub`. Counts only: no code and no findings.
+
+## 0.9.2
+
+- The app calls its API by relative addresses, so it also works when served under another path.
+
+## 0.9.1
+
+- The button above the prompt shares one row with other Claude-DLC plugins' buttons, through the shared
+  `buttonRow` file. Orchestra no longer has to place it.
+
+## 0.9.0
+
+- The web app moves to React 19 and TypeScript on Ink 0.1.0, the house design system. Its source is in `app/` and the built app is committed in `app/dist/`, so installing the plugin still needs only Python. The views, the data and the behaviour are the same as before; the old single page is gone.
+- A stricter security policy: the page runs no inline script, only its own files from `/assets/`.
+- A tab bar on phones, in place of the side menu.
+- A theme choice in the footer: System, Light or Dark.
+- The name people read is now "Counsel Review": on the button above the prompt, in the command's replies, in the app, and in the headings and footers of reports and posted comments. The plugin id, the commands (`/counsel-review`, `/counsel-review:*`, `counsel-review start`), the MCP server name and the folders keep their names.
+- New Ink components, added to Ink for this app: the tab bar, the segmented control, the QR code, the dialog, the diff and the markdown view among them.

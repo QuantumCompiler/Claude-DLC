@@ -21,6 +21,7 @@ from orchestra_core import digest as dg  # noqa: E402
 from orchestra_core import gate  # noqa: E402
 from orchestra_core import playbook as pb  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
+from orchestra_core import stages  # noqa: E402
 
 
 def emit(event: str, **fields) -> None:
@@ -69,7 +70,7 @@ def _response_text(resp) -> str:
 
 def pre_agent(ctx: Ctx) -> None:
     ti = ctx.payload.get("tool_input") or {}
-    if ti.get("subagent_type") in pb.AGENTS:
+    if ti.get("subagent_type") in pb.stage_agents():
         return pre_playbook_agent(ctx, ti)
     tier = dg.READERS.get(ti.get("subagent_type", ""))
     if tier is None:
@@ -135,7 +136,7 @@ def pre_agent(ctx: Ctx) -> None:
 
 def post_agent(ctx: Ctx) -> None:
     ti = ctx.payload.get("tool_input") or {}
-    if ti.get("subagent_type") in pb.AGENTS:
+    if ti.get("subagent_type") in pb.stage_agents():
         return post_playbook_agent(ctx, ti)
     if ti.get("subagent_type") not in dg.READERS:
         return
@@ -193,9 +194,18 @@ def post_read(ctx: Ctx) -> None:
 # ------------------------------------------------------------------ Gatekeeper
 
 
+def port_writers() -> set[str]:
+    """The agents of a port that may read its source only by line range, each read recorded."""
+    try:
+        agents = stages.load(stages.DEFAULT["port"])["agents"]
+    except stages.StageError:
+        return set()
+    return {agents[role] for role in ("draft", "step_up", "review")}
+
+
 def pre_read(ctx: Ctx) -> None:
     s = ctx.settings
-    if ctx.in_subagent and ctx.payload.get("agent_type") in (pb.DRAFT, pb.DRAFT_STRONG, pb.REVIEW):
+    if ctx.in_subagent and ctx.payload.get("agent_type") in port_writers():
         return playbook_source_read(ctx)
     if not s["enabled"] or not s["gatekeeper.enabled"] or ctx.in_subagent:
         return
@@ -299,7 +309,7 @@ def pre_playbook_agent(ctx: Ctx, ti: dict) -> None:
     state = pb.load(ctx.data_dir, ctx.session)
     agent = ti["subagent_type"]
     if state is None:
-        return deny(f"{agent} is started only by an Orchestra playbook (/orchestra:conduct port or build), "
+        return deny(f"{agent} is started only by an Orchestra playbook (/foundry:run build or port), "
                     "and no playbook run is open "
                     "in this session.")
     if not ctx.settings["enabled"]:
@@ -404,7 +414,7 @@ def post_playbook_agent(ctx: Ctx, ti: dict) -> None:
 def subagent_stop(ctx: Ctx) -> None:
     """A stage agent stopped: take its final message. In the background this is the only way its
     result reaches Orchestra; in the foreground it is kept until the Agent tool's own result arrives."""
-    if ctx.payload.get("agent_type") not in pb.AGENTS:
+    if ctx.payload.get("agent_type") not in pb.stage_agents():
         return
     state = pb.load(ctx.data_dir, ctx.session)
     if state is None or not state.get("pending_agent"):

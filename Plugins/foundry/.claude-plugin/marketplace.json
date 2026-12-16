@@ -1,0 +1,18 @@
+{
+  "name": "foundry-local",
+  "description": "Local development marketplace holding the Foundry plugin from this folder.",
+  "owner": {
+    "name": "Taylor"
+  },
+  "plugins": [
+    {
+      "name": "foundry",
+      "source": "./",
+      "description": "Foundry: builds code on Orchestra, and Counsel Review, which reviews a branch or a PR/MR: a hunter picks review skills, reviewers investigate beyond the diff, findings come back as Critical, Medium or Low.",
+      "version": "0.15.0"
+    }
+  ],
+  "allowCrossMarketplaceDependenciesOn": [
+    "orchestra-local"
+  ]
+}

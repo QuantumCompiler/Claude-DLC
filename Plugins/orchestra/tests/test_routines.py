@@ -427,10 +427,10 @@ class UnitsTest(Base):
     def test_conduct_rules_carry_the_units(self):
         code, out = self.cli("conduct", "--routine", "projects")
         self.assertEqual(code, 0)
-        self.assertIn("orchestra:build --routine item", out)
+        self.assertIn("foundry:build --routine item", out)
         self.assertIn("uses that one instead", out)
         self.assertIn("Project 'Orchestra' (folder Plugins/orchestra)", out)
-        self.assertIn("put orchestra:build --routine docs in that session's <TASK>", out)
+        self.assertIn("put foundry:build --routine docs in that session's <TASK>", out)
         self.assertIn("title its session 'Skill X'", out)
         self.assertIn("Standing session 'Thinking Room' is not a project", out)
         self.assertIn("Start it when it is first needed and keep it", out)

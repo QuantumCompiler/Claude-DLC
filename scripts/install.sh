@@ -130,6 +130,8 @@ install_plugins() {
     dir="${dir%/}"
     if [[ -f "$dir/.claude-plugin/marketplace.json" ]]; then
       install_marketplace "$dir"
+    elif [[ "$(basename "$dir")" == counsel-review ]]; then
+      continue  # only the scripts that keep the old path working; the plugin is Plugins/foundry
     else
       fail "$(basename "$dir") has no .claude-plugin/marketplace.json"
     fi

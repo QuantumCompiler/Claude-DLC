@@ -17,10 +17,14 @@ export type BarState = {
 export const SKIPPED_FOR = 10
 
 const PREFIX = 'orchestra:'
+/** Foundry's stage agents, which Orchestra runs: named on the line by the same role settings. */
+const STAGES = ['inventory', 'build', 'build-strong', 'build-review', 'draft', 'draft-strong', 'review']
 
 /** The agent an Agent tool call starts, when it is one of Orchestra's (orchestra:orchestra-digest → orchestra-digest). */
 export function orchestraAgent(subagentType: string | undefined): string | undefined {
-  return subagentType?.startsWith(PREFIX) ? subagentType.slice(PREFIX.length) : undefined
+  if (subagentType?.startsWith(PREFIX)) return subagentType.slice(PREFIX.length)
+  const stage = subagentType?.startsWith('foundry:') ? subagentType.slice('foundry:'.length) : ''
+  return STAGES.includes(stage) ? `orchestra-${stage}` : undefined
 }
 
 /** The names of the running agents: `Reader`, `Reader ×2`, `Reader, Drafter`. */

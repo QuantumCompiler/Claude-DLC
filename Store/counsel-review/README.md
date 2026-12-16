@@ -1,13 +1,13 @@
 # counsel-review store
 
-Review skills and routines for [counsel-review](../../Plugins/counsel-review/), shared by the people who use it. This folder is the store: every copy of the plugin lists what is here and installs it on request.
+Review skills and routines for [Counsel Review](../../Plugins/foundry/), shared by the people who use it. This folder is the store: every copy of the plugin lists what is here and installs it on request.
 
 ## Using it
 
 Run `/cr store` (or `/counsel-review:store`) and pick **Store** in the app, or use the command line:
 
 ```bash
-python3 Plugins/counsel-review/scripts/counsel.py store list
+python3 Plugins/foundry/scripts/counsel.py store list
 ```
 
 Nothing installs by itself. Installing shows you the whole file first, and installs only after you say yes. Every install is pinned to one commit of this repository and checked against the checksum in `store.json`, so a later change here changes nothing on your machine until you update, after seeing what changed.
@@ -28,7 +28,7 @@ routines/<name>.toml  routines, in the same format as the plugin's routines/defa
 2. Prepare it for the store, in a clone of this repository:
 
    ```bash
-   python3 Plugins/counsel-review/scripts/counsel.py store publish skill/<name> --author <your-handle> --into <your-clone>
+   python3 Plugins/foundry/scripts/counsel.py store publish skill/<name> --author <your-handle> --into <your-clone>
    ```
 
    It copies the file here, adds `version`, `author` and `min-plugin`, checks it and rebuilds `store.json`, then prints the `git` and `gh pr create` commands to run. It opens nothing itself.
