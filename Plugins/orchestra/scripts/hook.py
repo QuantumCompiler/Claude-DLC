@@ -492,7 +492,14 @@ def playbook_source_read(ctx: Ctx) -> None:
             offset=ti.get("offset"), limit=ti.get("limit"))
 
 
-HANDLERS = {"pre-agent": pre_agent, "post-agent": post_agent, "post-read": post_read,
+def session_start(ctx: Ctx) -> None:
+    """Tell other plugins where the job pack engine is: <hub>/engine.json. Never fails the session."""
+    from orchestra_core import packs  # only a session start needs it
+
+    packs.write_engine_json(ctx.data_dir)
+
+
+HANDLERS = {"session-start": session_start, "pre-agent": pre_agent, "post-agent": post_agent, "post-read": post_read,
             "pre-read": pre_read, "post-edit": post_edit, "post-bash": post_bash,
             "post-bash-failure": post_bash_failure, "subagent-stop": subagent_stop}
 

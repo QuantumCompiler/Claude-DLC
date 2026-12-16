@@ -8,8 +8,11 @@ import shutil
 import stat
 import subprocess
 import sys
+import signal
 import tempfile
 import textwrap
+import threading
+import time
 import unittest
 import unittest.mock
 import uuid
@@ -19,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import orchestra  # noqa: E402
 from orchestra_core import packs  # noqa: E402
+from test_ledger import record, write_jsonl  # noqa: E402
 
 PY = sys.executable
 PLUGIN = "packtest-plugin"
@@ -32,7 +36,7 @@ SCRIPT = textwrap.dedent('''\
         with open(cfg["record"], "a") as fh:
             fh.write(json.dumps({"mode": mode, "stdin": inp, "cwd": os.getcwd(), "env": env}) + "\\n")
     if cfg.get("sleep") == mode:
-        time.sleep(10)
+        time.sleep(cfg.get("sleep_s", 10))
     if mode in cfg.get("fail_modes", []):
         sys.exit(3)
     print(json.dumps(cfg.get("outputs", {}).get(mode, {})))
@@ -42,11 +46,49 @@ AGENT_PINNED = "---\nname: pinned\ntools: Read\nmodel: claude-haiku-5-5\n---\nSt
 FAKE_CLAUDE = textwrap.dedent('''\
     #!/usr/bin/env python3
     import json, pathlib, sys
+    if sys.argv[1:3] == ["auth", "status"]:
+        print(json.dumps({"loggedIn": True}))
+        sys.exit(0)
     prompt = sys.stdin.read()
     with pathlib.Path(__file__).with_name("calls.jsonl").open("a") as fh:
         fh.write(json.dumps({"args": sys.argv[1:], "prompt": prompt}) + "\\n")
     print(json.dumps({"type": "result", "result": "done", "session_id": "fake-sid", "is_error": False}))
 ''')
+# A fake claude that runs for real: prompt "fail" fails once "hang" runs; "hang" (with a child) never ends; any
+# other prompt marks S and E in events.log, and waits for `barrier` agents to have started first.
+FAKE_BUSY = textwrap.dedent('''\
+    #!/usr/bin/env python3
+    import json, os, pathlib, subprocess, sys, time
+    here = pathlib.Path(__file__).parent
+    if sys.argv[1:3] == ["auth", "status"]:
+        print(json.dumps({"loggedIn": True}))
+        sys.exit(0)
+    prompt = sys.stdin.read()
+    if prompt == "fail":
+        for _ in range(1000):
+            if (here / "hang.pids").exists():
+                break
+            time.sleep(0.02)
+        sys.exit(1)
+    if prompt == "hang":
+        child = subprocess.Popen(["sleep", "60"])
+        (here / "hang.tmp").write_text(f"{os.getpid()} {child.pid}")
+        os.replace(here / "hang.tmp", here / "hang.pids")
+        time.sleep(60)
+    def mark(letter):
+        with (here / "events.log").open("a") as fh:
+            fh.write(letter + "\\n")
+    mark("S")
+    want = int((here / "barrier").read_text()) if (here / "barrier").exists() else 0
+    for _ in range(1000):
+        if (here / "events.log").read_text().count("S") >= want:
+            break
+        time.sleep(0.02)
+    time.sleep(0.1)
+    mark("E")
+    print(json.dumps({"type": "result", "result": "done", "session_id": "busy-sid", "is_error": False}))
+''')
+REAL_SIGNIN = packs.check_signed_in
 
 
 def script(mode: str) -> list[str]:
@@ -98,6 +140,9 @@ class PackCase(unittest.TestCase):
         patcher = unittest.mock.patch.dict(os.environ, env, clear=True)
         patcher.start()
         self.addCleanup(patcher.stop)
+        signin = unittest.mock.patch.object(packs, "check_signed_in")  # the sign-in has its own tests
+        self.signin = signin.start()
+        self.addCleanup(signin.stop)
         self.record = self.tmp / "record.jsonl"
 
     def install(self, path: Path, marketplace: str, updated: str = "2026-01-01") -> None:
@@ -160,7 +205,7 @@ class TestChecking(PackCase):
         self.assertEqual(packs.find_plugin(PLUGIN)["data"].name, f"{PLUGIN}-mk")
 
     def test_refusals(self):
-        bad_rules = ["Bash", "Edit", "Write", "Read", "Grep", "Glob", "Read(//x/**)", "WebFetch", "Bash(git *)", "Bash(git diff *)", "Bash(git -C * log *)", "Bash(/usr/bin/git show *)", "Bash(*)", "Bash(git:*)",
+        bad_rules = ["Bash", "Edit", "Write", "Read", "Grep", "Glob", "Read(//x/**)", "WebFetch", "Bash(git *)", "Bash(git diff *)", "Bash(git blame *)", "Bash(git -C * log *)", "Bash(/usr/bin/git show *)", "Bash(*)", "Bash(git:*)",
                      "Edit(/etc/**)", "Write(/tmp/other/**)", "Edit(/{write_dir}/../x/**)"]
         for rule in bad_rules:
             with self.subTest(rule=rule), self.assertRaises(packs.PackError):
@@ -461,7 +506,8 @@ class TestCommands(PackCase):
         code, result = self.call("pack-wait", "--run", started["run_id"], "--wait", "60")
         self.assertEqual(code, 0)
         self.assertEqual(result, {"run_id": started["run_id"], "status": "pass", "result": None, "error": None,
-                                  "agents": [{"id": "a1", "ok": True, "session_id": "fake-sid"}]})
+                                  "agents": [{"id": "a1", "ok": True, "session_id": "fake-sid"}],
+                                  "cost_usd": None, "cost_missing": 1})  # the fake leaves no transcript
         calls = [json.loads(line) for line in (self.claude.parent / "calls.jsonl").read_text().splitlines()]
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0]["prompt"], "p1")
@@ -487,6 +533,389 @@ class TestCommands(PackCase):
         self.assertEqual(code, 1)
         self.assertIn("Orchestra is off", out["error"])
         self.assertFalse((self.data / "runs").exists())
+
+
+def gone(pid: int, within: float = 5.0) -> bool:
+    """Whether the process is gone (polled: a killed process may take a moment to be reaped)."""
+    end = time.monotonic() + within
+    while time.monotonic() < end:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def hang_pids(folder: Path, within: float = 20.0) -> list[int]:
+    end = time.monotonic() + within
+    file = folder / "hang.pids"
+    while time.monotonic() < end:
+        if file.exists():
+            return [int(p) for p in file.read_text().split()]
+        time.sleep(0.02)
+    raise AssertionError("the hanging agent never started")
+
+
+class GateAgent:
+    """A thread-safe fake agent: `a1` does not finish until `a2`'s `then` has run (so a2 finishes first)."""
+
+    def __init__(self, record_path: Path):
+        self.record_path, self.lock, self.running, self.peak = record_path, threading.Lock(), 0, 0
+
+    def __call__(self, cmd, prompt, cwd, env, log_path, timeout):
+        with self.lock:
+            self.running += 1
+            self.peak = max(self.peak, self.running)
+        try:
+            if prompt == "p1":
+                end = time.monotonic() + 20
+                while time.monotonic() < end:
+                    if self.record_path.exists() and '"mode": "then"' in self.record_path.read_text():
+                        break
+                    time.sleep(0.01)
+            return "ok", f"sid-{prompt}"
+        finally:
+            with self.lock:
+                self.running -= 1
+
+
+def entries(*prompts, **over) -> list[dict]:
+    return [{"id": f"a{i}", "agent": "worker", "prompt": p, **over} for i, p in enumerate(prompts, 1)]
+
+
+class BusyCase(PackCase):
+    """Real agent processes: the fake claude of FAKE_BUSY."""
+
+    def setUp(self):
+        super().setUp()
+        self.claude = self.tmp / "bin" / "claude-busy"
+        self.claude.parent.mkdir()
+        self.claude.write_text(FAKE_BUSY)
+        self.claude.chmod(self.claude.stat().st_mode | stat.S_IEXEC)
+        os.environ["ORCHESTRA_CLAUDE_BIN"] = str(self.claude)
+        self.bin = self.claude.parent
+
+    def run_busy(self, prompts, parallel, **inp) -> dict:
+        out = self.prepare_out(agents=entries(*prompts, **inp.pop("entry", {})))
+        return self.run_pack({**base_pack(), "parallel": parallel},
+                             inp={"outputs": {"prepare": out}, **inp}, agent=packs.run_agent)
+
+
+class TestParallel(BusyCase):
+    def test_at_most_parallel_agents_run_at_once(self):
+        (self.bin / "barrier").write_text("2")  # an agent waits until two have started: serial runs would hang
+        state = self.run_busy(["p1", "p2", "p3", "p4"], 2)
+        self.assertEqual(state["status"], "pass", state)
+        peak = running = 0
+        for letter in (self.bin / "events.log").read_text().split():
+            running += 1 if letter == "S" else -1
+            peak = max(peak, running)
+        self.assertEqual(peak, 2)
+
+    def test_parallel_one_runs_one_at_a_time(self):
+        state = self.run_busy(["p1", "p2", "p3"], 1)
+        self.assertEqual(state["status"], "pass", state)
+        self.assertEqual((self.bin / "events.log").read_text().split(), ["S", "E"] * 3)
+
+    def test_items_and_agents_keep_the_listed_order(self):
+        agent = GateAgent(self.record)  # a2 finishes first
+        out = self.prepare_out(agents=entries("p1", "p2", then=script("then")))
+        state = self.run_pack({**base_pack(), "parallel": 2}, inp={"outputs": {"prepare": out}}, agent=agent)
+        self.assertEqual(state["status"], "pass", state)
+        self.assertEqual(agent.peak, 2)
+        self.assertEqual([a["id"] for a in state["agents"]], ["a1", "a2"])
+        thens = self.records("then")
+        self.assertEqual([t["stdin"]["agent"]["id"] for t in thens], ["a2", "a1"])  # as they finished
+        self.assertEqual([i["id"] for i in thens[0]["stdin"]["items"]], ["a2"])
+        self.assertEqual([i["id"] for i in thens[1]["stdin"]["items"]], ["a1", "a2"])
+        self.assertEqual([i["id"] for i in self.records("check")[0]["stdin"]["items"]], ["a1", "a2"])
+
+    def test_entry_ids_must_be_unique_within_a_step(self):
+        out = self.prepare_out(agents=[{"id": "a1", "agent": "worker", "prompt": "p1"},
+                                       {"id": "a1", "agent": "worker", "prompt": "p2"}])
+        agent = FakeAgent()
+        state = self.run_pack(inp={"outputs": {"prepare": out}}, agent=agent)
+        self.assertEqual(state["status"], "fail")
+        self.assertIn("twice", state["error"])
+        self.assertEqual(agent.calls, [])
+
+    def test_a_required_agent_failing_stops_the_agents_still_running(self):
+        state = self.run_busy(["fail", "hang"], 2, entry={"required": True})
+        self.assertEqual(state["status"], "fail")
+        self.assertIn("required agent a1", state["error"])
+        for pid in hang_pids(self.bin):  # the agent and the child it started
+            self.assertTrue(gone(pid), f"process {pid} was left behind")
+        self.assertEqual(len(self.records("finally")), 1)
+
+    def test_a_failing_then_stops_the_agents_still_running(self):
+        out = self.prepare_out(agents=[{"id": "a1", "agent": "worker", "prompt": "p1", "then": script("then")},
+                                       {"id": "a2", "agent": "worker", "prompt": "hang"}])
+        state = self.run_pack({**base_pack(), "parallel": 2},
+                              inp={"outputs": {"prepare": out}, "fail_modes": ["then"]}, agent=packs.run_agent)
+        self.assertEqual(state["status"], "fail")
+        self.assertIn("then-a1", state["error"])
+        for pid in hang_pids(self.bin):
+            self.assertTrue(gone(pid), f"process {pid} was left behind")
+
+    def test_the_time_limit_stops_the_agents_still_running(self):
+        out = self.prepare_out(agents=entries("hang"))
+        state = self.run_pack({**base_pack(), "timeout_s": 2}, inp={"outputs": {"prepare": out}},
+                              agent=packs.run_agent)
+        self.assertEqual(state["status"], "fail")
+        for pid in hang_pids(self.bin):
+            self.assertTrue(gone(pid), f"process {pid} was left behind")
+
+
+class TestSignIn(PackCase):
+    def test_checked_once_before_the_first_agent_step(self):
+        out = self.prepare_out(agents=entries("p1", "p2"))
+        state = self.run_pack(inp={"outputs": {"prepare": out}})
+        self.assertEqual(state["status"], "pass", state)
+        self.assertEqual(self.signin.call_count, 1)
+        self.assertEqual(self.signin.call_args.args[0], "claudebin")
+
+    def test_checked_with_the_cleaned_environment(self):
+        os.environ["CLAUDE_DROP"] = "1"
+        os.environ["CLAUDE_KEEP"] = "1"
+        self.run_pack()
+        env = self.signin.call_args.args[1]
+        self.assertNotIn("CLAUDE_DROP", env)
+        self.assertEqual(env["CLAUDE_KEEP"], "1")
+
+    def test_not_checked_with_a_session(self):
+        state = self.run_pack(session="s1", model="m")
+        self.assertEqual(state["status"], "pass", state)
+        self.signin.assert_not_called()
+
+    def test_not_checked_when_the_steps_end_before_any_agent(self):
+        end = {"end": {"status": "empty", "message": "nothing"}}
+        self.run_pack(inp={"outputs": {"prepare": self.prepare_out(**end)}})
+        self.run_pack(inp={"outputs": {"prepare": self.prepare_out(agents=[])}})
+        self.signin.assert_not_called()
+
+    def test_not_signed_in_fails_the_run_before_any_agent(self):
+        self.signin.side_effect = packs.PackError("Claude Code is not signed in. Run `claude auth login`.")
+        agent = FakeAgent()
+        state = self.run_pack(agent=agent)
+        self.assertEqual(state["status"], "fail")
+        self.assertIn("claude auth login", state["error"])
+        self.assertEqual(agent.calls, [])
+        self.assertEqual(self.records("finally")[0]["stdin"]["status"], "fail")
+
+    def claude(self, body: str) -> str:
+        path = self.tmp / "bin" / "claude-auth"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text("#!/usr/bin/env python3\nimport sys\n" + body)
+        path.chmod(path.stat().st_mode | stat.S_IEXEC)
+        return str(path)
+
+    def test_the_real_check(self):
+        signed_in = self.claude("assert sys.argv[1:] == ['auth', 'status']\nprint('{\"loggedIn\": true}')\n")
+        REAL_SIGNIN(signed_in, dict(os.environ), self.tmp)
+        for body in ("print('{\"loggedIn\": false}')\n", "print('not json')\n", "print('[]')\n",
+                     "sys.exit(1)\n"):
+            with self.assertRaises(packs.PackError) as ctx:
+                REAL_SIGNIN(self.claude(body), dict(os.environ), self.tmp)
+            self.assertIn("claude auth login", str(ctx.exception))
+        with self.assertRaises(packs.PackError):
+            REAL_SIGNIN(str(self.tmp / "no-such-claude"), dict(os.environ), self.tmp)
+
+
+class TestCost(PackCase):
+    def transcript(self, session: str, *records, subagents=()):
+        folder = self.config / "projects" / "proj"
+        write_jsonl(folder / f"{session}.jsonl", records)
+        for n, rec in enumerate(subagents):
+            write_jsonl(folder / session / "subagents" / f"agent-{n}.jsonl", [rec])
+
+    def priced_agent(self, fail=None):
+        """Writes a transcript for the session id it is given, as Claude Code would; a prompt in `fail` fails
+        that many times first."""
+        fail = dict(fail or {})
+
+        def agent(cmd, prompt, cwd, env, log_path, timeout):
+            session = cmd[cmd.index("--session-id") + 1]
+            self.transcript(session, record(msg_id="m1", inp=1_000_000),
+                            subagents=[record(msg_id="s1", inp=1_000_000)])
+            if fail.get(prompt, 0) > 0:
+                fail[prompt] -= 1
+                raise packs.PackError("boom")
+            return "ok", "reported-by-claude"
+        return agent
+
+    def two(self) -> dict:
+        return {"outputs": {"prepare": self.prepare_out(agents=entries("p1", "p2"))}}
+
+    def test_every_attempt_and_its_subagents_are_priced(self):
+        state = self.run_pack(agent=self.priced_agent({"p1": 1}))
+        self.assertEqual(state["status"], "pass", state)
+        result = packs.result_object(state)
+        self.assertEqual(result["cost_usd"], 16.0)  # two attempts, each its own call and a subagent's: $4 each
+        self.assertEqual(result["cost_missing"], 0)
+        self.assertEqual(len(state["sessions"]), 2)
+
+    def test_a_failed_agent_is_still_priced(self):
+        state = self.run_pack(inp=self.two(), agent=self.priced_agent({"p1": 2}))
+        self.assertEqual(state["status"], "pass", state)
+        self.assertEqual([a["ok"] for a in state["agents"]], [False, True])
+        self.assertEqual(packs.result_object(state)["cost_usd"], 24.0)  # p1 twice, p2 once
+
+    def test_null_when_nothing_could_be_priced(self):
+        state = self.run_pack()  # the fake agent leaves no transcript
+        result = packs.result_object(state)
+        self.assertIsNone(result["cost_usd"])
+        self.assertEqual(result["cost_missing"], 1)
+
+    def test_missing_sessions_are_counted_beside_the_priced_ones(self):
+        priced = self.priced_agent()
+        state = self.run_pack(inp=self.two(), agent=lambda *a: priced(*a) if a[1] == "p1" else ("ok", "x"))
+        result = packs.result_object(state)
+        self.assertEqual((result["cost_usd"], result["cost_missing"]), (8.0, 1))
+
+    def test_no_agents_no_cost(self):
+        state = self.run_pack(inp={"outputs": {"prepare": self.prepare_out(agents=[])}})
+        result = packs.result_object(state)
+        self.assertEqual((result["cost_usd"], result["cost_missing"]), (None, 0))
+
+
+class TestStop(BusyCase):
+    def pid(self, run_id: str) -> int:
+        return json.loads((self.data / "runs" / run_id / "state.json").read_text())["pid"]
+
+    def call(self, *argv) -> tuple[int, dict]:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = orchestra.main(["--data", str(self.data), "--project", str(self.tmp), *argv])
+        return code, json.loads(out.getvalue())
+
+    def start(self, **inp) -> str:
+        self.write_pack(base_pack())
+        path = self.tmp / "in.json"
+        out = self.prepare_out(agents=entries("hang"))
+        path.write_text(json.dumps({"record": str(self.record), "outputs": {"prepare": out}, **inp}))
+        code, started = self.call("pack-start", "--pack", f"{PLUGIN}:job", "--input", str(path))
+        self.assertEqual(code, 0, started)
+        return started["run_id"]
+
+    def test_stop_kills_the_agents_and_runs_finally_once_with_stopped(self):
+        run_id = self.start()
+        pids = hang_pids(self.bin)
+        code, result = self.call("pack-stop", "--run", run_id, "--wait", "60")
+        self.assertEqual(code, 0, result)
+        self.assertEqual((result["run_id"], result["status"]), (run_id, "stopped"))
+        for key in ("result", "error", "agents", "cost_usd", "cost_missing"):
+            self.assertIn(key, result)
+        for pid in pids:
+            self.assertTrue(gone(pid), f"process {pid} was left behind")
+        final = self.records("finally")
+        self.assertEqual([f["stdin"]["status"] for f in final], ["stopped"])
+        self.assertEqual(self.records("check"), [])
+        again_code, again = self.call("pack-stop", "--run", run_id)  # over: only its result
+        self.assertEqual((again_code, again), (0, result))
+        self.assertEqual(self.call("pack-wait", "--run", run_id)[1], result)
+
+    def test_stop_kills_a_running_script_step(self):
+        run_id = self.start(sleep="prepare", sleep_s=60)
+        deadline = time.monotonic() + 20
+        while not self.records("prepare") and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertTrue(self.records("prepare"))
+        code, result = self.call("pack-stop", "--run", run_id, "--wait", "60")
+        self.assertEqual((code, result["status"]), (0, "stopped"))
+        self.assertEqual([f["stdin"]["status"] for f in self.records("finally")], ["stopped"])
+
+    def test_a_stop_during_finally_lets_finally_finish(self):
+        run_id = self.start(sleep="finally", sleep_s=4)
+        pid = self.pid(run_id)
+        hang_pids(self.bin)  # the run is past its start-up (its SIGTERM handler is set) and in its agent
+        stopper = threading.Thread(target=self.call, args=("pack-stop", "--run", run_id, "--wait", "60"))
+        stopper.start()
+        deadline = time.monotonic() + 30
+        while not self.records("finally") and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertTrue(self.records("finally"))
+        self.assertTrue(packs.is_pack_run(pid, run_id), "the run ended before the second stop")
+        os.kill(pid, signal.SIGTERM)  # the run's own process, now in finally
+        stopper.join()
+        code, result = self.call("pack-wait", "--run", run_id, "--wait", "60")
+        self.assertEqual(result["status"], "stopped")
+        self.assertNotIn("finally failed", (self.data / "runs" / run_id / "logs" / "run.log").read_text())
+        self.assertEqual(len(self.records("finally")), 1)
+
+    def test_a_run_whose_process_is_gone_becomes_fail(self):
+        dead = subprocess.Popen([PY, "-c", "pass"])
+        dead.wait()
+        folder = packs.run_dir(self.data, "r-gone")
+        folder.mkdir(parents=True)
+        packs._patch(folder, run_id="r-gone", status="running", error=None, result=None, agents=[], pid=dead.pid)
+        result = packs.stop(self.data, "r-gone", 5)
+        self.assertEqual(result["status"], "fail")
+        self.assertIn("process stopped", result["error"])
+
+    def test_unknown_run_is_an_error(self):
+        code, out = self.call("pack-stop", "--run", "no-such-run")
+        self.assertEqual(code, 1)
+        self.assertIn("No run", out["error"])
+
+    def test_only_the_runs_own_pack_run_process_is_signalled(self):
+        other = subprocess.Popen([PY, "-c", "import time; time.sleep(60)"])
+        self.addCleanup(other.kill)
+        folder = packs.run_dir(self.data, "r-reused")
+        folder.mkdir(parents=True)
+        packs._patch(folder, run_id="r-reused", status="running", error=None, result=None, agents=[], pid=other.pid)
+        result = packs.stop(self.data, "r-reused", 0.3)  # a reused process id: not signalled
+        self.assertEqual(result["status"], "running")
+        self.assertIsNone(other.poll())
+        mine = subprocess.Popen([PY, "-c", "import time; time.sleep(60)", "pack-run", "--run", "r-reused"])
+        self.addCleanup(mine.kill)
+        self.assertTrue(packs.is_pack_run(mine.pid, "r-reused"))
+        self.assertFalse(packs.is_pack_run(mine.pid, "r-other"))
+        self.assertFalse(packs.is_pack_run(other.pid, "r-reused"))
+        self.assertFalse(packs.is_pack_run(os.getpid(), "r-reused"))
+
+
+class TestEngineJson(PackCase):
+    def data_folder(self) -> Path:
+        folder = self.config / "plugins" / "data" / "orchestra-test"
+        folder.mkdir(parents=True)
+        return folder
+
+    def test_written_atomically_with_mode_0600(self):
+        data = self.data_folder()
+        target = packs.write_engine_json(data)
+        self.assertEqual(target, self.config / "hub" / "engine.json")
+        self.assertEqual(json.loads(target.read_text()),
+                         {"schema": 1, "script": str(packs.SCRIPTS_DIR / "orchestra.py"), "data": str(data)})
+        self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o600)
+        self.assertEqual([p.name for p in target.parent.iterdir()], ["engine.json"])  # no temporary file left
+        packs.write_engine_json(data)  # again: replaced
+        self.assertEqual([p.name for p in target.parent.iterdir()], ["engine.json"])
+
+    def test_nothing_is_written_for_a_test_data_folder(self):
+        self.assertIsNone(packs.write_engine_json(self.data))
+        self.assertFalse((self.config / "hub").exists())
+        self.assertFalse((self.tmp / "hub").exists())
+
+    def test_the_hub_folder_may_come_from_the_environment(self):
+        os.environ["CLAUDE_HUB_DIR"] = str(self.tmp / "elsewhere")
+        target = packs.write_engine_json(self.data)
+        self.assertEqual(target, self.tmp / "elsewhere" / "engine.json")
+
+    def test_never_raises(self):
+        (self.config / "hub").write_text("a file, not a folder")
+        self.assertIsNone(packs.write_engine_json(self.data_folder()))
+
+    def test_the_session_start_hook_writes_it(self):
+        data = self.data_folder()
+        env = {**os.environ, "CLAUDE_PLUGIN_DATA": str(data)}
+        r = subprocess.run([PY, str(ROOT / "scripts" / "hook.py"), "session-start"], input='{"session_id": "s1"}',
+                           capture_output=True, text=True, env=env, cwd=self.tmp)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        engine = json.loads((self.config / "hub" / "engine.json").read_text())
+        self.assertEqual(engine["data"], str(data))
+        hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text())["hooks"]
+        self.assertIn("session-start", hooks["SessionStart"][0]["hooks"][0]["args"])
 
 
 if __name__ == "__main__":

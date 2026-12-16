@@ -67,14 +67,16 @@ out: {"agents": [], "read_dirs": [], "write_dir": "/tmp/…", "env": {}, "agent_
 | `end` | `{"status": "empty", "message": "..."}` ends the run early |
 | `result` | The last one printed is the run's result, kept even when the run then fails or is stopped |
 
-`items` lists every agent finished so far in the run, with its step.
+`items` lists every agent finished so far in the run, with its step, in the order the entries were listed, not the order
+they finished.
 
 A script step, `progress`, `then` and `finally` all run in the run's empty folder, with `CLAUDE_PLUGIN_ROOT` and
-`CLAUDE_PLUGIN_DATA` set to the **pack's** plugin, and so do the agents. A non-zero exit fails the run.
+`CLAUDE_PLUGIN_DATA` set to the **pack's** plugin, and so do the agents. A non-zero exit of a script step or `then`
+fails the run; a failing `progress` or `finally` is only logged.
 
 ### An agent step (`agents_from`)
 
-Starts every agent the named script step listed, at most `parallel` at a time:
+Starts every agent the named script step listed, at most `parallel` at a time. Entry ids must be unique within the step:
 
 ```json
 {"id": "security", "agent": "counsel-reviewer", "prompt": "…", "model": "inherit",
@@ -110,15 +112,17 @@ A pack can be run against a stranger's pull request, so these are the engine's r
 4. **No MCP servers and no settings.** Agents start with `--setting-sources ""`: no hooks, allow rules or plugins of
    the user's or of a project's, and no instructions from a `read_dirs` folder. A user who signs in through a setting
    (`apiKeyHelper`, a provider in `env`) cannot run a pack yet.
-5. **A start with no session** drops every `CLAUDE*` and `ANTHROPIC*` variable except those in `keep_env`, and checks
-   `claude auth status` first.
+5. **A start with no session** drops every `CLAUDE*` and `ANTHROPIC*` variable except those in `keep_env`, and runs
+   `claude auth status` once, before its first agent step. Not signed in fails the run with a message to run
+   `claude auth login`. A run whose steps end before any agent does not check.
 
 ## Finding the engine with no session
 
-Orchestra writes `<config>/hub/engine.json` at each session start:
-`{"schema": 1, "script": "…/scripts/orchestra.py", "data": "…"}`. The app, the inbox, automatic reviews and the MCP
-server read it, and then call `python3 <script> --data <data> pack-start …`. No file means Orchestra has not run since
-it was installed. (Part A1b.)
+Orchestra writes `<hub>/engine.json` at each session start (atomically, mode 0600):
+`{"schema": 1, "script": "…/scripts/orchestra.py", "data": "…"}`. `<hub>` is `$CLAUDE_HUB_DIR`, else `<config>/hub`;
+for a data folder that is not under `<config>/plugins/data/` (a test's) nothing is written. A failure to write it never
+fails the session. The app, the inbox, automatic reviews and the MCP server read it, and then call
+`python3 <script> --data <data> pack-start …`. No file means Orchestra has not run since it was installed.
 
 ## Runs and commands
 
@@ -129,15 +133,24 @@ it, when there is one, is a field, not the key.
 orchestra.py pack-start --pack counsel-review:review --input in.json [--session <id>] [--model m]
     prints {"run_id": "..."} at once; the run goes on by itself
 orchestra.py pack-wait --run <id> [--wait <s>]
-orchestra.py pack-stop --run <id>          stops the agents, then runs finally
+orchestra.py pack-stop --run <id> [--wait <s>]
+    kills the run's agents and script processes (their whole process groups), runs finally once with status
+    "stopped", waits for that and prints the result object
 ```
+
+`pack-stop` sends SIGTERM to the run's `pack-run` process, and only to a process whose command line is that run's
+`pack-run` (process ids are reused). A stop during `finally` lets `finally` finish. A run that is over is only
+reported; a run whose process is gone becomes `fail`, as `pack-wait` does.
 
 `pack-wait` prints, once the run is over:
 
 ```json
 {"run_id": "...", "status": "pass | fail | empty | stopped", "result": {}, "error": null,
- "agents": [{"id": "security", "ok": true, "session_id": "..."}], "cost_usd": 0.41}
+ "agents": [{"id": "security", "ok": true, "session_id": "..."}], "cost_usd": 0.41, "cost_missing": 0}
 ```
+
+`cost_usd` is the sum of every agent attempt's session, failed attempts and subagents included, priced from the
+transcripts. It is null when nothing could be priced; `cost_missing` counts the sessions that were not found.
 
 The app, the inbox, automatic reviews, the gate and the MCP server all use `pack-start` and `pack-wait`.
 
@@ -158,8 +171,8 @@ The report step (`send <id> report`) stays the plain headless run it is today (C
 2026-12-15, Claude Code 2.1.347, a Haiku agent against a checkout with a hostile `.claude/settings.json`, hook and
 `CLAUDE.md`: none took effect. Refused: reading a file outside the read folders (`Read`, `cat`, `git diff --no-index`,
 `git diff` with an outside path), `git -c alias…`, `git diff --output=`, a shell redirect, writing outside
-`write_dir`. That run used four `git` rules; Counsel Review then found options they let through (a shortened
-`--output`, `--ext-diff`, `--textconv`, `--contents`), so the engine now refuses every `git` rule and a plugin allows
+`write_dir`. That run used four `git` rules; Counsel Review then found options they let through (such as
+`git blame --contents <any file>` and `git blame -S <any file>`), so the engine now refuses every `git` rule and a plugin allows
 its own checking script.
 
 ## Not verified
