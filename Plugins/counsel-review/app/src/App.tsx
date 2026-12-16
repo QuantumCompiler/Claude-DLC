@@ -4,10 +4,11 @@ import { api, BUILD, PHONE, PHONE_RO, TOKEN } from './api'
 import { usePoll } from './lib'
 import { go, useRoute } from './router'
 import { Home } from './views/Home'
+import { Settings } from './views/Settings'
 
 /** The views this app draws. Every other view is still the old page's, at /counsel-review/classic.
  *  Keep in step with MOVED in assets/app.html. */
-const MOVED = ['home']
+const MOVED = ['home', 'settings']
 
 const VIEWS = ['home', 'reviews', 'automation', 'routines', 'create', 'store', 'settings']
 
@@ -149,7 +150,8 @@ export function App() {
           Counsel Review was updated. Reload to use the new version; anything unsaved here is lost.
         </Banner>
       )}
-      {moved && <Home key={shown.current.n} onInbox={setWaiting} />}
+      {view === 'home' && <Home key={shown.current.n} onInbox={setWaiting} />}
+      {view === 'settings' && <Settings key={shown.current.n} rest={route.rest} />}
     </AppShell>
   )
 }

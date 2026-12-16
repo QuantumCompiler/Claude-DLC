@@ -63,6 +63,8 @@
   --ink-level-medium-soft: #fdeadb;
   --ink-level-low: #8a5a00;
   --ink-level-low-soft: #fbf0d9;
+  --ink-qr-ink: #000000;
+  --ink-qr-paper: #ffffff;
   --ink-shadow-popover: 0 8px 24px rgba(20, 20, 40, 0.12), 0 2px 6px rgba(20, 20, 40, 0.08);
   --ink-scrim: rgba(20, 20, 36, 0.4);
   color-scheme: light;
@@ -97,6 +99,8 @@
   --ink-level-medium-soft: #45281a;
   --ink-level-low: #e3b341;
   --ink-level-low-soft: #3a2f14;
+  --ink-qr-ink: #000000;
+  --ink-qr-paper: #ffffff;
   --ink-shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3);
   --ink-scrim: rgba(0, 0, 0, 0.55);
   color-scheme: dark;
@@ -132,6 +136,8 @@
     --ink-level-medium-soft: #45281a;
     --ink-level-low: #e3b341;
     --ink-level-low-soft: #3a2f14;
+    --ink-qr-ink: #000000;
+    --ink-qr-paper: #ffffff;
     --ink-shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3);
     --ink-scrim: rgba(0, 0, 0, 0.55);
     color-scheme: dark;

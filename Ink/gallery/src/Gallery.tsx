@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import {
-  AppShell, Badge, Banner, Button, Card, EmptyState, Grid, Icon, IconButton, LevelBadge, Mono, PageHeader, Panel,
-  Progress, SearchBar, Section, Select, SideNav, Spinner, Stack, StatCard, TabBar, Table, Tabs, TextField, Toast, Toggle,
+  AppShell, Badge, Banner, Button, Card, EmptyState, FooterBar, Grid, Icon, IconButton, LevelBadge, Mono, PageHeader, Panel,
+  Progress, QrCode, SearchBar, Section, Segmented, Select, SideNav, Spinner, Stack, StatCard, TabBar, Table, Tabs, TextField, Toast, Toggle,
   useTheme, type Column, type IconName, type Level, type Theme,
 } from '@ink/react'
 import { tokens } from '@ink/tokens'
@@ -13,6 +13,7 @@ const SECTIONS = [
   { id: 'buttons', label: 'Buttons', icon: 'plus' as const, group: 'Components' },
   { id: 'fields', label: 'Fields and search', icon: 'search' as const, group: 'Components' },
   { id: 'cards', label: 'Cards and badges', icon: 'home' as const, group: 'Components' },
+  { id: 'more', label: 'Segmented, QR code, footer bar', icon: 'sliders' as const, group: 'Components' },
   { id: 'tables', label: 'Tables', icon: 'list' as const, group: 'Components' },
   { id: 'feedback', label: 'Feedback', icon: 'info' as const, group: 'Components' },
   { id: 'icons', label: 'Icons and tab bar', icon: 'sparkle' as const, group: 'Components' },
@@ -40,6 +41,7 @@ export function Gallery() {
       <Buttons />
       <Fields />
       <Cards />
+      <More />
       <Tables />
       <Feedback />
       <Icons />
@@ -69,6 +71,14 @@ const COLOR_GROUPS: { name: string; keys: string[] }[] = [
   { name: 'Accent', keys: ['accent', 'accent-hover', 'accent-text', 'accent-soft', 'accent-ink', 'focus'] },
   { name: 'Status', keys: ['ok', 'ok-soft', 'warn', 'warn-soft', 'bad', 'bad-soft', 'info', 'info-soft'] },
   { name: 'Review levels', keys: ['level-critical', 'level-critical-soft', 'level-medium', 'level-medium-soft', 'level-low', 'level-low-soft'] },
+  { name: 'QR code (the same in light and dark)', keys: ['qr-ink', 'qr-paper'] },
+]
+
+const QR_SAMPLE = [
+  '1111111000101111111', '1000001010101000001', '1011101001001011101', '1011101110101011101', '1011101001001011101',
+  '1000001010101000001', '1111111010101111111', '0000000011100000000', '1011011100110101101', '0100100101001010010',
+  '1101111010110111011', '0000000010101010101', '1111111001010101110', '1000001011101001010', '1011101010010111001',
+  '1011101100101010110', '1011101011010101001', '1000001010101110100', '1111111001010010111',
 ]
 
 function Swatch({ name }: { name: string }) {
@@ -229,6 +239,34 @@ function Cards() {
           <Badge tone="warn" dot>Waiting</Badge><Badge tone="bad" dot>Failed</Badge><Badge tone="info">Info</Badge>
           <LevelBadge level="critical" count={1} /><LevelBadge level="medium" count={3} /><LevelBadge level="low" count={7} />
         </Stack>
+      </Card>
+    </Section>
+  )
+}
+
+function More() {
+  const [mode, setMode] = useState('self')
+  return (
+    <Section id="more" title="Segmented, QR code, footer bar">
+      <Grid min="300px">
+        <Card title="Segmented" subtitle="A radiogroup of a few options; more than three: use Select.">
+          <Stack gap={3}>
+            <Segmented label="Mode" value={mode} onChange={setMode}
+              options={[{ value: 'self', label: 'Self: my branch' }, { value: 'peer', label: 'Peer: someone’s PR/MR' }]} />
+            <Segmented label="Disabled" value="off" onChange={() => {}} disabled
+              options={[{ value: 'off', label: 'Look only' }, { value: 'on', label: 'Look and change' }]} />
+          </Stack>
+        </Card>
+        <Card title="QR code" subtitle="Dark on light in both themes, with a four-module quiet zone.">
+          <QrCode rows={QR_SAMPLE} label="Sample QR code" />
+        </Card>
+      </Grid>
+      <Card title="Footer bar" subtitle="Sticks to the bottom of the window while the page scrolls; this one sits in the page.">
+        <FooterBar style={{ position: 'static', margin: 0 }}>
+          <span style={{ color: 'var(--ink-text-dim)' }}>2 changes not saved</span>
+          <Button disabled>Discard changes</Button>
+          <Button variant="primary">Save 2 changes</Button>
+        </FooterBar>
       </Card>
     </Section>
   )

@@ -1,4 +1,4 @@
-/** The settings' labels, options and groups, as the old page names them. Home's search reads them now; Settings will later. */
+/** The settings' labels, options and groups, as the old page names them. The Settings view and Home's search read them. */
 
 export const S_LABELS: Record<string, string> = {
   mode: 'Mode',
@@ -61,17 +61,17 @@ export const S_GROUPS: SettingsGroup[] = [
   {
     title: 'Review requests',
     keys: ['inbox', 'inbox_every'],
-    note: 'While its server runs (Claude Code open, or counsel-review start), counsel-review asks GitHub and GitLab (gitlab.com and the hosts below) which open PRs and MRs wait for your review, and lists them on Home and Reviews. It uses gh and glab, or the tokens below.',
+    note: 'While its server runs (Claude Code open, or counsel-review start), Counsel Review asks GitHub and GitLab (gitlab.com and the hosts below) which open PRs and MRs wait for your review, and lists them on Home and Reviews. It uses gh and glab, or the tokens below.',
   },
   {
     title: 'Automatic reviews',
     keys: ['auto_daily_limit'],
-    note: 'Policies that let counsel-review review requests that ask for you, and post within your rules, while its server runs (Claude Code open, or counsel-review start). Policies are made and switched on in Automation, never from the chat. The limit counts every policy’s reviews together.',
+    note: 'Policies that let Counsel Review review requests that ask for you, and post within your rules, while its server runs (Claude Code open, or counsel-review start). Policies are made and switched on in Automation, never from the chat. The limit counts every policy’s reviews together.',
   },
   {
     title: 'Phone',
     keys: ['phone_access', 'phone_writes', 'phone_port'],
-    note: 'Use counsel-review on your phone, on the same Wi-Fi. Off by default. When on, the app’s server also listens on your local network at this port, while it runs; the phone scans the QR code below, or types the address and then the code, once. Look only: reviews, findings, reports, routines, policies and settings, to look at. Look and change: also what the Mac can do (run reviews, decide findings, generate reports, policies, settings, the Store); posting still asks you in the chat. Never from the phone: your Git tokens, and these Phone settings. Plain HTTP, so only on a network you trust. /counsel-review:info prints the address and the code.',
+    note: 'Use Counsel Review on your phone, on the same Wi-Fi. Off by default. When on, the app’s server also listens on your local network at this port, while it runs; the phone scans the QR code below, or types the address and then the code, once. Look only: reviews, findings, reports, routines, policies and settings, to look at. Look and change: also what the Mac can do (run reviews, decide findings, generate reports, policies, settings, the Store); posting still asks you in the chat. Never from the phone: your Git tokens, and these Phone settings. Plain HTTP, so only on a network you trust. /counsel-review:info prints the address and the code.',
   },
   {
     title: 'GitLab',
