@@ -1,18 +1,18 @@
 # Releases
 
-## Orchestra 0.12.5
+## Orchestra 0.12.6
 
 state: shipped
 
 What Orchestra has shipped, from its changelog.
 
-## Counsel Review 0.11.0
+## Counsel Review 0.13.1
 
 state: shipped
 
 What Counsel Review has shipped, from its changelog.
 
-## Charter 0.2.0
+## Charter 0.2.1
 
 state: shipped
 
@@ -24,7 +24,7 @@ state: open
 
 The next Orchestra work: the review gate on the engine, personas, flows and the hub.
 
-## Counsel Review 0.12
+## Counsel Review 0.14
 
 state: open
 
