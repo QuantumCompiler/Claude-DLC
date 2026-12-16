@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from counsel_core import findings, paths, report, rerun, routines, runs, settings  # noqa: E402
+from counsel_core import engine, findings, paths, report, rerun, routines, runs, settings  # noqa: E402
 
 COUNSEL = Path(__file__).resolve().parent / 'counsel.py'
 GIT = f'python3 "{COUNSEL}" git'
@@ -125,8 +125,12 @@ def _prepared(out: dict, s: dict, env: dict, run_dir: Path, result: dict) -> dic
         plan = {'run': [{'skill': p['name'], 'files': files, 'why': 'the routine runs every skill'} for p in pool],
                 'skipped': []}
         (run_dir / 'plan.json').write_text(json.dumps(plan, indent=2))
+    notes = {'context_left_out': left, 'context_missing': out['inputs'].get('context_missing'),
+             'others_error': (out.get('others') or {}).get('error')}
     return {'agents': agents, 'read_dirs': read + folders, 'write_dir': str(run_dir), 'env': env,
-            'result': result | ({'context_left_out': left} if left else {})}
+            # agents' git may only look into what they may read (counsel_core.safegit)
+            'agent_env': {'COUNSEL_GIT_ROOTS': os.pathsep.join(read + folders)},
+            'result': result | {k: v for k, v in notes.items() if v}}
 
 
 def _job(data: dict) -> tuple[str, Path, dict]:
@@ -203,6 +207,9 @@ def _close(run_id: str, phase: str) -> None:
 def cleanup(data: dict) -> dict:
     result = (data.get('steps', {}).get('prepare') or {}).get('result')
     if result and not result.get('empty'):
+        if data.get('status') != 'pass' and data.get('error'):
+            why = engine.reason(data.get('run_id')) or data['error']
+            runs.set_error(result['run_id'], why)
         _close(result['run_id'], 'done' if data.get('status') == 'pass' else 'failed')
     return {}
 
@@ -215,7 +222,14 @@ def main(argv=None) -> int:
     if len(argv) != 1 or argv[0] not in STEPS:
         print(f"Usage: pack.py {'|'.join(STEPS)}", file=sys.stderr)
         return 2
-    print(json.dumps(STEPS[argv[0]](json.load(sys.stdin)), ensure_ascii=False))
+    data = json.load(sys.stdin)
+    try:
+        out = STEPS[argv[0]](data)
+    except Exception as e:  # what the caller is told, by counsel_core.engine
+        print(f'error: {e}', file=sys.stderr)
+        engine.keep_reason(str(data.get('run_id')), str(e))
+        return 1
+    print(json.dumps(out, ensure_ascii=False))
     return 0
 
 

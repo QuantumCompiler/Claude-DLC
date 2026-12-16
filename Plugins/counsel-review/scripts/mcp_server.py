@@ -7,14 +7,13 @@ findings are judged by you (or by the client, with your say-so), and posting nee
 has to ask you for: the server cannot tell who is asking, so posting is two calls, a draft first, then the
 post with confirm set to exactly "yes, post it" after you have said yes in the conversation.
 
-counsel_review runs a whole review by itself: a Claude Code process of its own (claude -p), limited to reading,
-git, counsel.py and counsel-review's data folder, the same as automatic reviews. That spends your Claude usage.
+counsel_review runs a whole review by itself, on Orchestra's engine: the same review agents, with the same limits,
+as every other review. That spends your Claude usage.
 """
 import json
 import os
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -61,43 +60,33 @@ def t_inbox(a):
 
 
 def t_review(a):
-    """Starts a whole review in the background (claude -p runs the review skill) and returns its run id."""
-    from counsel_core import auto
+    """Starts a whole review on Orchestra's engine and returns its run id."""
+    from counsel_core import auto, engine
     mode = a.get('mode', 'peer')
     if mode not in ('self', 'peer'):
         raise ValueError('mode is self (your branch) or peer (a PR/MR)')
     routine = a.get('routine') or 'default'
     folder = a.get('folder')
-    args = [mode, '--routine', routine]
+    copy = {}
     if mode == 'self':
         folder = _str(folder, 'folder: the local repository to review, as a full path')
         if not Path(folder).is_dir():
             raise ValueError(f'{folder} is not a folder on this computer')
     else:
-        args.insert(1, _str(a.get('target'), 'target: the PR/MR number or link'))
-    if mode == 'peer':
-        args.append('--diff-only' if a.get('diff_only') else '--clone')
-        if not a.get('diff_only') and a.get('keep_clone'):
-            args.append('--keep-clone')
-    cmd = auto.headless(args, a.get('cwd') or folder or str(Path.home()))
-    started = time.time()
-    proc = subprocess.Popen(cmd['argv'], cwd=cmd['cwd'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL, start_new_session=True, env=cmd['env'])
-    from counsel_core import runs
-    deadline = started + WAIT_FOR_RUN
-    while time.time() < deadline:
-        for d in sorted(runs.runs_dir().glob('*/state.json')):
-            try:
-                st = json.loads(d.read_text())
-            except (OSError, ValueError):
-                continue
-            if st.get('started_at', 0) >= started - 5 and (st.get('inputs') or {}).get('mode') == mode:
-                return {'run_id': st['run_id'], 'status': 'running in the background', 'pid': proc.pid}
-        if proc.poll() is not None and proc.returncode:
-            return {'error': f'Claude Code stopped with exit code {proc.returncode} before the review started'}
-        time.sleep(2)
-    return {'run_id': None, 'status': 'starting', 'pid': proc.pid,
-            'note': 'no run appeared yet; look it up with counsel_status later'}
+        _str(a.get('target'), 'target: the PR/MR number or link')
+        copy = {'diff_only': True} if a.get('diff_only') else {'clone': True, 'keep_clone': bool(a.get('keep_clone'))}
+    started = engine.want(mode, repo=folder or a.get('cwd') or str(Path.home()), target=a.get('target') if mode == 'peer' else None,
+                          routine=routine, **copy)
+    run, out = engine.begin(started, env=auto.clean_env(), wait_s=WAIT_FOR_RUN)
+    if out['status'] == 'fail':
+        return {'error': out.get('error'), 'run_id': engine.review_id(out)}
+    run_id = engine.review_id(out)
+    if run_id is None:
+        return {'run_id': None, 'status': 'starting', 'engine_run': run,
+                'note': 'the review has not been prepared yet; look for it with counsel_status later'}
+    status = {'running': 'running in the background', 'empty': 'nothing to review', 'pass': 'done'}[out['status']] \
+        if out['status'] != 'stopped' else 'stopped'
+    return {'run_id': run_id, 'status': status, 'engine_run': run}
 
 
 def t_status(a):
@@ -134,7 +123,7 @@ TOOLS = {
     'counsel_review': (t_review,
                        'Start a whole review in the background and return its run id. mode "self" reviews your branch '
                        'in folder (a full path to the repository); mode "peer" reviews a PR/MR by target (number or link). '
-                       'Uses Claude usage: one Claude Code process per review.',
+                       'Uses Claude usage: several Claude Code processes per review.',
                        {'mode': 'self or peer', 'target': 'peer: the PR/MR number or link', 'folder': 'self: the repository path',
                         'routine': 'the routine (default: the default routine)', 'diff_only': 'peer: review only the diff, no clone',
                         'keep_clone': 'peer: keep the review’s clone afterwards (deleted by default)'}),

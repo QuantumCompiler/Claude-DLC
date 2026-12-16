@@ -3,12 +3,14 @@
 A reviewer reads other people's code, so what it runs may be chosen by that code (a prompt injection). Plain
 `git *` lets such a command run anything (`-c core.pager=…`, aliases, `config`, hooks). Here the only option
 before the subcommand is -C, the subcommand is one that reads, options that write a file or start another program
-are refused, and git runs with the repository's helpers switched off."""
+are refused, and git runs with the repository's helpers switched off. In a job pack run COUNSEL_GIT_ROOTS lists
+the folders the agents may read, and -C must name one of them or a folder inside."""
 from __future__ import annotations
 
 import os
 import re
 import subprocess
+from pathlib import Path
 
 SUBCOMMANDS = ('diff', 'log', 'show', 'blame', 'ls-files', 'rev-parse', 'cat-file', 'merge-base')
 # git accepts any unambiguous start of a long option, so the start of one of these is refused too
@@ -25,6 +27,21 @@ TIMEOUT = 120
 OUTSIDE = re.compile(r'^/|^-[A-Za-z]/|=/|(^|[/=])\.\.(/|$)|^-[A-Za-z]\.\.(/|$)')
 
 
+def _allowed_folder(folder: list) -> None:
+    roots = os.environ.get('COUNSEL_GIT_ROOTS')
+    if roots is None:
+        return
+    allowed = [Path(r).resolve() for r in roots.split(os.pathsep) if r]
+    path = Path(folder[1]).resolve() if folder else None
+    if path is None or not any(path == r or path.is_relative_to(r) for r in allowed):
+        raise ValueError('git here needs -C with the folder under review (or one inside it)')
+    # git looks upward for the repository: the one it opens must be readable too
+    top = subprocess.run(['git', *SAFE, '-C', str(path), 'rev-parse', '--show-toplevel'], capture_output=True,
+                         text=True, stdin=subprocess.DEVNULL, timeout=TIMEOUT).stdout.strip()
+    if top and not any(Path(top).resolve().is_relative_to(r) for r in allowed):
+        raise ValueError('that folder belongs to a repository outside the review; read its files directly')
+
+
 def command(args: list) -> list:
     """The git command line for these arguments, or ValueError saying what is refused."""
     rest = list(args)
@@ -33,6 +50,7 @@ def command(args: list) -> list:
         folder, rest = rest[:2], rest[2:]
     if not rest or rest[0] not in SUBCOMMANDS:
         raise ValueError(f"git here runs only {', '.join(SUBCOMMANDS)}, with at most -C <folder> before it")
+    _allowed_folder(folder)
     sub, options = rest[0], rest[1:]
     for a in options:
         if OUTSIDE.search(a):

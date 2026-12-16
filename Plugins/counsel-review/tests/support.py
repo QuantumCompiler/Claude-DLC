@@ -8,6 +8,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'scripts'))
+# no test may find the real engine: it would run reviews with the user's own data
+os.environ['CLAUDE_HUB_DIR'] = str(Path(tempfile.gettempdir()) / 'counsel-review-tests-no-hub')
 
 
 def git(cwd, *args):

@@ -25,18 +25,21 @@ class PluginFilesTest(unittest.TestCase):
 
     def test_skill_names_commands(self):
         text = (ROOT / 'skills/review/SKILL.md').read_text()
-        for sub in ('start', 'phase', 'check', 'render', 'comments', 'post', 'cleanup'):
+        for sub in ('pack-start', 'pack-wait', 'pack-stop', 'comments', 'post'):
             self.assertRegex(text, rf'counsel\.py"? {sub}\b', sub)
-        self.assertIn('findings/<skill>.json', text)
-        self.assertIn('plan.json', text)
         self.assertIn('--yes', text)
+        gate = (ROOT / 'assets/gate-review.md').read_text()
+        for sub in ('start', 'phase', 'check', 'render', 'cleanup'):
+            self.assertRegex(gate, rf'counsel\.py"? {sub}\b', sub)
+        self.assertIn('findings/<skill>.json', gate)
+        self.assertIn('plan.json', gate)
 
     def test_cli_knows_every_command_the_skills_use(self):
         import counsel
         known = set(counsel.COMMANDS)
-        for rel in ('skills/review/SKILL.md', 'skills/routines/SKILL.md', 'agents/counsel-hunter.md',
+        for rel in ('skills/review/SKILL.md', 'assets/gate-review.md', 'skills/routines/SKILL.md', 'agents/counsel-hunter.md',
                     'agents/counsel-reviewer.md'):
-            for sub in re.findall(r'counsel\.py"? ([a-z]+)', (ROOT / rel).read_text()):
+            for sub in re.findall(r'counsel\.py"? ([a-z-]+)', (ROOT / rel).read_text()):
                 self.assertIn(sub, known, f'{rel} uses unknown subcommand {sub}')
 
     def test_manifest(self):
@@ -44,6 +47,9 @@ class PluginFilesTest(unittest.TestCase):
         self.assertEqual(m['name'], 'counsel-review')
         mk = json.loads((ROOT / '.claude-plugin/marketplace.json').read_text())
         self.assertEqual(mk['name'], 'counsel-review-local')
+        # Orchestra runs the reviews: it comes with the install
+        self.assertEqual([d['name'] for d in m['dependencies']], ['orchestra'])
+        self.assertIn(m['dependencies'][0]['marketplace'], mk['allowCrossMarketplaceDependenciesOn'])
 
 
 if __name__ == '__main__':

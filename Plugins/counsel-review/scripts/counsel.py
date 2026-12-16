@@ -63,6 +63,37 @@ def cmd_start(a):
     return out
 
 
+def _engine_view(run: str, out: dict) -> dict:
+    """An engine run (counsel_core.engine) as the review skill reads it."""
+    result = dict(out.get('result') or {})
+    return {'engine_run': run, 'status': out['status'], 'error': out.get('error'), 'cost_usd': out.get('cost_usd'),
+            'failed_agents': [a['id'] for a in out.get('agents') or [] if not a['ok']], **result}
+
+
+@command('pack-start')
+def cmd_pack_start(a):
+    """Starts a review on Orchestra's engine and returns at once; pack-wait follows it."""
+    from counsel_core import engine
+    runs.context_items(a.context)  # a wrong path is said now, not by a step of the run
+    inputs = engine.want(a.mode, repo=a.repo or a.cwd, context=a.context, target=a.target, routine=a.routine,
+                         base=a.base, clone=a.clone, keep_clone=a.keep_clone, diff_only=a.diff_only,
+                         skills=[x.strip() for x in (a.skills or '').split(',') if x.strip()],
+                         previous=getattr(a, 'from'), carry=a.carry, others=a.others)
+    return {'engine_run': engine.start(inputs, session=a.session)}
+
+
+@command('pack-wait')
+def cmd_pack_wait(a):
+    from counsel_core import engine
+    return _engine_view(a.run, engine.wait(a.run, a.wait))
+
+
+@command('pack-stop')
+def cmd_pack_stop(a):
+    from counsel_core import engine
+    return _engine_view(a.run, engine.stop(a.run))
+
+
 @command('inbox')
 def cmd_inbox(a):
     """The PRs/MRs waiting for your review, as last checked, each with its automatic-review status."""
@@ -358,17 +389,8 @@ def cmd_cleanup(a):
     return runs.finish(a.run)
 
 
-def parser():
-    p = argparse.ArgumentParser(prog='counsel.py')
-    sub = p.add_subparsers(dest='cmd', required=True)
-    r = sub.add_parser('routines')
-    r.add_argument('action', choices=['list', 'show'])
-    r.add_argument('name', nargs='?')
-    sub.add_parser('skills')
-    sub.add_parser('inbox')
-    sub.add_parser('paths')
-    sub.add_parser('git', help='read-only git for review agents (see safegit)').add_argument('args', nargs='*')
-    st = sub.add_parser('start')
+def _review_arguments(st) -> None:
+    """What a review is started with: by `start` in a session, and by `pack-start` on the engine."""
     st.add_argument('--mode', choices=['self', 'peer'])
     st.add_argument('--target')
     st.add_argument('--routine')
@@ -384,6 +406,27 @@ def parser():
     st.add_argument('--from', help='the review this one is run again from')
     st.add_argument('--carry', action='store_true', help="give the reviewers the earlier review's findings, your calls and its posts")
     st.add_argument('--others', choices=['read', 'judge'], help="other people's PR/MR comments: read them as context, or also judge each")
+
+
+def parser():
+    p = argparse.ArgumentParser(prog='counsel.py')
+    sub = p.add_subparsers(dest='cmd', required=True)
+    r = sub.add_parser('routines')
+    r.add_argument('action', choices=['list', 'show'])
+    r.add_argument('name', nargs='?')
+    sub.add_parser('skills')
+    sub.add_parser('inbox')
+    sub.add_parser('paths')
+    sub.add_parser('git', help='read-only git for review agents (see safegit)').add_argument('args', nargs='*')
+    st = sub.add_parser('start')
+    _review_arguments(st)
+    ps = sub.add_parser('pack-start', help="start a review on Orchestra's engine")
+    _review_arguments(ps)
+    ps.add_argument('--session', help="the calling Claude Code session's id")
+    pw = sub.add_parser('pack-wait')
+    pw.add_argument('--run', required=True, help="the engine's run id, from pack-start")
+    pw.add_argument('--wait', type=float, default=540, help='seconds to wait in this call')
+    sub.add_parser('pack-stop').add_argument('--run', required=True)
     sub.add_parser('judged', help="check the judge's verdicts on other people's comments").add_argument('--run', required=True)
     ph = sub.add_parser('phase')
     ph.add_argument('--run', required=True)

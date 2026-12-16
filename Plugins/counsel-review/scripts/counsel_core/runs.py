@@ -283,6 +283,12 @@ def settle(run_id: str) -> None:
         link.mkdir()
 
 
+def set_error(run_id: str, why: str) -> None:
+    s = load_state(run_id)
+    s['error'] = why
+    _save_state(run_id, s)
+
+
 def set_counts(run_id: str, counts: dict) -> None:
     s = load_state(run_id)
     s['counts'] = counts

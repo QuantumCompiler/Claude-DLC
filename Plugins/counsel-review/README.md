@@ -2,7 +2,7 @@
 
 Counsel Review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.11.1 (see the [changelog](CHANGELOG.md)).
+Status: version 0.12.0 (see the [changelog](CHANGELOG.md)).
 
 Each review records which project it belongs to: the repository being reviewed, not the temporary checkout. The plugin writes the number of reviews per project to `~/.claude/hub` (or the folder in `CLAUDE_HUB_DIR`), counts only, never code or findings.
 
@@ -17,6 +17,8 @@ claude plugin marketplace add ./Plugins/counsel-review
 ```bash
 claude plugin install counsel-review@counsel-review-local --scope user
 ```
+
+Reviews run on the [Orchestra](../orchestra/README.md) plugin's engine, so the install brings it in: add its marketplace first (`claude plugin marketplace add ./Plugins/orchestra`), or run `scripts/install.sh --plugins`. Without Orchestra, Counsel Review does not load (`claude plugin list` says why). With Orchestra off (its `enabled` setting, or `ORCHESTRA=off`), the app, reports and posting work and a new review says what to turn on. After installing, start Claude Code once, so Orchestra records where its engine is (`~/.claude/hub/engine.json`).
 
 It needs Python 3.11 or later, and `gh` for GitHub or `glab` for GitLab when reviewing a PR/MR or posting comments, signed in with `gh auth login` / `glab auth login` or with a token set in Settings (see [Git access tokens](#git-access-tokens)). It loads from this folder: after editing it, run `claude plugin marketplace update counsel-review-local` and start a new session.
 
@@ -231,7 +233,7 @@ Add `--json` for a result a script can read. It's the same server and the same d
 
 `python3 scripts/counsel.py gate --repo <folder> --base <commit> --routine <name>` runs a self review of the
 folder's change (everything that differs from `--base`, uncommitted work included) in a Claude Code run of its
-own, waits for it and prints one JSON object: the run id, its counts and its findings. Orchestra's
+own that does the whole review in one session (it does not use Orchestra's engine yet), waits for it and prints one JSON object: the run id, its counts and its findings. Orchestra's
 `/orchestra:build` uses it as its review stage (`## Review gate: counsel-review <routine>`). Its options:
 
 - `--model <id>` pins the model; the reviewers inherit it.
@@ -239,7 +241,7 @@ own, waits for it and prints one JSON object: the run id, its counts and its fin
 - `--context <path>` (repeatable) gives the reviewers background to read, such as a build's inventory.
 - `--skills a,b`, `--from <run> --carry` run it again narrowly: only those skills, told what the earlier review found.
 
-The review opens in the app like any other. Like every review run on its own (automatic reviews, `counsel_review`),
+The review opens in the app like any other. Like every review,
 its agents write in a work folder outside `~/.claude` (Claude Code refuses a headless run's writes there), and the
 run moves into the data folder when it ends.
 
@@ -255,7 +257,7 @@ claude mcp add --scope user Counsel-Review-MCP -- /opt/homebrew/bin/python3 /pat
 |---|---|
 | `counsel_routines`, `counsel_skills` | The routines, and the review skills each runs |
 | `counsel_inbox` | PRs/MRs waiting for your review, as last checked, with their automatic-review status |
-| `counsel_review` | Starts a whole review in the background (`mode` self with a `folder`, or peer with a `target`); returns its run id. It runs one Claude Code process per review, so it uses Claude usage |
+| `counsel_review` | Starts a whole review in the background (`mode` self with a `folder`, or peer with a `target`); returns its run id. It runs on Orchestra's engine, so it uses Claude usage |
 | `counsel_status`, `counsel_findings`, `counsel_render` | One review's state, its findings, and the review as Markdown |
 | `counsel_draft` | What posting would send: the decision, summary and each inline comment. Posts nothing |
 | `counsel_post` | Posts the review. It refuses unless `confirm` is exactly `yes, post it`, which the client sends only after you have said yes to the draft |
@@ -351,7 +353,7 @@ The **Automation** tab, next to Reviews, gives Counsel Review your standing perm
 
 Policies are made, changed and switched on only on that page: there is no command for it, and Claude doesn't edit them. Switching on a policy that posts asks you first. The policies list selects several, as Routines & Skills selects skills, to switch them on or off or delete them together (all or none; deleting asks first, and their log stays); a policy's row opens it to edit.
 
-When a check finds a request a policy will review, Counsel Review runs the review in a Claude Code process of its own (`claude -p` with the review skill), one at a time. That process may read, search, run `git` and Counsel Review's own script, start the review agents and write in Counsel Review's data folder; everything else is refused, so it can't post, push or change your files. Then plain code, not Claude, picks what goes: each finding at or above your level, most severe first, as its own comment, with the summary and decision from your rules. Findings that make the same point (in the same file, within 5 lines, with titles sharing at least two words and a fifth of their words) go as one comment, the most severe of them; the log says how many were merged. The review itself keeps them all. A toast says when a review is ready or posted, or failed. Reviews it started carry an **auto · <policy>** tag, and the page lists every review, post and skip with its reason.
+When a check finds a request a policy will review, Counsel Review runs the review on Orchestra's engine, one at a time. Each of its agents may read the code under review and the review's own folder, run Counsel Review's read-only git, and write in that folder; everything else is refused, so it can't post, push or change your files. Then plain code, not Claude, picks what goes: each finding at or above your level, most severe first, as its own comment, with the summary and decision from your rules. Findings that make the same point (in the same file, within 5 lines, with titles sharing at least two words and a fifth of their words) go as one comment, the most severe of them; the log says how many were merged. The review itself keeps them all. A toast says when a review is ready or posted, or failed. Reviews it started carry an **auto · <policy>** tag, and the page lists every review, post and skip with its reason.
 
 It needs Claude Code's command line signed in on its own: run `claude auth login` in a terminal once (the desktop app's sign-in doesn't carry over). Until then nothing runs, and the page says so.
 
@@ -407,7 +409,9 @@ How it works: the mod starts one small server for the session (`scripts/page_ser
 
 | Part | Does |
 | --- | --- |
-| `skills/review` | The pipeline: start, hunt, review in parallel, check, report |
+| `skills/review` | Starts a review on Orchestra's engine, waits and shows the report |
+| `packs/review.json`, `scripts/pack.py` | The review as a job for the engine: prepare, hunt, plan, review in parallel (and judge), check, clean up |
+| `scripts/counsel_core/engine.py` | Finds the engine and starts, waits for and stops a review; the command, app, automatic reviews and MCP server all use it |
 | `agents/counsel-hunter` | Reads the change and writes the plan: which skills, on which files, and why the others were skipped |
 | `agents/counsel-reviewer` | One per planned skill: investigates beyond the diff and writes line-anchored findings, each with its evidence |
 | `scripts/counsel_core/store.py` | The store: its kinds, the index, fetching at one pinned commit, the lock, install, update, remove and copy |
@@ -452,4 +456,5 @@ It writes only the demo's own reviews and `sample/repos` into the data folder (`
 - A review of another repository than the conversation's own reads and runs commands there from this conversation; Claude Code may ask for permission to work in that folder.
 - Automatic reviews run only while the server runs (Claude Code open, or `counsel-review start`), one at a time. A review that fails isn't tried again at the same commit by itself; the log says why.
 - A clone kept after a review stays in `<data>/clones/<review id>/` until you delete it on the review's page, or delete the review. Clones made by versions before 0.8.16 (`<data>/clones/<host>/`) are no longer used; delete that folder by hand.
+- Reviews started from a terminal's server, automatic reviews and MCP reviews use Claude Code's own sign-in (`claude auth login`), and can't run when you sign in through a setting (`apiKeyHelper`, a provider in `env`).
 - Peer mode hands the PR's description, comments and code to the review agents, which can run commands. Review PRs from people you don't trust with care.

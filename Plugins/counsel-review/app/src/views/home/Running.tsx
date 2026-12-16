@@ -31,7 +31,7 @@ function RunningCard({ r }: { r: RunningRow }) {
   )
 }
 
-/** "Running now": the review starting in the chat, and a card per running review. `rows` is null after an error. */
+/** "Running now": the review being prepared, and a card per running review. `rows` is null after an error. */
 export function Running({ rows, error, newPrimary }: { rows: RunningRow[] | null; error: string; newPrimary: boolean }) {
   const [raw, setRaw] = useSessionState('cr-starting')
   const parsed = raw ? parseStarting(raw) : null
@@ -61,7 +61,7 @@ export function Running({ rows, error, newPrimary }: { rows: RunningRow[] | null
 function StartingCard({ title }: { title: string }) {
   return (
     <Card title={title} aside={<Badge tone="accent">Starting…</Badge>}>
-      <span style={dim}>Claude Code is starting this review in your conversation; it shows here as it runs.</span>
+      <span style={dim}>The review is being prepared; it shows here as it runs.</span>
     </Card>
   )
 }
