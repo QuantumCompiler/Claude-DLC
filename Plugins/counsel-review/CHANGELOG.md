@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.1
+
+- Security: a `--preview` server, which needs no token link, refuses to start reviews. Since 0.12.0 it could.
+
 ## 0.13.0
 
 - Create makes or changes anything in the plugin from one chat: a review skill, a routine, an automation policy
