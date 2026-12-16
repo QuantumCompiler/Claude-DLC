@@ -102,11 +102,12 @@ def pre_agent(ctx: Ctx) -> None:
     setting = s["digest.reader_model"] if tier == "reader" else s["digest.step_up_model"]
     try:
         override, model = dg.model_override(tier, setting)
+        version = dg.instructions_version(tier)
     except dg.DigestRequestError as exc:
         ctx.log(part="digest", action="declined", reason="model_setting", detail=str(exc)[:160])
         return deny(str(exc) + " Read the file directly for now.")
     fingerprint = dg.file_fingerprint(path)
-    key = dg.cache_key(fingerprint, question, model, dg.instructions_version(tier))
+    key = dg.cache_key(fingerprint, question, model, version)
     cache = dg.Cache(ctx.data_dir, s["digest.cache_max_mb"])
     hit = cache.get(key)
     if hit is not None:
@@ -164,7 +165,7 @@ def post_agent(ctx: Ctx) -> None:
             confidence=answer["confidence"], cached=answer["confidence"] == "sure" and unchanged)
     if answer["confidence"] == "unsure" and pending["tier"] == "reader":
         emit("PostToolUse", additionalContext=(
-            "Digest was unsure. Step up once: ask orchestra:orchestra-digest-deep the same FILE/QUESTION "
+            "Digest was unsure. Step up once: ask foundry:digest-deep the same FILE/QUESTION "
             "before reading the file yourself."))
 
 
@@ -233,7 +234,7 @@ def pre_read(ctx: Ctx) -> None:
         ctx.log(part="gate", action="declined", reason=reason, file=r, bytes=size)
         return
     lines = dg.count_lines(path)
-    digest_ok = lines >= s["digest.min_file_lines"]
+    digest_ok = lines >= s["digest.min_file_lines"] and dg.installed()
     ctx.log(part="gate", action="stopped_read", file=r, bytes=size, lines=lines,
             threshold=s["gate.read_min_bytes"], reads=reads_so_far)
     deny(gate.gate_message(r, size, lines, digest_ok))

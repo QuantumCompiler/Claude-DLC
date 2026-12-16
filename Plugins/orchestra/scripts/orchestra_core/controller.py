@@ -14,6 +14,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from . import ledger, runs
+from .digest import AGENT_LABELS
 
 BYTES_PER_TOKEN = Decimal("3.5")  # rough figure for source code; stated with every estimate that uses it
 LOSS_SHARE = Decimal(2) / 3       # Digest lost in at least this share of cases -> raise its threshold
@@ -87,7 +88,7 @@ class Transcripts:
                         for c in ledger.read_calls(f, label)), Decimal(0))
             if tu:
                 facts["reader_cost"][tu] = cost
-            if label.startswith("orchestra:orchestra-digest"):
+            if label.startswith(AGENT_LABELS):
                 facts["digest_readers"].append(cost)
         self._cache[session] = facts
         return facts

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.0
+
+- **Digest's reader agents and skill are Foundry's** (`foundry:digest`, `foundry:digest-deep`). The answer cache, the
+  read gate and the output filter stay here, and Digest is offered only where Foundry is installed. Costs recorded
+  under the old agent names still count in reports and tuning.
+
 ## 0.14.0
 
 - **Building and porting are Foundry's** (`/foundry:run`). The stage agents and prompts moved to Foundry's `build` and

@@ -27,7 +27,7 @@
     },
     "digest.reader_model": {
       "default": "claude-haiku-5-5",
-      "comment": "Digest (Task 03): the model behind the orchestra-digest reader, the one seam for putting a different reader behind Digest. A full model id must match the agent file's model (Claude Code's per-call override takes only aliases); an alias (haiku, sonnet, opus, fable) is passed per call. Note: on this machine the alias 'haiku' resolved to Haiku 4.5, ten times Haiku 5.5's price."
+      "comment": "Digest (Task 03): the model behind the foundry:digest reader, the one seam for putting a different reader behind Digest. A full model id must match the agent file's model (Claude Code's per-call override takes only aliases); an alias (haiku, sonnet, opus, fable) is passed per call. Note: on this machine the alias 'haiku' resolved to Haiku 4.5, ten times Haiku 5.5's price."
     },
     "digest.step_up_model": {
       "default": "claude-sonnet-5-5",
@@ -170,11 +170,11 @@
     },
     "roles.reader": {
       "default": "Reader",
-      "comment": "Status line: the name shown for the Digest reader (orchestra-digest) while it runs. Any short text."
+      "comment": "Status line: the name shown for the Digest reader (foundry:digest) while it runs. Any short text."
     },
     "roles.deep_reader": {
       "default": "Senior Reader",
-      "comment": "Status line: the name shown for the step-up Digest reader (orchestra-digest-deep) while it runs. Any short text."
+      "comment": "Status line: the name shown for the step-up Digest reader (foundry:digest-deep) while it runs. Any short text."
     },
     "roles.inventory": {
       "default": "Inventory",

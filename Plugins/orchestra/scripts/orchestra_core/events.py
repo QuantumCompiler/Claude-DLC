@@ -7,6 +7,7 @@ from collections import Counter
 from decimal import Decimal
 from pathlib import Path
 
+from .digest import AGENT_LABELS
 from .ledger import Breakdown, agent_tool_use_ids, find_transcript
 
 
@@ -39,7 +40,7 @@ def digest_summary(data_dir: Path, session_id: str, breakdown: Breakdown) -> dic
     digest_cost = Decimal(0)
     wasted = Decimal(0)
     for agent, v in breakdown.by_agent.items():
-        if not agent.startswith("orchestra:orchestra-digest"):
+        if not agent.startswith(AGENT_LABELS):
             continue
         digest_cost += v["cost"]
         if calls_by_tool.get(tool_ids.get(agent)) in reread:

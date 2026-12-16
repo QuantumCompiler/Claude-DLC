@@ -143,7 +143,7 @@ class HookTest(unittest.TestCase):
         out = self.run_hook("pre-read", self.read(self.big))
         self.assertEqual(out["permissionDecision"], "deny")
         self.assertIn("140 KB", out["permissionDecisionReason"])
-        self.assertIn("orchestra:orchestra-digest", out["permissionDecisionReason"])
+        self.assertIn("foundry:digest", out["permissionDecisionReason"])
         self.assertIsNone(self.run_hook("pre-read", self.read(self.big)))  # second attempt goes through
         reasons = [e.get("reason") or e["action"] for e in self.events() if e["part"] == "gate"]
         self.assertEqual(reasons, ["quiet_start", "stopped_read", "second_attempt"])

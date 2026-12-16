@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -164,7 +165,7 @@ class HookTest(unittest.TestCase):
                          (self.data / "hook-errors.log").read_text() if (self.data / "hook-errors.log").exists() else "")
         return json.loads(out.stdout)["hookSpecificOutput"] if out.stdout.strip() else None
 
-    def agent(self, file, question, tid="t1", agent="orchestra:orchestra-digest"):
+    def agent(self, file, question, tid="t1", agent="foundry:digest"):
         return {"session_id": "s1", "cwd": str(self.project), "tool_name": "Agent", "tool_use_id": tid,
                 "tool_input": {"subagent_type": agent, "description": "d",
                                "prompt": f"FILE: {file}\nQUESTION: {question}"}}
@@ -197,12 +198,12 @@ class HookTest(unittest.TestCase):
         post = {**self.agent("big.cpp", q), "tool_response": {"content": [
             {"type": "text", "text": dg.format_answer({**ANSWER, "confidence": "unsure"})}]}}
         out = self.run_hook("post-agent", post)
-        self.assertIn("orchestra-digest-deep", out["additionalContext"])
+        self.assertIn("foundry:digest-deep", out["additionalContext"])
         self.assertEqual(self.run_hook("pre-agent", self.agent("big.cpp", q, tid="t2"))["permissionDecision"], "allow")
 
     def test_step_up_uses_step_up_model(self):
         out = self.run_hook("pre-agent", self.agent("big.cpp", "Which function returns 3?",
-                                                     agent="orchestra:orchestra-digest-deep"))
+                                                     agent="foundry:digest-deep"))
         self.assertNotIn("model", out["updatedInput"])
         self.assertIn("claude-sonnet-5-5", out["permissionDecisionReason"])
 
@@ -245,7 +246,7 @@ class HookTest(unittest.TestCase):
         self.assertFalse(any("return 5" in json.dumps(e) for e in events))  # no file contents logged
 
     def test_reads_inside_subagents_ignored(self):
-        read = {"session_id": "s1", "agent_id": "a1", "agent_type": "orchestra:orchestra-digest",
+        read = {"session_id": "s1", "agent_id": "a1", "agent_type": "foundry:digest",
                 "cwd": str(self.project), "tool_name": "Read", "tool_input": {"file_path": str(self.big)}}
         self.assertIsNone(self.run_hook("post-read", read))
         self.assertFalse((self.data / "sessions" / "s1.json").exists())
@@ -253,3 +254,19 @@ class HookTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Readers(unittest.TestCase):
+    """The readers are Foundry's agents; without them Digest is not offered."""
+
+    def test_the_readers_are_foundrys_agent_files(self):
+        for tier, name in (("reader", "digest"), ("deep", "digest-deep")):
+            self.assertEqual(dg.agent_file(tier).parts[-3:], ("foundry", "agents", f"{name}.md"))
+        self.assertTrue(dg.installed())
+
+    def test_without_foundry_digest_is_not_offered(self):
+        from orchestra_core import packs
+        with mock.patch.object(packs, "find_plugin", side_effect=packs.PackError("no foundry")):
+            self.assertFalse(dg.installed())
+            with self.assertRaisesRegex(dg.DigestRequestError, "Foundry is not installed"):
+                dg.model_override("reader", "claude-haiku-5-5")

@@ -16,7 +16,7 @@ run() { # size file question expect mode
     state=off; prompt="Read the whole file $file with the Read tool (no line range), then answer in one sentence: $q"
   else
     state=on; rm -rf "$DATA/digest-cache"
-    prompt="Use the orchestra:orchestra-digest agent (Agent tool) with exactly this two-line prompt:
+    prompt="Use the foundry:digest agent (Agent tool) with exactly this two-line prompt:
 FILE: $file
 QUESTION: $q
 Then answer in one sentence. Do not read the file yourself."

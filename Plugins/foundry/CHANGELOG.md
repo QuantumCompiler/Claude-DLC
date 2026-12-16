@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.0
+
+- **Digest is here**: its reader agents (`foundry:digest`, `foundry:digest-deep`) and skill moved from Orchestra, whose
+  hooks still keep the answer cache and route the calls. Needs Orchestra 0.15.0.
+
 ## 0.15.0
 
 - **Counsel Review is now part of Foundry** (`foundry`, marketplace `foundry-local`, folder `Plugins/foundry`). The

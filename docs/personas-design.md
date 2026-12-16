@@ -1,7 +1,7 @@
 # Design: personas, a suite of agentic plugins that works like a company
 
 Status: decided, 2026-12-15, and revised the same day, twice: **Foundry is Counsel Review renamed**, and **Charter is
-Project Atlas renamed** (done: `Plugins/charter`), with the product work added. Open: [where Digest's cache and hooks live](#decisions). Design only: no plugin code
+Project Atlas renamed** (done: `Plugins/charter`), with the product work added. Digest's cache and hooks [stay in Orchestra](#decisions) (13). Design only: no plugin code
 changes with this document.
 
 ## Goal
@@ -416,7 +416,8 @@ Done: the rename, the data move, the old names, and the build and port packs. Wh
 - `record` and `compare` stay in `/orchestra:conduct`: they measure Orchestra's ledger and call its scripts.
 - The benchmarks stay in `Plugins/orchestra/bench`.
 - Most engine tests run against Foundry's pack, its neighbour in the repository; `tests/test_stages.py` uses a made-up one.
-- `digest` and its readers are B2.
+- `digest` and its readers moved in B2, as `foundry:digest` and `foundry:digest-deep`. Orchestra's hooks offer Digest
+  only where Foundry is installed.
 
 ## Order
 
@@ -484,8 +485,5 @@ Made by the user, 2026-12-15.
 
 The hub's decisions, including that it lands after step A, are in [hub-design](hub-design.md#decisions).
 
-Open:
-
-- **13. Digest's cache and hooks.** The user asked to be asked again. Its reader agents and skill move to Foundry either
-  way. The cache and hooks stay in Orchestra with the read gate and output filter (recommended), or move too. Answer
-  before step B2.
+13. **Digest's cache and hooks stay in Orchestra**, with the read gate and output filter. Its reader agents and skill
+    are Foundry's. Decided 2026-12-16.

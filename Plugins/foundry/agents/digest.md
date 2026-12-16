@@ -1,5 +1,5 @@
 ---
-name: orchestra-digest
+name: digest
 description: Answers one specific question about one large file with line numbers, on a cheap model. Prompt: "FILE: <path>" and "QUESTION: <question>".
 tools: Read, Grep
 model: claude-haiku-5-5
