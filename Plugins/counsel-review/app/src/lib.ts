@@ -31,7 +31,14 @@ export function shortPath(p: string): string {
   return String(p).replace(/^\/(Users|home)\/[^/]+/, '~')
 }
 
-export interface RunInputs { mode?: string; target?: string; routine?: string }
+export interface RunInputs {
+  mode?: string
+  target?: string
+  routine?: string
+  forge?: string
+  diff_only?: boolean
+  clone?: { keep?: boolean } | null
+}
 
 export function modeLabel(i?: RunInputs | null): string {
   if (!i || i.mode !== 'peer') return 'Self: my branch'

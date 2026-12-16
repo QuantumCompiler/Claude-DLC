@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
-  AppShell, Badge, Banner, Button, Card, Code, Diff, EmptyState, FooterBar, Grid, Icon, IconButton, LevelBadge, Markdown, Mono, PageHeader, Panel,
+  AppShell, Badge, Banner, Button, Card, Code, Dialog, Diff, EmptyState, FooterBar, Grid, Icon, IconButton, LevelBadge, Markdown, Mono, PageHeader, Panel,
   Progress, QrCode, SearchBar, Section, Segmented, Select, SideNav, Spinner, Stack, StatCard, TabBar, Table, Tabs, TextArea, TextField, Toast, Toggle,
   useTheme, type Column, type IconName, type Level, type Theme,
 } from '@ink/react'
@@ -16,6 +16,7 @@ const SECTIONS = [
   { id: 'more', label: 'Segmented, QR code, footer bar', icon: 'sliders' as const, group: 'Components' },
   { id: 'tables', label: 'Tables', icon: 'list' as const, group: 'Components' },
   { id: 'feedback', label: 'Feedback', icon: 'info' as const, group: 'Components' },
+  { id: 'dialog', label: 'Dialog', icon: 'clip' as const, group: 'Components' },
   { id: 'icons', label: 'Icons and tab bar', icon: 'sparkle' as const, group: 'Components' },
 ]
 
@@ -44,8 +45,30 @@ export function Gallery() {
       <More />
       <Tables />
       <Feedback />
+      <DialogDemo />
       <Icons />
     </AppShell>
+  )
+}
+
+function DialogDemo() {
+  const [open, setOpen] = useState(false)
+  return (
+    <Section id="dialog" title="Dialog">
+      <Card title="Dialog" subtitle="A modal on the native dialog element: Escape closes it, focus stays inside and returns to the button, a press on the backdrop closes it.">
+        <Button onClick={() => setOpen(true)}>Open the dialog</Button>
+        <Dialog open={open} onClose={() => setOpen(false)} title="Run again">
+          <Stack gap={3}>
+            <span style={{ color: 'var(--ink-text-dim)' }}>Anything you leave as it is runs as it did last time.</span>
+            <Stack row gap={2} align="center">
+              <span style={{ flex: 1 }} />
+              <Button onClick={() => setOpen(false)}>Cancel</Button>
+              <Button variant="primary" onClick={() => setOpen(false)}>Start review</Button>
+            </Stack>
+          </Stack>
+        </Dialog>
+      </Card>
+    </Section>
   )
 }
 

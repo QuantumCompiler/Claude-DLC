@@ -47,6 +47,7 @@ export interface Triage {
   length: 'concise' | 'standard' | 'verbose'
   human: number
   auto?: boolean
+  model?: unknown
   decided?: { add: boolean; why?: string } | null
   anchor?: number
   include_fix?: boolean
@@ -117,10 +118,70 @@ export interface ReviewOutcome {
   exports?: ExportRecord[]
 }
 
-/** The review as GET /api/review answers. The parts the next build draws (others, history, final, post) are kept loose. */
+/** Your summary and decision for the report, and how far through the steps you are. */
+export interface ReviewChoices { decision: string; comment: string; stage: 'summary' | 'decision' | 'ready' }
+
+/** A reply on the PR/MR, to a post's summary or one of its threads. */
+export interface Reply { author: string; at?: number; url?: string; body: string }
+
+/** One finding's thread in a report or a post. */
+export interface Thread {
+  title: string
+  path: string
+  level?: string
+  line: number
+  start_line?: number
+  snippet?: SnippetData | null
+  body: string
+  replies?: Reply[]
+  posted?: boolean
+}
+
+/** A generated report (`kind: 'report'`) or a post to the PR/MR (`kind: 'post'`), as the history keeps it. */
+export interface Bundle {
+  kind: 'report' | 'post'
+  n: number | string
+  at: number
+  error?: string
+  decision: string
+  summary?: string
+  summary_replies?: Reply[]
+  threads: Thread[]
+  outside: unknown[]
+  added: number
+  posts?: (number | string)[]
+  exports?: ExportRecord[]
+  report?: number | string
+  forge?: string
+  url?: string
+  legacy?: boolean
+  replies_at?: number
+  fresh?: boolean
+  post?: { ok: boolean; why?: string; new?: unknown[] }
+}
+
+export interface History { reports: Bundle[]; posts: Bundle[]; error?: string }
+
+/** Another person's comment on the PR/MR, with the judge's verdict when it judged. */
+export interface OtherComment {
+  author?: string
+  path?: string
+  line?: number
+  reply_to?: unknown
+  body?: string
+  url?: string
+  judgment?: { verdict: string; reason?: string } | null
+}
+
+export interface Others { comments?: OtherComment[]; judged?: boolean; mode?: string; error?: string }
+
+/** The review as GET /api/review answers. */
 export interface Review {
   run_id: string
   repo: string
+  repo_root?: string
+  base?: string
+  review?: Partial<ReviewChoices>
   status: string
   phase?: string
   reviewers?: { done: number; total: number }
@@ -142,9 +203,9 @@ export interface Review {
   files?: number
   stats?: { added?: number; removed?: number }
   auto?: { policy: string; mode?: string }
-  final?: { fresh?: boolean } | null
-  post?: { possible?: boolean }
+  final?: { n?: number | string; fresh?: boolean } | null
+  post?: { possible?: boolean; why_not?: string; label?: string }
   signature_default?: string
-  others?: { comments?: { judgment?: unknown }[]; error?: string } | null
-  history?: { reports: unknown[]; posts: PostRecord[]; error?: string } | null
+  others?: Others | null
+  history?: History | null
 }

@@ -12,15 +12,10 @@ import { Routines } from './views/Routines'
 import { Settings } from './views/Settings'
 import { Store } from './views/Store'
 
-/** The views this app draws. Every other view is still the old page's, at /counsel-review/classic.
- *  Keep in step with MOVED in assets/app.html. */
-const MOVED = ['home', 'automation', 'routines', 'create', 'store', 'settings']
-
-/** Of Reviews, the list, New Review, the latest review and the runs pages are drawn here; a review page
- *  (`#/reviews/<run-id>`) is still the old page's. Keep in step with moved() in assets/app.html. */
-const REVIEWS_HERE = ['new', 'latest', 'runs']
-const drawnHere = (view: string, rest: string[]): boolean =>
-  view === 'reviews' ? !rest[0] || REVIEWS_HERE.includes(rest[0]) : MOVED.includes(view)
+/** The views this app draws: every view, every reviews route included (the list, New Review, the latest review, the
+ *  runs pages and a review page with its finding links). Keep in step with MOVED in assets/app.html. */
+const MOVED = ['home', 'reviews', 'automation', 'routines', 'create', 'store', 'settings']
+const drawnHere = (view: string): boolean => MOVED.includes(view)
 
 const VIEWS = ['home', 'reviews', 'automation', 'routines', 'create', 'store', 'settings']
 
@@ -78,9 +73,9 @@ export function App() {
   if (shown.current.route !== route) shown.current = { route, n: shown.current.n + 1 }
 
   const view = VIEWS.includes(route.view) ? route.view : 'home'
-  const moved = drawnHere(view, route.rest)
+  const moved = drawnHere(view)
 
-  // A view not moved yet is the old page's, at the same hash.
+  // A view not moved is the old page's, at the same hash (none is left; kept for a view added later).
   useEffect(() => {
     if (!moved) location.replace('/counsel-review/classic' + location.hash)
   }, [moved, route])

@@ -20,6 +20,9 @@ export function OutLink({ href, children }: { href: string; children: ReactNode 
   return <a href={href} target="_blank" rel="noopener">{children}</a>
 }
 
+/** Whether an address from the PR/MR may be a link: http(s) only. */
+export const isHttp = (url?: string): url is string => !!url && /^https?:\/\//i.test(url)
+
 /** Scrolls to a node and marks it for a moment. */
 export function flash(node: HTMLElement | null): void {
   if (!node) return
