@@ -220,9 +220,10 @@ One writer per file or field. Anyone may read.
 
 ### UI
 
+[hub-design](hub-design.md) makes Orchestra's app the one place for every plugin's app.
 Ink only. A capability plugin with its own app vendors it with `Ink/scripts/sync.mjs` and its hash check, as Orchestra
 does; `Ink/server` and `Ink/mod` (planned in [ink-design](ink-design.md)) come before another plugin writes a page
-server and mod of its own. A content plugin has no app: its runs show in Orchestra's.
+server and mod of its own. A content plugin with no app of its own shows its runs in Orchestra's.
 
 ## Routines that nest
 
@@ -430,7 +431,9 @@ Each step is one build job or a few, ships on its own, and waits on what is list
 | A1 | orchestra | Job packs with their own stages, parallel stages, pack permissions, runs by id, a start with no session; build runs on its own pack unchanged | the line above |
 | A2 | counsel-review | The `review` pack; depends on Orchestra; command, app and automatic reviews run on the engine | A1 |
 | A3 | orchestra, counsel-review | `review_gate` runs the pack | A2 |
-| B1 | foundry, orchestra | The rename, the data move, old names; the build pack and code skills arrive, all but `digest` | A3, 0a |
+| H1 | Ink, orchestra | [The hub](hub-design.md): one navigation for every plugin's app | A3, the apps in React |
+| H2 | counsel-review | Its app opens inside the hub | H1 |
+| B1 | foundry, orchestra | The rename, the data move, old names; the build pack and code skills arrive, all but `digest` | A3, H2, 0a |
 | B2 | orchestra, foundry | **Ask the user where Digest's cache and hooks live**, then move `digest` and its readers | B1, the answer |
 | 2 | orchestra | `persona.json` discovery, `personas.enabled`, `<id>:<routine>` from any persona plugin | B1 |
 | C0 | project-atlas | The builder matched to Sovereign's look, merged (underway) | |
@@ -471,6 +474,8 @@ Made by the user, 2026-12-15.
 
 11. **`project-atlas` is renamed to `charter` after the builder's look-matching merges**, before step 3, the gate.
 12. **Charter's verb is `/charter:run`**, which asks what you are after, as Foundry's does.
+
+The hub's decisions, including that it lands after step A, are in [hub-design](hub-design.md#decisions).
 
 Open:
 
