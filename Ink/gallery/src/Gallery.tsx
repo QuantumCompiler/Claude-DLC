@@ -1,0 +1,266 @@
+import { useMemo, useState } from 'react'
+import {
+  AppShell, Badge, Banner, Button, Card, EmptyState, Grid, IconButton, LevelBadge, Mono, PageHeader, Panel,
+  Progress, SearchBar, Section, Select, SideNav, Spinner, Stack, StatCard, Table, Tabs, TextField, Toast, Toggle,
+  useTheme, type Column, type Level, type Theme,
+} from '@ink/react'
+import { tokens } from '@ink/tokens'
+
+const SECTIONS = [
+  { id: 'colors', label: 'Colors', icon: 'chart' as const, group: 'Tokens' },
+  { id: 'type', label: 'Type', icon: 'list' as const, group: 'Tokens' },
+  { id: 'space', label: 'Space and corners', icon: 'list' as const, group: 'Tokens' },
+  { id: 'buttons', label: 'Buttons', icon: 'plus' as const, group: 'Components' },
+  { id: 'fields', label: 'Fields and search', icon: 'search' as const, group: 'Components' },
+  { id: 'cards', label: 'Cards and badges', icon: 'home' as const, group: 'Components' },
+  { id: 'tables', label: 'Tables', icon: 'list' as const, group: 'Components' },
+  { id: 'feedback', label: 'Feedback', icon: 'info' as const, group: 'Components' },
+]
+
+export function Gallery() {
+  const [theme, setTheme] = useTheme()
+  const [current, setCurrent] = useState('colors')
+  const go = (id: string) => { setCurrent(id); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
+  return (
+    <AppShell
+      name="Ink"
+      nav={<SideNav items={SECTIONS} current={current} onSelect={go} />}
+      footer={<Select label="Theme" value={theme} onChange={e => setTheme(e.target.value as Theme)}
+        options={[{ value: 'system', label: 'Follow the system' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />}
+    >
+      <PageHeader title="Ink gallery" subtitle="Every token and component in the house style, in light and dark."
+        actions={<Badge tone="accent">v0.1.0</Badge>} />
+      <Colors />
+      <Type />
+      <Space />
+      <Buttons />
+      <Fields />
+      <Cards />
+      <Tables />
+      <Feedback />
+    </AppShell>
+  )
+}
+
+const COLOR_GROUPS: { name: string; keys: string[] }[] = [
+  { name: 'Surfaces and text', keys: ['surface-0', 'surface-1', 'surface-2', 'surface-hover', 'text', 'text-dim', 'text-faint', 'line', 'line-strong'] },
+  { name: 'Accent', keys: ['accent', 'accent-hover', 'accent-text', 'accent-soft', 'accent-ink', 'focus'] },
+  { name: 'Status', keys: ['ok', 'ok-soft', 'warn', 'warn-soft', 'bad', 'bad-soft', 'info', 'info-soft'] },
+  { name: 'Review levels', keys: ['level-critical', 'level-critical-soft', 'level-medium', 'level-medium-soft', 'level-low', 'level-low-soft'] },
+]
+
+function Swatch({ name }: { name: string }) {
+  const light = (tokens.light as Record<string, string>)[name]
+  const dark = (tokens.dark as Record<string, string>)[name]
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--ink-space-3)' }}>
+      <div style={{ width: 36, height: 36, borderRadius: 'var(--ink-radius-s)', background: `var(--ink-${name})`, border: '1px solid var(--ink-line)', flex: 'none' }} />
+      <div style={{ minWidth: 0 }}>
+        <div style={{ fontWeight: 'var(--ink-weight-strong)' as never }}><Mono>--ink-{name}</Mono></div>
+        <div style={{ color: 'var(--ink-text-dim)', fontSize: 'var(--ink-text-s)' }}><Mono>{light} · {dark}</Mono></div>
+      </div>
+    </div>
+  )
+}
+
+function Colors() {
+  return (
+    <Section id="colors" title="Colors">
+      {COLOR_GROUPS.map(g => (
+        <Card key={g.name} title={g.name} subtitle="Light value · dark value">
+          <Grid min="230px">{g.keys.map(k => <Swatch key={k} name={k} />)}</Grid>
+        </Card>
+      ))}
+    </Section>
+  )
+}
+
+function Type() {
+  const sizes = ['text-2xl', 'text-xl', 'text-l', 'text-m', 'text-s', 'text-xs'] as const
+  return (
+    <Section id="type" title="Type">
+      <Card title="Interface: the system sans-serif" subtitle={<Mono>--ink-font-ui</Mono>}>
+        <Stack gap={2}>
+          {sizes.map(s => (
+            <div key={s} style={{ display: 'flex', alignItems: 'baseline', gap: 'var(--ink-space-4)' }}>
+              <span style={{ width: 110, color: 'var(--ink-text-faint)', flex: 'none' }}><Mono>{s} · {tokens.base[s]}</Mono></span>
+              <span style={{ fontSize: `var(--ink-${s})` }}>Review the branch before it merges</span>
+            </div>
+          ))}
+        </Stack>
+      </Card>
+      <Card title="Code, paths, ids and figures: the system monospace" subtitle={<Mono>--ink-font-mono</Mono>}>
+        <Panel><pre style={{ margin: 0 }}>{`orchestra build-start --routine sovereign-item --job 967
+src/Engine/Cache.swift:42   run 7f3a9c1   $0.0407`}</pre></Panel>
+      </Card>
+    </Section>
+  )
+}
+
+function Space() {
+  const steps = [1, 2, 3, 4, 5, 6, 7, 8] as const
+  const radii = ['radius-xs', 'radius-s', 'radius-m', 'radius-l'] as const
+  return (
+    <Section id="space" title="Space and corners">
+      <Grid min="300px">
+        <Card title="Spacing steps">
+          <Stack gap={2}>
+            {steps.map(n => (
+              <div key={n} style={{ display: 'flex', alignItems: 'center', gap: 'var(--ink-space-3)' }}>
+                <span style={{ width: 130, flex: 'none', whiteSpace: 'nowrap', color: 'var(--ink-text-faint)' }}><Mono>space-{n} · {tokens.base[`space-${n}`]}</Mono></span>
+                <span style={{ height: 10, width: `var(--ink-space-${n})`, background: 'var(--ink-accent)', borderRadius: 2 }} />
+              </div>
+            ))}
+          </Stack>
+        </Card>
+        <Card title="Corners" subtitle="Controls 8 px, panels 10 px, cards 12 px">
+          <Grid min="80px">
+            {radii.map(r => (
+              <Stack key={r} gap={1} align="center">
+                <div style={{ width: 64, height: 48, background: 'var(--ink-accent-soft)', border: '1px solid var(--ink-accent)', borderRadius: `var(--ink-${r})` }} />
+                <span style={{ whiteSpace: 'nowrap', color: 'var(--ink-text-faint)' }}><Mono>{tokens.base[r]}</Mono></span>
+              </Stack>
+            ))}
+          </Grid>
+        </Card>
+      </Grid>
+    </Section>
+  )
+}
+
+function Buttons() {
+  const [busy, setBusy] = useState(false)
+  return (
+    <Section id="buttons" title="Buttons">
+      <Card subtitle="One primary per view; the rest secondary or quiet. Danger only for what deletes or stops.">
+        <Stack gap={4}>
+          <Stack row gap={2} wrap align="center">
+            <Button variant="primary" icon="check">Approve</Button>
+            <Button>Open in pane</Button>
+            <Button variant="quiet">Skip</Button>
+            <Button variant="danger">Stop build</Button>
+            <Button busy={busy} onClick={() => { setBusy(true); setTimeout(() => setBusy(false), 1500) }}>{busy ? 'Running…' : 'Run check'}</Button>
+          </Stack>
+          <Stack row gap={2} wrap align="center">
+            <Button size="s" variant="primary">Post</Button>
+            <Button size="s">Copy</Button>
+            <Button size="s" variant="quiet">Hide</Button>
+            <IconButton icon="gear" label="Settings" />
+            <IconButton icon="close" label="Close" size="s" />
+            <IconButton icon="plus" label="New routine" variant="secondary" />
+          </Stack>
+        </Stack>
+      </Card>
+    </Section>
+  )
+}
+
+function Fields() {
+  const [q, setQ] = useState('')
+  const [name, setName] = useState('sovereign-item')
+  const [on, setOn] = useState(true)
+  return (
+    <Section id="fields" title="Fields and search">
+      <Card subtitle="Press / anywhere to focus the search bar; Escape clears it.">
+        <Stack gap={4}>
+          <SearchBar value={q} onChange={setQ} placeholder="Search runs, routines and findings" />
+          <Grid min="240px" gap={4}>
+            <TextField label="Routine name" value={name} onChange={e => setName(e.target.value)} mono
+              hint="Letters, numbers and hyphens." error={/^[a-z0-9-]+$/.test(name) ? undefined : 'Use letters, numbers and hyphens only.'} />
+            <Select label="Model" defaultValue="sonnet" options={[{ value: 'haiku', label: 'Haiku 5.5' }, { value: 'sonnet', label: 'Sonnet 5.5' }, { value: 'opus', label: 'Opus 5.5' }]} />
+          </Grid>
+          <Toggle checked={on} onChange={setOn} label="Review each build with counsel-review" />
+        </Stack>
+      </Card>
+    </Section>
+  )
+}
+
+function Cards() {
+  return (
+    <Section id="cards" title="Cards and badges">
+      <Grid min="180px">
+        <StatCard label="Builds this week" value="14" note="12 passed first time" />
+        <StatCard label="Spent" value="$3.82" note="$0.27 a build" />
+        <StatCard label="Open findings" value="5" note="1 critical" />
+      </Grid>
+      <Grid min="300px">
+        <Card interactive title="Cache eviction drops dirty pages" subtitle={<Mono>src/Engine/Cache.swift:42</Mono>} aside={<LevelBadge level="critical" />}>
+          <Stack gap={3}>
+            <p style={{ color: 'var(--ink-text-dim)' }}>Eviction runs before the write-back finishes, so a page changed during the flush is lost.</p>
+            <Panel><Mono>if page.isDirty {'{'} flush(page) {'}'}  // flush is async; evict waits for nothing</Mono></Panel>
+            <Stack row gap={2}><Button size="s" variant="primary">Post comment</Button><Button size="s" variant="quiet">Dismiss</Button></Stack>
+          </Stack>
+        </Card>
+        <Card title="sovereign-item" subtitle="Build routine · 6 skills" aside={<Badge tone="ok" dot>Passing</Badge>}>
+          <Stack gap={3}>
+            <Stack row gap={1} wrap>
+              {['layer-law', 'exactness', 'swift-style', 'hermetic-tests', 'consent', 'docs-duties'].map(s => <Badge key={s}>{s}</Badge>)}
+            </Stack>
+            <Progress label="Last build: review" value={0.8} />
+          </Stack>
+        </Card>
+      </Grid>
+      <Card title="Every badge">
+        <Stack row gap={2} wrap>
+          <Badge>Neutral</Badge><Badge tone="accent">Accent</Badge><Badge tone="ok" dot>Passed</Badge>
+          <Badge tone="warn" dot>Waiting</Badge><Badge tone="bad" dot>Failed</Badge><Badge tone="info">Info</Badge>
+          <LevelBadge level="critical" count={1} /><LevelBadge level="medium" count={3} /><LevelBadge level="low" count={7} />
+        </Stack>
+      </Card>
+    </Section>
+  )
+}
+
+type Run = { id: string; job: string; routine: string; status: 'passed' | 'failed' | 'running'; cost: number; findings: { level: Level; n: number }[] }
+const RUNS: Run[] = [
+  { id: '7f3a9c1', job: '#967 Cache eviction', routine: 'sovereign-item', status: 'passed', cost: 0.41, findings: [{ level: 'low', n: 2 }] },
+  { id: 'b21e004', job: '#971 Release notes', routine: 'sovereign-releases', status: 'running', cost: 0.12, findings: [] },
+  { id: 'c9d0e17', job: '#958 Sync tokens', routine: 'sovereign-item', status: 'failed', cost: 0.63, findings: [{ level: 'critical', n: 1 }, { level: 'medium', n: 2 }] },
+  { id: '0aa41f2', job: '#944 Settings page', routine: 'sovereign-item', status: 'passed', cost: 0.27, findings: [] },
+]
+const STATUS = { passed: <Badge tone="ok" dot>Passed</Badge>, failed: <Badge tone="bad" dot>Failed</Badge>, running: <Badge tone="info"><Spinner label="Running" /> Running</Badge> }
+
+function Tables() {
+  const [tab, setTab] = useState('all')
+  const [q, setQ] = useState('')
+  const rows = useMemo(() => RUNS.filter(r => (tab === 'all' || r.status === tab) && (r.job + r.routine + r.id).toLowerCase().includes(q.toLowerCase())), [tab, q])
+  const columns: Column<Run>[] = [
+    { key: 'id', header: 'Run', cell: r => <Mono>{r.id}</Mono>, width: '96px' },
+    { key: 'job', header: 'Job', cell: r => r.job, sortBy: r => r.job },
+    { key: 'routine', header: 'Routine', cell: r => <Mono>{r.routine}</Mono>, sortBy: r => r.routine },
+    { key: 'findings', header: 'Findings', cell: r => r.findings.length ? <Stack row gap={1}>{r.findings.map(f => <LevelBadge key={f.level} level={f.level} count={f.n} />)}</Stack> : <span style={{ color: 'var(--ink-text-faint)' }}>None</span> },
+    { key: 'status', header: 'Status', cell: r => STATUS[r.status], sortBy: r => r.status },
+    { key: 'cost', header: 'Cost', cell: r => <Mono>${r.cost.toFixed(2)}</Mono>, sortBy: r => r.cost, numeric: true },
+  ]
+  return (
+    <Section id="tables" title="Tables">
+      <Stack gap={3}>
+        <Tabs current={tab} onSelect={setTab} tabs={[{ id: 'all', label: `All ${RUNS.length}` }, { id: 'running', label: 'Running' }, { id: 'passed', label: 'Passed' }, { id: 'failed', label: 'Failed' }]} />
+        <SearchBar value={q} onChange={setQ} placeholder="Filter runs" slashToFocus={false} />
+        <Card flush>
+          <Table rows={rows} columns={columns} rowKey={r => r.id} onRowClick={() => {}}
+            empty={<EmptyState title="No runs match">Try another filter, or clear the search.</EmptyState>} />
+        </Card>
+      </Stack>
+    </Section>
+  )
+}
+
+function Feedback() {
+  return (
+    <Section id="feedback" title="Feedback">
+      <Stack gap={3}>
+        <Banner tone="info" title="A newer Ink is available">Run the sync script to move this plugin to 0.2.0.</Banner>
+        <Banner tone="ok">All 183 tests passed.</Banner>
+        <Banner tone="warn" title="The review is waiting" action={<Button size="s">Open</Button>}>counsel-review has 3 findings for you to answer.</Banner>
+        <Banner tone="bad" title="The check failed">swift test exited 1 in Engine/CacheTests. The build is paused.</Banner>
+        <Grid min="280px">
+          <Card><Stack gap={4}><Progress label="Drafting" value={0.45} /><Progress label="Waiting for the reviewer" /></Stack></Card>
+          <Card><Toast action={<Button size="s" variant="quiet">Undo</Button>}>Routine saved</Toast></Card>
+        </Grid>
+        <Card><EmptyState title="Start your first routine" action={<Button variant="primary" icon="plus">Create routine</Button>}>A routine is a build recipe Orchestra reuses for every ticket of one kind.</EmptyState></Card>
+      </Stack>
+    </Section>
+  )
+}

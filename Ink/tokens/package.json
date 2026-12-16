@@ -1,0 +1,7 @@
+{
+  "name": "@ink/tokens",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": { "./tokens.css": "./dist/tokens.css", ".": "./dist/tokens.ts" }
+}
