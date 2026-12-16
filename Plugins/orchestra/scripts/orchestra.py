@@ -352,6 +352,17 @@ def cmd_pack_wait(args) -> int:
     return 0
 
 
+def cmd_pack_stop(args) -> int:
+    """Stop a job pack run, wait for its `finally`; prints its result object."""
+    try:
+        result = packs.stop(cfg.resolve_data_dir(args.data), args.run, args.wait)
+    except packs.PackError as exc:
+        print(json.dumps({"error": str(exc)}))
+        return 1
+    print(json.dumps(result))
+    return 0
+
+
 def _print_report(data_dir: Path, state: dict) -> int:
     rates = ledger.load_rates()
     if state.get("one_turn"):
@@ -622,6 +633,10 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("pack-wait", help="wait for a job pack run; prints its result object")
     p.add_argument("--run", required=True)
     p.add_argument("--wait", type=float, default=packs.WAIT_S, help="seconds to wait in this call")
+    p = sub.add_parser("pack-stop", help="stop a job pack run (its finally runs with status stopped); prints its "
+                                         "result object")
+    p.add_argument("--run", required=True)
+    p.add_argument("--wait", type=float, default=packs.STOP_WAIT_S, help="seconds to wait for the run to end")
 
     args, extra = parser.parse_known_args(argv)
     if args.command == "build-start":
@@ -633,6 +648,7 @@ def main(argv: list[str] | None = None) -> int:
                 "playbook-report": cmd_playbook_report,
                 "build-runner": cmd_build_runner, "build-wait": cmd_build_wait,
                 "pack-start": cmd_pack_start, "pack-run": cmd_pack_run, "pack-wait": cmd_pack_wait,
+                "pack-stop": cmd_pack_stop,
                 "playbook-next": cmd_playbook_next, "tune": cmd_tune, "why": cmd_why,
                 "statusbar": cmd_statusbar, "conduct": cmd_conduct, "routines": cmd_routines, "verify": cmd_verify, "info": cmd_info, "settings": cmd_settings}
     try:

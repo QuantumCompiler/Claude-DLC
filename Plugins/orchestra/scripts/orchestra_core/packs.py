@@ -1,9 +1,9 @@
-"""The job pack engine (part A1a of docs/job-packs-design.md): runs another plugin's job as steps.
+"""The job pack engine (parts A1a and A1b of docs/job-packs-design.md): runs another plugin's job as steps.
 
 A pack is a plugin's own file (`<plugin>/packs/<job>.json`, named by its `persona.json`) that lists script steps
 and agent steps. The plugin's scripts decide what the job needs; this module orders the steps, starts the agents
-one at a time and keeps the engine's rules: no agent starts in a repository, `dontAsk` only, a write folder
-outside the config folder, no MCP servers, and a clean environment when no session started the run.
+(up to `parallel` at once) and keeps the engine's rules: no agent starts in a repository, `dontAsk` only, a write
+folder outside the config folder, no MCP servers, and a clean environment when no session started the run.
 
 Nothing here calls a model itself: an agent step starts a headless `claude -p`, as the one-turn build runner does.
 `/orchestra:build`, playbook.py and runner.py are not touched by this module.
@@ -13,17 +13,23 @@ from __future__ import annotations
 
 import json
 import os
+import queue
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import uuid
+from collections import deque
+from decimal import Decimal
 from pathlib import Path
 
 from . import ledger
 from . import playbook as pb
+from . import project_key as pkey  # a copy: Shared/projects/sync.py writes it
 from . import runner
 from .digest import locked_json
 
@@ -32,6 +38,8 @@ SCRIPTS_DIR = PLUGIN_ROOT / "scripts"
 AGENT_ATTEMPTS = 2        # an agent that fails is tried once more
 HOOK_TIMEOUT_S = 120      # `progress` and `finally`, each call
 WAIT_S = 30               # pack-wait, when the caller gives no --wait
+STOP_WAIT_S = 150         # pack-stop waits for `finally` (HOOK_TIMEOUT_S) and the kills
+SIGNIN_TIMEOUT_S = 60     # `claude auth status`
 
 PACK_KEYS = {"schema", "timeout_s", "parallel", "default_model", "agents", "keep_env", "allow", "deny", "steps",
              "progress", "finally"}
@@ -47,6 +55,10 @@ ID = re.compile(r"^[A-Za-z0-9_-]+$")
 
 class PackError(Exception):
     pass
+
+
+class _Stopped(Exception):
+    """pack-stop (SIGTERM) asked the run to end: not a failure of the pack."""
 
 
 # ------------------------------------------------------------------ finding a pack
@@ -345,19 +357,42 @@ def agent_command(spec: dict, pack: dict, read_dirs: list[Path], write_dir: Path
     return cmd
 
 
-def run_agent(cmd: list[str], prompt: str, cwd: Path, env: dict, log_path: Path, timeout: float) -> tuple[str, str]:
-    """Run one agent command headless. Returns (final text, session id). Raises PackError."""
+def check_signed_in(binary: str, env: dict, cwd: Path) -> None:
+    """`<claude> auth status` says whether Claude Code is signed in. Raises PackError if it is not."""
+    again = "Run `claude auth login`, then start the job again."
+    try:
+        r = subprocess.run([binary, "auth", "status"], cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                           capture_output=True, text=True, timeout=SIGNIN_TIMEOUT_S)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise PackError(f"Claude Code's sign-in could not be checked ({exc}). {again}") from None
+    try:
+        status = json.loads(r.stdout)
+    except json.JSONDecodeError:
+        status = None
+    if not isinstance(status, dict) or status.get("loggedIn") is not True:
+        raise PackError(f"Claude Code is not signed in. {again}")
+
+
+def run_agent(cmd: list[str], prompt: str, cwd: Path, env: dict, log_path: Path, timeout: float,
+              owner=None) -> tuple[str, str]:
+    """Run one agent command headless. Returns (final text, session id). Raises PackError.
+    `owner` (a Run) is told of the process, so that a stop can kill its process group."""
     with open(log_path, "a") as err_fh:
         try:
             proc = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err_fh,
                                     text=True, env=env, start_new_session=True)
         except OSError as exc:
             raise PackError(f"the claude command could not start: {exc}") from None
+        if owner:
+            owner._track(proc)
         try:
             out, _ = proc.communicate(prompt, timeout=timeout)
         except subprocess.TimeoutExpired:
             runner._kill_group(proc)
             raise PackError(f"the agent ran past {int(timeout)} s and was stopped") from None
+        finally:
+            if owner:
+                owner._untrack(proc)
     try:
         res = runner.parse_result(out)
     except runner.RunnerError as exc:
@@ -435,15 +470,45 @@ def main(data_dir: Path, run_id: str) -> int:
         return 2
     try:
         pack = load_pack(state["pack"])
-        Run(data_dir, state, pack).run()
+        run = Run(data_dir, state, pack)
+        signal.signal(signal.SIGTERM, run.on_term)  # pack-stop
+        run.run()
     except Exception as exc:  # the run must end with a status, never stay "running"
         _patch(folder, status="fail", error=f"the run stopped: {type(exc).__name__}: {exc}", finished=_now())
         return 1
     return 0
 
 
+def write_engine_json(data_dir: Path) -> Path | None:
+    """`<hub>/engine.json`: where other plugins find this engine. Atomic, mode 0600. Returns the file, or None
+    (no hub for this data folder, any OS error); never raises."""
+    try:
+        hub = pkey.hub_root(data_dir)
+        if hub is None:
+            return None
+        hub = Path(hub)
+        target = hub / "engine.json"
+        record = {"schema": 1, "script": str(SCRIPTS_DIR / "orchestra.py"), "data": str(data_dir)}
+        os.makedirs(hub, mode=0o700, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=hub, prefix=".engine.", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w") as fh:
+                os.fchmod(fh.fileno(), 0o600)
+                fh.write(json.dumps(record, indent=2) + "\n")
+            os.replace(tmp, target)
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+        return target
+    except Exception:
+        return None
+
+
 class Run:
-    """One run of a checked pack: its steps, in order, agents one at a time."""
+    """One run of a checked pack: its steps in order; the agents of a step, up to `parallel` at once."""
 
     def __init__(self, data_dir: Path, state: dict, pack: dict, agent_fn=run_agent, tmp_root: Path | None = None):
         self.run_id = state["run_id"]
@@ -465,6 +530,58 @@ class Run:
         self.workdir: Path | None = None
         self.deadline = time.monotonic() + pack["timeout_s"]
         self.ended: dict | None = None
+        self.agent_records: list[dict] = []   # the state's agent list, in the order the entries were listed
+        self.attempts: list[dict] = []        # every agent attempt's session, for the cost
+        self.procs: list[subprocess.Popen] = []  # the live agent and script processes (group leaders)
+        self.plock = threading.Lock()
+        self.threads: list[threading.Thread] = []
+        self.signed_in = False
+        self.stop_requested = False  # SIGTERM came: the run ends "stopped"
+        self.halted = False          # no agent may start or go on
+        self.finishing = False       # `finally` runs: a stop now lets it finish
+
+    # -- stopping
+
+    def on_term(self, signum, frame) -> None:
+        """SIGTERM (pack-stop). Only sets flags and signals the process groups: the run's thread does the rest."""
+        if self.finishing:
+            return
+        self.stop_requested = True
+        self.halted = True
+        for proc in list(self.procs):
+            self._signal(proc, signal.SIGTERM)
+
+    @staticmethod
+    def _signal(proc: subprocess.Popen, sig: int) -> None:
+        try:
+            if proc.poll() is None:
+                os.killpg(proc.pid, sig)
+        except (OSError, ValueError):
+            pass
+
+    def _track(self, proc: subprocess.Popen) -> None:
+        with self.plock:
+            self.procs.append(proc)
+            doomed = self.halted
+        if doomed:
+            self._signal(proc, signal.SIGKILL)
+
+    def _untrack(self, proc: subprocess.Popen) -> None:
+        with self.plock:
+            if proc in self.procs:
+                self.procs.remove(proc)
+
+    def _halt(self) -> None:
+        """Stop every agent and script process still running (their whole process groups), and wait for them."""
+        self.halted = True
+        with self.plock:
+            live = list(self.procs)
+        for proc in live:
+            if proc.poll() is None:
+                runner._kill_group(proc)
+        for thread in self.threads:
+            thread.join(timeout=30)
+        self.threads = []
 
     # -- the run
 
@@ -484,10 +601,17 @@ class Run:
                 self._steps()
                 if self.ended:
                     status, error = "empty", self.ended.get("message")
+            except _Stopped:
+                status, error = "stopped", "The run was stopped."
             except PackError as exc:
                 status, error = "fail", str(exc)
             except Exception as exc:  # the run still ends, with finally
                 status, error = "fail", f"{type(exc).__name__}: {exc}"
+            if self.stop_requested and status == "fail":
+                status, error = "stopped", "The run was stopped."
+            self._halt()  # no agent or script is left behind when finally runs
+            self.finishing = True  # a stop from here on lets finally finish
+            self.halted = False
             self._log(f"status {status}" + (f": {error}" if error else ""))
             if self.pack["finally"]:
                 try:
@@ -496,7 +620,7 @@ class Run:
                     self._log(f"finally failed: {exc}")
         finally:
             shutil.rmtree(self.workdir, ignore_errors=True)
-        _patch(self.folder, status=status, error=error, finished=_now())
+        _patch(self.folder, status=status, error=error, finished=_now(), sessions=list(self.attempts))
 
     def _steps(self) -> None:
         listed: dict[str, list] = {}
@@ -512,7 +636,12 @@ class Run:
             elif listed.get(step["agents_from"]):
                 self._agent_step(step, listed[step["agents_from"]])
 
+    def _check_stop(self) -> None:
+        if (self.stop_requested or self.halted) and not self.finishing:
+            raise _Stopped()
+
     def _check_time(self) -> None:
+        self._check_stop()
         if self.deadline - time.monotonic() <= 0:
             raise PackError(f"The run ran past its {self.pack['timeout_s']} s limit and was stopped.")
 
@@ -555,11 +684,15 @@ class Run:
                                         start_new_session=True)
             except OSError as exc:
                 raise PackError(f"Step {name} could not start {argv[0]}: {exc}.") from None
+            self._track(proc)
             try:
                 out, _ = proc.communicate(json.dumps(self._stdin(**extra)), timeout=timeout)
             except subprocess.TimeoutExpired:
                 runner._kill_group(proc)
                 raise PackError(f"Step {name} ran past the run's time limit and was stopped.") from None
+            finally:
+                self._untrack(proc)
+        self._check_stop()  # a stop killed it: not a failure of the step
         if proc.returncode != 0:
             raise PackError(f"Step {name} exited with code {proc.returncode} (log: {log}).")
         return out
@@ -619,25 +752,77 @@ class Run:
 
     # -- agents
 
+    def _check_signed_in(self) -> None:
+        """Once, before the first agent step: a run with no session needs Claude Code to be signed in."""
+        if self.signed_in or self.session:
+            return
+        self._check_time()
+        check_signed_in(runner.claude_bin() or "claude", self._environment(False), self.workdir)
+        self.signed_in = True
+
     def _agent_step(self, step: dict, entries: list) -> None:
-        total, passed = len(entries), 0
-        self._progress(step["id"], 0, total)
-        for done, entry in enumerate(entries, 1):
-            self._check_time()
-            entry = self._check_entry(entry, step["id"])
-            ok, session_id, error = self._one_agent(step, entry)
-            self.items.append({"step": step["id"], "id": entry["id"], "ok": ok})
-            _patch(self.folder, agents=[*_load_state(self.folder)["agents"],
-                                        {"id": entry["id"], "ok": ok, "session_id": session_id, "error": error}])
-            if ok:
-                passed += 1
-                if entry.get("then"):
-                    self._script(entry["then"], f"then-{entry['id']}", agent={"id": entry["id"], "step": step["id"]})
-            self._progress(step["id"], done, total)
-            if not ok and entry.get("required"):
-                raise PackError(f"The required agent {entry['id']} failed: {error}")
-        if not passed:
-            raise PackError(f"Every agent of step {step['id']} failed.")
+        """Run the entries, at most `parallel` at a time. Every result is taken on this thread, one at a time, as
+        the agents finish: only this thread writes the state, runs `progress` and `then`, and sets `items`."""
+        sid = step["id"]
+        entries = [self._check_entry(entry, sid) for entry in entries]
+        ids = [entry["id"] for entry in entries]
+        for one in ids:
+            if ids.count(one) > 1:
+                raise PackError(f"Step {sid} listed the agent id {one!r} twice.")
+        self._check_signed_in()
+        total, passed, done = len(entries), 0, 0
+        self._progress(sid, 0, total)
+        before_items, before_agents = list(self.items), list(self.agent_records)
+        finished: dict[int, dict] = {}
+        results: queue.Queue = queue.Queue()
+
+        def work(index: int) -> None:
+            try:
+                results.put((index, self._one_agent(step, entries[index])))
+            except BaseException as exc:  # handed to the run's thread
+                results.put((index, exc))
+
+        pending, running = deque(range(total)), 0
+        try:
+            while done < total:
+                while pending and running < self.pack["parallel"]:
+                    self._check_time()
+                    thread = threading.Thread(target=work, args=(pending.popleft(),), daemon=True)
+                    self.threads.append(thread)
+                    thread.start()
+                    running += 1
+                while True:
+                    self._check_time()
+                    try:
+                        index, res = results.get(timeout=0.05)
+                        break
+                    except queue.Empty:
+                        pass
+                running -= 1
+                if isinstance(res, BaseException):
+                    raise res
+                entry, (ok, session_id, error) = entries[index], res
+                finished[index] = {"id": entry["id"], "ok": ok, "session_id": session_id, "error": error}
+                self.items = before_items + [{"step": sid, "id": entries[i]["id"], "ok": finished[i]["ok"]}
+                                             for i in sorted(finished)]
+                self.agent_records = before_agents + [finished[i] for i in sorted(finished)]
+                _patch(self.folder, agents=self.agent_records, sessions=list(self.attempts))
+                done += 1
+                if ok:
+                    passed += 1
+                    if entry.get("then"):
+                        self._script(entry["then"], f"then-{entry['id']}", agent={"id": entry["id"], "step": sid})
+                self._progress(sid, done, total)
+                if not ok and entry.get("required"):
+                    raise PackError(f"The required agent {entry['id']} failed: {error}")
+            if not passed:
+                raise PackError(f"Every agent of step {sid} failed.")
+        except BaseException:
+            self._halt()  # the agents still running are stopped before finally
+            raise
+        for thread in self.threads:
+            thread.join()
+        self.threads = []
 
     def _check_entry(self, entry, step: str) -> dict:
         if not isinstance(entry, dict):
@@ -671,11 +856,16 @@ class Run:
         error = None
         for attempt in range(1, AGENT_ATTEMPTS + 1):
             self._check_time()
-            cmd = agent_command(spec, self.pack, self.read_dirs, self.write_dir, str(uuid.uuid4()), model,
+            attempt_session = str(uuid.uuid4())
+            cmd = agent_command(spec, self.pack, self.read_dirs, self.write_dir, attempt_session, model,
                                 runner.claude_bin() or "claude")
+            # kept before the attempt runs, so that a failed or stopped attempt is still priced
+            self.attempts.append({"session": attempt_session, "mode": entry["id"], "stage": step["id"]})
+            args = (cmd, entry["prompt"], self.workdir, self._environment(True), log,
+                    min(self.deadline - time.monotonic(), runner.AGENT_TIMEOUT_S))
             try:
-                _, session_id = self.agent_fn(cmd, entry["prompt"], self.workdir, self._environment(True), log,
-                                              min(self.deadline - time.monotonic(), runner.AGENT_TIMEOUT_S))
+                _, session_id = (run_agent(*args, owner=self) if self.agent_fn is run_agent
+                                 else self.agent_fn(*args))
                 return True, session_id, None
             except (PackError, OSError) as exc:
                 error = str(exc)
@@ -686,11 +876,38 @@ class Run:
 # ------------------------------------------------------------------ waiting
 
 
+def run_cost(state: dict) -> tuple[float | None, int]:
+    """(dollars, sessions not found) of every agent attempt of the run, failed ones and subagents included,
+    priced from the transcripts as `runner.headless_costs` does. The dollars are None when nothing could be priced."""
+    sessions = state.get("sessions") or []
+    if not sessions:
+        return None, 0
+    try:
+        rates = ledger.load_rates()
+    except ledger.LedgerError:
+        return None, len(sessions)
+    total, priced, missing = Decimal(0), 0, 0
+    for one in sessions:
+        try:
+            costs, gone = runner.headless_costs({"headless": [one]}, rates)
+        except ledger.LedgerError:  # a model with no rates
+            missing += 1
+            continue
+        if gone:
+            missing += 1
+            continue
+        total += sum(costs.values(), Decimal(0))
+        priced += 1
+    return (float(total) if priced else None), missing
+
+
 def result_object(state: dict) -> dict:
+    cost, missing = run_cost(state)
     return {"run_id": state["run_id"], "status": state["status"], "result": state.get("result"),
             "error": state.get("error"),
             "agents": [{"id": a["id"], "ok": a["ok"], "session_id": a.get("session_id")}
-                       for a in state.get("agents", [])]}
+                       for a in state.get("agents", [])],
+            "cost_usd": cost, "cost_missing": missing}
 
 
 def wait(data_dir: Path, run_id: str, wait_s: float = WAIT_S) -> dict:
@@ -712,3 +929,45 @@ def wait(data_dir: Path, run_id: str, wait_s: float = WAIT_S) -> dict:
         if time.monotonic() >= end:
             return result_object(state)
         time.sleep(min(0.5, max(0.05, end - time.monotonic())))
+
+
+def _command_line(pid: int) -> list[str] | None:
+    """The arguments of a process, or None when it cannot be read (it is gone)."""
+    try:
+        raw = Path(f"/proc/{pid}/cmdline").read_bytes()
+        if raw:
+            return [a for a in raw.decode(errors="replace").split("\0") if a]
+    except OSError:
+        pass
+    try:
+        r = subprocess.run(["ps", "-ww", "-o", "command=", "-p", str(pid)], capture_output=True, text=True,
+                           timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return r.stdout.split() if r.returncode == 0 and r.stdout.strip() else None
+
+
+def is_pack_run(pid: int, run_id: str) -> bool:
+    """Whether the process is this run's own `pack-run` (process ids are reused)."""
+    argv = _command_line(pid) or []
+    return "pack-run" in argv and "--run" in argv and argv[argv.index("--run") + 1:][:1] == [run_id]
+
+
+def stop(data_dir: Path, run_id: str, wait_s: float = STOP_WAIT_S) -> dict:
+    """Stop a running run (SIGTERM to its pack-run process: its agents and scripts are killed, `finally` runs with
+    status "stopped") and wait for it to end. Returns the result object; a run that is over is only reported."""
+    folder = run_dir(data_dir, run_id)
+    state = _load_state(folder)
+    if state is None:
+        raise PackError(f"No run {run_id}.")
+    give_up = time.monotonic() + 5  # pack-start records the pid just after it starts the process
+    while state["status"] == "running" and not state.get("pid") and time.monotonic() < give_up:
+        time.sleep(0.05)
+        state = _load_state(folder) or state
+    pid = state.get("pid")
+    if state["status"] == "running" and pid and is_pack_run(pid, run_id):
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+    return wait(data_dir, run_id, wait_s)

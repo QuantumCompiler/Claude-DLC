@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.4
+
+- **The job pack engine is whole (part A1b).** The agents of a step run up to the pack's `parallel` at a time; their results, `progress` and `then` are taken one at a time, and `items` and the run's agent list keep the order the entries were listed in. Entry ids must be unique within a step.
+- New command `pack-stop --run <id>`: kills the run's agents and scripts (their whole process groups), runs `finally` once with status `stopped`, waits and prints the result. A required agent, `then` or the time limit failing a run stops the agents still running too.
+- The result object has `cost_usd` (every agent attempt of the run, failed ones and subagents included, priced from the transcripts; null when nothing could be priced) and `cost_missing` (sessions not found).
+- A run with no session checks `claude auth status` once, before its first agent step; if Claude Code is not signed in, the run fails with a message to run `claude auth login`.
+- At session start Orchestra writes `<hub>/engine.json` (the engine's script and data folder) for other plugins to find.
+
 ## 0.12.3
 
 - A job pack may not allow any `git` command: git options can read any file, write one or run a program. A plugin allows a script of its own that checks them.
