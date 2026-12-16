@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.19.1
+
+- In a persona routine's `check` commands, `{persona}` is replaced by the persona's folder, shell-quoted, when the
+  routine is loaded. A project's or your own routine keeps the text as it is.
+- `stages.installed()` (what the hooks guard, and whose agents get their prompt filled) now also returns every stage
+  pack of every installed persona: each entry of a `persona.json`'s `jobs` whose file loads as a stage pack. A persona
+  that cannot be read is skipped.
+- The app's library leaves out a persona routine that has a pack of its own (such as Charter's writing routines):
+  an app's builds list stays builds of code.
+
 ## 0.19.0
 
 - Orchestra finds the persona plugins (those with a `persona.json`) and runs their own routines, named

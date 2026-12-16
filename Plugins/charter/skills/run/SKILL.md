@@ -1,6 +1,6 @@
 ---
 name: run
-description: Use when the user runs /charter:run, or asks to publish, update or republish the Project Atlas, to rebuild or preview it, to see whether it is stale, or to answer the comments left on its artifact. Pulls, gates, builds and publishes the atlas as a Claude artifact.
+description: Use when the user runs /charter:run, or asks to publish, update or republish the Project Atlas, to rebuild or preview it, to see whether it is stale, or to answer the comments left on its artifact. Pulls, gates, builds and publishes the atlas as a Claude artifact. It also writes a spec from an idea and turns a spec into tickets, on Orchestra.
 ---
 
 # Charter: run
@@ -17,7 +17,9 @@ In these files `atlas.py <command>` stands for `python3 "${CLAUDE_PLUGIN_ROOT}/s
 | Build and preview | "build", "preview", "show me the page" | [references/build.md](references/build.md) |
 | Status | "is it stale?", "what changed?" | [references/status.md](references/status.md) |
 | Comments | "answer the comments", "the review on the atlas" | [references/comments.md](references/comments.md) |
+| Write a spec from an idea | "write a spec for…", "spec this idea" | [references/spec.md](references/spec.md) |
+| Turn a spec into tickets | "make tickets from the spec", "break this spec down" | [references/tickets.md](references/tickets.md) |
 
 With arguments, match them to a row and do it, asking only for what is missing.
 
-**Bare:** ask with the question tool what the user is after: publish, build and preview, show what is stale, or answer the comments. Publish first.
+**Bare:** ask with the question tool what the user is after: publish, build and preview, show what is stale, answer the comments, write a spec from an idea, or turn a spec into tickets. Publish first.

@@ -138,7 +138,9 @@ can never take a name with `:`, so no project file can stand in for a persona's 
 skills are found in this order: the project's, its superprojects', yours, then that persona's `build-skills/`; a
 project's or your own routine does not see a persona's skills. A conduct routine may name a persona build routine
 (`build_routine = "charter:ticket"`), and a persona may ship a conduct routine. This differs from counsel-review, whose Sovereign skills live
-in its data folder. A build's rules come from the project's own documents and change with them, so they belong in
+in its data folder. In a persona routine's `check` commands, `{persona}` is replaced by the persona's folder,
+shell-quoted (`shlex.quote`), when the routine is loaded (`routines.load`); a project's or your own routine keeps the
+text as it is. A build's rules come from the project's own documents and change with them, so they belong in
 the repository.
 
 ## Commands

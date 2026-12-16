@@ -1,6 +1,6 @@
 {
   "name": "charter",
-  "version": "0.2.7",
+  "version": "0.3.0",
   "description": "Charter builds a project's Project Atlas, one page published as a Claude artifact, from the project's own files or tracker.",
   "author": {
     "name": "Taylor"
@@ -10,5 +10,12 @@
     "charter",
     "roadmap",
     "artifact"
+  ],
+  "dependencies": [
+    {
+      "name": "orchestra",
+      "marketplace": "orchestra-local",
+      "version": ">=0.19.1"
+    }
   ]
 }

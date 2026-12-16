@@ -9,7 +9,7 @@ import json
 import string
 from pathlib import Path
 
-from . import packs
+from . import packs, personas
 
 ROLES = ("inventory", "draft", "step_up", "review")
 DEFAULT = {"build": "foundry:build", "port": "foundry:port"}
@@ -43,9 +43,22 @@ def load(pack: str) -> dict:
 
 
 def installed() -> list[dict]:
-    """The default packs that can be loaded: what the hooks guard."""
-    out = []
-    for pack in DEFAULT.values():
+    """The packs that can be loaded: the default ones and every stage pack of every installed persona (each entry of
+    its persona.json's `jobs` whose file loads as a stage pack; a job pack with `steps` is not one). This is what the
+    hooks guard. A persona that cannot be read is skipped."""
+    names = list(DEFAULT.values())
+    for pid in personas.installed():
+        root = personas.find(pid)
+        try:
+            jobs = json.loads((root / "persona.json").read_text())["jobs"]
+            names += [f"{pid}:{job}" for job in jobs]
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+    out, seen = [], set()
+    for pack in names:
+        if pack in seen:
+            continue
+        seen.add(pack)
         try:
             out.append(load(pack))
         except StageError:

@@ -232,6 +232,7 @@ def template_panels(S, record, record_name):
     if lead.strip() or rest:
         out['desc'].append(panel('Description', (f'<p class="lead">{inline(lead)}</p>' if lead.strip() else '')
                                  + (render_body(rest) if rest else '')))
+    if S.get('Design'): out['desc'].append(panel('Design', render_body(S['Design'])))   # the Design section, after the description
     for k in ('User story', 'Background'):
         if dsub.get(k): out['desc'].append(panel(k, render_body(dsub[k])))
     for k, v in dsub.items():
@@ -250,7 +251,7 @@ def template_panels(S, record, record_name):
     place = {'Testing': 'test', 'Notes': 'notes', 'Open questions': 'oq', 'Decision log': 'notes'}
     comments = ''
     for k, v in S.items():
-        if k in ('Description', 'Acceptance criteria', 'Constraints') or not v: continue
+        if k in ('Description', 'Acceptance criteria', 'Constraints', 'Design') or not v: continue
         if k == 'Comments': comments = v; continue
         nb = len(bullets(v)); g = place.get(k, 'ctx')
         if g == 'test': n = None
@@ -276,8 +277,11 @@ def sections(t, panels=None, record='', record_name=''):
     if any(l.strip() for l in pre):
         named = any(chip_of(h) == 'desc' and h.strip().lower() == 'description' for h, _ in secs)
         b = wrap('Description', pre); out['desc'].append(panel('Overview' if named else 'Description', b, count(b)))
+    design = None; after_desc = len(out['desc'])   # where the Design panel goes: after the description
     for h, lines in secs:
         if not any(l.strip() for l in lines): continue
+        if h.strip().lower() == 'design' and design is None:   # shown in the Description chip, after the description
+            b = wrap(h, lines); design = panel('Design', b, count(b)); continue
         c = chip_of(h); b = wrap(h, lines)
         if c == 'ac' and h.strip().lower() != 'constraints':
             pr, rest = pairs(lines)
@@ -288,6 +292,8 @@ def sections(t, panels=None, record='', record_name=''):
                 if rest: out[c].append(panel('All criteria', b, count(b)))
                 continue
         out[c].append(panel(esc(h.strip()), b, count(b)))
+        if h.strip().lower() == 'description': after_desc = len(out['desc'])
+    if design: out['desc'].insert(after_desc, design)
     if record:
         out['desc'].append(panel('What shipped', record, None, f'<span class="src">from {esc(record_name)}</span>'))
     return out

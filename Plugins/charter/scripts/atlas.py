@@ -17,6 +17,14 @@ check  validates the queue of ticket files the config names (source kind "files"
        the releases, and what ties tickets together. It prints each problem, then
        "<N> tickets, <M> problems", and exits 1 when there are problems.
        --root is the repository the config's paths are relative to (default: the current directory).
+draft-check specs|tickets  checks what a write routine (charter:idea-to-spec, charter:spec-to-tickets) left, "changed"
+       meaning new or modified against git HEAD, untracked files included, under --root (default: the current
+       directory). Usage: atlas.py draft-check specs [--root <dir>]; atlas.py draft-check tickets --config <atlas.json> [--root <dir>].
+       specs: at least one docs/specs/*.md is changed, and each has "## Goal", "## Scope", "## Acceptance criteria"
+       (with a list item) and "## Open questions", each with text under it. tickets: needs a files queue in the
+       config; the queue's own check has no problems, at least one ticket file is new, and each new one has
+       "## Acceptance criteria" (or "> ## Acceptance criteria") with a list item. It prints one line per problem, then
+       "<N> problems", and exits 1 on any.
 gate   decides whether a build may be published. In order, it stops at the first "refuse: <why>" (exit 1): HEAD
        detached; no upstream; upstream cannot be fetched; checkout behind it; a change under the config's
        gate.clean paths; the plugin older than the config's "requires"; with --live (the live page's
@@ -61,7 +69,7 @@ Standard library only.
 import argparse, importlib.util, json, os, pathlib, subprocess, sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / 'atlas_core'))
-import backlog, gate, library, plan, serve
+import backlog, drafts, gate, library, plan, serve
 
 # atlas_core/queue.py shares its name with the standard library's queue: load it by path, under another name
 _spec = importlib.util.spec_from_file_location('atlas_queue', pathlib.Path(__file__).resolve().parent / 'atlas_core' / 'queue.py')
@@ -99,11 +107,34 @@ def check(args):
     return 1 if probs else 0
 
 
+def draft_check(args):
+    root = pathlib.Path(args.root).resolve()
+    if args.what == 'specs':
+        probs = drafts.specs(root)
+    else:
+        if not args.config: sys.exit('draft-check tickets needs --config')
+        try:
+            cfg = json.loads(pathlib.Path(args.config).read_text(encoding='utf-8'))
+        except (OSError, ValueError) as e:
+            sys.exit(f'{args.config}: cannot be read: {e}')
+        src = cfg.get('source') if isinstance(cfg, dict) else None
+        src = src or {}
+        if src.get('kind') != 'files' or not src.get('dir'):
+            sys.exit('draft-check tickets reads a queue of ticket files: the config needs "source": {"kind": "files", "dir": "<queue folder>"}')
+        probs = drafts.tickets(root, src['dir'], lambda qdir: backlog.scan(qdir)[1])
+    for p in probs: print(p)
+    print(f'{len(probs)} problems')
+    return 1 if probs else 0
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='command', required=True)
     c = sub.add_parser('check', help="validate the queue's ticket files")
     c.add_argument('--config', required=True); c.add_argument('--root', default='.')
+    d = sub.add_parser('draft-check', help='check the specs or the tickets a write routine left, new or changed against git HEAD')
+    d.add_argument('what', choices=['specs', 'tickets'])
+    d.add_argument('--config', help='needed for tickets: the config of a files queue'); d.add_argument('--root', default='.')
     g = sub.add_parser('gate', help='refuse unless the build may be published')
     g.add_argument('--config', required=True); g.add_argument('--root', default='.')
     g.add_argument('--live', help="the live page's tickets/built-files.json, as read from the artifact")
@@ -144,7 +175,7 @@ def main(argv):
             x.add_argument('--release', help="default: the first release of releases.md not shipped")
             x.add_argument('--priority', default='p2'); x.add_argument('--body-file')
     args = ap.parse_args(argv)
-    return {'check': check, 'gate': gate.gate, 'plan': plan.plan, 'published': plan.published, 'status': plan.status,
+    return {'check': check, 'draft-check': draft_check, 'gate': gate.gate, 'plan': plan.plan, 'published': plan.published, 'status': plan.status,
             'build': build, 'serve': serve.serve, 'entry': library.entry, 'library': library.library, 'queue': queue.run}[args.command](args)
 
 

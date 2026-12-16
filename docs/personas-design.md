@@ -447,7 +447,7 @@ Each step is one build job or a few, ships on its own, and waits on what is list
 | C0 | charter | The builder matched to Sovereign's look. **Done** | |
 | C1 | charter | The rename. **Done** | C0 |
 | C2 | charter | Atlas migration steps 3 to 7: gate, commands and Library **done**; the button and Sovereign left | C1 |
-| 4 | charter | Product work: its pack; `idea-to-spec` and `spec-to-tickets`; `## Design` in the checks and page | 2, C1 |
+| 4 | charter | Product work: its pack; `idea-to-spec` and `spec-to-tickets`; `## Design` in the checks and page. **Done** | 2, C1 |
 | 6 | orchestra | `flow` routines; limits; the cost tree | 2 |
 | 7 | orchestra, charter | The first end-to-end flow, idea to publish | 4, 6, C2 |
 | 8 | Ink | `Ink/server`, `Ink/mod` | |

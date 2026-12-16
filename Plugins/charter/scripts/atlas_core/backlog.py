@@ -218,6 +218,26 @@ def is_ready(t, T):
     return t['state'] == 'open' and not (set(t['flags']) & FLAGS) and not open_blockers(t, T)
 
 
+def design_sections(body):
+    """The text under each `## Design` heading (or `> ## Design`) of a ticket body, one string per heading.
+    Headings inside fenced code blocks do not count; a section ends at the next `#` to `###` heading."""
+    out, fence = [], False
+    for raw in body.split('\n'):
+        line = re.sub(r'^>\s?', '', raw)
+        if re.match(r'^\s*(```|~~~)', line):
+            fence = not fence
+            if out and out[-1] is not None: out[-1].append(line)
+            continue
+        if not fence:
+            if re.match(r'^## Design\s*$', line):
+                out.append([]); continue
+            if re.match(r'^#{1,3}\s', line) or re.match(r'^> \[!', raw):
+                if out and out[-1] is not None: out.append(None)
+                continue
+        if out and out[-1] is not None: out[-1].append(line)
+    return ['\n'.join(s).strip() for s in out if s is not None]
+
+
 def check(T, filed, qdir):
     """What is wrong between tickets, and between a ticket and the rest of the queue.
     T holds the tickets that could be read; filed, every number that has a ticket file."""
@@ -230,6 +250,9 @@ def check(T, filed, qdir):
             if b not in filed: p(f'blocked_by: #{b} does not exist')
             if b == n: p('blocked_by: blocked by itself')
         if t['parent'] is not None and t['parent'] not in filed: p(f"parent: #{t['parent']} does not exist")
+        design = design_sections(t['body'])
+        if len(design) > 1: p('## Design: more than one Design section')
+        elif design and not design[0]: p('## Design: no text under the heading')
         oq = re.search(r'^## Open questions\s*\n(.*?)(?=^## |^> \[!|\Z)', t['body'], re.M | re.S)
         has_user = bool(oq and re.search(r'\|\s*`?\[user\]', oq.group(1)))
         if t['state'] == 'open' and 'flags' not in t['unread'] and has_user != ('needs-decision' in t['flags']):

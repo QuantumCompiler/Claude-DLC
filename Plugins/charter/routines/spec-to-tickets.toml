@@ -1,0 +1,6 @@
+description = "Turn a spec into tickets: one file per change that can land on its own, in the project's queue, covering every acceptance criterion."
+pack = "charter:write"
+kind = "build"
+skills = ["ticket-format"]
+notes = "The job names a spec. Write tickets in the queue's tickets folder, on the next free numbers, and change nothing else. Each ticket is one change that can land on its own; together they cover every acceptance criterion of the spec."
+check = ["python3 {persona}/scripts/atlas.py draft-check tickets --config .claude/charter/atlas.json"]
