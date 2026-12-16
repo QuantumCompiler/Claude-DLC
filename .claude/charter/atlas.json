@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "requires": "0.2.0",
+  "project": "Claude-DLC",
+  "title": "Project Atlas",
+  "one_liner": "Custom Claude Code skills and plugins, kept in one place.",
+  "goal": "A suite of agentic plugins that works like a company, with Orchestra as the engine.",
+  "out": "docs/atlas",
+  "release_pattern": "^\\D*(\\d+)\\.(\\d+)(?:\\.(\\d+))?$",
+  "source": {
+    "kind": "files",
+    "dir": "docs/queue"
+  }
+}

@@ -1,0 +1,23 @@
+{
+ "plugin": "0.2.0",
+ "commit": "146f643c524962ef3a3305e13e41e6c02532aa58",
+ "summary": {
+  "closed": 31,
+  "total": 50,
+  "building": "Charter 0.3",
+  "needs_you": 0
+ },
+ "files": [
+  "index.html",
+  "tickets/atelier-1-0.json",
+  "tickets/built-files.json",
+  "tickets/charter-0-2-0.json",
+  "tickets/charter-0-3.json",
+  "tickets/counsel-review-0-11-0.json",
+  "tickets/counsel-review-0-12.json",
+  "tickets/ink-0-5.json",
+  "tickets/orchestra-0-12-5.json",
+  "tickets/orchestra-0-13.json",
+  "tickets/search.json"
+ ]
+}

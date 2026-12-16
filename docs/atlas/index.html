@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude-DLC: Project Atlas</title>
+<meta name="claude:search" content="The Project Atlas of Claude-DLC: where the project stands against its goal, then its completed, current, planned and future work and its maintenance, with every release, feature and ticket shown whole. Custom Claude Code skills and plugins, kept in one place. Also called a roadmap, release plan, project plan, backlog or status page.">
+<style>/* The Project Atlas stylesheet: one set of rules for every view (references/design.md says why).
+   The colour tokens (paper, surface, soft, ink, muted, rule, accent, ok, warn, done, orange, yellow, pink)
+   are written after this file by build.py, for light and dark from prefers-color-scheme. System fonts only.
+   Sizes held: 1440x900, 1000x703, 703x1000, 393x852, 852x393. Side-by-side content stays one row that
+   scrolls sideways (.sx) below 1100 pixels, and fades at the edge it can still scroll to. */
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+a{color:var(--accent);text-decoration:none}
+a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1,h2,h3,h4,p,ul,ol{margin:0}
+ul,ol{padding-left:22px}
+code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
+code{background:var(--soft);border-radius:4px;padding:1px 5px;font-size:.9em;overflow-wrap:anywhere}
+pre{background:var(--soft);border-radius:8px;padding:12px;overflow-x:auto;margin:10px 0}
+pre code{background:none;padding:0}
+[hidden]{display:none!important}
+.wrap{width:100%;min-width:0}
+.page{min-width:0;overflow-x:clip}
+html:not(.js) .page{display:none}
+html:not(.js) .page:has(:target),html:not(.js) .page:target,html:not(.js) body:not(:has(:target)) #home{display:block}
+.main{max-width:1480px;margin:0 auto;padding:20px 24px 64px;min-width:0}
+#home>.main{max-width:1288px}
+
+/* state colours: one set everywhere (a dot or a tinted pill, never a block of coloured text) */
+.ready{--sc:var(--ok)}.blocked,.cancelled,.idea{--sc:var(--muted)}.decide{--sc:var(--warn)}.prog{--sc:var(--accent)}.done{--sc:var(--done)}
+.s-done{--sc:var(--done)}.s-prog{--sc:var(--accent)}.s-warn{--sc:var(--warn)}.s-ok{--sc:var(--ok)}.s-idea{--sc:var(--muted)}
+.pill,.pill-code{display:inline-flex;align-items:center;min-height:22px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;flex:none;color:var(--sc,var(--muted));background:color-mix(in srgb,var(--sc,var(--muted)) 15%,transparent)}
+.pill-code{--sc:var(--accent)}
+.sd{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none;background:var(--sc,var(--muted))}
+.chip{display:inline-flex;align-items:center;min-height:24px;padding:0 10px;border:1px solid var(--rule);border-radius:999px;background:var(--surface);font-size:12px;color:var(--ink);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+a.chip{color:var(--accent);font-weight:600}
+.none{color:var(--muted);font-size:14px}
+.cnt,.pnc{font-size:12px;color:var(--muted);font-weight:500;margin-left:6px}
+.order{color:var(--muted);margin:0 0 12px}
+.sh{display:flex;align-items:center;gap:8px;font-size:15px;margin:24px 0 10px}
+.bar{display:block;height:6px;border-radius:999px;background:color-mix(in srgb,var(--muted) 25%,transparent);overflow:hidden;flex:none}
+.bar>span{display:block;height:100%;background:var(--sc,var(--accent))}
+
+/* sideways rows, with a fade at the edge they can still scroll to */
+.sx{overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+.sx::-webkit-scrollbar{display:none}
+.sx.fr:not(.fl){-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent)}
+.sx.fl:not(.fr){-webkit-mask-image:linear-gradient(270deg,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(270deg,#000 calc(100% - 36px),transparent)}
+.sx.fl.fr{-webkit-mask-image:linear-gradient(90deg,transparent,#000 36px,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(90deg,transparent,#000 36px,#000 calc(100% - 36px),transparent)}
+
+/* the top bar */
+.crumbs{position:sticky;top:0;z-index:5;background:var(--surface);border-bottom:1px solid var(--rule)}
+.topin{display:flex;align-items:center;gap:16px;max-width:1480px;margin:0 auto;padding:0 24px;min-width:0}
+.brand{flex:none;font-weight:700;color:var(--ink);white-space:nowrap}
+.tabs-nav{display:flex;gap:2px;flex:1 1 auto;min-width:0}
+.tabs-nav a{display:inline-flex;align-items:center;flex:none;min-height:48px;padding:0 12px;color:var(--muted);white-space:nowrap;border-bottom:2px solid transparent}
+.tabs-nav a[aria-current]{color:var(--ink);font-weight:600;border-bottom-color:var(--accent)}
+
+/* the search, with the state legend beside it */
+.sbar{display:flex;align-items:center;gap:14px;margin:0 0 16px;min-width:0}
+.psearch{position:relative;flex:1 1 320px;min-width:0}
+.psearch input{width:100%;height:46px;padding:0 46px 0 44px;border:1px solid var(--rule);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;appearance:none;-webkit-appearance:none}
+.psearch input::-webkit-search-cancel-button{display:none}
+.psearch .si{position:absolute;left:15px;top:14px;color:var(--muted);pointer-events:none}
+.qx{display:none;position:absolute;right:4px;top:4px;width:38px;height:38px;border:0;border-radius:50%;background:none;color:var(--muted);font-size:22px;cursor:pointer}
+.psearch.has .qx{display:block}
+.legend{display:flex;gap:6px;flex:0 1 auto;min-width:0}
+.sres{list-style:none;padding:0;margin:0 0 16px;display:flex;flex-direction:column;gap:6px}
+.sres li.none{padding:8px 0}
+
+/* linked tickets: a dot, the key, the title */
+.lrows{display:flex;flex-direction:column;gap:6px}
+.lr{display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 12px;border:1px solid var(--rule);border-radius:10px;background:var(--surface);color:var(--ink);min-width:0}
+.lk{flex:none;font-weight:600;color:var(--muted);white-space:nowrap}
+.lt{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* the home page: one card */
+.card{background:var(--surface);border:1px solid var(--rule);border-radius:12px;padding:24px;min-width:0}
+.card h1{font-size:28px;line-height:1.2;margin:0 0 16px;overflow-wrap:anywhere}
+.eyebrow{color:var(--muted);font-size:13px;margin:0 0 4px}
+.goal{position:relative;overflow:hidden;border-radius:12px;margin:0 0 20px;padding:18px 20px 16px 26px;background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 11%,transparent),color-mix(in srgb,var(--done) 11%,transparent))}
+.goal::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:linear-gradient(var(--accent),var(--done))}
+.gl{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 6px}
+.gone{font-size:18px;font-weight:700;margin:0 0 8px}
+.asof{color:var(--muted);font-size:13px;margin:10px 0 0}
+.tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:0 0 8px}
+.tile{position:relative;display:flex;flex-direction:column;gap:6px;height:190px;min-width:0;padding:14px 14px 14px 18px;overflow:hidden;color:var(--ink);border:1px solid color-mix(in srgb,var(--sc) 40%,var(--rule));border-radius:12px;background:color-mix(in srgb,var(--sc) 9%,var(--surface))}
+.tile::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--sc)}
+.tl{font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--sc);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tn{font-size:22px;font-weight:700;line-height:1.2;color:var(--sc);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ts{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13px;color:var(--muted)}
+.tc{display:flex;flex-wrap:wrap;gap:4px;margin-top:auto;max-height:48px;overflow:hidden}
+.tile .chip{border:0;color:var(--sc);background:color-mix(in srgb,var(--sc) 14%,transparent);font-weight:600}
+.tile .chip.more{color:var(--muted);background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.tile .bar{background:color-mix(in srgb,var(--sc) 20%,transparent)}
+/* the reference's "Not yet designed" tile is pink (and so are its chips); its "+N" chip is not on the tile at a wide width */
+.tile.s-idea{--sc:var(--pink)}
+@media (min-width:1100px){.tile .chip.more{display:none}}
+/* the home page's two small headings: In progress, The path to the goal */
+.home>.sh{font-size:13px;font-weight:600;color:var(--muted);margin:22px 0 8px}
+/* the path: a vertical timeline, a dot per step joined by a line; the name, its tagline under it, the bar and count at the right */
+.path{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.path li{--sc:var(--muted);position:relative;margin-left:6px;padding:0 0 12px 18px;border-left:2px solid var(--rule)}
+.path li:last-child{padding-bottom:0;border-left-color:transparent}
+.path li::before{content:"";position:absolute;left:-7px;top:5px;width:12px;height:12px;border-radius:50%;background:var(--surface);border:2px solid var(--sc)}
+.path li.done{--sc:var(--done)}.path li.now{--sc:var(--accent)}.path li.next{--sc:var(--warn)}.path li.goalstep{--sc:var(--ok)}
+.path li.done::before,.path li.goalstep::before{background:var(--sc)}
+.path li.now::before{background:color-mix(in srgb,var(--sc) 25%,var(--surface))}
+.path a{display:grid;grid-template-columns:minmax(0,1fr) 120px 72px;gap:2px 12px;align-items:center;color:var(--ink)}
+.path a:hover .sn{text-decoration:underline}
+.sn{font-weight:700;min-width:0;overflow-wrap:anywhere}
+.stg{grid-column:1;min-width:0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.path .bar{grid-column:2;grid-row:1;width:auto}
+.sc{grid-column:3;grid-row:1;font-size:12px;color:var(--muted);white-space:nowrap;text-align:right}
+
+/* a section's page: compact rows */
+.phead{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:0 0 6px}
+.phead h1{font-size:26px;line-height:1.25;min-width:0;overflow-wrap:anywhere}
+.phead>.cnt{margin:0;font-size:14px}
+.gblurb{color:var(--muted);margin:0 0 16px}
+.back{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:4px 12px;margin:0 0 12px;border-radius:999px;background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--muted);font-size:13px;font-weight:500}
+.back:hover{color:var(--ink);background:color-mix(in srgb,var(--ink) 12%,transparent)}
+@media (pointer:coarse){.back{min-height:40px;padding:0 16px}}
+.rows{display:flex;flex-direction:column;border:1px solid var(--rule);border-radius:12px;background:var(--surface);overflow:hidden}
+.row{display:flex;align-items:center;gap:14px;min-height:52px;padding:8px 16px;color:var(--ink);border-top:1px solid var(--rule)}
+.row:first-child{border-top:0}
+.row:hover{background:color-mix(in srgb,var(--ink) 4%,transparent)}
+.row>*{flex:none}
+.row .rt{margin-right:auto;white-space:nowrap}
+.rbar{display:flex;align-items:center;gap:8px}
+.rbar .bar{width:120px;--sc:var(--done)}
+.rn{font-size:12px;color:var(--muted);white-space:nowrap}
+.dots{display:flex;gap:12px}
+.dc{display:inline-flex;align-items:center;gap:5px;font-size:13px}
+
+/* a group's page: the board */
+.bcols{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;align-items:start}
+.bcol{min-width:0;padding:12px;background:var(--surface);border:1px solid var(--rule);border-radius:12px}
+.bcol h3{display:flex;align-items:center;gap:8px;font-size:14px;margin:0 0 10px}
+.bn{margin-left:auto;color:var(--muted);font-weight:500}
+.kc{display:flex;flex-direction:column;gap:2px;min-width:0;min-height:46px;margin:0 0 8px;padding:9px 12px;color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:10px}
+.kc:hover{border-color:var(--accent)}
+.kc.done .kt{color:var(--muted)}
+/* a card's state is a coloured dot beside its blue key, not a coloured edge */
+.kn{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--accent);font-variant-numeric:tabular-nums}
+.kn::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--sc,var(--muted))}
+.kt{font-size:14px;overflow-wrap:anywhere}
+.kw{font-size:12px;color:var(--muted)}
+.tn small{font-size:13px;font-weight:400;color:var(--muted)}
+.lr .stage{margin-left:auto;font-size:12px;color:var(--muted);white-space:nowrap}
+.lr .lw{font-size:12px;color:var(--muted);white-space:nowrap}
+.prline{margin:6px 0;font-size:14px}
+.pill.prstat{--sc:var(--muted)}
+.ipnote{margin:8px 0 0;font-size:12px;color:var(--muted)}
+.sip{grid-column:2/4;grid-row:2;justify-self:end;font-size:12px;color:var(--prog,var(--accent))}
+.kgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:10px}
+.kgrid .kc{margin:0}
+.gdesc p{margin:0 0 8px}
+
+/* Future Work: investigations as cards */
+.cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,440px),1fr));gap:14px}
+.fc{min-width:0;padding:16px;border:1px solid var(--rule);border-top:3px solid var(--sc,var(--muted));border-radius:12px;background:linear-gradient(color-mix(in srgb,var(--sc,var(--muted)) 7%,var(--surface)),var(--surface))}
+.fc header{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.fc h4{flex:1 1 140px;min-width:0;font-size:16px;overflow-wrap:anywhere}
+.clamp{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.clamp p{margin:6px 0}
+.clamp.open{display:block}
+.clamp-n{display:block}
+.more{min-height:38px;padding:0 4px;border:0;background:none;color:var(--accent);font:inherit;font-weight:600;cursor:pointer}
+.lands{display:flex;align-items:center;gap:8px;margin-top:8px;min-width:0}
+.ll{flex:none;font-size:12px;color:var(--muted)}
+.lc{display:flex;gap:6px;min-width:0}
+.vl{font-weight:600}
+.part{padding:10px 0;border-top:1px solid var(--rule)}
+.part:first-child{border-top:0}
+.ipgroup{min-width:0}
+.ipgroup+.ipgroup{margin-top:14px}
+.ipgh{display:flex;align-items:baseline;gap:8px;margin:8px 0 2px;font-size:13px;font-weight:600;color:var(--muted)}
+.ipgh .cnt{margin-left:0}
+.ph{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.tks{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.recs{display:flex;flex-direction:column}
+
+/* collapsible panels (Jira's grouped panels) */
+.pn{margin:12px 0;border:1px solid var(--rule);border-radius:12px;background:var(--surface)}
+.pn>summary{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;font-weight:600;cursor:pointer;list-style:none}
+.pn>summary::-webkit-details-marker{display:none}
+.pn>summary::before{content:"";flex:none;width:7px;height:7px;margin:0 4px 3px 2px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg);transition:transform .15s}
+.pn[open]>summary::before{transform:rotate(45deg);margin-bottom:4px}
+.pnb{padding:6px 14px 12px;border-top:1px solid var(--rule);min-width:0;overflow-wrap:anywhere}
+.fc .pn{background:none}
+.src{font-weight:400;font-size:12px;color:var(--muted)}
+
+/* the ticket view: the group's list | the ticket | the Details rail */
+.tgrid{display:grid;grid-template-columns:210px minmax(0,1fr) 260px;gap:24px;align-items:start}
+.tlist,.trail,.tcol{min-width:0}
+/* the list: the page's tickets under their state headings, one truncated line each, a rule between it and the ticket */
+.tlist{padding:4px 10px 4px 0;border-right:1px solid var(--rule)}
+.lg{display:flex;align-items:center;gap:8px;margin:12px 6px 2px;font-size:13.5px;font-weight:700;color:var(--ink)}
+.lg:first-child{margin-top:2px}
+.srow{display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px;align-items:baseline;min-height:0;padding:5px 8px;border:0;border-radius:8px;background:none;font-size:13.5px}
+.srow:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.srow .lk{color:var(--accent);overflow:hidden;text-overflow:ellipsis}
+.lr.on,.srow.on{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.tmain{min-width:0}
+.tline{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:14px;color:var(--muted)}
+.tt{font-size:26px;line-height:1.25;margin:0 0 4px;overflow-wrap:anywhere}
+.tsub{margin:0 0 6px;color:var(--muted);overflow-wrap:anywhere}
+.cr{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.chiprow{display:flex;gap:6px;margin:14px 0;padding-bottom:2px;scroll-snap-type:x proximity}
+.chipl{display:inline-flex;align-items:center;flex:0 0 auto;gap:7px;min-height:28px;padding:4px 12px;border-radius:999px;background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--muted);font-size:13px;font-weight:500;white-space:nowrap;cursor:pointer;scroll-snap-align:start}
+.chipl:hover{color:var(--ink);background:color-mix(in srgb,var(--cc) 14%,transparent)}
+.cd{width:8px;height:8px;border-radius:50%;background:var(--cc)}
+.c-desc{--cc:var(--accent)}.c-ac{--cc:var(--ok)}.c-oq{--cc:var(--pink)}.c-notes{--cc:var(--done)}.c-ctx{--cc:var(--orange)}.c-test{--cc:var(--yellow)}
+#sec-desc:checked~.chiprow .c-desc,#sec-ac:checked~.chiprow .c-ac,#sec-oq:checked~.chiprow .c-oq,#sec-notes:checked~.chiprow .c-notes,#sec-ctx:checked~.chiprow .c-ctx,#sec-test:checked~.chiprow .c-test{color:var(--cc);background:color-mix(in srgb,var(--cc) 18%,transparent);font-weight:600}
+.tp{display:none}
+#sec-desc:checked~.tp-desc,#sec-ac:checked~.tp-ac,#sec-oq:checked~.tp-oq,#sec-notes:checked~.tp-notes,#sec-ctx:checked~.tp-ctx,#sec-test:checked~.tp-test{display:block}
+.rp{min-width:0;margin:0 0 14px;padding:0;background:var(--surface);border:1px solid var(--rule);border-radius:8px}
+.rp h2{display:flex;align-items:center;font-size:14px;margin:0;padding:10px 14px;border-bottom:1px solid var(--rule)}
+.fields{display:grid;grid-template-columns:84px minmax(0,1fr);gap:9px 12px;margin:0;padding:12px 14px;font-size:13.5px;align-items:baseline}
+.fields dt{color:var(--muted)}
+.fields dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.gh{font-weight:600}
+/* what the ticket waits on and what it unblocks: small lists, only when there are any */
+.rgate{display:flex;flex-direction:column;gap:2px;margin:0 0 14px}
+.rh{font-size:13px;font-weight:600;color:var(--muted);padding:0 0 6px;margin-bottom:4px;border-bottom:1px solid var(--rule)}
+.dep{display:grid;grid-template-columns:8px auto minmax(0,1fr);gap:8px;align-items:center;padding:5px 0;font-size:13px;color:var(--ink)}
+.dep:hover .t{color:var(--accent)}
+.dep .d{width:8px;height:8px;border-radius:50%;background:var(--sc,var(--muted))}
+.dep .n{font-weight:600;color:var(--accent);font-variant-numeric:tabular-nums}
+.dep .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dep.done .t,.dep.cancelled .t{color:var(--muted)}
+.rcount{margin:0;padding:0 2px;color:var(--muted);font-size:13px}
+@media (min-width:1400px) and (min-height:700px){
+ .tlist,.trail{position:sticky;top:64px;max-height:calc(100vh - 80px);overflow:auto}}
+
+/* what a ticket's body holds */
+.pnb p{margin:.5em 0}
+.pnb h4,.pnb h5,.pnb h6{margin:14px 0 6px}
+a.ref{font-weight:600}
+.callout{margin:10px 0;padding:2px 12px;border:1px solid var(--rule);border-left:4px solid var(--cb,var(--accent));border-radius:8px;background:color-mix(in srgb,var(--cb,var(--accent)) 6%,transparent)}
+.callout.tip{--cb:var(--ok)}.callout.warn{--cb:var(--warn)}.callout.imp{--cb:var(--done)}
+blockquote{margin:10px 0;padding:0 12px;border-left:3px solid var(--rule);color:var(--muted)}
+.tw{overflow-x:auto;margin:10px 0}
+table{border-collapse:collapse;min-width:100%}
+th,td{padding:6px 10px;border:1px solid var(--rule);text-align:left;vertical-align:top;font-size:14px}
+th{background:var(--soft)}
+.gt{table-layout:fixed;min-width:420px}
+.gt th{width:50%}
+.lead{font-size:15px;font-weight:500}
+ol.crit{list-style:none;padding-left:0}
+ol.crit li{display:flex;gap:10px;margin:6px 0}
+.cn{color:var(--muted);font-variant-numeric:tabular-nums}
+.cmt{margin:10px 0;padding-left:10px;border-left:3px solid var(--rule)}
+.cmh{margin:0 0 4px;font-weight:600;color:var(--muted)}
+.box{display:inline-block;width:12px;height:12px;vertical-align:-1px;border:1.5px solid var(--muted);border-radius:3px}
+.box.done{background:var(--ok);border-color:var(--ok)}
+
+/* a foldable open, a tablet, a narrow window: side by side content is one row that scrolls sideways */
+@media (max-width:1099px){
+ .tiles{display:flex;scroll-snap-type:x mandatory}
+ .tile{flex:0 0 min(240px,72vw);scroll-snap-align:start}
+ .bcols{display:grid;grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:min(260px,78vw);scroll-snap-type:x mandatory}
+ .bcol{scroll-snap-align:start}
+ .sbar{flex-direction:column;align-items:stretch;gap:10px}
+ .psearch{flex:none}
+ .legend{overflow-x:auto}}
+/* the reference's rules for a narrower ticket view: between a phone and a wide screen (an iPhone Duo open, a tablet) the
+   list, then the ticket at full width with its Details under it side by side; a phone has them one under another */
+@media (max-width:1399px){
+ .tgrid{grid-template-columns:210px minmax(0,1fr)}
+ .tlist{grid-column:1;grid-row:1/span 2;position:sticky;top:64px;max-height:calc(100vh - 80px);overflow:auto}
+ .tcol{grid-column:2}
+ .trail{grid-column:2;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px 24px;align-items:start}
+ .trail .rp,.trail .rgate{margin:0}
+ .trail .rcount{grid-column:1/-1}}
+@media (max-height:700px){.tlist,.trail{position:static;max-height:none}}
+/* a phone */
+@media (max-width:820px){
+ .main{padding:14px 12px 48px}
+ .topin{padding:0 12px;gap:10px}
+ .card{padding:14px}
+ .card h1{font-size:24px}
+ .phead h1{font-size:22px}
+ .tt{font-size:22px}
+ .tmain{padding:14px}
+ .clamp-n{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+ .clamp-n.open{display:block}
+ .lr{flex-wrap:wrap;min-height:44px}
+ .lt{white-space:normal}
+ a.chip{min-height:32px}
+ .tgrid{grid-template-columns:minmax(0,1fr);gap:16px}
+ .tlist,.tcol,.trail{grid-column:1}
+ .tlist{grid-row:auto;position:static;max-height:45vh;overflow:auto;padding:0 0 8px;border-right:0;border-bottom:1px solid var(--rule)}
+ .srow{min-height:44px;align-items:center}
+ .srow .lt{white-space:nowrap}
+ .trail{display:block}
+ .trail .rp,.trail .rgate{margin:0 0 12px}
+ .rgate .dep{min-height:44px;padding:6px 4px}
+ .rgate .dep .t{white-space:normal}
+ .fields dt,.fields dd{padding:6px 0}
+ .fields{gap:0 12px}
+ .cgrid{grid-template-columns:minmax(0,1fr)}}
+@media (pointer:coarse){a.chip,.vl{display:inline-flex;align-items:center;min-height:38px} .chipl{min-height:38px;padding-top:0;padding-bottom:0} .srow,.dep{min-height:44px;align-items:center}}
+
+/* the Work sub-navigation: a quieter second level of the top bar's tabs, full-bleed under its rule,
+   its first label starting where the brand's text starts; one row that scrolls sideways (.sx) below 1100 pixels
+   (at 1100 and up it is a column on the left, see the block at the end) */
+.sublab{display:none}
+.subnav{display:flex;gap:20px;align-items:stretch;margin:0;padding:0 max(24px,calc((100% - 1480px)/2 + 24px));background:var(--paper);border-bottom:1px solid var(--rule)}
+.subnav a{display:inline-flex;align-items:center;flex:0 0 auto;min-height:40px;font-size:13px;color:var(--muted);white-space:nowrap;border-bottom:2px solid transparent}
+.subnav a[aria-current]{color:var(--ink);font-weight:600;border-bottom-color:var(--accent)}
+@media (max-width:820px){.subnav{padding:0 12px;gap:16px}}
+
+/* a section page's compact rows, the user's call of 2026-12-15: a row is one line at every width (version pill,
+   title, progress, dots or count pill, in that order) and only its title gives way, with an ellipsis; at 820 pixels
+   and below the rows of a list share their columns through subgrid; at 480 only the "n/m" of the progress stays */
+.row{min-width:0}
+.row .rt{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* wide: the rows of a list are one bordered table, the release chip in a fixed-width first column so every title lines up */
+.rows{display:grid;grid-template-columns:132px minmax(0,1fr) auto auto;column-gap:0}
+.row{display:grid;grid-column:1/-1;grid-template-columns:subgrid;gap:14px}
+.row>.pill:first-child{grid-column:1;justify-self:start;max-width:100%;display:block;line-height:22px;overflow:hidden;text-overflow:ellipsis}
+.row .rt{grid-column:2;margin-right:0}
+.row .rbar{grid-column:3}
+.row .rbar~.pill,.row .rbar~.dots{grid-column:4}
+.row .rt~.pill{grid-column:3/span 2;justify-self:end}
+.row .rbar~.pill{grid-column:4;justify-self:auto}
+@media (max-width:820px){
+ .rows{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;row-gap:0;column-gap:0}
+ .row{display:grid;grid-column:1/-1;grid-template-columns:subgrid;gap:10px}
+ .row>.pill:first-child{grid-column:1}
+ .row .rt{grid-column:2;margin-right:0}
+ .row .rbar{grid-column:3}
+ .row .rbar .bar{width:44px}
+ .row .rbar~.pill,.row .rbar~.dots{grid-column:4}
+ .row .rt~.pill{grid-column:3/span 2;justify-self:end}
+ .row .rbar~.pill{grid-column:4;justify-self:auto}
+ .row .dots{gap:8px}
+ .row .rbar:empty{display:none}
+}
+@media (max-width:480px){
+ .row .rbar .bar{display:none}
+}
+/* the path on a phone: the bar and the count take less room, the name and its tagline the rest */
+@media (max-width:820px){
+ .path a{grid-template-columns:minmax(0,1fr) 72px 60px;gap:2px 10px}
+ .home>.sh{margin-top:18px}
+}
+@media (max-width:480px){
+ .path a{grid-template-columns:minmax(0,1fr) 48px 56px}
+}
+
+/* the Work sub-navigation as a column on the left, the user's call of 2026-12-15: at 1100 pixels and up, with script,
+   a work page or the ticket view is two columns under the full-width top bar: a 200 pixel sticky rail, a 32 pixel gap,
+   then the page's own content (up to 1480 pixels of width in all); below 1100, or with no script, the row above stays */
+@media (min-width:1100px){
+ html.js .page:not([hidden]):has(>.subnav){display:grid;grid-template-columns:minmax(24px,1fr) 200px 32px minmax(0,1200px) minmax(24px,1fr);align-items:start}
+ html.js .page>.crumbs{grid-area:1/1/2/-1}
+ html.js .page>.subnav{grid-area:2/2/3/3;position:sticky;top:61px;max-height:calc(100vh - 77px);margin:20px 0 0;padding:0;gap:2px;flex-direction:column;align-items:stretch;background:none;border-bottom:0;overflow-x:hidden;overflow-y:auto;-webkit-mask-image:none;mask-image:none}
+ html.js .page:has(>.subnav)>.main{grid-area:2/4/3/5;padding-left:0;padding-right:0;max-width:none;margin:0}   /* only a page with the rail: the home page keeps its centred column */
+ html.js .subnav .sublab{display:block;margin:0 0 6px;padding:0 12px;font-size:12px;font-weight:600;letter-spacing:.08em;color:var(--muted)}
+ html.js .subnav a{display:flex;align-items:center;justify-content:space-between;min-height:36px;padding:0 12px;font-size:14px;border-bottom:0;border-radius:8px;text-decoration:none}
+ html.js .subnav a:hover{background:color-mix(in srgb,var(--ink) 4%,transparent)}
+ html.js .subnav a[aria-current]{background:color-mix(in srgb,var(--accent) 10%,transparent);box-shadow:inset 2px 0 0 var(--accent);text-decoration:none}
+ html.js .subnav .cnt{margin-left:auto;padding-left:6px}
+ @media (pointer:coarse){html.js .subnav a{min-height:38px}}
+}
+
+:root{color-scheme:dark;--paper:#1b1d21;--surface:#24272c;--soft:#2c3036;--ink:#e6e7e9;--muted:#9aa0a6;--rule:#393d44;--accent:#4c8dff;--ok:#3fb950;--warn:#d29922;--done:#a371f7;--orange:#f0883e;--yellow:#e3b341;--pink:#f778ba;}
+@media (prefers-color-scheme:light){:root{color-scheme:light;--paper:#f7f7f5;--surface:#ffffff;--soft:#f0f0ee;--ink:#1f2328;--muted:#6a737d;--rule:#d9dbde;--accent:#2f6feb;--ok:#1a7f37;--warn:#9a6700;--done:#8250df;--orange:#bc4c00;--yellow:#9a6700;--pink:#bf3989;}}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--paper:#1b1d21;--surface:#24272c;--soft:#2c3036;--ink:#e6e7e9;--muted:#9aa0a6;--rule:#393d44;--accent:#4c8dff;--ok:#3fb950;--warn:#d29922;--done:#a371f7;--orange:#f0883e;--yellow:#e3b341;--pink:#f778ba;}}
+</style></head><body>
+<div class="wrap">
+<section class="page" id="home" data-page="home"><header class="crumbs"><div class="topin"><a class="brand" href="#home">Claude-DLC Atlas</a><nav class="tabs-nav sx" aria-label="Pages"><a href="#home" aria-current=page>Home</a><a href="#current">Work</a></nav></div></header><main class="main"><div class="sbar"><div class="psearch"><svg class="si" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M10.7 9.6a5.5 5.5 0 1 0-1.1 1.1l3.4 3.4 1.1-1.1zM6.5 10A3.5 3.5 0 1 1 6.5 3a3.5 3.5 0 0 1 0 7z"/></svg><input type="search" placeholder="Search every ticket by number, title or text" aria-label="Search every ticket" autocomplete="off"><button type="button" class="qx" aria-label="Clear the search">×</button></div><div class="legend sx" aria-label="What the colours mean"><span class="pill ready">Ready</span><span class="pill blocked">Blocked</span><span class="pill decide">Needs a decision</span><span class="pill prog">In progress</span><span class="pill done">Closed</span><span class="pill idea">Not yet designed</span></div></div><ul class="sres" aria-live="polite"></ul><section class="card home"><h1>Project Atlas</h1><div class="goal"><p class="gl">The goal</p><p class="gone">Custom Claude Code skills and plugins, kept in one place.</p><div class="clamp clamp-n"><p>A suite of agentic plugins that works like a company, with Orchestra as the engine.</p></div><button type="button" class="more" hidden>More</button><p class="asof">Built on 16 December 2026 from the ticket files in <code>docs/queue/</code>, which are the authority on every ticket; this page is a copy for reading.</p></div><div class="tiles sx"><a class="tile s-done" href="#completed"><span class="tl">Tickets closed</span><span class="tn">31<small> of 50</small></span><span class="bar"><span style="width:62%"></span></span><span class="ts">3 releases shipped</span><span class="tc"><span class="chip">Counsel Review 0.11.0</span><span class="chip">Orchestra 0.12.5</span><span class="chip more">+1</span></span></a><a class="tile s-prog" href="#current"><span class="tl">Being built now</span><span class="tn">Charter 0.3</span><span class="bar"><span style="width:0%"></span></span><span class="ts">0 of 5 closed; 3 ready to build, 2 blocked by another ticket</span></a><a class="tile s-ok" href="#maintenance"><span class="tl">Maintenance</span><span class="tn">0<small> planned</small></span><span class="ts">0 finished</span></a><a class="tile s-warn" href="#planned"><span class="tl">Designed and waiting</span><span class="tn">4<small> releases</small></span><span class="ts">14 tickets, to Atelier 1.0</span><span class="tc"><span class="chip">Ink 0.5</span><span class="chip">Counsel Review 0.12</span><span class="chip more">+2</span></span></a></div><h2 class="sh">In progress</h2><p class="none">Nothing is in progress right now.</p><h2 class="sh">The path to the goal</h2><ol class="path"><li class="done"><a href="#completed-charter-0-2-0" class="sx"><span class="sn">Charter 0.2.0</span><span class="stg"></span><span class="bar"><span style="width:100%"></span></span><span class="sc">1 of 1</span></a></li><li class="now"><a href="#release-charter-0-3" class="sx"><span class="sn">Charter 0.3</span><span class="stg"></span><span class="bar"><span style="width:0%"></span></span><span class="sc">0 of 5</span></a></li><li class="next"><a href="#release-ink-0-5" class="sx"><span class="sn">Ink 0.5</span><span class="stg"></span><span class="bar"><span style="width:0%"></span></span><span class="sc">0 of 2</span></a></li><li class="done"><a href="#completed-counsel-review-0-11-0" class="sx"><span class="sn">Counsel Review 0.11.0</span><span class="stg"></span><span class="bar"><span style="width:100%"></span></span><span class="sc">8 of 8</span></a></li><li class="next"><a href="#release-counsel-review-0-12" class="sx"><span class="sn">Counsel Review 0.12</span><span class="stg"></span><span class="bar"><span style="width:0%"></span></span><span class="sc">0 of 4</span></a></li><li class="done"><a href="#completed-orchestra-0-12-5" class="sx"><span class="sn">Orchestra 0.12.5</span><span class="stg"></span><span class="bar"><span style="width:100%"></span></span><span class="sc">22 of 22</span></a></li><li class="next"><a href="#release-orchestra-0-13" class="sx"><span class="sn">Orchestra 0.13</span><span class="stg"></span><span class="bar"><span style="width:0%"></span></span><span class="sc">0 of 7</span></a></li><li class="next"><a href="#release-atelier-1-0" class="sx"><span class="sn">Atelier 1.0</span><span class="stg"></span><span class="bar"><span style="width:0%"></span></span><span class="sc">0 of 1</span></a></li></ol></section></main></section>
+<section class="page" id="completed-charter-0-2-0" data-page="completed-charter-0-2-0"><header class="crumbs"><div class="topin"><a class="brand" href="#home">Claude-DLC Atlas</a><nav class="tabs-nav sx" aria-label="Pages"><a href="#home">Home</a><a href="#current" aria-current=page>Work</a></nav></div></header><nav class="subnav sx" aria-label="Work"><span class="sublab">Work</span><a href="#completed" aria-current="page">Completed<span class="cnt">31</span></a><a href="#current">Current<span class="cnt">5</span></a><a href="#future">Future<span class="cnt">0</span></a><a href="#maintenance">Maintenance<span class="cnt">0</span></a><a href="#planned">Planned<span class="cnt">14</span></a></nav><main class="main"><a class="back" href="#completed">← Back</a><header class="phead"><h1>Charter 0.2.0 · What Charter has shipped, from its changelog</h1><span class="cnt">1 closed</span></header><div class="sbar"><div class="psearch"><svg class="si" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M10.7 9.6a5.5 5.5 0 1 0-1.1 1.1l3.4 3.4 1.1-1.1zM6.5 10A3.5 3.5 0 1 1 6.5 3a3.5 3.5 0 0 1 0 7z"/></svg><input type="search" placeholder="Search Charter 0.2.0&#x27;s tickets" aria-label="Search Charter 0.2.0&#x27;s tickets" autocomplete="off"><button type="button" class="qx" aria-label="Clear the search">×</button></div><div class="legend sx" aria-label="What the colours mean"><span class="pill ready">Ready</span><span class="pill blocked">Blocked</span><span class="pill decide">Needs a decision</span><span class="pill prog">In progress</span><span class="pill done">Closed</span><span class="pill idea">Not yet designed</span></div></div><p class="order">What Charter has shipped, from its changelog.</p><div class="kgrid"><a class="kc done" id="issue-31" href="#issue-31" data-g="charter-0-2-0"><span class="kn">#31</span><span class="kt">Charter 0.2.0</span></a></div></main></section><section class="page" id="release-charter-0-3" data-page="release-charter-0-3"><header class="crumbs"><div class="topin"><a class="brand" href="#home">Claude-DLC Atlas</a><nav class="tabs-nav sx" aria-label="Pages"><a href="#home">Home</a><a href="#current" aria-current=page>Work</a></nav></div></header><nav class="subnav sx" aria-label="Work"><span class="sublab">Work</span><a href="#completed">Completed<span class="cnt">31</span></a><a href="#current" aria-current="page">Current<span class="cnt">5</span></a><a href="#future">Future<span class="cnt">0</span></a><a href="#maintenance">Maintenance<span class="cnt">0</span></a><a href="#planned">Planned<span class="cnt">14</span></a></nav><main class="main"><a class="back" href="#current">← Back</a><header class="phead"><h1>Charter 0.3 · Move Sovereign onto Charter, then the Product Manager&#x27;s own work</h1><span class="cnt">0 of 5 closed</span></header><div class="sbar"><div class="psearch"><svg class="si" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M10.7 9.6a5.5 5.5 0 1 0-1.1 1.1l3.4 3.4 1.1-1.1zM6.5 10A3.5 3.5 0 1 1 6.5 3a3.5 3.5 0 0 1 0 7z"/></svg><input type="search" placeholder="Search Charter 0.3&#x27;s tickets" aria-label="Search Charter 0.3&#x27;s tickets" autocomplete="off"><button type="button" class="qx" aria-label="Clear the search">×</button></div><div class="legend sx" aria-label="What the colours mean"><span class="pill ready">Ready</span><span class="pill blocked">Blocked</span><span class="pill decide">Needs a decision</span><span class="pill prog">In progress</span><span class="pill done">Closed</span><span class="pill idea">Not yet designed</span></div></div><div class="bcols sx"><section class="bcol decide"><h3><span class="sd decide"></span>Needs you<span class="bn">0</span></h3><p class="none">None.</p></section><section class="bcol prog"><h3><span class="sd prog"></span>In progress<span class="bn">0</span></h3><p class="none">None.</p></section><section class="bcol ready"><h3><span class="sd ready"></span>Ready<span class="bn">3</span></h3><a class="kc ready" id="issue-43" href="#issue-43" data-g="charter-0-3"><span class="kn">#43</span><span class="kt">Move Sovereign onto Charter</span></a><a class="kc ready" id="issue-44" href="#issue-44" data-g="charter-0-3"><span class="kn">#44</span><span class="kt">See the Atlas button in the desktop app</span></a><a class="kc ready" id="issue-47" href="#issue-47" data-g="charter-0-3"><span class="kn">#47</span><span class="kt">Split search.json into shards</span></a></section><section class="bcol blocked"><h3><span class="sd blocked"></span>Blocked<span class="bn">2</span></h3><a class="kc blocked" id="issue-45" href="#issue-45" data-g="charter-0-3"><span class="kn">#45</span><span class="kt">Product work: the Charter job pack</span><span class="kw">waits on #33</span></a><a class="kc blocked" id="issue-46" href="#issue-46" data-g="charter-0-3"><span class="kn">#46</span><span class="kt">The first end-to-end flow, idea to publish</span><span class="kw">waits on #34 #45</span></a></section><section class="bcol done"><h3><span class="sd done"></span>Closed<span class="bn">0</span></h3><p class="none">None.</p></section></div></main></section><section class="page" id="release-ink-0-5" data-page="release-ink-0-5"><header class="crumbs"><div class="topin"><a class="brand" href="#home">Claude-DLC Atlas</a><nav class="tabs-nav sx" aria-label="Pages"><a href="#home">Home</a><a href="#current" aria-current=page>Work</a></nav></div></header><nav class="subnav sx" aria-label="Work"><span class="sublab">Work</span><a href="#completed">Completed<span class="cnt">31</span></a><a href="#current">Current<span class="cnt">5</span></a><a href="#future">Future<span class="cnt">0</span></a><a href="#maintenance">Maintenance<span class="cnt">0</span></a><a href="#planned" aria-current="page">Planned<span class="cnt">14</span></a></nav><main class="main"><a class="back" href="#planned">← Back</a><header class="phead"><h1>Ink 0.5 · Shared server helpers and the rest of the house style</h1><span class="cnt">0 of 2 closed</span></header><div class="sbar"><div class="psearch"><svg class="si" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M10.7 9.6a5.5 5.5 0 1 0-1.1 1.1l3.4 3.4 1.1-1.1zM6.5 10A3.5 3.5 0 1 1 6.5 3a3.5 3.5 0 0 1 0 7z"/></svg><input type="search" placeholder="Search Ink 0.5&#x27;s tickets" aria-label="Search Ink 0.5&#x27;s tickets" autocomplete="off"><button type="button" class="qx" aria-label="Clear the search">×</button></div><div class="legend sx" aria-label="What the colours mean"><span class="pill ready">Ready</span><span class="pill blocked">Blocked</span><span class="pill decide">Needs a decision</span><span class="pill prog">In progress</span><span class="pill done">Closed</span><span class="pill idea">Not yet designed</span></div></div><div class="bcols sx"><section class="bcol decide"><h3><span class="sd decide"></span>Needs you<span class="bn">0</span></h3><p class="none">None.</p></section><section class="bcol prog"><h3><span class="sd prog"></span>In progress<span class="bn">0</span></h3><p class="none">None.</p></section><section class="bcol ready"><h3><span class="sd ready"></span>Ready<span class="bn">2</span></h3><a class="kc ready" id="issue-48" href="#issue-48" data-g="ink-0-5"><span class="kn">#48</span><span class="kt">Lift the shared server code into Ink/server</span></a><a class="kc ready" id="issue-49" href="#issue-49" data-g="ink-0-5"><span class="kn">#49</span><span class="kt">Settle layout and settings conventions for the MCP servers</span></a></section><section class="bcol blocked"><h3><span class="sd blocked"></span>Blocked<span class="bn">0</span></h3><p class="none">None.</p></section><section class="bcol done"><h3><span class="sd done"></span>Closed<span class="bn">0</span></h3><p class="none">None.</p></section></div></main></section><section class="page" id="completed-counsel-review-0-11-0" data-page="completed-counsel-review-0-11-0"><header class="crumbs"><div class="topin"><a class="brand" href="#home">Claude-DLC Atlas</a><nav class="tabs-nav sx" aria-label="Pages"><a href="#home">Home</a><a href="#current" aria-current=page>Work</a></nav></div></header><nav class="subnav sx" aria-label="Work"><span class="sublab">Work</span><a href="#completed" aria-current="page">Completed<span class="cnt">31</span></a><a href="#current">Current<span class="cnt">5</span></a><a href="#future">Future<span class="cnt">0</span></a><a href="#maintenance">Maintenance<span class="cnt">0</span></a><a href="#planned">Planned<span class="cnt">14</span></a></nav><main class="main"><a class="back" href="#completed">← Back</a><header class="phead"><h1>Counsel Review 0.11.0 · What Counsel Review has shipped, from its changelog</h1><span class="cnt">8 closed</span></header><div class="sbar"><div class="psearch"><svg class="si" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M10.7 9.6a5.5 5.5 0 1 0-1.1 1.1l3.4 3.4 1.1-1.1zM6.5 10A3.5 3.5 0 1 1 6.5 3a3.5 3.5 0 0 1 0 7z"/></svg><input type="search" placeholder="Search Counsel Review 0.11.0&#x27;s tickets" aria-label="Search Counsel Review 0.11.0&#x27;s tickets" autocomplete="off"><button type="button" class="qx" aria-label="Clear the search">×</button></div><div class="legend sx" aria-label="What the colours mean"><span class="pill ready">Ready</span><span class="pill blocked">Blocked</span><span class="pill decide">Needs a decision</span><span class="pill prog">In progress</span><span class="pill done">Closed</span><span class="pill idea">Not yet designed</span></div></div><p class="order">What Counsel Review has shipped, from its changelog.</p><div class="kgrid"><a class="kc done" id="issue-23" href="#issue-23" data-g="counsel-review-0-11-0"><span class="kn">#23</span><span class="kt">Counsel Review 0.9.0</span></a><a class="kc done" id="issue-24" href="#issue-24" data-g="counsel-review-0-11-0"><span class="kn">#24</span><span class="kt">Counsel Review 0.9.1</span></a><a class="kc done" id="issue-25" href="#issue-25" data-g="counsel-review-0-11-0"><span class="kn">#25</span><span class="kt">Counsel Review 0.9.2</span></a><a class="kc done" id="issue-26" href="#issue-26" data-g="counsel-review-0-11-0"><span class="kn">#26</span><span class="kt">Counsel Review 0.10.0</span></a><a class="kc done" id="issue-27" href="#issue-27" data-g="counsel-review-0-11-0"><span class="kn">#27</span><span class="kt">Counsel Review 0.10.1</span></a><a class="kc done" id="issue-28" href="#issue-28" data-g="counsel-review-0-11-0"><span class="kn">#28</span><span class="kt">Counsel Review 0.10.2</span></a><a class="kc done" id="issue-29" href="#issue-29" data-g="counsel-review-0-11-0"><span class="kn">#29</span><span class="kt">Counsel Review 0.10.3</span></a><a class="kc done" id="issue-30" href="#issue-30" data-g="counsel-review-0-11-0"><span class="kn">#30</span><span class="kt">Counsel Review 0.11.0</span></a></div></main></section><section class="page" id="release-counsel-review-0-12" data-page="release-counsel-review-0-12"><header class="crumbs"><div class="topin"><a class="brand" href="#home">Claude-DLC Atlas</a><nav class="tabs-nav sx" aria-label="Pages"><a href="#home">Home</a><a href="#current" aria-current=page>Work</a></nav></div></header><nav class="subnav sx" aria-label="Work"><span class="sublab">Work</span><a href="#completed">Completed<span class="cnt">31</span></a><a href="#current">Current<span class="cnt">5</span></a><a href="#future">Future<span class="cnt">0</span></a><a href="#maintenance">Maintenance<span class="cnt">0</span></a><a href="#planned" aria-current="page">Planned<span class="cnt">14</span></a></nav><main class="main"><a class="back" href="#planned">← Back</a><header class="phead"><h1>Counsel Review 0.12 · Reviews run on Orchestra&#x27;s engine, then the rename to Foundry</h1><span class="cnt">0 of 4 closed</span></header><div class="sbar"><div class="psearch"><svg class="si" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M10.7 9.6a5.5 5.5 0 1 0-1.1 1.1l3.4 3.4 1.1-1.1zM6.5 10A3.5 3.5 0 1 1 6.5 3a3.5 3.5 0 0 1 0 7z"/></svg><input type="search" placeholder="Search Counsel Review 0.12&#x27;s tickets" aria-label="Search Counsel Review 0.12&#x27;s tickets" autocomplete="off"><button type="button" class="qx" aria-label="Clear the search">×</button></div><div class="legend sx" aria-label="What the colours mean"><span class="pill ready">Ready</span><span class="pill blocked">Blocked</span><span class="pill decide">Needs a decision</span><span class="pill prog">In progress</span><span class="pill done">Closed</span><span class="pill idea">Not yet designed</span></div></div><div class="bcols sx"><section class="bcol decide"><h3><span class="sd decide"></span>Needs you<span class="bn">0</span></h3><p class="none">None.</p></section><section class="bcol prog"><h3><span class="sd prog"></span>In progress<span class="bn">0</span></h3><p class="none">None.</p></section><section class="bcol ready"><h3><span class="sd ready"></span>Ready<span class="bn">1</span></h3><a class="kc ready" id="issue-39" href="#issue-39" data-g="counsel-review-0-12"><span class="kn">#39</span><span class="kt">Reviews from the command, app and automatic runs use the engine</span></a></section><section class="bcol blocked"><h3><span class="sd blocked"></span>Blocked<span class="bn">3</span></h3><a class="kc blocked" id="issue-40" href="#issue-40" data-g="counsel-review-0-12"><span class="kn">#40</span><span class="kt">Open the app inside the hub</span><span class="kw">waits on #37</span></a><a class="kc blocked" id="issue-41" href="#issue-41" data-g="counsel-review-0-12"><span class="kn">#41</span><span class="kt">Rename Counsel Review to Foundry</span><span class="kw">waits on #32 #40</span></a><a class="kc blocked" id="issue-42" href="#issue-42" data-g="counsel-review-0-12"><span class="kn">#42</span><span class="kt">Move Digest and its readers to Foundry</span><span class="kw">waits on #41</span></a></section><section class="bcol done"><h3><span class="sd done"></span>Closed<span class="bn">0</span></h3><p class="none">None.</p></section></div></main></section><section class="page" id="completed-orchestra-0-12-5" data-page="completed-orchestra-0-12-5"><header class="crumbs"><div class="topin"><a class="brand" href="#home">Claude-DLC Atlas</a><nav class="tabs-nav sx" aria-label="Pages"><a href="#home">Home</a><a href="#current" aria-current=page>Work</a></nav></div></header><nav class="subnav sx" aria-label="Work"><span class="sublab">Work</span><a href="#completed" aria-current="page">Completed<span class="cnt">31</span></a><a href="#current">Current<span class="cnt">5</span></a><a href="#future">Future<span class="cnt">0</span></a><a href="#maintenance">Maintenance<span class="cnt">0</span></a><a href="#planned">Planned<span class="cnt">14</span></a></nav><main class="main"><a class="back" href="#completed">← Back</a><header class="phead"><h1>Orchestra 0.12.5 · What Orchestra has shipped, from its changelog</h1><span class="cnt">22 closed</span></header><div class="sbar"><div class="psearch"><svg class="si" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M10.7 9.6a5.5 5.5 0 1 0-1.1 1.1l3.4 3.4 1.1-1.1zM6.5 10A3.5 3.5 0 1 1 6.5 3a3.5 3.5 0 0 1 0 7z"/></svg><input type="search" placeholder="Search Orchestra 0.12.5&#x27;s tickets" aria-label="Search Orchestra 0.12.5&#x27;s tickets" autocomplete="off"><button type="button" class="qx" aria-label="Clear the search">×</button></div><div class="legend sx" aria-label="What the colours mean"><span class="pill ready">Ready</span><span class="pill blocked">Blocked</span><span class="pill decide">Needs a decision</span><span class="pill prog">In progress</span><span class="pill done">Closed</span><span class="pill idea">Not yet designed</span></div></div><p class="order">What Orchestra has shipped, from its changelog.</p><div class="kgrid"><a class="kc done" id="issue-1" href="#issue-1" data-g="orchestra-0-12-5"><span class="kn">#1</span><span class="kt">Orchestra 0.2.0</span></a><a class="kc done" id="issue-2" href="#issue-2" data-g="orchestra-0-12-5"><span class="kn">#2</span><span class="kt">Orchestra 0.2.1</span></a><a class="kc done" id="issue-3" href="#issue-3" data-g="orchestra-0-12-5"><span class="kn">#3</span><span class="kt">Orchestra 0.3.0</span></a><a class="kc done" id="issue-4" href="#issue-4" data-g="orchestra-0-12-5"><span class="kn">#4</span><span class="kt">Orchestra 0.4.0</span></a><a class="kc done" id="issue-5" href="#issue-5" data-g="orchestra-0-12-5"><span class="kn">#5</span><span class="kt">Orchestra 0.5.0</span></a><a class="kc done" id="issue-6" href="#issue-6" data-g="orchestra-0-12-5"><span class="kn">#6</span><span class="kt">Orchestra 0.5.1</span></a><a class="kc done" id="issue-7" href="#issue-7" data-g="orchestra-0-12-5"><span class="kn">#7</span><span class="kt">Orchestra 0.6.0</span></a><a class="kc done" id="issue-8" href="#issue-8" data-g="orchestra-0-12-5"><span class="kn">#8</span><span class="kt">Orchestra 0.7.0</span></a><a class="kc done" id="issue-9" href="#issue-9" data-g="orchestra-0-12-5"><span class="kn">#9</span><span class="kt">Orchestra 0.7.1</span></a><a class="kc done" id="issue-10" href="#issue-10" data-g="orchestra-0-12-5"><span class="kn">#10</span><span class="kt">Orchestra 0.7.2</span></a><a class="kc done" id="issue-11" href="#issue-11" data-g="orchestra-0-12-5"><span class="kn">#11</span><span class="kt">Orchestra 0.8.0</span></a><a class="kc done" id="issue-12" href="#issue-12" data-g="orchestra-0-12-5"><span class="kn">#12</span><span class="kt">Orchestra 0.8.1</span></a><a class="kc done" id="issue-13" href="#issue-13" data-g="orchestra-0-12-5"><span class="kn">#13</span><span class="kt">Orchestra 0.9.0</span></a><a class="kc done" id="issue-14" href="#issue-14" data-g="orchestra-0-12-5"><span class="kn">#14</span><span class="kt">Orchestra 0.10.0</span></a><a class="kc done" id="issue-15" href="#issue-15" data-g="orchestra-0-12-5"><span class="kn">#15</span><span class="kt">Orchestra 0.10.1</span></a><a class="kc done" id="issue-16" href="#issue-16" data-g="orchestra-0-12-5"><span class="kn">#16</span><span class="kt">Orchestra 0.11.0</span></a><a class="kc done" id="issue-17" href="#issue-17" data-g="orchestra-0-12-5"><span class="kn">#17</span><span class="kt">Orchestra 0.12.0</span></a><a class="kc done" id="issue-18" href="#issue-18" data-g="orchestra-0-12-5"><span class="kn">#18</span><span class="kt">Orchestra 0.12.1</span></a><a class="kc done" id="issue-19" href="#issue-19" data-g="orchestra-0-12-5"><span class="kn">#19</span><span class="kt">Orchestra 0.12.2</span></a><a class="kc done" id="issue-20" href="#issue-20" data-g="orchestra-0-12-5"><span class="kn">#20</span><span class="kt">Orchestra 0.12.3</span></a><a class="kc done" id="issue-21" href="#issue-21" data-g="orchestra-0-12-5"><span class="kn">#21</span><span class="kt">Orchestra 0.12.4</span></a><a class="kc done" id="issue-22" href="#issue-22" data-g="orchestra-0-12-5"><span class="kn">#22</span><span class="kt">Orchestra 0.12.5</span></a></div></main></section><section class="page" id="release-orchestra-0-13" data-page="release-orchestra-0-13"><header class="crumbs"><div class="topin"><a class="brand" href="#home">Claude-DLC Atlas</a><nav class="tabs-nav sx" aria-label="Pages"><a href="#home">Home</a><a href="#current" aria-current=page>Work</a></nav></div></header><nav class="subnav sx" aria-label="Work"><span class="sublab">Work</span><a href="#completed">Completed<span class="cnt">31</span></a><a href="#current">Current<span class="cnt">5</span></a><a href="#future">Future<span class="cnt">0</span></a><a href="#maintenance">Maintenance<span class="cnt">0</span></a><a href="#planned" aria-current="page">Planned<span class="cnt">14</span></a></nav><main class="main"><a class="back" href="#planned">← Back</a><header class="phead"><h1>Orchestra 0.13 · The next Orchestra work: the review gate on the engine, personas, flows and the hub</h1><span class="cnt">0 of 7 closed</span></header><div class="sbar"><div class="psearch"><svg class="si" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M10.7 9.6a5.5 5.5 0 1 0-1.1 1.1l3.4 3.4 1.1-1.1zM6.5 10A3.5 3.5 0 1 1 6.5 3a3.5 3.5 0 0 1 0 7z"/></svg><input type="search" placeholder="Search Orchestra 0.13&#x27;s tickets" aria-label="Search Orchestra 0.13&#x27;s tickets" autocomplete="off"><button type="button" class="qx" aria-label="Clear the search">×</button></div><div class="legend sx" aria-label="What the colours mean"><span class="pill ready">Ready</span><span class="pill blocked">Blocked</span><span class="pill decide">Needs a decision</span><span class="pill prog">In progress</span><span class="pill done">Closed</span><span class="pill idea">Not yet designed</span></div></div><div class="bcols sx"><section class="bcol decide"><h3><span class="sd decide"></span>Needs you<span class="bn">0</span></h3><p class="none">None.</p></section><section class="bcol prog"><h3><span class="sd prog"></span>In progress<span class="bn">0</span></h3><p class="none">None.</p></section><section class="bcol ready"><h3><span class="sd ready"></span>Ready<span class="bn">3</span></h3><a class="kc ready" id="issue-32" href="#issue-32" data-g="orchestra-0-13"><span class="kn">#32</span><span class="kt">The review gate runs the review job pack</span></a><a class="kc ready" id="issue-33" href="#issue-33" data-g="orchestra-0-13"><span class="kn">#33</span><span class="kt">Find personas and run their routines</span></a><a class="kc ready" id="issue-36" href="#issue-36" data-g="orchestra-0-13"><span class="kn">#36</span><span class="kt">A project picker and all-projects view in each app</span></a></section><section class="bcol blocked"><h3><span class="sd blocked"></span>Blocked<span class="bn">4</span></h3><a class="kc blocked" id="issue-34" href="#issue-34" data-g="orchestra-0-13"><span class="kn">#34</span><span class="kt">Flow routines with limits and a cost tree</span><span class="kw">waits on #33</span></a><a class="kc blocked" id="issue-35" href="#issue-35" data-g="orchestra-0-13"><span class="kn">#35</span><span class="kt">Personas and units in conduct routines</span><span class="kw">waits on #33</span></a><a class="kc blocked" id="issue-37" href="#issue-37" data-g="orchestra-0-13"><span class="kn">#37</span><span class="kt">The hub: one navigation for every plugin&#x27;s app</span><span class="kw">waits on #32</span></a><a class="kc blocked" id="issue-38" href="#issue-38" data-g="orchestra-0-13"><span class="kn">#38</span><span class="kt">The hub&#x27;s project picker and project page</span><span class="kw">waits on #36 #37</span></a></section><section class="bcol done"><h3><span class="sd done"></span>Closed<span class="bn">0</span></h3><p class="none">None.</p></section></div></main></section><section class="page" id="release-atelier-1-0" data-page="release-atelier-1-0"><header class="crumbs"><div class="topin"><a class="brand" href="#home">Claude-DLC Atlas</a><nav class="tabs-nav sx" aria-label="Pages"><a href="#home">Home</a><a href="#current" aria-current=page>Work</a></nav></div></header><nav class="subnav sx" aria-label="Work"><span class="sublab">Work</span><a href="#completed">Completed<span class="cnt">31</span></a><a href="#current">Current<span class="cnt">5</span></a><a href="#future">Future<span class="cnt">0</span></a><a href="#maintenance">Maintenance<span class="cnt">0</span></a><a href="#planned" aria-current="page">Planned<span class="cnt">14</span></a></nav><main class="main"><a class="back" href="#planned">← Back</a><header class="phead"><h1>Atelier 1.0 · The design persona</h1><span class="cnt">0 of 1 closed</span></header><div class="sbar"><div class="psearch"><svg class="si" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M10.7 9.6a5.5 5.5 0 1 0-1.1 1.1l3.4 3.4 1.1-1.1zM6.5 10A3.5 3.5 0 1 1 6.5 3a3.5 3.5 0 0 1 0 7z"/></svg><input type="search" placeholder="Search Atelier 1.0&#x27;s tickets" aria-label="Search Atelier 1.0&#x27;s tickets" autocomplete="off"><button type="button" class="qx" aria-label="Clear the search">×</button></div><div class="legend sx" aria-label="What the colours mean"><span class="pill ready">Ready</span><span class="pill blocked">Blocked</span><span class="pill decide">Needs a decision</span><span class="pill prog">In progress</span><span class="pill done">Closed</span><span class="pill idea">Not yet designed</span></div></div><div class="bcols sx"><section class="bcol decide"><h3><span class="sd decide"></span>Needs you<span class="bn">0</span></h3><p class="none">None.</p></section><section class="bcol prog"><h3><span class="sd prog"></span>In progress<span class="bn">0</span></h3><p class="none">None.</p></section><section class="bcol ready"><h3><span class="sd ready"></span>Ready<span class="bn">0</span></h3><p class="none">None.</p></section><section class="bcol blocked"><h3><span class="sd blocked"></span>Blocked<span class="bn">1</span></h3><a class="kc blocked" id="issue-50" href="#issue-50" data-g="atelier-1-0"><span class="kn">#50</span><span class="kt">The Atelier persona and its UI gate</span><span class="kw">waits on #34</span></a></section><section class="bcol done"><h3><span class="sd done"></span>Closed<span class="bn">0</span></h3><p class="none">None.</p></section></div></main></section><section class="page" id="completed" data-page="completed"><header class="crumbs"><div class="topin"><a class="brand" href="#home">Claude-DLC Atlas</a><nav class="tabs-nav sx" aria-label="Pages"><a href="#home">Home</a><a href="#current" aria-current=page>Work</a></nav></div></header><nav class="subnav sx" aria-label="Work"><span class="sublab">Work</span><a href="#completed" aria-current="page">Completed<span class="cnt">31</span></a><a href="#current">Current<span class="cnt">5</span></a><a href="#future">Future<span class="cnt">0</span></a><a href="#maintenance">Maintenance<span class="cnt">0</span></a><a href="#planned">Planned<span class="cnt">14</span></a></nav><main class="main"><header class="phead"><h1>Completed Work</h1><span class="cnt">31 finished</span></header><p class="gblurb">Everything finished, in two categories: feature work toward a release (closed tickets by release, and work recorded before the queue held tickets), and maintenance: patch releases, then other maintenance by the branch that shipped it.</p><div class="sbar"><div class="psearch"><svg class="si" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M10.7 9.6a5.5 5.5 0 1 0-1.1 1.1l3.4 3.4 1.1-1.1zM6.5 10A3.5 3.5 0 1 1 6.5 3a3.5 3.5 0 0 1 0 7z"/></svg><input type="search" placeholder="Search Completed Work" aria-label="Search Completed Work" autocomplete="off"><button type="button" class="qx" aria-label="Clear the search">×</button></div><div class="legend sx" aria-label="What the colours mean"><span class="pill ready">Ready</span><span class="pill blocked">Blocked</span><span class="pill decide">Needs a decision</span><span class="pill prog">In progress</span><span class="pill done">Closed</span><span class="pill idea">Not yet designed</span></div></div><h2 class="sh">Feature work</h2><div class="rows"><a class="row sx" href="#completed-charter-0-2-0"><span class="pill s-done">Charter 0.2.0</span><span class="rt">What Charter has shipped, from its changelog</span><span class="pill s-done">1 closed</span></a><a class="row sx" href="#completed-counsel-review-0-11-0"><span class="pill s-done">Counsel Review 0.11.0</span><span class="rt">What Counsel Review has shipped, from its changelog</span><span class="pill s-done">8 closed</span></a><a class="row sx" href="#completed-orchestra-0-12-5"><span class="pill s-done">Orchestra 0.12.5</span><span class="rt">What Orchestra has shipped, from its changelog</span><span class="pill s-done">22 closed</span></a></div></main></section><section class="page" id="current" data-page="current"><header class="crumbs"><div class="topin"><a class="brand" href="#home">Claude-DLC Atlas</a><nav class="tabs-nav sx" aria-label="Pages"><a href="#home">Home</a><a href="#current" aria-current=page>Work</a></nav></div></header><nav class="subnav sx" aria-label="Work"><span class="sublab">Work</span><a href="#completed">Completed<span class="cnt">31</span></a><a href="#current" aria-current="page">Current<span class="cnt">5</span></a><a href="#future">Future<span class="cnt">0</span></a><a href="#maintenance">Maintenance<span class="cnt">0</span></a><a href="#planned">Planned<span class="cnt">14</span></a></nav><main class="main"><header class="phead"><h1>Current Work</h1><span class="cnt">5 open</span></header><p class="gblurb">The release being built now.</p><div class="sbar"><div class="psearch"><svg class="si" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M10.7 9.6a5.5 5.5 0 1 0-1.1 1.1l3.4 3.4 1.1-1.1zM6.5 10A3.5 3.5 0 1 1 6.5 3a3.5 3.5 0 0 1 0 7z"/></svg><input type="search" placeholder="Search Current Work" aria-label="Search Current Work" autocomplete="off"><button type="button" class="qx" aria-label="Clear the search">×</button></div><div class="legend sx" aria-label="What the colours mean"><span class="pill ready">Ready</span><span class="pill blocked">Blocked</span><span class="pill decide">Needs a decision</span><span class="pill prog">In progress</span><span class="pill done">Closed</span><span class="pill idea">Not yet designed</span></div></div><div class="rows"><a class="row sx" href="#release-charter-0-3"><span class="pill s-prog">Charter 0.3</span><span class="rt">Move Sovereign onto Charter, then the Product Manager's own work</span><span class="rbar"><span class="bar"><span style="width:0%"></span></span><span class="rn">0/5</span></span><span class="dots"><span class="dc"><span class="sd decide"></span>0</span><span class="dc"><span class="sd prog"></span>0</span><span class="dc"><span class="sd ready"></span>3</span><span class="dc"><span class="sd blocked"></span>2</span></span></a></div></main></section><section class="page" id="planned" data-page="planned"><header class="crumbs"><div class="topin"><a class="brand" href="#home">Claude-DLC Atlas</a><nav class="tabs-nav sx" aria-label="Pages"><a href="#home">Home</a><a href="#current" aria-current=page>Work</a></nav></div></header><nav class="subnav sx" aria-label="Work"><span class="sublab">Work</span><a href="#completed">Completed<span class="cnt">31</span></a><a href="#current">Current<span class="cnt">5</span></a><a href="#future">Future<span class="cnt">0</span></a><a href="#maintenance">Maintenance<span class="cnt">0</span></a><a href="#planned" aria-current="page">Planned<span class="cnt">14</span></a></nav><main class="main"><header class="phead"><h1>Planned Work</h1><span class="cnt">14 open</span></header><p class="gblurb">Later releases whose tickets are written.</p><div class="sbar"><div class="psearch"><svg class="si" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M10.7 9.6a5.5 5.5 0 1 0-1.1 1.1l3.4 3.4 1.1-1.1zM6.5 10A3.5 3.5 0 1 1 6.5 3a3.5 3.5 0 0 1 0 7z"/></svg><input type="search" placeholder="Search Planned Work" aria-label="Search Planned Work" autocomplete="off"><button type="button" class="qx" aria-label="Clear the search">×</button></div><div class="legend sx" aria-label="What the colours mean"><span class="pill ready">Ready</span><span class="pill blocked">Blocked</span><span class="pill decide">Needs a decision</span><span class="pill prog">In progress</span><span class="pill done">Closed</span><span class="pill idea">Not yet designed</span></div></div><div class="rows"><a class="row sx" href="#release-ink-0-5"><span class="pill s-warn">Ink 0.5</span><span class="rt">Shared server helpers and the rest of the house style</span><span class="rbar"><span class="bar"><span style="width:0%"></span></span><span class="rn">0/2</span></span><span class="dots"><span class="dc"><span class="sd decide"></span>0</span><span class="dc"><span class="sd prog"></span>0</span><span class="dc"><span class="sd ready"></span>2</span><span class="dc"><span class="sd blocked"></span>0</span></span></a><a class="row sx" href="#release-counsel-review-0-12"><span class="pill s-warn">Counsel Review 0.12</span><span class="rt">Reviews run on Orchestra's engine, then the rename to Foundry</span><span class="rbar"><span class="bar"><span style="width:0%"></span></span><span class="rn">0/4</span></span><span class="dots"><span class="dc"><span class="sd decide"></span>0</span><span class="dc"><span class="sd prog"></span>0</span><span class="dc"><span class="sd ready"></span>1</span><span class="dc"><span class="sd blocked"></span>3</span></span></a><a class="row sx" href="#release-orchestra-0-13"><span class="pill s-warn">Orchestra 0.13</span><span class="rt">The next Orchestra work: the review gate on the engine, personas, flows and the hub</span><span class="rbar"><span class="bar"><span style="width:0%"></span></span><span class="rn">0/7</span></span><span class="dots"><span class="dc"><span class="sd decide"></span>0</span><span class="dc"><span class="sd prog"></span>0</span><span class="dc"><span class="sd ready"></span>3</span><span class="dc"><span class="sd blocked"></span>4</span></span></a><a class="row sx" href="#release-atelier-1-0"><span class="pill s-warn">Atelier 1.0</span><span class="rt">The design persona</span><span class="rbar"><span class="bar"><span style="width:0%"></span></span><span class="rn">0/1</span></span><span class="dots"><span class="dc"><span class="sd decide"></span>0</span><span class="dc"><span class="sd prog"></span>0</span><span class="dc"><span class="sd ready"></span>0</span><span class="dc"><span class="sd blocked"></span>1</span></span></a></div></main></section><section class="page" id="future" data-page="future"><header class="crumbs"><div class="topin"><a class="brand" href="#home">Claude-DLC Atlas</a><nav class="tabs-nav sx" aria-label="Pages"><a href="#home">Home</a><a href="#current" aria-current=page>Work</a></nav></div></header><nav class="subnav sx" aria-label="Work"><span class="sublab">Work</span><a href="#completed">Completed<span class="cnt">31</span></a><a href="#current">Current<span class="cnt">5</span></a><a href="#future" aria-current="page">Future<span class="cnt">0</span></a><a href="#maintenance">Maintenance<span class="cnt">0</span></a><a href="#planned">Planned<span class="cnt">14</span></a></nav><main class="main"><header class="phead"><h1>Future Work</h1><span class="cnt">0 not yet designed</span></header><p class="gblurb">On the roadmap with no ticket yet, then ideas and non-goals.</p><div class="sbar"><div class="psearch"><svg class="si" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M10.7 9.6a5.5 5.5 0 1 0-1.1 1.1l3.4 3.4 1.1-1.1zM6.5 10A3.5 3.5 0 1 1 6.5 3a3.5 3.5 0 0 1 0 7z"/></svg><input type="search" placeholder="Search Future Work" aria-label="Search Future Work" autocomplete="off"><button type="button" class="qx" aria-label="Clear the search">×</button></div><div class="legend sx" aria-label="What the colours mean"><span class="pill ready">Ready</span><span class="pill blocked">Blocked</span><span class="pill decide">Needs a decision</span><span class="pill prog">In progress</span><span class="pill done">Closed</span><span class="pill idea">Not yet designed</span></div></div><p class="none">Nothing here yet.</p></main></section><section class="page" id="maintenance" data-page="maintenance"><header class="crumbs"><div class="topin"><a class="brand" href="#home">Claude-DLC Atlas</a><nav class="tabs-nav sx" aria-label="Pages"><a href="#home">Home</a><a href="#current" aria-current=page>Work</a></nav></div></header><nav class="subnav sx" aria-label="Work"><span class="sublab">Work</span><a href="#completed">Completed<span class="cnt">31</span></a><a href="#current">Current<span class="cnt">5</span></a><a href="#future">Future<span class="cnt">0</span></a><a href="#maintenance" aria-current="page">Maintenance<span class="cnt">0</span></a><a href="#planned">Planned<span class="cnt">14</span></a></nav><main class="main"><header class="phead"><h1>Maintenance</h1><span class="cnt">0 open, 0 closed</span></header><p class="gblurb">Upkeep outside any release.</p><div class="sbar"><div class="psearch"><svg class="si" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M10.7 9.6a5.5 5.5 0 1 0-1.1 1.1l3.4 3.4 1.1-1.1zM6.5 10A3.5 3.5 0 1 1 6.5 3a3.5 3.5 0 0 1 0 7z"/></svg><input type="search" placeholder="Search Maintenance" aria-label="Search Maintenance" autocomplete="off"><button type="button" class="qx" aria-label="Clear the search">×</button></div><div class="legend sx" aria-label="What the colours mean"><span class="pill ready">Ready</span><span class="pill blocked">Blocked</span><span class="pill decide">Needs a decision</span><span class="pill prog">In progress</span><span class="pill done">Closed</span><span class="pill idea">Not yet designed</span></div></div><p class="none">Nothing here yet.</p></main></section><section class="page" id="ticket" data-page="ticket"><header class="crumbs"><div class="topin"><a class="brand" href="#home">Claude-DLC Atlas</a><nav class="tabs-nav sx" aria-label="Pages"><a href="#home">Home</a><a href="#current" aria-current=page>Work</a></nav></div></header><nav class="subnav sx" aria-label="Work"><span class="sublab">Work</span><a href="#completed">Completed<span class="cnt">31</span></a><a href="#current">Current<span class="cnt">5</span></a><a href="#future">Future<span class="cnt">0</span></a><a href="#maintenance">Maintenance<span class="cnt">0</span></a><a href="#planned">Planned<span class="cnt">14</span></a></nav><main class="main"><a class="back" href="#home">← Back</a><div class="tgrid"><aside id="tl" class="tlist" aria-label="The group's tickets"></aside><article id="tm" class="tcol"></article><aside id="tr" class="trail"></aside></div></main></section>
+</div><script>
+document.documentElement.classList.add('js');
+(function(){
+var $=function(s,r){return (r||document).querySelector(s);},$$=function(s,r){return [].slice.call((r||document).querySelectorAll(s));};
+var pages=$$('.page'),views=[],curId='home',cache={},tk=$('#ticket'),idx=null;
+function fade(el){if(!el.clientWidth)return;el.classList.toggle('fl',el.scrollLeft>2);el.classList.toggle('fr',el.scrollLeft+el.clientWidth<el.scrollWidth-2);}
+function fades(){$$('.sx').forEach(fade);}
+function clamps(){$$('.clamp').forEach(function(c){var b=c.nextElementSibling;if(!b||!b.classList.contains('more')||!c.offsetParent)return;b.hidden=!(c.classList.contains('open')||c.scrollHeight>c.clientHeight+1);});}
+function card(id){var e=/^issue-/.test(id)?document.getElementById(id):null;return e&&e.classList.contains('kc')?e:null;}
+function viewOf(id){if(card(id))return id;var e=document.getElementById(id),p=e&&e.closest('.page');return p?p.id:'home';}
+function fill(d,id){var t=d.tickets[id];if(!t)return;
+ $('#tl').innerHTML=d.list;$$('#tl a').forEach(function(a){a.classList.toggle('on',a.getAttribute('href')==='#'+id);});
+ $('#tm').innerHTML=t.main;$('#tr').innerHTML=t.rail;fades();clamps();}
+function load(c){var g=c.dataset.g,id=c.id,pg=c.closest('.page');$('#ticket .back').setAttribute('href','#'+(pg?pg.id:'home'));
+ var os=pg&&$('.subnav [aria-current]',pg),ot=$('#ticket .subnav');if(ot)$$('a',ot).forEach(function(a){if(os&&a.getAttribute('href')===os.getAttribute('href'))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+ if(cache[g])return fill(cache[g],id);
+ fetch('tickets/'+g+'.json').then(function(r){return r.json();}).then(function(d){cache[g]=d;if(curId===id)fill(d,id);})
+  .catch(function(){$('#tm').textContent='This ticket could not be loaded. Serve the folder over http (python3 -m http.server) and reload.';});}
+function show(id){var c=card(id),e=document.getElementById(id)||document.getElementById('home'),pg=c?tk:(e.closest('.page')||document.getElementById('home'));
+ pages.forEach(function(p){p.hidden=p!==pg;});
+ for(var p=e;p&&p!==pg;p=p.parentElement){if(p.tagName==='DETAILS')p.open=true;}
+ curId=c?id:pg.id;if(c)load(c);
+ if(e===pg||c)scrollTo(0,0);else e.scrollIntoView();
+ fades();clamps();}
+function route(){show(decodeURIComponent(location.hash.slice(1))||'home');}
+addEventListener('hashchange',route);addEventListener('popstate',route);route();
+addEventListener('click',function(ev){
+ var a=ev.target.closest&&ev.target.closest('a[href^="#"]');
+ if(!a||ev.defaultPrevented||ev.button!==0||ev.metaKey||ev.ctrlKey||ev.shiftKey||ev.altKey)return;
+ var id=decodeURIComponent(a.getAttribute('href').slice(1))||'home';
+ ev.preventDefault();ev.stopPropagation();
+ if(a.classList.contains('back'))id=views.pop()||id;
+ else if(a.closest('.crumbs'))views.length=0;
+ else if(viewOf(id)!==curId)views.push(curId);
+ try{history[card(id)?'replaceState':'pushState'](null,'','#'+encodeURIComponent(id));}catch(x){}
+ show(id);},true);
+addEventListener('click',function(ev){var b=ev.target.closest&&ev.target.closest('.more');if(!b)return;
+ var c=b.previousElementSibling;c.classList.toggle('open');b.textContent=c.classList.contains('open')?'Less':'More';clamps();});
+addEventListener('scroll',function(ev){if(ev.target.classList&&ev.target.classList.contains('sx'))fade(ev.target);},true);
+addEventListener('resize',function(){fades();clamps();});
+function find(s,res){
+ function go(){var n=0;idx.forEach(function(e){if(n>=60||(e.k+' '+e.t+' '+e.g+' '+e.x).toLowerCase().indexOf(s)<0)return;n++;
+  var li=document.createElement('li'),a=document.createElement('a');a.className='lr';a.href='#'+e.a;
+  [['sd '+e.s,''],['lk',e.k],['lt',e.t],['pill '+e.s,e.w],['cnt',e.g]].forEach(function(x){var sp=document.createElement('span');sp.className=x[0];sp.textContent=x[1];a.appendChild(sp);});
+  li.appendChild(a);res.appendChild(li);});
+  if(!n){var li=document.createElement('li');li.className='none';li.textContent='Nothing matches.';res.appendChild(li);}}
+ if(idx)return go();
+ fetch('tickets/search.json').then(function(r){return r.json();}).then(function(d){idx=d;res.textContent='';go();})
+  .catch(function(){res.textContent='';var li=document.createElement('li');li.className='none';li.textContent='The search needs the folder served over http.';res.appendChild(li);});}
+$$('.psearch').forEach(function(box){var q=$('input',box),pg=box.closest('.page'),res=$('.sres',pg);
+ function run(){var s=q.value.trim().toLowerCase();box.classList.toggle('has',!!s);
+  $$('.row,.kc,.fc',pg).forEach(function(el){el.hidden=!!s&&el.textContent.toLowerCase().indexOf(s)<0;});
+  if(res){res.textContent='';if(s.length>=2)find(s,res);}}
+ q.addEventListener('input',run);
+ $('.qx',box).addEventListener('click',function(){q.value='';run();q.focus();});});
+})();
+</script></body></html>
