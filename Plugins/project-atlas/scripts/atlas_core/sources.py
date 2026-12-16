@@ -8,7 +8,8 @@ stops: it never falls back on a document or an old copy. The model (references/m
                 "split_first", "kind", "priority", "order", "group", "labels", "body",
                 "blocked_by", "blocks", "open_blockers", "closed_at", "updated_at"}],
    "groups":  {name: {"description", "url"}},          # a release or a standing group, by its name
-   "merges":  [{"name", "title", "number", "url", "merged_at", "commits", "tickets"}]}
+   "merges":  [{"name", "title", "number", "url", "merged_at", "commits", "tickets"}],
+   "tags":    [git tag names]}      # read only when releases.shipped_by is "tag"
 
 Standard library only.
 """
@@ -33,7 +34,7 @@ def finish(model):
             if b in by: by[b]['blocks'].append(t['key'])
     for t in model['tickets']:
         t['open_blockers'] = [b for b in t['blocked_by'] if b in by and by[b]['open']]
-    model.setdefault('groups', {}); model.setdefault('merges', [])
+    model.setdefault('groups', {}); model.setdefault('merges', []); model.setdefault('tags', [])
     return model
 
 # ---------------------------------------------------------------- GitHub Issues
@@ -90,15 +91,18 @@ def files(cfg, root):
     if probs: sys.exit(f'The ticket files in {d} have problems; fix them, then build again:\n' + '\n'.join(probs))
     blob = ((cfg.get('links') or {}).get('blob_base') or '').rstrip('/')
     prios = ['p1', 'p2', 'p3']
+    mprefix = (cfg.get('maintenance') or {}).get('prefix', 'Maintenance') if 'source' in cfg else 'Maintenance'
     tickets = []
     for n, t in sorted(T.items()):
+        # a ticket whose release is "Maintenance: Engine" targets the product "engine"
+        product = [f'product:{t["release"][len(mprefix) + 1:].strip().lower()}'] if t['release'].startswith(mprefix + ':') else []
         tickets.append({
             'key': f'#{n}', 'title': t['title'], 'url': f'{blob}/{d}/tickets/{n}.md' if blob else '',
             'open': t['state'] == 'open', 'cancelled': t['state'] == 'cancelled',
             'in_progress': 'in-progress' in t['flags'], 'needs_decision': 'needs-decision' in t['flags'],
             'split_first': 'split-first' in t['flags'], 'kind': t['type'], 'priority': t['priority'],
             'order': (prios.index(t['priority']) if t['priority'] in prios else len(prios), n),
-            'group': t['release'], 'labels': list(t['flags']), 'body': t['body'],
+            'group': t['release'], 'labels': list(t['flags']) + product, 'body': t['body'],
             'blocked_by': [f'#{b}' for b in t['blocked_by']], 'closed_at': t['closed'], 'updated_at': t['created']})
     groups = {r['title']: {'description': r['description'], 'url': '', 'state': r['state'],
                            'pr': r['pr'], 'pr_status': r['pr_status']} for r in backlog.releases(qdir)}
@@ -108,6 +112,12 @@ def git(root, *args):
     r = subprocess.run(['git', '-C', str(root), *args], capture_output=True, text=True)
     if r.returncode: sys.exit(f'git {" ".join(args[:2])} failed: {r.stderr.strip()}')
     return r.stdout
+
+def git_tags(root):
+    """The names of the repository's tags, annotated and light, as this clone has them; [] with no git repository."""
+    try: r = subprocess.run(['git', '-C', str(root), 'tag', '--list'], capture_output=True, text=True)
+    except OSError: return []
+    return r.stdout.split() if r.returncode == 0 else []
 
 def closed_in(root, rev, tickets_dir):
     """The numbers of the tickets whose files said closed as of that commit."""
@@ -251,6 +261,7 @@ def load(cfg, tickets=None, root='.'):
         model = jira(src, tickets)
     else: sys.exit(f'Unknown source kind {kind!r}: use "files", "github" or "jira".')
     model = finish(model)
+    if (cfg.get('releases') or {}).get('shipped_by') == 'tag': model['tags'] = git_tags(root)    # a version has shipped when a tag names it
     m = cfg.get('merges')
     if kind == 'files':
         if m: model['merges'] = files_merges(cfg, root)

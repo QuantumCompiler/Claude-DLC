@@ -286,7 +286,7 @@ class CommandTests(Base):
         self.assertIn('checks passed: every ticket drawn once', r.stdout)
         self.assertEqual(len(json.loads((out / 'tickets/search.json').read_text())), 6)
         page = (out / 'index.html').read_text()
-        self.assertIn('The ticket files are the authority on every ticket', page)
+        self.assertIn('the ticket files in <code>backlog/</code>, which are the authority on every ticket', page)
 
     def test_a_ticket_file_link_is_a_reference_to_its_ticket(self):
         root = self.queue(); self.docs(root)
