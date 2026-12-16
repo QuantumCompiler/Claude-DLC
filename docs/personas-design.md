@@ -220,9 +220,10 @@ One writer per file or field. Anyone may read.
 
 ### UI
 
-Ink only. A capability plugin with its own app vendors it with `Ink/scripts/sync.mjs` and its hash check, as Orchestra
+[hub-design](hub-design.md) makes Orchestra's app the one place for every plugin's app, and covers reaching it away
+from the local network. Ink only. A capability plugin with its own app vendors it with `Ink/scripts/sync.mjs` and its hash check, as Orchestra
 does; `Ink/server` and `Ink/mod` (planned in [ink-design](ink-design.md)) come before another plugin writes a page
-server and mod of its own. A content plugin has no app: its runs show in Orchestra's.
+server and mod of its own. A content plugin with no app of its own shows its runs in Orchestra's.
 
 ## Routines that nest
 
@@ -442,6 +443,8 @@ Each step is one build job or a few, ships on its own, and waits on what is list
 | 8 | Ink | `Ink/server`, `Ink/mod` | |
 | 9 | atelier | The Atelier persona and its UI gate | 6 |
 | 10 | orchestra | `persona` and `units` in conduct routines | 2 |
+
+The hub's steps (H0 to H5) are in [hub-design](hub-design.md#steps).
 
 Separately, between releases: Sovereign moves to the new names, on the user's yes.
 
