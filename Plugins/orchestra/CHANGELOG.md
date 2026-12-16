@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1
+
+- The **◆ Orchestra** button above the prompt replaces the chip beside it. A press, `/orchestra:open` and `/orchestra:settings` open the app in the desktop app's browser pane with no model call: Orchestra calls the pane's own tools, reuses a tab already on the app and puts the pane on screen. Where there is no browser pane, the skill opens it as before.
+
 ## 0.7.0
 
 - Routines: `/orchestra:build --routine <name> --job <file> --files a,b` builds by a build routine (`.claude/orchestra/routines/*.toml` in the project, or `routines/` in the data folder): its build skills, check, fix rounds, check timeout, review gate and notes. The job file is read as it is, its `## ` headings kept, with `job_drop_sections` left out. A rules file still works, alone or on top of a routine.
