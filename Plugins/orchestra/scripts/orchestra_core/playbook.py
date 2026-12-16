@@ -382,6 +382,8 @@ def start_build(data_dir: Path, session_id: str, cwd: Path, argv: list[str], set
                          "runs": [], "fell_back": None}
         # a fix the gate asked for is reviewed again by the gate, so the gate may run more than once
         state["max_reviews"] = max(state["max_reviews"], settings.get("playbook.counsel_max_reviews", 3))
+    elif routine.get("review") == "skip":
+        state["max_reviews"] = 0  # the check alone decides; a gate, when one is asked for, still runs
     _stamp_project(state, data_dir)
     rules_rel = _rules_rel(state)
     state["dirty_at_start"] = {k: v for k, v in _dirty(root).items() if k != rules_rel}

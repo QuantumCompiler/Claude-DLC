@@ -24,3 +24,8 @@ cannot install. The Store's check is `counsel.py store check Store/counsel-revie
 Repository-wide work (the root README, `scripts/`, `docs/`, `.github/`, `.claude/orchestra/` itself) belongs to the
 Thinking Room unless it is one project's own. Each build routine's notes and skills: `python3
 Plugins/orchestra/scripts/orchestra.py routines show <name>`; check them all with `routines check`.
+
+## Keeping builds cheap
+
+Batch related changes into one build, not one build per file or view. Use the `chore` routine for version bumps,
+Ink or Shared syncs and doc-only edits: it has no inventory and no review stage.

@@ -1,0 +1,13 @@
+# Small mechanical changes: version bumps, Ink or Shared syncs, doc-only edits. No inventory and no review stage.
+name = "chore"
+description = "A version bump, a vendored sync or a doc-only edit: draft and check, no review"
+inventory = "skip"
+review = "skip"
+max_rounds = 1
+check = [
+  "git diff --check",
+  "node Ink/scripts/sync.mjs --mod --check",
+  "python3 Shared/projects/sync.py --check Plugins/orchestra/scripts/orchestra_core && python3 Shared/projects/sync.py --check Plugins/counsel-review/scripts/counsel_core && python3 Shared/projects/sync.py --check Plugins/charter/scripts/atlas_core",
+  "for p in Plugins/orchestra Plugins/counsel-review Plugins/charter; do (cd $p && claude plugin validate .) || exit 1; done",
+]
+notes = """Change only what the job names."""
