@@ -97,7 +97,11 @@ def cmd_record(args) -> int:
             "opened_originals": pstate["opened_originals"],
             "review_verdicts": [r["verdict"] for r in pstate["review_history"]],
         }
+    key = (pstate or {}).get("project_key") or dg.key_of(_project(args))
+    if key:
+        extra["project_key"] = key
     path = runs.save_run(data_dir, args.task, args.check, enabled, args.session, b, rates, extra=extra)
+    dg.touch_registry(data_dir, (pstate or {}).get("project") or _project(args), counts=True)
     print(f"Recorded run of '{args.task}': Orchestra {'on' if enabled else 'off'}, check {args.check}, cost {usd(b.total)}")
     print(f"Record: {path}")
     return 0
@@ -331,6 +335,7 @@ def _print_report(data_dir: Path, state: dict) -> int:
         text += f"Cost note: {err}\n"
     path = playbook.state_run_dir(state, data_dir) / "report.md"
     path.write_text(text)
+    dg.touch_registry(data_dir, state.get("project"), counts=True)
     print(text + f"Report saved: {path}")
     return 0
 

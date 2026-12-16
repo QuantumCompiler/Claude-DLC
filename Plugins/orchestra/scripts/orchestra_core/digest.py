@@ -24,6 +24,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
+from . import project_key as pkey  # a copy: Shared/projects/sync.py writes it
 from .settings import PLUGIN_ROOT
 
 READER = "orchestra:orchestra-digest"
@@ -283,8 +284,99 @@ def record_full_read_after_digest(data_dir: Path, project: Path, path: Path, lim
     return count, newly
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# Project identity (project_key.py is a copy of Shared/projects/project_key.py) and the shared registry.
+# Nothing here may fail a hook or a run: an error only skips the key or the registry.
+# ---------------------------------------------------------------------------------------------------------------
+
+REGISTRY_PLUGIN = "orchestra"
+REGISTRY_ROUTE = "runs"
+FIRST_EVENT_MIN_AGE = 600
+_identities: dict[str, dict | None] = {}
+
+
+def identity_of(project) -> dict | None:
+    """The identify() result for a project folder, or None when it is empty or cannot be worked out."""
+    if not project:
+        return None
+    folder = str(project)
+    if folder not in _identities:
+        try:
+            _identities[folder] = pkey.identify(folder)
+        except Exception:
+            _identities[folder] = None
+    return _identities[folder]
+
+
+def key_of(project) -> str | None:
+    info = identity_of(project)
+    return info["key"] if info else None
+
+
+def _count_records(folder: Path, pattern: str, key: str) -> int:
+    n = 0
+    for p in folder.glob(pattern):
+        try:
+            rec = json.loads(p.read_text())
+        except (OSError, ValueError):
+            continue
+        if isinstance(rec, dict) and rec.get("project_key") == key:
+            n += 1
+    return n
+
+
+def _count_runs(data_dir: Path, key: str) -> int:
+    """Build runs of the project: the run folders that name its key."""
+    n = 0
+    for p in (data_dir / "playbook").glob("*/*/project_key"):
+        try:
+            n += p.read_text().strip() == key
+        except OSError:
+            continue
+    return n
+
+
+def registry_summary(data_dir: Path, key: str) -> list[dict]:
+    """Counts only: the build runs and measured runs in this data folder that carry the key."""
+    return [{"label": "runs", "value": _count_runs(data_dir, key)},
+            {"label": "measured runs", "value": _count_records(data_dir / "runs", "*/*.json", key)}]
+
+
+def touch_registry(data_dir: Path, project, counts: bool = False, min_age: float = 0) -> None:
+    """Write this project's registry file, if a hub is set. `counts` adds the summary (events pass none)."""
+    try:
+        info = identity_of(project)
+        hub = pkey.hub_root(data_dir)
+        if info is None or hub is None:
+            return
+        summary = registry_summary(data_dir, info["key"]) if counts else None
+        pkey.register(hub, REGISTRY_PLUGIN, info, summary=summary, route=REGISTRY_ROUTE, min_age=min_age)
+    except Exception:
+        pass
+
+
 def log_event(data_dir: Path, event: dict) -> None:
-    """Append one decision to <data>/events.jsonl. Sizes and paths only, never contents."""
+    """Append one decision to <data>/events.jsonl. Sizes and paths only, never contents.
+    An event with a project path also carries the project's key, and keeps the registry file fresh."""
     event = {"t": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), **event}
+    project = event.get("project")
+    if project and isinstance(project, str) and "project_key" not in event:
+        key = key_of(project)
+        if key:
+            event["project_key"] = key
     with open(data_dir / "events.jsonl", "a") as fh:
         fh.write(json.dumps(event) + "\n")
+    if event.get("part") == "playbook" and event.get("action") == "finished":
+        # a run ended: its counts changed (the event may not carry the project; the run's state does)
+        touch_registry(data_dir, project or _state_project(data_dir, event.get("session")), counts=True)
+    elif project and isinstance(project, str):
+        touch_registry(data_dir, project, min_age=FIRST_EVENT_MIN_AGE)
+
+
+def _state_project(data_dir: Path, session) -> str | None:
+    try:
+        safe = re.sub(r"[^A-Za-z0-9_-]", "-", str(session or "unknown"))
+        state = json.loads((data_dir / "playbook" / f"{safe}.json").read_text())
+        return state.get("project") if isinstance(state, dict) else None
+    except Exception:
+        return None
