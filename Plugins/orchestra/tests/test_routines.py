@@ -442,6 +442,19 @@ class UnitsTest(Base):
         self.assertIn("Standing sessions:", out)
         self.assertNotIn("[{", out)
 
+    def test_branch_rule(self):
+        d = self.repo / ".claude" / "orchestra" / "routines"
+        (d / "projects.toml").write_text(UNITS.replace('verify_no_checks = "pass"\n', 'verify_no_checks = "pass"\n'
+                                                       'branch_rule = "Use <plugin>/<kind>/<name>."\n'))
+        code, out = self.cli("routines", "show", "projects")
+        self.assertIn("branch_rule", out)
+        self.assertIn("Use <plugin>/<kind>/<name>.", out)
+        for bad in ('""', '"  "', '"a\\nb"', "3"):
+            (d / "projects.toml").write_text(UNITS.replace('verify_no_checks = "pass"\n', f'branch_rule = {bad}\n'))
+            code, out = self.cli("routines", "check")
+            self.assertEqual(code, 1, bad)
+            self.assertIn("branch_rule", out)
+
     def test_check_reports_a_bad_unit_build_routine(self):
         code, out = self.cli("routines", "check")
         self.assertEqual((code, out.strip()), (0, "Routine check: all good"))

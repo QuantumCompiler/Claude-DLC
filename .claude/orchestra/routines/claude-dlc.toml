@@ -10,6 +10,7 @@ keep_finished = true
 conductor_does_no_work = true
 merge_without_asking = false
 start_next_without_asking = false
+branch_rule = "<plugin>/<kind>/<summary-with-hyphens>. <plugin> is orchestra, foundry (counsel-review), charter or ink, else repo (docs, scripts, install.sh, work across plugins); <kind> is feature, bug, docs or chore (builds, vendoring, version bumps, tooling). Example: orchestra/feature/project-identity."
 # Claude-DLC's CI covers only Store/counsel-review, so most branches have no checks: that is not a failure.
 verify_no_checks = "pass"
 verify = [

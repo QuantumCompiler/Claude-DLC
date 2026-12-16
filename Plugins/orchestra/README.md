@@ -2,7 +2,7 @@
 
 Orchestra is a Claude Code plugin that lowers the API bill for long coding work. It moves reading and drafting onto cheaper Claude models, keeps bulky content out of the main conversation, and measures the result in dollars.
 
-Status: version 0.11.0. The ledger works; the saving parts are not built yet.
+Status: version 0.12.0. The ledger works; the saving parts are not built yet.
 
 ## Install locally
 
@@ -198,6 +198,7 @@ Each nested session gets its rules in a short brief, [assets/conduct-brief.md](a
 | `verify` | Commands that check a unit's claims, with `{placeholders}`; the conductor runs them all in one call, `orchestra.py verify --routine <name> --set pr=12 --set branch=v1.2.0` |
 | `verify_no_checks` | `"fail"` (default) or `"pass"`: with `"pass"`, a `verify` command that exits non-zero with `no checks reported` in its output counts as passed, shown as `ok (no checks on this branch)` |
 | `conductor_model` | The model the conductor should run on; when the session is on another, it asks you once whether to go on |
+| `branch_rule` | How a session names the branch it pushes, one line of plain words; each session's brief gets a rule to rename or create its branch by it before the first push, and `routines show` prints it |
 | `[[units]]` | The units, one table each: `name` (required, unique), and optional `folder`, `title` (the session's title, instead of `title_pattern`) and `build_routine` (instead of the top-level one) |
 | `[[standing]]` | Standing sessions, which are not units: `name` (the session's title) and `covers` (what it takes), both required. Started when first needed and kept |
 

@@ -182,6 +182,7 @@ merge_without_asking = false
 start_next_without_asking = false
 conductor_model = "claude-sonnet-5-5"               # see below
 verify = ["git ls-remote origin {branch}", "gh pr view {pr} --json state,mergeable", "gh pr checks {pr}"]
+branch_rule = "Name it <prefix>/<kind>/<short-name>."  # optional, 0.12.0: how a session names its branch
 ```
 
 `/orchestra:conduct --routine sovereign-releases` then:
@@ -195,6 +196,11 @@ verify = ["git ls-remote origin {branch}", "gh pr view {pr} --json state,mergeab
   ran on Opus 5.5 and cost about $105 of the $508 measured, more than any single release. With
   `conductor_model`, `/orchestra:conduct` says when the session is on a different model and asks once whether to
   go on, as the release skill already does for Sonnet.
+
+- **tells each session how to name its branch (0.12.0).** Orchestra creates no branches; a session's branch is made by
+  its host, often as `claude/...`. With `branch_rule` (one line of plain words), each brief gets a rule to name the
+  branch it pushes or opens a pull request from by that rule, renaming or creating it before the first push, and the
+  conductor's rules say so. Branches already open keep their names. Without the key nothing changes.
 
 What does not change: one level of nesting, every question through the conductor, checks before telling,
 finished sessions kept, standing permissions off until you turn them on.
