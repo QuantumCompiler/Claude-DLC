@@ -1,6 +1,6 @@
 # Design: job packs (step A1)
 
-Status: draft, 2026-12-15, for Foundry (Counsel Review) to check before the build. Step A1 of
+Status: checked by Foundry (Counsel Review), its changes included, 2026-12-15. Step A1 of
 [personas-design](personas-design.md#step-plan). It replaces that document's `review` pack sketch.
 
 A **job pack** is how a plugin tells Orchestra's engine what a job's steps are. The engine orders the steps, starts the
@@ -29,10 +29,10 @@ path the caller gives.
   "agents": ["counsel-hunter", "counsel-reviewer", "counsel-judge"],
   "keep_env": ["COUNSEL_GATE_ID", "COUNSEL_AUTO", "COUNSEL_WORK_DIR"],
   "allow": [
-    "Read", "Grep", "Glob", "Bash(git *)",
-    "Bash(python3 \"{plugin}/scripts/counsel.py\" *)",
+    "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)", "Bash(git blame *)",
     "Edit(/{write_dir}/**)"
   ],
+  "deny": ["Bash(git * --output*)", "Bash(git * --no-index*)"],
   "steps": [
     {"id": "prepare", "run": ["python3", "{plugin}/scripts/pack.py", "prepare"]},
     {"id": "hunt",    "agents_from": "prepare"},
@@ -53,8 +53,9 @@ printed.**
 An argument list, not a shell line. It gets one JSON object on stdin and prints one:
 
 ```json
-in:  {"run_id": "...", "input": {…the caller's…}, "steps": {"prepare": {…its output…}}, "items": [{"id": "...", "ok": true}]}
-out: {"agents": [], "read_dirs": [], "write_dir": "/tmp/…", "env": {}, "end": null, "result": {}}
+in:  {"run_id": "...", "input": {…the caller's…}, "steps": {"prepare": {…its output…}},
+      "items": [{"step": "hunt", "id": "...", "ok": true}]}
+out: {"agents": [], "read_dirs": [], "write_dir": "/tmp/…", "env": {}, "agent_env": {}, "end": null, "result": {}}
 ```
 
 | Field | Means |
@@ -63,10 +64,14 @@ out: {"agents": [], "read_dirs": [], "write_dir": "/tmp/…", "env": {}, "end": 
 | `read_dirs` | Folders the agents may read: the checkout, skill folders, attached context |
 | `write_dir` | The one folder agents may write in. Set by the first step, fills `{write_dir}` |
 | `env` | Added to every later step and agent |
+| `agent_env` | Added to later agents only, never to scripts: such as `GIT_DIR` and `GIT_WORK_TREE`, so an agent runs plain `git diff` from its empty folder |
 | `end` | `{"status": "empty", "message": "..."}` ends the run early |
-| `result` | The last one printed is the run's result |
+| `result` | The last one printed is the run's result, kept even when the run then fails or is stopped |
 
-A non-zero exit fails the run.
+`items` lists every agent finished so far in the run, with its step.
+
+A script step, `progress`, `then` and `finally` all run in the run's empty folder, with `CLAUDE_PLUGIN_ROOT` and
+`CLAUDE_PLUGIN_DATA` set to the **pack's** plugin, and so do the agents. A non-zero exit fails the run.
 
 ### An agent step (`agents_from`)
 
@@ -87,8 +92,10 @@ Starts every agent the named script step listed, at most `parallel` at a time:
 So the judge is one more entry in the `review` list, and `hunter = false` is `prepare` listing no hunter and writing
 `plan.json` itself.
 
-`progress` runs as each step starts and as each agent finishes (`{"step", "done", "total"}` on stdin). `finally` runs
-once, whether the run passed, failed, ended early or was stopped.
+`progress` runs as each step starts and as each agent finishes. `finally` runs once, whether the run passed, failed,
+ended early or was stopped. Both get the same stdin as a script step (`run_id`, `input`, `steps`, `items`); `progress`
+adds `step`, `done` and `total`, and `finally` adds `status` and `error`. `progress` and `then` run one at a time, even
+when agents finish together.
 
 ## What the engine enforces
 
@@ -96,12 +103,20 @@ A pack can be run against a stranger's pull request, so these are the engine's r
 
 1. **No agent starts in the reviewed checkout.** Its working folder is an empty folder the engine makes outside any
    repository. Everything else is reached through `--add-dir` from `read_dirs`.
-2. **`dontAsk` only.** A tool not in `allow` is refused. The engine refuses a pack that allows bare `Bash`, `Edit` or
-   `Write`, or an `Edit` rule outside `{write_dir}`.
+2. **`dontAsk` only.** A tool not in `allow` is refused. The engine refuses a pack that allows a bare `Bash`, `Edit`,
+   `Write`, `Read`, `Grep` or `Glob`, `Bash(git *)`, or an `Edit` rule outside `{write_dir}`. Agents read only their
+   empty folder, `read_dirs` and `write_dir`: a hostile pull request must not get `~/.ssh` into a posted finding.
 3. **`write_dir` is outside `~/.claude`** (headless Claude Code will not write there).
 4. **No MCP servers**, and no hooks, settings or instructions from a `read_dirs` folder.
 5. **A start with no session** drops every `CLAUDE*` and `ANTHROPIC*` variable except those in `keep_env`, and checks
    `claude auth status` first.
+
+## Finding the engine with no session
+
+Orchestra writes `<config>/hub/engine.json` at each session start:
+`{"schema": 1, "script": "…/scripts/orchestra.py", "data": "…"}`. The app, the inbox, automatic reviews and the MCP
+server read it, and then call `python3 <script> --data <data> pack-start …`. No file means Orchestra has not run since
+it was installed. (Part A1b.)
 
 ## Runs and commands
 
@@ -124,8 +139,7 @@ orchestra.py pack-stop --run <id>          stops the agents, then runs finally
 
 The app, the inbox, automatic reviews, the gate and the MCP server all use `pack-start` and `pack-wait`.
 
-The report step (`send <id> report`) can be a second job with one agent, or stay the plain headless run it is today.
-That is Counsel Review's choice.
+The report step (`send <id> report`) stays the plain headless run it is today (Counsel Review's choice).
 
 ## Build order
 
@@ -142,5 +156,6 @@ That is Counsel Review's choice.
 - That `--add-dir` loads nothing from the added folder (skills and settings); rule 4 may need `--setting-sources`.
 - That the user's own allow rules can be kept out of a stage without losing sign-in.
 - That `maxTurns` is honoured in an inline `--agents` definition.
-- `Bash(git *)` lets an agent run any command through git options (`git -c alias.x='!…' x`). Counsel Review allows it
-  today; a narrower list (`git diff`, `git log`, `git show`, `git blame`) would close it.
+- That the four `git` rules and two `deny` rules hold. `git diff` given a path outside the work tree compares files
+  without `--no-index`, which could read any file. The live test must try it; if it gets through, agents get no `git`,
+  and `prepare` writes the diffs to files.
