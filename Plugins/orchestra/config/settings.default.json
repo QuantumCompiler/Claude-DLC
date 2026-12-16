@@ -112,6 +112,10 @@
       "default": true,
       "comment": "Playbook (/orchestra:build): run the whole build in Orchestra's own background runner, each agent stage a headless 'claude -p' session that starts from a few thousand tokens, so the calling session spends one or two turns per build instead of about three per stage, each re-reading its whole context. Off, or with no 'claude' command on PATH: the calling session relays every stage itself, as before."
     },
+    "personas.enabled": {
+      "default": ["foundry", "charter"],
+      "comment": "Personas whose own routines Orchestra runs, named '<id>:<routine>' (for example 'charter:ticket'): a persona is a plugin with a persona.json, and its routines and build skills are in its own folder. Only the personas listed here are found; a persona that is listed but not installed is skipped. This gates persona routines only: job packs and stage packs ('pack-start', '--pack') are not affected."
+    },
     "playbook.counsel_fix_levels": {
       "default": ["critical"],
       "comment": "Playbook, review gate (a build whose rules file has '## Review gate: foundry <routine>', or --counsel): Counsel Review findings at these levels (critical, medium, low) send the change back to a fix round; the others are listed in the report for the caller to fix or file."

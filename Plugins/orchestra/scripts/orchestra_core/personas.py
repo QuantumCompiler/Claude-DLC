@@ -1,0 +1,113 @@
+"""Persona plugins: finding them and reading their routines and build skills (docs/routines-design.md).
+
+A persona is a plugin with a `persona.json`. Its own routines are `<plugin>/routines/<name>.toml` and the build skills
+they name are `<plugin>/build-skills/<name>.md`; Orchestra runs them as `<id>:<name>` for the personas switched on in
+the setting `personas.enabled`. A persona is found as `packs.find_plugin` finds a plugin: beside Orchestra, else its
+newest installed copy, never at a path a caller gives.
+
+Standard library only. No model calls. Nothing here raises for a persona that is missing or unreadable: it is skipped.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+from . import ledger, settings
+
+PLUGIN_ROOT = Path(__file__).resolve().parents[2]
+ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
+NAME_RE = re.compile(r"[A-Za-z0-9_.-]+")
+SETTING = "personas.enabled"
+
+
+def persona_of(name: str) -> str | None:
+    """The persona id of a routine name `<id>:<routine>`; None for a name without one."""
+    pid, sep, rest = (name or "").partition(":")
+    return pid if sep and ID_RE.fullmatch(pid) and NAME_RE.fullmatch(rest) else None
+
+
+def _installed() -> dict:
+    try:
+        installed = json.loads((ledger.config_dir() / "plugins" / "installed_plugins.json").read_text())
+    except (OSError, ValueError):
+        return {}
+    plugins = installed.get("plugins", installed) if isinstance(installed, dict) else {}
+    return plugins if isinstance(plugins, dict) else {}
+
+
+def _installed_roots(plugin: str | None = None) -> list[tuple[str, Path]]:
+    """(plugin name, folder) of every installed copy that has a persona.json, newest first."""
+    found = []
+    for key, entries in _installed().items():
+        name = str(key).partition("@")[0]
+        if (plugin is not None and name != plugin) or not isinstance(entries, list):
+            continue
+        for e in entries:
+            if isinstance(e, dict) and e.get("installPath"):
+                root = Path(str(e["installPath"]))
+                if (root / "persona.json").is_file():
+                    found.append((str(e.get("lastUpdated", "")), name, root))
+    return [(name, root) for _, name, root in sorted(found, key=lambda t: t[0], reverse=True)]
+
+
+def find(pid: str) -> Path | None:
+    """The folder of persona `pid`: the plugin beside Orchestra, else its newest installed copy; None if neither."""
+    if not ID_RE.fullmatch(pid or ""):
+        return None
+    root = PLUGIN_ROOT.parent / pid
+    if (root / "persona.json").is_file():
+        return root.resolve()
+    for _, root in _installed_roots(pid):
+        return root.resolve()
+    return None
+
+
+def installed() -> list[str]:
+    """The ids of every persona beside Orchestra or installed, sorted."""
+    ids = {name for name, _ in _installed_roots()}
+    try:
+        for d in PLUGIN_ROOT.parent.iterdir():
+            if (d / "persona.json").is_file():
+                ids.add(d.name)
+    except OSError:
+        pass
+    return sorted(i for i in ids if ID_RE.fullmatch(i) and find(i) is not None)
+
+
+def enabled(project: Path | None, data_dir: Path) -> list[str]:
+    """The personas switched on: the effective setting (yours, then the project's). A settings file with an error
+    gives the default, so that a listing never breaks."""
+    try:
+        value = settings.load(data_dir, project)["values"][SETTING]
+    except (settings.SettingsError, OSError, ValueError, KeyError):
+        value = settings.load_defaults().get(SETTING, [])
+    return list(dict.fromkeys(v for v in value if isinstance(v, str)))
+
+
+def status(project: Path | None, data_dir: Path) -> list[tuple[str, bool]]:
+    """(id, switched on) of every installed persona."""
+    on = enabled(project, data_dir)
+    return [(i, i in on) for i in installed()]
+
+
+def files(pid: str, folder: str, suffix: str) -> dict[str, Path]:
+    """The files `<persona>/<folder>/*<suffix>` by file stem; {} when the persona or its folder cannot be read.
+    A stem with a ':' or other odd character is left out."""
+    root = find(pid)
+    if root is None:
+        return {}
+    try:
+        return {f.stem: f for f in sorted((root / folder).glob(f"*{suffix}"))
+                if f.is_file() and NAME_RE.fullmatch(f.stem)}
+    except OSError:
+        return {}
+
+
+def routine_files(pid: str) -> dict[str, Path]:
+    return files(pid, "routines", ".toml")
+
+
+def skill_files(pid: str) -> dict[str, Path]:
+    return files(pid, "build-skills", ".md")

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.19.0
+
+- Orchestra finds the persona plugins (those with a `persona.json`) and runs their own routines, named
+  `<id>:<routine>`: `charter:ticket` is `routines/ticket.toml` of the plugin `charter`, and its build skills come
+  from the plugin's `build-skills/`, after the project's, its superprojects' and yours. A project's or your own
+  routine does not see them, and no file of a project or yours can take a name with `:`.
+- New setting `personas.enabled` (default `["foundry", "charter"]`): the personas whose routines are found. Job packs
+  and stage packs are not affected.
+- `/orchestra:info routines` lists persona routines and says which personas are installed and whether each is on;
+  `routines show` and `check`, a build by `--routine`, and the app's library and default routine take them too.
+  A conduct routine may name a persona build routine.
+
 ## 0.18.4
 
 - A project can keep its default build routine in `.claude/orchestra/defaults.json` (`{"build_routine": "<name>"}`);

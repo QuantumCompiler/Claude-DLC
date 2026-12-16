@@ -126,15 +126,28 @@ One order, for every value:
 |---|---|
 | `<project>/.claude/orchestra/routines/*.toml` and `skills/*.md` | a project's own, committed with it, reviewed with it |
 | `<data>/routines/*.toml` and `<data>/skills/*.md` | yours, for every project |
+| `<plugin>/routines/*.toml` and `<plugin>/build-skills/*.md` | a persona's own (a plugin with a `persona.json`), shipped with the plugin |
 
-A project's file wins over yours of the same name. This differs from counsel-review, whose Sovereign skills live
+A project's file wins over yours of the same name. A persona's routines are named `<id>:<routine>` (the file
+`routines/ticket.toml` of the persona `charter` is `charter:ticket`; the file's own name has no prefix). Orchestra
+finds the persona as it finds a job pack's plugin: beside Orchestra, else its newest installed copy. Only the
+personas listed in the setting `personas.enabled` (default `["foundry", "charter"]`; yours, then the project's) have
+their routines listed and run; the setting gates persona routines only, not job packs or stage packs. A persona that
+is switched on but not installed, or whose folder cannot be read, is skipped. A file in a project's or your folder
+can never take a name with `:`, so no project file can stand in for a persona's routine. A persona routine's build
+skills are found in this order: the project's, its superprojects', yours, then that persona's `build-skills/`; a
+project's or your own routine does not see a persona's skills. A conduct routine may name a persona build routine
+(`build_routine = "charter:ticket"`), and a persona may ship a conduct routine. This differs from counsel-review, whose Sovereign skills live
 in its data folder. A build's rules come from the project's own documents and change with them, so they belong in
 the repository.
 
 ## Commands
 
-- `/orchestra:routines`: list the routines and skills this project can use, and where each comes from.
-- `/orchestra:routines show <name>`: the routine with its skills expanded: the brief sections a build would get.
+- `/orchestra:routines`: list the routines and skills this project can use, and where each comes from, with the
+  persona routines (`<id>:<routine>`) of the personas switched on, and one line saying which personas are installed
+  and whether each is on.
+- `/orchestra:routines show <name>`: the routine with its skills expanded: the brief sections a build would get
+  (for a persona routine, with that persona's build skills last in the order).
 - `orchestra.py routine check [<name>]`: check that every named skill exists, every `when` glob is valid, every
   section is known, and the check commands are not empty. The release skill runs it in its step 1.
 
@@ -236,8 +249,9 @@ covers = "Anything that belongs to no unit."   # required
   Nothing else about `verify` changes.
 - **Routines and skills in a submodule.** A build inside a git submodule (`--root MCP/<name>`) searches, after the
   submodule's own `.claude/orchestra/`, the superproject's (found with `git rev-parse --show-superproject-working-tree`,
-  repeated upward for nested submodules), then the data folder. The source reads `superproject`. Not a git
-  repository, or no git: no superproject, and nothing changes.
+  repeated upward for nested submodules), then the data folder, then, for a persona routine only, that persona's
+  `build-skills/`. The source reads `superproject`. Not a git repository, or no git: no superproject, and nothing
+  changes.
 
 ## Measuring
 
@@ -248,7 +262,8 @@ own runs, not from every build at once.
 ## What this does not do
 
 - **No review skills.** What to look for after a change is counsel-review's, through the review gate.
-- **No store** for now. Files in the project and the data folder are enough until there is something to share.
+- **No store** for now. Files in the project and the data folder are enough until there is something to share; what
+  a persona plugin ships is a third place, and it travels with the plugin.
 - **No model choosing skills.** `when` globs decide, for nothing.
 - **No new settings layer beyond the routine.** The precedence above is the whole of it.
 

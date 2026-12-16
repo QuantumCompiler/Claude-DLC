@@ -11,7 +11,7 @@ import re
 import time
 from pathlib import Path
 
-from . import playbook, routines, views
+from . import personas, playbook, routines, views
 
 RUNNING_S = 30 * 60  # an unfinished run that wrote its state this recently is taken to be running
 LIMIT = 200
@@ -81,7 +81,10 @@ def library(data_dir: Path, project: Path | None) -> dict:
             item["problem"] = str(exc)
         found_routines.append(item)
     found_skills = []
-    for name, (path, source) in sorted(routines._files("skills", ".md", project, data_dir).items()):
+    # a persona's build skills come after yours: only its own routines can use them
+    persona_skills = [(name, (path, pid)) for pid in sorted({r["source"] for r in found_routines if routines.persona_of(r["name"])})
+                      for name, path in personas.skill_files(pid).items()]
+    for name, (path, source) in sorted(routines._files("skills", ".md", project, data_dir).items()) + persona_skills:
         item = {"name": name, "source": source, "path": str(path), "text": _text(path), "description": "", "problem": ""}
         try:
             s = routines.parse_skill(item["text"], path)
