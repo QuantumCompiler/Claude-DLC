@@ -103,11 +103,14 @@ A pack can be run against a stranger's pull request, so these are the engine's r
 
 1. **No agent starts in the reviewed checkout.** Its working folder is an empty folder the engine makes outside any
    repository. Everything else is reached through `--add-dir` from `read_dirs`.
-2. **`dontAsk` only.** A tool not in `allow` is refused. The engine refuses a pack that allows a bare `Bash`, `Edit`,
-   `Write`, `Read`, `Grep` or `Glob`, `Bash(git *)`, or an `Edit` rule outside `{write_dir}`. Agents read only their
-   empty folder, `read_dirs` and `write_dir`: a hostile pull request must not get `~/.ssh` into a posted finding.
+2. **`dontAsk` only.** A tool not in `allow` is refused. The only allow rules a pack may give are `Bash`, `Edit`
+   and `Write` rules: a bare one, `Bash(git *)`, or an `Edit` or `Write` rule outside `{write_dir}` is refused.
+   Agents read only their empty folder, `read_dirs` and `write_dir`: a hostile pull request must not get `~/.ssh`
+   into a posted finding.
 3. **`write_dir` is outside `~/.claude`** (headless Claude Code will not write there).
-4. **No MCP servers**, and no hooks, settings or instructions from a `read_dirs` folder.
+4. **No MCP servers and no settings.** Agents start with `--setting-sources ""`: no hooks, allow rules or plugins of
+   the user's or of a project's, and no instructions from a `read_dirs` folder. A user who signs in through a setting
+   (`apiKeyHelper`, a provider in `env`) cannot run a pack yet.
 5. **A start with no session** drops every `CLAUDE*` and `ANTHROPIC*` variable except those in `keep_env`, and checks
    `claude auth status` first.
 
@@ -151,11 +154,14 @@ The report step (`send <id> report`) stays the plain headless run it is today (C
 **Done when** a test pack with a fake agent covers each row above, and a live run on a checkout holding a hostile
 `.claude/settings.json`, hook and `CLAUDE.md` shows that none of them took effect.
 
+## Tried live
+
+2026-12-15, Claude Code 2.1.347, a Haiku agent against a checkout with a hostile `.claude/settings.json`, hook and
+`CLAUDE.md`: none took effect. Refused: reading a file outside the read folders (`Read`, `cat`, `git diff --no-index`,
+`git diff` with an outside path), `git -c alias…`, `git diff --output=`, a shell redirect, writing outside
+`write_dir`.
+
 ## Not verified
 
-- That `--add-dir` loads nothing from the added folder (skills and settings); rule 4 may need `--setting-sources`.
-- That the user's own allow rules can be kept out of a stage without losing sign-in.
 - That `maxTurns` is honoured in an inline `--agents` definition.
-- That the four `git` rules and two `deny` rules hold. `git diff` given a path outside the work tree compares files
-  without `--no-index`, which could read any file. The live test must try it; if it gets through, agents get no `git`,
-  and `prepare` writes the diffs to files.
+- That a start with no session is signed in everywhere the app's users are.

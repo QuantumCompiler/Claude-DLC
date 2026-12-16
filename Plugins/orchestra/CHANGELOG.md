@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.2
+
+- **The job pack engine exists, and nothing calls it yet.** `orchestra_core/packs.py` loads and checks a plugin's job pack (`<plugin>:<job>`), makes a run folder under `runs/`, runs its script steps and its agents one at a time under the rules in `docs/job-packs-design.md`, and is reached by the new `pack-start` and `pack-wait` commands. `/orchestra:build` is unchanged.
+
 ## 0.12.1
 
 - The app asks for its data and the custom stylesheet by relative addresses (`api/…`, `custom.css`), so it also works when served under a path, as the hub will.
