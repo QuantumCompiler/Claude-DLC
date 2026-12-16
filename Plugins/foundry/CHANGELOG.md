@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.2
+
+- **Filter by repository lists each repository once.** It grouped by folder, so every review of a PR in a fresh clone
+  showed as another repository; it now groups by project (the git remote first), older reviews included.
+- The button above the prompt and the app's Settings card are called Foundry.
+
 ## 0.16.1
 
 - **The app is called Foundry**: its header, page titles and its entry in the hub. The review side keeps the name

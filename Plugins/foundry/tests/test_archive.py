@@ -5,7 +5,7 @@ from pathlib import Path
 
 from support import DataDirCase, commit, git, make_repo, write
 
-from counsel_core import archive, runs
+from counsel_core import project, archive, runs
 
 
 class ArchiveTest(DataDirCase):
@@ -95,7 +95,7 @@ class ArchiveTest(DataDirCase):
         time.sleep(1.1)  # run ids and start times are by the second
         running_b = self.review(b, finish=False)
         out = archive.listing(str(a))
-        self.assertEqual(out['current_repo'], str(Path(a).resolve()))
+        self.assertEqual(out['current_repo'], project.here(str(a)))
         self.assertEqual([r['run_id'] for r in out['running']], [running_b])
         self.assertEqual([r['run_id'] for r in out['reviews']], [done_a])
         self.assertEqual(sorted(x['name'] for x in out['repos']), ['a', 'b'])

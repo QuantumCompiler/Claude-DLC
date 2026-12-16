@@ -77,7 +77,7 @@ Self · Default · 2 to review
 
 The last shows PRs and MRs waiting for your review (see [Waiting for your review](#waiting-for-your-review)); outside a repository, that is all it shows.
 
-Above the message box a **◆ Counsel Review** button opens the app's home page, as `/foundry:info open` does, with the number of review requests waiting after it. In the desktop app it opens the browser pane itself, with no model call, and brings forward a tab already showing the app; only where there is no browser pane does the `open` skill do it. The status line itself takes no clicks.
+Above the message box a **◆ Foundry** button opens the app's home page, as `/foundry:info open` does, with the number of review requests waiting after it. In the desktop app it opens the browser pane itself, with no model call, and brings forward a tab already showing the app; only where there is no browser pane does the `open` skill do it. The status line itself takes no clicks.
 
 Claude Code labels the item with the plugin's name and gives it about 40 columns, so it is kept short; the app's Home and Reviews pages spell it out.
 

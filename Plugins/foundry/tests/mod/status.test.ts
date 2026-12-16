@@ -56,8 +56,8 @@ test('a toast for review requests that just arrived', () => {
 })
 
 test('the button above the prompt names the app and the requests waiting', () => {
-  expect(buttonLabel(0)).toBe('◆ Counsel Review')
-  expect(buttonLabel(3)).toBe('◆ Counsel Review · 3')
+  expect(buttonLabel(0)).toBe('◆ Foundry')
+  expect(buttonLabel(3)).toBe('◆ Foundry · 3')
 })
 
 test('toasts for automatic reviews', () => {
