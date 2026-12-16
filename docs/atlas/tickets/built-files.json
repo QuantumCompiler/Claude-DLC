@@ -1,10 +1,10 @@
 {
- "plugin": "0.2.4",
- "commit": "3d6080515a9831c427a6dd6c04d9e86b39a243fd",
- "sources": "1d6fa64ec1fee77898fc3d22f7ac82c96da27a34391961436914625a464c4c9b",
+ "plugin": "0.2.5",
+ "commit": "04a1c440ce2685985654a4fe9932bb0848a48bc1",
+ "sources": "a07cbae06255ea702625611eb04084df8356afd56c9c8d10387c7cd83c39c3e4",
  "summary": {
-  "closed": 47,
-  "total": 57,
+  "closed": 48,
+  "total": 58,
   "building": "Charter 0.3",
   "needs_you": 0
  },
@@ -17,6 +17,7 @@
   "tickets/counsel-review-0-13-1.json",
   "tickets/foundry-0-16.json",
   "tickets/foundry-0-17.json",
+  "tickets/foundry-0-18.json",
   "tickets/ink-0-5.json",
   "tickets/orchestra-0-12-6.json",
   "tickets/orchestra-0-13.json",
