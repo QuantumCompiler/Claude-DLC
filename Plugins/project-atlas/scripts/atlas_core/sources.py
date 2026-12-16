@@ -1,0 +1,180 @@
+"""Where the Project Atlas gets its tickets: GitHub Issues or Jira, turned into one plain model.
+
+The tracker is the authority; this module only reads it. If the tracker cannot be reached the build
+stops: it never falls back on a document or an old copy. The model (references/model.md):
+
+  {"source":  {"kind", "name"},
+   "tickets": [{"key", "anchor", "title", "url", "open", "cancelled", "in_progress", "needs_decision",
+                "split_first", "kind", "priority", "order", "group", "labels", "body",
+                "blocked_by", "blocks", "open_blockers", "closed_at", "updated_at"}],
+   "groups":  {name: {"description", "url"}},          # a release or a standing group, by its name
+   "merges":  [{"name", "title", "number", "url", "merged_at", "commits", "tickets"}]}
+
+Standard library only.
+"""
+import json, re, subprocess, sys
+from render import anchor
+
+def run(*cmd):
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode:
+        sys.exit(f'{" ".join(cmd[:4])} failed: {r.stderr.strip()}\nThe tracker is the authority on the tickets: fix access to it, then build again.')
+    return r.stdout
+
+def finish(model):
+    """Fill in what follows from the tickets themselves: anchors, what each one blocks, its open blockers."""
+    by = {t['key']: t for t in model['tickets']}
+    for t in model['tickets']:
+        t['anchor'] = anchor(t['key']); t['blocks'] = []
+        t['blocked_by'] = sorted(set(t.get('blocked_by') or []), key=lambda k: by[k]['order'] if k in by else (9, k))
+    for t in model['tickets']:
+        for b in t['blocked_by']:
+            if b in by: by[b]['blocks'].append(t['key'])
+    for t in model['tickets']:
+        t['open_blockers'] = [b for b in t['blocked_by'] if b in by and by[b]['open']]
+    model.setdefault('groups', {}); model.setdefault('merges', [])
+    return model
+
+# ---------------------------------------------------------------- GitHub Issues
+
+def github(cfg):
+    """Every issue of one repository, with the `gh` command. A milestone is a group (a release, or a
+    standing group such as maintenance); a "blocked by" link is a gate; labels carry the rest."""
+    repo = cfg['repo']; lab = cfg.get('labels', {})
+    prios = lab.get('priorities', ['p1', 'p2', 'p3']); tp = lab.get('type_prefix', 'type:')
+    issues = json.loads(run('gh', 'issue', 'list', '-R', repo, '--state', 'all', '--limit', '2000', '--json',
+                            'number,title,state,stateReason,labels,milestone,body,closedAt,updatedAt,url'))
+    tickets = []
+    for i in sorted(issues, key=lambda i: i['number']):
+        labels = [l['name'] for l in i['labels']]
+        prio = next((l for l in labels if l in prios), '')
+        blocked = json.loads(run('gh', 'api', f'repos/{repo}/issues/{i["number"]}/dependencies/blocked_by', '--jq', '[.[].number]'))
+        tickets.append({
+            'key': f'#{i["number"]}', 'title': i['title'], 'url': i['url'], 'open': i['state'] == 'OPEN',
+            'cancelled': lab.get('cancelled', 'cancelled') in labels or i.get('stateReason') == 'NOT_PLANNED',
+            'in_progress': lab.get('in_progress', 'in-progress') in labels,
+            'needs_decision': lab.get('needs_decision', 'needs-decision') in labels,
+            'split_first': lab.get('split_first', 'split-first') in labels,
+            'kind': next((l[len(tp):] for l in labels if l.startswith(tp)), ''), 'priority': prio,
+            'order': (prios.index(prio) if prio in prios else len(prios), i['number']),
+            'group': (i.get('milestone') or {}).get('title') or '', 'labels': labels, 'body': i.get('body') or '',
+            'blocked_by': [f'#{n}' for n in blocked], 'closed_at': i.get('closedAt') or '', 'updated_at': i.get('updatedAt') or ''})
+    ms = json.loads(run('gh', 'api', '--paginate', '--slurp', f'repos/{repo}/milestones?state=all&per_page=100'))
+    groups = {m['title']: {'description': m.get('description') or '', 'url': m.get('html_url', '')} for page in ms for m in page}
+    return {'source': {'kind': 'github', 'name': cfg.get('name', 'GitHub')}, 'tickets': tickets, 'groups': groups}
+
+def github_merges(repo, key_pattern):
+    """Merged pull requests, oldest first, each with its commits and the tickets its commit subjects
+    name in brackets, e.g. '(#12)' or '(ACM-12)'. This ties finished work to the branch that shipped it."""
+    prs = json.loads(run('gh', 'pr', 'list', '-R', repo, '--state', 'merged', '--limit', '500', '--json', 'number,title,headRefName,mergedAt,url'))
+    out = []
+    for p in sorted(prs, key=lambda p: p['mergedAt']):
+        pages = json.loads(run('gh', 'api', '--paginate', '--slurp', f'repos/{repo}/pulls/{p["number"]}/commits?per_page=100'))
+        commits = [c for page in pages for c in page]
+        named = {k for c in commits for k in re.findall(r'\((' + key_pattern + r')\)', c['commit']['message'].split('\n')[0])}
+        out.append({'name': p['headRefName'], 'title': p['title'], 'number': p['number'], 'url': p['url'], 'merged_at': p['mergedAt'],
+                    'commits': [c['sha'] for c in commits], 'tickets': sorted(named)})
+    return out
+
+# ---------------------------------------------------------------- Jira
+
+def jira(cfg, files):
+    """Jira issues from saved search results (the Atlassian connector's answers, or Jira's own REST
+    search answers): one or more JSON files, each holding a page of issues with their fields.
+
+    An epic is a group: a release when its summary is a version, a standing group otherwise. A ticket's
+    group is the epic above it (a subtask takes its parent's). A "Blocks" link is a gate. In progress
+    is the status category; everything else that GitHub carries in labels, Jira carries in labels too."""
+    lab = cfg.get('labels', {}); raw = {}
+    for f in files:
+        data = json.load(open(f))
+        if isinstance(data, dict) and 'issues' in data: data = data['issues']
+        nodes = data.get('nodes') if isinstance(data, dict) else data
+        if nodes is None: sys.exit(f'{f}: no issues found. Expected a Jira search result ("issues": {{"nodes": [...]}} or "issues": [...]).')
+        for n in nodes:
+            old = raw.get(n['key'])
+            raw[n['key']] = n if not old else {**old, **n, 'fields': {**old['fields'], **n['fields']}}
+    need = ('summary', 'status', 'issuetype', 'description')
+    for k, n in raw.items():
+        miss = [x for x in need if x not in n['fields']]
+        if miss: sys.exit(f'{k} has no {", ".join(miss)}: search with the fields the skill lists (references/sources.md).')
+    site = cfg.get('site') or re.match(r'https?://[^/]+', next(iter(raw.values())).get('webUrl', 'https://jira.invalid')).group(0)
+    site = site if site.startswith('http') else 'https://' + site
+    is_epic = lambda n: n['fields']['issuetype']['name'].lower() == 'epic'
+    done = lambda f: f['status']['statusCategory']['key'] == 'done'
+    def epic_of(n, seen=0):
+        p = n['fields'].get('parent')
+        if not p or seen > 5: return None
+        full = raw.get(p['key'], p)
+        if full['fields']['issuetype']['name'].lower() == 'epic': return full
+        return epic_of(full, seen + 1) if p['key'] in raw else None
+    groups = {}; tickets = []; rank = 0
+    for k, n in raw.items():
+        f = n['fields']
+        if is_epic(n):
+            groups[f['summary']] = {'description': f.get('description') or '', 'url': f'{site}/browse/{k}', 'key': k,
+                                    'open': not done(f), 'cancelled': lab.get('cancelled', 'cancelled') in (f.get('labels') or [])}
+            continue
+        rank += 1; labels = f.get('labels') or []; e = epic_of(n)
+        blocked = [l['inwardIssue']['key'] for l in f.get('issuelinks') or [] if l['type']['name'] == cfg.get('blocks_link', 'Blocks') and 'inwardIssue' in l]
+        prio = (f.get('priority') or {}).get('name', '')
+        tickets.append({
+            'key': k, 'title': f['summary'], 'url': f'{site}/browse/{k}', 'open': not done(f),
+            'cancelled': lab.get('cancelled', 'cancelled') in labels,
+            'in_progress': f['status']['statusCategory']['key'] == 'indeterminate' or lab.get('in_progress', 'in-progress') in labels,
+            'needs_decision': lab.get('needs_decision', 'needs-decision') in labels,
+            'split_first': lab.get('split_first', 'split-first') in labels,
+            'kind': f['issuetype']['name'].lower(), 'priority': '' if prio in cfg.get('quiet_priorities', ['Medium']) else prio,
+            'order': (rank, k), 'group': e['fields']['summary'] if e else '', 'labels': labels,
+            'body': html_to_markdown(f.get('description') or ''), 'blocked_by': blocked,
+            'closed_at': f.get('resolutiondate') or (f.get('updated') or '' if done(f) else ''), 'updated_at': f.get('updated') or ''})
+    return {'source': {'kind': 'jira', 'name': cfg.get('name', 'Jira'), 'site': site}, 'tickets': tickets, 'groups': groups}
+
+def html_to_markdown(text):
+    """Jira answers in markdown unless a body holds something markdown cannot carry; then it answers
+    in HTML. This turns the common HTML back into the markdown the renderer reads. Markdown passes through."""
+    if not re.search(r'<(p|div|h[1-6]|ul|ol|table)\b', text): return text
+    import html as H
+    t = re.sub(r'\r\n?', '\n', text)
+    t = re.sub(r'<br\s*/?>', '\n', t)
+    t = re.sub(r'<(strong|b)\b[^>]*>(.*?)</\1>', r'**\2**', t, flags=re.S)
+    t = re.sub(r'<(em|i)\b[^>]*>(.*?)</\1>', r'*\2*', t, flags=re.S)
+    t = re.sub(r'<pre\b[^>]*>(.*?)</pre>', lambda m: '\n```\n' + re.sub(r'<[^>]+>', '', m.group(1)) + '\n```\n', t, flags=re.S)
+    t = re.sub(r'<code\b[^>]*>(.*?)</code>', r'`\1`', t, flags=re.S)
+    t = re.sub(r'<a\b[^>]*href="([^"]+)"[^>]*>(.*?)</a>', lambda m: m.group(1) if re.sub(r'<[^>]+>', '', m.group(2)).strip() == m.group(1) else f'[{re.sub(r"<[^>]+>", "", m.group(2))}]({m.group(1)})', t, flags=re.S)
+    t = re.sub(r'<h([1-6])\b[^>]*>(.*?)</h\1>', lambda m: '\n' + '#' * int(m.group(1)) + ' ' + m.group(2).strip() + '\n', t, flags=re.S)
+    def table(m):
+        rows = re.findall(r'<tr\b[^>]*>(.*?)</tr>', m.group(1), flags=re.S); out = []
+        for k, r in enumerate(rows):
+            cells = [re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', '', c)).strip().replace('|', '\\|') for c in re.findall(r'<t[hd]\b[^>]*>(.*?)</t[hd]>', r, flags=re.S)]
+            out.append('| ' + ' | '.join(cells) + ' |')
+            if k == 0: out.append('|' + '---|' * len(cells))
+        return '\n' + '\n'.join(out) + '\n'
+    t = re.sub(r'<table\b[^>]*>(.*?)</table>', table, t, flags=re.S)
+    depth = [0]
+    def li(m):
+        return '\n' + '    ' * max(depth[0] - 1, 0) + '* '
+    parts = re.split(r'(</?(?:ul|ol)\b[^>]*>)', t); out = []
+    for p in parts:
+        if re.match(r'<(ul|ol)\b', p): depth[0] += 1; continue
+        if re.match(r'</(ul|ol)', p): depth[0] -= 1; out.append('\n'); continue
+        out.append(re.sub(r'<li\b[^>]*>', li, p) if depth[0] else p)
+    t = ''.join(out)
+    t = re.sub(r'</(p|div|li|section)>', '\n\n', t)
+    t = re.sub(r'<[^>]+>', '', t)
+    return re.sub(r'\n{3,}', '\n\n', H.unescape(t)).strip() + '\n'
+
+# ---------------------------------------------------------------- entry
+
+def load(cfg, files=None):
+    """The model for one configuration. `files` are saved Jira search results (Jira only)."""
+    src = cfg['source']; kind = src['kind']
+    if kind == 'github': model = github(src)
+    elif kind == 'jira':
+        if not files: sys.exit('A Jira source needs its saved search results: pass them with --tickets (references/sources.md says how to save them).')
+        model = jira(src, files)
+    else: sys.exit(f'Unknown source kind {kind!r}: use "github" or "jira".')
+    model = finish(model)
+    m = cfg.get('merges')
+    if m and m.get('repo'): model['merges'] = github_merges(m['repo'], cfg['_key_pattern'])
+    return model
