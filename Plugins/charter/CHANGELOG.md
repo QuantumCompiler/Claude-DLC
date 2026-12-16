@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.2
+
+The gate no longer refuses a page built from a branch that was rebased or squash merged.
+
+- The build records a `sources` digest in `built-files.json`: a sha256 over the git object ids of the config, the
+  documents and (for a files source) the queue folder at HEAD. When the live commit is not an ancestor of HEAD, or is
+  not in this clone, `gate --live` passes with a note if HEAD or a commit within 500 back from it has the same digest.
+  A page built from content HEAD never held is still refused. Older records keep working.
+
 ## 0.2.1
 
 A project's atlas now links back to the Library.

@@ -46,6 +46,17 @@ class Repo(unittest.TestCase):
 
     def head(self): return git(self.work, 'rev-parse', 'HEAD').strip()
 
+    def edit(self, path, name='edit'):
+        """Commit a change to one of the atlas's inputs (appends a line to `path`); returns the new HEAD."""
+        p = self.work / path; p.write_text(p.read_text() + f'\n{name}\n')
+        git(self.work, 'add', '-A'); git(self.work, 'commit', '-q', '-m', name)
+        return self.head()
+
+    def digest(self, commit):
+        return gate.sources_digest(self.work, self.config, json.loads(self.config.read_text()), commit)
+
+    def queue_file(self): return 'backlog/tickets/' + sorted(p.name for p in (self.work / 'backlog/tickets').glob('*.md'))[0]
+
     def gate(self, *extra):
         return subprocess.run([sys.executable, str(ATLAS), 'gate', '--config', str(self.config), '--root', str(self.work), *extra],
                               capture_output=True, text=True, env=GIT_ENV)
@@ -110,21 +121,56 @@ class RefusalTests(Repo):
 
     def test_the_live_commit_is_not_an_ancestor(self):
         side = self.work
-        git(side, 'checkout', '-q', '-b', 'side'); other = self.commit('side'); git(side, 'checkout', '-q', 'main')
+        git(side, 'checkout', '-q', '-b', 'side'); other = self.edit('backlog/tickets/' + self.queue_file().split('/')[-1], 'side'); git(side, 'checkout', '-q', 'main')
         self.refused(self.gate('--live', self.live(plugin=PLUGIN_VERSION, commit=other, files=[])), 'is not an ancestor of HEAD')
 
     def test_the_live_commit_is_unknown_to_this_clone(self):
         self.refused(self.gate('--live', self.live(plugin=PLUGIN_VERSION, commit='deadbeef' * 5, files=[])), 'which this clone does not have')
 
     def test_diverged_overrides_only_the_two_ancestry_refusals(self):
-        git(self.work, 'checkout', '-q', '-b', 'side'); other = self.commit('side'); git(self.work, 'checkout', '-q', 'main')
-        live = self.live(plugin='99.0.0', commit=other, files=[])
+        git(self.work, 'checkout', '-q', '-b', 'side'); other = self.edit(self.queue_file(), 'side'); git(self.work, 'checkout', '-q', 'main')
+        live =self.live(plugin='99.0.0', commit=other, files=[])
         r = self.gate('--live', live, '--diverged')
         self.assertEqual(r.returncode, 0, r.stdout); self.assertIn('note: --diverged', r.stdout); self.assertTrue(r.stdout.splitlines()[-1].startswith('ok: '))
         r = self.gate('--live', self.live(plugin=PLUGIN_VERSION, commit='deadbeef' * 5, files=[]), '--diverged')
         self.assertEqual(r.returncode, 0, r.stdout)
         (self.work / '.claude/charter/x.txt').write_text('x')
         self.refused(self.gate('--live', live, '--diverged'), 'uncommitted changes under gate.clean')
+
+    def branch_with_roadmap_change(self):
+        git(self.work, 'checkout', '-q', '-b', 'feature'); f = self.edit('docs/ROADMAP.md', 'feature')
+        git(self.work, 'checkout', '-q', 'main'); return f
+
+    def passes_with_note(self, r):
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('note: the live page was built from', r.stdout); self.assertNotIn('refuse', r.stdout)
+        self.assertTrue(r.stdout.splitlines()[-1].startswith('ok: '))
+
+    def test_a_squash_merged_branch_passes_without_diverged(self):
+        f = self.branch_with_roadmap_change()
+        git(self.work, 'merge', '--squash', 'feature'); git(self.work, 'commit', '-q', '-m', 'squash'); git(self.work, 'push', '-q')
+        self.passes_with_note(self.gate('--live', self.live(plugin=PLUGIN_VERSION, commit=f, sources=self.digest(f), files=[])))
+
+    def test_a_rebase_merged_branch_passes_after_main_moved_in_unrelated_files(self):
+        f = self.branch_with_roadmap_change()
+        self.commit('unrelated'); git(self.work, 'cherry-pick', f); git(self.work, 'push', '-q')
+        self.passes_with_note(self.gate('--live', self.live(plugin=PLUGIN_VERSION, commit=f, sources=self.digest(f), files=[])))
+
+    def test_a_squash_merge_passes_when_the_live_commit_is_not_in_this_clone(self):
+        f = self.branch_with_roadmap_change()
+        git(self.work, 'merge', '--squash', 'feature'); git(self.work, 'commit', '-q', '-m', 'squash')
+        self.passes_with_note(self.gate('--live', self.live(plugin=PLUGIN_VERSION, commit='deadbeef' * 5, sources=self.digest(f), files=[])))
+
+    def test_a_record_without_sources_is_compared_by_its_commit_s_content(self):
+        f = self.branch_with_roadmap_change()
+        git(self.work, 'merge', '--squash', 'feature'); git(self.work, 'commit', '-q', '-m', 'squash')
+        self.passes_with_note(self.gate('--live', self.live(plugin=PLUGIN_VERSION, commit=f, files=[])))
+
+    def test_a_queue_change_main_never_received_is_refused(self):
+        git(self.work, 'checkout', '-q', '-b', 'feature'); f = self.edit(self.queue_file(), 'feature'); git(self.work, 'checkout', '-q', 'main')
+        self.commit('unrelated')
+        self.refused(self.gate('--live', self.live(plugin=PLUGIN_VERSION, commit=f, sources=self.digest(f), files=[])), 'is not an ancestor of HEAD')
+        self.refused(self.gate('--live', self.live(plugin=PLUGIN_VERSION, commit='deadbeef' * 5, sources=self.digest(f), files=[])), 'which this clone does not have')
 
     def test_a_live_ancestor_passes(self):
         old = self.head(); self.commit()
@@ -210,6 +256,17 @@ class RecordTests(unittest.TestCase):
         rec = self.record()
         self.assertEqual((rec['plugin'], rec['commit']), (PLUGIN_VERSION, ''))
         self.assertIn('index.html', rec['files']); self.assertIn('tickets/built-files.json', rec['files'])
+
+    def test_the_record_holds_the_sources_digest(self):
+        cfg = self.root / CONFIG; cfg.parent.mkdir(parents=True); cfg.write_text(json.dumps(base_config())); self.cfg = cfg
+        git(self.root, 'init', '-q'); git(self.root, 'add', '-A'); git(self.root, 'commit', '-q', '-m', 'x'); self.build()
+        want = gate.sources_digest(self.root, cfg, base_config(), self.record()['commit'])
+        self.assertEqual(self.record()['sources'], want); self.assertEqual(len(want), 64)
+        (self.root / 'docs/ROADMAP.md').write_text('changed\n'); git(self.root, 'commit', '-qam', 'y')
+        self.assertNotEqual(gate.sources_digest(self.root, cfg, base_config(), 'HEAD'), want)
+
+    def test_the_sources_are_empty_outside_git(self):
+        self.build(); self.assertEqual(self.record()['sources'], '')
 
     def test_the_record_names_the_full_head_commit(self):
         git(self.root, 'init', '-q'); git(self.root, 'add', '-A'); git(self.root, 'commit', '-q', '-m', 'x')
