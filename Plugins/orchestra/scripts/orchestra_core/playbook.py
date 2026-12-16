@@ -23,7 +23,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from . import ledger, routines
-from .digest import locked_json
+from .digest import key_of, locked_json, touch_registry
 
 INVENTORY = "orchestra:orchestra-inventory"
 DRAFT = "orchestra:orchestra-draft"
@@ -171,6 +171,21 @@ def _new_run_id() -> str:
     return time.strftime("%Y%m%d-%H%M%S", time.gmtime()) + "-" + uuid.uuid4().hex[:6]
 
 
+def _stamp_project(state: dict, data_dir: Path) -> None:
+    """Carry the project's key beside its path, and in the run's own folder (the session's state file is replaced by
+    its next run, the folder stays). A failure only leaves the key out."""
+    key = key_of(state.get("project"))
+    if not key:
+        return
+    state["project_key"] = key
+    try:
+        folder = state_run_dir(state, data_dir)
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "project_key").write_text(key + "\n")
+    except OSError:
+        pass
+
+
 def parse_args(argv: list[str]) -> tuple[str, str, str]:
     rest, rules = [], None
     i = 0
@@ -210,8 +225,10 @@ def start(data_dir: Path, session_id: str, project: Path, argv: list[str], setti
         "check_wait_s": settings.get("playbook.check_wait_s", CHECK_WAIT_S),
         "next": {"agent": INVENTORY, "mode": "inventory"},
     }
+    _stamp_project(state, data_dir)
     with update(data_dir, session_id) as box:
         box["data"] = state
+    touch_registry(data_dir, state["project"], counts=True)
     return state
 
 
@@ -365,6 +382,7 @@ def start_build(data_dir: Path, session_id: str, cwd: Path, argv: list[str], set
                          "runs": [], "fell_back": None}
         # a fix the gate asked for is reviewed again by the gate, so the gate may run more than once
         state["max_reviews"] = max(state["max_reviews"], settings.get("playbook.counsel_max_reviews", 3))
+    _stamp_project(state, data_dir)
     rules_rel = _rules_rel(state)
     state["dirty_at_start"] = {k: v for k, v in _dirty(root).items() if k != rules_rel}
     if routine.get("inventory") == "skip":
@@ -375,6 +393,7 @@ def start_build(data_dir: Path, session_id: str, cwd: Path, argv: list[str], set
         if isinstance(old, dict) and not old.get("done"):
             state["replaced_unfinished"] = old.get("rules", {}).get("title")
         box["data"] = state
+    touch_registry(data_dir, state["project"], counts=True)
     return state
 
 

@@ -2,7 +2,7 @@
 
 Orchestra is a Claude Code plugin that lowers the API bill for long coding work. It moves reading and drafting onto cheaper Claude models, keeps bulky content out of the main conversation, and measures the result in dollars.
 
-Status: version 0.10.1. The ledger works; the saving parts are not built yet.
+Status: version 0.11.0. The ledger works; the saving parts are not built yet.
 
 ## Install locally
 
@@ -322,3 +322,7 @@ Every setting, with its default and what it does, is in [config/settings.default
 | `NOTES.md` | Build notes: what was read and decided |
 
 Data (run records, digest cache, logs) lives outside the repository in Claude Code's plugin data folder, `~/.claude/plugins/data/orchestra-orchestra-local/`.
+
+**Project key.** From 0.11.0 each new event, playbook run state and run record carries a `project_key` beside the `project` path (old records are not changed). The key names the repository, not the folder: two clones or worktrees with one `origin` remote share it, and a fork has its own. It is worked out by `scripts/orchestra_core/project_key.py`, a copy of `Shared/projects/project_key.py` (see `Shared/projects/README.md`), which reads git's files and runs no command.
+
+**Registry.** Orchestra writes `~/.claude/hub/projects/<key>/orchestra.json` (the folder beside `plugins/`, or `CLAUDE_HUB_DIR`) at the first event in a project, when a playbook run starts or ends, and on `record`. It holds the project's key, name, remote and folders, when it was first and last used, and two counts (playbook runs and measured runs in this data folder). Never job text, code or file contents. It stays on this machine, mode 0600. Nothing is written when the data folder is not under `plugins/data/` and `CLAUDE_HUB_DIR` is unset.

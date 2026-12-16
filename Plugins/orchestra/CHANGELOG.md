@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.0
+
+- **Events, build and port run states and run records now carry a `project_key`** beside the project path, so a project is told apart by its repository (the `origin` remote, else the common git folder) and not by a folder that may be a worktree or a temporary checkout. The rule is `Shared/projects/project_key.py`, copied into `scripts/orchestra_core/` by `Shared/projects/sync.py`; it reads git's files and runs no command, so hooks stay cheap. Old records are not rewritten.
+- **Orchestra writes its entry in the shared project registry**, `~/.claude/hub/projects/<key>/orchestra.json`: at the first event in a project, when a run starts or ends, and on `record`. It holds counts only (runs, measured runs) and stays on this machine. Nothing is written for a data folder outside `plugins/data/` unless `CLAUDE_HUB_DIR` is set.
+
 ## 0.10.1
 
 - The **◆ Orchestra** button above the prompt now comes from the shared button row (`Ink/mod/buttonRow.tsx`, copied into `vendor/ink-mod/` by `node Ink/scripts/sync.mjs --mod`). Every plugin that uses it adds its button to one row, and Orchestra no longer places or hides another plugin's button by name. Until Counsel Review uses the shared row too, its button sits in its own row.
