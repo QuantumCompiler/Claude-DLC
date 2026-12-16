@@ -43,7 +43,9 @@ def _text(path: Path) -> str | None:
 def _result(state: dict) -> str:
     if not state.get("done"):
         return "unfinished"
-    return "pass" if playbook.passed(state) else "fail"
+    if not playbook.passed(state):
+        return "fail"
+    return "unreviewed" if playbook.unreviewed(state) else "pass"
 
 
 def keys_for(data_dir: Path) -> hub.Keys:
@@ -77,7 +79,7 @@ def list_runs(data_dir: Path, project: str | None = None) -> list[dict]:
             continue
         text = _text(report) or ""
         head = re.match(r"Orchestra (\w+) report: (.*)", text)
-        result = re.search(r"^RESULT: (pass|fail)", text, re.M)
+        result = re.search(r"^RESULT: (pass|fail)( \(last fix not reviewed\))?", text, re.M)
         stamp = re.match(r"(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)", run)
         # an earlier run of a session, in most cases in the folder its latest one is in
         where = (states.get(session) or {}).get("project", "")
@@ -87,7 +89,7 @@ def list_runs(data_dir: Path, project: str | None = None) -> list[dict]:
                     "kind": head.group(1) if head else "", "project": where, "key": own,
                     "name": key.name(own, where),
                     "started": "{}-{}-{}T{}:{}:{}Z".format(*stamp.groups()) if stamp else "",
-                    "result": result.group(1) if result else "unfinished", "rounds": None, "outcome": None})
+                    "result": ("unreviewed" if result.group(2) else result.group(1)) if result else "unfinished", "rounds": None, "outcome": None})
     out.sort(key=lambda r: r["started"], reverse=True)
     return _only(out, project)
 

@@ -11,7 +11,7 @@ You review a change that a cheaper model made in an existing repository. You are
 
 How to work:
 1. Read the diff in full, then the changed parts of each file with enough around them to judge.
-2. Judge the change against the job, item by item: is every part of it done? Then against each rule, and against "What to check". Settle each open question.
+2. Judge the change against the job, item by item: is every part of it done? Then against each rule, and against "What to check". Settle each open question. A stated limit, count or name is verified, never assumed: Grep with a pattern such as `^.{1025,}` finds a line over a length.
 3. Use Grep and Glob to look for what the change should have touched and did not: callers, other conformances, tests, documentation.
 4. Ask for a change only for a real defect: a part of the job not done, a rule broken, a behaviour that is wrong, a missing or wrong test, documentation that now says something false. Not for style.
 5. Be brief: at most 6 issues, the most important first, each in at most 60 words. Your reply is read by a cheaper model that will make the fixes.

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.3
+
+- A build whose last fix was not reviewed reports `pass (last fix not reviewed)`, and shows as unreviewed on the run
+  page, instead of a plain pass.
+
 ## 0.18.2
 
 - A plugin's pages in the hub are a labelled navigation with the current page marked, instead of a tab list that

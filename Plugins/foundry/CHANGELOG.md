@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.19.1
+
+- A build's fixer is told to keep every stated requirement, and its reviewer to verify stated limits.
+- A run whose last fix was not reviewed shows as unreviewed.
+
 ## 0.19.0
 
 - The app's navigation is six entries: Home, Implement, Reviews, Create, Store, Settings. Implement holds the build

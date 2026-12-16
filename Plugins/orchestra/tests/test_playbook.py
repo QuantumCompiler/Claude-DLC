@@ -104,6 +104,21 @@ class FlowTest(unittest.TestCase):
         pb.after_review(st, "pass", "none")
         self.assertTrue(st["done"])
 
+    def test_last_fix_nobody_reviewed_is_no_plain_pass(self):
+        st = fresh_state()
+        st["max_reviews"] = 1
+        st["next"] = {"agent": "foundry:draft", "mode": "draft"}
+        step(st, "draft")
+        pb.after_check(st, True, 0, "ok", "")
+        pb.after_review(st, "fix", "1. x")
+        self.assertFalse(pb.unreviewed(st))  # nothing changed since the review yet
+        step(st, "fix")
+        pb.after_draft(st, "fix")
+        pb.after_check(st, True, 0, "ok", "")
+        self.assertTrue(st["done"])
+        self.assertTrue(pb.passed(st))
+        self.assertTrue(pb.unreviewed(st))
+
     def test_failing_after_all_rounds_finishes(self):
         st = fresh_state(max_rounds=1)
         st["next"] = {"agent": "foundry:draft", "mode": "draft"}
