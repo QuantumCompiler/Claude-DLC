@@ -6,7 +6,7 @@ Usage: python3 .claude/orchestra/checks/check_skill.py Skills/<name> [Skills/<na
 A valid skill folder:
 - has SKILL.md, starting with front matter between '---' lines;
 - whose `name` equals the folder's name (lowercase letters, digits and '-');
-- and whose `description` is present and not empty;
+- and whose `description` is present, not empty and at most 1024 characters;
 - every relative Markdown link in its .md files that stays inside the folder resolves (code spans and
   fenced blocks ignored; assets/ and test fixtures are templates and inputs, whose links are the project's
   they are copied into, as is any link that leaves the folder);
@@ -20,6 +20,7 @@ import sys
 from pathlib import Path
 
 NAME_RE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+DESCRIPTION_MAX = 1024
 FENCE_RE = re.compile(r"^(```|~~~).*?^\1", re.S | re.M)
 CODE_RE = re.compile(r"`[^`\n]*`")
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
@@ -56,6 +57,8 @@ def check(folder: Path) -> list[str]:
         problems.append(f"{skill}: name {name!r} must be lowercase letters, digits and '-'")
     if not fm.get("description"):
         problems.append(f"{skill}: front matter has no description")
+    elif len(fm["description"]) > DESCRIPTION_MAX:
+        problems.append(f"{skill}: description is {len(fm['description'])} characters, over {DESCRIPTION_MAX}")
 
     for md in sorted(folder.rglob("*.md")):
         parts = md.relative_to(folder).parts
