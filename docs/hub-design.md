@@ -14,10 +14,10 @@ network is not part of this design. Telling projects apart, and seeing a plugin 
 
 | | Orchestra | Counsel Review (Foundry) | Charter |
 | --- | --- | --- | --- |
-| App | React on Ink, built to `app/dist` | One HTML page, moving to React on Ink | A built page per project, published as an artifact |
+| App | React on Ink, built to `app/dist` | React on Ink, built to `app/dist` | A built page per project, published as an artifact |
 | Server | `127.0.0.1`, random port, token in `X-Token`, exits when idle | `127.0.0.1`, a lasting port and token (`app.json`), lives with its mod | A local preview (`atlas.py serve`) |
 | Phone | LAN listener, port 8377, 6-digit code, read only | LAN listener, port 8378, code or QR, read only or writes if switched on | Through claude.ai |
-| Page rules | `script-src 'self'` | `script-src 'unsafe-inline'` | Its own page |
+| Page rules | `script-src 'self'` | `script-src 'self'` | Its own page |
 
 Each server answers only to `127.0.0.1` or `localhost` as the `Host` (the phone listeners also to the Mac's `.local`
 name and address). There is no shared code between them yet; `Ink/server` and `Ink/mod` are planned.
@@ -84,8 +84,8 @@ with its own page rules.
 - Theme and density follow the hub (same origin, same stored choice).
 - Each plugin carries its own copy of Ink. The repository's sync check keeps the copies the same; the hub shows a
   plugin's Ink version when it differs.
-- **Two rules for every app, to hold now, during the React move:** API calls and assets use **relative** addresses
-  (`api/reviews`, not `/api/reviews`; Orchestra's `api.ts` uses absolute ones today), and no inline script.
+- **Two rules for every app:** API calls and assets use **relative** addresses (`api/reviews`, not `/api/reviews`), and
+  no inline script. Counsel Review's app meets both; Orchestra's still calls absolute addresses.
 
 ### Tokens, page rules and trust
 
@@ -119,7 +119,7 @@ address stays the way to it.
 
 | Step | Where | Does | Waits on |
 | --- | --- | --- | --- |
-| H0 | counsel-review, orchestra | The two app rules (relative addresses, no inline script), held during the React move | |
+| H0 | counsel-review, orchestra | The two app rules (relative addresses, no inline script). Counsel Review **done**; Orchestra's addresses left | |
 | H1 | Ink, orchestra | `AppShell` embedded mode; the hub: discovery, prefixes, forwarding, one navigation | H0, step A |
 | H2 | counsel-review | Declares its `app` and registers its server; opens inside the hub | H1 |
 | H3 | charter | Its static entry | H1 |
