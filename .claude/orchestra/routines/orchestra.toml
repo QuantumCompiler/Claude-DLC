@@ -12,7 +12,7 @@ check = [
   "node Ink/scripts/sync.mjs Plugins/orchestra/app",
   "(cd Plugins/orchestra/app && npm install --no-audit --no-fund --loglevel=error && npm run build)",
   "node Ink/scripts/sync.mjs --check Plugins/orchestra/app",
-  "node Ink/scripts/sync.mjs --mod Plugins/orchestra && node Ink/scripts/sync.mjs --mod --check Plugins/orchestra",
+  "node Ink/scripts/sync.mjs --mod Plugins/orchestra && node Ink/scripts/sync.mjs --mod --check",
   "test -f Plugins/orchestra/app/dist/index.html && grep -q '__TOKEN__' Plugins/orchestra/app/dist/index.html && ! grep -q '<script>' Plugins/orchestra/app/dist/index.html",
   "python3 Shared/projects/sync.py Plugins/orchestra/scripts/orchestra_core && python3 Shared/projects/sync.py --check Plugins/orchestra/scripts/orchestra_core && python3 -m unittest discover -s Shared/projects",
   "(cd Plugins/orchestra && python3 -m unittest discover -s tests)",
