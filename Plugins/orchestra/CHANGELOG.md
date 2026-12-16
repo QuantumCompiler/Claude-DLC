@@ -4,6 +4,7 @@
 
 - The app moves to React on Ink 0.1.0: the page is built from `app/` into `app/dist/` and drawn with Ink's components and tokens. Same views at the same routes, same `/api/*` data, same settings editing.
 - Stricter security policy: the page's scripts load from the server's own files (`script-src 'self'`), with no inline script. The server sends them from `app/dist/assets/` without a token; they hold no data.
+- Home's latest-session note and each Costs session show the folder name in Mono, as Runs and Activity do.
 
 ## 0.7.2
 

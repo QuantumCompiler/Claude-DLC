@@ -42,7 +42,7 @@ export function Costs() {
               <Card key={s.session}>
                 <details>
                   <summary>
-                    {s.total_usd === undefined ? 'no figure' : <Mono>{money(s.total_usd)}</Mono>} · {folder(s.project) || 'unknown folder'} · {when(s.last)}
+                    {s.total_usd === undefined ? 'no figure' : <Mono>{money(s.total_usd)}</Mono>} · {folder(s.project) ? <Mono>{folder(s.project)}</Mono> : 'unknown folder'} · {when(s.last)}
                   </summary>
                   <Stack gap={3} style={{ marginTop: 'var(--ink-space-3)' }}>
                     <span>Session <Mono>{s.session}</Mono>{s.calls ? <> · <Mono>{s.calls}</Mono> model calls</> : null}</span>
