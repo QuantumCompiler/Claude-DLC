@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.2
+
+- `charter:idea-to-publish` has a new input, `files` (comma-separated: the files and folders the idea may touch). The
+  `build` step passes it, with the ticket, as the build's `files`, so a project's `ticket` routine need not list `files`
+  itself. `references/idea-to-publish.md` has the session pick those files (under 80 in all) and say them to the user.
+- The `tickets` step no longer takes the whole tickets folder (a build covers at most 80 files, so it failed on a queue
+  of about 80 tickets). `charter:idea-to-publish` has a new input, `latest`, in place of `queue`: the queue's
+  highest-numbered ticket file (`<queue>/tickets/1.md`, a file to create, in a queue with no ticket yet). The step's
+  `files` are the spec and `latest`; the new tickets are numbered after it. `references/idea-to-publish.md` has the
+  session find it.
+
 ## 0.4.1
 
 - Carries Ink 0.7.0's copy of the mod parts. Nothing behaves differently.

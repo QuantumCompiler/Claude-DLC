@@ -16,7 +16,7 @@ ask = "Write tickets from the spec just written ({spec.outputs})?"
 id = "tickets"
 run = "charter:spec-to-tickets"
 needs = ["write_tickets"]
-input = { job = "{spec.outputs}", release = "{release}", files = "{spec.outputs},{queue}/tickets" }
+input = { job = "{spec.outputs}", release = "{release}", files = "{spec.outputs},{latest}" }
 
 [[step]]
 id = "build_tickets"
@@ -28,7 +28,7 @@ id = "build"
 run = "ticket"
 for_each = "tickets.outputs"
 needs = ["build_tickets"]
-input = { job = "{item}" }
+input = { job = "{item}", files = "{item},{files}" }
 
 [[step]]
 id = "atlas"

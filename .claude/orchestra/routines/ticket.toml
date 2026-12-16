@@ -1,0 +1,8 @@
+# One ticket of this repository, built by Orchestra: the `build` step of charter:idea-to-publish.
+# The files a build may work from come with the run (the flow's `files` input), never from here.
+name = "ticket"
+description = "Build one ticket of this repository and close it"
+check = ["python3 .claude/orchestra/checks/check_changed.py"]
+check_timeout = 1800
+max_rounds = 2
+notes = """The job is one ticket file in docs/queue/tickets. Make only its change, with tests that fail without it. Raise the version of each plugin you change (.claude-plugin/plugin.json and marketplace.json) and add a CHANGELOG entry. In that ticket file, set `state: closed` and `closed:` to today's date; change no other ticket. A ticket flagged needs-decision is not built: change nothing and say so. Never edit docs/atlas, which is generated."""
