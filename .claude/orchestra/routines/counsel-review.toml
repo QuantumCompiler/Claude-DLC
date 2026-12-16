@@ -11,6 +11,7 @@ check = [
   "node Ink/scripts/sync.mjs Plugins/counsel-review/app",
   "(cd Plugins/counsel-review/app && npm install --no-audit --no-fund --loglevel=error && npm run build)",
   "node Ink/scripts/sync.mjs --check Plugins/counsel-review/app",
+  "python3 Shared/projects/sync.py Plugins/counsel-review/scripts/counsel_core --check",
   "test -f Plugins/counsel-review/app/dist/index.html && grep -q '__TOKEN__' Plugins/counsel-review/app/dist/index.html && ! grep -q '<script>' Plugins/counsel-review/app/dist/index.html",
   "(cd Plugins/counsel-review/tests && python3 -m unittest discover -s .)",
   "(cd Plugins/counsel-review && claude plugin test .)",
