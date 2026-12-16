@@ -11,6 +11,7 @@
 //
 //   node Ink/scripts/sync.mjs --mod <plugin folder>
 //   node Ink/scripts/sync.mjs --mod --check <plugin folder>
+//   node Ink/scripts/sync.mjs --mod --check                  every plugin in Plugins/ that has a vendor/ink-mod
 //
 // Node standard library only.
 import { createHash } from 'node:crypto'
@@ -24,6 +25,18 @@ const args = process.argv.slice(2)
 const check = args.includes('--check')
 const mod = args.includes('--mod')
 const app = args.find(a => !a.startsWith('--'))
+if (!app && mod && check) {
+  const plugins = join(ink, '..', 'Plugins')
+  const carriers = readdirSync(plugins).filter(p => existsSync(join(plugins, p, 'vendor', 'ink-mod'))).sort()
+  let failed = 0
+  for (const p of carriers) {
+    try {
+      execFileSync(process.execPath, [fileURLToPath(import.meta.url), '--mod', '--check', join(plugins, p)], { stdio: 'inherit' })
+    } catch { failed += 1 }
+  }
+  if (!carriers.length) console.error(`${plugins}: no plugin has a vendor/ink-mod`)
+  process.exit(failed || !carriers.length ? 1 : 0)
+}
 if (!app) { console.error('usage: sync.mjs [--check] <app folder> | sync.mjs --mod [--check] <plugin folder>'); process.exit(2) }
 const dest = join(resolve(app), 'vendor', mod ? 'ink-mod' : 'ink')
 

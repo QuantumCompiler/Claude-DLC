@@ -1,0 +1,26 @@
+# Every plugin's copy of Ink's shared mod code (vendor/ink-mod) matches Ink/mod: none drifts.
+name: ink mod copies
+
+on:
+  pull_request:
+    paths:
+      - 'Ink/mod/**'
+      - 'Ink/scripts/sync.mjs'
+      - 'Ink/package.json'
+      - 'Plugins/*/vendor/ink-mod/**'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check every vendored copy
+        run: node Ink/scripts/sync.mjs --mod --check

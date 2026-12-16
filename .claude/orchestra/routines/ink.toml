@@ -3,7 +3,10 @@
 name = "ink"
 description = "One change to Ink: tokens, React components, gallery or brands, built by Ink's rules"
 skills = ["ink-rules"]
-check = ["cd Ink && npm ci --no-audit --no-fund --prefer-offline && npm run build"]
+check = [
+  "cd Ink && npm ci --no-audit --no-fund --prefer-offline && npm run build",
+  "node Ink/scripts/sync.mjs --mod --check",
+]
 check_timeout = 900
 max_rounds = 2
 files = ["Ink/README.md"]
