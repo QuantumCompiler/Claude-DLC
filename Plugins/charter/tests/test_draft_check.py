@@ -256,20 +256,20 @@ class Pack(unittest.TestCase):
         self.assertEqual((spec['run'], spec['input']),
                          ('charter:idea-to-spec', {'idea': '{idea}', 'files': 'docs/specs/{name}.md,.claude/charter/atlas.json'}))
         # {persona} in the atlas check is filled in by Orchestra, not given by the user.
-        self.assertEqual([m for m in flows.missing_inputs(r, {}) if m != 'persona'], ['idea', 'name', 'queue', 'release'])
-        given = dict(idea='i', name='n', queue='q', release='r')
+        self.assertEqual([m for m in flows.missing_inputs(r, {}) if m != 'persona'], ['files', 'idea', 'latest', 'name', 'release'])
+        given = dict(idea='i', name='n', latest='q/tickets/1.md', release='r', files='a,b')
         self.assertEqual([m for m in flows.missing_inputs(r, given) if m != 'persona'], [])
-        # every build step but `build` (the ticket routine lists its own files) gives files
-        self.assertEqual([s['id'] for s in r['step'] if s.get('run') and 'files' not in s.get('input', {})], ['build'])
+        # every build step gives files
+        self.assertEqual([s['id'] for s in r['step'] if s.get('run') and 'files' not in s.get('input', {})], [])
         self.assertIn('{spec.outputs}', ask1['ask'])
         self.assertEqual((ask1['needs'], ask2['needs']), (['spec'], ['tickets']))
         self.assertEqual((tickets['run'], tickets['input'], tickets['needs']),
                          ('charter:spec-to-tickets',
-                          {'job': '{spec.outputs}', 'release': '{release}', 'files': '{spec.outputs},{queue}/tickets'},
+                          {'job': '{spec.outputs}', 'release': '{release}', 'files': '{spec.outputs},{latest}'},
                           ['write_tickets']))
         self.assertIn('{tickets.outputs}', ask2['ask'])
         self.assertEqual((build['run'], build['for_each'], build['input'], build['needs']),
-                         ('ticket', 'tickets.outputs', {'job': '{item}'}, ['build_tickets', 'tickets']))
+                         ('ticket', 'tickets.outputs', {'job': '{item}', 'files': '{item},{files}'}, ['build_tickets', 'tickets']))
         self.assertEqual(atlas['check'], ['python3 {persona}/scripts/atlas.py check --config .claude/charter/atlas.json'])
         self.assertEqual(atlas['needs'], ['build'])
         # the check's command is one atlas.py really has
