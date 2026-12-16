@@ -1,0 +1,23 @@
+# Claude-DLC
+
+## Branches
+
+Name a branch `<prefix>/<kind>/<short-name>`.
+
+| Prefix | For |
+| --- | --- |
+| `orchestra` | Orchestra |
+| `foundry` | Foundry, including `Plugins/counsel-review` before the rename |
+| `charter` | Charter |
+| `ink` | Ink |
+| `repo` | Docs, scripts, `install.sh` and work across plugins |
+
+Shared work takes its own name where it has one (`ink`), else `repo`. A new plugin (such as Atelier) gets its own
+prefix.
+
+The kinds are `feature`, `bug`, `docs` and `chore`.
+
+Examples: `orchestra/feature/job-packs`, `foundry/bug/gate-timeout`, `charter/chore/fixtures`, `ink/feature/tab-bar`,
+`repo/docs/branch-names`.
+
+Branches that are already open keep their names.
