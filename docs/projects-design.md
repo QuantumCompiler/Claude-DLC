@@ -1,6 +1,6 @@
 # Design: telling projects apart, and seeing a plugin's use across all of them
 
-Status: proposed, 2026-12-15. Builds on [hub-design](hub-design.md) and the
+Status: decided, 2026-12-15. Builds on [hub-design](hub-design.md) and the
 [persona contract](personas-design.md#the-persona-contract). Design only: no plugin code changes with this document.
 
 ## Goal
@@ -123,15 +123,16 @@ So Charter can show that Foundry has reviews waiting in a project, without knowi
 
 ## Steps
 
-| Step | Where | Does | Waits on |
-| --- | --- | --- | --- |
-| P1 | shared module, orchestra, counsel-review | The key; new records carry it; the registry is written | The React move (one writer per plugin) |
-| P2 | orchestra, counsel-review | The picker and "all projects" in each app; old records get keys | P1 |
-| P3 | orchestra | The hub's picker and project page | P2, H1 |
-| P4 | charter | Registry writes; the Library's row id | P1, the rename |
+| Step | Where | Does | Session | Waits on |
+| --- | --- | --- | --- | --- |
+| P1a | shared module, orchestra | The module that works out the key, with its test cases; Orchestra's new records carry it and it writes the registry | Orchestra | The React move |
+| P1b | counsel-review | Its copy of the module; new runs carry the key; it writes the registry | Counsel Review | P1a, the React move |
+| P2 | orchestra, counsel-review | The picker and "all projects" in each app; old records get keys | Each its own | P1a, P1b |
+| P3 | orchestra | The hub's picker and project page | Orchestra | P2, H1 |
+| P4 | charter | The module's copy; registry writes; the Library's row id | Project Atlas | P1a, the rename |
 
-**P1 should be early, before step A:** every run recorded without a key has to be guessed at later, and temporary
-checkouts cannot be.
+**P1 starts as soon as the React move lands, before step A** (decided): every run recorded without a key has to be
+guessed at later, and temporary checkouts cannot be.
 
 ## Not verified
 
@@ -140,14 +141,11 @@ checkouts cannot be.
 
 ## Decisions
 
-Open, each with the recommendation first:
+Made by the user, 2026-12-15.
 
-1. **Identity:** remote, then common git folder, with an optional committed `id`; or an `id` committed to every project
-   (exact, but writes to each repository, and a copied template carries it into another project); or the folder path,
-   as today.
-2. **Where data lives:** split by kind, records stamped, nothing moved; or data folders reorganised per project (a
-   migration, and simpler deletion); or everything in the project's `.claude/` (easily committed or lost).
-3. **The registry:** one file per project per plugin; or one shared file with locking; or kept by Orchestra and written
-   through its script.
-4. **Forgetting a project:** hides it, with deleting history asked separately; or deletes both at once.
-5. **When:** P1 as soon as the React move lands, before step A; or together with the hub.
+1. **A project is identified by its git remote first**, then the common git folder, with an optional committed `id`.
+2. **Shareable config lives in the repository; history stays in each plugin's data folder**, tagged by project. Nothing
+   moves.
+3. **Discovery is a shared folder**, one file per project per plugin.
+4. **Forgetting a project hides it**, and deleting its history is asked separately.
+5. **Recording project identity starts right after the React move**, before step A.
