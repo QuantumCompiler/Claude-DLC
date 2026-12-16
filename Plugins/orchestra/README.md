@@ -222,7 +222,8 @@ Each nested session gets its rules in a short brief, [assets/conduct-brief.md](a
 | `conduct.start_next_without_asking` | `false` | The conductor starts the next unit without asking |
 
 **A conduct routine** (`kind = "conduct"`) holds the same six values as `unit`, `title_pattern`, `keep_finished`,
-`conductor_does_no_work`, `merge_without_asking` and `start_next_without_asking`, and adds:
+`conductor_does_no_work`, `merge_without_asking` and `start_next_without_asking`, and adds (a routine or a unit can
+also name a persona, so its session is titled for the persona and builds with the persona's routines):
 
 | Key | Means |
 | --- | --- |
@@ -232,7 +233,8 @@ Each nested session gets its rules in a short brief, [assets/conduct-brief.md](a
 | `verify_no_checks` | `"fail"` (default) or `"pass"`: with `"pass"`, a `verify` command that exits non-zero with `no checks reported` in its output counts as passed, shown as `ok (no checks on this branch)` |
 | `conductor_model` | The model the conductor should run on; when the session is on another, it asks you once whether to go on |
 | `branch_rule` | How a session names the branch it pushes, one line of plain words; each session's brief gets a rule to rename or create its branch by it before the first push, and `routines show` prints it |
-| `[[units]]` | The units, one table each: `name` (required, unique), and optional `folder`, `title` (the session's title, instead of `title_pattern`) and `build_routine` (instead of the top-level one) |
+| `persona` | A persona (a plugin with a `persona.json`) every unit's session works as, unless its unit names its own: the session is titled `<Title>: ` plus the pattern and builds with the persona's routines, `<id>:<name>` |
+| `[[units]]` | The units, one table each: `name` (required, unique), and optional `folder`, `title` (the session's title, instead of `title_pattern`), `persona` (instead of the top-level one) and `build_routine` (instead of the top-level one) |
 | `[[standing]]` | Standing sessions, which are not units: `name` (the session's title) and `covers` (what it takes), both required. Started when first needed and kept |
 
 Top-level keys come before the first `[[...]]` table. `/orchestra:conduct --routine <name>` uses the routine; the

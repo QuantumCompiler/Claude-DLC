@@ -5,6 +5,7 @@ Standard library only. No model calls.
 
 from __future__ import annotations
 
+from . import personas
 from .settings import PLUGIN_ROOT
 
 BRIEF_FILE = PLUGIN_ROOT / "assets" / "conduct-brief.md"
@@ -41,6 +42,13 @@ def with_routine(values: dict, routine: dict | None) -> dict:
     return out
 
 
+def _persona_builds(pid: str, title: str) -> str:
+    """'<Title>'s routines (<id>:a, <id>:b): foundry:build --routine <id>:<name> ...' for a persona that has routines."""
+    names = [f"{pid}:{n}" for n in personas.routine_files(pid)]
+    return (f"{title}'s routines ({', '.join(names)}): foundry:build --routine {pid}:<name> with --job and --files "
+            "for the item")
+
+
 def routine_lines(routine: dict, verify_cmd: str, session_model: str | None) -> list[str]:
     unit = routine["unit"]
     lines = ["", f"Conduct routine {routine['name']} ({routine.get('source', '?')}: {routine.get('path')}):"]
@@ -54,13 +62,31 @@ def routine_lines(routine: dict, verify_cmd: str, session_model: str | None) -> 
             u.get("build_routine") for u in units) else ""
         lines.append(f"- Each {unit}'s session builds every item with foundry:build --routine {routine['build_routine']} "
                      f"(with --job and --files for the item): say so in its <TASK>.{own}")
+    if routine.get("persona"):
+        pid = routine["persona"]
+        t = personas.title(pid)
+        line = (f"- Each {unit}'s session that is not listed with its own works as {t}, is titled by the pattern with "
+                f"'{t}: ' in front")
+        if not routine.get("build_routine") and personas.routine_files(pid):
+            line += ", and builds with " + _persona_builds(pid, t)
+        lines.append(line + ": say so in its <TASK>.")
     for u in units:
+        pid = u.get("persona") or routine.get("persona")
+        t = personas.title(pid) if pid else ""
         line = f"- {unit.capitalize()} {u['name']!r}" + (f" (folder {u['folder']})" if u.get("folder") else "") + ": "
-        line += (f"title its session {u['title']!r}" if u.get("title")
-                 else f"title its session by the pattern, from the {unit}'s name {u['name']!r}")
+        if u.get("title"):
+            line += f"title its session {u['title']!r}"
+        elif pid:
+            line += f"title its session by the pattern with '{t}: ' in front, from the {unit}'s name {u['name']!r}"
+        else:
+            line += f"title its session by the pattern, from the {unit}'s name {u['name']!r}"
         if u.get("build_routine"):
             line += (f"; put foundry:build --routine {u['build_routine']} in that session's <TASK> "
                      "(with --job and --files for the item)")
+        if pid:
+            line += f"; it works as {t}"
+            if not (u.get("build_routine") or routine.get("build_routine")) and personas.routine_files(pid):
+                line += f"; it builds with {_persona_builds(pid, t)} (say so in its <TASK>)"
         lines.append(line + ".")
     for s in routine.get("standing") or []:
         lines.append(f"- Standing session {s['name']!r} is not a {unit}. It covers: {s['covers'].rstrip('.')}. "
@@ -87,10 +113,14 @@ def units_text(routine: dict) -> str:
     """A conduct routine's units (each with the build routine it gets) and standing sessions, one per line."""
     units, standing = routine.get("units") or [], routine.get("standing") or []
     lines = [f"Conduct routine {routine['name']}: {len(units)} {routine['unit']} unit(s), {len(standing)} standing session(s)."]
+    named = bool(routine.get("persona") or any(u.get("persona") for u in units))
     for u in units:
         build = u.get("build_routine") or routine.get("build_routine") or "none"
-        lines.append(f"  {u['name']}: folder {u.get('folder') or '-'}; title {u.get('title') or '(by the pattern)'}; "
-                     f"build routine {build}")
+        line = (f"  {u['name']}: folder {u.get('folder') or '-'}; title {u.get('title') or '(by the pattern)'}; "
+                f"build routine {build}")
+        if named:
+            line += f"; persona {u.get('persona') or routine.get('persona') or '-'}"
+        lines.append(line)
     if standing:
         lines += ["", "Standing sessions (not units: each takes what it covers, is started when first needed and is kept):"]
         lines += [f"  {s['name']}: covers {s['covers']}" for s in standing]

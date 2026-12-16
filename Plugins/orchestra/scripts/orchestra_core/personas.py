@@ -105,6 +105,19 @@ def files(pid: str, folder: str, suffix: str) -> dict[str, Path]:
         return {}
 
 
+def title(pid: str) -> str:
+    """A persona's title: `persona.json`'s `title` when it is a non-empty string, else its id with a capital first letter."""
+    root = find(pid)
+    if root is not None:
+        try:
+            given = json.loads((root / "persona.json").read_text()).get("title")
+        except (OSError, ValueError, AttributeError):
+            given = None
+        if isinstance(given, str) and given.strip():
+            return given.strip()
+    return pid[:1].upper() + pid[1:]
+
+
 def routine_files(pid: str) -> dict[str, Path]:
     return files(pid, "routines", ".toml")
 

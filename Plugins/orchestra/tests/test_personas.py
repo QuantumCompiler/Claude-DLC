@@ -238,6 +238,113 @@ class Personas(unittest.TestCase):
         draft = {"name": "mine", "text": ROUTINE}
         self.assertIn("no build skill named style", appdata.check(self.data, self.project, "build-routine", draft)["problems"][0])
 
+    # ---- a persona named by a conduct routine and its units
+
+    def conduct(self, text: str, name: str = "run") -> dict:
+        self.write(self.project / ".claude" / "orchestra" / "routines" / f"{name}.toml", text)
+        return routines.load(name, self.project, self.data)
+
+    def test_title_is_the_json_title_else_the_capitalised_id(self):
+        self.assertEqual(personas.title("atelier"), "Atelier")
+        self.write(self.persona / "persona.json", json.dumps({"id": "atelier", "title": "The Atelier"}))
+        self.assertEqual(personas.title("atelier"), "The Atelier")
+        self.write(self.persona / "persona.json", json.dumps({"title": "  "}))
+        self.assertEqual(personas.title("atelier"), "Atelier")
+
+    def test_conduct_persona_parses_on_a_routine_and_a_unit(self):
+        r = self.conduct('kind = "conduct"\nunit = "item"\npersona = "atelier"\n'
+                         '[[units]]\nname = "a"\npersona = "atelier"\n')
+        self.assertEqual((r["persona"], r["units"][0]["persona"]), ("atelier", "atelier"))
+
+    def test_a_bad_persona_id_is_refused(self):
+        for text in ('persona = "a b"\n', 'persona = ""\n', 'persona = 3\n', '[[units]]\nname = "a"\npersona = "-x"\n'):
+            with self.assertRaises(routines.RoutineError, msg=text):
+                routines.parse_routine('kind = "conduct"\nunit = "item"\n' + text)
+
+    def test_persona_is_refused_elsewhere(self):
+        with self.assertRaises(routines.RoutineError):
+            routines.parse_routine(ROUTINE + 'persona = "atelier"\n')
+        with self.assertRaises(routines.RoutineError):
+            routines.parse_routine('kind = "conduct"\nunit = "item"\n[[standing]]\nname = "s"\ncovers = "x"\n'
+                                   'persona = "atelier"\n')
+        with self.assertRaises(routines.RoutineError):
+            routines.parse_routine('kind = "flow"\npersona = "atelier"\n[[step]]\nid = "a"\nrun = "x"\n')
+
+    def test_load_and_check_report_an_unknown_and_a_switched_off_persona(self):
+        text = 'kind = "conduct"\nunit = "item"\n[[units]]\nname = "a"\npersona = "ghost"\n'
+        with self.assertRaises(routines.RoutineError) as ctx:
+            self.conduct(text)
+        self.assertIn("no plugin ghost", str(ctx.exception))
+        self.assertTrue(any("no plugin ghost" in p for p in routines.check(self.project, self.data)))
+        self.write(self.project / ".claude" / "orchestra" / "routines" / "run.toml",
+                   'kind = "conduct"\nunit = "item"\npersona = "atelier"\n')
+        self.switch([])
+        with self.assertRaises(routines.RoutineError) as ctx:
+            routines.load("run", self.project, self.data)
+        self.assertIn("switched off", str(ctx.exception))
+        self.assertIn("personas.enabled", str(ctx.exception))
+        self.assertTrue(any("switched off" in p for p in routines.check(self.project, self.data, "run")))
+        self.assertIn("run", routines.listing(self.project, self.data))
+
+    def test_rules_text_for_a_unit_with_a_persona(self):
+        from orchestra_core import conduct
+        base = 'kind = "conduct"\nunit = "item"\n'
+        r = self.conduct(base + '[[units]]\nname = "a"\npersona = "atelier"\n'
+                         '[[units]]\nname = "b"\ntitle = "Bee"\npersona = "atelier"\n'
+                         '[[units]]\nname = "c"\npersona = "atelier"\nbuild_routine = "mine"\n')
+        text = "\n".join(conduct.routine_lines(r, "", None))
+        self.assertIn("Item 'a': title its session by the pattern with 'Atelier: ' in front, from the item's name 'a'; "
+                      "it works as Atelier; it builds with Atelier's routines (atelier:item): "
+                      "foundry:build --routine atelier:<name> with --job and --files for the item", text)
+        self.assertIn("Item 'b': title its session 'Bee'; it works as Atelier", text)
+        self.assertIn("Item 'c': title its session by the pattern with 'Atelier: ' in front, from the item's name 'c'; "
+                      "put foundry:build --routine mine in that session's <TASK> (with --job and --files for the item); "
+                      "it works as Atelier.", text)
+
+    def test_a_routine_level_persona(self):
+        from orchestra_core import conduct
+        r = self.conduct('kind = "conduct"\nunit = "item"\npersona = "atelier"\n[[units]]\nname = "a"\n'
+                         '[[units]]\nname = "z"\npersona = "atelier"\n')
+        text = "\n".join(conduct.routine_lines(r, "", None))
+        self.assertIn("Each item's session that is not listed with its own works as Atelier, is titled by the "
+                      "pattern with 'Atelier: ' in front, and builds with Atelier's routines (atelier:item)", text)
+        r = self.conduct('kind = "conduct"\nunit = "item"\npersona = "atelier"\nbuild_routine = "mine"\n')
+        text = "\n".join(conduct.routine_lines(r, "", None))
+        self.assertIn("works as Atelier, is titled by the pattern with 'Atelier: ' in front: say so", text)
+        self.assertNotIn("builds with Atelier", text)
+
+    def test_no_persona_leaves_the_rules_and_units_unchanged(self):
+        from orchestra_core import conduct
+        r = self.conduct('kind = "conduct"\nunit = "item"\n[[units]]\nname = "a"\n')
+        text = "\n".join(conduct.routine_lines(r, "", None))
+        self.assertNotIn("works as", text)
+        self.assertIn("Item 'a': title its session by the pattern, from the item's name 'a'.", text)
+        self.assertNotIn("persona", conduct.units_text(r))
+        self.assertEqual(conduct.routine_lines(r, "", None), [
+            "", f"Conduct routine run ({r.get('source', '?')}: {r.get('path')}):",
+            "- Item 'a': title its session by the pattern, from the item's name 'a'."])
+        self.assertEqual(conduct.units_text(r), "Conduct routine run: 1 item unit(s), 0 standing session(s).\n"
+                         "  a: folder -; title (by the pattern); build routine none")
+
+    def test_a_unit_persona_with_the_routines_build_routine_builds_with_that(self):
+        from orchestra_core import conduct
+        r = self.conduct('kind = "conduct"\nunit = "item"\nbuild_routine = "mine"\n'
+                         '[[units]]\nname = "a"\npersona = "atelier"\n')
+        text = "\n".join(conduct.routine_lines(r, "", None))
+        self.assertIn("it works as Atelier.", text)
+        self.assertNotIn("builds with Atelier", text)
+
+    def test_units_text_shows_the_persona(self):
+        from orchestra_core import conduct
+        r = self.conduct('kind = "conduct"\nunit = "item"\npersona = "atelier"\n[[units]]\nname = "a"\n'
+                         '[[units]]\nname = "b"\npersona = "atelier"\n')
+        text = conduct.units_text(r)
+        self.assertIn("a: folder -; title (by the pattern); build routine none; persona atelier", text)
+        r = self.conduct('kind = "conduct"\nunit = "item"\n[[units]]\nname = "a"\n[[units]]\nname = "b"\n'
+                         'persona = "atelier"\n')
+        self.assertIn("a: folder -; title (by the pattern); build routine none; persona -", conduct.units_text(r))
+        self.assertIn("persona atelier", routines.show("run", self.project, self.data))
+
 
 if __name__ == "__main__":
     unittest.main()

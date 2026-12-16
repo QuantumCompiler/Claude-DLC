@@ -199,6 +199,7 @@ start_next_without_asking = false
 conductor_model = "claude-sonnet-5-5"               # see below
 verify = ["git ls-remote origin {branch}", "gh pr view {pr} --json state,mergeable", "gh pr checks {pr}"]
 branch_rule = "Name it <prefix>/<kind>/<short-name>."  # optional, 0.12.0: how a session names its branch
+persona = "foundry"                                  # optional, 0.21.0: every unit's, unless the unit names its own
 ```
 
 `/orchestra:conduct --routine sovereign-releases` then:
@@ -218,6 +219,13 @@ branch_rule = "Name it <prefix>/<kind>/<short-name>."  # optional, 0.12.0: how a
   branch it pushes or opens a pull request from by that rule, renaming or creating it before the first push, and the
   conductor's rules say so. Branches already open keep their names. Without the key nothing changes.
 
+- **names a persona (0.21.0).** `persona` is the id of a plugin with a `persona.json`, on the routine or on a
+  `[[units]]` table (a unit's own wins; not on `[[standing]]`, build or flow routines). The conductor titles that
+  session by the pattern with `<Title>: ` in front (`<Title>` is `persona.json`'s `title`, else the id with a capital
+  first letter; a unit's own `title` is kept as written), says it works as `<Title>` and, when no `build_routine`
+  applies, that it builds with the persona's routines (`<id>:<name>`). Build routines are resolved as before.
+  `routines load` and `routines check` report a persona that is not installed or is switched off.
+
 What does not change: one level of nesting, every question through the conductor, checks before telling,
 finished sessions kept, standing permissions off until you turn them on.
 
@@ -233,6 +241,7 @@ verify_no_checks = "pass"
 name = "Orchestra"              # required, unique among units and standing
 folder = "Plugins/orchestra"    # optional
 title = "Orchestra"             # optional: the session's title, instead of title_pattern
+persona = "foundry"             # optional, 0.21.0: instead of the top-level persona
 build_routine = "orchestra"     # optional: instead of the top-level build_routine
 
 [[standing]]
