@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.19.3
+
+- **Opening an atlas no longer takes you away from the hub.** `POST /api/open-artifact` now runs
+  `open https://claude.ai/artifact/<id>`, so macOS gives the address to your default browser and the desktop app stays
+  on the hub. Before, `open claude://...` navigated the whole window to the artifact with no way back. The address
+  checks are as before.
+
 ## 0.19.2
 
 - The hub's "Open the atlas" opens the artifact in the desktop app, signed in, when the hub is open on this Mac: the
