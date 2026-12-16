@@ -48,7 +48,7 @@ def make_plan(out, files, live):
         if size > MAX_FILE: sys.exit(f'{p}: {size:,} bytes is over the {MAX_FILE // (1 << 20)} MiB one file may be')
         send.append((rel, p, size))
     index = [s for s in send if s[0] == 'index.html']
-    rest = [s for s in send if s[0] != 'index.html']
+    rest = [s for s in send if s[0] != 'index.html']    # sorted: tickets/search.<n>.json comes before tickets/search.json ('1'..'9' < 'j'), so the shards go live first
     seq = index + rest if first else rest + index       # a new artifact needs index.html first; a page never points at tickets not yet sent
     batches, cur, cur_bytes = [], [], 0
     for rel, p, size in seq:

@@ -14,7 +14,7 @@ def build(name, cfg, *extra):
     page = (out / 'index.html').read_text() if (out / 'index.html').exists() else ''
     tj = ''
     for p in sorted((out / 'tickets').glob('*.json')) if (out / 'tickets').exists() else []:
-        if p.name in ('search.json', 'built-files.json'): continue
+        if p.name == 'built-files.json' or re.fullmatch(r'search(\.\d+)?\.json', p.name): continue
         d = json.loads(p.read_text()); tj += d['list'] + ''.join(v['main'] + v['rail'] for v in d['tickets'].values())
     return r, page, tj, out
 def check(name, ok):

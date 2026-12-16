@@ -7,7 +7,8 @@ Usage:
 
   --config   the project's settings (see assets/atlas.example.json)
   --out      the folder to write: <dir>/index.html, and <dir>/tickets/ with one JSON per group (its
-             tickets' rendered bodies, loaded when a ticket is shown), search.json (the home search) and
+             tickets' rendered bodies, loaded when a ticket is shown), search.json (the home search: a list, or
+             {"shards": ["search.1.json", ...]} when the list is over SHARD_BYTES, each shard a list) and
              built-files.json (the record of the build: {"plugin": the plugin's version, "commit": HEAD of --root, "" outside
              git, "sources": a sha256 over the git object ids of the config, documents and queue folder at HEAD ("" outside git), "files": every file the build wrote, "summary": {"closed", "total", "building", "needs_you"}: the home page's figures, for the Library}; an older build's bare list of files, or a record without a summary, is read too). Serve the folder to look at it; it is not
              committed as one file, it is published as a version of the artifact
@@ -50,6 +51,8 @@ import argparse, datetime, html, json, os, pathlib, posixpath, re, sys
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import gate, render, sources
+
+SHARD_BYTES = 8 * 1024 * 1024   # one search shard, in UTF-8 bytes (tests run the build with a lower value)
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument('--config', required=True); ap.add_argument('--out', required=True); ap.add_argument('--root', default='.')
@@ -704,7 +707,18 @@ for g, ts in byg.items():
     loaded.append(gj['list'] + ''.join(v['main'] + v['rail'] for v in gj['tickets'].values()))
     put(f'tickets/{g}.json', json.dumps(gj, ensure_ascii=False))
 flat = lambda b: re.sub(r'\s+', ' ', re.sub(r'[#>*`|\[\]_\\-]+', ' ', b or '')).strip()[:1500]
-put('tickets/search.json', json.dumps([{'a': t['anchor'], 'k': t['key'], 't': t['title'], 's': render.state_of(t)[0], 'w': render.state_of(t)[1], 'g': grp(t), 'x': flat(t.get('body'))} for t in TICKETS], ensure_ascii=False))
+entries = [json.dumps({'a': t['anchor'], 'k': t['key'], 't': t['title'], 's': render.state_of(t)[0], 'w': render.state_of(t)[1], 'g': grp(t), 'x': flat(t.get('body'))}, ensure_ascii=False) for t in TICKETS]
+shards, cur, cur_bytes = [], [], 2          # a shard is a whole file: its brackets and separators count; an entry is never cut
+for e in entries:
+    n = len(e.encode('utf-8')) + 2
+    if cur and cur_bytes + n > SHARD_BYTES: shards.append(cur); cur, cur_bytes = [], 2
+    cur.append(e); cur_bytes += n
+shards.append(cur)
+if len(shards) == 1:
+    put('tickets/search.json', '[' + ', '.join(shards[0]) + ']')
+else:
+    for i, s in enumerate(shards, 1): put(f'tickets/search.{i}.json', '[' + ', '.join(s) + ']')
+    put('tickets/search.json', json.dumps({'shards': [f'search.{i}.json' for i in range(1, len(shards) + 1)]}))
 old = OUT / 'tickets/built-files.json'
 if old.exists():                    # a file an earlier build wrote and this one did not is stale: remove it
     for f in gate.read_record(old)['files']:        # the record is {"plugin", "commit", "files"}, or an older build's bare list

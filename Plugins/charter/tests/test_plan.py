@@ -40,6 +40,18 @@ class PlanTests(unittest.TestCase):
 
     def sent(self, p): return [f['as'] for b in p['batches'] for f in b]
 
+    def test_search_json_goes_after_the_shards_it_names(self):
+        self.files = {'index.html': 'page', 'tickets/search.json': '{"shards": []}', 'tickets/search.1.json': '[]', 'tickets/search.2.json': '[]'}
+        self.write(self.files)
+        for live in (None, {'index.html': {'path': 'index.html', 'sha256': 'x'}}):
+            with mock.patch.object(plan, 'MAX_FILES', 1):       # every file is its own call: the order is the order of the calls
+                p = self.make(live)
+            s = self.sent(p)
+            self.assertGreater(s.index('tickets/search.json'), s.index('tickets/search.2.json'))
+            self.assertGreater(s.index('tickets/search.json'), s.index('tickets/search.1.json'))
+            self.assertTrue(all(len(b) == 1 for b in p['batches']))
+        self.assertEqual(self.sent(p)[-1], 'index.html')        # on a republish
+
     def test_a_first_publish_sends_everything_with_index_first(self):
         p = self.make(None)
         self.assertEqual(len(p['batches']), 1)
