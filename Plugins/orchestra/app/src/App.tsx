@@ -42,7 +42,7 @@ function useKeepAlive(): boolean {
   const [down, setDown] = useState(false)
   useEffect(() => {
     const timer = setInterval(() => {
-      get('/api/ping').then(() => setDown(false), () => setDown(true))
+      get('api/ping').then(() => setDown(false), () => setDown(true))
     }, 30000)
     return () => clearInterval(timer)
   }, [])

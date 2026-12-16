@@ -31,7 +31,7 @@ function Block({ title, text, open }: { title: string; text: string; open?: bool
 }
 
 export function Run({ session, run }: { session: string; run: string }) {
-  const state = usePoll<RunData>(`/api/run?session=${encodeURIComponent(session)}&run=${encodeURIComponent(run)}`)
+  const state = usePoll<RunData>(`api/run?session=${encodeURIComponent(session)}&run=${encodeURIComponent(run)}`)
   return (
     <Loader state={state}>
       {d => {

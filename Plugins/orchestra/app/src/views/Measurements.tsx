@@ -37,7 +37,7 @@ function Difference({ task }: { task: Task }) {
 }
 
 export function Measurements() {
-  const state = usePoll<Data>('/api/measurements')
+  const state = usePoll<Data>('api/measurements')
   return (
     <>
       <PageHeader title="Measurements" />

@@ -28,7 +28,7 @@ function Breakdown({ title, map }: { title: string; map: Record<string, number> 
 }
 
 export function Costs() {
-  const state = usePoll<{ rates_read_on: string; sessions: Session[] }>('/api/costs')
+  const state = usePoll<{ rates_read_on: string; sessions: Session[] }>('api/costs')
   return (
     <>
       <PageHeader

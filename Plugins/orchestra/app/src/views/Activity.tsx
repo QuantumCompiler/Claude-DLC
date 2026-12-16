@@ -13,7 +13,7 @@ const COLUMNS: Column<Event>[] = [
 ]
 
 export function Activity() {
-  const state = usePoll<{ events: Event[] }>('/api/activity')
+  const state = usePoll<{ events: Event[] }>('api/activity')
   return (
     <>
       <PageHeader title="Activity" />

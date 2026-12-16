@@ -106,7 +106,7 @@ class SettingsPageServerTest(unittest.TestCase):
         self.assertEqual(headers['cache-control'], 'no-store')
         self.assertEqual(body, ':root { --ink-accent: red }')
         page = self.fetch(f'/?t={self.token}')[2]
-        self.assertIn('<link rel="stylesheet" href="/custom.css"></head>', page)
+        self.assertIn('<link rel="stylesheet" href="custom.css"></head>', page)
         self.assertLess(page.index('<script'), page.index('custom.css'))
         for path in ('/ui/custom.css', '/ui/secret.txt', '/secret.txt', '/custom.css/../ui/secret.txt'):
             status, _, body = self.fetch(path, token=True)

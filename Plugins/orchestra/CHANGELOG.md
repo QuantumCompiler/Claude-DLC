@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.1
+
+- The app asks for its data and the custom stylesheet by relative addresses (`api/…`, `custom.css`), so it also works when served under a path, as the hub will.
+
 ## 0.12.0
 
 - **A conduct routine can say how branches are named**, with the new optional key `branch_rule` (a non-empty one-line string). Each nested session's brief then gets a rule to name the branch it pushes by it, renaming or creating it before the first push, and the conductor's rules say so. Branches already open keep their names. `routines show` prints it. Without the key, brief and rules are unchanged.

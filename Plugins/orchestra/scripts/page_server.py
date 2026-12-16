@@ -175,7 +175,7 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
             """The built page, with the token, and a link to custom.css after the built-in styles when the file exists."""
             text = page.replace('__TOKEN__', '' if remote else token)
             if self._custom_css() is not None:
-                link = f'<link rel="stylesheet" href="/{CUSTOM_CSS}">'
+                link = f'<link rel="stylesheet" href="{CUSTOM_CSS}">'
                 text = text.replace('</head>', link + '</head>', 1) if '</head>' in text else text + link
             return text.encode()
 
