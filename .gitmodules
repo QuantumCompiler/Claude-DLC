@@ -5,3 +5,27 @@
 	path = MCP/superpowers
 	url = https://github.com/obra/superpowers.git
 	branch = main
+[submodule "MCP/AutoRAG"]
+	path = MCP/AutoRAG
+	url = https://github.com/Marker-Inc-Korea/AutoRAG.git
+	branch = main
+[submodule "MCP/swiftlens"]
+	path = MCP/swiftlens
+	url = https://github.com/swiftlens/swiftlens.git
+	branch = main
+[submodule "MCP/gitdiagram"]
+	path = MCP/gitdiagram
+	url = https://github.com/ahmedkhaleel2004/gitdiagram.git
+	branch = main
+[submodule "MCP/mcp-for-blender"]
+	path = MCP/mcp-for-blender
+	url = https://github.com/ahujasid/mcp-for-blender.git
+	branch = main
+[submodule "MCP/unity-mcp"]
+	path = MCP/unity-mcp
+	url = https://github.com/CoplayDev/unity-mcp.git
+	branch = beta
+[submodule "MCP/mcp-unity"]
+	path = MCP/mcp-unity
+	url = https://github.com/CoderGamester/mcp-unity.git
+	branch = main

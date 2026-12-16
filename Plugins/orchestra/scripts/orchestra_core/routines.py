@@ -230,11 +230,18 @@ def pick_skills(routine: dict, known: dict, files: list[str]) -> tuple[list[dict
 def read_job(text: str, drop: list[str]) -> tuple[str, str]:
     """A job file, raw: (its first '# ' title, its text without the headings named in `drop` and what is under them)."""
     lines = text.splitlines()
+    meta: dict[str, str] = {}
     if lines and lines[0].strip() == "---":  # front matter (a ticket's header) is not the job
         end = next((i for i, ln in enumerate(lines[1:], 1) if ln.strip() == "---"), None)
         if end is not None:
+            for ln in lines[1:end]:
+                if ":" in ln:
+                    k, v = ln.split(":", 1)
+                    meta[k.strip().lower()] = v.strip().strip("'\"")
             lines = lines[end + 1:]
-    title = next((ln[2:].strip() for ln in lines if ln.startswith("# ")), "")
+    title = next((ln[2:].strip() for ln in lines if ln.startswith("# ")), "") or meta.get("title", "")
+    if title and meta.get("number") and f"#{meta['number']}" not in title:
+        title += f" (#{meta['number']})"
     dropped = {d.strip().lower() for d in drop}
     out, cut_level = [], None
     for ln in lines:
