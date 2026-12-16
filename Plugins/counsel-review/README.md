@@ -235,8 +235,9 @@ Add `--json` for a result a script can read. It's the same server and the same d
 
 `python3 scripts/counsel.py gate --repo <folder> --base <commit> --routine <name>` runs a self review of the
 folder's change (everything that differs from `--base`, uncommitted work included) in a Claude Code run of its
-own that does the whole review in one session (it does not use Orchestra's engine yet), waits for it and prints one JSON object: the run id, its counts and its findings. Orchestra's
-`/orchestra:build` uses it as its review stage (`## Review gate: counsel-review <routine>`). Its options:
+own that does the whole review in one session (not on Orchestra's engine), waits for it and prints one JSON object: the run id, its counts and its findings. It is for scripts.
+`/orchestra:build`'s review gate (`## Review gate: counsel-review <routine>`) no longer uses it: from Orchestra
+0.13.0 it runs the `review` job pack. Its options:
 
 - `--model <id>` pins the model; the reviewers inherit it.
 - `--session-id <uuid>` keeps the run's session under that id, so the caller can price it from its transcript.

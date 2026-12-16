@@ -187,7 +187,7 @@ def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = 
         nxt = state["next"]
         gate = state.get("gate")
         if nxt.get("agent") and nxt["mode"] == "review" and gate and not gate.get("fell_back"):
-            if gate_fn is run_gate and counsel_script() is None:
+            if gate_fn is run_gate and not gate_available():
                 with pb.update(data_dir, session) as box:
                     box["data"]["gate"]["fell_back"] = "counsel-review is not installed where Orchestra can find it"
                 _log(data_dir, session, action="gate_fell_back")
@@ -204,6 +204,7 @@ def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = 
                 with pb.update(data_dir, session) as box:
                     st = box["data"]
                     pb.give_back_pending(st)
+                    _gate_sessions(st, getattr(exc, "sessions", []))
                     if failures >= AGENT_ATTEMPTS:
                         st["aborted"] = True
                         pb._finish(st, f"the counsel-review gate failed {failures} times: {exc}")
@@ -217,11 +218,9 @@ def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = 
                 keep = ("level", "title", "file", "start_line", "end_line", "skills")
                 found = [{k: f.get(k) for k in keep} for f in result.get("findings", [])]
                 st["gate"]["runs"].append({
-                    "run_id": result["run_id"], "session": result.get("session_id"), "counts": result.get("counts"),
+                    "run_id": result["run_id"], "counts": result.get("counts"),
                     "findings": found, "blocking": [f for f in found if f["level"] in st["gate"]["fix_levels"]]})
-                if result.get("session_id"):
-                    st.setdefault("headless", []).append({"session": result["session_id"], "stage": "review",
-                                                          "mode": "gate"})
+                _gate_sessions(st, result.get("sessions"))
                 pb.after_review(st, verdict, issues)
                 if st["done"]:
                     _log(data_dir, session, action="finished", outcome=st["outcome"])
@@ -299,69 +298,96 @@ def run_check(data_dir: Path, session: str, n: int) -> tuple[int, str, str]:
 # ------------------------------------------------------------------ counsel-review gate
 
 
-COUNSEL_DATA = Path.home() / ".claude" / "plugins" / "data" / "counsel-review-counsel-review-local"
+GATE_PLUGIN = "counsel-review"
+GATE_PACK = f"{GATE_PLUGIN}:review"
+GATE_POLL_S = 30
 
 
-def counsel_script() -> Path | None:
-    """counsel-review's counsel.py: ORCHESTRA_COUNSEL_SCRIPT, else the plugin next to this one, else installed."""
-    env = os.environ.get("ORCHESTRA_COUNSEL_SCRIPT")
-    if env:
-        return Path(env) if Path(env).is_file() else None
-    sibling = PLUGIN_ROOT.parent / "counsel-review" / "scripts" / "counsel.py"
-    if sibling.is_file():
-        return sibling
+def gate_available() -> bool:
+    """Whether counsel-review (a version with the review job pack) is beside Orchestra or installed."""
+    from . import packs  # packs imports this module
+
     try:
-        installed = json.loads((ledger.config_dir() / "plugins" / "installed_plugins.json").read_text())
-    except (OSError, json.JSONDecodeError):
-        return None
-    entries = (installed.get("plugins", installed) or {}).get("counsel-review@counsel-review-local") or []
-    for e in sorted(entries, key=lambda e: e.get("lastUpdated", ""), reverse=True):
-        p = Path(e.get("installPath", "")) / "scripts" / "counsel.py"
-        if p.is_file():
-            return p
-    return None
+        packs.find_plugin(GATE_PLUGIN)
+    except packs.PackError:
+        return False
+    return True
 
 
-def gate_command(state: dict, script: Path, model: str | None, session_id: str) -> list[str]:
+def gate_input(state: dict) -> dict:
+    """What the review pack is started with: a self review of the run's change."""
     g = state["gate"]
-    cmd = [sys.executable, str(script), "gate", "--repo", state["project"], "--base", state["base_commit"],
-           "--routine", g["routine"], "--session-id", session_id, "--timeout", str(AGENT_TIMEOUT_S)]
-    if model:
-        cmd += ["--model", model]
-    for p in (state.get("inventory_path"), state.get("brief_path")):
-        if p:  # what Orchestra already knows about the area: the reviewers read it as background
-            cmd += ["--context", p]
+    want = {"mode": "self", "repo": state["project"], "base": state["base_commit"], "routine": g["routine"],
+            # what Orchestra already knows about the area: the reviewers read it as background
+            "context": [p for p in (state.get("inventory_path"), state.get("brief_path")) if p]}
     if g["runs"]:  # a review after a fix: only the skills that blocked, told what they found
         skills = pb.gate_rerun_skills(state)
         if skills:
-            cmd += ["--skills", ",".join(skills)]
-        cmd += ["--from", g["runs"][-1]["run_id"], "--carry"]
-    return cmd
+            want["skills"] = skills
+        want |= {"previous": g["runs"][-1]["run_id"], "carry": True}
+    return {k: v for k, v in want.items() if v not in (None, "", [])}
+
+
+def _step_reason(folder: Path, error: str) -> str:
+    """The engine only says which script step failed; the step's log ends with why."""
+    m = re.match(r"Step (\S+) exited with code", error)
+    if not m:
+        return error
+    try:
+        lines = (folder / "logs" / f"{m.group(1)}.log").read_text().strip().splitlines()
+    except OSError:
+        return error
+    return f"{lines[-1].removeprefix('error: ')} ({error})" if lines else error
 
 
 def run_gate(state: dict, data_dir: Path, model: str | None) -> dict:
-    """Run counsel-review's gate (a self review of the run's change) and wait for it."""
-    script = counsel_script()
-    if script is None:
-        raise RunnerError("counsel-review is not installed where Orchestra can find it")
-    sid = str(uuid.uuid4())
-    cmd = gate_command(state, script, model, sid)
-    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PLUGIN_DATA"}
-    env["CLAUDE_PLUGIN_DATA"] = os.environ.get("ORCHESTRA_COUNSEL_DATA") or str(COUNSEL_DATA)
-    log = pb.state_run_dir(state, data_dir) / f"gate-{len(state['gate']['runs']) + 1}.log"
+    """Run counsel-review's review job pack on the engine and wait for it. Returns the review's run id, counts and
+    findings, and the engine's agent sessions (for the cost)."""
+    from . import packs
+
+    run = state["gate"].get("pack_run")  # a runner that died left its review going: take it up again
+    if not run or packs._load_state(packs.run_dir(data_dir, run)) is None:
+        want = pb.state_run_dir(state, data_dir) / f"gate-{len(state['gate']['runs']) + 1}.json"
+        want.write_text(json.dumps(gate_input(state), indent=2))
+        try:
+            run = packs.start(data_dir, GATE_PACK, want, state["session"], model)
+        except packs.PackError as exc:
+            raise RunnerError(str(exc)) from None
+        with pb.update(data_dir, state["session"]) as box:
+            box["data"]["gate"]["pack_run"] = run
+    folder = packs.run_dir(data_dir, run)
     try:
-        p = subprocess.run(cmd, cwd=state["project"], env=env, capture_output=True, text=True,
-                           timeout=AGENT_TIMEOUT_S + 120, stdin=subprocess.DEVNULL)
-    except subprocess.TimeoutExpired:
-        raise RunnerError("the counsel-review gate ran past its time limit") from None
-    log.write_text(p.stdout + "\n" + p.stderr)
+        out = packs.wait(data_dir, run, GATE_POLL_S)
+        while out["status"] == "running":  # the pack's own time limit ends it
+            out = packs.wait(data_dir, run, GATE_POLL_S)
+    except packs.PackError as exc:
+        raise RunnerError(str(exc)) from None
+    with pb.update(data_dir, state["session"]) as box:
+        box["data"]["gate"]["pack_run"] = None
+    sessions = [s["session"] for s in (packs._load_state(folder) or {}).get("sessions") or []]
+
+    def failed(why: str) -> RunnerError:
+        exc = RunnerError(why)
+        exc.sessions = sessions  # what the failed review cost is still the run's cost
+        return exc
+
+    result = out.get("result") or {}
+    if out["status"] == "empty":
+        raise failed(f"counsel-review: {out.get('error') or 'there was nothing to review'}")
+    if out["status"] != "pass":
+        raise failed("counsel-review: " + _step_reason(folder, out.get("error") or f"the review ended {out['status']}"))
     try:
-        result = json.loads(p.stdout)
-    except json.JSONDecodeError:
-        raise RunnerError(f"counsel-review's gate printed no result (exit code {p.returncode}; see {log})") from None
-    if result.get("error"):
-        raise RunnerError(f"counsel-review: {result['error']}")
-    return result
+        # a finished review has moved from its work folder (result.run_dir) into counsel-review's data folder
+        record = packs.find_plugin(GATE_PLUGIN)["data"] / "runs" / Path(result["run_id"]).name
+        found = json.loads((record / "findings.json").read_text())
+    except (KeyError, OSError, json.JSONDecodeError, packs.PackError) as exc:
+        raise failed(f"the review's findings could not be read ({exc}; see {folder})") from None
+    return {"run_id": result["run_id"], "sessions": sessions, "counts": found.get("counts") or result.get("counts"),
+            "findings": found.get("findings", [])}
+
+
+def _gate_sessions(state: dict, sessions) -> None:
+    state.setdefault("headless", []).extend({"session": s, "stage": "review", "mode": "gate"} for s in sessions or [])
 
 
 def main(data_dir: Path, session: str, run_id: str) -> int:

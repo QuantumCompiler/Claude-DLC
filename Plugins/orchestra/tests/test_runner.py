@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from orchestra_core import playbook as pb  # noqa: E402
+from orchestra_core import packs, playbook as pb  # noqa: E402
 from orchestra_core import runner  # noqa: E402
 
 from test_build import RULES, SETTINGS, make_repo  # noqa: E402
@@ -245,13 +245,13 @@ class GateTest(unittest.TestCase):
         results = list(results)
 
         def fn(state, data_dir, model):
-            self.gates.append({"model": model, "cmd": runner.gate_command(state, Path("/c/counsel.py"), model, "sid")})
+            self.gates.append({"model": model, "input": runner.gate_input(state)})
             r = results.pop(0)
             if isinstance(r, Exception):
                 raise r
             n = len(self.gates)
             counts = {lv: sum(1 for f in r if f["level"] == lv) for lv in pb.LEVELS}
-            return {"run_id": f"run{n}", "session_id": f"gate{n}", "counts": counts, "findings": r, "error": None}
+            return {"run_id": f"run{n}", "sessions": [f"gate{n}"], "counts": counts, "findings": r}
         return fn
 
     def test_rules_and_args(self):
@@ -274,13 +274,13 @@ class GateTest(unittest.TestCase):
         self.assertEqual(self.modes, ["inventory", "draft", "fix"])  # Orchestra's own reviewer never runs
         self.assertIn("clamp ignores lo > hi", self.prompts[-1])  # the finding is the fix round's brief
         self.assertIn("Evidence: no guard", self.prompts[-1])
-        first, second = self.gates[0]["cmd"], self.gates[1]["cmd"]
+        first, second = self.gates[0]["input"], self.gates[1]["input"]
         self.assertEqual(self.gates[0]["model"], "claude-sonnet-5-5")
-        self.assertNotIn("--from", first)
-        self.assertEqual(first.count("--context"), 2)  # the inventory and the brief
-        self.assertEqual(second[second.index("--skills") + 1], "bugs")  # only the skill that blocked
-        self.assertEqual(second[second.index("--from") + 1], "run1")
-        self.assertIn("--carry", second)
+        self.assertEqual((first["mode"], first["routine"], first["base"]), ("self", "sovereign", st["base_commit"]))
+        self.assertNotIn("previous", first)
+        self.assertEqual(len(first["context"]), 2)  # the inventory and the brief
+        self.assertEqual(second["skills"], ["bugs"])  # only the skill that blocked
+        self.assertEqual((second["previous"], second["carry"]), ("run1", True))
         self.assertTrue(st["done"])
         self.assertTrue(pb.passed(st), st["outcome"])
         self.assertEqual([h["session"] for h in st["headless"] if h["mode"] == "gate"], ["gate1", "gate2"])
@@ -302,18 +302,64 @@ class GateTest(unittest.TestCase):
         self.assertFalse(pb.passed(st))
 
     def test_falls_back_to_orchestras_reviewer_without_counsel(self):
-        with unittest.mock.patch.dict(os.environ, {"ORCHESTRA_COUNSEL_SCRIPT": str(self.base / "missing.py")}):
+        with unittest.mock.patch.object(runner, "gate_available", return_value=False):
             st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.agent)
         self.assertEqual(self.modes, ["inventory", "draft", "review"])
         self.assertTrue(pb.passed(st))
         self.assertIn("did not run (counsel-review is not installed", pb.report(st, self.data, None))
 
-    def test_finds_counsel_next_to_orchestra(self):
-        with unittest.mock.patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("ORCHESTRA_COUNSEL_SCRIPT", None)
-            found = runner.counsel_script()
+    def test_finds_the_review_pack_next_to_orchestra(self):
         if (ROOT.parent / "counsel-review").is_dir():
-            self.assertEqual(found, ROOT.parent / "counsel-review" / "scripts" / "counsel.py")
+            self.assertTrue(runner.gate_available())
+            self.assertEqual(packs.load_pack(runner.GATE_PACK)["plugin"]["name"], "counsel-review")
+
+    def engine(self, status, result=None, error=None, sessions=("a", "b")):
+        """Stands in for the pack engine: pack-start makes the run's folder, pack-wait says how it ended."""
+        self.started = []
+
+        def start(data_dir, pack, input_file, session, model):
+            self.started.append((pack, json.loads(input_file.read_text()), session, model))
+            folder = packs.run_dir(data_dir, "p1")
+            (folder / "logs").mkdir(parents=True)
+            (folder / "logs" / "prepare.log").write_text("error: no routine sovereign\n")
+            (folder / "state.json").write_text(json.dumps({"sessions": [{"session": x} for x in sessions]}))
+            return "p1"
+
+        answers = [{"status": "running"}, {"status": status, "result": result, "error": error}]
+        counsel = self.base / "counsel-data"  # where a finished review has moved to
+        return unittest.mock.patch.multiple(packs, start=start, wait=lambda *a: answers.pop(0),
+                                            find_plugin=lambda name: {"data": counsel})
+
+    def test_runs_the_review_pack_and_reads_its_findings(self):
+        review = self.base / "counsel-data" / "runs" / "r1"
+        review.mkdir(parents=True)
+        (review / "findings.json").write_text(json.dumps({"counts": {"critical": 1}, "findings": [CRIT]}))
+        with self.engine("pass", {"run_id": "r1", "run_dir": str(self.base / "gone")}):
+            out = runner.run_gate(pb.load(self.data, "s1"), self.data, "claude-sonnet-5-5")
+        self.assertEqual(out, {"run_id": "r1", "sessions": ["a", "b"], "counts": {"critical": 1}, "findings": [CRIT]})
+        pack, want, session, model = self.started[0]
+        self.assertEqual((pack, session, model), ("counsel-review:review", "s1", "claude-sonnet-5-5"))
+        self.assertEqual(want["repo"], str(self.repo.resolve()))
+        self.assertIsNone(pb.load(self.data, "s1")["gate"]["pack_run"])
+
+    def test_a_failed_review_says_why_and_keeps_its_cost(self):
+        with self.engine("fail", error="Step prepare exited with code 1 (log: x)"):
+            with self.assertRaises(runner.RunnerError) as got:
+                runner.run_gate(pb.load(self.data, "s1"), self.data, None)
+        self.assertIn("counsel-review: no routine sovereign", str(got.exception))
+        self.assertEqual(got.exception.sessions, ["a", "b"])
+
+    def test_takes_up_a_review_a_dead_runner_left(self):
+        review = self.base / "counsel-data" / "runs" / "r1"
+        review.mkdir(parents=True)
+        (review / "findings.json").write_text(json.dumps({"counts": {}, "findings": []}))
+        with self.engine("pass", {"run_id": "r1", "run_dir": str(self.base / "gone")}):
+            packs.start(self.data, "x", review / "findings.json", None, None)
+            with pb.update(self.data, "s1") as box:
+                box["data"]["gate"]["pack_run"] = "p1"
+            self.started.clear()
+            runner.run_gate(pb.load(self.data, "s1"), self.data, None)
+        self.assertEqual(self.started, [])
 
 
 if __name__ == "__main__":

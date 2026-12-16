@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.13.0
+
+- **The review gate runs the review job pack.** A build's `## Review gate` (or `--counsel`) starts counsel-review's
+  `review` pack on the engine, its reviewers side by side, instead of `counsel.py gate`'s single Claude Code session.
+  What fails and what passes is the same, and every agent of the review is counted in the run's cost, a failed
+  review's too. A runner that dies mid-review takes the same review up again.
+  `ORCHESTRA_COUNSEL_SCRIPT` and `ORCHESTRA_COUNSEL_DATA` are gone.
+
 ## 0.12.6
 
 - `page_server.py --preview PORT` for a one-click preview entry: the page needs no token, so anything on this

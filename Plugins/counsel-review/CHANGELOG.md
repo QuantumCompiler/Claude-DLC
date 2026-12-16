@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.2
+
+- Docs: from Orchestra 0.13.0 a build's review gate runs the `review` job pack. `counsel.py gate` stays, unchanged,
+  for older Orchestra and for other scripts.
+
 ## 0.13.1
 
 - Security: a `--preview` server, which needs no token link, refuses to start reviews. Since 0.12.0 it could.
