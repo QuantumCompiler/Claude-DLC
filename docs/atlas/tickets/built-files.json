@@ -1,7 +1,7 @@
 {
  "plugin": "0.2.2",
- "commit": "ee58c55dbfc0664c0bde1f6fb728f880405c9b4e",
- "sources": "cc33f0428cda25b71420169dd1f4776a5453ce42523a414c51b8fa1adf795ce0",
+ "commit": "d6c6f138d6a1227e9e9d20a1bbc86d8ce0f198ad",
+ "sources": "4e2337f2b49d8c8a22d0948baf43653682e1e4c1256093c7a0c4ab526238bba8",
  "summary": {
   "closed": 46,
   "total": 56,
@@ -15,7 +15,7 @@
   "tickets/charter-0-2-1.json",
   "tickets/charter-0-3.json",
   "tickets/counsel-review-0-13-1.json",
-  "tickets/counsel-review-0-14.json",
+  "tickets/foundry-0-16.json",
   "tickets/ink-0-5.json",
   "tickets/orchestra-0-12-6.json",
   "tickets/orchestra-0-13.json",
