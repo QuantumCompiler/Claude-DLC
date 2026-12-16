@@ -112,7 +112,8 @@ class AppServerTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn(f'content="{self.token}"', page)
         self.assertNotIn('__BUILD__', page)  # the page knows its version, to reload into a new one
-        self.assertIn('Routines &amp; Skills', page)
+        self.assertIn('<div id="root">', page)  # the React app; its views come from files under /assets/
+        self.assertIn('<title>Counsel Review</title>', page)
         self.assertEqual(self.raw('/', cookie=jar)[:2], (302, '/counsel-review'))
         self.assertEqual(self.raw('/counsel-review?t=' + self.token)[:2], (302, '/counsel-review'))
         # No cookie, a wrong one, or another host: no page, and no token in what comes back.
@@ -128,6 +129,74 @@ class AppServerTest(unittest.TestCase):
         self.assertEqual(self.call('GET', '/api/overview', token=False)[0], 403)
         self.assertEqual(self.call('GET', '/api/overview', host='evil.example:80')[0], 403)
         self.assertEqual(self.raw('/counsel-review', cookie=jar, host=f'localhost:{self.port}')[0], 200)
+
+    def test_the_old_page_stays_at_classic_behind_the_same_cookie(self):
+        jar = f'counsel_review={self.token}'
+        status, _, _, page = self.raw('/counsel-review/classic', cookie=jar)
+        self.assertEqual(status, 200)
+        self.assertIn(f'content="{self.token}"', page)
+        self.assertNotIn('__BUILD__', page)
+        self.assertIn('Routines &amp; Skills', page)
+        self.assertIn('<title>Counsel Review</title>', page)
+        self.assertEqual(self.raw('/counsel-review/classic?t=' + self.token)[:2], (302, '/counsel-review'))
+        for c, host in [(None, None), ('counsel_review=nope', None), (jar, 'evil.example:80')]:
+            status, _, set_cookie, body = self.raw('/counsel-review/classic', cookie=c, host=host)
+            self.assertIn(status, (401, 403))
+            self.assertIsNone(set_cookie)
+            self.assertNotIn(self.token, body)
+        self.assertEqual(self.raw('/counsel-review/classic', cookie=jar, host=f'localhost:{self.port}')[0], 200)
+
+    def policy(self, path, cookie):
+        c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=10)
+        c.request('GET', path, headers={'Host': f'127.0.0.1:{self.port}', 'Cookie': cookie})
+        r = c.getresponse()
+        r.read()
+        c.close()
+        return r.getheader('Content-Security-Policy')
+
+    def test_the_new_page_runs_no_inline_script_and_the_old_one_keeps_its_own(self):
+        jar = f'counsel_review={self.token}'
+        policy = self.policy('/counsel-review', jar)
+        script = [d for d in policy.split(';') if d.strip().startswith('script-src')][0]
+        self.assertEqual(script.strip(), "script-src 'self'")
+        self.assertNotIn("'unsafe-inline'", script)
+        self.assertIn("script-src 'unsafe-inline'", self.policy('/counsel-review/classic', jar))
+
+    def test_assets_come_from_the_pages_assets_folder_without_a_token(self):
+        tmp = Path(self.tmp.name) / 'built'
+        (tmp / 'assets').mkdir(parents=True)
+        (tmp / 'index.html').write_text('<div id="root"></div>')
+        (tmp / 'assets' / 'app.js').write_text('console.log(1)')
+        (tmp / 'assets' / 'app.css').write_text('a{}')
+        (tmp / 'assets' / 'x.exe').write_text('no')
+        (tmp / 'secret.js').write_text('no')
+        env = {**os.environ, 'CLAUDE_PLUGIN_DATA': str(Path(self.tmp.name) / 'data2')}
+        port = free_port()
+        proc = subprocess.Popen([sys.executable, str(SERVER), '--cwd', str(self.repo), '--idle', '3', '--port', str(port),
+                                 '--no-inbox', '--page', str(tmp / 'index.html')], stdout=subprocess.PIPE, text=True, env=env)
+        try:
+            json.loads(proc.stdout.readline())
+
+            def get(path, host=None):
+                c = http.client.HTTPConnection('127.0.0.1', port, timeout=10)
+                c.request('GET', path, headers={'Host': host or f'127.0.0.1:{port}'})  # no token, no cookie
+                r = c.getresponse()
+                out = (r.status, r.getheader('Content-Type'), r.getheader('Cache-Control'),
+                       r.getheader('X-Content-Type-Options'), r.read().decode())
+                c.close()
+                return out
+            self.assertEqual(get('/assets/app.js'), (200, 'text/javascript; charset=utf-8', 'no-store', 'nosniff', 'console.log(1)'))
+            self.assertEqual(get('/assets/app.css')[:2], (200, 'text/css; charset=utf-8'))
+            for path in ['/assets/../secret.js', '/assets/a%2Fb.js', '/assets/..%2Fsecret.js', '/assets/x.exe',
+                         '/assets/missing.js', '/assets/', '/assets/%5Capp.js']:
+                self.assertEqual(get(path)[0], 404, path)
+            self.assertEqual(get('/assets/app.js', host='evil.example:80')[0], 403)
+            # The API still wants the token.
+            self.assertEqual(get('/api/overview')[0], 403)
+        finally:
+            proc.kill()
+            proc.wait()
+            proc.stdout.close()
 
     def test_mod_state_reaches_the_page_and_page_events_reach_the_mod(self):
         got = {}

@@ -3,7 +3,7 @@ export { Button, IconButton, type ButtonProps, type ButtonVariant } from './comp
 export { Card, Panel, StatCard, type CardProps } from './components/Card'
 export { Badge, LevelBadge, type Tone, type Level } from './components/Badge'
 export { TextField, SearchBar, Select, Toggle } from './components/Field'
-export { AppShell, SideNav, Tabs, PageHeader, type NavItem } from './components/Nav'
+export { AppShell, SideNav, TabBar, Tabs, PageHeader, type NavItem } from './components/Nav'
 export { Table, type Column } from './components/Table'
 export { Banner, EmptyState, Progress, Spinner, Toast } from './components/Feedback'
 export { Stack, Grid, Section, Mono } from './components/Layout'

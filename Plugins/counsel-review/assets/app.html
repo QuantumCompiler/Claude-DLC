@@ -6,7 +6,7 @@
 <meta name="token" content="__TOKEN__">
 <meta name="build" content="__BUILD__">
 <meta name="phone" content="__PHONE__">
-<title>counsel-review</title>
+<title>Counsel Review</title>
 <style>
   :root {
     --bg: #f7f7f5; --panel: #ffffff; --text: #1f2328; --dim: #6a737d; --line: #d9dbde;
@@ -774,7 +774,7 @@
 </head>
 <body>
 <header>
-  <a class="brand" href="#/">counsel-review</a>
+  <a class="brand" href="#/">Counsel Review</a>
   <nav id="nav">
     <a href="#/" data-view="home">Home</a>
     <a href="#/reviews" data-view="reviews">Reviews<span class="nav-count" id="nav-inbox" hidden></span></a>
@@ -942,10 +942,12 @@
     var view = parts[0] || 'home';
     return { view: view === 'auto' ? 'automation' : view, rest: parts.slice(1) };  // #/auto: its old address
   }
+  var MOVED = ['home'];  // the views the new page (app/) draws; keep in step with MOVED in app/src/App.tsx
   function go(hash) { if (location.hash === hash) show(); else location.hash = hash; }
   function show() {
     timers.forEach(clearInterval); timers = [];
     var r = route();
+    if (MOVED.indexOf(r.view) >= 0) { location.replace('/counsel-review' + location.hash); return; }
     current = r.view;
     document.querySelectorAll('#nav a').forEach(function (a) { a.classList.toggle('on', a.dataset.view === r.view); });
     viewEl.textContent = '';
@@ -5176,7 +5178,7 @@
     if (!editing()) { location.reload(); return; }
     if (updateBar) return;
     updateBar = el('div', 'update-bar');
-    updateBar.appendChild(el('span', '', 'counsel-review was updated. Reload to use the new version; anything unsaved here is lost.'));
+    updateBar.appendChild(el('span', '', 'Counsel Review was updated. Reload to use the new version; anything unsaved here is lost.'));
     updateBar.appendChild(button('Reload', 'primary', function () { location.reload(); }));
     document.body.appendChild(updateBar);
   }

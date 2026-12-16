@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import {
-  AppShell, Badge, Banner, Button, Card, EmptyState, Grid, IconButton, LevelBadge, Mono, PageHeader, Panel,
-  Progress, SearchBar, Section, Select, SideNav, Spinner, Stack, StatCard, Table, Tabs, TextField, Toast, Toggle,
-  useTheme, type Column, type Level, type Theme,
+  AppShell, Badge, Banner, Button, Card, EmptyState, Grid, Icon, IconButton, LevelBadge, Mono, PageHeader, Panel,
+  Progress, SearchBar, Section, Select, SideNav, Spinner, Stack, StatCard, TabBar, Table, Tabs, TextField, Toast, Toggle,
+  useTheme, type Column, type IconName, type Level, type Theme,
 } from '@ink/react'
 import { tokens } from '@ink/tokens'
 
@@ -15,7 +15,10 @@ const SECTIONS = [
   { id: 'cards', label: 'Cards and badges', icon: 'home' as const, group: 'Components' },
   { id: 'tables', label: 'Tables', icon: 'list' as const, group: 'Components' },
   { id: 'feedback', label: 'Feedback', icon: 'info' as const, group: 'Components' },
+  { id: 'icons', label: 'Icons and tab bar', icon: 'sparkle' as const, group: 'Components' },
 ]
+
+const ICON_NAMES: IconName[] = ['search', 'close', 'check', 'chevron', 'plus', 'info', 'alert', 'home', 'list', 'gear', 'chart', 'doc', 'bolt', 'sliders', 'sparkle', 'bag']
 
 export function Gallery() {
   const [theme, setTheme] = useTheme()
@@ -25,6 +28,7 @@ export function Gallery() {
     <AppShell
       name="Ink"
       nav={<SideNav items={SECTIONS} current={current} onSelect={go} />}
+      tabs={<TabBar items={SECTIONS.slice(0, 5)} current={current} onSelect={go} />}
       footer={<Select label="Theme" value={theme} onChange={e => setTheme(e.target.value as Theme)}
         options={[{ value: 'system', label: 'Follow the system' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />}
     >
@@ -38,7 +42,25 @@ export function Gallery() {
       <Cards />
       <Tables />
       <Feedback />
+      <Icons />
     </AppShell>
+  )
+}
+
+function Icons() {
+  return (
+    <Section id="icons" title="Icons and tab bar">
+      <Card title="Icons" subtitle="16-unit line icons in currentColor">
+        <Grid min="120px">
+          {ICON_NAMES.map(n => (
+            <Stack key={n} row align="center" gap={2}><Icon name={n} /><Mono>{n}</Mono></Stack>
+          ))}
+        </Grid>
+      </Card>
+      <Banner tone="info" title="Tab bar">
+        On a narrow screen (720 or less) the side navigation gives way to a TabBar fixed at the bottom: icon over label, the count, the current one marked. Narrow this window to see it.
+      </Banner>
+    </Section>
   )
 }
 

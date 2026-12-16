@@ -264,6 +264,8 @@ Posting is the one step that matters. The server can't tell who is asking, so th
 
 `/cr` opens counsel-review's home page; every other command opens its own view of the same app. In the desktop app it opens in Claude's browser pane; in a terminal, in your browser. Each view links to the others from the bar at the top.
 
+The app is React on Ink, the house design system: its source is in `app/`, built by Vite into the committed `app/dist/` with `cd app && npm install && npm run build`. Installing the plugin needs only Python, because `app/dist/` is committed. Ink is copied into `app/vendor/ink/` by `node Ink/scripts/sync.mjs Plugins/counsel-review/app` and is never edited by hand. The app is moving over one view at a time: Home is in it; the views not moved yet are still served by the old page, at `/counsel-review/classic`.
+
 | View | Shows |
 | --- | --- |
 | **Home** | Reviews running now, each as a card with its progress; **Waiting for your review**; the latest review of this repository; and a card for each view |
@@ -412,7 +414,8 @@ How it works: the mod starts one small server for the session (`scripts/page_ser
 | `skills/send` | Run by the app's Generate report and Post: writes the comments Claude owes and generates the report, or shows the report's draft and posts it only on your yes |
 | `scripts/counsel.py` | The helper: collects the change (a worktree for peer mode), keeps run state, checks every finding against the real file, removes duplicates, renders the report, builds and posts comments |
 | `hooks/register.tsx` | The mod: the `/counsel-review` command, the status line, and the web app's bridge (its server, the creator's model, starting reviews) |
-| `scripts/page_server.py`, `assets/app.html` | The web app: its server and its one page; `counsel_core/archive.py` reads and deletes saved reviews for it, `counsel_core/search.py` searches reviews, findings, routines and skills |
+| `app/` | The web app's source: React and TypeScript on Ink, built into the committed `app/dist/` (`cd app && npm install && npm run build`). `app/vendor/ink/` is copied by `node Ink/scripts/sync.mjs Plugins/counsel-review/app` and never edited by hand |
+| `scripts/page_server.py`, `assets/app.html` | The web app's server, which serves `app/dist/`; and the old page, `assets/app.html`, which serves the views not moved into `app/` yet at `/counsel-review/classic`. `counsel_core/archive.py` reads and deletes saved reviews for it, `counsel_core/search.py` searches reviews, findings, routines and skills |
 
 Findings whose file or lines don't exist are dropped before you see them, and overlapping findings from two skills are merged.
 

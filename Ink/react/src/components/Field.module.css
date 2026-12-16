@@ -11,6 +11,7 @@
 .box.invalid { border-color: var(--ink-bad); }
 .input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: var(--ink-text); font: inherit; }
 .input::placeholder { color: var(--ink-text-faint); }
+.input::-webkit-search-cancel-button { display: none; }
 .mono { font-family: var(--ink-font-mono); font-size: var(--ink-text-s); }
 .kbd { font-family: var(--ink-font-mono); font-size: var(--ink-text-xs); color: var(--ink-text-faint); border: var(--ink-border) solid var(--ink-line); border-radius: 4px; padding: 0 5px; }
 .clear { display: inline-flex; border: 0; background: transparent; color: var(--ink-text-faint); cursor: pointer; padding: 2px; border-radius: 4px; }

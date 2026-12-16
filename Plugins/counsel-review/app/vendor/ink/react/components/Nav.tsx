@@ -3,15 +3,16 @@ import { Icon, type IconName } from './Icon'
 import s from './Nav.module.css'
 
 /** Every Ink app's frame: the side navigation with the plugin's name, and the page beside it. */
-export function AppShell({ name, nav, footer, children }: { name: ReactNode; nav: ReactNode; footer?: ReactNode; children: ReactNode }) {
+export function AppShell({ name, nav, footer, tabs, children }: { name: ReactNode; nav: ReactNode; footer?: ReactNode; tabs?: ReactNode; children: ReactNode }) {
   return (
-    <div className={s.shell}>
+    <div className={[s.shell, tabs && s.hasTabs].filter(Boolean).join(' ')}>
       <aside className={s.side}>
         <div className={s.brand}><span className={s.mark} aria-hidden />{name}</div>
         {nav}
         {footer && <div style={{ marginTop: 'auto' }}>{footer}</div>}
       </aside>
       <main className={s.main}><div className={s.content}>{children}</div></main>
+      {tabs}
     </div>
   )
 }
@@ -38,6 +39,21 @@ export function SideNav({ items, current, onSelect }: { items: NavItem[]; curren
             </button>
           ))}
         </div>
+      ))}
+    </nav>
+  )
+}
+
+/** The navigation of a narrow screen: icon over label, fixed at the bottom. Pass it to `AppShell`'s `tabs`; it shows only at narrow width. */
+export function TabBar({ items, current, onSelect }: { items: NavItem[]; current: string; onSelect: (id: string) => void }) {
+  return (
+    <nav className={s.tabBar} aria-label="Views">
+      {items.map(it => (
+        <button key={it.id} type="button" className={s.tabItem} aria-current={it.id === current ? 'page' : undefined} onClick={() => onSelect(it.id)}>
+          {it.icon && <Icon name={it.icon} size={20} />}
+          <span className={s.tabLabel}>{it.label}</span>
+          {it.count !== undefined && <span className={s.tabCount}>{it.count}</span>}
+        </button>
       ))}
     </nav>
   )
