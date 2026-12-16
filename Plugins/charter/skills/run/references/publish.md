@@ -4,7 +4,7 @@ Read the artifact tools' guide first if this session has not published yet. Work
 
 1. `git pull --ff-only`.
 2. **The live record.** Unless this is the first publish, `read_file` `tickets/built-files.json` from the artifact and save it as `live.json`.
-3. **Gate.** `atlas.py gate --live live.json` (without `--live` on a first publish; for a Jira source, `--tickets <saved search files>`, as [sources](../../../references/sources.md) says). The gate builds into the project's `out` folder. It prints one `ok:` line, or one `refuse: <why>` line and stops.
+3. **Gate.** `atlas.py gate --data "${CLAUDE_PLUGIN_DATA}" --live live.json` (without `--live` on a first publish; for a Jira source, `--tickets <saved search files>`, as [sources](../../../references/sources.md) says). The gate builds into the project's `out` folder. It prints one `ok:` line, or one `refuse: <why>` line and stops.
    - A refusal is final until its cause is fixed: say what it says and what to do (pull, commit, update the plugin).
    - Only when a refusal ends with "pass --diverged if the user says so" may the gate be run again with `--diverged`, and only after the user says so. Tell them what it means: the live page was built from work this checkout does not hold, and publishing replaces it.
    - `CHECKS FAILED` is a bug in the settings or the documents. Fix the cause; a failed check is never published.

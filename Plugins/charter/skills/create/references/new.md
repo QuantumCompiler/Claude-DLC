@@ -27,7 +27,7 @@ Keys: `schema` 1, `requires` (the installed plugin's `version`, from `${CLAUDE_P
 ## 4. Check, build
 
 - `atlas.py check` (files source only) must end with `0 problems`.
-- `atlas.py build` ends with `checks passed` or `CHECKS FAILED`. A failed check is a bug in the settings or the documents: fix the cause. Read every `note:` line and resolve or report each.
+- `atlas.py build --data "${CLAUDE_PLUGIN_DATA}"` ends with `checks passed` or `CHECKS FAILED`. A failed check is a bug in the settings or the documents: fix the cause. Read every `note:` line and resolve or report each.
 
 ## 5. Look at it
 

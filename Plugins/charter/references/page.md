@@ -15,7 +15,7 @@ The page fetches from its own folder, so look at it served (`atlas.py serve`), n
 
 ## The frame
 
-- **A top bar on every page**: the project's name, then two tabs, Home and Work (the current one underlined). Every work page has a sub-navigation: a column on the left at 1100 pixels and up, a row under the bar below that. Its entries are alphabetical (Completed, Current, Future, Maintenance, Planned), each with its count, the page's section marked.
+- **A top bar on every page**: the project's name, then two tabs, Home and Work (the current one underlined), then a `← Library` link when the Library is recorded (a plain link to the url in `<data>/library.json`, drawn only for an `https://claude.ai/` url; with no record, no data folder or another url there is no link). Every work page has a sub-navigation: a column on the left at 1100 pixels and up, a row under the bar below that. Its entries are alphabetical (Completed, Current, Future, Maintenance, Planned), each with its count, the page's section marked.
 - **One `← Back` pill** on every page below a section. The page keeps a stack of the views the reader came through, and the pill returns to the previous one. The top bar is the way home. There are no breadcrumbs and no "back to the home page" links.
 - **The search, with the six-pill state legend beside it**, on every page that lists anything. On the home page it searches every ticket (key, title, text) through `search.json`; on other pages it filters what the page lists. The legend appears nowhere else.
 - A page is chosen by the address's hash. With no script, one page shows at a time (the `html:not(.js)` rules).

@@ -3,7 +3,7 @@ against its goal, and every ticket of its work queue, whole.
 
 Usage:
   python3 build.py --config atlas.json --out <dir> [--root <repo>] [--tickets <file> ...]
-                   [--dump model.json] [--model model.json]
+                   [--data <dir>] [--dump model.json] [--model model.json]
 
   --config   the project's settings (see assets/atlas.example.json)
   --out      the folder to write: <dir>/index.html, and <dir>/tickets/ with one JSON per group (its
@@ -13,6 +13,8 @@ Usage:
              committed as one file, it is published as a version of the artifact
   --root     the repository the settings' paths are relative to (default: the current directory)
   --tickets  saved Jira search results, one or more JSON files (a Jira source only)
+  --data     the plugin's data folder (default: $CLAUDE_PLUGIN_DATA): its library.json gives the top bar's ← Library link,
+             drawn only for an https://claude.ai/ url
   --dump     also write the tickets model that was read, as JSON
   --model    build from a model written by --dump instead of asking the tracker (tests, replays)
 
@@ -44,7 +46,7 @@ Settings read here besides those in assets/atlas.example.json (each with its def
   path.shipped_shown         0: shipped releases the path names (0 = all); more than that fold into one step
   path.last_item_is_goal     true: the last not-yet-designed item is the destination
 """
-import argparse, datetime, html, json, pathlib, posixpath, re, sys
+import argparse, datetime, html, json, os, pathlib, posixpath, re, sys
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import gate, render, sources
@@ -52,6 +54,7 @@ import gate, render, sources
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument('--config', required=True); ap.add_argument('--out', required=True); ap.add_argument('--root', default='.')
 ap.add_argument('--tickets', nargs='*'); ap.add_argument('--dump'); ap.add_argument('--model')
+ap.add_argument('--data', help='the plugin data folder, where library.json records the Library; default: $CLAUDE_PLUGIN_DATA')
 A = ap.parse_args()
 CFG = json.loads(pathlib.Path(A.config).read_text()); ROOT = pathlib.Path(A.root).resolve()
 def opt(path, default=None):
@@ -282,11 +285,21 @@ SECC = {'completed': 'done', 'current': 'prog', 'planned': 'warn', 'future': 'id
 project = CFG.get('project', 'Project'); title = opt('title', 'Project Atlas')
 SHORT = {'completed': 'Completed', 'current': 'Current', 'planned': 'Planned', 'future': 'Future', 'maintenance': 'Maintenance'}
 WORK = 'current' if any(i == 'current' for i, _ in VISIBLE) else (VISIBLE[0][0] if VISIBLE else None)   # the section Work opens on
+def library_url():
+    """The Library's url as Charter recorded it in <data>/library.json, or '' (no data folder, no record, not https://claude.ai/...)."""
+    folder = A.data or os.environ.get('CLAUDE_PLUGIN_DATA')
+    if not folder: return ''
+    try: d = json.loads((pathlib.Path(folder) / 'library.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError): return ''
+    u = d.get('url') if isinstance(d, dict) else None
+    return u if isinstance(u, str) and u.startswith('https://claude.ai/') else ''
+LIBRARY = library_url()
 def topbar(cur):
-    """Home and Work; Work is current on every work page (a section, a page below one, the ticket view)."""
+    """Home and Work; Work is current on every work page (a section, a page below one, the ticket view). A ← Library link follows when the Library is recorded."""
     tabs = [('home', 'Home', cur == 'home')] + ([(WORK, 'Work', cur in SECDEF or cur == 'ticket')] if WORK else [])
     tabs = ''.join(f'<a href="#{i}"{" aria-current=page" if c else ""}>{t}</a>' for i, t, c in tabs)
-    return f'<header class="crumbs"><div class="topin"><a class="brand" href="#home">{esc(opt("brand", project + " Atlas"))}</a><nav class="tabs-nav sx" aria-label="Pages">{tabs}</nav></div></header>'
+    lib = f'<a class="libback" href="{esc(LIBRARY, quote=True)}">← Library</a>' if LIBRARY else ''
+    return f'<header class="crumbs"><div class="topin"><a class="brand" href="#home">{esc(opt("brand", project + " Atlas"))}</a><nav class="tabs-nav sx" aria-label="Pages">{tabs}</nav>{lib}</div></header>'
 COUNTS = {}   # each section's count, filled once the section pages are built
 def subnav(cur):
     """The Work sub-navigation: the five sections with their counts, `cur` the one the page belongs to."""
