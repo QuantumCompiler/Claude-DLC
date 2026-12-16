@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.4
+
+- A project can keep its default build routine in `.claude/orchestra/defaults.json` (`{"build_routine": "<name>"}`);
+  it comes before your own.
+
 ## 0.18.3
 
 - A build whose last fix was not reviewed reports `pass (last fix not reviewed)`, and shows as unreviewed on the run

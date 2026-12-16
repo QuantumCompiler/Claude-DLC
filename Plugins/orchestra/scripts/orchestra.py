@@ -524,7 +524,7 @@ def cmd_app_data(args) -> int:
         out = appdata.library(data_dir, project)
     elif args.what == "default":
         out = appdata.set_default(data_dir, project, args.name or "") if args.name is not None \
-            else {"default": appdata.default_routine(data_dir)}
+            else {"default": appdata.default_routine(data_dir, project)}
     else:
         try:
             draft = json.loads(Path(args.input).read_text())

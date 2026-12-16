@@ -325,7 +325,7 @@ def cmd_auto(a):
 @command('build-default')
 def cmd_build_default(a):
     from counsel_core import builds
-    return {'routine': builds.default()}
+    return {'routine': builds.default(os.getcwd())}
 
 
 @command('create')

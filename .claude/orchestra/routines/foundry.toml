@@ -1,0 +1,21 @@
+# One Foundry change, built by Orchestra: the app in React on Ink, the server, the mod and the tests.
+# Its skills restate what every Foundry change keeps (docs/ink-design.md, the plugin's README).
+name = "foundry"
+description = "One Foundry change: Ink-only styling, the same API, standard-library Python, every test passing"
+skills = [
+  "counsel-review-ink-only",
+  "counsel-review-api-stays",
+  "counsel-review-stdlib-python",
+]
+check = [
+  "node Ink/scripts/sync.mjs Plugins/foundry/app",
+  "(cd Plugins/foundry/app && npm install --no-audit --no-fund --loglevel=error && npm run build)",
+  "node Ink/scripts/sync.mjs --check Plugins/foundry/app",
+  "python3 Shared/projects/sync.py Plugins/foundry/scripts/counsel_core --check",
+  "test -f Plugins/foundry/app/dist/index.html && grep -q '__TOKEN__' Plugins/foundry/app/dist/index.html && ! grep -q '<script>' Plugins/foundry/app/dist/index.html",
+  "(cd Plugins/foundry/tests && python3 -m unittest discover -s .)",
+  "(cd Plugins/foundry && claude plugin test .)",
+]
+check_timeout = 1800
+max_rounds = 2
+notes = """Foundry is a Claude Code plugin (Plugins/foundry), Counsel Review among it: a Python page server (scripts/page_server.py, standard library only) serving its app, a mod (hooks/register.tsx) and its skills. The app is React 19 + TypeScript on Ink, the house design system, in Plugins/foundry/app/, built by Vite into the committed app/dist/. Ink is vendored into app/vendor/ink/ by Ink/scripts/sync.mjs; the app imports it as @ink/react and @ink/tokens. The plugin was called counsel-review until 0.15; the review part is still Counsel Review."""
