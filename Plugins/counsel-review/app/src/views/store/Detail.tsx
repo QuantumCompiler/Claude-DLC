@@ -45,7 +45,7 @@ function Loaded({ kind, name, reload }: { kind: string; name: string; reload: ()
   if (it.summary) rows.push([kind === 'skill' ? 'Applies to' : 'Notes', it.summary])
   rows.push(['By', it.author || '—'])
   rows.push(['Version', <><Mono>{it.version}</Mono>{it.installed && it.installed_version !== it.version && <> (you have <Mono>{it.installed_version}</Mono>)</>}</>])
-  rows.push(['Needs', <><Mono>{'counsel-review ' + it.min_plugin}</Mono> or later{it.too_new && ' — this is older; update the plugin first'}</>])
+  rows.push(['Needs', <><Mono>{'Counsel Review ' + it.min_plugin}</Mono> or later{it.too_new && ' — this is older; update the plugin first'}</>])
   rows.push(['From', <><StoreAt commit={d.commit} />, checked against its <Mono>sha256</Mono></>])
   if (it.with) rows.push(['Came with', <Mono>{it.with}</Mono>])
   if (kind === 'routine' && it.requires) {

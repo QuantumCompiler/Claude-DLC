@@ -1,4 +1,4 @@
-"""counsel-review on your phone: the app's pages, read only, on the local network, behind a code.
+"""Counsel Review on your phone: the app's pages, read only, on the local network, behind a code.
 
 A second listener, on a fixed port, serves the same page to a phone on the same Wi-Fi. The phone types the
 address and a 6-digit code shown on the Mac once, then keeps a cookie. It can only read: every request that
@@ -127,7 +127,7 @@ def card() -> dict | None:
 
 def info(desktop: str | None) -> str:
     """What /counsel-review:info says: where to open the app on this computer and on a phone."""
-    lines = ['counsel-review app', '']
+    lines = ['Counsel Review app', '']
     lines.append(f'This computer: {desktop}' if desktop else 'This computer: run /counsel-review, or counsel-review open in a terminal')
     on, port = wanted()
     if not on:

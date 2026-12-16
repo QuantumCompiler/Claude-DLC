@@ -222,7 +222,7 @@ export function NewReview() {
   const copyHelp = copy === DIFF
     ? 'Nothing is downloaded but the PR’s diff. Reviewers see the changed lines and the lines around them, and nothing else of the repository; a local copy gives them more context.'
     : copy === NONE
-      ? 'Reviewers get the whole repository, not just the diff: a fresh clone is made for this review in counsel-review’s data folder. Your own copy is never touched.'
+      ? 'Reviewers get the whole repository, not just the diff: a fresh clone is made for this review in Counsel Review’s data folder. Your own copy is never touched.'
       : 'Reviewers read your copy of the code (your CLAUDE.md, your setup). The PR is checked out on the side; your checkout is never touched.'
 
   let baseOptions: { value: string; label: string }[] = []

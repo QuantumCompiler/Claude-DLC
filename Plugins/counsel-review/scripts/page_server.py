@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""counsel-review's local web app: Home, Reviews (running and archived, each review in full), Routines & Skills,
+"""Counsel Review's local web app: Home, Reviews (running and archived, each review in full), Routines & Skills,
 Create and Settings.
 
 One server for the session, started by the mod. It serves app/dist/index.html (the React app, built from app/)
-on 127.0.0.1, with its files from app/dist/assets/ at /assets/<name>, and the views not moved into it yet from
-the old page, assets/app.html, at /counsel-review/classic. It serves them always at the same
+on 127.0.0.1, with its files from app/dist/assets/ at /assets/<name>. It serves them always at the same
 address: the port and token kept in app.json in the data folder (made once, readable by you only), so a
 bookmark or an open tab keeps working across sessions. When a server of an earlier session (or a reload of
 this one) still holds the port, the new one asks it to step aside; when another live session's server holds
@@ -52,15 +51,11 @@ GONE_SECONDS = 30
 HOME = '/counsel-review'
 COOKIE = 'counsel_review'
 COOKIE_AGE = 400 * 24 * 3600  # the longest browsers keep one
-CLASSIC = HOME + '/classic'  # the old page, for the views not moved to the new one yet
 ASSET_TYPES = {'.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml',
                '.png': 'image/png', '.woff2': 'font/woff2'}
 # The new page loads its own script and styles from /assets/ and runs no inline script.
 PAGE_POLICY = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
                "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
-# The old page keeps its one inline script.
-CLASSIC_POLICY = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; "
-                  "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
 LOCKED = ('<!DOCTYPE html><meta charset="utf-8"><title>Counsel Review</title>'
           '<body style="font:15px -apple-system,system-ui,sans-serif;background:#16181c;color:#e6e7e9;padding:48px">'
           '<h1 style="font-size:20px">Counsel Review</h1><p>This browser hasn’t opened Counsel Review yet. Run '
@@ -298,7 +293,7 @@ def starter() -> dict:
     except ValueError:
         none = not routines.names()
         return {'needed': True, 'routine': name, 'missing': [],
-                'why': 'Nothing is installed yet: counsel-review gets its review skills and routines from the Store.' if none
+                'why': 'Nothing is installed yet: Counsel Review gets its review skills and routines from the Store.' if none
                        else f'The default routine, {name}, isn’t installed.'}
     if r['skills'] != 'all':
         have = catalog.skills()
@@ -443,15 +438,15 @@ def bind(port: int, token: str, owner: str, handler, wait: float = 5.0, gone: fl
 
 
 def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str | None, owner: str = '', stop=None,
-                 restart=None, phone_hosts: list | None = None, attempts=None, classic: str = '',
+                 restart=None, phone_hosts: list | None = None, attempts=None,
                  assets: Path | None = None):
     """With phone_hosts, the handler is the phone's (the listener on the local network): it answers only to
     those names, signs in with the code shown on the Mac, never takes or gives the token, and only reads
     (phone.READS); everything else is refused here, whatever the page shows."""
     from counsel_core import app_update, phone
     remote = phone_hosts is not None
-    # Changes with every new version of either page: an open page of either reloads into it.
-    build = hashlib.sha256((page + '\0' + classic).encode()).hexdigest()[:12]
+    # Changes with every new version of the page: an open page reloads into it.
+    build = hashlib.sha256(page.encode()).hexdigest()[:12]
     version = app_update.version()
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):  # quiet: stdout is the mod's channel
@@ -520,7 +515,7 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 else:
                     self._signed_in()
                 return True
-            if u.path not in ('/', HOME, CLASSIC):
+            if u.path not in ('/', HOME):
                 return False
             if not self._host_ok():
                 self._json(403, {'error': 'forbidden'})
@@ -532,9 +527,9 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 self.send_header('Content-Length', '0')
                 self.end_headers()
             else:
-                self._send(200, (classic if u.path == CLASSIC else page).replace('__TOKEN__', '').replace('__BUILD__', build)
+                self._send(200, page.replace('__TOKEN__', '').replace('__BUILD__', build)
                            .replace('__PHONE__', '2' if phone.writes() else '1').encode(),
-                           'text/html; charset=utf-8', CLASSIC_POLICY if u.path == CLASSIC else PAGE_POLICY)
+                           'text/html; charset=utf-8', PAGE_POLICY)
             return True
 
         def _asset(self) -> bool:
@@ -581,7 +576,7 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             a cookie only this address can read, then moves to the clean address; after that the cookie is enough.
             True when this request was one of those."""
             u = urlparse(self.path)
-            if u.path not in ('/', HOME, CLASSIC):
+            if u.path not in ('/', HOME):
                 return False
             if not self._host_ok():
                 self._json(403, {'error': 'forbidden'})
@@ -605,13 +600,12 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 self.end_headers()
                 return True
             relay.page_seen = time.monotonic()
-            is_classic = u.path == CLASSIC
-            self._send(200, (classic if is_classic else page).replace('__TOKEN__', token).replace('__BUILD__', build)
+            self._send(200, page.replace('__TOKEN__', token).replace('__BUILD__', build)
                        .replace('__PHONE__', '').encode(),
-                       'text/html; charset=utf-8', CLASSIC_POLICY if is_classic else PAGE_POLICY)
+                       'text/html; charset=utf-8', PAGE_POLICY)
             return True
 
-        def _send(self, code: int, body: bytes, kind: str = 'application/json', policy: str = CLASSIC_POLICY) -> None:
+        def _send(self, code: int, body: bytes, kind: str = 'application/json', policy: str = PAGE_POLICY) -> None:
             self.send_response(code)
             self.send_header('Content-Type', kind)
             self.send_header('Content-Length', str(len(body)))
@@ -935,8 +929,6 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser()
     p.add_argument('--cwd', help="the session's folder: its repository's latest review is the one shown")
     p.add_argument('--page', default=str(Path(__file__).resolve().parent.parent / 'app' / 'dist' / 'index.html'))
-    p.add_argument('--classic', default=str(Path(__file__).resolve().parent.parent / 'assets' / 'app.html'),
-                   help=argparse.SUPPRESS)  # the old page, for the views not moved yet
     p.add_argument('--idle', type=float, default=IDLE_SECONDS, help='stop after this many seconds without the mod; 0: never')
     p.add_argument('--owner', default='', help='the session this server is for: a newer server of the same session takes its address at once')
     p.add_argument('--port', type=int, help='use this port from now on (saved in app.json)')
@@ -944,7 +936,6 @@ def main(argv=None) -> int:
     p.add_argument('--no-inbox', action='store_true', help=argparse.SUPPRESS)  # tests: no forge calls
     a = p.parse_args(argv)
     page = Path(a.page).read_text()
-    classic = Path(a.classic).read_text()
     assets = Path(a.page).resolve().parent / 'assets'
     addr = app_address(a.port)
     token = addr['token']
@@ -957,7 +948,7 @@ def main(argv=None) -> int:
         again.append(str(script))
         threading.Thread(target=box[0].shutdown, daemon=True).start()
     handler = make_handler(relay, token, page, port_box, a.cwd, a.owner, stop=lambda: box[0].shutdown(), restart=restart,
-                           classic=classic, assets=assets)
+                           assets=assets)
     server, fixed = bind(addr['port'], token, a.owner, handler, gone=a.gone)
     box.append(server)
     server.daemon_threads = True
@@ -982,7 +973,7 @@ def main(argv=None) -> int:
                 try:
                     found = ThreadingHTTPServer(('0.0.0.0', port), make_handler(
                         relay, token, page, [port], a.cwd, a.owner, phone_hosts=phone_mod.names(), attempts=attempts,
-                        classic=classic, assets=assets))
+                        assets=assets))
                 except (OSError, OverflowError):
                     found = None
                 if found is not None:

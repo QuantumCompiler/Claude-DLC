@@ -13,10 +13,7 @@ import { Settings } from './views/Settings'
 import { Store } from './views/Store'
 
 /** The views this app draws: every view, every reviews route included (the list, New Review, the latest review, the
- *  runs pages and a review page with its finding links). Keep in step with MOVED in assets/app.html. */
-const MOVED = ['home', 'reviews', 'automation', 'routines', 'create', 'store', 'settings']
-const drawnHere = (view: string): boolean => MOVED.includes(view)
-
+ *  runs pages and a review page with its finding links). An unknown view shows Home. */
 const VIEWS = ['home', 'reviews', 'automation', 'routines', 'create', 'store', 'settings']
 
 interface InboxCount { on: boolean; items: unknown[] }
@@ -73,12 +70,6 @@ export function App() {
   if (shown.current.route !== route) shown.current = { route, n: shown.current.n + 1 }
 
   const view = VIEWS.includes(route.view) ? route.view : 'home'
-  const moved = drawnHere(view)
-
-  // A view not moved is the old page's, at the same hash (none is left; kept for a view added later).
-  useEffect(() => {
-    if (!moved) location.replace('/counsel-review/classic' + location.hash)
-  }, [moved, route])
 
   // The number of review requests waiting, at start and every minute.
   usePoll(() => {
@@ -160,7 +151,7 @@ export function App() {
         </Banner>
       )}
       {view === 'home' && <Home key={shown.current.n} onInbox={setWaiting} />}
-      {view === 'reviews' && moved && <Reviews key={shown.current.n} rest={route.rest} onInbox={setWaiting} />}
+      {view === 'reviews' && <Reviews key={shown.current.n} rest={route.rest} onInbox={setWaiting} />}
       {view === 'create' &&<Create key={shown.current.n} chat={modState.chat} setChat={chat => setModState(s => ({ ...s, chat }))} />}
       {view === 'automation' && <Automation key={shown.current.n} />}
       {view === 'routines' && <Routines key={shown.current.n} rest={route.rest} />}

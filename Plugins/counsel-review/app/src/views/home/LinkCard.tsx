@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Card } from '@ink/react'
 
-/** A card that is a plain hash link: the router sends it to the old page when its view is not moved yet. */
+/** A card that is a plain hash link: the router shows its view. */
 export function LinkCard({ href, title, subtitle, aside, children }: {
   href: string
   title?: ReactNode

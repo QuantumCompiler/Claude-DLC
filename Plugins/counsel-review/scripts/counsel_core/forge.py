@@ -26,7 +26,7 @@ def run_cli(args, cwd=None, stdin=None) -> str:
     if p.returncode != 0:
         why = p.stderr.strip() or p.stdout.strip()
         if args[0] in ('gh', 'glab') and re.search(r'401|Bad credentials|Unauthorized|auth login', why):
-            why += ' (check the token in counsel-review’s Settings, or run `' + args[0] + ' auth login`)'
+            why += ' (check the token in Counsel Review’s Settings, or run `' + args[0] + ' auth login`)'
         raise ForgeError(f"{' '.join(args[:3])} failed: {why}")
     return p.stdout
 

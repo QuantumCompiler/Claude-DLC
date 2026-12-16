@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""counsel-review from a terminal: start, stop and open the web app's server, and see whether it runs.
+"""Counsel Review from a terminal: start, stop and open the web app's server, and see whether it runs.
 
   counsel-review start     start the server (it runs until you stop it)
   counsel-review open      open the app in your browser, starting the server first if needed
@@ -8,7 +8,7 @@
 
 The server is the same one a Claude Code session starts, at the same lasting address (app.json in the data
 folder), on the same data. One started here has no session to follow, so it doesn't stop by itself. When a
-Claude Code session starts counsel-review later, its server takes over the address, as one session's server
+Claude Code session starts Counsel Review later, its server takes over the address, as one session's server
 does from another. Standard library only.
 """
 import argparse
@@ -24,7 +24,7 @@ OWNER = 'cli'
 START_WAIT = 10.0  # seconds to wait for a started server to say where it is
 
 if sys.version_info < (3, 11):
-    sys.exit(f'counsel-review needs Python 3.11 or newer; this is {sys.version.split()[0]} ({sys.executable}).')
+    sys.exit(f'Counsel Review needs Python 3.11 or newer; this is {sys.version.split()[0]} ({sys.executable}).')
 
 sys.path.insert(0, str(HERE))
 from counsel_core import paths  # noqa: E402
@@ -80,7 +80,7 @@ def stop() -> dict:
     a = _address()
     who = running()
     if who is None:
-        return {'stopped': False, 'none': True, 'why': 'no counsel-review server is running'}
+        return {'stopped': False, 'none': True, 'why': 'no Counsel Review server is running'}
     page_server._ask(who['port'], a['token'], '/srv/handover', 'POST')
     end = time.monotonic() + 5
     while time.monotonic() < end:
@@ -100,11 +100,11 @@ def open_app() -> dict:
 
 
 def _who(owner) -> str:
-    return 'this command' if owner == OWNER else 'a Claude Code session' if owner else 'an older counsel-review'
+    return 'this command' if owner == OWNER else 'a Claude Code session' if owner else 'an older Counsel Review'
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(prog='counsel-review', description='Start, stop and open counsel-review’s web app.')
+    p = argparse.ArgumentParser(prog='counsel-review', description='Start, stop and open Counsel Review’s web app.')
     p.add_argument('action', choices=['start', 'stop', 'open', 'status'])
     p.add_argument('--json', action='store_true', help='print the result as JSON')
     a = p.parse_args(argv)
@@ -117,7 +117,7 @@ def main(argv=None) -> int:
         elif a.action == 'stop':
             out = stop()
             text = (f"Stopped (it was started by {_who(out.get('owner'))})." if out['stopped']
-                    else 'Nothing to stop: no counsel-review server is running.' if out.get('none')
+                    else 'Nothing to stop: no Counsel Review server is running.' if out.get('none')
                     else f"Not stopped: {out['why']}.")
         elif a.action == 'open':
             out = open_app()
@@ -128,7 +128,7 @@ def main(argv=None) -> int:
             text = (f"Running at http://127.0.0.1:{who['port']}{page_server.HOME}, pid {who.get('pid')}, "
                     f"started by {_who(who.get('owner'))}." if who else 'Not running. Start it with `counsel-review start`.')
     except Exception as e:  # a person reads this: say what went wrong in one line
-        out, text = {'error': str(e)}, f'counsel-review: {e}'
+        out, text = {'error': str(e)}, f'Counsel Review: {e}'
     print(json.dumps(out, indent=2) if a.json else text)
     return 1 if 'error' in out or (out.get('stopped') is False and not out.get('none')) else 0
 

@@ -1,5 +1,5 @@
-// counsel-review's mod: the /counsel-review command, the status line, and the web app's bridge.
-// The web app (scripts/page_server.py + assets/app.html) shows the home page and every view; this mod
+// Counsel Review's mod: the /counsel-review command, the status line, and the web app's bridge.
+// The web app (scripts/page_server.py serving app/dist/) shows the home page and every view; this mod
 // starts its server, sends it to the view a command names, runs the creator's model, and starts the
 // reviews the app asks for. The review itself is the plugin's skills and agents.
 // Every use of `$` stays in this file: the engine follows `$` only into functions declared here.
@@ -61,7 +61,7 @@ async function locatePython($: EngineInterface): Promise<{ path: string; root: s
       // not there: try the next one
     }
   }
-  throw new Error("counsel-review needs Python 3.11 or later (python3 on PATH, or Homebrew's)")
+  throw new Error("Counsel Review needs Python 3.11 or later (python3 on PATH, or Homebrew's)")
 }
 
 /** Runs `counsel.py <args>` and returns its JSON; rejects with the helper's own error. */
@@ -261,14 +261,14 @@ async function openInPane($: EngineInterface, url: string, reload: boolean): Pro
 async function showView($: EngineInterface, view: View): Promise<{ text: string; isTextDisplayOnly: true }> {
   const p = await startApp($)
   await sendTo($, view)
-  const name = view === 'reviews/new' ? 'New Review' : VIEW_NAMES[view.split('/')[0] ?? ''] ?? 'counsel-review'
+  const name = view === 'reviews/new' ? 'New Review' : VIEW_NAMES[view.split('/')[0] ?? ''] ?? 'Counsel Review'
   // An open page moves to the view at once by itself; the pane's tools only bring it into sight.
   const open = await pageOpen($, p)
   if (await openInPane($, `${p.url}#/${view}`, !open)) {
-    return { text: `counsel-review: ${open ? 'showing' : 'opened'} ${name}`, isTextDisplayOnly: true }
+    return { text: `Counsel Review: ${open ? 'showing' : 'opened'} ${name}`, isTextDisplayOnly: true }
   }
   runAfterCommand($, 'counsel-review:open', `${p.url}#/${view}${open ? ' already-open' : ''}`)
-  return { text: `counsel-review: ${open ? 'showing' : 'opening'} ${name}`, isTextDisplayOnly: true }
+  return { text: `Counsel Review: ${open ? 'showing' : 'opening'} ${name}`, isTextDisplayOnly: true }
 }
 
 /** Hears what the person does in the app for as long as its server runs. */
@@ -322,8 +322,8 @@ function sendReview($: EngineInterface, ev: Record<string, unknown>): void {
   const args = sendArgs(ev)
   if (args === null) return
   $.ui.toast(args.endsWith(' report')
-    ? 'counsel-review: Claude is writing your comments in the conversation, then generates the report'
-    : 'counsel-review: your review is in the conversation; it shows the draft before anything is posted')
+    ? 'Counsel Review: Claude is writing your comments in the conversation, then generates the report'
+    : 'Counsel Review: your review is in the conversation; it shows the draft before anything is posted')
   runAfterCommand($, 'counsel-review:send', args)
 }
 
@@ -490,7 +490,7 @@ async function saveCreated($: EngineInterface): Promise<void> {
 /** The app failed to start: says why, for the command's reply. */
 function noApp($: EngineInterface, error: unknown): { text: string } {
   $.ui.log(failed('counsel-review app', error), { to: 'debug' })
-  return { text: `counsel-review could not start its web app (${error instanceof Error ? error.message : String(error)}). \`claude --debug\` says more; /counsel-review self still starts a review.` }
+  return { text: `Counsel Review could not start its web app (${error instanceof Error ? error.message : String(error)}). \`claude --debug\` says more; /counsel-review self still starts a review.` }
 }
 
 export const register: Register = on => {
@@ -499,7 +499,7 @@ export const register: Register = on => {
     cwd = e.cwd
     await $.command.register({
       name: 'counsel-review',
-      description: 'counsel-review: its home page, or review your branch or a PR/MR right away',
+      description: 'Counsel Review: its home page, or review your branch or a PR/MR right away',
       argumentHint: '[self|peer <PR/MR>|setup|pane|routines|create|store|settings] [--routine name] [--base ref]',
       aliases: ['cr'],
     })
@@ -507,7 +507,7 @@ export const register: Register = on => {
     return started
   })
 
-  // The counsel-review button above the prompt: a press opens the app's home page, as /counsel-review does,
+  // The Counsel Review button above the prompt: a press opens the app's home page, as /counsel-review does,
   // with no model call. It shows how many review requests wait for you. The button is also a component
   // other plugins may place in their own row (Orchestra puts it beside its own, so the two share one row).
   on('ui.render', { plugin: 'counsel-review', component: 'openButton' }, ($, e) => {
@@ -527,7 +527,7 @@ export const register: Register = on => {
 
   on('command.run', { command: 'counsel-review' }, async ($, e) => {
     const parsed = parseArgs(e.args)
-    if (parsed.errors.length > 0) return { text: `counsel-review: ${parsed.errors.join('; ')}` }
+    if (parsed.errors.length > 0) return { text: `Counsel Review: ${parsed.errors.join('; ')}` }
     try {
       if (e.args.trim() === '') return await showView($, '')
       if (parsed.setup === true) return await showView($, 'reviews/new')
@@ -560,8 +560,8 @@ export const register: Register = on => {
     startPolling($)
     showsReviewWhenDone = app !== undefined
     await sendTo($, 'reviews')
-    return { text: `counsel-review: starting ${args}`, isTextDisplayOnly: true }
-  }).catch(() => ({ text: 'counsel-review stopped before it answered; `claude --debug` says why.' }))
+    return { text: `Counsel Review: starting ${args}`, isTextDisplayOnly: true }
+  }).catch(() => ({ text: 'Counsel Review stopped before it answered; `claude --debug` says why.' }))
 
   // The plugin's own skill commands open their views of the app; each skill runs only when the app
   // cannot start, and then does its job in the conversation instead.

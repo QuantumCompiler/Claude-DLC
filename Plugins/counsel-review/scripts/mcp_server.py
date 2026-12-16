@@ -20,7 +20,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 COUNSEL = HERE / 'counsel.py'
 PROTOCOL = '2024-11-05'
-VERSION = '0.8.46'
+VERSION = '0.9.0'
 CONFIRM = 'yes, post it'
 WAIT_FOR_RUN = 120  # seconds to wait for a started review to show up as a run
 
@@ -188,7 +188,7 @@ def handle(msg: dict):
             return _reply(mid, error={'code': -32602, 'message': f'no tool named {name!r}'})
         if OLD_PYTHON:
             return _reply(mid, {'content': [{'type': 'text', 'text':
-                f'counsel-review needs Python 3.11 or newer; this server runs on {sys.version.split()[0]} '
+                f'Counsel Review needs Python 3.11 or newer; this server runs on {sys.version.split()[0]} '
                 f'({sys.executable}). Register it with a newer python3, by its full path.'}], 'isError': True})
         try:
             out = TOOLS[name][0](params.get('arguments') or {})

@@ -12,7 +12,7 @@ import { asText, type Described, type SettingRow } from './settings/types'
 
 const SEARCH_KEY = 'cr-q-settings'
 const TOKEN_WORDS = 'git token github gitlab access personal permissions scope pat gh glab'
-const APP_WORDS = 'counsel-review version update upgrade refresh restart reload plugin'
+const APP_WORDS = 'counsel-review counsel review version update upgrade refresh restart reload plugin'
 const LOOK_ONLY = 'Look only on your phone. Change settings on your Mac.'
 
 /** Whether a row matches the search: its label, key, group, options and value. */

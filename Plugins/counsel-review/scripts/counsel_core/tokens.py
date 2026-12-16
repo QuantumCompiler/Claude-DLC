@@ -3,7 +3,7 @@ counsel-review should use. Kept in <data>/tokens.json, readable by you alone, an
 it only sees whether a token is set, its last four characters and what the last check found.
 
 gh and glab read them from the environment (GH_TOKEN, GITLAB_TOKEN), which takes the place of their own
-stored sign-in for counsel-review's calls only."""
+stored sign-in for Counsel Review's calls only."""
 import json
 import os
 import re
@@ -120,7 +120,7 @@ def check_token(kind, token, runner=None) -> dict:
     note = None
     if missing:
         note = ('Without the api scope it can read but not post comments or approve.'
-                if 'read_api' in scopes else 'Missing the api scope: counsel-review can’t read or post merge requests.')
+                if 'read_api' in scopes else 'Missing the api scope: Counsel Review can’t read or post merge requests.')
     login = None
     uraw, _ = runner(['glab', 'api', 'user'], e)
     if uraw:
