@@ -2,14 +2,19 @@
 """counsel-review's helper. Every subcommand prints one JSON object; a failure prints {"error": ...} and exits 1."""
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from counsel_core import catalog, paths, change, comments, create, findings, report, routines, runs, settings  # noqa: E402
+from counsel_core import catalog, paths, change, comments, create, findings, report, routines, runs, safegit, settings  # noqa: E402
 
 COMMANDS = {}
+# What a Claude Code run of its own (an automatic, gate or MCP review: COUNSEL_AUTO) may call. It reads other
+# people's code, so it never posts, and never changes settings, policies, routines or skills.
+UNATTENDED = ('start', 'phase', 'check', 'render', 'judged', 'cleanup', 'git', 'picked', 'decided', 'written',
+              'report', 'routines', 'skills', 'status', 'findings', 'paths', 'state', 'info')
 
 
 def command(name):
@@ -17,6 +22,11 @@ def command(name):
         COMMANDS[name] = fn
         return fn
     return wrap
+
+
+@command('git')
+def cmd_git(a):
+    return safegit.run(a.args)  # main() calls safegit itself: these arguments belong to git, not to argparse
 
 
 @command('routines')
@@ -49,6 +59,7 @@ def cmd_start(a):
                      skills=[x.strip() for x in (a.skills or '').split(',') if x.strip()] or None,
                      previous=getattr(a, 'from'), carry=a.carry, others=a.others)
     out['models'] = {'hunter': s['hunter_model'], 'reviewer': s['reviewer_model']}
+    out['git'] = f'python3 "{Path(__file__).resolve()}" git'  # what the agents read git with
     return out
 
 
@@ -356,6 +367,7 @@ def parser():
     sub.add_parser('skills')
     sub.add_parser('inbox')
     sub.add_parser('paths')
+    sub.add_parser('git', help='read-only git for review agents (see safegit)').add_argument('args', nargs='*')
     st = sub.add_parser('start')
     st.add_argument('--mode', choices=['self', 'peer'])
     st.add_argument('--target')
@@ -456,8 +468,14 @@ def parser():
 
 
 def main(argv=None):
-    p, _ = parser()
+    argv = sys.argv[1:] if argv is None else list(argv)
     try:
+        if os.environ.get('COUNSEL_AUTO') == '1' and argv and argv[0] not in UNATTENDED:
+            raise ValueError(f'counsel {argv[0]} is not allowed in a review that runs on its own')
+        if argv and argv[0] == 'git':  # not argparse's: its options belong to git, and it prints git's own output
+            print(safegit.run(argv[1:]))
+            return 0
+        p, _ = parser()
         a = p.parse_args(argv)
         out = COMMANDS[a.cmd](a)
         if a.cmd == 'store' and a.action == 'check' and not out['ok']:

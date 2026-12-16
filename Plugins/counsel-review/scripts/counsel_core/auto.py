@@ -474,15 +474,15 @@ def _quote(a: str) -> str:
 
 
 def claude_command(p: dict, item: dict, claude: str = 'claude') -> list:
-    """The headless Claude Code run: the review and nothing else. It may read and search, run git and
-    counsel-review's own script, start the review agents and write in counsel-review's data folder;
+    """The headless Claude Code run: the review and nothing else. It may read and search, run
+    counsel-review's own script (which reads git, safegit), start the review agents and write in counsel-review's data folder;
     everything else is refused (dontAsk), so it can't post, push or change your files."""
     script = Path(__file__).resolve().parent.parent / 'counsel.py'
     data = paths.data_dir()
     prompt = '/counsel-review:review ' + ' '.join(_quote(a) for a in review_args(p, item))
     allowed = ['Read', 'Grep', 'Glob', 'Agent', f'Edit(/{data}/**)',  # Edit rules cover every file-writing tool
                f'Edit(/{paths.default_work_dir()}/**)',  # the run's own folder (paths.work_dir)
-               f'Bash(python3 "{script}" *)', f'Bash(python3 {script} *)', 'Bash(git *)']
+               f'Bash(python3 "{script}" *)', f'Bash(python3 {script} *)']
     return [claude, '-p', prompt, '--permission-mode', 'dontAsk', '--allowedTools', *allowed,
             '--no-session-persistence', '--output-format', 'text']
 
@@ -528,7 +528,7 @@ def headless(args: list, cwd: str, claude: str | None = None) -> dict:
     data = paths.data_dir()
     prompt = '/counsel-review:review ' + ' '.join(_quote(a) for a in args)
     allowed = ['Read', 'Grep', 'Glob', 'Agent', f'Edit(/{data}/**)', f'Edit(/{paths.default_work_dir()}/**)',
-               f'Bash(python3 "{script}" *)', f'Bash(python3 {script} *)', 'Bash(git *)']
+               f'Bash(python3 "{script}" *)', f'Bash(python3 {script} *)']
     argv = [claude or shutil.which('claude') or 'claude', '-p', prompt, '--permission-mode', 'dontAsk',
             '--allowedTools', *allowed, '--no-session-persistence', '--output-format', 'text']
     return {'argv': argv, 'cwd': cwd, 'env': clean_env()}
@@ -706,7 +706,7 @@ def write_command(run_id: str, claude: str = 'claude') -> list:
     script = Path(__file__).resolve().parent.parent / 'counsel.py'
     data = paths.data_dir()
     allowed = ['Read', 'Grep', 'Glob', f'Edit(/{data}/**)',
-               f'Bash(python3 "{script}" *)', f'Bash(python3 {script} *)', 'Bash(git *)']
+               f'Bash(python3 "{script}" *)', f'Bash(python3 {script} *)']
     return [claude, '-p', f'/counsel-review:send {run_id} report', '--permission-mode', 'dontAsk',
             '--allowedTools', *allowed, '--no-session-persistence', '--output-format', 'text']
 
