@@ -180,6 +180,13 @@ release: `state:`, optional `pr:` and `pr-status:`, then the story. Maintenance 
 the configured prefix. `atlas.py check` validates all of it, as `backlog.py check` does, and a build stops when it
 fails.
 
+`atlas.py queue next` lists the tickets ready to build (priority, then number), `queue init` writes an empty queue
+(`releases.md` with no release, and `tickets/`) and refuses where one exists, and `queue new` writes the next-numbered
+ticket (one more than the highest file; release defaults to the first release not shipped, priority to `p2`) and
+refuses, writing nothing, on an invalid value or a queue problem. `atlas.py serve` serves the built folder on
+`127.0.0.1` only, and `--background` reuses a server already answering for the folder (state under the plugin's data
+folder).
+
 `github` and `jira` stay as sources, unchanged from the skill. With them the tracker is the authority and the repository
 holds only the built copy. All three produce one model, so the page does not differ by source.
 
