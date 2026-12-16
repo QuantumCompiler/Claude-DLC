@@ -1,5 +1,6 @@
 import http.client
 import json
+import re
 import os
 import subprocess
 import sys
@@ -369,6 +370,20 @@ class AddressTest(unittest.TestCase):
         c = http.client.HTTPConnection('127.0.0.1', info['port'], timeout=10)
         c.request('GET', f'/api/state?since={since}', headers={'X-Token': info['token'], 'Host': f"127.0.0.1:{info['port']}"})
         return json.loads(c.getresponse().read())
+
+    def test_a_preview_server_starts_no_reviews(self):
+        port = free_port()
+        self.start('--preview', str(port))
+        host = f'127.0.0.1:{port}'
+        c = http.client.HTTPConnection('127.0.0.1', port, timeout=10)
+        c.request('GET', '/counsel-review', headers={'Host': host})
+        page = c.getresponse().read().decode()
+        token = re.search(r'name="token" content="([^"]+)"', page).group(1)
+        c.request('POST', '/api/event', body=json.dumps({'kind': 'start_review', 'mode': 'self'}),
+                  headers={'Host': host, 'X-Token': token, 'Content-Type': 'application/json'})
+        answer = c.getresponse()
+        self.assertEqual(answer.status, 403)
+        self.assertIn('preview server', answer.read().decode())
 
     def test_the_address_stays_and_moves_to_the_newest_server(self):
         port = free_port()

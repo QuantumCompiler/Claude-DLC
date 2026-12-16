@@ -850,6 +850,8 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 if not valid_event(body):
                     return self._json(400, {'error': 'unknown event'})
                 if body['kind'] == 'start_review':
+                    if preview:  # it needs no token link, so it must not be able to spend
+                        return self._json(403, {'error': 'a preview server can’t start reviews: use /counsel-review'})
                     return self._answer(start_review, body, cwd, owner, relay)
                 relay.add_event(body)
                 return self._json(200, {'ok': True})
@@ -1008,7 +1010,7 @@ def main(argv=None) -> int:
     p.add_argument('--gone', type=float, default=GONE_SECONDS, help=argparse.SUPPRESS)
     p.add_argument('--no-inbox', action='store_true', help=argparse.SUPPRESS)  # tests: no forge calls
     p.add_argument('--preview', type=int, metavar='PORT', help='serve on this port until stopped, the page needing no '
-                   'token link, with no phone, inbox or automatic reviews: any program on this computer can then '
+                   'token link, with no phone, inbox or reviews started: any program on this computer can then '
                    'read and change what the app can')
     a = p.parse_args(argv)
     if a.preview is not None:
