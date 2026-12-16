@@ -70,7 +70,8 @@ def register_atlas(cfg, root, data):
         if isinstance(s, dict) and all(k in s for k in ('closed', 'total', 'needs_you')):
             summary = [{'label': 'tickets closed', 'value': s['closed']}, {'label': 'tickets total', 'value': s['total']},
                        {'label': 'waiting for you', 'value': s['needs_you']}]
-        project_key.register(hub, 'charter', project_key.identify(root), summary=summary, route='atlas')
+        project_key.register(hub, 'charter', project_key.identify(root), summary=summary, route='atlas',
+                             url=str((cfg.get('artifact') or {}).get('url') or ''))
     except Exception:
         pass
 

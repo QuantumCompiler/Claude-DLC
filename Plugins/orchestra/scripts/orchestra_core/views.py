@@ -69,6 +69,8 @@ def list_runs(data_dir: Path, project: str | None = None) -> list[dict]:
                     "project": state.get("project", ""), "result": _result(state),
                     "key": key(state.get("project"), state.get("project_key")),
                     "rounds": state.get("rounds", 0), "outcome": state.get("outcome")})
+    for row in out:
+        row["name"] = key.name(row["key"], row["project"])
     for report in base.glob("*/*/report.md"):
         run, session = report.parent.name, report.parent.parent.name
         if (states.get(session) or {}).get("run_id") == run:
@@ -77,9 +79,13 @@ def list_runs(data_dir: Path, project: str | None = None) -> list[dict]:
         head = re.match(r"Orchestra (\w+) report: (.*)", text)
         result = re.search(r"^RESULT: (pass|fail)", text, re.M)
         stamp = re.match(r"(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)", run)
+        # an earlier run of a session, in most cases in the folder its latest one is in
+        where = (states.get(session) or {}).get("project", "")
+        recorded = (_text(report.parent / "project_key") or "").strip()
+        own = key(where, recorded or (states.get(session) or {}).get("project_key"))
         out.append({"session": session, "run": run, "title": head.group(2) if head else run,
-                    "kind": head.group(1) if head else "", "project": "",
-                    "key": (_text(report.parent / "project_key") or "").strip(),
+                    "kind": head.group(1) if head else "", "project": where, "key": own,
+                    "name": key.name(own, where),
                     "started": "{}-{}-{}T{}:{}:{}Z".format(*stamp.groups()) if stamp else "",
                     "result": result.group(1) if result else "unfinished", "rounds": None, "outcome": None})
     out.sort(key=lambda r: r["started"], reverse=True)
@@ -124,8 +130,10 @@ def recent_sessions(data_dir: Path, project: str | None = None) -> list[dict]:
         row["project"] = e.get("project") or row["project"]
         row["key"] = key(e.get("project"), e.get("project_key")) or row.get("key", "")
         row["last"] = max(row["last"], e.get("t", ""))
-    rows = _only(sorted(seen.values(), key=lambda r: r["last"], reverse=True), project)
-    return rows[:SESSION_LIMIT]
+    rows = _only(sorted(seen.values(), key=lambda r: r["last"], reverse=True), project)[:SESSION_LIMIT]
+    for row in rows:
+        row["name"] = key.name(row.get("key", ""), row["project"])
+    return rows
 
 
 def session_cost(session: str, rates: dict) -> dict:
@@ -181,12 +189,19 @@ def measurements(data_dir: Path) -> dict:
 
 def activity(data_dir: Path, describe, project: str | None = None) -> list[dict]:
     """The latest gate, filter and Digest decisions, in the words /orchestra:why uses."""
-    evs = [e for e in controller.read_events(data_dir) if e.get("part") in ("gate", "filter", "digest")]
-    if project:
-        key = keys_for(data_dir)
-        evs = [e for e in evs if key(e.get("project"), e.get("project_key")) == project]
-    return [{"t": e.get("t", ""), "session": e.get("session", ""), "project": e.get("project", ""),
-             "part": e["part"], "text": describe(e)} for e in reversed(evs[-LIST_LIMIT * 4:])]
+    key = keys_for(data_dir)
+    out = []
+    for e in reversed(controller.read_events(data_dir)):
+        if e.get("part") not in ("gate", "filter", "digest"):
+            continue
+        own = key(e.get("project"), e.get("project_key"))
+        if project and own != project:
+            continue
+        out.append({"t": e.get("t", ""), "session": e.get("session", ""), "project": e.get("project", ""),
+                    "name": key.name(own, e.get("project")), "part": e["part"], "text": describe(e)})
+        if len(out) >= LIST_LIMIT * 4:
+            break
+    return out
 
 
 def home(data_dir: Path, project: Path | None, only: str | None = None) -> dict:

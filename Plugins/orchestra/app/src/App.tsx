@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { AppShell, Banner, Select, SideNav, Stack, useTheme } from '@ink/react'
+import { AppShell, Banner, Select, SideNav, Stack, Tabs, useTheme } from '@ink/react'
 import type { IconName, NavItem, Theme } from '@ink/react'
 import { get } from './api'
 import { Home } from './views/Home'
@@ -11,6 +11,7 @@ import { Measurements } from './views/Measurements'
 import { Activity } from './views/Activity'
 import { Settings } from './views/Settings'
 import { Frame } from './views/Frame'
+import { Linked } from './views/Linked'
 import { ProjectPage, Projects } from './views/Projects'
 import { Project, usePoll } from './lib'
 import type { HubData } from './hub'
@@ -74,25 +75,26 @@ export function App() {
   const down = useKeepAlive()
   const hub = usePoll<HubData>('api/hub', 30000).data ?? NO_HUB
   const [picked, pick] = usePicked()
-  const known = hub.projects.some(x => x.key === picked)
-  const project = known ? picked : ''
+  const listed = hub.projects.filter(x => !x.hidden)
+  const project = listed.some(x => x.key === picked) ? picked : ''
   const plugin = hub.plugins.find(x => x.id === p[0])
   // the frame's own part of the address, as written: decoding it here would lose what it encoded
   const route = plugin ? location.hash.replace(/^#\/?[^/]*\/?/, '') : ''
-  const current = plugin ? `p/${plugin.id}/${route.split('/')[0]}` : IDS.includes(p[0]) ? p[0] : 'home'
+  const current = IDS.includes(p[0]) ? p[0] : 'home'
 
+  // one entry per plugin, Orchestra first; a plugin's own pages are tabs above its page
   const items: NavItem[] = [
-    ...NAV.map(n => ({ ...n, group: hub.plugins.length ? 'Orchestra' : undefined })),
-    ...hub.plugins.flatMap(x => (x.nav.length ? x.nav : [{ route: '', label: 'Open', icon: x.icon }]).map(n => ({
-      id: `p/${x.id}/${n.route}`, label: n.label, icon: n.icon as IconName, group: x.ink ? `${x.title} (Ink ${x.ink})` : x.title,
-    }))),
+    { id: 'orchestra', label: 'Orchestra', icon: 'home' },
+    ...hub.plugins.map(x => ({ id: x.id, label: x.title, icon: x.icon as IconName })),
   ]
-  const select = (id: string) => {
-    location.hash = id === 'home' ? '#/' : id.startsWith('p/') ? `#/${id.slice(2)}` : `#/${id}`
-  }
+  const go = (id: string) => { location.hash = id === 'home' || id === 'orchestra' ? '#/' : `#/${id}` }
+  const tabs = plugin
+    ? plugin.nav.map(n => ({ id: n.route, label: n.label }))
+    : NAV.map(n => ({ id: n.id, label: n.label }))
 
   let view: ReactNode
-  if (plugin && !plugin.embed) view = <Banner tone="warn">{plugin.title} uses inline script, so it is not shown here. Open it on its own.</Banner>
+  if (plugin?.note) view = <Linked hub={hub} plugin={plugin} project={project} />
+  else if (plugin && !plugin.embed) view = <Banner tone="warn">{plugin.title} uses inline script, so it is not shown here. Open it on its own.</Banner>
   else if (plugin) view = <Frame key={plugin.id} plugin={plugin} route={route} project={project} />
   else if (current === 'runs' && p.length === 3) view = <Run key={p[1] + '/' + p[2]} session={p[1]} run={p[2]} />
   else if (current === 'runs') view = <Runs />
@@ -106,24 +108,31 @@ export function App() {
 
   const picker = [
     { value: '', label: 'All projects' },
-    ...hub.projects.filter(x => x.key === hub.here).map(x => ({ value: x.key, label: `This project (${x.name})` })),
-    ...hub.projects.filter(x => x.key !== hub.here).map(x => ({ value: x.key, label: x.name })),
+    ...listed.filter(x => x.key === hub.here).map(x => ({ value: x.key, label: `This project (${x.name})` })),
+    ...listed.filter(x => x.key !== hub.here).map(x => ({ value: x.key, label: x.name })),
   ]
   const framed = !!plugin && plugin.embed
+  const bar = tabs.length > 0 && (
+    <div style={{ overflowX: 'auto', whiteSpace: 'nowrap', padding: framed ? '0 var(--ink-space-4)' : 0 }}>
+      <Tabs tabs={tabs} current={plugin ? route.split('/')[0] || tabs[0].id : current}
+        onSelect={id => { location.hash = plugin ? `#/${plugin.id}/${id}` : id === 'home' ? '#/' : `#/${id}` }} />
+    </div>
+  )
 
   return (
     <AppShell
       name="Orchestra"
       bare={framed}
       nav={<>
-        {hub.projects.length > 0 && <Select label="Project" value={project} onChange={e => pick(e.target.value)} options={picker} />}
-        <SideNav items={items} current={current} onSelect={select} />
+        {listed.length > 0 && <Select label="Project" value={project} onChange={e => pick(e.target.value)} options={picker} />}
+        <SideNav items={items} current={plugin ? plugin.id : 'orchestra'} onSelect={go} />
       </>}
       footer={<Select label="Theme" value={theme} onChange={e => setTheme(e.target.value as Theme)} options={THEMES} />}
     >
       <Project.Provider value={project}>
         {down && <Banner tone="bad">The settings server is not answering. Run /orchestra:info open again.</Banner>}
-        {framed ? view : <Stack gap={4}>{view}</Stack>}
+        {framed ? <div style={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>{bar}{view}</div>
+          : <Stack gap={4}>{plugin?.note ? null : bar}{view}</Stack>}
       </Project.Provider>
     </AppShell>
   )

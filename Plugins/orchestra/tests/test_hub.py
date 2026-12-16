@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -103,7 +104,7 @@ class HubTest(HubServerTest):
     def test_lists_the_app_without_paths_or_tokens(self):
         status, _, body = self.get('/api/hub', token=True)
         demo = next(p for p in json.loads(body)['plugins'] if p['id'] == 'demo')
-        self.assertEqual(demo, {'id': 'demo', 'title': 'Demo', 'icon': 'bolt', 'embed': True, 'ink': None,
+        self.assertEqual(demo, {'id': 'demo', 'title': 'Demo', 'icon': 'bolt', 'embed': True, 'ink': None, 'note': None,
                                 'nav': [{'route': 'reviews', 'label': 'Reviews', 'icon': 'list'}]})
 
     def test_page_carries_the_hubs_token_and_the_hubs_rules(self):
@@ -157,6 +158,45 @@ class RegistryTest(unittest.TestCase):
             self.assertEqual(keys(str(here / 'gone' / 'deeper')), project['key'])  # inside a known one
             self.assertEqual(keys('/no/such/place'), '')
             self.assertEqual(keys(str(here), recorded='other'), 'other')
+
+
+class PollutionTest(unittest.TestCase):
+    def test_a_clone_of_a_local_repository_is_that_repositorys_project(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            git = lambda *a: subprocess.run(['git', *a], check=True, capture_output=True)  # noqa: E731
+            git('init', '-q', str(base / 'first'))
+            git('-C', str(base / 'first'), 'remote', 'add', 'origin', 'https://github.com/someone/thing.git')
+            git('-C', str(base / 'first'), '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'x', '--allow-empty')
+            git('-C', str(base / 'first'), 'worktree', 'add', '-q', str(base / 'work-tree'))
+            git('clone', '-q', str(base / 'work-tree'), str(base / 'clone'))
+            keys = {pkey.identify(base / n)['key'] for n in ('first', 'work-tree', 'clone')}
+            self.assertEqual(len(keys), 1)
+            self.assertEqual(pkey.identify(base / 'clone')['name'], 'thing')
+
+    def test_the_persons_own_hub_takes_no_throwaway_folder(self):
+        with tempfile.TemporaryDirectory() as tmp, unittest.mock.patch.object(pkey, 'real_hub', return_value=True):
+            base = Path(tmp).resolve()
+            self.assertIsNone(pkey.register(base / 'hub', 'orchestra', pkey.identify(base)))
+            self.assertFalse((base / 'hub').exists())
+            link = pkey.from_remote('https://github.com/someone/thing')  # a PR review: no folder
+            self.assertIsNotNone(pkey.register(base / 'hub', 'foundry', link))
+
+    def test_old_fixtures_are_left_out_and_a_project_can_be_hidden(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            project = pkey.identify(base)
+            pkey.register(base / 'hub', 'orchestra', project, url='https://claude.ai/artifact/x')
+            with unittest.mock.patch.object(pkey, 'real_hub', return_value=True):
+                self.assertEqual(hub.projects(base / 'hub', only={'orchestra'}), [])
+            (listed,) = hub.projects(base / 'hub', only={'orchestra'})
+            self.assertEqual((listed['hidden'], listed['plugins'][0]['url']), (False, 'https://claude.ai/artifact/x'))
+            hub.hide(base / 'hub', project['key'], True)
+            self.assertTrue(hub.projects(base / 'hub', only={'orchestra'})[0]['hidden'])
+            hub.hide(base / 'hub', project['key'], False)
+            self.assertFalse(hub.projects(base / 'hub', only={'orchestra'})[0]['hidden'])
+            with self.assertRaises(hub.HubError):
+                hub.hide(base / 'hub', '../x', True)
 
 
 class PhoneHubTest(unittest.TestCase):

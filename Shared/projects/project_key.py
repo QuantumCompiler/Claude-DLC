@@ -215,7 +215,19 @@ def identify(folder) -> dict:
                     "common_dir": None, "path": "", "parent": None, "aliases": []}
 
 
-def _identify(folder) -> dict:
+def _local_origin(url: str, top: str) -> str | None:
+    """The folder an origin names when it is a repository on this computer (a clone of a clone or of a worktree),
+    else None."""
+    path = url[7:] if url.startswith("file://") else url
+    if not path.startswith(("/", ".", "~")):
+        return None
+    p = Path(path).expanduser()
+    p = p if p.is_absolute() else Path(top) / p
+    found = _find_top(_real(p))
+    return found if found and _real(found) != _real(top) else None
+
+
+def _identify(folder, hops: int = 3) -> dict:
     real = _real(folder)
     top = _find_top(real)
     if top is None:
@@ -228,6 +240,15 @@ def _identify(folder) -> dict:
     remote_url = _origin_url(common)
     remote = normalise_remote(remote_url, top) if remote_url else None
     pid = _project_id(top)
+    source = _local_origin(remote_url, top) if remote_url and not pid and hops else None
+    if source:
+        # cloned from a repository on this computer: it is that repository's project
+        theirs = _identify(source, hops - 1)
+        own = [_make_key(nm, ident) for ident, nm in
+               (("remote:" + remote, remote.rstrip("/").rsplit("/", 1)[-1]) if remote else ("", ""),
+                ("git:" + common, _common_name(common)), ("path:" + top, Path(top).name)) if ident]
+        aliases = [k for k in dict.fromkeys(theirs["aliases"] + own) if k != theirs["key"]]
+        return dict(theirs, common_dir=common, path=top, parent=_superproject(top, common), aliases=aliases)
 
     # (kind, identity, name), highest signal first
     signals: list[tuple[str, str, str]] = []
@@ -267,6 +288,24 @@ def hub_root(data_dir, environ=os.environ) -> Path | None:
     return None
 
 
+def real_hub(hub) -> bool:
+    """Whether this is the person's own hub, ~/.claude/hub, not one a test or a trial names."""
+    try:
+        return hub is not None and _real(hub) == _real(Path.home() / ".claude" / "hub")
+    except Exception:
+        return False
+
+
+def throwaway(path) -> bool:
+    """A folder that is no project of anyone's: in a temporary folder, or inside a plugin's data folder (sample
+    repositories, review checkouts)."""
+    if not path:
+        return False
+    real = _real(path)
+    temporary = {_real(t) for t in ("/tmp", "/var/folders", tempfile.gettempdir())}
+    return "/.claude/plugins/data/" in real + "/" or any(real == t or real.startswith(t + os.sep) for t in temporary)
+
+
 def _epoch(now) -> float:
     if now is None:
         return time.time()
@@ -288,11 +327,13 @@ def _mkdir_private(path: Path) -> None:
         os.chmod(path, 0o700)
 
 
-def register(hub, plugin: str, project: dict, summary=None, route: str = "", now=None, min_age: float = 0) -> Path | None:
+def register(hub, plugin: str, project: dict, summary=None, route: str = "", now=None, min_age: float = 0,
+             url: str = "") -> Path | None:
     """Write <hub>/projects/<key>/<plugin>.json for `project` (an identify() result). Keeps first_used, adds the path
     to paths, keeps the old summary and route when none is given, keeps unknown fields. With min_age, a file used
     more recently than that many seconds ago that already lists the path is left alone. Returns the file, or None
-    (no hub, a refused name, any OS error); never raises."""
+    (no hub, a refused name, a throwaway folder in the person's own hub, any OS error); never raises. url: where
+    the plugin's page for this project is, when it is published (kept when none is given)."""
     try:
         if hub is None or not isinstance(plugin, str) or not _PLAIN_NAME.fullmatch(plugin):
             return None
@@ -300,6 +341,8 @@ def register(hub, plugin: str, project: dict, summary=None, route: str = "", now
         if not isinstance(key, str) or not _PLAIN_NAME.fullmatch(key):
             return None
         hub = Path(hub)
+        if real_hub(hub) and throwaway(project.get("path")):
+            return None
         folder = hub / "projects" / key
         target = folder / f"{plugin}.json"
         t = _epoch(now)
@@ -343,6 +386,8 @@ def register(hub, plugin: str, project: dict, summary=None, route: str = "", now
         record["last_used"] = stamp
         record["summary"] = summary if summary is not None else old.get("summary", [])
         record["route"] = route or old.get("route", "")
+        if url:
+            record["url"] = url
 
         os.makedirs(hub, mode=0o700, exist_ok=True)
         _mkdir_private(hub / "projects")

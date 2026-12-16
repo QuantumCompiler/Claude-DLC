@@ -35,5 +35,5 @@ export function Frame({ plugin, route, project }: { plugin: Plugin; route: strin
     return () => clearInterval(timer)
   }, [plugin.id])
 
-  return <iframe ref={frame} name="ink-embedded" title={plugin.title} src={src} style={{ display: 'block', width: '100%', height: '100vh', border: 0 }} />
+  return <iframe ref={frame} name="ink-embedded" title={plugin.title} src={src} style={{ display: 'block', width: '100%', flex: 1, minHeight: 0, border: 0 }} />
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.3
+
+- Declares itself to the Orchestra hub, and records its atlas's address there.
+- A clone of a repository on this computer (of a worktree, say) is that repository's project. Temporary folders and
+  plugins' data folders are no longer written to your own hub as projects.
+
 ## 0.2.2
 
 The gate no longer refuses a page built from a branch that was rebased or squash merged.
