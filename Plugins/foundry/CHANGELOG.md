@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.18.1
+
+Found by a real build started from New build.
+
+- In a narrow window (the desktop app's browser pane) the navigation filled the first screen and pushed the page
+  below it. It now runs in rows above the page.
+- Opening or reloading a page's own address jumped to wherever the session had last sent the app.
+
 ## 0.18.0
 
 Build and review are kept apart. Needs Orchestra 0.18.0.

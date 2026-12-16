@@ -31,11 +31,13 @@ In a page: import `@ink/tokens/tokens.css`, then `@ink/react/base.css`, then com
 - `npm run contrast` must pass after any color change.
 - The theme follows the system unless the page sets `data-theme="light"` or `"dark"` on `<html>` (`useTheme`).
 
-## Components (0.5.0)
+## Components (0.5.1)
 
 `AppShell`, `SideNav`, `Tabs`, `PageHeader`; `Button`, `IconButton`; `TextField`, `SearchBar` (press `/` to
 focus it), `Select`, `Toggle`; `Card`, `Panel`, `StatCard`; `Badge`, `LevelBadge`; `Table` (sortable);
 `ActionBar` (sticks to the bottom of the viewport), `Banner`, `EmptyState`, `Progress`, `Spinner`, `Toast`; `Stack`, `Grid`, `Section`, `Mono`; `Icon`.
+
+Changed in 0.5.1: on a narrow screen with no tab bar, the navigation runs in rows above the page, one a group.
 
 Added in 0.5.0: `RunsTable`, `RunReport` and `RunResult`, Orchestra's build and port runs, drawn the same in its app
 and in Foundry's.

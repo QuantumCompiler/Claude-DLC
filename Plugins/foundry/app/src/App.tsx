@@ -59,6 +59,8 @@ function followNav(state: StateAnswer['state']): boolean {
   const seen = Number(sessionStorage.getItem('cr-nav-seq') || 0)
   if (nav && typeof nav.seq === 'number' && nav.seq > seen) {
     sessionStorage.setItem('cr-nav-seq', String(nav.seq))
+    // A tab opened on a page's own address keeps it: only what a command says after that moves it.
+    if (!seen && location.hash.replace(/^#\/?/, '')) return false
     go('#/' + nav.view)
     return true
   }
