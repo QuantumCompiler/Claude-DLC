@@ -40,10 +40,10 @@ folder = "Store/counsel-review"
 build_routine = "store"
 
 [[units]]
-name = "Project Atlas"
-folder = "Plugins/project-atlas"
-title = "Project Atlas"
-build_routine = "project-atlas"
+name = "Charter"
+folder = "Plugins/charter"
+title = "Charter"
+build_routine = "charter"
 
 [[units]]
 name = "create-mvvm-architecture"

@@ -41,12 +41,12 @@ copies. Its tests pass today. It is not a superset of Sovereign's builder:
 ## The plugin
 
 ```
-Plugins/project-atlas/
+Plugins/charter/
   .claude-plugin/{plugin.json,marketplace.json}
   skills/
     create/     SKILL.md + references/   (visible)
     info/       SKILL.md                 (visible)
-    publish/    SKILL.md + references/   (visible)
+    run/        SKILL.md + references/   (visible)
     backlog/    SKILL.md                 (hidden: read and change the queue)
   hooks/{hooks.json,register.tsx}        the button above the prompt
   scripts/atlas.py                       one entry point: build, check, gate, queue, serve, status
@@ -55,7 +55,7 @@ Plugins/project-atlas/
   tests/
 ```
 
-Python 3, standard library only. The name is **Project Atlas**; the id and folder are `project-atlas`.
+Python 3, standard library only. The name is **Charter**; the id and folder are `charter`. The page it builds is the **Project Atlas**.
 
 ### The builder lives in the plugin
 
@@ -70,7 +70,7 @@ its own branch. Sovereign does that today (design work rides the open release br
 
 ## Where the data lives
 
-### Config: `.claude/project-atlas/atlas.json`
+### Config: `.claude/charter/atlas.json`
 
 One fixed place, so every command finds it with no argument. Paths are from the repository root. It keeps the skill's
 keys ([settings reference](../Skills/create-project-atlas/references/settings.md)) and adds:
@@ -85,7 +85,7 @@ keys ([settings reference](../Skills/create-project-atlas/references/settings.md
   "docs": {"dir": "lib/documentation/assistant/engine"},
   "source": {"kind": "files", "dir": "lib/documentation/backlog"},
   "releases": {"shipped_by": "tag", "tag_pattern": "v{version}", "main": "main"},
-  "gate": {"clean": [".claude/project-atlas"]},
+  "gate": {"clean": [".claude/charter"]},
   "artifact": {"url": "https://claude.ai/artifact/...", "slug": "..."}
 }
 ```
@@ -210,7 +210,7 @@ publish over several calls. After the migration, `search.json` is split into sha
 stays the user's, and the skill says first that the page holds every ticket's text.
 
 **Keeping in step** stays a rule, not an automation: `create` writes the upkeep rule into the project's `CLAUDE.md`
-(change a ticket, a release or the roadmap: run `/project-atlas:publish` in the same pass). Nothing publishes on its
+(change a ticket, a release or the roadmap: run `/charter:run` and publish in the same pass). Nothing publishes on its
 own. `atlas.py status` compares a hash of the sources with what was last published, so staleness is visible.
 
 ## The three commands
@@ -220,12 +220,13 @@ when run bare.
 
 | Command | Capabilities | Bare |
 | --- | --- | --- |
-| `/project-atlas:create` | A new atlas for this project (ground, settle, scaffold the queue if there is none, first build, first publish, upkeep rule); adopt an existing atlas; add or change a ticket or release; change settings | Asks which; in a project with no atlas, goes straight to making one |
-| `/project-atlas:publish` | Pull, gate, build, publish; `build` (preview only); `status` (what is stale); answer the artifact's comments | Asks: publish now, build and preview, or show what is stale |
-| `/project-atlas:info` | The artifact link and the local preview address; on request, counts and staleness | Prints the addresses, ends |
+| `/charter:create` | A new atlas for this project (ground, settle, scaffold the queue if there is none, first build, first publish, upkeep rule); adopt an existing atlas; add or change a ticket or release; change settings | Asks which; in a project with no atlas, goes straight to making one |
+| `/charter:run` | Pull, gate, build, publish; `build` (preview only); `status` (what is stale); answer the artifact's comments | Asks what you are after: publish, build and preview, show what is stale, or answer the comments |
+| `/charter:info` | The artifact link and the local preview address; on request, counts and staleness | Prints the addresses, ends |
 
-The verb is `publish` because that is the step that makes the atlas true for the person reading it. Building is a part of
-it. The hidden `backlog` skill lets the model answer "what is next?" and write tickets without a menu entry.
+The verb is `run` because the command does more than one thing and asks which; publishing is the choice that makes the
+atlas true for the person reading it, and building is a part of it. The hidden `backlog` skill lets the model answer
+"what is next?" and write tickets without a menu entry.
 
 `info` gives the artifact link for the phone (the user signed in to claude.ai) and a `127.0.0.1` preview of the built
 folder for this computer. There is no phone listener and no separate app: **the atlas is the app**.
@@ -271,7 +272,7 @@ computer finds it by its title with `list_artifacts`, and makes one only when th
 
 - **`create`** adds the row after the first publish, making the Library first if the user has none. Adopting an existing
   atlas adds it the same way.
-- **`publish`** writes the row again after every publish, from `atlas.py entry`, so the figures match the atlas. It also
+- **`run`** writes the row again after every publish, from `atlas.py entry`, so the figures match the atlas. It also
   republishes the Library's page when the plugin carries a newer one.
 - **Removing** a project is a capability of `create`. It deletes the row, never the atlas.
 
@@ -315,7 +316,7 @@ A separate task in Sovereign, after the plugin passes the comparison, **between 
    byte-identical output (the user's choice, 2026-12-15): the plugin's builder is a rewrite, so its HTML and page
    addresses need not be the same. Pages, counts and ticket sections match by eye; any difference a reader would see
    is fixed in the plugin first.
-2. **Add** `.claude/project-atlas/atlas.json` with the existing artifact's slug and `out`.
+2. **Add** `.claude/charter/atlas.json` with the existing artifact's slug and `out`.
 3. **Repoint** the rules: the root and engine `CLAUDE.md`, the backlog README, the release and backlog skills.
 4. **Remove** `lib/scripts/roadmap-artifact/` and its CI step (CI keeps `backlog.py check`). `backlog.py` stays.
 5. **Publish** into the same artifact: same link, same ticket addresses, earlier versions still in its history.
@@ -325,7 +326,7 @@ builder.
 
 ## The existing skill
 
-It becomes `/project-atlas:create`, and is deleted when the plugin ships (step 4), with no pointer left behind:
+It becomes `/charter:create`, and is deleted when the plugin ships (step 4), with no pointer left behind:
 `Skills/create-project-atlas`, its link in `~/.claude/skills`, its row in `projects.md`, its line in the README, and its
 part of the `skill` routine. Until then it stays as it is, and the plugin works from a copy of its builder. A project
 that already copied the builder keeps working until `create` adopts it.
@@ -337,21 +338,21 @@ that already copied the builder keeps working until `create` adopts it.
   repository.
 - Gate tests: each refusal, over local bare remotes. No network.
 - Plan tests: changed, new and removed files; a plan over the size limits.
-- `claude plugin test .`, and the front-matter test that only `create`, `info` and `publish` are visible.
+- `claude plugin test .`, and the front-matter test that only `create`, `info` and `run` are visible.
 - A browser pass at the four sizes before a release, as `design.md` describes. It is not automated.
 
-`.claude/orchestra/routines/project-atlas.toml`, with an `atlas-plugin` build skill for the new paths, and `skill-folder`
+`.claude/orchestra/routines/charter.toml`, with an `atlas-plugin` build skill for the new paths, and `skill-folder`
 for the skill texts from step 4:
 
 ```toml
 check = [
-  "python3 .claude/orchestra/checks/check_skill.py Plugins/project-atlas/skills/*",
-  "(cd Plugins/project-atlas && python3 -m unittest discover -s tests)",
-  "(cd Plugins/project-atlas && claude plugin test .)",
+  "python3 .claude/orchestra/checks/check_skill.py Plugins/charter/skills/*",
+  "(cd Plugins/charter && python3 -m unittest discover -s tests)",
+  "(cd Plugins/charter && claude plugin test .)",
 ]
 ```
 
-`projects.md` gets a Project Atlas row (folder `Plugins/project-atlas`, routine `project-atlas`), which replaces Create
+`projects.md` gets a Project Atlas row (folder `Plugins/charter`, routine `charter`), which replaces Create
 Project Atlas at step 4.
 
 ## Migration plan
@@ -392,3 +393,6 @@ Made by the user, 2026-12-15.
 6. **No MCP server and no app; a Library instead**, one place for every project's atlas, mainly for the phone. It is
    designed as [above](#the-library), and the choice of an artifact over a served page is this design's.
 7. **Sovereign moves between releases.**
+
+A later decision renamed the plugin to Charter and its main command to `/charter:run`, which asks what you are after;
+decision 4 is kept as it was made.
