@@ -55,7 +55,7 @@ def script(mode: str) -> list[str]:
 
 def base_pack() -> dict:
     return {"schema": 1, "agents": ["worker"], "keep_env": ["CLAUDE_KEEP"],
-            "allow": ["Bash(git diff *)", "Edit(/{write_dir}/**)"], "deny": ["Bash(git * --output*)"],
+            "allow": ["Bash(echo diff *)", "Edit(/{write_dir}/**)"], "deny": ["Bash(git * --output*)"],
             "steps": [{"id": "prepare", "run": script("prepare")}, {"id": "work", "agents_from": "prepare"},
                       {"id": "check", "run": script("check")}],
             "progress": script("progress"), "finally": script("finally")}
@@ -160,12 +160,12 @@ class TestChecking(PackCase):
         self.assertEqual(packs.find_plugin(PLUGIN)["data"].name, f"{PLUGIN}-mk")
 
     def test_refusals(self):
-        bad_rules = ["Bash", "Edit", "Write", "Read", "Grep", "Glob", "Read(//x/**)", "WebFetch", "Bash(git *)", "Bash(*)", "Bash(git:*)",
+        bad_rules = ["Bash", "Edit", "Write", "Read", "Grep", "Glob", "Read(//x/**)", "WebFetch", "Bash(git *)", "Bash(git diff *)", "Bash(git -C * log *)", "Bash(/usr/bin/git show *)", "Bash(*)", "Bash(git:*)",
                      "Edit(/etc/**)", "Write(/tmp/other/**)", "Edit(/{write_dir}/../x/**)"]
         for rule in bad_rules:
             with self.subTest(rule=rule), self.assertRaises(packs.PackError):
                 self.load(allow=[rule])
-        for rule in ["Bash(git diff *)", "Edit(/{write_dir}/**)", "Write({write_dir}/**)"]:
+        for rule in ["Bash(python3 check.py git *)", "Edit(/{write_dir}/**)", "Write({write_dir}/**)"]:
             with self.subTest(ok=rule):
                 self.load(allow=[rule])
         steps = base_pack()["steps"]
@@ -399,7 +399,7 @@ class TestRuns(PackCase):
         self.assertEqual(cmd, [
             "claudebin", "-p", "--agents", json.dumps({"worker": defn}), "--agent", "worker", "--session-id", sid,
             "--permission-mode", "dontAsk", "--tools", "Read,Bash,Edit",
-            "--allowedTools", "Bash(git diff *)", f"Edit(/{self.work}/**)",
+            "--allowedTools", "Bash(echo diff *)", f"Edit(/{self.work}/**)",
             "--disallowedTools", "Bash(git * --output*)",
             "--add-dir", str(self.read), "--add-dir", str(self.work),
             "--strict-mcp-config", "--setting-sources", "", "--output-format", "json",

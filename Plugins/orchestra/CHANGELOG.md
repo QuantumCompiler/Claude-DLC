@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.3
+
+- A job pack may not allow any `git` command: git options can read any file, write one or run a program. A plugin allows a script of its own that checks them.
+
 ## 0.12.2
 
 - **The job pack engine exists, and nothing calls it yet.** `orchestra_core/packs.py` loads and checks a plugin's job pack (`<plugin>:<job>`), makes a run folder under `runs/`, runs its script steps and its agents one at a time under the rules in `docs/job-packs-design.md`, and is reached by the new `pack-start` and `pack-wait` commands. `/orchestra:build` is unchanged.

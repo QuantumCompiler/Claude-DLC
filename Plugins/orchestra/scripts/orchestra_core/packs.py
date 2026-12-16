@@ -158,8 +158,9 @@ def check_rule(rule: str, kind: str, pack: str) -> None:
     squeezed = re.sub(r"\s+", "", spec or "")
     if tool == "Bash" and squeezed in {"*", "**", ":*"}:
         raise PackError(f"{pack}: the allow rule {rule!r} allows every command.")
-    if tool == "Bash" and squeezed in {"git*", "git:*", "git**"}:
-        raise PackError(f"{pack}: the allow rule {rule!r} allows every git command, including ones that write.")
+    if tool == "Bash" and re.match(r"""^\s*["']?(?:\S*/)?git(?![\w-])""", spec or ""):
+        raise PackError(f"{pack}: the allow rule {rule!r} is refused: a git command takes options that read any "
+                        "file, write one or run a program. Allow a script of the plugin's that checks them.")
     if tool in EDIT_TOOLS:
         target = (spec or "").strip()
         if not re.match(r"^/?\{write_dir\}(/.*)?$", target) or ".." in target.split("/"):
