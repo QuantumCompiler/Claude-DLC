@@ -19,7 +19,7 @@ const SECTIONS = [
   { id: 'icons', label: 'Icons and tab bar', icon: 'sparkle' as const, group: 'Components' },
 ]
 
-const ICON_NAMES: IconName[] = ['search', 'close', 'check', 'chevron', 'plus', 'info', 'alert', 'home', 'list', 'gear', 'chart', 'doc', 'bolt', 'sliders', 'sparkle', 'bag']
+const ICON_NAMES: IconName[] = ['search', 'close', 'check', 'chevron', 'plus', 'info', 'alert', 'home', 'list', 'gear', 'chart', 'doc', 'bolt', 'sliders', 'sparkle', 'bag', 'clip']
 
 export function Gallery() {
   const [theme, setTheme] = useTheme()

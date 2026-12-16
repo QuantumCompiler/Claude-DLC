@@ -942,7 +942,7 @@
     var view = parts[0] || 'home';
     return { view: view === 'auto' ? 'automation' : view, rest: parts.slice(1) };  // #/auto: its old address
   }
-  var MOVED = ['home', 'automation', 'routines', 'store', 'settings'];  // the views the new page (app/) draws; keep in step with MOVED in app/src/App.tsx
+  var MOVED = ['home', 'automation', 'routines', 'create', 'store', 'settings'];  // the views the new page (app/) draws; keep in step with MOVED in app/src/App.tsx
   function go(hash) { if (location.hash === hash) show(); else location.hash = hash; }
   function show() {
     timers.forEach(clearInterval); timers = [];
@@ -976,7 +976,7 @@
       failures = 0;
       if (r.version !== version) {
         version = r.version; modState = r.state || {};
-        if (!followNav() && current === 'create') renderChat();
+        followNav();
       }
       pollState();
     }).catch(function () {
@@ -4237,160 +4237,10 @@
   }
 
   // ---------- Create ----------
-  var picked = {}, checklistKey = '', userResized = false;
-  var chatAttach = [];  // folders and files going with your next message only
+  // The chat itself is the new page's (app/src/views/Create.tsx); newChat stays for the views here that start one.
   function newChat(args) {
     post({ kind: 'new_chat', args: args || '' }).catch(function () {});
     go('#/create');
-  }
-  VIEWS.create = function () {
-    viewEl.appendChild(el('h1', 'view', 'Create'));
-    viewEl.appendChild(el('p', 'lead', 'A chat that makes a new review skill. It is separate from your Claude Code conversation, and nothing is saved until you press Save. Routines are made by picking skills: Routines & Skills, New routine.'));
-    var log = el('div', 'stack'); log.id = 'chatlog';
-    viewEl.appendChild(log);
-    var reply = el('textarea'); reply.id = 'reply'; reply.rows = 1; reply.placeholder = 'Type a reply'; reply.setAttribute('aria-label', 'Your reply');
-    var send = button('Send', 'primary', function () { say(reply.value); }); send.id = 'send';
-    var composer = el('div', 'composer'); composer.appendChild(reply); composer.appendChild(send);
-    var hint = el('div', 'note', 'Enter sends · Shift+Enter for a new line · drag the corner to resize');
-    reply.addEventListener('input', grow);
-    if (window.ResizeObserver) new ResizeObserver(function () { reply.classList.toggle('multi', reply.offsetHeight > 52); }).observe(reply);
-    reply.addEventListener('mouseup', function () { if (reply.style.height && reply.offsetHeight > reply.scrollHeight + 4) userResized = true; });
-    reply.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); say(reply.value); } });
-    var att = attachField(chatAttach, '', null, { label: 'Attach a file or folder' });
-    att.id = 'chat-attach';
-    setFooter([att, composer, hint]);
-    renderChat();
-    reply.focus();
-  };
-  function grow() {
-    var reply = document.getElementById('reply');
-    if (!reply || userResized) return;
-    reply.style.height = 'auto';
-    reply.style.height = Math.min(reply.scrollHeight + 2, window.innerHeight * 0.5) + 'px';
-  }
-  function say(text) {
-    var chat = modState.chat;
-    text = text.trim();
-    if (!text || (chat && chat.busy)) return;
-    var reply = document.getElementById('reply');
-    var ended = !chat || chat.saved || chat.closed;
-    var attach = chatAttach.map(function (a) { return a.path; });
-    (ended ? post({ kind: 'new_chat', args: text, attach: attach }) : post({ kind: 'say', text: text, attach: attach })).then(function () {
-      if (reply) { reply.value = ''; grow(); }
-      if (attach.length) {
-        chatAttach.length = 0;
-        var old = document.getElementById('chat-attach');
-        if (old) { var fresh = attachField(chatAttach, '', null, { label: 'Attach a file or folder' }); fresh.id = 'chat-attach'; old.replaceWith(fresh); }
-      }
-    });
-    if (chat && !ended) { chat.busy = true; renderChat(); }
-  }
-  function renderChat() {
-    var log = document.getElementById('chatlog');
-    if (!log) return;
-    var nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
-    var chat = modState.chat;
-    log.textContent = '';
-    var send = document.getElementById('send'), reply = document.getElementById('reply');
-    if (!chat) {
-      var start = el('div', 'card');
-      start.appendChild(el('h2', '', 'A new review skill'));
-      var row = el('div', 'choices');
-      row.appendChild(button('Start', 'primary', function () { newChat('a new review skill'); }));
-      start.appendChild(row);
-      start.appendChild(el('div', 'note', 'Or describe what it should look for below.')).style.marginTop = '10px';
-      log.appendChild(start);
-      if (send) send.disabled = false;
-      if (reply) reply.placeholder = 'Describe the review skill you want';
-      return;
-    }
-    (chat.lines || []).forEach(function (l) {
-      var m = el('div', 'msg ' + l.who);
-      if (l.who !== 'note') m.appendChild(el('div', 'who', l.who === 'you' ? 'You' : 'Creator'));
-      m.appendChild(el('div', 'body', l.text));
-      if (l.attached && l.attached.length) {
-        var al = el('div', 'ctx-list msg-attached');
-        l.attached.forEach(function (n) { var c = el('span', 'ctx-chip'); c.appendChild(ico('clip')); c.appendChild(document.createTextNode(n)); al.appendChild(c); });
-        m.appendChild(al);
-      }
-      log.appendChild(m);
-    });
-    if (chat.choices) {
-      var c = el('div', 'card');
-      if (chat.choices.question) c.appendChild(el('h2', '', chat.choices.question));
-      var row2 = el('div', 'choices');
-      chat.choices.options.forEach(function (o) { row2.appendChild(button(o, '', function () { say(o); })); });
-      c.appendChild(row2);
-      log.appendChild(c);
-    }
-    if (chat.checklist) {
-      var key = JSON.stringify(chat.checklist);
-      if (key !== checklistKey) { checklistKey = key; picked = {}; }
-      var k = el('div', 'card');
-      if (chat.checklist.question) k.appendChild(el('h2', '', chat.checklist.question));
-      var list = el('div', 'checklist');
-      chat.checklist.options.forEach(function (o) {
-        var lab = el('label');
-        var box = el('input'); box.type = 'checkbox'; box.checked = !!picked[o.label];
-        box.addEventListener('change', function () { picked[o.label] = box.checked; updateDone(); });
-        lab.appendChild(box);
-        lab.appendChild(el('span', 'name', o.label));
-        if (o.detail) lab.appendChild(el('span', 'detail', o.detail));
-        list.appendChild(lab);
-      });
-      k.appendChild(list);
-      var r = el('div', 'row-flex');
-      r.appendChild(button('All', '', function () { chat.checklist.options.forEach(function (o) { picked[o.label] = true; }); renderChat(); }));
-      r.appendChild(button('None', '', function () { picked = {}; renderChat(); }));
-      r.appendChild(el('span', 'spacer'));
-      var done = button('Done', 'primary', function () {
-        var names = chat.checklist.options.map(function (o) { return o.label; }).filter(function (n) { return picked[n]; });
-        chat.busy = true; renderChat();
-        post({ kind: 'pick', picked: names });
-      });
-      done.id = 'done';
-      r.appendChild(done);
-      k.appendChild(r);
-      log.appendChild(k);
-      updateDone();
-    }
-    if (chat.proposal) {
-      var p = el('div', 'card');
-      p.appendChild(el('h2', '', 'Draft: ready to save'));
-      var ul = el('ul', 'draft');
-      chat.proposal.lines.forEach(function (t) { ul.appendChild(el('li', /^\s/.test(t) ? 'sub' : 'head', t.trim())); });
-      p.appendChild(ul);
-      var pr = el('div', 'row-flex');
-      pr.appendChild(button('Save', 'primary', function () { chat.busy = true; renderChat(); post({ kind: 'save' }); }));
-      pr.appendChild(button('Keep talking', '', function () { post({ kind: 'talk' }); if (reply) reply.focus(); }));
-      pr.appendChild(el('span', 'spacer'));
-      pr.appendChild(button('Cancel', '', function () { post({ kind: 'close' }); }));
-      p.appendChild(pr);
-      log.appendChild(p);
-    }
-    if (chat.busy) {
-      var t = el('div', 'thinking');
-      t.appendChild(el('span', 'dot3')); t.appendChild(el('span', 'dot3')); t.appendChild(el('span', 'dot3'));
-      t.appendChild(el('span', '', 'Creator is thinking'));
-      log.appendChild(t);
-    }
-    if (chat.saved || chat.closed) {
-      log.appendChild(el('div', 'banner ' + (chat.saved ? 'ok' : 'warn'), chat.saved ? (chat.savedText || 'Saved.') : 'Cancelled. Nothing was saved.'));
-      var again = el('div', 'row-flex');
-      again.appendChild(button('Make another', '', function () { modState.chat = null; renderChat(); }));
-      if (chat.saved) again.appendChild(button('See Routines & Skills', '', function () { go('#/routines'); }));
-      log.appendChild(again);
-    }
-    if (send) send.disabled = !!chat.busy;
-    if (reply) reply.placeholder = chat.saved || chat.closed ? 'Describe another skill or routine to start a new chat'
-      : chat.choices || chat.checklist ? 'Pick above, or type something else' : 'Type a reply';
-    if (nearBottom) scroller.scrollTop = scroller.scrollHeight;
-  }
-  function updateDone() {
-    var d = document.getElementById('done'), chat = modState.chat;
-    if (!d || !chat || !chat.checklist) return;
-    var n = Object.keys(picked).filter(function (k) { return picked[k]; }).length;
-    d.textContent = n ? 'Done (' + n + ' picked)' : 'Done';
   }
 
   // ---------- Automatic reviews ----------

@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Badge, Banner, Button, IconButton, Mono, Panel, Stack, TextField } from '@ink/react'
-import { api } from '../../api'
-import { shortPath } from '../../lib'
-import { CHECK, DIM, RULE } from './shared'
-import type { AttachItem } from './types'
+import { api } from '../api'
+import { shortPath } from '../lib'
+import { CHECK, DIM, RULE } from '../views/routines/shared'
+import type { AttachItem } from '../views/routines/types'
 
 interface Listing {
   path: string
@@ -87,7 +87,7 @@ function Picker({ start, taken, onAttach, onAttachSelected }: {
   )
 }
 
-/** Folders and files that go with every review a routine runs. `items` is what is attached; `onChange` gets the new list. */
+/** Folders and files that go with every review a routine runs, or with a Create message. `items` is what is attached; `onChange` gets the new list. */
 export function AttachField({ items, onChange, label = 'Attach a file or folder' }: {
   items: AttachItem[]
   onChange: (items: AttachItem[]) => void

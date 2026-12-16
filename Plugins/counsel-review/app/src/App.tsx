@@ -4,6 +4,8 @@ import { api, BUILD, PHONE, PHONE_RO, TOKEN } from './api'
 import { usePoll } from './lib'
 import { go, useRoute } from './router'
 import { Automation } from './views/Automation'
+import { Create } from './views/Create'
+import type { ModState } from './views/create/types'
 import { Home } from './views/Home'
 import { Routines } from './views/Routines'
 import { Settings } from './views/Settings'
@@ -11,13 +13,13 @@ import { Store } from './views/Store'
 
 /** The views this app draws. Every other view is still the old page's, at /counsel-review/classic.
  *  Keep in step with MOVED in assets/app.html. */
-const MOVED = ['home', 'automation', 'routines', 'store', 'settings']
+const MOVED = ['home', 'automation', 'routines', 'create', 'store', 'settings']
 
 const VIEWS = ['home', 'reviews', 'automation', 'routines', 'create', 'store', 'settings']
 
 interface InboxCount { on: boolean; items: unknown[] }
 interface PingAnswer { build?: string }
-interface StateAnswer { version: number; state?: { nav?: { seq?: number; view?: string } } }
+interface StateAnswer { version: number; state?: ModState }
 
 interface NavDef { id: string; label: string; hash: string; icon: NavItem['icon']; tab?: string }
 
@@ -62,6 +64,7 @@ export function App() {
   const [theme, setTheme] = useTheme()
   const [waiting, setWaiting] = useState(0)
   const [updated, setUpdated] = useState(false)
+  const [modState, setModState] = useState<ModState>({})  // what the mod last wrote; the Create chat draws it
 
   // Every show of a view (even of the same hash) starts it afresh, as the old page's show() did.
   const shown = useRef({ route, n: 0 })
@@ -91,6 +94,7 @@ export function App() {
         failures = 0
         if (r.version !== version) {
           version = r.version
+          setModState(r.state || {})
           followNav(r.state)
         }
         poll()
@@ -154,6 +158,7 @@ export function App() {
         </Banner>
       )}
       {view === 'home' && <Home key={shown.current.n} onInbox={setWaiting} />}
+      {view === 'create' && <Create key={shown.current.n} chat={modState.chat} setChat={chat => setModState(s => ({ ...s, chat }))} />}
       {view === 'automation' && <Automation key={shown.current.n} />}
       {view === 'routines' && <Routines key={shown.current.n} rest={route.rest} />}
       {view === 'store' && <Store key={shown.current.n} rest={route.rest} />}

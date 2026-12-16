@@ -3,7 +3,7 @@ import { Card, Mono, Segmented, Select, Stack, TextArea, TextField } from '@ink/
 import { apiPost } from '../../api'
 import { go } from '../../router'
 import { FormRow } from '../automation/controls'
-import { AttachField } from './AttachField'
+import { AttachField } from '../../components/AttachField'
 import { NameField, NEW_NAME_HINT, renameHint, renamed } from './NameField'
 import { afterSave, DIM, EditorFoot, show } from './shared'
 import { SkillPicker } from './SkillPicker'
