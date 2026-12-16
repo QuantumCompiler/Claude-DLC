@@ -25,5 +25,6 @@ Branches that are already open keep their names.
 ## The Project Atlas
 
 The queue is ticket files in `docs/queue/` (`releases.md` and `tickets/`), and the roadmap and every ticket are
-mirrored to the Project Atlas. When a ticket or a release changes, run `/charter:run` and publish in the same pass.
+mirrored to the Project Atlas
+(<https://claude.ai/artifact/VmTMkGuEjQ82PmCZLC8mn2>). When a ticket or a release changes, run `/charter:run` and publish in the same pass.
 The page in `docs/atlas/` is generated, never edited by hand.
