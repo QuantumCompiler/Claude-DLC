@@ -1,8 +1,8 @@
 {
  "plugin": "0.2.1",
- "commit": "4a859aaff6b864879d037b13a6ca5bed9410ac42",
+ "commit": "3a910c48adef7d7164f605304f845a82fa2b8cbb",
  "summary": {
-  "closed": 38,
+  "closed": 39,
   "total": 56,
   "building": "Charter 0.3",
   "needs_you": 0
