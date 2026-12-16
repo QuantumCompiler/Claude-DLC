@@ -27,7 +27,7 @@ build_routine = "orchestra"
 [[units]]
 name = "Counsel Review"
 folder = "Plugins/counsel-review"
-# No build_routine until Counsel Review's own PR adds its `counsel-review` routine; that PR sets it here.
+build_routine = "counsel-review"
 
 [[units]]
 name = "Ink"
