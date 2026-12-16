@@ -2,7 +2,7 @@
 
 Orchestra is a Claude Code plugin that lowers the API bill for long coding work. It moves reading and drafting onto cheaper Claude models, keeps bulky content out of the main conversation, and measures the result in dollars.
 
-Status: version 0.12.2. The ledger works; the saving parts are not built yet.
+Status: version 0.12.3. The ledger works; the saving parts are not built yet.
 
 ## Install locally
 

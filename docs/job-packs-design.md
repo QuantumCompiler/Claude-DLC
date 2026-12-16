@@ -29,10 +29,9 @@ path the caller gives.
   "agents": ["counsel-hunter", "counsel-reviewer", "counsel-judge"],
   "keep_env": ["COUNSEL_GATE_ID", "COUNSEL_AUTO", "COUNSEL_WORK_DIR"],
   "allow": [
-    "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)", "Bash(git blame *)",
+    "Bash(python3 \"{plugin}/scripts/counsel.py\" git *)", "Bash(python3 {plugin}/scripts/counsel.py git *)",
     "Edit(/{write_dir}/**)"
   ],
-  "deny": ["Bash(git * --output*)", "Bash(git * --no-index*)"],
   "steps": [
     {"id": "prepare", "run": ["python3", "{plugin}/scripts/pack.py", "prepare"]},
     {"id": "hunt",    "agents_from": "prepare"},
@@ -104,7 +103,7 @@ A pack can be run against a stranger's pull request, so these are the engine's r
 1. **No agent starts in the reviewed checkout.** Its working folder is an empty folder the engine makes outside any
    repository. Everything else is reached through `--add-dir` from `read_dirs`.
 2. **`dontAsk` only.** A tool not in `allow` is refused. The only allow rules a pack may give are `Bash`, `Edit`
-   and `Write` rules: a bare one, `Bash(git *)`, or an `Edit` or `Write` rule outside `{write_dir}` is refused.
+   and `Write` rules: a bare one, any `git` rule, or an `Edit` or `Write` rule outside `{write_dir}` is refused.
    Agents read only their empty folder, `read_dirs` and `write_dir`: a hostile pull request must not get `~/.ssh`
    into a posted finding.
 3. **`write_dir` is outside `~/.claude`** (headless Claude Code will not write there).
@@ -159,7 +158,9 @@ The report step (`send <id> report`) stays the plain headless run it is today (C
 2026-12-15, Claude Code 2.1.347, a Haiku agent against a checkout with a hostile `.claude/settings.json`, hook and
 `CLAUDE.md`: none took effect. Refused: reading a file outside the read folders (`Read`, `cat`, `git diff --no-index`,
 `git diff` with an outside path), `git -c alias…`, `git diff --output=`, a shell redirect, writing outside
-`write_dir`.
+`write_dir`. That run used four `git` rules; Counsel Review then found options they let through (a shortened
+`--output`, `--ext-diff`, `--textconv`, `--contents`), so the engine now refuses every `git` rule and a plugin allows
+its own checking script.
 
 ## Not verified
 
