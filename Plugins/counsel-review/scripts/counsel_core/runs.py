@@ -5,7 +5,7 @@ import secrets
 import time
 from pathlib import Path
 
-from . import MODES, catalog, change, forge, gitx, paths, routines, settings
+from . import MODES, catalog, change, forge, gitx, paths, project, routines, settings
 
 PHASES = ('collecting', 'hunting', 'reviewing', 'judging', 'checking', 'done', 'failed')
 RECENT = 15 * 60   # a finished run stays on the status line this long
@@ -165,6 +165,7 @@ def start(repo, mode, target, routine, base, clone=False, diff_only=False, conte
         root = gitx.root(repo)
         from . import repos
         repos.remember(root)
+    proj = project.of_review(repo if clone else root, target, clone=bool(clone), diff_only=diff_only)
 
     d = runs_dir() / run_id
     work = paths.work_dir()
@@ -183,7 +184,8 @@ def start(repo, mode, target, routine, base, clone=False, diff_only=False, conte
               'clone': {'keep': bool(keep_clone)} if clone else None,
               'gate_id': os.environ.get('COUNSEL_GATE_ID') or None}  # set by `counsel.py gate`, to find this run
     state = {'run_id': run_id, 'repo_root': str(root) if root else None, 'inputs': inputs, 'phase': 'collecting',
-             'reviewers': {'done': 0, 'total': 0}, 'counts': None, 'started_at': time.time(), 'report': None}
+             'reviewers': {'done': 0, 'total': 0}, 'counts': None, 'started_at': time.time(), 'report': None,
+             'project_key': proj['key'] if proj else None, 'project': proj}
     _save_state(run_id, state)
     try:
         if mode == 'self':
@@ -220,6 +222,7 @@ def start(repo, mode, target, routine, base, clone=False, diff_only=False, conte
     if empty:
         settle(run_id)
         real = d
+    project.register(proj)
     return {
         'run_id': run_id,
         'run_dir': str(real),
@@ -262,6 +265,7 @@ def set_phase(run_id: str, phase: str, total=None, done=None) -> dict:
     _save_state(run_id, s)
     if phase in ('done', 'failed'):
         settle(run_id)
+        project.register(s.get('project'))
     return s
 
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0
+
+- Each review records which project it belongs to (the repository reviewed, never the temporary checkout), and the
+  plugin writes the number of reviews per project to `~/.claude/hub`. Counts only: no code and no findings.
+
 ## 0.9.2
 
 - The app calls its API by relative addresses, so it also works when served under another path.
