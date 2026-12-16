@@ -1,0 +1,22 @@
+# One Orchestra change, built by Orchestra itself: the app in React on Ink, the page server and scripts, the mod, the tests.
+# Its skills restate what every Orchestra change keeps (docs/ink-design.md, Plugins/orchestra/README.md).
+name = "orchestra"
+description = "One Orchestra change: Ink-only styling in app/, standard-library Python, the same /api, every test passing"
+skills = [
+  "orchestra-ink-only",
+  "orchestra-api-stays",
+  "orchestra-stdlib-python",
+  "orchestra-tests-pass",
+]
+check = [
+  "node Ink/scripts/sync.mjs Plugins/orchestra/app",
+  "(cd Plugins/orchestra/app && npm install --no-audit --no-fund --loglevel=error && npm run build)",
+  "node Ink/scripts/sync.mjs --check Plugins/orchestra/app",
+  "node Ink/scripts/sync.mjs --mod Plugins/orchestra && node Ink/scripts/sync.mjs --mod --check Plugins/orchestra",
+  "test -f Plugins/orchestra/app/dist/index.html && grep -q '__TOKEN__' Plugins/orchestra/app/dist/index.html && ! grep -q '<script>' Plugins/orchestra/app/dist/index.html",
+  "(cd Plugins/orchestra && python3 -m unittest discover -s tests)",
+  "(cd Plugins/orchestra && claude plugin validate . && claude plugin test .)",
+]
+check_timeout = 1800
+max_rounds = 3
+notes = """Orchestra is a Claude Code plugin (Plugins/orchestra) that moves reading and drafting onto cheaper Claude models and measures the result: hooks and skills, Python scripts (scripts/orchestra.py, scripts/orchestra_core/, scripts/page_server.py, standard library only), a mod (hooks/register.tsx with its pure logic in src/) and a web app. The app is React 19 + TypeScript on Ink, the house design system, in Plugins/orchestra/app/, built by Vite into the committed app/dist/ and served by scripts/page_server.py. Ink is vendored into app/vendor/ink/ by Ink/scripts/sync.mjs; the app imports it as @ink/react and @ink/tokens. The plugin's name, as people read it, is "Orchestra"; its id, commands and folder stay orchestra."""

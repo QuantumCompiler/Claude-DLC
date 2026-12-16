@@ -1,0 +1,10 @@
+# Ink, the house style (Ink/): tokens, contrast, type check and gallery build.
+# Its skill restates Ink/README.md's Rules: change them together.
+name = "ink"
+description = "One change to Ink: tokens, React components, gallery or brands, built by Ink's rules"
+skills = ["ink-rules"]
+check = ["cd Ink && npm ci --no-audit --no-fund --prefer-offline && npm run build"]
+check_timeout = 900
+max_rounds = 2
+files = ["Ink/README.md"]
+notes = """Ink is the house style for every Claude Code plugin and MCP server in Claude-DLC: one set of tokens (Ink/tokens/tokens.json) and one React 19 component library (@ink/react), with a gallery that shows every token and component in light and dark. The design is docs/ink-design.md. The check installs from the lockfile, then runs `npm run build` in Ink/: tokens, WCAG contrast, the React type check and the gallery build."""

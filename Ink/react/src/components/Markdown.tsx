@@ -5,7 +5,7 @@ import s from './Markdown.module.css'
  *  matched, so a `javascript:` address stays plain text. A line that is wholly <sub>…</sub> is small print. */
 function inline(text: string): ReactNode[] {
   const sub = /^<sub>([\s\S]*)<\/sub>$/.exec(text.trim())
-  if (sub) return [<small key="sub" className={s.sub}>{inline(sub[1])}</small>]
+  if (sub) return [<small key="sub" className={s.sub}>{inline(sub[1]!)}</small>]
   const re = /\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|\*([^*\s][^*]*)\*|\b_([^_\s][^_]*)_\b/g
   const out: ReactNode[] = []
   let at = 0
@@ -42,24 +42,24 @@ function blocks(text: string): Block[] {
   const flush = () => { push(); ul = null }
   let i = 0
   while (i < lines.length) {
-    const line = lines[i]
+    const line = lines[i]!
     if (/^```/.test(line)) {
       flush()
       const code: string[] = []
-      for (i++; i < lines.length && !/^```/.test(lines[i]); i++) code.push(lines[i])
+      for (i++; i < lines.length && !/^```/.test(lines[i]!); i++) code.push(lines[i]!)
       out.push({ t: 'code', text: code.join('\n') })
     } else if (ROW.test(line)) {
       flush()
       const rows: string[][] = []
-      for (; i < lines.length && ROW.test(lines[i]); i++) {
-        if (/^\s*\|[\s:|-]+\|\s*$/.test(lines[i])) continue
-        rows.push(lines[i].trim().slice(1, -1).split('|').map(c => c.trim()))
+      for (; i < lines.length && ROW.test(lines[i]!); i++) {
+        if (/^\s*\|[\s:|-]+\|\s*$/.test(lines[i]!)) continue
+        rows.push(lines[i]!.trim().slice(1, -1).split('|').map(c => c.trim()))
       }
       out.push({ t: 'table', rows })
       continue
     } else if (/^#{1,6}\s/.test(line)) {
       flush()
-      const level = Math.min(3, (line.match(/^#+/) as RegExpMatchArray)[0].length)
+      const level = Math.min(3, (line.match(/^#+/) as RegExpMatchArray)[0]!.length)
       out.push({ t: 'h', level, text: line.replace(/^#+\s*/, '') })
     } else if (/^\s*[-*]\s+/.test(line)) {
       push()

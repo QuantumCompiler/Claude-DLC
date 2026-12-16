@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 import orchestra  # noqa: E402
 from orchestra_core import playbook as pb  # noqa: E402
 from orchestra_core import routines  # noqa: E402
-from test_build import SETTINGS, make_repo  # noqa: E402
+from test_build import SETTINGS, git, make_repo  # noqa: E402
 
 LAYER = """---
 name: layer-law
@@ -168,6 +168,64 @@ class SkillAndRoutineTest(Base):
         self.assertEqual(title, "Stop on the end token (#9)")
 
 
+class SubmoduleTest(unittest.TestCase):
+    """A build inside a git submodule also finds the superproject's routines and skills."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        base = Path(self.tmp.name).resolve()  # git reports real paths
+        self.data = base / "data"
+        self.data.mkdir()
+        lib = make_repo(base / "lib")
+        self.sup = base / "super"
+        self.sup.mkdir()
+        git(self.sup, "init", "-q")
+        git(self.sup, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(lib), "MCP/sub")
+        git(self.sup, "-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-qm", "sub")
+        self.sub = self.sup / "MCP" / "sub"
+
+    def put(self, root, kind, name, text):
+        d = root / ".claude" / "orchestra" / kind
+        d.mkdir(parents=True, exist_ok=True)
+        (d / name).write_text(text)
+
+    def test_superproject_is_searched_between_project_and_yours(self):
+        self.assertEqual(routines.superprojects(self.sub), [self.sup])
+        self.assertEqual([s for _, s in routines.dirs("routines", self.sub, self.data)],
+                         ["project", "superproject", "yours"])
+        self.put(self.sup, "routines", "up.toml", 'name = "up"\ncheck = ["a"]\n')
+        self.put(self.sup, "routines", "both.toml", 'name = "both"\ncheck = ["super"]\n')
+        self.put(self.sub, "routines", "both.toml", 'name = "both"\ncheck = ["sub"]\n')
+        self.put(self.sup, "routines", "mine.toml", 'name = "mine"\ncheck = ["super"]\n')
+        self.put(self.data, "routines", "mine.toml", 'name = "mine"\ncheck = ["yours"]\n')
+        self.put(self.sup, "skills", "s.md", "---\nname: s\n---\n## Rules\n- x\n")
+        load = lambda n: routines.load(n, self.sub, self.data)
+        self.assertEqual(load("up")["source"], "superproject")
+        self.assertEqual((load("both")["source"], load("both")["check"]), ("project", ["sub"]))
+        self.assertEqual((load("mine")["source"], load("mine")["check"]), ("superproject", ["super"]))
+        self.assertEqual(routines.skills(self.sub, self.data)["s"]["source"], "superproject")
+        self.assertIn("superproject", routines.listing(self.sub, self.data))
+        with self.assertRaises(routines.RoutineError) as ctx:
+            load("nope")
+        self.assertIn(str(self.sup / ".claude" / "orchestra" / "routines"), str(ctx.exception))
+
+    def test_nothing_changes_without_a_superproject(self):
+        self.assertEqual(routines.superprojects(self.sup), [])
+        self.assertEqual([s for _, s in routines.dirs("routines", self.sup, self.data)], ["project", "yours"])
+        plain = Path(self.tmp.name) / "plain"
+        plain.mkdir()
+        self.assertEqual(routines.superprojects(plain), [])
+        with mock.patch.object(routines.subprocess, "run", side_effect=FileNotFoundError):
+            self.assertEqual(routines.superprojects(self.sub), [])
+
+    def test_nested_submodules(self):
+        inner = make_repo(Path(self.tmp.name).resolve() / "inner")
+        git(self.sub, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(inner), "deep")
+        git(self.sub, "-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-qm", "deep")
+        self.assertEqual(routines.superprojects(self.sub / "deep"), [self.sub, self.sup])
+
+
 class BuildByRoutineTest(Base):
     def test_routine_build(self):
         st = self.start("--routine", "item", "--job", "ticket.md", "--files", "Sources/Sampler.swift")
@@ -297,6 +355,114 @@ class ConductRoutineTest(Base):
         self.assertIn("1 of 2 failed", out)
         code, out = self.cli("verify", "--routine", "releases", "--set", "branch=x;rm", "--set", "pr=7")
         self.assertIn("not run", out)
+
+
+UNITS = """
+name = "projects"
+kind = "conduct"
+unit = "project"
+build_routine = "item"
+verify_no_checks = "pass"
+verify = ["echo none; echo 'no checks reported' >&2; exit 1", "echo broken >&2; exit 1"]
+
+[[units]]
+name = "Orchestra"
+folder = "Plugins/orchestra"
+build_routine = "docs"
+
+[[units]]
+name = "Skill"
+folder = "Skills/x"
+title = "Skill X"
+
+[[standing]]
+name = "Thinking Room"
+covers = "Anything that belongs to no unit."
+"""
+
+
+class UnitsTest(Base):
+    def setUp(self):
+        super().setUp()
+        d = self.repo / ".claude" / "orchestra" / "routines"
+        (d / "projects.toml").write_text(UNITS)
+        (d / "docs.toml").write_text('name = "docs"\ncheck = ["true"]\n')
+
+    def test_parse(self):
+        r = routines.parse_routine(UNITS)
+        self.assertEqual([u["name"] for u in r["units"]], ["Orchestra", "Skill"])
+        self.assertEqual(r["standing"][0]["covers"], "Anything that belongs to no unit.")
+        bad = lambda text, msg: self.assertRaisesRegex(routines.RoutineError, msg)
+        head = 'name = "p"\nkind = "conduct"\nunit = "u"\n'
+        with bad("", "list of tables"):
+            routines.parse_routine(head + 'units = ["a"]\n')
+        with bad("", "Unknown key 'color' in units entry 1.*routine 'p'"):
+            routines.parse_routine(head + '[[units]]\nname = "a"\ncolor = "x"\n')
+        with bad("", "needs 'name'"):
+            routines.parse_routine(head + '[[units]]\nfolder = "a"\n')
+        with bad("", "'title' in units entry 1 \\('a'\\).*non-empty string"):
+            routines.parse_routine(head + '[[units]]\nname = "a"\ntitle = " "\n')
+        with bad("", "needs 'covers'"):
+            routines.parse_routine(head + '[[standing]]\nname = "a"\n')
+        with bad("", "used twice"):
+            routines.parse_routine(head + '[[units]]\nname = "a"\n[[standing]]\nname = "a"\ncovers = "x"\n')
+        with bad("", "must list non-empty strings"):
+            routines.parse_routine(head + 'verify = [""]\n')
+        with bad("", "'fail' or 'pass'"):
+            routines.parse_routine(head + 'verify_no_checks = "maybe"\n')
+
+    def test_units_command(self):
+        code, out = self.cli("conduct", "units", "--routine", "projects")
+        self.assertEqual(code, 0)
+        self.assertIn("Orchestra: folder Plugins/orchestra; title (by the pattern); build routine docs", out)
+        self.assertIn("Skill: folder Skills/x; title Skill X; build routine item", out)  # the top-level one
+        self.assertIn("Thinking Room: covers Anything that belongs to no unit.", out)
+        code, out = self.cli("conduct", "units")
+        self.assertEqual(code, 2)
+        self.assertIn("--routine", out)
+        code, out = self.cli("conduct", "units", "--routine", "item")
+        self.assertEqual(code, 1)
+        self.assertIn("not a conduct routine", out)
+
+    def test_conduct_rules_carry_the_units(self):
+        code, out = self.cli("conduct", "--routine", "projects")
+        self.assertEqual(code, 0)
+        self.assertIn("orchestra:build --routine item", out)
+        self.assertIn("uses that one instead", out)
+        self.assertIn("Project 'Orchestra' (folder Plugins/orchestra)", out)
+        self.assertIn("put orchestra:build --routine docs in that session's <TASK>", out)
+        self.assertIn("title its session 'Skill X'", out)
+        self.assertIn("Standing session 'Thinking Room' is not a project", out)
+        self.assertIn("Start it when it is first needed and keep it", out)
+
+    def test_show(self):
+        code, out = self.cli("routines", "show", "projects")
+        self.assertIn("Units:", out)
+        self.assertIn("Orchestra: folder Plugins/orchestra; build routine docs", out)
+        self.assertIn("Standing sessions:", out)
+        self.assertNotIn("[{", out)
+
+    def test_check_reports_a_bad_unit_build_routine(self):
+        code, out = self.cli("routines", "check")
+        self.assertEqual((code, out.strip()), (0, "Routine check: all good"))
+        d = self.repo / ".claude" / "orchestra" / "routines"
+        (d / "projects.toml").write_text(UNITS.replace('"docs"', '"ghost"').replace(
+            'title = "Skill X"', 'title = "Skill X"\nbuild_routine = "releases"'))
+        code, out = self.cli("routines", "check")
+        self.assertEqual(code, 1)
+        self.assertIn("2 problem(s)", out)
+        self.assertIn("unit 'Orchestra' names build routine 'ghost'", out)
+        self.assertIn("unit 'Skill' names build routine 'releases'", out)
+
+    def test_verify_no_checks(self):
+        code, out = self.cli("verify", "--routine", "projects")
+        self.assertIn("1 of 2 failed", out)
+        self.assertIn("ok (no checks on this branch): echo none", out)
+        self.assertIn("FAILED (exit 1): echo broken", out)
+        d = self.repo / ".claude" / "orchestra" / "routines"
+        (d / "projects.toml").write_text(UNITS.replace('verify_no_checks = "pass"\n', ""))
+        code, out = self.cli("verify", "--routine", "projects")
+        self.assertIn("2 of 2 failed", out)
 
 
 if __name__ == "__main__":

@@ -14,8 +14,9 @@
 #   -h, --help   This help.
 #
 # "Fresh" means each item is installed again from this clone, so it reads
-# from here even if it came from somewhere else before. A marketplace that
-# already reads from here is refreshed in place rather than removed.
+# from here even if it came from somewhere else before. A plugin's data (its
+# settings, runs and records) is kept: nothing here removes a marketplace, and
+# every uninstall passes --keep-data.
 # Restart Claude Code afterwards to load the changes.
 
 set -euo pipefail
@@ -78,8 +79,9 @@ marketplace_path() {
 }
 
 # Points the marketplace in folder $1 at this clone and installs every plugin it lists, at user scope.
-# One already reading from here is refreshed in place, keeping its installs at other scopes;
-# one reading from anywhere else is removed and added again from here.
+# One already reading from here is refreshed. One reading from anywhere else is added again from here,
+# which re-points it in place. It is never removed first: `marketplace remove`, like an uninstall without
+# --keep-data, deletes the plugin's data folder.
 install_marketplace() {
   local dir="$1" name plugin current
   name="$(marketplace "$dir" 'print(m["name"])')"
@@ -88,11 +90,10 @@ install_marketplace() {
     run claude plugin marketplace update "$name" || { fail "marketplace $name ($dir)"; return; }
   else
     [[ -n "$current" ]] && note "$name read from $current; re-pointing it here"
-    quietly claude plugin marketplace remove "$name"
     run claude plugin marketplace add "$dir" || { fail "marketplace $name ($dir)"; return; }
   fi
   for plugin in $(marketplace "$dir" 'print("\n".join(p["name"] for p in m["plugins"]))'); do
-    quietly claude plugin uninstall "$plugin@$name" --scope user
+    quietly claude plugin uninstall "$plugin@$name" --scope user --keep-data
     run claude plugin install "$plugin@$name" --scope user || fail "plugin $plugin@$name"
   done
 }

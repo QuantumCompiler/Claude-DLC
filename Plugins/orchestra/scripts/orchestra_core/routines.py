@@ -26,7 +26,10 @@ BUILD_KEYS = {"name": str, "kind": str, "description": str, "skills": list, "che
 CONDUCT_KEYS = {"name": str, "kind": str, "description": str, "unit": str, "title_pattern": str, "unit_skill": str,
                 "build_routine": str, "keep_finished": bool, "conductor_does_no_work": bool,
                 "merge_without_asking": bool, "start_next_without_asking": bool, "conductor_model": str,
-                "verify": list}
+                "verify": list, "verify_no_checks": str, "units": list, "standing": list}
+# The keys of one table in a conduct routine's [[units]] and [[standing]] lists, and which of them are required.
+UNIT_KEYS = {"name": True, "folder": False, "title": False, "build_routine": False}
+STANDING_KEYS = {"name": True, "covers": True}
 
 
 class RoutineError(Exception):
@@ -36,11 +39,30 @@ class RoutineError(Exception):
 # ------------------------------------------------------------------ where they live
 
 
+def superprojects(project: Path) -> list[Path]:
+    """The git superprojects of a submodule, the nearest first (several for nested submodules); none when it is not one."""
+    out: list[Path] = []
+    here = project
+    for _ in range(8):  # nested submodules; the bound only guards against a loop
+        try:
+            r = subprocess.run(["git", "-C", str(here), "rev-parse", "--show-superproject-working-tree"],
+                               capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.SubprocessError):
+            break
+        top = r.stdout.strip() if r.returncode == 0 else ""
+        if not top or Path(top) in out:
+            break
+        here = Path(top)
+        out.append(here)
+    return out
+
+
 def dirs(kind: str, project: Path | None, data_dir: Path) -> list[tuple[Path, str]]:
-    """Folders holding routines or skills, the winning one first."""
+    """Folders holding routines or skills, the winning one first: the project's, its superprojects', then yours."""
     out = []
     if project is not None:
         out.append((project / PROJECT_DIR / kind, "project"))
+        out += [(s / PROJECT_DIR / kind, "superproject") for s in superprojects(project)]
     out.append((data_dir / kind, "yours"))
     return out
 
@@ -169,7 +191,7 @@ def parse_routine(text: str, path: Path | None = None) -> dict:
                                f"Known: {', '.join(keys)}.")
         if not isinstance(v, keys[k]) or (keys[k] is int and isinstance(v, bool)):
             raise RoutineError(f"{k!r} in routine {data['name']!r} must be a {keys[k].__name__}{where}.")
-        if keys[k] is list and not all(isinstance(x, str) and x.strip() for x in v):
+        if keys[k] is list and k not in ("units", "standing") and not all(isinstance(x, str) and x.strip() for x in v):
             raise RoutineError(f"{k!r} in routine {data['name']!r} must list non-empty strings{where}.")
     if not NAME_RE.fullmatch(data["name"]):
         raise RoutineError(f"A routine needs a name of letters, digits, '-', '_' or '.'{where}.")
@@ -187,8 +209,33 @@ def parse_routine(text: str, path: Path | None = None) -> dict:
         for need in ("unit",):
             if not data.get(need, "").strip():
                 raise RoutineError(f"Conduct routine {data['name']!r} needs {need!r}{where}.")
+        if data.get("verify_no_checks", "fail") not in ("fail", "pass"):
+            raise RoutineError(f"'verify_no_checks' in routine {data['name']!r} is 'fail' or 'pass'{where}.")
+        seen: set[str] = set()
+        for key, allowed in (("units", UNIT_KEYS), ("standing", STANDING_KEYS)):
+            for i, entry in enumerate(data.get(key, []), 1):
+                _table(entry, key, i, allowed, seen, data["name"], where)
     data["path"] = str(path) if path else None
     return data
+
+
+def _table(entry, key: str, i: int, allowed: dict[str, bool], seen: set[str], routine: str, where: str) -> None:
+    """One [[units]] or [[standing]] table: only its keys, non-empty strings, the required ones given, a name not yet seen."""
+    label = f"{key} entry {i}" + (f" ({entry['name']!r})" if isinstance(entry, dict) and isinstance(entry.get("name"), str) else "")
+    if not isinstance(entry, dict):
+        raise RoutineError(f"'{key}' in routine {routine!r} must be a list of tables, [[{key}]]{where}.")
+    for k, v in entry.items():
+        if k not in allowed:
+            raise RoutineError(f"Unknown key {k!r} in {label} of routine {routine!r}{where}. Known: {', '.join(allowed)}.")
+        if not isinstance(v, str) or not v.strip():
+            raise RoutineError(f"{k!r} in {label} of routine {routine!r} must be a non-empty string{where}.")
+    for k, required in allowed.items():
+        if required and k not in entry:
+            raise RoutineError(f"The {label} of routine {routine!r} needs {k!r}{where}.")
+    if entry["name"] in seen:
+        raise RoutineError(f"The name {entry['name']!r} of {label} in routine {routine!r} is used twice "
+                           f"(units and standing sessions share their names){where}.")
+    seen.add(entry["name"])
 
 
 def routine_files(project: Path | None, data_dir: Path) -> dict[str, tuple[Path, str]]:
@@ -342,9 +389,24 @@ def check(project: Path | None, data_dir: Path, name: str | None = None) -> list
                     problems.append(f"Routine {n!r}: {exc}")
         else:
             b = r.get("build_routine")
-            if b and (b not in found or parse_routine(found[b][0].read_text(), found[b][0])["kind"] != "build"):
+            if b and not _is_build(b, found):
                 problems.append(f"Conduct routine {n!r} names build routine {b!r}, which does not exist.")
+            for u in r.get("units", []):
+                ub = u.get("build_routine")
+                if ub and not _is_build(ub, found):
+                    problems.append(f"Conduct routine {n!r}: unit {u['name']!r} names build routine {ub!r}, "
+                                    "which does not exist (or is not a build routine).")
     return problems
+
+
+def _is_build(name: str, found: dict[str, tuple[Path, str]]) -> bool:
+    """Whether `name` is a routine that parses and is a build routine."""
+    if name not in found:
+        return False
+    try:
+        return parse_routine(found[name][0].read_text(), found[name][0])["kind"] == "build"
+    except RoutineError:
+        return False
 
 
 def listing(project: Path | None, data_dir: Path) -> str:
@@ -371,7 +433,8 @@ def listing(project: Path | None, data_dir: Path) -> str:
         except RoutineError as exc:
             lines.append(f"  {n:24} {source:8} BROKEN: {exc}")
     lines += ["", "Where: " + "; ".join(f"{s} {d}" for d, s in dirs("routines", project, data_dir))
-              + " (skills in the sibling skills/ folders). A project's file wins over yours of the same name."]
+              + " (skills in the sibling skills/ folders). A project's file wins over its superproject's, and that over yours, "
+              "of the same name."]
     return "\n".join(lines)
 
 
@@ -382,8 +445,17 @@ def show(name: str, project: Path | None, data_dir: Path, files: list[str] | Non
         lines.append(r["description"])
     if r["kind"] == "conduct":
         for k in CONDUCT_KEYS:
-            if k in r and k not in ("name", "kind", "description"):
+            if k in r and k not in ("name", "kind", "description", "units", "standing"):
                 lines.append(f"  {k:26} {r[k]}")
+        if r.get("units"):
+            lines += ["", "Units:"]
+            for u in r["units"]:
+                bits = [f"{label} {u[key]}" for key, label in (("folder", "folder"), ("title", "title")) if u.get(key)]
+                bits.append(f"build routine {u.get('build_routine') or r.get('build_routine') or 'none'}")
+                lines.append(f"  {u['name']}: " + "; ".join(bits))
+        if r.get("standing"):
+            lines += ["", "Standing sessions:"]
+            lines += [f"  {s['name']}: covers {s['covers']}" for s in r["standing"]]
         return "\n".join(lines)
     known = skills(project, data_dir)
     lines += [f"  check          {' && '.join(r['check'])}"
@@ -438,9 +510,14 @@ def verify(routine: dict, values: dict, project: Path, timeout: int = 120) -> st
         except subprocess.TimeoutExpired:
             code, out = None, f"stopped after {timeout} s"
         ok = code == 0
-        failed += not ok
+        no_checks = (not ok and code is not None and routine.get("verify_no_checks") == "pass"
+                     and "no checks reported" in out)
+        failed += not (ok or no_checks)
         tail = out.splitlines()[-15:]
-        lines.append(f"{'ok' if ok else 'FAILED'} ({'exit ' + str(code) if code is not None else 'timeout'}): {cmd}")
+        if no_checks:
+            lines.append(f"ok (no checks on this branch): {cmd}")
+        else:
+            lines.append(f"{'ok' if ok else 'FAILED'} ({'exit ' + str(code) if code is not None else 'timeout'}): {cmd}")
         lines += [f"    {t}" for t in tail]
     head = f"VERIFY: {'all ' + str(len(cmds)) + ' passed' if not failed else f'{failed} of {len(cmds)} failed'}"
     return "\n".join([head] + lines)

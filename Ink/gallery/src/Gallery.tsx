@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
-  AppShell, Badge, Banner, Button, Card, Code, Dialog, Diff, EmptyState, FooterBar, Grid, Icon, IconButton, LevelBadge, Markdown, Mono, PageHeader, Panel,
+  ActionBar, AppShell, Badge, Banner, Button, Card, Code, Dialog, Diff, EmptyState, Grid, Icon, IconButton, LevelBadge, Markdown, Mono, PageHeader, Panel,
   Progress, QrCode, SearchBar, Section, Segmented, Select, SideNav, Spinner, Stack, StatCard, TabBar, Table, Tabs, TextArea, TextField, Toast, Toggle,
   useTheme, type Column, type IconName, type Level, type Theme,
 } from '@ink/react'
@@ -35,7 +35,7 @@ export function Gallery() {
         options={[{ value: 'system', label: 'Follow the system' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />}
     >
       <PageHeader title="Ink gallery" subtitle="Every token and component in the house style, in light and dark."
-        actions={<Badge tone="accent">v0.1.0</Badge>} />
+        actions={<Badge tone="accent">v0.2.0</Badge>} />
       <Colors />
       <Type />
       <Space />
@@ -332,13 +332,6 @@ function More() {
           <QrCode rows={QR_SAMPLE} label="Sample QR code" />
         </Card>
       </Grid>
-      <Card title="Footer bar" subtitle="Sticks to the bottom of the window while the page scrolls; this one sits in the page.">
-        <FooterBar style={{ position: 'static', margin: 0 }}>
-          <span style={{ color: 'var(--ink-text-dim)' }}>2 changes not saved</span>
-          <Button disabled>Discard changes</Button>
-          <Button variant="primary">Save 2 changes</Button>
-        </FooterBar>
-      </Card>
     </Section>
   )
 }
@@ -390,6 +383,14 @@ function Feedback() {
           <Card><Stack gap={4}><Progress label="Drafting" value={0.45} /><Progress label="Waiting for the reviewer" /></Stack></Card>
           <Card><Toast action={<Button size="s" variant="quiet">Undo</Button>}>Routine saved</Toast></Card>
         </Grid>
+        <ActionBar status="2 changes, not saved">
+          <Button variant="quiet">Discard changes</Button>
+          <Button variant="primary">Save 2 changes</Button>
+        </ActionBar>
+        <ActionBar status="Saved 2 changes for all projects." tone="ok">
+          <Button variant="quiet" disabled>Discard changes</Button>
+          <Button disabled>Save</Button>
+        </ActionBar>
         <Card><EmptyState title="Start your first routine" action={<Button variant="primary" icon="plus">Create routine</Button>}>A routine is a build recipe Orchestra reuses for every ticket of one kind.</EmptyState></Card>
       </Stack>
     </Section>

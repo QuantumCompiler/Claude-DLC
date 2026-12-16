@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Badge, Banner, Button, Card, FooterBar, Mono, PageHeader, Segmented, Select, Stack, TextField } from '@ink/react'
+import { Badge, Banner, Button, Card, ActionBar, Mono, PageHeader, Segmented, Select, Stack, TextField } from '@ink/react'
 import { api, postEvent } from '../../api'
 import { AttachField } from '../../components/AttachField'
 import { shortPath } from '../../lib'
@@ -301,10 +301,9 @@ export function NewReview() {
         </Card>
       )}
       {routines && (
-        <FooterBar>
-          <span role="status" style={{ marginRight: 'auto', color: 'var(--ink-bad)' }}>{msg}</span>
+        <ActionBar status={msg} tone="bad">
           <Button variant="primary" disabled={busy} busy={busy} onClick={start}>Start review</Button>
-        </FooterBar>
+        </ActionBar>
       )}
     </Stack>
   )

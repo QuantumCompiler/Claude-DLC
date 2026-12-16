@@ -1,4 +1,4 @@
-import { Banner, Button, Card, FooterBar, Mono, Segmented, Select, Stack, TextField, Toggle } from '@ink/react'
+import { Banner, Button, Card, ActionBar, Mono, Segmented, Select, Stack, TextField, Toggle } from '@ink/react'
 import { AuthorPicker } from './AuthorPicker'
 import { FormRow, MultiChoice, Note, TextArea, YesNo } from './controls'
 import { PostingRows } from './PostingRows'
@@ -159,11 +159,10 @@ export function PolicyForm({ d, p, editing, msg, saving, patch, onCancel, onSave
           </Stack>
         </Card>
       </Stack>
-      <FooterBar>
-        <span style={{ marginRight: 'auto' }} />
+      <ActionBar>
         <Button onClick={onCancel}>Cancel</Button>
         <Button variant="primary" disabled={saving} busy={saving} onClick={onSave}>{editing ? 'Save' : 'Create policy'}</Button>
-      </FooterBar>
+      </ActionBar>
     </div>
   )
 }

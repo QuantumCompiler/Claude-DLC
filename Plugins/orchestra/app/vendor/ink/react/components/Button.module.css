@@ -17,3 +17,4 @@
 .icon { width: var(--ink-control-height); padding: 0; }
 .icon.small { width: var(--ink-control-height-s); }
 .button[aria-busy='true'] { cursor: progress; opacity: 0.75; }
+.button:disabled { opacity: 0.5; cursor: not-allowed; }

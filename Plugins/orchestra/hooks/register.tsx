@@ -2,13 +2,18 @@
 // - The status line: one word for the role running now (named in Orchestra's settings), or Skipped,
 //   Disabled or Error. Watches Orchestra's agent calls as they start and end, and asks orchestra.py
 //   for the rest every few seconds.
-// - The app: on /orchestra:open, /orchestra:settings or a press of the Orchestra button above the prompt it
-//   starts a small local web server (scripts/page_server.py) and opens its address in the desktop app's
-//   browser pane itself, with no model call. Where there is no browser pane, the plugin's skill opens it.
-//   Without the app, /orchestra:settings shows the settings as text.
+// - The app: on /orchestra:info open, /orchestra:create settings or a press of the Orchestra button above the
+//   prompt it starts a small local web server (scripts/page_server.py) and opens its address in the desktop
+//   app's browser pane itself, with no model call. Where there is no browser pane, the visible command
+//   (/orchestra:info open --open <url>) opens it. Without the app, /orchestra:create settings shows the
+//   settings as text.
+// - The old command names (src/oldnames.ts, removed in 0.13.0): answered here for two releases.
 // Every use of `$` stays in this file: the engine follows `$` only into functions declared here.
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
+import { buttonRow } from '../vendor/ink-mod/buttonRow'
+import { notice, oldName, renamed, typedByPerson, typedLine, typedOld } from '../src/oldnames'
+import type { OldName } from '../src/oldnames'
 import { BROWSER, answerText, tabFor } from '../src/pane'
 import { SKIPPED_FOR, orchestraAgent, statusWord } from '../src/statusline'
 import type { BarState } from '../src/statusline'
@@ -33,7 +38,7 @@ let settingsPage: PageServer | undefined
  * Opens an address in the desktop app's browser pane with no model in the way: the pane's own tools, called
  * from here. A tab already on the app's origin is reused (`reload`: sent to the address; else only brought
  * forward, for an app that moves itself), and the pane is put on screen. False where there is no browser
- * pane to call (the terminal, a host without it): the caller then falls back on the plugin's skill.
+ * pane to call (the terminal, a host without it): the caller then falls back on the visible command.
  */
 async function openInPane($: EngineInterface, url: string, reload: boolean): Promise<boolean> {
   const call = (tool: string, input: Record<string, unknown>): Promise<unknown> =>
@@ -56,7 +61,7 @@ async function openInPane($: EngineInterface, url: string, reload: boolean): Pro
   }
 }
 
-/** Opens the app at one of its views: in the browser pane, or through the skill where there is none. */
+/** Opens the app at one of its views in the browser pane; undefined where there is none (the caller falls back). */
 async function openApp($: EngineInterface, hash: string): Promise<{ text: string; isTextDisplayOnly: true } | undefined> {
   const p = await startSettingsPage($)
   if (await openInPane($, `${p.url}${hash}`, true)) return { text: 'Orchestra: opened the app', isTextDisplayOnly: true }
@@ -196,37 +201,37 @@ export const register: Register = on => {
     }
   })
 
-  // /orchestra:open and /orchestra:settings are the plugin's skills. Here the app's server starts, and the
-  // skill runs only to open its address in the browser pane (`--open <url>`).
-  on('command.run', { command: 'orchestra:open' }, async ($, e, next) => {
-    if (e.args.startsWith('--open ')) return next(e)
-    try {
-      const shown = await openApp($, '')
-      if (shown !== undefined) return shown
-      const p = await startSettingsPage($)
-      return next({ ...e, args: `--open ${p.url}` })
-    } catch (error) {
-      $.ui.log(failed('orchestra app', error), { to: 'debug' })
-      return next(e)
-    }
-  })
-
-  on('command.run', { command: 'orchestra:settings' }, async ($, e, next) => {
-    if (e.args.startsWith('--open ')) return next(e)
+  // `/orchestra:info open` and `/orchestra:create settings` (bare) open the app in the browser pane with no
+  // model call. With `--open <url>` (the fallback below) or any other arguments, the skill takes them.
+  on('command.run', { command: 'orchestra:create' }, async ($, e, next) => {
+    if (e.args.trim() !== 'settings') return next(e)
     try {
       const shown = await openApp($, '#/settings')
       if (shown !== undefined) return shown
       const p = await startSettingsPage($)
-      return next({ ...e, args: `--open ${p.url}#/settings` })
+      return next({ ...e, args: `settings --open ${p.url}#/settings` })
     } catch (error) {
       $.ui.log(failed('orchestra app', error), { to: 'debug' })
       return next(e)
     }
   })
 
-  // /orchestra:info answers in the conversation, with no model call. Without this the skill still prints
-  // the phone's address.
+  // /orchestra:info bare answers in the conversation, with no model call; `info open` opens the app. Without
+  // this the skill still prints the same. With any other arguments the skill answers (`next`).
   on('command.run', { command: 'orchestra:info' }, async ($, e, next) => {
+    const args = e.args.trim()
+    if (args === 'open') {
+      try {
+        const shown = await openApp($, '')
+        if (shown !== undefined) return shown
+        const p = await startSettingsPage($)
+        return next({ ...e, args: `open --open ${p.url}` })
+      } catch (error) {
+        $.ui.log(failed('orchestra app', error), { to: 'debug' })
+        return next(e)
+      }
+    }
+    if (args !== '') return next(e)
     try {
       const p = await startSettingsPage($)
       const py = await locatePython($)
@@ -242,41 +247,76 @@ export const register: Register = on => {
     }
   })
 
-  // The Orchestra button above the prompt: a press opens the app, with no model call. counsel-review's
-  // button, when it is installed, sits beside it in the same row, and its own row is then left out.
-  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (e.props.hasSurvey) return next(e)
-    const { Box, Button } = $.ui.resolve(e)
-    const counsel = await $.ui.render({ plugin: 'counsel-review', component: 'openButton', props: {} })
-    return (
-      <Box flexDirection="row" gap={1}>
-        <Button key="orchestra-open" label="◆ Orchestra" onPress={() => void pressed($)} />
-        {counsel}
-      </Box>
-    )
+  // The old names (src/oldnames.ts; removed in 0.13.0). A name that is still a hidden skill is heard here, in
+  // `command.run`, when a person types it (a plugin's own call, and the model's Skill tool, never come here).
+  on('command.run', { command: 'orchestra:build' }, async ($, e, next) =>
+    typedByPerson(e.origin) ? answerHidden($, 'build', e.args) : next(e))
+  on('command.run', { command: 'orchestra:routines' }, async ($, e, next) =>
+    typedByPerson(e.origin) ? answerHidden($, 'routines', e.args) : next(e))
+  on('command.run', { command: 'orchestra:port' }, async ($, e, next) =>
+    typedByPerson(e.origin) ? answerHidden($, 'port', e.args) : next(e))
+
+  // A name that no longer exists is heard here, as the line typed: `/orchestra:<name> args`. The line is
+  // dropped (the drop's words are what the person reads), and what it now is runs just after.
+  on('prompt.submit', async ($, e, next) => {
+    const typed = typedOld(typedLine(e) ?? '')
+    if (typed === undefined) return next(e)
+    const { old, args } = typed
+    later($, () => runOld($, old, args))
+    return { drop: notice(old) }
   })
 
-  on('ui.render', { plugin: '*', component: 'AbovePromptList' }, ($, e, next) => {
-    const rows = e.props.rows
-    if (!rows.some(r => isPlugin(r.plugin, 'orchestra'))) return next(e)
-    return next({ ...e, props: { ...e.props, rows: rows.filter(r => !isPlugin(r.plugin, 'counsel-review')) } })
+  // The Orchestra button above the prompt: a press opens the app, with no model call. The row is the shared
+  // one (Ink/mod/buttonRow.tsx): other plugins that use it add their buttons to the same row.
+  on('ui.render', { plugin: 'orchestra', component: 'openButton' }, ($, e) => {
+    const { Button } = $.ui.resolve(e)
+    return <Button key={`claude-dlc-button-orchestra-${e.requestId}`} label="◆ Orchestra" onPress={() => void pressed($)} />
+  })
+  buttonRow(on)
+}
+
+/**
+ * Runs `work` just after the hook that asked has returned. A hook holds the turn, so the engine refuses
+ * `$.command.run` from inside one (and `$.prompt.submit` never runs a slash command).
+ */
+function later($: EngineInterface, work: () => Promise<unknown>): void {
+  $.clock.after(50, () => {
+    work().catch(error => {
+      $.ui.toast(failed('Could not run the new command', error))
+    })
   })
 }
 
-/** A band row's plugin, as the engine names it (`counsel-review`, or with its marketplace after an `@`). */
-function isPlugin(name: string, plugin: string): boolean {
-  return name === plugin || name.startsWith(`${plugin}@`)
+/** What an old name now does: the app or the settings page itself where the mod can, else the new command. */
+async function runOld($: EngineInterface, old: OldName, args: string): Promise<void> {
+  let line = args
+  if (old.own !== undefined && args.trim() === '') {
+    if ((await openApp($, old.own.hash)) !== undefined) return
+    const p = await startSettingsPage($)
+    line = `--open ${p.url}${old.own.hash}`
+  }
+  const now = renamed(old, line)
+  await $.command.run({ command: now.command, args: now.args })
 }
 
+/** A press of the Orchestra button: the app in the browser pane, else the page in the person's browser. */
 async function pressed($: EngineInterface): Promise<void> {
   try {
     if ((await openApp($, '')) !== undefined) return
     const p = await startSettingsPage($)
-    // No browser pane here: the skill opens the address. Not awaited: a command run from a hook waits on the turn.
-    $.command.run({ command: 'orchestra:open', args: `--open ${p.url}` }).catch(error => {
-      $.ui.toast(failed('Could not open Orchestra', error))
-    })
+    void $.command
+      .run({ command: 'orchestra:info', args: `open --open ${p.url}` })
+      .catch(error => $.ui.toast(failed('Could not open Orchestra', error)))
   } catch (error) {
     $.ui.toast(failed('Could not open Orchestra', error))
   }
 }
+
+/** A typed hidden old name: says the new one in one line, and runs it just after. */
+function answerHidden($: EngineInterface, name: string, args: string): { text: string; isTextDisplayOnly: true } {
+  const old = oldName(name, 'command.run')
+  if (old === undefined) throw new Error(`${name} is not in the table of old names`)
+  later($, () => runOld($, old, args))
+  return { text: notice(old), isTextDisplayOnly: true }
+}
+

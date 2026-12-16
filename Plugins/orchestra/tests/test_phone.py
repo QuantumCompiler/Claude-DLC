@@ -31,7 +31,9 @@ class SignInRulesTest(unittest.TestCase):
             data = Path(tmp)
             text = phone.info(data, "http://127.0.0.1:1/?t=x")
             self.assertIn("This computer: http://127.0.0.1:1/?t=x", text)
-            self.assertIn("Phone: off", text)
+            self.assertIn("Phone: off. Turn on 'Open on your phone' in /orchestra:create settings.", text)
+            self.assertIn("This computer: run /orchestra:info open (the app's mod did not answer)",
+                          phone.info(data, None))
             (data / "settings.json").write_text('{"app.phone_access": true}')
             text = phone.info(data, None)
             self.assertIn(":8377", text)

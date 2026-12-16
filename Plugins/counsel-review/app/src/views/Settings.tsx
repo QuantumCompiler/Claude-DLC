@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Banner, Button, Card, EmptyState, FooterBar, Mono, PageHeader, SearchBar, Stack } from '@ink/react'
+import { Banner, Button, Card, EmptyState, ActionBar, Mono, PageHeader, SearchBar, Stack } from '@ink/react'
 import { api, apiPost, PHONE, PHONE_RO } from '../api'
 import { matches, qwords, useSessionState } from '../lib'
 import { go } from '../router'
@@ -148,15 +148,12 @@ export function Settings({ rest }: { rest: string[] }) {
         {nothing && <Card><EmptyState title={'No setting matches “' + q.trim() + '”.'} /></Card>}
       </Stack>
       {!PHONE_RO && (
-        <FooterBar>
-          <span role="status" style={{ marginRight: 'auto', color: status?.kind === 'bad' ? 'var(--ink-bad)' : status?.kind === 'ok' ? 'var(--ink-ok)' : undefined }}>
-            {status?.text}
-          </span>
+        <ActionBar status={status?.text} tone={status?.kind === 'bad' || status?.kind === 'ok' ? status.kind : 'neutral'}>
           <Button disabled={count === 0} onClick={discard}>Discard changes</Button>
           <Button variant="primary" disabled={count === 0 || saving} busy={saving} onClick={save}>
             {count ? 'Save ' + count + ' change' + (count === 1 ? '' : 's') : 'Save'}
           </Button>
-        </FooterBar>
+        </ActionBar>
       )}
     </Stack>
   )

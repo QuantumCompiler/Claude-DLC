@@ -16,8 +16,18 @@
 .tab[aria-selected='true'] { color: var(--ink-text); border-bottom-color: var(--ink-accent); font-weight: var(--ink-weight-strong); }
 .pageHead { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--ink-space-4); margin-bottom: var(--ink-space-5); }
 .pageSub { color: var(--ink-text-dim); margin-top: var(--ink-space-1); }
+.tabBar { display: none; }
+.tabItem { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--ink-space-1); padding: var(--ink-space-2) var(--ink-space-1); background: none; border: 0; font: inherit; font-size: var(--ink-text-xs); color: var(--ink-text-dim); cursor: pointer; }
+.tabItem[aria-current='page'] { color: var(--ink-accent-ink); font-weight: var(--ink-weight-strong); }
+.tabLabel { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tabCount { position: absolute; top: var(--ink-space-1); left: 50%; margin-left: var(--ink-space-2); min-width: var(--ink-space-4); padding: 0 var(--ink-space-1); border-radius: var(--ink-radius-s); background: var(--ink-accent); color: var(--ink-surface-0); font-size: var(--ink-text-xs); text-align: center; font-variant-numeric: tabular-nums; }
 @media (max-width: 720px) {
   .shell { grid-template-columns: 1fr; }
+  /* An ActionBar sits above the tab bar. */
+  .hasTabs { --ink-bar-bottom: calc(var(--ink-row-height) * 2 + env(safe-area-inset-bottom, 0px)); }
+  .hasTabs .side { display: none; }
+  .hasTabs .main { padding-bottom: calc(var(--ink-row-height) * 2 + env(safe-area-inset-bottom, 0px)); }
+  .hasTabs .tabBar { display: flex; box-sizing: border-box; min-height: var(--ink-bar-bottom); position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; padding-bottom: env(safe-area-inset-bottom, 0px); background: var(--ink-surface-0); border-top: var(--ink-border) solid var(--ink-line); }
   .side { position: static; height: auto; border-right: 0; border-bottom: var(--ink-border) solid var(--ink-line); }
   .content { padding: var(--ink-space-4); }
 }

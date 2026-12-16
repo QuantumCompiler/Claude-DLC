@@ -1,0 +1,39 @@
+import { useEffect, useState } from 'react'
+import { get } from './api'
+
+export function money(v: unknown): string {
+  const n = Number(v)
+  return '$' + n.toFixed(Math.abs(n) >= 1 ? 2 : 4)
+}
+
+export function when(t: unknown): string {
+  const d = new Date(t as string)
+  return t && !isNaN(d.getTime()) ? d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
+}
+
+export function folder(p: unknown): string {
+  return p ? String(p).replace(/\/+$/, '').split('/').pop() || '' : ''
+}
+
+export function runHref(r: { session: string; run: string }): string {
+  return '#/runs/' + encodeURIComponent(r.session) + '/' + encodeURIComponent(r.run)
+}
+
+export type Loaded<T> = { data: T | null; error: string | null }
+
+/** Reads `path` and again every `every` ms; a newer path ignores an older answer. `null` path reads nothing. */
+export function usePoll<T = any>(path: string | null, every = 0): Loaded<T> {
+  const [state, setState] = useState<Loaded<T> & { path: string | null }>({ data: null, error: null, path })
+  useEffect(() => {
+    if (path === null) return
+    let live = true
+    const read = () => get<T>(path).then(
+      data => { if (live) setState({ data, error: null, path }) },
+      (e: Error) => { if (live) setState(s => ({ data: s.path === path ? s.data : null, error: e.message, path })) },
+    )
+    read()
+    const timer = every ? setInterval(read, every) : undefined
+    return () => { live = false; if (timer) clearInterval(timer) }
+  }, [path, every])
+  return state.path === path ? { data: state.data, error: state.error } : { data: null, error: null }
+}

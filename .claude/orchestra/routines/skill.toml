@@ -1,0 +1,12 @@
+# The skills under Skills/: create-mvvm-architecture, create-project-atlas, create-project-structure.
+# The check is the same for all three: every skill folder is valid, and the atlas's own tests pass.
+name = "skill"
+description = "One change to a skill in Skills/: a valid skill folder, its references and scripts, its tests"
+skills = ["skill-folder", "atlas-builder"]
+check = [
+  "python3 .claude/orchestra/checks/check_skill.py Skills/*",
+  "cd Skills/create-project-atlas && python3 tests/run.py",
+]
+check_timeout = 300
+max_rounds = 2
+notes = """Claude-DLC's skills are Markdown procedures for Claude Code (SKILL.md plus references, assets, scripts and tests), linked into ~/.claude/skills so this repository is the only copy. Most of a skill is prose that an agent follows: write it plainly, keep each rule in one place, and change the reference that holds a rule rather than restating it."""

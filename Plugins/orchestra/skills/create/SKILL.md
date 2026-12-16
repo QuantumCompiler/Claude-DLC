@@ -1,0 +1,26 @@
+---
+name: create
+description: Make or change anything Orchestra holds. Make a build routine, a conduct routine, a build skill or a rules file; change a setting or open the settings page (thresholds, models, the phone, the conductor); tune thresholds from what the ledger measured (propose, apply, undo); change the app's look (colors, spacing, fonts, reset the look); list, show or check the routines, build skills and rules that exist. With no arguments it asks what to make or change.
+argument-hint: "[routine | conduct routine | skill | rules | settings [key=value] | tune [--apply | --undo] | look <change> | list | show <name> | check [<name>]]"
+allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/orchestra.py" *), Bash(open http://127.0.0.1:*), Bash(xdg-open http://127.0.0.1:*), mcp__Claude_Browser__preview_start, mcp__ccd_view__show_pane, AskUserQuestion, Read, Write, Edit, Glob, Read(/${CLAUDE_PLUGIN_ROOT}/**)
+---
+
+Arguments: `$ARGUMENTS`
+
+This skill is a router. Match the arguments to one row, read the file its last column names, and do what it says, asking only for what is missing.
+
+| What it does | The words that pick it | Where the steps are |
+| --- | --- | --- |
+| Make a build routine, a conduct routine, a build skill or a rules file | `routine`, `conduct routine`, `skill`, `rules`, "make a routine", "new build skill", "rules file" | `references/routines.md` |
+| List, show or check what exists: routines, build skills, rules files | `list`, `show <name>`, `check`, "what routines do I have" | `references/routines.md` |
+| Change a setting, or open the settings page | `settings`, "turn on", "turn off", "set", a setting's name, "open the phone", a threshold or model | `references/settings.md` |
+| Tune thresholds from what the ledger measured: propose, `--apply`, `--undo` | `tune`, "tune thresholds", "apply the proposals", "undo the tuning" | `references/tune.md` |
+| Change the app's look: colors, spacing, fonts, or reset it | `look`, "make the app darker", "change the accent", "reset the look" | `references/look.md` |
+
+The files the table names are read as they are, so no variables are filled in there. Where they write `<root>`, `<data>` or `<session>`, use: `<root>` = `${CLAUDE_PLUGIN_ROOT}`, `<data>` = `${CLAUDE_PLUGIN_DATA}`, `<session>` = `${CLAUDE_SESSION_ID}`.
+
+**With no arguments**, ask with the question tool (`AskUserQuestion`, load it with ToolSearch if it is deferred) what to make or change. Read first what you can (the routines and build skills that exist: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/orchestra.py" --data "${CLAUDE_PLUGIN_DATA}" routines`), so the options are concrete. At most four options, the likely ones first ("Other" covers the rest): **a build routine or skill**, **a setting**, **tune thresholds**, **the app's look**. Ask a second question only when the choice needs a target (which routine, which setting).
+
+A session whose brief says never to ask the user directly sends this question to its conductor instead, and waits for the answer.
+
+With arguments that match no row, say in one line what this command can do and ask the same question.

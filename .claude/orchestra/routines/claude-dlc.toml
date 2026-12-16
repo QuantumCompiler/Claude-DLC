@@ -1,0 +1,101 @@
+# The Claude-DLC conductor (/orchestra:conduct --routine claude-dlc): one nested session per project (the units below),
+# plus the standing "Thinking Room" session for everything that belongs to no project. `orchestra.py conduct units
+# --routine claude-dlc` prints the list; .claude/orchestra/projects.md says more about some of them.
+name = "claude-dlc"
+kind = "conduct"
+description = "One session per Claude-DLC project (plugin, MCP server, skill, Ink, the Store), titled by its display name, plus the Thinking Room"
+unit = "project"
+title_pattern = "{name}"
+keep_finished = true
+conductor_does_no_work = true
+merge_without_asking = false
+start_next_without_asking = false
+# Claude-DLC's CI covers only Store/counsel-review, so most branches have no checks: that is not a failure.
+verify_no_checks = "pass"
+verify = [
+  "git fetch -q origin && git log -1 --format='%h %s' origin/{branch}",
+  "git diff --stat origin/main...origin/{branch} | tail -25",
+  "gh pr view {pr} --json state,isDraft,mergeable,mergeStateStatus,headRefName,baseRefName,url",
+  "gh pr checks {pr}",
+]
+
+[[units]]
+name = "Orchestra"
+folder = "Plugins/orchestra"
+build_routine = "orchestra"
+
+[[units]]
+name = "Counsel Review"
+folder = "Plugins/counsel-review"
+# No build_routine until Counsel Review's own PR adds its `counsel-review` routine; that PR sets it here.
+
+[[units]]
+name = "Ink"
+folder = "Ink"
+build_routine = "ink"
+
+[[units]]
+name = "Store"
+folder = "Store/counsel-review"
+build_routine = "store"
+
+[[units]]
+name = "Charter"
+folder = "Plugins/charter"
+title = "Charter"
+build_routine = "charter"
+
+[[units]]
+name = "create-mvvm-architecture"
+folder = "Skills/create-mvvm-architecture"
+build_routine = "skill"
+
+[[units]]
+name = "create-project-atlas"
+folder = "Skills/create-project-atlas"
+build_routine = "skill"
+
+[[units]]
+name = "create-project-structure"
+folder = "Skills/create-project-structure"
+build_routine = "skill"
+
+[[units]]
+name = "Blender MCP"
+folder = "MCP/mcp-for-blender"
+build_routine = "mcp-for-blender"
+
+[[units]]
+name = "MCP Unity"
+folder = "MCP/mcp-unity"
+build_routine = "mcp-unity"
+
+[[units]]
+name = "MCP for Unity"
+folder = "MCP/unity-mcp"
+build_routine = "unity-mcp"
+
+[[units]]
+name = "Superpowers"
+folder = "MCP/superpowers"
+build_routine = "superpowers"
+
+[[units]]
+name = "AutoRAG"
+folder = "MCP/AutoRAG"
+
+[[units]]
+name = "GitDiagram"
+folder = "MCP/gitdiagram"
+
+[[units]]
+name = "rea"
+folder = "MCP/rea"
+
+[[units]]
+name = "SwiftLens"
+folder = "MCP/swiftlens"
+
+[[standing]]
+name = "Thinking Room"
+covers = "A request that names no project here, touches several, or is about a new thing to make; and repository-wide work (the root README, scripts/, docs/, .github/, .claude/orchestra/) that is not one project's own."

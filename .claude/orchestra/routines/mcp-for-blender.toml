@@ -1,0 +1,12 @@
+# MCP/mcp-for-blender (third-party: github.com/ahujasid/mcp-for-blender), a Python MCP server and Blender add-on.
+# Run the build with --root MCP/mcp-for-blender: the check runs at the submodule's root.
+name = "mcp-for-blender"
+description = "One change to the Blender MCP server or add-on, tested with its pytest suite (no Blender needed)"
+skills = ["upstream-submodule"]
+# test_addon_status_always_answers needs src/blender_mcp/config.py, which the project ignores and does not ship,
+# so it fails on a clean checkout (6 cases); the rest of the suite runs.
+check = ["uv run --frozen --with pytest pytest -q --deselect tests/test_compat_matrix.py::test_addon_status_always_answers"]
+check_timeout = 900
+max_rounds = 2
+files = ["README.md", "pyproject.toml"]
+notes = """mcp-for-blender is a Python MCP server (src/blender_mcp/, run through uvx) that talks over a socket to a Blender add-on (addon.py). Any server must work with any released add-on: tests/test_compat_matrix.py replays old add-ons from git history. The suite runs without Blender."""

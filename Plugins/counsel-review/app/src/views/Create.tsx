@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Banner, FooterBar, PageHeader, Stack } from '@ink/react'
+import { Banner, ActionBar, PageHeader, Stack } from '@ink/react'
 import { postEvent } from '../api'
 import { go } from '../router'
 import { ChecklistCard, ChoicesCard, Ended, ProposalCard, StartCard, Thinking } from './create/Cards'
@@ -92,7 +92,7 @@ export function Create({ chat, setChat }: { chat: Chat | null | undefined; setCh
           </>
         )}
       </Stack>
-      <FooterBar style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+      <ActionBar stacked>
         {error && <Banner tone="bad">{error}</Banner>}
         <AttachField items={attach} label="Attach a file or folder"
           onChange={next => { store.attach = next; setAttach(next) }} />
@@ -101,7 +101,7 @@ export function Create({ chat, setChat }: { chat: Chat | null | undefined; setCh
         <span style={{ fontSize: 'var(--ink-text-s)', color: 'var(--ink-text-dim)' }}>
           Enter sends · Shift+Enter for a new line · drag the corner to resize
         </span>
-      </FooterBar>
+      </ActionBar>
     </>
   )
 }

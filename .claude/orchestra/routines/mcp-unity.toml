@@ -1,0 +1,10 @@
+# MCP/mcp-unity (third-party: github.com/CoderGamester/mcp-unity): a Unity Editor package (C#, Editor/) and its
+# Node MCP server (Server~/). Run the build with --root MCP/mcp-unity: the check runs at the submodule's root.
+name = "mcp-unity"
+description = "One change to mcp-unity's Node server (Server~/), built and tested with jest; the C# side needs Unity"
+skills = ["upstream-submodule"]
+check = ["cd Server~ && npm ci --no-audit --no-fund && npm run build && npm test"]
+check_timeout = 900
+max_rounds = 2
+files = ["AGENTS.md", "CLAUDE.md"]
+notes = """mcp-unity has two halves: the Unity Editor package (Editor/, C#, every file with a .meta beside it) and the MCP server in Server~/ (TypeScript, built with tsc, tested with jest). The check covers the server only: the C# package compiles only inside Unity, which is not installed here, so a change to Editor/ is checked by reading, and the reply says it was not compiled. A new file under Editor/ needs its .meta file."""

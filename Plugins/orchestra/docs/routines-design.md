@@ -199,6 +199,39 @@ verify = ["git ls-remote origin {branch}", "gh pr view {pr} --json state,mergeab
 What does not change: one level of nesting, every question through the conductor, checks before telling,
 finished sessions kept, standing permissions off until you turn them on.
 
+### Units, standing sessions and branches with no checks (0.9.0)
+
+A conductor whose units are not alike (Claude-DLC's projects, each with its own folder and build routine) lists them
+in the routine, as TOML arrays of tables. Top-level keys come before the first `[[...]]`.
+
+```toml
+verify_no_checks = "pass"
+
+[[units]]
+name = "Orchestra"              # required, unique among units and standing
+folder = "Plugins/orchestra"    # optional
+title = "Orchestra"             # optional: the session's title, instead of title_pattern
+build_routine = "orchestra"     # optional: instead of the top-level build_routine
+
+[[standing]]
+name = "Thinking Room"          # required: the session's title
+covers = "Anything that belongs to no unit."   # required
+```
+
+- **A unit's `build_routine` wins** over the top-level one, which then applies only to units that name none. The
+  conductor's rules say it in one line per unit: its `title` when it has one, and the build routine to put in that
+  session's `<TASK>`.
+- **A standing session is not a unit.** It takes what it `covers`, is started when first needed and is kept.
+- `orchestra.py conduct units --routine <name>` prints them; `routines show` prints them readably; `routines check`
+  reports a unit whose `build_routine` is missing or is not a build routine.
+- **`verify_no_checks`** is `"fail"` (default) or `"pass"`. With `"pass"`, a `verify` command that exits non-zero and
+  prints `no checks reported` (`gh pr checks` on a branch with no CI) counts as passed: `ok (no checks on this branch)`.
+  Nothing else about `verify` changes.
+- **Routines and skills in a submodule.** A build inside a git submodule (`--root MCP/<name>`) searches, after the
+  submodule's own `.claude/orchestra/`, the superproject's (found with `git rev-parse --show-superproject-working-tree`,
+  repeated upward for nested submodules), then the data folder. The source reads `superproject`. Not a git
+  repository, or no git: no superproject, and nothing changes.
+
 ## Measuring
 
 Every run records its routine and skills in the ledger. `/orchestra:tune` then compares cost and outcome by

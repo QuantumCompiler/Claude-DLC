@@ -1,0 +1,12 @@
+# The counsel-review store (Store/counsel-review/): the same checks as .github/workflows/counsel-review-store.yml,
+# run against origin/main's copy of the store (fetch first for a fresh comparison).
+name = "store"
+description = "One change to the counsel-review store: shared review skills and routines, and the generated index"
+skills = ["store-item"]
+check = [
+  "d=$(mktemp -d) && git archive origin/main Store/counsel-review | tar -x -C \"$d\" && python3 Plugins/counsel-review/scripts/counsel.py store check Store/counsel-review --main \"$d/Store/counsel-review\"",
+]
+check_timeout = 300
+max_rounds = 2
+inventory = "skip"
+notes = """The store is the shared catalogue of counsel-review review skills and routines: every copy of the plugin lists what is here and installs an item on request, pinned to one commit and checked against store.json's checksum. Its check is the one a pull request touching Store/counsel-review/ runs in CI: each file passes its kind's checks, versions rise, names are unique, routines' skills exist and store.json is current."""
