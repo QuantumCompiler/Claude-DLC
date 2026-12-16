@@ -6,8 +6,8 @@ export type View = string
 /** The Routines & Skills view for `/foundry:info routines <args>`: `show <name>` opens that routine. */
 export function routinesView(args: string): View {
   const words = args.trim().split(/\s+/).filter(w => w !== '')
-  if (words[0] === 'show' && words[1] !== undefined) return `routines/routine/${encodeURIComponent(words[1])}`
-  return 'routines'
+  if (words[0] === 'show' && words[1] !== undefined) return `reviews/routines/routine/${encodeURIComponent(words[1])}`
+  return 'reviews/routines'
 }
 
 /** The review id a Send event names, or null when it isn't one (the server checks too). */

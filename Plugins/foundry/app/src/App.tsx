@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AppShell, Banner, Button, Select, SideNav, TabBar, useTheme, type NavItem, type Theme } from '@ink/react'
+import { AppShell, Banner, Button, Select, SideNav, SubNav, TabBar, useTheme, type NavItem, type Theme } from '@ink/react'
 import { api, BUILD, PHONE, PHONE_RO, TOKEN } from './api'
 import { EMBEDDED, pick, picked } from './project'
 import { usePoll } from './lib'
@@ -16,31 +16,29 @@ import { Routines } from './views/Routines'
 import { Settings } from './views/Settings'
 import { Store } from './views/Store'
 
-/** The views this app draws: every view, every reviews route included (the list, New Review, the latest review, the
- *  runs pages and a review page with its finding links). An unknown view shows Home. */
-const VIEWS = ['home', 'builds', 'library', 'reviews', 'automation', 'routines', 'create', 'store', 'projects', 'settings']
+/** The views this app draws, one for each entry of the navigation. An unknown view shows Home. */
+const VIEWS = ['home', 'implement', 'reviews', 'create', 'store', 'settings']
 
 interface InboxCount { on: boolean; items: unknown[] }
 interface PingAnswer { build?: string; session?: boolean }
 interface StateAnswer { version: number; state?: ModState }
 
-interface NavDef { id: string; label: string; hash: string; icon: NavItem['icon']; tab?: string; group?: string }
+interface NavDef { id: string; label: string; hash: string; icon: NavItem['icon'] }
 
 const NAV: NavDef[] = [
   { id: 'home', label: 'Home', hash: '#/', icon: 'home' },
-  { id: 'builds', label: 'Runs', hash: '#/builds', icon: 'bolt', group: 'Build' },
-  { id: 'library', label: 'Routines & Skills', hash: '#/library', icon: 'list', tab: 'Skills', group: 'Build' },
-  { id: 'reviews', label: 'Reviews', hash: '#/reviews', icon: 'doc', group: 'Counsel Review' },
-  { id: 'automation', label: 'Automation', hash: '#/automation', icon: 'bolt', group: 'Counsel Review' },
-  { id: 'routines', label: 'Routines & Skills', hash: '#/routines', icon: 'list', tab: 'Skills', group: 'Counsel Review' },
-  { id: 'create', label: 'Create', hash: '#/create', icon: 'sparkle', group: 'Shared' },
-  { id: 'store', label: 'Store', hash: '#/store', icon: 'bag', group: 'Shared' },
-  { id: 'projects', label: 'Projects', hash: '#/projects', icon: 'bag', group: 'Shared' },
-  { id: 'settings', label: 'Settings', hash: '#/settings', icon: 'sliders', group: 'Shared' },
+  { id: 'implement', label: 'Implement', hash: '#/implement', icon: 'bolt' },
+  { id: 'reviews', label: 'Reviews', hash: '#/reviews', icon: 'doc' },
+  { id: 'create', label: 'Create', hash: '#/create', icon: 'sparkle' },
+  { id: 'store', label: 'Store', hash: '#/store', icon: 'bag' },
+  { id: 'settings', label: 'Settings', hash: '#/settings', icon: 'sliders' },
 ]
-// On a narrow phone screen: five tabs; the other pages open from Home.
-const TAB_IDS = ['home', 'builds', 'reviews', 'routines', 'settings']
-
+/** The sections with pages of their own, by the route's first part after the section; '' is the section's first page. */
+const PAGES: Record<string, { id: string; label: string }[]> = {
+  implement: [{ id: '', label: 'Runs' }, { id: 'routines', label: 'Routines & Rules' }],
+  reviews: [{ id: '', label: 'Reviews' }, { id: 'automation', label: 'Automation' }, { id: 'routines', label: 'Routines & Skills' }],
+  settings: [{ id: '', label: 'General' }, { id: 'projects', label: 'Projects' }],
+}
 const PHONE_NOTE = PHONE_RO
   ? 'On your phone: look only. Run reviews, decide findings, post and change settings on your Mac.'
   : 'On your phone. Builds are started, and Git tokens and the Phone settings changed, on your Mac.'
@@ -147,19 +145,18 @@ export function App() {
   const waitingTitle = waiting + ' review request' + (waiting === 1 ? '' : 's') + ' waiting for you'
   const labelOf = (id: string, text: string) =>
     id === 'reviews' && count !== undefined ? <span title={waitingTitle}>{text}</span> : text
-  const side: NavItem[] = NAV.filter(n => !(PHONE_RO && n.id === 'create')).map(n => ({
-    id: n.id, label: labelOf(n.id, n.label), icon: n.icon, group: n.group, count: n.id === 'reviews' ? count : undefined,
+  const items: NavItem[] = NAV.filter(n => !(PHONE_RO && n.id === 'create')).map(n => ({
+    id: n.id, label: labelOf(n.id, n.label), icon: n.icon, count: n.id === 'reviews' ? count : undefined,
   }))
-  const tabs: NavItem[] = NAV.filter(n => TAB_IDS.includes(n.id)).map(n => ({
-    id: n.id, label: labelOf(n.id, n.tab ?? n.label), icon: n.icon, count: n.id === 'reviews' ? count : undefined,
-  }))
+  const pages = PAGES[view]
+  const page = pages?.some(p => p.id === route.rest[0]) ? route.rest[0]! : ''
   const select = (id: string) => go(hashOf(id))
 
   return (
     <AppShell
       name="Foundry"
-      nav={<SideNav items={side} current={view} onSelect={select} />}
-      tabs={PHONE ? <TabBar items={tabs} current={view === 'library' ? 'routines' : view} onSelect={select} /> : undefined}
+      nav={<SideNav items={items} current={view} onSelect={select} />}
+      tabs={PHONE ? <TabBar items={items} current={view} onSelect={select} /> : undefined}
       footer={<>
         {!EMBEDDED && list.length > 0 && (
           <Select label="Project" value={shownProject} onChange={e => pick(e.target.value)}
@@ -180,16 +177,20 @@ export function App() {
           Foundry was updated. Reload to use the new version; anything unsaved here is lost.
         </Banner>
       )}
+      {pages && <SubNav label={`${NAV.find(n => n.id === view)!.label} pages`} items={pages} current={page}
+        onSelect={id => go(`${hashOf(view)}${id ? `/${id}` : ''}`)} />}
       {view === 'home' && <Home key={shown.current.n} onInbox={setWaiting} />}
-      {view === 'builds' && <Builds key={shown.current.n} rest={route.rest} />}
-      {view === 'library' && <BuildLibrary key={shown.current.n} />}
-      {view === 'reviews' && <Reviews key={shown.current.n} rest={route.rest} onInbox={setWaiting} />}
-      {view === 'create' &&<Create key={shown.current.n} chat={modState.chat} setChat={chat => setModState(s => ({ ...s, chat }))} />}
-      {view === 'automation' && <Automation key={shown.current.n} />}
-      {view === 'routines' && <Routines key={shown.current.n} rest={route.rest} />}
+      {view === 'implement' && (page === 'routines'
+        ? <BuildLibrary key={shown.current.n} />
+        : <Builds key={shown.current.n} rest={route.rest} />)}
+      {view === 'reviews' && page === '' && <Reviews key={shown.current.n} rest={route.rest} onInbox={setWaiting} />}
+      {view === 'reviews' && page === 'automation' && <Automation key={shown.current.n} />}
+      {view === 'reviews' && page === 'routines' && <Routines key={shown.current.n} rest={route.rest.slice(1)} />}
+      {view === 'create' && <Create key={shown.current.n} chat={modState.chat} setChat={chat => setModState(s => ({ ...s, chat }))} />}
       {view === 'store' && <Store key={shown.current.n} rest={route.rest} />}
-      {view === 'projects' && <Projects key={shown.current.n} />}
-      {view === 'settings' && <Settings key={shown.current.n} rest={route.rest} />}
+      {view === 'settings' && (page === 'projects'
+        ? <Projects key={shown.current.n} />
+        : <Settings key={shown.current.n} rest={route.rest} />)}
     </AppShell>
   )
 }

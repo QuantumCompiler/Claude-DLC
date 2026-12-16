@@ -32,7 +32,7 @@ export function RoutinesCard({ data, hits, setData }: {
       <Stack row gap={2} align="center" wrap style={{ justifyContent: 'flex-end' }}>
         <Select aria-label="Default review routine" title="The default review routine: what a bare /foundry:run self and New Review start with" value={def} options={options}
           onChange={e => choose(e.target.value)} />
-        <Button variant="primary" onClick={() => go('#/routines/new')}>New routine</Button>
+        <Button variant="primary" onClick={() => go('#/reviews/routines/new')}>New routine</Button>
       </Stack>
     }>
       <Stack gap={3}>
@@ -40,7 +40,7 @@ export function RoutinesCard({ data, hits, setData }: {
         {!data.routines.length && <EmptyState title="No routine yet. Install one from the Store, or make one with New routine." />}
         {data.routines.length > 0 && !shown.length && <EmptyState title="No routine matches." />}
         {shown.map(r => (
-          <a key={r.name} href={'#/routines/routine/' + encodeURIComponent(r.name)}
+          <a key={r.name} href={'#/reviews/routines/routine/' + encodeURIComponent(r.name)}
             style={{ ...RULE, display: 'flex', alignItems: 'center', gap: 'var(--ink-space-3)', paddingTop: 'var(--ink-space-3)', color: 'inherit', textDecoration: 'none' }}>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 'var(--ink-weight-strong)' }}>

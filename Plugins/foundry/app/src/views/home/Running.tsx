@@ -60,7 +60,7 @@ export function Running({ rows, builds = [], error, newPrimary }: { rows: Runnin
   return (
     <Section title="Running now"
       aside={<Stack row gap={2}>
-        {!PHONE && <Button icon="plus" onClick={() => go('#/builds/new')}>New build</Button>}
+        {!PHONE && <Button icon="plus" onClick={() => go('#/implement/new')}>New build</Button>}
         <Button variant={newPrimary ? 'primary' : 'secondary'} icon="plus" onClick={() => go('#/reviews/new')}>New review</Button>
       </Stack>}>
       {error && <Banner tone="bad">{'Could not read the reviews: ' + error}</Banner>}

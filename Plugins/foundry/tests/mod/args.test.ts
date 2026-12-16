@@ -42,9 +42,9 @@ test('resolved inputs become the review skill arguments', () => {
 })
 
 test('/counsel-review:routines show <name> opens that routine in the app', () => {
-  expect(routinesView('show pre-release')).toBe('routines/routine/pre-release')
-  expect(routinesView('')).toBe('routines')
-  expect(routinesView('list')).toBe('routines')
+  expect(routinesView('show pre-release')).toBe('reviews/routines/routine/pre-release')
+  expect(routinesView('')).toBe('reviews/routines')
+  expect(routinesView('list')).toBe('reviews/routines')
 })
 
 test('the review skill’s arguments for a clone, a diff and attached context', () => {

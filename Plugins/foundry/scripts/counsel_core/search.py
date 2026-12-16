@@ -93,7 +93,7 @@ def _routines(ws, out):
                           'store' if '/store/' in str(r.get('path', '')) else 'yours local'])
         score = _hit(ws, f"{n} {r.get('title', '')}", shown)
         if score is not None:
-            out.append({'kind': 'routine', 'title': n, 'detail': skills, 'href': f'#/routines/routine/{n}',
+            out.append({'kind': 'routine', 'title': n, 'detail': skills, 'href': f'#/reviews/routines/routine/{n}',
                         'name': n, 'score': score})
     for k in catalog.skills().values():
         try:
@@ -104,7 +104,7 @@ def _routines(ws, out):
         if score is not None:
             out.append({'kind': 'skill', 'title': k['name'], 'detail': k['applies'],
                         'snippet': '' if _hit(ws, k['name'], k['applies']) is not None else _snippet(text, ws),
-                        'href': f"#/routines/skill/{k['name']}", 'name': k['name'], 'score': score})
+                        'href': f"#/reviews/routines/skill/{k['name']}", 'name': k['name'], 'score': score})
 
 
 def search(q: str, scope: str = 'all', project: str = '', cwd: str | None = None) -> dict:

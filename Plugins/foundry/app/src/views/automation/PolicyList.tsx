@@ -114,7 +114,7 @@ export function PolicyList({ d, msg, okMsg, pick, setPick, confirming, setConfir
                 setConfirming(null)
               }} />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <a href="#/automation" style={{ fontWeight: 'var(--ink-weight-strong)' }}
+              <a href="#/reviews/automation" style={{ fontWeight: 'var(--ink-weight-strong)' }}
                 onClick={e => { e.preventDefault(); if (!p.problems.length) onOpen(p) }}>
                 {p.title || p.name}
                 {p.title && <> <Mono>{p.name}</Mono></>}

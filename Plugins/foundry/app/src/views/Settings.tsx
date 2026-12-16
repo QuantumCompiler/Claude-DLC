@@ -115,7 +115,7 @@ export function Settings({ rest }: { rest: string[] }) {
 
   const extra = (g: SettingsGroup) => {
     if (g.title === 'Automatic reviews') {
-      return <div><Button size="s" disabled={PHONE_RO} onClick={() => go('#/automation')}>Open Automation</Button></div>
+      return <div><Button size="s" disabled={PHONE_RO} onClick={() => go('#/reviews/automation')}>Open Automation</Button></div>
     }
     if (g.title === 'Phone') return <PhoneExtra phone={described?.phone} />
     return null

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.19.0
+
+- The app's navigation is six entries: Home, Implement, Reviews, Create, Store, Settings. Implement holds the build
+  runs and Routines & Rules; Reviews holds reviews, Automation and Routines & Skills; Projects is under Settings.
+- Old addresses (`#/builds`, `#/library`, `#/routines`, `#/automation`, `#/projects`) redirect.
+- On a phone the tab bar has all six.
+
 ## 0.18.1
 
 Found by a real build started from New build.

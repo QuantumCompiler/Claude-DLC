@@ -1,7 +1,7 @@
 {
   "name": "@ink/workspace",
   "private": true,
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "Ink: the house style for Taylor's Claude Code plugins and MCP servers.",
   "workspaces": ["tokens", "react", "gallery"],
   "scripts": {

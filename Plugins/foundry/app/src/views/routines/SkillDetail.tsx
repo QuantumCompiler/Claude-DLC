@@ -15,7 +15,7 @@ function UsedBy({ by }: { by: string[] }) {
       {by.map((n, i) => (
         <span key={n}>
           {i > 0 && (i === by.length - 1 ? ' and ' : ', ')}
-          <a href={'#/routines/routine/' + encodeURIComponent(n)}><Mono>{n}</Mono></a>
+          <a href={'#/reviews/routines/routine/' + encodeURIComponent(n)}><Mono>{n}</Mono></a>
         </span>
       ))}
       .

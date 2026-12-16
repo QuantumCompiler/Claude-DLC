@@ -74,7 +74,7 @@ export function RoutineDetail({ name }: { name: string }) {
               <Pair k="Runs">
                 <Stack row gap={3} wrap>
                   {(r.pool || []).map((n, i) => (
-                    <a key={n} href={'#/routines/skill/' + encodeURIComponent(n)}>
+                    <a key={n} href={'#/reviews/routines/skill/' + encodeURIComponent(n)}>
                       {r.skills === 'all' ? '' : (i + 1) + '. '}<Mono>{n}</Mono>
                     </a>
                   ))}

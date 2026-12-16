@@ -42,7 +42,7 @@ export function RoutineForm({ name, r, m }: { name: string; r: RoutineStart | Ro
     if (m === null) {
       return apiPost<SaveAnswer>('api/manage/new', { name: newName.trim(), routine: body }).then(d => {
         sessionStorage.setItem('cr-flash', 'Made ' + d.name + '.')
-        go('#/routines/routine/' + encodeURIComponent(d.name || ''))
+        go('#/reviews/routines/routine/' + encodeURIComponent(d.name || ''))
       })
     }
     return apiPost<SaveAnswer>('api/manage/save', { kind: 'routine', name, sha: m.sha, routine: body, new_name: renamed(newName, name) })
@@ -75,7 +75,7 @@ export function RoutineForm({ name, r, m }: { name: string; r: RoutineStart | Ro
           <AttachField items={attach} onChange={setAttach} label="Attach a file or folder" />
           <span style={DIM}>Attached folders and files go with every review this routine runs, read like its notes. They stay where they are on your computer; nothing is copied.</span>
         </Stack>
-        <EditorFoot onSave={save} onCancel={isNew ? () => go('#/routines') : show} />
+        <EditorFoot onSave={save} onCancel={isNew ? () => go('#/reviews/routines') : show} />
       </Stack>
     </Card>
   )

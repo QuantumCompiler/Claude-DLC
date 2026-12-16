@@ -28,7 +28,7 @@ export function Projects() {
               {(p.builds ? p.builds + (p.builds === 1 ? ' build · ' : ' builds · ') : '') + p.reviews + (p.reviews === 1 ? ' review' : ' reviews') + (p.running ? ', ' + p.running + ' running' : '') + ' · last ' + when(p.last_used)}
             </span>
             <span style={{ flex: 1 }} />
-            {!!p.builds && <Button onClick={() => open(p.key, '#/builds')}>Its builds</Button>}
+            {!!p.builds && <Button onClick={() => open(p.key, '#/implement')}>Its builds</Button>}
             <Button onClick={() => open(p.key, '#/reviews')}>Its reviews</Button>
           </Stack>
         </Card>

@@ -13,14 +13,14 @@ const PAGES: Page[] = [
   { title: 'Home', href: '#/', words: 'home start running latest overview' },
   { title: 'Reviews', href: '#/reviews', words: 'reviews archive history past running findings reports' },
   { title: 'New Review', href: '#/reviews/new', words: 'new review start run self peer pr mr branch repository repo folder local copy' },
-  { title: 'Automation', href: '#/automation', words: 'automation automatic auto review policy policies post approve schedule background daily limit' },
-  { title: 'New automatic review policy', href: '#/automation', words: 'new automatic review policy set up auto automation' },
-  { title: 'Review routines & skills', href: '#/routines', words: 'review routines skills review skills' },
-  { title: 'New review routine', href: '#/routines/new', words: 'create new review routine' },
+  { title: 'Automation', href: '#/reviews/automation', words: 'automation automatic auto review policy policies post approve schedule background daily limit' },
+  { title: 'New automatic review policy', href: '#/reviews/automation', words: 'new automatic review policy set up auto automation' },
+  { title: 'Review routines & skills', href: '#/reviews/routines', words: 'review routines skills review skills' },
+  { title: 'New review routine', href: '#/reviews/routines/new', words: 'create new review routine' },
   { title: 'New review skill', href: '#/create', words: 'create new skill review skill', chat: 'a new review skill' },
-  { title: 'New build', href: '#/builds/new', words: 'build start new issue ticket change' },
-  { title: 'Build runs', href: '#/builds', words: 'builds ports runs engine' },
-  { title: 'Build routines & skills', href: '#/library', words: 'build routines build skills rules files' },
+  { title: 'New build', href: '#/implement/new', words: 'build start new issue ticket change' },
+  { title: 'Build runs', href: '#/implement', words: 'builds ports runs engine' },
+  { title: 'Build routines & skills', href: '#/implement/routines', words: 'build routines build skills rules files' },
   { title: 'New build routine', href: '#/create', words: 'create new build routine', chat: 'a new build routine' },
   { title: 'Create', href: '#/create', words: 'create chat make' },
   { title: 'Store', href: '#/store', words: 'store install share shared download update community marketplace' },
@@ -40,7 +40,7 @@ function settingItems(): SettingItem[] {
       })
     }
   }
-  out.push({ kind: 'setting', title: 'Default review routine', detail: 'Review routines & skills · what a bare /foundry:run self and New Review start with', href: '#/routines', hay: 'default routine defaults' })
+  out.push({ kind: 'setting', title: 'Default review routine', detail: 'Review routines & skills · what a bare /foundry:run self and New Review start with', href: '#/reviews/routines', hay: 'default routine defaults' })
   return out
 }
 

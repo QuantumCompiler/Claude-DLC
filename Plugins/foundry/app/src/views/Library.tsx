@@ -2,7 +2,6 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Badge, Banner, Button, Card, EmptyState, Mono, PageHeader, Progress, SearchBar, Section, Select, Stack } from '@ink/react'
 import { api, apiPost, PHONE_RO, postEvent } from '../api'
 import { matches, qwords, useSessionState } from '../lib'
-import { SideSwitch } from './SideSwitch'
 import { withProject } from '../project'
 import { go } from '../router'
 import type { Library, LibraryItem } from './build/types'
@@ -59,9 +58,8 @@ export function BuildLibrary() {
   const none = (what: string) => words.length ? 'No ' + what + ' matches.' : 'No ' + what + 's yet.'
   return (
     <Stack gap={5}>
-      <PageHeader title="Routines & Skills"
+      <PageHeader title="Routines & Rules"
         subtitle="What builds run: each project’s own files (.claude/orchestra), then yours." />
-      <SideSwitch side="build" />
       <SearchBar value={q} onChange={setQ} placeholder="Search build routines, build skills and rules files" />
       {error && <Banner tone="bad">{error}</Banner>}
       {!data && !error && <Progress label="Loading…" />}

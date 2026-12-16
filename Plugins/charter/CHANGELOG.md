@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.6
+
+- Ink 0.6.0.
+
 ## 0.2.5
 
 - With Orchestra installed, the Atlas button above the prompt gives way to the Orchestra button.

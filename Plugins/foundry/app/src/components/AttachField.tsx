@@ -69,7 +69,7 @@ function Picker({ start, taken, onAttach, onAttachSelected }: {
               {x.kind === 'folder'
                 ? (
                   <>
-                    <a href="#/routines" title={'Open ' + x.name} onClick={e => { e.preventDefault(); setAt(x.path) }}><Mono>{x.name}</Mono></a>
+                    <a href="#/reviews/routines" title={'Open ' + x.name} onClick={e => { e.preventDefault(); setAt(x.path) }}><Mono>{x.name}</Mono></a>
                     <span style={DIM}>folder · open ›</span>
                   </>
                 )

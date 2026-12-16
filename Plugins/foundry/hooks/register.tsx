@@ -224,7 +224,7 @@ async function sendTo($: EngineInterface, view: View): Promise<void> {
 }
 
 const VIEW_NAMES: Record<string, string> = {
-  '': 'Home', builds: 'Build runs', library: 'Routines & Rules', reviews: 'Reviews', routines: 'Routines & Skills', create: 'Create', store: 'Store', settings: 'Settings',
+  '': 'Home', implement: 'Implement', reviews: 'Reviews', create: 'Create', store: 'Store', settings: 'Settings',
 }
 
 /**
@@ -263,7 +263,7 @@ async function openInPane($: EngineInterface, url: string, reload: boolean): Pro
 async function showView($: EngineInterface, view: View): Promise<{ text: string; isTextDisplayOnly: true }> {
   const p = await startApp($)
   await sendTo($, view)
-  const name = view === 'reviews/new' ? 'New Review' : VIEW_NAMES[view.split('/')[0] ?? ''] ?? 'Foundry'
+  const name = view === 'reviews/new' ? 'New Review' : view.startsWith('reviews/routines') ? 'Routines & Skills' : VIEW_NAMES[view.split('/')[0] ?? ''] ?? 'Foundry'
   // An open page moves to the view at once by itself; the pane's tools only bring it into sight.
   const open = await pageOpen($, p)
   if (await openInPane($, `${p.url}#/${view}`, !open)) {

@@ -137,7 +137,7 @@ export function SkillsCard({ data, hits, q, setData }: {
                   if (e.target.checked) next[k.name] = true; else delete next[k.name]
                   setPick(next)
                 }} />
-              <a href={'#/routines/skill/' + encodeURIComponent(k.name)} style={{ flex: 1, minWidth: 0, color: 'inherit', textDecoration: 'none' }}>
+              <a href={'#/reviews/routines/skill/' + encodeURIComponent(k.name)} style={{ flex: 1, minWidth: 0, color: 'inherit', textDecoration: 'none' }}>
                 <div style={{ fontWeight: 'var(--ink-weight-strong)' }}><Mono>{k.name}</Mono></div>
                 <div style={DIM}>{k.applies}</div>
                 {hit && hit.snippet && <div style={{ ...DIM, color: 'var(--ink-text-faint)' }}>{hit.snippet}</div>}

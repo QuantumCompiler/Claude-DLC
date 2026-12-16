@@ -125,7 +125,7 @@ export function StoreListView() {
         <Card>
           <Stack gap={3} align="flex-start">
             <span style={DIM}>The store holds no build routines or build skills yet. Make your own in Create; a project’s own are in its .claude/orchestra folder.</span>
-            <Button onClick={() => go('#/library')}>See build routines & skills</Button>
+            <Button onClick={() => go('#/implement/routines')}>See build routines & skills</Button>
           </Stack>
         </Card>
       </Stack>

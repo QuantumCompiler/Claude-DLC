@@ -25,7 +25,7 @@ export function StoreMissing() {
     const names = d.plan.map(p => p.name)
     setBusy(true); setMsg({ text: 'Installing…', tone: 'work' })
     apiPost('api/store/install-skills', { names, commit: d.commit })
-      .then(() => { sessionStorage.setItem('cr-flash', 'Installed ' + names.join(', ') + '.'); go('#/routines') })
+      .then(() => { sessionStorage.setItem('cr-flash', 'Installed ' + names.join(', ') + '.'); go('#/reviews/routines') })
       .catch((e: Error) => { setBusy(false); setMsg({ text: e.message, tone: 'bad' }) })
   }
 

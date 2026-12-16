@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.2
+
+- A plugin's pages in the hub are a labelled navigation with the current page marked, instead of a tab list that
+  did not behave as one (Ink 0.6.0).
+
 ## 0.18.1
 
 - A build's report says a last review's fixes were not reviewed again, instead of "fixed afterwards".
