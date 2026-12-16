@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.2
+
+- The Orchestra and counsel-review buttons above the prompt share one row: counsel-review offers its button as a component (`counsel-review`/`openButton`), Orchestra places it beside its own and leaves counsel-review's own row out. Either plugin alone draws its own button.
+
 ## 0.7.1
 
 - The **◆ Orchestra** button above the prompt replaces the chip beside it. A press, `/orchestra:open` and `/orchestra:settings` open the app in the desktop app's browser pane with no model call: Orchestra calls the pane's own tools, reuses a tab already on the app and puts the pane on screen. Where there is no browser pane, the skill opens it as before.

@@ -508,17 +508,21 @@ export const register: Register = on => {
   })
 
   // The counsel-review button above the prompt: a press opens the app's home page, as /counsel-review does,
-  // with no model call. It shows how many review requests wait for you.
-  on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => {
-    if (e.props.hasSurvey) return next(e)
-    const { Box, Button } = $.ui.resolve(e)
+  // with no model call. It shows how many review requests wait for you. The button is also a component
+  // other plugins may place in their own row (Orchestra puts it beside its own, so the two share one row).
+  on('ui.render', { plugin: 'counsel-review', component: 'openButton' }, ($, e) => {
+    const { Button } = $.ui.resolve(e)
     return (
-      <Box>
-        <Button key="counsel-open" label={buttonLabel(last?.waiting ?? 0)} onPress={() => {
-          showView($, '').catch(error => $.ui.toast(failed('Could not open the app', error)))
-        }} />
-      </Box>
+      <Button key={`counsel-open-${e.requestId}`} label={buttonLabel(last?.waiting ?? 0)} onPress={() => {
+        showView($, '').catch(error => $.ui.toast(failed('Could not open the app', error)))
+      }} />
     )
+  })
+
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    if (e.props.hasSurvey) return next(e)
+    const { Box } = $.ui.resolve(e)
+    return <Box>{await $.ui.render({ plugin: 'counsel-review', component: 'openButton', props: {} })}</Box>
   })
 
   on('command.run', { command: 'counsel-review' }, async ($, e) => {
