@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.0
+
+- `orchestra.py app-data` gives a persona's app its build and port runs, and lists, checks and saves build routines,
+  build skills and rules files. A rules file can be kept in `.claude/orchestra/rules/` or your data folder's `rules/`.
+- The runs table and a run's page are Ink's (`RunsTable`, `RunReport`), shared with Foundry's app.
+
 ## 0.16.0
 
 - **The desktop app's servers list.** `/orchestra:create servers` writes `.claude/launch.json`: a Hub entry that

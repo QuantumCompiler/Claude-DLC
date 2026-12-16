@@ -1,0 +1,122 @@
+"""Foundry's build side in the app and in Create. The runs, routines, build skills and rules files are the
+engine's: everything here asks `orchestra.py app-data`, so their formats live in one place."""
+from __future__ import annotations
+
+import calendar
+import json
+import os
+import re
+import tempfile
+import time
+from pathlib import Path
+
+from . import engine, project
+
+NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$')
+RUN_ID = re.compile(r'^[A-Za-z0-9_-]*$')
+WHAT_MAX = 4000
+
+
+def _ask(*args) -> dict:
+    return engine._call(['app-data', *args], None, 60)
+
+
+def runs(cwd: str | None, only: str = '') -> dict:
+    """The build and port runs, newest first; only: a project's key, or 'here' for the session's own."""
+    if only == 'here':
+        only = project.here(cwd)
+    return _ask('runs', *(['--project-key', only] if only else []))
+
+
+def run(session: str, run_id: str) -> dict:
+    if not (session and RUN_ID.match(session) and RUN_ID.match(run_id)):
+        raise ValueError('not a run')
+    return _ask('run', '--session', session, '--run', run_id)['run']
+
+
+def folder_of(cwd: str | None, key: str) -> str | None:
+    """The folder whose project's files to show: the picked project's, from its latest run whose folder is still
+    there (the hub starts the app in no folder), else the session's."""
+    if key and key not in ('here', project.here(cwd)):
+        for r in runs(cwd, key)['runs']:
+            if r.get('project') and os.path.isdir(os.path.join(r['project'], '.claude', 'orchestra')):
+                return r['project']
+        return None
+    return cwd
+
+
+def library(cwd: str | None, key: str = '') -> dict:
+    """Build routines, build skills and rules files: a project's own (see folder_of), then yours."""
+    cwd = folder_of(cwd, key)
+    return _ask('library', *(['--project-dir', cwd] if cwd else []))
+
+
+def _with_draft(what: str, kind: str, draft, cwd: str | None) -> dict:
+    with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as f:
+        json.dump(draft, f)
+    try:
+        return _ask(what, '--kind', kind, '--input', f.name, *(['--project-dir', cwd] if cwd else []))
+    finally:
+        os.unlink(f.name)
+
+
+def check(kind: str, draft, cwd: str | None = None) -> dict:
+    """{problems, lines, draft}."""
+    return _with_draft('check', kind, draft, cwd or os.getcwd())
+
+
+def save(kind: str, draft, cwd: str | None = None) -> dict:
+    return _with_draft('save', kind, draft, cwd or os.getcwd())
+
+
+def command(body: dict, cwd: str | None) -> str:
+    """The `/foundry:run build …` the New build form means: what to build, on a routine or a rules file or neither."""
+    text = lambda k: ' '.join(str(body.get(k) or '').split())  # noqa: E731  (one line: it is a command's argument)
+    what, routine, rules = text('what'), text('routine'), str(body.get('rules') or '').strip()
+    if len(what) > WHAT_MAX:
+        raise ValueError(f'keep what to build under {WHAT_MAX} characters, or put it in a rules file')
+    if routine and rules:
+        raise ValueError('pick a routine or a rules file, not both')
+    if routine and not NAME.match(routine):
+        raise ValueError('not a routine name')
+    if rules:
+        known = {r['path'] for r in library(cwd)['rules']}
+        if rules not in known or '"' in rules:
+            raise ValueError('not one of the rules files')
+    if not (what or rules):
+        raise ValueError('say what to build')
+    parts = ['/foundry:run build']
+    if routine:
+        parts.append(f'--routine {routine}')
+    if rules:
+        parts.append(f'--rules "{Path(rules)}"')
+    if what:
+        parts.append(what)
+    return ' '.join(parts)
+
+
+def with_builds(answer: dict, cwd: str | None) -> dict:
+    """The app's projects (archive.projects: those with reviews) with each one's build runs, and the projects
+    that only have builds. Without the engine, the reviews' projects as they are."""
+    try:
+        rows = runs(cwd)['runs']
+    except ValueError:
+        return answer
+    found = {p['key']: p | {'builds': 0} for p in answer['projects']}
+    for r in rows:
+        key = r.get('key')
+        if not key:
+            continue
+        stamp = _epoch(r.get('started'))
+        p = found.setdefault(key, {'key': key, 'name': r.get('name') or key, 'reviews': 0, 'running': 0,
+                                   'last_used': stamp, 'builds': 0})
+        p['builds'] += 1
+        p['last_used'] = max(p['last_used'], stamp)
+    return answer | {'projects': sorted(found.values(), key=lambda p: p['last_used'], reverse=True)}
+
+
+def _epoch(stamp) -> float:
+    try:
+        return float(calendar.timegm(time.strptime(stamp or '', '%Y-%m-%dT%H:%M:%SZ')))
+    except ValueError:
+        return 0

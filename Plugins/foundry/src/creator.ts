@@ -131,7 +131,7 @@ export function newChat(): Chat {
 export function systemPrompt(kinds: readonly Kind[]): string {
   const can = kinds.filter(k => k.available)
   const later = kinds.filter(k => !k.available)
-  return `You are Counsel Review's creator, in a chat on a small local web page, separate from the user's main Claude Code conversation. You make or change one thing at a time for this plugin, of one of these kinds:
+  return `You are Foundry's creator, in a chat on a small local web page, separate from the user's main Claude Code conversation. You make or change one thing at a time for this plugin, of one of these kinds:
 ${can.map(k => `- ${k.id} (${k.title}): writes ${k.writes}.`).join('\n')}
 ${later.length > 0 ? `Not available yet: ${later.map(k => `${k.title} (${k.note})`).join(', ')}.\n` : ''}
 Work out which kind the user wants from what they say; ask only if it is unclear (ask_choice with the titles). If they want something that is none of these, say so in one sentence.

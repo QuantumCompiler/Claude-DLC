@@ -9,7 +9,7 @@ import { store, type Chat, type Kind } from './create/types'
 import { AttachField } from '../components/AttachField'
 import type { AttachItem } from './routines/types'
 
-const LEAD = 'A chat that makes or changes anything in this plugin. It is separate from your Claude Code conversation, and nothing is saved until you press Save.'
+const LEAD = 'A chat that makes or changes anything in Foundry, for building or reviewing. It is separate from your Claude Code conversation, and nothing is saved until you press Save.'
 
 const nearBottom = () => {
   const d = document.documentElement

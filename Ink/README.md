@@ -31,11 +31,14 @@ In a page: import `@ink/tokens/tokens.css`, then `@ink/react/base.css`, then com
 - `npm run contrast` must pass after any color change.
 - The theme follows the system unless the page sets `data-theme="light"` or `"dark"` on `<html>` (`useTheme`).
 
-## Components (0.4.0)
+## Components (0.5.0)
 
 `AppShell`, `SideNav`, `Tabs`, `PageHeader`; `Button`, `IconButton`; `TextField`, `SearchBar` (press `/` to
 focus it), `Select`, `Toggle`; `Card`, `Panel`, `StatCard`; `Badge`, `LevelBadge`; `Table` (sortable);
 `ActionBar` (sticks to the bottom of the viewport), `Banner`, `EmptyState`, `Progress`, `Spinner`, `Toast`; `Stack`, `Grid`, `Section`, `Mono`; `Icon`.
+
+Added in 0.5.0: `RunsTable`, `RunReport` and `RunResult`, Orchestra's build and port runs, drawn the same in its app
+and in Foundry's.
 
 Added in 0.4.1, for the hub (docs/hub-design.md): inside a frame it names `ink-embedded`, `AppShell` draws the
 page alone; `bare` drops the page's margins; `useTheme` follows a change made by another page of the origin.

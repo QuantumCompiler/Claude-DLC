@@ -224,7 +224,7 @@ async function sendTo($: EngineInterface, view: View): Promise<void> {
 }
 
 const VIEW_NAMES: Record<string, string> = {
-  '': 'Home', reviews: 'Reviews', routines: 'Routines & Skills', create: 'Create', store: 'Store', settings: 'Settings',
+  '': 'Home', builds: 'Build runs', library: 'Routines & Rules', reviews: 'Reviews', routines: 'Routines & Skills', create: 'Create', store: 'Store', settings: 'Settings',
 }
 
 /**
@@ -263,7 +263,7 @@ async function openInPane($: EngineInterface, url: string, reload: boolean): Pro
 async function showView($: EngineInterface, view: View): Promise<{ text: string; isTextDisplayOnly: true }> {
   const p = await startApp($)
   await sendTo($, view)
-  const name = view === 'reviews/new' ? 'New Review' : VIEW_NAMES[view.split('/')[0] ?? ''] ?? 'Counsel Review'
+  const name = view === 'reviews/new' ? 'New Review' : VIEW_NAMES[view.split('/')[0] ?? ''] ?? 'Foundry'
   // An open page moves to the view at once by itself; the pane's tools only bring it into sight.
   const open = await pageOpen($, p)
   if (await openInPane($, `${p.url}#/${view}`, !open)) {
@@ -287,6 +287,7 @@ async function listen($: EngineInterface, p: PageServer): Promise<void> {
         else if (ev['kind'] === 'review_failed') $.ui.toast(`Counsel Review: ${String(ev['why'] ?? 'the review failed')}`)
         else if (ev['kind'] === 'new_chat') await startChatWith($, typeof ev['args'] === 'string' ? ev['args'] : '', attachOf(ev['attach']))
         else if (ev['kind'] === 'send_review') sendReview($, ev)
+        else if (ev['kind'] === 'start_build') startBuild($, ev)
         else if (ev['kind'] === 'auto') {
           const toast = autoToast((ev['entry'] ?? {}) as AutoEntry)
           if (toast !== undefined) $.ui.toast(toast)
@@ -330,6 +331,14 @@ function sendReview($: EngineInterface, ev: Record<string, unknown>): void {
     ? 'Counsel Review: Claude is writing your comments in the conversation, then generates the report'
     : 'Counsel Review: your review is in the conversation; it shows the draft before anything is posted')
   runAfterCommand($, 'foundry:run', `send ${args}`)
+}
+
+/** New build in the app: a build runs in this session, as `/foundry:run build …` typed here does. */
+function startBuild($: EngineInterface, ev: Record<string, unknown>): void {
+  const args = ev['args']
+  if (typeof args !== 'string' || !args.startsWith('build ') || /[\r\n]/.test(args)) return
+  $.ui.toast('Foundry: starting your build in the conversation')
+  runAfterCommand($, 'foundry:run', args)
 }
 
 /** A review the app's server started on Orchestra's engine: follow it, and go to it when it finishes. */

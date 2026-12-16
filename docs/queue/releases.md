@@ -30,6 +30,12 @@ state: shipped
 
 Reviews run on Orchestra's engine, then the rename to Foundry. Planned as Counsel Review 0.14.
 
+## Foundry 0.17
+
+state: shipped
+
+Foundry's app covers building as well as reviewing.
+
 ## Charter 0.3
 
 state: open
