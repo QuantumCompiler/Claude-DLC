@@ -439,7 +439,7 @@ def bind(port: int, token: str, owner: str, handler, wait: float = 5.0, gone: fl
 
 def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str | None, owner: str = '', stop=None,
                  restart=None, phone_hosts: list | None = None, attempts=None,
-                 assets: Path | None = None):
+                 assets: Path | None = None, preview: bool = False):
     """With phone_hosts, the handler is the phone's (the listener on the local network): it answers only to
     those names, signs in with the code shown on the Mac, never takes or gives the token, and only reads
     (phone.READS); everything else is refused here, whatever the page shows."""
@@ -590,7 +590,7 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 self.send_header('Content-Length', '0')
                 self.end_headers()
                 return True
-            if not self._cookie_ok():
+            if not (preview or self._cookie_ok()):  # --preview: no token link needed
                 self._send(401, LOCKED.encode(), 'text/html; charset=utf-8')
                 return True
             if u.path == '/':
@@ -934,11 +934,17 @@ def main(argv=None) -> int:
     p.add_argument('--port', type=int, help='use this port from now on (saved in app.json)')
     p.add_argument('--gone', type=float, default=GONE_SECONDS, help=argparse.SUPPRESS)
     p.add_argument('--no-inbox', action='store_true', help=argparse.SUPPRESS)  # tests: no forge calls
+    p.add_argument('--preview', type=int, metavar='PORT', help='serve on this port until stopped, the page needing no '
+                   'token link, with no phone, inbox or automatic reviews: any program on this computer can then '
+                   'read and change what the app can')
     a = p.parse_args(argv)
+    if a.preview is not None:
+        a.idle, a.no_inbox = 0, True
     page = Path(a.page).read_text()
     assets = Path(a.page).resolve().parent / 'assets'
     addr = app_address(a.port)
-    token = addr['token']
+    # A preview server gives its token away, so never the lasting one.
+    token = addr['token'] if a.preview is None else secrets.token_urlsafe(24)
     relay = Relay()
     port_box = [0]
     box = []
@@ -948,8 +954,11 @@ def main(argv=None) -> int:
         again.append(str(script))
         threading.Thread(target=box[0].shutdown, daemon=True).start()
     handler = make_handler(relay, token, page, port_box, a.cwd, a.owner, stop=lambda: box[0].shutdown(), restart=restart,
-                           assets=assets)
-    server, fixed = bind(addr['port'], token, a.owner, handler, gone=a.gone)
+                           assets=assets, preview=a.preview is not None)
+    if a.preview is None:
+        server, fixed = bind(addr['port'], token, a.owner, handler, gone=a.gone)
+    else:
+        server, fixed = ThreadingHTTPServer(('127.0.0.1', a.preview), handler), False
     box.append(server)
     server.daemon_threads = True
     port_box[0] = server.server_address[1]

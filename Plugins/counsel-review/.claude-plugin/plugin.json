@@ -1,6 +1,6 @@
 {
   "name": "counsel-review",
-  "version": "0.11.0",
+  "version": "0.11.1",
   "description": "Reviews a branch or a PR/MR like a careful colleague: a hunter picks the review skills that fit the change, reviewers investigate beyond the diff, and findings come back line-anchored as Critical, Medium or Low.",
   "author": {
     "name": "Taylor"

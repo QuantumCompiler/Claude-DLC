@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.6
+
+- `page_server.py --preview PORT` for a one-click preview entry: the page needs no token, so anything on this
+  computer can use the app while it runs. Sessions' servers are unchanged.
+
 ## 0.12.5
 
 - A build routine may say `review = "skip"`: no review stage, the check alone decides.
