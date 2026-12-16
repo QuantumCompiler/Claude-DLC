@@ -11,4 +11,4 @@ Rules:
 - {merge}
 - Any other push, release or outward step the task does not already allow: ask the same way.
 - Stop when this {unit} is done. Do not start the next one, and do not archive or delete any session.
-- Report what was done, with what can be checked: branches, commits, pull requests, CI results, and anything not done or not verified.
+{branch}- Report what was done, with what can be checked: branches, commits, pull requests, CI results, and anything not done or not verified.

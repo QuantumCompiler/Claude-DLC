@@ -97,6 +97,21 @@ class ConductTest(unittest.TestCase):
         self.assertIn("Room: covers Else", text)
         self.assertIn("build routine none", conduct.units_text({"name": "r", "unit": "p", "units": [{"name": "C"}]}))
 
+    def test_branch_rule(self):
+        plain = conduct.brief("release")
+        self.assertNotIn("{branch}", plain)
+        self.assertNotIn("Name the branch", plain)
+        self.assertNotIn("\n\n- ", plain)
+        text = conduct.brief("release", branch_rule="Use <plugin>/<kind>/<name>.")
+        self.assertNotIn("{branch}", text)
+        self.assertIn("- Name the branch you push or open a pull request from by this rule: Use <plugin>/<kind>/<name>. "
+                      "Rename or create it before the first push (a branch your host made, such as claude/..., is not "
+                      "pushed under that name). Branches already open keep their names.\n- Report what was done", text)
+        routine = {"name": "r", "unit": "release", "branch_rule": "Use <plugin>/<kind>/<name>."}
+        self.assertIn("Each brief tells its session how to name the branch", "\n".join(conduct.routine_lines(routine, "", None)))
+        self.assertIn("Name the branch you push", conduct.rules(cfg.load_defaults(), routine))
+        self.assertNotIn("Name the branch", conduct.rules(cfg.load_defaults(), {"name": "r", "unit": "release"}))
+
     def test_off(self):
         self.assertIn("Orchestra is off", self.run_cli({"ORCHESTRA": "off"}))
 

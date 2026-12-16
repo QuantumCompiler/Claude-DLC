@@ -15,10 +15,17 @@ MERGE_ASK = ("Never merge until the conductor sends you the user's yes for that 
 MERGE_FREE = "You may merge your own {unit}'s pull request once its checks pass, without asking (a standing permission)."
 
 
-def brief(unit: str, merge_without_asking: bool = False) -> str:
+BRANCH_RULE = ("- Name the branch you push or open a pull request from by this rule: {rule} Rename or create it before "
+               "the first push (a branch your host made, such as claude/..., is not pushed under that name). "
+               "Branches already open keep their names.\n")
+
+
+def brief(unit: str, merge_without_asking: bool = False, branch_rule: str | None = None) -> str:
     """The brief for a nested session; <TITLE> and <TASK> are left for the conductor to fill."""
     merge = MERGE_FREE if merge_without_asking else MERGE_ASK
-    return BRIEF_FILE.read_text().replace("{merge}", merge).replace("{unit}", unit).rstrip("\n")
+    branch = BRANCH_RULE.format(rule=branch_rule.strip()) if branch_rule else ""
+    return (BRIEF_FILE.read_text().replace("{branch}", branch).replace("{merge}", merge)
+            .replace("{unit}", unit).rstrip("\n"))
 
 
 ROUTINE_KEYS = ("unit", "title_pattern", "keep_finished", "conductor_does_no_work", "merge_without_asking",
@@ -58,6 +65,8 @@ def routine_lines(routine: dict, verify_cmd: str, session_model: str | None) -> 
     for s in routine.get("standing") or []:
         lines.append(f"- Standing session {s['name']!r} is not a {unit}. It covers: {s['covers'].rstrip('.')}. "
                      "Start it when it is first needed and keep it.")
+    if routine.get("branch_rule"):
+        lines.append("- Each brief tells its session how to name the branch it pushes: " + routine["branch_rule"])
     if routine.get("verify"):
         lines.append(f"- Check a {unit}'s claims with one command, not one git or gh call per turn: {verify_cmd} "
                      "--set pr=<number> --set branch=<name> (and any other {placeholder} it reports missing). It runs: "
@@ -131,5 +140,5 @@ def rules(values: dict, routine: dict | None = None, verify_cmd: str = "", sessi
     if routine:
         lines += routine_lines(routine, verify_cmd, session_model)
     lines += ["", "Brief for each nested session (send it as the prompt, with <TITLE> and <TASK> filled in):",
-              "---", brief(unit, values["conduct.merge_without_asking"]), "---"]
+              "---", brief(unit, values["conduct.merge_without_asking"], (routine or {}).get("branch_rule")), "---"]
     return "\n".join(lines)

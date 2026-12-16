@@ -26,7 +26,8 @@ BUILD_KEYS = {"name": str, "kind": str, "description": str, "skills": list, "che
 CONDUCT_KEYS = {"name": str, "kind": str, "description": str, "unit": str, "title_pattern": str, "unit_skill": str,
                 "build_routine": str, "keep_finished": bool, "conductor_does_no_work": bool,
                 "merge_without_asking": bool, "start_next_without_asking": bool, "conductor_model": str,
-                "verify": list, "verify_no_checks": str, "units": list, "standing": list}
+                "verify": list, "verify_no_checks": str, "units": list, "standing": list,
+                "branch_rule": str}
 # The keys of one table in a conduct routine's [[units]] and [[standing]] lists, and which of them are required.
 UNIT_KEYS = {"name": True, "folder": False, "title": False, "build_routine": False}
 STANDING_KEYS = {"name": True, "covers": True}
@@ -211,6 +212,11 @@ def parse_routine(text: str, path: Path | None = None) -> dict:
                 raise RoutineError(f"Conduct routine {data['name']!r} needs {need!r}{where}.")
         if data.get("verify_no_checks", "fail") not in ("fail", "pass"):
             raise RoutineError(f"'verify_no_checks' in routine {data['name']!r} is 'fail' or 'pass'{where}.")
+        if "branch_rule" in data:
+            rule = data["branch_rule"].strip()
+            if not rule or "\n" in rule or "\r" in rule:
+                raise RoutineError(f"'branch_rule' in routine {data['name']!r} must be a non-empty one-line string{where}.")
+            data["branch_rule"] = rule
         seen: set[str] = set()
         for key, allowed in (("units", UNIT_KEYS), ("standing", STANDING_KEYS)):
             for i, entry in enumerate(data.get(key, []), 1):

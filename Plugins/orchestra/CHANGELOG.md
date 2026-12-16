@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.0
+
+- **A conduct routine can say how branches are named**, with the new optional key `branch_rule` (a non-empty one-line string). Each nested session's brief then gets a rule to name the branch it pushes by it, renaming or creating it before the first push, and the conductor's rules say so. Branches already open keep their names. `routines show` prints it. Without the key, brief and rules are unchanged.
+
 ## 0.11.0
 
 - **Events, build and port run states and run records now carry a `project_key`** beside the project path, so a project is told apart by its repository (the `origin` remote, else the common git folder) and not by a folder that may be a worktree or a temporary checkout. The rule is `Shared/projects/project_key.py`, copied into `scripts/orchestra_core/` by `Shared/projects/sync.py`; it reads git's files and runs no command, so hooks stay cheap. Old records are not rewritten.
