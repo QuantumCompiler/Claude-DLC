@@ -5,7 +5,7 @@ only when it still answers for that folder: its response carries the header X-At
 """
 import hashlib, http.server, json, os, pathlib, subprocess, sys, urllib.request
 
-import gate, plan
+import gate, library, plan
 
 HOST = '127.0.0.1'
 HEADER = 'X-Atlas-Folder'
@@ -55,6 +55,12 @@ def serve(args):
     httpd = http.server.ThreadingHTTPServer((HOST, args.port), handler_for(folder))
     httpd.daemon_threads = True
     print(f'http://{HOST}:{httpd.server_address[1]}/index.html', flush=True)
+    data = args.data or os.environ.get('CLAUDE_PLUGIN_DATA')
+    if data:
+        try:
+            library.register_atlas(gate.load_config(args.config), pathlib.Path(args.root).resolve(), data)
+        except (Exception, SystemExit):
+            pass
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
@@ -88,7 +94,8 @@ def background(args, folder):
         pass
     cmd = [sys.executable, str(pathlib.Path(__file__).resolve().parent.parent / 'atlas.py'), 'serve',
            '--config', args.config, '--root', args.root, '--port', str(args.port)]
-    p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+    if args.data: cmd += ['--data', args.data]
+    p =subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                          start_new_session=True)
     line = p.stdout.readline().decode().strip()
     p.stdout.close()

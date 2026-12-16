@@ -6,6 +6,7 @@ check = [
   "test ! -d Plugins/charter/skills || python3 .claude/orchestra/checks/check_skill.py Plugins/charter/skills/*",
   "(cd Plugins/charter && python3 tests/run.py)",
   "(cd Plugins/charter && python3 -m unittest discover -s tests)",
+  "python3 Shared/projects/sync.py Plugins/charter/scripts/atlas_core --check",
   "claude plugin validate Plugins/charter",
   "claude plugin test Plugins/charter",
   "node Ink/scripts/sync.mjs --mod --check Plugins/charter",

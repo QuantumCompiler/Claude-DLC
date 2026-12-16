@@ -4,7 +4,7 @@ import datetime, json, pathlib, re, shutil, subprocess, sys, tempfile, unittest
 from test_files_source import GIT_ENV, GOOD, RELEASES, K, ATLAS, git, write_queue
 from test_gate import base_config, write_docs
 sys.path.insert(0, str(K / 'scripts/atlas_core'))
-import gate, library
+import gate, library, project_key
 
 PAGE = K / 'assets/library.html'
 URL = 'https://claude.ai/artifact/abc'
@@ -75,34 +75,60 @@ class EntryTests(Folder):
     def test_the_row_holds_the_figures_the_url_and_the_time(self):
         self.built(); before = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
         out = self.ok(); d = out['data']
-        self.assertEqual(set(out), {'path', 'data'})
+        self.assertEqual(set(out), {'path', 'data', 'replaces'})
         self.assertEqual({k: d[k] for k in d if k != 'published'},
                          {'name': 'Acme', 'url': URL, 'closed': 5, 'total': 9, 'building': 'v1.0.0, v1.1.0', 'needs_you': 2})
         when = datetime.datetime.strptime(d['published'], '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=datetime.timezone.utc)
         self.assertLess(abs((when - before).total_seconds()), 60)
 
-    def test_the_id_comes_from_the_remote_in_any_form(self):
+    def key(self, root=None):
+        return project_key.identify(root or self.work)['key']
+
+    def test_the_id_is_the_project_key_whatever_the_form_of_the_remote(self):
+        keys = set()
         for url in ('https://github.com/acme/atlas.git', 'https://github.com/acme/atlas', 'git@github.com:acme/atlas.git',
                     'ssh://git@github.com/acme/atlas.git', 'https://user:tok@github.com/acme/atlas/'):
             with self.subTest(url=url):
                 shutil.rmtree(self.work / '.git', True); self.built(); self.remote(url)
-                self.assertEqual(self.ok()['path'], 'atlases/acme-atlas')
+                self.assertEqual(self.ok()['path'], 'atlases/' + self.key()); keys.add(self.key())
+        self.assertEqual(len(keys), 1)
 
-    def test_origin_wins_over_another_remote_and_the_first_is_used_without_origin(self):
-        self.built(); self.remote('https://github.com/zed/first.git', 'first')
-        self.assertEqual(self.ok()['path'], 'atlases/zed-first')
-        git(self.work, 'remote', 'add', 'origin', 'https://github.com/acme/atlas.git')
-        self.assertEqual(self.ok()['path'], 'atlases/acme-atlas')
+    def test_the_key_is_the_same_from_a_repository_and_its_worktree(self):
+        self.built(); self.remote('https://github.com/acme/atlas.git')
+        git(self.work, 'commit', '-q', '--allow-empty', '-m', 'start')
+        wt = self.tmp / 'wt'; git(self.work, 'worktree', 'add', '-q', str(wt))
+        self.assertEqual(self.key(wt), self.key())
+        p = wt / 'atlas/tickets/built-files.json'; p.parent.mkdir(parents=True)
+        p.write_text(json.dumps({'files': ['index.html'], 'summary': self.SUMMARY}))
+        r = atlas('entry', '--config', str(self.config), '--root', str(wt))
+        self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual(json.loads(r.stdout)['path'], 'atlases/' + self.key())
 
-    def test_the_id_comes_from_the_project_without_a_remote_and_keeps_only_valid_characters(self):
+    def test_the_same_owner_and_name_on_two_hosts_give_two_keys(self):
+        self.built(); self.remote('https://github.com/acme/atlas.git')
+        first = self.ok()['path']
+        shutil.rmtree(self.work / '.git'); self.remote('https://gitlab.example.com/acme/atlas.git')
+        self.assertNotEqual(self.ok()['path'], first)
+
+    def test_replaces_holds_the_old_ids_and_the_aliases_without_the_new_path_or_duplicates(self):
+        self.built(project='Acme'); self.remote('https://github.com/acme/atlas.git')
+        out = self.ok(); ident = project_key.identify(self.work)
+        self.assertEqual(out['replaces'], ['atlases/acme-atlas'] + ['atlases/' + a for a in ident['aliases']])
+        self.assertNotIn(out['path'], out['replaces']); self.assertEqual(len(out['replaces']), len(set(out['replaces'])))
+
+    def test_replaces_without_a_remote_has_the_id_from_the_project_once(self):
         self.built(project='My Project: v2/β!')
-        self.assertEqual(self.ok()['path'], 'atlases/MyProjectv2')
-        self.built(project='A_b-c.d'); self.assertEqual(self.ok()['path'], 'atlases/A_b-c.d')
-        self.built(project='..'); self.assertEqual(self.ok()['path'], 'atlases/project')
+        self.assertEqual(self.ok()['replaces'][0], 'atlases/MyProjectv2')
+        self.built(project='..'); self.assertEqual(self.ok()['replaces'][0], 'atlases/project')
 
-    def test_a_remote_id_keeps_only_valid_characters(self):
+    def test_an_origin_remote_is_the_old_id_over_another_remote(self):
+        self.built(); self.remote('https://github.com/zed/first.git', 'first')
+        self.assertIn('atlases/zed-first', self.ok()['replaces'])
+        git(self.work, 'remote', 'add', 'origin', 'https://github.com/acme/atlas.git')
+        self.assertIn('atlases/acme-atlas', self.ok()['replaces']); self.assertNotIn('atlases/zed-first', self.ok()['replaces'])
+
+    def test_a_remote_old_id_keeps_only_valid_characters(self):
         self.built(); self.remote('https://github.com/ac me/at$las.git')
-        self.assertEqual(self.ok()['path'], 'atlases/acme-atlas')
+        self.assertIn('atlases/acme-atlas', self.ok()['replaces'])
 
     def test_no_artifact_url_is_refused(self):
         self.built(); cfg = json.loads(self.config.read_text()); cfg['artifact'] = {}; self.config.write_text(json.dumps(cfg))
@@ -118,6 +144,62 @@ class EntryTests(Folder):
             with self.subTest(rec=rec):
                 self.record(rec); r = self.entry()
                 self.assertNotEqual(r.returncode, 0); self.assertIn('no summary', r.stderr); self.assertEqual(r.stdout, '')
+
+
+class RegistryTests(Folder):
+    """published registers the project in the hub; never the real home folder."""
+    SUMMARY = EntryTests.SUMMARY
+
+    def built(self, **cfg):
+        self.set_config(**cfg); self.record({'plugin': '0.1.0', 'commit': '', 'files': ['index.html'], 'summary': self.SUMMARY})
+
+    def remote(self, url, name='origin'):
+        git(self.work, 'init', '-q'); git(self.work, 'remote', 'add', name, url)
+
+    def key(self):
+        return project_key.identify(self.work)['key']
+
+    def published(self, hub):
+        return subprocess.run([sys.executable, str(ATLAS), 'published', '--version', 'v1', '--config', str(self.config),
+                               '--root', str(self.work), '--data', str(self.tmp / 'data')],
+                              capture_output=True, text=True, env={**GIT_ENV, 'CLAUDE_HUB_DIR': str(hub)})
+
+    def test_published_stamps_the_key_and_writes_the_registry(self):
+        self.built(); self.remote('https://github.com/acme/atlas.git'); hub = self.tmp / 'hub'
+        r = self.published(hub); self.assertEqual(r.returncode, 0, r.stderr)
+        key = self.key()
+        rec = json.loads(next((self.tmp / 'data/published').glob('*.json')).read_text())
+        self.assertEqual(rec['project'], key)
+        reg = json.loads((hub / 'projects' / key / 'charter.json').read_text())
+        self.assertEqual(reg['plugin'], 'charter'); self.assertEqual(reg['project']['key'], key)
+        self.assertEqual(reg['summary'], [{'label': 'tickets closed', 'value': 5}, {'label': 'tickets total', 'value': 9},
+                                          {'label': 'waiting for you', 'value': 2}])
+
+    def test_published_succeeds_when_the_hub_cannot_be_written_or_the_atlas_has_no_summary(self):
+        self.built(); blocked = self.tmp / 'blocked'; blocked.write_text('a file, not a folder')
+        r = self.published(blocked); self.assertEqual(r.returncode, 0, r.stderr)
+        self.record({'files': ['index.html']}); hub = self.tmp / 'hub'
+        r = self.published(hub); self.assertEqual(r.returncode, 0, r.stderr)
+
+
+    def test_serve_with_a_data_folder_writes_the_registry(self):
+        import time
+        self.built(); self.remote('https://github.com/acme/atlas.git'); hub = self.tmp / 'hub'
+        (self.work / 'atlas' / 'index.html').write_text('<html></html>')
+        p = subprocess.Popen([sys.executable, str(ATLAS), 'serve', '--config', str(self.config), '--root', str(self.work),
+                              '--data', str(self.tmp / 'data')], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                             text=True, env={**GIT_ENV, 'CLAUDE_HUB_DIR': str(hub)})
+        try:
+            self.assertTrue(p.stdout.readline().startswith('http://127.0.0.1:'))
+            path = hub / 'projects' / self.key() / 'charter.json'
+            for _ in range(100):
+                if path.is_file(): break
+                time.sleep(0.1)
+            reg = json.loads(path.read_text())
+            self.assertEqual(reg['plugin'], 'charter')
+            self.assertEqual(reg['summary'][0], {'label': 'tickets closed', 'value': 5})
+        finally:
+            p.kill(); p.wait(); p.stdout.close()
 
 
 class LibraryTests(Folder):

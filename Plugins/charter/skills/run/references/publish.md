@@ -24,9 +24,9 @@ The artifact is created private to the user, its title the page's title. **Befor
 
 The Library is one private artifact, **Project Atlas Library**, that lists every project's atlas (the design's "The Library"). Its rows are documents in its own database, `atlases/<id>`. `atlas.py library` takes no `--config`: run it as `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas.py" library ...`.
 
-1. `atlas.py entry` prints `{"path", "data"}`. If it stops (no `artifact.url`, an older build with no summary), say why and go to the report: the next publish writes the row.
+1. `atlas.py entry` prints `{"path", "data", "replaces"}`. If it stops (no `artifact.url`, an older build with no summary), say why and go to the report: the next publish writes the row.
 2. **Find the Library.** `atlas.py library --data "${CLAUDE_PLUGIN_DATA}"` prints `{"slug", "url"}` or `none`. With `none`, `list_artifacts` and take the exact title `Project Atlas Library` among the user's own. With none there either, **say you are making the Library, a private artifact that lists the user's atlases**, then make it: `atlas.py library --page` prints `{"path", "version"}`; `publish_files` the page's path as `index.html`, then `declare_capabilities` `{"db": {}}`, private. Record it: `atlas.py library --set --slug <slug> --url <url> --data "${CLAUDE_PLUGIN_DATA}"`.
-3. **Write the row.** If the document at `path` exists, read it first for its version. `db_write` a `set` of `data` at `path`.
+3. **Write the row.** If the document at `path` exists, read it first for its version. `db_write` a `set` of `data` at `path`. Then delete any of `replaces` that exists in the Library (the project's row under an older id): read it first for its version, then `db_write` a `delete`.
 4. **The page.** Compare `atlas.py library --page`'s `version` with the live page's `charter-library` meta (`read_file` of `index.html`). Republish the page, as `index.html`, only when the plugin's is higher.
 
 A Library that cannot be written (no artifact tools for it, a failed `db_write`) never fails a publish: say so in the report.

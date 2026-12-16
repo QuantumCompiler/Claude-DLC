@@ -272,8 +272,11 @@ published. Cards that need the user come first, then the latest published. An em
 
 In the Library artifact's own database (the `db` capability): one row per project, `atlases/<id>`, written with
 `db_write`. The page reads the rows live, so adding a project never republishes the page and two projects publishing at
-once cannot overwrite each other. `<id>` comes from the repository's remote (`owner-name`), or from `project` in
-`atlas.json` when there is none.
+once cannot overwrite each other. `<id>` is the project key (`identify(<root>)["key"]`, the same from a repository and
+its worktrees, and different for the same `owner-name` on different hosts; see docs/projects-design.md). `entry` also
+prints `replaces`, the paths the row may have had before (the old `owner-name` id, the old id from `project`, and
+`atlases/<alias>` for each alias of the key); a publish deletes any that exist. `published` and `serve` register the
+project in the shared registry with the build's counts.
 
 ```json
 {"name": "Sovereign", "url": "https://claude.ai/artifact/...", "published": "2026-12-15T18:00:00Z",
@@ -282,7 +285,7 @@ once cannot overwrite each other. `<id>` comes from the repository's remote (`ow
 
 The figures are the build's own: it records them as `summary` (`closed`, `total`, `building`, `needs_you`) in
 `tickets/built-files.json`, the same numbers the home page shows, and `atlas.py entry` reads them from there. The id
-keeps only letters, digits, `-`, `_` and `.`. The page itself is `assets/library.html`, with a version in its
+is lower-case letters, digits and `-`. The page itself is `assets/library.html`, with a version in its
 `charter-library` meta; `atlas.py library --page` prints it, and `run` republishes the page only when it is newer than
 the live one. Every value from the database is set as text, never as markup, and a link is drawn only for an `https://` url.
 
