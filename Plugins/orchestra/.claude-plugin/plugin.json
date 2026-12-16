@@ -1,10 +1,17 @@
 {
   "name": "orchestra",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "Lowers the API bill for long coding work by moving reading and drafting onto cheaper Claude models, and measures the result in dollars.",
   "author": {
     "name": "Taylor"
   },
   "license": "MIT",
-  "keywords": ["cost", "tokens", "sub-agents", "digest", "ledger"]
+  "keywords": [
+    "cost",
+    "tokens",
+    "sub-agents",
+    "digest",
+    "ledger"
+  ],
+  "types": "./types/index.d.ts"
 }

@@ -242,16 +242,30 @@ export const register: Register = on => {
     }
   })
 
-  // The Orchestra button above the prompt: a press opens the app, with no model call.
-  on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => {
+  // The Orchestra button above the prompt: a press opens the app, with no model call. counsel-review's
+  // button, when it is installed, sits beside it in the same row, and its own row is then left out.
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey) return next(e)
     const { Box, Button } = $.ui.resolve(e)
+    const counsel = await $.ui.render({ plugin: 'counsel-review', component: 'openButton', props: {} })
     return (
-      <Box>
+      <Box flexDirection="row" gap={1}>
         <Button key="orchestra-open" label="◆ Orchestra" onPress={() => void pressed($)} />
+        {counsel}
       </Box>
     )
   })
+
+  on('ui.render', { plugin: '*', component: 'AbovePromptList' }, ($, e, next) => {
+    const rows = e.props.rows
+    if (!rows.some(r => isPlugin(r.plugin, 'orchestra'))) return next(e)
+    return next({ ...e, props: { ...e.props, rows: rows.filter(r => !isPlugin(r.plugin, 'counsel-review')) } })
+  })
+}
+
+/** A band row's plugin, as the engine names it (`counsel-review`, or with its marketplace after an `@`). */
+function isPlugin(name: string, plugin: string): boolean {
+  return name === plugin || name.startsWith(`${plugin}@`)
 }
 
 async function pressed($: EngineInterface): Promise<void> {
