@@ -2,7 +2,7 @@
 
 Orchestra is a Claude Code plugin that lowers the API bill for long coding work. It moves reading and drafting onto cheaper Claude models, keeps bulky content out of the main conversation, and measures the result in dollars.
 
-Status: version 0.7.0. The ledger works; the saving parts are not built yet.
+Status: version 0.7.1. The ledger works; the saving parts are not built yet.
 
 ## Install locally
 
@@ -28,7 +28,7 @@ claude --plugin-dir /path/to/Orchestra
 
 | Command | What it does |
 | --- | --- |
-| `/orchestra:open` | The Orchestra app: playbook runs, costs, measurements, activity and settings, in the browser pane; also the **◆ Orchestra** chip beside the prompt. See [The app](#the-app) |
+| `/orchestra:open` | The Orchestra app: playbook runs, costs, measurements, activity and settings, in the browser pane; also the **◆ Orchestra** button above the prompt. See [The app](#the-app) |
 | `/orchestra:info` | The app's address for this computer, and for your phone with its code, printed in the conversation |
 | `/orchestra:settings` | A settings page (in the browser pane) with every setting, grouped, to change and save for all projects or this project; see [Settings](#settings) |
 | `/orchestra:status` | Version, whether Orchestra is on or off, the data folder, the thresholds in force, files marked "read directly" |
@@ -180,7 +180,7 @@ Every figure is computed from Claude Code's own session records and the prices i
 
 ## The app
 
-`/orchestra:open`, or a click on **◆ Orchestra** beside the prompt, opens a local web app in the desktop app's browser pane (in a terminal, your browser).
+`/orchestra:open`, or the **◆ Orchestra** button above the prompt, opens a local web app in the desktop app's browser pane (in a terminal, your browser). In the desktop app Orchestra opens the pane itself, with no model call, and reuses a tab already showing the app.
 
 | Page | Shows |
 | --- | --- |

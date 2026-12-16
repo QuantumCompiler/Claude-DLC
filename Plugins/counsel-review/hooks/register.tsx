@@ -14,6 +14,7 @@ import {
   toolCalls, waitsForPerson,
 } from '../src/creator'
 import type { Attached, Block, Chat, Turn } from '../src/creator'
+import { BROWSER, answerText, buttonLabel, tabFor } from '../src/pane'
 import { autoToast, countsText, requestToast, statusLine } from '../src/status'
 import type { AutoEntry, HelperState, NewRequest } from '../src/status'
 
@@ -225,16 +226,47 @@ const VIEW_NAMES: Record<string, string> = {
 }
 
 /**
- * Shows a view of the app and brings it into sight. An app already open in a tab goes to the view by itself,
- * and the plugin's `open` skill brings that tab forward; otherwise the skill opens it. Either takes one short
- * step in the conversation: a mod can neither open nor front the browser pane.
+ * Opens an address in the desktop app's browser pane with no model in the way: the pane's own tools, called
+ * from here. A tab already on the app's origin is reused (`reload`: sent to the address; else only brought
+ * forward, for an app that moves itself), and the pane is put on screen. False where there is no browser
+ * pane to call (the terminal, a host without it): the caller then falls back on the plugin's skill.
+ */
+async function openInPane($: EngineInterface, url: string, reload: boolean): Promise<boolean> {
+  const call = (tool: string, input: Record<string, unknown>): Promise<unknown> =>
+    ($.tool.call as unknown as (a: Record<string, unknown>) => Promise<unknown>)({ tool, ...input })
+  const ok = (r: unknown): boolean =>
+    r !== null && typeof r === 'object' && (r as { deny?: unknown }).deny === undefined && (r as { isError?: unknown }).isError !== true
+  try {
+    const tabs = await call(BROWSER.tabs, {})
+    if (!ok(tabs)) return false
+    const tab = tabFor(answerText(tabs), url)
+    const opened = tab === undefined
+      ? await call(BROWSER.start, { url })
+      : reload ? await call(BROWSER.navigate, { url, tabId: tab }) : await call(BROWSER.select, { tabId: tab })
+    if (!ok(opened)) return false
+    if (tab !== undefined && reload) await call(BROWSER.select, { tabId: tab })
+    await call(BROWSER.show, { pane: 'preview' }).catch(() => undefined)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Shows a view of the app and brings it into sight. An app already open in a tab goes to the view by itself;
+ * the mod then brings that tab forward, or opens the app in a new one, through the browser pane's own tools,
+ * with no model call. Only where there is no browser pane does the plugin's `open` skill do it, in one short
+ * step in the conversation.
  */
 async function showView($: EngineInterface, view: View): Promise<{ text: string; isTextDisplayOnly: true }> {
   const p = await startApp($)
   await sendTo($, view)
   const name = view === 'reviews/new' ? 'New Review' : VIEW_NAMES[view.split('/')[0] ?? ''] ?? 'counsel-review'
-  // An open page moves to the view at once by itself; the step in the conversation only brings it into sight.
+  // An open page moves to the view at once by itself; the pane's tools only bring it into sight.
   const open = await pageOpen($, p)
+  if (await openInPane($, `${p.url}#/${view}`, !open)) {
+    return { text: `counsel-review: ${open ? 'showing' : 'opened'} ${name}`, isTextDisplayOnly: true }
+  }
   runAfterCommand($, 'counsel-review:open', `${p.url}#/${view}${open ? ' already-open' : ''}`)
   return { text: `counsel-review: ${open ? 'showing' : 'opening'} ${name}`, isTextDisplayOnly: true }
 }
@@ -475,22 +507,18 @@ export const register: Register = on => {
     return started
   })
 
-  // The "counsel-review" chip beside the prompt: a click opens the app, as /counsel-review does.
-  on('ui.render', { component: 'BesidePrompt' }, ($, e, next) => {
-    const table = $.ui.resolve(e)
-    if (e.props.maxColumns < 18 || !('Client' in table)) return next(e)
-    const { Client } = table
-    return <Client key="open" module="./open-chip.tsx" props={{ waiting: last?.waiting ?? 0 }} />
-  })
-
-  on('ui.message', async ($, e, next) => {
-    if (e.module !== 'hooks/open-chip.tsx' && !e.module.endsWith('/open-chip.tsx')) return next(e)
-    try {
-      await showView($, '')
-    } catch (error) {
-      $.ui.toast(failed('Could not open the app', error))
-    }
-    return {}
+  // The counsel-review button above the prompt: a press opens the app's home page, as /counsel-review does,
+  // with no model call. It shows how many review requests wait for you.
+  on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => {
+    if (e.props.hasSurvey) return next(e)
+    const { Box, Button } = $.ui.resolve(e)
+    return (
+      <Box>
+        <Button key="counsel-open" label={buttonLabel(last?.waiting ?? 0)} onPress={() => {
+          showView($, '').catch(error => $.ui.toast(failed('Could not open the app', error)))
+        }} />
+      </Box>
+    )
   })
 
   on('command.run', { command: 'counsel-review' }, async ($, e) => {

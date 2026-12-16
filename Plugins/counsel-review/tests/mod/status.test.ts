@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { autoToast, requestToast, statusLine, statusSentence } from '../../src/status'
 import type { HelperState } from '../../src/status'
-import { chipLabel } from '../../hooks/open-chip'
+import { buttonLabel } from '../../src/pane'
 
 function state(over: Partial<HelperState> = {}, inputs: Partial<HelperState['inputs']> = {}): HelperState {
   return {
@@ -55,9 +55,9 @@ test('a toast for review requests that just arrived', () => {
   expect(requestToast([one, { ...one, kind: 'github', number: 8 }])).toBe("2 new review requests; they're on the app's Home page")
 })
 
-test('the chip beside the prompt names the app and the requests waiting', () => {
-  expect(chipLabel(0)).toBe('◆ counsel-review')
-  expect(chipLabel(3)).toBe('◆ counsel-review · 3')
+test('the button above the prompt names the app and the requests waiting', () => {
+  expect(buttonLabel(0)).toBe('◆ counsel-review')
+  expect(buttonLabel(3)).toBe('◆ counsel-review · 3')
 })
 
 test('toasts for automatic reviews', () => {

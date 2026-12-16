@@ -2,12 +2,14 @@
 // - The status line: one word for the role running now (named in Orchestra's settings), or Skipped,
 //   Disabled or Error. Watches Orchestra's agent calls as they start and end, and asks orchestra.py
 //   for the rest every few seconds.
-// - The app: on /orchestra:open, /orchestra:settings or a click on the chip beside the prompt it starts a
-//   small local web server (scripts/page_server.py) and hands its address to the plugin's skill, which
-//   opens it in the browser pane. Without the app, /orchestra:settings shows the settings as text.
+// - The app: on /orchestra:open, /orchestra:settings or a press of the Orchestra button above the prompt it
+//   starts a small local web server (scripts/page_server.py) and opens its address in the desktop app's
+//   browser pane itself, with no model call. Where there is no browser pane, the plugin's skill opens it.
+//   Without the app, /orchestra:settings shows the settings as text.
 // Every use of `$` stays in this file: the engine follows `$` only into functions declared here.
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
+import { BROWSER, answerText, tabFor } from '../src/pane'
 import { SKIPPED_FOR, orchestraAgent, statusWord } from '../src/statusline'
 import type { BarState } from '../src/statusline'
 
@@ -26,6 +28,40 @@ let cwd: string | undefined
 /** The settings page's server, while it runs. */
 type PageServer = { base: string; url: string; token: string; proc: AsyncGenerator<unknown, unknown> }
 let settingsPage: PageServer | undefined
+
+/**
+ * Opens an address in the desktop app's browser pane with no model in the way: the pane's own tools, called
+ * from here. A tab already on the app's origin is reused (`reload`: sent to the address; else only brought
+ * forward, for an app that moves itself), and the pane is put on screen. False where there is no browser
+ * pane to call (the terminal, a host without it): the caller then falls back on the plugin's skill.
+ */
+async function openInPane($: EngineInterface, url: string, reload: boolean): Promise<boolean> {
+  const call = (tool: string, input: Record<string, unknown>): Promise<unknown> =>
+    ($.tool.call as unknown as (a: Record<string, unknown>) => Promise<unknown>)({ tool, ...input })
+  const ok = (r: unknown): boolean =>
+    r !== null && typeof r === 'object' && (r as { deny?: unknown }).deny === undefined && (r as { isError?: unknown }).isError !== true
+  try {
+    const tabs = await call(BROWSER.tabs, {})
+    if (!ok(tabs)) return false
+    const tab = tabFor(answerText(tabs), url)
+    const opened = tab === undefined
+      ? await call(BROWSER.start, { url })
+      : reload ? await call(BROWSER.navigate, { url, tabId: tab }) : await call(BROWSER.select, { tabId: tab })
+    if (!ok(opened)) return false
+    if (tab !== undefined && reload) await call(BROWSER.select, { tabId: tab })
+    await call(BROWSER.show, { pane: 'preview' }).catch(() => undefined)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Opens the app at one of its views: in the browser pane, or through the skill where there is none. */
+async function openApp($: EngineInterface, hash: string): Promise<{ text: string; isTextDisplayOnly: true } | undefined> {
+  const p = await startSettingsPage($)
+  if (await openInPane($, `${p.url}${hash}`, true)) return { text: 'Orchestra: opened the app', isTextDisplayOnly: true }
+  return undefined
+}
 
 async function locatePython($: EngineInterface): Promise<{ path: string; root: string; env: Record<string, string> }> {
   if (python !== undefined) return python
@@ -165,6 +201,8 @@ export const register: Register = on => {
   on('command.run', { command: 'orchestra:open' }, async ($, e, next) => {
     if (e.args.startsWith('--open ')) return next(e)
     try {
+      const shown = await openApp($, '')
+      if (shown !== undefined) return shown
       const p = await startSettingsPage($)
       return next({ ...e, args: `--open ${p.url}` })
     } catch (error) {
@@ -176,6 +214,8 @@ export const register: Register = on => {
   on('command.run', { command: 'orchestra:settings' }, async ($, e, next) => {
     if (e.args.startsWith('--open ')) return next(e)
     try {
+      const shown = await openApp($, '#/settings')
+      if (shown !== undefined) return shown
       const p = await startSettingsPage($)
       return next({ ...e, args: `--open ${p.url}#/settings` })
     } catch (error) {
@@ -202,31 +242,27 @@ export const register: Register = on => {
     }
   })
 
-  // The chip beside the prompt. It keeps whatever other mods drew there.
-  on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
-    const others = await next(e)
-    const table = $.ui.resolve(e)
-    if (e.props.maxColumns < 14 || !('Client' in table)) return others
-    const { Box, Client } = table
+  // The Orchestra button above the prompt: a press opens the app, with no model call.
+  on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => {
+    if (e.props.hasSurvey) return next(e)
+    const { Box, Button } = $.ui.resolve(e)
     return (
       <Box>
-        {others}
-        <Client key="orchestra-open" module="./open-chip.tsx" props={{}} />
+        <Button key="orchestra-open" label="◆ Orchestra" onPress={() => void pressed($)} />
       </Box>
     )
   })
+}
 
-  on('ui.message', async ($, e, next) => {
-    if (e.module !== 'hooks/open-chip.tsx' && !e.module.endsWith('/open-chip.tsx')) return next(e)
-    try {
-      const p = await startSettingsPage($)
-      // Not awaited: a command run from a hook waits on the turn.
-      $.command.run({ command: 'orchestra:open', args: `--open ${p.url}` }).catch(error => {
-        $.ui.toast(failed('Could not open Orchestra', error))
-      })
-    } catch (error) {
+async function pressed($: EngineInterface): Promise<void> {
+  try {
+    if ((await openApp($, '')) !== undefined) return
+    const p = await startSettingsPage($)
+    // No browser pane here: the skill opens the address. Not awaited: a command run from a hook waits on the turn.
+    $.command.run({ command: 'orchestra:open', args: `--open ${p.url}` }).catch(error => {
       $.ui.toast(failed('Could not open Orchestra', error))
-    }
-    return {}
-  })
+    })
+  } catch (error) {
+    $.ui.toast(failed('Could not open Orchestra', error))
+  }
 }
