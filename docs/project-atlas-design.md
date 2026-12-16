@@ -292,6 +292,10 @@ the live one. Every value from the database is set as text, never as markup, and
 The only thing kept outside it is which artifact is the Library: `library.json` in the plugin's data folder. A new
 computer finds it by its title with `list_artifacts`, and makes one only when there is none.
 
+An atlas links back: its top bar ends with a plain `← Library` link to the url in `library.json`, read at build time
+from `--data` (default `$CLAUDE_PLUGIN_DATA`; `gate` passes it on). It is drawn only for an `https://claude.ai/` url;
+with no record or no data folder there is no link.
+
 ### How an atlas joins
 
 - **`create`** adds the row after the first publish, making the Library first if the user has none. Adopting an existing

@@ -7,7 +7,7 @@ description: Use when the user runs /charter:run, or asks to publish, update or 
 
 The Project Atlas is built from the project's own files or its tracker and published as a Claude artifact. Only a session can call the artifact tools, so this skill publishes; a script decides everything else.
 
-In these files `atlas.py <command>` stands for `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas.py" <command> --config .claude/charter/atlas.json`, run from the project's root. Commands that keep state also take `--data "${CLAUDE_PLUGIN_DATA}"`. With no `.claude/charter/atlas.json`, there is nothing to run: send the user to [/charter:create](../create/SKILL.md).
+In these files `atlas.py <command>` stands for `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas.py" <command> --config .claude/charter/atlas.json`, run from the project's root. Commands that keep state, and `build` and `gate` (the page's ← Library link comes from the data folder), also take `--data "${CLAUDE_PLUGIN_DATA}"`. With no `.claude/charter/atlas.json`, there is nothing to run: send the user to [/charter:create](../create/SKILL.md).
 
 ## What it does
 

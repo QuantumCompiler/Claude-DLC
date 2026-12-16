@@ -160,6 +160,38 @@ class RefusalTests(Repo):
         self.assertFalse(gate.older('1.0', '1.0.0') or gate.older('2.0.0', '1.9.9'))
 
 
+class LibraryLinkTests(Repo):
+    """The gate passes the Library record's folder on to the build: by --data, or by $CLAUDE_PLUGIN_DATA."""
+    LINK = '<a class="libback" href="https://claude.ai/artifact/abc">← Library</a>'
+
+    def record_library(self):
+        d = self.tmp / 'data'; d.mkdir()
+        (d / 'library.json').write_text(json.dumps({'slug': 'lib-1', 'url': 'https://claude.ai/artifact/abc'}))
+        return d
+
+    def run_gate(self, *extra, env=None):
+        e = {k: v for k, v in GIT_ENV.items() if k != 'CLAUDE_PLUGIN_DATA'}; e.update(env or {})
+        return subprocess.run([sys.executable, str(ATLAS), 'gate', '--config', str(self.config), '--root', str(self.work), *extra],
+                              capture_output=True, text=True, env=e)
+
+    def page(self): return (self.work / 'atlas/index.html').read_text(encoding='utf-8')
+
+    def test_gate_with_data_builds_the_page_with_the_link(self):
+        r = self.run_gate('--data', str(self.record_library()))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn(self.LINK, self.page())
+
+    def test_gate_with_only_the_variable_builds_the_page_with_the_link(self):
+        r = self.run_gate(env={'CLAUDE_PLUGIN_DATA': str(self.record_library())})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn(self.LINK, self.page())
+
+    def test_gate_with_no_record_builds_the_page_without_the_link(self):
+        r = self.run_gate()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn('class="libback"', self.page())
+
+
 class RecordTests(unittest.TestCase):
     def setUp(self):
         self.tmp = pathlib.Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, self.tmp, True)

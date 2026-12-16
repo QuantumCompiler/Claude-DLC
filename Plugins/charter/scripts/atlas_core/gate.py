@@ -7,7 +7,7 @@ be fetched, the checkout behind it, a change under the config's gate.clean paths
 the config's "requires", (with --live) the plugin older than the one that built the live page or the live page's
 commit not an ancestor of HEAD (--diverged overrides these two), the build failing or printing CHECKS FAILED.
 """
-import json, pathlib, re, subprocess, sys
+import json, os, pathlib, re, subprocess, sys
 
 PLUGIN_DIR = pathlib.Path(__file__).resolve().parent.parent.parent
 BUILD = pathlib.Path(__file__).resolve().parent / 'build.py'
@@ -153,6 +153,8 @@ def gate(args):
     out = root / cfg['out']
     cmd = [sys.executable, str(BUILD), '--config', str(args.config), '--root', str(root), '--out', str(out)]
     if args.tickets: cmd += ['--tickets', *args.tickets]
+    data = getattr(args, 'data', None) or os.environ.get('CLAUDE_PLUGIN_DATA')
+    if data: cmd += ['--data', data]
     r = subprocess.run(cmd, capture_output=True, text=True)
     why = build_problem(r.returncode, r.stdout, r.stderr)
     if why:

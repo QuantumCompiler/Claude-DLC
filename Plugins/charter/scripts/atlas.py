@@ -2,11 +2,11 @@
 """Project Atlas: the plugin's one entry point.
 
   atlas.py check --config <atlas.json> [--root <dir>]
-  atlas.py gate --config <atlas.json> [--root <dir>] [--live <built-files.json>] [--diverged] [--tickets <file>...]
+  atlas.py gate --config <atlas.json> [--root <dir>] [--live <built-files.json>] [--diverged] [--tickets <file>...] [--data <dir>]
   atlas.py plan --config <atlas.json> [--root <dir>] [--live-files <json>]
   atlas.py published --config <atlas.json> --version <id> [--root <dir>] [--data <dir>]
   atlas.py status --config <atlas.json> [--root <dir>] [--data <dir>]
-  atlas.py build --config <atlas.json> [--root <dir>] [--tickets <file>...]
+  atlas.py build --config <atlas.json> [--root <dir>] [--tickets <file>...] [--data <dir>]
   atlas.py serve --config <atlas.json> [--root <dir>] [--port N] [--background] [--data <dir>]
   atlas.py entry --config <atlas.json> [--root <dir>]
   atlas.py library [--data <dir>] [--set --slug S --url U | --page]
@@ -34,6 +34,8 @@ published  records what went out (version, commit, plugin version, UTC time, has
 status prints "current", "stale: <what changed>" or "never published": the config, the documents, the queue
        folder and the git tags against the record. A github or jira tracker is not fetched, and the line says so.
 build  runs the builder into <root>/<out> (--tickets: saved Jira results), prints its report and exits with its code.
+       --data (default $CLAUDE_PLUGIN_DATA; gate takes it too) is where library.json is read: the top bar gets a
+       "← Library" link when it records an https://claude.ai/ url, and none otherwise.
 serve  serves <root>/<out> on 127.0.0.1 only (--port, default any free one) and prints "http://127.0.0.1:<port>/index.html".
        Nothing outside the folder is served (404). --background starts it detached, prints the same line and returns;
        a server already answering for the folder is reused (its state is kept in <--data>/serve/, default
@@ -77,6 +79,8 @@ def build(args):
     root = pathlib.Path(args.root).resolve()
     cmd = [sys.executable, str(gate.BUILD), '--config', args.config, '--root', str(root), '--out', str(root / cfg['out'])]
     if args.tickets: cmd += ['--tickets', *args.tickets]
+    data = args.data or os.environ.get('CLAUDE_PLUGIN_DATA')
+    if data: cmd += ['--data', data]
     sys.stdout.flush()
     return subprocess.run(cmd).returncode
 
@@ -105,6 +109,7 @@ def main(argv):
     g.add_argument('--live', help="the live page's tickets/built-files.json, as read from the artifact")
     g.add_argument('--diverged', action='store_true', help="publish although the live page's plugin or commit is not behind this one")
     g.add_argument('--tickets', nargs='*', help='saved Jira search results, passed to the build')
+    g.add_argument('--data', help='default: $CLAUDE_PLUGIN_DATA; passed to the build for the ← Library link')
     p = sub.add_parser('plan', help='print the files to publish, in batches, and the files to remove')
     p.add_argument('--config', required=True); p.add_argument('--root', default='.')
     p.add_argument('--live-files', help="the artifact's file list, as JSON; without it everything is new")
@@ -116,6 +121,7 @@ def main(argv):
     b = sub.add_parser('build', help='build the atlas into <root>/<out>')
     b.add_argument('--config', required=True); b.add_argument('--root', default='.')
     b.add_argument('--tickets', nargs='*', help='saved Jira search results')
+    b.add_argument('--data', help='default: $CLAUDE_PLUGIN_DATA')
     v = sub.add_parser('serve', help='serve the built folder on 127.0.0.1')
     v.add_argument('--config', required=True); v.add_argument('--root', default='.')
     v.add_argument('--port', type=int, default=0, help='default: any free port')

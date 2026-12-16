@@ -237,6 +237,42 @@ class LibraryTests(Folder):
         self.assertEqual(d['version'], int(re.search(r'<meta name="charter-library" content="(\d+)">', PAGE.read_text()).group(1)))
 
 
+class LibraryLinkTests(Folder):
+    LINK = '<a class="libback" href="' + URL + '">← Library</a>'
+
+    def build(self, data=None, env=None):
+        if not (self.work / 'backlog').exists():
+            write_queue(self.work / 'backlog', GOOD, RELEASES); write_docs(self.work); self.set_config()
+        args = ['build', '--config', str(self.config), '--root', str(self.work)] + (['--data', str(data)] if data else [])
+        e = {k: v for k, v in GIT_ENV.items() if k != 'CLAUDE_PLUGIN_DATA'}; e.update(env or {})
+        r = subprocess.run([sys.executable, str(ATLAS), *args], capture_output=True, text=True, env=e)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return (self.work / 'atlas/index.html').read_text(encoding='utf-8')
+
+    def record_library(self, url=URL):
+        d = self.tmp / 'data'; d.mkdir(exist_ok=True)
+        (d / 'library.json').write_text(json.dumps({'slug': 'lib-1', 'url': url}))
+        return d
+
+    def test_the_link_is_in_the_top_bar_with_a_record(self):
+        page = self.build(data=self.record_library())
+        self.assertIn(self.LINK, page)
+        self.assertEqual(page.count(self.LINK), page.count('<header class="crumbs">'))
+
+    def test_no_link_and_no_markup_without_a_record(self):
+        self.assertNotIn('class="libback"', self.build())
+        self.assertNotIn('← Library', self.build(data=self.tmp / 'empty'))
+
+    def test_a_url_that_is_not_claude_ai_is_refused(self):
+        for bad in ('http://claude.ai/artifact/x', 'https://evil.example/claude.ai/', 'javascript:alert(1)'):
+            self.assertNotIn('class="libback"', self.build(data=self.record_library(bad)), bad)
+
+    def test_the_data_folder_comes_from_the_variable(self):
+        d = self.record_library()
+        self.assertIn(self.LINK, self.build(env={'CLAUDE_PLUGIN_DATA': str(d)}))
+
+
+
 class PageTests(unittest.TestCase):
     text = PAGE.read_text(encoding='utf-8')
 
