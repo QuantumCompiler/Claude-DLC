@@ -7,7 +7,8 @@ this document.
 
 Orchestra's app is the one place to look across the plugins installed with it: each is a navigation path under one root
 (`#/foundry/...`, `#/charter/...`). Each plugin's app still runs on its own. Reaching the apps from outside the local
-network is not part of this design.
+network is not part of this design. Telling projects apart, and seeing a plugin across all of them, is
+[projects-design](projects-design.md).
 
 ## What exists today
 
