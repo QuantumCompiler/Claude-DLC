@@ -1,6 +1,6 @@
 # The design, in detail
 
-The atlas's look and layout, as the user settled them on the first atlas built this way (Sovereign's, December 2026). Read it before changing how any part of the page looks. `assets/atlas/style.css` and the builder carry it; keep this file true when they change.
+The atlas's look and layout, as the user settled them on the first atlas built this way (Sovereign's, December 2026). Read it before changing how any part of the page looks. `assets/style.css` and the builder carry it; keep this file true when they change.
 
 ## Two rules above the rest
 
@@ -105,4 +105,4 @@ How the three columns give way:
 
 ## Looking at it
 
-The built-in browser cannot open a local file: serve the built folder (`python3 -m http.server`) and open it there. Bust the cache with `index.html?v=N#…`. Use the browser's viewport sizes for each size above and put it back to desktop afterwards. A quick audit per size, in the page's console: for each page, every element's right edge against the viewport (nothing past it but scroll rows, code and tables), and every link, button, label and summary shorter than 32 pixels on a touch size.
+The built-in browser cannot open a local file: serve the built folder (`atlas.py serve --background`, which prints the address) and open it there. Bust the cache with `index.html?v=N#…`. Use the browser's viewport sizes for each size above and put it back to desktop afterwards. A quick audit per size, in the page's console: for each page, every element's right edge against the viewport (nothing past it but scroll rows, code and tables), and every link, button, label and summary shorter than 32 pixels on a touch size.

@@ -51,11 +51,6 @@ folder = "Skills/create-mvvm-architecture"
 build_routine = "skill"
 
 [[units]]
-name = "create-project-atlas"
-folder = "Skills/create-project-atlas"
-build_routine = "skill"
-
-[[units]]
 name = "create-project-structure"
 folder = "Skills/create-project-structure"
 build_routine = "skill"

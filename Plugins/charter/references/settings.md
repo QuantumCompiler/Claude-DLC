@@ -1,6 +1,6 @@
 # `atlas.json`: the project's settings
 
-One JSON file beside the builder. Paths are relative to the repository's root (`--root`, default the current directory). Only `project` and `source` are required.
+One JSON file, `.claude/charter/atlas.json`, in the project. Paths are relative to the repository's root (`--root`, default the current directory). Only `project` and `source` are required.
 
 | Key | Default | What it sets |
 |---|---|---|
@@ -60,4 +60,4 @@ Optional: `name` (default `Jira`), `labels` (the same names, without `type_prefi
 
 ## Customising beyond the settings
 
-When no setting covers a request (a new part on the home page, a different order of its parts, a sixth section), change the project's copy of the builder, keep `references/page.md`'s description true in the project's own docs, rebuild, look, publish. If the change would suit every project, it belongs in this skill's `assets/atlas/` too, with a test in `tests/run.py`.
+When no setting covers a request (a new part on the home page, a different order of its parts, a sixth section), it is a change to the plugin's builder, not to the project: made once in Claude-DLC (`Plugins/charter/scripts/atlas_core/`), with a test in `tests/`, `page.md` kept true, and checked at every size. Every atlas gets it at its next build.
