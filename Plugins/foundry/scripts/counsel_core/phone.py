@@ -211,7 +211,7 @@ class Attempts:
 
 SIGN_IN = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Counsel Review</title>
+<title>Foundry</title>
 <style>
   :root { color-scheme: dark; }
   body { font: 16px/1.5 -apple-system, system-ui, sans-serif; background: #16181d; color: #e6e8ec; max-width: 320px; margin: 15vh auto; padding: 0 20px; text-align: center; }
@@ -219,7 +219,7 @@ SIGN_IN = """<!DOCTYPE html>
   input, button { font: inherit; font-size: 22px; width: 100%; box-sizing: border-box; padding: 10px; margin-top: 12px; border-radius: 999px; border: 1px solid #3a3f49; background: #23262d; color: inherit; text-align: center; }
   button { background: #4c8dff; border-color: #4c8dff; color: #fff; font-weight: 600; }
 </style></head><body>
-<h1>Counsel Review</h1>
+<h1>Foundry</h1>
 <p>__MESSAGE__</p>
 <form method="post" action="/signin">
   <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Code" autofocus>

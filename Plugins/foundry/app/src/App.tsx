@@ -151,7 +151,7 @@ export function App() {
 
   return (
     <AppShell
-      name="Counsel Review"
+      name="Foundry"
       nav={<SideNav items={side} current={view} onSelect={select} />}
       tabs={PHONE ? <TabBar items={tabs} current={view} onSelect={select} /> : undefined}
       footer={<>
@@ -167,7 +167,7 @@ export function App() {
     >
       {PHONE && <div style={{ marginBottom: 'var(--ink-space-4)' }}><Banner tone="info">{PHONE_NOTE}</Banner></div>}
       {alone && (view === 'create' || view === 'reviews') && (
-        <Banner tone="info">The hub started this app, with no Claude Code session behind it: starting a review works, but Create, reports and posting need <code>/counsel-review</code> in a session.</Banner>
+        <Banner tone="info">The hub started this app, with no Claude Code session behind it: starting a review works, but Create, reports and posting need <code>/foundry:info open</code> in a session.</Banner>
       )}
       {updated && (
         <Banner tone="warn" action={<Button variant="primary" onClick={() => location.reload()}>Reload</Button>}>
