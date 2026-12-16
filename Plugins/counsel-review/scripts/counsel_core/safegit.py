@@ -7,6 +7,7 @@ are refused, and git runs with the repository's helpers switched off."""
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 
 SUBCOMMANDS = ('diff', 'log', 'show', 'blame', 'ls-files', 'rev-parse', 'cat-file', 'merge-base')
@@ -19,6 +20,9 @@ SAFE = ('--no-pager', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/n
 DIFFING = {'diff': ('--no-ext-diff', '--no-textconv'), 'log': ('--no-ext-diff', '--no-textconv'),
            'show': ('--no-ext-diff', '--no-textconv'), 'blame': ('--no-textconv',)}
 TIMEOUT = 120
+# `git diff` given a file outside the repository compares it as if --no-index were there, so no argument may point
+# outside: not absolute (alone or attached to an option) and with no `..` step. Revisions like a..b are fine.
+OUTSIDE = re.compile(r'^/|^-[A-Za-z]/|=/|(^|[/=])\.\.(/|$)|^-[A-Za-z]\.\.(/|$)')
 
 
 def command(args: list) -> list:
@@ -30,6 +34,9 @@ def command(args: list) -> list:
     if not rest or rest[0] not in SUBCOMMANDS:
         raise ValueError(f"git here runs only {', '.join(SUBCOMMANDS)}, with at most -C <folder> before it")
     sub, options = rest[0], rest[1:]
+    for a in options:
+        if OUTSIDE.search(a):
+            raise ValueError(f'git {sub}: {a} points outside the repository; give paths relative to it')
     for a in options:
         if a == '--':
             break

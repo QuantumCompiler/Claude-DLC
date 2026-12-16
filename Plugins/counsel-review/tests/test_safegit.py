@@ -22,6 +22,8 @@ class Rules(unittest.TestCase):
             ['diff', '--output=/tmp/x'], ['diff', '--outp=/tmp/x'], ['log', '--ext-diff'], ['show', '--textconv'],
             ['cat-file', '--filters', 'HEAD:a'], ['diff', '--no-index', 'a', 'b'], ['blame', '--contents=/etc/hosts', 'a'],
             [], ['-C'], ['-C', '/tmp'],
+            ['diff', '/etc/passwd', '/dev/null'], ['diff', '--', '../../x', 'a'], ['diff', 'a/../../x', 'b'],
+            ['blame', '-S/etc/passwd', 'a'], ['diff', '-O../x'], ['log', '--pretty=/x'], ['diff', '..'],
         ):
             with self.subTest(args=args), self.assertRaises(ValueError):
                 safegit.command(args)
@@ -32,7 +34,7 @@ class Rules(unittest.TestCase):
     def test_allowed_forms(self):
         for args in (['diff', 'HEAD~1', '--stat'], ['-C', '/x', 'log', '-3', '--oneline'], ['show', 'HEAD'],
                      ['blame', '-L', '1,2', 'a'], ['ls-files'], ['rev-parse', 'HEAD'], ['merge-base', 'a', 'b'],
-                     ['cat-file', '-p', 'HEAD'], ['diff', '--no-ext-diff', '--unified=8']):
+                     ['cat-file', '-p', 'HEAD'], ['diff', 'main..HEAD'], ['log', 'a...b', '--', 'src/x.py'], ['diff', '--no-ext-diff', '--unified=8']):
             with self.subTest(args=args):
                 self.assertEqual(safegit.command(args)[0], 'git')
 
