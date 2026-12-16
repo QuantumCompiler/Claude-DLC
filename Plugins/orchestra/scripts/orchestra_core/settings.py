@@ -42,6 +42,10 @@ def load_defaults() -> dict:
     return {key: spec["default"] for key, spec in data["settings"].items()}
 
 
+# Whole-number settings where 0 would make no sense (a flow could never start or never run a step).
+AT_LEAST_ONE = {"flows.max_depth", "flows.max_steps", "flows.budget_usd"}
+
+
 def kind(default) -> str:
     """bool, int, list (of text) or str: a setting's type, read from its default."""
     if isinstance(default, bool):
@@ -61,8 +65,11 @@ def _check_type(key: str, value, default, where: str) -> None:
         "list": isinstance(value, list) and all(isinstance(v, str) for v in value),
         "str": isinstance(value, str) and value.strip() != "",
     }[want]
+    least = 1 if key in AT_LEAST_ONE else 0
+    if ok and want == "int" and value < least:
+        ok = False
     if not ok:
-        wanted = {"bool": "true or false", "int": "a whole number, 0 or more",
+        wanted = {"bool": "true or false", "int": f"a whole number, {least} or more",
                   "list": "a list of text", "str": "non-empty text"}[want]
         raise SettingsError(f"{where}: {key} must be {wanted}, not {json.dumps(value)}")
 
@@ -79,8 +86,9 @@ def parse_value(key: str, text: str):
             raise SettingsError(f"{key} must be on or off, not {text!r}")
         return raw.lower() in _ON
     if want == "int":
-        if not raw.isdigit():
-            raise SettingsError(f"{key} must be a whole number, 0 or more, not {text!r}")
+        least = 1 if key in AT_LEAST_ONE else 0
+        if not raw.isdigit() or int(raw) < least:
+            raise SettingsError(f"{key} must be a whole number, {least} or more, not {text!r}")
         return int(raw)
     if want == "list":
         return [part.strip() for part in raw.split(",") if part.strip()]

@@ -11,7 +11,7 @@ import re
 import time
 from pathlib import Path
 
-from . import personas, playbook, routines, stages, views
+from . import flows, personas, playbook, routines, stages, views
 
 RUNNING_S = 30 * 60  # an unfinished run that wrote its state this recently is taken to be running
 LIMIT = 200
@@ -23,6 +23,9 @@ _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 def _running(data_dir: Path, row: dict, now: float) -> bool:
     if row["result"] != "unfinished":
         return False
+    if row["session"] == "flows":  # a flow run: running while its process is alive; a paused one is waiting
+        state = flows.load(data_dir, row["run"]) or {}
+        return state.get("status") == "running" and flows.is_live(data_dir, row["run"])
     state_file = data_dir / "playbook" / f"{row['session']}.json"
     state = views._read_json(state_file) or {}
     if (state.get("run_id") or "") != row["run"]:
@@ -79,6 +82,8 @@ def library(data_dir: Path, project: Path | None) -> dict:
             # a persona's routine with a pack of its own (Charter writing specs) is not a build an app can start
             if routines.persona_of(name) and r.get("pack") not in (None, stages.DEFAULT["build"]):
                 continue
+            if r["kind"] == "flow":  # an app's library is what a build can use
+                continue
             item.update(kind=r["kind"], description=r.get("description", ""))
         except routines.RoutineError as exc:
             item["problem"] = str(exc)
@@ -97,29 +102,40 @@ def library(data_dir: Path, project: Path | None) -> dict:
         found_skills.append(item)
     return {"routines": found_routines, "skills": found_skills, "rules": _rules_files(project, data_dir),
             "default": default_routine(data_dir, project),
-            "default_from": "project" if project_default(project) else "yours"}
+            "default_from": "project" if project_default(project, data_dir) else "yours"}
 
 
-def project_default(project: Path | None) -> str:
-    """The default the project keeps with its files (.claude/orchestra/defaults.json), or ''."""
+def _is_flow(name: str, project: Path | None, data_dir: Path | None) -> bool:
+    """Whether `name` is a flow routine: a flow is never the default build routine."""
+    if data_dir is None:
+        return False
+    try:
+        return routines.load(name, project, data_dir)["kind"] == "flow"
+    except routines.RoutineError:
+        return False
+
+
+def project_default(project: Path | None, data_dir: Path | None = None) -> str:
+    """The default the project keeps with its files (.claude/orchestra/defaults.json), or ''. With `data_dir`, a
+    flow routine named there does not count."""
     if project is None:
         return ""
     try:
         name = json.loads((project / ".claude" / "orchestra" / "defaults.json").read_text()).get("build_routine", "")
     except (OSError, ValueError, AttributeError):
         return ""
-    return name if isinstance(name, str) else ""
+    return name if isinstance(name, str) and not _is_flow(name, project, data_dir) else ""
 
 
 def default_routine(data_dir: Path, project: Path | None = None) -> str:
     """The build routine a build with none named starts on, or '': the project's, else yours."""
-    if project_default(project):
-        return project_default(project)
+    if project_default(project, data_dir):
+        return project_default(project, data_dir)
     try:
         name = json.loads((data_dir / "app-defaults.json").read_text()).get("build_routine", "")
     except (OSError, ValueError, AttributeError):
         return ""
-    return name if isinstance(name, str) else ""
+    return name if isinstance(name, str) and not _is_flow(name, project, data_dir) else ""
 
 
 def set_default(data_dir: Path, project: Path | None, name: str) -> dict:

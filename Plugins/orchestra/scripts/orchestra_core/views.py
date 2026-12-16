@@ -10,7 +10,7 @@ import re
 from decimal import Decimal
 from pathlib import Path
 
-from . import controller, hub, ledger, playbook, runs
+from . import controller, flows, hub, ledger, playbook, runs
 from . import project_key as pkey
 from . import settings as cfg
 
@@ -19,6 +19,8 @@ SESSION_LIMIT = 30
 TEXT_LIMIT = 200_000
 _NAME = re.compile(r"^[A-Za-z0-9_-]+$")
 _cost_cache: dict = {}
+# a flow run's status as the app's runs list shows it
+FLOW_RESULT = {"pass": "pass", "fail": "fail", "stopped": "fail", "running": "unfinished", "paused": "unfinished"}
 
 
 def _read_json(path: Path) -> dict | None:
@@ -71,6 +73,8 @@ def list_runs(data_dir: Path, project: str | None = None) -> list[dict]:
                     "project": state.get("project", ""), "result": _result(state),
                     "key": key(state.get("project"), state.get("project_key")),
                     "rounds": state.get("rounds", 0), "outcome": state.get("outcome")})
+        if state.get("flow_run"):  # a build a flow ran
+            out[-1]["parent"] = state["flow_run"]
     for row in out:
         row["name"] = key.name(row["key"], row["project"])
     for report in base.glob("*/*/report.md"):
@@ -90,6 +94,19 @@ def list_runs(data_dir: Path, project: str | None = None) -> list[dict]:
                     "name": key.name(own, where),
                     "started": "{}-{}-{}T{}:{}:{}Z".format(*stamp.groups()) if stamp else "",
                     "result": ("unreviewed" if result.group(2) else result.group(1)) if result else "unfinished", "rounds": None, "outcome": None})
+        parent = (_text(report.parent / "flow_run") or "").strip()
+        if parent:
+            out[-1]["parent"] = parent
+    for f in base.parent.glob("flows/*/state.json"):
+        state = _read_json(f)
+        if not state or "tree" not in state:
+            continue
+        where = state.get("project", "")
+        own = key(where, state.get("project_key"))
+        out.append({"session": "flows", "run": state.get("run_id") or f.parent.name, "title": state.get("routine", "?"),
+                    "kind": "flow", "started": state.get("started", ""), "project": where,
+                    "result": FLOW_RESULT.get(state.get("status"), "unfinished"), "key": own,
+                    "name": key.name(own, where), "rounds": None, "outcome": None})
     out.sort(key=lambda r: r["started"], reverse=True)
     return _only(out, project)
 
@@ -101,6 +118,11 @@ def run_detail(data_dir: Path, session: str, run: str) -> dict | None:
     row = next((r for r in list_runs(data_dir) if r["session"] == session and r["run"] == run), None)
     if row is None:
         return None
+    if session == "flows":  # a flow run: its report is all there is
+        state = flows.load(data_dir, run) or {}
+        return {**row, "report": _text(flows.flow_dir(data_dir, run) / "report.md")
+                or (flows.report_text(state, data_dir) if state else None),
+                "brief": None, "diff": None, "checks": [], "reviews": []}
     folder = data_dir / "playbook" / session
     if run:
         folder = folder / run
@@ -125,7 +147,7 @@ def recent_sessions(data_dir: Path, project: str | None = None) -> list[dict]:
     key = keys_for(data_dir)
     for e in controller.read_events(data_dir):
         sid = e.get("session")
-        if not sid or not _NAME.match(sid):
+        if not sid or not _NAME.match(sid) or sid.startswith("flow-"):  # a flow's build has no session of its own
             continue
         row = seen.setdefault(sid, {"session": sid, "project": "", "last": "", "events": 0})
         row["events"] += 1

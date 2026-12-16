@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.20.0
+
+- **Flow routines.** A third kind of routine, `kind = "flow"`: ordered steps that a detached Orchestra process runs one
+  after another. A step runs a build or flow routine (`run`), one headless agent that follows a build skill (`agent`,
+  cheap or strong), a shell command (`check`), or asks you a question (`ask`). Steps can need earlier steps, repeat
+  over the files an earlier step made (`for_each`), and carry on after a failure (`on_fail = "continue"`). A step's
+  `input`, an `ask` text and a `check` command can use `{name}`, `{item}`, `{<step>.outputs}` and `{<step>.answer}`;
+  in a `check` command every value is passed as an environment variable, so a file name can never run a command.
+- **Checked before anything runs.** `flows.graph` loads every routine a flow reaches and refuses a missing routine, a
+  persona that is off, a conduct routine, an unknown build skill, a cycle (shown as `a -> b -> a`) and flows nested
+  deeper than `flows.max_depth`. `orchestra routines check` of a flow reports the same, and `routines list` and `show`
+  know flows.
+- **Limits and a cost tree.** The settings `flows.max_depth` (3), `flows.max_steps` (50) and `flows.budget_usd` (15)
+  limit a run; a flow's own `budget_usd` replaces the last, and a sub-flow can never raise its parent's limit. Every
+  step's sessions are priced from the ledger as it ends; one that cannot be priced stops the run instead of being
+  guessed. A step already running is not cut off when the budget is spent; no step starts after that. The report shows
+  each step's own cost and the cost with its steps.
+- **Pausing and resuming.** An `ask` step pauses the run and the process ends; `flow-resume --answer` carries on
+  (an answer of `no` ends it as declined). A failed or stopped run can be resumed: passed steps are not run again.
+  New commands `flow-start`, `flow-wait`, `flow-resume`, `flow-stop` and `flow-report`, and `flow <routine>` in
+  `/orchestra:conduct`. One flow at a time per repository.
+- **In the app.** A flow run is listed in the runs with its report, and its build runs follow it, marked. A flow is
+  not in the library an app builds from, and is never the default build routine.
+- A review gate of a build that a flow runs is started for the session that called the flow.
+
 ## 0.19.3
 
 - **Opening an atlas no longer takes you away from the hub.** `POST /api/open-artifact` now runs
