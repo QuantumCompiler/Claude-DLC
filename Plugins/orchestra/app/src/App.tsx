@@ -1,0 +1,85 @@
+import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
+import { AppShell, Banner, Select, SideNav, Stack, useTheme } from '@ink/react'
+import type { NavItem, Theme } from '@ink/react'
+import { get } from './api'
+import { Home } from './views/Home'
+import { Runs } from './views/Runs'
+import { Run } from './views/Run'
+import { Costs } from './views/Costs'
+import { Measurements } from './views/Measurements'
+import { Activity } from './views/Activity'
+import { Settings } from './views/Settings'
+
+const NAV: NavItem[] = [
+  { id: 'home', label: 'Home', icon: 'home' },
+  { id: 'runs', label: 'Runs', icon: 'list' },
+  { id: 'costs', label: 'Costs', icon: 'chart' },
+  { id: 'measurements', label: 'Measurements', icon: 'chart' },
+  { id: 'activity', label: 'Activity', icon: 'list' },
+  { id: 'settings', label: 'Settings', icon: 'gear' },
+]
+const IDS = NAV.map(n => n.id)
+
+/** The hash, split into decoded parts: "#/runs/a/b" is ["runs", "a", "b"]. */
+function parts(): string[] {
+  return location.hash.replace(/^#\/?/, '').split('/').map(p => { try { return decodeURIComponent(p) } catch { return p } })
+}
+
+function useHash(): string[] {
+  const [hash, setHash] = useState(location.hash)
+  useEffect(() => {
+    const on = () => setHash(location.hash)
+    window.addEventListener('hashchange', on)
+    return () => window.removeEventListener('hashchange', on)
+  }, [])
+  void hash
+  return parts()
+}
+
+/** The open page keeps its server alive; closed, the server stops itself. */
+function useKeepAlive(): boolean {
+  const [down, setDown] = useState(false)
+  useEffect(() => {
+    const timer = setInterval(() => {
+      get('/api/ping').then(() => setDown(false), () => setDown(true))
+    }, 30000)
+    return () => clearInterval(timer)
+  }, [])
+  return down
+}
+
+const THEMES: { value: Theme; label: string }[] = [
+  { value: 'system', label: 'Follow the system' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+]
+
+export function App() {
+  const p = useHash()
+  const [theme, setTheme] = useTheme()
+  const down = useKeepAlive()
+  const current = IDS.includes(p[0]) ? p[0] : 'home'
+
+  let view: ReactNode
+  if (current === 'runs' && p.length === 3) view = <Run key={p[1] + '/' + p[2]} session={p[1]} run={p[2]} />
+  else if (current === 'runs') view = <Runs />
+  else if (current === 'costs') view = <Costs />
+  else if (current === 'measurements') view = <Measurements />
+  else if (current === 'activity') view = <Activity />
+  else if (current === 'settings') view = <Settings />
+  else view = <Home />
+
+  return (
+    <AppShell
+      name="Orchestra"
+      nav={<SideNav items={NAV} current={current} onSelect={id => { location.hash = id === 'home' ? '#/' : `#/${id}` }} />}
+      footer={<Select label="Theme" value={theme} onChange={e => setTheme(e.target.value as Theme)} options={THEMES} />}
+    >
+      <Stack gap={4}>
+        {down && <Banner tone="bad">The settings server is not answering. Run /orchestra:open again.</Banner>}
+        {view}
+      </Stack>
+    </AppShell>
+  )
+}

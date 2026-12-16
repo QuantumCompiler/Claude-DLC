@@ -2,7 +2,7 @@
 
 Orchestra is a Claude Code plugin that lowers the API bill for long coding work. It moves reading and drafting onto cheaper Claude models, keeps bulky content out of the main conversation, and measures the result in dollars.
 
-Status: version 0.7.2. The ledger works; the saving parts are not built yet.
+Status: version 0.8.0. The ledger works; the saving parts are not built yet.
 
 ## Install locally
 
@@ -191,6 +191,8 @@ Every figure is computed from Claude Code's own session records and the prices i
 | Activity | The read gate's, output filter's and Digest's latest decisions |
 | Settings | Every setting; see [Settings](#settings) |
 
+The page is React on Ink (the house design system), built from `app/` into the committed `app/dist/` with `cd app && npm install && npm run build`. Installs need only Python: the built files are served as they are.
+
 Only Settings changes anything. The server listens on `127.0.0.1` behind a random token and stops ten minutes after the tab closes.
 
 ### On your phone
@@ -273,7 +275,9 @@ Every setting, with its default and what it does, is in [config/settings.default
 | `hooks/` | Gatekeeper hooks (Task 04), and the mod (`register.tsx`): status line, and starting the settings page |
 | `src/` | The mod's pure logic: `statusline.ts`, `settings.ts` |
 | `scripts/` | Local scripts: settings, ledger, cache, controller, and the settings page's server. No model calls. |
-| `assets/` | The app's page (`app.html`) and the conductor's brief. |
+| `app/` | The app's source (React 19 + TypeScript, built by Vite into the committed `app/dist/`) |
+| `app/vendor/ink/` | Ink's tokens and components, copied by `node Ink/scripts/sync.mjs Plugins/orchestra/app`; never edited by hand |
+| `assets/` | The conductor's brief. |
 | `config/` | Default settings |
 | `tests/` | Unit tests: `python3 -m unittest discover -s tests`; the mod's: `claude plugin test .` |
 | `bench/` | Benchmark tasks on a pinned llama.cpp copy, with acceptance checks and `run.sh` to measure a run |
