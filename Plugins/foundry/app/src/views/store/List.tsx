@@ -1,8 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Badge, Banner, Card, Mono, SearchBar, Select, Stack } from '@ink/react'
+import { Badge, Banner, Button, Card, Mono, SearchBar, Select, Stack } from '@ink/react'
 import { api } from '../../api'
 import { qwords, useSessionState } from '../../lib'
+import { go } from '../../router'
 import { Starter } from '../home/Starter'
+import { SideSwitch } from '../SideSwitch'
 import type { StarterAnswer } from '../home/types'
 import { StoreChip } from './Chip'
 import { kindHeading, kindNoun, StoreAt, storeAge } from './meta'
@@ -47,6 +49,7 @@ export function StoreListView() {
   const [q, setQ] = useSessionState('cr-q-store')
   const [kind, setKind] = useSessionState('cr-store-kind', 'skill')
   const [state, setState] = useSessionState('cr-store-state', 'any')
+  const [side, setSide] = useSessionState('cr-store-side', 'review')
 
   useEffect(() => {
     let current = true
@@ -114,11 +117,27 @@ export function StoreListView() {
     )
   }
 
+  if (side === 'build') {
+    return (
+      <Stack gap={4}>
+        <h1>Store</h1>
+        <SideSwitch side="build" onChange={setSide} />
+        <Card>
+          <Stack gap={3} align="flex-start">
+            <span style={DIM}>The store holds no build routines or build skills yet. Make your own in Create; a project’s own are in its .claude/orchestra folder.</span>
+            <Button onClick={() => go('#/library')}>See build routines & skills</Button>
+          </Stack>
+        </Card>
+      </Stack>
+    )
+  }
+
   return (
     <Stack gap={4}>
       <h1>Store</h1>
+      <SideSwitch side="review" onChange={setSide} />
       {starter && <Starter starter={starter} />}
-      <SearchBar value={q} onChange={setQ} placeholder="Search the store by name, what it’s for, or author" />
+      <SearchBar value={q} onChange={setQ} placeholder="Search review skills and routines by name, what it’s for, or author" />
       {content}
     </Stack>
   )

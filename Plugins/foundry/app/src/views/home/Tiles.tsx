@@ -6,13 +6,13 @@ const GROUPS = [
   { name: 'Build', tiles: [
     { title: 'New build', href: '#/builds/new', text: 'An issue, a ticket or a change in your own words, built here in stages.' },
     { title: 'Build runs', href: '#/builds', text: 'Every build and port, with its report, checks, reviews and change.' },
-    { title: 'Routines & Rules', href: '#/library', text: 'The build routines, build skills and rules files a build can use.' },
+    { title: 'Build routines & skills', href: '#/library', text: 'The build routines, build skills and rules files a build can use.' },
   ] },
   { name: 'Counsel Review', tiles: [
     { title: 'New review', href: '#/reviews/new', text: 'A branch of any repository, or a PR/MR link, with a routine.' },
     { title: 'Reviews', href: '#/reviews', text: 'Every review so far, with its findings, the hunter’s plan and the report.' },
     { title: 'Automation', href: '#/automation', text: 'Your automatic review policies: let Counsel Review review requests for you by your rules: which repositories, what to post, when to approve.' },
-    { title: 'Routines & Skills', href: '#/routines', text: 'What each review routine runs, and every review skill in full.' },
+    { title: 'Review routines & skills', href: '#/routines', text: 'What each review routine runs, and every review skill in full.' },
   ] },
   { name: 'Shared', tiles: [
     { title: 'Create', href: '#/create', text: 'A chat that makes a build routine, build skill, rules file, review skill or routine, and more.' },

@@ -6,15 +6,22 @@ import { store, type Chat, type Kind } from './types'
 
 const DIM = { fontSize: 'var(--ink-text-s)', color: 'var(--ink-text-dim)' } as const
 
+const SIDES = [['build', 'Build'], ['review', 'Counsel Review'], ['app', 'The app']] as const
+
 /** Nothing started yet: a button for each kind the plugin's registry can make, and those still to come. */
 export function StartCard({ kinds, onStart }: { kinds: Kind[]; onStart: (starter: string) => void }) {
   const later = kinds.filter(k => !k.available)
   return (
     <Card title="What do you want to make or change?">
       <Stack gap={3} align="flex-start">
-        <Stack row gap={2} wrap>
-          {kinds.filter(k => k.available).map(k => <Button key={k.id} title={'Writes ' + k.writes} onClick={() => onStart(k.starter)}>{k.title}</Button>)}
-        </Stack>
+        {SIDES.map(([side, name]) => (
+          <Stack key={side} gap={2}>
+            <span style={DIM}>{name}</span>
+            <Stack row gap={2} wrap>
+              {kinds.filter(k => k.available && k.side === side).map(k => <Button key={k.id} title={'Writes ' + k.writes} onClick={() => onStart(k.starter)}>{k.title}</Button>)}
+            </Stack>
+          </Stack>
+        ))}
         <span style={DIM}>Or describe it below and the chat works out which it is.</span>
         {later.length > 0 && <span style={DIM}>{later[0].note + ': ' + later.map(k => k.title).join(', ') + '.'}</span>}
       </Stack>

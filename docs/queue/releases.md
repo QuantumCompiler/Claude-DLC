@@ -36,6 +36,12 @@ state: shipped
 
 Foundry's app covers building as well as reviewing.
 
+## Foundry 0.18
+
+state: shipped
+
+Build and review routines and skills are kept apart.
+
 ## Charter 0.3
 
 state: open

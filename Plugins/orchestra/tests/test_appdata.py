@@ -52,6 +52,15 @@ class AppData(unittest.TestCase):
                 self.assertIn("error", self.save(kind, name, text))
         self.assertEqual(list(self.data.rglob("*.*")), [])
 
+    def test_one_build_routine_is_the_default(self):
+        self.save("build-skill", "style", SKILL)
+        self.save("build-routine", "item", ROUTINE)
+        self.assertEqual(appdata.library(self.data, self.project)["default"], "")
+        self.assertEqual(appdata.set_default(self.data, self.project, "item"), {"default": "item"})
+        self.assertIn("error", appdata.set_default(self.data, self.project, "nope"))
+        self.assertEqual(appdata.library(self.data, self.project)["default"], "item")
+        self.assertEqual(appdata.set_default(self.data, self.project, ""), {"default": ""})
+
     def test_nothing_is_written_over(self):
         self.save("rules", "item", RULES)
         self.assertIn("already", self.save("rules", "item", RULES.replace("Do it", "Do another"))["error"])

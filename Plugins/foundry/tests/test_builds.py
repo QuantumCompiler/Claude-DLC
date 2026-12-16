@@ -60,6 +60,23 @@ class Builds(unittest.TestCase):
         with mock.patch.object(builds, 'runs', side_effect=engine.EngineError('no engine')):
             self.assertEqual(builds.with_builds(answer, None), answer)
 
+    def test_all_projects_lists_every_projects_files_once(self):
+        folder = self.root / 'other'
+        (folder / '.claude' / 'orchestra' / 'rules').mkdir(parents=True)
+        (folder / '.claude' / 'orchestra' / 'rules' / 'theirs.md').write_text(RULES)
+        builds.save('rules', {'name': 'mine', 'text': RULES})
+        rows = {'runs': [{'key': 'other-1', 'name': 'other', 'project': str(folder)}]}
+        with mock.patch.object(builds, 'runs', return_value=rows):
+            got = builds.library(None)['rules']
+        self.assertEqual([(x['name'], x['source']) for x in got], [('mine', 'yours'), ('theirs', 'other')])
+
+    def test_the_default_build_routine(self):
+        self.assertEqual(builds.default(), '')
+        with self.assertRaises(ValueError):
+            builds.set_default('a b', None)
+        with self.assertRaisesRegex(ValueError, 'no build routine'):
+            builds.set_default('nope', None)
+
     def test_the_sessions_own_project_is_its_folder(self):
         self.assertEqual(builds.folder_of('/x', ''), '/x')
         self.assertEqual(builds.folder_of('/x', 'here'), '/x')

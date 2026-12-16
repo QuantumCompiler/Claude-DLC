@@ -28,9 +28,9 @@ export function RoutinesCard({ data, hits, setData }: {
   }
 
   return (
-    <Card title="Routines" aside={
+    <Card title="Review routines" aside={
       <Stack row gap={2} align="center" wrap style={{ justifyContent: 'flex-end' }}>
-        <Select aria-label="Default routine" title="What a bare /foundry:run self and New Review start with" value={def} options={options}
+        <Select aria-label="Default review routine" title="The default review routine: what a bare /foundry:run self and New Review start with" value={def} options={options}
           onChange={e => choose(e.target.value)} />
         <Button variant="primary" onClick={() => go('#/routines/new')}>New routine</Button>
       </Stack>

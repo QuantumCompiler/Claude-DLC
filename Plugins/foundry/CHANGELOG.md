@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.18.0
+
+Build and review are kept apart. Needs Orchestra 0.18.0.
+
+- **Routines & Skills** has a Build / Review switch: build routines, build skills and rules files on one side, review
+  routines and review skills on the other, each with its own search. The Store has the same switch, and Create lists
+  its kinds under Build, Counsel Review and The app.
+- **A default build routine**, beside the default review routine. New build starts on it, and so does a build asked
+  for with no routine or rules file.
+- With All projects picked, the build side shows every project's build files.
+
 ## 0.17.0
 
 Foundry's app is both sides, building and reviewing. Needs Orchestra 0.17.0.

@@ -16,7 +16,7 @@ export interface Chat {
 }
 
 /** One entry of GET /api/create/kinds: the plugin's registry of what Create makes. */
-export interface Kind { id: string; title: string; writes: string; available: boolean; note: string; starter: string }
+export interface Kind { id: string; side: 'build' | 'review' | 'app'; title: string; writes: string; available: boolean; note: string; starter: string }
 
 export interface ModState { chat?: Chat | null; nav?: { seq?: number; view?: string } }
 
