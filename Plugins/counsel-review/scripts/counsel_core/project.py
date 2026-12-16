@@ -10,18 +10,11 @@ PLUGIN = 'counsel-review'
 
 
 def _from_link(target) -> dict | None:
-    """The project of the repository a PR/MR link points at, built as identify() would for a checkout of it
-    whose origin is that repository."""
+    """The project of the repository a PR/MR link points at."""
     info = forge.parse_target(target)
     if not info['host'] or not info['repo']:
         return None
-    remote = project_key.normalise_remote(f"https://{info['host']}/{info['repo']}")
-    if not remote:
-        return None
-    identity = 'remote:' + remote
-    name = remote.rsplit('/', 1)[-1]
-    return {'key': project_key._make_key(name, identity), 'name': project_key._slug(name), 'identity': identity,
-            'kind': 'remote', 'remote': remote, 'common_dir': None, 'path': '', 'parent': None, 'aliases': []}
+    return project_key.from_remote(f"https://{info['host']}/{info['repo']}")
 
 
 def of_review(root, target=None, clone=False, diff_only=False) -> dict | None:
