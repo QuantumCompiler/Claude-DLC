@@ -29,3 +29,6 @@ The key is `<name>-<first 6 hex of sha256(identity)>`. `identify(folder)` also r
    only. Wrap both so an error never fails the plugin.
 
 Tests: `python3 -m unittest discover -s Shared/projects`.
+
+For a repository known only by its remote URL (a PR or MR link), `from_remote(url)` gives the same key. Use it, never the
+underscored names.

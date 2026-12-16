@@ -220,6 +220,14 @@ class Identify(Base):
         (sub / ".git").write_text("gitdir: ../../.git/modules/MCP/lib\n")
         self.assertEqual(pk.identify(sub)["parent"], str(sup))
 
+    def test_from_remote_matches_a_checkout_of_it(self):
+        repo = make_repo(self.tmp / "r", "git@github.com:O/Thing.git")
+        here, there = pk.identify(repo), pk.from_remote("https://github.com/O/Thing")
+        for field in ("key", "name", "identity", "kind", "remote"):
+            self.assertEqual(there[field], here[field], field)
+        self.assertEqual((there["path"], there["common_dir"], there["aliases"]), ("", None, []))
+        self.assertIsNone(pk.from_remote(""))
+
     @unittest.skipUnless(shutil.which("git"), "git is not installed")
     def test_real_git_worktree(self):
         env = dict(os.environ, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null")
