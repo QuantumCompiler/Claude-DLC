@@ -186,7 +186,7 @@ def parse_args(argv: list[str]) -> tuple[str, str, str]:
         rest.append(argv[i])
         i += 1
     if len(rest) != 2 or not rules:
-        raise PlaybookError("Usage: /orchestra:port <source> <target> --rules <file>")
+        raise PlaybookError("Usage: /orchestra:conduct port <source> <target> --rules <file>")
     return rest[0], rest[1], rules
 
 

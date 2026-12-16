@@ -19,8 +19,8 @@ class SettingsPageServerTest(unittest.TestCase):
         self.project.mkdir()
         site = Path(self.tmp.name) / 'site'  # a small page and asset folder, in place of the built app
         (site / 'assets').mkdir(parents=True)
-        (site / 'index.html').write_text('<!doctype html><title>Orchestra</title><meta name="token" content="__TOKEN__">'
-                                         '<script type="module" src="./assets/x.js"></script>')
+        (site / 'index.html').write_text('<!doctype html><head><title>Orchestra</title><meta name="token" content="__TOKEN__">'
+                                         '<script type="module" src="./assets/x.js"></script></head><body></body>')
         (site / 'assets' / 'x.js').write_text('export {}')
         (site / 'x').write_text('outside the assets folder')
         self.proc = subprocess.Popen([sys.executable, str(SERVER), '--data', str(self.data), '--project', str(self.project),
@@ -93,6 +93,29 @@ class SettingsPageServerTest(unittest.TestCase):
         self.assertEqual(c.getresponse().status, 403)
         c.close()
         self.assertEqual(self.fetch('/api/home')[0], 403)
+
+    def test_custom_css_is_linked_only_when_it_exists(self):
+        self.assertEqual(self.fetch('/custom.css')[0], 404)
+        self.assertNotIn('custom.css', self.fetch(f'/?t={self.token}')[2])
+        (self.data / 'ui').mkdir(parents=True)
+        (self.data / 'ui' / 'custom.css').write_text(':root { --ink-accent: red }')
+        (self.data / 'ui' / 'secret.txt').write_text('not for the page')
+        status, headers, body = self.fetch('/custom.css')
+        self.assertEqual(status, 200)
+        self.assertTrue(headers['content-type'].startswith('text/css'))
+        self.assertEqual(headers['cache-control'], 'no-store')
+        self.assertEqual(body, ':root { --ink-accent: red }')
+        page = self.fetch(f'/?t={self.token}')[2]
+        self.assertIn('<link rel="stylesheet" href="/custom.css"></head>', page)
+        self.assertLess(page.index('<script'), page.index('custom.css'))
+        for path in ('/ui/custom.css', '/ui/secret.txt', '/secret.txt', '/custom.css/../ui/secret.txt'):
+            status, _, body = self.fetch(path, token=True)
+            self.assertEqual(status, 404, path)  # no other file of ui/ is served
+            self.assertNotIn('not for the page', body)
+        c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=20)
+        c.request('GET', '/custom.css', headers={'Host': 'evil.example:80'})
+        self.assertEqual(c.getresponse().status, 403)
+        c.close()
 
     def test_saves_each_scope_through_the_settings_checks(self):
         status, d = self.call('POST', '/api/settings', {'scope': 'user', 'set': {'gate.read_min_bytes': '80000', 'roles.draft': 'Composer'}})

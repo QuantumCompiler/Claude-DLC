@@ -35,7 +35,7 @@ export function Runs() {
     <>
       <PageHeader title="Runs" />
       <Loader state={state}>
-        {d => <RunsTable rows={d.runs} empty="No playbook runs yet. /orchestra:build starts one." />}
+        {d => <RunsTable rows={d.runs} empty="No playbook runs yet. /orchestra:conduct build starts one." />}
       </Loader>
     </>
   )

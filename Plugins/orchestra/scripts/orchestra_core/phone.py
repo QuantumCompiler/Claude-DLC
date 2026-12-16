@@ -77,10 +77,10 @@ def listening(port: int) -> bool:
 def info(data_dir: Path, desktop: str | None) -> str:
     """What /orchestra:info says: where to open the app on this computer and on a phone."""
     lines = ["Orchestra app", ""]
-    lines.append(f"This computer: {desktop}" if desktop else "This computer: run /orchestra:open (the app's mod did not answer)")
+    lines.append(f"This computer: {desktop}" if desktop else "This computer: run /orchestra:info open (the app's mod did not answer)")
     on, port = wanted(data_dir)
     if not on:
-        lines.append("Phone: off. Turn on 'Open on your phone' in /orchestra:settings.")
+        lines.append("Phone: off. Turn on 'Open on your phone' in /orchestra:create settings.")
     else:
         lines += [f"Phone (same Wi-Fi): http://{name}:{port}" for name in names()]
         lines.append(f"Code: {secret(data_dir)['code']}")

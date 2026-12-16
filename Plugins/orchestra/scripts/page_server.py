@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The Orchestra app's local server (/orchestra:open and /orchestra:settings).
+"""The Orchestra app's local server (/orchestra:info open and /orchestra:create settings).
 
 Serves app/dist/index.html (the built React app, with its files under app/dist/assets/) on 127.0.0.1, at a
 random port, behind a random token, reads what its pages show
@@ -8,7 +8,8 @@ settings through orchestra_core.settings, which checks every value and writes a 
 
 It prints one JSON line, {"port", "token", "url"}, once it listens. It answers only requests that carry the
 token and name 127.0.0.1 or localhost as their host, and it exits by itself once the page has not checked in
-for IDLE_SECONDS (the tab was closed). Standard library only.
+for IDLE_SECONDS (the tab was closed). If <data>/ui/custom.css exists, the page links it after its own styles
+(served at /custom.css, no token; no other file of ui/ is served). Standard library only.
 """
 from __future__ import annotations
 
@@ -37,6 +38,7 @@ ASSET_TYPES = {
     '.png': 'image/png',
     '.woff2': 'font/woff2',
 }
+CUSTOM_CSS = 'custom.css'  # <data>/ui/custom.css: the person's own look, linked after the built-in styles
 PAGE_POLICY = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
                "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
 
@@ -161,9 +163,33 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._json(404, {'error': 'not found'})
             return self._send(200, body, kind)
 
+        def _custom_css(self) -> bytes | None:
+            """The person's own look, <data>/ui/custom.css, or None when there is none. No other file of ui/ is read."""
+            try:
+                file = data_dir / 'ui' / CUSTOM_CSS
+                return file.read_bytes() if file.is_file() else None
+            except OSError:
+                return None
+
+        def _page(self) -> bytes:
+            """The built page, with the token, and a link to custom.css after the built-in styles when the file exists."""
+            text = page.replace('__TOKEN__', '' if remote else token)
+            if self._custom_css() is not None:
+                link = f'<link rel="stylesheet" href="/{CUSTOM_CSS}">'
+                text = text.replace('</head>', link + '</head>', 1) if '</head>' in text else text + link
+            return text.encode()
+
         def do_GET(self):
             if remote and self._local_name() and not self._signed_in() and urlparse(self.path).path == '/':
                 return self._sign_in_page('Type the code shown on your Mac.')
+            if urlparse(self.path).path == f'/{CUSTOM_CSS}':
+                if not self._allowed(need_token=False):
+                    return self._json(403, {'error': 'forbidden'})
+                seen[0] = time.monotonic()
+                body = self._custom_css()
+                if body is None:
+                    return self._json(404, {'error': 'not found'})
+                return self._send(200, body, ASSET_TYPES['.css'])
             if urlparse(self.path).path.startswith('/assets/'):
                 if not self._allowed(need_token=False):
                     return self._json(403, {'error': 'forbidden'})
@@ -174,7 +200,7 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
             seen[0] = time.monotonic()
             path = urlparse(self.path).path
             if path == '/':
-                return self._send(200, page.replace('__TOKEN__', '' if remote else token).encode(), 'text/html; charset=utf-8')
+                return self._send(200, self._page(), 'text/html; charset=utf-8')
             if path == '/api/ping':
                 return self._json(200, {'ok': True})
             if path == '/api/settings':

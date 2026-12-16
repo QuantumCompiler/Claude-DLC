@@ -153,6 +153,11 @@ exists. A new plugin starts from the same three files.
 
 ## Old to new, and what breaks
 
+**Found while building Orchestra's (2026-12-15, CLI 2.1.345):** `$.prompt.submit` refuses a line that starts with
+`/`, and a `command.run` or `prompt.submit` hook cannot call `$.command.run` while it holds the turn. A mod forwards
+an old name by answering the hook (`{ text }`, or `{ drop }` from `prompt.submit`) and running the new visible
+command from `$.clock.after`. Read "submits the new command" below that way.
+
 A renamed or hidden name no longer shows in the menu. To keep typed habits working for **two releases**, each mod keeps
 **one table** of old names and answers them: in its `command.run` hook for names that are still hidden skills, and in
 `prompt.submit` for names that no longer exist. An answer that needs no model (open a page, print the addresses) is

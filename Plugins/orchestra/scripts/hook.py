@@ -299,7 +299,7 @@ def pre_playbook_agent(ctx: Ctx, ti: dict) -> None:
     state = pb.load(ctx.data_dir, ctx.session)
     agent = ti["subagent_type"]
     if state is None:
-        return deny(f"{agent} is started only by an Orchestra playbook (/orchestra:port or /orchestra:build), "
+        return deny(f"{agent} is started only by an Orchestra playbook (/orchestra:conduct port or build), "
                     "and no playbook run is open "
                     "in this session.")
     if not ctx.settings["enabled"]:

@@ -2,7 +2,7 @@
 name: port
 description: Run a staged job (port a module, write tests for it, ...) with the cheapest model that can do each stage. The rules file says what the job means.
 argument-hint: <source> <target> --rules <file>
-disable-model-invocation: true
+user-invocable: false
 allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/orchestra.py" *), Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/playbook_check.py" *)
 ---
 
