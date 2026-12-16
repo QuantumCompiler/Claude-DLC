@@ -255,6 +255,85 @@ covers = "Anything that belongs to no unit."   # required
   `build-skills/`. The source reads `superproject`. Not a git repository, or no git: no superproject, and nothing
   changes.
 
+## Flow routines: steps one after another (0.20.0)
+
+A third kind of routine, `kind = "flow"` (code: `scripts/orchestra_core/flows.py`). It lists `[[step]]` tables, and a
+detached Orchestra process runs them one at a time, in the order written.
+
+```toml
+name = "feature"
+kind = "flow"
+budget_usd = 10                      # optional, a number above zero
+
+[[step]]
+id = "spec"
+run = "charter:idea-to-spec"         # a build or flow routine
+input = { idea = "{idea}", files = "docs/specs" }
+
+[[step]]
+id = "approve"
+ask = "Build the spec in {spec.outputs}?"
+
+[[step]]
+id = "build"
+needs = ["approve"]
+for_each = "spec.outputs"
+run = "ticket-build"
+input = { job = "{item}", files = "src" }
+```
+
+**Keys.** A flow has `name`, `kind`, `description`, `budget_usd` and `step`. A step has an `id` (letters, digits, `-`
+and `_`, unique) and exactly one of `run`, `agent`, `check` or `ask`, and may have `needs` (ids of earlier steps),
+`for_each` (`"<earlier id>.outputs"`, which implies that id in `needs`), `input` (string values; `run` and `agent`
+only), `tier` (`cheap` by default, or `strong`; `agent` only), `on_fail` (`stop` by default, or `continue`) and
+`check_timeout` (30 to 14400 seconds, 600 by default; `check` only).
+
+**What a step does.** `run` of a build routine is a normal one-turn build, in the flow's process: `input.job` is the job
+file, `input.files` the files (comma-separated), and any other input key is written into a job file in the run's folder
+as a `## <key>` section. Its outputs are the files the build changed. `run` of a flow runs that flow's steps as
+children of the step, with the step's `input` as the child's inputs. `agent` is one headless agent that follows the
+named build skill (its Rules and Inventory sections, then the input as `## <key>` sections), on the build pack's draft
+agent for `cheap` and its strong draft agent for `strong`; a failed attempt is tried once more, and its outputs are the
+files `git status` shows as changed by it. `check` runs each command in the repository and stops at the first that
+fails. `ask` pauses the run.
+
+**Placeholders.** In `input` values, `ask` text and `check` commands: `{name}` is an input of the flow (`--input
+name=value`), `{item}` the current item of `for_each`, `{<id>.outputs}` a step's outputs joined with spaces (with
+commas in `input.files`) and `{<id>.answer}` an `ask` step's answer. An unknown placeholder fails the step; a brace
+that is none of these is left as it is. In a `check` command no value is written into the command: each goes into an
+environment variable that the command refers to (each output separately), so a file name or an idea can never run a
+command, whatever quotes stand around the placeholder (inside single quotes it is not expanded). A `{word}` meant for
+the shell or for `awk` is read as a placeholder; write `{ word }` there.
+
+**Checked before anything runs.** `flows.graph` loads the flow and every routine it reaches through `run` and refuses a
+routine that does not exist or whose persona is off, a `run` of a conduct routine, an `agent` step naming a build skill
+that does not exist, a cycle (`a -> b -> a`) and flows nested deeper than `flows.max_depth`. Only flows count for
+depth; a build routine adds none. `routines check` reports the same. `flow-start` also refuses a `{name}` the flow
+uses when no `--input` gives it.
+
+**Limits.** `flows.max_steps` (50) counts every run, agent and check step at any depth; one more ends the run
+`stopped`. The budget is the flow's `budget_usd`, else `flows.budget_usd` (15). A child flow's budget is the smaller of
+its own and what its parent has left, so a child never raises a parent's limit. Before the next step starts, if any
+enclosing flow has spent its budget or more, the run ends `stopped` with the note `budget`. **A step already running
+is not cut off**: the budget is kept between steps, so one step can take a flow past it. After each step its sessions
+are priced with the ledger; a session that cannot be priced ends the run `stopped`, because cost is never guessed.
+One flow runs at a time per repository.
+
+**Pausing.** An `ask` step pauses the whole tree: the run is `paused`, its question is in the state and the process
+ends. `flow-resume --answer` carries on. An answer of `no` marks the step `skipped` with the note `declined` and ends
+the flow `stopped`; it cannot be resumed. Only `ask` steps pause: a build or agent step cannot ask. A `fail` or
+`stopped` run can be resumed too: steps that passed are not run again, a step left `running` is run again from its
+start, and a stop for steps or budget stays stopped until the setting or the routine's budget allows more.
+
+**The cost tree and report.** `<data>/flows/<run_id>/` holds `state.json` (the tree: each node's path such as
+`build[2]/approve`, kind, status, outputs, answer, own cost, note, sessions and, for a build, its playbook run),
+`runner.json`, `runner.err`, `report.md` and a job file for each step that needs one. A node's own cost is what its own
+sessions cost; the report shows it with the cost of everything below. The app lists a flow run with its report, and
+every build a flow ran carries the flow's run id as `parent`.
+
+**Not done.** Steps in parallel; questions from headless steps (a build or agent step cannot ask); gates for other
+personas (a build a flow runs uses the gate its routine names, started for the session that called the flow).
+
 ## Measuring
 
 Every run records its routine and skills in the ledger. `/orchestra:tune` then compares cost and outcome by

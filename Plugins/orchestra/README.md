@@ -177,6 +177,22 @@ can take a name with `:`. For each value, the build's arguments win, then a rule
 output and the report name the routine, the skills used and the skills their `when` left out, and `/orchestra:create tune`
 lists each routine's runs, passes, fix rounds and cost. The design is [docs/routines-design.md](docs/routines-design.md).
 
+A **flow routine** (`kind = "flow"`) lists `[[step]]` tables that a detached process runs one after another: a build
+or flow routine (`run`), one headless agent following a build skill (`agent`, `tier` cheap or strong), a shell command
+(`check`) or a question for you (`ask`). A step can `need` earlier steps, repeat over the files an earlier step made
+(`for_each = "<step>.outputs"`) and carry on after a failure (`on_fail = "continue"`); `{name}`, `{item}`,
+`{<step>.outputs}` and `{<step>.answer}` fill its `input`, `ask` and `check` (passed as environment variables there). The flow and every
+routine it reaches are checked before anything runs (`routines check`). Run one with `/orchestra:conduct flow <routine>
+[key=value ...]` (`flow-start`, `flow-wait`, `flow-resume`, `flow-stop`, `flow-report` in `scripts/orchestra.py`); the
+report shows what each step cost, and a flow with a `budget_usd` of its own stops before a step that would start past
+it (a step already running is not cut off). Three settings, in `/orchestra:create settings`:
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `flows.max_depth` | `3` | How deep flows may call flows (the flow you start is 1; a build adds none) |
+| `flows.max_steps` | `50` | The most run, agent and check steps in one run, at any depth |
+| `flows.budget_usd` | `15` | Dollars a flow may spend when its routine has no `budget_usd` |
+
 ### The hub: every plugin's app in one place
 
 `/orchestra:info open` opens Orchestra's app. Each installed plugin that declares an `app` in its `persona.json` has

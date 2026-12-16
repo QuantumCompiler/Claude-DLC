@@ -355,7 +355,8 @@ def run_gate(state: dict, data_dir: Path, model: str | None) -> dict:
         want = pb.state_run_dir(state, data_dir) / f"gate-{len(state['gate']['runs']) + 1}.json"
         want.write_text(json.dumps(gate_input(state), indent=2))
         try:
-            run = packs.start(data_dir, GATE_PACK, want, state["session"], model)
+            # a build a flow runs has a made-up session; the review belongs to the session that called the flow
+            run = packs.start(data_dir, GATE_PACK, want, state.get("caller_session") or state["session"], model)
         except packs.PackError as exc:
             raise RunnerError(str(exc)) from None
         with pb.update(data_dir, state["session"]) as box:

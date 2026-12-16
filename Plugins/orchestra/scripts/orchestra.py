@@ -9,13 +9,14 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from decimal import Decimal
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from orchestra_core import appdata, conduct, controller, events, ledger, packs, playbook, routines, runner, runs, servers, statusbar  # noqa: E402
+from orchestra_core import appdata, conduct, controller, events, flows, ledger, packs, playbook, routines, runner, runs, servers, statusbar  # noqa: E402
 from orchestra_core import digest as dg  # noqa: E402
 from orchestra_core import phone  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
@@ -327,6 +328,115 @@ def cmd_build_wait(args) -> int:
         print(runner.wait_instruction(state, data_dir))
         return 0
     return _print_report(data_dir, state)
+
+
+def _step_line(s: dict) -> str:
+    what = (f"run {s['run']}" if "run" in s else f"agent {s['agent']} ({s['tier']})" if "agent" in s
+            else f"check {' && '.join(s['check'])}" if "check" in s else f"ask {s['ask']}")
+    return f"  - {s['id']}: {what}" + (f", for each of {s['for_each']}" if s.get("for_each") else "")
+
+
+def cmd_flow_start(args) -> int:
+    """Check a flow routine, make its run and start it detached; prints the run id and the flow-wait command."""
+    data_dir, loaded = _settings(args)
+    if not loaded["values"]["enabled"]:
+        print("Orchestra is off for this session (ORCHESTRA=off or the 'enabled' setting): the flow does not run.")
+        return 0
+    inputs = {}
+    for pair in args.input:
+        key, eq, value = pair.partition("=")
+        if not eq or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key.strip()):
+            print(f"Orchestra flow could not start: --input takes name=value, not {pair!r}.")
+            return 1
+        inputs[key.strip()] = value
+    try:
+        state = flows.start(data_dir, Path(args.root or _project(args)).resolve(), args.session, args.routine, inputs,
+                            loaded["values"])
+        routine = routines.load(args.routine, Path(state["project"]), data_dir)
+    except (flows.FlowError, routines.RoutineError) as exc:
+        print(f"Orchestra flow could not start: {exc}")
+        return 1
+    print(f"Orchestra flow started: {args.routine} (run {state['run_id']})")
+    print(f"  repository {state['project']}")
+    print("  steps, one after another:")
+    print("\n".join(_step_line(s) for s in routine["step"]))
+    print(f"  budget {ledger.usd(Decimal(state['budget_usd']))}, at most {state['max_steps']} steps: "
+          "a step already running is not cut off when the budget is spent; no step starts after that")
+    print()
+    print(flows.wait_instruction(data_dir, state["run_id"]))
+    return 0
+
+
+def cmd_flow_run(args) -> int:
+    """The detached process flow-start launches; not for a model to run."""
+    return flows.main(cfg.resolve_data_dir(args.data), args.run)
+
+
+def _flow_paused(data_dir: Path, state: dict) -> int:
+    print(f"Orchestra flow paused: {state['routine']} (run {state['run_id']}) asks:\n")
+    print(state["question"]["text"] + "\n")
+    print("Ask the user (AskUserQuestion), then run with Bash exactly, with the answer in place of the "
+          f"placeholder: `{flows.resume_command(data_dir, state['run_id'])}`. An answer of no ends the flow.")
+    return 0
+
+
+def cmd_flow_wait(args) -> int:
+    """Wait for a flow: prints its report when it is over, or its question, or that it is still running."""
+    data_dir, loaded = _settings(args)
+    wait_s = args.wait if args.wait is not None else loaded["values"]["playbook.check_wait_s"]
+    state, progress = flows.wait(data_dir, args.run, wait_s)
+    if state is None:
+        print(f"Orchestra flow: {progress}.")
+        return 2
+    if progress:
+        print(progress + "\n")
+        print(flows.wait_instruction(data_dir, args.run))
+        return 0
+    if state["status"] == "paused":
+        return _flow_paused(data_dir, state)
+    return _print_flow_report(data_dir, state)
+
+
+def _print_flow_report(data_dir: Path, state: dict) -> int:
+    print(flows.write_report(data_dir, state) + f"Report saved: {flows.flow_dir(data_dir, state['run_id']) / 'report.md'}")
+    return 0
+
+
+def cmd_flow_resume(args) -> int:
+    """Answer a paused flow, or take up one that failed or stopped; starts its process again."""
+    data_dir = cfg.resolve_data_dir(args.data)
+    try:
+        state = flows.resume(data_dir, args.run, args.answer)
+    except flows.FlowError as exc:
+        print(f"Orchestra flow: {exc}")
+        return 1
+    if state["status"] != "running":  # an answer of no
+        return _print_flow_report(data_dir, state)
+    print(f"Orchestra flow resumed: {state['routine']} (run {args.run})\n")
+    print(flows.wait_instruction(data_dir, args.run))
+    return 0
+
+
+def cmd_flow_stop(args) -> int:
+    """Stop a running flow: kills its process group and marks it stopped."""
+    data_dir = cfg.resolve_data_dir(args.data)
+    try:
+        state = flows.stop(data_dir, args.run)
+    except flows.FlowError as exc:
+        print(f"Orchestra flow: {exc}")
+        return 1
+    print(f"Orchestra flow stopped: {state['routine']} (run {args.run}).")
+    return 0
+
+
+def cmd_flow_report(args) -> int:
+    """The report of a flow run, as it stands."""
+    data_dir = cfg.resolve_data_dir(args.data)
+    state = flows.load(data_dir, args.run)
+    if state is None:
+        print(f"Orchestra flow: there is no flow run {args.run}.")
+        return 1
+    return _print_flow_report(data_dir, state)
 
 
 def cmd_pack_start(args) -> int:
@@ -672,6 +782,23 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("build-wait", help="wait for this session's one-turn build; prints the report when it ends")
     p.add_argument("--session", required=True)
     p.add_argument("--wait", type=float, help="seconds to wait in this call (default: playbook.check_wait_s)")
+    p = sub.add_parser("flow-start", help="check and start a flow routine in the background (used by /orchestra:conduct)")
+    p.add_argument("--session", required=True)
+    p.add_argument("routine")
+    p.add_argument("--input", action="append", default=[], metavar="NAME=VALUE", help="a value for a {name} the flow uses")
+    p.add_argument("--root", help="the repository the flow works in (default: the project folder)")
+    p = sub.add_parser("flow-run", help="the detached process of a flow run (started by flow-start)")
+    p.add_argument("--run", required=True)
+    p = sub.add_parser("flow-wait", help="wait for a flow run; prints its report, or its question")
+    p.add_argument("--run", required=True)
+    p.add_argument("--wait", type=float, help="seconds to wait in this call (default: playbook.check_wait_s)")
+    p = sub.add_parser("flow-resume", help="answer a paused flow, or take up one that failed or stopped")
+    p.add_argument("--run", required=True)
+    p.add_argument("--answer", help="the answer to the flow's question (required when it is paused)")
+    p = sub.add_parser("flow-stop", help="stop a running flow")
+    p.add_argument("--run", required=True)
+    p = sub.add_parser("flow-report", help="the report of a flow run")
+    p.add_argument("--run", required=True)
     p = sub.add_parser("playbook-report", help="the final report of this session's latest playbook run")
     p.add_argument("--session", required=True)
     p = sub.add_parser("pack-start", help="check and start a job pack run: prints {\"run_id\"}")
@@ -710,7 +837,9 @@ def main(argv: list[str] | None = None) -> int:
                 "playbook-report": cmd_playbook_report,
                 "build-runner": cmd_build_runner, "build-wait": cmd_build_wait,
                 "pack-start": cmd_pack_start, "pack-run": cmd_pack_run, "pack-wait": cmd_pack_wait,
-                "pack-stop": cmd_pack_stop,
+                "pack-stop": cmd_pack_stop, "flow-start": cmd_flow_start, "flow-run": cmd_flow_run,
+                "flow-wait": cmd_flow_wait, "flow-resume": cmd_flow_resume, "flow-stop": cmd_flow_stop,
+                "flow-report": cmd_flow_report,
                 "playbook-next": cmd_playbook_next, "tune": cmd_tune, "why": cmd_why,
                 "app-data": cmd_app_data, "statusbar": cmd_statusbar, "conduct": cmd_conduct, "routines": cmd_routines, "verify": cmd_verify, "info": cmd_info, "settings": cmd_settings, "servers": cmd_servers}
     try:

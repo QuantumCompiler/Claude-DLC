@@ -2,8 +2,9 @@
 
 A build skill is a Markdown file: front matter (name, applies, when) and the sections it adds to a build's rules
 (## Rules, ## Files, ## Inventory, ## Review). A routine is a TOML file naming its skills and how the build runs;
-a routine of kind "conduct" describes a conductor instead. A project's own files, in <project>/.claude/orchestra/,
-win over yours, in the data folder, of the same name.
+a routine of kind "conduct" describes a conductor instead, and one of kind "flow" lists ordered steps that a detached
+process runs one after another (flows.py). A project's own files, in <project>/.claude/orchestra/, win over yours, in
+the data folder, of the same name.
 
 Standard library only. No model calls: a skill's `when` globs decide whether it joins a build.
 """
@@ -34,6 +35,12 @@ CONDUCT_KEYS = {"name": str, "kind": str, "description": str, "unit": str, "titl
 # The keys of one table in a conduct routine's [[units]] and [[standing]] lists, and which of them are required.
 UNIT_KEYS = {"name": True, "folder": False, "title": False, "build_routine": False}
 STANDING_KEYS = {"name": True, "covers": True}
+# A flow routine: its own keys, and the keys of one [[step]] table.
+FLOW_KEYS = ("name", "kind", "description", "budget_usd", "step")
+STEP_KEYS = ("id", "run", "agent", "check", "ask", "needs", "for_each", "input", "tier", "on_fail", "check_timeout")
+STEP_DOES = ("run", "agent", "check", "ask")
+STEP_ID_RE = re.compile(r"[A-Za-z0-9_-]+")
+FOR_EACH_RE = re.compile(r"([A-Za-z0-9_-]+)\.outputs")
 
 
 class RoutineError(Exception):
@@ -193,8 +200,12 @@ def parse_routine(text: str, path: Path | None = None) -> dict:
         raise RoutineError(f"The routine is not valid TOML{where}: {exc}") from None
     data.setdefault("name", path.stem if path else "")
     data.setdefault("kind", "build")
-    if data["kind"] not in ("build", "conduct"):
-        raise RoutineError(f"A routine's kind is 'build' or 'conduct', not {data['kind']!r}{where}.")
+    if data["kind"] not in ("build", "conduct", "flow"):
+        raise RoutineError(f"A routine's kind is 'build', 'conduct' or 'flow', not {data['kind']!r}{where}.")
+    if data["kind"] == "flow":
+        _parse_flow(data, where)
+        data["path"] = str(path) if path else None
+        return data
     keys = BUILD_KEYS if data["kind"] == "build" else CONDUCT_KEYS
     for k, v in data.items():
         if k not in keys:
@@ -235,6 +246,89 @@ def parse_routine(text: str, path: Path | None = None) -> dict:
                 _table(entry, key, i, allowed, seen, data["name"], where)
     data["path"] = str(path) if path else None
     return data
+
+
+def _parse_flow(data: dict, where: str) -> None:
+    """A flow routine's keys and its [[step]] tables; fills in each step's defaults."""
+    name = data["name"]
+    for k in data:
+        if k not in FLOW_KEYS:
+            raise RoutineError(f"Unknown key {k!r} in flow routine {name!r}{where}. Known: {', '.join(FLOW_KEYS)}.")
+    for k in ("name", "kind", "description"):
+        if k in data and not isinstance(data[k], str):
+            raise RoutineError(f"{k!r} in routine {name!r} must be a str{where}.")
+    if not NAME_RE.fullmatch(name):
+        raise RoutineError(f"A routine needs a name of letters, digits, '-', '_' or '.'{where}.")
+    if "budget_usd" in data:
+        b = data["budget_usd"]
+        if isinstance(b, bool) or not isinstance(b, (int, float)) or not b > 0:
+            raise RoutineError(f"'budget_usd' in flow routine {name!r} must be a number above zero{where}.")
+    steps = data.get("step")
+    if not isinstance(steps, list) or not steps or not all(isinstance(s, dict) for s in steps):
+        raise RoutineError(f"Flow routine {name!r} needs one or more steps, each a [[step]] table{where}.")
+    seen: list[str] = []
+    for i, s in enumerate(steps, 1):
+        _step(s, i, seen, name, where)
+        seen.append(s["id"])
+
+
+def _step(s: dict, i: int, earlier: list[str], flow: str, where: str) -> None:
+    """One [[step]] table of a flow routine."""
+    label = f"step {i}" + (f" ({s['id']!r})" if isinstance(s.get("id"), str) else "")
+    here = f"{label} of flow routine {flow!r}{where}"
+    for k in s:
+        if k not in STEP_KEYS:
+            raise RoutineError(f"Unknown key {k!r} in {here}. Known: {', '.join(STEP_KEYS)}.")
+    if not isinstance(s.get("id"), str) or not STEP_ID_RE.fullmatch(s["id"]):
+        raise RoutineError(f"The {here} needs an 'id' of letters, digits, '-' or '_'.")
+    if s["id"] in earlier:
+        raise RoutineError(f"The id {s['id']!r} is used twice in flow routine {flow!r}{where}.")
+    does = [k for k in STEP_DOES if k in s]
+    if len(does) != 1:
+        raise RoutineError(f"The {here} must have exactly one of run, agent, check or ask.")
+    for k in ("run", "agent", "ask", "for_each", "tier", "on_fail"):
+        if k in s and (not isinstance(s[k], str) or not s[k].strip()):
+            raise RoutineError(f"{k!r} in {here} must be a non-empty string.")
+    if "check" in s and (not isinstance(s["check"], list) or not s["check"]
+                         or not all(isinstance(x, str) and x.strip() for x in s["check"])):
+        raise RoutineError(f"'check' in {here} must be a non-empty list of command strings.")
+    needs = s.get("needs", [])
+    if not isinstance(needs, list) or not all(isinstance(x, str) for x in needs):
+        raise RoutineError(f"'needs' in {here} must be a list of step ids.")
+    for n in needs:
+        if n not in earlier:
+            raise RoutineError(f"'needs' in {here} names {n!r}, which is not an earlier step.")
+    if "for_each" in s:
+        m = FOR_EACH_RE.fullmatch(s["for_each"])
+        if not m or m.group(1) not in earlier:
+            raise RoutineError(f"'for_each' in {here} must be \"<earlier step id>.outputs\".")
+        if "ask" in s:
+            raise RoutineError(f"An ask step cannot have 'for_each' ({here}).")
+        if m.group(1) not in needs:
+            needs = [*needs, m.group(1)]
+    s["needs"] = needs
+    if "input" in s:
+        if not any(k in s for k in ("run", "agent")):
+            raise RoutineError(f"'input' in {here} goes only with run or agent.")
+        if not isinstance(s["input"], dict) or not all(isinstance(v, str) for v in s["input"].values()):
+            raise RoutineError(f"'input' in {here} must be a table of string values.")
+    if "tier" in s:
+        if "agent" not in s:
+            raise RoutineError(f"'tier' in {here} goes only with agent.")
+        if s["tier"] not in ("cheap", "strong"):
+            raise RoutineError(f"'tier' in {here} is 'cheap' or 'strong'.")
+    elif "agent" in s:
+        s["tier"] = "cheap"
+    if s.setdefault("on_fail", "stop") not in ("stop", "continue"):
+        raise RoutineError(f"'on_fail' in {here} is 'stop' or 'continue'.")
+    if "check_timeout" in s:
+        t = s["check_timeout"]
+        if "check" not in s:
+            raise RoutineError(f"'check_timeout' in {here} goes only with check.")
+        if isinstance(t, bool) or not isinstance(t, int) or not 30 <= t <= 4 * 3600:
+            raise RoutineError(f"'check_timeout' in {here} must be a whole number between 30 and 14400.")
+    elif "check" in s:
+        s["check_timeout"] = 600
 
 
 def _table(entry, key: str, i: int, allowed: dict[str, bool], seen: set[str], routine: str, where: str) -> None:
@@ -297,7 +391,13 @@ def load(name: str, project: Path | None, data_dir: Path, kind: str | None = Non
         r["name"] = name
         root = personas.find(pid)
         if root is not None:  # `{persona}` in a check command is the persona's folder, shell-quoted
-            r["check"] = [c.replace("{persona}", shlex.quote(str(root))) for c in r.get("check", [])]
+            quoted = shlex.quote(str(root))
+            if r["kind"] == "flow":  # the same in the check steps of a flow
+                for s in r["step"]:
+                    if "check" in s:
+                        s["check"] = [c.replace("{persona}", quoted) for c in s["check"]]
+            else:
+                r["check"] = [c.replace("{persona}", quoted) for c in r.get("check", [])]
     if kind and r["kind"] != kind:
         raise RoutineError(f"Routine {name!r} is a {r['kind']} routine, not a {kind} routine.")
     return r
@@ -448,6 +548,8 @@ def check(project: Path | None, data_dir: Path, name: str | None = None) -> list
                     playbook.parse_review_gate(r["review_gate"])
                 except playbook.PlaybookError as exc:
                     problems.append(f"Routine {n!r}: {exc}")
+        elif r["kind"] == "flow":
+            problems += _flow_problems(n, project, data_dir)
         else:
             b = r.get("build_routine")
             if b and not _is_build(b, found):
@@ -458,6 +560,22 @@ def check(project: Path | None, data_dir: Path, name: str | None = None) -> list
                     problems.append(f"Conduct routine {n!r}: unit {u['name']!r} names build routine {ub!r}, "
                                     "which does not exist (or is not a build routine).")
     return problems
+
+
+def _flow_problems(name: str, project: Path | None, data_dir: Path) -> list[str]:
+    """The call-graph problems of one flow routine (flows.graph)."""
+    from . import flows  # late: flows imports this module
+    from . import settings as cfg
+
+    try:
+        values = cfg.load(data_dir, project)["values"]
+    except cfg.SettingsError:
+        values = cfg.load_defaults()
+    try:
+        flows.graph(name, project, data_dir, values)
+    except flows.FlowError as exc:
+        return [str(exc)]
+    return []
 
 
 def _is_build(name: str, found: dict[str, tuple[Path, str]]) -> bool:
@@ -478,7 +596,9 @@ def listing(project: Path | None, data_dir: Path) -> str:
     for n, (f, source) in sorted(found.items()):
         try:
             r = parse_routine(f.read_text(), f)
-            what = r.get("description") or (f"{len(r['skills'])} skill(s)" if r["kind"] == "build" else f"one session per {r['unit']}")
+            what = r.get("description") or (f"{len(r['skills'])} skill(s)" if r["kind"] == "build"
+                                            else f"{len(r['step'])} step(s)" if r["kind"] == "flow"
+                                            else f"one session per {r['unit']}")
             lines.append(f"  {n:24} {r['kind']:8} {source:8} {what}")
         except RoutineError as exc:
             lines.append(f"  {n:24} {'?':8} {source:8} BROKEN: {exc}")
@@ -521,6 +641,27 @@ def show(name: str, project: Path | None, data_dir: Path, files: list[str] | Non
         if r.get("standing"):
             lines += ["", "Standing sessions:"]
             lines += [f"  {s['name']}: covers {s['covers']}" for s in r["standing"]]
+        return "\n".join(lines)
+    if r["kind"] == "flow":
+        lines.append(f"  budget         {('$' + str(r['budget_usd'])) if 'budget_usd' in r else '(flows.budget_usd)'}")
+        lines += ["", "Steps:"]
+        for s in r["step"]:
+            if "run" in s:
+                what = f"run {s['run']}"
+            elif "agent" in s:
+                what = f"agent {s['agent']} ({s['tier']})"
+            elif "check" in s:
+                what = f"check {' && '.join(s['check'])} (each stopped after {s['check_timeout']} s)"
+            else:
+                what = f"ask {s['ask']}"
+            lines.append(f"  {s['id']}: {what}")
+            if s["needs"]:
+                lines.append(f"      needs     {', '.join(s['needs'])}")
+            if s.get("for_each"):
+                lines.append(f"      for_each  {s['for_each']}")
+            for k, v in s.get("input", {}).items():
+                lines.append(f"      input     {k} = {v}")
+            lines.append(f"      on_fail   {s['on_fail']}")
         return "\n".join(lines)
     known = skills(project, data_dir, persona_of(name))
     lines += [f"  check          {' && '.join(r['check'])}"
