@@ -11,6 +11,10 @@ Build and review are kept apart. Needs Orchestra 0.18.0.
   for with no routine or rules file.
 - With All projects picked, the build side shows every project's build files.
 
+## 0.17.1
+
+- With Orchestra installed, the Foundry button above the prompt gives way to the Orchestra button.
+
 ## 0.17.0
 
 Foundry's app is both sides, building and reviewing. Needs Orchestra 0.17.0.
