@@ -2,7 +2,7 @@
 
 Counsel Review is a Claude Code plugin that reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
-Status: version 0.10.1 (see the [changelog](CHANGELOG.md)).
+Status: version 0.10.2 (see the [changelog](CHANGELOG.md)).
 
 Each review records which project it belongs to: the repository being reviewed, not the temporary checkout. The plugin writes the number of reviews per project to `~/.claude/hub` (or the folder in `CLAUDE_HUB_DIR`), counts only, never code or findings.
 

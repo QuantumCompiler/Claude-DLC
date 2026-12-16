@@ -350,7 +350,7 @@ class RunTest(AutoCase):
         self.assertEqual(cmd[:3], ['claude', '-p', f'/counsel-review:review peer {URL} --routine default --clone'])
         self.assertEqual(cmd[cmd.index('--permission-mode') + 1], 'dontAsk')
         allowed = cmd[cmd.index('--allowedTools') + 1:cmd.index('--no-session-persistence')]
-        self.assertIn('Bash(git *)', allowed)
+        self.assertFalse([a for a in allowed if a.startswith('Bash(git')])
         self.assertTrue(any(a.startswith('Edit(//') for a in allowed))
         self.assertFalse(any(a in ('Bash', 'Bash(*)', 'Bash(gh *)') for a in allowed))
         self.assertIn('--diff-only', auto.review_args(auto.normalized(policy(copy='diff')), self.waiting()))

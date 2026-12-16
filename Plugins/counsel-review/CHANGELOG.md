@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.2
+
+- Security: reviewers no longer get `git *`. A prompt injected by the code under review could have used it to run
+  any command. They read git through `counsel.py git`, which allows only reading subcommands.
+- Security: a review that runs on its own (automatic, gate or MCP) can no longer post, or change settings,
+  policies, routines or skills, through `counsel.py`.
+
 ## 0.10.1
 
 - Internal: the project of a PR/MR link comes from the shared module's `from_remote`. No change in behaviour.

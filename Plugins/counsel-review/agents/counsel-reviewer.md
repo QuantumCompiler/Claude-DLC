@@ -12,10 +12,12 @@ You are given: the skill's name and the path of its file, the run folder, the re
 
 **Attached context** is there so you judge the change against what was intended: read what bears on your skill's concern (for a folder, look around first and read only what matters). A change that goes against the attached spec or notes is worth a finding; say which file says so in `beyond_diff`. Never point a finding at an attached file: findings are on the reviewed code only.
 
+`<git>` below is the git command you are given (counsel-review's own, which only reads: `diff`, `log`, `show`, `blame`, `ls-files`, `rev-parse`, `cat-file`, `merge-base`). Never run plain `git` or any other shell command.
+
 How to work:
 
 1. Read the skill's file. Its **Investigate**, **Levels** and **Not a finding** sections are your brief; its **Example** shows the shape and tone of a finding.
-2. Read the change for your files: `git -C <review_root> diff <base_sha> -- <files>`. Then read each changed function or block **whole** in `review_root`, not just the changed lines.
+2. Read the change for your files: `<git> -C <review_root> diff <base_sha> -- <files>`. Then read each changed function or block **whole** in `review_root`, not just the changed lines.
 
    **Diff-only review** (you are given `diff_file` and no `review_root`): there is no checkout. Read your files' parts of `diff_file`; that is all of the code you have. Point findings only at new-side lines the diff shows (added lines or the context lines around them), numbered as in its `@@ +N` hunk headers; findings on other lines are thrown away. Don't claim what the rest of the repository does: when a finding depends on code you can't see, say so in `evidence` and lower `confidence`. `also` spots must be lines the diff shows too.
 3. Investigate beyond the diff, as the skill asks: grep for callers and uses, read the tests, read the config and docs that bear on it. This is what makes the review worth having. Record what you found in `beyond_diff`.
