@@ -1,12 +1,13 @@
 # One Charter change, built by Orchestra: the plugin that makes a project's atlas (docs/project-atlas-design.md).
 name = "charter"
 description = "One Charter change: standard-library Python, the atlas keeps its own look, valid manifests, every test passing"
-skills = ["atlas-plugin"]
+skills = ["atlas-plugin", "skill-folder"]
 check = [
+  "test ! -d Plugins/charter/skills || python3 .claude/orchestra/checks/check_skill.py Plugins/charter/skills/*",
   "(cd Plugins/charter && python3 tests/run.py)",
   "(cd Plugins/charter && python3 -m unittest discover -s tests)",
   "claude plugin validate Plugins/charter",
 ]
 check_timeout = 600
 max_rounds = 2
-notes = """Charter is a Claude Code plugin (Plugins/charter) that builds a project's Project Atlas, one page published as a Claude artifact, from the project's own files or tracker. The design and its step-by-step plan are docs/project-atlas-design.md. It grows out of Skills/create-project-atlas, which stays untouched until the plugin ships."""
+notes = """Charter is a Claude Code plugin (Plugins/charter) that builds a project's Project Atlas, one page published as a Claude artifact, from the project's own files or tracker. The design and its step-by-step plan are docs/project-atlas-design.md. It replaced the create-project-atlas skill; its three commands are in Plugins/charter/skills."""

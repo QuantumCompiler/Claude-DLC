@@ -1,11 +1,10 @@
-# The skills under Skills/: create-mvvm-architecture, create-project-atlas, create-project-structure.
-# The check is the same for all three: every skill folder is valid, and the atlas's own tests pass.
+# The skills under Skills/: create-mvvm-architecture, create-project-structure.
+# The check is the same for both: every skill folder is valid.
 name = "skill"
 description = "One change to a skill in Skills/: a valid skill folder, its references and scripts, its tests"
-skills = ["skill-folder", "atlas-builder"]
+skills = ["skill-folder"]
 check = [
   "python3 .claude/orchestra/checks/check_skill.py Skills/*",
-  "cd Skills/create-project-atlas && python3 tests/run.py",
 ]
 check_timeout = 300
 max_rounds = 2
