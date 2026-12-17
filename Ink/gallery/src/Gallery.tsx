@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
-  ActionBar, AppShell, Badge, Banner, Button, Card, Code, Dialog, Diff, EmptyState, Grid, Icon, IconButton, LevelBadge, Markdown, Mono, PageHeader, Panel,
+  ActionBar, AppShell, Badge, Banner, Button, Card, Code, Dialog, Diff, EmptyState, Grid, Icon, IconButton, LevelBadge, LinkCard, Markdown, Mono, PageHeader, Panel,
   Progress, QrCode, SearchBar, Section, Segmented, Select, SideNav, Spinner, Stack, StatCard, TabBar, Table, Tabs, TextArea, TextField, Toast, Toggle,
   useTheme, type Column, type IconName, type Level, type Theme,
 } from '@ink/react'
@@ -303,6 +303,12 @@ function Cards() {
             <Progress label="Last build: review" value={0.8} />
           </Stack>
         </Card>
+      </Grid>
+      <Grid min="200px">
+        <LinkCard href="#" title="Atlas" subtitle="The whole card is one link">
+          <p style={{ color: 'var(--ink-text-dim)' }}>Hover or tab to it.</p>
+        </LinkCard>
+        <LinkCard href="#" title="Roadmap" subtitle="Another link card" aside={<Badge tone="accent">New</Badge>} />
       </Grid>
       <Card title="Every badge">
         <Stack row gap={2} wrap>

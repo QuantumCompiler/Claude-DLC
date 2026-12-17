@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.4
+
+- **Atlas tiles.** The atlas cards on the hub's Charter page and on a project's page are now tiles in a wrapping grid,
+  built on Ink's shared `LinkCard`. A tile is still one link with a focus ring; a project with no atlas keeps a plain
+  tile that says so.
+
 ## 0.21.3
 
 - **An atlas card is one link.** On the hub's Charter page, and on a project's page, a card for a published atlas opens it

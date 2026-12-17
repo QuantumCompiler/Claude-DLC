@@ -27,6 +27,8 @@ export const tokens = {
     "radius-l": "12px",
     "radius-pill": "999px",
     "border": "1px",
+    "focus-width": "2px",
+    "focus-offset": "2px",
     "control-height": "32px",
     "control-height-s": "26px",
     "row-height": "32px",
@@ -108,7 +110,7 @@ export const tokens = {
   }
 } as const
 
-export type TokenName = "font-ui" | "font-mono" | "text-xs" | "text-s" | "text-m" | "text-l" | "text-xl" | "text-2xl" | "weight-regular" | "weight-strong" | "leading" | "leading-tight" | "space-1" | "space-2" | "space-3" | "space-4" | "space-5" | "space-6" | "space-7" | "space-8" | "radius-xs" | "radius-s" | "radius-m" | "radius-l" | "radius-pill" | "border" | "control-height" | "control-height-s" | "row-height" | "nav-width" | "content-max" | "motion-fast" | "motion-base" | "ease" | "surface-0" | "surface-1" | "surface-2" | "surface-hover" | "text" | "text-dim" | "text-faint" | "line" | "line-strong" | "accent" | "accent-hover" | "accent-text" | "accent-soft" | "accent-ink" | "focus" | "ok" | "ok-soft" | "warn" | "warn-soft" | "bad" | "bad-soft" | "info" | "info-soft" | "level-critical" | "level-critical-soft" | "level-medium" | "level-medium-soft" | "level-low" | "level-low-soft" | "qr-ink" | "qr-paper" | "shadow-popover" | "scrim"
+export type TokenName = "font-ui" | "font-mono" | "text-xs" | "text-s" | "text-m" | "text-l" | "text-xl" | "text-2xl" | "weight-regular" | "weight-strong" | "leading" | "leading-tight" | "space-1" | "space-2" | "space-3" | "space-4" | "space-5" | "space-6" | "space-7" | "space-8" | "radius-xs" | "radius-s" | "radius-m" | "radius-l" | "radius-pill" | "border" | "focus-width" | "focus-offset" | "control-height" | "control-height-s" | "row-height" | "nav-width" | "content-max" | "motion-fast" | "motion-base" | "ease" | "surface-0" | "surface-1" | "surface-2" | "surface-hover" | "text" | "text-dim" | "text-faint" | "line" | "line-strong" | "accent" | "accent-hover" | "accent-text" | "accent-soft" | "accent-ink" | "focus" | "ok" | "ok-soft" | "warn" | "warn-soft" | "bad" | "bad-soft" | "info" | "info-soft" | "level-critical" | "level-critical-soft" | "level-medium" | "level-medium-soft" | "level-low" | "level-low-soft" | "qr-ink" | "qr-paper" | "shadow-popover" | "scrim"
 
 /** A token as a CSS value: var(--ink-<name>). */
 export function ink(name: TokenName): string {
