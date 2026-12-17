@@ -14,6 +14,8 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 import { buttonRow } from '../vendor/ink-mod/buttonRow'
 import { notice, oldName, renamed, typedByPerson, typedLine, typedOld } from '../src/oldnames'
 import type { OldName } from '../src/oldnames'
+import { mobileLines, mobileStale } from '../src/mobile'
+import type { MobileLine, MobileState } from '../src/mobile'
 import { BROWSER, answerText, tabFor } from '../src/pane'
 import { SKIPPED_FOR, orchestraAgent, statusWord } from '../src/statusline'
 import type { BarState } from '../src/statusline'
@@ -30,6 +32,12 @@ let poll: Timer | undefined
 let reading = false
 let python: { path: string; root: string; env: Record<string, string> } | undefined
 let cwd: string | undefined
+/** The iPhone's band: open or not, what `orchestra.py mobile` last said, and when it was read (ms). */
+let mobileOpen = false
+let mobileState: MobileState | undefined
+let mobileFailure: string | undefined
+let mobileReadAt: number | undefined
+let mobileReading = false
 /** The settings page's server, while it runs. */
 type PageServer = { base: string; url: string; token: string; proc: AsyncGenerator<unknown, unknown> }
 let settingsPage: PageServer | undefined
@@ -283,9 +291,31 @@ export const register: Register = on => {
 
   // The Orchestra button above the prompt: a press opens the app, with no model call. The row is the shared
   // one (Ink/mod/buttonRow.tsx): other plugins that use it add their buttons to the same row.
+  // On the iPhone there is no browser pane: the press opens a short summary under the button instead.
   on('ui.render', { plugin: 'orchestra', component: 'openButton' }, ($, e) => {
+    const key = `claude-dlc-button-hub-orchestra-${e.requestId}`
+    if (e.surface === 'mobile') {
+      const { Box, Text, Button, Link } = $.ui.resolve(e)
+      // The lines nest one inside the next, so no list of children needs a key (a Text takes none).
+      const draw = (lines: MobileLine[]): ReturnType<typeof Box> | null => {
+        const [line, ...rest] = lines
+        if (line === undefined) return null
+        return (
+          <Box flexDirection="column">
+            {line.kind === 'link' ? <Link href={line.url}>{line.text}</Link> : <Text>{line.text}</Text>}
+            {draw(rest)}
+          </Box>
+        )
+      }
+      return (
+        <Box flexDirection="column">
+          <Button key={key} label="◆ Orchestra" onPress={() => void pressedMobile($)} />
+          {mobileOpen ? draw(mobileLines(mobileState, mobileFailure)) : null}
+        </Box>
+      )
+    }
     const { Button } = $.ui.resolve(e)
-    return <Button key={`claude-dlc-button-hub-orchestra-${e.requestId}`} label="◆ Orchestra" onPress={() => void pressed($)} />
+    return <Button key={key} label="◆ Orchestra" onPress={() => void pressed($)} />
   })
   buttonRow(on)
 }
@@ -325,6 +355,42 @@ async function pressed($: EngineInterface): Promise<void> {
   } catch (error) {
     $.ui.toast(failed('Could not open Orchestra', error))
   }
+}
+
+/** A press of the button on the iPhone: opens or closes the summary (never the browser pane). */
+async function pressedMobile($: EngineInterface): Promise<void> {
+  mobileOpen = !mobileOpen
+  if (!mobileOpen) {
+    $.ui.invalidate('ui.render')
+    return
+  }
+  await readMobile($)
+}
+
+/** Reads `orchestra.py mobile`, at most once every 20 seconds, and draws the band again. */
+async function readMobile($: EngineInterface): Promise<void> {
+  const now = await $.clock.now()
+  if (mobileReading || !mobileStale(mobileReadAt, now)) {
+    $.ui.invalidate('ui.render')
+    return
+  }
+  mobileReading = true
+  try {
+    const py = await locatePython($)
+    const ran = await $.process.run(
+      [py.path, `${py.root}/scripts/orchestra.py`, ...(cwd === undefined ? [] : ['--project', cwd]), 'mobile'],
+      { env: py.env, timeoutMs: 15_000 },
+    )
+    mobileState = JSON.parse(ran.stdout) as MobileState
+    mobileFailure = ran.exitCode === 0 ? undefined : `orchestra.py mobile exited ${ran.exitCode}`
+    // Only a read that worked holds the next one off for 20 seconds; a failed read may be tried again at once.
+    if (mobileFailure === undefined) mobileReadAt = now
+  } catch (error) {
+    mobileFailure = error instanceof Error ? error.message : String(error)
+  } finally {
+    mobileReading = false
+  }
+  $.ui.invalidate('ui.render')
 }
 
 /** A typed hidden old name: says the new one in one line, and runs it just after. */

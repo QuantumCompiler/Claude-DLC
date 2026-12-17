@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from orchestra_core import appdata, conduct, controller, events, flows, ledger, packs, playbook, routines, runner, runs, servers, statusbar  # noqa: E402
 from orchestra_core import digest as dg  # noqa: E402
+from orchestra_core import mobile  # noqa: E402
 from orchestra_core import phone  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 from orchestra_core.ledger import usd  # noqa: E402
@@ -718,6 +719,17 @@ def cmd_statusbar(args) -> int:
     return 0
 
 
+def cmd_mobile(args) -> int:
+    """JSON for the button on the iPhone (orchestra_core/mobile.py). Always prints JSON and exits 0."""
+    try:
+        out = mobile.summary(cfg.resolve_data_dir(args.data))
+    except Exception as exc:  # the band must say why, never go blank
+        out = {"phone": {"on": False, "port": 0, "addresses": []}, "runs": {"running": 0, "last": []},
+               "cost": {"usd": 0.0}, "error": f"{type(exc).__name__}: {exc}"}
+    print(json.dumps(out))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="orchestra")
     parser.add_argument("--data", help="data folder (default: $CLAUDE_PLUGIN_DATA)")
@@ -765,6 +777,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("statusbar", help="JSON for the status line (used by the mod)")
     p.add_argument("--session", required=True)
     p.add_argument("--since", type=float, default=0.0, help="session start, seconds since the epoch")
+    sub.add_parser("mobile", help="JSON for the button on the iPhone (used by the mod)")
     p = sub.add_parser("playbook-start", help="open a playbook run (used by /orchestra:port)")
     p.add_argument("--session", required=True)
     p.add_argument("rest", nargs=argparse.REMAINDER)
@@ -841,7 +854,7 @@ def main(argv: list[str] | None = None) -> int:
                 "flow-wait": cmd_flow_wait, "flow-resume": cmd_flow_resume, "flow-stop": cmd_flow_stop,
                 "flow-report": cmd_flow_report,
                 "playbook-next": cmd_playbook_next, "tune": cmd_tune, "why": cmd_why,
-                "app-data": cmd_app_data, "statusbar": cmd_statusbar, "conduct": cmd_conduct, "routines": cmd_routines, "verify": cmd_verify, "info": cmd_info, "settings": cmd_settings, "servers": cmd_servers}
+                "app-data": cmd_app_data, "statusbar": cmd_statusbar, "mobile": cmd_mobile, "conduct": cmd_conduct, "routines": cmd_routines, "verify": cmd_verify, "info": cmd_info, "settings": cmd_settings, "servers": cmd_servers}
     try:
         return handlers[args.command](args)
     except (cfg.SettingsError, ledger.LedgerError) as exc:
