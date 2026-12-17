@@ -1,0 +1,8 @@
+.atlas-card { display: block; color: inherit; text-decoration: none; border-radius: var(--ink-radius-l); }
+.atlas-card:hover { text-decoration: none; }
+.atlas-card:focus-visible { outline: 2px solid var(--ink-focus); outline-offset: 2px; border-radius: var(--ink-radius-l); }
+.atlas-card:focus-visible > div { border-color: var(--ink-line-strong); }
+.atlas-card-body { display: flex; flex-direction: column; gap: var(--ink-space-2); overflow-wrap: anywhere; }
+.atlas-card-go { color: var(--ink-accent-ink); }
+.atlas-card:hover .atlas-card-go { text-decoration: underline; }
+.atlas-card-note { color: var(--ink-text-dim); font-size: var(--ink-text-s); }
