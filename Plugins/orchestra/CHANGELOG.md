@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.21.5
+
+- **On the iPhone, the button opens a summary.** A phone has no browser pane, so a press of **◆ Orchestra** there now opens
+  a short summary under the button: the Mac's phone address as a link (or where to turn phone access on), how many runs
+  are going and the last three, and what the recent sessions cost. The sign-in code is not shown: it stays on your Mac
+  (`/orchestra:info`). A second press closes it. Everywhere else the button works as before. New `orchestra.py mobile`
+  prints the summary as JSON.
+
 ## 0.21.4
 
 - **Atlas tiles.** The atlas cards on the hub's Charter page and on a project's page are now tiles in a wrapping grid,

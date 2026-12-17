@@ -252,7 +252,7 @@ Every figure is computed from Claude Code's own session records and the prices i
 
 ## The app
 
-`/orchestra:info open`, or the **◆ Orchestra** button above the prompt, opens a local web app in the desktop app's browser pane (in a terminal, your browser). In the desktop app Orchestra opens the pane itself, with no model call, and reuses a tab already showing the app.
+`/orchestra:info open`, or the **◆ Orchestra** button above the prompt, opens a local web app in the desktop app's browser pane (in a terminal, your browser). In the desktop app Orchestra opens the pane itself, with no model call, and reuses a tab already showing the app. On the iPhone, which has no browser pane, the button opens a short summary instead: the phone address as a link (or where to turn phone access on), the runs going now and the last three, and the cost of the recent sessions. It never shows the sign-in code (that is on your Mac, in `/orchestra:info`); `orchestra.py mobile` prints it as JSON.
 
 **The app's look.** If `<data folder>/ui/custom.css` exists, the page links it after its own styles (served at `/custom.css`; no other file of `ui/` is served). `/orchestra:create look <change>` writes only that file, overriding Ink's `--ink-*` custom properties, and "reset the look" deletes it. A change CSS cannot make (a new page, a moved control) is a change to the plugin: `create` says so and offers to make it in a clone of the repository.
 
@@ -346,7 +346,7 @@ Every setting, with its default and what it does, is in [config/settings.default
 | `.claude-plugin/marketplace.json` | Local marketplace entry for installing from this folder |
 | `skills/` | The three slash commands (`conduct`, `create`, `info`, each a router with `references/`), the hidden skills (`build`, `port`, `routines`, `run`) |
 | `hooks/` | Gatekeeper hooks (Task 04), and the mod (`register.tsx`): status line, the **◆ Orchestra** button (the shared button row), and starting the settings page |
-| `src/` | The mod's pure logic: `statusline.ts`, `settings.ts`, `oldnames.ts` |
+| `src/` | The mod's pure logic: `statusline.ts`, `mobile.ts`, `settings.ts`, `oldnames.ts` |
 | `scripts/` | Local scripts: settings, ledger, cache, controller, the settings page's server, and the job pack engine (`orchestra_core/packs.py`: `pack-start`, `pack-wait` and `pack-stop`: agents in parallel, a sign-in check, `cost_usd` in the result; nothing calls it yet, see `docs/job-packs-design.md`). A session start writes `<hub>/engine.json`. No model calls. |
 | `app/` | The app's source (React 19 + TypeScript, built by Vite into the committed `app/dist/`) |
 | `app/vendor/ink/` | Ink's tokens and components, copied by `node Ink/scripts/sync.mjs Plugins/orchestra/app`; never edited by hand |
