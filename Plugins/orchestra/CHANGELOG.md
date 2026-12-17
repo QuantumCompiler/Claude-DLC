@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.3
+
+- **An atlas card is one link.** On the hub's Charter page, and on a project's page, a card for a published atlas opens it
+  anywhere you click (in the default browser, as before), by keyboard too, with a focus ring and a hover state. The card
+  holds nothing else to click. A project with no published atlas has a plain card that says so.
+
 ## 0.21.2
 
 - **Flows repeat in numeric order.** A flow step with `for_each` now takes its files in natural order, so
