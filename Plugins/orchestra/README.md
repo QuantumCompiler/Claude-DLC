@@ -328,6 +328,7 @@ It shows, for example, `orchestra $0.3259 · 1 sub-agent`.
 - For one session: start Claude Code with `ORCHESTRA=off` in the environment, for example `ORCHESTRA=off claude`.
 - Until changed: put `{"enabled": false}` in `settings.json` in the data folder (`/orchestra:info status` shows where it is).
 - Completely: `claude plugin disable orchestra@orchestra-local --scope local`.
+- The temporary phone probe (0.21.6, writes `phone-probe.log` in the data folder; read it with `orchestra.py probe --read`): `touch <data folder>/phone-probe.off`, or `PHONE_PROBE = false` in `hooks/register.tsx`.
 
 ## Settings
 
@@ -346,7 +347,7 @@ Every setting, with its default and what it does, is in [config/settings.default
 | `.claude-plugin/marketplace.json` | Local marketplace entry for installing from this folder |
 | `skills/` | The three slash commands (`conduct`, `create`, `info`, each a router with `references/`), the hidden skills (`build`, `port`, `routines`, `run`) |
 | `hooks/` | Gatekeeper hooks (Task 04), and the mod (`register.tsx`): status line, the **◆ Orchestra** button (the shared button row), and starting the settings page |
-| `src/` | The mod's pure logic: `statusline.ts`, `mobile.ts`, `settings.ts`, `oldnames.ts` |
+| `src/` | The mod's pure logic: `statusline.ts`, `mobile.ts`, `settings.ts`, `oldnames.ts`, `probe.ts` (temporary) |
 | `scripts/` | Local scripts: settings, ledger, cache, controller, the settings page's server, and the job pack engine (`orchestra_core/packs.py`: `pack-start`, `pack-wait` and `pack-stop`: agents in parallel, a sign-in check, `cost_usd` in the result; nothing calls it yet, see `docs/job-packs-design.md`). A session start writes `<hub>/engine.json`. No model calls. |
 | `app/` | The app's source (React 19 + TypeScript, built by Vite into the committed `app/dist/`) |
 | `app/vendor/ink/` | Ink's tokens and components, copied by `node Ink/scripts/sync.mjs Plugins/orchestra/app`; never edited by hand |
