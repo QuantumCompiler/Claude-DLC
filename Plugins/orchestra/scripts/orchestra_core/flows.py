@@ -53,9 +53,11 @@ class _Fail(Exception):
 # ------------------------------------------------------------------ the call graph
 
 
-def graph(name: str, project: Path | None, data_dir: Path, settings: dict) -> dict[str, dict]:
+def graph(name: str, project: Path | None, data_dir: Path, settings: dict, checking: bool = False) -> dict[str, dict]:
     """Every routine a flow reaches through `run`, by name, the flow itself first. Raises FlowError for a routine
-    that is missing or switched off, a conduct routine, an unknown build skill, a cycle or flows nested too deep."""
+    that is missing or switched off, a conduct routine, an unknown build skill, a cycle or flows nested too deep.
+    When `checking`, a persona's flow may run a bare routine that no project, superproject or user file gives: the
+    project writes that one itself, so it is left out of the table."""
     table: dict[str, dict] = {}
     limit = settings["flows.max_depth"]
     skill_sets: dict[str | None, dict] = {}
@@ -92,6 +94,9 @@ def graph(name: str, project: Path | None, data_dir: Path, settings: dict) -> di
         for s in r["step"]:
             where = f"Flow {n!r}, step {s['id']!r}: "
             if "run" in s:
+                if (checking and routines.persona_of(n) and ":" not in s["run"]
+                        and s["run"] not in routines._files("routines", ".toml", project, data_dir)):
+                    continue  # the project's own routine, not written yet
                 visit(s["run"], stack, where)
             elif "agent" in s and s["agent"] not in skills_for(n):
                 raise FlowError(f"{where}there is no build skill {s['agent']!r}.")
@@ -382,7 +387,7 @@ class _Run:
     def each(self, step: dict, node: dict, ctx: _Ctx) -> None:
         """A step over each file another step made: one child per item."""
         source = ctx.by_id[step["for_each"].rsplit(".", 1)[0]]
-        items = list(source["outputs"])
+        items = sorted(source["outputs"], key=lambda p: [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", p)])
         node.update(status="running", note="", outputs=[])
         self.save()
         if not items:

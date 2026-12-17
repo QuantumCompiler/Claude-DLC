@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.21.2
+
+- **Flows repeat in numeric order.** A flow step with `for_each` now takes its files in natural order, so
+  `docs/queue/tickets/9.md` is built before `10.md`.
+- **`routines check` leaves a persona flow's project routine alone.** A persona's flow that runs a bare routine
+  name (Charter's `run = "ticket"`) no longer fails the check in a project that has not written that routine; starting
+  the flow still refuses it.
+
 ## 0.21.1
 
 - **Shared server code.** The page server and the phone's sign-in now stand on Ink's `ink_server`, carried in

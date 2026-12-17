@@ -290,6 +290,15 @@ class RunTest(FlowCase):
         self.assertIn("nothing to repeat over", self.node(state, "b")["note"])
         self.assertEqual(self.check_calls, ["true"])
 
+    def test_for_each_repeats_in_numeric_order(self):
+        self.routine("n", flow_of('id = "make"\nagent = "writer"',
+                                  'id = "look"\nneeds = ["make"]\nfor_each = "make.outputs"\ncheck = ["echo {item}"]'))
+        self.agent_files = ["docs/queue/tickets/9.md", "docs/queue/tickets/10.md", "docs/queue/tickets/2.md"]
+        state = self.run_flow("n")
+        self.assertEqual(state["status"], "pass")
+        order = [self.node(state, f"look[{i}]")["note"].strip() for i in (1, 2, 3)]
+        self.assertEqual(order, ["docs/queue/tickets/2.md", "docs/queue/tickets/9.md", "docs/queue/tickets/10.md"])
+
     def test_placeholders_are_quoted_in_checks(self):
         self.routine("q", flow_of('id = "say"\ncheck = ["echo {idea}"]', 'id = "make"\nagent = "writer"',
                                   'id = "look"\nneeds = ["make"]\ncheck = ["test -f {make.outputs}"]'))

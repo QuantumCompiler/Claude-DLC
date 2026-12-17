@@ -49,6 +49,21 @@ class Personas(unittest.TestCase):
     def switch(self, ids):
         self.write(self.data / "settings.json", json.dumps({"personas.enabled": ids}))
 
+    def test_check_leaves_a_persona_flows_project_routine_to_the_project(self):
+        from orchestra_core import flows, settings as cfg
+        flow = 'kind = "flow"\n[[step]]\nid = "t"\nrun = "{}"\n'
+        self.write(self.persona / "routines" / "flow.toml", flow.format("ticket"))
+        self.write(self.persona / "routines" / "other.toml", flow.format("atelier:ghost"))
+        self.assertEqual(routines.check(self.project, self.data, "atelier:flow"), [])
+        self.assertEqual(len(routines.check(self.project, self.data, "atelier:other")), 1)
+        with self.assertRaisesRegex(flows.FlowError, "No routine 'ticket'"):
+            flows.graph("atelier:flow", self.project, self.data, cfg.load_defaults())
+        with self.assertRaises(flows.FlowError):
+            flows.create(self.data, self.project, "sess", "atelier:flow", {}, cfg.load_defaults())
+        # a routine that exists but is broken is still reported
+        self.write(self.project / ".claude" / "orchestra" / "routines" / "ticket.toml", "kind = 3\n")
+        self.assertEqual(len(routines.check(self.project, self.data, "atelier:flow")), 1)
+
     def test_found_and_named(self):
         found = routines.routine_files(self.project, self.data)
         self.assertEqual(found["atelier:item"], (self.persona.resolve() / "routines" / "item.toml", "atelier"))
