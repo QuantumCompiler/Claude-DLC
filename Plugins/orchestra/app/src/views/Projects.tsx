@@ -1,4 +1,4 @@
-import { Button, Card, EmptyState, Mono, PageHeader, Stack, Table } from '@ink/react'
+import { Button, Card, EmptyState, Grid, Mono, PageHeader, Stack, Table } from '@ink/react'
 import type { Column } from '@ink/react'
 import type { HubData, ProjectRow } from '../hub'
 import { when } from '../lib'
@@ -46,27 +46,34 @@ export function Projects({ hub }: { hub: HubData }) {
 export function ProjectPage({ hub, id }: { hub: HubData; id: string }) {
   const project = hub.projects.find(p => p.key === id)
   if (!project) return <EmptyState title="No such project." />
+  // a plugin with its own app: its page is the link, the atlas is not
+  const ownApp = (u: { plugin: string }) => { const p = hub.plugins.find(q => q.id === u.plugin); return !!p && !p.note }
+  const isTile = (u: { plugin: string; url: string }) => !!u.url && !ownApp(u)
+  const tiles = project.plugins.filter(isTile)
+  const cards = project.plugins.filter(u => !isTile(u))
   return (
     <>
       <PageHeader title={project.name} subtitle={<Mono>{project.paths[0] ?? project.key}</Mono>}
         actions={<Button onClick={() => hide(project.key, !project.hidden)}>{project.hidden ? 'Show in the list' : 'Hide from the list'}</Button>} />
       <Stack gap={4}>
-        {project.plugins.map(u => {
-          const plugin = hub.plugins.find(p => p.id === u.plugin)
-          const own = plugin && !plugin.note  // a plugin with its own app: its page is the link, the atlas is not
-          if (u.url && !own) {
-            return (
+        {tiles.length > 0 && (
+          <Grid min="200px">
+            {tiles.map(u => (
               <AtlasCard key={u.plugin} title={title(hub, u.plugin)} subtitle={<>Last used {when(u.last_used)}</>} url={u.url}>
-                <span>{summary(u.summary) || 'Nothing to count yet.'}</span>
+                {summary(u.summary) ? <Mono>{summary(u.summary)}</Mono> : <span>Nothing to count yet.</span>}
               </AtlasCard>
-            )
-          }
+            ))}
+          </Grid>
+        )}
+        {cards.map(u => {
+          const plugin = hub.plugins.find(p => p.id === u.plugin)
+          const own = ownApp(u)
           return (
             <Card key={u.plugin} title={title(hub, u.plugin)} subtitle={<>Last used {when(u.last_used)}</>}>
               <Stack gap={2}>
                 <span>{summary(u.summary) || 'Nothing to count yet.'}</span>
                 {u.url && <ArtifactLink url={u.url}>Open the atlas</ArtifactLink>}
-                {own && <a href={`#/${plugin.id}${u.route ? `/${u.route}` : ''}`}>Open {plugin.title}</a>}
+                {own && plugin && <a href={`#/${plugin.id}${u.route ? `/${u.route}` : ''}`}>Open {plugin.title}</a>}
               </Stack>
             </Card>
           )

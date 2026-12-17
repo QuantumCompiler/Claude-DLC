@@ -1,6 +1,5 @@
-import { Grid, Section, Stack } from '@ink/react'
+import { Grid, LinkCard, Section, Stack } from '@ink/react'
 import { PHONE, PHONE_RO } from '../../api'
-import { LinkCard } from './LinkCard'
 
 const GROUPS = [
   { name: 'Build', tiles: [

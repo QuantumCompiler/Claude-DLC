@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.19.5
+
+- **Home tiles on Ink's `LinkCard`.** The tiles on Home now use Ink's shared `LinkCard`, so they get a focus ring when
+  reached by keyboard.
+
 ## 0.19.4
 
 - **Shared server code.** The page server and the phone's sign-in now stand on Ink's `ink_server`, carried in

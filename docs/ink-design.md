@@ -72,7 +72,7 @@ has no runtime dependency beyond React.
 |---|---|
 | Layout | `AppShell` (side navigation, header, content), `Page`, `Section`, `Stack`, `Grid`, `Split` |
 | Navigation | `SideNav`, `Tabs`, `Breadcrumbs`, `Link` |
-| Content | `Card`, `StatCard`, `Table` (sortable, sticky header), `List`, `EmptyState`, `Markdown`, `Code`, `Diff` |
+| Content | `Card`, `StatCard`, `LinkCard` (a card that is one link), `Table` (sortable, sticky header), `List`, `EmptyState`, `Markdown`, `Code`, `Diff` |
 | Input | `Button` (primary, secondary, quiet, danger; sizes), `IconButton`, `SearchBar` (with keyboard focus `/`), `TextField`, `Select`, `Toggle`, `Chips` |
 | Status | `Badge`, `LevelBadge`, `Progress`, `Spinner`, `Toast`, `Banner` |
 | Overlay | `Dialog`, `Menu`, `Tooltip` |

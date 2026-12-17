@@ -1,6 +1,7 @@
 export { Icon, type IconName } from './components/Icon'
 export { Button, IconButton, type ButtonProps, type ButtonVariant } from './components/Button'
 export { Card, Panel, StatCard, type CardProps } from './components/Card'
+export { LinkCard, type LinkCardProps } from './components/LinkCard'
 export { Badge, LevelBadge, type Tone, type Level } from './components/Badge'
 export { TextField, TextArea, SearchBar, Select, Toggle } from './components/Field'
 export { Markdown } from './components/Markdown'

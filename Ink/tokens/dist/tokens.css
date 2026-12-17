@@ -26,6 +26,8 @@
   --ink-radius-l: 12px;
   --ink-radius-pill: 999px;
   --ink-border: 1px;
+  --ink-focus-width: 2px;
+  --ink-focus-offset: 2px;
   --ink-control-height: 32px;
   --ink-control-height-s: 26px;
   --ink-row-height: 32px;

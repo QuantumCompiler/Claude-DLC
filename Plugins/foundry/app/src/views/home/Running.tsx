@@ -1,10 +1,9 @@
 import { useEffect } from 'react'
-import { Badge, Banner, Button, Card, Grid, Mono, Progress, Section, Stack, type RunRow } from '@ink/react'
+import { Badge, Banner, Button, Card, Grid, LinkCard, Mono, Progress, Section, Stack, type RunRow } from '@ink/react'
 import { PHONE } from '../../api'
 import { runHash } from '../Builds'
 import { progressPct, progressText, useSessionState, when, whenIso } from '../../lib'
 import { go } from '../../router'
-import { LinkCard } from './LinkCard'
 import type { RunningRow } from './types'
 
 interface Starting { at: number; title?: string; subtitle?: string }

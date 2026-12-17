@@ -1,7 +1,6 @@
-import { LevelBadge, RunResult, type RunRow } from '@ink/react'
+import { LevelBadge, LinkCard, RunResult, type RunRow } from '@ink/react'
 import { runHash } from '../Builds'
 import { LEVELS, STATUS, when, whenIso } from '../../lib'
-import { LinkCard } from './LinkCard'
 import type { ReviewRow } from './types'
 
 /** The newest review of the repository this session is in. */
