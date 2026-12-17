@@ -19,6 +19,11 @@ import type { MobileLine, MobileState } from '../src/mobile'
 import { BROWSER, answerText, tabFor } from '../src/pane'
 import { SKIPPED_FOR, orchestraAgent, statusWord } from '../src/statusline'
 import type { BarState } from '../src/statusline'
+import { pick, probeKey, probeLine, probeToast, scrub, surfaceName } from '../src/probe'
+import type { ProbeAsker } from '../src/probe'
+
+// TEMPORARY (0.21.6): `false` removes every hook of the phone probe (the block marked PHONE PROBE below).
+const PHONE_PROBE = true
 
 const POLL_MS = 5000
 const PYTHONS = ['python3', '/opt/homebrew/bin/python3', '/usr/local/bin/python3', '/usr/bin/python3']
@@ -189,7 +194,87 @@ async function refreshServers($: EngineInterface): Promise<void> {
   }
 }
 
+// ---- PHONE PROBE (temporary, 0.21.6): delete from here to END PHONE PROBE, `probePhone(on)` below, src/probe.ts,
+// `orchestra.py probe`, tests/test_probe.py and tests/mod/probe.test.ts. It only observes: it never changes a draw.
+/** What was recorded already in this module's life (asker, surface, roster), and the surfaces that have asked. */
+const probeSeen = new Set<string>()
+const probeAsked = new Set<string>()
+
+/** Records one ask once: the debug log, `phone-probe.log` (through `orchestra.py probe`) and, for a new surface, a toast. */
+async function probeObserve($: EngineInterface, asker: ProbeAsker, e: unknown): Promise<void> {
+  try {
+    const fields = (e ?? {}) as Record<string, unknown>
+    const surface = surfaceName(fields['surface'])
+    const raw = await ($.session as unknown as { surfaces: () => Promise<unknown> }).surfaces()
+    const roster = (Array.isArray(raw) ? raw : []).map(item => (typeof item === 'string' ? item : JSON.stringify(item)))
+    const key = probeKey(asker, surface, roster)
+    if (probeSeen.has(key)) return
+    probeSeen.add(key)
+    const viewport = fields['viewport']
+    const props = fields['props']
+    const width = pick(viewport, 'width', 'number') ?? pick(viewport, 'columns', 'number')
+    const line = probeLine({
+      asker,
+      surface,
+      roster,
+      width: typeof width === 'number' ? width : undefined,
+      isFullscreen: pick(viewport, 'isFullscreen', 'boolean') as boolean | undefined,
+      isCollapsed: asker === 'AbovePrompt' ? (pick(props, 'isCollapsed', 'boolean') as boolean | undefined) : undefined,
+      hasSurvey: asker === 'AbovePrompt' ? (pick(props, 'hasSurvey', 'boolean') as boolean | undefined) : undefined,
+    })
+    const at = new Date(await $.clock.now()).toISOString()
+    $.ui.log(`orchestra probe: ${at} ${line}`, { to: 'debug' })
+    if (asker !== 'attach' && asker !== 'detach' && !probeAsked.has(surface)) {
+      probeAsked.add(surface)
+      $.ui.toast(probeToast([...probeAsked]))
+    }
+    const py = await locatePython($)
+    await $.process.run(
+      [py.path, `${py.root}/scripts/orchestra.py`, ...(cwd === undefined ? [] : ['--project', cwd]), 'probe', '--line', scrub(line)],
+      { env: py.env, timeoutMs: 15_000 },
+    )
+  } catch {
+    // a probe never complains
+  }
+}
+
+/** Starts one observation without waiting for it; it never throws. */
+function seen($: EngineInterface, asker: ProbeAsker, e: unknown): void {
+  try {
+    void probeObserve($, asker, e).catch(() => undefined)
+  } catch {
+    // never in the way
+  }
+}
+
+/** The probe's hooks: each returns `next(e)` unchanged. */
+function probePhone(on: Parameters<Register>[0]): void {
+  if (!PHONE_PROBE) return
+  on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => {
+    seen($, 'AbovePrompt', e)
+    return next(e)
+  })
+  on('ui.render', { component: 'AbovePromptList' }, ($, e, next) => {
+    seen($, 'AbovePromptList', e)
+    return next(e)
+  })
+  on('ui.render', { component: 'openButton' }, ($, e, next) => {
+    seen($, 'openButton', e)
+    return next(e)
+  })
+  on('session.attach', ($, e, next) => {
+    seen($, 'attach', e)
+    return next(e)
+  })
+  on('session.detach', ($, e, next) => {
+    seen($, 'detach', e)
+    return next(e)
+  })
+}
+// ---- END PHONE PROBE
+
 export const register: Register = on => {
+  probePhone(on)
   on('session.start', async ($, e, next) => {
     const started = await next(e)
     cwd = e.cwd

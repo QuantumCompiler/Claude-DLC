@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.21.6
+
+- **A temporary probe: which surfaces ask for the ◆ Orchestra band.** The iPhone shows the session but not the button, so
+  the mod now records, once for each new combination, who asked for `AbovePrompt`, `openButton` or `AbovePromptList`
+  (or attached or detached), from which surface, and what `$.session.surfaces()` said. It only observes and never
+  changes what is drawn. The lines go to the debug log and to `phone-probe.log` in the data folder (read the last 40
+  with `orchestra.py probe --read`), and a toast names each new surface that asks. The sign-in code, tokens and home
+  folders are never written. It is temporary: turn it off with `touch <data>/phone-probe.off`, or set `PHONE_PROBE = false`
+  at the top of `hooks/register.tsx`.
+
 ## 0.21.5
 
 - **On the iPhone, the button opens a summary.** A phone has no browser pane, so a press of **◆ Orchestra** there now opens
