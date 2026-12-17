@@ -14,4 +14,6 @@ It checks the flow before anything runs (a routine that is missing, a circle of 
 
 **The end.** When `flow-wait` prints the report, pass it on exactly as printed, in a code block, with no commentary. A flow that failed or stopped can be taken up again with `flow-resume --run <id>` (a step limit or a budget that stopped it stays stopped until the setting or the routine's `budget_usd` allows more). `flow-stop --run <id>` stops a running flow.
 
+A step with `for_each` repeats over the files of an earlier step in natural order (runs of digits compare as numbers), so `9.md` comes before `10.md`.
+
 Do not commit, push or publish what a flow changed: that is the caller's decision.

@@ -600,7 +600,7 @@ def _flow_problems(name: str, project: Path | None, data_dir: Path) -> list[str]
     except cfg.SettingsError:
         values = cfg.load_defaults()
     try:
-        flows.graph(name, project, data_dir, values)
+        flows.graph(name, project, data_dir, values, checking=True)
     except flows.FlowError as exc:
         return [str(exc)]
     return []

@@ -182,7 +182,8 @@ or flow routine (`run`), one headless agent following a build skill (`agent`, `t
 (`check`) or a question for you (`ask`). A step can `need` earlier steps, repeat over the files an earlier step made
 (`for_each = "<step>.outputs"`) and carry on after a failure (`on_fail = "continue"`); `{name}`, `{item}`,
 `{<step>.outputs}` and `{<step>.answer}` fill its `input`, `ask` and `check` (passed as environment variables there). The flow and every
-routine it reaches are checked before anything runs (`routines check`). Run one with `/orchestra:conduct flow <routine>
+routine it reaches are checked before anything runs (`routines check`), except that a persona's flow may run a bare routine name that
+no file gives: the project writes that one itself, and starting the flow refuses it until it does. Run one with `/orchestra:conduct flow <routine>
 [key=value ...]` (`flow-start`, `flow-wait`, `flow-resume`, `flow-stop`, `flow-report` in `scripts/orchestra.py`); the
 report shows what each step cost, and a flow with a `budget_usd` of its own stops before a step that would start past
 it (a step already running is not cut off). Three settings, in `/orchestra:create settings`:
