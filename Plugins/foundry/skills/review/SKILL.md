@@ -6,7 +6,7 @@ argument-hint: <self|peer> [PR/MR number or URL] [--repo folder | --clone [--kee
 allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" pack-start *), Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" pack-wait *), Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" pack-stop *), Read
 ---
 
-Run a Counsel Review review. Arguments: `$ARGUMENTS`
+Run a Foundry review. Arguments: `$ARGUMENTS`
 
 The review runs on Orchestra's engine: it starts the hunter, the reviewers and the judge, checks their findings and cleans up. You start it, wait for it and show the report. Don't start review agents yourself, and don't read the change to review it.
 

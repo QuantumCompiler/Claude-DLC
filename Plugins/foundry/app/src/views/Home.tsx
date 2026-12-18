@@ -40,13 +40,13 @@ export function Home({ onInbox }: { onInbox: (n: number) => void }) {
   }, 3000)
 
   usePoll(() => {
-    api<{ runs: RunRow[] }>(withProject('api/builds')).then(d => setBuilds(d.runs)).catch(() => setBuilds([]))
+    api<{ runs: RunRow[] }>(withProject('api/implementations')).then(d => setBuilds(d.runs)).catch(() => setBuilds([]))
   }, 3000)
 
   return (
     <Stack gap={5}>
       <PageHeader title="Foundry"
-        subtitle="Builds changes on Orchestra’s engine, and reviews branches, PRs and MRs with Counsel Review." />
+        subtitle="Implements changes on Orchestra’s engine, and reviews branches, PRs and MRs." />
       {starter && <Starter starter={starter} />}
       <Search onSearching={setSearching} />
       {!searching && (

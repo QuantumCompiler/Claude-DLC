@@ -1,4 +1,4 @@
-"""Counsel Review's helper: everything precise the review needs, with no model calls."""
+"""Foundry's helper: everything precise the review needs, with no model calls."""
 import sys
 from pathlib import Path
 

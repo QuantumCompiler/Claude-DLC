@@ -1,4 +1,4 @@
-"""Foundry's build side in the app and in Create. The runs, routines, build skills and rules files are the
+"""Foundry's build side in the app and in Create. The runs, routines, implementation skills and rules files are the
 engine's: everything here asks `orchestra.py app-data`, so their formats live in one place."""
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ def _ask(*args) -> dict:
 
 
 def runs(cwd: str | None, only: str = '') -> dict:
-    """The build and port runs, newest first; only: a project's key, or 'here' for the session's own."""
+    """The implementation and port runs, newest first; only: a project's key, or 'here' for the session's own."""
     if only == 'here':
         only = project.here(cwd)
     return _ask('runs', *(['--project-key', only] if only else []))
@@ -58,8 +58,8 @@ def main_checkout(folder: str) -> str:
 
 
 def library(cwd: str | None, key: str = '') -> dict:
-    """Build routines, build skills and rules files. A project's key or 'here': that one's own, then yours. No key
-    (all projects): every project's that has run a build, the session's first. A project's own file says which
+    """Implementation routines, implementation skills and rules files. A project's key or 'here': that one's own, then yours. No key
+    (all projects): every project's that has run an implementation, the session's first. A project's own file says which
     project it is of (`project`, its name) and where (`folder`); yours and the store's say neither."""
     if key:
         folder = folder_of(cwd, key)
@@ -110,7 +110,7 @@ def _library_of(cwd: str | None) -> dict:
 
 
 def set_default(name, cwd: str | None, key: str = '') -> dict:
-    """The default build routine; '' for none. It may be any routine the list shows, a project's own among them."""
+    """The default implementation routine; '' for none. It may be any routine the list shows, a project's own among them."""
     if not (isinstance(name, str) and (name == '' or NAME.match(name))):
         raise ValueError('not a routine name')
     if name:
@@ -120,7 +120,7 @@ def set_default(name, cwd: str | None, key: str = '') -> dict:
 
 
 def default(cwd: str | None = None) -> str:
-    """The default build routine: the one the project in `cwd` keeps, else yours."""
+    """The default implementation routine: the one the project in `cwd` keeps, else yours."""
     return _ask('default', *(['--project-dir', cwd] if cwd else []))['default']
 
 
@@ -143,7 +143,7 @@ def save(kind: str, draft, cwd: str | None = None) -> dict:
 
 
 def command(body: dict, cwd: str | None) -> str:
-    """The `/foundry:run build …` the New build form means: what to build, on a routine or a rules file or neither."""
+    """The `/foundry:run implement …` the New implementation form means: what to build, on a routine or a rules file or neither."""
     text = lambda k: ' '.join(str(body.get(k) or '').split())  # noqa: E731  (one line: it is a command's argument)
     what, routine, rules = text('what'), text('routine'), str(body.get('rules') or '').strip()
     if len(what) > WHAT_MAX:
@@ -158,7 +158,7 @@ def command(body: dict, cwd: str | None) -> str:
             raise ValueError('not one of the rules files')
     if not (what or rules):
         raise ValueError('say what to build')
-    parts = ['/foundry:run build']
+    parts = ['/foundry:run implement']
     if routine:
         parts.append(f'--routine {routine}')
     if rules:
@@ -169,7 +169,7 @@ def command(body: dict, cwd: str | None) -> str:
 
 
 def with_builds(answer: dict, cwd: str | None) -> dict:
-    """The app's projects (archive.projects: those with reviews) with each one's build runs, and the projects
+    """The app's projects (archive.projects: those with reviews) with each one's implementation runs, and the projects
     that only have builds. Without the engine, the reviews' projects as they are."""
     try:
         rows = runs(cwd)['runs']

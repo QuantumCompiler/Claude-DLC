@@ -6,7 +6,7 @@ import { store, type Chat, type Kind } from './types'
 
 const DIM = { fontSize: 'var(--ink-text-s)', color: 'var(--ink-text-dim)' } as const
 
-const SIDES = [['build', 'Build'], ['review', 'Counsel Review'], ['app', 'The app']] as const
+const SIDES = [['build', 'Implementations'], ['review', 'Reviews'], ['app', 'The app']] as const
 
 /** Nothing started yet: a button for each kind the plugin's registry can make, and those still to come. */
 export function StartCard({ kinds, onStart }: { kinds: Kind[]; onStart: (starter: string) => void }) {

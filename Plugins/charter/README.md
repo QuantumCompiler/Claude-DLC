@@ -33,7 +33,7 @@ Start it from `/charter:run` ("build this idea end to end"). A flow cannot publi
 ## The Atlas button
 
 In the desktop app, a project with `.claude/charter/atlas.json` gets a `◆ Atlas` button in the shared row above the
-prompt (the row Orchestra's and Counsel Review's buttons share; `vendor/ink-mod/buttonRow.tsx`, never edited here). It
+prompt (the row Orchestra's and Foundry's buttons share; `vendor/ink-mod/buttonRow.tsx`, never edited here). It
 reads `◆ Atlas · stale` when `atlas.py status` prints a line starting `stale`. A press runs `atlas.py serve
 --background` and opens the printed `http://127.0.0.1` address in the browser pane with no model call; without a browser
 pane the address is shown in a toast, and a failure (no built `index.html`, no Python) is a toast with the reason. The

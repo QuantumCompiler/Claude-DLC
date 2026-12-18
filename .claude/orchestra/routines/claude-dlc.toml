@@ -26,7 +26,7 @@ folder = "Plugins/orchestra"
 implementation_routine = "orchestra"
 
 [[units]]
-name = "Counsel Review"
+name = "Foundry"
 folder = "Plugins/foundry"
 implementation_routine = "foundry"
 

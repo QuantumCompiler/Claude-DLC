@@ -20,7 +20,7 @@ function fresh() {
 
 const dim = { color: 'var(--ink-text-dim)' }
 
-/** The QR code that opens Counsel Review on a phone, signed in: its link works once, for ten minutes. */
+/** The QR code that opens Foundry on a phone, signed in: its link works once, for ten minutes. */
 function PhoneQr() {
   const qr = useSyncExternalStore(subscribe, () => kept)
   const [, redraw] = useState(0)
@@ -34,14 +34,14 @@ function PhoneQr() {
     return () => clearTimeout(id)
   }, [rows, live])
   const note = qr && 'error' in qr ? 'Could not make a QR code: ' + qr.error
-    : live ? 'It opens Counsel Review there, signed in: no code to type. It works once, within ten minutes, on the same Wi-Fi.'
+    : live ? 'It opens Foundry there, signed in: no code to type. It works once, within ten minutes, on the same Wi-Fi.'
     : qr && 'loading' in qr ? 'Making a QR code…'
     : 'This QR code has run out. Show a new one.'
   return (
     <Panel>
       <Stack row gap={4} wrap align="center">
         <div style={{ width: 'calc(var(--ink-space-8) * 5)', maxWidth: '100%', opacity: live ? undefined : 0.25 }}>
-          {rows && <QrCode rows={rows.rows} label="QR code that opens Counsel Review on your phone" />}
+          {rows && <QrCode rows={rows.rows} label="QR code that opens Foundry on your phone" />}
         </div>
         <Stack gap={2} style={{ flex: '1 1 calc(var(--ink-space-8) * 6)' }}>
           <strong>Or scan this with your phone’s camera</strong>

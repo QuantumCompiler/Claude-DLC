@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.22.1
+
+- **Wording.** Orchestra's README, skills, settings comments and messages say implementation where they said build, and
+  Foundry where they said Counsel Review. Nothing changes in how it runs.
+
 ## 0.22.0
 
 - **Builds are now implementations.** The one-turn run's commands are `implement-start`, `implement-runner` and

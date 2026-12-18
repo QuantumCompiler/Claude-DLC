@@ -1,4 +1,4 @@
-/** GET /api/library: what a build can use (orchestra_core/appdata.py). */
+/** GET /api/library: what an implementation can use (orchestra_core/appdata.py). */
 export interface LibraryItem {
   name: string
   source: string

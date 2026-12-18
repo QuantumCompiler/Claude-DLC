@@ -9,7 +9,7 @@ import { PolicyForm } from './automation/PolicyForm'
 import { PolicyList, type Confirming } from './automation/PolicyList'
 import type { AutoState, Patch, Policy } from './automation/types'
 
-/** Automation: the policies that let Counsel Review review requests for you, and what they did. */
+/** Automation: the policies that let Foundry review requests for you, and what they did. */
 export function Automation() {
   const [d, setD] = useState<AutoState | null>(null)
   const [loadError, setLoadError] = useState('')
@@ -72,7 +72,7 @@ export function Automation() {
   }
 
   const lead = (
-    <>Your standing permission for Counsel Review to review PRs and MRs that ask for your review, while its server runs (Claude Code open, or <Mono>counsel-review start</Mono> in a terminal).
+    <>Your standing permission for Foundry to review PRs and MRs that ask for your review, while its server runs (Claude Code open, or <Mono>counsel-review start</Mono> in a terminal).
       A policy says which repositories and authors, which routine, what may be posted and what decision to make. Plain rules, not Claude, decide what is posted:
       each finding at or above your level goes as its own comment. A new policy is off and in draft mode: its reviews wait for you to post them.</>
   )

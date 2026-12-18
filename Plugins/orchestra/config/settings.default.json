@@ -102,7 +102,7 @@
     },
     "playbook.check_timeout_s": {
       "default": 1800,
-      "comment": "Playbook: each check command is stopped after this many seconds and counts as failed (exit code 124). /orchestra:build's --check-timeout overrides it for one run."
+      "comment": "Playbook: each check command is stopped after this many seconds and counts as failed (exit code 124). /foundry:implement's --check-timeout overrides it for one run."
     },
     "playbook.check_wait_s": {
       "default": 480,
@@ -110,23 +110,23 @@
     },
     "playbook.one_turn": {
       "default": true,
-      "comment": "Playbook (/orchestra:build): run the whole build in Orchestra's own background runner, each agent stage a headless 'claude -p' session that starts from a few thousand tokens, so the calling session spends one or two turns per build instead of about three per stage, each re-reading its whole context. Off, or with no 'claude' command on PATH: the calling session relays every stage itself, as before."
+      "comment": "Playbook (/foundry:implement): run the whole implementation in Orchestra's own background runner, each agent stage a headless 'claude -p' session that starts from a few thousand tokens, so the calling session spends one or two turns per build instead of about three per stage, each re-reading its whole context. Off, or with no 'claude' command on PATH: the calling session relays every stage itself, as before."
     },
     "personas.enabled": {
       "default": ["foundry", "charter"],
-      "comment": "Personas whose own routines Orchestra runs, named '<id>:<routine>' (for example 'charter:ticket'): a persona is a plugin with a persona.json, and its routines and build skills are in its own folder. Only the personas listed here are found; a persona that is listed but not installed is skipped. This gates persona routines only: job packs and stage packs ('pack-start', '--pack') are not affected."
+      "comment": "Personas whose own routines Orchestra runs, named '<id>:<routine>' (for example 'charter:ticket'): a persona is a plugin with a persona.json, and its routines and implementation skills are in its own folder. Only the personas listed here are found; a persona that is listed but not installed is skipped. This gates persona routines only: job packs and stage packs ('pack-start', '--pack') are not affected."
     },
     "playbook.counsel_fix_levels": {
       "default": ["critical"],
-      "comment": "Playbook, review gate (a build whose rules file has '## Review gate: foundry <routine>', or --counsel): Counsel Review findings at these levels (critical, medium, low) send the change back to a fix round; the others are listed in the report for the caller to fix or file."
+      "comment": "Playbook, review gate (an implementation whose rules file has '## Review gate: foundry <routine>', or --counsel): Foundry findings at these levels (critical, medium, low) send the change back to a fix round; the others are listed in the report for the caller to fix or file."
     },
     "playbook.counsel_max_reviews": {
       "default": 3,
-      "comment": "Playbook, review gate: how many times Counsel Review may review one build. The first reviews the whole change; each later one runs only the skills whose findings sent it back, told what they found. A build whose last review still has blocking findings fails."
+      "comment": "Playbook, review gate: how many times Foundry may review one implementation. The first reviews the whole change; each later one runs only the skills whose findings sent it back, told what they found. An implementation whose last review still has blocking findings fails."
     },
     "playbook.counsel_model": {
       "default": "",
-      "comment": "Playbook, review gate: the model Counsel Review's review runs on (its reviewers inherit it), as a full id. Empty: the calling session's model, as when the review ran in that session."
+      "comment": "Playbook, review gate: the model Foundry's review runs on (its reviewers inherit it), as a full id. Empty: the calling session's model, as when the review ran in that session."
     },
     "playbook.test_break_draft": {
       "default": false,
@@ -162,7 +162,7 @@
     },
     "flows.max_depth": {
       "default": 3,
-      "comment": "Flows (a routine of kind flow): how deep flows may call flows. The flow you start is depth 1; a build routine adds none. A flow nested deeper is refused before any step runs."
+      "comment": "Flows (a routine of kind flow): how deep flows may call flows. The flow you start is depth 1; an implementation routine adds none. A flow nested deeper is refused before any step runs."
     },
     "flows.max_steps": {
       "default": 50,

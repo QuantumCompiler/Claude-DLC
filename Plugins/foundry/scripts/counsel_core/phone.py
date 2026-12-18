@@ -1,4 +1,4 @@
-"""Counsel Review on your phone: the app's pages, read only, on the local network, behind a code.
+"""Foundry on your phone: the app's pages, read only, on the local network, behind a code.
 
 A second listener, on a fixed port, serves the same page to a phone on the same Wi-Fi. The phone types the
 address and a 6-digit code shown on the Mac once, then keeps a cookie. It can only read: every request that
@@ -28,15 +28,15 @@ READS = frozenset({
     '/api/ping', '/api/state', '/api/overview', '/api/search', '/api/reviews', '/api/review',
     '/api/review/markdown', '/api/review/preview', '/api/starter', '/api/routines', '/api/routine',
     '/api/skill', '/api/settings', '/api/inbox', '/api/auto', '/api/store', '/api/store/item', '/api/create/kinds', '/api/projects',
-    '/api/builds', '/api/build', '/api/library',
+    '/api/implementations', '/api/implementation', '/api/builds', '/api/build', '/api/library',
 })
 REFUSED = 'Read only on your phone: do this on your Mac.'
 # Never from a phone, even when it may change things: the Git tokens, the app's own channels with the mod
 # and between servers, and the Phone settings (so a phone can't widen or keep its own access).
-NEVER = frozenset({'/api/tokens', '/api/bye', '/api/build/start'})  # a build writes code: the Mac only
+NEVER = frozenset({'/api/tokens', '/api/bye', '/api/implementation/start', '/api/build/start'})  # an implementation writes code: the Mac only
 NEVER_UNDER = ('/mod/', '/srv/', '/api/phone/')
 PHONE_KEYS = frozenset({'phone_access', 'phone_port', 'phone_writes'})
-SECRET = 'Not from your phone: builds are started, and Git tokens and the Phone settings changed, on your Mac.'
+SECRET = 'Not from your phone: implementations are started, and Git tokens and the Phone settings changed, on your Mac.'
 
 
 def writes() -> bool:
@@ -93,7 +93,7 @@ def card() -> dict | None:
 
 def info(desktop: str | None) -> str:
     """What /foundry:info says: where to open the app on this computer and on a phone."""
-    lines = ['Counsel Review app', '']
+    lines = ['Foundry app', '']
     lines.append(f'This computer: {desktop}' if desktop else 'This computer: run /foundry:info open, or counsel-review open in a terminal')
     on, port = wanted()
     if not on:

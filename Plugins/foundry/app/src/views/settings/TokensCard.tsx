@@ -103,7 +103,7 @@ export function TokensCard() {
       setMsg(m => ({
         ...m,
         [kind]: body.do === 'clear'
-          ? { text: 'Removed. Counsel Review uses ' + (kind === 'github' ? 'gh' : 'glab') + '’s own sign-in again.', kind: 'ok' }
+          ? { text: 'Removed. Foundry uses ' + (kind === 'github' ? 'gh' : 'glab') + '’s own sign-in again.', kind: 'ok' }
           : null,
       }))
     }).catch((e: Error) => {
@@ -114,7 +114,7 @@ export function TokensCard() {
 
   return (
     <Card data-key="tokens" title="Git access tokens"
-      subtitle={<>Kept in <Mono>tokens.json</Mono> in Counsel Review’s data folder, readable by your user account only, never in <Mono>settings.toml</Mono> or a repository. This page never gets a token back: only its last four characters.</>}>
+      subtitle={<>Kept in <Mono>tokens.json</Mono> in Foundry’s data folder, readable by your user account only, never in <Mono>settings.toml</Mono> or a repository. This page never gets a token back: only its last four characters.</>}>
       {!tok
         ? <p style={dim}>Loading…</p>
         : (

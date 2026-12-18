@@ -124,8 +124,8 @@ export function StoreListView() {
         <SideSwitch side="build" onChange={setSide} />
         <Card>
           <Stack gap={3} align="flex-start">
-            <span style={DIM}>The store holds no build routines or build skills yet. Make your own in Create; a project’s own are in its .claude/orchestra folder.</span>
-            <Button onClick={() => go('#/implement/routines')}>See build routines & skills</Button>
+            <span style={DIM}>The store holds no implementation routines or implementation skills yet. Make your own in Create; a project’s own are in its .claude/orchestra folder.</span>
+            <Button onClick={() => go('#/implement/routines')}>See implementation routines & skills</Button>
           </Stack>
         </Card>
       </Stack>

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Counsel Review's local web app: Home, Reviews (running and archived, each review in full), Routines & Skills,
+"""Foundry's local web app: Home, Reviews (running and archived, each review in full), Routines & Skills,
 Create and Settings.
 
 One server for the session, started by the mod. It serves app/dist/index.html (the React app, built from app/)
@@ -141,7 +141,7 @@ START_WAIT = 25  # seconds the page's Start review waits to hear that the run is
 
 
 def start_build(body: dict, cwd: str | None, hub: bool, relay) -> dict:
-    """The New build form. A build runs in a Claude Code session, so the command is handed to the one behind this
+    """The New implementation form. An implementation runs in a Claude Code session, so the command is handed to the one behind this
     server (its mod hears it); with none listening, the person gets the command to run."""
     from counsel_core import builds
     command = builds.command(body, cwd)
@@ -349,7 +349,7 @@ def starter() -> dict:
     except ValueError:
         none = not routines.names()
         return {'needed': True, 'routine': name, 'missing': [],
-                'why': 'Nothing is installed yet: Counsel Review gets its review skills and routines from the Store.' if none
+                'why': 'Nothing is installed yet: Foundry gets its review skills and routines from the Store.' if none
                        else f'The default routine, {name}, isn’t installed.'}
     if r['skills'] != 'all':
         have = catalog.skills()
@@ -726,10 +726,10 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 from counsel_core import search
                 return self._answer(search.search, (q.get('q') or [''])[0], (q.get('scope') or ['all'])[0],
                                     (q.get('project') or [''])[0], cwd)
-            if u.path == '/api/builds':
+            if u.path in ('/api/implementations', '/api/builds'):  # the second: the old name
                 from counsel_core import builds
                 return self._answer(builds.runs, cwd, (q.get('project') or [''])[0])
-            if u.path == '/api/build':
+            if u.path in ('/api/implementation', '/api/build'):
                 from counsel_core import builds
                 return self._answer(builds.run, (q.get('session') or [''])[0], (q.get('run') or [''])[0])
             if u.path == '/api/library':
@@ -860,16 +860,16 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                         return self._json(403, {'error': 'a preview server can’t start reviews: use /foundry:info open'})
                     return self._answer(start_review, body, cwd, owner, relay)
                 if hub:  # the hub started this server: no Claude Code session is behind it
-                    return self._json(409, {'error': 'this needs a Claude Code session: open Counsel Review with /foundry:info open'})
+                    return self._json(409, {'error': 'this needs a Claude Code session: open Foundry with /foundry:info open'})
                 relay.add_event(body)
                 return self._json(200, {'ok': True})
-            if path == '/api/build/start':
+            if path in ('/api/implementation/start', '/api/build/start'):
                 if preview:  # it needs no token link, so it must not be able to spend
-                    return self._json(403, {'error': 'a preview server can’t start builds: use /foundry:info open'})
+                    return self._json(403, {'error': 'a preview server can’t start implementations: use /foundry:info open'})
                 if not isinstance(body, dict):
-                    return self._json(400, {'error': 'say what to build'})
+                    return self._json(400, {'error': 'say what to implement'})
                 return self._answer(start_build, body, cwd, hub, relay)
-            if path == '/api/build/default':
+            if path in ('/api/implementation/default', '/api/build/default'):
                 from counsel_core import builds
                 if not isinstance(body, dict):
                     return self._json(400, {'error': 'name a routine'})

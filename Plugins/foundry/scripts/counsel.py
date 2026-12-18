@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Counsel Review's helper. Every subcommand prints one JSON object; a failure prints {"error": ...} and exits 1."""
+"""Foundry's helper. Every subcommand prints one JSON object; a failure prints {"error": ...} and exits 1."""
 import argparse
 import json
 import os

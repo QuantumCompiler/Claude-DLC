@@ -108,7 +108,7 @@ def _me(kind, cwd, runner) -> str | None:
 
 
 def others(change: dict, run_dir, mode: str, runner=forge.run_cli) -> dict:
-    """Other people's comments on the PR/MR, read only: everything but your own (and so Counsel Review's).
+    """Other people's comments on the PR/MR, read only: everything but your own (and so Foundry's).
     In self mode they come from the open PR/MR for the branch."""
     if mode not in OTHERS:
         raise ValueError(f"others must be one of {', '.join(OTHERS)}")

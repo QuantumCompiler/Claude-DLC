@@ -1,4 +1,4 @@
-"""Where Foundry keeps Counsel Review's files."""
+"""Where Foundry keeps Foundry's files."""
 from __future__ import annotations
 
 import os

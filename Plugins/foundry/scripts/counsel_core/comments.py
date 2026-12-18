@@ -17,7 +17,7 @@ def comment_body(f) -> str:
         parts.append(f"**Suggested fix:**\n```{f.get('fix_lang', '')}\n{f['fix'].rstrip()}\n```")
     if f.get('signature'):
         parts.append(f['signature'])
-    parts.append(f"<sub>Counsel Review · found by {', '.join(f['skills'])} · confidence: {f['confidence']}</sub>")
+    parts.append(f"<sub>Foundry · found by {', '.join(f['skills'])} · confidence: {f['confidence']}</sub>")
     return '\n\n'.join(parts)
 
 
@@ -44,7 +44,7 @@ def _summary(found, outside, review=None) -> str:
         out.append(review['comment'].strip())
     if not found['findings'] and out:
         return '\n\n'.join(out)
-    out += ['## Counsel Review', report.counts_table(found['counts'])]
+    out += ['## Foundry', report.counts_table(found['counts'])]
     if outside:
         out.append('**Findings outside the changed lines**')
         out.extend(report.finding_block(f, evidence=False) for f in outside)

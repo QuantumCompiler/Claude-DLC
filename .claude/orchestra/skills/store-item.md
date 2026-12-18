@@ -11,7 +11,7 @@ when: ["Store/counsel-review/**"]
 - Names are unique across the store, and every skill a routine names is in the store.
 - `store.json` is generated, never edited by hand: rebuild it with `python3 Plugins/foundry/scripts/counsel.py store build-index Store/counsel-review` after any change.
 - A review skill is a prompt that a reviewer with shell access follows: no web addresses, network commands, paths outside the review, encoded text, or lines that try to change the reviewer's instructions.
-- Nothing here changes the plugin itself (`Plugins/foundry/`); a change the store needs from the plugin is a follow-up for the Counsel Review session.
+- Nothing here changes the plugin itself (`Plugins/foundry/`); a change the store needs from the plugin is a follow-up for the Foundry session.
 
 ## Files
 - Store/counsel-review/store.json

@@ -32,7 +32,7 @@ export function PolicyForm({ d, p, editing, msg, saving, patch, onCancel, onSave
           <Stack gap={4}>
             <TextField mono label="Name" type="text" maxLength={48} placeholder="billing-auto" value={p.name}
               onChange={e => patch({ name: e.target.value })}
-              hint={<>Lowercase letters, digits and dashes. The file is <Mono>{'auto/' + (p.name || '<name>') + '.toml'}</Mono> in Counsel Review’s data folder, never in a repository.</>} />
+              hint={<>Lowercase letters, digits and dashes. The file is <Mono>{'auto/' + (p.name || '<name>') + '.toml'}</Mono> in Foundry’s data folder, never in a repository.</>} />
             <TextField label="Title" type="text" maxLength={100} placeholder="Billing service, team PRs" value={p.title}
               onChange={e => patch({ title: e.target.value })} />
             <FormRow label="Repositories" hint="host/owner/name, or paste a link to the repository or one of its PRs, and press Enter.">

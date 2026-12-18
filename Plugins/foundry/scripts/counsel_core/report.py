@@ -98,7 +98,7 @@ def render(run_dir, picked=False, from_report=None) -> str:
     when = time.strftime('%Y-%m-%d %H:%M', time.localtime(state.get('started_at', time.time())))
     skills_run = len(plan.get('run', [])) or len({s for f in found['findings'] for s in f['skills']})
 
-    out = [f"# Counsel Review · {change['head']} → {change['base']}"]
+    out = [f"# Foundry review · {change['head']} → {change['base']}"]
     pr = change.get('pr')
     if pr:
         out.append(f"Reviewing [#{pr['number']} {pr['title']}]({pr['url']}) by @{pr['author']}")

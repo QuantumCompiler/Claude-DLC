@@ -11,7 +11,7 @@ export interface TokenHelp {
 export const TOKEN_HELP: Record<'github' | 'gitlab', TokenHelp> = {
   github: {
     title: 'GitHub token',
-    lead: 'Optional. Counsel Review reaches GitHub through gh, which uses your gh auth login. A token here takes its place for Counsel Review only (as GH_TOKEN), for github.com.',
+    lead: 'Optional. Foundry reaches GitHub through gh, which uses your gh auth login. A token here takes its place for Foundry only (as GH_TOKEN), for github.com.',
     make: 'https://github.com/settings/personal-access-tokens/new',
     makeText: 'Create a fine-grained token on GitHub',
     perms: [
@@ -31,7 +31,7 @@ export const TOKEN_HELP: Record<'github' | 'gitlab', TokenHelp> = {
   },
   gitlab: {
     title: 'GitLab token',
-    lead: 'Optional. Counsel Review reaches GitLab through glab, which uses your glab auth login. A token here takes its place for Counsel Review only (as GITLAB_TOKEN). glab sends it to gitlab.com, and to a self-hosted server only once you have run glab auth login --hostname <server> there.',
+    lead: 'Optional. Foundry reaches GitLab through glab, which uses your glab auth login. A token here takes its place for Foundry only (as GITLAB_TOKEN). glab sends it to gitlab.com, and to a self-hosted server only once you have run glab auth login --hostname <server> there.',
     make: 'https://gitlab.com/-/user_settings/personal_access_tokens',
     makeText: 'Create a personal access token on gitlab.com',
     perms: [

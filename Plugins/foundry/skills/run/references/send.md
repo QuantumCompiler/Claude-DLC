@@ -1,6 +1,6 @@
 # Generate a report, or post it
 
-In Counsel Review's web app the user picked findings of one review (each with their verdict and how its comment is made), wrote a summary and chose a decision. With `report`, they pressed Generate report while Claude still owed some comments: write them, then generate the report. Without it, they pressed Post on a generated report: show exactly what would be posted and post only if they say yes. Markdown files are made in the app, from a generated report, without you. Below, `counsel` means `python3 "<root>/scripts/counsel.py"`; every command prints JSON, and on `{"error": ...}` tell the user the error in one sentence and stop.
+In Foundry's web app the user picked findings of one review (each with their verdict and how its comment is made), wrote a summary and chose a decision. With `report`, they pressed Generate report while Claude still owed some comments: write them, then generate the report. Without it, they pressed Post on a generated report: show exactly what would be posted and post only if they say yes. Markdown files are made in the app, from a generated report, without you. Below, `counsel` means `python3 "<root>/scripts/counsel.py"`; every command prints JSON, and on `{"error": ...}` tell the user the error in one sentence and stop.
 
 1. If the arguments are not a review id (like `20261212-144747-5e1d`), optionally followed by `report`, say in one line to press Generate report or Post on a review in `/foundry:info open`, and stop.
 2. Run `counsel picked --run <id>`. Without `report`, skip to step 6.

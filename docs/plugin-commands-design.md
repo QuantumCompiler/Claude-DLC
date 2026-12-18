@@ -56,7 +56,7 @@ that is not in its list is unknown. Each plugin session checks both in the app b
 
 Mod `command.run` hooks: `orchestra:open`, `orchestra:settings`, `orchestra:info`. Fourteen skills, thirteen in the menu.
 
-### Counsel Review
+### Foundry
 
 | Skill or command | Does | Menu | Model | Started by |
 | --- | --- | --- | --- | --- |
@@ -104,7 +104,7 @@ Hidden (`user-invocable: false`, model can invoke): `build`, `digest`, `routines
 because conduct briefs, project instructions and other skills name `orchestra:build`; `routines` because the model
 looks routines up on its own. Everything else becomes a reference file.
 
-### Counsel Review
+### Foundry
 
 | Command | Capabilities |
 | --- | --- |
@@ -187,7 +187,7 @@ Without the mod (mods off), a hidden name answers "can only be invoked by Claude
 
 `/counsel-review` and `/cr` leave the menu, so they are no longer registered and only `prompt.submit` can hear them.
 That was tested headless, not in the desktop app's composer: if the composer will not send an unlisted name, they stop
-working there, and the Counsel Review session says so to the user.
+working there, and the Foundry session says so to the user.
 
 The table is removed in the third release after the change.
 

@@ -22,7 +22,7 @@ export function Latest({ review }: { review: ReviewRow }) {
 /** The newest build or port. */
 export function LatestBuild({ run }: { run: RunRow }) {
   return (
-    <LinkCard href={runHash(run)} title={run.title} subtitle={'Latest build · ' + whenIso(run.started)}>
+    <LinkCard href={runHash(run)} title={run.title} subtitle={'Latest implementation · ' + whenIso(run.started)}>
       <div style={{ display: 'flex', gap: 'var(--ink-space-2)' }}><RunResult result={run.result} /></div>
     </LinkCard>
   )

@@ -12,7 +12,7 @@ network is not part of this design. Telling projects apart, and seeing a plugin 
 
 ## What exists today
 
-| | Orchestra | Counsel Review (Foundry) | Charter |
+| | Orchestra | Foundry (Foundry) | Charter |
 | --- | --- | --- | --- |
 | App | React on Ink, built to `app/dist` | React on Ink, built to `app/dist` | A built page per project, published as an artifact |
 | Server | `127.0.0.1`, random port, token in `X-Token`, exits when idle | `127.0.0.1`, a lasting port and token (`app.json`), lives with its mod | A local preview (`atlas.py serve`) |
@@ -65,7 +65,7 @@ In [`persona.json`](personas-design.md#personajson):
 }
 ```
 
-**Finding them:** the hub lists the installed and enabled plugins (as Orchestra finds Counsel Review today) and keeps
+**Finding them:** the hub lists the installed and enabled plugins (as Orchestra finds Foundry today) and keeps
 those whose `persona.json` has an `app`. No list is kept in Orchestra.
 
 **Finding a server:** a plugin's server writes `{port, token, pid}` to `~/.claude/hub/<id>.json`, readable by the user
@@ -85,7 +85,7 @@ with its own page rules.
 - Each plugin carries its own copy of Ink. The repository's sync check keeps the copies the same; the hub shows a
   plugin's Ink version when it differs.
 - **Two rules for every app:** API calls and assets use **relative** addresses (`api/reviews`, not `/api/reviews`), and
-  no inline script. Counsel Review's app meets both; Orchestra's still calls absolute addresses.
+  no inline script. Foundry's app meets both; Orchestra's still calls absolute addresses.
 
 ### Tokens, page rules and trust
 
@@ -150,10 +150,10 @@ address stays the way to it.
 | --- | --- | --- | --- |
 | H0 | counsel-review, orchestra | The two app rules (relative addresses, no inline script). **Done** | |
 | H1 | Ink, orchestra | `AppShell` embedded mode; the hub: discovery, prefixes, forwarding, one navigation. **Done** (Orchestra 0.13.1) | H0, step A |
-| H2 | counsel-review | Declares its `app` and registers its server; opens inside the hub. **Done** (Counsel Review 0.14.0) | H1 |
+| H2 | counsel-review | Declares its `app` and registers its server; opens inside the hub. **Done** (Foundry 0.14.0) | H1 |
 | H3 | charter | Its static entry | H1 |
 
-**H1 and H2 come after step A and before step B** (decided). After A, Counsel Review depends on Orchestra and has a
+**H1 and H2 come after step A and before step B** (decided). After A, Foundry depends on Orchestra and has a
 `persona.json`; before B, the rename is one change of id in a hub that already works. Step A and H1 both change
 Orchestra, so they run one after the other.
 
@@ -167,4 +167,4 @@ Orchestra, so they run one after the other.
 Made by the user, 2026-12-15.
 
 1. **Each built app is served under its own path**, in one navigation, with no Orchestra change per new plugin.
-2. **The hub lands after step A**, once Counsel Review is driven by Orchestra, and before the Foundry rename.
+2. **The hub lands after step A**, once Foundry is driven by Orchestra, and before the Foundry rename.

@@ -18,10 +18,10 @@ from . import paths
 PACK = 'foundry:review'
 POLL = 2  # seconds between looks at a run
 
-NOT_FOUND = ('Orchestra runs Counsel Review’s reviews, and its engine was not found: enable the orchestra plugin '
+NOT_FOUND = ('Orchestra runs Foundry’s reviews, and its engine was not found: enable the orchestra plugin '
              '(`claude plugin enable orchestra@orchestra-local`, or scripts/install.sh --plugins) and restart '
              'Claude Code once.')
-OFF = ('Orchestra runs Counsel Review’s reviews, and it is off: turn its `enabled` setting on '
+OFF = ('Orchestra runs Foundry’s reviews, and it is off: turn its `enabled` setting on '
        '(/orchestra:create settings) and unset ORCHESTRA=off.')
 
 

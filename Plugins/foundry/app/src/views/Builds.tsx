@@ -12,9 +12,9 @@ export const runHash = (r: { session: string; run: string }): string => `#/imple
 export const openRun = (r: RunRow) => go(runHash(r))
 
 const newButton = (primary = true) => PHONE ? undefined
-  : <Button variant={primary ? 'primary' : 'secondary'} icon="plus" onClick={() => go('#/implement/new')}>New build</Button>
+  : <Button variant={primary ? 'primary' : 'secondary'} icon="plus" onClick={() => go('#/implement/new')}>New implementation</Button>
 
-/** Build: the runs, one run, or the New build form, by the route's rest. */
+/** Implementation: the runs, one run, or the New implementation form, by the route's rest. */
 export function Builds({ rest }: { rest: string[] }) {
   if (rest[0] === 'new' && !PHONE) return <NewBuild />
   if (rest.length >= 2) return <BuildRun session={rest[0]} run={rest[1] === '-' ? '' : rest[1]} />
@@ -25,14 +25,14 @@ function BuildList() {
   const [rows, setRows] = useState<RunRow[] | null>(null)
   const [error, setError] = useState('')
   usePoll(() => {
-    api<{ runs: RunRow[] }>(withProject('api/builds')).then(d => { setRows(d.runs); setError('') }).catch((e: Error) => setError(e.message))
+    api<{ runs: RunRow[] }>(withProject('api/implementations')).then(d => { setRows(d.runs); setError('') }).catch((e: Error) => setError(e.message))
   }, 3000)
   return (
     <Stack gap={4}>
-      <PageHeader title="Build runs" subtitle="Builds and ports run on Orchestra’s engine, the newest first." actions={newButton()} />
+      <PageHeader title="Implementation runs" subtitle="Implementations and ports run on Orchestra’s engine, the newest first." actions={newButton()} />
       {error && <Banner tone="bad">{'Could not read the runs: ' + error}</Banner>}
       {!rows && !error && <Progress label="Loading…" />}
-      {rows && <RunsTable rows={rows} onOpen={openRun} when={whenIso} empty="No builds yet. Start one with New build, or /foundry:run build." />}
+      {rows && <RunsTable rows={rows} onOpen={openRun} when={whenIso} empty="No implementations yet. Start one with New implementation, or /foundry:run implement." />}
     </Stack>
   )
 }
@@ -41,7 +41,7 @@ function BuildRun({ session, run }: { session: string; run: string }) {
   const [data, setData] = useState<RunData | null>(null)
   const [error, setError] = useState('')
   usePoll(() => {
-    api<RunData>(`api/build?session=${encodeURIComponent(session)}&run=${encodeURIComponent(run)}`)
+    api<RunData>(`api/implementation?session=${encodeURIComponent(session)}&run=${encodeURIComponent(run)}`)
       .then(d => { setData(d); setError('') }).catch((e: Error) => setError(e.message))
   }, 5000)
   const back = <Button onClick={() => go('#/implement')}>All runs</Button>
@@ -51,7 +51,7 @@ function BuildRun({ session, run }: { session: string; run: string }) {
 
 interface Started { sent: boolean; command: string }
 
-/** What to build, on a routine or a rules file or neither. The build itself runs in a Claude Code session. */
+/** What to implement, on a routine or a rules file or neither. The implementation itself runs in a Claude Code session. */
 function NewBuild() {
   const [library, setLibrary] = useState<Library | null>(null)
   const [what, setWhat] = useState('')
@@ -69,28 +69,28 @@ function NewBuild() {
   const start = () => {
     const [kind, ...rest] = how.split(':')
     const value = rest.join(':')
-    apiPost<Started>('api/build/start', { what, routine: kind === 'routine' ? value : '', rules: kind === 'rules' ? value : '' })
+    apiPost<Started>('api/implementation/start', { what, routine: kind === 'routine' ? value : '', rules: kind === 'rules' ? value : '' })
       .then(d => { setStarted(d); setError('') }).catch((e: Error) => setError(e.message))
   }
 
   return (
     <Stack gap={4}>
-      <PageHeader title="New build" subtitle="A staged change in this session’s repository: inventory, draft, check, review."
+      <PageHeader title="New implementation" subtitle="A staged change in this session’s repository: inventory, draft, check, review."
         actions={<Button onClick={() => go('#/implement')}>All runs</Button>} />
       <Card>
         <Stack gap={3}>
-          <TextArea label="What to build" rows={5} value={what} maxLength={4000} data-editing={what ? true : undefined}
+          <TextArea label="What to implement" rows={5} value={what} maxLength={4000} data-editing={what ? true : undefined}
             placeholder="An issue, a ticket file, or the change in your own words." onChange={e => { setWhat(e.target.value); setStarted(null) }} />
           <Select label="How" value={how} options={options} onChange={e => { setHow(e.target.value); setStarted(null) }} />
           {error && <Banner tone="bad">{error}</Banner>}
-          <div><Button variant="primary" disabled={!what.trim() && !how.startsWith('rules:')} onClick={start}>Start build</Button></div>
+          <div><Button variant="primary" disabled={!what.trim() && !how.startsWith('rules:')} onClick={start}>Start implementation</Button></div>
         </Stack>
       </Card>
       {started && (
         <Card title={started.sent ? 'Sent to your Claude Code session' : 'Run this in Claude Code'}>
           <Stack gap={2}>
             <span style={DIM}>{started.sent
-              ? 'The build runs in the conversation; it shows under Build runs as it goes.'
+              ? 'The implementation runs in the conversation; it shows under Implementation runs as it goes.'
               : 'No session is listening to this app, so paste this into one, in the repository to change.'}</span>
             <Mono>{started.command}</Mono>
           </Stack>

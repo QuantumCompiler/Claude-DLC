@@ -194,7 +194,7 @@ def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = 
         if nxt.get("agent") and nxt["mode"] == "review" and gate and not gate.get("fell_back"):
             if gate_fn is run_gate and not gate_available():
                 with pb.update(data_dir, session) as box:
-                    box["data"]["gate"]["fell_back"] = "Foundry, which holds Counsel Review, is not installed where Orchestra can find it"
+                    box["data"]["gate"]["fell_back"] = "Foundry, which holds Foundry, is not installed where Orchestra can find it"
                 _log(data_dir, session, action="gate_fell_back")
                 continue
             with pb.update(data_dir, session) as box:
@@ -212,7 +212,7 @@ def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = 
                     _gate_sessions(st, getattr(exc, "sessions", []))
                     if failures >= AGENT_ATTEMPTS:
                         st["aborted"] = True
-                        pb._finish(st, f"the Counsel Review gate failed {failures} times: {exc}")
+                        pb._finish(st, f"the Foundry gate failed {failures} times: {exc}")
                 _log(data_dir, session, action="gate_failed", detail=str(exc)[:300])
                 continue
             failures = 0
@@ -300,7 +300,7 @@ def run_check(data_dir: Path, session: str, n: int) -> tuple[int, str, str]:
     return res["code"], res["summary"], res["failed_log"]
 
 
-# ------------------------------------------------------------------ Counsel Review gate
+# ------------------------------------------------------------------ Foundry gate
 
 
 GATE_PLUGIN = "foundry"
@@ -346,7 +346,7 @@ def _step_reason(folder: Path, error: str) -> str:
 
 
 def run_gate(state: dict, data_dir: Path, model: str | None) -> dict:
-    """Run Counsel Review's review job pack on the engine and wait for it. Returns the review's run id, counts and
+    """Run Foundry's review job pack on the engine and wait for it. Returns the review's run id, counts and
     findings, and the engine's agent sessions (for the cost)."""
     from . import packs
 
@@ -379,9 +379,9 @@ def run_gate(state: dict, data_dir: Path, model: str | None) -> dict:
 
     result = out.get("result") or {}
     if out["status"] == "empty":
-        raise failed(f"Counsel Review: {out.get('error') or 'there was nothing to review'}")
+        raise failed(f"Foundry: {out.get('error') or 'there was nothing to review'}")
     if out["status"] != "pass":
-        raise failed("Counsel Review: " + _step_reason(folder, out.get("error") or f"the review ended {out['status']}"))
+        raise failed("Foundry: " + _step_reason(folder, out.get("error") or f"the review ended {out['status']}"))
     try:
         # a finished review has moved from its work folder (result.run_dir) into Foundry's data folder
         record = packs.find_plugin(GATE_PLUGIN)["data"] / "runs" / Path(result["run_id"]).name

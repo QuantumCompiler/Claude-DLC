@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Seeds Counsel Review's data folder with the demo: 11 sample reviews, the three sample repositories they
+"""Seeds Foundry's data folder with the demo: 11 sample reviews, the three sample repositories they
 point at, and the history of the PR #482 review (two reports, an earlier post, a post with replies).
 
     python3 sample/seed.py
 
 Rerun it any time to put the demo back as it was. It writes only the demo's own reviews (the run folders in
 sample/runs) and sample/repos in the data folder; every other review, routine, skill and setting is left
-alone. The data folder is CLAUDE_PLUGIN_DATA when set, else Counsel Review's usual one. Standard library only.
+alone. The data folder is CLAUDE_PLUGIN_DATA when set, else Foundry's usual one. Standard library only.
 """
 import json
 import shutil

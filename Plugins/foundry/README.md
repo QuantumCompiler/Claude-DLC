@@ -1,17 +1,17 @@
 # Foundry
 
-Foundry is the engineering team, a Claude Code plugin on the [Orchestra](../orchestra/README.md) engine. It **builds and
-ports** code (`/foundry:run build …`, `/foundry:run port …`: the stage agents and what they are told are here; the
-engine, checks and gates are Orchestra's, whose README covers rules files and routines), and its **Counsel Review**
+Foundry is the engineering team, a Claude Code plugin on the [Orchestra](../orchestra/README.md) engine. It **implements and
+ports** code (`/foundry:run implement …`, `/foundry:run port …`: the stage agents and what they are told are here; the
+engine, checks and gates are Orchestra's, whose README covers rules files and routines), and its **Reviews** side
 reviews code before it is merged.
 
-Counsel Review was the `counsel-review` plugin until 0.15.0. On first use Foundry copies its data (reviews, routines,
+Foundry was the `counsel-review` plugin until 0.15.0. On first use Foundry copies its data (reviews, routines,
 skills, settings, tokens, the inbox and app settings) from `counsel-review-counsel-review-local` into
 `foundry-foundry-local`, once, after any running review ends, and leaves the old folder untouched. Uninstall the old
 plugin only with `claude plugin uninstall counsel-review@counsel-review-local --keep-data`. The old names
 (`/counsel-review`, `/cr`, `/counsel-review:…`) are answered for two releases.
 
-## Counsel Review
+## Foundry
 
 It reviews code before it is merged: your own branch before you open the PR, or someone else's PR on GitHub or MR on GitLab. A hunter reads the change and picks which review skills apply. One reviewer per skill then investigates beyond the diff, and every finding comes back anchored to its lines and rated Critical, Medium or Low, with a short explanation written the way a colleague would say it.
 
@@ -19,7 +19,7 @@ Status: version 0.15.0 (see the [changelog](CHANGELOG.md)).
 
 Each review records which project it belongs to: the repository being reviewed, not the temporary checkout. The plugin writes the number of reviews per project to `~/.claude/hub` (or the folder in `CLAUDE_HUB_DIR`), counts only, never code or findings.
 
-**Projects and the Orchestra hub.** The app's **Project** picker shows one project's reviews or all of them, and **Projects** lists each with its count; a review saved before projects were recorded gets one the first time the list is read. The same app opens inside Orchestra's hub, under **Counsel Review** in its side bar, filtered by the hub's picker. The hub uses a running Counsel Review server or starts one; one it started has no Claude Code session behind it, so starting a review works there, and Create, reports and posting say to use `/foundry:info open`.
+**Projects and the Orchestra hub.** The app's **Project** picker shows one project's reviews or all of them, and **Projects** lists each with its count; a review saved before projects were recorded gets one the first time the list is read. The same app opens inside Orchestra's hub, under **Foundry** in its side bar, filtered by the hub's picker. The hub uses a running Foundry server or starts one; one it started has no Claude Code session behind it, so starting a review works there, and Create, reports and posting say to use `/foundry:info open`.
 
 ## Install
 
@@ -33,7 +33,7 @@ claude plugin marketplace add ./Plugins/foundry
 claude plugin install foundry@foundry-local --scope user
 ```
 
-Reviews run on the [Orchestra](../orchestra/README.md) plugin's engine, so the install brings it in: add its marketplace first (`claude plugin marketplace add ./Plugins/orchestra`), or run `scripts/install.sh --plugins`. Without Orchestra, Counsel Review does not load (`claude plugin list` says why). With Orchestra off (its `enabled` setting, or `ORCHESTRA=off`), the app, reports and posting work and a new review says what to turn on. After installing, start Claude Code once, so Orchestra records where its engine is (`~/.claude/hub/engine.json`).
+Reviews run on the [Orchestra](../orchestra/README.md) plugin's engine, so the install brings it in: add its marketplace first (`claude plugin marketplace add ./Plugins/orchestra`), or run `scripts/install.sh --plugins`. Without Orchestra, Foundry does not load (`claude plugin list` says why). With Orchestra off (its `enabled` setting, or `ORCHESTRA=off`), the app, reports and posting work and a new review says what to turn on. After installing, start Claude Code once, so Orchestra records where its engine is (`~/.claude/hub/engine.json`).
 
 It needs Python 3.11 or later, and `gh` for GitHub or `glab` for GitLab when reviewing a PR/MR or posting comments, signed in with `gh auth login` / `glab auth login` or with a token set in Settings (see [Git access tokens](#git-access-tokens)). It loads from this folder: after editing it, run `claude plugin marketplace update foundry-local` and start a new session.
 
@@ -50,8 +50,8 @@ It needs Python 3.11 or later, and `gh` for GitHub or `glab` for GitLab when rev
 | `/foundry:run peer !97 --routine pre-release` | Reviews GitLab MR !97 with a custom routine |
 | `/foundry:run setup` | Opens **New Review**: the repository and branch to compare with, or a PR/MR link and (optionally) your local copy of its repository, plus the routine, then **Start review** |
 | `/foundry:run pane` | Opens the latest review of this repository, with its findings |
-| `/foundry:run build …`, `/foundry:run port …` | A staged build or port on Orchestra's engine |
-| `/foundry:run` | Asks whether to build or review |
+| `/foundry:run implement …`, `/foundry:run port …` | A staged implementation or port on Orchestra's engine |
+| `/foundry:run` | Asks whether to implement or review |
 | `/foundry:info open` | Opens the home page: reviews running now, the latest review here, and a way to every view |
 | `/foundry:info routines` | Opens **Routines & Skills**; `/foundry:info routines show <name>` opens that routine |
 | `/foundry:create` | Makes or changes anything in the plugin (with words, in the app's **Create** chat); see [Your own routines and skills](#your-own-routines-and-skills) |
@@ -85,7 +85,7 @@ A toast says when a review finishes, and its page under Reviews lists its findin
 
 ## Review skills
 
-Counsel Review ships no review skills or routines of its own: they all come from the [Store](#the-store). On a new install, Home and New Review show **Install review skills to start**, which opens the install preview for the **default** routine. It names the ten general skills below, which install with it in one step after you read them. The same card comes back if the default routine, or a skill it names, is removed.
+Foundry ships no review skills or routines of its own: they all come from the [Store](#the-store). On a new install, Home and New Review show **Install review skills to start**, which opens the install preview for the **default** routine. It names the ten general skills below, which install with it in one step after you read them. The same card comes back if the default routine, or a skill it names, is removed.
 
 | Skill | Looks for |
 | --- | --- |
@@ -135,7 +135,7 @@ A routine is edited in a form: its title, every installed skill or the ones you 
 **A routine** is only a choice of skills, so it is a form: **New routine** under Routines & Skills (or **New routine with them** after selecting skills in the list). Give it a name, tick its skills (or every installed skill), and choose whether the hunter picks among them or all run, the minimum level and any notes. A name already taken is refused.
 Each skill is a row that opens, like a finding, to what it checks. The routine's own skills come first, numbered: drag one by its handle (or focus the handle and use the arrow keys) to set their order. Reviewers are started in that order, and findings of the same level are listed in it. A routine of every installed skill runs them in name order.
 
-**Create** makes or changes anything the plugin holds from one chat: a review skill, a routine, an automation policy (saved switched off and in draft mode), a settings change (not phone access or the daily limit, which stay on Settings) or the app's look (`ui/custom.css` in your data folder, linked after the app's own styles; ask it to reset the look to delete it). Say what you want, or press one of its buttons. It makes the build side's too: a build routine, a build skill or a rules file, checked and saved by the engine into your own Orchestra folders, never over an existing one. A new kind is one entry in `scripts/counsel_core/kinds.py`.
+**Create** makes or changes anything the plugin holds from one chat: a review skill, a routine, an automation policy (saved switched off and in draft mode), a settings change (not phone access or the daily limit, which stay on Settings) or the app's look (`ui/custom.css` in your data folder, linked after the app's own styles; ask it to reset the look to delete it). Say what you want, or press one of its buttons. It makes the implementation side's too: an implementation routine, an implementation skill or a rules file, checked and saved by the engine into your own Orchestra folders, never over an existing one. A new kind is one entry in `scripts/counsel_core/kinds.py`.
 
 **A review skill** is made there too: `/foundry:create` (or **New skill** under Routines & Skills) opens the app's **Create** view, separate from your main conversation.
 
@@ -162,7 +162,7 @@ Installed items live in `store/` in the data folder, with `store/lock.json` reco
 
 From the command line: `counsel.py store list [--installed]`, `store show <kind>/<name>`, `store install <kind>/<name> [--yes]`, `store update [<kind>/<name>] [--yes] [--force]`, `store remove <kind>/<name> [--force] [--with-skills a,b]` and `store copy <kind>/<name> <new-name>`. Without `--yes`, install and update show every file and change and write nothing.
 
-To try a store change before opening a pull request, set `COUNSEL_REVIEW_STORE` to a store folder (with its `store.json`), and Counsel Review reads that instead of GitHub.
+To try a store change before opening a pull request, set `COUNSEL_REVIEW_STORE` to a store folder (with its `store.json`), and Foundry reads that instead of GitHub.
 
 ### Sharing yours
 
@@ -187,19 +187,19 @@ ln -s "$PWD/scripts/cli.py" ~/.local/bin/counsel-review
 | `counsel-review stop` | Stops the server, whoever started it |
 | `counsel-review status` | Whether it runs, where, its pid, and whether this command or a Claude Code session started it |
 
-Add `--json` for a result a script can read. It's the same server and the same data a Claude Code session uses. One started here doesn't stop by itself, since there is no session for it to follow; when a Claude Code session opens Counsel Review later, its server takes the address over. While it runs, review requests are checked and automatic reviews run, as they do while Claude Code is open. It needs Python 3.11 or newer as `python3`; its log is `server.log` in the data folder.
+Add `--json` for a result a script can read. It's the same server and the same data a Claude Code session uses. One started here doesn't stop by itself, since there is no session for it to follow; when a Claude Code session opens Foundry later, its server takes the address over. While it runs, review requests are checked and automatic reviews run, as they do while Claude Code is open. It needs Python 3.11 or newer as `python3`; its log is `server.log` in the data folder.
 
 ### A review a script waits for: `gate`
 
 `python3 scripts/counsel.py gate --repo <folder> --base <commit> --routine <name>` runs a self review of the
 folder's change (everything that differs from `--base`, uncommitted work included) in a Claude Code run of its
 own that does the whole review in one session (not on Orchestra's engine), waits for it and prints one JSON object: the run id, its counts and its findings. It is for scripts.
-`/orchestra:build`'s review gate (`## Review gate: counsel-review <routine>`) no longer uses it: from Orchestra
+`/foundry:implement`'s review gate (`## Review gate: counsel-review <routine>`) no longer uses it: from Orchestra
 0.13.0 it runs the `review` job pack. Its options:
 
 - `--model <id>` pins the model; the reviewers inherit it.
 - `--session-id <uuid>` keeps the run's session under that id, so the caller can price it from its transcript.
-- `--context <path>` (repeatable) gives the reviewers background to read, such as a build's inventory.
+- `--context <path>` (repeatable) gives the reviewers background to read, such as an implementation's inventory.
 - `--skills a,b`, `--from <run> --carry` run it again narrowly: only those skills, told what the earlier review found.
 
 The review opens in the app like any other. Like every review,
@@ -208,7 +208,7 @@ run moves into the data folder when it ends.
 
 ## Use it from other tools (MCP)
 
-Counsel Review also runs as an MCP server (`scripts/mcp_server.py`), so an editor or an agent can use it too. It speaks stdio and standard library only. The plugin doesn't register it; add it once, at user scope, with a Python 3.11 or newer given by its full path:
+Foundry also runs as an MCP server (`scripts/mcp_server.py`), so an editor or an agent can use it too. It speaks stdio and standard library only. The plugin doesn't register it; add it once, at user scope, with a Python 3.11 or newer given by its full path:
 
 ```bash
 claude mcp add --scope user Counsel-Review-MCP -- /opt/homebrew/bin/python3 /path/to/foundry/scripts/mcp_server.py
@@ -238,17 +238,17 @@ The app is React on Ink, the house design system: its source is in `app/`, built
 | A review | Everything about one review: what was reviewed, when, how long it took; its findings by level (click a count to hide a level), each opening to the code, the reasoning, what lies beyond the diff, the suggested fix and why the reviewer thinks it is real, with your own call on it (see below); the hunter's plan (which skills ran on which files, and which were skipped and why); the findings the checker dropped and why, folded under **Dropped** at the foot of Findings; the Generate report steps; and **Reports and posts**, every report and post with their threads and replies (see [Reports and posts](#reports-and-posts)). **Run again…** opens a dialog to run the review again with changes (see [Run again](#run-again)); **Delete** removes it for good, after asking |
 | **Reviews › Routines & Skills** | Every routine (its skills, who picks them, the minimum level, its recent reviews) and every review skill in full, with the routines that use it. Ones installed from the store carry a **store** tag and link to their Store entry. Laid out like Reviews: each section has its controls on the right of its title and one list below. **Default:** beside Routines picks the one a bare `/foundry:run self` and New Review start with (marked **default**). The search under Review skills looks through their whole text. Review skills can be filtered (yours or the store's, by routine, or in no routine), sorted (by name, by how many routines use them, yours first), and selected several at a time to **add them to a routine**, **take them out of one**, start a **new routine with them**, or **delete** them. **Edit** and **Delete** on each one (see [Editing and deleting](#editing-and-deleting)). **New routine** opens a form; **New skill** starts a Create chat |
 | **Create** | A chat that makes or changes anything here (skill, routine, automation policy, settings, look), saving only when you press **Save**. **Attach a file or folder** above the box sends files with your next message only (a team checklist or spec, say): their text goes into that message, up to 60 files and 300k characters, skipping files that aren't text |
-| **Implement › Runs** and **New build** | Every build and port from Orchestra's engine, with its report, checks, reviews and change. **New build** takes what to build, with a routine or a rules file if you like, and hands `/foundry:run build …` to the session behind the app, or shows it to run when none is listening (the hub, say). It can't be started from a phone |
-| **Implement › Routines & Rules** | The build routines, build skills and rules files of each project (`.claude/orchestra/`) and yours, with the default build routine: yours, or the one the project keeps in `.claude/orchestra/defaults.json` (`{"build_routine": "<name>"}`), which wins and travels with the repository |
+| **Implement › Runs** and **New implementation** | Every implementation and port from Orchestra's engine, with its report, checks, reviews and change. **New implementation** takes what to build, with a routine or a rules file if you like, and hands `/foundry:run implement …` to the session behind the app, or shows it to run when none is listening (the hub, say). It can't be started from a phone |
+| **Implement › Routines & Rules** | The implementation routines, implementation skills and rules files of each project (`.claude/orchestra/`) and yours, with the default implementation routine: yours, or the one the project keeps in `.claude/orchestra/defaults.json` (`{"build_routine": "<name>"}`), which wins and travels with the repository |
 | **Reviews › Automation** | Your automatic review policies (see below) |
-| **Settings › Projects** | Every repository with builds or saved reviews |
+| **Settings › Projects** | Every repository with implementations or saved reviews |
 | **Store** | Every review skill and routine, to install, update, remove or copy to yours (see [The store](#the-store)). Laid out like Reviews: pick the kind and a state (installed, not installed, has an update, edited, shadowed) beside the title, and search by name, what it's for or author |
 | **Settings** | Every setting, saved all at once |
 
 **New Review** says exactly what will be reviewed:
 
 - **My branch (local):** pick the **Repository** (the conversation's own, any you picked or reviewed before, or **Another folder…**, typed or browsed to). It shows the branch checked out there, how far ahead it is and whether there are uncommitted changes; **Compare with** lists that repository's branches, starting on its default.
-- **A PR or MR:** paste its link; the form reads which forge, repository and number it is. **Local copy** starts on **Git Diff Only**, and offers the copies of that repository on this machine (matched by their `origin` remote), **Another folder…**, or **None: clone the repository**. Git Diff Only downloads nothing but the PR's diff: reviewers see the changed lines and the lines around them, and findings must point at lines the diff shows (a Markdown report stays with the review, as there is no repository to put it in). With a local copy, reviewers read your code as it is on your machine (your CLAUDE.md, your setup), with the PR checked out on the side. With none, a fresh clone is made for this review in Counsel Review's data folder (blobless), so reviewers still see the whole repository and not just the diff; **After the review** says whether it is deleted when the review finishes (the default) or kept. A kept clone shows on the review's page, under Review metadata, with **Delete clone**; deleting the review deletes it too. Posting and Run again work either way: posting names the repository to gh/glab, and Run again clones afresh. A folder that is a copy of another repository is refused.
+- **A PR or MR:** paste its link; the form reads which forge, repository and number it is. **Local copy** starts on **Git Diff Only**, and offers the copies of that repository on this machine (matched by their `origin` remote), **Another folder…**, or **None: clone the repository**. Git Diff Only downloads nothing but the PR's diff: reviewers see the changed lines and the lines around them, and findings must point at lines the diff shows (a Markdown report stays with the review, as there is no repository to put it in). With a local copy, reviewers read your code as it is on your machine (your CLAUDE.md, your setup), with the PR checked out on the side. With none, a fresh clone is made for this review in Foundry's data folder (blobless), so reviewers still see the whole repository and not just the diff; **After the review** says whether it is deleted when the review finishes (the default) or kept. A kept clone shows on the review's page, under Review metadata, with **Delete clone**; deleting the review deletes it too. Posting and Run again work either way: posting names the repository to gh/glab, and Run again clones afresh. A folder that is a copy of another repository is refused.
 - **Extra context** (either kind): folders and files the reviewers read as background, like a spec, design notes or a related repository. **Browse…** lets you tick several folders and files, across as many folders as you like, then **Attach selected**; **Attach this folder** takes the folder you're in; or paste a full path and **Add**. Up to 20. The hunter uses them to choose skills, and each reviewer reads what bears on its concern, so a change that goes against the attached spec can be a finding. Findings are only ever on the reviewed code. **Run again…** keeps them unless you remove them.
 
 **A review's page** opens with **Review metadata**: the repository (linked on GitHub or GitLab) and its local folder; for a PR/MR, its link, state, author, assignees, reviewers and labels; the source and target branches with the commits compared; where the code was read from (your checkout, a local copy, a clone, or the diff only); the routine; the **Extra context** you attached (each folder with its number of files, each file with its size); and timing, status and what you did with it. The hunter's plan comes next, then the findings.
@@ -274,14 +274,14 @@ What reaches the author is short: the title, the comment, and the fix if it goes
 
 You can look at counsel-review on your phone while you're away from your desk: reviews and their findings, reports, routines and skills, automatic-review policies and their log, and settings. **By default the phone only reads.** Running a review, adding or ignoring a finding, generating a report, posting, changing a policy or a setting, installing from the Store and the Git tokens all stay on your Mac. The server refuses every one of those from the phone, whatever the page shows, and never sends the tokens there.
 
-1. Turn on **Settings → Phone → Open on your phone**. It's off by default. It's read from `settings.toml` in Counsel Review's data folder only, so nothing in a repository can turn it on.
+1. Turn on **Settings → Phone → Open on your phone**. It's off by default. It's read from `settings.toml` in Foundry's data folder only, so nothing in a repository can turn it on.
 2. Make sure the app's server runs. A Claude Code session starts it when phone access is on, or run `counsel-review start` in a terminal.
 3. On your phone, on the same Wi-Fi, open the address that **Settings → Phone** or `/foundry:info` gives, such as `http://your-mac.local:8378`.
 4. Type the 6-digit code shown with it. You type it once; the phone keeps a cookie for 30 days. After five wrong codes, no code is accepted for five minutes.
 
 On the phone the app has a layout of its own: a tab bar at the bottom (Home, Runs, Reviews, Skills, Settings; the other pages open from Home), one column, controls sized for a thumb, a finding's Add / Ignore / Auto across the screen, the selection's actions pinned while a list scrolls, and dialogs as sheets from the bottom. It follows the screen's width, not the device: from 600 points wide (a tablet, a phone on its side, or the iPhone Duo opened) details sit side by side again, a row's buttons go back to its right and the tabs show their labels beside the icons; folding or unfolding the Duo switches it as you go, without a reload. Your Mac's app looks as before at any width.
 
-Or skip steps 3 and 4: **Settings → Phone** on your Mac shows a QR code. Scan it with the phone's camera and Counsel Review opens there, signed in. Each QR code works once, within ten minutes; **New QR code** makes another. It holds the Mac's network address and a one-time key, never the code or your token, and a phone can't make one.
+Or skip steps 3 and 4: **Settings → Phone** on your Mac shows a QR code. Scan it with the phone's camera and Foundry opens there, signed in. Each QR code works once, within ten minutes; **New QR code** makes another. It holds the Mac's network address and a one-time key, never the code or your token, and a phone can't make one.
 
 The phone address uses port 8378 by default (Orchestra's is 8377); change it under **Port**. The listener answers only to your Mac's `.local` name and its network address. On your Mac, the app works as before, at `127.0.0.1` behind its own token.
 
@@ -291,20 +291,20 @@ It's plain HTTP, so anyone on the same network can see what the phone loads. Use
 
 ### Waiting for your review
 
-While Claude Code runs, Counsel Review asks GitHub and GitLab every 10 minutes (Settings changes how often, or turns it off) which open PRs and MRs wait for your review, and lists them on Home and at the top of Reviews, with their count on the Reviews tab and in the status line. A toast says when a new one arrives.
+While Claude Code runs, Foundry asks GitHub and GitLab every 10 minutes (Settings changes how often, or turns it off) which open PRs and MRs wait for your review, and lists them on Home and at the top of Reviews, with their count on the Reviews tab and in the status line. A toast says when a new one arrives.
 
 - **GitHub:** github.com, where a review is requested from you or from one of your teams.
 - **GitLab:** gitlab.com and each self-hosted server in Settings, where you are a reviewer.
 
 It asks; nothing is sent to it. So it needs no public address, webhook or admin rights on a repository: only `gh` and `glab` signed in, or the tokens in Settings, with the scopes they already need. A forge without its CLI installed is skipped; one that can't be reached keeps its last list and says why under the list.
 
-Each request shows its repository, author and last update, and **reviewed before** (with **new commits since** when it moved on) when you've reviewed it already, **review asked for again** when the author re-requested your review since, and **your approval was revoked** for a PR/MR whose approval, posted from Counsel Review in the last 30 days, was dismissed, reset or withdrawn (such a PR/MR is listed even when it no longer asks for you). **Review** opens New Review on it, as a PR or MR; **Open** opens it on GitHub or GitLab; **Dismiss** hides it until it gets new commits, and **Show them** brings the dismissed ones back. **Check now** asks at once. What it found is kept in `inbox.json` in the data folder. Nothing checks while Claude Code is closed.
+Each request shows its repository, author and last update, and **reviewed before** (with **new commits since** when it moved on) when you've reviewed it already, **review asked for again** when the author re-requested your review since, and **your approval was revoked** for a PR/MR whose approval, posted from Foundry in the last 30 days, was dismissed, reset or withdrawn (such a PR/MR is listed even when it no longer asks for you). **Review** opens New Review on it, as a PR or MR; **Open** opens it on GitHub or GitLab; **Dismiss** hides it until it gets new commits, and **Show them** brings the dismissed ones back. **Check now** asks at once. What it found is kept in `inbox.json` in the data folder. Nothing checks while Claude Code is closed.
 
 A request an [automatic review](#automatic-reviews) policy covers says so under it: **auto · <policy>**, and whether it will be reviewed now or why not (a draft, your own, already reviewed at this commit, a daily limit reached, or Claude Code's command line signed out).
 
 ### Automatic reviews
 
-**Automation**, under Reviews, gives Counsel Review your standing permission to review requests that ask for you, and to post within your rules, while its server runs (Claude Code open, or `counsel-review start`). Each permission is a **policy**, its own file in `auto/<name>.toml` in the data folder, so it never goes in a repository and is easy to copy to another policy. A policy says:
+**Automation**, under Reviews, gives Foundry your standing permission to review requests that ask for you, and to post within your rules, while its server runs (Claude Code open, or `counsel-review start`). Each permission is a **policy**, its own file in `auto/<name>.toml` in the data folder, so it never goes in a repository and is easy to copy to another policy. A policy says:
 
 | | |
 |---|---|
@@ -318,7 +318,7 @@ A request an [automatic review](#automatic-reviews) policy covers says so under 
 
 Policies are made, changed and switched on only on that page: there is no command for it, and Claude doesn't edit them. Switching on a policy that posts asks you first. The policies list selects several, as Routines & Skills selects skills, to switch them on or off or delete them together (all or none; deleting asks first, and their log stays); a policy's row opens it to edit.
 
-When a check finds a request a policy will review, Counsel Review runs the review on Orchestra's engine, one at a time. Each of its agents may read the code under review and the review's own folder, run Counsel Review's read-only git, and write in that folder; everything else is refused, so it can't post, push or change your files. Then plain code, not Claude, picks what goes: each finding at or above your level, most severe first, as its own comment, with the summary and decision from your rules. Findings that make the same point (in the same file, within 5 lines, with titles sharing at least two words and a fifth of their words) go as one comment, the most severe of them; the log says how many were merged. The review itself keeps them all. A toast says when a review is ready or posted, or failed. Reviews it started carry an **auto · <policy>** tag, and the page lists every review, post and skip with its reason.
+When a check finds a request a policy will review, Foundry runs the review on Orchestra's engine, one at a time. Each of its agents may read the code under review and the review's own folder, run Foundry's read-only git, and write in that folder; everything else is refused, so it can't post, push or change your files. Then plain code, not Claude, picks what goes: each finding at or above your level, most severe first, as its own comment, with the summary and decision from your rules. Findings that make the same point (in the same file, within 5 lines, with titles sharing at least two words and a fifth of their words) go as one comment, the most severe of them; the log says how many were merged. The review itself keeps them all. A toast says when a review is ready or posted, or failed. Reviews it started carry an **auto · <policy>** tag, and the page lists every review, post and skip with its reason.
 
 It needs Claude Code's command line signed in on its own: run `claude auth login` in a terminal once (the desktop app's sign-in doesn't carry over). Until then nothing runs, and the page says so.
 

@@ -40,7 +40,7 @@ class ReportTest(DataDirCase):
     def test_header_and_counts(self):
         md = report.render(self.make_run([a_finding()], plan={'run': [{'skill': 'security'}, {'skill': 'bugs'}], 'skipped': []}))
         lines = md.splitlines()
-        self.assertEqual(lines[0], '# Counsel Review · feature/auth → main')
+        self.assertEqual(lines[0], '# Foundry review · feature/auth → main')
         self.assertIn('12 files changed · 2 skills run · 2026-12-11 23:10', md)
         self.assertIn('| 🔴 Critical | 🟠 Medium | 🟡 Low |', md)
         self.assertIn('| 1 | 0 | 0 |', md)

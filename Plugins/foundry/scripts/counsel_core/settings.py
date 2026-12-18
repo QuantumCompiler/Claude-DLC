@@ -129,7 +129,7 @@ def describe() -> dict:
 def _parse(key: str, text: str):
     from . import routines
     if key not in DEFAULTS:
-        raise ValueError(f'{key} is not a Counsel Review setting')
+        raise ValueError(f'{key} is not a Foundry setting')
     raw = text.strip()
     if isinstance(DEFAULTS[key], list):
         items = [part.strip() for part in raw.split(',') if part.strip()]
@@ -158,7 +158,7 @@ def save(values: dict, resets: list) -> dict:
     parsed = {key: _parse(key, text) for key, text in values.items()}
     for key in resets:
         if key not in DEFAULTS:
-            raise ValueError(f'{key} is not a Counsel Review setting')
+            raise ValueError(f'{key} is not a Foundry setting')
     f = _file()
     lines = f.read_text().split('\n') if f.exists() else []
     if lines and lines[-1] == '':
