@@ -1,22 +1,18 @@
-import { useId, useState } from 'react'
-import type { ReactNode } from 'react'
-import { BarList, Card, CollapsibleSection, EmptyState, Grid, Mono, PageHeader, Segmented, Stack, StackedColumns, StatCard, Table } from '@ink/react'
-import type { Column } from '@ink/react'
+import { useMemo, useState } from 'react'
+import { BarList, Card, CollapsibleSection, DataTable, EmptyState, Grid, Mono, PageHeader, plural, Segmented, Stack, StackedColumns, StatCard, Table, formatDay, formatTokens as tokens, formatUsd as usd } from '@ink/react'
+import type { Column, DataColumn, DataSort } from '@ink/react'
 import { Loader } from '../Loader'
 import { usePoll, useScoped } from '../lib'
 import s from './Costs.module.css'
 import {
-  byModel, byProject, cost, dayKey, foldColumns, groupByDay, mainModel, modelCount, modelName, perDay, projectName, seriesFor,
-  sortSessions, splitRecent, startOf, startedAt, tokens, totalTokens, usd, figure,
+  byModel, byProject, cost, dayKey, foldColumns, mainModel, modelCount, modelName, perDay, projectName, seriesFor,
+  splitRecent, startOf, startedAt, totalTokens, figure,
 } from './costsView'
-import type { Session, SortDir, SortKey } from './costsView'
+import type { Session } from './costsView'
 
 type Line = { name: string; usd: number; tokens?: number }
-type Sort = { key: SortKey; dir: SortDir }
 
-const DEFAULT_SORT: Sort = { key: 'started', dir: 'desc' }
-const FIRST_DIR: Record<SortKey, SortDir> = { cost: 'desc', project: 'asc', started: 'desc', model: 'asc', tokens: 'desc' }
-const COLUMN_COUNT = 6
+const DEFAULT_SORT: DataSort = { key: 'started', dir: 'desc' }
 
 const COLUMNS = (head: string, withTokens: boolean): Column<Line>[] => [
   { key: 'name', header: head, cell: l => l.name.replace(/^orchestra:/, '') },
@@ -50,98 +46,64 @@ function Detail({ session }: { session: Session }) {
   )
 }
 
-const HEADS: { key: SortKey; label: string; numeric?: boolean; wide?: boolean }[] = [
-  { key: 'cost', label: 'Cost', numeric: true },
-  { key: 'project', label: 'Project' },
-  { key: 'started', label: 'Started' },
-  { key: 'model', label: 'Main model', wide: true },
-  { key: 'tokens', label: 'Tokens', numeric: true, wide: true },
-]
+type Day = { label: string; count: number; total: number }
 
-function SessionRow({ session, flat, open, onToggle, id }: { session: Session; flat: boolean; open: boolean; onToggle: () => void; id: string }) {
-  const project = projectName(session)
-  const started = startedAt(startOf(session), flat)
-  const model = mainModel(session)
-  const more = modelCount(session) - 1
-  const tok = totalTokens(session)
-  const money = figure(session)
-  return (
-    <>
-      <tr className={s.row}>
-        <td className={s.chev}>
-          <button type="button" className={s.toggle} aria-expanded={open} aria-controls={id} onClick={onToggle}
-            aria-label={`Show the breakdown of ${project} ${started}`.trim()}>
-            <span aria-hidden="true">{open ? '▾' : '▸'}</span>
-          </button>
-        </td>
-        <td className={s.num}><Mono>{money === undefined ? '—' : usd(money)}</Mono></td>
-        <td className={s.project} title={project}>{project}</td>
-        <td>{started}</td>
-        <td className={s.wide}>{model ? <><Mono>{modelName(model)}</Mono>{more > 0 ? <span className={s.faint}> +{more}</span> : null}</> : '—'}</td>
-        <td className={`${s.num} ${s.wide}`}>{tok === undefined ? '—' : <Mono>{tokens(tok)}</Mono>}</td>
-      </tr>
-      {open && (
-        <tr id={id} className={s.detail}>
-          <td colSpan={COLUMN_COUNT}><Detail session={session} /></td>
-        </tr>
-      )}
-    </>
-  )
+const dayOf = (x: Session): string => {
+  const d = startOf(x)
+  return d ? dayKey(d) : 'unknown'
 }
 
-function SessionsTable({ sessions, sort, onSort }: { sessions: Session[]; sort: Sort; onSort: (key: SortKey) => void }) {
-  const base = useId()
-  const [opened, setOpened] = useState<Record<string, boolean>>({})
+function SessionsTable({ sessions, sort, onSort, caption }: { sessions: Session[]; sort: DataSort; onSort: (s: DataSort) => void; caption: string }) {
   const flat = !(sort.key === DEFAULT_SORT.key && sort.dir === DEFAULT_SORT.dir)
-  const sorted = sortSessions(sessions, sort.key, sort.dir)
-  const toggle = (id: string) => setOpened(o => ({ ...o, [id]: !o[id] }))
-  const row = (x: Session, inDay: boolean) => {
-    const id = `${base}-${x.session}`
-    return <SessionRow key={x.session} session={x} flat={!inDay} open={!!opened[id]} onToggle={() => toggle(id)} id={id} />
-  }
+  const days = useMemo(() => {
+    const out: Record<string, Day> = {}
+    for (const x of sessions) {
+      const key = dayOf(x)
+      const d = startOf(x)
+      const day = out[key] ?? (out[key] = { label: d ? formatDay(d) : 'Unknown date', count: 0, total: 0 })
+      day.count += 1
+      day.total += cost(x)
+    }
+    return out
+  }, [sessions])
+  const time = (x: Session) => startOf(x)?.getTime() ?? 0
+  const columns: DataColumn<Session>[] = [
+    {
+      key: 'cost', header: 'Cost', numeric: true, firstDir: 'desc', sortBy: cost,
+      cell: x => { const money = figure(x); return <Mono>{money === undefined ? '—' : usd(money)}</Mono> },
+    },
+    { key: 'project', header: 'Project', ellipsis: true, sortBy: x => projectName(x).toLowerCase(), cell: x => <span title={projectName(x)}>{projectName(x)}</span> },
+    { key: 'started', header: 'Started', firstDir: 'desc', sortBy: time, cell: x => startedAt(startOf(x), flat) },
+    {
+      key: 'model', header: 'Main model', narrowHide: true, sortBy: x => modelName(mainModel(x) ?? '').toLowerCase(),
+      cell: x => {
+        const model = mainModel(x)
+        const more = modelCount(x) - 1
+        return model ? <><Mono>{modelName(model)}</Mono>{more > 0 ? <span className={s.faint}> +{more}</span> : null}</> : '—'
+      },
+    },
+    {
+      key: 'tokens', header: 'Tokens', numeric: true, narrowHide: true, firstDir: 'desc', sortBy: totalTokens,
+      cell: x => { const tok = totalTokens(x); return tok === undefined ? '—' : <Mono>{tokens(tok)}</Mono> },
+    },
+  ]
   return (
-    <div className={s.wrap}>
-      <table className={s.table}>
-        <thead>
-          <tr>
-            <th scope="col" className={s.chev}><span className={s.sr}>Breakdown</span></th>
-            {HEADS.map(h => (
-              <th key={h.key} scope="col" className={[h.numeric ? s.num : '', h.wide ? s.wide : ''].join(' ').trim() || undefined}
-                aria-sort={sort.key === h.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
-                <button type="button" className={s.sort} onClick={() => onSort(h.key)}>
-                  {h.label}<span className={s.mark} aria-hidden="true">{sort.key === h.key ? (sort.dir === 'asc' ? '▲' : '▼') : ''}</span>
-                </button>
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {flat
-            ? sorted.map(x => row(x, false))
-            : groupByDay(sorted).map(g => (
-              <GroupRows key={g.key} heading={g.heading} count={g.sessions.length} total={g.total}>
-                {g.sessions.map(x => row(x, true))}
-              </GroupRows>
-            ))}
-        </tbody>
-      </table>
-    </div>
-  )
-}
-
-function GroupRows({ heading, count, total, children }: { heading: string; count: number; total: number; children: ReactNode }) {
-  return (
-    <>
-      <tr className={s.day}>
-        <th scope="colgroup" colSpan={COLUMN_COUNT}>
-          <span className={s.dayHead}>
-            <span>{heading} · {count} {count === 1 ? 'session' : 'sessions'}</span>
-            <Mono>{usd(total)}</Mono>
-          </span>
-        </th>
-      </tr>
-      {children}
-    </>
+    <DataTable
+      rows={sessions}
+      columns={columns}
+      rowKey={x => x.session}
+      defaultSort={DEFAULT_SORT}
+      sort={sort}
+      onSortChange={onSort}
+      groupBy={x => {
+        const key = dayOf(x)
+        const day = days[key]
+        return { key, heading: `${day.label} · ${plural(day.count, 'session')}`, aside: <Mono>{usd(day.total)}</Mono> }
+      }}
+      detail={x => <Detail session={x} />}
+      detailLabel={x => `Show the breakdown of ${projectName(x)} ${startedAt(startOf(x), flat)}`.trim()}
+      caption={caption}
+    />
   )
 }
 
@@ -178,8 +140,7 @@ function Charts({ sessions }: { sessions: Session[] }) {
 
 export function Costs() {
   const state = usePoll<{ rates_read_on: string; sessions: Session[] }>(useScoped('api/costs'))
-  const [sort, setSort] = useState<Sort>(DEFAULT_SORT)
-  const onSort = (key: SortKey) => setSort(p => p.key === key ? { key, dir: p.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: FIRST_DIR[key] })
+  const [sort, setSort] = useState<DataSort>(DEFAULT_SORT)
   return (
     <>
       <PageHeader
@@ -203,10 +164,10 @@ export function Costs() {
               </Grid>
               <Charts sessions={d.sessions} />
               <CollapsibleSection title="Recent sessions" count={recent.length} storageKey="orchestra-costs:recent">
-                {recent.length === 0 ? <EmptyState title="No sessions today." /> : <SessionsTable sessions={recent} sort={sort} onSort={onSort} />}
+                {recent.length === 0 ? <EmptyState title="No sessions today." /> : <SessionsTable sessions={recent} sort={sort} onSort={setSort} caption="Recent sessions" />}
               </CollapsibleSection>
               <CollapsibleSection title="Previous sessions" count={previous.length} storageKey="orchestra-costs:previous" defaultOpen={false}>
-                {previous.length === 0 ? <EmptyState title="No earlier sessions." /> : <SessionsTable sessions={previous} sort={sort} onSort={onSort} />}
+                {previous.length === 0 ? <EmptyState title="No earlier sessions." /> : <SessionsTable sessions={previous} sort={sort} onSort={setSort} caption="Previous sessions" />}
               </CollapsibleSection>
             </Stack>
           )

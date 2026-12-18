@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.24.0
+
+- **Costs uses Ink's shared table; vendors Ink 0.12.0 (empty days no longer print $0.00).** The sessions tables are
+  Ink's `DataTable`, and money, token counts and day names come from Ink's shared formatters; the look does not change.
+
 ## 0.23.0
 
 - **A compact Costs page with charts.** Totals sit on top, then cost per day (stacked by model or project), cost by
