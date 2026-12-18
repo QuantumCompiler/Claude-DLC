@@ -1,12 +1,23 @@
-import { EmptyState, Mono, PageHeader, RunsList, type RunRow } from '@ink/react'
+import { BarList, Card, EmptyState, Grid, Mono, PageHeader, RunsList, Stack, StackedColumns, StatCard, barRows, dayColumns, topSeries, type ChartSeries, type RunRow } from '@ink/react'
 import { Loader } from '../Loader'
 import { runHref, usePoll, useScoped } from '../lib'
+import { dateOf } from './dayList'
 
 type Row = RunRow & { parent?: string }
 type Cost = { session: string; last?: string; total_usd?: number }
 
 export type { RunRow }
 export const openRun = (r: RunRow) => { location.hash = runHref(r) }
+
+const NEEDS_ATTENTION = ['fail', 'unreviewed', 'unfinished']
+const resultOf = (r: Row) => (r.running ? 'other' : r.result === 'pass' || r.result === 'fail' ? r.result : 'other')
+const RESULT_SERIES: ChartSeries[] = [
+  { key: 'pass', label: 'Pass' },
+  { key: 'fail', label: 'Fail' },
+  { key: 'other', label: 'Other' },
+]
+const projectOf = (r: Row) => r.name || 'unknown'
+const count = (n: number) => <Mono>{n}</Mono>
 
 export function Runs() {
   const state = usePoll<{ runs: Row[] }>(useScoped('api/runs'))
@@ -15,10 +26,33 @@ export function Runs() {
     <>
       <PageHeader title="Runs" />
       <Loader state={state}>
-        {d => d.runs.length === 0
-          ? <EmptyState title={<>No playbook runs yet. <Mono>/foundry:run</Mono> starts one.</>} />
-          : <RunsList rows={d.runs} costs={costs.data?.sessions ?? null} onOpen={openRun}
-            storageKey="orchestra-runs" previousOpen={false} empty="No playbook runs yet." />}
+        {d => {
+          if (d.runs.length === 0) return <EmptyState title={<>No playbook runs yet. <Mono>/foundry:run</Mono> starts one.</>} />
+          const projectSeries = topSeries(d.runs, projectOf)
+          return (
+            <Stack gap={4}>
+              <Grid min="150px">
+                <StatCard label="Runs" value={count(d.runs.length)} />
+                <StatCard label="Passed" value={count(d.runs.filter(r => !r.running && r.result === 'pass').length)} />
+                <StatCard label="Needs attention" value={count(d.runs.filter(r => !r.running && NEEDS_ATTENTION.includes(r.result)).length)} />
+                <StatCard label="Running" value={count(d.runs.filter(r => r.running).length)} />
+              </Grid>
+              <Card>
+                <Grid min="280px">
+                  <StackedColumns
+                    title="Runs per day"
+                    columns={dayColumns({ items: d.runs, when: r => dateOf(r.started), series: RESULT_SERIES, key: resultOf })}
+                    series={RESULT_SERIES}
+                    format={n => String(n)}
+                  />
+                  <BarList title="Runs by project" rows={barRows({ items: d.runs, key: projectOf, series: projectSeries })} format={n => String(n)} />
+                </Grid>
+              </Card>
+              <RunsList rows={d.runs} costs={costs.data?.sessions ?? null} onOpen={openRun}
+                storageKey="orchestra-runs" previousOpen={false} empty="No playbook runs yet." />
+            </Stack>
+          )
+        }}
       </Loader>
     </>
   )

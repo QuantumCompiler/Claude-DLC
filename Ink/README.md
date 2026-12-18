@@ -32,13 +32,18 @@ In a page: import `@ink/tokens/tokens.css`, then `@ink/react/base.css`, then com
 - `npm run contrast` must pass after any color change.
 - The theme follows the system unless the page sets `data-theme="light"` or `"dark"` on `<html>` (`useTheme`).
 
-## Components (0.12.0)
+## Components (0.13.0)
 
 `AppShell`, `SideNav`, `Tabs`, `PageHeader`; `Button`, `IconButton`; `TextField`, `SearchBar` (press `/` to
 focus it), `Select`, `Toggle`; `Card`, `Panel`, `StatCard`, `LinkCard` (a card that is one link); `Badge`, `LevelBadge`; `Table` (sortable);
 `ActionBar` (sticks to the bottom of the viewport), `Banner`, `EmptyState`, `Progress`, `Spinner`, `Toast`; `Stack`, `Grid`, `Section`,
 `CollapsibleSection`, `Mono`; `RunsList`; `StackedColumns`, `BarList`; `DataTable` (slim, sortable, day-grouped, expandable rows); `Icon`. Format helpers: `formatUsd`,
 `formatTokens`, `formatDay`, `plural`.
+
+Added in 0.13.0: chart data helpers (pure TypeScript, no React), generalised from Orchestra's Costs page: `topSeries`
+(the top 3 keys by total, then one "Other"), `seriesKeyOf` (a key's folded series key), `dayColumns` (one
+`StackedColumn` per local calendar day, 14 at most and 7 at least, counting items or summing a `value`) and `barRows`
+(`BarList` rows, `color` = the series position).
 
 Added in 0.12.0: `DataTable`, the slim sortable table moved from Orchestra's Costs page: sticky header buttons that sort
 (stable, `firstDir` sets the first click), day groups with a heading and an aside while the default sort is on, expandable

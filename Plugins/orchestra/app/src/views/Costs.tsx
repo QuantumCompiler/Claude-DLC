@@ -107,13 +107,23 @@ function SessionsTable({ sessions, sort, onSort, caption }: { sessions: Session[
   )
 }
 
-function Charts({ sessions }: { sessions: Session[] }) {
-  const [by, setBy] = useState<'model' | 'project'>('model')
+/** True when the sessions hold any money to chart. */
+export function hasMoney(sessions: Session[]): boolean {
   const money = sessions.reduce((sum, x) => sum + cost(x), 0)
   const hasModelMoney = sessions.some(x => !x.error && Object.values(x.by_model_usd ?? {}).some(v => Number(v) > 0))
-  if (money <= 0 && !hasModelMoney) return null
+  return money > 0 || hasModelMoney
+}
+
+/** The "Cost per day" columns of the last 14 days, stacked by model (or project). */
+export function CostPerDay({ sessions, by = 'model' }: { sessions: Session[]; by?: 'model' | 'project' }) {
   const series = seriesFor(sessions, by)
   const columns = foldColumns(perDay(sessions, by), series)
+  return <StackedColumns title="Cost per day" columns={columns} series={series} format={usd} />
+}
+
+function Charts({ sessions }: { sessions: Session[] }) {
+  const [by, setBy] = useState<'model' | 'project'>('model')
+  if (!hasMoney(sessions)) return null
   const projects = byProject(sessions)
   const models = byModel(sessions)
   return (
@@ -129,7 +139,7 @@ function Charts({ sessions }: { sessions: Session[] }) {
               </Stack>
             </div>
           </div>
-          <StackedColumns title="Cost per day" columns={columns} series={series} format={usd} />
+          <CostPerDay sessions={sessions} by={by} />
         </div>
         <BarList title="Cost by project" rows={projects} format={usd} />
         <BarList title="Cost by model" rows={models} format={usd} />
