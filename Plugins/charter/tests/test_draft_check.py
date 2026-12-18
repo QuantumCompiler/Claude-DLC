@@ -209,9 +209,9 @@ class Pack(unittest.TestCase):
         market = json.loads((K / '.claude-plugin/marketplace.json').read_text())
         self.assertEqual(market['allowCrossMarketplaceDependenciesOn'], ['orchestra-local'])
 
-    @unittest.skipUnless((FOUNDRY / 'prompts/build').is_dir(), 'Foundry is not beside Charter')
+    @unittest.skipUnless((FOUNDRY / 'prompts/implement').is_dir(), 'Foundry is not beside Charter')
     def test_the_prompts_have_the_names_and_slots_of_foundrys(self):
-        theirs = {p.name: p for p in (FOUNDRY / 'prompts/build').glob('*.md')}
+        theirs = {p.name: p for p in (FOUNDRY / 'prompts/implement').glob('*.md')}
         ours = {p.name: p for p in (K / 'prompts/write').glob('*.md')}
         self.assertEqual(sorted(ours), sorted(theirs))
         for name, p in ours.items():
@@ -220,7 +220,7 @@ class Pack(unittest.TestCase):
 
     @unittest.skipUnless((FOUNDRY / 'agents').is_dir(), 'Foundry is not beside Charter')
     def test_the_agents_have_foundrys_front_matter(self):
-        for ours, theirs in (('inventory', 'inventory'), ('draft', 'build'), ('draft-strong', 'build-strong'), ('review', 'build-review')):
+        for ours, theirs in (('inventory', 'inventory'), ('draft', 'implement'), ('draft-strong', 'implement-strong'), ('review', 'implement-review')):
             def head(path):
                 lines = path.read_text().split('---\n')[1].splitlines()
                 return [l for l in lines if not l.startswith('name:')]

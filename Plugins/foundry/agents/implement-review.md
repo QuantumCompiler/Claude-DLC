@@ -1,5 +1,5 @@
 ---
-name: build-review
+name: implement-review
 description: Orchestra playbook stage only; never call directly.
 tools: Read, Grep, Glob
 model: inherit

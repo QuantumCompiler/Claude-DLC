@@ -1,13 +1,13 @@
-"""One-turn builds: the whole playbook driven by one detached process, not by the calling session.
+"""One-turn implementations: the whole playbook driven by one detached process, not by the calling session.
 
-Without this, a build is a relay: for every stage the caller makes an Agent call, wakes on its completion
+Without this, an implementation is a relay: for every stage the caller makes an Agent call, wakes on its completion
 notice and runs `playbook-next`, each a model turn that re-reads the caller's whole context. Measured on a
 long release session (about 250K tokens of context), that relay cost more than the inventory stage itself.
 
-Here `build-start` opens the run as before and then starts this runner, detached. The runner does every
+Here `implement-start` opens the run as before and then starts this runner, detached. The runner does every
 stage itself: each agent stage is a headless `claude -p` session with the stage's agent defined inline
 (prompt, tools and model read from the plugin's agents/*.md), so it starts from a context of a few thousand
-tokens; the check runs the rules file's commands directly. The caller only runs `build-wait`, which waits
+tokens; the check runs the rules file's commands directly. The caller only runs `implement-wait`, which waits
 up to `playbook.check_wait_s` per call and prints the final report once the run is over.
 
 The order of stages, the prompts and the limits are the playbook's own (playbook.py): this module only
@@ -36,7 +36,7 @@ PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS_DIR = PLUGIN_ROOT / "scripts"
 AGENT_TIMEOUT_S = 3600   # one headless stage, before it is stopped
 AGENT_ATTEMPTS = 2       # a stage whose agent fails is tried once more, then the run ends
-MAX_RELAUNCHES = 2       # build-wait restarts a runner that died this many times at most
+MAX_RELAUNCHES = 2       # implement-wait restarts a runner that died this many times at most
 STAGE_OF = {"inventory": "inventory", "draft": "draft", "fix": "fix", "step_up": "fix", "review": "review"}
 
 
@@ -355,7 +355,7 @@ def run_gate(state: dict, data_dir: Path, model: str | None) -> dict:
         want = pb.state_run_dir(state, data_dir) / f"gate-{len(state['gate']['runs']) + 1}.json"
         want.write_text(json.dumps(gate_input(state), indent=2))
         try:
-            # a build a flow runs has a made-up session; the review belongs to the session that called the flow
+            # an implementation a flow runs has a made-up session; the review belongs to the session that called the flow
             run = packs.start(data_dir, GATE_PACK, want, state.get("caller_session") or state["session"], model)
         except packs.PackError as exc:
             raise RunnerError(str(exc)) from None
@@ -397,7 +397,7 @@ def _gate_sessions(state: dict, sessions) -> None:
 
 
 def main(data_dir: Path, session: str, run_id: str) -> int:
-    """The detached process: `orchestra.py build-runner`."""
+    """The detached process: `orchestra.py implement-runner`."""
     state = pb.load(data_dir, session)
     if state is None or state.get("run_id") != run_id:
         return 2
@@ -423,7 +423,7 @@ def launch(data_dir: Path, session: str) -> dict:
     err = pb.state_run_dir(state, data_dir) / "runner.err"
     with open(err, "a") as err_fh:
         proc = subprocess.Popen([sys.executable, str(SCRIPTS_DIR / "orchestra.py"), "--data", str(data_dir),
-                                 "build-runner", "--session", session, "--run", state["run_id"]],
+                                 "implement-runner", "--session", session, "--run", state["run_id"]],
                                 cwd=state["project"], start_new_session=True, stdin=subprocess.DEVNULL,
                                 stdout=subprocess.DEVNULL, stderr=err_fh)
     info = {"pid": proc.pid, "started": time.time(),
@@ -451,12 +451,12 @@ def alive(pid: int) -> bool:
 
 
 def wait_command(state: dict, data_dir: Path) -> str:
-    return (f'python3 "{SCRIPTS_DIR / "orchestra.py"}" --data "{data_dir}" build-wait '
+    return (f'python3 "{SCRIPTS_DIR / "orchestra.py"}" --data "{data_dir}" implement-wait '
             f'--session "{state["session"]}"')
 
 
 def wait_instruction(state: dict, data_dir: Path) -> str:
-    return ("Orchestra build, next step: run with Bash, with timeout 600000, exactly: "
+    return ("Orchestra implementation, next step: run with Bash, with timeout 600000, exactly: "
             f"`{wait_command(state, data_dir)}`. It prints the final report when the run is over; if it says the "
             "run is still going, run the same command again. Do nothing else in between.")
 
@@ -492,7 +492,7 @@ def wait(data_dir: Path, session: str, wait_s: float) -> tuple[dict | None, str]
         if time.monotonic() >= deadline:
             stage = state.get("runner_stage") or {}
             ran = int(time.time() - info.get("started", time.time()))
-            return state, (f"Orchestra build: still running ({ran} s so far; now: {stage.get('mode', 'starting')}, "
+            return state, (f"Orchestra implementation: still running ({ran} s so far; now: {stage.get('mode', 'starting')}, "
                            f"fix rounds {state['rounds']} of {state['max_rounds']}).")
         time.sleep(min(1.0, max(0.05, deadline - time.monotonic())))
 

@@ -72,7 +72,7 @@ class ParseTest(unittest.TestCase):
         for budget in ("0", "-1", "true", '"5"'):
             self.bad(f"budget_usd = {budget}\n" + flow_of('id = "a"\ncheck = ["true"]'), "budget_usd")
         self.parse("budget_usd = 2.5\n" + flow_of('id = "a"\ncheck = ["true"]'))
-        self.bad('kind = "other"\n', "'build', 'conduct' or 'flow'")
+        self.bad('kind = "other"\n', "'implementation', 'conduct' or 'flow'")
 
     def test_step_keys(self):
         cases = [
@@ -208,7 +208,7 @@ class GraphTest(FlowCase):
         self.routine("b", flow_of('id = "x"\nrun = "conductor"'))
         self.bad("b", "conduct routine")
         self.routine("c", flow_of('id = "x"\nagent = "nope"'))
-        self.bad("c", "no build skill 'nope'")
+        self.bad("c", "no implementation skill 'nope'")
         self.routine("plain", 'check = ["true"]\n')
         self.bad("plain", "not a flow routine")
 
@@ -226,7 +226,7 @@ class GraphTest(FlowCase):
         self.bad("d1", "nested 4 deep")
         self.settings["flows.max_depth"] = 4
         self.assertEqual(list(self.graph("d1")), ["d1", "d2", "d3", "d4"])
-        # a build routine at the bottom adds none
+        # an implementation routine at the bottom adds none
         self.settings["flows.max_depth"] = 3
         self.routine("plain", 'check = ["true"]\n')
         self.routine("d3", flow_of('id = "s"\nrun = "plain"'))
@@ -264,7 +264,7 @@ class RunTest(FlowCase):
         self.assertIn("## Rules\n- Write what the input asks.", prompt)
         self.assertIn("## files\ndocs", prompt)
         self.assertTrue(prompt.endswith("Change only what these ask."))
-        self.assertEqual(self.agent_calls[0][0], "foundry:build")  # the build pack's draft agent
+        self.assertEqual(self.agent_calls[0][0], "foundry:implement")  # the implementation pack's draft agent
         self.assertEqual(self.node(state, "make")["outputs"], ["docs/a.md", "docs/b.md"])
 
     def test_resume_no_declines_and_ends_stopped(self):
@@ -535,7 +535,7 @@ class BuildStepTest(FlowCase):
         st = pb.load(self.data, node["child"]["session"])
         self.assertEqual((st["caller_session"], st["flow_run"], st["one_turn"]), ("sess", rid, True))
         folder = self.data / "playbook" / node["child"]["session"] / node["child"]["run"]
-        self.assertIn("Orchestra build report", (folder / "report.md").read_text())
+        self.assertIn("Orchestra implementation report", (folder / "report.md").read_text())
         self.assertEqual((folder / "flow_run").read_text().strip(), rid)
         self.assertIn(str(folder / "report.md"), flows.report_text(state, self.data))
         # the app lists the flow, and its build with the flow as parent

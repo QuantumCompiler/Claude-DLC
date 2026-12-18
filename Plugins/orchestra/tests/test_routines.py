@@ -1,4 +1,4 @@
-"""Build routines, build skills and conduct routines (docs/routines-design.md)."""
+"""Implementation routines, implementation skills and conduct routines (docs/routines-design.md)."""
 
 import contextlib
 import io
@@ -169,7 +169,7 @@ class SkillAndRoutineTest(Base):
 
 
 class SubmoduleTest(unittest.TestCase):
-    """A build inside a git submodule also finds the superproject's routines and skills."""
+    """An implementation inside a git submodule also finds the superproject's routines and skills."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -233,7 +233,7 @@ class BuildByRoutineTest(Base):
         self.assertEqual(r["title"], "42 Add a clamp option (#42)")
         self.assertTrue(r["job"].startswith("A Swift project."))
         self.assertIn("## Goal", r["job"])  # the ticket's headings are kept as they are
-        self.assertIn("From build skill layer-law", r["draft"])
+        self.assertIn("From implementation skill layer-law", r["draft"])
         self.assertNotIn("docs/guide.md", r["draft"])  # docs-duties: no file under docs/
         self.assertEqual(r["check_commands"], ["swift build", "swift test"])
         self.assertEqual(st["area"], ["Sources/Sampler.swift", "README.md"])  # the skill's ## Files joins
@@ -242,7 +242,7 @@ class BuildByRoutineTest(Base):
         self.assertEqual(st["routine"]["skills"], ["layer-law"])
         self.assertEqual(st["routine"]["left_out"], ["docs-duties"])
         self.assertIsNone(st["rules_path"])
-        self.assertIn("Routine: item (project); build skills: layer-law", "\n".join(pb.routine_lines(st)))
+        self.assertIn("Routine: item (project); implementation skills: layer-law", "\n".join(pb.routine_lines(st)))
 
     def test_arguments_win(self):
         st = self.start("--routine", "item", "--job", "ticket.md", "--files", "docs/guide.md",
@@ -258,7 +258,7 @@ class BuildByRoutineTest(Base):
         r = st["rules"]
         self.assertEqual(r["title"], "Extra")
         self.assertIn("Keep it fast.", r["draft"])
-        self.assertIn("From build skill layer-law", r["draft"])
+        self.assertIn("From implementation skill layer-law", r["draft"])
         self.assertEqual(r["check_commands"], ["make check"])  # the rules file's check replaces the routine's
         self.assertIn("docs/guide.md", st["area"])
         self.assertEqual(st["routine"]["skills"], ["layer-law", "docs-duties"])  # the rules file's docs/ file counts
@@ -280,7 +280,7 @@ class BuildByRoutineTest(Base):
             self.start("--routine", "item", "--job", "ticket.md")
         with self.assertRaisesRegex(pb.PlaybookError, "go with --routine"):
             self.start("--rules", "x.md", "--job", "ticket.md")
-        with self.assertRaisesRegex(pb.PlaybookError, "not a build routine"):
+        with self.assertRaisesRegex(pb.PlaybookError, "not an implementation routine"):
             self.start("--routine", "releases", "--job", "ticket.md", "--files", "README.md")
         (self.repo / ".claude" / "orchestra" / "routines" / "bad.toml").write_text(
             'name = "bad"\ncheck = ["x"]\nskills = ["ghost"]\n')
@@ -293,7 +293,7 @@ class BuildByRoutineTest(Base):
             code, out = self.cli("build-start", "--session", "s2", "--routine", "item", "--job", "ticket.md",
                                  "--files", "Sources/Sampler.swift")
         self.assertEqual(code, 0)
-        self.assertIn("routine: item (project); build skills: layer-law", out)
+        self.assertIn("routine: item (project); implementation skills: layer-law", out)
         self.assertIn("left out by their 'when'", out)
 
 
@@ -325,8 +325,8 @@ class CommandsTest(Base):
     def test_stats(self):
         run = self.data / "playbook" / "s1" / "20261215-000000-aaaaaa"
         run.mkdir(parents=True)
-        (run / "report.md").write_text("Orchestra build report: x\nRESULT: pass\nWhy: ok\nRounds: 1 of 3 fix rounds\n"
-                                       "Routine: item (project); build skills: layer-law\nCost of this run: $0.4200 (a)\n")
+        (run / "report.md").write_text("Orchestra implementation report: x\nRESULT: pass\nWhy: ok\nRounds: 1 of 3 fix rounds\n"
+                                       "Routine: item (project); implementation skills: layer-law\nCost of this run: $0.4200 (a)\n")
         self.assertEqual(routines.stats_lines(self.data)[1],
                          "  item: 1 run(s), 1 passed, median fix rounds 1, most 1, median cost $0.42, total $0.42")
 
@@ -414,8 +414,8 @@ class UnitsTest(Base):
     def test_units_command(self):
         code, out = self.cli("conduct", "units", "--routine", "projects")
         self.assertEqual(code, 0)
-        self.assertIn("Orchestra: folder Plugins/orchestra; title (by the pattern); build routine docs", out)
-        self.assertIn("Skill: folder Skills/x; title Skill X; build routine item", out)  # the top-level one
+        self.assertIn("Orchestra: folder Plugins/orchestra; title (by the pattern); implementation routine docs", out)
+        self.assertIn("Skill: folder Skills/x; title Skill X; implementation routine item", out)  # the top-level one
         self.assertIn("Thinking Room: covers Anything that belongs to no unit.", out)
         code, out = self.cli("conduct", "units")
         self.assertEqual(code, 2)
@@ -427,10 +427,10 @@ class UnitsTest(Base):
     def test_conduct_rules_carry_the_units(self):
         code, out = self.cli("conduct", "--routine", "projects")
         self.assertEqual(code, 0)
-        self.assertIn("foundry:build --routine item", out)
+        self.assertIn("foundry:implement --routine item", out)
         self.assertIn("uses that one instead", out)
         self.assertIn("Project 'Orchestra' (folder Plugins/orchestra)", out)
-        self.assertIn("put foundry:build --routine docs in that session's <TASK>", out)
+        self.assertIn("put foundry:implement --routine docs in that session's <TASK>", out)
         self.assertIn("title its session 'Skill X'", out)
         self.assertIn("Standing session 'Thinking Room' is not a project", out)
         self.assertIn("Start it when it is first needed and keep it", out)
@@ -438,7 +438,7 @@ class UnitsTest(Base):
     def test_show(self):
         code, out = self.cli("routines", "show", "projects")
         self.assertIn("Units:", out)
-        self.assertIn("Orchestra: folder Plugins/orchestra; build routine docs", out)
+        self.assertIn("Orchestra: folder Plugins/orchestra; implementation routine docs", out)
         self.assertIn("Standing sessions:", out)
         self.assertNotIn("[{", out)
 
@@ -464,8 +464,8 @@ class UnitsTest(Base):
         code, out = self.cli("routines", "check")
         self.assertEqual(code, 1)
         self.assertIn("2 problem(s)", out)
-        self.assertIn("unit 'Orchestra' names build routine 'ghost'", out)
-        self.assertIn("unit 'Skill' names build routine 'releases'", out)
+        self.assertIn("unit 'Orchestra' names implementation routine 'ghost'", out)
+        self.assertIn("unit 'Skill' names implementation routine 'releases'", out)
 
     def test_verify_no_checks(self):
         code, out = self.cli("verify", "--routine", "projects")

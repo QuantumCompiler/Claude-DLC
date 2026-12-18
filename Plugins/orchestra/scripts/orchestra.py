@@ -258,7 +258,7 @@ def cmd_build_start(args) -> int:
         print(f"Orchestra playbook could not start: {exc}")
         return 0
     r = state["rules"]
-    print(f"Orchestra build started: {r['title']}")
+    print(f"Orchestra implementation started: {r['title']}")
     print(f"  repository {state['project']} at {state['base_commit'][:10]}"
           + (f"   (rules: {state['rules_path']})" if state.get("rules_path") else ""))
     for line in playbook.routine_lines(state):
@@ -294,13 +294,13 @@ def cmd_build_start(args) -> int:
         print(runner.wait_instruction(state, data_dir))
         return 0
     if state.get("gate"):
-        print("  note: the review gate runs only in one-turn builds; this run uses Orchestra's own reviewer.")
+        print("  note: the review gate runs only in one-turn implementations; this run uses Orchestra's own reviewer.")
     print(playbook.instruction(state, data_dir))
     return 0
 
 
 def cmd_run_start(args) -> int:
-    """A run of a persona's stage pack: a port job's pack opens a port, any other a build."""
+    """A run of a persona's stage pack: a port job's pack opens a port, any other an implementation."""
     name, _ = playbook.take_pack(args.rest)
     if name is None:
         print("Orchestra run could not start: --pack <plugin>:<job> says whose job it is.")
@@ -309,7 +309,7 @@ def cmd_run_start(args) -> int:
 
 
 def cmd_build_runner(args) -> int:
-    """The detached process build-start launches; not for a model to run."""
+    """The detached process implement-start launches; not for a model to run."""
     data_dir = cfg.resolve_data_dir(args.data)
     return runner.main(data_dir, args.session, args.run)
 
@@ -323,7 +323,7 @@ def cmd_build_wait(args) -> int:
     wait_s = args.wait if args.wait is not None else loaded["values"]["playbook.check_wait_s"]
     state, progress = runner.wait(data_dir, args.session, wait_s)
     if state is None:
-        print(f"Orchestra build: {progress}.")
+        print(f"Orchestra implementation: {progress}.")
         return 2
     if progress:
         print(progress + "\n")
@@ -651,7 +651,7 @@ def cmd_app_data(args) -> int:
 
 
 def cmd_routines(args) -> int:
-    """/orchestra:routines: list, show or check the build and conduct routines and build skills."""
+    """/orchestra:routines: list, show or check the implementation and conduct routines and implementation skills."""
     data_dir, project = cfg.resolve_data_dir(args.data), _project(args)
     try:
         if args.action == "show":
@@ -781,7 +781,7 @@ def main(argv: list[str] | None = None) -> int:
                    help="rules (default): the conductor's rules; units: a routine's units and standing sessions")
     p.add_argument("--routine", help="a conduct routine to conduct by")
     p.add_argument("--session", help="this session's id, to compare its model with the routine's")
-    p = sub.add_parser("routines", help="list, show or check routines and build skills (used by /orchestra:routines)")
+    p = sub.add_parser("routines", help="list, show or check routines and implementation skills (used by /orchestra:routines)")
     p.add_argument("action", nargs="?", default="list", choices=["list", "show", "check"])
     p.add_argument("name", nargs="?")
     p.add_argument("--files", help="with show: which skills apply to these files (comma-separated)")
@@ -804,18 +804,18 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("playbook-start", help="open a playbook run (used by /orchestra:port)")
     p.add_argument("--session", required=True)
     p.add_argument("rest", nargs=argparse.REMAINDER)
-    p = sub.add_parser("build-start", help="open a build run: a change in place (used by /orchestra:build)")
-    p.add_argument("--session", required=True)  # the build's own options (--rules, ...) are read by playbook.py
+    p = sub.add_parser("implement-start", aliases=["build-start"], help="open an implementation run: a change in place (used by /foundry:implement)")
+    p.add_argument("--session", required=True)  # the implementation's own options (--rules, ...) are read by playbook.py
     p = sub.add_parser("run-start", help="open a run of a persona's stage pack (used by /orchestra:run)")
     p.add_argument("--session", required=True)
     p = sub.add_parser("playbook-next", help="the next step of this session's playbook run (after a background agent)")
     p.add_argument("--session", required=True)
     p.add_argument("--stopped", action="store_true",
                    help="the stage agent was stopped or killed, not finished: give the stage back")
-    p = sub.add_parser("build-runner", help="the detached runner of a one-turn build (started by build-start)")
+    p = sub.add_parser("implement-runner", aliases=["build-runner"], help="the detached runner of a one-turn implementation (started by implement-start)")
     p.add_argument("--session", required=True)
     p.add_argument("--run", required=True)
-    p = sub.add_parser("build-wait", help="wait for this session's one-turn build; prints the report when it ends")
+    p = sub.add_parser("implement-wait", aliases=["build-wait"], help="wait for this session's one-turn implementation; prints the report when it ends")
     p.add_argument("--session", required=True)
     p.add_argument("--wait", type=float, help="seconds to wait in this call (default: playbook.check_wait_s)")
     p = sub.add_parser("flow-start", help="check and start a flow routine in the background (used by /orchestra:conduct)")
@@ -859,19 +859,20 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--session")
     p.add_argument("--run")
     p.add_argument("--kind")
-    p.add_argument("--name", help="with default: the build routine to make the default, '' for none")
+    p.add_argument("--name", help="with default: the implementation routine to make the default, '' for none")
     p.add_argument("--input", help="the draft, a JSON file {name, text}")
 
     args, extra = parser.parse_known_args(argv)
-    if args.command in ("build-start", "run-start"):
+    if args.command in ("implement-start", "build-start", "run-start"):
         args.rest = extra
     elif extra:
         parser.error(f"unrecognized arguments: {' '.join(extra)}")
     handlers = {"status": cmd_status, "cost": cmd_cost, "record": cmd_record, "compare": cmd_compare,
-                "playbook-start": cmd_playbook_start, "build-start": cmd_build_start,
+                "playbook-start": cmd_playbook_start, "implement-start": cmd_build_start, "build-start": cmd_build_start,
                 "run-start": cmd_run_start,
                 "playbook-report": cmd_playbook_report,
-                "build-runner": cmd_build_runner, "build-wait": cmd_build_wait,
+                "implement-runner": cmd_build_runner, "build-runner": cmd_build_runner,
+                "implement-wait": cmd_build_wait, "build-wait": cmd_build_wait,
                 "pack-start": cmd_pack_start, "pack-run": cmd_pack_run, "pack-wait": cmd_pack_wait,
                 "pack-stop": cmd_pack_stop, "flow-start": cmd_flow_start, "flow-run": cmd_flow_run,
                 "flow-wait": cmd_flow_wait, "flow-resume": cmd_flow_resume, "flow-stop": cmd_flow_stop,

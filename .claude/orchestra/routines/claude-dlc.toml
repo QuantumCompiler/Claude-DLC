@@ -23,58 +23,58 @@ verify = [
 [[units]]
 name = "Orchestra"
 folder = "Plugins/orchestra"
-build_routine = "orchestra"
+implementation_routine = "orchestra"
 
 [[units]]
 name = "Counsel Review"
 folder = "Plugins/foundry"
-build_routine = "foundry"
+implementation_routine = "foundry"
 
 [[units]]
 name = "Ink"
 folder = "Ink"
-build_routine = "ink"
+implementation_routine = "ink"
 
 [[units]]
 name = "Store"
 folder = "Store/counsel-review"
-build_routine = "store"
+implementation_routine = "store"
 
 [[units]]
 name = "Charter"
 folder = "Plugins/charter"
 title = "Charter"
-build_routine = "charter"
+implementation_routine = "charter"
 
 [[units]]
 name = "create-mvvm-architecture"
 folder = "Skills/create-mvvm-architecture"
-build_routine = "skill"
+implementation_routine = "skill"
 
 [[units]]
 name = "create-project-structure"
 folder = "Skills/create-project-structure"
-build_routine = "skill"
+implementation_routine = "skill"
 
 [[units]]
 name = "Blender MCP"
 folder = "MCP/mcp-for-blender"
-build_routine = "mcp-for-blender"
+implementation_routine = "mcp-for-blender"
 
 [[units]]
 name = "MCP Unity"
 folder = "MCP/mcp-unity"
-build_routine = "mcp-unity"
+implementation_routine = "mcp-unity"
 
 [[units]]
 name = "MCP for Unity"
 folder = "MCP/unity-mcp"
-build_routine = "unity-mcp"
+implementation_routine = "unity-mcp"
 
 [[units]]
 name = "Superpowers"
 folder = "MCP/superpowers"
-build_routine = "superpowers"
+implementation_routine = "superpowers"
 
 [[units]]
 name = "AutoRAG"

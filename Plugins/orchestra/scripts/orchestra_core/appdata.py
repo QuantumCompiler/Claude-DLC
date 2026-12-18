@@ -1,4 +1,4 @@
-"""What a persona's app reads and writes of the engine: its build and port runs, and the build routines, build
+"""What a persona's app reads and writes of the engine: its implementation and port runs, and the implementation routines, build
 skills and rules files a run can use. `orchestra.py app-data <what>` prints one JSON object, so another plugin's
 server never reads the engine's data folder or repeats its formats.
 
@@ -16,7 +16,8 @@ from . import flows, personas, playbook, routines, stages, views
 RUNNING_S = 30 * 60  # an unfinished run that wrote its state this recently is taken to be running
 LIMIT = 200
 TEXT_LIMIT = 60_000
-KINDS = {"build-routine": ("routines", ".toml"), "build-skill": ("skills", ".md"), "rules": ("rules", ".md")}
+KINDS = {"implementation-routine": ("routines", ".toml"), "implementation-skill": ("skills", ".md"), "rules": ("rules", ".md"),
+         "build-routine": ("routines", ".toml"), "build-skill": ("skills", ".md")}  # the last two: the old names
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 
 
@@ -72,24 +73,24 @@ def _rules_files(project: Path | None, data_dir: Path) -> list[dict]:
 
 
 def library(data_dir: Path, project: Path | None) -> dict:
-    """Every build routine, build skill and rules file a run in `project` can use; a broken one says why."""
+    """Every implementation routine, implementation skill and rules file a run in `project` can use; a broken one says why."""
     found_routines = []
     for name, (path, source) in sorted(routines.routine_files(project, data_dir).items()):
         item = {"name": name, "source": source, "path": str(path), "text": _text(path), "description": "",
                 "kind": "build", "problem": ""}
         try:
             r = routines.parse_routine(item["text"], path)
-            # a persona's routine with a pack of its own (Charter writing specs) is not a build an app can start
+            # a persona's routine with a pack of its own (Charter writing specs) is not an implementation an app can start
             if routines.persona_of(name) and r.get("pack") not in (None, stages.DEFAULT["build"]):
                 continue
-            if r["kind"] == "flow":  # an app's library is what a build can use
+            if r["kind"] == "flow":  # an app's library is what an implementation can use
                 continue
             item.update(kind=r["kind"], description=r.get("description", ""))
         except routines.RoutineError as exc:
             item["problem"] = str(exc)
         found_routines.append(item)
     found_skills = []
-    # a persona's build skills come after yours: only its own routines can use them
+    # a persona's implementation skills come after yours: only its own routines can use them
     persona_skills = [(name, (path, pid)) for pid in sorted({r["source"] for r in found_routines if routines.persona_of(r["name"])})
                       for name, path in personas.skill_files(pid).items()]
     for name, (path, source) in sorted(routines._files("skills", ".md", project, data_dir).items()) + persona_skills:
@@ -106,7 +107,7 @@ def library(data_dir: Path, project: Path | None) -> dict:
 
 
 def _is_flow(name: str, project: Path | None, data_dir: Path | None) -> bool:
-    """Whether `name` is a flow routine: a flow is never the default build routine."""
+    """Whether `name` is a flow routine: a flow is never the default implementation routine."""
     if data_dir is None:
         return False
     try:
@@ -121,25 +122,35 @@ def project_default(project: Path | None, data_dir: Path | None = None) -> str:
     if project is None:
         return ""
     try:
-        name = json.loads((project / ".claude" / "orchestra" / "defaults.json").read_text()).get("build_routine", "")
+        name = json.loads((project / ".claude" / "orchestra" / "defaults.json").read_text())
+        name = name.get("implementation_routine") or name.get("build_routine", "")
     except (OSError, ValueError, AttributeError):
         return ""
     return name if isinstance(name, str) and not _is_flow(name, project, data_dir) else ""
 
 
 def default_routine(data_dir: Path, project: Path | None = None) -> str:
-    """The build routine a build with none named starts on, or '': the project's, else yours."""
+    """The implementation routine an implementation with none named starts on, or '': the project's, else yours."""
     if project_default(project, data_dir):
         return project_default(project, data_dir)
+    path = data_dir / "app-defaults.json"
     try:
-        name = json.loads((data_dir / "app-defaults.json").read_text()).get("build_routine", "")
+        held = json.loads(path.read_text())
+        name = held.get("implementation_routine") or held.get("build_routine", "")
+        if "build_routine" in held:  # first read after the rename: the key moves, and the value with it
+            held["implementation_routine"] = name
+            del held["build_routine"]
+            try:
+                path.write_text(json.dumps(held) + "\n")
+            except OSError:
+                pass  # read-only here: it is read as it is
     except (OSError, ValueError, AttributeError):
         return ""
     return name if isinstance(name, str) and not _is_flow(name, project, data_dir) else ""
 
 
 def set_default(data_dir: Path, project: Path | None, name: str) -> dict:
-    """Makes a build routine the default; '' for none. It has to be one `project` can use."""
+    """Makes an implementation routine the default; '' for none. It has to be one `project` can use."""
     if name:
         known = routines.routine_files(project, data_dir).get(name)
         try:
@@ -147,9 +158,9 @@ def set_default(data_dir: Path, project: Path | None, name: str) -> dict:
         except routines.RoutineError:
             ok = False
         if not ok:
-            return {"error": f"there is no build routine named {name} here"}
+            return {"error": f"there is no implementation routine named {name} here"}
     data_dir.mkdir(parents=True, exist_ok=True)
-    (data_dir / "app-defaults.json").write_text(json.dumps({"build_routine": name}) + "\n")
+    (data_dir / "app-defaults.json").write_text(json.dumps({"implementation_routine": name}) + "\n")
     return {"default": name}
 
 
@@ -169,26 +180,26 @@ def _checked(data_dir: Path, project: Path | None, kind: str, draft: dict) -> tu
     if target.exists():
         return [f"there is already one named {name}; choose another name"], text, []
     try:
-        if kind == "build-routine":
+        if kind in ("implementation-routine", "build-routine"):
             r = routines.parse_routine(text, target)
             if r["kind"] != "build" or r["name"] != name:
-                return ["a build routine's kind is \"build\" and its name is the draft's name"], text, []
+                return ["an implementation routine's kind is \"build\" and its name is the draft's name"], text, []
             known = routines.skills(project, data_dir)
             missing = [s for s in r["skills"] if s not in known]
             if missing:
-                return [f"there is no build skill named {', '.join(missing)}; make it first"], text, []
+                return [f"there is no implementation skill named {', '.join(missing)}; make it first"], text, []
             if r.get("review_gate"):
                 playbook.parse_review_gate(r["review_gate"])
-            lines = [f'Build routine "{name}"', f"  check: {' && '.join(r['check'])}",
-                     f"  build skills: {', '.join(r['skills']) or 'none'}",
+            lines = [f'Implementation routine "{name}"', f"  check: {' && '.join(r['check'])}",
+                     f"  implementation skills: {', '.join(r['skills']) or 'none'}",
                      f"  review gate: {r.get('review_gate') or 'Orchestra reviews'}"]
-        elif kind == "build-skill":
+        elif kind in ("implementation-skill", "build-skill"):
             s = routines.parse_skill(text, target)
             if s["name"] != name:
                 return ["the front matter's name must be the draft's name"], text, []
             for pattern in s["when"]:
                 routines.glob_regex(pattern)
-            lines = [f'Build skill "{name}": {s["applies"] or s["title"]}',
+            lines = [f'Implementation skill "{name}": {s["applies"] or s["title"]}',
                      *(f"  {label}: {s[key].splitlines()[0]}" for key, label in
                        (("draft", "rules"), ("files", "files"), ("inventory", "inventory"), ("review", "review")) if s[key])]
         else:

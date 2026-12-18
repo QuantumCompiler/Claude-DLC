@@ -81,7 +81,7 @@ class ConductTest(unittest.TestCase):
         text = "\n".join(conduct.routine_lines(routine, "verify-cmd", None))
         self.assertIn("--routine main", text)
         self.assertIn("uses that one instead", text)
-        self.assertIn("title its session 'Alpha'; put foundry:build --routine own in that session's <TASK>", text)
+        self.assertIn("title its session 'Alpha'; put foundry:implement --routine own in that session's <TASK>", text)
         self.assertIn("Project 'B': title its session by the pattern", text)
         self.assertIn("Standing session 'Room' is not a project. It covers: Everything else.", text)
         plain = "\n".join(conduct.routine_lines({"name": "r", "unit": "project", "build_routine": "main"}, "", None))
@@ -92,10 +92,10 @@ class ConductTest(unittest.TestCase):
                    "units": [{"name": "A", "folder": "a", "build_routine": "own"}, {"name": "B"}],
                    "standing": [{"name": "Room", "covers": "Else"}]}
         text = conduct.units_text(routine)
-        self.assertIn("A: folder a; title (by the pattern); build routine own", text)
-        self.assertIn("B: folder -; title (by the pattern); build routine main", text)
+        self.assertIn("A: folder a; title (by the pattern); implementation routine own", text)
+        self.assertIn("B: folder -; title (by the pattern); implementation routine main", text)
         self.assertIn("Room: covers Else", text)
-        self.assertIn("build routine none", conduct.units_text({"name": "r", "unit": "p", "units": [{"name": "C"}]}))
+        self.assertIn("implementation routine none", conduct.units_text({"name": "r", "unit": "p", "units": [{"name": "C"}]}))
 
     def test_branch_rule(self):
         plain = conduct.brief("release")

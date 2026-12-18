@@ -18,7 +18,7 @@ export const SKIPPED_FOR = 10
 
 const PREFIX = 'orchestra:'
 /** Foundry's agents that Orchestra runs or guards (stages, Digest's readers): named on the line by the same role settings. */
-const STAGES = ['digest', 'digest-deep', 'inventory', 'build', 'build-strong', 'build-review', 'draft', 'draft-strong', 'review']
+const STAGES = ['digest', 'digest-deep', 'inventory', 'implement', 'implement-strong', 'implement-review', 'build', 'build-strong', 'build-review', 'draft', 'draft-strong', 'review']
 
 /** The agent an Agent tool call starts, when it is one of Orchestra's (foundry:digest → orchestra-digest). */
 export function orchestraAgent(subagentType: string | undefined): string | undefined {

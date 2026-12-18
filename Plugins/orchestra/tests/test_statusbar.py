@@ -38,6 +38,7 @@ class StatusbarTest(unittest.TestCase):
         self.assertEqual(s["roles"]["orchestra-draft-strong"], "Senior Drafter")
         self.assertEqual(set(s["roles"]), {"main", "orchestra-digest", "orchestra-digest-deep", "orchestra-inventory",
                                            "orchestra-draft", "orchestra-draft-strong", "orchestra-review",
+                                           "orchestra-implement", "orchestra-implement-strong", "orchestra-implement-review",
                                            "orchestra-build", "orchestra-build-strong", "orchestra-build-review"})
         self.assertEqual(s["roles"]["orchestra-build"], s["roles"]["orchestra-draft"])
 

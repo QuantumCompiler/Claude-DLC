@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "foundry",
   "title": "Foundry",
-  "jobs": {"review": "packs/review.json", "build": "packs/build.json", "port": "packs/port.json"},
+  "jobs": {"review": "packs/review.json", "implement": "packs/implement.json", "build": "packs/implement.json", "port": "packs/port.json"},
   "app": {
     "preview": {"run": ["scripts/page_server.py", "--preview", "{port}"], "port": 47822},
     "title": "Foundry",

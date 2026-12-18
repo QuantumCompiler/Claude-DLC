@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.19.6
+
+- **`/foundry:implement`.** The engineering side's command is `/foundry:implement` (`/foundry:build` and `build` in
+  `/foundry:run` still work for two releases); its agents are `foundry:implement`, `-strong` and `-review`, its pack
+  `packs/implement.json` (the job `build` is still read) and its prompts `prompts/implement/`. `counsel.py
+  implementation-default` replaces `build-default`, which stays an alias. Needs Orchestra 0.22.0. The app's labels
+  follow in the next release.
+
 ## 0.19.5
 
 - **Home tiles on Ink's `LinkCard`.** The tiles on Home now use Ink's shared `LinkCard`, so they get a focus ring when

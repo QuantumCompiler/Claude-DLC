@@ -5,8 +5,8 @@ and agent steps. The plugin's scripts decide what the job needs; this module ord
 (up to `parallel` at once) and keeps the engine's rules: no agent starts in a repository, `dontAsk` only, a write
 folder outside the config folder, no MCP servers, and a clean environment when no session started the run.
 
-Nothing here calls a model itself: an agent step starts a headless `claude -p`, as the one-turn build runner does.
-`/orchestra:build`, playbook.py and runner.py are not touched by this module.
+Nothing here calls a model itself: an agent step starts a headless `claude -p`, as the one-turn implementation runner does.
+`/foundry:implement`, playbook.py and runner.py are not touched by this module.
 """
 
 from __future__ import annotations

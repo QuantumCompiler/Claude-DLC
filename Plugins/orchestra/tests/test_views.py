@@ -23,7 +23,7 @@ class ViewsTest(unittest.TestCase):
             "run_id": "20261213-100000-aaaaaa", "kind": "build", "rules": {"title": "Latest"},
             "started": "2026-12-13T10:00:00Z", "done": True, "checks": [{"ok": True, "exit": 0, "summary": "ok"}]}))
         (base / "s1" / "20261212-090000-bbbbbb" / "report.md").write_text(
-            "Orchestra build report: Earlier\nRESULT: fail\n")
+            "Orchestra implementation report: Earlier\nRESULT: fail\n")
         (base / "s1" / "20261213-100000-aaaaaa" / "diff-1.patch").write_text("+x\n")
 
     def test_runs_latest_from_state_and_earlier_from_reports(self):

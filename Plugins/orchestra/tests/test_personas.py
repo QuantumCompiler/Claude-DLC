@@ -162,7 +162,7 @@ class Personas(unittest.TestCase):
     def test_a_project_or_yours_routine_does_not_see_persona_skills(self):
         self.write(self.data / "routines" / "mine.toml", ROUTINE)
         self.assertNotIn("style", routines.skills(self.project, self.data))
-        self.assertIn("names build skills that do not exist",
+        self.assertIn("names implementation skills that do not exist",
                       "\n".join(self._raises(lambda: routines.pick_skills(routines.load("mine", self.project, self.data),
                                                                           routines.skills(self.project, self.data), []))))
         self.assertTrue(any("style" in p for p in routines.check(self.project, self.data, "mine")))
@@ -223,7 +223,7 @@ class Personas(unittest.TestCase):
             subprocess.run(["git", "-C", str(self.project), *args], check=True, capture_output=True)
         opts = {"routine": "atelier:item", "job": "job.md", "files": ["a.py"], "rules": None}
         rules, info = playbook._routine_rules(opts, self.project, self.project, None, self.data)
-        self.assertIn("From build skill style:\nPersona.", rules["draft"])
+        self.assertIn("From implementation skill style:\nPersona.", rules["draft"])
         self.assertEqual((info["name"], info["source"], info["skills"]), ("atelier:item", "atelier", ["style"]))
         self.assertIn("atelier:item (atelier)", "\n".join(playbook.routine_lines({"routine": info})))
 
@@ -251,7 +251,7 @@ class Personas(unittest.TestCase):
 
     def test_a_saved_routine_cannot_use_a_persona_skill(self):
         draft = {"name": "mine", "text": ROUTINE}
-        self.assertIn("no build skill named style", appdata.check(self.data, self.project, "build-routine", draft)["problems"][0])
+        self.assertIn("no implementation skill named style", appdata.check(self.data, self.project, "build-routine", draft)["problems"][0])
 
     # ---- a persona named by a conduct routine and its units
 
@@ -310,10 +310,10 @@ class Personas(unittest.TestCase):
         text = "\n".join(conduct.routine_lines(r, "", None))
         self.assertIn("Item 'a': title its session by the pattern with 'Atelier: ' in front, from the item's name 'a'; "
                       "it works as Atelier; it builds with Atelier's routines (atelier:item): "
-                      "foundry:build --routine atelier:<name> with --job and --files for the item", text)
+                      "foundry:implement --routine atelier:<name> with --job and --files for the item", text)
         self.assertIn("Item 'b': title its session 'Bee'; it works as Atelier", text)
         self.assertIn("Item 'c': title its session by the pattern with 'Atelier: ' in front, from the item's name 'c'; "
-                      "put foundry:build --routine mine in that session's <TASK> (with --job and --files for the item); "
+                      "put foundry:implement --routine mine in that session's <TASK> (with --job and --files for the item); "
                       "it works as Atelier.", text)
 
     def test_a_routine_level_persona(self):
@@ -339,7 +339,7 @@ class Personas(unittest.TestCase):
             "", f"Conduct routine run ({r.get('source', '?')}: {r.get('path')}):",
             "- Item 'a': title its session by the pattern, from the item's name 'a'."])
         self.assertEqual(conduct.units_text(r), "Conduct routine run: 1 item unit(s), 0 standing session(s).\n"
-                         "  a: folder -; title (by the pattern); build routine none")
+                         "  a: folder -; title (by the pattern); implementation routine none")
 
     def test_a_unit_persona_with_the_routines_build_routine_builds_with_that(self):
         from orchestra_core import conduct
@@ -354,10 +354,10 @@ class Personas(unittest.TestCase):
         r = self.conduct('kind = "conduct"\nunit = "item"\npersona = "atelier"\n[[units]]\nname = "a"\n'
                          '[[units]]\nname = "b"\npersona = "atelier"\n')
         text = conduct.units_text(r)
-        self.assertIn("a: folder -; title (by the pattern); build routine none; persona atelier", text)
+        self.assertIn("a: folder -; title (by the pattern); implementation routine none; persona atelier", text)
         r = self.conduct('kind = "conduct"\nunit = "item"\n[[units]]\nname = "a"\n[[units]]\nname = "b"\n'
                          'persona = "atelier"\n')
-        self.assertIn("a: folder -; title (by the pattern); build routine none; persona -", conduct.units_text(r))
+        self.assertIn("a: folder -; title (by the pattern); implementation routine none; persona -", conduct.units_text(r))
         self.assertIn("persona atelier", routines.show("run", self.project, self.data))
 
 

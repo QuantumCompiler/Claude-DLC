@@ -322,7 +322,8 @@ def cmd_auto(a):
         return {'skipped': str(e)}
 
 
-@command('build-default')
+@command('implementation-default')
+@command('build-default')  # the old name
 def cmd_build_default(a):
     from counsel_core import builds
     return {'routine': builds.default(os.getcwd())}
@@ -486,7 +487,8 @@ def parser():
     au.add_argument('--policy')
     au.add_argument('--key', help='run: the review request, as the app lists it')
     au.add_argument('--limit', type=int, default=200)
-    sub.add_parser('build-default', help='the build routine a build with none named starts on')
+    sub.add_parser('implementation-default', aliases=['build-default'],
+                   help='the implementation routine an implementation with none named starts on')
     cr = sub.add_parser('create', help='what Create can make (see counsel_core/kinds.py): list, check or save a draft')
     cr.add_argument('action', choices=['kinds', 'existing', 'check', 'save', 'show-skill'])
     cr.add_argument('--kind', help='which kind of thing the draft is, from create kinds')

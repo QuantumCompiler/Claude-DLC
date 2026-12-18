@@ -1,7 +1,7 @@
 """The staged playbook (Task 05): inventory -> brief -> draft -> check -> review -> fix, then report.
 
-Two kinds of job run through it. A **port** (/orchestra:port) writes a target from one source. A **build**
-(/orchestra:build, which a model or another skill may start) makes a change in place in an existing git
+Two kinds of job run through it. A **port** (/orchestra:port) writes a target from one source. An **implementation**
+(/foundry:implement, which a model or another skill may start) makes a change in place in an existing git
 repository: the rules file names the files or area, and what changed is read from git.
 
 The main model only dispatches. Each step's instructions come from here, through the hooks (after
@@ -28,7 +28,7 @@ from .digest import key_of, locked_json, touch_registry
 STAGES = ["inventory", "brief", "draft", "check", "review", "fix"]  # "fix" includes the final report
 SECTION_KEYS = {"job": "job", "inventory": "inventory", "draft": "draft", "review": "review",
                 "check": "check", "open questions": "open_questions"}
-# A build's rules file: '## Files' names the area, '## Rules' (or '## Draft') holds the invariants.
+# An implementation's rules file: '## Files' names the area, '## Rules' (or '## Draft') holds the invariants.
 BUILD_SECTION_KEYS = {**SECTION_KEYS, "files": "files", "rules": "draft", "review gate": "review_gate"}
 REQUIRED = {"port": ("job", "check"), "build": ("job", "files", "check")}
 
@@ -85,7 +85,7 @@ def _default(state: dict, key: str) -> str:
 
 def parse_rules(text: str, kind: str = "port", require: bool = True) -> dict:
     """A rules file: '# Title', then '## Job', '## Inventory', '## Draft', '## Review', '## Check'
-    (commands, one per line, optionally in a code block) and '## Open questions'. A build's also has
+    (commands, one per line, optionally in a code block) and '## Open questions'. An implementation's also has
     '## Files' (required: the files or area, one per line) and may call '## Draft' '## Rules'."""
     keys = BUILD_SECTION_KEYS if kind == "build" else SECTION_KEYS
     title = ""
@@ -273,7 +273,7 @@ def start(data_dir: Path, session_id: str, project: Path, argv: list[str], setti
 # ------------------------------------------------------------------ build: a change in place
 
 
-BUILD_USAGE = ("Usage: /orchestra:build --rules <file> | --routine <name> [--job <file>] [--files a,b] [--rules <file>]; "
+BUILD_USAGE = ("Usage: /foundry:implement --rules <file> | --routine <name> [--job <file>] [--files a,b] [--rules <file>]; "
                "options [--root <dir>] [--max-rounds <n>] [--check-timeout <seconds>] [--counsel <routine>]")
 
 
@@ -385,7 +385,7 @@ def start_build(data_dir: Path, session_id: str, cwd: Path, argv: list[str], set
         base = cwd / base
     root = git_root(base) if base.is_dir() else None
     if root is None:
-        raise PlaybookError(f"{base} is not inside a git repository: a build reads what changed from git.")
+        raise PlaybookError(f"{base} is not inside a git repository: an implementation reads what changed from git.")
     rp = _find(opts["rules"], root, cwd, "rules file") if opts["rules"] else None
     routine_info = None
     if opts["routine"]:
@@ -448,7 +448,7 @@ def _find(given: str, root: Path, cwd: Path, what: str) -> Path:
 
 
 def _routine_rules(opts: dict, root: Path, cwd: Path, rp: Path | None, data_dir: Path) -> tuple[dict, dict]:
-    """A build by routine: its rules, and what the report says about the routine and its skills."""
+    """An implementation by routine: its rules, and what the report says about the routine and its skills."""
     try:
         routine = routines.load(opts["routine"], root, data_dir, kind="build")
         rf = parse_rules(rp.read_text(), "build", require=False) if rp else None
@@ -458,7 +458,7 @@ def _routine_rules(opts: dict, root: Path, cwd: Path, rp: Path | None, data_dir:
             title, job = routines.read_job(jp.read_text(), routine.get("job_drop_sections", []))
         entries = list(dict.fromkeys(routine.get("files", []) + opts["files"] + (rf or {}).get("file_entries", [])))
         if not entries:
-            raise PlaybookError("The build names no files: give --files a,b, or list them in the routine or a rules file.")
+            raise PlaybookError("The implementation names no files: give --files a,b, or list them in the routine or a rules file.")
         known = routines.skills(root, data_dir, routines.persona_of(routine["name"]))
         existing, new = expand_area(root, entries)
         used, left = routines.pick_skills(routine, known, existing + new)
@@ -490,11 +490,11 @@ def _rules_rel(state: dict) -> str | None:
 
 
 def routine_lines(state: dict) -> list[str]:
-    """What the start output and the report say about a build's routine."""
+    """What the start output and the report say about an implementation's routine."""
     r = state.get("routine")
     if not r:
         return []
-    out = [f"Routine: {r['name']} ({r['source']}); build skills: {', '.join(r['skills']) or 'none'}"]
+    out = [f"Routine: {r['name']} ({r['source']}); implementation skills: {', '.join(r['skills']) or 'none'}"]
     if r.get("left_out"):
         out.append(f"  left out by their 'when' (no file in the area matches): {', '.join(r['left_out'])}")
     return out
@@ -874,7 +874,7 @@ def report(state: dict, data_dir: Path, costs: dict | None, cost_error: str | No
     r = state["rules"]
     ok = passed(state)
     kind = state.get("kind", "port")
-    lines = [f"Orchestra {kind} report: {r['title']}",
+    lines = [f"Orchestra {'implementation' if kind == 'build' else kind} report: {r['title']}",
              f"RESULT: {'pass' if ok else 'fail'}{' (last fix not reviewed)' if ok and unreviewed(state) else ''}",
              f"Why: {state.get('outcome') or 'the run has not finished'}"]
     verdicts = [h["verdict"] for h in state.get("review_history", [])]

@@ -1,5 +1,5 @@
 ---
-name: build
+name: implement
 description: Orchestra playbook stage only; never call directly.
 tools: Read, Write, Edit, Grep, Glob
 model: claude-sonnet-5-5

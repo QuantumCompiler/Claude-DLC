@@ -1,4 +1,4 @@
-"""One-turn builds: the runner carries out every stage; the caller only waits (orchestra_core/runner.py)."""
+"""One-turn implementations: the runner carries out every stage; the caller only waits (orchestra_core/runner.py)."""
 
 import json
 import os
@@ -35,7 +35,7 @@ FAKE_CLAUDE = textwrap.dedent('''\
                              "tools": defn["tools"], "prompt_head": prompt[:40]}) + "\\n")
     if "(inventory)" in defn["description"]:
         text = "SUMMARY: a sampler\\nITEMS:\\n- type Sampler (lines 1-1): empty\\nOPEN:\\n- none"
-    elif "(build-review)" in defn["description"]:
+    elif "(implement-review)" in defn["description"]:
         text = "VERDICT: pass\\nISSUES:\\nnone"
     else:
         pathlib.Path("Sources/Sampler.swift").write_text("struct Sampler { var clamp = false }\\n")
@@ -47,15 +47,15 @@ FAKE_CLAUDE = textwrap.dedent('''\
 
 class AgentSpecTest(unittest.TestCase):
     def test_build_agents(self):
-        d = runner.agent_spec("foundry:build")
+        d = runner.agent_spec("foundry:implement")
         self.assertEqual(d["model"], "claude-sonnet-5-5")
         self.assertEqual(d["tools"], ["Read", "Write", "Edit", "Grep", "Glob"])
         self.assertIn("FILES:", d["prompt"])
-        self.assertIsNone(runner.agent_spec("foundry:build-review")["model"])  # inherit: the caller's model
+        self.assertIsNone(runner.agent_spec("foundry:implement-review")["model"])  # inherit: the caller's model
         self.assertEqual(runner.agent_spec("foundry:inventory")["model"], "claude-haiku-5-5")
 
     def test_command_pins_tools_and_model(self):
-        spec = runner.agent_spec("foundry:build-review")
+        spec = runner.agent_spec("foundry:implement-review")
         cmd = runner.agent_command(spec, "sid", "claude-opus-5-5", "claude")
         self.assertEqual(cmd[cmd.index("--tools") + 1], "Read,Grep,Glob")
         self.assertEqual(cmd[cmd.index("--model") + 1], "claude-opus-5-5")
@@ -132,7 +132,7 @@ class DriveTest(unittest.TestCase):
 
 
 class OneTurnCliTest(unittest.TestCase):
-    """build-start launches the runner (with a stand-in claude); build-wait prints the report."""
+    """build-start launches the runner (with a stand-in claude); implement-wait prints the report."""
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -158,11 +158,11 @@ class OneTurnCliTest(unittest.TestCase):
     def test_one_turn_build(self):
         out = self.cli("build-start", "--session", "s1", "--rules", str(self.base / "rules.md")).stdout
         self.assertIn("one turn", out)
-        self.assertIn("build-wait", out)
+        self.assertIn("implement-wait", out)
         self.assertNotIn("Agent tool", out)
         report = ""
         for _ in range(20):
-            r = self.cli("build-wait", "--session", "s1", "--wait", "5")
+            r = self.cli("implement-wait", "--session", "s1", "--wait", "5")
             if "RESULT:" in r.stdout:
                 report = r.stdout
                 break
@@ -172,14 +172,14 @@ class OneTurnCliTest(unittest.TestCase):
         self.assertIn("Cost note:", report)  # no transcripts under the stand-in config folder
         calls = [json.loads(x) for x in (self.fake.parent / "calls.jsonl").read_text().splitlines()]
         self.assertEqual([c["description"].split("(")[1].rstrip(")") for c in calls],
-                         ["inventory", "build", "build-review"])
+                         ["inventory", "implement", "implement-review"])
         self.assertEqual(calls[0]["tools"], ["Read", "Grep", "Glob"])
         st = pb.load(self.data, "s1")
         self.assertTrue(st["one_turn"])
         # the hook refuses a stage agent the caller tries to start itself
         hook = subprocess.run([sys.executable, str(ROOT / "scripts" / "hook.py"), "pre-agent"],
                               input=json.dumps({"session_id": "s1", "cwd": str(self.repo), "tool_name": "Agent",
-                                                "tool_input": {"subagent_type": "foundry:build", "prompt": "DRAFT"}}),
+                                                "tool_input": {"subagent_type": "foundry:implement", "prompt": "DRAFT"}}),
                               env={**self.env, "CLAUDE_PLUGIN_DATA": str(self.data)}, capture_output=True, text=True)
         self.assertIn("own runner", hook.stdout)
 
@@ -192,7 +192,7 @@ class OneTurnCliTest(unittest.TestCase):
 
     def test_dead_runner_is_relaunched_then_given_up(self):
         out = self.cli("build-start", "--session", "s3", "--rules", str(self.base / "rules.md")).stdout
-        self.assertIn("build-wait", out)
+        self.assertIn("implement-wait", out)
         st = pb.load(self.data, "s3")
         rf = runner.runner_file(st, self.data)
         # wait for the real runner to finish, then pretend it died early, twice
@@ -205,7 +205,7 @@ class OneTurnCliTest(unittest.TestCase):
             box["data"]["next"] = {"check": True}
             box["data"]["checks"] = []
         rf.write_text(json.dumps({"pid": 999999, "started": time.time(), "launches": runner.MAX_RELAUNCHES}))
-        r = self.cli("build-wait", "--session", "s3", "--wait", "5")
+        r = self.cli("implement-wait", "--session", "s3", "--wait", "5")
         self.assertIn("RESULT: fail", r.stdout)
         self.assertIn("the runner stopped 2 times", r.stdout)
 
