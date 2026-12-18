@@ -172,8 +172,8 @@ declares it:
 
 The prompts are templates with named slots (the job, the files, the diff, the check's output, the review's issues). The
 engine decides which stage and mode runs, fills the slots, guards that only its runs start these agents, and reads the
-same reply formats as today. A build routine names a pack, such as `pack = "foundry:build"`; one that names none
-uses `foundry:build` for two releases, so existing project routines keep working.
+same reply formats as today. A build routine names a pack, such as `pack = "foundry:implement"` (`foundry:build` still works); one that names none
+uses `foundry:implement` for two releases, so existing project routines keep working.
 
 A persona's skill starts a run through a hidden Orchestra skill (`orchestra:run --pack … --routine …`), so it never
 needs the path to Orchestra's scripts.
