@@ -289,6 +289,7 @@ class Breakdown:
     by_agent: dict = field(default_factory=dict)  # agent -> {"model": set, "cost": Decimal}
     by_kind: dict = field(default_factory=dict)
     tokens_by_kind: dict = field(default_factory=dict)
+    tokens_by_model: dict = field(default_factory=dict)  # model -> {input, output, cache_read, cache_write}
     calls: int = 0
     start: str = ""
     end: str = ""
@@ -309,6 +310,7 @@ class Breakdown:
             },
             "by_kind_usd": money(self.by_kind),
             "tokens_by_kind": dict(self.tokens_by_kind),
+            "tokens_by_model_kind": {m: dict(v) for m, v in self.tokens_by_model.items()},
         }
 
 
@@ -329,6 +331,11 @@ def cost_of_calls(calls: list[Call], rates: dict) -> Breakdown:
                 b.by_kind[kind] = b.by_kind.get(kind, zero) + v
         for kind in KINDS:
             b.tokens_by_kind[kind] = b.tokens_by_kind.get(kind, 0) + call.tokens[kind]
+        per = b.tokens_by_model.setdefault(call.model, {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0})
+        per["input"] += call.tokens["input"]
+        per["output"] += call.tokens["output"]
+        per["cache_read"] += call.tokens["cache_read"]
+        per["cache_write"] += call.tokens["cache_write_5m"] + call.tokens["cache_write_1h"]
         if call.web_searches:
             b.tokens_by_kind["web_searches"] = b.tokens_by_kind.get("web_searches", 0) + call.web_searches
         if call.timestamp:

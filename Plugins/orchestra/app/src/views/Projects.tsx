@@ -6,6 +6,7 @@ import { usePoll, useScoped, when } from '../lib'
 import { post } from '../api'
 import { ArtifactLink } from '../ArtifactLink'
 import { AtlasCard } from '../AtlasCard'
+import { UnitToggle } from '../unit'
 import { Runs, type RunsAnswer } from './Runs'
 import { dateOf, dayKey, newest, splitToday } from './dayList'
 
@@ -117,7 +118,7 @@ export function ProjectPage({ hub, id }: { hub: HubData; id: string }) {
   return (
     <>
       <PageHeader title={project.name} subtitle={<span style={{ overflowWrap: 'anywhere' }}><Mono>{project.paths[0] ?? project.key}</Mono></span>}
-        actions={<Button onClick={() => hide(project.key, !project.hidden)}>{project.hidden ? 'Show in the list' : 'Hide from the list'}</Button>} />
+        actions={<><UnitToggle /><Button onClick={() => hide(project.key, !project.hidden)}>{project.hidden ? 'Show in the list' : 'Hide from the list'}</Button></>} />
       <Stack gap={4}>
         <Grid min="150px">
           <StatCard label="Plugins used" value={<Mono>{project.plugins.length}</Mono>} />

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ActionBar, Badge, Banner, Button, Card, CollapsibleSection, Grid, Mono, PageHeader, Progress, Select, Stack, StatCard, TextField, Toggle } from '@ink/react'
 import { get, post } from '../api'
+import { useUnit } from '../unit'
 
 type Row = {
   key: string
@@ -13,6 +14,7 @@ type Row = {
   project: unknown
   readonly: boolean
   comment?: string
+  choices?: string[]
 }
 type Described = {
   scopes: { user: string; project: string | null }
@@ -34,6 +36,7 @@ const GROUPS: { title: string; test: (k: string) => boolean }[] = [
   { title: 'Conductor', test: k => k.startsWith('conduct.') },
   { title: 'Phone', test: k => k.startsWith('app.') },
   { title: 'Status line names', test: k => k.startsWith('roles.') },
+  { title: 'Display', test: k => k.startsWith('display.') },
   { title: 'Tuning', test: () => true },
 ]
 
@@ -52,7 +55,10 @@ const LABELS: Record<string, string> = {
   'app.phone_access': 'Open on your phone', 'app.phone_port': 'Port',
   'roles.main': 'Main session', 'roles.reader': 'Reader', 'roles.deep_reader': 'Step-up reader', 'roles.inventory': 'Inventory',
   'roles.draft': 'Draft', 'roles.strong_draft': 'Stepped-up draft', 'roles.review': 'Review',
+  'display.unit': 'Show costs as',
 }
+
+const CHOICE_LABELS: Record<string, string> = { api: 'API (dollars)', usage: 'Usage (tokens and plan share)' }
 
 function asText(kind: Row['kind'], v: unknown): string {
   if (kind === 'bool') return v === true ? 'on' : 'off'
@@ -73,6 +79,7 @@ function plural(n: number): string {
 }
 
 export function Settings() {
+  const { adopt } = useUnit()
   const [described, setDescribed] = useState<Described | null>(null)
   const [scope, setScope] = useState<Scope>('user')
   const [edits, setEdits] = useState<Record<string, string>>({})
@@ -119,6 +126,7 @@ export function Settings() {
     setSaving(true)
     post<Described>('api/settings', { scope, set: edits, reset: resets }).then(d => {
       setDescribed(d); setEdits({}); setResets([]); setEpoch(e => e + 1)
+      adopt(d.settings.find(r => r.key === 'display.unit')?.value) // the headers' switch follows what was saved
       setStatus({ text: `Saved ${plural(n)} ${scope === 'user' ? 'for all projects.' : 'for this project.'}`, kind: 'ok' })
     }, (e: Error) => {
       setStatus({ text: 'Not saved: ' + e.message, kind: 'bad' })
@@ -132,6 +140,9 @@ export function Settings() {
       return ro
         ? <span>{label}: <Badge tone={value === 'on' ? 'ok' : 'neutral'}>{value}</Badge></span>
         : <Toggle checked={value === 'on'} onChange={on => setEdit(row, on ? 'on' : 'off')} label={label} />
+    }
+    if (row.choices) {
+      return <Select label={label} value={value} disabled={ro} options={row.choices.map(c => ({ value: c, label: CHOICE_LABELS[c] ?? c }))} onChange={e => setEdit(row, e.target.value)} />
     }
     if (/_model$/.test(row.key)) {
       const models = MODELS.includes(value) ? MODELS : [value, ...MODELS]

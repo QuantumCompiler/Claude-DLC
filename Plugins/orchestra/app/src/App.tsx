@@ -14,6 +14,7 @@ import { Frame } from './views/Frame'
 import { Linked } from './views/Linked'
 import { ProjectPage, Projects } from './views/Projects'
 import { Project, usePoll } from './lib'
+import { UnitProvider } from './unit'
 import type { HubData } from './hub'
 
 const NAV: NavItem[] = [
@@ -130,9 +131,11 @@ export function App() {
       footer={<Select label="Theme" value={theme} onChange={e => setTheme(e.target.value as Theme)} options={THEMES} />}
     >
       <Project.Provider value={project}>
-        {down && <Banner tone="bad">The settings server is not answering. Run /orchestra:info open again.</Banner>}
-        {framed ? <div style={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>{bar}{view}</div>
-          : <Stack gap={4}>{plugin?.note ? null : bar}{view}</Stack>}
+        <UnitProvider>
+          {down && <Banner tone="bad">The settings server is not answering. Run /orchestra:info open again.</Banner>}
+          {framed ? <div style={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>{bar}{view}</div>
+            : <Stack gap={4}>{plugin?.note ? null : bar}{view}</Stack>}
+        </UnitProvider>
       </Project.Provider>
     </AppShell>
   )

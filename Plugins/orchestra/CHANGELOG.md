@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.27.0
+
+- **An API / Usage switch for every cost figure.** A new `display.unit` setting (`api`, the default, or `usage`) and an
+  **API | Usage** switch in the header of Home, Runs, Costs, Measurements and a project's page, kept in step with the
+  Settings page. Usage shows tokens (compact, never a dollar sign): total tokens, tokens by kind, the busiest model and
+  day, "Tokens per day" stacked by model, and tokens by model and kind in each session's breakdown. Each session in the
+  costs answer now also carries `tokens_by_model_kind` (input, output, cache read, cache write per model); every existing
+  field is unchanged.
+- **Plan limits.** `scripts/statusline.py` records the 5-hour and weekly limits Claude Code gives a status line to
+  `plan-limits.json` in the data folder, and the new `GET /api/plan-limits` returns them (a window that has reset is
+  dropped; `{"available": false}` when there is no file). In Usage mode Home and Costs show a "Plan limits" card with
+  how much is used, when it resets and how old the figure is, or a note on how to turn it on.
+
 ## 0.26.0
 
 - **Projects, a project's page, the plugin pages and Settings match the Costs page.** Projects gets totals, a chart of

@@ -266,6 +266,10 @@ Every figure is computed from Claude Code's own session records and the prices i
 | Projects | Totals and a chart of projects per plugin, then Recent, Previous and Hidden projects in sortable tables grouped by day; open one for its page: totals, its plugins (atlases and links) and its runs. A plugin that has no app of its own gets a page of totals and its atlases, newest first |
 | Settings | Every setting, in groups that fold, with totals on top; see [Settings](#settings) |
 
+**API or Usage.** Every page that shows a cost (Home, Runs, Costs, Measurements, a project's page) has an **API | Usage** switch in its header. **API** (the default) shows dollars at API prices. **Usage** shows tokens, counted from the same session records and never a dollar figure: the Costs page gets total tokens, tokens by kind (input, output, cache read, cache write), the busiest model and day, "Tokens per day" stacked by model, and tokens by model and kind in each session's breakdown. Measurements keeps its dollar comparison for API mode, because recorded runs hold no token counts. The choice is the `display.unit` setting (`api` or `usage`, in the Settings page's Display group), saved when you click, so it is remembered.
+
+In Usage mode, Home and Costs also show a **Plan limits** card: your 5-hour and weekly limits as a share used, when each resets, and how old the figure is (a figure over 30 minutes old says it may be out of date). The share comes only from Claude Code's status line, so the card shows a note instead of a number until you add Orchestra's status line (see [Running cost in your own status line](#running-cost-in-your-own-status-line)) and Claude Code has replied once. Runs' per-day totals in its list are dollars, so Usage mode leaves them out.
+
 The page is React on Ink (the house design system), built from `app/` into the committed `app/dist/` with `cd app && npm install && npm run build`. Installs need only Python: the built files are served as they are.
 
 Only Settings changes anything (and hiding a project from the lists). The hub's "Open the atlas" link opens the artifact in your default browser, so the hub stays where it is: on this Mac the page asks the server (`POST /api/open-artifact`) to run `open https://claude.ai/artifact/<id>`, and only for a `claude.ai` artifact address; if that fails, or on the phone, the link opens the https address in a new tab. The server listens on `127.0.0.1` behind a random token and stops ten minutes after the tab closes.
@@ -320,6 +324,19 @@ To see the session's running cost instead, point your own `~/.claude/settings.js
 
 It shows, for example, `orchestra $0.3259 · 1 sub-agent`.
 
+**It also records your plan limits.** If you use Claude with a subscription (Pro, Max or Ultra), Claude Code gives your 5-hour and weekly limits only to a status line, in the `rate_limits` of the JSON it pipes in, and only after the first reply of a session. `statusline.py` saves them to `plan-limits.json` in the data folder (written atomically; a missing window is left out; the printed line does not change and a failure to save never breaks it). It finds the folder from `CLAUDE_PLUGIN_DATA`, and writes nothing when that is not set, so put the data folder in the command (`/orchestra:info status` shows where it is):
+
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "CLAUDE_PLUGIN_DATA=/path/to/the/data/folder python3 /path/to/Orchestra/scripts/statusline.py"
+  }
+}
+```
+
+The app's Usage mode (below) reads that file, and only that file, for its "Plan limits" card. Orchestra never edits your `settings.json` or reads any credentials.
+
 ## Switch one part off
 
 `digest.enabled` and `gatekeeper.enabled` (both `true` by default) turn Digest or Gatekeeper off on their own, in `<data folder>/settings.json` or `<project>/.claude/orchestra.json`. `/orchestra:info status` shows every threshold in force and where it comes from. All settings, with their reasons, are in [config/settings.default.json](config/settings.default.json). The measured result is in [REPORT.md](REPORT.md).
@@ -333,7 +350,7 @@ It shows, for example, `orchestra $0.3259 · 1 sub-agent`.
 
 ## Settings
 
-`/orchestra:create settings` opens the app at its Settings page, with every setting in groups (switches, read gate, Digest, output filter, playbook, conductor, status line names, tuning): switches for on/off, number fields, model menus and text fields, each with what it does. In the desktop app it opens in Claude's browser pane; in a terminal, in your browser. Each setting shows its value in force and where it comes from. **Save to** picks the file for all projects or for this project. **Remove the … value** drops that file's own value, and **Save** writes every change at once. A value of the wrong kind, such as text in a number field, is refused, and nothing is saved. Changes apply on the next tool call; the status line picks up new names within 5 seconds. The two playbook model settings are shown for reference only, because the agent files pin those models. The page is served by `scripts/page_server.py`, which the mod starts on `127.0.0.1` at a random port, behind a random token; it saves through the same checks as `orchestra.py settings`, and stops by itself ten minutes after the tab is closed. If the mod isn't loaded, the same command prints the settings as text.
+`/orchestra:create settings` opens the app at its Settings page, with every setting in groups (switches, read gate, Digest, output filter, playbook, conductor, status line names, display, tuning): switches for on/off, number fields, model and choice menus and text fields, each with what it does. In the desktop app it opens in Claude's browser pane; in a terminal, in your browser. Each setting shows its value in force and where it comes from. **Save to** picks the file for all projects or for this project. **Remove the … value** drops that file's own value, and **Save** writes every change at once. A value of the wrong kind, such as text in a number field, is refused, and nothing is saved. Changes apply on the next tool call; the status line picks up new names within 5 seconds. The two playbook model settings are shown for reference only, because the agent files pin those models. The page is served by `scripts/page_server.py`, which the mod starts on `127.0.0.1` at a random port, behind a random token; it saves through the same checks as `orchestra.py settings`, and stops by itself ten minutes after the tab is closed. If the mod isn't loaded, the same command prints the settings as text.
 
 Every setting, with its default and what it does, is in [config/settings.default.json](config/settings.default.json). You can also override them by hand with flat `{"key": value}` pairs in:
 

@@ -157,6 +157,14 @@ class SessionTest(unittest.TestCase):
         self.assertEqual(sum(b.by_kind.values()), b.total)
         self.assertEqual(b.start, "2026-12-10T10:00:00Z")
 
+    def test_tokens_by_model_kind_joins_the_two_cache_write_sizes(self):
+        main = self.projects / "proj" / f"{self.sid}.jsonl"
+        with main.open("a") as fh:
+            fh.write(json.dumps(record(msg_id="w", w5=30, w1=12, read=7)) + "\n")
+        out = ledger.session_cost(self.sid, RATES, self.projects).as_dict()["tokens_by_model_kind"]
+        self.assertEqual(out["claude-opus-5-5"], {"input": 1000, "output": 1000, "cache_read": 7, "cache_write": 42})
+        self.assertEqual(out["claude-haiku-5-5"], {"input": 0, "output": 2000, "cache_read": 0, "cache_write": 0})
+
     def test_streamed_provisional_record_replaced_by_final(self):
         main = self.projects / "proj" / f"{self.sid}.jsonl"
         with main.open("a") as fh:

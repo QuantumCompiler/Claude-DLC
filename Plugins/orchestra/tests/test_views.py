@@ -40,6 +40,30 @@ class ViewsTest(unittest.TestCase):
         for session, run in (("..", ""), ("s1", "../.."), ("s1", "nope")):
             self.assertIsNone(views.run_detail(self.data, session, run))
 
+    def test_plan_limits_absent_without_a_snapshot(self):
+        self.assertEqual(views.plan_limits(self.data), {"available": False})
+
+    def test_plan_limits_drop_an_expired_window_and_carry_the_age(self):
+        (self.data / "plan-limits.json").write_text(json.dumps({
+            "captured_at": 1000.0,
+            "five_hour": {"used_percentage": 42, "resets_at": 1500},
+            "seven_day": {"used_percentage": 17, "resets_at": 5000}}))
+        out = views.plan_limits(self.data, now=1200.0)
+        self.assertEqual(out["age_seconds"], 200)
+        self.assertEqual(out["five_hour"], {"used_percentage": 42, "resets_at": 1500})
+        self.assertEqual(out["seven_day"]["used_percentage"], 17)
+        later = views.plan_limits(self.data, now=2000.0)
+        self.assertNotIn("five_hour", later)
+        self.assertIn("seven_day", later)
+
+    def test_plan_limits_keep_a_missing_window_missing(self):
+        (self.data / "plan-limits.json").write_text(json.dumps({"captured_at": 10, "seven_day": {"used_percentage": 5, "resets_at": 99}}))
+        out = views.plan_limits(self.data, now=20)
+        self.assertNotIn("five_hour", out)
+        self.assertTrue(out["available"])
+        (self.data / "plan-limits.json").write_text("{broken")
+        self.assertEqual(views.plan_limits(self.data), {"available": False})
+
     def test_an_empty_data_folder(self):
         with tempfile.TemporaryDirectory() as empty:
             data = Path(empty)

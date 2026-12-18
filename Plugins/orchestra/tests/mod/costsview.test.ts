@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { formatDay as dayLabel, formatTokens as tokens, formatUsd as usd } from '../../app/vendor/ink/react/format'
-import { byProject, perDay, projectName, splitRecent, stackOrder } from '../../app/src/views/costsView'
+import { busiestDay, busiestModel, byModel, byProject, figureIn, kindTotals, mainModelIn, perDay, projectName, splitRecent, stackOrder, totalsBy, usageTokens } from '../../app/src/views/costsView'
 import type { Session } from '../../app/src/views/costsView'
 
 const at = (day: number, hour = 12) => new Date(2026, 11, day, hour).toISOString()
@@ -97,6 +97,44 @@ test('dayLabel: Today, Yesterday, else the short date', () => {
   expect(dayLabel(new Date(2026, 11, 18, 9), now)).toBe('Today')
   expect(dayLabel(new Date(2026, 11, 17, 9), now)).toBe('Yesterday')
   expect(dayLabel(new Date(2026, 11, 10, 9), now)).toBe('Thu, Dec 10')
+})
+
+const counted = (id: string, over: Partial<Session> = {}): Session => session(id, {
+  tokens_by_kind: { input: 100, cache_write_5m: 20, cache_write_1h: 10, cache_read: 800, output: 70, web_searches: 2 },
+  tokens_by_model_kind: {
+    'claude-opus-5-5': { input: 60, output: 50, cache_read: 500, cache_write: 20 },
+    'claude-haiku-5-5': { input: 40, output: 20, cache_read: 300, cache_write: 10 },
+  },
+  ...over,
+})
+
+test('usage: tokens counted, web searches left out, errors without counts have none', () => {
+  expect(usageTokens(counted('a'))).toBe(1000)
+  expect(figureIn(counted('a'), 'usage')).toBe(1000)
+  expect(figureIn(counted('a', { total_usd: 3 }), 'api')).toBe(3)
+  const failed = session('b', { error: 'unknown model', total_usd: undefined })
+  expect(figureIn(failed, 'usage')).toBeUndefined()
+  expect(figureIn(failed, 'api')).toBeUndefined()
+  // an error row the ledger could still count shows its tokens in Usage, and no figure in API
+  expect(figureIn(counted('c', { error: 'x' }), 'usage')).toBe(1000)
+  expect(figureIn(counted('c', { error: 'x' }), 'api')).toBeUndefined()
+})
+
+test('usage: per day and by model are stacked by tokens', () => {
+  const sessions = [counted('a'), counted('b', { start: at(16) })]
+  expect(totalsBy(sessions, 'model', 'usage')).toEqual({ 'opus-5-5': 1260, 'haiku-5-5': 740 })
+  const days = perDay(sessions, 'model', 14, 'usage')
+  expect(days[days.length - 1].parts['opus-5-5']).toBe(630)
+  expect(byModel(sessions, 'usage').map(r => r.label)).toEqual(['opus-5-5', 'haiku-5-5'])
+  expect(byProject(sessions, 'usage')[0].value).toBe(2000)
+})
+
+test('usage: kind totals fold the two cache-write sizes, busiest model and day', () => {
+  const sessions = [counted('a'), counted('b', { start: at(16), tokens_by_kind: { input: 1, output: 1, cache_read: 0, cache_write_5m: 0, cache_write_1h: 0 } })]
+  expect(kindTotals(sessions)).toEqual({ input: 101, output: 71, cache_read: 800, cache_write: 30 })
+  expect(busiestModel(sessions, 'usage')).toBe('opus-5-5')
+  expect(busiestDay(sessions, 'usage')?.total).toBe(1000)
+  expect(mainModelIn(counted('a'), 'usage')).toBe('claude-opus-5-5')
 })
 
 test('splitRecent: today is Recent, the rest Previous', () => {

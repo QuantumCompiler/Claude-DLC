@@ -207,6 +207,10 @@
     "roles.review": {
       "default": "Reviewer",
       "comment": "Status line: the name shown for the playbook review stage (orchestra-review) while it runs. Any short text."
+    },
+    "display.unit": {
+      "default": "api",
+      "comment": "Display: how the app shows every cost figure. api = dollars at API prices; usage = tokens, and your plan's usage-limit share where Claude Code reports it. Also switchable in the app's page headers."
     }
   }
 }

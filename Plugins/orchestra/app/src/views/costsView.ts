@@ -1,3 +1,5 @@
+import type { Unit } from '../unitLogic'
+
 export type Session = {
   session: string
   name?: string
@@ -12,7 +14,14 @@ export type Session = {
   by_agent: Record<string, { usd: number | string; models?: unknown }>
   by_kind_usd: Record<string, number | string>
   tokens_by_kind?: Record<string, number | string>
+  /** Per model: input, output, cache_read, cache_write. */
+  tokens_by_model_kind?: Record<string, Record<string, number | string>>
 }
+
+export type { Unit }
+
+/** The kinds of tokens a count is made of (not web searches), in the order they are listed. */
+export const TOKEN_KINDS = ['input', 'output', 'cache_read', 'cache_write'] as const
 
 export type Series = { key: string; label: string }
 export type Column = { key: string; label: string; longLabel: string; parts: Record<string, number> }
@@ -68,9 +77,73 @@ export function mainModel(s: Session): string | undefined {
 
 export const modelCount = (s: Session): number => Object.keys(s.by_model_usd ?? {}).length
 
+/** The model with the most of the shown unit: dollars in API, tokens in Usage (first wins ties). */
+export function mainModelIn(s: Session, unit: Unit): string | undefined {
+  if (unit === 'api') return mainModel(s)
+  let best: string | undefined
+  let top = -Infinity
+  for (const [id, kinds] of Object.entries(s.tokens_by_model_kind ?? {})) {
+    const n = Object.values(kinds).reduce<number>((sum, v) => sum + num(v), 0)
+    if (n > top) { top = n; best = id }
+  }
+  return best
+}
+
 export function totalTokens(s: Session): number | undefined {
   if (!s.tokens_by_kind) return undefined
   return Object.values(s.tokens_by_kind).reduce<number>((sum, v) => sum + num(v), 0)
+}
+
+/** The tokens the ledger counted for the session (web searches are not tokens), or undefined when it could not count. */
+export function usageTokens(s: Session): number | undefined {
+  if (!s.tokens_by_kind) return undefined
+  return Object.entries(s.tokens_by_kind).reduce<number>((sum, [k, v]) => (k === 'web_searches' ? sum : sum + num(v)), 0)
+}
+
+/** The session's figure in the shown unit, or undefined when it has none (an error with nothing counted). */
+export function figureIn(s: Session, unit: Unit): number | undefined {
+  return unit === 'usage' ? usageTokens(s) : figure(s)
+}
+
+export const costIn = (s: Session, unit: Unit): number => figureIn(s, unit) ?? 0
+
+/** One model's tokens of any kind. */
+const modelTokens = (kinds: Record<string, number | string>): number => Object.values(kinds).reduce<number>((sum, v) => sum + num(v), 0)
+
+/** The model with the most tokens (or dollars), first wins ties. */
+export function busiestModel(sessions: Session[], unit: Unit): string | undefined {
+  const totals: Record<string, number> = {}
+  for (const s of sessions) for (const [name, v] of shares(s, 'model', unit)) totals[name] = (totals[name] ?? 0) + v
+  let best: string | undefined
+  let top = 0
+  for (const [name, v] of Object.entries(totals)) if (v > top) { top = v; best = name }
+  return best
+}
+
+/** The day with the most tokens (or dollars): its key and total. */
+export function busiestDay(sessions: Session[], unit: Unit): { key: string; total: number } | undefined {
+  const totals: Record<string, number> = {}
+  for (const s of sessions) {
+    const d = startOf(s)
+    if (d) totals[dayKey(d)] = (totals[dayKey(d)] ?? 0) + costIn(s, unit)
+  }
+  let best: { key: string; total: number } | undefined
+  for (const [key, total] of Object.entries(totals)) if (total > (best?.total ?? 0)) best = { key, total }
+  return best
+}
+
+/** Token totals over the sessions, per kind (input, output, cache read, cache write). */
+export function kindTotals(sessions: Session[]): Record<string, number> {
+  const out: Record<string, number> = { input: 0, output: 0, cache_read: 0, cache_write: 0 }
+  for (const s of sessions) {
+    const k = s.tokens_by_kind
+    if (!k) continue
+    out.input += num(k.input)
+    out.output += num(k.output)
+    out.cache_read += num(k.cache_read)
+    out.cache_write += num(k.cache_write_5m) + num(k.cache_write_1h)
+  }
+  return out
 }
 
 /** The project's label everywhere: its name, else the last folder of its path, else "unknown project". */
@@ -90,25 +163,30 @@ export function stackOrder(names: string[], totals: Record<string, number>): Ser
 
 type By = 'model' | 'project'
 
-function shares(s: Session, by: By): [string, number][] {
+function shares(s: Session, by: By, unit: Unit = 'api'): [string, number][] {
+  if (unit === 'usage') {
+    // what the ledger could count; an error row with nothing counted has no share
+    if (by === 'project') return s.tokens_by_kind ? [[projectName(s), costIn(s, unit)]] : []
+    return Object.entries(s.tokens_by_model_kind ?? {}).map(([id, kinds]) => [modelName(id), modelTokens(kinds)])
+  }
   if (s.error) return []
   if (by === 'project') return [[projectName(s), cost(s)]]
   return Object.entries(s.by_model_usd ?? {}).map(([id, v]) => [modelName(id), num(v)])
 }
 
-export function totalsBy(sessions: Session[], by: By): Record<string, number> {
+export function totalsBy(sessions: Session[], by: By, unit: Unit = 'api'): Record<string, number> {
   const totals: Record<string, number> = {}
-  for (const s of sessions) for (const [name, v] of shares(s, by)) totals[name] = (totals[name] ?? 0) + v
+  for (const s of sessions) for (const [name, v] of shares(s, by, unit)) totals[name] = (totals[name] ?? 0) + v
   return totals
 }
 
-export function seriesFor(sessions: Session[], by: By): Series[] {
-  const totals = totalsBy(sessions, by)
+export function seriesFor(sessions: Session[], by: By, unit: Unit = 'api'): Series[] {
+  const totals = totalsBy(sessions, by, unit)
   return stackOrder(Object.keys(totals), totals)
 }
 
 /** One column per calendar day, the newest day last. It starts at the first day with spend within the last `days`, and spans at least 7 days. */
-export function perDay(sessions: Session[], by: By, days = 14): Column[] {
+export function perDay(sessions: Session[], by: By, days = 14, unit: Unit = 'api'): Column[] {
   const dated = sessions.map(startOf).filter((d): d is Date => d !== undefined)
   if (dated.length === 0) return []
   const newest = new Date(Math.max(...dated.map(d => d.getTime())))
@@ -124,7 +202,7 @@ export function perDay(sessions: Session[], by: By, days = 14): Column[] {
     const d = startOf(s)
     const c = d && index[dayKey(d)]
     if (!c) continue
-    for (const [name, v] of shares(s, by)) c.parts[name] = (c.parts[name] ?? 0) + v
+    for (const [name, v] of shares(s, by, unit)) c.parts[name] = (c.parts[name] ?? 0) + v
   }
   const spent = columns.findIndex(c => Object.values(c.parts).some(v => v > 0))
   const first = Math.min(spent < 0 ? days - 1 : spent, days - Math.min(7, days))
@@ -144,8 +222,8 @@ export function foldColumns(columns: Column[], series: Series[]): Column[] {
   })
 }
 
-function barRows(sessions: Session[], by: By): BarRow[] {
-  const totals = totalsBy(sessions, by)
+function barRows(sessions: Session[], by: By, unit: Unit): BarRow[] {
+  const totals = totalsBy(sessions, by, unit)
   const series = stackOrder(Object.keys(totals), totals)
   const position = (name: string) => {
     const i = series.findIndex(s => s.key === name)
@@ -157,8 +235,8 @@ function barRows(sessions: Session[], by: By): BarRow[] {
     .map(name => ({ key: name, label: name, value: totals[name], color: position(name) }))
 }
 
-export const byProject = (sessions: Session[]): BarRow[] => barRows(sessions, 'project')
-export const byModel = (sessions: Session[]): BarRow[] => barRows(sessions, 'model')
+export const byProject = (sessions: Session[], unit: Unit = 'api'): BarRow[] => barRows(sessions, 'project', unit)
+export const byModel = (sessions: Session[], unit: Unit = 'api'): BarRow[] => barRows(sessions, 'model', unit)
 
 /** Today's sessions are Recent; every other is Previous. */
 export function splitRecent(sessions: Session[], now: Date = new Date()): { recent: Session[]; previous: Session[] } {

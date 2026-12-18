@@ -51,6 +51,22 @@ class SettingsTest(unittest.TestCase):
         with self.assertRaises(cfg.SettingsError):
             cfg.load(self.data, self.project, environ={})
 
+    def test_display_unit_defaults_to_api_and_takes_only_its_two_words(self):
+        self.assertEqual(cfg.load(self.data, self.project, environ={})["values"]["display.unit"], "api")
+        (self.data / "settings.json").write_text('{"display.unit": "usage"}')
+        self.assertEqual(cfg.load(self.data, self.project, environ={})["values"]["display.unit"], "usage")
+        row = next(r for r in cfg.describe(self.data, self.project, environ={})["settings"] if r["key"] == "display.unit")
+        self.assertEqual(row["choices"], ["api", "usage"])
+        self.assertEqual(cfg.parse_value("display.unit", " usage "), "usage")
+        for bad in ("dollars", ""):
+            with self.assertRaises(cfg.SettingsError):
+                cfg.parse_value("display.unit", bad)
+        (self.data / "settings.json").write_text('{"display.unit": "dollars"}')
+        with self.assertRaises(cfg.SettingsError):
+            cfg.load(self.data, self.project, environ={})
+        with self.assertRaises(cfg.SettingsError):
+            cfg.save(self.data, self.project, "user", {"display.unit": "tokens"}, [])
+
     def test_damaged_file_is_an_error(self):
         (self.data / "settings.json").write_text("{not json")
         with self.assertRaises(cfg.SettingsError):

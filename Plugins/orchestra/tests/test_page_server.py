@@ -146,11 +146,31 @@ class SettingsPageServerTest(unittest.TestCase):
         self.assertEqual(self.call('POST', '/api/settings', {'scope': 'everyone', 'set': {}})[0], 400)
 
     def test_read_only_pages_need_the_token(self):
-        for path in ('/api/home', '/api/runs', '/api/costs', '/api/measurements', '/api/activity'):
+        for path in ('/api/home', '/api/runs', '/api/costs', '/api/measurements', '/api/activity', '/api/plan-limits'):
             self.assertEqual(self.call('GET', path, token=False)[0], 403, path)
             self.assertEqual(self.call('GET', path)[0], 200, path)
         self.assertEqual(self.call('GET', '/api/run?session=..&run=x')[0], 404)
         self.assertEqual(self.call('GET', '/api/nothing')[0], 404)
+
+    def test_plan_limits_are_read_from_the_snapshot_alone(self):
+        self.assertEqual(self.call('GET', '/api/plan-limits'), (200, {'available': False}))
+        self.data.mkdir(parents=True, exist_ok=True)
+        soon = time.time() + 3600
+        (self.data / 'plan-limits.json').write_text(json.dumps({
+            'captured_at': time.time() - 120,
+            'five_hour': {'used_percentage': 42, 'resets_at': soon},
+            'seven_day': {'used_percentage': 17, 'resets_at': time.time() - 5}}))
+        status, d = self.call('GET', '/api/plan-limits')
+        self.assertEqual(status, 200)
+        self.assertEqual(d['five_hour']['used_percentage'], 42)
+        self.assertNotIn('seven_day', d)  # its window has reset
+        self.assertGreaterEqual(d['age_seconds'], 120)
+
+    def test_display_unit_saves_and_is_refused_when_wrong(self):
+        status, d = self.call('POST', '/api/settings', {'scope': 'user', 'set': {'display.unit': 'usage'}})
+        self.assertEqual(status, 200)
+        self.assertEqual(self.row(d, 'display.unit')['value'], 'usage')
+        self.assertEqual(self.call('POST', '/api/settings', {'scope': 'user', 'set': {'display.unit': 'euros'}})[0], 400)
 
     def test_exits_once_the_page_stops_checking_in(self):
         self.assertEqual(self.call('GET', '/api/ping')[0], 200)
