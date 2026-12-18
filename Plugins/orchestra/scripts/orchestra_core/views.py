@@ -226,10 +226,13 @@ def measurements(data_dir: Path) -> dict:
     base = runs.runs_dir(data_dir)
     for folder in sorted(p for p in base.glob("*") if p.is_dir() and runs.TASK_RE.match(p.name)):
         try:
-            records = runs.load_runs(data_dir, folder.name)
+            records, unfit = runs.read_runs(data_dir, folder.name)
         except ledger.LedgerError as exc:
             tasks.append({"task": folder.name, "error": str(exc)})
             continue
+        if not records and unfit:
+            tasks.append({"task": folder.name, "error": f"The run record {unfit[0]} in {folder.name} is damaged or "
+                          "incomplete: it needs orchestra on or off, check pass or fail, and a total_usd."})
         if records:
             result = runs.compare(records)
             tasks.append({"task": folder.name, **json.loads(json.dumps(result, default=str)),

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.27.1
+
+- **The Measurements page no longer fails with "Failed to fetch".** Playbook run folders in the runs folder (named like
+  `20261216-174803-d7e844`, holding `input.json` and `state.json`) were read as measured tasks, and the crash dropped
+  the connection. Only files with `orchestra` on or off, a `check` of pass or fail and a `total_usd` count as measured
+  runs; a damaged or half-formed record shows as that task's error.
+- **The page server answers an unexpected error.** An `/api/...` view that fails now answers HTTP 500 with the error's
+  type and message, and the traceback goes to `logs/page-server.log` in the data folder. The app says in plain words
+  what happened and offers **Retry**.
+
 ## 0.27.0
 
 - **An API / Usage switch for every cost figure.** A new `display.unit` setting (`api`, the default, or `usage`) and an

@@ -72,6 +72,47 @@ class ViewsTest(unittest.TestCase):
             self.assertEqual(views.measurements(data)["tasks"], [])
             self.assertEqual(views.home(data, None)["runs_total"], 0)
 
+    def record(self, folder, name, orchestra="on", check="pass", usd="0.5", **more):
+        path = self.data / "runs" / folder
+        path.mkdir(parents=True, exist_ok=True)
+        (path / name).write_text(json.dumps({"orchestra": orchestra, "check": check, "total_usd": usd, **more}))
+
+    def test_measurements_skip_playbook_run_folders_and_keep_the_task(self):
+        playbook = self.data / "runs" / "20261216-174803-d7e844"
+        playbook.mkdir(parents=True)
+        (playbook / "input.json").write_text(json.dumps({"goal": "x"}))
+        (playbook / "state.json").write_text(json.dumps({"run_id": "20261216-174803-d7e844"}))
+        self.record("digest-cost-large", "a-off.json", "off", usd="1.0")
+        self.record("digest-cost-large", "b-on.json", "on", usd="0.5")
+        tasks = views.measurements(self.data)["tasks"]
+        self.assertEqual([t["task"] for t in tasks], ["digest-cost-large"])
+        self.assertNotIn("error", tasks[0])
+        self.assertEqual(len(tasks[0]["records"]), 2)
+
+    def test_measurements_use_only_the_measured_files_of_a_mixed_folder(self):
+        self.record("task-a", "a-off.json", "off")
+        self.record("task-a", "b-on.json", "on")
+        (self.data / "runs" / "task-a" / "state.json").write_text(json.dumps({"done": True}))
+        (self.data / "runs" / "task-a" / "list.json").write_text("[1, 2]")
+        self.record("task-a", "c-half.json", "on", usd="not a number")
+        tasks = views.measurements(self.data)["tasks"]
+        self.assertEqual(len(tasks), 1)
+        self.assertEqual(len(tasks[0]["records"]), 2)
+
+    def test_a_half_formed_record_is_a_task_error_not_an_exception(self):
+        self.record("task-b", "half.json", "on", check="maybe")
+        (self.data / "runs" / "task-c").mkdir()
+        (self.data / "runs" / "task-c" / "bad.json").write_text("{broken")
+        tasks = {t["task"]: t for t in views.measurements(self.data)["tasks"]}
+        self.assertIn("half.json", tasks["task-b"]["error"])
+        self.assertIn("error", tasks["task-c"])
+
+    def test_a_record_that_is_not_text_is_a_task_error_not_an_exception(self):
+        (self.data / "runs" / "task-d").mkdir(parents=True)
+        (self.data / "runs" / "task-d" / "binary.json").write_bytes(b"\xff\xfe\x00\x80")
+        tasks = {t["task"]: t for t in views.measurements(self.data)["tasks"]}
+        self.assertIn("binary.json", tasks["task-d"]["error"])
+
 
 if __name__ == "__main__":
     unittest.main()

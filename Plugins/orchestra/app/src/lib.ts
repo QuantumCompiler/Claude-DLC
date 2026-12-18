@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { get } from './api'
 
 export function money(v: unknown): string {
@@ -19,11 +19,14 @@ export function runHref(r: { session: string; run: string }): string {
   return '#/runs/' + encodeURIComponent(r.session) + '/' + encodeURIComponent(r.run)
 }
 
-export type Loaded<T> = { data: T | null; error: string | null }
+export type Loaded<T> = { data: T | null; error: string | null; reload?: () => void }
 
-/** Reads `path` and again every `every` ms; a newer path ignores an older answer. `null` path reads nothing. */
-export function usePoll<T = any>(path: string | null, every = 0): Loaded<T> {
+/** Reads `path` and again every `every` ms; a newer path ignores an older answer. `null` path reads nothing.
+ *  `reload()` reads again now. */
+export function usePoll<T = any>(path: string | null, every = 0): Loaded<T> & { reload: () => void } {
   const [state, setState] = useState<Loaded<T> & { path: string | null }>({ data: null, error: null, path })
+  const [again, setAgain] = useState(0)
+  const reload = useCallback(() => setAgain(n => n + 1), [])
   useEffect(() => {
     if (path === null) return
     let live = true
@@ -34,8 +37,8 @@ export function usePoll<T = any>(path: string | null, every = 0): Loaded<T> {
     read()
     const timer = every ? setInterval(read, every) : undefined
     return () => { live = false; if (timer) clearInterval(timer) }
-  }, [path, every])
-  return state.path === path ? { data: state.data, error: state.error } : { data: null, error: null }
+  }, [path, every, again])
+  return state.path === path ? { data: state.data, error: state.error, reload } : { data: null, error: null, reload }
 }
 
 /** The project picked above the navigation: its key, or '' for all of them. */

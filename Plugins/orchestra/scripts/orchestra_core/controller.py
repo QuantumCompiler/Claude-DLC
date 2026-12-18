@@ -234,7 +234,9 @@ def run_notes(data_dir: Path) -> list[str]:
     if not root.is_dir():
         return notes
     for task_dir in sorted(p for p in root.iterdir() if p.is_dir()):
-        rs = runs.load_runs(data_dir, task_dir.name)
+        if not runs.TASK_RE.match(task_dir.name):
+            continue
+        rs, _ = runs.read_runs(data_dir, task_dir.name)
         c = runs.compare(rs)
         if c["difference"] is None:
             continue
