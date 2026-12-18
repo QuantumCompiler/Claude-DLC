@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.21.1
+
+- **The demo seed needs `--seed`.** `sample/seed.py` ignored its arguments, so `seed.py --help` reseeded the real data
+  folder. It now uses `argparse`: only `--seed` seeds, `--data <folder>` seeds a folder instead of
+  `CLAUDE_PLUGIN_DATA` or the usual one, and with no arguments or `--help` it prints its help (naming the folder it
+  would use) and writes nothing. The tests pass `--seed` with a temporary data folder, and a new test checks that
+  neither no arguments nor `--help` writes anything.
+
 ## 0.21.0
 
 - **Recent and previous runs.** The Implementations list uses Ink’s `RunsList`: repeats folded, “Recent runs” (started

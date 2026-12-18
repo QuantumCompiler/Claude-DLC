@@ -407,10 +407,12 @@ The first runs the helper's tests, the second the mod's. `claude plugin validate
 `sample/` holds a demo to look at the app with: 11 sample reviews in every state, the three small repositories they point at (`repos.tar.gz`, branches included), and the history of the PR #482 review (two reports, an earlier post, a post with replies).
 
 ```bash
-python3 sample/seed.py
+python3 sample/seed.py --seed
 ```
 
 It writes only the demo's own reviews and `sample/repos` into the data folder (`CLAUDE_PLUGIN_DATA` when set), so your other reviews, routines and settings stay as they are. Rerun it any time to put the demo back as it was.
+
+Nothing is written without `--seed`: with no arguments or with `--help` the script prints its help, which names the folder it would use, and exits (status 2 for no arguments, 0 for `--help`). `--data <folder>` seeds that folder instead of `CLAUDE_PLUGIN_DATA` or the usual one.
 
 ## Known limits
 
