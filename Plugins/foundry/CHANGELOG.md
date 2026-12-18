@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.22.0
+
+- **“Select every review shown” selects what is shown.** On the Reviews list it no longer reaches into a closed
+  “Previous reviews”: the selection, the “N of M selected” text and the count cover the rows you can see, and closing
+  the section drops its reviews from the selection and cancels a pending delete. Needs Ink 0.10.0, whose
+  `CollapsibleSection` reports `onOpenChange`.
+
 ## 0.21.1
 
 - **The demo seed needs `--seed`.** `sample/seed.py` ignored its arguments, so `seed.py --help` reseeded the real data

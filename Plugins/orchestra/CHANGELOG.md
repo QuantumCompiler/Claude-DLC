@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.22.5
+
+- **Vendors Ink 0.10.0.** Vendors Ink 0.10.0 (CollapsibleSection onOpenChange); nothing visible changes.
+
 ## 0.22.4
 
 - **The Runs page's list moved into Ink; Home uses it.** Runs are in "Recent runs" (started today, or running) and
