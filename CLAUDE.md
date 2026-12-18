@@ -7,7 +7,7 @@ Name a branch `<prefix>/<kind>/<short-name>`.
 | Prefix | For |
 | --- | --- |
 | `orchestra` | Orchestra |
-| `foundry` | Foundry (`Plugins/foundry`, Counsel Review among it) |
+| `foundry` | Foundry (`Plugins/foundry`, Implementations and Reviews) |
 | `charter` | Charter |
 | `ink` | Ink |
 | `repo` | Docs, scripts, `install.sh` and work across plugins |
