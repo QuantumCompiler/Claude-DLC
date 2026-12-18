@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from decimal import Decimal
 from pathlib import Path
 
@@ -184,6 +185,36 @@ def costs(data_dir: Path, project: str | None = None) -> dict:
     for s in recent_sessions(data_dir, project):
         rows.append({**s, **session_cost(s["session"], rates)})
     return {"rates_read_on": str(rates["read_on"]), "sessions": rows}
+
+
+PLAN_LIMITS_NAME = "plan-limits.json"
+PLAN_WINDOWS = ("five_hour", "seven_day")
+
+
+def plan_limits(data_dir: Path, now: float | None = None) -> dict:
+    """The plan limits the status line last saw (<data>/plan-limits.json), or {"available": false}.
+
+    A window whose reset time has passed is dropped. Reads only that file; nothing is invented."""
+    snap = _read_json(data_dir / PLAN_LIMITS_NAME)
+    if not snap:
+        return {"available": False}
+    now = time.time() if now is None else now
+    out: dict = {"available": True}
+    captured = snap.get("captured_at")
+    if isinstance(captured, (int, float)) and not isinstance(captured, bool):
+        out["captured_at"] = captured
+        out["age_seconds"] = max(0, int(now - captured))
+    for name in PLAN_WINDOWS:
+        w = snap.get(name)
+        if not isinstance(w, dict):
+            continue
+        used, resets = w.get("used_percentage"), w.get("resets_at")
+        if any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in (used, resets)):
+            continue
+        if resets <= now:
+            continue
+        out[name] = {"used_percentage": used, "resets_at": resets}
+    return out
 
 
 # ---------------------------------------------------------------- measurements, activity, home

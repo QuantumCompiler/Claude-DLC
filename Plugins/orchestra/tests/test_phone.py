@@ -107,6 +107,14 @@ class PhoneServerTest(unittest.TestCase):
         self.assertEqual(self.call("POST", "/api/settings", save, cookie=cookie)[0], 403)
         self.assertEqual(self.call("GET", "/api/home", cookie=cookie, host="evil.example:80")[0], 403)
 
+    def test_plan_limits_need_the_sign_in_like_every_other_page(self):
+        self.assertEqual(self.call("GET", "/api/plan-limits")[0], 403)
+        code = phone.secret(self.data)["code"]
+        cookie = self.call("POST", "/signin", f"code={code}")[2].split(";")[0]
+        status, body, _ = self.call("GET", "/api/plan-limits", cookie=cookie)
+        self.assertEqual((status, json.loads(body)), (200, {"available": False}))
+        self.assertEqual(self.call("GET", "/api/plan-limits", cookie=cookie, host="evil.example:80")[0], 403)
+
     def test_stays_up_while_it_is_on(self):
         time.sleep(3)
         self.assertIsNone(self.proc.poll())

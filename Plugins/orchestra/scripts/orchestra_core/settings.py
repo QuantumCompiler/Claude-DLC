@@ -46,6 +46,10 @@ def load_defaults() -> dict:
 AT_LEAST_ONE = {"flows.max_depth", "flows.max_steps", "flows.budget_usd"}
 
 
+# Text settings that take one of a few words.
+CHOICES = {"display.unit": ("api", "usage")}
+
+
 def kind(default) -> str:
     """bool, int, list (of text) or str: a setting's type, read from its default."""
     if isinstance(default, bool):
@@ -68,6 +72,8 @@ def _check_type(key: str, value, default, where: str) -> None:
     least = 1 if key in AT_LEAST_ONE else 0
     if ok and want == "int" and value < least:
         ok = False
+    if ok and key in CHOICES and value not in CHOICES[key]:
+        raise SettingsError(f"{where}: {key} must be {' or '.join(CHOICES[key])}, not {json.dumps(value)}")
     if not ok:
         wanted = {"bool": "true or false", "int": f"a whole number, {least} or more",
                   "list": "a list of text", "str": "non-empty text"}[want]
@@ -94,6 +100,8 @@ def parse_value(key: str, text: str):
         return [part.strip() for part in raw.split(",") if part.strip()]
     if not raw:
         raise SettingsError(f"{key} cannot be empty")
+    if key in CHOICES and raw not in CHOICES[key]:
+        raise SettingsError(f"{key} must be {' or '.join(CHOICES[key])}, not {text!r}")
     return raw
 
 
@@ -179,6 +187,7 @@ def describe(data_dir: Path, project_dir: Path | None = None, environ=None) -> d
         "project": project.get(key),
         "readonly": key in READONLY,
         "comment": entry["comment"],
+        **({"choices": list(CHOICES[key])} if key in CHOICES else {}),
     } for key, entry in spec.items()]
     return {
         "scopes": {"user": str(data_dir / USER_SETTINGS_NAME),

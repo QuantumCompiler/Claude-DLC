@@ -1,7 +1,11 @@
-import { Banner, BarList, Card, CollapsibleSection, DataTable, EmptyState, Grid, Mono, PageHeader, Stack, StatCard, formatUsd } from '@ink/react'
+import { Banner, BarList, Card, CollapsibleSection, DataTable, EmptyState, Grid, Mono, PageHeader, Stack, StatCard } from '@ink/react'
 import type { BarListRow, DataColumn } from '@ink/react'
 import { Loader } from '../Loader'
 import { usePoll } from '../lib'
+import { UnitToggle, formatCost, useUnit } from '../unit'
+
+// recorded runs hold dollars only, so they are shown in API mode alone
+const formatUsd = (v: unknown) => formatCost(v, 'api')
 
 type Side = { n: number; passed: number; min: number; max: number; mean: number }
 type Task = {
@@ -74,9 +78,10 @@ const PROPOSAL_COLUMNS: DataColumn<Proposal>[] = [
 
 export function Measurements() {
   const state = usePoll<Data>('api/measurements')
+  const usage = useUnit().unit === 'usage'
   return (
     <>
-      <PageHeader title="Measurements" />
+      <PageHeader title="Measurements" actions={<UnitToggle />} />
       <Loader state={state}>
         {d => {
           const runs = d.tasks.reduce((sum, t) => sum + (t.error ? 0 : (t.off?.n ?? 0) + (t.on?.n ?? 0)), 0)
@@ -93,12 +98,13 @@ export function Measurements() {
                 <StatCard label="Runs recorded" value={<Mono>{runs}</Mono>} />
                 <StatCard label="Tuning proposals" value={<Mono>{d.tune.proposals.length}</Mono>} />
               </Grid>
-              {bars.length > 0 && (
+              {usage && <Banner tone="info">Recorded runs are compared by what they cost at API prices, and no token counts are kept for them. Switch to API to see the comparison.</Banner>}
+              {!usage && bars.length > 0 && (
                 <Card>
                   <BarList title="Mean cost per run" rows={bars} format={formatUsd} />
                 </Card>
               )}
-              <CollapsibleSection title="Tasks" count={d.tasks.length} storageKey="orchestra-measurements:tasks">
+              {!usage && <CollapsibleSection title="Tasks" count={d.tasks.length} storageKey="orchestra-measurements:tasks">
                 {d.tasks.length === 0
                   ? <EmptyState title="No recorded runs. /orchestra:conduct record <task> <pass|fail> saves one." />
                   : <DataTable
@@ -109,7 +115,7 @@ export function Measurements() {
                     detailLabel={t => `Show the runs of ${t.task}`}
                     caption="Recorded tasks"
                   />}
-              </CollapsibleSection>
+              </CollapsibleSection>}
               <CollapsibleSection title="What tuning would propose" count={d.tune.proposals.length}>
                 <Stack gap={2}>
                   {d.tune.proposals.length === 0

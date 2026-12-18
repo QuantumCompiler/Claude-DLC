@@ -1,22 +1,25 @@
 import { useMemo, useState } from 'react'
-import { BarList, Card, CollapsibleSection, DataTable, EmptyState, Grid, Mono, PageHeader, plural, Segmented, Stack, StackedColumns, StatCard, Table, formatDay, formatTokens as tokens, formatUsd as usd } from '@ink/react'
+import { BarList, Card, CollapsibleSection, DataTable, EmptyState, Grid, Mono, PageHeader, plural, Segmented, Stack, StackedColumns, StatCard, Table, formatDay, formatTokens as tokens } from '@ink/react'
 import type { Column, DataColumn, DataSort } from '@ink/react'
 import { Loader } from '../Loader'
 import { usePoll, useScoped } from '../lib'
+import { PlanLimitsCard, UnitToggle, formatCost, useUnit } from '../unit'
 import s from './Costs.module.css'
 import {
-  byModel, byProject, cost, dayKey, foldColumns, mainModel, modelCount, modelName, perDay, projectName, seriesFor,
-  splitRecent, startOf, startedAt, totalTokens, figure,
+  TOKEN_KINDS, busiestDay, busiestModel, byModel, byProject, cost, costIn, dayKey, figureIn, foldColumns, kindTotals, mainModelIn,
+  modelCount, modelName, perDay, projectName, seriesFor, splitRecent, startOf, startedAt, totalTokens, usageTokens,
 } from './costsView'
-import type { Session } from './costsView'
+import type { Session, Unit } from './costsView'
 
 type Line = { name: string; usd: number; tokens?: number }
 
 const DEFAULT_SORT: DataSort = { key: 'started', dir: 'desc' }
 
+const KIND_LABEL: Record<string, string> = { input: 'Input', output: 'Output', cache_read: 'Cache read', cache_write: 'Cache write' }
+
 const COLUMNS = (head: string, withTokens: boolean): Column<Line>[] => [
   { key: 'name', header: head, cell: l => l.name.replace(/^orchestra:/, '') },
-  { key: 'usd', header: 'Cost', numeric: true, cell: l => <Mono>{usd(l.usd)}</Mono> },
+  { key: 'usd', header: 'Cost', numeric: true, cell: l => <Mono>{formatCost(l.usd, 'api')}</Mono> },
   ...(withTokens ? [{ key: 'tokens', header: 'Tokens', numeric: true, cell: (l: Line) => <Mono>{l.tokens === undefined ? '—' : tokens(l.tokens)}</Mono> }] : []),
 ]
 
@@ -27,13 +30,52 @@ function Breakdown({ title, map, counts }: { title: string; map: Record<string, 
   return <Table rows={rows} columns={COLUMNS(title, !!counts)} rowKey={l => l.name} />
 }
 
-function Detail({ session }: { session: Session }) {
+type ModelLine = { name: string; total: number; kinds: Record<string, number> }
+
+/** Usage mode: tokens by model, each of the four kinds in its own column. */
+function ModelTokens({ session }: { session: Session }) {
+  const rows: ModelLine[] = Object.entries(session.tokens_by_model_kind ?? {})
+    .map(([id, k]) => {
+      const kinds = Object.fromEntries(TOKEN_KINDS.map(t => [t, Number(k[t]) || 0]))
+      return { name: modelName(id), total: Object.values(kinds).reduce((a, b) => a + b, 0), kinds }
+    })
+    .sort((a, b) => b.total - a.total)
+  const columns: Column<ModelLine>[] = [
+    { key: 'name', header: 'By model', cell: l => l.name },
+    { key: 'total', header: 'Tokens', numeric: true, cell: l => <Mono>{tokens(l.total)}</Mono> },
+    ...TOKEN_KINDS.map(t => ({ key: t, header: KIND_LABEL[t], numeric: true, cell: (l: ModelLine) => <Mono>{tokens(l.kinds[t])}</Mono> })),
+  ]
+  return <Table rows={rows} columns={columns} rowKey={l => l.name} />
+}
+
+type KindLine = { kind: string; n: number; share: string }
+
+/** Usage mode: tokens by kind, each with its share of the session's tokens. */
+function KindTokens({ session }: { session: Session }) {
+  const totals = kindTotals([session])
+  const all = Object.values(totals).reduce((a, b) => a + b, 0)
+  const rows: KindLine[] = TOKEN_KINDS.map(k => ({ kind: k, n: totals[k], share: all ? `${Math.round((totals[k] / all) * 100)}%` : '0%' }))
+  const columns: Column<KindLine>[] = [
+    { key: 'kind', header: 'By token kind', cell: l => KIND_LABEL[l.kind] },
+    { key: 'n', header: 'Tokens', numeric: true, cell: l => <Mono>{tokens(l.n)}</Mono> },
+    { key: 'share', header: 'Share', numeric: true, cell: l => <Mono>{l.share}</Mono> },
+  ]
+  return <Table rows={rows} columns={columns} rowKey={l => l.kind} />
+}
+
+function Detail({ session, unit }: { session: Session; unit: Unit }) {
   const calls = Number(session.calls)
   const agents = Object.fromEntries(Object.keys(session.by_agent ?? {}).map(k => [k, session.by_agent[k].usd]))
+  const counted = unit === 'usage' && !!session.tokens_by_kind
   return (
     <div className={s.detailBody}>
       <span>Session <Mono>{session.session}</Mono>{calls ? <> · <Mono>{calls}</Mono> model calls</> : null}</span>
-      {session.error ? <span>{session.error}</span> : (
+      {session.error && !counted ? <span>{session.error}</span> : counted ? (
+        <Grid min="300px">
+          <div className={s.kinds}><ModelTokens session={session} /></div>
+          <div className={s.kinds}><KindTokens session={session} /></div>
+        </Grid>
+      ) : (
         <Grid min="300px">
           <Breakdown title="By model" map={session.by_model_usd ?? {}} />
           <Breakdown title="By agent" map={agents} />
@@ -53,7 +95,13 @@ const dayOf = (x: Session): string => {
   return d ? dayKey(d) : 'unknown'
 }
 
-function SessionsTable({ sessions, sort, onSort, caption }: { sessions: Session[]; sort: DataSort; onSort: (s: DataSort) => void; caption: string }) {
+const kindOf = (x: Session, kind: string): number => {
+  const k = x.tokens_by_kind
+  if (!k) return 0
+  return kind === 'cache_write' ? (Number(k.cache_write_5m) || 0) + (Number(k.cache_write_1h) || 0) : Number(k[kind]) || 0
+}
+
+function SessionsTable({ sessions, sort, onSort, caption, unit }: { sessions: Session[]; sort: DataSort; onSort: (s: DataSort) => void; caption: string; unit: Unit }) {
   const flat = !(sort.key === DEFAULT_SORT.key && sort.dir === DEFAULT_SORT.dir)
   const days = useMemo(() => {
     const out: Record<string, Day> = {}
@@ -62,30 +110,36 @@ function SessionsTable({ sessions, sort, onSort, caption }: { sessions: Session[
       const d = startOf(x)
       const day = out[key] ?? (out[key] = { label: d ? formatDay(d) : 'Unknown date', count: 0, total: 0 })
       day.count += 1
-      day.total += cost(x)
+      day.total += costIn(x, unit)
     }
     return out
-  }, [sessions])
+  }, [sessions, unit])
   const time = (x: Session) => startOf(x)?.getTime() ?? 0
+  const usage = unit === 'usage'
   const columns: DataColumn<Session>[] = [
     {
-      key: 'cost', header: 'Cost', numeric: true, firstDir: 'desc', sortBy: cost,
-      cell: x => { const money = figure(x); return <Mono>{money === undefined ? '—' : usd(money)}</Mono> },
+      key: 'cost', header: usage ? 'Tokens' : 'Cost', numeric: true, firstDir: 'desc', sortBy: x => costIn(x, unit),
+      cell: x => { const v = figureIn(x, unit); return <Mono>{v === undefined ? '—' : formatCost(v, unit)}</Mono> },
     },
     { key: 'project', header: 'Project', ellipsis: true, sortBy: x => projectName(x).toLowerCase(), cell: x => <span title={projectName(x)}>{projectName(x)}</span> },
     { key: 'started', header: 'Started', firstDir: 'desc', sortBy: time, cell: x => startedAt(startOf(x), flat) },
     {
-      key: 'model', header: 'Main model', narrowHide: true, sortBy: x => modelName(mainModel(x) ?? '').toLowerCase(),
+      key: 'model', header: 'Main model', narrowHide: true, sortBy: x => modelName(mainModelIn(x, unit) ?? '').toLowerCase(),
       cell: x => {
-        const model = mainModel(x)
-        const more = modelCount(x) - 1
+        const model = mainModelIn(x, unit)
+        const more = (usage ? Object.keys(x.tokens_by_model_kind ?? {}).length : modelCount(x)) - 1
         return model ? <><Mono>{modelName(model)}</Mono>{more > 0 ? <span className={s.faint}> +{more}</span> : null}</> : '—'
       },
     },
-    {
-      key: 'tokens', header: 'Tokens', numeric: true, narrowHide: true, firstDir: 'desc', sortBy: totalTokens,
-      cell: x => { const tok = totalTokens(x); return tok === undefined ? '—' : <Mono>{tokens(tok)}</Mono> },
-    },
+    ...(usage
+      ? TOKEN_KINDS.map((t): DataColumn<Session> => ({
+        key: t, header: KIND_LABEL[t], numeric: true, narrowHide: true, firstDir: 'desc', sortBy: x => kindOf(x, t),
+        cell: x => <Mono>{x.tokens_by_kind ? tokens(kindOf(x, t)) : '—'}</Mono>,
+      }))
+      : [{
+        key: 'tokens', header: 'Tokens', numeric: true, narrowHide: true, firstDir: 'desc', sortBy: (x: Session) => totalTokens(x) ?? 0,
+        cell: (x: Session) => { const tok = totalTokens(x); return tok === undefined ? '—' : <Mono>{tokens(tok)}</Mono> },
+      } as DataColumn<Session>]),
   ]
   return (
     <DataTable
@@ -98,40 +152,44 @@ function SessionsTable({ sessions, sort, onSort, caption }: { sessions: Session[
       groupBy={x => {
         const key = dayOf(x)
         const day = days[key]
-        return { key, heading: `${day.label} · ${plural(day.count, 'session')}`, aside: <Mono>{usd(day.total)}</Mono> }
+        return { key, heading: `${day.label} · ${plural(day.count, 'session')}`, aside: <Mono>{formatCost(day.total, unit)}</Mono> }
       }}
-      detail={x => <Detail session={x} />}
+      detail={x => <Detail session={x} unit={unit} />}
       detailLabel={x => `Show the breakdown of ${projectName(x)} ${startedAt(startOf(x), flat)}`.trim()}
-      caption={caption}
+      caption={usage ? `${caption}, tokens` : caption}
     />
   )
 }
 
-/** True when the sessions hold any money to chart. */
-export function hasMoney(sessions: Session[]): boolean {
+/** True when the sessions hold any money (API) or tokens (Usage) to chart. */
+export function hasMoney(sessions: Session[], unit: Unit = 'api'): boolean {
+  if (unit === 'usage') return sessions.some(x => (usageTokens(x) ?? 0) > 0)
   const money = sessions.reduce((sum, x) => sum + cost(x), 0)
   const hasModelMoney = sessions.some(x => !x.error && Object.values(x.by_model_usd ?? {}).some(v => Number(v) > 0))
   return money > 0 || hasModelMoney
 }
 
-/** The "Cost per day" columns of the last 14 days, stacked by model (or project). */
+/** The "Cost per day" (API) or "Tokens per day" (Usage) columns of the last 14 days, stacked by model (or project). */
 export function CostPerDay({ sessions, by = 'model' }: { sessions: Session[]; by?: 'model' | 'project' }) {
-  const series = seriesFor(sessions, by)
-  const columns = foldColumns(perDay(sessions, by), series)
-  return <StackedColumns title="Cost per day" columns={columns} series={series} format={usd} />
+  const { unit } = useUnit()
+  const series = seriesFor(sessions, by, unit)
+  const columns = foldColumns(perDay(sessions, by, 14, unit), series)
+  return <StackedColumns title={unit === 'usage' ? 'Tokens per day' : 'Cost per day'} columns={columns} series={series} format={v => formatCost(v, unit)} />
 }
 
-function Charts({ sessions }: { sessions: Session[] }) {
+function Charts({ sessions, unit }: { sessions: Session[]; unit: Unit }) {
   const [by, setBy] = useState<'model' | 'project'>('model')
-  if (!hasMoney(sessions)) return null
-  const projects = byProject(sessions)
-  const models = byModel(sessions)
+  if (!hasMoney(sessions, unit)) return null
+  const word = unit === 'usage' ? 'Tokens' : 'Cost'
+  const projects = byProject(sessions, unit)
+  const models = byModel(sessions, unit)
+  const fmt = (v: unknown) => formatCost(v, unit)
   return (
     <Card>
       <Grid min="280px">
         <div className={s.wideChart}>
           <div className={s.chartHead}>
-            <h4 className={s.chartTitle}>Cost per day</h4>
+            <h4 className={s.chartTitle}>{word} per day</h4>
             <div className={s.stackRow}>
               <Stack row>
                 <Segmented label="Stack by" value={by} onChange={v => setBy(v as 'model' | 'project')}
@@ -141,21 +199,45 @@ function Charts({ sessions }: { sessions: Session[] }) {
           </div>
           <CostPerDay sessions={sessions} by={by} />
         </div>
-        <BarList title="Cost by project" rows={projects} format={usd} />
-        <BarList title="Cost by model" rows={models} format={usd} />
+        <BarList title={`${word} by project`} rows={projects} format={fmt} />
+        <BarList title={`${word} by model`} rows={models} format={fmt} />
       </Grid>
     </Card>
+  )
+}
+
+/** Usage mode's stat cards: total tokens, each kind, the busiest model and day. */
+function UsageStats({ sessions }: { sessions: Session[] }) {
+  const total = sessions.reduce((sum, x) => sum + (usageTokens(x) ?? 0), 0)
+  const kinds = kindTotals(sessions)
+  const model = busiestModel(sessions, 'usage')
+  const day = busiestDay(sessions, 'usage')
+  const [y, m, d] = (day?.key ?? '').split('-').map(Number)
+  return (
+    <Grid min="150px">
+      <StatCard label="Total tokens" value={<Mono>{tokens(total)}</Mono>} />
+      <StatCard label="Sessions" value={<Mono>{sessions.length}</Mono>} />
+      {TOKEN_KINDS.map(k => <StatCard key={k} label={`${KIND_LABEL[k]} tokens`} value={<Mono>{tokens(kinds[k])}</Mono>} />)}
+      <StatCard label="Busiest model" value={model ? <Mono>{model}</Mono> : '—'} />
+      <StatCard label="Busiest day" value={day ? <Mono>{tokens(day.total)}</Mono> : '—'} note={day ? formatDay(new Date(y, m - 1, d)) : undefined} />
+    </Grid>
   )
 }
 
 export function Costs() {
   const state = usePoll<{ rates_read_on: string; sessions: Session[] }>(useScoped('api/costs'))
   const [sort, setSort] = useState<DataSort>(DEFAULT_SORT)
+  const { unit } = useUnit()
   return (
     <>
       <PageHeader
         title="Costs"
-        subtitle={state.data ? <>The sessions Orchestra saw most recently, priced from Claude Code’s own records (prices read <Mono>{state.data.rates_read_on}</Mono>).</> : undefined}
+        subtitle={state.data
+          ? (unit === 'usage'
+            ? <>The sessions Orchestra saw most recently, with the tokens counted from Claude Code’s own records.</>
+            : <>The sessions Orchestra saw most recently, priced from Claude Code’s own records (prices read <Mono>{state.data.rates_read_on}</Mono>).</>)
+          : undefined}
+        actions={<UnitToggle />}
       />
       <Loader state={state}>
         {d => {
@@ -166,18 +248,20 @@ export function Costs() {
           const { recent, previous } = splitRecent(d.sessions)
           return (
             <Stack gap={4}>
-              <Grid min="150px">
-                <StatCard label="Total cost" value={<Mono>{usd(total)}</Mono>} />
-                <StatCard label="Sessions" value={<Mono>{d.sessions.length}</Mono>} />
-                <StatCard label="Today" value={<Mono>{usd(todays.reduce((sum, x) => sum + cost(x), 0))}</Mono>} />
-                <StatCard label="Average per session" value={<Mono>{usd(total / d.sessions.length)}</Mono>} />
-              </Grid>
-              <Charts sessions={d.sessions} />
+              {unit === 'usage' ? <><PlanLimitsCard /><UsageStats sessions={d.sessions} /></> : (
+                <Grid min="150px">
+                  <StatCard label="Total cost" value={<Mono>{formatCost(total, 'api')}</Mono>} />
+                  <StatCard label="Sessions" value={<Mono>{d.sessions.length}</Mono>} />
+                  <StatCard label="Today" value={<Mono>{formatCost(todays.reduce((sum, x) => sum + cost(x), 0), 'api')}</Mono>} />
+                  <StatCard label="Average per session" value={<Mono>{formatCost(total / d.sessions.length, 'api')}</Mono>} />
+                </Grid>
+              )}
+              <Charts sessions={d.sessions} unit={unit} />
               <CollapsibleSection title="Recent sessions" count={recent.length} storageKey="orchestra-costs:recent">
-                {recent.length === 0 ? <EmptyState title="No sessions today." /> : <SessionsTable sessions={recent} sort={sort} onSort={setSort} caption="Recent sessions" />}
+                {recent.length === 0 ? <EmptyState title="No sessions today." /> : <SessionsTable sessions={recent} sort={sort} onSort={setSort} caption="Recent sessions" unit={unit} />}
               </CollapsibleSection>
               <CollapsibleSection title="Previous sessions" count={previous.length} storageKey="orchestra-costs:previous" defaultOpen={false}>
-                {previous.length === 0 ? <EmptyState title="No earlier sessions." /> : <SessionsTable sessions={previous} sort={sort} onSort={setSort} caption="Previous sessions" />}
+                {previous.length === 0 ? <EmptyState title="No earlier sessions." /> : <SessionsTable sessions={previous} sort={sort} onSort={setSort} caption="Previous sessions" unit={unit} />}
               </CollapsibleSection>
             </Stack>
           )

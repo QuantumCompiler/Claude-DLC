@@ -1,7 +1,9 @@
-import { Card, Grid, Mono, PageHeader, RunsList, Section, Stack, StatCard, formatUsd } from '@ink/react'
+import { Card, Grid, Mono, PageHeader, RunsList, Section, Stack, StatCard } from '@ink/react'
 import { Loader } from '../Loader'
 import { usePoll, useScoped, when } from '../lib'
+import { PlanLimitsCard, UnitToggle, formatCost, useUnit } from '../unit'
 import { CostPerDay, hasMoney } from './Costs'
+import { figureIn } from './costsView'
 import type { Session } from './costsView'
 import { openRun } from './Runs'
 import type { RunRow } from './Runs'
@@ -10,7 +12,7 @@ type HomeData = {
   version: string
   enabled: boolean
   parts: Record<string, boolean>
-  latest: { total_usd?: number; name?: string; last?: string; error?: string } | null
+  latest: { total_usd?: number; name?: string; last?: string; error?: string; tokens_by_kind?: Record<string, number> } | null
   runs: RunRow[]
   runs_total: number
   phone: { urls: string[]; code: string } | null
@@ -20,13 +22,15 @@ export function Home() {
   const state = usePoll<HomeData>(useScoped('api/home'))
   const costs = usePoll<{ sessions: Session[] }>(useScoped('api/costs'))
   const sessions = costs.data?.sessions ?? []
+  const { unit } = useUnit()
   return (
     <>
-      <PageHeader title="Home" />
+      <PageHeader title="Home" actions={<UnitToggle />} />
       <Loader state={state}>
         {d => {
           const parts = Object.keys(d.parts).map(k => k + (d.parts[k] ? ' on' : ' off')).join(', ')
           const latest = d.latest
+          const figure = latest ? figureIn({ ...latest, session: '', by_model_usd: {}, by_agent: {}, by_kind_usd: {} }, unit) : undefined
           const name = latest?.name ?? ''
           const rest = latest ? [when(latest.last), latest.error].filter(Boolean).join(' · ') : ''
           const note = latest ? <>{name ? <Mono>{name}</Mono> : null}{name && rest ? ' · ' : null}{rest}</> : 'nothing recorded yet'
@@ -36,12 +40,13 @@ export function Home() {
                 <StatCard label="Orchestra" value={d.enabled ? 'On' : 'Off'} note={<>version <Mono>{d.version}</Mono> · {parts}</>} />
                 <StatCard
                   label="Latest session"
-                  value={latest && latest.total_usd !== undefined ? <Mono>{formatUsd(latest.total_usd)}</Mono> : 'no figure'}
+                  value={figure === undefined ? 'no figure' : <Mono>{formatCost(figure, unit)}</Mono>}
                   note={note}
                 />
                 <StatCard label="Playbook runs" value={<Mono>{String(d.runs_total)}</Mono>} note="kept in the data folder" />
               </Grid>
-              {hasMoney(sessions) && (
+              {unit === 'usage' && <PlanLimitsCard />}
+              {hasMoney(sessions, unit) && (
                 <Card aside={<a href="#/costs">All costs</a>}>
                   <CostPerDay sessions={sessions} />
                 </Card>

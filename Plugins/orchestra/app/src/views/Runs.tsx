@@ -1,6 +1,7 @@
 import { BarList, Card, EmptyState, Grid, Mono, PageHeader, RunsList, Stack, StackedColumns, StatCard, barRows, dayColumns, topSeries, type ChartSeries, type RunRow } from '@ink/react'
 import { Loader } from '../Loader'
 import { runHref, usePoll, useScoped, type Loaded } from '../lib'
+import { UnitToggle, useUnit } from '../unit'
 import { dateOf } from './dayList'
 
 type Row = RunRow & { parent?: string }
@@ -29,9 +30,10 @@ export function Runs({ embedded = false, loaded }: { embedded?: boolean; loaded?
   const own = usePoll<RunsAnswer>(loaded ? null : path)
   const state = loaded ?? own
   const costs = usePoll<{ sessions: Cost[] }>(useScoped('api/costs'))
+  const { unit } = useUnit()
   return (
     <>
-      {!embedded && <PageHeader title="Runs" />}
+      {!embedded && <PageHeader title="Runs" actions={<UnitToggle />} />}
       <Loader state={state}>
         {d => {
           if (d.runs.length === 0) return <EmptyState title={<>No playbook runs yet. <Mono>/foundry:run</Mono> starts one.</>} />
@@ -55,7 +57,8 @@ export function Runs({ embedded = false, loaded }: { embedded?: boolean; loaded?
                   <BarList title="Runs by project" rows={barRows({ items: d.runs, key: projectOf, series: projectSeries })} format={n => String(n)} />
                 </Grid>
               </Card>
-              <RunsList rows={d.runs} costs={costs.data?.sessions ?? null} onOpen={openRun}
+              {/* the list's day totals are dollars: in Usage mode they are left out (null = not in) */}
+              <RunsList rows={d.runs} costs={unit === 'usage' ? null : costs.data?.sessions ?? null} onOpen={openRun}
                 storageKey="orchestra-runs" previousOpen={false} empty="No playbook runs yet." />
             </Stack>
           )
