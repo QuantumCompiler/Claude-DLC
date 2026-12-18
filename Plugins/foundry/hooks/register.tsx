@@ -1,4 +1,4 @@
-// Counsel Review's mod, part of Foundry: its commands, the status line, and the web app's bridge.
+// Foundry's mod: its commands, the status line, and the web app's bridge.
 // The web app (scripts/page_server.py serving app/dist/) shows the home page and every view; this mod
 // starts its server, sends it to the view a command names, runs the creator's model, and follows the
 // reviews the app starts. The review itself is Orchestra's engine running the plugin's job pack.
@@ -63,7 +63,7 @@ async function locatePython($: EngineInterface): Promise<{ path: string; root: s
       // not there: try the next one
     }
   }
-  throw new Error("Counsel Review needs Python 3.11 or later (python3 on PATH, or Homebrew's)")
+  throw new Error("Foundry needs Python 3.11 or later (python3 on PATH, or Homebrew's)")
 }
 
 /** Runs `counsel.py <args>` and returns its JSON; rejects with the helper's own error. */
@@ -97,11 +97,11 @@ async function refresh($: EngineInterface): Promise<void> {
       try {
         await startApp($)
       } catch (error) {
-        $.ui.log(failed('Counsel Review phone access', error), { to: 'debug' })
+        $.ui.log(failed('Foundry phone access', error), { to: 'debug' })
       }
     }
   } catch (error) {
-    $.ui.log(`Counsel Review: ${error instanceof Error ? error.message : String(error)}`, { to: 'debug' })
+    $.ui.log(`Foundry: ${error instanceof Error ? error.message : String(error)}`, { to: 'debug' })
   } finally {
     reading = false
   }
@@ -158,7 +158,7 @@ async function pushState($: EngineInterface): Promise<void> {
       body: JSON.stringify({ chat: chatOpen ? pageState(chat) : null, nav }), timeoutMs: 10_000,
     })
   } catch (error) {
-    $.ui.log(failed('Counsel Review app', error), { to: 'debug' })
+    $.ui.log(failed('Foundry app', error), { to: 'debug' })
   }
 }
 
@@ -192,7 +192,7 @@ async function startApp($: EngineInterface): Promise<PageServer> {
   // The child lives as long as this loop: it ends when the server exits on its own (idle) or the module unloads.
   void (async () => {
     try {
-      for await (const piece of proc) $.ui.log(`Counsel Review app: ${piece.text}`, { to: 'debug' })
+      for await (const piece of proc) $.ui.log(`Foundry app: ${piece.text}`, { to: 'debug' })
     } catch {
       // ended
     }
@@ -267,10 +267,10 @@ async function showView($: EngineInterface, view: View): Promise<{ text: string;
   // An open page moves to the view at once by itself; the pane's tools only bring it into sight.
   const open = await pageOpen($, p)
   if (await openInPane($, `${p.url}#/${view}`, !open)) {
-    return { text: `Counsel Review: ${open ? 'showing' : 'opened'} ${name}`, isTextDisplayOnly: true }
+    return { text: `Foundry: ${open ? 'showing' : 'opened'} ${name}`, isTextDisplayOnly: true }
   }
   runAfterCommand($, 'foundry:info', `open ${p.url}#/${view}${open ? ' already-open' : ''}`)
-  return { text: `Counsel Review: ${open ? 'showing' : 'opening'} ${name}`, isTextDisplayOnly: true }
+  return { text: `Foundry: ${open ? 'showing' : 'opening'} ${name}`, isTextDisplayOnly: true }
 }
 
 /** Hears what the person does in the app for as long as its server runs. */
@@ -284,7 +284,7 @@ async function listen($: EngineInterface, p: PageServer): Promise<void> {
       const raw = JSON.parse(got.text) as { events?: Record<string, unknown>[] }
       for (const ev of raw.events ?? []) {
         if (ev['kind'] === 'review_started') followReview($, ev)
-        else if (ev['kind'] === 'review_failed') $.ui.toast(`Counsel Review: ${String(ev['why'] ?? 'the review failed')}`)
+        else if (ev['kind'] === 'review_failed') $.ui.toast(`Foundry: ${String(ev['why'] ?? 'the review failed')}`)
         else if (ev['kind'] === 'new_chat') await startChatWith($, typeof ev['args'] === 'string' ? ev['args'] : '', attachOf(ev['attach']))
         else if (ev['kind'] === 'send_review') sendReview($, ev)
         else if (ev['kind'] === 'start_build') startBuild($, ev)
@@ -312,7 +312,7 @@ async function listen($: EngineInterface, p: PageServer): Promise<void> {
       }
     } catch (error) {
       if (++misses >= 3) {
-        $.ui.log(failed('Counsel Review app went away', error), { to: 'debug' })
+        $.ui.log(failed('Foundry app went away', error), { to: 'debug' })
         if (app === p) app = undefined
         return
       }
@@ -328,16 +328,16 @@ function sendReview($: EngineInterface, ev: Record<string, unknown>): void {
   const args = sendArgs(ev)
   if (args === null) return
   $.ui.toast(args.endsWith(' report')
-    ? 'Counsel Review: Claude is writing your comments in the conversation, then generates the report'
-    : 'Counsel Review: your review is in the conversation; it shows the draft before anything is posted')
+    ? 'Foundry: Claude is writing your comments in the conversation, then generates the report'
+    : 'Foundry: your review is in the conversation; it shows the draft before anything is posted')
   runAfterCommand($, 'foundry:run', `send ${args}`)
 }
 
-/** New build in the app: a build runs in this session, as `/foundry:run build …` typed here does. */
+/** New implementation in the app: an implementation runs in this session, as `/foundry:run implement …` typed here does. */
 function startBuild($: EngineInterface, ev: Record<string, unknown>): void {
   const args = ev['args']
-  if (typeof args !== 'string' || !args.startsWith('build ') || /[\r\n]/.test(args)) return
-  $.ui.toast('Foundry: starting your build in the conversation')
+  if (typeof args !== 'string' || !(args.startsWith('implement ') || args.startsWith('build ')) || /[\r\n]/.test(args)) return
+  $.ui.toast('Foundry: starting your implementation in the conversation')
   runAfterCommand($, 'foundry:run', args)
 }
 
@@ -416,7 +416,7 @@ async function creatorTurn($: EngineInterface): Promise<void> {
     }
     changeChat($, { lines: [...chat.lines, { who: 'note', text: 'The creator paused. Type to carry on.' }] })
   } catch (error) {
-    $.ui.log(failed('Counsel Review creator', error), { to: 'debug' })
+    $.ui.log(failed('Foundry creator', error), { to: 'debug' })
     if (gen === chatGen) changeChat($, { lines: [...chat.lines, { who: 'note', text: failed('The creator stopped', error) }] })
   } finally {
     if (gen === chatGen) changeChat($, { busy: false })
@@ -490,8 +490,8 @@ function savedCreated($: EngineInterface, text: string): void {
 
 /** The app failed to start: says why, for the command's reply. */
 function noApp($: EngineInterface, error: unknown): { text: string } {
-  $.ui.log(failed('Counsel Review app', error), { to: 'debug' })
-  return { text: `Counsel Review could not start its web app (${error instanceof Error ? error.message : String(error)}). \`claude --debug\` says more; /foundry:run self still starts a review.` }
+  $.ui.log(failed('Foundry app', error), { to: 'debug' })
+  return { text: `Foundry could not start its web app (${error instanceof Error ? error.message : String(error)}). \`claude --debug\` says more; /foundry:run self still starts a review.` }
 }
 
 /** A review was just asked for: an open app follows it on Reviews, under Running now, and opens it when it ends. */
@@ -536,9 +536,9 @@ async function runOld($: EngineInterface, typed: Typed): Promise<void> {
       return
     }
   } catch (error) {
-    $.ui.log(failed('Counsel Review app', error), { to: 'debug' })
+    $.ui.log(failed('Foundry app', error), { to: 'debug' })
   }
-  if (parsed !== undefined && parsed.errors.length > 0) return $.ui.toast(`Counsel Review: ${parsed.errors.join('; ')}`)
+  if (parsed !== undefined && parsed.errors.length > 0) return $.ui.toast(`Foundry: ${parsed.errors.join('; ')}`)
   if (parsed?.mode === 'peer' && parsed.target === undefined) return $.ui.toast(NAME_TARGET)
   if (parsed?.mode !== undefined) await watchReview($)
   const now = renamed(name, parsed?.mode === undefined ? args : toReviewArgs(parsed))
@@ -586,15 +586,15 @@ export const register: Register = on => {
       if (view !== undefined) return await showView($, view)
       if (parsed.create !== undefined) return await openCreate($, parsed.create)
       if (parsed.mode !== undefined) {
-        if (parsed.errors.length > 0) return { text: `Counsel Review: ${parsed.errors.join('; ')}` }
+        if (parsed.errors.length > 0) return { text: `Foundry: ${parsed.errors.join('; ')}` }
         if (parsed.mode === 'peer' && parsed.target === undefined) return { text: NAME_TARGET }
         await watchReview($)
       }
     } catch (error) {
-      $.ui.log(failed('Counsel Review app', error), { to: 'debug' })
+      $.ui.log(failed('Foundry app', error), { to: 'debug' })
     }
     return next(e)
-  }).catch(() => ({ text: 'Counsel Review stopped before it answered; `claude --debug` says why.' }))
+  }).catch(() => ({ text: 'Foundry stopped before it answered; `claude --debug` says why.' }))
 
   // The commands open their views of the app; each skill runs only when the app cannot start, and then does
   // its job in the conversation instead. A skill the mod itself starts is left to run.
@@ -603,7 +603,7 @@ export const register: Register = on => {
     try {
       return await showView($, routinesView(e.args))
     } catch (error) {
-      $.ui.log(failed('Counsel Review app', error), { to: 'debug' })
+      $.ui.log(failed('Foundry app', error), { to: 'debug' })
       return next(e)
     }
   })
@@ -622,7 +622,7 @@ export const register: Register = on => {
       if (ran.exitCode !== 0) return next(e)
       return { text: ran.stdout.trim() }
     } catch (error) {
-      $.ui.log(failed('Counsel Review info', error), { to: 'debug' })
+      $.ui.log(failed('Foundry info', error), { to: 'debug' })
       return next(e)
     }
   })
@@ -634,7 +634,7 @@ export const register: Register = on => {
       if (what === 'settings' || what === 'store') return await showView($, what)
       return await openCreate($, what)
     } catch (error) {
-      $.ui.log(failed('Counsel Review app', error), { to: 'debug' })
+      $.ui.log(failed('Foundry app', error), { to: 'debug' })
       return next(e)
     }
   })

@@ -1,6 +1,6 @@
 # Design: counsel-review as Orchestra's review gate
 
-Status: proposed, 2026-12-15. Builds on one-turn builds (`orchestra_core/runner.py`).
+Status: proposed, 2026-12-15. Builds on one-turn implementations (`orchestra_core/runner.py`).
 
 ## Goal
 
@@ -15,7 +15,7 @@ runner. The release session only reads one report at the end.
 | counsel-review reviewers + hunters | $106 | about 110 reviews' worth of agents (on average 9 reviewers per item, ~70 turns each, all Sonnet 5.5) |
 | The release session relaying the counsel gate | $26 | `counsel.py phase` calls and Agent launches, each a turn at ~250K context |
 | Orchestra's own review stage | $17 | a second review of the same change, just before counsel's |
-| A Critical finding's fix | a whole new build | the release skill runs `/orchestra:build` again: new inventory, new brief, new relay |
+| A Critical finding's fix | a whole new build | the release skill runs `/foundry:implement` again: new inventory, new brief, new relay |
 
 There is a hidden cost too: every counsel phase, agent reply and rendered report lands in the release
 session's context, which every later turn of that session re-reads.
@@ -24,14 +24,14 @@ session's context, which every later turn of that session re-reads.
 
 ### 1. The review stage can be a counsel-review gate
 
-A rules file (or a build argument) names a counsel routine:
+A rules file (or an implementation argument) names a counsel routine:
 
 ```markdown
 ## Review gate
 counsel-review sovereign
 ```
 
-or `/orchestra:build --rules r.md --counsel sovereign`. When present, the runner's review stage does not
+or `/foundry:implement --rules r.md --counsel sovereign`. When present, the runner's review stage does not
 start `orchestra-build-review`. It runs a counsel self review of the run's change, headless, and waits for it.
 Without it, the review stage is unchanged.
 
@@ -84,7 +84,7 @@ against the job it was built for. No reviewer is removed and no skill is skipped
 
 ### 6. One report
 
-The build report gets a `Review gate` section:
+The implementation report gets a `Review gate` section:
 
 ```
 Review gate: counsel-review sovereign, run 20261216-...: passed after 1 fix round
@@ -98,7 +98,7 @@ The run stays in counsel-review's app, as every review does today.
 
 ### 7. The release skill gets shorter
 
-`sovereign-release-execute-version` step 6 becomes: "the build ran the counsel gate; act on the report's
+`sovereign-release-execute-version` step 6 becomes: "the implementation ran the counsel gate; act on the report's
 Medium and Low findings". The `/counsel-review:review` call, its relay and the Critical fix loop leave the
 release session. The PR-level review (step 5, the `counsel_review` MCP tool) is already headless and stays.
 
@@ -112,7 +112,7 @@ release session. The PR-level review (step 5, the `counsel_review` MCP tool) is 
 | Narrow re-reviews (`--from --carry --skills`) | a re-review costs about a third of a full one |
 | Inventory as context | fewer reviewer turns; to be measured, not assumed |
 
-Together with one-turn builds, that is roughly $80 to $100 of the $508 measured, with counsel reviewing
+Together with one-turn implementations, that is roughly $80 to $100 of the $508 measured, with counsel reviewing
 every item as it does today. Each claim gets measured on a real release before the defaults change.
 
 ## Work, in order

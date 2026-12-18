@@ -1,6 +1,6 @@
 ---
 name: port
-description: The old name of foundry:port, kept for two releases for briefs and project instructions that name it. Builds and ports are Foundry's (/foundry:run).
+description: The old name of foundry:port, kept for two releases for briefs and project instructions that name it. Implementations and ports are Foundry's (/foundry:run).
 argument-hint: <source> <target> --rules <file>
 user-invocable: false
 allowed-tools: Skill(orchestra:run *)

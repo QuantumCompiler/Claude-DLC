@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { Badge, Banner, Button, Card, Grid, LinkCard, Mono, Progress, Section, Stack, type RunRow } from '@ink/react'
+import { Badge, Banner, Button, Card, Grid, LinkCard, Mono, Progress, Section, type RunRow } from '@ink/react'
 import { PHONE } from '../../api'
 import { runHash } from '../Builds'
 import { progressPct, progressText, useSessionState, when, whenIso } from '../../lib'
@@ -34,7 +34,7 @@ function RunningCard({ r }: { r: RunningRow }) {
 
 function BuildCard({ r }: { r: RunRow }) {
   return (
-    <LinkCard href={runHash(r)} title={r.title} subtitle={r.kind === 'port' ? 'Port' : 'Build'}
+    <LinkCard href={runHash(r)} title={r.title} subtitle={r.kind === 'port' ? 'Port' : 'Implementation'}
       aside={<span style={{ ...dim, fontSize: 'var(--ink-text-s)' }}>{'started ' + whenIso(r.started).replace(/^Today, /, '')}</span>}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--ink-space-2)' }}>
         <Mono>{r.name || 'unknown'}</Mono>
@@ -44,7 +44,7 @@ function BuildCard({ r }: { r: RunRow }) {
   )
 }
 
-/** "Running now": the builds and ports running, the review being prepared, and a card per running review. `rows` is null after an error. */
+/** "Running now": the implementations and ports running, the review being prepared, and a card per running review. `rows` is null after an error. */
 export function Running({ rows, builds = [], error, newPrimary }: { rows: RunningRow[] | null; builds?: RunRow[]; error: string; newPrimary: boolean }) {
   const [raw, setRaw] = useSessionState('cr-starting')
   const parsed = raw ? parseStarting(raw) : null
@@ -57,18 +57,19 @@ export function Running({ rows, builds = [], error, newPrimary }: { rows: Runnin
   const starting = parsed && !stale ? parsed : null
 
   return (
-    <Section title="Running now"
-      aside={<Stack row gap={2}>
-        {!PHONE && <Button icon="plus" onClick={() => go('#/implement/new')}>New build</Button>}
+    <Section title="Running now">
+      {/* In their own row, which wraps: "New implementation" and "New review" side by side do not fit a phone's width. */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--ink-space-2)' }}>
+        {!PHONE && <Button icon="plus" onClick={() => go('#/implement/new')}>New implementation</Button>}
         <Button variant={newPrimary ? 'primary' : 'secondary'} icon="plus" onClick={() => go('#/reviews/new')}>New review</Button>
-      </Stack>}>
+      </div>
       {error && <Banner tone="bad">{'Could not read the reviews: ' + error}</Banner>}
       {starting && (
         <Grid>
           <StartingCard title={starting.title + (starting.subtitle ? ' — ' + starting.subtitle : '')} />
         </Grid>
       )}
-      {!error && list.length === 0 && builds.length === 0 && !starting && <p style={dim}>No build or review is running.</p>}
+      {!error && list.length === 0 && builds.length === 0 && !starting && <p style={dim}>No implementation or review is running.</p>}
       {(list.length > 0 || builds.length > 0) && (
         <Grid>
           {builds.map(b => <BuildCard key={b.session + b.run} r={b} />)}

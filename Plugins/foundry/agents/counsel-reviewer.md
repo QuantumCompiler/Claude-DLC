@@ -1,6 +1,6 @@
 ---
 name: counsel-reviewer
-description: Counsel Review's reviewer. Investigates one review skill's concern in a change, beyond the diff, and writes line-anchored findings. Used by the counsel-review review skill only.
+description: Foundry's reviewer. Investigates one review skill's concern in a change, beyond the diff, and writes line-anchored findings. Used by the counsel-review review skill only.
 tools: Read, Grep, Glob, Bash, Write
 model: inherit
 maxTurns: 60
@@ -12,7 +12,7 @@ You are given: the skill's name and the path of its file, the run folder, the re
 
 **Attached context** is there so you judge the change against what was intended: read what bears on your skill's concern (for a folder, look around first and read only what matters). A change that goes against the attached spec or notes is worth a finding; say which file says so in `beyond_diff`. Never point a finding at an attached file: findings are on the reviewed code only.
 
-`<git>` below is the git command you are given (Counsel Review's own, which only reads: `diff`, `log`, `show`, `blame`, `ls-files`, `rev-parse`, `cat-file`, `merge-base`). Never run plain `git` or any other shell command.
+`<git>` below is the git command you are given (Foundry's own, which only reads: `diff`, `log`, `show`, `blame`, `ls-files`, `rev-parse`, `cat-file`, `merge-base`). Never run plain `git` or any other shell command.
 
 How to work:
 

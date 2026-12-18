@@ -1,6 +1,6 @@
 # Design: personas, a suite of agentic plugins that works like a company
 
-Status: decided, 2026-12-15, and revised the same day, twice: **Foundry is Counsel Review renamed**, and **Charter is
+Status: decided, 2026-12-15, and revised the same day, twice: **Foundry is Foundry renamed**, and **Charter is
 Project Atlas renamed** (done: `Plugins/charter`), with the product work added. Digest's cache and hooks [stay in Orchestra](#decisions) (13). Design only: no plugin code
 changes with this document.
 
@@ -13,9 +13,9 @@ Each role runs routines, and a routine can call another role's routine.
 **The direction, accepted by the user:** separate plugins per persona. Orchestra is the engine they run on (staged
 agents on cheaper models, routines and skills, nested sessions, the ledger, gates) and the Engineering Manager, not the
 home of other roles. Coding itself moves out of Orchestra into Foundry, which
-begins as Counsel Review: [first it moves onto Orchestra](#step-a-orchestra-drives-counsel-review), then
+begins as Foundry: [first it moves onto Orchestra](#step-a-orchestra-drives-counsel-review), then
 [it is renamed and takes the code work](#step-b-the-rename-and-the-code-work). A persona plugs in
-the way Counsel Review does through `review_gate`: it ships routines and skills, and Orchestra runs them.
+the way Foundry does through `review_gate`: it ships routines and skills, and Orchestra runs them.
 
 **The main risk is coupling.** A persona never imports another's code or reads another's data folder. It talks only
 through three things: **files in the project**, **routines run through one command contract**, and **gates**.
@@ -68,8 +68,8 @@ and each keeps the three commands of [plugin-commands-design](plugin-commands-de
 
 ### Names
 
-The user chose company-style names, in the spirit of Orchestra and Counsel Review. Each name is the plugin's id and
-folder. The name Counsel Review stays for the review side: Foundry's reviewers are Counsel.
+The user chose company-style names, in the spirit of Orchestra and Foundry. Each name is the plugin's id and
+folder. The name Foundry stays for the review side: Foundry's reviewers are Counsel.
 
 | Persona | Plugin | Commands | Why |
 | --- | --- | --- | --- |
@@ -155,7 +155,7 @@ so two personas cannot collide.
 
 A capability plugin would add `"run": "scripts/<id>.py"`. Orchestra reads this file and, for a content plugin, its
 `routines/` and `build-skills/`, nothing else. It finds personas among the installed plugins (as it finds
-Counsel Review today) and runs only those the user has switched on (`personas.enabled`).
+Foundry today) and runs only those the user has switched on (`personas.enabled`).
 
 ### Job packs: how a content plugin feeds the stage machine
 
@@ -191,7 +191,7 @@ It waits, and prints one JSON object:
  "session_ids": ["..."], "cost_usd": null, "summary": "..."}
 ```
 
-This is Counsel Review's `gate` command, generalised, for capability plugins, of which there are now none. **It is not
+This is Foundry's `gate` command, generalised, for capability plugins, of which there are now none. **It is not
 built until there is one.** A
 content plugin has no `run`: Orchestra runs its routines itself. That includes Foundry's review gate after step A, so
 `review_gate` names a persona and a routine, not a script.
@@ -295,9 +295,9 @@ A conduct routine gains `persona = "design"` (the session is titled for it and b
 [`.claude/orchestra/projects.md`](../.claude/orchestra/projects.md) fills today. The one-level rule stays: a conductor
 starts persona sessions; those sessions start none, and use flows for depth.
 
-## Step A: Orchestra drives Counsel Review
+## Step A: Orchestra drives Foundry
 
-Counsel Review becomes a plugin Orchestra drives, under the [persona contract](#the-persona-contract), still under its
+Foundry becomes a plugin Orchestra drives, under the [persona contract](#the-persona-contract), still under its
 own name. It starts after its React move, Orchestra 0.9.0 and the three-command rollout have landed.
 
 ### Who does what
@@ -307,14 +307,14 @@ Today the review skill has the session start a hunter, one reviewer per skill in
 
 | Part | Today | After |
 | --- | --- | --- |
-| Order of stages, parallel reviewers, retries, limits, stopping | The review skill's prose | Orchestra's engine, from Counsel Review's `review` job pack |
+| Order of stages, parallel reviewers, retries, limits, stopping | The review skill's prose | Orchestra's engine, from Foundry's `review` job pack |
 | Starting agents | The session's Agent tool | Orchestra's runner, one headless stage each |
 | Hunter, reviewer and judge prompts | `agents/counsel-*.md` | The same files, named by the pack |
-| Models | Counsel Review's settings | The routine and settings, read by the pack; the engine applies them |
+| Models | Foundry's settings | The routine and settings, read by the pack; the engine applies them |
 | Cost | Not tracked by Orchestra | In Orchestra's ledger, per run and stage |
 | Review routines and skills, the store, finding checks, triage, report, posting, the inbox, automatic-review policy, the app, the MCP server | Its own code | **Unchanged, its own code** |
 
-So the hunter, reviewers and judge stay Counsel Review's: their prompts, skills and file formats. Orchestra only
+So the hunter, reviewers and judge stay Foundry's: their prompts, skills and file formats. Orchestra only
 decides when each runs and counts what it cost. `counsel.py` commands (`start`, `check`, `render`, `judged`,
 `cleanup`) become the pack's script steps.
 
@@ -341,7 +341,7 @@ decides when each runs and counts what it cost. `counsel.py` commands (`start`, 
 - **The gate as a pack call.** `review_gate` runs the `review` job on the same engine, not a second Claude Code session.
 
 Orchestra becomes **required**: `dependencies` in the plugin's manifest and the allow list in its marketplace. With
-Orchestra missing, Counsel Review does not load at all; with Orchestra switched off, its app, reports and posting
+Orchestra missing, Foundry does not load at all; with Orchestra switched off, its app, reports and posting
 still work and a new review says what to turn on.
 
 **Done when:** the same sample change, routine and models give the same plan and comparable findings and cost before
@@ -421,7 +421,7 @@ Done: the rename, the data move, the old names, and the build and port packs. Wh
 
 ## Order
 
-**Counsel Review's React move, then step A, then step B.** Step A proves the contract on a plugin that already works,
+**Foundry's React move, then step A, then step B.** Step A proves the contract on a plugin that already works,
 and step B then moves code into a plugin that is already on the engine. **Charter is the first new persona work**: its
 rename runs beside this, on its own [timing](#the-rename), and its product work follows job packs
 (A1). Without it the tickets every other persona reads are written by hand.
@@ -458,7 +458,7 @@ Separately, between releases: Sovereign moves to the new names, on the user's ye
 
 ## Not verified
 
-- That a headless step can carry everything a persona's in-session skill does; Counsel Review's gate shows it for one.
+- That a headless step can carry everything a persona's in-session skill does; Foundry's gate shows it for one.
 - The cost and time of a deep flow. Step 6 measures it before limits are settled.
 - That `## Design` passes the atlas's page rendering unchanged.
 - That the stage prompts can become templates without changing what the agents are told; step B1 compares them.
@@ -472,8 +472,8 @@ Made by the user, 2026-12-15.
 2. **Charter is the first new persona.**
 3. **Personas need Orchestra installed.**
 4. **Flows are limited to depth 3 and a dollar budget per run.**
-5. **Coding leaves Orchestra first, into Foundry, and Foundry is Counsel Review renamed:** React move, then Orchestra
-   drives Counsel Review, then the rename and the code work. The review side keeps the name Counsel.
+5. **Coding leaves Orchestra first, into Foundry, and Foundry is Foundry renamed:** React move, then Orchestra
+   drives Foundry, then the rename and the code work. The review side keeps the name Counsel.
 6. **A flow that writes tickets stops and asks** before they are built.
 7. **One verb:** `/foundry:run`, which asks build or review.
 8. **Data moves on first run**, and old names keep working for two releases.

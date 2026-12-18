@@ -2,7 +2,7 @@
 name: run
 description: Foundry's main job, implement or review code. Review your branch or a PR/MR (findings rated Critical, Medium or Low), or generate or post the report of a finished review; implement one change here (a GitHub issue, a feature or fix across files, a rules file or implementation routine; the old word build still works) or run a port job (source to target with a rules file) on Orchestra's staged engine. With no arguments it asks which.
 argument-hint: "[self | peer <PR/MR> | implement <args> | port <source> <target> --rules <file> | send <review id> [report]]"
-allowed-tools: Skill(foundry:review *), Skill(foundry:implement *), Skill(foundry:build *), Skill(foundry:port *), AskUserQuestion, Read(/${CLAUDE_PLUGIN_ROOT}/**)
+allowed-tools: Skill(foundry:review *), Skill(foundry:implement *), Skill(foundry:implement *), Skill(foundry:port *), AskUserQuestion, Read(/${CLAUDE_PLUGIN_ROOT}/**)
 ---
 
 Arguments: `$ARGUMENTS`

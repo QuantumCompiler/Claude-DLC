@@ -49,7 +49,7 @@ function Items({ title, items, starter, button, empty, def, note, controls }: {
   )
 }
 
-/** The build side of Routines & Skills: the build routines, build skills and rules files a build can use. */
+/** The implementation side of Routines & Skills: the implementation routines, implementation skills and rules files an implementation can use. */
 export function BuildLibrary() {
   const [data, setData] = useState<Library | null>(null)
   const [error, setError] = useState('')
@@ -64,25 +64,25 @@ export function BuildLibrary() {
   const options = [{ value: '', label: 'Default: none' }, ...[...new Set(builds.filter(r => !r.problem).map(r => r.name))].map(n => ({ value: n, label: 'Default: ' + n }))]
   if (def && !options.some(o => o.value === def)) options.push({ value: def, label: 'Default: ' + def + ' (not here)' })
   const stale = data && def && !builds.some(r => r.name === def)
-    ? `Your default, ${def}, is not among ${picked() ? 'this project’s' : 'these projects’'} routines: a build there starts without one.`
+    ? `Your default, ${def}, is not among ${picked() ? 'this project’s' : 'these projects’'} routines: an implementation there starts without one.`
     : undefined
   const choose = (name: string) => {
-    apiPost('api/build/default', { name, project: picked() }).then(() => { setError(''); return load() }).catch((e: Error) => setError(e.message))
+    apiPost('api/implementation/default', { name, project: picked() }).then(() => { setError(''); return load() }).catch((e: Error) => setError(e.message))
   }
   const kept = data?.default_from === 'project'  // the project's files say which: not changed from here
   const none = (what: string) => words.length ? 'No ' + what + ' matches.' : 'No ' + what + 's yet.'
   return (
     <Stack gap={5}>
       <PageHeader title="Routines & Rules"
-        subtitle="What builds run: each project’s own files (.claude/orchestra), then yours." />
-      <SearchBar value={q} onChange={setQ} placeholder="Search build routines, build skills and rules files" />
+        subtitle="What implementations run: each project’s own files (.claude/orchestra), then yours." />
+      <SearchBar value={q} onChange={setQ} placeholder="Search implementation routines, implementation skills and rules files" />
       {error && <Banner tone="bad">{error}</Banner>}
       {!data && !error && <Progress label="Loading…" />}
       {data && <>
-        <Items title="Build routines" items={found(builds)} starter="a new build routine" button="New build routine" empty={none('build routine')} def={def} note={stale ?? (kept ? 'This project’s default, set in its .claude/orchestra/defaults.json.' : undefined)}
-          controls={<Select aria-label="Default build routine" title="The default build routine: what a build with no routine or rules file starts on" disabled={kept}
+        <Items title="Implementation routines" items={found(builds)} starter="a new implementation routine" button="New implementation routine" empty={none('implementation routine')} def={def} note={stale ?? (kept ? 'This project’s default, set in its .claude/orchestra/defaults.json.' : undefined)}
+          controls={<Select aria-label="Default implementation routine" title="The default implementation routine: what an implementation with no routine or rules file starts on" disabled={kept}
             value={def} options={options} onChange={e => choose(e.target.value)} />} />
-        <Items title="Build skills" items={found(data.skills)} starter="a new build skill" button="New build skill" empty={none('build skill')} />
+        <Items title="Implementation skills" items={found(data.skills)} starter="a new implementation skill" button="New implementation skill" empty={none('implementation skill')} />
         <Items title="Rules files" items={found(data.rules)} starter="a new rules file" button="New rules file" empty={none('rules file')} />
       </>}
     </Stack>

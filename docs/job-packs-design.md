@@ -1,6 +1,6 @@
 # Design: job packs (step A1)
 
-Status: checked by Foundry (Counsel Review), its changes included, 2026-12-15. Step A1 of
+Status: checked by Foundry (Foundry), its changes included, 2026-12-15. Step A1 of
 [personas-design](personas-design.md#step-plan). It replaces that document's `review` pack sketch.
 
 A **job pack** is how a plugin tells Orchestra's engine what a job's steps are. The engine orders the steps, starts the
@@ -154,7 +154,7 @@ transcripts. It is null when nothing could be priced; `cost_missing` counts the 
 
 The app, the inbox, automatic reviews, the gate and the MCP server all use `pack-start` and `pack-wait`.
 
-The report step (`send <id> report`) stays the plain headless run it is today (Counsel Review's choice).
+The report step (`send <id> report`) stays the plain headless run it is today (Foundry's choice).
 
 ## Build order
 
@@ -171,7 +171,7 @@ The report step (`send <id> report`) stays the plain headless run it is today (C
 2026-12-15, Claude Code 2.1.347, a Haiku agent against a checkout with a hostile `.claude/settings.json`, hook and
 `CLAUDE.md`: none took effect. Refused: reading a file outside the read folders (`Read`, `cat`, `git diff --no-index`,
 `git diff` with an outside path), `git -c alias…`, `git diff --output=`, a shell redirect, writing outside
-`write_dir`. That run used four `git` rules; Counsel Review then found options they let through (such as
+`write_dir`. That run used four `git` rules; Foundry then found options they let through (such as
 `git blame --contents <any file>` and `git blame -S <any file>`), so the engine now refuses every `git` rule and a plugin allows
 its own checking script.
 

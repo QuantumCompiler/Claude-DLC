@@ -126,7 +126,7 @@ def parse_rules(text: str, kind: str = "port", require: bool = True) -> dict:
 
 
 def parse_review_gate(text: str) -> str | None:
-    """'## Review gate' -> the Counsel Review routine it names ('foundry sovereign' -> 'sovereign')."""
+    """'## Review gate' -> the Foundry routine it names ('foundry sovereign' -> 'sovereign')."""
     lines = [re.sub(r"^[-*+]\s+", "", ln.strip()).strip("`").strip() for ln in text.splitlines()
              if ln.strip() and not ln.strip().startswith(("```", "#"))]
     if not lines:
@@ -416,8 +416,8 @@ def start_build(data_dir: Path, session_id: str, cwd: Path, argv: list[str], set
     counsel = opts["counsel"] or rules.get("counsel_routine")
     if counsel:
         if not re.fullmatch(r"[A-Za-z0-9_.-]+", counsel):
-            raise PlaybookError(f"--counsel needs a Counsel Review routine name, not {counsel!r}.")
-        # the review stage becomes a Counsel Review gate (orchestra_core/runner.py runs it)
+            raise PlaybookError(f"--counsel needs a Foundry routine name, not {counsel!r}.")
+        # the review stage becomes a Foundry gate (orchestra_core/runner.py runs it)
         state["gate"] = {"routine": counsel, "fix_levels": list(settings.get("playbook.counsel_fix_levels", ["critical"])),
                          "runs": [], "fell_back": None}
         # a fix the gate asked for is reviewed again by the gate, so the gate may run more than once
@@ -920,14 +920,14 @@ def report(state: dict, data_dir: Path, costs: dict | None, cost_error: str | No
     return "\n".join(lines) + "\n"
 
 
-# ------------------------------------------------------------------ Counsel Review gate
+# ------------------------------------------------------------------ Foundry gate
 
 
 LEVELS = ("critical", "medium", "low")
 
 
 def gate_verdict(state: dict, result: dict) -> tuple[str, str]:
-    """A Counsel Review gate's findings -> the playbook's review verdict and the issues for the FIX round."""
+    """A Foundry gate's findings -> the playbook's review verdict and the issues for the FIX round."""
     levels = state["gate"]["fix_levels"]
     blocking = [f for f in result.get("findings", []) if f.get("level") in levels]
     if not blocking:
@@ -963,14 +963,14 @@ def gate_report_lines(state: dict) -> list[str]:
     if not g:
         return []
     if g.get("fell_back"):
-        return [f"Review gate: Counsel Review {g['routine']} did not run ({g['fell_back']}); Orchestra's own reviewer "
+        return [f"Review gate: Foundry {g['routine']} did not run ({g['fell_back']}); Orchestra's own reviewer "
                 "reviewed the change instead."]
     if not g["runs"]:
-        return [f"Review gate: Counsel Review {g['routine']}: never ran"]
+        return [f"Review gate: Foundry {g['routine']}: never ran"]
     last = g["runs"][-1]
     counts = last.get("counts") or {}
     fixed = sum(len(r.get("blocking", [])) for r in g["runs"][:-1])
-    lines = [f"Review gate: Counsel Review {g['routine']}, {len(g['runs'])} review(s), last {last['run_id']}: "
+    lines = [f"Review gate: Foundry {g['routine']}, {len(g['runs'])} review(s), last {last['run_id']}: "
              + ("passed" if not last.get("blocking") else "still blocked")
              + (f" after fixing {fixed} finding(s)" if fixed else ""),
              "  Left in the last review: " + ", ".join(f"{lv} {counts.get(lv, 0)}" for lv in LEVELS)]

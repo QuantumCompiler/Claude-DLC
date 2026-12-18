@@ -1,11 +1,11 @@
-# Design: build routines and build skills
+# Design: implementation routines and implementation skills
 
-Status: built in Orchestra 0.7.0, 2026-12-15. Builds on Orchestra 0.6.0 (one-turn builds, the review gate).
+Status: built in Orchestra 0.7.0, 2026-12-15. Builds on Orchestra 0.6.0 (one-turn implementations, the review gate).
 
 ## Goal
 
 Stop writing the same rules file again for every build. A project describes once how its changes are built (its
-invariants, its documentation duties, its check, its review gate), and each build names only its job and its files.
+invariants, its documentation duties, its check, its review gate), and each implementation names only its job and its files.
 The same routines also describe conducting: the conductor session that starts one nested session per unit.
 
 The idea comes from counsel-review's routines and skills. The content does not: counsel-review's skills say what
@@ -29,9 +29,9 @@ projects (Apogee, iStation, EZ-Blackjack) can have too.
 
 ## The two new things
 
-### A build skill: one concern the drafter must keep
+### An implementation skill: one concern the drafter must keep
 
-A Markdown file. Its front matter says when it applies; its sections are added to the build's own.
+A Markdown file. Its front matter says when it applies; its sections are added to the implementation's own.
 
 ```markdown
 ---
@@ -58,17 +58,17 @@ when: ["lib/src/engine/**"]
 | Section | Goes into |
 |---|---|
 | `## Rules` | the brief's Rules (the invariants the drafter keeps) |
-| `## Files` | the build's area, so the inventory reads them |
+| `## Files` | the implementation's area, so the inventory reads them |
 | `## Inventory` | what the inventory lists |
 | `## Review` | what Orchestra's own reviewer checks (unused when a review gate runs) |
 
-**`when`** (optional) is a list of path globs. The skill applies only when a file in the build's area matches,
+**`when`** (optional) is a list of path globs. The skill applies only when a file in the implementation's area matches,
 so a kernels skill joins only builds that touch kernels. Plain code makes this choice, not a model; this is the
 part counsel-review gives to its hunter, and here it costs nothing.
 
-### A build routine: a named profile
+### An implementation routine: a named profile
 
-A TOML file: which skills, and how the build runs.
+A TOML file: which skills, and how the implementation runs.
 
 ```toml
 name = "sovereign-item"
@@ -84,7 +84,7 @@ job_drop_sections = ["Comments"]
 
 | Key | Means |
 |---|---|
-| `skills` | the build skills it always includes (a skill's `when` can still leave it out) |
+| `skills` | the implementation skills it always includes (a skill's `when` can still leave it out) |
 | `check`, `check_timeout` | the check commands and their time limit |
 | `max_rounds` | fix rounds |
 | `review_gate` | the counsel-review routine that reviews the change (see the gate design) |
@@ -94,10 +94,10 @@ job_drop_sections = ["Comments"]
 | `review` | `run` (default) or `skip`: no review stage, the check alone decides; for mechanical changes. A review gate still runs |
 | `job_drop_sections` | headings of a job file to leave out (a ticket's `## Comments`) |
 
-## How a build uses them
+## How an implementation uses them
 
 ```
-/orchestra:build --routine sovereign-item --job lib/documentation/backlog/tickets/42.md --files a.swift,b.swift
+/foundry:implement --routine sovereign-item --job lib/documentation/backlog/tickets/42.md --files a.swift,b.swift
 ```
 
 - **`--job <file>`** reads the file as the Job, whole and raw: its `## ` headings stay as they are, because the job
@@ -107,13 +107,13 @@ job_drop_sections = ["Comments"]
 - **A rules file still works**, with or without a routine. Given both, the rules file's sections are added to the
   routine's (Rules, Files, Review); its `## Check` replaces the routine's.
 
-The build's start output, and its report, name the routine and the skills used, and say which skills `when` left out.
+The implementation's start output, and its report, name the routine and the skills used, and say which skills `when` left out.
 
 ### Which value wins
 
 One order, for every value:
 
-1. the build's arguments (`--max-rounds`, `--check-timeout`, `--counsel`);
+1. the implementation's arguments (`--max-rounds`, `--check-timeout`, `--counsel`);
 2. the rules file;
 3. the routine;
 4. the project's settings (`.claude/orchestra.json`);
@@ -136,11 +136,11 @@ their routines listed and run; the setting gates persona routines only, not job 
 is switched on but not installed, or whose folder cannot be read, is skipped. A file in a project's or your folder
 can never take a name with `:`, so no project file can stand in for a persona's routine. A persona routine's build
 skills are found in this order: the project's, its superprojects', yours, then that persona's `build-skills/`; a
-project's or your own routine does not see a persona's skills. A conduct routine may name a persona build routine
-(`build_routine = "charter:ticket"`), and a persona may ship a conduct routine. This differs from counsel-review, whose Sovereign skills live
+project's or your own routine does not see a persona's skills. A conduct routine may name a persona implementation routine
+(`implementation_routine = "charter:ticket"`), and a persona may ship a conduct routine. This differs from counsel-review, whose Sovereign skills live
 in its data folder. In a persona routine's `check` commands, `{persona}` is replaced by the persona's folder,
 shell-quoted (`shlex.quote`), when the routine is loaded (`routines.load`); a project's or your own routine keeps the
-text as it is. A build's rules come from the project's own documents and change with them, so they belong in
+text as it is. An implementation's rules come from the project's own documents and change with them, so they belong in
 the repository.
 
 ## Commands
@@ -148,8 +148,8 @@ the repository.
 - `/orchestra:routines`: list the routines and skills this project can use, and where each comes from, with the
   persona routines (`<id>:<routine>`) of the personas switched on, and one line saying which personas are installed
   and whether each is on.
-- `/orchestra:routines show <name>`: the routine with its skills expanded: the brief sections a build would get
-  (for a persona routine, with that persona's build skills last in the order).
+- `/orchestra:routines show <name>`: the routine with its skills expanded: the brief sections an implementation would get
+  (for a persona routine, with that persona's implementation skills last in the order).
 - `orchestra.py routine check [<name>]`: check that every named skill exists, every `when` glob is valid, every
   section is known, and the check commands are not empty. The release skill runs it in its step 1.
 
@@ -184,7 +184,7 @@ What a unit's session actually does (Sovereign's whole release procedure) lives 
 
 The `conduct.*` settings today are one set per project. A routine of kind `conduct` names everything a conductor
 needs for one kind of work, so a project can have more than one (releases, and maintenance sweeps), and so the
-unit's sessions get the right build routine without each skill having to say so.
+unit's sessions get the right implementation routine without each skill having to say so.
 
 ```toml
 name = "sovereign-releases"
@@ -192,7 +192,7 @@ kind = "conduct"
 unit = "release"
 title_pattern = "v{major}.{minor}.{patch}"
 unit_skill = "/sovereign-release-execute-version"   # what each unit's session runs first
-build_routine = "sovereign-item"                     # how its items are built
+implementation_routine = "sovereign-item"                     # how its items are built
 keep_finished = true
 merge_without_asking = false
 start_next_without_asking = false
@@ -205,7 +205,7 @@ persona = "foundry"                                  # optional, 0.21.0: every u
 `/orchestra:conduct --routine sovereign-releases` then:
 
 - **starts each unit's session** under the conductor exactly as now, titled by the pattern;
-- **briefs it to run `unit_skill`**, and to build every item with `--routine <build_routine>`;
+- **briefs it to run `unit_skill`**, and to build every item with `--routine <implementation_routine>`;
 - **checks claims with `verify`** through one script call, `orchestra.py verify --routine <name> --pr <n>`, which
   prints a short verdict. Today the conductor runs those checks itself: 43 `git fetch` calls and many `gh` calls in
   Implementation, each a turn at about 230K tokens of context on Opus;
@@ -222,8 +222,8 @@ persona = "foundry"                                  # optional, 0.21.0: every u
 - **names a persona (0.21.0).** `persona` is the id of a plugin with a `persona.json`, on the routine or on a
   `[[units]]` table (a unit's own wins; not on `[[standing]]`, build or flow routines). The conductor titles that
   session by the pattern with `<Title>: ` in front (`<Title>` is `persona.json`'s `title`, else the id with a capital
-  first letter; a unit's own `title` is kept as written), says it works as `<Title>` and, when no `build_routine`
-  applies, that it builds with the persona's routines (`<id>:<name>`). Build routines are resolved as before.
+  first letter; a unit's own `title` is kept as written), says it works as `<Title>` and, when no `implementation_routine`
+  applies, that it implements with the persona's routines (`<id>:<name>`). Implementation routines are resolved as before.
   `routines load` and `routines check` report a persona that is not installed or is switched off.
 
 What does not change: one level of nesting, every question through the conductor, checks before telling,
@@ -231,7 +231,7 @@ finished sessions kept, standing permissions off until you turn them on.
 
 ### Units, standing sessions and branches with no checks (0.9.0)
 
-A conductor whose units are not alike (Claude-DLC's projects, each with its own folder and build routine) lists them
+A conductor whose units are not alike (Claude-DLC's projects, each with its own folder and implementation routine) lists them
 in the routine, as TOML arrays of tables. Top-level keys come before the first `[[...]]`.
 
 ```toml
@@ -242,23 +242,23 @@ name = "Orchestra"              # required, unique among units and standing
 folder = "Plugins/orchestra"    # optional
 title = "Orchestra"             # optional: the session's title, instead of title_pattern
 persona = "foundry"             # optional, 0.21.0: instead of the top-level persona
-build_routine = "orchestra"     # optional: instead of the top-level build_routine
+implementation_routine = "orchestra"     # optional: instead of the top-level implementation_routine
 
 [[standing]]
 name = "Thinking Room"          # required: the session's title
 covers = "Anything that belongs to no unit."   # required
 ```
 
-- **A unit's `build_routine` wins** over the top-level one, which then applies only to units that name none. The
-  conductor's rules say it in one line per unit: its `title` when it has one, and the build routine to put in that
+- **A unit's `implementation_routine` wins** over the top-level one, which then applies only to units that name none. The
+  conductor's rules say it in one line per unit: its `title` when it has one, and the implementation routine to put in that
   session's `<TASK>`.
 - **A standing session is not a unit.** It takes what it `covers`, is started when first needed and is kept.
 - `orchestra.py conduct units --routine <name>` prints them; `routines show` prints them readably; `routines check`
-  reports a unit whose `build_routine` is missing or is not a build routine.
+  reports a unit whose `implementation_routine` is missing or is not an implementation routine.
 - **`verify_no_checks`** is `"fail"` (default) or `"pass"`. With `"pass"`, a `verify` command that exits non-zero and
   prints `no checks reported` (`gh pr checks` on a branch with no CI) counts as passed: `ok (no checks on this branch)`.
   Nothing else about `verify` changes.
-- **Routines and skills in a submodule.** A build inside a git submodule (`--root MCP/<name>`) searches, after the
+- **Routines and skills in a submodule.** An implementation inside a git submodule (`--root MCP/<name>`) searches, after the
   submodule's own `.claude/orchestra/`, the superproject's (found with `git rev-parse --show-superproject-working-tree`,
   repeated upward for nested submodules), then the data folder, then, for a persona routine only, that persona's
   `build-skills/`. The source reads `superproject`. Not a git repository, or no git: no superproject, and nothing
@@ -276,7 +276,7 @@ budget_usd = 10                      # optional, a number above zero
 
 [[step]]
 id = "spec"
-run = "charter:idea-to-spec"         # a build or flow routine
+run = "charter:idea-to-spec"         # an implementation or flow routine
 input = { idea = "{idea}", files = "docs/specs" }
 
 [[step]]
@@ -297,11 +297,11 @@ and `_`, unique) and exactly one of `run`, `agent`, `check` or `ask`, and may ha
 only), `tier` (`cheap` by default, or `strong`; `agent` only), `on_fail` (`stop` by default, or `continue`) and
 `check_timeout` (30 to 14400 seconds, 600 by default; `check` only).
 
-**What a step does.** `run` of a build routine is a normal one-turn build, in the flow's process: `input.job` is the job
+**What a step does.** `run` of an implementation routine is a normal one-turn implementation, in the flow's process: `input.job` is the job
 file, `input.files` the files (comma-separated), and any other input key is written into a job file in the run's folder
-as a `## <key>` section. Its outputs are the files the build changed. `run` of a flow runs that flow's steps as
+as a `## <key>` section. Its outputs are the files the implementation changed. `run` of a flow runs that flow's steps as
 children of the step, with the step's `input` as the child's inputs. `agent` is one headless agent that follows the
-named build skill (its Rules and Inventory sections, then the input as `## <key>` sections), on the build pack's draft
+named implementation skill (its Rules and Inventory sections, then the input as `## <key>` sections), on the implementation pack's draft
 agent for `cheap` and its strong draft agent for `strong`; a failed attempt is tried once more, and its outputs are the
 files `git status` shows as changed by it. `check` runs each command in the repository and stops at the first that
 fails. `ask` pauses the run.
@@ -315,9 +315,9 @@ command, whatever quotes stand around the placeholder (inside single quotes it i
 the shell or for `awk` is read as a placeholder; write `{ word }` there.
 
 **Checked before anything runs.** `flows.graph` loads the flow and every routine it reaches through `run` and refuses a
-routine that does not exist or whose persona is off, a `run` of a conduct routine, an `agent` step naming a build skill
+routine that does not exist or whose persona is off, a `run` of a conduct routine, an `agent` step naming an implementation skill
 that does not exist, a cycle (`a -> b -> a`) and flows nested deeper than `flows.max_depth`. Only flows count for
-depth; a build routine adds none. `routines check` reports the same. `flow-start` also refuses a `{name}` the flow
+depth; an implementation routine adds none. `routines check` reports the same. `flow-start` also refuses a `{name}` the flow
 uses when no `--input` gives it.
 
 **Limits.** `flows.max_steps` (50) counts every run, agent and check step at any depth; one more ends the run
@@ -330,18 +330,18 @@ One flow runs at a time per repository.
 
 **Pausing.** An `ask` step pauses the whole tree: the run is `paused`, its question is in the state and the process
 ends. `flow-resume --answer` carries on. An answer of `no` marks the step `skipped` with the note `declined` and ends
-the flow `stopped`; it cannot be resumed. Only `ask` steps pause: a build or agent step cannot ask. A `fail` or
+the flow `stopped`; it cannot be resumed. Only `ask` steps pause: an implementation or agent step cannot ask. A `fail` or
 `stopped` run can be resumed too: steps that passed are not run again, a step left `running` is run again from its
 start, and a stop for steps or budget stays stopped until the setting or the routine's budget allows more.
 
 **The cost tree and report.** `<data>/flows/<run_id>/` holds `state.json` (the tree: each node's path such as
-`build[2]/approve`, kind, status, outputs, answer, own cost, note, sessions and, for a build, its playbook run),
+`build[2]/approve`, kind, status, outputs, answer, own cost, note, sessions and, for an implementation, its playbook run),
 `runner.json`, `runner.err`, `report.md` and a job file for each step that needs one. A node's own cost is what its own
 sessions cost; the report shows it with the cost of everything below. The app lists a flow run with its report, and
 every build a flow ran carries the flow's run id as `parent`.
 
-**Not done.** Steps in parallel; questions from headless steps (a build or agent step cannot ask); gates for other
-personas (a build a flow runs uses the gate its routine names, started for the session that called the flow).
+**Not done.** Steps in parallel; questions from headless steps (an implementation or agent step cannot ask); gates for other
+personas (an implementation a flow runs uses the gate its routine names, started for the session that called the flow).
 
 ## Measuring
 
@@ -370,7 +370,7 @@ own runs, not from every build at once.
 ## Work, in order
 
 1. Skill and routine files: parsing, the `when` match, merging into the rules, and the precedence order, with tests.
-2. `/orchestra:build --routine --job --files`; the start output and report name the routine and skills.
+2. `/foundry:implement --routine --job --files`; the start output and report name the routine and skills.
 3. `/orchestra:routines` and `routine check`.
 4. Sovereign: write `sovereign-item` and its skills from the engine guide, change the release skill's steps 1 and 3,
    then measure one release against v0.4.0.
@@ -383,7 +383,7 @@ own runs, not from every build at once.
 - **The check is the routine's alone.** A skill with a `## Check` is refused; a rules file's `## Check` replaces
   the routine's.
 - **The caller always gives the files** (`--files`, the routine's `files`, a rules file's `## Files`, and each used
-  skill's `## Files`). A build with none is refused.
+  skill's `## Files`). An implementation with none is refused.
 - **The Orchestra routine names its review gate.** counsel-review knows nothing of Orchestra.
 - **`when` is matched against the area before the skills' own files join it**, so a skill's `## Files` cannot make
   another skill apply.

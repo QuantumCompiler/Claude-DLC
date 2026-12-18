@@ -286,7 +286,7 @@ class GateTest(unittest.TestCase):
         self.assertTrue(pb.passed(st), st["outcome"])
         self.assertEqual([h["session"] for h in st["headless"] if h["mode"] == "gate"], ["gate1", "gate2"])
         text = pb.report(st, self.data, None)
-        self.assertIn("Review gate: Counsel Review sovereign, 2 review(s), last run2: passed after fixing 1 finding(s)", text)
+        self.assertIn("Review gate: Foundry sovereign, 2 review(s), last run2: passed after fixing 1 finding(s)", text)
         self.assertIn("Low: Sources/Sampler.swift:1-1 name could be clearer", text)
 
     def test_still_blocked_after_the_last_review_fails(self):
@@ -299,7 +299,7 @@ class GateTest(unittest.TestCase):
     def test_gate_failure_is_retried_then_ends_the_run(self):
         err = runner.RunnerError("not signed in")
         st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.agent, gate_fn=self.gate(err, err))
-        self.assertIn("Counsel Review gate failed 2 times: not signed in", st["outcome"])
+        self.assertIn("Foundry gate failed 2 times: not signed in", st["outcome"])
         self.assertFalse(pb.passed(st))
 
     def test_falls_back_to_orchestras_reviewer_without_counsel(self):
@@ -307,7 +307,7 @@ class GateTest(unittest.TestCase):
             st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.agent)
         self.assertEqual(self.modes, ["inventory", "draft", "review"])
         self.assertTrue(pb.passed(st))
-        self.assertIn("did not run (Foundry, which holds Counsel Review, is not installed", pb.report(st, self.data, None))
+        self.assertIn("did not run (Foundry, which holds Foundry, is not installed", pb.report(st, self.data, None))
 
     def test_finds_the_review_pack_next_to_orchestra(self):
         if (ROOT.parent / "foundry").is_dir():
@@ -347,7 +347,7 @@ class GateTest(unittest.TestCase):
         with self.engine("fail", error="Step prepare exited with code 1 (log: x)"):
             with self.assertRaises(runner.RunnerError) as got:
                 runner.run_gate(pb.load(self.data, "s1"), self.data, None)
-        self.assertIn("Counsel Review: no routine sovereign", str(got.exception))
+        self.assertIn("Foundry: no routine sovereign", str(got.exception))
         self.assertEqual(got.exception.sessions, ["a", "b"])
 
     def test_takes_up_a_review_a_dead_runner_left(self):

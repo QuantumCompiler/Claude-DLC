@@ -6,9 +6,9 @@ argument-hint: [list | show <name> | new | new-skill]
 allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" *), Read, Write
 ---
 
-Manage Counsel Review's routines and local review skills. Arguments: `$ARGUMENTS`
+Manage Foundry's routines and local review skills. Arguments: `$ARGUMENTS`
 
-When the user types `/foundry:info routines`, Counsel Review's web app normally answers it (its Routines & Skills view) and you never see this. You are reading it because the app could not start, or because the user asked about routines in the conversation: answer here, in text.
+When the user types `/foundry:info routines`, Foundry's web app normally answers it (its Routines & Skills view) and you never see this. You are reading it because the app could not start, or because the user asked about routines in the conversation: answer here, in text.
 
 Local routines and skills live in the plugin's data folder, outside any repository, so they are never committed. Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" paths` to find the folders.
 

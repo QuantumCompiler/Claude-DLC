@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.20.0
+
+- **Implementations and Reviews.** The two sides carry the names the user uses: **Implementations** (formerly Build:
+  New implementation, Implementation runs, Implementation routines & skills, Default implementation routine, the
+  implementation skills and rules files) and **Reviews** (formerly "Counsel Review"). Home, search, the Library, the
+  Create chat, the Store, Projects, the phone note and the commands the app sends (`/foundry:run implement …`) follow.
+  Elsewhere "Counsel Review" now reads "Foundry". The app's server answers `/api/implementations`,
+  `/api/implementation`, `/api/implementation/start` and `/api/implementation/default` as well as the old
+  `/api/build*` paths, and Create's kinds are `implementation-routine` and `implementation-skill` (the old ids are
+  still answered). Names that stay because other things depend on them: the `counsel-review` data and store folder,
+  the MCP server name and cookies, and `counsel.py`.
+
 ## 0.19.6
 
 - **`/foundry:implement`.** The engineering side's command is `/foundry:implement` (`/foundry:build` and `build` in

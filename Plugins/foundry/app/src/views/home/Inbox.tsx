@@ -115,7 +115,7 @@ export function Inbox({ onCount }: { onCount: (n: number) => void }) {
             <p style={{ ...dim, padding: 'var(--ink-space-4)' }}>
               {d.checked_at
                 ? 'Nobody is waiting on a review from you.'
-                : 'Counsel Review checks GitHub and GitLab every ' + d.every + ' minutes while Claude Code runs.'}
+                : 'Foundry checks GitHub and GitLab every ' + d.every + ' minutes while Claude Code runs.'}
             </p>
           )
           : d.items.map(it => <Request key={it.key} it={it} onDismiss={dismiss} />)}

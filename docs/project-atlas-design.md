@@ -258,7 +258,7 @@ One place that lists every project's atlas made with the plugin, opened mainly o
 
 ### A Library artifact, not a served page
 
-| | A Library artifact (chosen) | A page the plugin serves with phone access, as Orchestra and Counsel Review do |
+| | A Library artifact (chosen) | A page the plugin serves with phone access, as Orchestra and Foundry do |
 | --- | --- | --- |
 | On the phone | The Claude app or claude.ai, anywhere, signed in | A browser on the same network or tailnet, behind a sign-in code |
 | Needs the computer | No | Yes: awake, with the server running |
@@ -325,7 +325,7 @@ A Library that cannot be written never fails a publish: the skill says so and th
   (else shows it in a toast), and a failure is a toast with the reason. The mod registers no command.
 - **The row needs work.** Orchestra's mod renders the row and names counsel-review by hand, so a third button needs
   both mods to change. That belongs in `Ink/mod`, which the Ink design plans and does not yet exist. Until then the
-  change is a small one in Orchestra's and Counsel Review's mods, done by their sessions.
+  change is a small one in Orchestra's and Foundry's mods, done by their sessions.
 - **No MCP server in the first version.** The skills call `atlas.py`, and publishing has to go through the artifact
   tools whatever the client is.
 
@@ -405,7 +405,7 @@ Each step is one `/orchestra:build` job, ships on its own and leaves Sovereign a
 | 3 | `gate`, `plan`, `published`, `status` | Gate and plan tests pass |
 | 4 | The three commands, the hidden skill, `serve`; the old skill deleted | Front-matter test passes; a new scratch project gets an atlas end to end |
 | 5 | The Library: its page, `entry`, the rows | Two scratch projects show in it; a row's link opens its atlas on the phone |
-| 6 | The button, and the shared row with Orchestra and Counsel Review | `claude plugin test`; seen in the desktop app |
+| 6 | The button, and the shared row with Orchestra and Foundry | `claude plugin test`; seen in the desktop app |
 | 7 | Sovereign's cutover (its own repository and sessions) | The same artifact, published by the plugin |
 | 8 | `search.json` shards | A fixture over the limit publishes |
 

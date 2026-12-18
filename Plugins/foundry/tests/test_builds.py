@@ -1,4 +1,4 @@
-"""Foundry's build side (counsel_core/builds.py) over the real engine: the command New build makes, the files a
+"""Foundry's build side (counsel_core/builds.py) over the real engine: the command New implementation makes, the files a
 project's builds can use, and Create's engineering kinds."""
 import json
 import os
@@ -31,8 +31,8 @@ class Builds(unittest.TestCase):
 
     def test_the_command_the_form_means(self):
         cwd = str(self.root)
-        self.assertEqual(builds.command({'what': 'add a\ndark  mode'}, cwd), '/foundry:run build add a dark mode')
-        self.assertEqual(builds.command({'what': 'x', 'routine': 'ink'}, cwd), '/foundry:run build --routine ink x')
+        self.assertEqual(builds.command({'what': 'add a\ndark  mode'}, cwd), '/foundry:run implement add a dark mode')
+        self.assertEqual(builds.command({'what': 'x', 'routine': 'ink'}, cwd), '/foundry:run implement --routine ink x')
         for body in ({}, {'routine': 'ink'}, {'what': 'x', 'routine': 'a b'}, {'what': 'x', 'rules': '/etc/passwd'},
                      {'what': 'x' * 5000}):
             with self.subTest(body=body), self.assertRaises(ValueError):
@@ -44,7 +44,7 @@ class Builds(unittest.TestCase):
         self.assertEqual(problems, [])
         self.assertIn('Saved', kind['save'](draft))
         path = str(self.data / 'rules' / 'tidy.md')
-        self.assertEqual(builds.command({'rules': path}, str(self.root)), f'/foundry:run build --rules "{path}"')
+        self.assertEqual(builds.command({'rules': path}, str(self.root)), f'/foundry:run implement --rules "{path}"')
         self.assertEqual([x['name'] for x in kind['existing']()], ['tidy'])
         self.assertIn('already', kind['check']({'name': 'tidy', 'text': RULES})[0][0])
 

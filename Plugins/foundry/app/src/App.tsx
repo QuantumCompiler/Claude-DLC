@@ -41,7 +41,7 @@ const PAGES: Record<string, { id: string; label: string }[]> = {
 }
 const PHONE_NOTE = PHONE_RO
   ? 'On your phone: look only. Run reviews, decide findings, post and change settings on your Mac.'
-  : 'On your phone. Builds are started, and Git tokens and the Phone settings changed, on your Mac.'
+  : 'On your phone. Implementations are started, and Git tokens and the Phone settings changed, on your Mac.'
 
 /** True while a field is being edited, so a reload would lose what was typed. */
 function editing(): boolean {

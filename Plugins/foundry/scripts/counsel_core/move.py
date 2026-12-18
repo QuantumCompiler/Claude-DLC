@@ -1,4 +1,4 @@
-"""Foundry is Counsel Review renamed: on first use it copies the old plugin's data folder into its own.
+"""Foundry is Foundry renamed: on first use it copies the old plugin's data folder into its own.
 
 The old folder is left as it was, as the way back. It is copied once, under a lock, and both folders are marked.
 While a review is still running in the old folder nothing is copied and the old folder is used, so there is

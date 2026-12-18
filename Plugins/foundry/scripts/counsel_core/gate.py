@@ -47,7 +47,7 @@ def _quote(a: str) -> str:
 
 def headless(args: list, cwd: str, claude: str | None = None) -> dict:
     """A Claude Code run of its own that does the review in one session (assets/gate-review.md): it may read and
-    search, run Counsel Review's own script (which reads git, safegit), start the review agents and write the
+    search, run Foundry's own script (which reads git, safegit), start the review agents and write the
     review's files; everything else is refused (dontAsk). Returns what to start it with: argv, cwd and env."""
     script = paths.PLUGIN_ROOT / 'scripts' / 'counsel.py'
     data = paths.data_dir()

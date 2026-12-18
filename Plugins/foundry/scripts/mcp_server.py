@@ -177,7 +177,7 @@ def handle(msg: dict):
             return _reply(mid, error={'code': -32602, 'message': f'no tool named {name!r}'})
         if OLD_PYTHON:
             return _reply(mid, {'content': [{'type': 'text', 'text':
-                f'Counsel Review needs Python 3.11 or newer; this server runs on {sys.version.split()[0]} '
+                f'Foundry needs Python 3.11 or newer; this server runs on {sys.version.split()[0]} '
                 f'({sys.executable}). Register it with a newer python3, by its full path.'}], 'isError': True})
         try:
             out = TOOLS[name][0](params.get('arguments') or {})

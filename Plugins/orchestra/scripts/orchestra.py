@@ -287,7 +287,7 @@ def cmd_build_start(args) -> int:
         print("  one turn: Orchestra's runner carries out every stage in the background (each agent a headless "
               "session that starts small); this session only waits for the report.")
         if state.get("gate"):
-            print(f"  review gate: Counsel Review {state['gate']['routine']} on {state['gate']['model']} reviews the "
+            print(f"  review gate: Foundry {state['gate']['routine']} on {state['gate']['model']} reviews the "
                   f"change; findings rated {', '.join(state['gate']['fix_levels'])} go back to a fix round, the "
                   "rest are listed in the report.")
         print()

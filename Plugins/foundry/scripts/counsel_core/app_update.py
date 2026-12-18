@@ -63,7 +63,7 @@ def update(run=_run) -> dict:
     ValueError with the command's own words when it fails."""
     inst = installed()
     if inst is None:
-        raise ValueError('Counsel Review isn’t installed as a Claude Code plugin here, so there is nothing to '
+        raise ValueError('Foundry isn’t installed as a Claude Code plugin here, so there is nothing to '
                          f'update; it runs from {ROOT}')
     exe = _claude()
     if inst['marketplace']:

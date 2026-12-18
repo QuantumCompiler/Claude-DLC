@@ -6,7 +6,7 @@ Status: version 0.12.6. The ledger works; the saving parts are not built yet.
 
 **Building and porting are [Foundry](../foundry/README.md)'s.** From 0.14.0 Orchestra is the engine: the stage machine,
 checks, gates, conducting and the ledger. The agents each stage starts and the text they are told are Foundry's
-(`packs/build.json`, `packs/port.json`), so `/foundry:run` needs both plugins.
+(`packs/implement.json`, `packs/port.json`), so `/foundry:run` needs both plugins.
 
 ## Install locally
 
@@ -36,23 +36,23 @@ The menu shows three commands. Each is a short router: with arguments it does wh
 
 | Command | What it does |
 | --- | --- |
-| `/orchestra:conduct` | Orchestra's main job. With no arguments it asks: build one change here, run this as one session per unit, or port or measure a job |
-| `/foundry:run build --rules <file> \| --routine <name> --job <file> --files a,b [...]` | The staged playbook for one change in place in a git repository (a GitHub issue across several files and docs): inventory (Haiku 5.5), brief, draft (Sonnet 5.5), check, review (this session's model), fix, report. It hands to the hidden skill `orchestra:build`, which a model or another skill may also start with the Skill tool (args `--rules <file> ...`). See [Build: a change in place](#build-a-change-in-place) |
+| `/orchestra:conduct` | Orchestra's main job. With no arguments it asks: implement one change here, run this as one session per unit, or port or measure a job |
+| `/foundry:run implement --rules <file> \| --routine <name> --job <file> --files a,b [...]` | The staged playbook for one change in place in a git repository (a GitHub issue across several files and docs): inventory (Haiku 5.5), brief, draft (Sonnet 5.5), check, review (this session's model), fix, report. It hands to the hidden skill `orchestra:build`, which a model or another skill may also start with the Skill tool (args `--rules <file> ...`). See [Build: a change in place](#build-a-change-in-place) |
 | `/foundry:run port <source> <target> --rules <file>` | The same playbook over a source and a target. The rules file says what the job is (a port, writing tests, ...); see `bench/port-regex-partial/rules.md` and `bench/tests-gguf-utility/rules.md`. Hands to the hidden skill `orchestra:port` |
 | `/orchestra:conduct record <task> <pass\|fail>` | Save this session as a measured run of a task, with its check result |
 | `/orchestra:conduct compare <task>` | The on and off runs of a task side by side, with the difference in dollars and percent |
 | `/orchestra:conduct [--routine <name>]` | Makes this session a conductor: one nested session per unit of work, relayed and checked from here. A model starts it only when you or the project ask for that. See [Conduct: one session per unit](#conduct-one-session-per-unit) |
-| `/orchestra:create` | Makes or changes anything Orchestra holds. With no arguments it asks what: a build routine, conduct routine, build skill or rules file; a setting; thresholds; the app's look |
+| `/orchestra:create` | Makes or changes anything Orchestra holds. With no arguments it asks what: an implementation routine, conduct routine, implementation skill or rules file; a setting; thresholds; the app's look |
 | `/orchestra:create settings` | A settings page (in the browser pane) with every setting, grouped, to change and save for all projects or this project; see [Settings](#settings) |
 | `/orchestra:create tune [--apply \| --undo]` | Proposes threshold changes from the measured records, each with its evidence; `--apply` asks you to confirm, then writes them; `--undo` puts the previous file back |
 | `/orchestra:create look <change>` | Changes the app's look by writing `<data folder>/ui/custom.css`; "reset the look" deletes it. See [The app](#the-app) |
-| `/orchestra:create list \| show <name> \| check` | The build routines, conduct routines and build skills this project can use; `show` expands one, `check` checks them all. See [Routines and build skills](#routines-and-build-skills) |
+| `/orchestra:create list \| show <name> \| check` | The implementation routines, conduct routines and implementation skills this project can use; `show` expands one, `check` checks them all. See [Routines and implementation skills](#routines-and-implementation-skills) |
 | `/orchestra:info` | The app's address for this computer, and for your phone with its code, printed in the conversation |
 | `/orchestra:info open` | The Orchestra app: playbook runs, costs, measurements, activity and settings, in the browser pane; also the **◆ Orchestra** button above the prompt. See [The app](#the-app) |
 | `/orchestra:info cost` | This session's cost so far, by model, by agent and by token kind |
 | `/orchestra:info status` | Version, whether Orchestra is on or off, the data folder, the thresholds in force, files marked "read directly" |
 | `/orchestra:info why` | Explains this session's latest read-gate, output-filter and Digest decisions |
-| `/orchestra:info routines [show <name> \| check]` | The same list, show and check of routines and build skills, with the routines of the personas switched on (`<id>:<routine>`) |
+| `/orchestra:info routines [show <name> \| check]` | The same list, show and check of routines and implementation skills, with the routines of the personas switched on (`<id>:<routine>`) |
 
 Skills hidden from the menu (`user-invocable: false`) and open to the model: `build`, `port`, `routines` and `run`.
 
@@ -62,7 +62,7 @@ The old commands still work for two releases, through the mod (`src/oldnames.ts`
 
 | Old | New |
 | --- | --- |
-| `/orchestra:build …` | `/foundry:run build …` |
+| `/orchestra:build …` | `/foundry:implement …` |
 | `/orchestra:port …` | `/foundry:run port …` |
 | `/orchestra:record …`, `/orchestra:compare …` | `/orchestra:conduct record …`, `/orchestra:conduct compare …` |
 | `/orchestra:tune …` | `/orchestra:create tune …` |
@@ -72,18 +72,18 @@ The old commands still work for two releases, through the mod (`src/oldnames.ts`
 | `/orchestra:routines …` | `/orchestra:info routines …` |
 | `/orchestra:conduct`, `/orchestra:info` | unchanged |
 
-### Build: a change in place
+### Implement: a change in place
 
-`/foundry:run build` runs inventory (Haiku 5.5), brief, draft (Sonnet 5.5, `foundry:build`), check, review (the session's model, `foundry:build-review`), fix (Sonnet 5.5; after two failed checks in a row, one step-up to the session's model), report. The session that starts it only relays Orchestra's next steps; the agents do the work. The draft agents can Read, Edit, Write, Grep and Glob, but not run commands: the check runs the build and tests, and its failures come back to the fix stage.
+`/foundry:run implement` runs inventory (Haiku 5.5), brief, draft (Sonnet 5.5, `foundry:implement`), check, review (the session's model, `foundry:implement-review`), fix (Sonnet 5.5; after two failed checks in a row, one step-up to the session's model), report. The session that starts it only relays Orchestra's next steps; the agents do the work. The draft agents can Read, Edit, Write, Grep and Glob, but not run commands: the check runs the implementation and tests, and its failures come back to the fix stage.
 
 Arguments:
 
 | Argument | Meaning |
 | --- | --- |
-| `--routine <name>` | Build by a routine: its skills, check and settings. See [Routines and build skills](#routines-and-build-skills) |
+| `--routine <name>` | Implement by a routine: its skills, check and settings. See [Routines and implementation skills](#routines-and-implementation-skills) |
 | `--job <file>` | With a routine: the job, read as it is (a ticket, an issue saved to a file); its `## ` headings stay |
 | `--files a,b` | With a routine: the area, comma-separated, as in `## Files` |
-| `--counsel <routine>` | Counsel Review's routine reviews the change instead of Orchestra's reviewer (one-turn builds) |
+| `--counsel <routine>` | Foundry's routine reviews the change instead of Orchestra's reviewer (one-turn implementations) |
 | `--rules <file>` | Required without a routine. With one, its sections are added to the routine's, and its `## Check` replaces the routine's. The rules file, absolute or relative to the repository root (or the current folder). Keep it outside the repository, or it is simply never counted as a change |
 | `--root <dir>` | The repository, or any folder in it. Default: the git repository of the current folder (a worktree is its own repository) |
 | `--max-rounds <n>` | Fix rounds after the first draft, 1 to 6, the step-up included. Default: `playbook.max_fix_rounds` (2) |
@@ -108,7 +108,7 @@ What changed is read from git: the files that differ from `HEAD`, leaving out an
 The run ends with `orchestra.py playbook-report`, whose output is the final report, also saved as `report.md` in the run's folder under the data folder:
 
 ```
-Orchestra build report: <title>
+Orchestra implementation report: <title>
 RESULT: pass | fail
 Why: <how the run ended>
 Rounds: <n> of <max> fix rounds; reviews: <verdicts>
@@ -123,16 +123,16 @@ Report saved: <path>
 
 `RESULT: pass` means the run finished, its last check passed, and no reviewer issue was left without a fix round. Nothing is committed: that is the caller's decision.
 
-### Routines and build skills
+### Routines and implementation skills
 
-A build routine says once how a project's changes are built, so each build names only its job and its files:
+An implementation routine says once how a project's changes are implemented, so each implementation names only its job and its files:
 
 ```
-/foundry:run build --routine item --job docs/tickets/42.md --files Sources/Sampler.swift,README.md
+/foundry:run implement --routine item --job docs/tickets/42.md --files Sources/Sampler.swift,README.md
 ```
 
-A **build skill** is a Markdown file holding one thing the drafter must keep. Its `when` globs (optional) say which
-files make it apply; plain code decides, so it costs nothing. Its sections are added to the build's:
+An **implementation skill** is a Markdown file holding one thing the drafter must keep. Its `when` globs (optional) say which
+files make it apply; plain code decides, so it costs nothing. Its sections are added to the implementation's:
 
 ```markdown
 ---
@@ -150,35 +150,35 @@ when: ["lib/src/engine/**"]
 - No import points upward.
 ```
 
-A **build routine** is a TOML file:
+An **implementation routine** is a TOML file:
 
 | Key | Means |
 | --- | --- |
-| `skills` | Its build skills, by name |
+| `skills` | Its implementation skills, by name |
 | `check` | Required. The check commands |
 | `check_timeout`, `max_rounds` | Like `--check-timeout` and `--max-rounds` |
-| `review_gate` | `"foundry <routine>"` (`"counsel-review <routine>"` still works): Counsel Review reviews the change, its `review` job run on Orchestra's engine |
+| `review_gate` | `"foundry <routine>"` (`"counsel-review <routine>"` still works): Foundry reviews the change, its `review` job run on Orchestra's engine |
 | `notes` | A paragraph put before the job |
-| `files` | Paths every build of it includes |
-| `inventory` | `"run"` (default) or `"skip"` for small builds |
+| `files` | Paths every implementation of it includes |
+| `inventory` | `"run"` (default) or `"skip"` for small implementations |
 | `review` | `"run"` (default) or `"skip"`: no review stage, for version bumps, syncs and doc-only edits |
 | `job_drop_sections` | Headings of a job file to leave out, with what is under them, such as `["Comments"]` |
 
 A project's own go in `.claude/orchestra/routines/*.toml` and `.claude/orchestra/skills/*.md`, committed with it;
-yours for every project in the data folder's `routines/` and `skills/`. A build inside a git submodule
+yours for every project in the data folder's `routines/` and `skills/`. An implementation inside a git submodule
 (`--root MCP/<name>`) also finds those folders in its superproject (and that one's, for nested submodules): source
 `superproject` in `routines list`, `show` and the report. A project's file wins over its superproject's, and that
 over yours, of the same name. A persona (a plugin with a `persona.json`) ships its own routines in its `routines/`
-folder and their build skills in `build-skills/`; they are named `<id>:<routine>` (such as `charter:ticket`) and run
+folder and their implementation skills in `implementation-skills/` (`build-skills/` is still read); they are named `<id>:<routine>` (such as `charter:ticket`) and run
 only for the personas listed in the setting `personas.enabled` (default `foundry` and `charter`; job packs and stage
-packs are not affected). A persona routine's build skills are found in the order project, superproject, yours, then
+packs are not affected). A persona routine's implementation skills are found in the order project, superproject, yours, then
 the persona's; a project's or your own routine does not see a persona's skills, and no file of a project or yours
-can take a name with `:`. For each value, the build's arguments win, then a rules file, then the routine, then the settings. The start
+can take a name with `:`. For each value, the implementation's arguments win, then a rules file, then the routine, then the settings. The start
 output and the report name the routine, the skills used and the skills their `when` left out, and `/orchestra:create tune`
 lists each routine's runs, passes, fix rounds and cost. The design is [docs/routines-design.md](docs/routines-design.md).
 
-A **flow routine** (`kind = "flow"`) lists `[[step]]` tables that a detached process runs one after another: a build
-or flow routine (`run`), one headless agent following a build skill (`agent`, `tier` cheap or strong), a shell command
+A **flow routine** (`kind = "flow"`) lists `[[step]]` tables that a detached process runs one after another: an implementation
+or flow routine (`run`), one headless agent following an implementation skill (`agent`, `tier` cheap or strong), a shell command
 (`check`) or a question for you (`ask`). A step can `need` earlier steps, repeat over the files an earlier step made
 (`for_each = "<step>.outputs"`) and carry on after a failure (`on_fail = "continue"`); `{name}`, `{item}`,
 `{<step>.outputs}` and `{<step>.answer}` fill its `input`, `ask` and `check` (passed as environment variables there). The flow and every
@@ -190,7 +190,7 @@ it (a step already running is not cut off). Three settings, in `/orchestra:creat
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `flows.max_depth` | `3` | How deep flows may call flows (the flow you start is 1; a build adds none) |
+| `flows.max_depth` | `3` | How deep flows may call flows (the flow you start is 1; an implementation adds none) |
 | `flows.max_steps` | `50` | The most run, agent and check steps in one run, at any depth |
 | `flows.budget_usd` | `15` | Dollars a flow may spend when its routine has no `budget_usd` |
 
@@ -224,25 +224,25 @@ Each nested session gets its rules in a short brief, [assets/conduct-brief.md](a
 
 **A conduct routine** (`kind = "conduct"`) holds the same six values as `unit`, `title_pattern`, `keep_finished`,
 `conductor_does_no_work`, `merge_without_asking` and `start_next_without_asking`, and adds (a routine or a unit can
-also name a persona, so its session is titled for the persona and builds with the persona's routines):
+also name a persona, so its session is titled for the persona and implements with the persona's routines):
 
 | Key | Means |
 | --- | --- |
 | `unit_skill` | The skill each unit's session runs first, such as `/my-release` |
-| `build_routine` | The build routine its items are built with |
+| `implementation_routine` | The implementation routine its items are implemented with |
 | `verify` | Commands that check a unit's claims, with `{placeholders}`; the conductor runs them all in one call, `orchestra.py verify --routine <name> --set pr=12 --set branch=v1.2.0` |
 | `verify_no_checks` | `"fail"` (default) or `"pass"`: with `"pass"`, a `verify` command that exits non-zero with `no checks reported` in its output counts as passed, shown as `ok (no checks on this branch)` |
 | `conductor_model` | The model the conductor should run on; when the session is on another, it asks you once whether to go on |
 | `branch_rule` | How a session names the branch it pushes, one line of plain words; each session's brief gets a rule to rename or create its branch by it before the first push, and `routines show` prints it |
-| `persona` | A persona (a plugin with a `persona.json`) every unit's session works as, unless its unit names its own: the session is titled `<Title>: ` plus the pattern and builds with the persona's routines, `<id>:<name>` |
-| `[[units]]` | The units, one table each: `name` (required, unique), and optional `folder`, `title` (the session's title, instead of `title_pattern`), `persona` (instead of the top-level one) and `build_routine` (instead of the top-level one) |
+| `persona` | A persona (a plugin with a `persona.json`) every unit's session works as, unless its unit names its own: the session is titled `<Title>: ` plus the pattern and implements with the persona's routines, `<id>:<name>` |
+| `[[units]]` | The units, one table each: `name` (required, unique), and optional `folder`, `title` (the session's title, instead of `title_pattern`), `persona` (instead of the top-level one) and `implementation_routine` (instead of the top-level one) |
 | `[[standing]]` | Standing sessions, which are not units: `name` (the session's title) and `covers` (what it takes), both required. Started when first needed and kept |
 
 Top-level keys come before the first `[[...]]` table. `/orchestra:conduct --routine <name>` uses the routine; the
 settings stay the defaults without one. `orchestra.py conduct units --routine <name>` prints each unit (name, folder,
-title, the build routine it gets: its own, else the top-level one, else `none`) and each standing session; the rules
+title, the implementation routine it gets: its own, else the top-level one, else `none`) and each standing session; the rules
 carry the same, one line each, and `routines show <name>` prints them readably. `routines check` reports a unit's
-`build_routine` that is missing or is not a build routine.
+`implementation_routine` that is missing or is not an implementation routine.
 
 The settings are read when the skill runs: after changing one, run `/orchestra:conduct` again. (The status line's name for any main session is also "Conductor", set by `roles.main`; it does not mean this skill is running.)
 
@@ -259,7 +259,7 @@ Every figure is computed from Claude Code's own session records and the prices i
 | Page | Shows |
 | --- | --- |
 | Home | On or off, the latest session's cost, the latest playbook runs |
-| Runs | Every `/foundry:run build` and `/foundry:run port` run with its result; open one for its report, checks, reviews, diff and brief |
+| Runs | Every `/foundry:run implement` and `/foundry:run port` run with its result; open one for its report, checks, reviews, diff and brief |
 | Costs | The 30 sessions Orchestra saw most recently, by model, agent and token kind |
 | Measurements | Recorded on and off runs per task, and what `/orchestra:create tune` would propose |
 | Activity | The read gate's, output filter's and Digest's latest decisions |
