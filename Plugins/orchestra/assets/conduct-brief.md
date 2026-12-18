@@ -6,7 +6,7 @@ Task:
 Rules:
 - One level only. Start no sessions, hand none off and propose none. Subagents are fine.
 - Do all of this {unit}'s work here, including fixes it needs in other repositories. List unrelated problems as follow-ups instead of fixing them.
-- Work item by item. For each item that changes a git repository, use the foundry:build skill (Haiku inventories, Sonnet drafts and fixes, you review), unless the task or the project's instructions name another way.
+- Work item by item. For each item that changes a git repository, use the foundry:implement skill (Haiku inventories, Sonnet drafts and fixes, you review), unless the task or the project's instructions name another way.
 - Never ask the user yourself: no AskUserQuestion and no question in your replies. Send every question, approvals included, to the conductor with SendMessage: the question, its options and the one you recommend. Then end your turn. The answer the conductor sends back, with the user's words quoted, is the user's answer.
 - {merge}
 - Any other push, release or outward step the task does not already allow: ask the same way.

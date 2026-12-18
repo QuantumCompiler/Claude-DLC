@@ -35,14 +35,14 @@ class PluginFilesTest(unittest.TestCase):
 
     def test_stage_agents(self):
         front = lambda n: (ROOT / 'agents' / f'{n}.md').read_text().split('\n---\n', 1)
-        for draft, strong in (('build', 'build-strong'), ('draft', 'draft-strong')):
+        for draft, strong in (('implement', 'implement-strong'), ('draft', 'draft-strong')):
             self.assertEqual(front(draft)[1], front(strong)[1], 'a step up has the same instructions')
             self.assertIn('model: claude-sonnet-5-5', front(draft)[0])
             self.assertIn('model: inherit', front(strong)[0])
-        self.assertNotIn('Bash', front('build')[0])
-        self.assertIn('model: inherit', front('build-review')[0])
+        self.assertNotIn('Bash', front('implement')[0])
+        self.assertIn('model: inherit', front('implement-review')[0])
         self.assertIn('model: claude-haiku-5-5', front('inventory')[0])
-        for job in ('build', 'port'):
+        for job in ('implement', 'port'):
             pack = json.loads((ROOT / f'packs/{job}.json').read_text())
             for name in pack['agents'].values():
                 self.assertIn(f'name: {name}', front(name)[0])

@@ -1,12 +1,12 @@
-"""Build routines and build skills (docs/routines-design.md).
+"""Implementation routines and implementation skills (docs/routines-design.md).
 
-A build skill is a Markdown file: front matter (name, applies, when) and the sections it adds to a build's rules
-(## Rules, ## Files, ## Inventory, ## Review). A routine is a TOML file naming its skills and how the build runs;
+An implementation skill is a Markdown file: front matter (name, applies, when) and the sections it adds to an implementation's rules
+(## Rules, ## Files, ## Inventory, ## Review). A routine is a TOML file naming its skills and how the implementation runs;
 a routine of kind "conduct" describes a conductor instead, and one of kind "flow" lists ordered steps that a detached
 process runs one after another (flows.py). A project's own files, in <project>/.claude/orchestra/, win over yours, in
 the data folder, of the same name.
 
-Standard library only. No model calls: a skill's `when` globs decide whether it joins a build.
+Standard library only. No model calls: a skill's `when` globs decide whether it joins an implementation.
 """
 
 from __future__ import annotations
@@ -29,12 +29,12 @@ BUILD_KEYS = {"name": str, "kind": str, "description": str, "skills": list, "che
               "job_drop_sections": list, "pack": str}
 CONDUCT_KEYS = {"name": str, "kind": str, "description": str, "unit": str, "persona": str, "title_pattern": str,
                 "unit_skill": str,
-                "build_routine": str, "keep_finished": bool, "conductor_does_no_work": bool,
+                "build_routine": str, "implementation_routine": str, "keep_finished": bool, "conductor_does_no_work": bool,
                 "merge_without_asking": bool, "start_next_without_asking": bool, "conductor_model": str,
                 "verify": list, "verify_no_checks": str, "units": list, "standing": list,
                 "branch_rule": str}
 # The keys of one table in a conduct routine's [[units]] and [[standing]] lists, and which of them are required.
-UNIT_KEYS = {"name": True, "folder": False, "title": False, "persona": False, "build_routine": False}
+UNIT_KEYS = {"name": True, "folder": False, "title": False, "persona": False, "build_routine": False, "implementation_routine": False}
 STANDING_KEYS = {"name": True, "covers": True}
 # A flow routine: its own keys, and the keys of one [[step]] table.
 FLOW_KEYS = ("name", "kind", "description", "budget_usd", "step")
@@ -96,7 +96,7 @@ def parse_skill(text: str, path: Path | None = None) -> dict:
     where = f" ({path})" if path else ""
     m = re.match(r"---\n(.*?)\n---\n?(.*)\Z", text, re.S)
     if not m:
-        raise RoutineError(f"A build skill starts with front matter between '---' lines{where}.")
+        raise RoutineError(f"An implementation skill starts with front matter between '---' lines{where}.")
     meta: dict[str, str] = {}
     for line in m.group(1).splitlines():
         if line.strip() and ":" in line:
@@ -104,7 +104,7 @@ def parse_skill(text: str, path: Path | None = None) -> dict:
             meta[k.strip().lower()] = v.strip()
     name = meta.get("name") or (path.stem if path else "")
     if not NAME_RE.fullmatch(name or ""):
-        raise RoutineError(f"A build skill needs a name of letters, digits, '-', '_' or '.'{where}.")
+        raise RoutineError(f"An implementation skill needs a name of letters, digits, '-', '_' or '.'{where}.")
     skill = {"name": name, "applies": meta.get("applies", ""), "when": _when(meta.get("when", ""), where),
              "title": "", "path": str(path) if path else None}
     sections: dict[str, list[str]] = {}
@@ -116,10 +116,10 @@ def parse_skill(text: str, path: Path | None = None) -> dict:
         if line.startswith("## "):
             head = line[3:].strip().lower()
             if head == "check":
-                raise RoutineError(f"Build skill {name!r} has a '## Check': the check is the routine's alone{where}.")
+                raise RoutineError(f"Implementation skill {name!r} has a '## Check': the check is the routine's alone{where}.")
             current = SKILL_SECTIONS.get(head)
             if current is None:
-                raise RoutineError(f"Unknown section '## {line[3:].strip()}' in build skill {name!r}{where}. "
+                raise RoutineError(f"Unknown section '## {line[3:].strip()}' in implementation skill {name!r}{where}. "
                                    "Known: ## Rules, ## Files, ## Inventory, ## Review.")
             sections[current] = []
             continue
@@ -128,7 +128,7 @@ def parse_skill(text: str, path: Path | None = None) -> dict:
     for k in SKILL_SECTIONS.values():
         skill[k] = "\n".join(sections.get(k, [])).strip()
     if not any(skill[k] for k in SKILL_SECTIONS.values()):
-        raise RoutineError(f"Build skill {name!r} adds nothing: give it ## Rules, ## Files, ## Inventory or ## Review{where}.")
+        raise RoutineError(f"Implementation skill {name!r} adds nothing: give it ## Rules, ## Files, ## Inventory or ## Review{where}.")
     return skill
 
 
@@ -151,7 +151,7 @@ def _when(raw: str, where: str) -> list[str]:
 
 
 def skills(project: Path | None, data_dir: Path, persona: str | None = None) -> dict[str, dict]:
-    """The build skills a routine can name. With `persona` (the id in a routine's `<id>:<name>`), that persona's
+    """The implementation skills a routine can name. With `persona` (the id in a routine's `<id>:<name>`), that persona's
     `build-skills/` come last in the order: the project's, its superprojects', yours, then the persona's."""
     out = {}
     for f in (personas.skill_files(persona).values() if persona else []):
@@ -193,6 +193,13 @@ def applies(skill: dict, files: list[str]) -> bool:
 # ------------------------------------------------------------------ routines
 
 
+def _old_names(data: dict) -> None:
+    """`implementation_routine` is the key now; `build_routine` is still read, in a routine and in its units."""
+    for table in (data, *(u for u in data.get("units", []) if isinstance(u, dict))):
+        if "implementation_routine" in table:
+            table["build_routine"] = table.pop("implementation_routine")
+
+
 def parse_routine(text: str, path: Path | None = None) -> dict:
     where = f" ({path})" if path else ""
     try:
@@ -200,14 +207,17 @@ def parse_routine(text: str, path: Path | None = None) -> dict:
     except tomllib.TOMLDecodeError as exc:
         raise RoutineError(f"The routine is not valid TOML{where}: {exc}") from None
     data.setdefault("name", path.stem if path else "")
-    data.setdefault("kind", "build")
+    data.setdefault("kind", "implementation")
+    if data["kind"] == "implementation":
+        data["kind"] = "build"  # the engine's own word for it; "build" is still read in a routine file
     if data["kind"] not in ("build", "conduct", "flow"):
-        raise RoutineError(f"A routine's kind is 'build', 'conduct' or 'flow', not {data['kind']!r}{where}.")
+        raise RoutineError(f"A routine's kind is 'implementation', 'conduct' or 'flow', not {data['kind']!r}{where}.")
     if data["kind"] == "flow":
         _parse_flow(data, where)
         data["path"] = str(path) if path else None
         return data
     keys = BUILD_KEYS if data["kind"] == "build" else CONDUCT_KEYS
+    _old_names(data)
     for k, v in data.items():
         if k not in keys:
             raise RoutineError(f"Unknown key {k!r} in {data['kind']} routine {data['name']!r}{where}. "
@@ -221,7 +231,7 @@ def parse_routine(text: str, path: Path | None = None) -> dict:
     if data["kind"] == "build":
         data.setdefault("skills", [])
         if not data.get("check"):
-            raise RoutineError(f"Build routine {data['name']!r} needs a check: check = [\"<command>\"]{where}.")
+            raise RoutineError(f"Implementation routine {data['name']!r} needs a check: check = [\"<command>\"]{where}.")
         if data.get("inventory", "run") not in ("run", "skip"):
             raise RoutineError(f"'inventory' in routine {data['name']!r} is 'run' or 'skip'{where}.")
         if data.get("review", "run") not in ("run", "skip"):
@@ -422,7 +432,7 @@ def load(name: str, project: Path | None, data_dir: Path, kind: str | None = Non
             else:
                 r["check"] = [c.replace("{persona}", quoted) for c in r.get("check", [])]
     if kind and r["kind"] != kind:
-        raise RoutineError(f"Routine {name!r} is a {r['kind']} routine, not a {kind} routine.")
+        raise RoutineError(f"Routine {name!r} is a {r['kind']} routine, not {'an implementation' if kind == 'build' else 'a ' + kind} routine.")
     if r["kind"] == "conduct":
         problems = _conduct_persona_problems(r, project, data_dir)
         if problems:
@@ -434,7 +444,7 @@ def pick_skills(routine: dict, known: dict, files: list[str]) -> tuple[list[dict
     """The routine's skills that apply to these files, and the names `when` left out."""
     missing = [n for n in routine["skills"] if n not in known]
     if missing:
-        raise RoutineError(f"Routine {routine['name']!r} names build skills that do not exist: {', '.join(missing)}.")
+        raise RoutineError(f"Routine {routine['name']!r} names implementation skills that do not exist: {', '.join(missing)}.")
     used, left = [], []
     for n in routine["skills"]:
         if applies(known[n], files):
@@ -477,7 +487,7 @@ def read_job(text: str, drop: list[str]) -> tuple[str, str]:
     return title, "\n".join(out).strip()
 
 
-# ------------------------------------------------------------------ into a build's rules
+# ------------------------------------------------------------------ into an implementation's rules
 
 
 def _join(*parts: str) -> str:
@@ -486,9 +496,9 @@ def _join(*parts: str) -> str:
 
 def build_rules(routine: dict, used: list[dict], job: str, job_title: str, files: list[str],
                 rules_file: dict | None) -> dict:
-    """The rules a build runs by: the routine's, its skills' sections added, then a rules file's on top."""
+    """The rules an implementation runs by: the routine's, its skills' sections added, then a rules file's on top."""
     rf = rules_file or {}
-    tagged = lambda key: _join(*(f"From build skill {s['name']}:\n{s[key]}" for s in used if s[key]))
+    tagged = lambda key: _join(*(f"From implementation skill {s['name']}:\n{s[key]}" for s in used if s[key]))
     rules = {
         "title": rf.get("title") if rf.get("title") and rf.get("title") != "Playbook job" else (job_title or routine["name"]),
         "job": _join(routine.get("notes", ""), rf.get("job", ""), job),
@@ -500,7 +510,7 @@ def build_rules(routine: dict, used: list[dict], job: str, job_title: str, files
         "review_gate": "",
     }
     if not (job.strip() or rf.get("job", "").strip()):
-        raise RoutineError("The build has no job: give --job <file>, or a rules file with a '## Job'.")
+        raise RoutineError("The implementation has no job: give --job <file>, or a rules file with a '## Job'.")
     entries: list[str] = []
     for e in list(routine.get("files", [])) + files + list(rf.get("file_entries", [])):
         if e not in entries:
@@ -511,7 +521,7 @@ def build_rules(routine: dict, used: list[dict], job: str, job_title: str, files
             if e not in entries:
                 entries.append(e)
     if not entries:
-        raise RoutineError("The build names no files: give --files a,b, or list them in the routine or a rules file.")
+        raise RoutineError("The implementation names no files: give --files a,b, or list them in the routine or a rules file.")
     rules["file_entries"] = entries
     rules["files"] = "\n".join(f"- `{e}`" for e in entries)
     rules["check_commands"] = list(rf.get("check_commands") or routine["check"])
@@ -568,7 +578,7 @@ def check(project: Path | None, data_dir: Path, name: str | None = None) -> list
             have = {**persona_known[pid], **known} if pid else known
             for s in r["skills"]:
                 if s not in have:
-                    problems.append(f"Routine {n!r} names build skill {s!r}, which does not exist (or did not parse).")
+                    problems.append(f"Routine {n!r} names implementation skill {s!r}, which does not exist (or did not parse).")
             if r.get("review_gate"):
                 from . import playbook
                 try:
@@ -581,12 +591,12 @@ def check(project: Path | None, data_dir: Path, name: str | None = None) -> list
             problems += _conduct_persona_problems({**r, "name": n}, project, data_dir)
             b = r.get("build_routine")
             if b and not _is_build(b, found):
-                problems.append(f"Conduct routine {n!r} names build routine {b!r}, which does not exist.")
+                problems.append(f"Conduct routine {n!r} names implementation routine {b!r}, which does not exist.")
             for u in r.get("units", []):
                 ub = u.get("build_routine")
                 if ub and not _is_build(ub, found):
-                    problems.append(f"Conduct routine {n!r}: unit {u['name']!r} names build routine {ub!r}, "
-                                    "which does not exist (or is not a build routine).")
+                    problems.append(f"Conduct routine {n!r}: unit {u['name']!r} names implementation routine {ub!r}, "
+                                    "which does not exist (or is not an implementation routine).")
     return problems
 
 
@@ -607,7 +617,7 @@ def _flow_problems(name: str, project: Path | None, data_dir: Path) -> list[str]
 
 
 def _is_build(name: str, found: dict[str, tuple[Path, str]]) -> bool:
-    """Whether `name` is a routine that parses and is a build routine."""
+    """Whether `name` is a routine that parses and is an implementation routine."""
     if name not in found:
         return False
     try:
@@ -630,7 +640,7 @@ def listing(project: Path | None, data_dir: Path) -> str:
             lines.append(f"  {n:24} {r['kind']:8} {source:8} {what}")
         except RoutineError as exc:
             lines.append(f"  {n:24} {'?':8} {source:8} BROKEN: {exc}")
-    lines += ["", "Build skills:"]
+    lines += ["", "Implementation skills:"]
     sk = _files("skills", ".md", project, data_dir)
     if not sk:
         lines.append("  (none)")
@@ -665,7 +675,7 @@ def show(name: str, project: Path | None, data_dir: Path, files: list[str] | Non
             for u in r["units"]:
                 bits = [f"{label} {u[key]}" for key, label in (("folder", "folder"), ("title", "title"),
                                                                ("persona", "persona")) if u.get(key)]
-                bits.append(f"build routine {u.get('build_routine') or r.get('build_routine') or 'none'}")
+                bits.append(f"implementation routine {u.get('build_routine') or r.get('build_routine') or 'none'}")
                 lines.append(f"  {u['name']}: " + "; ".join(bits))
         if r.get("standing"):
             lines += ["", "Standing sessions:"]
@@ -762,7 +772,7 @@ def verify(routine: dict, values: dict, project: Path, timeout: int = 120) -> st
 
 
 def stats(data_dir: Path) -> dict[str, dict]:
-    """Each routine's finished builds, read from their saved reports: runs, passes, fix rounds, cost."""
+    """Each routine's finished implementations, read from their saved reports: runs, passes, fix rounds, cost."""
     out: dict[str, dict] = {}
     for report in (data_dir / "playbook").glob("*/*/report.md"):
         try:
@@ -787,8 +797,8 @@ def stats(data_dir: Path) -> dict[str, dict]:
 def stats_lines(data_dir: Path) -> list[str]:
     rows = stats(data_dir)
     if not rows:
-        return ["Build routines: no build by routine on record yet."]
-    lines = ["Build routines (finished builds, from their reports):"]
+        return ["Implementation routines: no implementation by routine on record yet."]
+    lines = ["Implementation routines (finished implementations, from their reports):"]
     for name, r in sorted(rows.items()):
         mid = lambda xs: sorted(xs)[len(xs) // 2] if xs else None
         cost = f", median cost ${mid(r['costs']):.2f}, total ${sum(r['costs']):.2f}" if r["costs"] else ""

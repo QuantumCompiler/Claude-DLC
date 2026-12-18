@@ -1,9 +1,9 @@
 """Flow routines: ordered steps run one after another by a detached Orchestra process (docs/routines-design.md).
 
-A flow routine (kind "flow") lists steps: a build or flow routine to run, a build skill for one headless agent, a
+A flow routine (kind "flow") lists steps: an implementation or flow routine to run, an implementation skill for one headless agent, a
 check command, or a question for the user. `graph` loads everything a flow reaches and checks it before anything runs.
 A run keeps its folder, <data>/flows/<run_id>/: state.json (with the cost tree), runner.json, runner.err, report.md and
-a job file for each build step that needs one. Every step's sessions are priced with the ledger as the step ends, so
+a job file for each implementation step that needs one. Every step's sessions are priced with the ledger as the step ends, so
 the budget can be kept; a cost that cannot be priced ends the run rather than being guessed.
 
 Standard library only. No model calls here: a step's agent runs through runner.run_agent.
@@ -55,7 +55,7 @@ class _Fail(Exception):
 
 def graph(name: str, project: Path | None, data_dir: Path, settings: dict, checking: bool = False) -> dict[str, dict]:
     """Every routine a flow reaches through `run`, by name, the flow itself first. Raises FlowError for a routine
-    that is missing or switched off, a conduct routine, an unknown build skill, a cycle or flows nested too deep.
+    that is missing or switched off, a conduct routine, an unknown implementation skill, a cycle or flows nested too deep.
     When `checking`, a persona's flow may run a bare routine that no project, superproject or user file gives: the
     project writes that one itself, so it is left out of the table."""
     table: dict[str, dict] = {}
@@ -82,7 +82,7 @@ def graph(name: str, project: Path | None, data_dir: Path, settings: dict, check
     def visit(n: str, stack: list[str], via: str) -> None:
         r = get(n, via)
         if r["kind"] == "conduct":
-            raise FlowError(f"{via}{n!r} is a conduct routine: a flow runs a build routine or a flow routine.")
+            raise FlowError(f"{via}{n!r} is a conduct routine: a flow runs an implementation routine or a flow routine.")
         if r["kind"] != "flow":
             return
         if n in stack:
@@ -99,7 +99,7 @@ def graph(name: str, project: Path | None, data_dir: Path, settings: dict, check
                     continue  # the project's own routine, not written yet
                 visit(s["run"], stack, where)
             elif "agent" in s and s["agent"] not in skills_for(n):
-                raise FlowError(f"{where}there is no build skill {s['agent']!r}.")
+                raise FlowError(f"{where}there is no implementation skill {s['agent']!r}.")
 
     root = get(name, "")
     if root["kind"] != "flow":
@@ -516,7 +516,7 @@ class _Run:
         values = self.values(step, ctx)
         skill = routines.skills(self.project, self.data_dir, routines.persona_of(ctx.routine["name"])).get(step["agent"])
         if skill is None:
-            raise _Fail(f"there is no build skill {step['agent']!r}")
+            raise _Fail(f"there is no implementation skill {step['agent']!r}")
         try:
             pack = pb._load_pack(stages.DEFAULT["build"])
             before = pb._dirty(self.project)
@@ -575,7 +575,7 @@ class _Run:
             jobfile = str(self.folder / f"job-{n}.md")
             Path(jobfile).write_text(text)
         else:
-            raise _Fail("a build step needs input.job, or other input to make its job from")
+            raise _Fail("an implementation step needs input.job, or other input to make its job from")
         self.begin(ctx)
         session = f"flow-{self.state['run_id']}-{n}"
         argv = ["--routine", step["run"], "--job", jobfile, "--root", str(self.project)]
@@ -613,11 +613,11 @@ class _Run:
         if error is None and pb.passed(final):
             node["status"], node["note"] = "pass", ""
         else:
-            node["status"], node["note"] = "fail", error or final.get("outcome") or "the build did not pass"
+            node["status"], node["note"] = "fail", error or final.get("outcome") or "the implementation did not pass"
         self.charge(node, final.get("headless", []))
 
     def build_report(self, final: dict) -> None:
-        """The build's own report.md, as `build-wait` writes it; the calling session's cost belongs to no flow child."""
+        """The implementation's own report.md, as `implement-wait` writes it; the calling session's cost belongs to no flow child."""
         costs, err = None, None
         try:
             stages_cost, missing = runner.headless_costs(final, ledger.load_rates())

@@ -74,7 +74,7 @@ class Builds(unittest.TestCase):
         self.assertEqual(builds.default(), '')
         with self.assertRaises(ValueError):
             builds.set_default('a b', None)
-        with self.assertRaisesRegex(ValueError, 'no build routine'):
+        with self.assertRaisesRegex(ValueError, 'no implementation routine'):
             builds.set_default('nope', None)
 
     def _project(self, name, routine):

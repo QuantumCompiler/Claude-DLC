@@ -69,11 +69,11 @@ def list_runs(data_dir: Path, project: str | None = None) -> list[dict]:
         if not state or "rules" not in state:
             continue
         out.append({"session": session, "run": state.get("run_id") or "", "title": state["rules"].get("title", "?"),
-                    "kind": state.get("kind", "port"), "started": state.get("started", ""),
+                    "kind": {"build": "implementation"}.get(state.get("kind", "port"), state.get("kind", "port")), "started": state.get("started", ""),
                     "project": state.get("project", ""), "result": _result(state),
                     "key": key(state.get("project"), state.get("project_key")),
                     "rounds": state.get("rounds", 0), "outcome": state.get("outcome")})
-        if state.get("flow_run"):  # a build a flow ran
+        if state.get("flow_run"):  # an implementation a flow ran
             out[-1]["parent"] = state["flow_run"]
     for row in out:
         row["name"] = key.name(row["key"], row["project"])
@@ -82,7 +82,7 @@ def list_runs(data_dir: Path, project: str | None = None) -> list[dict]:
         if (states.get(session) or {}).get("run_id") == run:
             continue
         text = _text(report) or ""
-        head = re.match(r"Orchestra (\w+) report: (.*)", text)
+        head = re.match(r"Orchestra (\w+) report: (.*)", text)  # "build" in a report written before the rename
         result = re.search(r"^RESULT: (pass|fail)( \(last fix not reviewed\))?", text, re.M)
         stamp = re.match(r"(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)", run)
         # an earlier run of a session, in most cases in the folder its latest one is in
@@ -90,7 +90,7 @@ def list_runs(data_dir: Path, project: str | None = None) -> list[dict]:
         recorded = (_text(report.parent / "project_key") or "").strip()
         own = key(where, recorded or (states.get(session) or {}).get("project_key"))
         out.append({"session": session, "run": run, "title": head.group(2) if head else run,
-                    "kind": head.group(1) if head else "", "project": where, "key": own,
+                    "kind": ("implementation" if head.group(1) == "build" else head.group(1)) if head else "", "project": where, "key": own,
                     "name": key.name(own, where),
                     "started": "{}-{}-{}T{}:{}:{}Z".format(*stamp.groups()) if stamp else "",
                     "result": ("unreviewed" if result.group(2) else result.group(1)) if result else "unfinished", "rounds": None, "outcome": None})

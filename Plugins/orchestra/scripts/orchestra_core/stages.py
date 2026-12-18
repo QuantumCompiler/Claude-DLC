@@ -12,8 +12,8 @@ from pathlib import Path
 from . import packs, personas
 
 ROLES = ("inventory", "draft", "step_up", "review")
-DEFAULT = {"build": "foundry:build", "port": "foundry:port"}
-NEEDS = ("Builds and ports need the Foundry plugin, which holds their agents and prompts: install it "
+DEFAULT = {"build": "foundry:implement", "port": "foundry:port"}
+NEEDS = ("Implementations and ports need the Foundry plugin, which holds their agents and prompts: install it "
          "(`claude plugin install foundry@foundry-local`, or scripts/install.sh --plugins).")
 
 

@@ -349,7 +349,7 @@ def _count_records(folder: Path, pattern: str, key: str) -> int:
 
 
 def _count_runs(data_dir: Path, key: str) -> int:
-    """Build runs of the project: the run folders that name its key."""
+    """Implementation runs of the project: the run folders that name its key."""
     n = 0
     for p in (data_dir / "playbook").glob("*/*/project_key"):
         try:
@@ -360,7 +360,7 @@ def _count_runs(data_dir: Path, key: str) -> int:
 
 
 def registry_summary(data_dir: Path, key: str) -> list[dict]:
-    """Counts only: the build runs and measured runs in this data folder that carry the key."""
+    """Counts only: the implementation runs and measured runs in this data folder that carry the key."""
     return [{"label": "runs", "value": _count_runs(data_dir, key)},
             {"label": "measured runs", "value": _count_records(data_dir / "runs", "*/*.json", key)}]
 

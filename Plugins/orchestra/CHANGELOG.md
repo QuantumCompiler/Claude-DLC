@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.22.0
+
+- **Builds are now implementations.** The one-turn run's commands are `implement-start`, `implement-runner` and
+  `implement-wait`; the old `build-*` names still work for two releases. A routine's `kind` is `implementation`
+  (`build` is still read), and `build_routine` is now `implementation_routine`, in a conduct routine, its units, the
+  project's `.claude/orchestra/defaults.json` and your `app-defaults.json`. The old key is still read, and your own
+  default moves to the new key the first time it is read. The report's heading reads "Orchestra implementation report";
+  runs written before still show as implementations. Routines and skills are "implementation routines" and
+  "implementation skills" (a persona's `implementation-skills/` folder, as well as `build-skills/`). `orchestra:build`
+  stays as an alias of `foundry:implement`. Technical builds (npm, Vite, Xcode) keep their name.
+
 ## 0.21.6
 
 - **A temporary probe: which surfaces ask for the ◆ Orchestra band.** The iPhone shows the session but not the button, so

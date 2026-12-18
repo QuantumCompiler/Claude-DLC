@@ -1,6 +1,6 @@
 ---
 name: run
-description: Orchestra playbook run for a persona's stage pack. Called by a persona's skill (foundry:build, foundry:port); not for direct use.
+description: Orchestra playbook run for a persona's stage pack. Called by a persona's skill (foundry:implement, foundry:port); not for direct use.
 argument-hint: --pack <plugin>:<job> <the job's arguments>
 user-invocable: false
 allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/orchestra.py" *), Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/playbook_check.py" *)
@@ -10,7 +10,7 @@ allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/orchestra.py" *), Bas
 
 You are only the dispatcher of this playbook. If the output above says it could not start, report why and stop.
 
-Most runs are **one turn**: the output above says Orchestra's runner carries out every stage, and its next step is a `build-wait` command. Run that command with Bash, with timeout 600000, in the foreground. If it says the run is still going, run the same command again; nothing else. When the run is over it prints the report: pass it on unchanged.
+Most runs are **one turn**: the output above says Orchestra's runner carries out every stage, and its next step is a `implement-wait` command. Run that command with Bash, with timeout 600000, in the foreground. If it says the run is still going, run the same command again; nothing else. When the run is over it prints the report: pass it on unchanged.
 
 Otherwise (the output asks for an Agent call), follow the "next step" instructions exactly, one at a time, until the run is over:
 - An Agent call: use the subagent_type and the one-word prompt given (Orchestra fills in the real prompt), in the foreground if you can. The next step then comes back with the agent's result.

@@ -43,9 +43,9 @@ def with_routine(values: dict, routine: dict | None) -> dict:
 
 
 def _persona_builds(pid: str, title: str) -> str:
-    """'<Title>'s routines (<id>:a, <id>:b): foundry:build --routine <id>:<name> ...' for a persona that has routines."""
+    """'<Title>'s routines (<id>:a, <id>:b): foundry:implement --routine <id>:<name> ...' for a persona that has routines."""
     names = [f"{pid}:{n}" for n in personas.routine_files(pid)]
-    return (f"{title}'s routines ({', '.join(names)}): foundry:build --routine {pid}:<name> with --job and --files "
+    return (f"{title}'s routines ({', '.join(names)}): foundry:implement --routine {pid}:<name> with --job and --files "
             "for the item")
 
 
@@ -58,9 +58,9 @@ def routine_lines(routine: dict, verify_cmd: str, session_model: str | None) -> 
         lines.append(f"- Each {unit}'s session runs {routine['unit_skill']} first, for its {unit}: say so in its <TASK>.")
     units = routine.get("units") or []
     if routine.get("build_routine"):
-        own = " A unit listed below that names its own build routine uses that one instead." if any(
+        own = " A unit listed below that names its own implementation routine uses that one instead." if any(
             u.get("build_routine") for u in units) else ""
-        lines.append(f"- Each {unit}'s session builds every item with foundry:build --routine {routine['build_routine']} "
+        lines.append(f"- Each {unit}'s session builds every item with foundry:implement --routine {routine['build_routine']} "
                      f"(with --job and --files for the item): say so in its <TASK>.{own}")
     if routine.get("persona"):
         pid = routine["persona"]
@@ -81,7 +81,7 @@ def routine_lines(routine: dict, verify_cmd: str, session_model: str | None) -> 
         else:
             line += f"title its session by the pattern, from the {unit}'s name {u['name']!r}"
         if u.get("build_routine"):
-            line += (f"; put foundry:build --routine {u['build_routine']} in that session's <TASK> "
+            line += (f"; put foundry:implement --routine {u['build_routine']} in that session's <TASK> "
                      "(with --job and --files for the item)")
         if pid:
             line += f"; it works as {t}"
@@ -110,14 +110,14 @@ def routine_lines(routine: dict, verify_cmd: str, session_model: str | None) -> 
 
 
 def units_text(routine: dict) -> str:
-    """A conduct routine's units (each with the build routine it gets) and standing sessions, one per line."""
+    """A conduct routine's units (each with the implementation routine it gets) and standing sessions, one per line."""
     units, standing = routine.get("units") or [], routine.get("standing") or []
     lines = [f"Conduct routine {routine['name']}: {len(units)} {routine['unit']} unit(s), {len(standing)} standing session(s)."]
     named = bool(routine.get("persona") or any(u.get("persona") for u in units))
     for u in units:
         build = u.get("build_routine") or routine.get("build_routine") or "none"
         line = (f"  {u['name']}: folder {u.get('folder') or '-'}; title {u.get('title') or '(by the pattern)'}; "
-                f"build routine {build}")
+                f"implementation routine {build}")
         if named:
             line += f"; persona {u.get('persona') or routine.get('persona') or '-'}"
         lines.append(line)

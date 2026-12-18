@@ -42,7 +42,7 @@ class AppData(unittest.TestCase):
 
     def test_a_draft_with_a_problem_is_not_saved(self):
         for kind, name, text, why in (
-                ("build-routine", "item", ROUTINE, "no build skill named style"),
+                ("build-routine", "item", ROUTINE, "no implementation skill named style"),
                 ("build-routine", "x", 'name = "x"\n', "needs a check"),
                 ("build-skill", "other", SKILL, "must be the draft's name"),
                 ("rules", "r", "# R\n## Job\nDo it.\n", "## Files"),
@@ -60,6 +60,20 @@ class AppData(unittest.TestCase):
         self.assertIn("error", appdata.set_default(self.data, self.project, "nope"))
         self.assertEqual(appdata.library(self.data, self.project)["default"], "item")
         self.assertEqual(appdata.set_default(self.data, self.project, ""), {"default": ""})
+
+    def test_the_old_names_still_read_and_the_default_key_moves(self):
+        r = routines.parse_routine('name = "a"\nkind = "implementation"\ncheck = ["true"]\n')
+        self.assertEqual(r["kind"], "build")  # the engine's own word; "build" in a file is read the same
+        c = routines.parse_routine('name = "c"\nkind = "conduct"\nunit = "item"\nimplementation_routine = "a"\n'
+                                   '[[units]]\nname = "u"\nimplementation_routine = "a"\n')
+        self.assertEqual(c["build_routine"], "a")
+        self.assertEqual(c["units"][0]["build_routine"], "a")
+        (self.data / "app-defaults.json").write_text('{"build_routine": "item"}\n')
+        self.assertEqual(appdata.default_routine(self.data, None), "item")
+        self.assertEqual(json.loads((self.data / "app-defaults.json").read_text()), {"implementation_routine": "item"})
+        (self.project / ".claude" / "orchestra").mkdir(parents=True)
+        (self.project / ".claude" / "orchestra" / "defaults.json").write_text('{"build_routine": "p"}')
+        self.assertEqual(appdata.project_default(self.project), "p")
 
     def test_nothing_is_written_over(self):
         self.save("rules", "item", RULES)

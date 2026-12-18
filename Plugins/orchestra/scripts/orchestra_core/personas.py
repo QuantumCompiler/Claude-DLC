@@ -1,6 +1,6 @@
-"""Persona plugins: finding them and reading their routines and build skills (docs/routines-design.md).
+"""Persona plugins: finding them and reading their routines and implementation skills (docs/routines-design.md).
 
-A persona is a plugin with a `persona.json`. Its own routines are `<plugin>/routines/<name>.toml` and the build skills
+A persona is a plugin with a `persona.json`. Its own routines are `<plugin>/routines/<name>.toml` and the implementation skills
 they name are `<plugin>/build-skills/<name>.md`; Orchestra runs them as `<id>:<name>` for the personas switched on in
 the setting `personas.enabled`. A persona is found as `packs.find_plugin` finds a plugin: beside Orchestra, else its
 newest installed copy, never at a path a caller gives.
@@ -123,4 +123,4 @@ def routine_files(pid: str) -> dict[str, Path]:
 
 
 def skill_files(pid: str) -> dict[str, Path]:
-    return files(pid, "build-skills", ".md")
+    return {**files(pid, "build-skills", ".md"), **files(pid, "implementation-skills", ".md")}  # build-skills: the old name
