@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
-  ActionBar, AppShell, Badge, Banner, Button, Card, Code, Dialog, Diff, EmptyState, Grid, Icon, IconButton, LevelBadge, LinkCard, Markdown, Mono, PageHeader, Panel,
+  ActionBar, AppShell, Badge, Banner, Button, Card, Code, CollapsibleSection, RunsList, type RunRow, Dialog, Diff, EmptyState, Grid, Icon, IconButton, LevelBadge, LinkCard, Markdown, Mono, PageHeader, Panel,
   Progress, QrCode, SearchBar, Section, Segmented, Select, SideNav, Spinner, Stack, StatCard, TabBar, Table, Tabs, TextArea, TextField, Toast, Toggle,
   useTheme, type Column, type IconName, type Level, type Theme,
 } from '@ink/react'
@@ -15,6 +15,7 @@ const SECTIONS = [
   { id: 'cards', label: 'Cards and badges', icon: 'home' as const, group: 'Components' },
   { id: 'more', label: 'Segmented, QR code, footer bar', icon: 'sliders' as const, group: 'Components' },
   { id: 'tables', label: 'Tables', icon: 'list' as const, group: 'Components' },
+  { id: 'runs-list', label: 'Runs list', icon: 'list' as const, group: 'Components' },
   { id: 'feedback', label: 'Feedback', icon: 'info' as const, group: 'Components' },
   { id: 'dialog', label: 'Dialog', icon: 'clip' as const, group: 'Components' },
   { id: 'icons', label: 'Icons and tab bar', icon: 'sparkle' as const, group: 'Components' },
@@ -44,6 +45,7 @@ export function Gallery() {
       <Cards />
       <More />
       <Tables />
+      <RunsListDemo />
       <Feedback />
       <DialogDemo />
       <Icons />
@@ -350,6 +352,38 @@ const RUNS: Run[] = [
   { id: '0aa41f2', job: '#944 Settings page', routine: 'sovereign-item', status: 'passed', cost: 0.27, findings: [] },
 ]
 const STATUS = { passed: <Badge tone="ok" dot>Passed</Badge>, failed: <Badge tone="bad" dot>Failed</Badge>, running: <Badge tone="info"><Spinner label="Running" /> Running</Badge> }
+
+const HOUR = 3600_000
+const ago = (ms: number) => new Date(Date.now() - ms).toISOString()
+type SampleRow = RunRow & { parent?: string }
+const run = (id: string, title: string, kind: string, result: string, ms: number, extra: Partial<SampleRow> = {}): SampleRow =>
+  ({ session: 's1', run: id, title, kind, started: ago(ms), project: '/work/atlas', name: 'atlas', result, ...extra })
+const SAMPLE_RUNS: SampleRow[] = [
+  run('r1', 'Fix cache eviction', 'change', 'pass', 0.5 * HOUR),
+  run('r2', 'Fix cache eviction', 'change', 'fail', 1 * HOUR),
+  run('r3', 'Fix cache eviction', 'change', 'fail', 2 * HOUR),
+  run('f1', 'Release 0.9', 'flow', 'fail', 3 * HOUR),
+  run('f1a', 'Write notes', 'change', 'pass', 3 * HOUR - 60_000, { parent: 'f1' }),
+  run('f1b', 'Publish', 'change', 'fail', 3 * HOUR - 120_000, { parent: 'f1' }),
+  run('r4', 'Sync tokens', 'change', 'unfinished', 0.1 * HOUR, { running: true }),
+  run('r5', 'Quick try', 'change', 'pass', 4 * HOUR, { name: '', project: '' }),
+  run('r6', 'Settings page', 'change', 'pass', 26 * HOUR),
+  run('r7', 'Release notes', 'change', 'unreviewed', 24 * 7 * HOUR),
+]
+const SAMPLE_COSTS = [{ session: 's1', last: ago(HOUR), total_usd: 1.37 }, { session: 's2', last: ago(26 * HOUR), total_usd: 0.4123 }]
+
+function RunsListDemo() {
+  return (
+    <Section id="runs-list" title="Runs list">
+      <Stack gap={4}>
+        <RunsList rows={SAMPLE_RUNS} costs={SAMPLE_COSTS} empty="No runs yet." storageKey="gallery-runs" previousOpen onOpen={() => {}} />
+        <CollapsibleSection title="Collapsible section" count={3} aside={<Badge>aside</Badge>} storageKey="gallery-collapsible">
+          <Card>Opens and closes with Enter or Space; the choice is remembered on this page.</Card>
+        </CollapsibleSection>
+      </Stack>
+    </Section>
+  )
+}
 
 function Tables() {
   const [tab, setTab] = useState('all')
