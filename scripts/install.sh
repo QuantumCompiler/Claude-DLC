@@ -8,7 +8,9 @@
 #   --mcps       The MCP servers in MCP/: missing submodules are checked out,
 #                then each is registered with Claude Code at user scope.
 #   --plugins    The plugins in Plugins/: each folder's marketplace is added
-#                again and its plugins installed at user scope.
+#                again and its plugins installed at user scope. Also copies
+#                scripts/orchestra-statusline.sh to ~/.claude/orchestra-statusline.sh,
+#                a status line command whose path survives Orchestra upgrades.
 #   --skills     The skills in Skills/: each is linked into ~/.claude/skills.
 #   --dry-run    Print what would run, change nothing.
 #   -h, --help   This help.
@@ -136,6 +138,9 @@ install_plugins() {
       fail "$(basename "$dir") has no .claude-plugin/marketplace.json"
     fi
   done
+  # A path with no version in it, for a settings.json "statusLine" command.
+  run mkdir -p "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+  run cp "$root/scripts/orchestra-statusline.sh" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/orchestra-statusline.sh"
 }
 
 install_mcps() {
