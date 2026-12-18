@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import s from './Collapsible.module.css'
 
 const PREFIX = 'ink:section:'
@@ -26,12 +26,19 @@ function remember(key: string | undefined, open: boolean) {
 /**
  * A `Section` whose title is a button that opens and closes it. With `storageKey` the choice is remembered per page
  * (`localStorage`, `ink:section:<storageKey>`, read once on mount). A closed section does not render its children.
+ * `onOpenChange` is called once after mount with the starting state and after every change.
  */
-export function CollapsibleSection({ title, aside, count, defaultOpen = true, storageKey, children }: {
-  title: ReactNode; aside?: ReactNode; count?: number; defaultOpen?: boolean; storageKey?: string; children: ReactNode
+export function CollapsibleSection({ title, aside, count, defaultOpen = true, storageKey, onOpenChange, children }: {
+  title: ReactNode; aside?: ReactNode; count?: number; defaultOpen?: boolean; storageKey?: string
+  onOpenChange?: (open: boolean) => void; children: ReactNode
 }) {
   const [open, setOpen] = useState(() => remembered(storageKey) ?? defaultOpen)
   const id = useId()
+  const onOpenChangeRef = useRef(onOpenChange)
+  onOpenChangeRef.current = onOpenChange
+  useEffect(() => {
+    onOpenChangeRef.current?.(open)
+  }, [open])
   const toggle = () => {
     remember(storageKey, !open)
     setOpen(!open)

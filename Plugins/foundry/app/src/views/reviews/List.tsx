@@ -64,6 +64,7 @@ export function ReviewsList({ onInbox }: { onInbox: (n: number) => void }) {
   const [answer, setAnswer] = useState<{ query: string; hits: ReviewHits | null } | null>(null)
   const [pick, setPick] = useState<Record<string, true>>({})
   const [confirming, setConfirming] = useState(false)
+  const [previousOpen, setPreviousOpen] = useState(false)
   const [msg, setMsg] = useState<DoneMsg | null>(null)
 
   const load = () => {
@@ -109,18 +110,29 @@ export function ReviewsList({ onInbox }: { onInbox: (n: number) => void }) {
     return gs
   }, [data, repo, hits, sort])
 
-  // Only what is shown can be selected: a filter or search change drops the rest.
-  const keys = groups.map(g => g.key)
+  // The reviews whose newest run started today stay in plain rows; the others go under "Previous reviews".
+  const midnight = new Date().setHours(0, 0, 0, 0) / 1000
+  const recent = groups.filter(g => (g.runs[0].started_at || 0) >= midnight)
+  const previous = groups.filter(g => (g.runs[0].started_at || 0) < midnight)
+
+  // The section reports its state on every mount and toggle; with no section it counts as closed.
+  const hasPrevious = previous.length > 0
+  useEffect(() => { if (!hasPrevious) setPreviousOpen(false) }, [hasPrevious])
+  const previousShown = hasPrevious && previousOpen
+
+  // Only what is shown can be selected: a filter or search change, or a closed section, drops the rest.
+  const keys = recent.concat(previousShown ? previous : []).map(g => g.key)
   const keyList = keys.join('\n')
   useEffect(() => {
+    if (Object.keys(pick).some(k => !keys.includes(k))) setConfirming(false)
     setPick(p => {
       const kept = Object.keys(p).filter(k => keys.includes(k))
-      return kept.length === Object.keys(p).length ? p : Object.fromEntries(kept.map(k => [k, true as const]))
+      return kept.length !== Object.keys(p).length ? Object.fromEntries(kept.map(k => [k, true as const])) : p
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keyList])
 
-  const picked = groups.filter(g => pick[g.key])
+  const picked = groups.filter(g => pick[g.key] && keys.includes(g.key))
   const toggle = (key: string, on: boolean) => {
     setPick(p => {
       const next = { ...p }
@@ -148,11 +160,6 @@ export function ReviewsList({ onInbox }: { onInbox: (n: number) => void }) {
   const chooseRepo = (v: string) => { setStoredRepo(v) }
   const nRuns = picked.reduce((n, g) => n + g.runs.length, 0)
   const elsewhere = data && hits && repo !== 'all' ? data.reviews.filter(r => r.repo_id !== repo && hits.runs[r.run_id]).length : 0
-
-  // The reviews whose newest run started today stay in plain rows; the others go under "Previous reviews".
-  const midnight = new Date().setHours(0, 0, 0, 0) / 1000
-  const recent = groups.filter(g => (g.runs[0].started_at || 0) >= midnight)
-  const previous = groups.filter(g => (g.runs[0].started_at || 0) < midnight)
 
   const row = (g: RunGroup) => {
     const r = g.runs[0]
@@ -227,7 +234,8 @@ export function ReviewsList({ onInbox }: { onInbox: (n: number) => void }) {
             {previous.length > 0 && (
               // Remounted when a search starts or ends, so a search with hits opens it whatever was remembered.
               <CollapsibleSection key={hits ? 'search' : 'plain'} title="Previous reviews" count={previous.length}
-                storageKey={hits ? undefined : 'foundry-reviews:previous'} defaultOpen={!!hits}>
+                storageKey={hits ? undefined : 'foundry-reviews:previous'} defaultOpen={!!hits}
+                onOpenChange={setPreviousOpen}>
                 {previous.map(row)}
               </CollapsibleSection>
             )}

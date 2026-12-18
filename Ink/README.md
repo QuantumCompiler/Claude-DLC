@@ -32,12 +32,15 @@ In a page: import `@ink/tokens/tokens.css`, then `@ink/react/base.css`, then com
 - `npm run contrast` must pass after any color change.
 - The theme follows the system unless the page sets `data-theme="light"` or `"dark"` on `<html>` (`useTheme`).
 
-## Components (0.9.0)
+## Components (0.10.0)
 
 `AppShell`, `SideNav`, `Tabs`, `PageHeader`; `Button`, `IconButton`; `TextField`, `SearchBar` (press `/` to
 focus it), `Select`, `Toggle`; `Card`, `Panel`, `StatCard`, `LinkCard` (a card that is one link); `Badge`, `LevelBadge`; `Table` (sortable);
 `ActionBar` (sticks to the bottom of the viewport), `Banner`, `EmptyState`, `Progress`, `Spinner`, `Toast`; `Stack`, `Grid`, `Section`,
 `CollapsibleSection`, `Mono`; `RunsList`; `Icon`.
+
+Added in 0.10.0: `CollapsibleSection` takes `onOpenChange(open)`, called once after mount with the starting state and
+after every change.
 
 Added in 0.9.0: `CollapsibleSection` (a `Section` whose title is a button; `storageKey` remembers it per page in
 `localStorage`) and `RunsList` (Orchestra's runs list: folded repeats and flow steps, "Recent runs" and "Previous runs"
