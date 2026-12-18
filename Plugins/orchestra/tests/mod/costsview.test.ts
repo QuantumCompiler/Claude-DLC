@@ -1,16 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import {
-  byProject,
-  groupByDay,
-  perDay,
-  projectName,
-  sortSessions,
-  splitRecent,
-  stackOrder,
-  tokens,
-  usd,
-} from '../../app/src/views/costsView'
+import { formatDay as dayLabel, formatTokens as tokens, formatUsd as usd } from '../../app/vendor/ink/react/format'
+import { byProject, perDay, projectName, splitRecent, stackOrder } from '../../app/src/views/costsView'
 import type { Session } from '../../app/src/views/costsView'
 
 const at = (day: number, hour = 12) => new Date(2026, 11, day, hour).toISOString()
@@ -101,32 +92,11 @@ test('byProject: sorted by cost, string money, no-figure sessions count zero', (
   expect(rows[1].color).toBe(1)
 })
 
-test('sortSessions: by cost and by started, without changing the input', () => {
-  const list = [
-    session('a', { total_usd: 1, start: at(15) }),
-    session('b', { total_usd: '3', start: at(16) }),
-    session('c', { total_usd: 2, start: at(17) }),
-  ]
-  expect(sortSessions(list, 'cost', 'desc').map(s => s.session)).toEqual(['b', 'c', 'a'])
-  expect(sortSessions(list, 'cost', 'asc').map(s => s.session)).toEqual(['a', 'c', 'b'])
-  expect(sortSessions(list, 'started', 'desc').map(s => s.session)).toEqual(['c', 'b', 'a'])
-  expect(list.map(s => s.session)).toEqual(['a', 'b', 'c'])
-})
-
-test('groupByDay: headings and day totals', () => {
+test('dayLabel: Today, Yesterday, else the short date', () => {
   const now = new Date(2026, 11, 18, 12)
-  const groups = groupByDay(
-    [
-      session('a', { start: at(18), total_usd: 2 }),
-      session('b', { start: at(18, 9), total_usd: '3' }),
-      session('c', { start: at(17), total_usd: 1 }),
-      session('d', { start: at(10), total_usd: 1 }),
-    ],
-    now,
-  )
-  expect(groups.map(g => g.heading)).toEqual(['Today', 'Yesterday', 'Thu, Dec 10'])
-  expect(groups[0].total).toBe(5)
-  expect(groups[0].sessions).toHaveLength(2)
+  expect(dayLabel(new Date(2026, 11, 18, 9), now)).toBe('Today')
+  expect(dayLabel(new Date(2026, 11, 17, 9), now)).toBe('Yesterday')
+  expect(dayLabel(new Date(2026, 11, 10, 9), now)).toBe('Thu, Dec 10')
 })
 
 test('splitRecent: today is Recent, the rest Previous', () => {

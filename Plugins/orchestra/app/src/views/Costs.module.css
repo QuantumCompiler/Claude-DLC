@@ -1,33 +1,13 @@
-.wrap { overflow: auto; max-height: calc(var(--ink-row-height) * 16); container-type: inline-size; }
-.table { width: 100%; table-layout: auto; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.table th { position: sticky; top: 0; z-index: 1; background: var(--ink-surface-1); text-align: left; font-size: var(--ink-text-s); font-weight: var(--ink-weight-strong); color: var(--ink-text-dim); height: var(--ink-row-height); padding: 0 var(--ink-space-3); border-bottom: var(--ink-border) solid var(--ink-line); white-space: nowrap; }
-.table td { height: var(--ink-row-height); padding: var(--ink-space-1) var(--ink-space-3); border-bottom: var(--ink-border) solid var(--ink-line); white-space: nowrap; }
-.row:hover td { background: var(--ink-surface-hover); }
-.num { text-align: right !important; font-variant-numeric: tabular-nums; }
-.chev { width: var(--ink-row-height); padding-left: var(--ink-space-1) !important; padding-right: 0 !important; }
-.sort, .toggle { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; display: inline-flex; gap: var(--ink-space-1); align-items: center; }
-.num .sort { flex-direction: row-reverse; }
-.toggle { color: var(--ink-text-dim); }
-.mark { color: var(--ink-text-faint); font-size: var(--ink-text-s); }
-.day th { text-align: left; background: var(--ink-surface-2); color: var(--ink-text); position: static; }
-.dayHead { display: flex; justify-content: space-between; gap: var(--ink-space-3); }
-.detail td { white-space: normal; padding: var(--ink-space-3); background: var(--ink-surface-1); }
-.detail .kinds td, .detail .kinds th { white-space: nowrap; }
 .detailBody { display: flex; flex-direction: column; gap: var(--ink-space-3); }
+.kinds td, .kinds th { white-space: nowrap; }
 .faint { color: var(--ink-text-dim); }
 .chartHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ink-space-2) var(--ink-space-3); margin-bottom: var(--ink-space-2); }
 .chartTitle { margin: 0; font-size: var(--ink-text-m); font-weight: var(--ink-weight-strong); line-height: var(--ink-leading-tight); }
 
-.sr { position: absolute; width: var(--ink-border); height: var(--ink-border); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .wideChart { min-width: 0; }
 .wideChart h4:not(.chartTitle) { display: none; }
 .stackRow { min-width: 0; }
-.table td.project { min-width: 0; max-width: 0; width: 40%; overflow: hidden; text-overflow: ellipsis; }
 
 @media (min-width: 48rem) {
   .wideChart { grid-column: span 2; }
-}
-
-@container (max-width: 35rem) {
-  .wide { display: none; }
 }
