@@ -80,6 +80,37 @@ def load_runs(data_dir: Path, task: str) -> list[dict]:
     return runs
 
 
+def is_measured(run) -> bool:
+    if not isinstance(run, dict) or run.get("orchestra") not in ("on", "off") or run.get("check") not in CHECKS:
+        return False
+    cost = run.get("total_usd")
+    if isinstance(cost, bool) or not isinstance(cost, (int, float, str)):
+        return False
+    try:
+        return Decimal(cost).is_finite()
+    except (ArithmeticError, ValueError):
+        return False
+
+
+def read_runs(data_dir: Path, task: str) -> tuple[list[dict], list[str]]:
+    """The measured runs of a task folder, and the names of files that look like a run record but are not whole.
+    Other JSON files (a playbook run's input.json and state.json) are not run records and are passed over."""
+    check_task(task)
+    folder = runs_dir(data_dir) / task
+    measured, unfit = [], []
+    for path in sorted(folder.glob("*.json")):
+        try:
+            run = json.loads(path.read_text())
+        except (OSError, ValueError) as exc:
+            raise LedgerError(f"damaged run record {path}: {exc}") from exc
+        if is_measured(run):
+            run["_path"] = str(path)
+            measured.append(run)
+        elif isinstance(run, dict) and "orchestra" in run:
+            unfit.append(path.name)
+    return measured, unfit
+
+
 def summarize(runs: list[dict]) -> dict | None:
     if not runs:
         return None

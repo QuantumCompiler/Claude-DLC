@@ -21,6 +21,8 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
+from datetime import datetime, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
@@ -69,6 +71,17 @@ def unquote_path(path: str) -> str:
     if '..' in unquote(path).split('/') or any(c in path for c in '\r\n '):
         raise hub.HubError('bad path')
     return path
+
+
+def log_failure(data_dir: Path) -> None:
+    """Appends the traceback being handled, with the time, to <data>/logs/page-server.log; a write error is ignored."""
+    try:
+        folder = data_dir / 'logs'
+        folder.mkdir(parents=True, exist_ok=True)
+        with open(folder / 'page-server.log', 'a') as out:
+            out.write(f"{datetime.now(timezone.utc).isoformat(timespec='seconds')}\n{traceback.format_exc()}\n")
+    except OSError:
+        pass
 
 
 def make_handler(token: str, page: str, port_box: list, data_dir: Path, project: Path | None, seen: list,
@@ -231,7 +244,23 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
             except (hub.HubError, OSError) as exc:
                 return self._json(502, {'error': str(exc)})
 
+        def _guarded(self, handle):
+            """Runs a GET or POST; an unexpected error in an /api/ view answers 500 and is logged, not a dropped connection."""
+            try:
+                return handle()
+            except Exception as exc:
+                if not urlparse(self.path).path.startswith('/api/'):
+                    raise
+                log_failure(data_dir)
+                return self._json(500, {'error': f"Orchestra could not build this page ({type(exc).__name__}: {exc})."})
+
         def do_GET(self):
+            return self._guarded(self._get)
+
+        def do_POST(self):
+            return self._guarded(self._post)
+
+        def _get(self):
             if urlparse(self.path).path.startswith('/p/'):
                 return self._plugin('GET')
             if remote and self._local_name() and not self._signed_in() and urlparse(self.path).path == '/':
@@ -285,7 +314,7 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._json(400, {'error': 'not an artifact address'})
             return self._json(200, {'ok': open_artifact(art_id)})
 
-        def do_POST(self):
+        def _post(self):
             if remote and self._local_name() and urlparse(self.path).path == '/signin':
                 return self._sign_in()
             if urlparse(self.path).path.startswith('/p/'):

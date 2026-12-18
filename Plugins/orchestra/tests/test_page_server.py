@@ -178,6 +178,40 @@ class SettingsPageServerTest(unittest.TestCase):
         self.assertEqual(self.proc.returncode, 0)
 
 
+class UnexpectedErrorTest(unittest.TestCase):
+    def test_a_view_that_raises_answers_500_json_and_is_logged(self):
+        import threading
+        from http.server import ThreadingHTTPServer
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        import page_server as ps
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        data = Path(tmp.name) / 'data'
+
+        def broken(_data):
+            raise KeyError('orchestra')
+        old = ps.views.measurements
+        ps.views.measurements = broken
+        self.addCleanup(setattr, ps.views, 'measurements', old)
+        port_box = [0]
+        server = ThreadingHTTPServer(('127.0.0.1', 0), ps.make_handler('tok', '', port_box, data, None, [0.0]))
+        server.daemon_threads = True
+        port_box[0] = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        c = http.client.HTTPConnection('127.0.0.1', port_box[0], timeout=20)
+        c.request('GET', '/api/measurements', headers={'Host': f'127.0.0.1:{port_box[0]}', 'X-Token': 'tok'})
+        r = c.getresponse()
+        body = json.loads(r.read())
+        c.close()
+        self.assertEqual(r.status, 500)
+        self.assertEqual(body, {'error': "Orchestra could not build this page (KeyError: 'orchestra')."})
+        log = (data / 'logs' / 'page-server.log').read_text()
+        self.assertIn('KeyError', log)
+        self.assertIn('Traceback', log)
+
+
 class OpenArtifactTest(unittest.TestCase):
     def setUp(self):
         sys.path.insert(0, str(ROOT / 'scripts'))
