@@ -1,7 +1,6 @@
-import { Card, Grid, Mono, PageHeader, Section, Stack, StatCard } from '@ink/react'
+import { Card, Grid, Mono, PageHeader, RunsList, Section, Stack, StatCard } from '@ink/react'
 import { Loader } from '../Loader'
 import { money, usePoll, useScoped, when } from '../lib'
-import { RunsTable } from '@ink/react'
 import { openRun } from './Runs'
 import type { RunRow } from './Runs'
 
@@ -44,7 +43,7 @@ export function Home() {
                 </Card>
               )}
               <Section title="Latest runs">
-                <RunsTable rows={d.runs} onOpen={openRun} when={when} empty="No playbook runs yet." />
+                <RunsList rows={d.runs} onOpen={openRun} storageKey="orchestra-home" tabs={false} empty="No playbook runs yet." />
               </Section>
             </Stack>
           )

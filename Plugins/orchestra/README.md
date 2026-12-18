@@ -258,8 +258,8 @@ Every figure is computed from Claude Code's own session records and the prices i
 
 | Page | Shows |
 | --- | --- |
-| Home | On or off, the latest session's cost, the latest playbook runs |
-| Runs | Every `/foundry:run implement` and `/foundry:run port` run with its result, repeats and a flow's steps folded under one row, grouped by day with each day's counts and cost, and tabs for All, Needs attention and Passed (scratch runs hidden until you ask); open one for its report, checks, reviews, diff and brief |
+| Home | On or off, the latest session's cost, the latest playbook runs in a compact list (the Runs page's list without tabs or the scratch switch, in "Recent runs" and "Previous runs" sections that fold and remember their state) |
+| Runs | Every `/foundry:run implement` and `/foundry:run port` run with its result, repeats and a flow's steps folded under one row, in "Recent runs" and "Previous runs" sections that fold and remember their state, grouped by day with each day's counts and cost, and tabs for All, Needs attention and Passed (scratch runs hidden until you ask); open one for its report, checks, reviews, diff and brief |
 | Costs | The 30 sessions Orchestra saw most recently, by model, agent and token kind |
 | Measurements | Recorded on and off runs per task, and what `/orchestra:create tune` would propose |
 | Activity | The read gate's, output filter's and Digest's latest decisions |
