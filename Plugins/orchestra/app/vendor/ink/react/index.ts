@@ -17,5 +17,6 @@ export { Banner, EmptyState, Progress, Spinner, Toast } from './components/Feedb
 export { Stack, Grid, Section, Mono } from './components/Layout'
 export { CollapsibleSection } from './components/Collapsible'
 export { RunsList } from './components/RunsList'
+export { StackedColumns, BarList, vizColor, type ChartSeries, type StackedColumn, type BarListRow } from './components/Charts'
 export { useTheme, type Theme } from './theme'
 export { RunReport, RunResult, type RunRow, type RunData } from './components/Runs'

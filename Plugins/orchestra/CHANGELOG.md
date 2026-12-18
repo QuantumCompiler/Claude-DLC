@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.23.0
+
+- **A compact Costs page with charts.** Totals sit on top, then cost per day (stacked by model or project), cost by
+  project and cost by model. Sessions are one slim, sortable table under "Recent sessions" (today) and "Previous
+  sessions" (closed by default), grouped by day; a chevron opens a session's breakdown. Projects are named by their name or their last folder, not the full path, so a worktree and its project are one row; cost per day starts at the first day with spend (at least seven days); the four totals fit one row; the "Stack by" control sits on the chart's title line. Ink's `StackedColumns` still prints "$0.00" totals on empty days and needs a change (Ink, not Orchestra). Vendors Ink 0.11.0.
+- **The token-kind table is no longer clipped.** In a session's breakdown, the "By token kind" table shows its Cost and Tokens columns in full at every width, without scrolling sideways; the three breakdown tables now start a new column at 300px.
+
 ## 0.22.5
 
 - **Vendors Ink 0.10.0.** Vendors Ink 0.10.0 (CollapsibleSection onOpenChange); nothing visible changes.
