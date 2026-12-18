@@ -17,7 +17,7 @@ A project's settings are one file, `.claude/charter/atlas.json`; the builder sta
 
 ## Specs and tickets
 
-Charter writes specs and tickets on Orchestra's engine, as Foundry builds code on it, so it needs the Orchestra plugin
+Charter writes specs and tickets on Orchestra's engine, as Foundry implements code on it, so it needs the Orchestra plugin
 (0.20.0 or later; a dependency in the manifest). `/charter:run` talks an idea through, then runs the routine
 `charter:idea-to-spec`, which writes `docs/specs/<name>.md` (a goal, a scope, testable acceptance criteria and open
 questions), or `charter:spec-to-tickets`, which writes the queue's next tickets from a spec (it needs the atlas config
@@ -26,7 +26,7 @@ You are shown what was written and asked whether it is right; nothing is built f
 A ticket may have a `## Design` section, which the page shows as a Design panel after the description.
 
 The flow `charter:idea-to-publish` (`routines/idea-to-publish.toml`, Orchestra 0.20.0 or later) runs the two routines
-in one go: spec, a question, tickets, a question, each ticket built by the project's own `ticket` build routine
+in one go: spec, a question, tickets, a question, each ticket implemented by the project's own `ticket` implementation routine
 (`.claude/orchestra/routines/ticket.toml`; Charter cannot know how a project builds and checks), then `atlas.py check`.
 Start it from `/charter:run` ("build this idea end to end"). A flow cannot publish: the session does that afterwards.
 
@@ -89,7 +89,7 @@ live from its own database (`atlases/<id>`). `/charter:run` and `/charter:create
 | --- | --- |
 | `.claude-plugin/` | The plugin and marketplace manifests |
 | `persona.json`, `packs/`, `agents/`, `prompts/write/` | The stage pack `charter:write`: its agents and prompts |
-| `routines/`, `build-skills/` | The persona routines `idea-to-spec` and `spec-to-tickets`, the flow `idea-to-publish`, and the build skills `spec-format` and `ticket-format` |
+| `routines/`, `implementation-skills/` | The persona routines `idea-to-spec` and `spec-to-tickets`, the flow `idea-to-publish`, and the implementation skills `spec-format` and `ticket-format` |
 | `scripts/atlas.py` | The entry point: `check`, `draft-check`, `gate`, `plan`, `published`, `status`, `build`, `serve`, `entry`, `library`, `queue` |
 | `scripts/atlas_core/` | The builder: `build.py`, `render.py`, `sources.py`, and `backlog.py` (reads and checks the queue of ticket files); `queue.py` (queue next, init, new); `serve.py` (the local preview server); `gate.py` (the publish gate, the build record); `plan.py` (plan, published, status); `library.py` (entry, library); `drafts.py` (draft-check) |
 | `skills/` | `create`, `run` and `info` (visible) and `backlog` (hidden), each a `SKILL.md`; `create` and `run` have `references/` |

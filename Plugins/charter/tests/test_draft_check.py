@@ -1,5 +1,5 @@
 """`atlas.py draft-check`, the `## Design` section (the queue's check and the page), and the job pack: its routines,
-build skills, agents and prompts. Temporary folders only; the git repositories are made in them, with no global git
+implementation skills, agents and prompts. Temporary folders only; the git repositories are made in them, with no global git
 settings and no network. The pack's prompts are compared with Foundry's, and its routines parsed by Orchestra's own
 loader, when those plugins sit beside Charter (else those tests are skipped)."""
 import json, pathlib, re, shutil, string, subprocess, sys, tempfile, unittest
@@ -205,7 +205,7 @@ class Pack(unittest.TestCase):
 
     def test_the_manifests_depend_on_orchestra(self):
         plugin = json.loads((K / '.claude-plugin/plugin.json').read_text())
-        self.assertEqual(plugin['dependencies'], [{'name': 'orchestra', 'marketplace': 'orchestra-local', 'version': '>=0.20.0'}])
+        self.assertEqual(plugin['dependencies'], [{'name': 'orchestra', 'marketplace': 'orchestra-local', 'version': '>=0.22.0'}])
         market = json.loads((K / '.claude-plugin/marketplace.json').read_text())
         self.assertEqual(market['allowCrossMarketplaceDependenciesOn'], ['orchestra-local'])
 
@@ -231,7 +231,7 @@ class Pack(unittest.TestCase):
         sys.path.insert(0, str(ORCHESTRA / 'scripts'))
         from orchestra_core import routines
         skills = {}
-        for f in sorted((K / 'build-skills').glob('*.md')):
+        for f in sorted((K / 'implementation-skills').glob('*.md')):
             s = routines.parse_skill(f.read_text(), f)
             self.assertEqual(s['name'], f.stem)
             self.assertTrue(s['draft'] and s['review'], f.name)
@@ -251,15 +251,15 @@ class Pack(unittest.TestCase):
         f = K / 'routines' / 'idea-to-publish.toml'
         r = routines.parse_routine(f.read_text(), f)
         self.assertEqual((r['kind'], r['budget_usd']), ('flow', 15))
-        self.assertEqual([s['id'] for s in r['step']], ['spec', 'write_tickets', 'tickets', 'build_tickets', 'build', 'atlas'])
-        spec, ask1, tickets, ask2, build, atlas = r['step']
+        self.assertEqual([s['id'] for s in r['step']], ['spec', 'write_tickets', 'tickets', 'implement_tickets', 'implement', 'atlas'])
+        spec, ask1, tickets, ask2, implement, atlas = r['step']
         self.assertEqual((spec['run'], spec['input']),
                          ('charter:idea-to-spec', {'idea': '{idea}', 'files': 'docs/specs/{name}.md,.claude/charter/atlas.json'}))
         # {persona} in the atlas check is filled in by Orchestra, not given by the user.
         self.assertEqual([m for m in flows.missing_inputs(r, {}) if m != 'persona'], ['files', 'idea', 'latest', 'name', 'release'])
         given = dict(idea='i', name='n', latest='q/tickets/1.md', release='r', files='a,b')
         self.assertEqual([m for m in flows.missing_inputs(r, given) if m != 'persona'], [])
-        # every build step gives files
+        # every implementation step gives files
         self.assertEqual([s['id'] for s in r['step'] if s.get('run') and 'files' not in s.get('input', {})], [])
         self.assertIn('{spec.outputs}', ask1['ask'])
         self.assertEqual((ask1['needs'], ask2['needs']), (['spec'], ['tickets']))
@@ -268,10 +268,10 @@ class Pack(unittest.TestCase):
                           {'job': '{spec.outputs}', 'release': '{release}', 'files': '{spec.outputs},{latest}'},
                           ['write_tickets']))
         self.assertIn('{tickets.outputs}', ask2['ask'])
-        self.assertEqual((build['run'], build['for_each'], build['input'], build['needs']),
-                         ('ticket', 'tickets.outputs', {'job': '{item}', 'files': '{item},{files}'}, ['build_tickets', 'tickets']))
+        self.assertEqual((implement['run'], implement['for_each'], implement['input'], implement['needs']),
+                         ('ticket', 'tickets.outputs', {'job': '{item}', 'files': '{item},{files}'}, ['implement_tickets', 'tickets']))
         self.assertEqual(atlas['check'], ['python3 {persona}/scripts/atlas.py check --config .claude/charter/atlas.json'])
-        self.assertEqual(atlas['needs'], ['build'])
+        self.assertEqual(atlas['needs'], ['implement'])
         # the check's command is one atlas.py really has
         self.assertIn('check', subprocess.run([sys.executable, str(ATLAS), 'check', '--help'], capture_output=True, text=True).stdout)
 
