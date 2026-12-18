@@ -93,7 +93,7 @@ export function StackedColumns({ title, columns, series, format, caption }: {
                       onBlur={() => setActive(null)}
                     >
                       <div className={styles.bar} style={{ height: max > 0 ? `${(total / max) * 100}%` : '0%' }}>
-                        <span className={styles.total}>{format(total)}</span>
+                        {total > 0 && <span className={styles.total}>{format(total)}</span>}
                         {shown.map(({ s, si, v }) => (
                           <span
                             key={s.key}

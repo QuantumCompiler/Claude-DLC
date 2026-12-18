@@ -32,12 +32,19 @@ In a page: import `@ink/tokens/tokens.css`, then `@ink/react/base.css`, then com
 - `npm run contrast` must pass after any color change.
 - The theme follows the system unless the page sets `data-theme="light"` or `"dark"` on `<html>` (`useTheme`).
 
-## Components (0.11.0)
+## Components (0.12.0)
 
 `AppShell`, `SideNav`, `Tabs`, `PageHeader`; `Button`, `IconButton`; `TextField`, `SearchBar` (press `/` to
 focus it), `Select`, `Toggle`; `Card`, `Panel`, `StatCard`, `LinkCard` (a card that is one link); `Badge`, `LevelBadge`; `Table` (sortable);
 `ActionBar` (sticks to the bottom of the viewport), `Banner`, `EmptyState`, `Progress`, `Spinner`, `Toast`; `Stack`, `Grid`, `Section`,
-`CollapsibleSection`, `Mono`; `RunsList`; `StackedColumns`, `BarList`; `Icon`.
+`CollapsibleSection`, `Mono`; `RunsList`; `StackedColumns`, `BarList`; `DataTable` (slim, sortable, day-grouped, expandable rows); `Icon`. Format helpers: `formatUsd`,
+`formatTokens`, `formatDay`, `plural`.
+
+Added in 0.12.0: `DataTable`, the slim sortable table moved from Orchestra's Costs page: sticky header buttons that sort
+(stable, `firstDir` sets the first click), day groups with a heading and an aside while the default sort is on, expandable
+detail rows, `narrowHide` columns that hide under 35rem of table width, and `ellipsis` cells. The format helpers
+`formatUsd`, `formatTokens`, `formatDay` and `plural` are shared too. `StackedColumns` no longer prints a total above a
+column whose total is 0 (its readout and label still say it).
 
 Added in 0.11.0: charts built with HTML and CSS (no chart library), `StackedColumns` and `BarList`, and the data-viz
 color tokens `viz-1` to `viz-4` and `viz-other`. A series' color is its position in the `series` array the page passes
