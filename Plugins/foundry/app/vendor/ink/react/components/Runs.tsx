@@ -2,10 +2,8 @@
 import type { ReactNode } from 'react'
 import { Badge } from './Badge'
 import { Card } from './Card'
-import { EmptyState } from './Feedback'
 import { Mono, Stack } from './Layout'
 import { PageHeader } from './Nav'
-import { Table, type Column } from './Table'
 
 /** One run, as `orchestra.py app-data runs` and Orchestra's own app list it. */
 export type RunRow = {
@@ -24,26 +22,6 @@ const TONES: Record<string, 'ok' | 'bad' | 'warn'> = { pass: 'ok', fail: 'bad', 
 
 export function RunResult({ result, running }: { result: string; running?: boolean }) {
   return running ? <Badge tone="accent">running</Badge> : <Badge tone={TONES[result] ?? 'neutral'}>{result}</Badge>
-}
-
-/** The runs, newest first as they arrive; a row opens one. `when` writes a start time. */
-export function RunsTable({ rows, onOpen, when, empty }: {
-  rows: RunRow[]; onOpen: (row: RunRow) => void; when: (iso: string) => string; empty: string
-}) {
-  const columns: Column<RunRow>[] = [
-    // the title wraps and the result comes next, so both are in sight on a phone; the rest scrolls sideways
-    { key: 'title', header: 'Run', cell: r => <span style={{ display: 'inline-block', minWidth: '10rem', whiteSpace: 'normal' }}>{r.title}</span>, sortBy: r => r.title },
-    { key: 'result', header: 'Result', cell: r => <RunResult result={r.result} running={r.running} />, sortBy: r => r.result },
-    { key: 'kind', header: 'Kind', cell: r => r.kind, sortBy: r => r.kind },
-    { key: 'project', header: 'Project', cell: r => <Mono>{r.name || 'unknown'}</Mono>, sortBy: r => r.name },
-    { key: 'started', header: 'Started', cell: r => when(r.started), sortBy: r => r.started },
-  ]
-  return (
-    <Card flush>
-      <Table rows={rows} columns={columns} rowKey={r => r.session + '/' + r.run} onRowClick={onOpen}
-        empty={<EmptyState title={empty} />} />
-    </Card>
-  )
 }
 
 function Block({ title, text, open }: { title: string; text: string; open?: boolean }) {

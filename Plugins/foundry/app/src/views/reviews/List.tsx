@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Badge, Banner, Button, Card, LevelBadge, PageHeader, SearchBar, Section, Select, Stack } from '@ink/react'
+import { Badge, Banner, Button, Card, CollapsibleSection, LevelBadge, PageHeader, SearchBar, Section, Select, Stack } from '@ink/react'
 import { api, apiPost } from '../../api'
 import { withProject } from '../../project'
 import { qwords, took, useSessionState, usePoll, when } from '../../lib'
@@ -149,6 +149,36 @@ export function ReviewsList({ onInbox }: { onInbox: (n: number) => void }) {
   const nRuns = picked.reduce((n, g) => n + g.runs.length, 0)
   const elsewhere = data && hits && repo !== 'all' ? data.reviews.filter(r => r.repo_id !== repo && hits.runs[r.run_id]).length : 0
 
+  // The reviews whose newest run started today stay in plain rows; the others go under "Previous reviews".
+  const midnight = new Date().setHours(0, 0, 0, 0) / 1000
+  const recent = groups.filter(g => (g.runs[0].started_at || 0) >= midnight)
+  const previous = groups.filter(g => (g.runs[0].started_at || 0) < midnight)
+
+  const row = (g: RunGroup) => {
+    const r = g.runs[0]
+    const multi = g.runs.length > 1
+    const peer = r.inputs.mode === 'peer'
+    const bits = [(multi ? 'latest ' : '') + when(r.started_at)]
+    if (repo === 'all') bits.unshift(r.repo)
+    bits.push('routine ' + r.inputs.routine)
+    if (took(r)) bits.push(took(r))
+    const fs = hits ? g.runs.flatMap(x => hits.findings[x.run_id] || []) : []
+    return (
+      <div key={g.key}>
+        <RunRow r={r} title={r.what.title} subtitle={multi && !peer ? undefined : r.what.subtitle} bits={bits}
+          href={multi ? '#/reviews/runs/' + encodeURIComponent(g.key) : '#/reviews/' + r.run_id}
+          lead={<input type="checkbox" style={CHECK} aria-label={'Select ' + r.what.title} checked={!!pick[g.key]}
+            onChange={e => toggle(g.key, e.target.checked)} />}
+          chips={multi && (
+            <span title={g.runs.length + ' runs of this ' + (peer ? 'PR/MR' : 'branch') + '; the newest one’s findings are shown'}>
+              <Badge tone="info">{g.runs.length + ' runs'}</Badge>
+            </span>
+          )} />
+        {fs.length > 0 && <SubHits hits={fs} />}
+      </div>
+    )
+  }
+
   return (
     <Stack gap={5}>
       <PageHeader title="Reviews" />
@@ -193,30 +223,14 @@ export function ReviewsList({ onInbox }: { onInbox: (n: number) => void }) {
                 onAsk={() => setConfirming(true)} onCancel={() => setConfirming(false)} onConfirm={remove}
                 onClear={() => setPick({})} />
             )}
-            {groups.map(g => {
-              const r = g.runs[0]
-              const multi = g.runs.length > 1
-              const peer = r.inputs.mode === 'peer'
-              const bits = [(multi ? 'latest ' : '') + when(r.started_at)]
-              if (repo === 'all') bits.unshift(r.repo)
-              bits.push('routine ' + r.inputs.routine)
-              if (took(r)) bits.push(took(r))
-              const fs = hits ? g.runs.flatMap(x => hits.findings[x.run_id] || []) : []
-              return (
-                <div key={g.key}>
-                  <RunRow r={r} title={r.what.title} subtitle={multi && !peer ? undefined : r.what.subtitle} bits={bits}
-                    href={multi ? '#/reviews/runs/' + encodeURIComponent(g.key) : '#/reviews/' + r.run_id}
-                    lead={<input type="checkbox" style={CHECK} aria-label={'Select ' + r.what.title} checked={!!pick[g.key]}
-                      onChange={e => toggle(g.key, e.target.checked)} />}
-                    chips={multi && (
-                      <span title={g.runs.length + ' runs of this ' + (peer ? 'PR/MR' : 'branch') + '; the newest one’s findings are shown'}>
-                        <Badge tone="info">{g.runs.length + ' runs'}</Badge>
-                      </span>
-                    )} />
-                  {fs.length > 0 && <SubHits hits={fs} />}
-                </div>
-              )
-            })}
+            {recent.map(row)}
+            {previous.length > 0 && (
+              // Remounted when a search starts or ends, so a search with hits opens it whatever was remembered.
+              <CollapsibleSection key={hits ? 'search' : 'plain'} title="Previous reviews" count={previous.length}
+                storageKey={hits ? undefined : 'foundry-reviews:previous'} defaultOpen={!!hits}>
+                {previous.map(row)}
+              </CollapsibleSection>
+            )}
             {elsewhere > 0 && (
               <div style={{ padding: 'var(--ink-space-3) var(--ink-space-4)' }}>
                 <Button size="s" variant="quiet" onClick={() => setStoredRepo('all')}>{elsewhere + ' more in other repositories'}</Button>
