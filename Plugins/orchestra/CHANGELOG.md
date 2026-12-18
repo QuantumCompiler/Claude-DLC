@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.26.0
+
+- **Projects, a project's page, the plugin pages and Settings match the Costs page.** Projects gets totals, a chart of
+  projects per plugin, and Recent, Previous and Hidden projects in sortable tables grouped by day. A project's page gets
+  totals (plugins used, last used, runs) with its plugins and runs under their own headings. A plugin's page gets totals
+  and its atlases, newest first. Settings gets totals on top (on or off, changed from default, where it saves) and each
+  group opens and closes; every setting and the save bar work as before. The project page fits a phone: its runs list
+  scrolls inside its own box instead of the whole page scrolling sideways.
+
 ## 0.25.0
 
 - **Home, Runs, Activity and Measurements match the Costs page: totals on top, charts, then sortable tables.** Home

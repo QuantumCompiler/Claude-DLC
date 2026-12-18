@@ -1,10 +1,11 @@
 import { BarList, Card, EmptyState, Grid, Mono, PageHeader, RunsList, Stack, StackedColumns, StatCard, barRows, dayColumns, topSeries, type ChartSeries, type RunRow } from '@ink/react'
 import { Loader } from '../Loader'
-import { runHref, usePoll, useScoped } from '../lib'
+import { runHref, usePoll, useScoped, type Loaded } from '../lib'
 import { dateOf } from './dayList'
 
 type Row = RunRow & { parent?: string }
-type Cost = { session: string; last?: string; total_usd?: number }
+export type RunsAnswer = { runs: Row[] }
+type Cost ={ session: string; last?: string; total_usd?: number }
 
 export type { RunRow }
 export const openRun = (r: RunRow) => { location.hash = runHref(r) }
@@ -19,12 +20,18 @@ const RESULT_SERIES: ChartSeries[] = [
 const projectOf = (r: Row) => r.name || 'unknown'
 const count = (n: number) => <Mono>{n}</Mono>
 
-export function Runs() {
-  const state = usePoll<{ runs: Row[] }>(useScoped('api/runs'))
+/**
+ * The runs page. `embedded` leaves out the page header (a page that shows runs among other things). `loaded` is a
+ * runs answer the caller already reads, so the page does not read it twice.
+ */
+export function Runs({ embedded = false, loaded }: { embedded?: boolean; loaded?: Loaded<RunsAnswer> } = {}) {
+  const path = useScoped('api/runs')
+  const own = usePoll<RunsAnswer>(loaded ? null : path)
+  const state = loaded ?? own
   const costs = usePoll<{ sessions: Cost[] }>(useScoped('api/costs'))
   return (
     <>
-      <PageHeader title="Runs" />
+      {!embedded && <PageHeader title="Runs" />}
       <Loader state={state}>
         {d => {
           if (d.runs.length === 0) return <EmptyState title={<>No playbook runs yet. <Mono>/foundry:run</Mono> starts one.</>} />

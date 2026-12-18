@@ -45,6 +45,8 @@ Added in 0.13.0: chart data helpers (pure TypeScript, no React), generalised fro
 `StackedColumn` per local calendar day, 14 at most and 7 at least, counting items or summing a `value`) and `barRows`
 (`BarList` rows, `color` = the series position).
 
+0.13.1: DataTable cells are tighter on a narrow container.
+
 Added in 0.12.0: `DataTable`, the slim sortable table moved from Orchestra's Costs page: sticky header buttons that sort
 (stable, `firstDir` sets the first click), day groups with a heading and an aside while the default sort is on, expandable
 detail rows, `narrowHide` columns that hide under 35rem of table width, and `ellipsis` cells. The format helpers
