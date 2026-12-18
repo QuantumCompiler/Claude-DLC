@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.22.3
+
+- **The Runs page is easier to read.** A change run more than once (same title, project and kind) is one row, the newest
+  attempt, with a note such as "pass after 2 fails" and a chevron that shows the earlier attempts; a flow's steps fold
+  under the flow the same way. Runs are grouped by day (Today, Yesterday, then the date), each day with a line of
+  counts and its cost. Tabs filter All, Needs attention and Passed, and scratch runs (project "unknown") are hidden
+  until "Show scratch runs" is on. Home's list is unchanged.
+
 ## 0.22.2
 
 - **Wording.** A persona's `implementation-skills/` folder is named in the notes next to `build-skills/`, which is
