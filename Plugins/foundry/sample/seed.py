@@ -2,13 +2,16 @@
 """Seeds Foundry's data folder with the demo: 11 sample reviews, the three sample repositories they
 point at, and the history of the PR #482 review (two reports, an earlier post, a post with replies).
 
-    python3 sample/seed.py
+    python3 sample/seed.py --seed
 
 Rerun it any time to put the demo back as it was. It writes only the demo's own reviews (the run folders in
 sample/runs) and sample/repos in the data folder; every other review, routine, skill and setting is left
-alone. The data folder is CLAUDE_PLUGIN_DATA when set, else Foundry's usual one. Standard library only.
+alone. The data folder is --data when given, else CLAUDE_PLUGIN_DATA when set, else Foundry's usual one.
+Without --seed it writes nothing. Standard library only.
 """
+import argparse
 import json
+import os
 import shutil
 import sys
 import tarfile
@@ -94,11 +97,28 @@ def history(d: Path) -> None:
     c['replies'] = {'f1': [{'author': 'riley', 'at': now - 40 * HOUR, 'body': 'Fixed: sums first, then rounds once.', 'url': None}]}
     c['replies_at'] = now + 365 * 24 * HOUR
     (d / 'comments.json').write_text(json.dumps(c, indent=2, ensure_ascii=False))
-    import os
     os.utime(d / 'comments.json', (now - 48 * HOUR, now - 48 * HOUR))  # the earlier post's time
 
 
-def main() -> int:
+def parser() -> argparse.ArgumentParser:
+    """The command line. The help names the folder that would be seeded, without creating it."""
+    usual = os.environ.get('CLAUDE_PLUGIN_DATA') or paths.DEFAULT_DATA
+    p = argparse.ArgumentParser(prog='sample/seed.py', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                                epilog=f'Without --data it would seed: {usual}')
+    p.add_argument('--seed', action='store_true', help='seed the demo (without it, nothing is written)')
+    p.add_argument('--data', metavar='FOLDER',
+                   help='a data folder to seed instead of CLAUDE_PLUGIN_DATA / the usual one (created if missing)')
+    return p
+
+
+def main(argv: list | None = None) -> int:
+    p = parser()
+    args = p.parse_args(argv)
+    if not args.seed:
+        p.print_help()
+        return 2
+    if args.data:
+        os.environ['CLAUDE_PLUGIN_DATA'] = str(Path(args.data).expanduser().resolve())
     data = paths.data_dir()
     (data / 'runs').mkdir(parents=True, exist_ok=True)
     repo_dir = repos(data)
