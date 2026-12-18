@@ -258,11 +258,11 @@ Every figure is computed from Claude Code's own session records and the prices i
 
 | Page | Shows |
 | --- | --- |
-| Home | On or off, the latest session's cost, the latest playbook runs in a compact list (the Runs page's list without tabs or the scratch switch, in "Recent runs" and "Previous runs" sections that fold and remember their state) |
-| Runs | Every `/foundry:run implement` and `/foundry:run port` run with its result, repeats and a flow's steps folded under one row, in "Recent runs" and "Previous runs" sections that fold and remember their state, grouped by day with each day's counts and cost, and tabs for All, Needs attention and Passed (scratch runs hidden until you ask); open one for its report, checks, reviews, diff and brief |
+| Home | On or off, the latest session's cost, a chart of cost per day with a link to Costs, the latest playbook runs in a compact list (the Runs page's list without tabs or the scratch switch, in "Recent runs" and "Previous runs" sections that fold and remember their state) |
+| Runs | Totals and charts of runs per day and by project, then every `/foundry:run implement` and `/foundry:run port` run with its result, repeats and a flow's steps folded under one row, in "Recent runs" and "Previous runs" sections that fold and remember their state, grouped by day with each day's counts and cost, and tabs for All, Needs attention and Passed (scratch runs hidden until you ask); open one for its report, checks, reviews, diff and brief |
 | Costs | The 30 sessions Orchestra saw most recently: totals, charts of cost per day, project and model, and a sortable table (Recent and Previous sessions) whose rows open into the cost by model, agent and token kind |
-| Measurements | Recorded on and off runs per task, and what `/orchestra:create tune` would propose |
-| Activity | The read gate's, output filter's and Digest's latest decisions |
+| Measurements | Totals and the mean cost per run, a sortable table of recorded on and off runs per task (rows open into the runs), and what `/orchestra:create tune` would propose |
+| Activity | Totals and charts of decisions per day and by project, then the read gate's, output filter's and Digest's latest decisions in sortable Recent and Previous tables, grouped by day |
 | Settings | Every setting; see [Settings](#settings) |
 
 The page is React on Ink (the house design system), built from `app/` into the committed `app/dist/` with `cd app && npm install && npm run build`. Installs need only Python: the built files are served as they are.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.25.0
+
+- **Home, Runs, Activity and Measurements match the Costs page: totals on top, charts, then sortable tables.** Home
+  gains a "Cost per day" chart with a link to Costs; Runs gains totals and charts of runs per day and by project;
+  Activity gets totals, a chart of decisions per day and by project, and Recent and Previous decisions in sortable
+  tables grouped by day; Measurements gets totals, a chart of the mean cost per run, and a tasks table whose rows open
+  into the runs on and off. Money on these pages uses Ink's formatter.
+
 ## 0.24.0
 
 - **Costs uses Ink's shared table; vendors Ink 0.12.0 (empty days no longer print $0.00).** The sessions tables are

@@ -1,6 +1,8 @@
-import { Card, Grid, Mono, PageHeader, RunsList, Section, Stack, StatCard } from '@ink/react'
+import { Card, Grid, Mono, PageHeader, RunsList, Section, Stack, StatCard, formatUsd } from '@ink/react'
 import { Loader } from '../Loader'
-import { money, usePoll, useScoped, when } from '../lib'
+import { usePoll, useScoped, when } from '../lib'
+import { CostPerDay, hasMoney } from './Costs'
+import type { Session } from './costsView'
 import { openRun } from './Runs'
 import type { RunRow } from './Runs'
 
@@ -16,6 +18,8 @@ type HomeData = {
 
 export function Home() {
   const state = usePoll<HomeData>(useScoped('api/home'))
+  const costs = usePoll<{ sessions: Session[] }>(useScoped('api/costs'))
+  const sessions = costs.data?.sessions ?? []
   return (
     <>
       <PageHeader title="Home" />
@@ -32,11 +36,16 @@ export function Home() {
                 <StatCard label="Orchestra" value={d.enabled ? 'On' : 'Off'} note={<>version <Mono>{d.version}</Mono> · {parts}</>} />
                 <StatCard
                   label="Latest session"
-                  value={latest && latest.total_usd !== undefined ? <Mono>{money(latest.total_usd)}</Mono> : 'no figure'}
+                  value={latest && latest.total_usd !== undefined ? <Mono>{formatUsd(latest.total_usd)}</Mono> : 'no figure'}
                   note={note}
                 />
                 <StatCard label="Playbook runs" value={<Mono>{String(d.runs_total)}</Mono>} note="kept in the data folder" />
               </Grid>
+              {hasMoney(sessions) && (
+                <Card aside={<a href="#/costs">All costs</a>}>
+                  <CostPerDay sessions={sessions} />
+                </Card>
+              )}
               {d.phone && (
                 <Card title="On your phone" subtitle={<>On the same Wi-Fi, type one of these, then the code <Mono>{d.phone.code}</Mono>.</>}>
                   <Stack gap={2}>{d.phone.urls.map(u => <Mono key={u}>{u}</Mono>)}</Stack>
