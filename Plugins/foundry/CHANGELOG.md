@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.21.0
+
+- **Recent and previous runs.** The Implementations list uses Ink’s `RunsList`: repeats folded, “Recent runs” (started
+  today or running) and “Previous runs” as collapsible sections that remember their state, and “Previous runs” always
+  starts closed. Home gets a “Recent implementations” section with the same list. The Reviews list keeps the reviews
+  started today in plain rows and puts the older ones under a collapsible “Previous reviews” (closed by default, open
+  while a search has hits in it); selecting, counts and delete cover both.
+
 ## 0.20.0
 
 - **Implementations and Reviews.** The two sides carry the names the user uses: **Implementations** (formerly Build:

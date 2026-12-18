@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Banner, Button, Card, Mono, PageHeader, Progress, RunReport, RunsTable, Select, Stack, TextArea, type RunData, type RunRow } from '@ink/react'
+import { Banner, Button, Card, Mono, PageHeader, Progress, RunReport, RunsList, Select, Stack, TextArea, type RunData, type RunRow } from '@ink/react'
 import { api, apiPost, PHONE } from '../api'
 import { withProject } from '../project'
 import { usePoll, whenIso } from '../lib'
@@ -32,7 +32,7 @@ function BuildList() {
       <PageHeader title="Implementation runs" subtitle="Implementations and ports run on Orchestra’s engine, the newest first." actions={newButton()} />
       {error && <Banner tone="bad">{'Could not read the runs: ' + error}</Banner>}
       {!rows && !error && <Progress label="Loading…" />}
-      {rows && <RunsTable rows={rows} onOpen={openRun} when={whenIso} empty="No implementations yet. Start one with New implementation, or /foundry:run implement." />}
+      {rows && <RunsList rows={rows} onOpen={openRun} storageKey="foundry-implementations" previousOpen={false} empty="No implementations yet. Start one with New implementation, or /foundry:run implement." />}
     </Stack>
   )
 }

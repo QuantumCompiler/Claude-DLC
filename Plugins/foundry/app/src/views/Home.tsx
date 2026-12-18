@@ -5,13 +5,14 @@ import { withProject } from '../project'
 import { usePoll } from '../lib'
 import { Inbox } from './home/Inbox'
 import { Latest, LatestBuild } from './home/Latest'
+import { RecentRuns } from './home/RecentRuns'
 import { Running } from './home/Running'
 import { Search } from './home/Search'
 import { Starter } from './home/Starter'
 import { Tiles } from './home/Tiles'
 import type { ReviewRow, ReviewsAnswer, RunningRow, StarterAnswer } from './home/types'
 
-/** Home: the starter banner, the search, what is running, the review requests, the tiles and the latest review. */
+/** Home: the starter banner, the search, what is running, the review requests, the tiles, the latest review and the recent implementations. */
 export function Home({ onInbox }: { onInbox: (n: number) => void }) {
   const [starter, setStarter] = useState<StarterAnswer | null>(null)
   const [searching, setSearching] = useState(false)
@@ -56,6 +57,7 @@ export function Home({ onInbox }: { onInbox: (n: number) => void }) {
           <Tiles />
           {latest && <Latest review={latest} />}
           {builds[0] && !builds[0].running && <LatestBuild run={builds[0]} />}
+          {builds.length > 0 && <RecentRuns rows={builds} />}
         </>
       )}
     </Stack>

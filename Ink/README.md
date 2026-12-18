@@ -41,7 +41,7 @@ focus it), `Select`, `Toggle`; `Card`, `Panel`, `StatCard`, `LinkCard` (a card t
 
 Added in 0.9.0: `CollapsibleSection` (a `Section` whose title is a button; `storageKey` remembers it per page in
 `localStorage`) and `RunsList` (Orchestra's runs list: folded repeats and flow steps, "Recent runs" and "Previous runs"
-grouped by day, filter tabs, a scratch switch). `RunsTable` stays until the apps switch to `RunsList`.
+grouped by day, filter tabs, a scratch switch). `RunsTable` is gone: every app uses `RunsList`.
 
 Added in 0.6.0: `SubNav`, the pages inside one section of the navigation (`Tabs` stays for switching what a page shows).
 
