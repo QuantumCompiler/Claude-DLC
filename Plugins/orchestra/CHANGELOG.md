@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.22.4
+
+- **The Runs page's list moved into Ink; Home uses it.** Runs are in "Recent runs" (started today, or running) and
+  "Previous runs" sections, which fold and remember their state; Previous runs always starts closed on the Runs page.
+  Home's list is the same compact list, without tabs.
+
 ## 0.22.3
 
 - **The Runs page is easier to read.** A change run more than once (same title, project and kind) is one row, the newest

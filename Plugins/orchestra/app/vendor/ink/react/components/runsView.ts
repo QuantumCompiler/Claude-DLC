@@ -1,6 +1,6 @@
-// The Runs page's logic, with no React: fold repeats, group by day, filter, count and word.
-// The view (views/Runs.tsx, RunsList.tsx) only draws what these functions return.
-import type { RunRow } from '@ink/react'
+// The runs list's logic, with no React: fold repeats, split recent from previous, group by day, filter, count and word.
+// RunsList.tsx only draws what these functions return.
+import type { RunRow } from './Runs'
 
 /** A run as `api/runs` lists it: `parent` is the flow run a step belongs to. */
 export type Row = RunRow & { parent?: string }
@@ -30,15 +30,15 @@ export type Cost = { session: string; last?: string; total_usd?: number }
 export const rowKey = (r: Row) => `${r.session}/${r.run}`
 
 /** What a run's result reads as: a run still going is 'running' whatever its last result says. */
-export const resultOf = (r: Row) => (r.running ? 'running' : r.result)
+const resultOf = (r: Row) => (r.running ? 'running' : r.result)
 
 /** A run needs a look when it failed, was never reviewed, or stopped unfinished; a running one does not yet. */
-export const needsAttention = (r: Row) => !r.running && ['fail', 'unreviewed', 'unfinished'].includes(r.result)
+const needsAttention = (r: Row) => !r.running && ['fail', 'unreviewed', 'unfinished'].includes(r.result)
 
-export const isPassed = (r: Row) => !r.running && r.result === 'pass'
+const isPassed = (r: Row) => !r.running && r.result === 'pass'
 
 /** Scratch runs come from projects named "unknown": their `name` is empty. */
-export const isScratch = (r: Row) => !r.name
+const isScratch = (r: Row) => !r.name
 
 const time = (t: unknown): number => {
   const n = t ? new Date(t as string).getTime() : NaN
@@ -59,7 +59,7 @@ const joined = (parts: string[]) => parts.length < 3 ? parts.join(' and ') : `${
  * The words for a change run more than once. `head` is the newest run, `earlier` the others.
  * 'pass after 2 fails', 'pass after 1 fail and 1 unreviewed'; when every attempt ended alike, 'fail ×3'.
  */
-export function attemptsNote(head: Row, earlier: Row[]): string {
+function attemptsNote(head: Row, earlier: Row[]): string {
   const h = resultOf(head)
   if (earlier.every(r => resultOf(r) === h)) return `${h} ×${earlier.length + 1}`
   const tally = new Map<string, number>()
@@ -68,7 +68,7 @@ export function attemptsNote(head: Row, earlier: Row[]): string {
 }
 
 /** "3 steps", or "3 steps · 1 failed" when any step failed. */
-export function stepsNote(steps: Row[]): string {
+function stepsNote(steps: Row[]): string {
   const failed = steps.filter(s => !s.running && s.result === 'fail').length
   return plural(steps.length, 'step') + (failed ? ` · ${failed} failed` : '')
 }
@@ -136,7 +136,7 @@ export function counts(items: Item[], tab: Tab, showScratch: boolean): { tabs: R
 }
 
 /** The viewer's local calendar day of a time, 'YYYY-M-D'; null when there is no usable time. */
-export function dayKey(t: unknown): string | null {
+function dayKey(t: unknown): string | null {
   const n = time(t)
   if (n === -Infinity) return null
   const d = new Date(n)
@@ -144,7 +144,7 @@ export function dayKey(t: unknown): string | null {
 }
 
 /** "Today", "Yesterday", else "Dec 16" (with the year when it is not this year). */
-export function dayHeading(t: unknown, now = new Date()): string {
+function dayHeading(t: unknown, now: Date): string {
   const key = dayKey(t)
   if (key === null) return 'Earlier'
   if (key === dayKey(now)) return 'Today'
@@ -153,13 +153,27 @@ export function dayHeading(t: unknown, now = new Date()): string {
   return d.toLocaleDateString([], { month: 'short', day: 'numeric', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' })
 }
 
-/** The lines (already newest first) in one group per local day of the head's `started`; "Earlier" is last. */
-export function groupByDay(items: Item[], now = new Date()): DayGroup[] {
+/**
+ * Splits the lines in two: Recent holds those whose head started today (the viewer's local day) or is running;
+ * Previous holds the rest, and the lines with no usable time.
+ */
+export function splitRecent(items: Item[], now = new Date()): { recent: Item[]; previous: Item[] } {
+  const today = dayKey(now)
+  const isRecent = (i: Item) => !!i.head.running || dayKey(i.head.started) === today
+  return { recent: items.filter(isRecent), previous: items.filter(i => !isRecent(i)) }
+}
+
+/**
+ * The lines (already newest first) in one group per local day of the head's `started`; "Earlier" is last.
+ * With `asToday` (the Recent section) every line is in one group headed "Today", a running run from an earlier day too.
+ */
+export function groupByDay(items: Item[], now = new Date(), asToday = false): DayGroup[] {
   const groups: DayGroup[] = []
   for (const item of items) {
-    const key = dayKey(item.head.started) ?? 'earlier'
+    const at = asToday ? now : item.head.started
+    const key = dayKey(at) ?? 'earlier'
     let g = groups.find(x => x.key === key)
-    if (!g) groups.push(g = { key, heading: dayHeading(item.head.started, now), items: [] })
+    if (!g) groups.push(g = { key, heading: dayHeading(at, now), items: [] })
     g.items.push(item)
   }
   return groups.sort((a, b) => Number(a.key === 'earlier') - Number(b.key === 'earlier'))
@@ -178,7 +192,7 @@ export function summary(group: DayGroup): string {
 }
 
 /** The cost of the sessions whose `last` falls on the group's day; null when `costs` has not loaded. */
-export function dayCost(group: DayGroup, costs: Cost[] | null): number | null {
+export function dayCost(group: DayGroup, costs: Cost[] | null | undefined): number | null {
   if (!costs) return null
   const key = group.key === 'earlier' ? null : group.key
   return costs.filter(c => dayKey(c.last) === key).reduce((sum, c) => sum + (Number(c.total_usd) || 0), 0)
