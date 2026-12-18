@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { dateOf, dayKey, splitToday, startOfDay } from '../../app/src/views/dayList'
+import { dateOf, dayKey, newest, newestFirst, splitToday, startOfDay } from '../../app/src/views/dayList'
 
 const now = new Date(2026, 11, 17, 15)
 const at = (day: number, hour = 12) => new Date(2026, 11, day, hour)
@@ -33,6 +33,23 @@ test('splitToday: today is recent, everything else including undated is previous
   const { recent, previous } = splitToday(items, x => x.t, now)
   expect(recent.map(x => x.id)).toEqual(['a', 'd'])
   expect(previous.map(x => x.id)).toEqual(['b', 'c'])
+})
+
+test('newestFirst: newest first, undated last, equal dates keep their order', () => {
+  const items = [
+    { id: 'a', t: at(15) },
+    { id: 'b', t: undefined },
+    { id: 'c', t: at(17) },
+    { id: 'd', t: at(15) },
+  ]
+  expect(newestFirst(items, x => x.t).map(x => x.id)).toEqual(['c', 'a', 'd', 'b'])
+  expect(items.map(x => x.id)).toEqual(['a', 'b', 'c', 'd'])
+})
+
+test('newest: the latest date, or undefined', () => {
+  expect(dayKey(newest([at(3), undefined, at(9)], x => x)!)).toBe('2026-12-09')
+  expect(newest([undefined], x => x)).toBe(undefined)
+  expect(newest([] as Date[], x => x)).toBe(undefined)
 })
 
 test('splitToday: no items', () => {

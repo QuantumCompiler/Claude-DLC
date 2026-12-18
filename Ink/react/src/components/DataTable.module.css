@@ -20,4 +20,7 @@
 
 @container (max-width: 35rem) {
   .narrowHide { display: none; }
+  .table th, .table td { padding-left: var(--ink-space-2); padding-right: var(--ink-space-2); }
+  .table td.chev, .table th.chev { padding-left: var(--ink-space-2) !important; padding-right: var(--ink-space-2) !important; }
+  .table td.ellipsis { min-width: 6rem; }
 }

@@ -263,7 +263,8 @@ Every figure is computed from Claude Code's own session records and the prices i
 | Costs | The 30 sessions Orchestra saw most recently: totals, charts of cost per day, project and model, and a sortable table (Recent and Previous sessions) whose rows open into the cost by model, agent and token kind |
 | Measurements | Totals and the mean cost per run, a sortable table of recorded on and off runs per task (rows open into the runs), and what `/orchestra:create tune` would propose |
 | Activity | Totals and charts of decisions per day and by project, then the read gate's, output filter's and Digest's latest decisions in sortable Recent and Previous tables, grouped by day |
-| Settings | Every setting; see [Settings](#settings) |
+| Projects | Totals and a chart of projects per plugin, then Recent, Previous and Hidden projects in sortable tables grouped by day; open one for its page: totals, its plugins (atlases and links) and its runs. A plugin that has no app of its own gets a page of totals and its atlases, newest first |
+| Settings | Every setting, in groups that fold, with totals on top; see [Settings](#settings) |
 
 The page is React on Ink (the house design system), built from `app/` into the committed `app/dist/` with `cd app && npm install && npm run build`. Installs need only Python: the built files are served as they are.
 

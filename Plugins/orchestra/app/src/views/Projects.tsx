@@ -1,11 +1,13 @@
-import { Button, Card, EmptyState, Grid, Mono, PageHeader, Stack, Table } from '@ink/react'
-import type { Column } from '@ink/react'
+import { useState } from 'react'
+import { BarList, Button, Card, CollapsibleSection, DataTable, EmptyState, Grid, Mono, PageHeader, Section, Stack, StatCard, barRows, formatDay, plural, topSeries } from '@ink/react'
+import type { DataColumn, DataSort } from '@ink/react'
 import type { HubData, ProjectRow } from '../hub'
-import { when } from '../lib'
+import { usePoll, useScoped, when } from '../lib'
 import { post } from '../api'
 import { ArtifactLink } from '../ArtifactLink'
 import { AtlasCard } from '../AtlasCard'
-import { Runs } from './Runs'
+import { Runs, type RunsAnswer } from './Runs'
+import { dateOf, dayKey, newest, splitToday } from './dayList'
 
 const title = (hub: HubData, id: string): string => id === 'orchestra' ? 'Orchestra' : hub.plugins.find(p => p.id === id)?.title ?? id
 /** Out of the picker and the lists, or back. Nothing is deleted. */
@@ -15,28 +17,87 @@ function hide(key: string, hidden: boolean): void {
 
 const summary = (s: { label: string; value: string }[]): string => s.map(x => `${x.value} ${x.label}`).join(' · ')
 
-export function Projects({ hub }: { hub: HubData }) {
-  const columns: Column<ProjectRow>[] = [
-    { key: 'name', header: 'Project', cell: p => p.name, sortBy: p => p.name },
+const DEFAULT_SORT: DataSort = { key: 'last', dir: 'desc' }
+const lastOf = (p: ProjectRow) => dateOf(p.last_used)
+const timeOf = (d: Date | undefined) => (d ? d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : '')
+const hrefOf = (p: ProjectRow) => `#/projects/${encodeURIComponent(p.key)}`
+
+function ProjectsTable({ hub, projects, sort, onSort }: { hub: HubData; projects: ProjectRow[]; sort: DataSort; onSort: (s: DataSort) => void }) {
+  const grouped = sort.key === DEFAULT_SORT.key && sort.dir === DEFAULT_SORT.dir
+  const days: Record<string, { label: string; count: number }> = {}
+  const dayOf = (p: ProjectRow) => { const d = lastOf(p); return d ? dayKey(d) : 'unknown' }
+  for (const p of projects) {
+    const key = dayOf(p)
+    const d = lastOf(p)
+    const day = days[key] ?? (days[key] = { label: d ? formatDay(d) : 'Unknown date', count: 0 })
+    day.count += 1
+  }
+  const columns: DataColumn<ProjectRow>[] = [
+    { key: 'name', header: 'Project', ellipsis: true, sortBy: p => p.name.toLowerCase(), cell: p => <a href={hrefOf(p)}>{p.name}</a> },
     { key: 'uses', header: 'Used by', cell: p => p.plugins.map(u => title(hub, u.plugin)).join(', ') },
-    { key: 'summary', header: 'Summary', cell: p => <span style={{ whiteSpace: 'normal' }}>{p.plugins.map(u => summary(u.summary)).filter(Boolean).join(' · ')}</span> },
-    { key: 'last', header: 'Last used', cell: p => when(p.last_used), sortBy: p => p.last_used },
+    {
+      key: 'summary', header: 'Summary', ellipsis: true, narrowHide: true,
+      cell: p => { const text = p.plugins.map(u => summary(u.summary)).filter(Boolean).join(' · '); return <span title={text}>{text}</span> },
+    },
+    { key: 'last', header: 'Last used', firstDir: 'desc', sortBy: p => lastOf(p)?.getTime() ?? 0, cell: p => (grouped ? timeOf(lastOf(p)) : when(p.last_used)) },
+  ]
+  return (
+    <DataTable
+      rows={projects}
+      columns={columns}
+      rowKey={p => p.key}
+      defaultSort={DEFAULT_SORT}
+      sort={sort}
+      onSortChange={onSort}
+      groupBy={p => {
+        const key = dayOf(p)
+        return { key, heading: days[key].label, aside: plural(days[key].count, 'project') }
+      }}
+      onRowClick={p => { location.hash = hrefOf(p) }}
+      caption="Projects"
+    />
+  )
+}
+
+export function Projects({ hub }: { hub: HubData }) {
+  const [sort, setSort] = useState<DataSort>(DEFAULT_SORT)
+  const visible = hub.projects.filter(p => !p.hidden)
+  const hidden = hub.projects.filter(p => p.hidden)
+  const { recent, previous } = splitToday(visible, lastOf)
+  const perPlugin = visible.flatMap(p => [...new Set(p.plugins.map(u => u.plugin))].map(id => ({ id })))
+  const pluginSeries = topSeries(perPlugin, x => title(hub, x.id))
+  const hiddenColumns: DataColumn<ProjectRow>[] = [
+    { key: 'name', header: 'Project', sortBy: p => p.name.toLowerCase(), cell: p => <Mono>{p.name}</Mono> },
+    { key: 'show', header: 'Action', cell: p => <Button onClick={() => hide(p.key, false)}>Show again</Button> },
   ]
   return (
     <>
       <PageHeader title="Projects" />
-      <Card flush>
-        <Table rows={hub.projects.filter(p => !p.hidden)} columns={columns} rowKey={p => p.key}
-          onRowClick={p => { location.hash = `#/projects/${encodeURIComponent(p.key)}` }}
-          empty={<EmptyState title="No projects recorded yet." />} />
-      </Card>
-      {hub.projects.some(p => p.hidden) && (
-        <details style={{ marginTop: 'var(--ink-space-4)' }}>
-          <summary>Hidden ({hub.projects.filter(p => p.hidden).length})</summary>
-          {hub.projects.filter(p => p.hidden).map(p => (
-            <div key={p.key} style={{ marginTop: 'var(--ink-space-2)' }}><Mono>{p.name}</Mono> <Button onClick={() => hide(p.key, false)}>Show again</Button></div>
-          ))}
-        </details>
+      {visible.length === 0 && hidden.length === 0 && <EmptyState title="No projects recorded yet." />}
+      {(visible.length > 0 || hidden.length > 0) && (
+        <Stack gap={4}>
+          <Grid min="150px">
+            <StatCard label="Projects" value={<Mono>{visible.length}</Mono>} />
+            <StatCard label="Plugins in use" value={<Mono>{new Set(perPlugin.map(x => x.id)).size}</Mono>} />
+            <StatCard label="Used today" value={<Mono>{recent.length}</Mono>} />
+          </Grid>
+          {perPlugin.length > 0 && (
+            <Card>
+              <BarList title="Projects per plugin" rows={barRows({ items: perPlugin, key: x => title(hub, x.id), series: pluginSeries })} format={n => String(n)} />
+            </Card>
+          )}
+          <CollapsibleSection title="Recent projects" count={recent.length} storageKey="orchestra-projects:recent">
+            {recent.length === 0 ? <EmptyState title="No projects used today." /> : <ProjectsTable hub={hub} projects={recent} sort={sort} onSort={setSort} />}
+          </CollapsibleSection>
+          <CollapsibleSection title="Previous projects" count={previous.length} storageKey="orchestra-projects:previous" defaultOpen={false}>
+            {previous.length === 0 ? <EmptyState title="No earlier projects." /> : <ProjectsTable hub={hub} projects={previous} sort={sort} onSort={setSort} />}
+          </CollapsibleSection>
+          {hidden.length > 0 && (
+            <CollapsibleSection title="Hidden" count={hidden.length} storageKey="orchestra-projects:hidden" defaultOpen={false}>
+              <DataTable rows={hidden} columns={hiddenColumns} rowKey={p => p.key} caption="Hidden projects" />
+            </CollapsibleSection>
+          )}
+        </Stack>
       )}
     </>
   )
@@ -44,6 +105,7 @@ export function Projects({ hub }: { hub: HubData }) {
 
 /** One project: every installed plugin used there, and Orchestra's runs in it. */
 export function ProjectPage({ hub, id }: { hub: HubData; id: string }) {
+  const runs = usePoll<RunsAnswer>(useScoped('api/runs'))
   const project = hub.projects.find(p => p.key === id)
   if (!project) return <EmptyState title="No such project." />
   // a plugin with its own app: its page is the link, the atlas is not
@@ -51,34 +113,49 @@ export function ProjectPage({ hub, id }: { hub: HubData; id: string }) {
   const isTile = (u: { plugin: string; url: string }) => !!u.url && !ownApp(u)
   const tiles = project.plugins.filter(isTile)
   const cards = project.plugins.filter(u => !isTile(u))
+  const lastUsed = newest(project.plugins.map(u => u.last_used).concat(project.last_used), dateOf)
   return (
     <>
-      <PageHeader title={project.name} subtitle={<Mono>{project.paths[0] ?? project.key}</Mono>}
+      <PageHeader title={project.name} subtitle={<span style={{ overflowWrap: 'anywhere' }}><Mono>{project.paths[0] ?? project.key}</Mono></span>}
         actions={<Button onClick={() => hide(project.key, !project.hidden)}>{project.hidden ? 'Show in the list' : 'Hide from the list'}</Button>} />
       <Stack gap={4}>
-        {tiles.length > 0 && (
-          <Grid min="200px">
-            {tiles.map(u => (
-              <AtlasCard key={u.plugin} title={title(hub, u.plugin)} subtitle={<>Last used {when(u.last_used)}</>} url={u.url}>
-                {summary(u.summary) ? <Mono>{summary(u.summary)}</Mono> : <span>Nothing to count yet.</span>}
-              </AtlasCard>
-            ))}
-          </Grid>
-        )}
-        {cards.map(u => {
-          const plugin = hub.plugins.find(p => p.id === u.plugin)
-          const own = ownApp(u)
-          return (
-            <Card key={u.plugin} title={title(hub, u.plugin)} subtitle={<>Last used {when(u.last_used)}</>}>
-              <Stack gap={2}>
-                <span>{summary(u.summary) || 'Nothing to count yet.'}</span>
-                {u.url && <ArtifactLink url={u.url}>Open the atlas</ArtifactLink>}
-                {own && plugin && <a href={`#/${plugin.id}${u.route ? `/${u.route}` : ''}`}>Open {plugin.title}</a>}
-              </Stack>
-            </Card>
-          )
-        })}
-        <Runs />
+        <Grid min="150px">
+          <StatCard label="Plugins used" value={<Mono>{project.plugins.length}</Mono>} />
+          <StatCard label="Last used" value={when(lastUsed) || 'Never'} />
+          <StatCard label="Orchestra runs" value={<Mono>{runs.data ? runs.data.runs.length : '…'}</Mono>} />
+        </Grid>
+        <CollapsibleSection title="Plugins" count={project.plugins.length} storageKey="orchestra-project:plugins">
+          <Stack gap={4}>
+            {tiles.length > 0 && (
+              <Grid min="200px">
+                {tiles.map(u => (
+                  <AtlasCard key={u.plugin} title={title(hub, u.plugin)} subtitle={<>Last used {when(u.last_used)}</>} url={u.url}>
+                    {summary(u.summary) ? <Mono>{summary(u.summary)}</Mono> : <span>Nothing to count yet.</span>}
+                  </AtlasCard>
+                ))}
+              </Grid>
+            )}
+            {cards.map(u => {
+              const plugin = hub.plugins.find(p => p.id === u.plugin)
+              const own = ownApp(u)
+              return (
+                <Card key={u.plugin} title={title(hub, u.plugin)} subtitle={<>Last used {when(u.last_used)}</>}>
+                  <Stack gap={2}>
+                    <span>{summary(u.summary) || 'Nothing to count yet.'}</span>
+                    {u.url && <ArtifactLink url={u.url}>Open the atlas</ArtifactLink>}
+                    {own && plugin && <a href={`#/${plugin.id}${u.route ? `/${u.route}` : ''}`}>Open {plugin.title}</a>}
+                  </Stack>
+                </Card>
+              )
+            })}
+          </Stack>
+        </CollapsibleSection>
+        <Section title="Runs">
+          {/* a block that may shrink below its table, so the page does not scroll sideways */}
+          <div style={{ minWidth: 0 }}>
+            <Runs embedded loaded={runs} />
+          </div>
+        </Section>
       </Stack>
     </>
   )

@@ -196,5 +196,17 @@ class OpenArtifactTest(unittest.TestCase):
             self.ps.subprocess.run, self.ps.sys.platform = old_run, old_platform
 
 
+class ProjectPageLayoutTest(unittest.TestCase):
+    """Source-level check only: no browser here, so the 375, 540 and 720px fit is checked by hand."""
+
+    def test_embedded_runs_sit_in_a_block_that_may_shrink(self):
+        src = (ROOT / 'app' / 'src' / 'views' / 'Projects.tsx').read_text()
+        self.assertRegex(src, r'<div style=\{\{ minWidth: 0 \}\}>\s*<Runs embedded')
+
+    def test_header_path_wraps(self):
+        src = (ROOT / 'app' / 'src' / 'views' / 'Projects.tsx').read_text()
+        self.assertRegex(src, r"subtitle=\{<span style=\{\{ overflowWrap: 'anywhere' \}\}><Mono>")
+
+
 if __name__ == '__main__':
     unittest.main()

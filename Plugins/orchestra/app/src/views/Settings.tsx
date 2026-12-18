@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ActionBar, Badge, Banner, Button, Card, Mono, PageHeader, Progress, Section, Select, Stack, TextField, Toggle } from '@ink/react'
+import { ActionBar, Badge, Banner, Button, Card, CollapsibleSection, Grid, Mono, PageHeader, Progress, Select, Stack, StatCard, TextField, Toggle } from '@ink/react'
 import { get, post } from '../api'
 
 type Row = {
@@ -204,6 +204,11 @@ export function Settings() {
         {!described && !loadError && <Progress label="Loading…" />}
         {described && (
           <>
+            <Grid min="150px">
+              <StatCard label="Orchestra" value={described.settings.find(r => r.key === 'enabled')?.value === false ? 'Off' : 'On'} />
+              <StatCard label="Changed from default" value={<Mono>{described.settings.filter(r => r.source !== 'default').length}</Mono>} />
+              <StatCard label="Saving to" value={scope === 'project' ? 'This project' : 'All projects'} />
+            </Grid>
             {!remote && (
               <Select
                 label="Save to"
@@ -220,11 +225,11 @@ export function Settings() {
               </Banner>
             )}
             {GROUPS.map((g, i) => buckets[i].length > 0 && (
-              <Section key={g.title} title={g.title}>
+              <CollapsibleSection key={g.title} title={g.title} count={buckets[i].length} storageKey={`orchestra-settings:${g.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}>
                 <Card>
                   <Stack gap={5}>{buckets[i].map(line)}</Stack>
                 </Card>
-              </Section>
+              </CollapsibleSection>
             ))}
           </>
         )}
