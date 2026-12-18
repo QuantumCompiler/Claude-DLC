@@ -48,6 +48,12 @@ state: shipped
 
 Six entries in Foundry's navigation, each section's pages under it.
 
+## Foundry 0.20
+
+state: shipped
+
+Implementations and Reviews: the two sides under the names the user uses.
+
 ## Charter 0.3
 
 state: shipped
