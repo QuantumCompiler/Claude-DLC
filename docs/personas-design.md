@@ -127,7 +127,7 @@ Plugins/<id>/                       a content plugin
   persona.json                      what the engine needs to know (below)
   skills/{create,info,<verb>}/      the three visible commands; anything else user-invocable: false
   routines/*.toml                   the persona's routines
-  build-skills/*.md                 the skills its routines name
+  implementation-skills/*.md        the skills its routines name (build-skills/ is still read)
   agents/                           its stage agents
   prompts/                          the text each stage is given
   scripts/                          only what its checks run
@@ -154,7 +154,7 @@ so two personas cannot collide.
 ```
 
 A capability plugin would add `"run": "scripts/<id>.py"`. Orchestra reads this file and, for a content plugin, its
-`routines/` and `build-skills/`, nothing else. It finds personas among the installed plugins (as it finds
+`routines/` and `implementation-skills/` (or `build-skills/`), nothing else. It finds personas among the installed plugins (as it finds
 Foundry today) and runs only those the user has switched on (`personas.enabled`).
 
 ### Job packs: how a content plugin feeds the stage machine

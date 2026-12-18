@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.22.2
+
+- **Wording.** A persona's `implementation-skills/` folder is named in the notes next to `build-skills/`, which is
+  still read.
+
 ## 0.22.1
 
 - **Wording.** Orchestra's README, skills, settings comments and messages say implementation where they said build, and

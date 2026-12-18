@@ -152,7 +152,7 @@ def _when(raw: str, where: str) -> list[str]:
 
 def skills(project: Path | None, data_dir: Path, persona: str | None = None) -> dict[str, dict]:
     """The implementation skills a routine can name. With `persona` (the id in a routine's `<id>:<name>`), that persona's
-    `build-skills/` come last in the order: the project's, its superprojects', yours, then the persona's."""
+    `implementation-skills/` (or `build-skills/`) come last in the order: the project's, its superprojects', yours, then the persona's."""
     out = {}
     for f in (personas.skill_files(persona).values() if persona else []):
         s = parse_skill(f.read_text(), f)

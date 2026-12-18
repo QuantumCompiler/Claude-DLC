@@ -1,4 +1,4 @@
-description = "From an idea to a checked atlas: write a spec, write tickets from it, build them with the project's own ticket routine, and validate the queue. A session publishes."
+description = "From an idea to a checked atlas: write a spec, write tickets from it, implement them with the project's own ticket routine, and validate the queue. A session publishes."
 kind = "flow"
 budget_usd = 15
 
@@ -19,18 +19,18 @@ needs = ["write_tickets"]
 input = { job = "{spec.outputs}", release = "{release}", files = "{spec.outputs},{latest}" }
 
 [[step]]
-id = "build_tickets"
+id = "implement_tickets"
 needs = ["tickets"]
-ask = "Build these tickets? {tickets.outputs}"
+ask = "Implement these tickets? {tickets.outputs}"
 
 [[step]]
-id = "build"
+id = "implement"
 run = "ticket"
 for_each = "tickets.outputs"
-needs = ["build_tickets"]
+needs = ["implement_tickets"]
 input = { job = "{item}", files = "{item},{files}" }
 
 [[step]]
 id = "atlas"
-needs = ["build"]
+needs = ["implement"]
 check = ["python3 {persona}/scripts/atlas.py check --config .claude/charter/atlas.json"]
