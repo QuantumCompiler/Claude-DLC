@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import {
   ActionBar, AppShell, Badge, Banner, Button, Card, Code, CollapsibleSection, RunsList, type RunRow, Dialog, Diff, EmptyState, Grid, Icon, IconButton, LevelBadge, LinkCard, Markdown, Mono, PageHeader, Panel,
+  BarList, StackedColumns, type ChartSeries,
   Progress, QrCode, SearchBar, Section, Segmented, Select, SideNav, Spinner, Stack, StatCard, TabBar, Table, Tabs, TextArea, TextField, Toast, Toggle,
   useTheme, type Column, type IconName, type Level, type Theme,
 } from '@ink/react'
@@ -16,6 +17,7 @@ const SECTIONS = [
   { id: 'more', label: 'Segmented, QR code, footer bar', icon: 'sliders' as const, group: 'Components' },
   { id: 'tables', label: 'Tables', icon: 'list' as const, group: 'Components' },
   { id: 'runs-list', label: 'Runs list', icon: 'list' as const, group: 'Components' },
+  { id: 'charts', label: 'Charts', icon: 'chart' as const, group: 'Components' },
   { id: 'feedback', label: 'Feedback', icon: 'info' as const, group: 'Components' },
   { id: 'dialog', label: 'Dialog', icon: 'clip' as const, group: 'Components' },
   { id: 'icons', label: 'Icons and tab bar', icon: 'sparkle' as const, group: 'Components' },
@@ -46,10 +48,54 @@ export function Gallery() {
       <More />
       <Tables />
       <RunsListDemo />
+      <Charts />
       <Feedback />
       <DialogDemo />
       <Icons />
     </AppShell>
+  )
+}
+
+const CHART_SERIES: ChartSeries[] = [
+  { key: 'opus', label: 'opus-5-5' },
+  { key: 'sonnet', label: 'sonnet-5-5' },
+  { key: 'haiku', label: 'haiku-5' },
+  { key: 'other', label: 'Other' },
+]
+
+const CHART_DAYS: [string, string, number[]][] = [
+  ['Mon', 'Monday, Dec 14', [4.2, 2.1, 0.8, 0.4]],
+  ['Tue', 'Tuesday, Dec 15', [6.5, 3.2, 1.1, 0.6]],
+  ['Wed', 'Wednesday, Dec 16', [0, 0, 0, 0]],
+  ['Thu', 'Thursday, Dec 17', [10.2, 2.4, 0.7, 0.4]],
+  ['Fri', 'Friday, Dec 18', [7.1, 4.0, 1.5, 0.9]],
+  ['Sat', 'Saturday, Dec 19', [1.2, 0.6, 0.2, 0.1]],
+  ['Sun', 'Sunday, Dec 20', [2.8, 1.4, 0.5, 0.3]],
+]
+
+function Charts() {
+  const money = (n: number) => `$${n.toFixed(2)}`
+  const columns = CHART_DAYS.map(([label, longLabel, values]) => ({
+    key: label,
+    label,
+    longLabel,
+    parts: Object.fromEntries(CHART_SERIES.map((s, i) => [s.key, values[i]])),
+  }))
+  return (
+    <Section id="charts" title="Charts">
+      <Card title="StackedColumns" subtitle="Color is the series' position in the list; values are always text, and a hidden table is there for screen readers.">
+        <StackedColumns title="Spend by day" columns={columns} series={CHART_SERIES} format={money} />
+      </Card>
+      <Card title="BarList">
+        <BarList title="Spend by project" format={money} rows={[
+          { key: 'a', label: 'claude-dlc', value: 21.4, color: 0 },
+          { key: 'b', label: 'counsel-review', value: 12.9, color: 1 },
+          { key: 'c', label: 'orchestra', value: 8.3, color: 2 },
+          { key: 'd', label: 'a project with a very long name that has to be cut with an ellipsis', value: 4.1, color: 3 },
+          { key: 'e', label: 'everything else', value: 1.7, color: 4 },
+        ]} />
+      </Card>
+    </Section>
   )
 }
 

@@ -32,12 +32,18 @@ In a page: import `@ink/tokens/tokens.css`, then `@ink/react/base.css`, then com
 - `npm run contrast` must pass after any color change.
 - The theme follows the system unless the page sets `data-theme="light"` or `"dark"` on `<html>` (`useTheme`).
 
-## Components (0.10.0)
+## Components (0.11.0)
 
 `AppShell`, `SideNav`, `Tabs`, `PageHeader`; `Button`, `IconButton`; `TextField`, `SearchBar` (press `/` to
 focus it), `Select`, `Toggle`; `Card`, `Panel`, `StatCard`, `LinkCard` (a card that is one link); `Badge`, `LevelBadge`; `Table` (sortable);
 `ActionBar` (sticks to the bottom of the viewport), `Banner`, `EmptyState`, `Progress`, `Spinner`, `Toast`; `Stack`, `Grid`, `Section`,
-`CollapsibleSection`, `Mono`; `RunsList`; `Icon`.
+`CollapsibleSection`, `Mono`; `RunsList`; `StackedColumns`, `BarList`; `Icon`.
+
+Added in 0.11.0: charts built with HTML and CSS (no chart library), `StackedColumns` and `BarList`, and the data-viz
+color tokens `viz-1` to `viz-4` and `viz-other`. A series' color is its position in the `series` array the page passes
+(`vizColor(i)`: `viz-1` to `viz-4`, then `viz-other` from the fifth on), never its rank, so the caller keeps the order
+stable and folds the rest into one "Other" series. In light mode slots 2 to 4 are below 3:1 contrast on the surface, so
+a chart always prints its values as text and ships a table for screen readers.
 
 Added in 0.10.0: `CollapsibleSection` takes `onOpenChange(open)`, called once after mount with the starting state and
 after every change.
