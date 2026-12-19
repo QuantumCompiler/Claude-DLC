@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.43.0
+
+- **The bench takes a repeat count.** `bench/run.sh <task> <on|off|both> [repeats]` and the `port-regex-partial`
+  runner (`all [repeats]`) repeat a run, default 5, alternating the arms one after another without anyone present; a
+  failed run is reported and the next goes on. `bench/report.py` shows each arm's mean, min-max and number of runs,
+  and marks a difference "within spread" when the two arms' ranges overlap (the ledger's comparison uses the same
+  rule), since two runs per arm could not separate effects under about 20%.
+
 ## 0.42.0
 
 - **The Config gate no longer stops reading CLAUDE.md, settings or memory.** It guessed a write from any `>` or `rm`
