@@ -1,7 +1,7 @@
 {
  "plugin": "0.4.3",
- "commit": "9424182ff38b28fec16e0586f1666eaf96cdfcdf",
- "sources": "13576cca51bf9a9aec8eb68ec9c88ae96f12f874a84ec6975deaa5230772fc07",
+ "commit": "f35af26b8a84ed4bd529d73a786b6c15310f9831",
+ "sources": "9a2d2c29700336173f16b4b456fcd1b2647987b2103f7429cc54acd3b5fe8249",
  "summary": {
   "closed": 59,
   "total": 68,
@@ -23,7 +23,7 @@
   "tickets/ink-0-5.json",
   "tickets/orchestra-0-12-6.json",
   "tickets/orchestra-0-13.json",
-  "tickets/orchestra-0-14.json",
+  "tickets/orchestra-cost.json",
   "tickets/search.json"
  ]
 }
