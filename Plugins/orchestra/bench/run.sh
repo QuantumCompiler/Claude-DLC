@@ -1,9 +1,21 @@
 #!/bin/bash
-# One measured run: prepare the benchmark copy, run the task headless, check it, record it.
-# Usage: bench/run.sh <task> <on|off>
+# Measured runs: prepare the benchmark copy, run the task headless, check it, record it.
+# Usage: bench/run.sh <task> <on|off> [repeats]    (repeats defaults to 5)
+#        bench/run.sh <task> both [repeats]        (off, on, off, on ... one after another, unattended)
 set -euo pipefail
-TASK="$1"; STATE="$2"
-[[ "$STATE" == on || "$STATE" == off ]] || { echo "state must be on or off"; exit 2; }
+TASK="$1"; STATE="$2"; REPEATS="${3:-5}"
+[[ "$STATE" == on || "$STATE" == off || "$STATE" == both ]] || { echo "state must be on, off or both"; exit 2; }
+[[ "$REPEATS" =~ ^[1-9][0-9]*$ ]] || { echo "repeats must be a positive number"; exit 2; }
+if [[ "$STATE" == both || "$REPEATS" != 1 ]]; then
+  ARMS=("$STATE"); [ "$STATE" = both ] && ARMS=(off on)
+  for ((i = 1; i <= REPEATS; i++)); do
+    for arm in "${ARMS[@]}"; do
+      echo "== repeat $i of $REPEATS, Orchestra $arm =="
+      "$0" "$TASK" "$arm" 1 || echo "run failed (repeat $i, $arm); going on"
+    done
+  done
+  exit 0
+fi
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(dirname "$HERE")"
 BENCH="${ORCHESTRA_BENCH:-$HOME/Data/Development/Projects/Orchestra-bench/llama.cpp}"

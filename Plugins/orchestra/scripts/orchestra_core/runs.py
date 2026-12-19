@@ -124,6 +124,11 @@ def summarize(runs: list[dict]) -> dict | None:
     }
 
 
+def ranges_overlap(a: dict, b: dict) -> bool:
+    """True when the two arms' min..max ranges overlap: the difference cannot be told from run-to-run spread."""
+    return a["min"] <= b["max"] and b["min"] <= a["max"]
+
+
 def compare(runs: list[dict]) -> dict:
     off = summarize([r for r in runs if r["orchestra"] == "off"])
     on = summarize([r for r in runs if r["orchestra"] == "on"])
@@ -132,6 +137,5 @@ def compare(runs: list[dict]) -> dict:
         diff = on["mean"] - off["mean"]
         result["difference"] = diff
         result["percent"] = (diff / off["mean"] * 100) if off["mean"] else None
-        spread = max(off["max"] - off["min"], on["max"] - on["min"])
-        result["within_spread"] = abs(diff) <= spread if (off["n"] > 1 or on["n"] > 1) else None
+        result["within_spread"] = ranges_overlap(off, on) if (off["n"] > 1 or on["n"] > 1) else None
     return result

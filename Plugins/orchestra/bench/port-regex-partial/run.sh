@@ -2,9 +2,22 @@
 # One measured run of the regex-partial port.
 #   run.sh playbook        Orchestra on:  /orchestra:port common/regex-partial.cpp port/regex_partial.py --rules ...
 #   run.sh direct          Orchestra off: the main model alone, given the same rules text
+#   run.sh all [repeats]   direct and playbook alternately, repeats times each (default 5), unattended
+#   run.sh <mode> [repeats]  any mode below, repeated (default 1)
 #   run.sh playbook-break  Orchestra on, with playbook.test_break_draft (the stepping-up path; recorded as its own task)
 set -uo pipefail
-MODE="$1"
+MODE="$1"; REPEATS="${2:-1}"; [ "$MODE" = all ] && REPEATS="${2:-5}"
+[[ "$REPEATS" =~ ^[1-9][0-9]*$ ]] || { echo "repeats must be a positive number"; exit 2; }
+if [ "$MODE" = all ] || [ "$REPEATS" != 1 ]; then
+  MODES=("$MODE"); [ "$MODE" = all ] && MODES=(direct playbook)
+  for ((i = 1; i <= REPEATS; i++)); do
+    for m in "${MODES[@]}"; do
+      echo "== repeat $i of $REPEATS, $m =="
+      "$0" "$m" 1 || echo "run failed (repeat $i, $m); going on"
+    done
+  done
+  exit 0
+fi
 HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(dirname "$(dirname "$HERE")")"
 B="$HOME/Data/Development/Projects/Orchestra-bench/llama.cpp"
 DATA="$HOME/.claude/plugins/data/orchestra-orchestra-local"
