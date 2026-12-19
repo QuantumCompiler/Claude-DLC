@@ -290,7 +290,42 @@ def _guarded(path: str, ctx) -> bool:
     return False
 
 
-_WRITES = re.compile(r"(>|\btee\b|\bsed\s+(-\w*i|--in-place)|\bmv\b|\brm\b|\bcp\b|\btruncate\b|\bdd\b|\bperl\s+-\w*i)")
+# A redirect into a file: > or >> (not 2>&1, not &>), the target being the next word.
+_REDIRECT = re.compile(r"(?<![0-9&<>])>>?\|?\s*([^\s;&|<>]+)")
+_SEGMENTS = re.compile(r"\s*(?:&&|\|\||;|\||\n)\s*")
+# Commands that change the files named after them (every guarded word counts), by their first word.
+_WRITERS = {"tee", "mv", "rm", "truncate", "touch", "ln", "install", "shred", "unlink"}
+
+
+def _bash_config_writes(command: str, ctx) -> list[str]:
+    """The guarded files a shell command writes to. Reading them (grep, cat, head, sed -n, rg, ls, wc, diff, ...)
+    is not writing: only a redirect into one, or a command that changes its arguments, counts."""
+    targets = []
+    for found in _REDIRECT.findall(command):
+        if found != "/dev/null" and _guarded(found, ctx):
+            targets.append(found)
+    for segment in _SEGMENTS.split(command):
+        words = [w for w in _tokens(segment) if w]
+        while words and (_ENV_WORD.match(words[0]) or words[0] in ("sudo", "command", "time", "env")):
+            words.pop(0)
+        if not words:
+            continue
+        head = os.path.basename(words[0])
+        args = [w for w in words[1:] if not w.startswith("-")]
+        if head in _WRITERS:
+            targets += [w for w in args if _guarded(w, ctx)]
+        elif head == "cp" or head == "rsync":
+            targets += [w for w in args[-1:] if _guarded(w, ctx)]  # only the destination is written
+        elif head in ("sed", "perl", "ruby") and any(
+                w == "--in-place" or (w.startswith("-") and not w.startswith("--") and "i" in w[1:])
+                for w in words[1:]):
+            targets += [w for w in args if _guarded(w, ctx)]
+        elif head == "dd":
+            targets += [w[3:] for w in words[1:] if w.startswith("of=") and _guarded(w[3:], ctx)]
+    return list(dict.fromkeys(targets))
+
+
+_ENV_WORD = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 
 
 def _config_targets(event: dict, ctx) -> list[str]:
@@ -299,10 +334,9 @@ def _config_targets(event: dict, ctx) -> list[str]:
         return [str(path)] if path and _guarded(str(path), ctx) else []
     if event["tool"] == "Bash":
         command = str(event["input"].get("command", ""))
-        if BACKUP_SUFFIX in command or not _WRITES.search(command):
+        if BACKUP_SUFFIX in command:
             return []  # copying to the backup is what the gate asks for
-        parts = [t.lstrip("<>").rstrip(";&|") for t in _tokens(command)]
-        return [t for t in parts if t and not t.startswith("-") and _guarded(t, ctx)]
+        return _bash_config_writes(command, ctx)
     return []
 
 
