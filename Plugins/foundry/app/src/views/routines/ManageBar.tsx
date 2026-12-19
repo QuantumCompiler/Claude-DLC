@@ -8,6 +8,7 @@ import type { Managed } from './types'
 
 const MANAGE_NOTE: Record<string, string> = {
   local: 'Yours, in the plugin’s data folder.',
+  project: 'The project’s own, in its .claude/foundry folder: change the file there.',
   store: 'Installed from the store. Your edits mark it as edited in the Store, which then asks before an update replaces them.',
 }
 
@@ -59,7 +60,7 @@ export function ManageBar({ kind, name, onEdit }: { kind: 'skill' | 'routine'; n
             <Button variant="danger" disabled={busy} busy={busy} onClick={remove}>Yes, delete</Button>
             <Button onClick={reset}>Cancel</Button>
           </>
-        ) : (
+        ) : m.source === 'project' ? null : (
           <>
             <Button variant="primary" onClick={() => onEdit(m)}>Edit</Button>
             <Button onClick={() => setAsking(true)}>Delete</Button>

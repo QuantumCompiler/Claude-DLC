@@ -35,7 +35,7 @@ def cmd_routines(a):
         out = []
         for n in routines.names():
             r = routines.load(n)
-            out.append({'name': n, 'skills': r['skills'], 'hunter': r['hunter'], 'min_level': r['min_level']})
+            out.append({'name': n, 'source': routines.source(n), 'skills': r['skills'], 'hunter': r['hunter'], 'min_level': r['min_level']})
         return {'routines': out}
     if a.action == 'show':
         if not a.name:
@@ -144,7 +144,8 @@ def cmd_status(a):
 @command('check')
 def cmd_check(a):
     state = runs.load_state(a.run)
-    min_level = routines.load(state['inputs']['routine'])['min_level']
+    with paths.project(state.get('repo_root')):
+        min_level = routines.load(state['inputs']['routine'])['min_level']
     out = findings.check(runs.run_dir(a.run), min_level)
     runs.set_counts(a.run, out['counts'])
     return {'counts': out['counts'], 'kept': len(out['findings']), 'rejected': out['rejected']}

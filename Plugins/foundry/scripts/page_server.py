@@ -43,6 +43,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from counsel_core import phone as phone_mod  # noqa: E402  (counsel_core puts vendor/ink-server on sys.path)
+from counsel_core import paths  # noqa: E402
 from ink_server import http as ink_http  # noqa: E402
 
 IDLE_SECONDS = 120
@@ -692,6 +693,10 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             return json.loads(self.rfile.read(n) or b'null')
 
         def do_GET(self):
+            with paths.project(cwd):  # the project's own .claude/foundry routines and skills are read
+                return self._get()
+
+        def _get(self):
             if self._phone_home() if remote else self._home():
                 return
             if self._asset():
@@ -826,6 +831,10 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             return self._json(404, {'error': 'not found'})
 
         def do_POST(self):
+            with paths.project(cwd):
+                return self._post()
+
+        def _post(self):
             if remote and urlparse(self.path).path == '/signin' and self._host_ok():
                 return self._sign_in()
             if not self._allowed():

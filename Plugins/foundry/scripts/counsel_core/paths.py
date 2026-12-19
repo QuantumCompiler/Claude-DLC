@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import os
+import threading
+from contextlib import contextmanager
 from pathlib import Path
 
 from . import move
@@ -19,6 +21,46 @@ def data_dir() -> Path:
 
 def local_dir(name: str) -> Path:
     return data_dir() / name
+
+
+_PROJECT = threading.local()  # per thread: the server answers several requests at once
+
+
+def project_root(cwd: str | None = None) -> Path | None:
+    """The project whose `.claude/foundry/` folder is read: the one set by `project()`, else the git repository
+    that `cwd` (the current folder) is in."""
+    mine = getattr(_PROJECT, 'root', None)
+    if mine is not None:
+        return mine or None
+    return _toplevel(cwd or os.getcwd())
+
+
+def _toplevel(folder) -> Path | None:
+    here = Path(folder).resolve()
+    for d in (here, *here.parents):
+        if (d / '.git').exists():
+            return d
+    return None
+
+
+@contextmanager
+def project(root):
+    """Read this project's `.claude/foundry/` while the block runs; None or '' for no project's."""
+    old = getattr(_PROJECT, 'root', None)
+    _PROJECT.root = (_toplevel(root) or '') if root else ''
+    try:
+        yield
+    finally:
+        _PROJECT.root = old
+
+
+def project_dir(name: str | None = None) -> Path | None:
+    """`<project>/.claude/foundry` (or its `routines` / `skills` folder, `name`), when it exists."""
+    root = project_root()
+    d = root / '.claude' / 'foundry' if root else None
+    if d is None or not d.is_dir():
+        return None
+    return d / name if name else d
 
 
 def worktrees_dir() -> Path:

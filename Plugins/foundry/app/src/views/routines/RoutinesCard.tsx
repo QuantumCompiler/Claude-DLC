@@ -56,7 +56,7 @@ export function RoutinesCard({ data, hits, setData }: {
             </div>
             <Stack row gap={2} align="center">
               {r.name === def && <Badge tone="ok">default</Badge>}
-              <Badge>{r.source === 'local' ? 'yours' : 'store'}</Badge>
+              <Badge>{r.source === 'local' ? 'yours' : r.source === 'project' ? 'project' : 'store'}</Badge>
             </Stack>
           </a>
         ))}

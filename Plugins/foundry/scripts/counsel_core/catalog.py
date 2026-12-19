@@ -1,5 +1,6 @@
-"""The review skills: the store's installed ones in <data>/store/skills/ and yours in <data>/skills/. The plugin
-ships none. When names meet, yours win (the Store marks its one shadowed)."""
+"""The review skills: the store's installed ones in <data>/store/skills/, yours in <data>/skills/ and the project's own
+in <project>/.claude/foundry/skills/. The plugin ships none. When names meet, the project's win, then yours (the
+Store marks its one shadowed)."""
 from pathlib import Path
 
 from . import paths
@@ -33,7 +34,9 @@ def _read(f: Path, source: str) -> dict:
 
 def skill_dirs() -> list:
     """(folder, source), lowest precedence first: each one overrides the ones before it."""
-    return [(paths.local_dir('store') / 'skills', 'store'), (paths.local_dir('skills'), 'local')]
+    out = [(paths.local_dir('store') / 'skills', 'store'), (paths.local_dir('skills'), 'local')]
+    mine = paths.project_dir('skills')
+    return out + [(mine, 'project')] if mine is not None else out
 
 
 def skills() -> dict:

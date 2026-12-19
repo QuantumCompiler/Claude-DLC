@@ -38,9 +38,11 @@ export function RoutineDetail({ name }: { name: string }) {
 
   const titled = !!r && !!r.title && r.title !== name
   const stored = !!r && r.source === 'store'
-  const lead = r && (titled || stored) ? (
+  const mine = !!r && r.source === 'project'
+  const lead = r && (titled || stored || mine) ? (
     <>
       {titled && <span style={{ display: 'block' }}>{r.title}</span>}
+      {mine && <span style={{ display: 'block' }}>The project’s own, in its .claude/foundry folder.</span>}
       {stored && <span style={{ display: 'block' }}>Installed from the store. <a href={'#/store/routine/' + encodeURIComponent(name)}>Open it in the Store</a></span>}
     </>
   ) : undefined

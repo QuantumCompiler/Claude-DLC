@@ -70,7 +70,8 @@ def where(kind: str, name: str) -> dict:
         if source is None:
             raise ValueError(f"no routine named {name!r}")
         f = routines._files()[name]
-    means = {'local': 'moves it to the trash folder', 'store': 'removes it, as the Store does (install it again any time)'}[source]
+    means = {'local': 'moves it to the trash folder', 'store': 'removes it, as the Store does (install it again any time)',
+             'project': 'is a file in the project: change it there'}[source]
     used_by = [r.stem for r in _routine_files() if _with_skills(r.read_text(), name, list) is not None] if kind == 'skill' else []
     return {'kind': kind, 'name': name, 'source': source, 'path': str(f), 'sha': _sha(f), 'text': f.read_text(),
             'delete_means': means, 'used_by': used_by}
@@ -79,6 +80,8 @@ def where(kind: str, name: str) -> dict:
 def _target(kind: str, name: str, sha: str | None) -> tuple:
     """(file to write, its source, the current text) for saving, refusing a stale sha."""
     w = where(kind, name)
+    if w['source'] == 'project':
+        raise ValueError(f"{name} is the project's own (.claude/foundry): change the file there, in the project")
     if sha is not None and sha != w['sha']:
         raise ValueError('it changed since you opened it (another tab, or an edit by hand); reload to see it, then edit again')
     return Path(w['path']), w['source'], w['text']
@@ -206,6 +209,8 @@ def delete(kind: str, name: str, sha: str | None = None) -> dict:
     all or nothing; refused only when it is a routine's one skill. The default routine can't be deleted."""
     from . import settings
     w = where(kind, name)
+    if w['source'] == 'project':
+        raise ValueError(f"{name} is the project's own (.claude/foundry): delete the file there, in the project")
     if sha is not None and sha != w['sha']:
         raise ValueError('it changed since you opened it; reload to see it first')
     if kind == 'routine' and settings.load()['routine'] == name:

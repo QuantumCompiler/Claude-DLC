@@ -32,7 +32,7 @@ def _object(draft) -> dict:
 # ---------- review skill ----------
 
 def _skill_existing():
-    return [{'name': k['name'], 'applies': k['applies'], 'local': k['local']} for k in catalog.skills().values()]
+    return [{'name': k['name'], 'applies': k['applies'], 'local': k['local'], 'source': k['source']} for k in catalog.skills().values()]
 
 
 def _skill_check(draft):

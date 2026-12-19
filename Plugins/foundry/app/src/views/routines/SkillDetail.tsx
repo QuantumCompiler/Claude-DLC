@@ -46,7 +46,7 @@ export function SkillDetail({ name }: { name: string }) {
     <>
       {k.source === 'store'
         ? <>Installed from the store. <a href={'#/store/skill/' + encodeURIComponent(name)}>Open it in the Store</a>.</>
-        : 'Yours, kept in the plugin’s data folder.'}
+        : k.source === 'project' ? 'The project’s own, in its .claude/foundry folder.' : 'Yours, kept in the plugin’s data folder.'}
       {by && <UsedBy by={by} />}
     </>
   )
