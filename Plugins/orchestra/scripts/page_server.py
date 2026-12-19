@@ -178,6 +178,15 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                      'session': str(e.get('session', ''))[:8]}
                     for e in reversed(lines[-limit:]) if isinstance(e, dict)]}
 
+            def plan_limits_view():
+                try:
+                    minutes = cfg.load(data_dir, project)['values'].get('gates.plan_limit.stale_minutes', 15)
+                    if isinstance(minutes, bool) or not isinstance(minutes, (int, float)) or minutes < 0:
+                        minutes = 15
+                except (cfg.SettingsError, OSError):
+                    minutes = 15
+                return views.plan_limits(data_dir, stale_minutes=minutes)
+
             if path == '/api/gates/log' and remote:
                 return self._json(403, {'error': 'decisions are only shown on the Mac'})
             only = one('project') or None
@@ -188,7 +197,7 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 '/api/runs': lambda: {'runs': views.list_runs(data_dir, only)},
                 '/api/run': lambda: views.run_detail(data_dir, one('session'), one('run')),
                 '/api/costs': lambda: views.costs(data_dir, only),
-                '/api/plan-limits': lambda: views.plan_limits(data_dir),
+                '/api/plan-limits': plan_limits_view,
                 '/api/measurements': lambda: views.measurements(data_dir),
                 '/api/activity': lambda: {'events': views.activity(data_dir, describe, only)},
             }

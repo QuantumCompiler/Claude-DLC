@@ -1,8 +1,9 @@
 """Orchestra gates: built-in policies that decide when work may proceed, when it must stop and ask, and who is told.
 
 `evaluate(gate, event, ctx)` returns a Decision. Built so far: question, destructive, config, outward, automation,
-concurrency (the last two use automation.py and concurrency.py), mr (mr.py: a Bash call that merges) and scope
-(scope.py: the engine checks it after a draft or fix stage, so a tool call never stops on it); the rest are known to the
+concurrency (the last two use automation.py and concurrency.py), mr (mr.py: a Bash call that merges), scope
+(scope.py: the engine checks it after a draft or fix stage, so a tool call never stops on it) and plan_limit
+(plan_limit.py: an Agent call at the stop level asks; the engine stops before its next stage); the rest are known to the
 settings store but decide nothing yet.
 
 An event is {"tool": <tool name>, "input": <tool input>}. A ctx has settings (the effective flat settings), data_dir,
@@ -36,7 +37,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-BUILT = ("question", "destructive", "config", "outward", "automation", "concurrency", "mr", "scope")
+BUILT = ("question", "destructive", "config", "outward", "automation", "concurrency", "mr", "scope", "plan_limit")
 KNOWN = ("question", "budget", "plan_limit", "mr", "outward", "destructive", "automation", "concurrency", "config",
          "escalation", "fix_round", "scope", "resource")
 BACKUP_SUFFIX = ".orchestra-backup"
@@ -551,8 +552,38 @@ def scope(event: dict, ctx) -> Decision:
     return Decision(gate="scope")
 
 
+def plan_limit(event: dict, ctx) -> Decision:
+    """At the stop level of the 5-hour or weekly plan window, an Agent call for a stage agent (any Agent call in
+    enforce mode) asks first. A hook cannot finish a stage, so every at_stop choice asks here. The engine's own stop
+    is plan_limit.engine_stop. A reading that cannot be read never breaks a call."""
+    if event["tool"] != "Agent":
+        return Decision(gate="plan_limit")
+    try:
+        return _plan_limit(event, ctx)
+    except Exception:
+        return Decision(gate="plan_limit")
+
+
+def _plan_limit(event: dict, ctx) -> Decision:
+    mod = _sibling("plan_limit")
+    mode = _mode(ctx, "plan_limit")
+    sub = str(event["input"].get("subagent_type") or "")
+    if mode not in mod.STOPPING_MODES or not (mode == "enforce" or _sibling("automation").is_stage_agent(sub)):
+        return Decision(gate="plan_limit")
+    now = getattr(ctx, "now_ts", None) or time.time()
+    snapshot = getattr(ctx, "plan_snapshot", None)
+    if snapshot is None:
+        snapshot = mod.read_snapshot(ctx.data_dir)
+    why = mod.stop_reason(ctx.settings, mod.plan_limit_state(ctx.settings, snapshot, now), now)
+    if why is None:
+        return Decision(gate="plan_limit")
+    return Decision("ask", f"plan limit: {why}", _notify(ctx, "plan_limit"), mod.OPTIONS, "plan_limit",
+                    _ident("plan_limit", f"agent {sub} {ctx.session}"))
+
+
 GATE_FUNCTIONS = {"question": question, "destructive": destructive, "config": config, "outward": outward,
-                  "automation": automation, "concurrency": concurrency, "mr": mr, "scope": scope}
+                  "automation": automation, "concurrency": concurrency, "mr": mr, "scope": scope,
+                  "plan_limit": plan_limit}
 
 
 # ------------------------------------------------------------------ evaluate and record

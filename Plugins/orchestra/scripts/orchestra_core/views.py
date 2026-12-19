@@ -191,19 +191,21 @@ PLAN_LIMITS_NAME = "plan-limits.json"
 PLAN_WINDOWS = ("five_hour", "seven_day")
 
 
-def plan_limits(data_dir: Path, now: float | None = None) -> dict:
+def plan_limits(data_dir: Path, now: float | None = None, stale_minutes: float = 15) -> dict:
     """The plan limits the status line last saw (<data>/plan-limits.json), or {"available": false}.
 
-    A window whose reset time has passed is dropped. Reads only that file; nothing is invented."""
+    A window whose reset time has passed is dropped. `fresh` is false when the reading is older than
+    `stale_minutes` (gates.plan_limit.stale_minutes) or has no capture time. Reads only that file; nothing is invented."""
     snap = _read_json(data_dir / PLAN_LIMITS_NAME)
     if not snap:
         return {"available": False}
     now = time.time() if now is None else now
-    out: dict = {"available": True}
+    out: dict = {"available": True, "fresh": False}
     captured = snap.get("captured_at")
     if isinstance(captured, (int, float)) and not isinstance(captured, bool):
         out["captured_at"] = captured
         out["age_seconds"] = max(0, int(now - captured))
+        out["fresh"] = now - captured <= stale_minutes * 60
     for name in PLAN_WINDOWS:
         w = snap.get(name)
         if not isinstance(w, dict):

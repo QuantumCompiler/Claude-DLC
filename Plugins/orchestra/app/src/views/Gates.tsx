@@ -34,7 +34,7 @@ const GATES: { id: string; name: string; built: boolean; decides: string }[] = [
   { id: 'resource', name: 'Resource', built: true, decides: 'How much heavy work the machine takes at once, across every session.' },
   { id: 'mr', name: 'MR', built: true, decides: 'Who may merge, and what must be true first.' },
   { id: 'budget', name: 'Budget', built: false, decides: 'Spend per run, session or day.' },
-  { id: 'plan_limit', name: 'Plan-limit', built: false, decides: 'The 5-hour and weekly percent of your plan.' },
+  { id: 'plan_limit', name: 'Plan-limit', built: true, decides: 'The 5-hour and weekly percent of your plan.' },
   { id: 'automation', name: 'Automation', built: true, decides: 'When an automated agent may run.' },
   { id: 'concurrency', name: 'Concurrency', built: true, decides: 'Sessions at once, and cleanup.' },
   { id: 'escalation', name: 'Escalation', built: false, decides: 'When a stage may use a stronger model or higher effort.' },
@@ -69,12 +69,15 @@ const LABELS: Record<string, string> = {
   'gates.concurrency.active_minutes': 'A session counts as active for (minutes)', 'gates.concurrency.cleanup': 'Finished worktrees',
   'gates.scope.max_extra_files': 'Most files outside the declared area', 'gates.scope.max_changed_lines': 'Most changed lines (0 = no limit)',
   'gates.scope.at_limit': 'At the limit',
+  'gates.plan_limit.five_hour_warn': 'Warn at this 5-hour percent', 'gates.plan_limit.five_hour_stop': 'Stop at this 5-hour percent',
+  'gates.plan_limit.weekly_warn': 'Warn at this weekly percent', 'gates.plan_limit.weekly_stop': 'Stop at this weekly percent',
+  'gates.plan_limit.at_stop': 'At the stop percent', 'gates.plan_limit.stale_minutes': 'Ignore a reading older than (minutes)',
 }
 
 const CHOICE_LABELS: Record<string, string> = {
   conductor: 'Conductor', session: 'The session', digest: 'Digest', none: 'No one',
   allow: 'Allow', ask: 'Ask', deny: 'Deny', refuse: 'Refuse', wait: 'Wait',
-  user: 'Only me', session_after_checks: 'The session, once CI is green', stop: 'Stop the run', off: 'Off', report: 'Report them',
+  user: 'Only me', session_after_checks: 'The session, once CI is green', stop: 'Stop the run', finish_stage: 'Finish the stage, then stop', off: 'Off', report: 'Report them',
 }
 
 const ACTION_TONES: Record<string, 'neutral' | 'warn' | 'accent' | 'bad'> = { allow: 'neutral', warn: 'warn', ask: 'accent', deny: 'bad' }
@@ -121,6 +124,7 @@ export function Gates() {
   const [fresh, setFresh] = useState<Record<string, number>>({})
   const [entries, setEntries] = useState<Entry[] | null>(null)
   const [logError, setLogError] = useState<string | null>(null)
+  const [planFresh, setPlanFresh] = useState<boolean | null>(null)
 
   useEffect(() => {
     let live = true
@@ -142,6 +146,16 @@ export function Gates() {
     )
     return () => { live = false }
   }, [loaded, remote])
+
+  useEffect(() => {
+    if (!loaded) return
+    let live = true
+    get<{ available: boolean; fresh?: boolean }>('api/plan-limits').then(
+      d => { if (live) setPlanFresh(!!d.available && d.fresh === true) },
+      () => { if (live) setPlanFresh(false) },
+    )
+    return () => { live = false }
+  }, [loaded])
 
   const count = Object.keys(edits).length + resets.length
   const shown = (row: Row) => (row.key in edits ? edits[row.key] : asText(row.kind, row.value))
@@ -285,6 +299,7 @@ export function Gates() {
                       <Badge tone={g.built ? 'ok' : 'neutral'}>{g.built ? 'built' : 'not built yet'}</Badge>
                     </Stack>
                     <span style={{ color: 'var(--ink-text-dim)', fontSize: 'var(--ink-text-s)' }}>{g.decides}</span>
+                    {g.id === 'plan_limit' && planFresh === false && <Badge tone="warn">no fresh reading</Badge>}
                     {mode && line(mode, 'Mode')}
                     {others.length > 0 && (
                       <CollapsibleSection title="Details" count={others.length} defaultOpen={false} storageKey={`orchestra-gates:${g.id}`}>

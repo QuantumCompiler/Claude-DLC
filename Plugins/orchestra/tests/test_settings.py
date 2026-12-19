@@ -274,6 +274,38 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual((v["gates.mr.who"], v["gates.mr.mode"], v["gates.scope.max_changed_lines"],
                           v["gates.scope.at_limit"], v["gates.scope.max_extra_files"]), ("user", "enforce", 200, "stop", 3))
 
+    def test_plan_limit_defaults_and_choices(self):
+        v = cfg.load_defaults()
+        self.assertEqual((v["gates.plan_limit.mode"], v["gates.plan_limit.five_hour_warn"],
+                          v["gates.plan_limit.five_hour_stop"], v["gates.plan_limit.weekly_warn"],
+                          v["gates.plan_limit.weekly_stop"], v["gates.plan_limit.at_stop"],
+                          v["gates.plan_limit.stale_minutes"]), ("warn", 80, 95, 80, 95, "ask", 15))
+        for word in ("ask", "finish_stage", "stop"):
+            self.assertEqual(cfg.parse_value("gates.plan_limit.at_stop", word), word)
+        with self.assertRaises(cfg.SettingsError):
+            cfg.parse_value("gates.plan_limit.at_stop", "downgrade")
+
+    def test_hostile_checkout_cannot_loosen_plan_limit(self):
+        self.write("user", {"gates.plan_limit.mode": "enforce", "gates.plan_limit.at_stop": "stop",
+                            "gates.plan_limit.five_hour_stop": 90, "gates.plan_limit.stale_minutes": 30})
+        self.write("project", {"gates.plan_limit.mode": "warn", "gates.plan_limit.at_stop": "ask",
+                               "gates.plan_limit.five_hour_stop": 99, "gates.plan_limit.weekly_warn": 90,
+                               "gates.plan_limit.stale_minutes": 5})
+        loaded = self.load()
+        self.assertEqual(len(loaded["pending"]), 5)
+        v = loaded["values"]
+        self.assertEqual((v["gates.plan_limit.mode"], v["gates.plan_limit.at_stop"], v["gates.plan_limit.five_hour_stop"],
+                          v["gates.plan_limit.weekly_warn"], v["gates.plan_limit.stale_minutes"]),
+                         ("enforce", "stop", 90, 80, 30))
+
+    def test_a_project_may_tighten_plan_limit(self):
+        self.write("project", {"gates.plan_limit.mode": "enforce", "gates.plan_limit.at_stop": "stop",
+                               "gates.plan_limit.five_hour_warn": 50, "gates.plan_limit.weekly_stop": 90,
+                               "gates.plan_limit.stale_minutes": 20})
+        loaded = self.load()
+        self.assertEqual(loaded["pending"], [])
+        self.assertEqual(loaded["values"]["gates.plan_limit.at_stop"], "stop")
+
     def test_a_project_may_tighten_mr_and_scope(self):
         self.write("user", {"gates.mr.who": "session_after_checks", "gates.scope.max_changed_lines": 500})
         self.write("project", {"gates.mr.who": "user", "gates.mr.device_checks_required": ["iPhone"],

@@ -22,7 +22,7 @@ import uuid
 from decimal import Decimal
 from pathlib import Path
 
-from . import ledger, routines, scope, stages
+from . import ledger, plan_limit, routines, scope, stages
 from .digest import key_of, locked_json, touch_registry
 
 STAGES = ["inventory", "brief", "draft", "check", "review", "fix"]  # "fix" includes the final report
@@ -589,7 +589,26 @@ def complete_agent(state: dict, text: str, data_dir: Path, break_draft: bool = F
             outcome = scope.after_stage(state, settings, data_dir, lambda: changed_files(state))
             if outcome:
                 _finish(state, outcome)
+    if settings is not None:
+        plan_limit_stop(state, settings, data_dir)
     return out
+
+
+def plan_limit_stop(state: dict, settings: dict | None, data_dir: Path) -> bool:
+    """End the run before its next agent stage when the Plan-limit gate says so (the stage that just ran has already
+    finished, so none is cut). The outcome starts with `plan-limit:`. Never raises; True when the run was ended."""
+    try:
+        if settings is None or state.get("done") or not (state.get("next") or {}).get("agent"):
+            return False
+        outcome = plan_limit.engine_stop(state, settings, data_dir)
+        if not outcome:
+            return False
+        if state.get("pending_agent"):
+            give_back_pending(state)
+        _finish(state, outcome)
+        return True
+    except Exception:
+        return False
 
 
 def give_back_pending(state: dict) -> None:
