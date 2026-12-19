@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.28.0
+
+- **Atlas cards open the local copy of the atlas inside the hub.** No claude.ai sign-in: the card opens the atlas
+  Charter built in the project (`/atlas/<project key>/`, read only) in a frame on the Charter page. A small "Open the
+  artifact" link stays for sharing. Without a local build the card still opens the artifact and says to run
+  `/charter:run`.
+
 ## 0.27.1
 
 - **The Measurements page no longer fails with "Failed to fetch".** Playbook run folders in the runs folder (named like

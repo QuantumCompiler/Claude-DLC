@@ -201,6 +201,10 @@ its own group in the navigation, and its page is shown in place; a **Project** p
 across them. The plugin's own server keeps its token: the browser holds only Orchestra's. On the phone, the app shows
 Orchestra's own pages only. How a plugin declares itself is in [hub-design](../../docs/hub-design.md).
 
+Charter's page lists each project's atlas as a card. When Charter has built the atlas in the project (the `out` folder of
+`.claude/charter/atlas.json`), the card opens that local copy inside the hub, read only and with no claude.ai sign-in;
+a small "Open the artifact" link stays for sharing. Without a local build the card opens the artifact.
+
 ### Conduct: one session per unit
 
 `/orchestra:conduct` (or asking for a conductor session) makes a long-lived session run a project as a series of nested sessions. It needs the Claude desktop app's session tools.
@@ -272,7 +276,7 @@ In Usage mode, Home and Costs also show a **Plan limits** card: your 5-hour and 
 
 The page is React on Ink (the house design system), built from `app/` into the committed `app/dist/` with `cd app && npm install && npm run build`. Installs need only Python: the built files are served as they are.
 
-Only Settings changes anything (and hiding a project from the lists). The hub's "Open the atlas" link opens the artifact in your default browser, so the hub stays where it is: on this Mac the page asks the server (`POST /api/open-artifact`) to run `open https://claude.ai/artifact/<id>`, and only for a `claude.ai` artifact address; if that fails, or on the phone, the link opens the https address in a new tab. The server listens on `127.0.0.1` behind a random token and stops ten minutes after the tab closes.
+Only Settings changes anything (and hiding a project from the lists). The hub's "Open the artifact" link opens the artifact in your default browser, so the hub stays where it is: on this Mac the page asks the server (`POST /api/open-artifact`) to run `open https://claude.ai/artifact/<id>`, and only for a `claude.ai` artifact address; if that fails, or on the phone, the link opens the https address in a new tab. The server listens on `127.0.0.1` behind a random token and stops ten minutes after the tab closes.
 
 ### On your phone
 

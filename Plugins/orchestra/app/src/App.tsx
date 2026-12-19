@@ -94,7 +94,7 @@ export function App() {
     : NAV.map(n => ({ id: n.id, label: n.label }))
 
   let view: ReactNode
-  if (plugin?.note) view = <Linked hub={hub} plugin={plugin} project={project} />
+  if (plugin?.note) view = <Linked hub={hub} plugin={plugin} project={project} route={route} />
   else if (plugin && !plugin.embed) view = <Banner tone="warn">{plugin.title} uses inline script, so it is not shown here. Open it on its own.</Banner>
   else if (plugin) view = <Frame key={plugin.id} plugin={plugin} route={route} project={project} />
   else if (current === 'runs' && p.length === 3) view = <Run key={p[1] + '/' + p[2]} session={p[1]} run={p[2]} />

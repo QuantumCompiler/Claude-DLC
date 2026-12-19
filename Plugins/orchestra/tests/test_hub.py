@@ -173,6 +173,68 @@ class RegistryTest(unittest.TestCase):
             self.assertEqual(keys(str(here), recorded='other'), 'other')
 
 
+class LocalAtlasTest(unittest.TestCase):
+    def project(self, base: Path, config, out='docs/atlas', index=True) -> Path:
+        (base / '.claude' / 'charter').mkdir(parents=True)
+        (base / '.claude' / 'charter' / 'atlas.json').write_text(config if isinstance(config, str) else json.dumps(config))
+        (base / out).mkdir(parents=True, exist_ok=True)
+        if index:
+            (base / out / 'index.html').write_text('<html></html>')
+        return base
+
+    def test_finds_the_build_and_skips_gone_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            self.project(base / 'p', {'out': 'docs/atlas'})
+            found = hub.local_atlas([str(base / 'gone'), str(base / 'p')])
+            self.assertEqual(found, base / 'p' / 'docs' / 'atlas')
+            self.assertEqual(hub.atlas_file([str(base / 'p')])[1], 'text/html; charset=utf-8')
+
+    def test_ignores_an_out_that_leaves_the_project_or_has_no_index(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            for n, out in enumerate(('../elsewhere', 'a/../b', str(base / 'abs'), '', 7)):
+                (base / 'elsewhere').mkdir(exist_ok=True)
+                (base / 'elsewhere' / 'index.html').write_text('x')
+                (base / 'abs').mkdir(exist_ok=True)
+                (base / 'abs' / 'index.html').write_text('x')
+                self.project(base / f'p{n}', {'out': out}, out='docs')
+                self.assertIsNone(hub.local_atlas([str(base / f'p{n}')]), out)
+            self.project(base / 'noindex', {'out': 'docs/atlas'}, index=False)
+            self.project(base / 'bad', '{not json')
+            self.project(base / 'list', '[]')
+            for name in ('noindex', 'bad', 'list'):
+                self.assertIsNone(hub.local_atlas([str(base / name)]), name)
+            outside = base / 'outside'
+            outside.mkdir()
+            (outside / 'index.html').write_text('x')
+            self.project(base / 'link', {'out': 'docs/atlas'}, out='docs')
+            (base / 'link' / 'docs' / 'atlas').symlink_to(outside)
+            self.assertIsNone(hub.local_atlas([str(base / 'link')]))
+
+    def test_atlas_file_reads_only_the_atlas_and_its_kinds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            p = self.project(base / 'p', {'out': 'docs/atlas'})
+            (p / 'docs' / 'atlas' / 'a.json').write_text('{}')
+            (p / 'docs' / 'atlas' / 'a.py').write_text('x')
+            (p / 'docs' / 'secret.txt').write_text('x')
+            paths = [str(p)]
+            self.assertEqual(hub.atlas_file(paths, 'a.json'), (b'{}', 'application/json'))
+            for rel in ('a.py', '../secret.txt', '/etc/hosts', 'missing.json', 'tickets'):
+                self.assertIsNone(hub.atlas_file(paths, rel), rel)
+
+    def test_projects_mark_local_for_charter_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            p = self.project(base / 'p', {'out': 'docs/atlas'})
+            project = pkey.identify(p)
+            pkey.register(base / 'hub', 'orchestra', project)
+            pkey.register(base / 'hub', 'charter', project)
+            (listed,) = hub.projects(base / 'hub', only={'orchestra', 'charter'})
+            self.assertEqual({u['plugin']: u['local'] for u in listed['plugins']}, {'orchestra': False, 'charter': True})
+
+
 class PollutionTest(unittest.TestCase):
     def test_a_clone_of_a_local_repository_is_that_repositorys_project(self):
         with tempfile.TemporaryDirectory() as tmp:
