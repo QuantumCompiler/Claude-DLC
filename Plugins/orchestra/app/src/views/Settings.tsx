@@ -55,10 +55,13 @@ const LABELS: Record<string, string> = {
   'app.phone_access': 'Open on your phone', 'app.phone_port': 'Port',
   'roles.main': 'Main session', 'roles.reader': 'Reader', 'roles.deep_reader': 'Step-up reader', 'roles.inventory': 'Inventory',
   'roles.draft': 'Draft', 'roles.strong_draft': 'Stepped-up draft', 'roles.review': 'Review',
-  'display.unit': 'Show costs as',
+  'display.unit': 'Show costs as', 'display.period': 'Time unit of the charts',
 }
 
-const CHOICE_LABELS: Record<string, string> = { api: 'API (dollars)', usage: 'Usage (tokens and plan share)' }
+const CHOICE_LABELS: Record<string, string> = {
+  api: 'API (dollars)', usage: 'Usage (tokens and plan share)',
+  year: 'Years', month: 'Months', day: 'Days', hour: 'Hours', run: 'Per run',
+}
 
 function asText(kind: Row['kind'], v: unknown): string {
   if (kind === 'bool') return v === true ? 'on' : 'off'
@@ -126,7 +129,7 @@ export function Settings() {
     setSaving(true)
     post<Described>('api/settings', { scope, set: edits, reset: resets }).then(d => {
       setDescribed(d); setEdits({}); setResets([]); setEpoch(e => e + 1)
-      adopt(d.settings.find(r => r.key === 'display.unit')?.value) // the headers' switch follows what was saved
+      adopt(d.settings.find(r => r.key === 'display.unit')?.value, d.settings.find(r => r.key === 'display.period')?.value) // the headers' switch follows what was saved
       setStatus({ text: `Saved ${plural(n)} ${scope === 'user' ? 'for all projects.' : 'for this project.'}`, kind: 'ok' })
     }, (e: Error) => {
       setStatus({ text: 'Not saved: ' + e.message, kind: 'bad' })

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.30.0
+## 0.31.0
 
 - **The app has a Flavor tab.** Between Projects and Settings: switch between Global and a project, see the
   suggestions waiting (Accept, Edit, Dismiss), and every entry by category with its strength, with Add, Edit and
@@ -9,6 +9,13 @@
   server answers `GET /api/flavor?scope=` and the `POST /api/flavor/<add|edit|delete|accept|dismiss|override|
   switch-off>` changes through the same store as `orchestra.py flavor`; the phone reads and never writes. Memory
   import comes in a later version.
+
+## 0.30.0
+
+- **A time unit for the cost chart.** The "per day" chart on Home and Costs has a "Time unit" switch: Years, Months,
+  Days, Hours or Per run (one bar per session). Each unit caps its bars (5, 12, 14, 24 and 30) and a note under the
+  chart says so. One shared setting, `display.period` (default `day`), remembered between visits and shown in the
+  Settings page's Display group.
 
 ## 0.29.0
 
