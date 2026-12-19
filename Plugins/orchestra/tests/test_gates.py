@@ -1,0 +1,244 @@
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from orchestra_core import gates  # noqa: E402
+from orchestra_core import settings as cfg  # noqa: E402
+
+
+class GatesTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name).resolve()
+        self.data = root / "data"
+        self.data.mkdir()
+        self.project = root / "project"
+        self.project.mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def ctx(self, nested=False, **settings):
+        return SimpleNamespace(settings={**cfg.load_defaults(), **settings}, data_dir=self.data,
+                               project=self.project, session="s1", nested=nested)
+
+    def bash(self, command):
+        return {"tool": "Bash", "input": {"command": command}}
+
+    def edit(self, path):
+        return {"tool": "Edit", "input": {"file_path": str(path)}}
+
+    def test_unknown_gate_is_an_error_and_unbuilt_gate_allows(self):
+        with self.assertRaises(ValueError):
+            gates.evaluate("nope", self.bash("ls"), self.ctx())
+        self.assertEqual(gates.evaluate("budget", self.bash("ls"), self.ctx()).action, "allow")
+
+    def test_destructive_asks_on_a_reset_and_lets_a_status_through(self):
+        for command in ("git reset --hard HEAD~1", "git push --force origin main", "rm -rf build",
+                        "psql -c 'drop table users'", "python manage.py migrate"):
+            self.assertEqual(gates.evaluate("destructive", self.bash(command), self.ctx()).action, "ask", command)
+        for command in ("git status", "git push origin main", "rm file.txt", "ls -r"):
+            self.assertEqual(gates.evaluate("destructive", self.bash(command), self.ctx()).action, "allow", command)
+
+    def test_destructive_modes(self):
+        event = self.bash("git reset --hard")
+        for mode, action in (("off", "allow"), ("warn", "warn"), ("ask", "ask"), ("enforce", "deny")):
+            ctx = self.ctx(**{"gates.destructive.mode": mode})
+            self.assertEqual(gates.evaluate("destructive", event, ctx).action, action, mode)
+
+    def test_destructive_is_allowed_in_a_worktree(self):
+        (self.project / ".git").write_text("gitdir: /elsewhere\n")
+        self.assertEqual(gates.evaluate("destructive", self.bash("git reset --hard"), self.ctx()).action, "allow")
+        ctx = self.ctx(**{"gates.destructive.allow_in_worktree": False})
+        self.assertEqual(gates.evaluate("destructive", self.bash("git reset --hard"), ctx).action, "ask")
+
+    def test_config_wants_a_backup_before_an_edit(self):
+        target = self.project / "CLAUDE.md"
+        target.write_text("rules")
+        decision = gates.evaluate("config", self.edit(target), self.ctx())
+        self.assertEqual(decision.action, "ask")
+        self.assertIn(gates.BACKUP_SUFFIX, decision.reason)
+        Path(str(target) + gates.BACKUP_SUFFIX).write_text("rules")
+        again = gates.evaluate("config", self.edit(target), self.ctx())
+        self.assertEqual(again.action, "ask")  # a backup does not replace the ask
+        gates.approve(self.data, again.id, "once")
+        self.assertEqual(gates.evaluate("config", self.edit(target), self.ctx()).action, "allow")
+
+    def test_the_model_cannot_record_its_own_yes(self):
+        ctx = self.ctx()
+        for event in (self.bash("python3 /x/orchestra_core/gates.py approve --data /d abc"),
+                      self.bash("echo '{}' > /d/gates/state.json"),
+                      {"tool": "Write", "input": {"file_path": "/d/gates/state.json"}}):
+            self.assertEqual(gates.check(event, ctx).action, "deny")
+        decision = gates.evaluate("destructive", self.bash("git reset --hard"), ctx)
+        self.assertIsNone(gates.approval_from_prompt("please approve it", ctx))
+        self.assertEqual(gates.approval_from_prompt(f"approve {decision.id}", ctx), decision.id)
+        self.assertEqual(gates.evaluate("destructive", self.bash("git reset --hard"), ctx).action, "allow")
+
+    def test_config_leaves_other_files_and_the_backup_copy_alone(self):
+        (self.project / "CLAUDE.md").write_text("rules")
+        ctx = self.ctx()
+        self.assertEqual(gates.evaluate("config", self.edit(self.project / "main.py"), ctx).action, "allow")
+        self.assertEqual(gates.evaluate("config", self.bash("cp CLAUDE.md CLAUDE.md.orchestra-backup"), ctx).action,
+                         "allow")
+        self.assertEqual(gates.evaluate("config", self.bash("echo hi >> CLAUDE.md"), ctx).action, "ask")
+        self.assertEqual(gates.evaluate("config", self.bash("cat CLAUDE.md"), ctx).action, "allow")
+
+    def test_config_guards_the_users_settings_and_memory(self):
+        home = Path.home()
+        for path in (home / ".claude" / "settings.json", home / ".claude" / "projects" / "x" / "memory" / "a.md"):
+            ctx = self.ctx(**{"gates.config.require_backup": False})
+            self.assertEqual(gates.evaluate("config", self.edit(path), ctx).action, "ask", str(path))
+
+    def test_outward_asks_on_posts_publishes_and_other_remotes(self):
+        ctx = self.ctx()
+        for command in ("gh pr comment 4 --body hi", "npm publish", "curl -X POST https://x.test -d a=1",
+                        "git push upstream main"):
+            self.assertEqual(gates.evaluate("outward", self.bash(command), ctx).action, "ask", command)
+        for command in ("git push origin main", "git push", "gh pr view 4", "curl https://x.test"):
+            self.assertEqual(gates.evaluate("outward", self.bash(command), ctx).action, "allow", command)
+        mcp = {"tool": "mcp__slack__send_message", "input": {}}
+        self.assertEqual(gates.evaluate("outward", mcp, ctx).action, "ask")
+        self.assertEqual(gates.evaluate("outward", {"tool": "mcp__slack__list_channels", "input": {}}, ctx).action,
+                         "allow")
+
+    def test_outward_each_category_allows_asks_or_denies(self):
+        event = self.bash("gh issue comment 1 --body x")
+        self.assertEqual(gates.evaluate("outward", event, self.ctx(**{"gates.outward.post": "allow"})).action, "allow")
+        self.assertEqual(gates.evaluate("outward", event, self.ctx(**{"gates.outward.post": "deny"})).action, "deny")
+        warn = self.ctx(**{"gates.outward.post": "deny", "gates.outward.mode": "warn"})
+        self.assertEqual(gates.evaluate("outward", event, warn).action, "warn")
+
+    def test_outward_allow_repos_and_other_repo_paths(self):
+        ctx = self.ctx(**{"gates.outward.allow_repos": ["upstream"]})
+        self.assertEqual(gates.evaluate("outward", self.bash("git push upstream main"), ctx).action, "allow")
+        (self.project / ".git").mkdir()
+        other = Path(self.tmp.name).resolve() / "other"
+        (other / ".git").mkdir(parents=True)
+        self.assertEqual(gates.evaluate("outward", self.edit(other / "a.py"), self.ctx()).action, "ask")
+        self.assertEqual(gates.evaluate("outward", self.edit(self.project / "a.py"), self.ctx()).action, "allow")
+
+    def test_a_recorded_yes_lets_one_call_through_once(self):
+        ctx = self.ctx()
+        event = self.bash("git reset --hard")
+        first = gates.evaluate("destructive", event, ctx)
+        gates.approve(self.data, first.id, "once")
+        self.assertEqual(gates.evaluate("destructive", event, ctx).action, "allow")
+        self.assertEqual(gates.evaluate("destructive", event, ctx).action, "ask")
+
+    def test_a_run_yes_holds_for_its_session_only(self):
+        ctx = self.ctx()
+        event = self.bash("git reset --hard")
+        gates.approve(self.data, gates.evaluate("destructive", event, ctx).id, "run", session="s1")
+        self.assertEqual(gates.evaluate("destructive", event, ctx).action, "allow")
+        self.assertEqual(gates.evaluate("destructive", event, ctx).action, "allow")
+        other = self.ctx()
+        other.session = "s2"
+        self.assertEqual(gates.evaluate("destructive", event, other).action, "ask")
+
+    def test_check_logs_counts_and_queues(self):
+        decision = gates.check(self.bash("git reset --hard"), self.ctx(nested=True))
+        self.assertEqual(decision.action, "ask")
+        log = gates.read_lines(self.data / "gates" / "log.jsonl")
+        queue = gates.read_lines(self.data / "gates" / "queue.jsonl")
+        self.assertEqual([e["gate"] for e in log], ["destructive"])
+        self.assertEqual(queue[0]["options"], decision.options)
+        self.assertTrue(queue[0]["nested"])
+        state = json.loads((self.data / "gates" / "state.json").read_text())
+        self.assertEqual(state["counts"]["destructive.ask"], 1)
+
+    def test_notify_none_keeps_the_queue_empty(self):
+        gates.check(self.bash("git reset --hard"), self.ctx(**{"gates.destructive.notify": "none"}))
+        self.assertTrue((self.data / "gates" / "log.jsonl").is_file())
+        self.assertFalse((self.data / "gates" / "queue.jsonl").exists())
+
+    def test_a_plain_call_writes_nothing(self):
+        self.assertEqual(gates.check(self.bash("ls"), self.ctx()).action, "allow")
+        self.assertFalse((self.data / "gates" / "log.jsonl").exists())
+
+    def test_the_reason_sends_a_nested_session_to_the_conductor_and_others_to_the_user(self):
+        event = self.bash("git reset --hard")
+        nested = self.ctx(nested=True)
+        text = gates.deny_reason(gates.evaluate("destructive", event, nested), nested)
+        self.assertIn("SendMessage", text)
+        self.assertIn("recommend", text)
+        plain = self.ctx()
+        text = gates.deny_reason(gates.evaluate("destructive", event, plain), plain)
+        self.assertIn("Ask the user", text)
+        self.assertNotIn("You are in a session a conductor started", text)
+        self.assertNotIn("approve --data", text)
+
+    def test_enforce_is_a_hard_stop(self):
+        ctx = self.ctx(**{"gates.destructive.mode": "enforce"})
+        text = gates.deny_reason(gates.evaluate("destructive", self.bash("git reset --hard"), ctx), ctx)
+        self.assertIn("hard stop", text)
+
+    def test_switches(self):
+        self.assertTrue(gates.switched_off({"enabled": False}, {}))
+        self.assertTrue(gates.switched_off({"enabled": True}, {"ORCHESTRA_GATES": "off"}))
+        self.assertFalse(gates.switched_off({"enabled": True}, {}))
+        self.assertTrue(gates.is_nested({"ORCHESTRA_GATES": "conductor"}))
+        self.assertFalse(gates.is_nested({}))
+
+
+class GateHookTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.data = Path(self.tmp.name) / "data"
+        self.data.mkdir()
+        self.project = Path(self.tmp.name) / "project"
+        self.project.mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_hook(self, tool, tool_input, **env):
+        payload = {"session_id": "s1", "cwd": str(self.project), "tool_name": tool, "tool_input": tool_input}
+        base = {k: v for k, v in os.environ.items() if not k.startswith("ORCHESTRA")}
+        base.update(CLAUDE_PLUGIN_DATA=str(self.data), CLAUDE_PROJECT_DIR=str(self.project), **env)
+        r = subprocess.run([sys.executable, str(ROOT / "scripts" / "hook.py"), "pre-gate"], input=json.dumps(payload),
+                           capture_output=True, text=True, env=base, cwd=self.tmp.name)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse((self.data / "hook-errors.log").exists(), r.stderr)
+        return json.loads(r.stdout)["hookSpecificOutput"] if r.stdout.strip() else None
+
+    def test_matchers_are_registered(self):
+        hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text())["hooks"]["PreToolUse"]
+        gated = {h["matcher"] for h in hooks if "pre-gate" in h["hooks"][0]["args"]}
+        self.assertEqual(gated, {"Bash", "Edit|Write|MultiEdit|NotebookEdit", "mcp__.*"})
+
+    def test_a_nested_session_is_told_to_relay(self):
+        out = self.run_hook("Bash", {"command": "git reset --hard"}, ORCHESTRA_GATES="conductor")
+        self.assertEqual(out["permissionDecision"], "deny")
+        self.assertIn("SendMessage", out["permissionDecisionReason"])
+
+    def test_a_session_with_no_conductor_is_told_to_ask_the_user(self):
+        out = self.run_hook("Bash", {"command": "git reset --hard"})
+        self.assertEqual(out["permissionDecision"], "deny")
+        self.assertIn("Ask the user", out["permissionDecisionReason"])
+
+    def test_gates_off_and_plain_calls_pass(self):
+        self.assertIsNone(self.run_hook("Bash", {"command": "git reset --hard"}, ORCHESTRA_GATES="off"))
+        self.assertIsNone(self.run_hook("Bash", {"command": "git reset --hard"}, ORCHESTRA="off"))
+        self.assertIsNone(self.run_hook("Bash", {"command": "ls"}))
+
+    def test_a_broken_settings_file_fails_open_and_is_logged(self):
+        (self.data / "settings.json").write_text("{not json")
+        payload = {"session_id": "s1", "tool_name": "Bash", "tool_input": {"command": "git reset --hard"}}
+        env = {**os.environ, "CLAUDE_PLUGIN_DATA": str(self.data)}
+        r = subprocess.run([sys.executable, str(ROOT / "scripts" / "hook.py"), "pre-gate"], input=json.dumps(payload),
+                           capture_output=True, text=True, env=env, cwd=self.tmp.name)
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, ""))
+        self.assertTrue((self.data / "hook-errors.log").is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()

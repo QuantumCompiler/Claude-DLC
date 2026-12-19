@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from orchestra_core import digest as dg  # noqa: E402
 from orchestra_core import gate  # noqa: E402
+from orchestra_core import gates  # noqa: E402
 from orchestra_core import playbook as pb  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 from orchestra_core import stages  # noqa: E402
@@ -503,6 +504,28 @@ def playbook_source_read(ctx: Ctx) -> None:
             offset=ti.get("offset"), limit=ti.get("limit"))
 
 
+# ------------------------------------------------------------------ gates
+
+def pre_gate(ctx: Ctx) -> None:
+    """The gates (Question, Destructive, Config, Outward) for Bash, file edits and MCP tools.
+    A stop is a deny whose reason tells the model to relay to the conductor, or to ask the user."""
+    if gates.switched_off(ctx.settings):
+        return
+    ctx.nested = gates.is_nested()
+    decision = gates.check(gates.event_of(ctx.payload), ctx)
+    if decision.action in ("ask", "deny"):
+        return deny(gates.deny_reason(decision, ctx))
+
+
+def user_prompt(ctx: Ctx) -> None:
+    """The user's own message `approve <id>` records a yes to a call a gate stopped."""
+    if gates.switched_off(ctx.settings):
+        return
+    ident = gates.approval_from_prompt(str(ctx.payload.get("prompt") or ""), ctx)
+    if ident:
+        emit("UserPromptSubmit", additionalContext=f"Orchestra recorded your yes to gate call {ident}.")
+
+
 def session_start(ctx: Ctx) -> None:
     """Tell other plugins where the job pack engine is: <hub>/engine.json. Never fails the session."""
     from orchestra_core import packs  # only a session start needs it
@@ -523,7 +546,8 @@ def session_start(ctx: Ctx) -> None:
 
 HANDLERS = {"session-start": session_start, "pre-agent": pre_agent, "post-agent": post_agent, "post-read": post_read,
             "pre-read": pre_read, "post-edit": post_edit, "post-bash": post_bash,
-            "post-bash-failure": post_bash_failure, "subagent-stop": subagent_stop}
+            "post-bash-failure": post_bash_failure, "subagent-stop": subagent_stop, "pre-gate": pre_gate,
+            "user-prompt": user_prompt}
 
 
 def main() -> int:

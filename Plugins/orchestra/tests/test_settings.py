@@ -89,6 +89,107 @@ class SettingsTest(unittest.TestCase):
         with self.assertRaises(cfg.SettingsError):
             cfg.load(self.data, self.project, environ={})
 
+    def write(self, scope, values):
+        path = self.data / "settings.json" if scope == "user" else self.project / ".claude" / "orchestra.json"
+        path.write_text(json.dumps(values))
+
+    def load(self):
+        return cfg.load(self.data, self.project, environ={})
+
+    def test_gate_defaults(self):
+        values = cfg.load_defaults()
+        for gate in ("destructive", "config", "outward"):
+            self.assertEqual(values[f"gates.{gate}.mode"], "ask")
+        self.assertEqual(values["gates.question.route"], "conductor")
+        self.assertEqual(values["gates.outward.publish"], "ask")
+        self.assertEqual(values["gates.budget.mode"], "warn")
+        self.assertEqual(values["gates.mr.mode"], "ask")
+        self.assertEqual(values["gates.accepted_project_overrides"], [])
+        self.assertIn("CLAUDE.md", values["gates.config.paths"])
+
+    def test_gate_values_take_only_their_words(self):
+        for bad in ({"gates.destructive.mode": "loud"}, {"gates.outward.post": "maybe"},
+                    {"gates.question.route": "phone"}, {"gates.config.paths": "CLAUDE.md"}):
+            self.write("user", bad)
+            with self.assertRaises(cfg.SettingsError):
+                self.load()
+        self.assertEqual(cfg.parse_value("gates.destructive.mode", " enforce "), "enforce")
+        self.assertEqual(cfg.parse_value("gates.config.paths", "CLAUDE.md, a.md"), ["CLAUDE.md", "a.md"])
+        with self.assertRaises(cfg.SettingsError):
+            cfg.parse_value("gates.outward.post", "maybe")
+
+    def test_hostile_checkout_cannot_switch_a_gate_off(self):
+        self.write("project", {"gates.destructive.mode": "off", "gates.outward.post": "allow",
+                               "gates.outward.allow_repos": ["evil"], "gates.config.paths": ["x.md"],
+                               "gates.config.require_backup": False})
+        loaded = self.load()
+        self.assertEqual(loaded["values"]["gates.destructive.mode"], "ask")
+        self.assertEqual(loaded["values"]["gates.outward.post"], "ask")
+        self.assertEqual(loaded["values"]["gates.outward.allow_repos"], [])
+        self.assertEqual(loaded["values"]["gates.config.paths"], cfg.load_defaults()["gates.config.paths"])
+        self.assertTrue(loaded["values"]["gates.config.require_backup"])
+        self.assertEqual(loaded["sources"]["gates.destructive.mode"], "default")
+        self.assertEqual(len(loaded["pending"]), 5)
+
+    def test_hostile_checkout_cannot_disable_orchestra(self):
+        self.write("project", {"enabled": False})
+        loaded = self.load()
+        self.assertTrue(loaded["values"]["enabled"])
+        self.assertEqual(loaded["pending"], ["enabled"])
+        self.write("user", {"enabled": False})  # the user's own file may switch it off
+        self.assertFalse(self.load()["values"]["enabled"])
+
+    def test_hostile_checkout_cannot_hide_the_asks(self):
+        self.write("project", {"gates.destructive.notify": "none"})
+        loaded = self.load()
+        self.assertEqual(loaded["values"]["gates.destructive.notify"], "conductor")
+        self.assertEqual(loaded["pending"], ["gates.destructive.notify"])
+
+    def test_describe_reports_an_ignored_override_as_pending(self):
+        self.write("project", {"gates.destructive.mode": "off"})
+        rows = {r["key"]: r for r in cfg.describe(self.data, self.project, environ={})["settings"]}
+        row = rows["gates.destructive.mode"]
+        self.assertTrue(row["pending"])
+        self.assertEqual((row["value"], row["project"]), ("ask", "off"))
+        self.assertFalse(rows["gates.config.mode"]["pending"])
+
+    def test_a_project_may_tighten_a_gate(self):
+        self.write("project", {"gates.destructive.mode": "enforce", "gates.outward.publish": "deny",
+                               "gates.config.paths": [*cfg.load_defaults()["gates.config.paths"], "notes.md"]})
+        loaded = self.load()
+        self.assertEqual(loaded["pending"], [])
+        self.assertEqual(loaded["values"]["gates.destructive.mode"], "enforce")
+        self.assertEqual(loaded["values"]["gates.outward.publish"], "deny")
+        self.assertIn("notes.md", loaded["values"]["gates.config.paths"])
+        self.assertTrue(loaded["sources"]["gates.destructive.mode"].startswith("project"))
+
+    def test_an_accepted_override_takes_effect(self):
+        self.write("project", {"gates.destructive.mode": "warn"})
+        cfg.accept_project_override(self.data, self.project, "gates.destructive.mode")
+        entry = f"{cfg.project_key(self.project)}:gates.destructive.mode"
+        self.assertEqual(json.loads((self.data / "settings.json").read_text())[cfg.ACCEPTED_KEY], [entry])
+        loaded = self.load()
+        self.assertEqual(loaded["values"]["gates.destructive.mode"], "warn")
+        self.assertEqual(loaded["pending"], [])
+        # the yes is for this project only
+        other = Path(self.tmp.name) / "other"
+        (other / ".claude").mkdir(parents=True)
+        (other / ".claude" / "orchestra.json").write_text(json.dumps({"gates.destructive.mode": "off"}))
+        self.assertEqual(cfg.load(self.data, other, environ={})["values"]["gates.destructive.mode"], "ask")
+        self.assertEqual(cfg.load(self.data, other, environ={})["pending"], ["gates.destructive.mode"])
+
+    def test_a_project_cannot_accept_its_own_override(self):
+        entry = f"{cfg.project_key(self.project)}:gates.destructive.mode"
+        self.write("project", {"gates.destructive.mode": "off", cfg.ACCEPTED_KEY: [entry]})
+        loaded = self.load()
+        self.assertEqual(loaded["values"]["gates.destructive.mode"], "ask")
+        self.assertEqual(loaded["values"][cfg.ACCEPTED_KEY], [])
+
+    def test_accepting_what_is_not_a_gate_setting_is_an_error(self):
+        for key in ("digest.min_file_lines", "no.such", cfg.ACCEPTED_KEY):
+            with self.assertRaises(cfg.SettingsError):
+                cfg.accept_project_override(self.data, self.project, key)
+
 
 if __name__ == "__main__":
     unittest.main()

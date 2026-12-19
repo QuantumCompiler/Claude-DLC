@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.33.0
+
+- **Gates: four built-in policies stop risky tool calls.** Destructive (resets, force pushes, `rm -r`, `DROP`,
+  migrations), Config (CLAUDE.md, Claude settings, memory), Outward (publish, post, message, other repositories) and
+  Question (where questions go) check every Bash, file-edit and MCP call. Each has a `mode` (off, warn, ask, enforce)
+  and `notify`; decisions go to `<data>/gates/log.jsonl`, and asks for the conductor to `queue.jsonl`. A stop is a
+  denial that tells a nested session to send the conductor the gate, facts, options and recommendation, and any
+  other session to ask you. `ORCHESTRA_GATES=off` skips them for one session. Eight more gates have their `mode`
+  setting but decide nothing yet.
+- **A yes comes only from you.** A stopped call names an id; send the message `approve <id>` (add `run` or `project`
+  to widen it) and the next try goes through. A tool call that tries to record an approval is denied. A session
+  started by a conductor is told to relay when `ORCHESTRA_GATES=conductor` is in its environment; any other session
+  is told to ask you, or to relay if a conductor started it. Config still asks after the backup copy exists.
+- **A project file cannot loosen a gate on its own.** A `gates.*` value or `enabled: false` in `.claude/orchestra.json`
+  that lowers a mode, hides asks (`notify` none) or widens an allow list is ignored until it is accepted; `describe` reports it as `pending`, and accepted ones are
+  listed in your own settings under `gates.accepted_project_overrides`.
+- **The conductor brief gains the relay rule** for nested sessions that meet a gate.
+
 ## 0.32.0
 
 - **Flavor can import your Claude memory.** `orchestra.py flavor import-memory [--root <dir>]` reads the `feedback`
