@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.44.0
+
+- **Each agent's first-call cache split is recorded, and the report shows the harness overhead.** A run record's
+  `by_agent` entries now hold `first_call`: the first call's 5-minute and 1-hour cache writes (kept apart), its cache
+  read, and `overhead_usd`, the dollars those cost (Claude Code's prompt and tools, not the work).
+  `runner.headless_prefix` gives the same per headless stage. `bench/report.py` adds a table with each agent's
+  overhead next to its whole cost and the overhead's share. Older records have no `first_call` and are skipped.
+
 ## 0.43.0
 
 - **The bench takes a repeat count.** `bench/run.sh <task> <on|off|both> [repeats]` and the `port-regex-partial`
