@@ -220,22 +220,171 @@ def _from_rollup(out: str | None) -> tuple[str, str] | None:
     return _verdict(items)
 
 
-def has_workflows(project) -> bool:
-    """True when the repository (the project folder or a parent) has a GitHub workflow file."""
+def workflow_files(project) -> list[Path]:
+    """The GitHub workflow files of the repository (the project folder or a parent); [] when there are none."""
     try:
         here = Path(str(project)).resolve()
     except (OSError, ValueError):
-        return False
+        return []
     for folder in [here, *here.parents]:
         flows = folder / ".github" / "workflows"
         try:
-            if flows.is_dir() and any(f.suffix in (".yml", ".yaml") for f in flows.iterdir()):
-                return True
+            found = sorted(f for f in flows.iterdir() if f.suffix in (".yml", ".yaml")) if flows.is_dir() else []
         except OSError:
-            return False
+            return []
+        if found:
+            return found
         if (folder / ".git").exists():
             break
-    return False
+    return []
+
+
+def has_workflows(project) -> bool:
+    return bool(workflow_files(project))
+
+
+_EVENTS = ("pull_request", "pull_request_target", "push")
+
+
+def _unquote(text: str) -> str:
+    text = text.split(" #")[0].strip()
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in "'\"":
+        text = text[1:-1]
+    return text
+
+
+def _items(text: str) -> list[str] | None:
+    """Values of an inline list `[a, b]` or a single scalar; None when it is not one."""
+    text = text.split(" #")[0].strip()
+    if text.startswith("[") and text.endswith("]"):
+        return [_unquote(x) for x in text[1:-1].split(",") if x.strip()]
+    return [_unquote(text)] if text and text[0] not in "{|>&*" else None
+
+
+def _workflow_events(lines: list[str]) -> dict | None:
+    """{event: {"paths": [...] | None, "paths-ignore": [...] | None}} for the push and pull request events of one
+    workflow; None when the file is not shaped in a way this small reader understands."""
+    rows = [(len(l) - len(l.lstrip(" ")), l.strip()) for l in lines if l.strip() and not l.strip().startswith("#")]
+    start = next((n for n, (ind, t) in enumerate(rows) if ind == 0 and re.match(r"""["']?(on|true)["']?\s*:""", t)), None)
+    if start is None:
+        return None
+    head = rows[start][1].split(":", 1)[1].strip()
+    out: dict = {}
+    if head:  # `on: push` or `on: [push, pull_request]`
+        names = _items(head)
+        if names is None:
+            return None
+        return {e: {"paths": None, "paths-ignore": None} for e in names if e in _EVENTS}
+    block = []
+    for ind, t in rows[start + 1:]:
+        if ind == 0:
+            break
+        block.append((ind, t))
+    if not block:
+        return None
+    base = block[0][0]
+    n = 0
+    while n < len(block):
+        ind, t = block[n]
+        n += 1
+        if ind != base:
+            continue
+        if t.startswith("- "):  # a list of event names
+            name = _unquote(t[2:])
+            if name in _EVENTS:
+                out[name] = {"paths": None, "paths-ignore": None}
+            continue
+        name, _, rest = t.partition(":")
+        name = _unquote(name)
+        sub = []
+        while n < len(block) and block[n][0] > base:
+            sub.append(block[n])
+            n += 1
+        if name not in _EVENTS:
+            continue
+        filters = {"paths": None, "paths-ignore": None}
+        k = 0
+        while k < len(sub):
+            sind, st = sub[k]
+            k += 1
+            key, _, val = st.partition(":")
+            if key not in filters or sind != sub[0][0]:
+                continue
+            if val.strip():
+                got = _items(val)
+                if got is None:
+                    return None
+                filters[key] = got
+                continue
+            values = []
+            while k < len(sub) and sub[k][0] >= sind and sub[k][1].startswith("- "):
+                values.append(_unquote(sub[k][1][2:]))
+                k += 1
+            filters[key] = values
+        out[name] = filters
+    return out
+
+
+def _glob(pattern: str) -> "re.Pattern":
+    out, i = "", 0
+    while i < len(pattern):
+        c = pattern[i]
+        if pattern.startswith("**/", i):
+            out += "(?:.*/)?"
+            i += 3
+            continue
+        if pattern.startswith("**", i):
+            out += ".*"
+            i += 2
+            continue
+        out += "[^/]*" if c == "*" else "[^/]" if c == "?" else re.escape(c)
+        i += 1
+    return re.compile(out + r"\Z")
+
+
+def _selected(path: str, patterns: list[str]) -> bool:
+    """GitHub's rule: the last matching pattern wins, and a `!` pattern excludes."""
+    hit = False
+    for pat in patterns:
+        neg = pat.startswith("!")
+        if _glob(pat[1:] if neg else pat).match(path):
+            hit = not neg
+    return hit
+
+
+def would_trigger(workflows: list[Path], files: list[str] | None) -> bool | None:
+    """Whether at least one workflow runs for a change to these files; None when that cannot be told (the files
+    are unknown, or a workflow is not shaped in a way this reader understands). Conservative: unsure is None."""
+    if files is None:
+        return None
+    unsure = False
+    for wf in workflows:
+        try:
+            events = _workflow_events(wf.read_text(errors="replace").splitlines())
+        except OSError:
+            events = None
+        if events is None:
+            unsure = True
+            continue
+        for filters in events.values():
+            paths, ignore = filters["paths"], filters["paths-ignore"]
+            if paths is None and ignore is None:
+                return True
+            if paths is not None and any(_selected(f, paths) for f in files):
+                return True
+            if ignore is not None and any(not _selected(f, ignore) for f in files):
+                return True
+    return None if unsure else False
+
+
+def changed_files(info: dict, call) -> list[str] | None:
+    number = [info["number"]] if info.get("number") else []
+    try:
+        data = json.loads(call(["gh", "pr", "view", *number, "--json", "files"]) or "")
+        files = [str(f["path"]) for f in data["files"]]
+    except (ValueError, KeyError, TypeError):
+        return None
+    return files
 
 
 def _poll(info: dict, call) -> tuple[str, str] | None:
@@ -258,8 +407,11 @@ def ci_state(info: dict, call, project=None, sleep=time.sleep, wait_s: float | N
     found = _poll(info, call)
     if found is None or found[0] != "none":
         return found or ("unknown", "gh gave no checks (no gh, no network or no pull request)")
-    if not has_workflows(project):
+    flows = workflow_files(project)
+    if not flows:
         return found
+    if would_trigger(flows, changed_files(info, call)) is False:
+        return "none", "no CI for these paths: no workflow is set to run for the files this pull request changes"
     wait_s = CI_WAIT_S if wait_s is None else wait_s
     poll_s = CI_POLL_S if poll_s is None else poll_s
     end = clock() + wait_s

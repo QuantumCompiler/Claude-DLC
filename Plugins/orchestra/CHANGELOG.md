@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.53.0
+
+- **The MR gate only waits for checks that a workflow would run.** With workflows in the repository and no checks yet,
+  the gate reads each workflow's `pull_request` and `push` `paths` and `paths-ignore` filters and compares them with the
+  pull request's files (`gh pr view --json files`). If no workflow would run for those files it passes at once ("no CI
+  for these paths"); if one would, or a filter cannot be read, it waits up to 60 s and asks.
+
 ## 0.52.0
 
 - **The MR gate no longer passes a pull request whose checks have not started.** When `gh` shows no checks and the
