@@ -298,3 +298,32 @@ class HeadlessFirstCalls(unittest.TestCase):
             r = out["review"]
             self.assertEqual((r["cache_write_5m"], r["cache_write_1h"], r["first_calls"]), (7000, 900 + 2000 + 3000, 4))
             self.assertLess(Decimal(r["overhead_usd"]), Decimal(r["usd"]) + 1)
+
+
+class PrefixReportStages(unittest.TestCase):
+    def test_report_reads_headless_stages_and_falls_back_to_by_agent(self):
+        import importlib.util
+        root = Path(__file__).resolve().parents[1]
+        spec = importlib.util.spec_from_file_location("bench_report3", root / "bench" / "report.py")
+        rep = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(rep)
+        fc = {"cache_write_5m": 7000, "cache_write_1h": 0, "cache_read": 100, "overhead_usd": "0.05",
+              "usd": "0.20", "first_calls": 1}
+        new = {"session_id": "aaaaaaaa1", "orchestra": "on", "check": "pass", "total_usd": "1", "tokens_by_kind": {},
+               "playbook": {"headless_first_calls": {"inventory": fc, "review": dict(fc, usd="0.10")}},
+               "by_agent": {"main": {"usd": "9.00", "first_call": {"cache_write_5m": 1, "cache_write_1h": 1,
+                                                                    "cache_read": 1, "overhead_usd": "9.00"}}}}
+        old = {"session_id": "bbbbbbbb1", "orchestra": "on", "check": "pass", "total_usd": "1", "tokens_by_kind": {},
+               "by_agent": {"main": {"usd": "0.50", "first_call": {"cache_write_5m": 0, "cache_write_1h": 4000,
+                                                                    "cache_read": 0, "overhead_usd": "0.10"}}}}
+        rows = list(rep.prefix_rows(new)) + list(rep.prefix_rows(old))
+        self.assertEqual([r[0] for r in rows], ["stage inventory", "stage review", "main"])
+        self.assertEqual(rows[1][2], "0.10")
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d) / "runs" / "port-regex-partial"
+            folder.mkdir(parents=True)
+            (folder / "n.json").write_text(json.dumps(new))
+            t = rep.prefix_table(Path(d))
+            self.assertIn("stage inventory | 7,000 / 0 / 100 | $0.05 | $0.20 | 25%", t)
+            self.assertIn("stage review | 7,000 / 0 / 100 | $0.05 | $0.10 | 50%", t)
+            self.assertNotIn("9.00", t)

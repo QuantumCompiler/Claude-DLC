@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.46.0
+
+- **The bench report's overhead table shows each headless stage.** `bench/report.py` reads
+  `playbook.headless_first_calls` (inventory, draft, review and the gate) and shows each stage's first-call cache split,
+  overhead and share of its cost; records without it fall back to per-agent figures.
+
 ## 0.45.0
 
 - **A playbook run's record holds every headless stage's first-call split.** `orchestra record` writes
