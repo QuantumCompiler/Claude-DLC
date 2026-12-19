@@ -36,6 +36,26 @@ class GatesTest(unittest.TestCase):
     def edit(self, path):
         return {"tool": "Edit", "input": {"file_path": str(path)}}
 
+    def test_conductor_marker_by_session_and_by_folder(self):
+        self.assertFalse(gates.is_marked_nested(self.data, "s1", self.project))
+        gates.mark_nested(self.data, session="s1")
+        self.assertTrue(gates.is_marked_nested(self.data, "s1", self.project))
+        self.assertFalse(gates.is_marked_nested(self.data, "other", self.project))
+        inner = self.project / "sub"
+        inner.mkdir()
+        gates.mark_nested(self.data, folder=str(self.project))
+        self.assertTrue(gates.is_marked_nested(self.data, "other", inner))
+        self.assertFalse(gates.is_marked_nested(self.data, "other", str(self.project) + "-x"))
+        with self.assertRaises(ValueError):
+            gates.mark_nested(self.data)
+
+    def test_cli_nested_and_model_cannot_write_the_marker(self):
+        self.assertEqual(gates.main(["nested", "--data", str(self.data), "--folder", str(self.project)]), 0)
+        self.assertTrue(gates.is_marked_nested(self.data, "x", self.project))
+        for command in (f"python3 gates.py nested --data {self.data} --session s9",
+                        f"echo [] > {self.data}/gates/nested.json"):
+            self.assertTrue(gates._tampers(self.bash(command)), command)
+
     def test_unknown_gate_is_an_error_and_unbuilt_gate_allows(self):
         with self.assertRaises(ValueError):
             gates.evaluate("nope", self.bash("ls"), self.ctx())

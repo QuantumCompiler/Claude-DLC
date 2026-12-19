@@ -60,6 +60,51 @@ def is_nested(environ=None) -> bool:
     return environ.get("ORCHESTRA_GATES", "").strip().lower() in {"conductor", "nested"}
 
 
+NESTED_FILE = "nested.json"
+
+
+def _nested_path(data_dir: Path) -> Path:
+    return Path(data_dir) / "gates" / NESTED_FILE
+
+
+def mark_nested(data_dir: Path, session: str = "", folder: str = "") -> None:
+    """The conductor's marker: a Claude Code session id, and/or a folder (a session whose project folder is that
+    folder or inside it) is a nested session. Written atomically; read by every gate hook."""
+    if not session and not folder:
+        raise ValueError("give a session id or a folder")
+    path = _nested_path(data_dir)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path.parent / "nested.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        marks = read_nested(data_dir)
+        entry = {"session": session, "folder": str(Path(folder).expanduser().resolve()) if folder else "",
+                 "at": time.time()}
+        marks = [m for m in marks if (m.get("session"), m.get("folder")) != (entry["session"], entry["folder"])]
+        marks.append(entry)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(marks[-200:], indent=1))
+        tmp.replace(path)
+
+
+def read_nested(data_dir: Path) -> list:
+    try:
+        marks = json.loads(_nested_path(data_dir).read_text())
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        return []
+    return [m for m in marks if isinstance(m, dict)] if isinstance(marks, list) else []
+
+
+def is_marked_nested(data_dir: Path, session: str, folder) -> bool:
+    here = str(Path(folder).resolve()) if folder else ""
+    for m in read_nested(data_dir):
+        if m.get("session") and m["session"] == session:
+            return True
+        f = m.get("folder")
+        if f and here and (here == f or here.startswith(f.rstrip("/") + "/")):
+            return True
+    return False
+
+
 def switched_off(settings: dict, environ=None) -> bool:
     """Gates are skipped when Orchestra is disabled or ORCHESTRA_GATES=off."""
     environ = os.environ if environ is None else environ
@@ -412,7 +457,7 @@ def record(decision: Decision, event: dict, ctx, extra: dict | None = None) -> N
         state["counts"][key] = state["counts"].get(key, 0) + 1
 
 
-_TAMPER = re.compile(r"gates\.py\b.*\bapprove\b|gates/state\.json")
+_TAMPER = re.compile(r"gates\.py\b.*\b(approve|nested)\b|gates/(state|nested)\.json")
 
 
 def _tampers(event: dict) -> bool:
@@ -484,7 +529,15 @@ def main(argv: list[str] | None = None) -> int:
     one.add_argument("--scope", default="once", choices=["once", "run", "project"])
     one.add_argument("--session", default="")
     one.add_argument("--project", default="")
+    two = sub.add_parser("nested", help="mark a session or folder as started by a conductor")
+    two.add_argument("--data", required=True)
+    two.add_argument("--session", default="", help="the Claude Code session id (a UUID), not the local_ id")
+    two.add_argument("--folder", default="", help="the nested session's working folder (it, or any folder inside)")
     args = parser.parse_args(argv)
+    if args.command == "nested":
+        mark_nested(Path(args.data).expanduser(), args.session, args.folder)
+        print(f"marked nested: session={args.session or '-'} folder={args.folder or '-'}")
+        return 0
     approve(Path(args.data).expanduser(), args.id, args.scope, args.session, args.project)
     print(f"approved {args.id} ({args.scope})")
     return 0

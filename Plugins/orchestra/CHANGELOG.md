@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.37.0
+
+- **The conductor can mark a nested session for the gates.** `python3 <orchestra>/scripts/orchestra_core/gates.py nested
+  --data <data folder> --folder <the session's working folder>` (or `--session <Claude Code session id>`) records it in
+  `<data>/gates/nested.json`; a gate that stops that session then tells it to relay the ask to the conductor. A folder
+  mark covers every session working in that folder or inside it. A model cannot edit the marker file or run the
+  command through a tool call (the same tamper rule as `approve`).
+
 ## 0.36.0
 
 - **The Outward gate no longer stops a request to your own machine.** `curl -X POST http://127.0.0.1:...` and other

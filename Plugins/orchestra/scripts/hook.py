@@ -515,7 +515,7 @@ def pre_gate(ctx: Ctx) -> None:
     A stop is a deny whose reason tells the model to relay to the conductor, or to ask the user."""
     if gates.switched_off(ctx.settings):
         return
-    ctx.nested = gates.is_nested()
+    ctx.nested = gates.is_nested() or gates.is_marked_nested(ctx.data_dir, ctx.session, ctx.payload.get("cwd") or ctx.project)
     decision = gates.check(gates.event_of(ctx.payload), ctx)
     if decision.action in ("ask", "deny"):
         return deny(gates.deny_reason(decision, ctx))
@@ -558,7 +558,7 @@ def pre_resource(ctx: Ctx) -> None:
     cls = resource.classify(command, s.get("gates.resource.classes"))
     if cls is None:
         return
-    ctx.nested = gates.is_nested()
+    ctx.nested = gates.is_nested() or gates.is_marked_nested(ctx.data_dir, ctx.session, ctx.payload.get("cwd") or ctx.project)
     at_cap = s.get("gates.resource.at_cap", "ask")
     ident = gates._ident("resource", command)
     mdir = resource.machine_dir(s)
