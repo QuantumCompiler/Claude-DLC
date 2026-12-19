@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.52.0
+
+- **The MR gate no longer passes a pull request whose checks have not started.** When `gh` shows no checks and the
+  repository has a `.github/workflows` file, the gate re-checks for up to 60 s and then asks (pending). With no
+  workflows it still passes at once. The merge hook's time limit is now 90 s.
+
 ## 0.51.0
 
 - **The Plan-limit gate.** Orchestra reads the 5-hour and weekly percent the status line saves and reacts: each time a

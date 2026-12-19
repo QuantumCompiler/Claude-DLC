@@ -18,6 +18,8 @@ import time
 from pathlib import Path
 
 TIMEOUT_S = 8  # one budget for every call that gathers facts: the hook that runs this has a 10 s limit
+CI_WAIT_S = 60  # how long an empty check list is re-checked when the repository has workflows (hook limit: 90 s)
+CI_POLL_S = 5
 DEFAULT_BRANCHES = ["main", "master"]
 SESSION = "session_after_checks"
 FOUNDRY_DATA_GLOB = "foundry*"  # under ~/.claude/plugins/data: Foundry's default is foundry-foundry-local
@@ -140,9 +142,9 @@ def run_command(args: list[str], cwd, timeout: float) -> str | None:
 
 
 class _Budget:
-    def __init__(self, run, cwd):
+    def __init__(self, run, cwd, total: float = TIMEOUT_S):
         self.run, self.cwd = run or run_command, cwd
-        self.end = time.monotonic() + TIMEOUT_S
+        self.end = time.monotonic() + total
 
     def __call__(self, args: list[str]) -> str | None:
         left = self.end - time.monotonic()
@@ -218,17 +220,57 @@ def _from_rollup(out: str | None) -> tuple[str, str] | None:
     return _verdict(items)
 
 
-def ci_state(info: dict, call) -> tuple[str, str]:
-    """(green | none | red | pending | unknown, detail) for the pull request a merge command names. `none` is gh
-    answering that the pull request has no checks (no CI configured); `unknown` is gh not answering at all."""
-    if info["tool"] != "gh":
-        why = "a push to a default branch has no pull request" if info["tool"] == "git" else "glab merges are not checked"
-        return "unknown", why
+def has_workflows(project) -> bool:
+    """True when the repository (the project folder or a parent) has a GitHub workflow file."""
+    try:
+        here = Path(str(project)).resolve()
+    except (OSError, ValueError):
+        return False
+    for folder in [here, *here.parents]:
+        flows = folder / ".github" / "workflows"
+        try:
+            if flows.is_dir() and any(f.suffix in (".yml", ".yaml") for f in flows.iterdir()):
+                return True
+        except OSError:
+            return False
+        if (folder / ".git").exists():
+            break
+    return False
+
+
+def _poll(info: dict, call) -> tuple[str, str] | None:
     number = [info["number"]] if info.get("number") else []
     found = _from_checks(call(["gh", "pr", "checks", *number, "--json", "name,state,bucket"]))
     if found is None:
         found = _from_rollup(call(["gh", "pr", "view", *number, "--json", "statusCheckRollup"]))
-    return found or ("unknown", "gh gave no checks (no gh, no network or no pull request)")
+    return found
+
+
+def ci_state(info: dict, call, project=None, sleep=time.sleep, wait_s: float | None = None,
+             poll_s: float | None = None, clock=time.monotonic) -> tuple[str, str]:
+    """(green | none | red | pending | unknown, detail) for the pull request a merge command names. `none` is gh
+    answering that the pull request has no checks and the repository has no workflows (no CI configured); `unknown`
+    is gh not answering at all. With workflows, an empty list may only mean the checks have not started yet, so it is
+    re-checked for up to `wait_s` seconds and then counts as pending."""
+    if info["tool"] != "gh":
+        why = "a push to a default branch has no pull request" if info["tool"] == "git" else "glab merges are not checked"
+        return "unknown", why
+    found = _poll(info, call)
+    if found is None or found[0] != "none":
+        return found or ("unknown", "gh gave no checks (no gh, no network or no pull request)")
+    if not has_workflows(project):
+        return found
+    wait_s = CI_WAIT_S if wait_s is None else wait_s
+    poll_s = CI_POLL_S if poll_s is None else poll_s
+    end = clock() + wait_s
+    while clock() < end:
+        sleep(poll_s)
+        found = _poll(info, call)
+        if found is None:
+            return "unknown", "gh stopped answering while waiting for the checks to start"
+        if found[0] != "none":
+            return found
+    return "pending", f"the repository has workflows but no checks showed up in {int(wait_s)} s"
 
 
 # ------------------------------------------------------------------ Foundry's review store (read only)
@@ -299,7 +341,7 @@ def open_critical(project, branch: str | None, dirs: list | None = None) -> tupl
 # ------------------------------------------------------------------ the decision
 
 def decide(info: dict, settings: dict, project, sources: dict | None = None, run=None,
-           foundry_dirs: list | None = None) -> dict:
+           foundry_dirs: list | None = None, sleep=None) -> dict:
     """{action: allow | ask, reason, options} for a merge command. Never raises."""
     who = effective_who(settings, sources)
     device = list(settings.get("gates.mr.device_checks_required") or [])
@@ -317,9 +359,9 @@ def decide(info: dict, settings: dict, project, sources: dict | None = None, run
                                      "the user", *notes])}
     unmet, facts = [], []
     try:
-        call = _Budget(run, project)
+        call = _Budget(run, project, TIMEOUT_S + CI_WAIT_S + 10)
         if settings.get("gates.mr.require_ci_green", True):
-            state, detail = ci_state(info, call)
+            state, detail = ci_state(info, call, project, sleep=sleep or time.sleep)
             facts.append(f"CI: {state} ({detail})" if state != "unknown" else f"CI state unknown ({detail})")
             if state not in ("green", "none"):
                 unmet.append("CI state unknown, which counts as not green" if state == "unknown"
