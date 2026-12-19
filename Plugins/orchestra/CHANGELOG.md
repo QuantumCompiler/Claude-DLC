@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.49.0
+
+- **The Gates page names the new gates' settings.** MR, Automation, Concurrency and Scope show plain labels instead of
+  raw keys (and no longer say "not built yet"), with friendly names for their choices.
+
 ## 0.48.0
 
 - **The MR gate.** A Bash command that merges (`gh pr merge`, `glab mr merge`, `gh api .../merge`, or a `git push`
