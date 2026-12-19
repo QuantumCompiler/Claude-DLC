@@ -128,6 +128,9 @@ class GatesTest(unittest.TestCase):
         for command in ("git push origin main", "git push", "gh pr view 4", "curl https://x.test",
                         "curl -s -X POST http://127.0.0.1:9/", "curl -X POST http://localhost:3000/a -d x=1"):
             self.assertEqual(gates.evaluate("outward", self.bash(command), ctx).action, "allow", command)
+        for tool in ("SendMessage", "mcp__ccd_session_mgmt__send_message"):
+            self.assertEqual(gates.evaluate("outward", {"tool": tool, "input": {"to": "local_x"}}, ctx).action,
+                             "allow", tool)
         mcp = {"tool": "mcp__slack__send_message", "input": {}}
         self.assertEqual(gates.evaluate("outward", mcp, ctx).action, "ask")
         self.assertEqual(gates.evaluate("outward", {"tool": "mcp__slack__list_channels", "input": {}}, ctx).action,

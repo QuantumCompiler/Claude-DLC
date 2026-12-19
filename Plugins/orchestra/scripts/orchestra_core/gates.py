@@ -38,6 +38,7 @@ KNOWN = ("question", "budget", "plan_limit", "mr", "outward", "destructive", "au
          "escalation", "fix_round", "scope", "resource")
 BACKUP_SUFFIX = ".orchestra-backup"
 STRENGTH = {"allow": 0, "warn": 1, "ask": 2, "deny": 3}
+RELAY_TOOLS = {"SendMessage", "mcp__ccd_session_mgmt__send_message"}
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 
 
@@ -379,6 +380,8 @@ def _outward_category(event: dict, ctx) -> tuple[str, str] | None:
             if not any(a and (remote == a or a in remote) for a in allowed):
                 return "other_repos", command
         return None
+    if tool in RELAY_TOOLS:
+        return None  # talking to another Claude session is the relay the gates themselves ask for
     if tool.startswith("mcp__"):
         name = tool.split("__")[-1]
         for category, rx in _OUTWARD_MCP:
