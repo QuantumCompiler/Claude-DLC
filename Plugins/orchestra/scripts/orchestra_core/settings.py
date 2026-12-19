@@ -15,6 +15,8 @@ import json
 import os
 from pathlib import Path
 
+from . import layers as layers_mod
+
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 DEFAULTS_FILE = PLUGIN_ROOT / "config" / "settings.default.json"
 MANIFEST_FILE = PLUGIN_ROOT / ".claude-plugin" / "plugin.json"
@@ -198,20 +200,17 @@ def _pending(settings: dict, project_dir: Path, key: str, value) -> bool:
 def load(data_dir: Path, project_dir: Path | None = None, environ=None) -> dict:
     """Return the effective settings, where each came from, and the project overrides waiting for a yes."""
     environ = os.environ if environ is None else environ
-    settings = load_defaults()
-    sources = {key: "default" for key in settings}
-
-    layers = [("user", data_dir / USER_SETTINGS_NAME)]
+    defaults = load_defaults()
+    layers = [("user", _load_overrides(data_dir / USER_SETTINGS_NAME, defaults),
+               f"user ({data_dir / USER_SETTINGS_NAME})")]
     if project_dir is not None:
-        layers.append(("project", project_dir / PROJECT_SETTINGS_REL))
-    pending = []
-    for label, path in layers:
-        for key, value in _load_overrides(path, settings).items():
-            if label == "project" and _pending(settings, project_dir, key, value):
-                pending.append(key)
-                continue
-            settings[key] = value
-            sources[key] = f"{label} ({path})"
+        path = project_dir / PROJECT_SETTINGS_REL
+        layers.append(("project", _load_overrides(path, defaults), f"project ({path})"))
+
+    def accept(scope, key, value, current):
+        return not (scope == "project" and _pending(current, project_dir, key, value))
+
+    settings, sources, pending = layers_mod.overlay_values(defaults, layers, accept)
 
     switch = environ.get("ORCHESTRA", "").strip().lower()
     if switch in _ON | _OFF:
