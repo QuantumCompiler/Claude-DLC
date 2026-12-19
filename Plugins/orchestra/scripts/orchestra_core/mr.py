@@ -208,6 +208,8 @@ def _from_rollup(out: str | None) -> tuple[str, str] | None:
     rollup = data.get("statusCheckRollup") if isinstance(data, dict) else None
     if not isinstance(rollup, list):
         return None
+    if not rollup:  # gh answered, and the pull request has no checks at all: no CI is configured
+        return "none", "no CI is configured: the pull request has no checks"
     items = []
     for e in rollup:
         if isinstance(e, dict):
@@ -217,7 +219,8 @@ def _from_rollup(out: str | None) -> tuple[str, str] | None:
 
 
 def ci_state(info: dict, call) -> tuple[str, str]:
-    """(green | red | pending | unknown, detail) for the pull request a merge command names."""
+    """(green | none | red | pending | unknown, detail) for the pull request a merge command names. `none` is gh
+    answering that the pull request has no checks (no CI configured); `unknown` is gh not answering at all."""
     if info["tool"] != "gh":
         why = "a push to a default branch has no pull request" if info["tool"] == "git" else "glab merges are not checked"
         return "unknown", why
@@ -318,7 +321,7 @@ def decide(info: dict, settings: dict, project, sources: dict | None = None, run
         if settings.get("gates.mr.require_ci_green", True):
             state, detail = ci_state(info, call)
             facts.append(f"CI: {state} ({detail})" if state != "unknown" else f"CI state unknown ({detail})")
-            if state != "green":
+            if state not in ("green", "none"):
                 unmet.append("CI state unknown, which counts as not green" if state == "unknown"
                              else f"CI is not green ({detail})")
         if settings.get("gates.mr.block_on_critical", True):

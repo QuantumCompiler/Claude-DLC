@@ -406,7 +406,7 @@
     },
     "gates.mr.require_ci_green": {
       "default": true,
-      "comment": "Gate MR: with who = session_after_checks, the pull request's CI checks must all pass. Unknown CI state (no gh, no network, no pull request) counts as not green. A project file that turns it off is ignored until you accept it."
+      "comment": "Gate MR: with who = session_after_checks, the pull request's CI checks must all pass. A pull request with no checks at all (no CI configured) counts as passing; unknown CI state (no gh, no network, no pull request), pending and failing checks count as not green. A project file that turns it off is ignored until you accept it."
     },
     "gates.mr.block_on_critical": {
       "default": true,

@@ -135,6 +135,19 @@ class DecideTest(unittest.TestCase):
         failing = json.dumps({"statusCheckRollup": [{"name": "build", "conclusion": "FAILURE"}]})
         self.assertEqual(self.decide(FakeRun(None, rollup=failing))["action"], "ask")
 
+    def test_no_checks_configured_passes_but_gh_not_answering_does_not(self):
+        none = json.dumps({"statusCheckRollup": []})
+        verdict = self.decide(FakeRun(None, rollup=none))
+        self.assertEqual(verdict["action"], "allow", verdict["reason"])
+        self.assertIn("no CI is configured", verdict["reason"])
+        for rollup in (None, "", "gh: command not found", json.dumps({"other": []})):
+            unknown = self.decide(FakeRun(None, rollup=rollup))
+            self.assertEqual(unknown["action"], "ask", rollup)
+            self.assertIn("CI state unknown", unknown["reason"])
+        # red and pending still block when other checks exist
+        self.assertEqual(self.decide(FakeRun(RED, rollup=none))["action"], "ask")
+        self.assertEqual(self.decide(FakeRun(PENDING, rollup=none))["action"], "ask")
+
     def test_ci_off_skips_the_check(self):
         run = FakeRun(None)
         self.assertEqual(self.decide(run, **{"gates.mr.require_ci_green": False})["action"], "allow")
