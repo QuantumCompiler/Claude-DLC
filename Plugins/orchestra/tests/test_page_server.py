@@ -152,6 +152,56 @@ class SettingsPageServerTest(unittest.TestCase):
         self.assertEqual(self.call('GET', '/api/run?session=..&run=x')[0], 404)
         self.assertEqual(self.call('GET', '/api/nothing')[0], 404)
 
+    def write_gate_log(self, entries):
+        (self.data / 'gates').mkdir(parents=True, exist_ok=True)
+        (self.data / 'gates' / 'log.jsonl').write_text(''.join(json.dumps(e) + '\n' for e in entries))
+
+    def test_gate_log_is_empty_when_the_file_is_missing(self):
+        self.assertEqual(self.call('GET', '/api/gates/log'), (200, {'entries': []}))
+        self.assertEqual(self.call('GET', '/api/gates/log', token=False)[0], 403)
+
+    def test_gate_log_is_newest_first_and_limited(self):
+        self.write_gate_log([{'t': f'2026-12-19T10:00:{i:02d}Z', 'gate': 'config', 'action': 'ask', 'tool': 'Edit',
+                              'subject': f's{i}', 'reason': 'r', 'session': 'abcdefghijkl', 'project': '/x'} for i in range(5)])
+        status, d = self.call('GET', '/api/gates/log')
+        self.assertEqual(status, 200)
+        self.assertEqual([e['subject'] for e in d['entries']], ['s4', 's3', 's2', 's1', 's0'])
+        self.assertEqual(d['entries'][0]['session'], 'abcdefgh')
+        self.assertEqual(set(d['entries'][0]), {'t', 'gate', 'action', 'tool', 'subject', 'reason', 'session'})
+        self.assertEqual([e['subject'] for e in self.call('GET', '/api/gates/log?limit=2')[1]['entries']], ['s4', 's3'])
+
+    def test_gate_log_cuts_long_text(self):
+        self.write_gate_log([{'t': 'x', 'gate': 'g', 'action': 'deny', 'tool': 'Bash', 'subject': 's' * 500, 'reason': 'r' * 500, 'session': 'q'}])
+        e = self.call('GET', '/api/gates/log')[1]['entries'][0]
+        self.assertEqual((len(e['subject']), len(e['reason'])), (200, 300))
+
+    def test_gate_log_is_refused_to_the_phone(self):
+        import os
+        import threading
+        from http.server import ThreadingHTTPServer
+        from unittest import mock
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        import page_server
+        from orchestra_core import phone
+        data = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__('shutil').rmtree(data, ignore_errors=True))
+        with mock.patch.dict(os.environ, {'CLAUDE_HUB_DIR': str(data / 'hub')}):
+            port_box = [0]
+            server = ThreadingHTTPServer(('127.0.0.1', 0), page_server.make_handler(
+                't', 'page', port_box, data, None, [0.0], ['127.0.0.1'], phone.Attempts()))
+            port_box[0] = server.server_address[1]
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                conn = http.client.HTTPConnection('127.0.0.1', port_box[0])
+                conn.request('GET', '/api/gates/log', headers={
+                    'Host': f'127.0.0.1:{port_box[0]}', 'Cookie': f"orchestra={phone.secret(data)['cookie']}"})
+                response = conn.getresponse()
+                self.assertEqual(response.status, 403)
+                self.assertIn('error', json.loads(response.read()))
+            finally:
+                server.shutdown()
+                server.server_close()
+
     def test_plan_limits_are_read_from_the_snapshot_alone(self):
         self.assertEqual(self.call('GET', '/api/plan-limits'), (200, {'available': False}))
         self.data.mkdir(parents=True, exist_ok=True)

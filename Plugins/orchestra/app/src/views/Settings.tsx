@@ -37,6 +37,7 @@ const GROUPS: { title: string; test: (k: string) => boolean }[] = [
   { title: 'Phone', test: k => k.startsWith('app.') },
   { title: 'Status line names', test: k => k.startsWith('roles.') },
   { title: 'Display', test: k => k.startsWith('display.') },
+  { title: 'Gates', test: k => k.startsWith('gates.') },
   { title: 'Tuning', test: () => true },
 ]
 
@@ -240,9 +241,18 @@ export function Settings() {
             )}
             {GROUPS.map((g, i) => buckets[i].length > 0 && (
               <CollapsibleSection key={g.title} title={g.title} count={buckets[i].length} storageKey={`orchestra-settings:${g.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}>
-                <Card>
-                  <Stack gap={5}>{buckets[i].map(line)}</Stack>
-                </Card>
+                {g.title === 'Gates' ? (
+                  <Banner tone="info">
+                    <Stack row gap={2} align="center" wrap>
+                      <span>Gates have their own page.</span>
+                      <Button size="s" onClick={() => { location.hash = '#/gates' }}>Open Gates</Button>
+                    </Stack>
+                  </Banner>
+                ) : (
+                  <Card>
+                    <Stack gap={5}>{buckets[i].map(line)}</Stack>
+                  </Card>
+                )}
               </CollapsibleSection>
             ))}
           </>

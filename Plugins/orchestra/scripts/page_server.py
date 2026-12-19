@@ -30,7 +30,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import orchestra  # noqa: E402
-from orchestra_core import flavor, hub, ledger, phone, views  # noqa: E402  (orchestra_core puts vendor/ink-server on sys.path)
+from orchestra_core import flavor, gates, hub, ledger, phone, views  # noqa: E402  (orchestra_core puts vendor/ink-server on sys.path)
 from orchestra_core import project_key as pkey  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 from ink_server import http as ink_http  # noqa: E402
@@ -164,8 +164,25 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return {'plugins': [] if closed else hub.listing(APP), 'here': here,
                         'projects': hub.projects(folder, only={'orchestra'} if closed else None)}
 
+            def gate_log():
+                try:
+                    limit = min(max(int(one('limit') or 50), 1), 200)
+                except ValueError:
+                    limit = 50
+                lines = gates.read_lines(data_dir / 'gates' / 'log.jsonl')
+                keep = ('t', 'gate', 'action', 'tool')
+                return {'entries': [
+                    {**{k: str(e.get(k, '')) for k in keep},
+                     'subject': str(e.get('subject', ''))[:200],
+                     'reason': str(e.get('reason', ''))[:300],
+                     'session': str(e.get('session', ''))[:8]}
+                    for e in reversed(lines[-limit:]) if isinstance(e, dict)]}
+
+            if path == '/api/gates/log' and remote:
+                return self._json(403, {'error': 'decisions are only shown on the Mac'})
             only = one('project') or None
             makers = {
+                '/api/gates/log': gate_log,
                 '/api/hub': hub_view,
                 '/api/home': lambda: {**views.home(data_dir, project, only), 'phone': None if remote else phone_card()},
                 '/api/runs': lambda: {'runs': views.list_runs(data_dir, only)},
