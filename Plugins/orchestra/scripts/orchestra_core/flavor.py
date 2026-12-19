@@ -19,6 +19,8 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import layers
+
 GLOBAL = "global"
 STRENGTHS = ("rule", "lean")
 MAX_TEXT = 400
@@ -357,13 +359,9 @@ def _order(category: str) -> int:
 
 def _resolve(data_dir: Path, project_key: str | None) -> tuple[list, bool]:
     base = entries(data_dir, GLOBAL)
-    own = entries(data_dir, project_key) if project_key and _KEY.match(project_key) else []
-    replaced = {e["overrides"] for e in own if e.get("overrides")}
-    kept = [e for e in base if e.get("id") not in replaced]
-    added = [e for e in own if e.get("text")]
-    merged = [*kept, *added]
+    own = entries(data_dir, project_key) if layers.valid_key(project_key) else []
+    merged, applied = layers.overlay_entries(base, own)
     merged.sort(key=lambda e: (_order(e.get("category", "")), e.get("category", ""), e.get("strength") != "rule"))
-    applied = bool(replaced) or bool(added)
     return merged, applied
 
 

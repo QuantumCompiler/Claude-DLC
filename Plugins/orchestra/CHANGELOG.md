@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.34.0
+
+- **One rule for "global, then project".** A small shared module (`orchestra_core/layers.py`) now holds the project key
+  and the layering that settings (and so Gates) and Flavor both use: built-in default, then global, then project, the
+  project winning per field (per entry for Flavor lists). Nothing changes for either; Flavor keeps its own files.
+
 ## 0.33.0
 
 - **Gates: four built-in policies stop risky tool calls.** Destructive (resets, force pushes, `rm -r`, `DROP`,
