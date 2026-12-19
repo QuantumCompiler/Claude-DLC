@@ -157,6 +157,26 @@ class GatesTest(unittest.TestCase):
         self.assertEqual(gates.evaluate("config", self.bash("echo hi >> CLAUDE.md"), ctx).action, "ask")
         self.assertEqual(gates.evaluate("config", self.bash("cat CLAUDE.md"), ctx).action, "allow")
 
+    def test_config_lets_reads_through_and_asks_only_on_writes(self):
+        (self.project / "CLAUDE.md").write_text("rules")
+        ctx = self.ctx()
+        home = Path.home()
+        settings = home / ".claude" / "settings.json"
+        memory = home / ".claude" / "projects" / "x" / "memory" / "a.md"
+        reads = ("grep -n 'branch' CLAUDE.md", 'grep -rn "->" CLAUDE.md', "grep foo CLAUDE.md 2>/dev/null",
+                 "grep foo CLAUDE.md 2>&1 | head -5", "cat CLAUDE.md", "head -20 CLAUDE.md", "sed -n '1,5p' CLAUDE.md",
+                 "rg 'x > y' CLAUDE.md", "wc -l CLAUDE.md && ls -la CLAUDE.md", f"cat {settings}",
+                 f"grep -l foo {memory}", "diff CLAUDE.md CLAUDE.md.orig", "cp CLAUDE.md /tmp/x", "cat CLAUDE.md > /tmp/out",
+                 "git diff -- CLAUDE.md", "git log -p CLAUDE.md | head")
+        for command in reads:
+            self.assertEqual(gates.evaluate("config", self.bash(command), ctx).action, "allow", command)
+        writes = ("echo hi >> CLAUDE.md", "echo hi > CLAUDE.md", "cat x | tee CLAUDE.md", "sed -i '' 's/a/b/' CLAUDE.md",
+                  "sed -i.bak s/a/b/ CLAUDE.md", "mv /tmp/x CLAUDE.md", "rm CLAUDE.md", "cp /tmp/x CLAUDE.md",
+                  f"echo x >> {settings}", f"printf a >{memory}", "dd if=/tmp/x of=CLAUDE.md", "truncate -s 0 CLAUDE.md",
+                  "grep foo x && echo y > CLAUDE.md")
+        for command in writes:
+            self.assertEqual(gates.evaluate("config", self.bash(command), ctx).action, "ask", command)
+
     def test_config_guards_the_users_settings_and_memory(self):
         home = Path.home()
         for path in (home / ".claude" / "settings.json", home / ".claude" / "projects" / "x" / "memory" / "a.md"):

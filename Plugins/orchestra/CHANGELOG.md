@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.42.0
+
+- **The Config gate no longer stops reading CLAUDE.md, settings or memory.** It guessed a write from any `>` or `rm`
+  anywhere in a command, so `grep "->" CLAUDE.md` or `grep x CLAUDE.md 2>/dev/null` asked. It now asks only for a
+  redirect into a guarded file, `tee`, `mv`, `rm`, `touch`, `truncate`, `dd of=`, `sed -i` or `perl -i` on one, or a
+  `cp` whose destination is one. `grep`, `cat`, `head`, `sed -n`, `rg`, `diff`, `git diff` and the like pass.
+
 ## 0.41.0
 
 - **A Gates page in the app.** One card per gate with its mode, a "built" or "not built yet" badge and, for the built
