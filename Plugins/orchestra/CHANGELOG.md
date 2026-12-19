@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.43.0
+
+- **The Automation gate.** `gates.automation.*` says when an automated agent may run: `windows` (like
+  `Mon-Fri 08:00-22:00`), `quiet_hours` (like `22:00-07:00`, crossing midnight, winning over windows), `weekdays_only`
+  and `applies_to` (`engine` for a run start, `agent` for a Foundry, Charter or Orchestra stage agent). It is checked at
+  `run-start`, `implement-start`, `build-start` and `flow-start`, and by a new PreToolUse `Agent` hook,
+  `pre-automation`. Your own interactive session is never held back. Default mode is `warn`, and with no windows it
+  does nothing.
+- **The Concurrency gate.** `gates.concurrency.*` keeps a machine-wide record of active sessions and of who last edited
+  each file, in the Resource gate's machine folder. `max_sessions` caps sessions (0 is no cap), `max_writers_per_file`
+  stops two active sessions editing one file, `active_minutes` says how long a session counts, and `cleanup: report`
+  adds one line at session start naming finished worktrees already merged into `origin/main` (it never removes any).
+- **Settings.** A project file that loosens either gate (a higher cap or 0, more windows, fewer quiet hours, a shorter
+  `active_minutes`, `cleanup: off`) is ignored until you accept it.
+
 ## 0.42.0
 
 - **The Config gate no longer stops reading CLAUDE.md, settings or memory.** It guessed a write from any `>` or `rm`

@@ -56,6 +56,7 @@ NOTIFY = ("conductor", "session", "digest", "none")
 OUTWARD_ACTIONS = ("deny", "ask", "allow")  # strictest first
 AT_CAP_ACTIONS = ("ask", "refuse", "wait")
 AT_CAP_STRICTEST_FIRST = ("refuse", "wait", "ask")  # wait never asks, so it lets less through than ask
+CLEANUP_ACTIONS = ("off", "report")  # loosest first
 
 # Text settings that take one of a few words.
 CHOICES = {
@@ -66,13 +67,15 @@ CHOICES = {
     "gates.question.route": ("conductor", "session", "digest"),
     **{f"gates.outward.{field}": OUTWARD_ACTIONS for field in ("publish", "post", "message", "other_repos")},
     "gates.resource.at_cap": AT_CAP_ACTIONS,
+    "gates.concurrency.cleanup": CLEANUP_ACTIONS,
 }
 
 # The user's own list of project overrides they said yes to: "<project key>:<setting key>".
 ACCEPTED_KEY = "gates.accepted_project_overrides"
 
 # Lists that only guard when long: a project that drops an item loosens the gate.
-_GUARD_LISTS = {"gates.destructive.patterns", "gates.config.paths", "gates.resource.classes"}
+_GUARD_LISTS = {"gates.destructive.patterns", "gates.config.paths", "gates.resource.classes",
+                "gates.automation.quiet_hours", "gates.automation.applies_to"}
 # Resource is machine-wide: a project may only tighten it. Whole numbers where more lets more through ...
 _RESOURCE_MORE_LOOSER = {"gates.resource.wait_seconds", "gates.resource.max_load_x100"}
 # ... and where less does.
@@ -81,7 +84,7 @@ _RESOURCE_LESS_LOOSER = {"gates.resource.min_free_ram_pct", "gates.resource.min_
 _ALLOW_LISTS = {"gates.outward.allow_repos"}
 # Switches and the value that lets more through.
 _LOOSE_SWITCH = {"gates.destructive.allow_in_worktree": True, "gates.config.require_backup": False,
-                 "gates.question.interrupt_on": False}
+                 "gates.question.interrupt_on": False, "gates.automation.weekdays_only": False}
 
 
 def project_key(project_dir: Path) -> str:
@@ -114,6 +117,20 @@ def _loosens(key: str, base, value) -> bool:
         return value < base
     if key == "gates.resource.machine_dir":
         return value != base  # a project must not point the slots somewhere nobody else counts
+    if key == "gates.concurrency.cleanup":
+        return CLEANUP_ACTIONS.index(value) < CLEANUP_ACTIONS.index(base)
+    if key in ("gates.concurrency.max_sessions", "gates.concurrency.max_writers_per_file"):
+        # 0 means no check: it is the loosest value, and nothing is looser than it
+        if value == base or base == 0:
+            return False
+        return value == 0 or value > base
+    if key == "gates.concurrency.active_minutes":
+        return value < base  # a shorter memory counts fewer sessions and forgets edits sooner
+    if key == "gates.automation.windows":
+        # empty means always allowed: dropping every window, or adding one, lets more through
+        if not base:
+            return False
+        return not value or any(item not in base for item in value)
     if key in _GUARD_LISTS:
         return any(item not in value for item in base)
     if key in _ALLOW_LISTS:
