@@ -46,11 +46,57 @@ def load_defaults() -> dict:
 AT_LEAST_ONE = {"flows.max_depth", "flows.max_steps", "flows.budget_usd"}
 
 
+# Gate modes, loosest first: a lower position lets more through.
+MODES = ("off", "warn", "ask", "enforce")
+GATES = ("question", "budget", "plan_limit", "mr", "outward", "destructive", "automation", "concurrency",
+         "config", "escalation", "fix_round", "scope")
+NOTIFY = ("conductor", "session", "digest", "none")
+OUTWARD_ACTIONS = ("deny", "ask", "allow")  # strictest first
+
 # Text settings that take one of a few words.
 CHOICES = {
     "display.unit": ("api", "usage"),
     "display.period": ("year", "month", "day", "hour", "run"),
+    **{f"gates.{gate}.mode": MODES for gate in GATES},
+    **{f"gates.{gate}.notify": NOTIFY for gate in ("question", "outward", "destructive", "config")},
+    "gates.question.route": ("conductor", "session", "digest"),
+    **{f"gates.outward.{field}": OUTWARD_ACTIONS for field in ("publish", "post", "message", "other_repos")},
 }
+
+# The user's own list of project overrides they said yes to: "<project key>:<setting key>".
+ACCEPTED_KEY = "gates.accepted_project_overrides"
+
+# Lists that only guard when long: a project that drops an item loosens the gate.
+_GUARD_LISTS = {"gates.destructive.patterns", "gates.config.paths"}
+# Lists of things let through: a project that adds an item loosens the gate.
+_ALLOW_LISTS = {"gates.outward.allow_repos"}
+# Switches and the value that lets more through.
+_LOOSE_SWITCH = {"gates.destructive.allow_in_worktree": True, "gates.config.require_backup": False,
+                 "gates.question.interrupt_on": False}
+
+
+def project_key(project_dir: Path) -> str:
+    """The key a project goes by in the accepted list: its resolved folder."""
+    return str(Path(project_dir).resolve())
+
+
+def _loosens(key: str, base, value) -> bool:
+    """Whether a project's value lets more through than the value it would replace."""
+    if key == "enabled":
+        return value is False and base is True
+    if key.endswith(".notify") and key in CHOICES:
+        return value == "none" and base != "none"
+    if key.endswith(".mode") and key in CHOICES:
+        return MODES.index(value) < MODES.index(base)
+    if CHOICES.get(key) == OUTWARD_ACTIONS:
+        return OUTWARD_ACTIONS.index(value) > OUTWARD_ACTIONS.index(base)
+    if key in _GUARD_LISTS:
+        return any(item not in value for item in base)
+    if key in _ALLOW_LISTS:
+        return any(item not in base for item in value)
+    if key in _LOOSE_SWITCH:
+        return value == _LOOSE_SWITCH[key] and base != value
+    return False
 
 
 def kind(default) -> str:
@@ -137,8 +183,20 @@ def resolve_data_dir(explicit: str | None = None) -> Path:
     return path
 
 
+# Whether a project file's value is ignored for now: it loosens a gate and the user has not said yes.
+# The accepted list itself is the user's alone.
+def _pending(settings: dict, project_dir: Path, key: str, value) -> bool:
+    if key == ACCEPTED_KEY:
+        return True
+    if key != "enabled" and not key.startswith("gates."):
+        return False
+    if f"{project_key(project_dir)}:{key}" in settings.get(ACCEPTED_KEY, []):
+        return False
+    return _loosens(key, settings[key], value)
+
+
 def load(data_dir: Path, project_dir: Path | None = None, environ=None) -> dict:
-    """Return the effective settings plus where 'enabled' came from."""
+    """Return the effective settings, where each came from, and the project overrides waiting for a yes."""
     environ = os.environ if environ is None else environ
     settings = load_defaults()
     sources = {key: "default" for key in settings}
@@ -146,8 +204,12 @@ def load(data_dir: Path, project_dir: Path | None = None, environ=None) -> dict:
     layers = [("user", data_dir / USER_SETTINGS_NAME)]
     if project_dir is not None:
         layers.append(("project", project_dir / PROJECT_SETTINGS_REL))
+    pending = []
     for label, path in layers:
         for key, value in _load_overrides(path, settings).items():
+            if label == "project" and _pending(settings, project_dir, key, value):
+                pending.append(key)
+                continue
             settings[key] = value
             sources[key] = f"{label} ({path})"
 
@@ -158,7 +220,7 @@ def load(data_dir: Path, project_dir: Path | None = None, environ=None) -> dict:
     elif switch:
         raise SettingsError(f"ORCHESTRA={switch!r} is not understood; use on or off")
 
-    return {"values": settings, "sources": sources}
+    return {"values": settings, "sources": sources, "pending": pending}
 
 
 def _scope_path(data_dir: Path, project_dir: Path | None, scope: str) -> Path:
@@ -188,6 +250,7 @@ def describe(data_dir: Path, project_dir: Path | None = None, environ=None) -> d
         "source": loaded["sources"][key],
         "user": user.get(key),
         "project": project.get(key),
+        "pending": key in loaded["pending"],
         "readonly": key in READONLY,
         "comment": entry["comment"],
         **({"choices": list(CHOICES[key])} if key in CHOICES else {}),
@@ -198,6 +261,24 @@ def describe(data_dir: Path, project_dir: Path | None = None, environ=None) -> d
         "environment": f"ORCHESTRA={switch}" if switch else None,
         "settings": rows,
     }
+
+
+def accept_project_override(data_dir: Path, project_dir: Path, key: str) -> Path:
+    """Record the user's yes to one project override, in the user's own file."""
+    path = data_dir / USER_SETTINGS_NAME
+    defaults = load_defaults()
+    if not (key == "enabled" or key.startswith("gates.")) or key not in defaults or key == ACCEPTED_KEY:
+        raise SettingsError(f"{key} is not a gate setting a project can override")
+    current = _load_overrides(path, defaults)
+    entry = f"{project_key(project_dir)}:{key}"
+    accepted = list(current.get(ACCEPTED_KEY, []))
+    if entry not in accepted:
+        accepted.append(entry)
+    current[ACCEPTED_KEY] = accepted
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(current, indent=2) + "\n")
+    tmp.replace(path)
+    return path
 
 
 def save(data_dir: Path, project_dir: Path | None, scope: str, values: dict, resets: list) -> Path:

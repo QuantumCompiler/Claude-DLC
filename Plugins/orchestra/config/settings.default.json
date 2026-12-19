@@ -227,6 +227,135 @@
     "display.period": {
       "default": "day",
       "comment": "Display: the time unit of the cost charts on Home and Costs (Time unit of the charts). year, month, day or hour = one bar per period; run = one bar per session. Each unit caps its bars (5 years, 12 months, 14 days, 24 hours, 30 runs). Also switchable above the chart."
+    },
+    "gates.accepted_project_overrides": {
+      "default": [],
+      "comment": "Gates: project overrides you said yes to, as '<project folder>:<setting key>'. Only your own settings file holds this; a project file that loosens a gate is ignored until its entry is here."
+    },
+    "gates.question.mode": {
+      "default": "warn",
+      "comment": "Gate Question: off, warn, ask or enforce. The gate only adds a rule to briefs and logs where questions go; it never blocks a tool call."
+    },
+    "gates.question.route": {
+      "default": "conductor",
+      "comment": "Gate Question: where a nested session's questions go. conductor = one queue through the conductor; session = the session asks you itself; digest = batched by the conductor."
+    },
+    "gates.question.digest_minutes": {
+      "default": 10,
+      "comment": "Gate Question: with route digest, how many minutes the conductor batches asks before putting one question to you."
+    },
+    "gates.question.interrupt_on": {
+      "default": true,
+      "comment": "Gate Question: a hard stop (a gate set to ask or enforce) interrupts you at once even with route digest."
+    },
+    "gates.question.notify": {
+      "default": "conductor",
+      "comment": "Gate Question: who is told. conductor, session, digest or none."
+    },
+    "gates.destructive.mode": {
+      "default": "ask",
+      "comment": "Gate Destructive: off, warn, ask or enforce. Resets, deletes, force pushes and migrations stop and ask (enforce = block with no ask; warn = log only)."
+    },
+    "gates.destructive.patterns": {
+      "default": [
+        "git\\s+reset\\s+--hard",
+        "git\\s+push\\b.*(--force\\b|--force-with-lease|\\s-f\\b)",
+        "git\\s+clean\\s+-\\w*f",
+        "git\\s+branch\\s+-D\\b",
+        "\\brm\\s+(-\\w*[rR]\\w*|--recursive)\\b",
+        "\\bDROP\\s+(TABLE|DATABASE|SCHEMA)\\b",
+        "\\bTRUNCATE\\s+TABLE\\b",
+        "manage\\.py\\s+migrate",
+        "\\bprisma\\s+migrate\\b",
+        "\\balembic\\s+(upgrade|downgrade)\\b",
+        "\\brails\\s+db:(migrate|drop|reset)\\b",
+        "\\bknex\\s+migrate\\b"
+      ],
+      "comment": "Gate Destructive: regular expressions (case-insensitive) matched against a Bash command. The built-in list; a project file that removes entries is ignored until you accept it."
+    },
+    "gates.destructive.allow_in_worktree": {
+      "default": true,
+      "comment": "Gate Destructive: allow these commands without asking when the session works in a git worktree (a branch of its own)."
+    },
+    "gates.destructive.notify": {
+      "default": "conductor",
+      "comment": "Gate Destructive: who is told. conductor, session, digest or none."
+    },
+    "gates.config.mode": {
+      "default": "ask",
+      "comment": "Gate Config: off, warn, ask or enforce. Edits to CLAUDE.md, Claude Code settings and memory stop and ask."
+    },
+    "gates.config.paths": {
+      "default": ["CLAUDE.md", "~/.claude/settings*.json", "~/.claude/projects/*/memory/**"],
+      "comment": "Gate Config: file patterns the gate guards (a name matches in any folder; ~ is your home folder). A project file that removes entries is ignored until you accept it."
+    },
+    "gates.config.require_backup": {
+      "default": true,
+      "comment": "Gate Config: the model must copy the file to '<file>.orchestra-backup' first; the gate lets the edit through once that copy exists."
+    },
+    "gates.config.notify": {
+      "default": "conductor",
+      "comment": "Gate Config: who is told. conductor, session, digest or none."
+    },
+    "gates.outward.mode": {
+      "default": "ask",
+      "comment": "Gate Outward: off, warn, ask or enforce. Anything that leaves the machine (publish, post, message, other repositories) follows the four settings below."
+    },
+    "gates.outward.publish": {
+      "default": "ask",
+      "comment": "Gate Outward: publishing (npm publish, gh release, MCP tools named publish). allow, ask or deny."
+    },
+    "gates.outward.post": {
+      "default": "ask",
+      "comment": "Gate Outward: posting (gh issue/pr comment, curl -X POST, MCP tools named post or comment). allow, ask or deny."
+    },
+    "gates.outward.message": {
+      "default": "ask",
+      "comment": "Gate Outward: sending messages (MCP tools named send or message). allow, ask or deny."
+    },
+    "gates.outward.other_repos": {
+      "default": "ask",
+      "comment": "Gate Outward: git push to a remote that is not an allowed repository. allow, ask or deny."
+    },
+    "gates.outward.allow_repos": {
+      "default": [],
+      "comment": "Gate Outward: remotes (name or URL part) a push may go to without asking, besides 'origin'. A project file that adds entries is ignored until you accept it."
+    },
+    "gates.outward.notify": {
+      "default": "conductor",
+      "comment": "Gate Outward: who is told. conductor, session, digest or none."
+    },
+    "gates.budget.mode": {
+      "default": "warn",
+      "comment": "Gate Budget (not built yet): off, warn, ask or enforce."
+    },
+    "gates.plan_limit.mode": {
+      "default": "warn",
+      "comment": "Gate Plan-limit (not built yet): off, warn, ask or enforce."
+    },
+    "gates.mr.mode": {
+      "default": "ask",
+      "comment": "Gate MR (not built yet): off, warn, ask or enforce."
+    },
+    "gates.automation.mode": {
+      "default": "warn",
+      "comment": "Gate Automation (not built yet): off, warn, ask or enforce."
+    },
+    "gates.concurrency.mode": {
+      "default": "warn",
+      "comment": "Gate Concurrency (not built yet): off, warn, ask or enforce."
+    },
+    "gates.escalation.mode": {
+      "default": "warn",
+      "comment": "Gate Escalation (not built yet): off, warn, ask or enforce."
+    },
+    "gates.fix_round.mode": {
+      "default": "warn",
+      "comment": "Gate Fix-round (not built yet): off, warn, ask or enforce."
+    },
+    "gates.scope.mode": {
+      "default": "warn",
+      "comment": "Gate Scope (not built yet): off, warn, ask or enforce."
     }
   }
 }

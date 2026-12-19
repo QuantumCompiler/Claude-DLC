@@ -1,0 +1,473 @@
+"""Orchestra gates: built-in policies that decide when work may proceed, when it must stop and ask, and who is told.
+
+`evaluate(gate, event, ctx)` returns a Decision. PR 1 builds four gates: question, destructive, config and outward;
+the other eight are known to the settings store but decide nothing yet.
+
+An event is {"tool": <tool name>, "input": <tool input>}. A ctx has settings (the effective flat settings), data_dir,
+project, session and nested (True in a session a conductor started).
+
+Files, all under <data>/gates/:
+  state.json   approvals and decision counts, read and written under a lock
+  log.jsonl    one line per decision that was not a plain allow
+  queue.jsonl  asks and warnings for the conductor, one line each, append only
+
+A yes is recorded only from the user's own message (`approve <id>`, read by the UserPromptSubmit hook) or by the user
+running `python3 gates.py approve --data <folder> <id>` in a terminal. A tool call that tries either is denied.
+
+Standard library only. No model calls.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import fcntl
+import fnmatch
+import hashlib
+import json
+import os
+import re
+import shlex
+import sys
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+BUILT = ("question", "destructive", "config", "outward")
+KNOWN = ("question", "budget", "plan_limit", "mr", "outward", "destructive", "automation", "concurrency", "config",
+         "escalation", "fix_round", "scope")
+BACKUP_SUFFIX = ".orchestra-backup"
+STRENGTH = {"allow": 0, "warn": 1, "ask": 2, "deny": 3}
+EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
+
+
+@dataclass
+class Decision:
+    action: str = "allow"  # allow, warn (go ahead, tell), ask (stop and ask), deny (hard stop)
+    reason: str = ""
+    notify: str = "conductor"
+    options: list = field(default_factory=list)
+    gate: str = ""
+    id: str = ""  # names the call, so a yes can be recorded against it
+
+
+def is_nested(environ=None) -> bool:
+    """Whether this session was started by a conductor (it then relays its asks instead of asking the user).
+
+    The marker is ORCHESTRA_GATES=conductor (or nested) in the session's environment. When it is missing, the denial
+    still tells the model to relay to the conductor if one started it."""
+    environ = os.environ if environ is None else environ
+    return environ.get("ORCHESTRA_GATES", "").strip().lower() in {"conductor", "nested"}
+
+
+def switched_off(settings: dict, environ=None) -> bool:
+    """Gates are skipped when Orchestra is disabled or ORCHESTRA_GATES=off."""
+    environ = os.environ if environ is None else environ
+    return not settings.get("enabled", True) or environ.get("ORCHESTRA_GATES", "").strip().lower() == "off"
+
+
+def event_of(payload: dict) -> dict:
+    return {"tool": payload.get("tool_name") or "", "input": payload.get("tool_input") or {}}
+
+
+def _folder(ctx) -> Path:
+    path = Path(ctx.data_dir) / "gates"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+# ------------------------------------------------------------------ files
+
+@contextlib.contextmanager
+def _locked_state(data_dir: Path):
+    folder = Path(data_dir) / "gates"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / "state.json"
+    with open(folder / "state.json.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            state = json.loads(path.read_text())
+        except (FileNotFoundError, json.JSONDecodeError):
+            state = {}
+        if not isinstance(state, dict):
+            state = {}
+        state.setdefault("approvals", [])
+        state.setdefault("counts", {})
+        yield state
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(state, indent=1))
+        tmp.replace(path)
+
+
+def _append(path: Path, entry: dict) -> None:
+    """One JSON line in one write on an O_APPEND file: whole lines even with hooks running together."""
+    line = (json.dumps(entry) + "\n").encode()
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+    try:
+        os.write(fd, line)
+    finally:
+        os.close(fd)
+
+
+def read_lines(path: Path) -> list[dict]:
+    """The entries of a log or queue file; a damaged line is skipped."""
+    out = []
+    try:
+        text = Path(path).read_text()
+    except OSError:
+        return out
+    for line in text.splitlines():
+        try:
+            out.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue
+    return out
+
+
+def approve(data_dir: Path, ident: str, scope: str = "once", session: str = "", project: str = "") -> None:
+    """Record the user's yes to one call: once, for this session's run, or for this project."""
+    if scope not in {"once", "run", "project"}:
+        raise ValueError(f"scope must be once, run or project, not {scope!r}")
+    with _locked_state(data_dir) as state:
+        state["approvals"].append({"id": ident, "scope": scope, "session": session, "project": project,
+                                   "t": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+
+
+def _take_approval(ctx, ident: str) -> bool:
+    with _locked_state(ctx.data_dir) as state:
+        for item in state["approvals"]:
+            if item.get("id") != ident:
+                continue
+            if item["scope"] == "run" and item.get("session") not in ("", ctx.session):
+                continue
+            if item["scope"] == "project" and item.get("project") not in ("", str(ctx.project)):
+                continue
+            if item["scope"] == "once":
+                state["approvals"].remove(item)
+            return True
+    return False
+
+
+# ------------------------------------------------------------------ helpers
+
+def _ident(gate: str, subject: str) -> str:
+    return hashlib.sha1(f"{gate}\0{subject}".encode()).hexdigest()[:10]
+
+
+def _mode(ctx, gate: str) -> str:
+    return ctx.settings.get(f"gates.{gate}.mode", "off")
+
+
+def _notify(ctx, gate: str) -> str:
+    return ctx.settings.get(f"gates.{gate}.notify", "conductor")
+
+
+def _stop(mode: str, wants: str) -> str:
+    """The action a mode takes when a gate wants to stop (wants is ask or deny)."""
+    return {"off": "allow", "warn": "warn", "ask": wants, "enforce": "deny"}.get(mode, "allow")
+
+
+def _regexes(patterns: list) -> list:
+    out = []
+    for text in patterns:
+        try:
+            out.append(re.compile(text, re.IGNORECASE))
+        except re.error:
+            continue  # a bad pattern must not break the others
+    return out
+
+
+def _tokens(command: str) -> list[str]:
+    try:
+        return shlex.split(command, posix=True)
+    except ValueError:
+        return command.split()
+
+
+def _in_worktree(project: Path) -> bool:
+    """A git worktree keeps a .git file (not a folder) that points at the main checkout."""
+    return (Path(project) / ".git").is_file()
+
+
+def _repo_root(path: Path) -> Path | None:
+    for parent in [path, *path.parents]:
+        if (parent / ".git").exists():
+            return parent
+    return None
+
+
+# ------------------------------------------------------------------ the gates
+
+def question(event: dict, ctx) -> Decision:
+    """Where a session's questions go. It never blocks; its route shapes the words of every other stop."""
+    route = ctx.settings.get("gates.question.route", "conductor")
+    return Decision("allow", f"questions route to the {route}", _notify(ctx, "question"), [], "question")
+
+
+def destructive(event: dict, ctx) -> Decision:
+    if event["tool"] != "Bash":
+        return Decision(gate="destructive")
+    command = str(event["input"].get("command", ""))
+    for rx in _regexes(ctx.settings.get("gates.destructive.patterns", [])):
+        hit = rx.search(command)
+        if not hit:
+            continue
+        if ctx.settings.get("gates.destructive.allow_in_worktree") and _in_worktree(ctx.project):
+            return Decision(gate="destructive")
+        return Decision(_stop(_mode(ctx, "destructive"), "ask"),
+                        f"the command does something that cannot be undone ({hit.group(0).strip()})",
+                        _notify(ctx, "destructive"),
+                        ["run it as written", "run a safer form", "do not run it"], "destructive",
+                        _ident("destructive", command))
+    return Decision(gate="destructive")
+
+
+def _guarded(path: str, ctx) -> bool:
+    resolved = Path(path).expanduser()
+    if not resolved.is_absolute():
+        resolved = Path(ctx.project) / resolved
+    text = os.path.normpath(str(resolved))
+    if text.endswith(BACKUP_SUFFIX):
+        return False
+    for pattern in ctx.settings.get("gates.config.paths", []):
+        pattern = os.path.expanduser(pattern)
+        if "/" not in pattern:
+            if fnmatch.fnmatch(os.path.basename(text), pattern):
+                return True
+        elif fnmatch.fnmatch(text, pattern):
+            return True
+    return False
+
+
+_WRITES = re.compile(r"(>|\btee\b|\bsed\s+(-\w*i|--in-place)|\bmv\b|\brm\b|\bcp\b|\btruncate\b|\bdd\b|\bperl\s+-\w*i)")
+
+
+def _config_targets(event: dict, ctx) -> list[str]:
+    if event["tool"] in EDIT_TOOLS:
+        path = event["input"].get("file_path") or event["input"].get("notebook_path")
+        return [str(path)] if path and _guarded(str(path), ctx) else []
+    if event["tool"] == "Bash":
+        command = str(event["input"].get("command", ""))
+        if BACKUP_SUFFIX in command or not _WRITES.search(command):
+            return []  # copying to the backup is what the gate asks for
+        parts = [t.lstrip("<>").rstrip(";&|") for t in _tokens(command)]
+        return [t for t in parts if t and not t.startswith("-") and _guarded(t, ctx)]
+    return []
+
+
+def config(event: dict, ctx) -> Decision:
+    targets = _config_targets(event, ctx)
+    if not targets:
+        return Decision(gate="config")
+    missing = []
+    if ctx.settings.get("gates.config.require_backup"):
+        for target in targets:
+            path = Path(target).expanduser()
+            if not path.is_absolute():
+                path = Path(ctx.project) / path
+            if path.exists() and not Path(str(path) + BACKUP_SUFFIX).exists():
+                missing.append(str(path))
+    notify = _notify(ctx, "config")
+    names = ", ".join(targets)
+    if missing:
+        reason = (f"{names} is Claude configuration. Copy it first: cp {missing[0]} {missing[0]}{BACKUP_SUFFIX}, "
+                  "then ask before editing")
+    else:
+        reason = f"{names} is Claude configuration; ask before editing it"
+    return Decision(_stop(_mode(ctx, "config"), "ask"), reason, notify,
+                    ["make the edit", "make a different edit", "do not edit"], "config",
+                    _ident("config", names))
+
+
+_OUTWARD_BASH = (
+    ("publish", re.compile(r"\b(npm|pnpm|yarn)\s+publish\b|\bgh\s+release\s+create\b|\btwine\s+upload\b"
+                           r"|\bcargo\s+publish\b", re.I)),
+    ("post", re.compile(r"\bgh\s+(issue|pr)\s+(comment|create|edit|review|close)\b"
+                        r"|\bcurl\b.*(-X\s*(POST|PUT|PATCH|DELETE)|--data\S*|\s-d\s)", re.I)),
+)
+_OUTWARD_MCP = (
+    ("publish", re.compile(r"publish|release|deploy", re.I)),
+    ("message", re.compile(r"send|message|email|notify|dm\b", re.I)),
+    ("post", re.compile(r"post|comment|reply|tweet|create_issue|create_pull|create_pr", re.I)),
+)
+
+
+def _push_remote(command: str) -> str | None:
+    """The remote named on a `git push`, "origin" when none, None when the command is not a push."""
+    tokens = _tokens(command)
+    for i, token in enumerate(tokens):
+        if token == "git" and "push" in tokens[i + 1:i + 4]:
+            rest = tokens[tokens.index("push", i) + 1:]
+            stop = next((j for j, t in enumerate(rest) if t in {"&&", "||", ";", "|"}), len(rest))
+            names = [t for t in rest[:stop] if not t.startswith("-")]
+            return names[0] if names else "origin"
+    return None
+
+
+def _outward_category(event: dict, ctx) -> tuple[str, str] | None:
+    """(category, what) when the call leaves the machine, else None."""
+    tool, data = event["tool"], event["input"]
+    if tool == "Bash":
+        command = str(data.get("command", ""))
+        for category, rx in _OUTWARD_BASH:
+            if rx.search(command):
+                return category, command
+        remote = _push_remote(command)
+        if remote is not None:
+            allowed = ["origin", *ctx.settings.get("gates.outward.allow_repos", [])]
+            if not any(a and (remote == a or a in remote) for a in allowed):
+                return "other_repos", command
+        return None
+    if tool.startswith("mcp__"):
+        name = tool.split("__")[-1]
+        for category, rx in _OUTWARD_MCP:
+            if rx.search(name):
+                return category, tool
+        return None
+    if tool in EDIT_TOOLS:
+        path = data.get("file_path") or data.get("notebook_path")
+        if path:
+            target = Path(str(path)).expanduser()
+            if not target.is_absolute():
+                target = Path(ctx.project) / target
+            there, here = _repo_root(target.resolve()), _repo_root(Path(ctx.project).resolve())
+            if there and here and there != here:
+                return "other_repos", str(target)
+    return None
+
+
+def outward(event: dict, ctx) -> Decision:
+    found = _outward_category(event, ctx)
+    if not found:
+        return Decision(gate="outward")
+    category, what = found
+    setting = ctx.settings.get(f"gates.outward.{category}", "ask")
+    if setting == "allow":
+        return Decision(gate="outward")
+    action = _stop(_mode(ctx, "outward"), setting)
+    names = {"publish": "publishes something", "post": "posts to an outside service",
+             "message": "sends a message", "other_repos": "reaches a repository other than this one"}
+    return Decision(action, f"the call {names[category]}", _notify(ctx, "outward"),
+                    ["go ahead", "change it", "do not do it"], "outward", _ident("outward", what))
+
+
+GATE_FUNCTIONS = {"question": question, "destructive": destructive, "config": config, "outward": outward}
+
+
+# ------------------------------------------------------------------ evaluate and record
+
+def evaluate(gate: str, event: dict, ctx) -> Decision:
+    """One gate's decision for one tool call. A gate that is not built yet, or is off, allows."""
+    if gate not in KNOWN:
+        raise ValueError(f"{gate} is not a gate")
+    function = GATE_FUNCTIONS.get(gate)
+    if function is None or _mode(ctx, gate) == "off":
+        return Decision(gate=gate)
+    decision = function(event, ctx)
+    if decision.action in {"ask", "deny"} and decision.id and _take_approval(ctx, decision.id):
+        return Decision("allow", f"{decision.reason} (approved)", decision.notify, [], gate, decision.id)
+    return decision
+
+
+def _subject(event: dict) -> str:
+    data = event["input"]
+    return str(data.get("command") or data.get("file_path") or data.get("notebook_path") or event["tool"])[:200]
+
+
+def record(decision: Decision, event: dict, ctx) -> None:
+    """Log a decision that was not a plain allow, count it, and queue it for the conductor."""
+    if decision.action == "allow" and not decision.id:
+        return
+    entry = {"t": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "session": ctx.session,
+             "project": str(ctx.project), "gate": decision.gate, "action": decision.action,
+             "tool": event["tool"], "subject": _subject(event), "reason": decision.reason, "id": decision.id}
+    folder = _folder(ctx)
+    _append(folder / "log.jsonl", entry)
+    if decision.action != "allow" and decision.notify in {"conductor", "digest"}:
+        _append(folder / "queue.jsonl", {**entry, "options": decision.options, "notify": decision.notify,
+                                         "nested": bool(getattr(ctx, "nested", False))})
+    with _locked_state(ctx.data_dir) as state:
+        key = f"{decision.gate}.{decision.action}"
+        state["counts"][key] = state["counts"].get(key, 0) + 1
+
+
+_TAMPER = re.compile(r"gates\.py\b.*\bapprove\b|gates/state\.json")
+
+
+def _tampers(event: dict) -> bool:
+    """Whether a call would record an approval itself: only the user's own message may do that."""
+    data = event["input"]
+    if event["tool"] == "Bash":
+        return bool(_TAMPER.search(str(data.get("command", ""))))
+    if event["tool"] in EDIT_TOOLS:
+        return "gates/state.json" in str(data.get("file_path") or data.get("notebook_path") or "")
+    return False
+
+
+_APPROVE = re.compile(r"^\s*approve\s+([0-9a-f]{10})(?:\s+(once|run|project))?\s*$", re.I)
+
+
+def approval_from_prompt(prompt: str, ctx) -> str | None:
+    """Record the user's yes when their message is `approve <id> [once|run|project]`; return the id, else None."""
+    found = _APPROVE.match(prompt or "")
+    if not found:
+        return None
+    ident, scope = found.group(1).lower(), (found.group(2) or "once").lower()
+    approve(ctx.data_dir, ident, scope, ctx.session if scope == "run" else "",
+            str(ctx.project) if scope == "project" else "")
+    return ident
+
+
+def check(event: dict, ctx) -> Decision:
+    """Run every built gate on one tool call, record what they decided, and return the strongest decision."""
+    if _tampers(event):
+        decision = Decision("deny", "approvals are recorded only from the user's own message, never by a tool call",
+                            "conductor", [], "config", _ident("tamper", _subject(event)))
+        record(decision, event, ctx)
+        return decision
+    strongest = Decision()
+    for gate in BUILT:
+        decision = evaluate(gate, event, ctx)
+        record(decision, event, ctx)
+        if STRENGTH[decision.action] > STRENGTH[strongest.action]:
+            strongest = decision
+    return strongest
+
+
+def deny_reason(decision: Decision, ctx) -> str:
+    """What the denied model is told to do: relay to the conductor in a nested session, ask the user otherwise."""
+    route = ctx.settings.get("gates.question.route", "conductor")
+    if decision.action == "deny":
+        return f"Orchestra gate {decision.gate} blocked this: {decision.reason}. This is a hard stop; do not retry it."
+    options = "; ".join(decision.options)
+    head = f"Orchestra gate {decision.gate} stopped this call: {decision.reason}."
+    if getattr(ctx, "nested", False) and route != "session":
+        how = ("You are in a session a conductor started: do not ask the user yourself. Send the conductor, with "
+               f"SendMessage, the gate ({decision.gate}), the facts above, your options ({options}) and the one you "
+               "recommend, then end your turn. ")
+    else:
+        how = (f"Ask the user now, with the gate ({decision.gate}), the facts above, your options ({options}) and "
+               "the one you recommend. If a conductor session started you, send it all that with SendMessage "
+               "instead of asking the user. ")
+    return (f"{head} {how}The user records a yes by sending the message `approve {decision.id}` (add `run` or "
+            "`project` to widen it); you cannot record it yourself. After that, run the call again; otherwise do "
+            "not run it.")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Record a yes to a call a gate stopped.")
+    sub = parser.add_subparsers(dest="command", required=True)
+    one = sub.add_parser("approve")
+    one.add_argument("id")
+    one.add_argument("--data", required=True)
+    one.add_argument("--scope", default="once", choices=["once", "run", "project"])
+    one.add_argument("--session", default="")
+    one.add_argument("--project", default="")
+    args = parser.parse_args(argv)
+    approve(Path(args.data).expanduser(), args.id, args.scope, args.session, args.project)
+    print(f"approved {args.id} ({args.scope})")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
