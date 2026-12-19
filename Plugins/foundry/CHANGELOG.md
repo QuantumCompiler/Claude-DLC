@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.21.0
+## 0.23.0
 
 - **A project's own review routines and skills.** Foundry reads `<project>/.claude/foundry/routines/*.toml` and
   `skills/*.md`, as well as yours and the store's; when a name is in more than one, the project's wins, then yours. It
@@ -23,7 +23,7 @@
   would use) and writes nothing. The tests pass `--seed` with a temporary data folder, and a new test checks that
   neither no arguments nor `--help` writes anything.
 
-## 0.21.0
+## 0.23.0
 
 - **Recent and previous runs.** The Implementations list uses Ink’s `RunsList`: repeats folded, “Recent runs” (started
   today or running) and “Previous runs” as collapsible sections that remember their state, and “Previous runs” always
