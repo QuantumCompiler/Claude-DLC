@@ -266,6 +266,89 @@ def dismiss(data_dir: Path, suggestion_id: str) -> dict:
     return item
 
 
+# ------------------------------------------------------------------ Memory import
+
+_GUESSES = (
+    ("ui", re.compile(r"\b(ui|design|style)", re.I)),
+    ("architecture", re.compile(r"\b(architecture|layer)", re.I)),
+    ("code-style", re.compile(r"\b(test|naming|comment|code)", re.I)),
+)
+
+
+def _front(raw: str) -> tuple[dict, str]:
+    """(frontmatter values, body) of a memory file. Nested keys come back as 'parent.key'; a file without a
+    frontmatter block has no values."""
+    lines = raw.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return {}, raw
+    values: dict = {}
+    parent = ""
+    for number in range(1, len(lines)):
+        line = lines[number]
+        if line.strip() == "---":
+            return values, "\n".join(lines[number + 1:])
+        if ":" not in line or line.lstrip().startswith("#"):
+            continue
+        name, _, value = line.partition(":")
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        if line[0] in " \t" and parent:
+            values[f"{parent}.{name.strip()}"] = value
+        else:
+            parent = name.strip() if not value else ""
+            values[name.strip()] = value
+    return {}, raw  # never closed: not frontmatter
+
+
+def _guess_category(*parts: str) -> str:
+    haystack = " ".join(parts)
+    for category, pattern in _GUESSES:
+        if pattern.search(haystack):
+            return category
+    return "process"
+
+
+def import_memory(data_dir: Path, root: Path | None = None) -> tuple[int, int]:
+    """Queue a pending suggestion for each feedback or user note under <root>/projects/*/memory/*.md (root default
+    ~/.claude). The memory files are only read. Returns (queued, skipped): skipped are notes whose text is already
+    an entry or a pending or dismissed suggestion."""
+    base = Path(root).expanduser() if root else Path.home() / ".claude"
+    found = []
+    for path in sorted(base.glob("projects/*/memory/*.md")):
+        if path.name == "MEMORY.md" or not path.is_file():
+            continue
+        try:
+            values, body = _front(path.read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            continue
+        kind = values.get("metadata.type") or values.get("type") or ""
+        description = " ".join(values.get("description", "").split())
+        if kind.strip().lower() not in ("feedback", "user") or not description:
+            continue
+        category = _guess_category(values.get("name", ""), description, body)
+        found.append((path.name, category, description[:MAX_TEXT].strip()))
+    queued = skipped = 0
+    spath = _suggestions_path(data_dir)
+    with _locked(data_dir):
+        items = _read(spath, "suggestions")
+        known = [i.get("text", "") for i in items] + [e.get("text", "") for e in entries(data_dir, GLOBAL)]
+        for name, category, text in found:
+            if any(_same(text, other) for other in known):
+                skipped += 1
+                continue
+            stamp = _now()
+            taken = _all_ids(data_dir) | {i.get("id") for i in items}
+            items.append({"id": _new_id("s", taken), "category": category, "text": text, "strength": "lean",
+                          "overrides": None, "created": stamp, "updated": stamp, "source": "memory-import",
+                          "evidence": _evidence(name), "scope": GLOBAL, "status": "pending", "count": 1})
+            known.append(text)
+            queued += 1
+        if queued:
+            _write(spath, "suggestions", items)
+    return queued, skipped
+
+
 # ------------------------------------------------------------------ Resolve and digest
 
 def _order(category: str) -> int:

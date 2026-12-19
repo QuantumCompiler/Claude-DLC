@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.32.0
+
+- **Flavor can import your Claude memory.** `orchestra.py flavor import-memory [--root <dir>]` reads the `feedback`
+  and `user` notes under `<root>/projects/*/memory/` (root default `~/.claude`; `MEMORY.md` is skipped) and queues
+  one pending suggestion for each, with the note's description as the text and `memory-import` as its source. A
+  text that is already an entry or a pending or dismissed suggestion is skipped. The memory files are only read,
+  never changed. The Flavor tab has an **Import from Claude memory** button (`POST /api/flavor/import-memory`, not
+  on the phone) that says how many were added.
+
 ## 0.31.0
 
 - **The app has a Flavor tab.** Between Projects and Settings: switch between Global and a project, see the

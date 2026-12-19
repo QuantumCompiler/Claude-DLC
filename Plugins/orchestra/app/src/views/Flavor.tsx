@@ -75,6 +75,20 @@ export function Flavor() {
     })
   }
 
+  const [imported, setImported] = useState<string | null>(null)
+
+  /** Reads the Claude memory notes (read only) and queues them as suggestions. */
+  function importMemory() {
+    setImported(null)
+    post<{ queued: number; skipped: number }>('api/flavor/import-memory', {}).then(r => {
+      setProblem(null)
+      setImported(r.queued === 0
+        ? `Nothing new to add. ${r.skipped} already known.`
+        : `${r.queued} added to Suggestions, ${r.skipped} already known.`)
+      state.reload()
+    }, (e: Error) => setProblem('Not imported: ' + e.message))
+  }
+
   const switchScope = (next: string) => { setScope(next); setOpen(null); setProblem(null) }
 
   return (
@@ -82,7 +96,12 @@ export function Flavor() {
       <PageHeader
         title="Flavor"
         subtitle="How you like work done. Orchestra gives it to every session when it starts."
-        actions={state.data && !state.data.remote && <Button icon="plus" onClick={() => setOpen('add:')}>Add</Button>}
+        actions={state.data && !state.data.remote && (
+          <>
+            <Button variant="quiet" onClick={importMemory}>Import from Claude memory</Button>
+            <Button icon="plus" onClick={() => setOpen('add:')}>Add</Button>
+          </>
+        )}
       />
       <Loader state={state}>
         {d => {
@@ -101,6 +120,7 @@ export function Flavor() {
                 hint={scope === 'global' ? 'Applies to every project.' : 'Global entries apply here too; override or switch off any of them for this project.'} />
               {ro && <Banner tone="info">Read only here. Change the flavor on your Mac.</Banner>}
               {problem && <Banner tone="bad">{problem}</Banner>}
+              {imported && <Banner tone="info">{imported}</Banner>}
 
               {d.suggestions.length > 0 && (
                 <CollapsibleSection title="Suggestions" count={d.suggestions.length} storageKey="orchestra-flavor:suggestions">
