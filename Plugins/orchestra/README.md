@@ -345,6 +345,10 @@ The app's Usage mode (below) reads that file, and only that file, for its "Plan 
 
 `digest.enabled` and `gatekeeper.enabled` (both `true` by default) turn Digest or Gatekeeper off on their own, in `<data folder>/settings.json` or `<project>/.claude/orchestra.json`. `/orchestra:info status` shows every threshold in force and where it comes from. All settings, with their reasons, are in [config/settings.default.json](config/settings.default.json). The measured result is in [REPORT.md](REPORT.md).
 
+## Flavor
+
+Flavor is a short, structured memory of how you like work done: UI, architecture, code style, process. Entries are one to three sentences, each a `rule` (always) or a `lean` (usually), kept in `<data folder>/flavor/` (`global.json`, `projects/<project key>.json`, `suggestions.json`; mode 0600). A project entry can override a global one or switch it off there. At a session start Orchestra gives the session a digest (rules first, within `flavor.max_chars`); with no entries, or `flavor.enabled` off, it prints nothing. The digest asks the session to record a correction with `orchestra.py flavor suggest`; a suggestion changes nothing until you `accept` it, and a dismissed one is not suggested again. Manage it with `orchestra.py flavor list | add | edit | rm | suggest | accept | dismiss | preview` (`--project` for this project's flavor, `--json` for `list` and `preview`). Entries never hold code or file contents.
+
 ## Switch it off
 
 - For one session: start Claude Code with `ORCHESTRA=off` in the environment, for example `ORCHESTRA=off claude`.
@@ -370,7 +374,7 @@ Every setting, with its default and what it does, is in [config/settings.default
 | `skills/` | The three slash commands (`conduct`, `create`, `info`, each a router with `references/`), the hidden skills (`build`, `port`, `routines`, `run`) |
 | `hooks/` | Gatekeeper hooks (Task 04), and the mod (`register.tsx`): status line, the **◆ Orchestra** button (the shared button row), and starting the settings page |
 | `src/` | The mod's pure logic: `statusline.ts`, `mobile.ts`, `settings.ts`, `oldnames.ts`, `probe.ts` (temporary) |
-| `scripts/` | Local scripts: settings, ledger, cache, controller, the settings page's server, and the job pack engine (`orchestra_core/packs.py`: `pack-start`, `pack-wait` and `pack-stop`: agents in parallel, a sign-in check, `cost_usd` in the result; nothing calls it yet, see `docs/job-packs-design.md`). A session start writes `<hub>/engine.json`. No model calls. |
+| `scripts/` | Local scripts: settings, ledger, cache, controller, the settings page's server, and the job pack engine (`orchestra_core/packs.py`: `pack-start`, `pack-wait` and `pack-stop`: agents in parallel, a sign-in check, `cost_usd` in the result; nothing calls it yet, see `docs/job-packs-design.md`). A session start writes `<hub>/engine.json`. Flavor's store, digest and suggestions are `orchestra_core/flavor.py`. No model calls. |
 | `app/` | The app's source (React 19 + TypeScript, built by Vite into the committed `app/dist/`) |
 | `app/vendor/ink/` | Ink's tokens and components, copied by `node Ink/scripts/sync.mjs Plugins/orchestra/app`; never edited by hand |
 | `vendor/ink-mod/` | Ink's shared button row (`buttonRow.tsx`), copied by `node Ink/scripts/sync.mjs --mod Plugins/orchestra`; never edited by hand |

@@ -508,6 +508,17 @@ def session_start(ctx: Ctx) -> None:
     from orchestra_core import packs  # only a session start needs it
 
     packs.write_engine_json(ctx.data_dir)
+    try:
+        if ctx.settings.get("flavor.enabled"):
+            from orchestra_core import flavor, project_key  # only a session start needs them
+
+            key = project_key.identify(ctx.project.resolve())["key"]
+            text = flavor.digest(ctx.data_dir, key, ctx.settings["flavor.max_chars"],
+                                 ctx.settings["flavor.suggest_from_session"])
+            if text:
+                emit("SessionStart", additionalContext=text)
+    except Exception:  # flavor is a nicety: it never fails the session
+        pass
 
 
 HANDLERS = {"session-start": session_start, "pre-agent": pre_agent, "post-agent": post_agent, "post-read": post_read,
