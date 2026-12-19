@@ -495,6 +495,12 @@ def approval_from_prompt(prompt: str, ctx) -> str | None:
     return ident
 
 
+def _prefilled(tool_input) -> bool:
+    """Whether an AskUserQuestion call carries answers or annotations the model supplied itself."""
+    data = tool_input if isinstance(tool_input, dict) else {}
+    return bool(data.get("answers")) or bool(data.get("annotations"))
+
+
 def _answers(response) -> dict:
     """question text -> the answer the user gave, from an AskUserQuestion tool result (dict or text)."""
     if isinstance(response, dict):
@@ -511,13 +517,16 @@ def approval_from_question(tool_input: dict, tool_response, ctx) -> str | None:
 
     The answer must begin with "Approve" (once by default; "Approve for this run" or "Approve for this project" widen
     it). It comes from the tool's result, which only the user's click can fill, never from model text."""
+    if _prefilled(tool_input):
+        return None  # a model filled `answers` itself: the user never saw the question
     answers = _answers(tool_response)
     for q in (tool_input or {}).get("questions") or []:
         text = str(q.get("question", ""))
         found = _ID_IN_TEXT.search(text)
         answer = answers.get(text, "").strip()
-        if not found or not answer.lower().startswith("approve"):
-            continue
+        labels = {str(o.get("label", "")).strip() for o in q.get("options") or [] if isinstance(o, dict)}
+        if not found or not answer.lower().startswith("approve") or answer not in labels:
+            continue  # the answer must be one of the options the user was shown
         low = answer.lower()
         scope = "run" if "run" in low else "project" if "project" in low else "once"
         ident = found.group(1).lower()
@@ -529,6 +538,12 @@ def approval_from_question(tool_input: dict, tool_response, ctx) -> str | None:
 
 def check(event: dict, ctx) -> Decision:
     """Run every built gate on one tool call, record what they decided, and return the strongest decision."""
+    if event["tool"] == "AskUserQuestion" and _prefilled(event.get("input")):
+        decision = Decision("deny", "an AskUserQuestion call may not carry answers or annotations: only the user "
+                            "answers a question; ask again without them", "conductor", [], "config",
+                            _ident("prefilled", _subject(event)))
+        record(decision, event, ctx)
+        return decision
     if event["tool"] in NEVER_BLOCK:
         return Decision()
     if _tampers(event):

@@ -7,6 +7,9 @@
   run`; the user's real answer (read from the tool's result by a PostToolUse hook, never from model text) records the
   yes. The typed line `approve <id> [once|run|project]` still works and is now found as a line of its own anywhere in
   a message, so text the app puts before it no longer hides it; a line inside another session's message is ignored.
+- **A model cannot answer its own question.** A yes is recorded only when the AskUserQuestion call carries no
+  `answers` or `annotations` of its own, and the answer is one of the options the question showed. A call that carries
+  `answers` or `annotations` is refused before it runs; a call without them always goes through.
 - **No gate can block the way out.** `SendMessage`, the session send tool, `AskUserQuestion`, `ReadNotifications` and
   `FetchInboxMessage` are never stopped by any gate in any mode, so a stopped session can always relay to the
   conductor or ask the user.

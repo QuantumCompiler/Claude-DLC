@@ -98,7 +98,7 @@
         ]
       },
       {
-        "matcher": "mcp__.*",
+        "matcher": "mcp__.*|AskUserQuestion",
         "hooks": [
           {
             "type": "command",
