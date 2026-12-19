@@ -517,8 +517,8 @@ def approval_from_question(tool_input: dict, tool_response, ctx) -> str | None:
 
     The answer must begin with "Approve" (once by default; "Approve for this run" or "Approve for this project" widen
     it). It comes from the tool's result, which only the user's click can fill, never from model text."""
-    if _prefilled(tool_input):
-        return None  # a model filled `answers` itself: the user never saw the question
+    # The app writes the user's answers into the call's own input before this runs, so `answers` here is not a sign
+    # of forgery. A model that fills `answers` itself is refused before the call runs (see check()).
     answers = _answers(tool_response)
     for q in (tool_input or {}).get("questions") or []:
         text = str(q.get("question", ""))

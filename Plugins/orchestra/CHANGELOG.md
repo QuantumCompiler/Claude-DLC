@@ -1,12 +1,20 @@
 # Changelog
 
-## 0.39.0
+## 0.41.0
 
 - **A Gates page in the app.** One card per gate with its mode, a "built" or "not built yet" badge and, for the built
   gates, its other settings under Details. A save bar saves to all projects or this project, and a project override
   waiting for your yes is named in a banner.
 - **Recent decisions on the Gates page.** The last 50 gate decisions, newest first, from the new `/api/gates/log`
   endpoint (not served to the phone). Settings no longer lists the `gates.*` rows; it points to the Gates page.
+
+## 0.40.0
+
+- **A yes given by answering a gate question now records.** The app writes the user's answers into the question call's
+  own input before the after-hook runs, so the check that ignored any call with `answers` also ignored every real
+  answer. The refusal of a call a model pre-filled stays where it belongs, before the call runs. A gate question that
+  records nothing now leaves a line in the gate log (`approval`, `ignored`) with what the tool returned, so a
+  different result shape can be seen instead of guessed.
 
 ## 0.38.0
 
