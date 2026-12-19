@@ -171,7 +171,9 @@ def plan(data: dict) -> dict:
 
 def check(data: dict) -> dict:
     run_id, run_dir, job = _job(data)
-    out = findings.check(runs.run_dir(run_id), routines.load(job['inputs']['routine'])['min_level'])
+    with paths.project(runs.load_state(run_id).get('repo_root')):
+        min_level = routines.load(job['inputs']['routine'])['min_level']
+    out = findings.check(runs.run_dir(run_id), min_level)
     runs.set_counts(run_id, out['counts'])
     view = rerun.view(runs.run_dir(run_id)) if job['inputs'].get('others') == 'judge' else None
     return {'result': data['steps']['prepare']['result'] | {

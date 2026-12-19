@@ -106,6 +106,8 @@ Each is a markdown file in [`Store/counsel-review/skills/`](../../Store/counsel-
 
 Routines and review skills you make live in the plugin's data folder, outside every repository, so they are never committed. One of yours with the name of a store item is used instead of the store's (the Store shows that item as shadowed).
 
+**A project's own** review routines and skills are in `<project>/.claude/foundry/routines/*.toml` and `skills/*.md`, committed with the project. Foundry reads them for the project a review runs on (and the app for the folder it was opened in), in addition to yours and the store's; one with the same name wins over both. Routines & Skills marks each item `project`, `yours` or `store`, as does `/foundry:info routines`. A project's own can't be edited or deleted in the app: change the file in the project.
+
 A routine is a small TOML file:
 
 ```toml

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.21.0
+
+- **A project's own review routines and skills.** Foundry reads `<project>/.claude/foundry/routines/*.toml` and
+  `skills/*.md`, as well as yours and the store's; when a name is in more than one, the project's wins, then yours. It
+  is the repository a review runs on (or, for the app, the folder it was opened in). Routines & Skills and
+  `/foundry:info routines` say where each one comes from (`project`, `yours`, `store`). A project's own are read only
+  in the app: change the file in the project.
+
 ## 0.22.0
 
 - **“Select every review shown” selects what is shown.** On the Reviews list it no longer reaches into a closed

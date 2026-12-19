@@ -105,17 +105,19 @@ def start(repo, mode, target, routine, base, clone=False, diff_only=False, conte
         raise ValueError(f"mode must be one of {', '.join(MODES)}, not {mode!r}")
     if mode == 'peer' and not target:
         raise ValueError('peer mode needs a target: the PR/MR number or URL')
-    try:
-        r = routines.load(routine)
-    except ValueError as e:
-        raise ValueError(f'routine: {e}')
-    pool = catalog.pool(r)
+    with paths.project(repo):  # the project's own .claude/foundry routines and skills
+        try:
+            r = routines.load(routine)
+        except ValueError as e:
+            raise ValueError(f'routine: {e}')
+        pool = catalog.pool(r)
     if not pool and not skills:
         raise ValueError(f"routine {r['name']} has no review skill to run: none is installed; "
                          'install some from the Store (/foundry:create store)')
     if skills:
         from . import renames
-        known = catalog.skills()
+        with paths.project(repo):
+            known = catalog.skills()
         skills = [renames.follow('skill', n, known.__contains__) for n in skills]
         missing = [n for n in skills if n not in known]
         if missing:

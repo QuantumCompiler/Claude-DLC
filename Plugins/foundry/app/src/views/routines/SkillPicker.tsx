@@ -129,7 +129,7 @@ export function SkillPicker({ skills, onChange }: { skills: string[]; onChange: 
             </span>
             <span style={{ ...DIM, display: 'block' }}>{k ? k.applies : NOT_INSTALLED}</span>
           </span>
-          <Badge tone={k ? 'neutral' : 'warn'}>{k ? (k.local ? 'yours' : 'store') : 'not installed'}</Badge>
+          <Badge tone={k ? 'neutral' : 'warn'}>{k ? (k.source === 'project' ? 'project' : k.local ? 'yours' : 'store') : 'not installed'}</Badge>
         </summary>
         {opened[n] && k && <div style={{ padding: '0 var(--ink-space-4) var(--ink-space-4)' }}><Body name={n} cache={cache.current} /></div>}
       </details>

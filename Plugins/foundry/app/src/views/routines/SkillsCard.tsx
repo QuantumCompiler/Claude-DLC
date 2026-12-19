@@ -94,7 +94,7 @@ export function SkillsCard({ data, hits, q, setData }: {
       <Stack row gap={2} align="center" wrap style={{ justifyContent: 'flex-end' }}>
         <Select aria-label="Filter by where it comes from" value={view.source} onChange={e => change({ source: e.target.value })}
           options={[{ value: 'all', label: 'All skills (' + count('all') + ')' }, { value: 'local', label: 'Yours (' + count('local') + ')' },
-            { value: 'store', label: 'From the store (' + count('store') + ')' }]} />
+            { value: 'project', label: 'The project’s (' + count('project') + ')' }, { value: 'store', label: 'From the store (' + count('store') + ')' }]} />
         <Select aria-label="Filter by routine" value={routineFilter} onChange={e => change({ routine: e.target.value })}
           options={[{ value: '', label: 'In any routine or none' }, { value: '-', label: 'In no routine' }]
             .concat(data.routines.map(r => ({ value: r.name, label: 'In ' + r.name })))} />
@@ -143,7 +143,7 @@ export function SkillsCard({ data, hits, q, setData }: {
                 {hit && hit.snippet && <div style={{ ...DIM, color: 'var(--ink-text-faint)' }}>{hit.snippet}</div>}
               </a>
               <Stack row gap={2} align="center">
-                <Badge>{k.local ? 'yours' : 'store'}</Badge>
+                <Badge>{k.source === 'project' ? 'project' : k.local ? 'yours' : 'store'}</Badge>
                 <Badge tone={used[k.name] ? 'neutral' : 'warn'}>
                   {used[k.name] ? 'in ' + used[k.name] + ' routine' + (used[k.name] === 1 ? '' : 's') : 'in no routine'}
                 </Badge>
