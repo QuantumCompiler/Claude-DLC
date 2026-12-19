@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.45.0
+
+- **A playbook run's record holds every headless stage's first-call split.** `orchestra record` writes
+  `playbook.headless_first_calls`: per stage, the first call's 5-minute and 1-hour cache writes, cache read and
+  overhead dollars, summed over the stage's sessions and a gate's hunter and reviewer sub-agents, with the stage's
+  whole cost beside it.
+
 ## 0.44.0
 
 - **Each agent's first-call cache split is recorded, and the report shows the harness overhead.** A run record's

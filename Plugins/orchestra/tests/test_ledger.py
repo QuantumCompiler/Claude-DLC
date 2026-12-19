@@ -277,3 +277,24 @@ class PrefixReport(unittest.TestCase):
             (folder / "x-on-abcdef12.json").write_text(json.dumps(rec))
             table = rep.prefix_table(data)
             self.assertIn("| 0 / 4,000 / 0 | $0.10 | $0.50 | 20% |", table)
+
+
+class HeadlessFirstCalls(unittest.TestCase):
+    def test_every_headless_stage_and_gate_subagent_gets_its_first_call(self):
+        from orchestra_core import runner
+        with tempfile.TemporaryDirectory() as d:
+            proj = Path(d)
+            sess = proj / "p"
+            write_jsonl(sess / "inv.jsonl", [record(msg_id="a", w1=400, read=4000), record(msg_id="b", read=4400)])
+            write_jsonl(sess / "rev.jsonl", [record(msg_id="a", w5=7000, read=100)])
+            write_jsonl(sess / "gate.jsonl", [record(msg_id="a", w1=900)])
+            write_jsonl(sess / "gate" / "subagents" / "agent-h1.jsonl", [record(msg_id="a", w1=2000)])
+            write_jsonl(sess / "gate" / "subagents" / "agent-h2.jsonl", [record(msg_id="a", w1=3000)])
+            state = {"headless": [{"session": "inv", "stage": "inventory", "mode": "inventory"},
+                                  {"session": "rev", "stage": "review", "mode": "review"},
+                                  {"session": "gate", "stage": "review", "mode": "gate"}]}
+            out = runner.headless_prefix(state, RATES, proj)
+            self.assertEqual((out["inventory"]["cache_write_1h"], out["inventory"]["cache_read"]), (400, 4000))
+            r = out["review"]
+            self.assertEqual((r["cache_write_5m"], r["cache_write_1h"], r["first_calls"]), (7000, 900 + 2000 + 3000, 4))
+            self.assertLess(Decimal(r["overhead_usd"]), Decimal(r["usd"]) + 1)
