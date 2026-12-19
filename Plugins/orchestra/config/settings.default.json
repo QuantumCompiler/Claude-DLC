@@ -211,6 +211,18 @@
     "display.unit": {
       "default": "api",
       "comment": "Display: how the app shows every cost figure. api = dollars at API prices; usage = tokens, and your plan's usage-limit share where Claude Code reports it. Also switchable in the app's page headers."
+    },
+    "flavor.enabled": {
+      "default": true,
+      "comment": "Flavor: give every session a short digest of how you like work done (UI, architecture, code style, process) and accept suggestions. Off: nothing is injected and nothing is recorded."
+    },
+    "flavor.max_chars": {
+      "default": 1500,
+      "comment": "Flavor: the most characters the session-start digest may have. Rules come first, then the newest leans; the digest says how many were left out."
+    },
+    "flavor.suggest_from_session": {
+      "default": true,
+      "comment": "Flavor: the digest asks the session to record your corrections as suggestions to confirm. Off: the digest is read-only."
     }
   }
 }

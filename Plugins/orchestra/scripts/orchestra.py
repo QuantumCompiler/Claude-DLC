@@ -19,8 +19,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from orchestra_core import appdata, conduct, controller, events, flows, ledger, packs, playbook, routines, runner, runs, servers, statusbar  # noqa: E402
 from orchestra_core import digest as dg  # noqa: E402
+from orchestra_core import flavor  # noqa: E402
 from orchestra_core import mobile  # noqa: E402
 from orchestra_core import phone  # noqa: E402
+from orchestra_core import project_key  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 from orchestra_core.ledger import usd  # noqa: E402
 
@@ -750,8 +752,92 @@ def cmd_probe(args) -> int:
     return 0
 
 
+def _flavor_line(entry: dict) -> str:
+    text = entry.get("text") or "(switched off here)"
+    over = f" (overrides {entry['overrides']})" if entry.get("overrides") else ""
+    return f"{entry['id']}  [{entry.get('strength', 'lean')}] {entry.get('category', '')}: {text}{over}"
+
+
+def cmd_flavor(args) -> int:
+    """/orchestra:flavor: the user's flavor entries and suggestions, as plain text (--json for list and preview)."""
+    data_dir, loaded = _settings(args)
+    values = loaded["values"]
+    key = project_key.identify(_project(args).resolve())["key"] if args.here else None
+    scope = key or flavor.GLOBAL
+    where = f"project {key}" if key else "global"
+    action = args.action
+    try:
+        if action == "list":
+            mine = flavor.entries(data_dir, scope)
+            pending = flavor.suggestions(data_dir, scope, "pending")
+            if args.json:
+                print(json.dumps({"scope": scope, "entries": mine, "suggestions": pending}))
+                return 0
+            print(f"Flavor ({where}): {len(mine)} entries, {len(pending)} pending suggestions")
+            for entry in mine:
+                print(_flavor_line(entry))
+            for item in pending:
+                print(f"{item['id']}  suggested x{item.get('count', 1)} [{item.get('strength', 'lean')}] "
+                      f"{item['category']}: {item['text']}")
+        elif action == "preview":
+            text = flavor.digest(data_dir, key, values["flavor.max_chars"], values["flavor.suggest_from_session"])
+            if args.json:
+                print(json.dumps({"scope": scope, "enabled": values["flavor.enabled"], "digest": text,
+                                  "chars": len(text)}))
+            else:
+                print(text or "(nothing: flavor is empty)")
+                if not values["flavor.enabled"]:
+                    print("Flavor is switched off (flavor.enabled), so no session receives this.")
+        elif action == "add":
+            if not args.category or args.text is None:
+                print("Usage: flavor add --category <c> --text <text> [--strength rule|lean] [--overrides <id>] [--project]")
+                return 2
+            entry = flavor.add(data_dir, scope, args.category, args.text, args.strength or "lean", args.overrides,
+                               evidence=args.evidence or "")
+            print(f"Added to {where}: {_flavor_line(entry)}")
+        elif action == "edit":
+            if not args.id:
+                print("Usage: flavor edit <id> [--text ...] [--category ...] [--strength ...] [--project]")
+                return 2
+            entry = flavor.edit(data_dir, scope, args.id, args.text, args.category, args.strength)
+            print(f"Changed in {where}: {_flavor_line(entry)}")
+        elif action == "rm":
+            if not args.id:
+                print("Usage: flavor rm <id> [--project]")
+                return 2
+            print(f"Removed from {where}: {_flavor_line(flavor.remove(data_dir, scope, args.id))}")
+        elif action == "suggest":
+            if not values["flavor.enabled"]:
+                print("Orchestra flavor is off (the 'flavor.enabled' setting): nothing recorded.")
+                return 1
+            if not args.category or args.text is None:
+                print("Usage: flavor suggest --category <c> --text <text> [--strength rule|lean] [--project]")
+                return 2
+            item, outcome = flavor.suggest(data_dir, scope, args.category, args.text, args.strength or "lean",
+                                           evidence=args.evidence or "")
+            print({"added": f"Suggested ({where}): {item['id']} {item['text']}",
+                   "counted": f"Seen again ({where}): {item['id']} now x{item.get('count', 1)}",
+                   "dismissed": f"Not suggested: {item['id']} was dismissed before.",
+                   "known": f"Already in the flavor: {item['id']}."}[outcome])
+        elif action == "accept":
+            if not args.id:
+                print("Usage: flavor accept <suggestion id> [--text ...] [--category ...] [--strength ...]")
+                return 2
+            entry = flavor.accept(data_dir, args.id, args.text, args.category, args.strength)
+            print(f"Accepted: {_flavor_line(entry)}")
+        elif action == "dismiss":
+            if not args.id:
+                print("Usage: flavor dismiss <suggestion id>")
+                return 2
+            print(f"Dismissed: {flavor.dismiss(data_dir, args.id)['id']}")
+    except flavor.FlavorError as exc:
+        print(f"Orchestra flavor could not {action}: {exc}")
+        return 1
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="orchestra")
+    parser =argparse.ArgumentParser(prog="orchestra")
     parser.add_argument("--data", help="data folder (default: $CLAUDE_PLUGIN_DATA)")
     parser.add_argument("--project", help="project folder (default: $CLAUDE_PROJECT_DIR or cwd)")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -852,6 +938,18 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--run", required=True)
     p.add_argument("--wait", type=float, default=packs.STOP_WAIT_S, help="seconds to wait for the run to end")
 
+    p = sub.add_parser("flavor", help="the user's flavor: how they like work done (list, add, edit, rm, suggest, "
+                                      "accept, dismiss, preview)")
+    p.add_argument("action", choices=["list", "add", "edit", "rm", "suggest", "accept", "dismiss", "preview"])
+    p.add_argument("id", nargs="?", help="an entry id (edit, rm) or suggestion id (accept, dismiss)")
+    p.add_argument("--category")
+    p.add_argument("--text")
+    p.add_argument("--strength", choices=flavor.STRENGTHS)
+    p.add_argument("--overrides", help="with add and --project: the global entry id this replaces")
+    p.add_argument("--evidence", help="a short note, never code or file contents")
+    p.add_argument("--project", dest="here", action="store_true", help="this project's flavor, not the global one")
+    p.add_argument("--json", action="store_true", help="with list and preview: JSON instead of text")
+
     p = sub.add_parser("app-data", help="runs, routines and rules files as JSON, for a persona's app")
     p.add_argument("what", choices=("runs", "run", "library", "default", "check", "save"))
     p.add_argument("--project-key", help="runs of one project only")
@@ -878,7 +976,8 @@ def main(argv: list[str] | None = None) -> int:
                 "flow-wait": cmd_flow_wait, "flow-resume": cmd_flow_resume, "flow-stop": cmd_flow_stop,
                 "flow-report": cmd_flow_report,
                 "playbook-next": cmd_playbook_next, "tune": cmd_tune, "why": cmd_why,
-                "app-data": cmd_app_data, "statusbar": cmd_statusbar, "mobile": cmd_mobile, "probe": cmd_probe, "conduct": cmd_conduct, "routines": cmd_routines, "verify": cmd_verify, "info": cmd_info, "settings": cmd_settings, "servers": cmd_servers}
+                "app-data": cmd_app_data, "statusbar": cmd_statusbar, "mobile": cmd_mobile, "probe": cmd_probe, "conduct": cmd_conduct, "routines": cmd_routines, "verify": cmd_verify, "info": cmd_info, "settings": cmd_settings, "servers": cmd_servers,
+                "flavor": cmd_flavor}
     try:
         return handlers[args.command](args)
     except (cfg.SettingsError, ledger.LedgerError) as exc:

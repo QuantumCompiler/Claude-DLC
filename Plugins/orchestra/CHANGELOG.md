@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.29.0
+
+- **Flavor: a structured memory of how you like work done.** Orchestra keeps entries (category, one to three
+  sentences, `rule` or `lean`) once in `<data folder>/flavor/`, with per-project overrides, and a session start
+  gives the session a short digest of them (`additionalContext`, rules first, within `flavor.max_chars`). Nothing is
+  printed when flavor is empty or off. `orchestra.py flavor list | add | edit | rm | suggest | accept | dismiss |
+  preview` manage it; a suggestion waits until you accept it, a repeat raises its count, a dismissed one is not
+  suggested again. New settings: `flavor.enabled`, `flavor.max_chars`, `flavor.suggest_from_session`. The app's
+  Flavor tab and memory import come in later versions.
+
 ## 0.28.0
 
 - **Atlas cards open the local copy of the atlas inside the hub.** No claude.ai sign-in: the card opens the atlas
