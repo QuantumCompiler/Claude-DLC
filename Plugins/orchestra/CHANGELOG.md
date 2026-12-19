@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.53.0
+
+- **The bench stops at once when its copy of llama.cpp is missing.** `bench/run.sh` and the `port-regex-partial`
+  runner exit with a message when the bench copy is missing or unbuilt, instead of failing every repeat quietly.
+  `run.sh` and `llama-size-suffix/check.sh` are now executable (the repeat loop needed it).
+
 ## 0.52.0
 
 - **The MR gate no longer passes a pull request whose checks have not started.** When `gh` shows no checks and the
