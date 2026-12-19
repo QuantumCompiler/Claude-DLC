@@ -239,3 +239,91 @@ class SessionTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FirstCallSplit(unittest.TestCase):
+    def test_first_call_cache_split_is_recorded_per_agent(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "s.jsonl"
+            write_jsonl(p, [
+                record(msg_id="a", w1=3000, w5=500, read=100, out=10),
+                record(msg_id="b", w1=200, read=3600, out=50),
+            ])
+            calls = ledger.read_calls(p, "main")
+            b = ledger.cost_of_calls(calls, RATES).as_dict()
+            f = b["by_agent"]["main"]["first_call"]
+            self.assertEqual((f["cache_write_5m"], f["cache_write_1h"], f["cache_read"]), (500, 3000, 100))
+            first = ledger.price_call(calls[0], RATES)
+            want = first["cache_write_5m"] + first["cache_write_1h"] + first["cache_read"]
+            self.assertEqual(Decimal(f["overhead_usd"]), want)
+            self.assertLess(Decimal(f["overhead_usd"]), Decimal(b["by_agent"]["main"]["usd"]))
+
+
+class PrefixReport(unittest.TestCase):
+    def test_report_table_shows_overhead_next_to_cost(self):
+        import importlib.util
+        root = Path(__file__).resolve().parents[1]
+        spec = importlib.util.spec_from_file_location("bench_report2", root / "bench" / "report.py")
+        rep = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(rep)
+        with tempfile.TemporaryDirectory() as d:
+            data = Path(d)
+            folder = data / "runs" / "port-regex-partial"
+            folder.mkdir(parents=True)
+            rec = {"orchestra": "on", "check": "pass", "total_usd": "1.00", "session_id": "abcdef123456",
+                   "tokens_by_kind": {"cache_read": 1},
+                   "by_agent": {"main": {"usd": "0.50", "models": [], "first_call": {
+                       "cache_write_5m": 0, "cache_write_1h": 4000, "cache_read": 0, "overhead_usd": "0.10"}}}}
+            (folder / "x-on-abcdef12.json").write_text(json.dumps(rec))
+            table = rep.prefix_table(data)
+            self.assertIn("| 0 / 4,000 / 0 | $0.10 | $0.50 | 20% |", table)
+
+
+class HeadlessFirstCalls(unittest.TestCase):
+    def test_every_headless_stage_and_gate_subagent_gets_its_first_call(self):
+        from orchestra_core import runner
+        with tempfile.TemporaryDirectory() as d:
+            proj = Path(d)
+            sess = proj / "p"
+            write_jsonl(sess / "inv.jsonl", [record(msg_id="a", w1=400, read=4000), record(msg_id="b", read=4400)])
+            write_jsonl(sess / "rev.jsonl", [record(msg_id="a", w5=7000, read=100)])
+            write_jsonl(sess / "gate.jsonl", [record(msg_id="a", w1=900)])
+            write_jsonl(sess / "gate" / "subagents" / "agent-h1.jsonl", [record(msg_id="a", w1=2000)])
+            write_jsonl(sess / "gate" / "subagents" / "agent-h2.jsonl", [record(msg_id="a", w1=3000)])
+            state = {"headless": [{"session": "inv", "stage": "inventory", "mode": "inventory"},
+                                  {"session": "rev", "stage": "review", "mode": "review"},
+                                  {"session": "gate", "stage": "review", "mode": "gate"}]}
+            out = runner.headless_prefix(state, RATES, proj)
+            self.assertEqual((out["inventory"]["cache_write_1h"], out["inventory"]["cache_read"]), (400, 4000))
+            r = out["review"]
+            self.assertEqual((r["cache_write_5m"], r["cache_write_1h"], r["first_calls"]), (7000, 900 + 2000 + 3000, 4))
+            self.assertLess(Decimal(r["overhead_usd"]), Decimal(r["usd"]) + 1)
+
+
+class PrefixReportStages(unittest.TestCase):
+    def test_report_reads_headless_stages_and_falls_back_to_by_agent(self):
+        import importlib.util
+        root = Path(__file__).resolve().parents[1]
+        spec = importlib.util.spec_from_file_location("bench_report3", root / "bench" / "report.py")
+        rep = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(rep)
+        fc = {"cache_write_5m": 7000, "cache_write_1h": 0, "cache_read": 100, "overhead_usd": "0.05",
+              "usd": "0.20", "first_calls": 1}
+        new = {"session_id": "aaaaaaaa1", "orchestra": "on", "check": "pass", "total_usd": "1", "tokens_by_kind": {},
+               "playbook": {"headless_first_calls": {"inventory": fc, "review": dict(fc, usd="0.10")}},
+               "by_agent": {"main": {"usd": "9.00", "first_call": {"cache_write_5m": 1, "cache_write_1h": 1,
+                                                                    "cache_read": 1, "overhead_usd": "9.00"}}}}
+        old = {"session_id": "bbbbbbbb1", "orchestra": "on", "check": "pass", "total_usd": "1", "tokens_by_kind": {},
+               "by_agent": {"main": {"usd": "0.50", "first_call": {"cache_write_5m": 0, "cache_write_1h": 4000,
+                                                                    "cache_read": 0, "overhead_usd": "0.10"}}}}
+        rows = list(rep.prefix_rows(new)) + list(rep.prefix_rows(old))
+        self.assertEqual([r[0] for r in rows], ["stage inventory", "stage review", "main"])
+        self.assertEqual(rows[1][2], "0.10")
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d) / "runs" / "port-regex-partial"
+            folder.mkdir(parents=True)
+            (folder / "n.json").write_text(json.dumps(new))
+            t = rep.prefix_table(Path(d))
+            self.assertIn("stage inventory | 7,000 / 0 / 100 | $0.05 | $0.20 | 25%", t)
+            self.assertIn("stage review | 7,000 / 0 / 100 | $0.05 | $0.10 | 50%", t)
+            self.assertNotIn("9.00", t)

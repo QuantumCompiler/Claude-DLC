@@ -104,6 +104,7 @@ def cmd_record(args) -> int:
             "checks": [{"ok": c["ok"], "exit": c["exit"]} for c in pstate["checks"]],
             "opened_originals": pstate["opened_originals"],
             "review_verdicts": [r["verdict"] for r in pstate["review_history"]],
+            "headless_first_calls": runner.headless_prefix(pstate, rates),
         }
     key = (pstate or {}).get("project_key") or dg.key_of(_project(args))
     if key:

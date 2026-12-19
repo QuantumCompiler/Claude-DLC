@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.47.0
+
+- **The bench takes a repeat count.** `bench/run.sh <task> <on|off|both> [repeats]` and the `port-regex-partial`
+  runner (`all [repeats]`) repeat a run, default 5, alternating the arms one after another without anyone present; a
+  failed run is reported and the next goes on. `bench/report.py` shows each arm's mean, min-max and number of runs,
+  and marks a difference "within spread" when the two arms' ranges overlap (the ledger's comparison uses the same
+  rule), since two runs per arm could not separate effects under about 20%.
+
+## 0.46.0
+
+- **The bench report's overhead table shows each headless stage.** `bench/report.py` reads
+  `playbook.headless_first_calls` (inventory, draft, review and the gate) and shows each stage's first-call cache split,
+  overhead and share of its cost; records without it fall back to per-agent figures.
+
+## 0.45.0
+
+- **A playbook run's record holds every headless stage's first-call split.** `orchestra record` writes
+  `playbook.headless_first_calls`: per stage, the first call's 5-minute and 1-hour cache writes, cache read and
+  overhead dollars, summed over the stage's sessions and a gate's hunter and reviewer sub-agents, with the stage's
+  whole cost beside it.
+
+## 0.44.0
+
+- **Each agent's first-call cache split is recorded, and the report shows the harness overhead.** A run record's
+  `by_agent` entries now hold `first_call`: the first call's 5-minute and 1-hour cache writes (kept apart), its cache
+  read, and `overhead_usd`, the dollars those cost (Claude Code's prompt and tools, not the work).
+  `runner.headless_prefix` gives the same per headless stage. `bench/report.py` adds a table with each agent's
+  overhead next to its whole cost and the overhead's share. Older records have no `first_call` and are skipped.
+
 ## 0.43.0
 
 - **The Automation gate.** `gates.automation.*` says when an automated agent may run: `windows` (like

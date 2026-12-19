@@ -33,26 +33,37 @@ def cell(rs: list[dict]) -> str:
     return " / ".join(usd(r["total_usd"]) for r in rs) or "none"
 
 
+def arm_cell(rs: list[dict]) -> str:
+    """One arm: mean, min-max and the number of runs."""
+    st = runs.summarize(rs)
+    if st is None:
+        return "none"
+    return f"{usd(st['mean'])} ({usd(st['min'])}-{usd(st['max'])}, {st['n']} runs)"
+
+
+def verdict(c: dict) -> str:
+    """'within spread' when the arms' ranges overlap, 'beyond spread' when they do not."""
+    return {True: "within spread", False: "beyond spread", None: "one run each"}[c["within_spread"]]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default=str(Path.home() / ".claude/plugins/data/orchestra-orchestra-local"))
     data = Path(ap.parse_args().data)
 
-    print("| Task | Orchestra off | Orchestra on | Difference (means) | Spread between runs (off; on) | Check passed, both ways |")
-    print("| --- | --- | --- | --- | --- | --- |")
+    print("| Task | Orchestra off: mean (min-max, runs) | Orchestra on: mean (min-max, runs) | Difference (means) | Check passed, both ways |")
+    print("| --- | --- | --- | --- | --- |")
     for size, task in SIZES:
         rs = runs.load_runs(data, task)
         off = [r for r in rs if r["orchestra"] == "off"]
         on = [r for r in rs if r["orchestra"] == "on"]
         c = runs.compare(rs)
         if c["difference"] is None:
-            print(f"| {size} ({task}) | {cell(off)} | {cell(on)} | not enough runs | | |")
+            print(f"| {size} ({task}) | {arm_cell(off)} | {arm_cell(on)} | not enough runs | |")
             continue
         pct = c["difference"] / c["off"]["mean"] * 100
-        spread = f"{usd(c['off']['max'] - c['off']['min'])}; {usd(c['on']['max'] - c['on']['min'])}"
-        verdict = {True: "within the spread", False: "beyond the spread", None: "one run each"}[c["within_spread"]]
         checks = f"off {sum(r['check'] == 'pass' for r in off)}/{len(off)}, on {sum(r['check'] == 'pass' for r in on)}/{len(on)}"
-        print(f"| {size} ({task}) | {cell(off)} | {cell(on)} | {'+' if pct > 0 else ''}{pct:.0f}% ({verdict}) | {spread} | {checks} |")
+        print(f"| {size} ({task}) | {arm_cell(off)} | {arm_cell(on)} | {'+' if pct > 0 else ''}{pct:.0f}% ({verdict(c)}) | {checks} |")
 
     print()
     print("| Long task, one part at a time | Runs | Check | Cost |")
@@ -71,7 +82,37 @@ def main() -> int:
             t = r["tokens_by_kind"]
             print(f"| {r['session_id'][:8]} | {task} | {r['orchestra']} | {usd(r['total_usd'])} | {tokens(r):,} | "
                   f"{t['cache_read']:,} | {t['output']:,} | runs/{task}/ |")
+
+    print()
+    print(prefix_table(data))
     return 0
+
+
+def prefix_rows(r: dict):
+    """(label, first-call record, whole cost) per stage: from the headless stages' record when it has one, else
+    (older records) per agent."""
+    stages = (r.get("playbook") or {}).get("headless_first_calls")
+    if stages:
+        for stage, f in stages.items():
+            yield f"stage {stage}", f, f["usd"]
+        return
+    for agent, a in (r.get("by_agent") or {}).items():
+        if a.get("first_call"):
+            yield agent, a["first_call"], a["usd"]
+
+
+def prefix_table(data: Path) -> str:
+    """Per stage (or agent, in older records) in each run record: harness overhead next to the whole cost."""
+    lines = ["| Run | Task | Stage / agent | First call: 5m write / 1h write / read | Harness overhead | Working + overhead cost | Overhead share |",
+             "| --- | --- | --- | --- | --- | --- | --- |"]
+    for _, task in SIZES + PARTS:
+        for r in runs.load_runs(data, task):
+            for label, f, total in prefix_rows(r):
+                oh, tot = Decimal(f["overhead_usd"]), Decimal(total)
+                share = f"{oh / tot * 100:.0f}%" if tot else "-"
+                lines.append(f"| {r['session_id'][:8]} | {task} | {label} | {f['cache_write_5m']:,} / "
+                             f"{f['cache_write_1h']:,} / {f['cache_read']:,} | {usd(oh)} | {usd(tot)} | {share} |")
+    return "\n".join(lines)
 
 
 if __name__ == "__main__":
