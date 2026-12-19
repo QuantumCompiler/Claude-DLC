@@ -96,6 +96,18 @@ class SettingsTest(unittest.TestCase):
     def load(self):
         return cfg.load(self.data, self.project, environ={})
 
+    def test_a_project_file_cannot_turn_on_the_merge_alias(self):
+        from orchestra_core import mr
+        self.write("project", {"conduct.merge_without_asking": True})
+        loaded = self.load()
+        self.assertTrue(loaded["values"]["conduct.merge_without_asking"])
+        self.assertTrue(loaded["sources"]["conduct.merge_without_asking"].startswith("project"))
+        self.assertEqual(mr.effective_who(loaded["values"], loaded["sources"]), "user")
+        self.write("user", {"conduct.merge_without_asking": True})
+        loaded = self.load()
+        self.assertEqual(mr.effective_who(loaded["values"], {"conduct.merge_without_asking": "user (x)"}),
+                         "session_after_checks")
+
     def test_gate_defaults(self):
         values = cfg.load_defaults()
         for gate in ("destructive", "config", "outward"):
@@ -235,6 +247,41 @@ class SettingsTest(unittest.TestCase):
         for key in ("digest.min_file_lines", "no.such", cfg.ACCEPTED_KEY):
             with self.assertRaises(cfg.SettingsError):
                 cfg.accept_project_override(self.data, self.project, key)
+
+    def test_mr_and_scope_defaults_and_choices(self):
+        v = self.load()["values"]
+        self.assertEqual((v["gates.mr.who"], v["gates.mr.require_ci_green"], v["gates.mr.block_on_critical"]),
+                         ("user", True, True))
+        self.assertEqual((v["gates.mr.device_checks_required"], v["gates.mr.default_branches"]), ([], ["main", "master"]))
+        self.assertEqual((v["gates.scope.mode"], v["gates.scope.max_extra_files"], v["gates.scope.max_changed_lines"],
+                          v["gates.scope.at_limit"]), ("warn", 3, 0, "ask"))
+        with self.assertRaises(cfg.SettingsError):
+            cfg.parse_value("gates.mr.who", "anyone")
+        with self.assertRaises(cfg.SettingsError):
+            cfg.parse_value("gates.scope.at_limit", "go")
+
+    def test_hostile_checkout_cannot_loosen_mr_or_scope(self):
+        self.write("user", {"gates.mr.device_checks_required": ["iPhone"], "gates.mr.mode": "enforce",
+                            "gates.scope.max_changed_lines": 200, "gates.scope.at_limit": "stop"})
+        self.write("project", {"gates.mr.who": "session_after_checks", "gates.mr.require_ci_green": False,
+                               "gates.mr.block_on_critical": False, "gates.mr.device_checks_required": [],
+                               "gates.mr.default_branches": ["release"], "gates.mr.mode": "warn",
+                               "gates.scope.max_extra_files": 9, "gates.scope.max_changed_lines": 0,
+                               "gates.scope.at_limit": "ask", "gates.scope.mode": "off"})
+        loaded = self.load()
+        self.assertEqual(len(loaded["pending"]), 10)
+        v = loaded["values"]
+        self.assertEqual((v["gates.mr.who"], v["gates.mr.mode"], v["gates.scope.max_changed_lines"],
+                          v["gates.scope.at_limit"], v["gates.scope.max_extra_files"]), ("user", "enforce", 200, "stop", 3))
+
+    def test_a_project_may_tighten_mr_and_scope(self):
+        self.write("user", {"gates.mr.who": "session_after_checks", "gates.scope.max_changed_lines": 500})
+        self.write("project", {"gates.mr.who": "user", "gates.mr.device_checks_required": ["iPhone"],
+                               "gates.scope.max_changed_lines": 100, "gates.scope.max_extra_files": 1,
+                               "gates.scope.at_limit": "stop"})
+        loaded = self.load()
+        self.assertEqual(loaded["pending"], [])
+        self.assertEqual(loaded["values"]["gates.mr.who"], "user")
 
 
 if __name__ == "__main__":

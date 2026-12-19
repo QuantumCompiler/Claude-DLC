@@ -40,7 +40,9 @@ class Ctx:
         self.payload = payload
         self.data_dir = cfg.resolve_data_dir()
         self.project = Path(os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or os.getcwd())
-        self.settings = cfg.load(self.data_dir, self.project)["values"]
+        loaded = cfg.load(self.data_dir, self.project)
+        self.settings = loaded["values"]
+        self.sources = loaded["sources"]  # where each setting came from (the MR gate's alias reads it)
         self.session = payload.get("session_id", "unknown")
         self.in_subagent = bool(payload.get("agent_id"))
 
@@ -366,7 +368,7 @@ def pre_playbook_agent(ctx: Ctx, ti: dict) -> None:
 
 def _finish_stage(ctx: Ctx, st: dict, text: str, how: str) -> dict:
     """End the pending stage with the agent's final text (inside a pb.update block)."""
-    out = pb.complete_agent(st, text, ctx.data_dir, ctx.settings["playbook.test_break_draft"])
+    out = pb.complete_agent(st, text, ctx.data_dir, ctx.settings["playbook.test_break_draft"], ctx.settings)
     if out["broken"] is not None:
         ctx.log(part="playbook", action="test_broke_draft", files=len(out["broken"]))
     if st["done"]:

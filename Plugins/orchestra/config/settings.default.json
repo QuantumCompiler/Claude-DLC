@@ -398,7 +398,31 @@
     },
     "gates.mr.mode": {
       "default": "ask",
-      "comment": "Gate MR (not built yet): off, warn, ask or enforce."
+      "comment": "Gate MR: off, warn, ask or enforce. Decides who may merge a pull or merge request and what must be true first. It looks at Bash commands that merge (gh pr merge, glab mr merge, gh api .../merge, and git push of a default branch) and nothing else. A project file that lowers the mode is ignored until you accept it."
+    },
+    "gates.mr.who": {
+      "default": "user",
+      "comment": "Gate MR: who may merge. 'user' always asks you. 'conductor' always asks, through the conductor. 'session_after_checks' lets the session merge once CI is green and no Critical Foundry finding is open (otherwise it asks, listing what is unmet). While this is not set by you, conduct.merge_without_asking on counts as session_after_checks. A project file that moves it toward session_after_checks is ignored until you accept it."
+    },
+    "gates.mr.require_ci_green": {
+      "default": true,
+      "comment": "Gate MR: with who = session_after_checks, the pull request's CI checks must all pass. Unknown CI state (no gh, no network, no pull request) counts as not green. A project file that turns it off is ignored until you accept it."
+    },
+    "gates.mr.block_on_critical": {
+      "default": true,
+      "comment": "Gate MR: with who = session_after_checks, an open Critical finding in the latest Foundry review of this branch blocks the merge. A project file that turns it off is ignored until you accept it."
+    },
+    "gates.mr.require_review": {
+      "default": false,
+      "comment": "Gate MR: with block_on_critical on, true also counts 'no Foundry review found' as unmet. Off, a missing review is only noted. A project file that turns it off is ignored until you accept it."
+    },
+    "gates.mr.device_checks_required": {
+      "default": [],
+      "comment": "Gate MR: checks only you can do, such as 'tried on a real iPhone'. Every merge ask lists them and a merge always asks while any is listed, since only you can say they were done. A project file that removes one is ignored until you accept it."
+    },
+    "gates.mr.default_branches": {
+      "default": ["main", "master"],
+      "comment": "Gate MR: branches a git push to which counts as a merge. A project file that removes one is ignored until you accept it."
     },
     "gates.automation.mode": {
       "default": "warn",
@@ -450,7 +474,19 @@
     },
     "gates.scope.mode": {
       "default": "warn",
-      "comment": "Gate Scope (not built yet): off, warn, ask or enforce."
+      "comment": "Gate Scope: off, warn, ask or enforce. After each draft or fix stage of an implementation run, counts the changed or new files outside the declared area and the lines changed. Over a limit, warn records it and adds a line to the run's report; ask and enforce also stop the run (see at_limit). A project file that lowers the mode is ignored until you accept it."
+    },
+    "gates.scope.max_extra_files": {
+      "default": 3,
+      "comment": "Gate Scope: the most changed or new files outside the declared area (files named in the rules file's Files section, or listed as new, do not count). A project file that raises it is ignored until you accept it."
+    },
+    "gates.scope.max_changed_lines": {
+      "default": 0,
+      "comment": "Gate Scope: the most lines (added plus deleted) the run's changed files may differ by from HEAD. 0 means no limit. A project file that raises it, or sets 0, is ignored until you accept it."
+    },
+    "gates.scope.at_limit": {
+      "default": "ask",
+      "comment": "Gate Scope: what an ask or enforce mode does over a limit. 'stop' finishes the run with a scope outcome. 'ask' also stops the run, and the outcome tells the caller to ask you whether to raise the limit or accept the extra files. A project file that sets ask when you have stop is ignored until you accept it."
     }
   }
 }

@@ -57,6 +57,8 @@ OUTWARD_ACTIONS = ("deny", "ask", "allow")  # strictest first
 AT_CAP_ACTIONS = ("ask", "refuse", "wait")
 AT_CAP_STRICTEST_FIRST = ("refuse", "wait", "ask")  # wait never asks, so it lets less through than ask
 CLEANUP_ACTIONS = ("off", "report")  # loosest first
+MR_WHO = ("user", "conductor", "session_after_checks")  # strictest first: the last lets the session merge itself
+SCOPE_AT_LIMIT = ("stop", "ask")  # strictest first
 
 # Text settings that take one of a few words.
 CHOICES = {
@@ -68,6 +70,8 @@ CHOICES = {
     **{f"gates.outward.{field}": OUTWARD_ACTIONS for field in ("publish", "post", "message", "other_repos")},
     "gates.resource.at_cap": AT_CAP_ACTIONS,
     "gates.concurrency.cleanup": CLEANUP_ACTIONS,
+    "gates.mr.who": MR_WHO,
+    "gates.scope.at_limit": SCOPE_AT_LIMIT,
 }
 
 # The user's own list of project overrides they said yes to: "<project key>:<setting key>".
@@ -75,7 +79,8 @@ ACCEPTED_KEY = "gates.accepted_project_overrides"
 
 # Lists that only guard when long: a project that drops an item loosens the gate.
 _GUARD_LISTS = {"gates.destructive.patterns", "gates.config.paths", "gates.resource.classes",
-                "gates.automation.quiet_hours", "gates.automation.applies_to"}
+                "gates.automation.quiet_hours", "gates.automation.applies_to", "gates.mr.device_checks_required",
+                "gates.mr.default_branches"}
 # Resource is machine-wide: a project may only tighten it. Whole numbers where more lets more through ...
 _RESOURCE_MORE_LOOSER = {"gates.resource.wait_seconds", "gates.resource.max_load_x100"}
 # ... and where less does.
@@ -84,7 +89,9 @@ _RESOURCE_LESS_LOOSER = {"gates.resource.min_free_ram_pct", "gates.resource.min_
 _ALLOW_LISTS = {"gates.outward.allow_repos"}
 # Switches and the value that lets more through.
 _LOOSE_SWITCH = {"gates.destructive.allow_in_worktree": True, "gates.config.require_backup": False,
-                 "gates.question.interrupt_on": False, "gates.automation.weekdays_only": False}
+                 "gates.question.interrupt_on": False, "gates.automation.weekdays_only": False,
+                 "gates.mr.require_ci_green": False, "gates.mr.block_on_critical": False,
+                 "gates.mr.require_review": False}
 
 
 def project_key(project_dir: Path) -> str:
@@ -126,6 +133,17 @@ def _loosens(key: str, base, value) -> bool:
         return value == 0 or value > base
     if key == "gates.concurrency.active_minutes":
         return value < base  # a shorter memory counts fewer sessions and forgets edits sooner
+    if key == "gates.mr.who":
+        return MR_WHO.index(value) > MR_WHO.index(base)
+    if key == "gates.scope.at_limit":
+        return SCOPE_AT_LIMIT.index(value) > SCOPE_AT_LIMIT.index(base)
+    if key == "gates.scope.max_extra_files":
+        return value > base
+    if key == "gates.scope.max_changed_lines":
+        # 0 means no limit: the loosest value, and nothing is looser than it
+        if value == base or base == 0:
+            return False
+        return value == 0 or value > base
     if key == "gates.automation.windows":
         # empty means always allowed: dropping every window, or adding one, lets more through
         if not base:
