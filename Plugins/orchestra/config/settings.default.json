@@ -223,6 +223,10 @@
     "flavor.suggest_from_session": {
       "default": true,
       "comment": "Flavor: the digest asks the session to record your corrections as suggestions to confirm. Off: the digest is read-only."
+    },
+    "display.period": {
+      "default": "day",
+      "comment": "Display: the time unit of the cost charts on Home and Costs (Time unit of the charts). year, month, day or hour = one bar per period; run = one bar per session. Each unit caps its bars (5 years, 12 months, 14 days, 24 hours, 30 runs). Also switchable above the chart."
     }
   }
 }

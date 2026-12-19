@@ -1,4 +1,4 @@
-import type { Unit } from '../unitLogic'
+import type { Period, Unit } from '../unitLogic'
 
 export type Session = {
   session: string
@@ -207,6 +207,83 @@ export function perDay(sessions: Session[], by: By, days = 14, unit: Unit = 'api
   const spent = columns.findIndex(c => Object.values(c.parts).some(v => v > 0))
   const first = Math.min(spent < 0 ? days - 1 : spent, days - Math.min(7, days))
   return columns.slice(first)
+}
+
+export type { Period }
+
+/** The chart's time units, with how many bars each shows at most (the newest ones). */
+export const PERIODS: { value: Period; label: string; cap: number; noun: string; per: string }[] = [
+  { value: 'year', label: 'Years', cap: 5, noun: 'years', per: 'year' },
+  { value: 'month', label: 'Months', cap: 12, noun: 'months', per: 'month' },
+  { value: 'day', label: 'Days', cap: 14, noun: 'days', per: 'day' },
+  { value: 'hour', label: 'Hours', cap: 24, noun: 'hours', per: 'hour' },
+  { value: 'run', label: 'Per run', cap: 30, noun: 'runs', per: 'run' },
+]
+
+const periodInfo = (period: Period) => PERIODS.find(p => p.value === period) ?? PERIODS[2]
+
+/** The chart title: "Cost per day", "Tokens per hour", "Cost per run". */
+export function periodTitle(period: Period, unit: Unit): string {
+  return `${unit === 'usage' ? 'Tokens' : 'Cost'} per ${periodInfo(period).per}`
+}
+
+/** The note under the chart: "Showing the latest 14 days." */
+export function periodNote(period: Period): string {
+  const p = periodInfo(period)
+  return `Showing the latest ${p.cap} ${p.noun}.`
+}
+
+const clock = (d: Date) => d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+const longHour = (d: Date) => `${longDay(d)}, ${clock(d)}`
+const runWhen = (d: Date) => `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${clock(d)}`
+
+/** The chart's columns for one time unit, the newest last. Year, month and hour end at the newest session and keep empty periods; run is one column per session. */
+export function periodColumns(sessions: Session[], by: By, period: Period, unit: Unit = 'api', _now?: Date): Column[] {
+  const cap = periodInfo(period).cap
+  if (period === 'day') return perDay(sessions, by, cap, unit)
+  const dated = sessions.map(s => ({ s, d: startOf(s) })).filter((x): x is { s: Session; d: Date } => x.d !== undefined)
+  if (dated.length === 0) return []
+  if (period === 'run') {
+    return dated
+      .map((x, i) => ({ ...x, i }))
+      .sort((a, b) => a.d.getTime() - b.d.getTime() || a.i - b.i)
+      .filter(x => costIn(x.s, unit) > 0)
+      .slice(-cap)
+      .map((x, n) => {
+        const parts: Record<string, number> = {}
+        for (const [name, v] of shares(x.s, by, unit)) parts[name] = (parts[name] ?? 0) + v
+        return { key: `${x.s.session}#${x.i}`, label: String(n + 1), longLabel: `${projectName(x.s)} · ${runWhen(x.d)}`, parts }
+      })
+  }
+  const newest = new Date(Math.max(...dated.map(x => x.d.getTime())))
+  const at = (back: number): Date => {
+    if (period === 'year') return new Date(newest.getFullYear() - back, 0, 1)
+    if (period === 'month') return new Date(newest.getFullYear(), newest.getMonth() - back, 1)
+    return new Date(newest.getFullYear(), newest.getMonth(), newest.getDate(), newest.getHours() - back)
+  }
+  const keyOf = (d: Date): string => {
+    if (period === 'year') return String(d.getFullYear())
+    if (period === 'month') return `${d.getFullYear()}-${two(d.getMonth() + 1)}`
+    return `${dayKey(d)}T${two(d.getHours())}`
+  }
+  const columns: Column[] = []
+  const index: Record<string, Column> = {}
+  for (let i = cap - 1; i >= 0; i--) {
+    const d = at(i)
+    const c: Column = period === 'year'
+      ? { key: keyOf(d), label: String(d.getFullYear()), longLabel: String(d.getFullYear()), parts: {} }
+      : period === 'month'
+        ? { key: keyOf(d), label: d.toLocaleDateString('en-US', { month: 'short' }), longLabel: d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' }), parts: {} }
+        : { key: keyOf(d), label: String(d.getHours()), longLabel: longHour(d), parts: {} }
+    columns.push(c)
+    index[c.key] = c
+  }
+  for (const { s, d } of dated) {
+    const c = index[keyOf(d)]
+    if (!c) continue
+    for (const [name, v] of shares(s, by, unit)) c.parts[name] = (c.parts[name] ?? 0) + v
+  }
+  return columns
 }
 
 /** Fold every part that is not a named series into "Other". */

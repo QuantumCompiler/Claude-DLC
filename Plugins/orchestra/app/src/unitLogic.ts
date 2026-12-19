@@ -6,6 +6,13 @@ export const UNITS: Unit[] = ['api', 'usage']
 
 export const asUnit = (v: unknown): Unit => (v === 'usage' ? 'usage' : 'api')
 
+export type Period = 'year' | 'month' | 'day' | 'hour' | 'run'
+
+export const PERIOD_VALUES: Period[] = ['year', 'month', 'day', 'hour', 'run']
+
+/** The chart's time unit from a setting value; anything unknown reads as "day". */
+export const asPeriod = (v: unknown): Period => (PERIOD_VALUES.find(p => p === v) ?? 'day')
+
 export type Formats = { usd: (v: unknown) => string; tokens: (v: unknown) => string }
 
 /** One figure in the shown unit: dollars in API, compact tokens in Usage. */

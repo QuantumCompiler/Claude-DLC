@@ -67,6 +67,23 @@ class SettingsTest(unittest.TestCase):
         with self.assertRaises(cfg.SettingsError):
             cfg.save(self.data, self.project, "user", {"display.unit": "tokens"}, [])
 
+    def test_display_period_defaults_to_day_and_takes_only_its_five_words(self):
+        self.assertEqual(cfg.load(self.data, self.project, environ={})["values"]["display.period"], "day")
+        for word in ("year", "month", "day", "hour", "run"):
+            (self.data / "settings.json").write_text('{"display.period": "%s"}' % word)
+            self.assertEqual(cfg.load(self.data, self.project, environ={})["values"]["display.period"], word)
+        row = next(r for r in cfg.describe(self.data, self.project, environ={})["settings"] if r["key"] == "display.period")
+        self.assertEqual(row["choices"], ["year", "month", "day", "hour", "run"])
+        self.assertEqual(cfg.parse_value("display.period", " hour "), "hour")
+        for bad in ("week", "days", ""):
+            with self.assertRaises(cfg.SettingsError):
+                cfg.parse_value("display.period", bad)
+        (self.data / "settings.json").write_text('{"display.period": "week"}')
+        with self.assertRaises(cfg.SettingsError):
+            cfg.load(self.data, self.project, environ={})
+        with self.assertRaises(cfg.SettingsError):
+            cfg.save(self.data, self.project, "user", {"display.period": "week"}, [])
+
     def test_damaged_file_is_an_error(self):
         (self.data / "settings.json").write_text("{not json")
         with self.assertRaises(cfg.SettingsError):

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.30.0
+
+- **A time unit for the cost chart.** The "per day" chart on Home and Costs has a "Time unit" switch: Years, Months,
+  Days, Hours or Per run (one bar per session). Each unit caps its bars (5, 12, 14, 24 and 30) and a note under the
+  chart says so. One shared setting, `display.period` (default `day`), remembered between visits and shown in the
+  Settings page's Display group.
+
 ## 0.29.0
 
 - **Flavor: a structured memory of how you like work done.** Orchestra keeps entries (category, one to three
