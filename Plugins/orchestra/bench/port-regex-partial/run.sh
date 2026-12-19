@@ -8,12 +8,14 @@
 set -uo pipefail
 MODE="$1"; REPEATS="${2:-1}"; [ "$MODE" = all ] && REPEATS="${2:-5}"
 [[ "$REPEATS" =~ ^[1-9][0-9]*$ ]] || { echo "repeats must be a positive number"; exit 2; }
+B="$HOME/Data/Development/Projects/Orchestra-bench/llama.cpp"
+[ -d "$B/build" ] || { echo "bench copy missing or not built: $B (see bench/README.md)"; exit 2; }
 if [ "$MODE" = all ] || [ "$REPEATS" != 1 ]; then
   MODES=("$MODE"); [ "$MODE" = all ] && MODES=(direct playbook)
   for ((i = 1; i <= REPEATS; i++)); do
     for m in "${MODES[@]}"; do
       echo "== repeat $i of $REPEATS, $m =="
-      "$0" "$m" 1 || echo "run failed (repeat $i, $m); going on"
+      bash "$0" "$m" 1 || echo "run failed (repeat $i, $m); going on"
     done
   done
   exit 0

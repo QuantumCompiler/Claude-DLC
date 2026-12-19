@@ -1,11 +1,17 @@
 # Changelog
 
-## 0.53.0
+## 0.54.0
 
 - **The MR gate only waits for checks that a workflow would run.** With workflows in the repository and no checks yet,
   the gate reads each workflow's `pull_request` and `push` `paths` and `paths-ignore` filters and compares them with the
   pull request's files (`gh pr view --json files`). If no workflow would run for those files it passes at once ("no CI
   for these paths"); if one would, or a filter cannot be read, it waits up to 60 s and asks.
+
+## 0.53.0
+
+- **The bench stops at once when its copy of llama.cpp is missing.** `bench/run.sh` and the `port-regex-partial`
+  runner exit with a message when the bench copy is missing or unbuilt, instead of failing every repeat quietly.
+  `run.sh` and `llama-size-suffix/check.sh` are now executable (the repeat loop needed it).
 
 ## 0.52.0
 
