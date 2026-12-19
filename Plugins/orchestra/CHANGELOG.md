@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.36.0
+
+- **The Outward gate no longer stops a request to your own machine.** `curl -X POST http://127.0.0.1:...` and other
+  loopback URLs were treated as posting out; they now pass. Found in a live test of the gates in a headless session.
+
 ## 0.35.0
 
 - **Resource gate: machine-wide limits on heavy jobs.** `xcodebuild`, simulator, docker, npm/pnpm/yarn, test runners
