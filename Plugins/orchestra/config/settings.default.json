@@ -325,6 +325,69 @@
       "default": "conductor",
       "comment": "Gate Outward: who is told. conductor, session, digest or none."
     },
+    "gates.resource.mode": {
+      "default": "ask",
+      "comment": "Gate Resource: off, warn, ask or enforce. Limits heavy jobs (xcodebuild, simulator, docker, node, tests, compile) across every session on this machine. warn lets the command run and only records it."
+    },
+    "gates.resource.wait_seconds": {
+      "default": 120,
+      "comment": "Gate Resource: how long a heavy command waits for a free slot before it is stopped. A project file that raises it is ignored until you accept it."
+    },
+    "gates.resource.at_cap": {
+      "default": "ask",
+      "comment": "Gate Resource: what happens when no slot opens in time. ask (stop, and the user can approve running anyway), refuse (stop at once, no waiting) or wait (wait the full time, then stop with no way to approve)."
+    },
+    "gates.resource.cap.xcodebuild": {
+      "default": 0,
+      "comment": "Gate Resource: most xcodebuild jobs at once on this machine. 0 means the hardware default (RAM divided by 16 GB, 1 to 2). A project file that raises it is ignored until you accept it."
+    },
+    "gates.resource.cap.simulator": {
+      "default": 0,
+      "comment": "Gate Resource: most simulator jobs at once. 0 means the hardware default (RAM divided by 16 GB, 1 to 2)."
+    },
+    "gates.resource.cap.docker": {
+      "default": 0,
+      "comment": "Gate Resource: most docker jobs at once. 0 means the default of 2."
+    },
+    "gates.resource.cap.node": {
+      "default": 0,
+      "comment": "Gate Resource: most npm, pnpm or yarn install, build and test jobs at once. 0 means the hardware default (cores divided by 4, at least 1)."
+    },
+    "gates.resource.cap.tests": {
+      "default": 0,
+      "comment": "Gate Resource: most test runs (pytest, swift test, cargo test, go test, ctest, gradle) at once. 0 means the hardware default (cores divided by 4, at least 1)."
+    },
+    "gates.resource.cap.compile": {
+      "default": 0,
+      "comment": "Gate Resource: most compile jobs (make, ninja, cmake --build) at once. 0 means the hardware default (cores divided by 4, at least 1)."
+    },
+    "gates.resource.min_free_ram_pct": {
+      "default": 15,
+      "comment": "Gate Resource: a heavy job waits while free plus inactive memory is under this percent. A project file that lowers it is ignored until you accept it."
+    },
+    "gates.resource.max_load_x100": {
+      "default": 150,
+      "comment": "Gate Resource: a heavy job waits while the 1-minute load average per core is over this, in hundredths (150 means 1.5)."
+    },
+    "gates.resource.min_free_disk_gb": {
+      "default": 15,
+      "comment": "Gate Resource: xcodebuild, simulator and docker jobs wait while free disk is under this many GB."
+    },
+    "gates.resource.classes": {
+      "default": [
+        "xcodebuild:^(?:xcrun\\s+)?xcodebuild\\b",
+        "simulator:^xcrun\\s+simctl\\b|^open\\s+(?:-\\w+\\s+)*-a\\s+Simulator\\b",
+        "docker:^docker(?:-compose)?\\s+(?:compose\\s+)?(?:build|buildx|run|up)\\b",
+        "node:^(?:npm|pnpm|yarn)\\s+(?:install|i|ci|add|build|test|run\\s+(?:build|test))\\b",
+        "tests:^(?:pytest|py\\.test|swift\\s+test|cargo\\s+test|go\\s+test|ctest|gradle|\\./gradlew|gradlew)\\b|^python3?\\s+-m\\s+pytest\\b",
+        "compile:^(?:make|ninja)\\b|^cmake\\s+--build\\b"
+      ],
+      "comment": "Gate Resource: which commands are heavy, one 'class:regex' per entry, matched at the start of each part of a command (split on && || ; |). A project file that drops an entry is ignored until you accept it."
+    },
+    "gates.resource.machine_dir": {
+      "default": "",
+      "comment": "Gate Resource: the folder every session shares for slot files and hardware facts. Empty means ~/.claude/orchestra-machine. A project file cannot change it until you accept it."
+    },
     "gates.budget.mode": {
       "default": "warn",
       "comment": "Gate Budget (not built yet): off, warn, ask or enforce."

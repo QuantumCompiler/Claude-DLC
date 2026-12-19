@@ -178,6 +178,8 @@ def cmd_tune(args) -> int:
 
 
 WHY = {
+    ("gate", "resource"): lambda e: f"Resource gate: a {e['class']} job {e['outcome']} after waiting {e['waited']} s"
+        + (f" ({e['reason']})" if e.get("reason") else "") + ".",
     ("gate", "stopped_read"): lambda e: f"Read gate stopped a whole read of {e['file']}: {e['bytes']:,} bytes is over the "
         f"{e['threshold']:,} byte threshold" + (" (today's setting; not logged then)" if e.get("_threshold_now") else "")
         + (f", after {e['reads']} reads (quiet start passed)" if 'reads' in e else "") + ".",

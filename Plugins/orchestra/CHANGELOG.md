@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.35.0
+
+- **Resource gate: machine-wide limits on heavy jobs.** `xcodebuild`, simulator, docker, npm/pnpm/yarn, test runners
+  and compilers each get a number of slots shared by every session and subagent on the machine (from cores and RAM,
+  or `gates.resource.cap.<class>`), kept in `~/.claude/orchestra-machine/`. A heavy command waits up to
+  `gates.resource.wait_seconds` for a slot and while memory, load or disk are short; then it is stopped with "queued
+  behind N jobs", and a yes (`approve <id>`) runs it once. `at_cap` can be `ask`, `refuse` or `wait`; mode `warn`
+  only records. Slots are released after the call, at SubagentStop and Stop, and expire on their own. A project file
+  can tighten these settings but not loosen them. `/orchestra:info why` lists the waits.
+- Needs a Claude Code restart or `/reload-plugins` for the new hook (Bash PreToolUse timeout 200 s, and Stop).
+
 ## 0.34.0
 
 - **One rule for "global, then project".** A small shared module (`orchestra_core/layers.py`) now holds the project key

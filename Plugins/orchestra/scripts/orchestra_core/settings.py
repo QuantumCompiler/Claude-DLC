@@ -51,9 +51,11 @@ AT_LEAST_ONE = {"flows.max_depth", "flows.max_steps", "flows.budget_usd"}
 # Gate modes, loosest first: a lower position lets more through.
 MODES = ("off", "warn", "ask", "enforce")
 GATES = ("question", "budget", "plan_limit", "mr", "outward", "destructive", "automation", "concurrency",
-         "config", "escalation", "fix_round", "scope")
+         "config", "escalation", "fix_round", "scope", "resource")
 NOTIFY = ("conductor", "session", "digest", "none")
 OUTWARD_ACTIONS = ("deny", "ask", "allow")  # strictest first
+AT_CAP_ACTIONS = ("ask", "refuse", "wait")
+AT_CAP_STRICTEST_FIRST = ("refuse", "wait", "ask")  # wait never asks, so it lets less through than ask
 
 # Text settings that take one of a few words.
 CHOICES = {
@@ -63,13 +65,18 @@ CHOICES = {
     **{f"gates.{gate}.notify": NOTIFY for gate in ("question", "outward", "destructive", "config")},
     "gates.question.route": ("conductor", "session", "digest"),
     **{f"gates.outward.{field}": OUTWARD_ACTIONS for field in ("publish", "post", "message", "other_repos")},
+    "gates.resource.at_cap": AT_CAP_ACTIONS,
 }
 
 # The user's own list of project overrides they said yes to: "<project key>:<setting key>".
 ACCEPTED_KEY = "gates.accepted_project_overrides"
 
 # Lists that only guard when long: a project that drops an item loosens the gate.
-_GUARD_LISTS = {"gates.destructive.patterns", "gates.config.paths"}
+_GUARD_LISTS = {"gates.destructive.patterns", "gates.config.paths", "gates.resource.classes"}
+# Resource is machine-wide: a project may only tighten it. Whole numbers where more lets more through ...
+_RESOURCE_MORE_LOOSER = {"gates.resource.wait_seconds", "gates.resource.max_load_x100"}
+# ... and where less does.
+_RESOURCE_LESS_LOOSER = {"gates.resource.min_free_ram_pct", "gates.resource.min_free_disk_gb"}
 # Lists of things let through: a project that adds an item loosens the gate.
 _ALLOW_LISTS = {"gates.outward.allow_repos"}
 # Switches and the value that lets more through.
@@ -92,6 +99,21 @@ def _loosens(key: str, base, value) -> bool:
         return MODES.index(value) < MODES.index(base)
     if CHOICES.get(key) == OUTWARD_ACTIONS:
         return OUTWARD_ACTIONS.index(value) > OUTWARD_ACTIONS.index(base)
+    if key == "gates.resource.at_cap":
+        return AT_CAP_STRICTEST_FIRST.index(value) > AT_CAP_STRICTEST_FIRST.index(base)
+    if key.startswith("gates.resource.cap."):
+        # 0 means the hardware default, which a setting cannot compare: only 1 (the smallest cap) is surely tighter
+        if value == base:
+            return False
+        if value == 0:
+            return True
+        return value != 1 if base == 0 else value > base
+    if key in _RESOURCE_MORE_LOOSER:
+        return value > base
+    if key in _RESOURCE_LESS_LOOSER:
+        return value < base
+    if key == "gates.resource.machine_dir":
+        return value != base  # a project must not point the slots somewhere nobody else counts
     if key in _GUARD_LISTS:
         return any(item not in value for item in base)
     if key in _ALLOW_LISTS:

@@ -35,7 +35,7 @@ from pathlib import Path
 
 BUILT = ("question", "destructive", "config", "outward")
 KNOWN = ("question", "budget", "plan_limit", "mr", "outward", "destructive", "automation", "concurrency", "config",
-         "escalation", "fix_round", "scope")
+         "escalation", "fix_round", "scope", "resource")
 BACKUP_SUFFIX = ".orchestra-backup"
 STRENGTH = {"allow": 0, "warn": 1, "ask": 2, "deny": 3}
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
@@ -374,13 +374,20 @@ def _subject(event: dict) -> str:
     return str(data.get("command") or data.get("file_path") or data.get("notebook_path") or event["tool"])[:200]
 
 
-def record(decision: Decision, event: dict, ctx) -> None:
-    """Log a decision that was not a plain allow, count it, and queue it for the conductor."""
+def take_approval(ctx, ident: str) -> bool:
+    """Whether the user said yes to this call id (a once approval is used up by the answer)."""
+    return _take_approval(ctx, ident)
+
+
+def record(decision: Decision, event: dict, ctx, extra: dict | None = None) -> None:
+    """Log a decision that was not a plain allow, count it, and queue it for the conductor.
+    `extra` adds fields to the entry (the Resource gate adds its class and the seconds it waited)."""
     if decision.action == "allow" and not decision.id:
         return
     entry = {"t": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "session": ctx.session,
              "project": str(ctx.project), "gate": decision.gate, "action": decision.action,
-             "tool": event["tool"], "subject": _subject(event), "reason": decision.reason, "id": decision.id}
+             "tool": event["tool"], "subject": _subject(event), "reason": decision.reason, "id": decision.id,
+             **(extra or {})}
     folder = _folder(ctx)
     _append(folder / "log.jsonl", entry)
     if decision.action != "allow" and decision.notify in {"conductor", "digest"}:

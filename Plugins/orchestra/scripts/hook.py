@@ -21,6 +21,7 @@ from orchestra_core import digest as dg  # noqa: E402
 from orchestra_core import gate  # noqa: E402
 from orchestra_core import gates  # noqa: E402
 from orchestra_core import playbook as pb  # noqa: E402
+from orchestra_core import resource  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 from orchestra_core import stages  # noqa: E402
 
@@ -261,6 +262,7 @@ def mark_check(ctx: Ctx) -> None:
 def post_bash(ctx: Ctx) -> None:
     s = ctx.settings
     mark_check(ctx)
+    release_call(ctx)
     if not s["enabled"] or not s["gatekeeper.enabled"]:
         return
     ti = ctx.payload.get("tool_input") or {}
@@ -295,6 +297,7 @@ def post_bash_failure(ctx: Ctx) -> None:
     """A failing command's output cannot be replaced; only note the pass-through in the log."""
     s = ctx.settings
     mark_check(ctx)
+    release_call(ctx)
     if not s["enabled"] or not s["gatekeeper.enabled"]:
         return
     prefix = gate.noisy_prefix((ctx.payload.get("tool_input") or {}).get("command", ""), s["filter.noisy_commands"])
@@ -416,6 +419,7 @@ def post_playbook_agent(ctx: Ctx, ti: dict) -> None:
 def subagent_stop(ctx: Ctx) -> None:
     """A stage agent stopped: take its final message. In the background this is the only way its
     result reaches Orchestra; in the foreground it is kept until the Agent tool's own result arrives."""
+    release_session(ctx)
     if ctx.payload.get("agent_type") not in pb.stage_agents():
         return
     state = pb.load(ctx.data_dir, ctx.session)
@@ -517,6 +521,126 @@ def pre_gate(ctx: Ctx) -> None:
         return deny(gates.deny_reason(decision, ctx))
 
 
+# ------------------------------------------------------------------ resource
+
+LEASE_SECONDS = 1800
+MAX_WAIT_SECONDS = 180  # the hook's own timeout is 200 s
+
+
+def _log_error(kind: str) -> None:
+    try:
+        with open(cfg.resolve_data_dir() / "hook-errors.log", "a") as fh:
+            fh.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S')} {kind}\n{traceback.format_exc()}\n")
+    except Exception:
+        pass
+
+
+def _wait_seconds(s: dict, mode: str, at_cap: str) -> int:
+    """How long to wait for a slot: not at all in warn mode or when the choice is to refuse."""
+    if mode == "warn" or at_cap == "refuse":
+        return 0
+    # the hook timeout is 200 s; a longer wait would get the hook killed, which lets the command through
+    return max(0, min(int(s.get("gates.resource.wait_seconds", 120)), MAX_WAIT_SECONDS))
+
+
+def pre_resource(ctx: Ctx) -> None:
+    """Resource gate: a heavy Bash command (xcodebuild, docker, tests, ...) needs a machine-wide slot. It waits for
+    one up to gates.resource.wait_seconds, then is stopped. A failure while counting slots stops the command too:
+    this gate must never let twenty builds through because of its own bug."""
+    s = ctx.settings
+    mode = s.get("gates.resource.mode", "ask")
+    if gates.switched_off(s) or mode == "off":
+        return
+    event = gates.event_of(ctx.payload)
+    if event["tool"] != "Bash":
+        return
+    command = str(event["input"].get("command") or "")
+    cls = resource.classify(command, s.get("gates.resource.classes"))
+    if cls is None:
+        return
+    ctx.nested = gates.is_nested()
+    at_cap = s.get("gates.resource.at_cap", "ask")
+    ident = gates._ident("resource", command)
+    mdir = resource.machine_dir(s)
+    lease, waited, broken = None, 0.0, False
+    try:
+        if gates.take_approval(ctx, ident):
+            reason, approved = "approved to run anyway", True
+        else:
+            approved = False
+            hw = resource.detect_hardware(mdir)
+            cap = resource.cap_for(cls, hw, s)
+            raw = os.environ.get("ORCHESTRA_FAKE_LOAD")
+            fake = json.loads(raw) if raw else None
+            resource.renew_owner(mdir, ctx.session, LEASE_SECONDS)
+            lease, reason, waited = resource.wait_for_slot(
+                mdir, cls, ctx.session, cap, LEASE_SECONDS, _wait_seconds(s, mode, at_cap),
+                check=lambda: resource.load_check(hw, s, cls, fake=fake))
+            if lease:
+                resource.remember(mdir, resource.call_key(ctx.payload),
+                                  {"lease": lease, "class": cls, "session": ctx.session})
+    except Exception as exc:  # fail closed: an unknown count must not become unlimited builds
+        _log_error("pre-resource")
+        lease, approved, broken = None, False, True
+        reason = f"Orchestra could not count the running {cls} jobs ({type(exc).__name__}: {exc}); see hook-errors.log"
+    extra = {"class": cls, "waited": waited}
+
+    def record(decision) -> None:  # a log that cannot be written must not turn a stop into a pass
+        try:
+            gates.record(decision, event, ctx, extra)
+        except Exception:
+            _log_error("pre-resource record")
+
+    def note(outcome: str, why: str = "") -> None:
+        try:
+            ctx.log(part="gate", action="resource", **{"class": cls}, outcome=outcome, waited=int(waited), reason=why)
+        except Exception:
+            _log_error("pre-resource log")
+
+    if approved or lease:
+        if approved or waited >= 1:
+            why = f"waited {waited:g} s for a {cls} slot" if lease else reason
+            record(gates.Decision("allow", why, "conductor", [], "resource", ident))
+            note("ran" if lease else "was run anyway on your yes", "" if approved else f"{waited:g} s in the queue")
+        return
+    full = f"{cls} jobs are at the machine's limit: {reason}" if not broken else reason
+    if mode == "warn":
+        record(gates.Decision("warn", full, "conductor", [], "resource", ident))
+        note("was let through in warn mode", reason)
+        return
+    note("was stopped", reason)
+    if at_cap == "ask" and mode == "ask" and not broken:
+        decision = gates.Decision(
+            "ask", f"{full}; it waited {waited:g} s. Retry in a minute, or ask the conductor to approve running it "
+            "anyway", "conductor", ["run it anyway", "retry in a minute", "do not run it"], "resource", ident)
+        record(decision)
+        return deny(gates.deny_reason(decision, ctx))
+    record(gates.Decision("deny", full, "conductor", [], "resource", ""))
+    return deny(f"Orchestra gate resource blocked this: {full}; it waited {waited:g} s. Retry in about a minute; do not "
+                "start the work another way.")
+
+
+def release_call(ctx: Ctx) -> None:
+    """After a Bash call (PostToolUse or its failure): give back the slot that call held. Never fails."""
+    try:
+        mdir = resource.machine_dir(ctx.settings)
+        held = resource.forget(mdir, resource.call_key(ctx.payload))
+        if held and held.get("lease"):
+            resource.release(mdir, held["lease"])
+    except Exception:
+        _log_error("release-call")
+
+
+def release_session(ctx: Ctx) -> None:
+    """SubagentStop and Stop: give back every slot the session holds. Never fails."""
+    try:
+        mdir = resource.machine_dir(ctx.settings)
+        resource.release_owner(mdir, ctx.session)
+        resource.forget_session(mdir, ctx.session)
+    except Exception:
+        _log_error("release-session")
+
+
 def user_prompt(ctx: Ctx) -> None:
     """The user's own message `approve <id>` records a yes to a call a gate stopped."""
     if gates.switched_off(ctx.settings):
@@ -547,7 +671,7 @@ def session_start(ctx: Ctx) -> None:
 HANDLERS = {"session-start": session_start, "pre-agent": pre_agent, "post-agent": post_agent, "post-read": post_read,
             "pre-read": pre_read, "post-edit": post_edit, "post-bash": post_bash,
             "post-bash-failure": post_bash_failure, "subagent-stop": subagent_stop, "pre-gate": pre_gate,
-            "user-prompt": user_prompt}
+            "user-prompt": user_prompt, "pre-resource": pre_resource, "stop": release_session}
 
 
 def main() -> int:
