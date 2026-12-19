@@ -1,6 +1,6 @@
 #!/bin/bash
 # One measured run of the regex-partial port.
-#   run.sh playbook        Orchestra on:  /orchestra:port common/regex-partial.cpp port/regex_partial.py --rules ...
+#   run.sh playbook        Orchestra on:  /foundry:run port common/regex-partial.cpp port/regex_partial.py --rules ...
 #   run.sh direct          Orchestra off: the main model alone, given the same rules text
 #   run.sh all [repeats]   direct and playbook alternately, repeats times each (default 5), unattended
 #   run.sh <mode> [repeats]  any mode below, repeated (default 1)
@@ -32,15 +32,15 @@ TASK=port-regex-partial
 case "$MODE" in
   playbook|playbook-break)
     STATE=on
-    PROMPT="/orchestra:port common/regex-partial.cpp port/regex_partial.py --rules .claude/port-rules.md"
+    PROMPT="/foundry:run port common/regex-partial.cpp port/regex_partial.py --rules .claude/port-rules.md"
     if [ "$MODE" = playbook-break ]; then echo '{"playbook.test_break_draft": true}' > .claude/orchestra.json; TASK=port-regex-partial-break; fi
-    TOOLS=(Read Grep Glob) ;;
+    TOOLS=(Read Grep Glob "Skill(foundry:*)" "Skill(orchestra:*)") ;;
   tiered-only)
     # The playbook's tiered agents with Digest and Gatekeeper switched off (Task 08, one part at a time).
     STATE=on; TASK=port-regex-partial-tiered-only
     echo '{"digest.enabled": false, "gatekeeper.enabled": false}' > .claude/orchestra.json
-    PROMPT="/orchestra:port common/regex-partial.cpp port/regex_partial.py --rules .claude/port-rules.md"
-    TOOLS=(Read Grep Glob) ;;
+    PROMPT="/foundry:run port common/regex-partial.cpp port/regex_partial.py --rules .claude/port-rules.md"
+    TOOLS=(Read Grep Glob "Skill(foundry:*)" "Skill(orchestra:*)") ;;
   digest-only|gatekeeper-only)
     # The main model alone (no playbook), with one part on (Task 08).
     STATE=on; TASK=port-regex-partial-$MODE
