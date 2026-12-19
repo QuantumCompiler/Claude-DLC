@@ -516,25 +516,29 @@ def headless_costs(state: dict, rates: dict, projects: Path | None = None) -> tu
 
 
 def headless_prefix(state: dict, rates: dict, projects: Path | None = None) -> dict:
-    """Per stage, summed over its headless sessions: the first call's cache writes (5m and 1h apart), cache read
-    and their cost (the harness overhead), next to the stage's whole cost. Sessions that cannot be read are skipped."""
+    """Per stage, summed over its headless sessions and, for a gate, its hunter and reviewer sub-agents: each
+    one's first call's cache writes (5m and 1h apart), cache read and their cost (the harness overhead), next to the
+    whole cost of those sessions. Sessions that cannot be read are skipped."""
     out: dict[str, dict] = {}
     for h in state.get("headless", []):
         try:
-            calls = ledger.read_calls(ledger.find_transcript(h["session"], projects), h["mode"])
+            transcript = ledger.find_transcript(h["session"], projects)
+            files = [(transcript, h["mode"])] + [
+                (f, f.stem) for f in sorted((transcript.with_suffix("") / "subagents").glob("agent-*.jsonl"))]
+            per_file = [ledger.read_calls(f, label) for f, label in files]
         except (ledger.LedgerError, OSError):
             continue
-        if not calls:
-            continue
-        cost = ledger.price_call(calls[0], rates)
-        rec = ledger.first_call_record(calls[0], cost)
-        total = sum((sum(ledger.price_call(c, rates).values()) for c in calls), Decimal(0))
         o = out.setdefault(h["stage"], {"cache_write_5m": 0, "cache_write_1h": 0, "cache_read": 0,
-                                         "overhead_usd": Decimal(0), "usd": Decimal(0)})
-        for k in ("cache_write_5m", "cache_write_1h", "cache_read"):
-            o[k] += rec[k]
-        o["overhead_usd"] += Decimal(rec["overhead_usd"])
-        o["usd"] += total
+                                         "overhead_usd": Decimal(0), "usd": Decimal(0), "first_calls": 0})
+        for calls in per_file:
+            if not calls:
+                continue
+            rec = ledger.first_call_record(calls[0], ledger.price_call(calls[0], rates))
+            for k in ("cache_write_5m", "cache_write_1h", "cache_read"):
+                o[k] += rec[k]
+            o["overhead_usd"] += Decimal(rec["overhead_usd"])
+            o["first_calls"] += 1
+            o["usd"] += sum((sum(ledger.price_call(c, rates).values()) for c in calls), Decimal(0))
     return {k: {**v, "overhead_usd": str(v["overhead_usd"]), "usd": str(v["usd"])} for k, v in out.items()}
 
 
