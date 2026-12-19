@@ -641,6 +641,15 @@ def release_session(ctx: Ctx) -> None:
         _log_error("release-session")
 
 
+def post_question(ctx: Ctx) -> None:
+    """The user's real answer to an AskUserQuestion naming `gate call <id>` records a yes."""
+    if gates.switched_off(ctx.settings):
+        return
+    ident = gates.approval_from_question(ctx.payload.get("tool_input") or {}, ctx.payload.get("tool_response"), ctx)
+    if ident:
+        emit("PostToolUse", additionalContext=f"Orchestra recorded the user's yes to gate call {ident}.")
+
+
 def user_prompt(ctx: Ctx) -> None:
     """The user's own message `approve <id>` records a yes to a call a gate stopped."""
     if gates.switched_off(ctx.settings):
@@ -672,7 +681,7 @@ def session_start(ctx: Ctx) -> None:
 HANDLERS = {"session-start": session_start, "pre-agent": pre_agent, "post-agent": post_agent, "post-read": post_read,
             "pre-read": pre_read, "post-edit": post_edit, "post-bash": post_bash,
             "post-bash-failure": post_bash_failure, "subagent-stop": subagent_stop, "pre-gate": pre_gate,
-            "user-prompt": user_prompt, "pre-resource": pre_resource, "stop": release_session}
+            "user-prompt": user_prompt, "post-question": post_question, "pre-resource": pre_resource, "stop": release_session}
 
 
 def main() -> int:

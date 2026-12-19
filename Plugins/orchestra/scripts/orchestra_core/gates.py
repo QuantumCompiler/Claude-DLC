@@ -39,6 +39,9 @@ KNOWN = ("question", "budget", "plan_limit", "mr", "outward", "destructive", "au
 BACKUP_SUFFIX = ".orchestra-backup"
 STRENGTH = {"allow": 0, "warn": 1, "ask": 2, "deny": 3}
 RELAY_TOOLS = {"SendMessage", "mcp__ccd_session_mgmt__send_message"}
+# Tools no gate may ever stop: the relay to the conductor and the user's own question tool, which is how a yes
+# is given. A gate that stopped these would deadlock a stopped session.
+NEVER_BLOCK = RELAY_TOOLS | {"AskUserQuestion", "ReadNotifications", "FetchInboxMessage"}
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 
 
@@ -475,12 +478,15 @@ def _tampers(event: dict) -> bool:
     return False
 
 
-_APPROVE = re.compile(r"^\s*approve\s+([0-9a-f]{10})(?:\s+(once|run|project))?\s*$", re.I)
+_APPROVE = re.compile(r"^[ \t]*approve[ \t]+([0-9a-f]{10})(?:[ \t]+(once|run|project))?[ \t]*$", re.I | re.M)
+_ID_IN_TEXT = re.compile(r"\bgate call ([0-9a-f]{10})\b", re.I)
 
 
 def approval_from_prompt(prompt: str, ctx) -> str | None:
     """Record the user's yes when their message is `approve <id> [once|run|project]`; return the id, else None."""
-    found = _APPROVE.match(prompt or "")
+    if "<cross-session-message" in (prompt or ""):
+        return None  # another session's words (a model's) never record a yes
+    found = _APPROVE.search(prompt or "")  # a line of its own anywhere: the app may put text before the message
     if not found:
         return None
     ident, scope = found.group(1).lower(), (found.group(2) or "once").lower()
@@ -489,8 +495,57 @@ def approval_from_prompt(prompt: str, ctx) -> str | None:
     return ident
 
 
+def _prefilled(tool_input) -> bool:
+    """Whether an AskUserQuestion call carries answers or annotations the model supplied itself."""
+    data = tool_input if isinstance(tool_input, dict) else {}
+    return bool(data.get("answers")) or bool(data.get("annotations"))
+
+
+def _answers(response) -> dict:
+    """question text -> the answer the user gave, from an AskUserQuestion tool result (dict or text)."""
+    if isinstance(response, dict):
+        given = response.get("answers")
+        if isinstance(given, dict):
+            return {str(k): str(v) for k, v in given.items()}
+        response = json.dumps(response)
+    text = response if isinstance(response, str) else json.dumps(response)
+    return {q: a for q, a in re.findall(r'"([^"]+)"="([^"]*)"', text)}
+
+
+def approval_from_question(tool_input: dict, tool_response, ctx) -> str | None:
+    """Record a yes from the user's real answer to an AskUserQuestion that names `gate call <id>` in its question.
+
+    The answer must begin with "Approve" (once by default; "Approve for this run" or "Approve for this project" widen
+    it). It comes from the tool's result, which only the user's click can fill, never from model text."""
+    if _prefilled(tool_input):
+        return None  # a model filled `answers` itself: the user never saw the question
+    answers = _answers(tool_response)
+    for q in (tool_input or {}).get("questions") or []:
+        text = str(q.get("question", ""))
+        found = _ID_IN_TEXT.search(text)
+        answer = answers.get(text, "").strip()
+        labels = {str(o.get("label", "")).strip() for o in q.get("options") or [] if isinstance(o, dict)}
+        if not found or not answer.lower().startswith("approve") or answer not in labels:
+            continue  # the answer must be one of the options the user was shown
+        low = answer.lower()
+        scope = "run" if "run" in low else "project" if "project" in low else "once"
+        ident = found.group(1).lower()
+        approve(ctx.data_dir, ident, scope, ctx.session if scope == "run" else "",
+                str(ctx.project) if scope == "project" else "")
+        return ident
+    return None
+
+
 def check(event: dict, ctx) -> Decision:
     """Run every built gate on one tool call, record what they decided, and return the strongest decision."""
+    if event["tool"] == "AskUserQuestion" and _prefilled(event.get("input")):
+        decision = Decision("deny", "an AskUserQuestion call may not carry answers or annotations: only the user "
+                            "answers a question; ask again without them", "conductor", [], "config",
+                            _ident("prefilled", _subject(event)))
+        record(decision, event, ctx)
+        return decision
+    if event["tool"] in NEVER_BLOCK:
+        return Decision()
     if _tampers(event):
         decision = Decision("deny", "approvals are recorded only from the user's own message, never by a tool call",
                             "conductor", [], "config", _ident("tamper", _subject(event)))
@@ -520,9 +575,10 @@ def deny_reason(decision: Decision, ctx) -> str:
         how = (f"Ask the user now, with the gate ({decision.gate}), the facts above, your options ({options}) and "
                "the one you recommend. If a conductor session started you, send it all that with SendMessage "
                "instead of asking the user. ")
-    return (f"{head} {how}The user records a yes by sending the message `approve {decision.id}` (add `run` or "
-            "`project` to widen it); you cannot record it yourself. After that, run the call again; otherwise do "
-            "not run it.")
+    return (f"{head} {how}The user gives a yes by answering the AskUserQuestion you ask (put the words `gate call "
+            f"{decision.id}` in the question; options: `Approve once`, `Approve for this run`, `Do not run it`), or by "
+            f"sending a line `approve {decision.id}` (add `run` or `project` to widen it); you cannot record it "
+            "yourself. After that, run the call again; otherwise do not run it.")
 
 
 def main(argv: list[str] | None = None) -> int:

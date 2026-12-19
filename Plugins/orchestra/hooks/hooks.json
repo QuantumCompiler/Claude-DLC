@@ -98,7 +98,7 @@
         ]
       },
       {
-        "matcher": "mcp__.*",
+        "matcher": "mcp__.*|AskUserQuestion",
         "hooks": [
           {
             "type": "command",
@@ -113,6 +113,20 @@
       }
     ],
     "PostToolUse": [
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/hook.py",
+              "post-question"
+            ],
+            "timeout": 10
+          }
+        ]
+      },
       {
         "matcher": "Agent",
         "hooks": [
