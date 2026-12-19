@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -22,6 +23,9 @@ class GatesTest(unittest.TestCase):
         self.data.mkdir()
         self.project = root / "project"
         self.project.mkdir()
+        patch = mock.patch.dict(os.environ, {"ORCHESTRA_MACHINE_DIR": str(root / "machine")})
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -292,7 +296,8 @@ class GateHookTest(unittest.TestCase):
     def run_hook(self, tool, tool_input, **env):
         payload = {"session_id": "s1", "cwd": str(self.project), "tool_name": tool, "tool_input": tool_input}
         base = {k: v for k, v in os.environ.items() if not k.startswith("ORCHESTRA")}
-        base.update(CLAUDE_PLUGIN_DATA=str(self.data), CLAUDE_PROJECT_DIR=str(self.project), **env)
+        base.update(CLAUDE_PLUGIN_DATA=str(self.data), CLAUDE_PROJECT_DIR=str(self.project),
+                    ORCHESTRA_MACHINE_DIR=str(Path(self.tmp.name) / "machine"), **env)
         r = subprocess.run([sys.executable, str(ROOT / "scripts" / "hook.py"), "pre-gate"], input=json.dumps(payload),
                            capture_output=True, text=True, env=base, cwd=self.tmp.name)
         self.assertEqual(r.returncode, 0, r.stderr)

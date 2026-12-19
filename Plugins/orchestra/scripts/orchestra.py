@@ -14,12 +14,15 @@ import sys
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from orchestra_core import appdata, conduct, controller, events, flows, ledger, packs, playbook, routines, runner, runs, servers, statusbar  # noqa: E402
+from orchestra_core import automation  # noqa: E402
 from orchestra_core import digest as dg  # noqa: E402
 from orchestra_core import flavor  # noqa: E402
+from orchestra_core import gates  # noqa: E402
 from orchestra_core import mobile  # noqa: E402
 from orchestra_core import phone  # noqa: E402
 from orchestra_core import project_key  # noqa: E402
@@ -230,12 +233,47 @@ def cmd_why(args) -> int:
     return 0
 
 
+def _automation_stop(args, data_dir, values, now=None) -> int | None:
+    """The Automation gate before a run begins: None to go on, else the exit code of the refusal. In warn mode the
+    reason is printed and the run goes on; ask and enforce stop it (an ask can be approved with `approve <id>`)."""
+    mode = values.get("gates.automation.mode", "off")
+    if mode == "off" or not values.get("enabled", True) or not automation.applies(values, "engine"):
+        return None
+    problems: list = []
+    reason = automation.automation_check(values, now, None, problems)
+    for problem in automation.new_problems(problems):
+        print(f"orchestra: settings: {problem}", file=sys.stderr)
+    if reason is None:
+        return None
+    if mode == "warn":
+        print(f"Orchestra automation gate (warn): {reason}. The run goes on.")
+        return None
+    ident = gates._ident("automation", "run")
+    ctx = SimpleNamespace(settings=values, data_dir=data_dir, project=_project(args), session=args.session,
+                          nested=False)
+    event = {"tool": "run-start", "input": {}}
+    if gates.take_approval(ctx, ident):
+        return None
+    decision = gates.Decision("deny" if mode == "enforce" else "ask", reason, "conductor", [], "automation", ident)
+    try:
+        gates.record(decision, event, ctx)
+    except Exception:
+        pass
+    print(f"Orchestra run could not start: the automation gate stopped it: {reason}.")
+    if mode == "ask":
+        print(f"To run it anyway the user says: approve {ident}")
+    return 1
+
+
 def cmd_playbook_start(args) -> int:
     data_dir, loaded = _settings(args)
     project = Path(args.project or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()).resolve()
     if not loaded["values"]["enabled"]:
         print("Orchestra is off for this session (ORCHESTRA=off or the 'enabled' setting): the playbook does not run.")
         return 0
+    stopped = _automation_stop(args, data_dir, loaded["values"])
+    if stopped is not None:
+        return stopped
     try:
         state = playbook.start(data_dir, args.session, project, args.rest, loaded["values"])
     except playbook.PlaybookError as exc:
@@ -257,6 +295,9 @@ def cmd_build_start(args) -> int:
     if not loaded["values"]["enabled"]:
         print("Orchestra is off for this session (ORCHESTRA=off or the 'enabled' setting): the playbook does not run.")
         return 0
+    stopped = _automation_stop(args, data_dir, loaded["values"])
+    if stopped is not None:
+        return stopped
     try:
         state = playbook.start_build(data_dir, args.session, Path(os.getcwd()).resolve(), args.rest, loaded["values"])
     except playbook.PlaybookError as exc:
@@ -349,6 +390,9 @@ def cmd_flow_start(args) -> int:
     if not loaded["values"]["enabled"]:
         print("Orchestra is off for this session (ORCHESTRA=off or the 'enabled' setting): the flow does not run.")
         return 0
+    stopped = _automation_stop(args, data_dir, loaded["values"])
+    if stopped is not None:
+        return stopped
     inputs = {}
     for pair in args.input:
         key, eq, value = pair.partition("=")

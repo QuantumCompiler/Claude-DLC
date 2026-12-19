@@ -131,6 +131,52 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(loaded["sources"]["gates.destructive.mode"], "default")
         self.assertEqual(len(loaded["pending"]), 5)
 
+    def test_automation_and_concurrency_defaults(self):
+        d = cfg.load_defaults()
+        self.assertEqual((d["gates.automation.mode"], d["gates.automation.windows"], d["gates.automation.quiet_hours"]),
+                         ("warn", [], []))
+        self.assertEqual((d["gates.automation.weekdays_only"], d["gates.automation.applies_to"]),
+                         (False, ["engine", "agent"]))
+        self.assertEqual((d["gates.concurrency.mode"], d["gates.concurrency.max_sessions"],
+                          d["gates.concurrency.max_writers_per_file"], d["gates.concurrency.active_minutes"],
+                          d["gates.concurrency.cleanup"]), ("warn", 0, 1, 15, "report"))
+        self.assertEqual(cfg.parse_value("gates.concurrency.cleanup", "off"), "off")
+        with self.assertRaises(cfg.SettingsError):
+            cfg.parse_value("gates.concurrency.cleanup", "ask_to_archive")
+
+    def test_hostile_checkout_cannot_loosen_automation_or_concurrency(self):
+        self.write("user", {"gates.automation.windows": ["Mon-Fri 08:00-22:00"],
+                            "gates.automation.quiet_hours": ["22:00-07:00", "12:00-13:00"],
+                            "gates.automation.weekdays_only": True, "gates.concurrency.max_sessions": 3,
+                            "gates.concurrency.max_writers_per_file": 2, "gates.concurrency.mode": "ask"})
+        self.write("project", {"gates.automation.windows": ["Mon-Fri 08:00-22:00", "Sat 09:00-12:00"],
+                               "gates.automation.quiet_hours": ["22:00-07:00"],
+                               "gates.automation.weekdays_only": False, "gates.concurrency.max_sessions": 0,
+                               "gates.concurrency.max_writers_per_file": 3, "gates.concurrency.mode": "warn",
+                               "gates.concurrency.active_minutes": 5, "gates.concurrency.cleanup": "off"})
+        loaded = self.load()
+        self.assertEqual(len(loaded["pending"]), 8)
+        v = loaded["values"]
+        self.assertEqual((v["gates.concurrency.max_sessions"], v["gates.concurrency.mode"]), (3, "ask"))
+        self.assertEqual(v["gates.automation.windows"], ["Mon-Fri 08:00-22:00"])
+        self.assertTrue(v["gates.automation.weekdays_only"])
+
+    def test_a_project_may_tighten_automation_and_concurrency(self):
+        self.write("user", {"gates.concurrency.max_sessions": 5, "gates.automation.windows": ["Mon-Fri 08:00-22:00"]})
+        self.write("project", {"gates.concurrency.max_sessions": 2, "gates.concurrency.max_writers_per_file": 1,
+                               "gates.automation.windows": ["Mon-Fri 08:00-22:00"],
+                               "gates.automation.quiet_hours": ["22:00-07:00"], "gates.concurrency.mode": "enforce",
+                               "gates.concurrency.active_minutes": 30})
+        loaded = self.load()
+        self.assertEqual(loaded["pending"], [])
+        self.assertEqual(loaded["values"]["gates.concurrency.max_sessions"], 2)
+
+    def test_an_empty_project_window_list_loosens_but_a_first_window_does_not(self):
+        self.assertTrue(cfg._loosens("gates.automation.windows", ["Mon 08:00-09:00"], []))
+        self.assertFalse(cfg._loosens("gates.automation.windows", [], ["Mon 08:00-09:00"]))
+        self.assertTrue(cfg._loosens("gates.concurrency.max_sessions", 3, 0))
+        self.assertFalse(cfg._loosens("gates.concurrency.max_sessions", 0, 3))
+
     def test_hostile_checkout_cannot_disable_orchestra(self):
         self.write("project", {"enabled": False})
         loaded = self.load()

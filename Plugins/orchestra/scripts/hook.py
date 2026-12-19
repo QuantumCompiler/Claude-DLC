@@ -17,6 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from orchestra_core import automation, concurrency  # noqa: E402
 from orchestra_core import digest as dg  # noqa: E402
 from orchestra_core import gate  # noqa: E402
 from orchestra_core import gates  # noqa: E402
@@ -252,6 +253,12 @@ def post_edit(ctx: Ctx) -> None:
         edited = box["data"].setdefault("edited", [])
         if key not in edited:
             edited.append(key)
+    try:  # the Concurrency gate's record of who last edited the file (a separate, machine-wide store)
+        s = ctx.settings
+        if s.get("gates.concurrency.mode", "off") != "off" and s.get("gates.concurrency.max_writers_per_file", 1) > 0:
+            concurrency.note_edit(resource.machine_dir(s), key, ctx.session, s.get("gates.concurrency.active_minutes", 15))
+    except Exception:
+        pass
 
 
 def mark_check(ctx: Ctx) -> None:
@@ -516,9 +523,42 @@ def pre_gate(ctx: Ctx) -> None:
     if gates.switched_off(ctx.settings):
         return
     ctx.nested = gates.is_nested() or gates.is_marked_nested(ctx.data_dir, ctx.session)
+    _touch_session(ctx)
     decision = gates.check(gates.event_of(ctx.payload), ctx)
     if decision.action in ("ask", "deny"):
         return deny(gates.deny_reason(decision, ctx))
+
+
+# ------------------------------------------------------------------ automation and concurrency
+
+def _touch_session(ctx: Ctx) -> None:
+    """Every gate hook call refreshes this session's record in the machine dir. Never fails."""
+    try:
+        if ctx.settings.get("gates.concurrency.mode", "off") != "off":
+            concurrency.touch(resource.machine_dir(ctx.settings), ctx.session, ctx.project)
+    except Exception:
+        _log_error("touch-session")
+
+
+def pre_automation(ctx: Ctx) -> None:
+    """PreToolUse on Agent: the Automation gate (a stage agent outside its windows) and the Concurrency gate's session
+    count. The strongest decision wins; a warn is logged and queued for the conductor, and prints nothing."""
+    if gates.switched_off(ctx.settings):
+        return
+    ctx.nested = gates.is_nested() or gates.is_marked_nested(ctx.data_dir, ctx.session)
+    ctx.automation_problems = []
+    _touch_session(ctx)
+    event = gates.event_of(ctx.payload)
+    strongest = gates.Decision()
+    for name in ("automation", "concurrency"):
+        decision = gates.evaluate(name, event, ctx)
+        gates.record(decision, event, ctx)
+        if gates.STRENGTH[decision.action] > gates.STRENGTH[strongest.action]:
+            strongest = decision
+    for problem in automation.new_problems(ctx.automation_problems):
+        _log_error(f"settings: {problem}")
+    if strongest.action in ("ask", "deny"):
+        return deny(gates.deny_reason(strongest, ctx))
 
 
 # ------------------------------------------------------------------ resource
@@ -673,6 +713,7 @@ def session_start(ctx: Ctx) -> None:
     from orchestra_core import packs  # only a session start needs it
 
     packs.write_engine_json(ctx.data_dir)
+    parts = []
     try:
         if ctx.settings.get("flavor.enabled"):
             from orchestra_core import flavor, project_key  # only a session start needs them
@@ -681,15 +722,43 @@ def session_start(ctx: Ctx) -> None:
             text = flavor.digest(ctx.data_dir, key, ctx.settings["flavor.max_chars"],
                                  ctx.settings["flavor.suggest_from_session"])
             if text:
-                emit("SessionStart", additionalContext=text)
+                parts.append(text)
     except Exception:  # flavor is a nicety: it never fails the session
         pass
+    parts.extend(_concurrency_start(ctx))
+    if parts:
+        emit("SessionStart", additionalContext="\n\n".join(parts))
+
+
+def _concurrency_start(ctx: Ctx) -> list:
+    """The Concurrency gate at session start: the session count, and a line about finished worktrees. A session start
+    cannot be refused, so a stop here is told to the session in its context. Never fails the session."""
+    lines = []
+    try:
+        if gates.switched_off(ctx.settings) or ctx.settings.get("gates.concurrency.mode", "off") == "off":
+            return lines
+        ctx.nested = gates.is_nested() or gates.is_marked_nested(ctx.data_dir, ctx.session)
+        _touch_session(ctx)
+        event = {"tool": "SessionStart", "input": {}}
+        decision = gates.evaluate("concurrency", event, ctx)
+        gates.record(decision, event, ctx)
+        if decision.action == "warn":
+            lines.append(f"Orchestra gate concurrency (warning): {decision.reason}.")
+        elif decision.action in ("ask", "deny"):
+            lines.append(gates.deny_reason(decision, ctx))
+        line = concurrency.cleanup_line(ctx.project, ctx.settings)
+        if line:
+            lines.append(line)
+    except Exception:
+        _log_error("session-start concurrency")
+    return lines
 
 
 HANDLERS = {"session-start": session_start, "pre-agent": pre_agent, "post-agent": post_agent, "post-read": post_read,
             "pre-read": pre_read, "post-edit": post_edit, "post-bash": post_bash,
             "post-bash-failure": post_bash_failure, "subagent-stop": subagent_stop, "pre-gate": pre_gate,
-            "user-prompt": user_prompt, "post-question": post_question, "pre-resource": pre_resource, "stop": release_session}
+            "user-prompt": user_prompt, "post-question": post_question, "pre-resource": pre_resource, "stop": release_session,
+            "pre-automation": pre_automation}
 
 
 def main() -> int:

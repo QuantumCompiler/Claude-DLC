@@ -402,11 +402,43 @@
     },
     "gates.automation.mode": {
       "default": "warn",
-      "comment": "Gate Automation (not built yet): off, warn, ask or enforce."
+      "comment": "Gate Automation: off, warn, ask or enforce. Decides when an automated agent may run: an Orchestra run starting, or a Foundry, Charter or Orchestra stage agent. Your own interactive session is never held back. It does nothing until you set windows, quiet_hours or weekdays_only."
+    },
+    "gates.automation.windows": {
+      "default": [],
+      "comment": "Gate Automation: when automated work may run, as text like 'Mon-Fri 08:00-22:00' (days and an HH:MM-HH:MM range, either part optional). Empty means always. A project file that adds a window or empties the list is ignored until you accept it."
+    },
+    "gates.automation.quiet_hours": {
+      "default": [],
+      "comment": "Gate Automation: times automated work may not run, as text like '22:00-07:00' (a range may cross midnight). Quiet hours win over windows. A project file that removes one is ignored until you accept it."
+    },
+    "gates.automation.weekdays_only": {
+      "default": false,
+      "comment": "Gate Automation: true keeps automated work off on Saturday and Sunday. A project file that turns it off is ignored until you accept it."
+    },
+    "gates.automation.applies_to": {
+      "default": ["engine", "agent"],
+      "comment": "Gate Automation: what the gate covers. 'engine' is an Orchestra implementation, flow or conduct unit run starting; 'agent' is a stage agent started with the Agent tool. A project file that removes one is ignored until you accept it."
     },
     "gates.concurrency.mode": {
       "default": "warn",
-      "comment": "Gate Concurrency (not built yet): off, warn, ask or enforce."
+      "comment": "Gate Concurrency: off, warn, ask or enforce. Limits how many sessions work at once on this machine and stops two sessions editing one file. A project file that lowers it is ignored until you accept it."
+    },
+    "gates.concurrency.max_sessions": {
+      "default": 0,
+      "comment": "Gate Concurrency: the most sessions that may be active at once, counted across the machine. 0 means no cap. A project file that raises it, or sets 0, is ignored until you accept it."
+    },
+    "gates.concurrency.max_writers_per_file": {
+      "default": 1,
+      "comment": "Gate Concurrency: the most active sessions that may edit one file. 0 means no check. A project file that raises it is ignored until you accept it."
+    },
+    "gates.concurrency.active_minutes": {
+      "default": 15,
+      "comment": "Gate Concurrency: a session counts as active, and its edit as recent, for this many minutes after its last tool call. A project file that shortens it is ignored until you accept it."
+    },
+    "gates.concurrency.cleanup": {
+      "default": "report",
+      "comment": "Gate Concurrency: 'report' adds one line at session start naming finished worktrees (merged into origin/main) that can be removed; it never removes any. 'off' says nothing. A project file that sets off is ignored until you accept it."
     },
     "gates.escalation.mode": {
       "default": "warn",

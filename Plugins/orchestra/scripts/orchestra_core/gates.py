@@ -1,7 +1,8 @@
 """Orchestra gates: built-in policies that decide when work may proceed, when it must stop and ask, and who is told.
 
-`evaluate(gate, event, ctx)` returns a Decision. PR 1 builds four gates: question, destructive, config and outward;
-the other eight are known to the settings store but decide nothing yet.
+`evaluate(gate, event, ctx)` returns a Decision. Built so far: question, destructive, config, outward, automation and
+concurrency (the last two use automation.py and concurrency.py); the rest are known to the settings store but decide
+nothing yet.
 
 An event is {"tool": <tool name>, "input": <tool input>}. A ctx has settings (the effective flat settings), data_dir,
 project, session and nested (True in a session a conductor started).
@@ -24,6 +25,7 @@ import contextlib
 import fcntl
 import fnmatch
 import hashlib
+import importlib
 import json
 import os
 import re
@@ -33,7 +35,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-BUILT = ("question", "destructive", "config", "outward")
+BUILT = ("question", "destructive", "config", "outward", "automation", "concurrency")
 KNOWN = ("question", "budget", "plan_limit", "mr", "outward", "destructive", "automation", "concurrency", "config",
          "escalation", "fix_round", "scope", "resource")
 BACKUP_SUFFIX = ".orchestra-backup"
@@ -452,7 +454,71 @@ def outward(event: dict, ctx) -> Decision:
                     ["go ahead", "change it", "do not do it"], "outward", _ident("outward", what))
 
 
-GATE_FUNCTIONS = {"question": question, "destructive": destructive, "config": config, "outward": outward}
+def _sibling(name: str):
+    """A module next to this one, whether this file is imported as part of the package or run as a script."""
+    return importlib.import_module(f"{__package__}.{name}" if __package__ else name)
+
+
+def automation(event: dict, ctx) -> Decision:
+    """When an automated agent may run. Applies to a stage agent started with the Agent tool; a run start is checked
+    by orchestra.py with the same `automation_check`."""
+    if event["tool"] != "Agent":
+        return Decision(gate="automation")
+    sub = str(event["input"].get("subagent_type") or "")
+    mod = _sibling("automation")
+    if not mod.is_stage_agent(sub) or not mod.applies(ctx.settings, "agent"):
+        return Decision(gate="automation")
+    reason = mod.automation_check(ctx.settings, getattr(ctx, "now", None), getattr(ctx, "tz", None),
+                                  getattr(ctx, "automation_problems", None))
+    if reason is None:
+        return Decision(gate="automation")
+    return Decision(_stop(_mode(ctx, "automation"), "ask"), f"automated agents may not run now: {reason}",
+                    _notify(ctx, "automation"), ["go ahead", "wait until it opens", "do not run it"], "automation",
+                    _ident("automation", f"agent {sub}"))
+
+
+def concurrency(event: dict, ctx) -> Decision:
+    """Too many sessions at once (at an Agent call or a session start), or two sessions editing one file."""
+    try:
+        return _concurrency(event, ctx)
+    except Exception:  # counting never breaks a call
+        return Decision(gate="concurrency")
+
+
+def _concurrency(event: dict, ctx) -> Decision:
+    s, tool = ctx.settings, event["tool"]
+    mod, res = _sibling("concurrency"), _sibling("resource")
+    mdir = res.machine_dir(s)
+    minutes = s.get("gates.concurrency.active_minutes", 15)
+    mode, notify = _mode(ctx, "concurrency"), _notify(ctx, "concurrency")
+    if tool in EDIT_TOOLS:
+        limit = s.get("gates.concurrency.max_writers_per_file", 1)
+        path = event["input"].get("file_path") or event["input"].get("notebook_path")
+        if not path or limit <= 0:
+            return Decision(gate="concurrency")
+        target = Path(path).expanduser()
+        target = (target if target.is_absolute() else Path(ctx.project) / target).resolve()
+        others = mod.other_writers(mdir, target, ctx.session, minutes)
+        if len(others) + 1 <= limit:
+            return Decision(gate="concurrency")
+        return Decision(_stop(mode, "ask"), f"session {others[0]} is also editing this file ({target.name})", notify,
+                        ["go ahead", "wait for the other session", "do not edit it"], "concurrency",
+                        _ident("concurrency", f"edit {target}"))
+    if tool in ("Agent", "SessionStart"):
+        cap = s.get("gates.concurrency.max_sessions", 0)
+        if cap <= 0:
+            return Decision(gate="concurrency")
+        n = mod.count(mdir, minutes, ctx.session)
+        if n <= cap:
+            return Decision(gate="concurrency")
+        return Decision(_stop(mode, "ask"), f"{n} sessions are working at once (the limit is {cap})", notify,
+                        ["go ahead", "wait for a session to finish", "do not start it"], "concurrency",
+                        _ident("concurrency", f"sessions {ctx.session}"))
+    return Decision(gate="concurrency")
+
+
+GATE_FUNCTIONS = {"question": question, "destructive": destructive, "config": config, "outward": outward,
+                  "automation": automation, "concurrency": concurrency}
 
 
 # ------------------------------------------------------------------ evaluate and record

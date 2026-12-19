@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.47.0
+
+- **The bench takes a repeat count.** `bench/run.sh <task> <on|off|both> [repeats]` and the `port-regex-partial`
+  runner (`all [repeats]`) repeat a run, default 5, alternating the arms one after another without anyone present; a
+  failed run is reported and the next goes on. `bench/report.py` shows each arm's mean, min-max and number of runs,
+  and marks a difference "within spread" when the two arms' ranges overlap (the ledger's comparison uses the same
+  rule), since two runs per arm could not separate effects under about 20%.
+
 ## 0.46.0
 
 - **The bench report's overhead table shows each headless stage.** `bench/report.py` reads
@@ -23,11 +31,18 @@
 
 ## 0.43.0
 
-- **The bench takes a repeat count.** `bench/run.sh <task> <on|off|both> [repeats]` and the `port-regex-partial`
-  runner (`all [repeats]`) repeat a run, default 5, alternating the arms one after another without anyone present; a
-  failed run is reported and the next goes on. `bench/report.py` shows each arm's mean, min-max and number of runs,
-  and marks a difference "within spread" when the two arms' ranges overlap (the ledger's comparison uses the same
-  rule), since two runs per arm could not separate effects under about 20%.
+- **The Automation gate.** `gates.automation.*` says when an automated agent may run: `windows` (like
+  `Mon-Fri 08:00-22:00`), `quiet_hours` (like `22:00-07:00`, crossing midnight, winning over windows), `weekdays_only`
+  and `applies_to` (`engine` for a run start, `agent` for a Foundry, Charter or Orchestra stage agent). It is checked at
+  `run-start`, `implement-start`, `build-start` and `flow-start`, and by a new PreToolUse `Agent` hook,
+  `pre-automation`. Your own interactive session is never held back. Default mode is `warn`, and with no windows it
+  does nothing.
+- **The Concurrency gate.** `gates.concurrency.*` keeps a machine-wide record of active sessions and of who last edited
+  each file, in the Resource gate's machine folder. `max_sessions` caps sessions (0 is no cap), `max_writers_per_file`
+  stops two active sessions editing one file, `active_minutes` says how long a session counts, and `cleanup: report`
+  adds one line at session start naming finished worktrees already merged into `origin/main` (it never removes any).
+- **Settings.** A project file that loosens either gate (a higher cap or 0, more windows, fewer quiet hours, a shorter
+  `active_minutes`, `cleanup: off`) is ignored until you accept it.
 
 ## 0.42.0
 
