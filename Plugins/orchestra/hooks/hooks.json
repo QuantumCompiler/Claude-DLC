@@ -79,7 +79,7 @@
               "${CLAUDE_PLUGIN_ROOT}/scripts/hook.py",
               "pre-gate"
             ],
-            "timeout": 10
+            "timeout": 90
           },
           {
             "type": "command",

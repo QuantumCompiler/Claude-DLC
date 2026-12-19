@@ -148,6 +148,42 @@ class DecideTest(unittest.TestCase):
         self.assertEqual(self.decide(FakeRun(RED, rollup=none))["action"], "ask")
         self.assertEqual(self.decide(FakeRun(PENDING, rollup=none))["action"], "ask")
 
+    def test_empty_checks_with_workflows_are_pending_then_ask(self):
+        flows = Path(self.project) / ".github" / "workflows"
+        flows.mkdir(parents=True)
+        (flows / "ci.yml").write_text("on: push\n")
+        none = json.dumps({"statusCheckRollup": []})
+        slept = []
+        run = FakeRun(None, rollup=none)
+        mr.CI_WAIT_S, mr.CI_POLL_S = 0.05, 0.01
+        self.addCleanup(lambda: setattr(mr, "CI_WAIT_S", 60) or setattr(mr, "CI_POLL_S", 5))
+        verdict = mr.decide(self.info, self.settings(**{"gates.mr.who": "session_after_checks"}), self.project, None,
+                            run, [self.foundry], sleep=slept.append)
+        self.assertEqual(verdict["action"], "ask")
+        self.assertIn("workflows but no checks", verdict["reason"])
+        self.assertTrue(slept)
+
+    def test_checks_that_appear_during_the_wait_are_used(self):
+        flows = Path(self.project) / ".github" / "workflows"
+        flows.mkdir(parents=True)
+        (flows / "ci.yml").write_text("on: push\n")
+        none = json.dumps({"statusCheckRollup": []})
+        ok = json.dumps({"statusCheckRollup": [{"name": "build", "conclusion": "SUCCESS"}]})
+        run = FakeRun(None, rollup=none)
+        def sleep(_):
+            run.rollup = ok
+        verdict = mr.decide(self.info, self.settings(**{"gates.mr.who": "session_after_checks"}), self.project, None,
+                            run, [self.foundry], sleep=sleep)
+        self.assertEqual(verdict["action"], "allow", verdict["reason"])
+
+    def test_no_workflows_passes_at_once_without_waiting(self):
+        slept = []
+        none = json.dumps({"statusCheckRollup": []})
+        verdict = mr.decide(self.info, self.settings(**{"gates.mr.who": "session_after_checks"}), self.project, None,
+                            FakeRun(None, rollup=none), [self.foundry], sleep=slept.append)
+        self.assertEqual(verdict["action"], "allow", verdict["reason"])
+        self.assertFalse(slept)
+
     def test_ci_off_skips_the_check(self):
         run = FakeRun(None)
         self.assertEqual(self.decide(run, **{"gates.mr.require_ci_green": False})["action"], "allow")
