@@ -305,13 +305,26 @@ class Breakdown:
             "end": self.end,
             "by_model_usd": money(self.by_model),
             "by_agent": {
-                a: {"models": sorted(v["models"]), "usd": str(v["cost"])}
+                a: {"models": sorted(v["models"]), "usd": str(v["cost"]),
+                    **({"first_call": v["first_call"]} if "first_call" in v else {})}
                 for a, v in self.by_agent.items()
             },
             "by_kind_usd": money(self.by_kind),
             "tokens_by_kind": dict(self.tokens_by_kind),
             "tokens_by_model_kind": {m: dict(v) for m, v in self.tokens_by_model.items()},
         }
+
+
+def first_call_record(call: Call, cost: dict) -> dict:
+    """An agent's first call: its cache write (5-minute and 1-hour apart) and cache read, with the dollars the
+    cache write and read cost. That write is the harness overhead: Claude Code's prompt and tools, not the work."""
+    t = call.tokens
+    return {
+        "cache_write_5m": t["cache_write_5m"],
+        "cache_write_1h": t["cache_write_1h"],
+        "cache_read": t["cache_read"],
+        "overhead_usd": str(cost["cache_write_5m"] + cost["cache_write_1h"] + cost["cache_read"]),
+    }
 
 
 def cost_of_calls(calls: list[Call], rates: dict) -> Breakdown:
@@ -326,6 +339,8 @@ def cost_of_calls(calls: list[Call], rates: dict) -> Breakdown:
         agent = b.by_agent.setdefault(call.agent, {"models": set(), "cost": zero})
         agent["models"].add(call.model)
         agent["cost"] += c
+        if "first_call" not in agent:
+            agent["first_call"] = first_call_record(call, cost)
         for kind, v in cost.items():
             if v or kind in KINDS:
                 b.by_kind[kind] = b.by_kind.get(kind, zero) + v

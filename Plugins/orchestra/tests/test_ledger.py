@@ -239,3 +239,41 @@ class SessionTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FirstCallSplit(unittest.TestCase):
+    def test_first_call_cache_split_is_recorded_per_agent(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "s.jsonl"
+            write_jsonl(p, [
+                record(msg_id="a", w1=3000, w5=500, read=100, out=10),
+                record(msg_id="b", w1=200, read=3600, out=50),
+            ])
+            calls = ledger.read_calls(p, "main")
+            b = ledger.cost_of_calls(calls, RATES).as_dict()
+            f = b["by_agent"]["main"]["first_call"]
+            self.assertEqual((f["cache_write_5m"], f["cache_write_1h"], f["cache_read"]), (500, 3000, 100))
+            first = ledger.price_call(calls[0], RATES)
+            want = first["cache_write_5m"] + first["cache_write_1h"] + first["cache_read"]
+            self.assertEqual(Decimal(f["overhead_usd"]), want)
+            self.assertLess(Decimal(f["overhead_usd"]), Decimal(b["by_agent"]["main"]["usd"]))
+
+
+class PrefixReport(unittest.TestCase):
+    def test_report_table_shows_overhead_next_to_cost(self):
+        import importlib.util
+        root = Path(__file__).resolve().parents[1]
+        spec = importlib.util.spec_from_file_location("bench_report2", root / "bench" / "report.py")
+        rep = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(rep)
+        with tempfile.TemporaryDirectory() as d:
+            data = Path(d)
+            folder = data / "runs" / "port-regex-partial"
+            folder.mkdir(parents=True)
+            rec = {"orchestra": "on", "check": "pass", "total_usd": "1.00", "session_id": "abcdef123456",
+                   "tokens_by_kind": {"cache_read": 1},
+                   "by_agent": {"main": {"usd": "0.50", "models": [], "first_call": {
+                       "cache_write_5m": 0, "cache_write_1h": 4000, "cache_read": 0, "overhead_usd": "0.10"}}}}
+            (folder / "x-on-abcdef12.json").write_text(json.dumps(rec))
+            table = rep.prefix_table(data)
+            self.assertIn("| 0 / 4,000 / 0 | $0.10 | $0.50 | 20% |", table)

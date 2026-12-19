@@ -82,7 +82,27 @@ def main() -> int:
             t = r["tokens_by_kind"]
             print(f"| {r['session_id'][:8]} | {task} | {r['orchestra']} | {usd(r['total_usd'])} | {tokens(r):,} | "
                   f"{t['cache_read']:,} | {t['output']:,} | runs/{task}/ |")
+
+    print()
+    print(prefix_table(data))
     return 0
+
+
+def prefix_table(data: Path) -> str:
+    """Per agent in each run record: the first call's harness overhead next to the agent's whole cost."""
+    lines = ["| Run | Task | Agent | First call: 5m write / 1h write / read | Harness overhead | Agent cost | Overhead share |",
+             "| --- | --- | --- | --- | --- | --- | --- |"]
+    for _, task in SIZES + PARTS:
+        for r in runs.load_runs(data, task):
+            for agent, a in (r.get("by_agent") or {}).items():
+                f = a.get("first_call")
+                if not f:
+                    continue
+                oh, tot = Decimal(f["overhead_usd"]), Decimal(a["usd"])
+                share = f"{oh / tot * 100:.0f}%" if tot else "-"
+                lines.append(f"| {r['session_id'][:8]} | {task} | {agent} | {f['cache_write_5m']:,} / "
+                             f"{f['cache_write_1h']:,} / {f['cache_read']:,} | {usd(oh)} | {usd(tot)} | {share} |")
+    return "\n".join(lines)
 
 
 if __name__ == "__main__":
