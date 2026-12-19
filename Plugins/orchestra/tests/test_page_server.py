@@ -250,6 +250,108 @@ class OpenArtifactTest(unittest.TestCase):
             self.ps.subprocess.run, self.ps.sys.platform = old_run, old_platform
 
 
+def make_atlas_project(base: Path) -> tuple[Path, Path]:
+    """A registry with one project whose docs/atlas holds a build; returns (hub folder, project folder)."""
+    project = base / 'project'
+    (project / 'docs' / 'atlas' / 'tickets').mkdir(parents=True)
+    (project / '.claude' / 'charter').mkdir(parents=True)
+    (project / '.claude' / 'charter' / 'atlas.json').write_text('{"out": "docs/atlas"}')
+    (project / 'docs' / 'atlas' / 'index.html').write_text('<html><body><a href="https://x.test">x</a></body></html>')
+    (project / 'docs' / 'atlas' / 'tickets' / 'x.json').write_text('{"id": "x"}')
+    (project / 'docs' / 'atlas' / 'run.py').write_text('print(1)')
+    (project / 'docs' / 'secret.txt').write_text('outside the atlas')
+    (base / 'outside.txt').write_text('outside the project')
+    (project / 'docs' / 'atlas' / 'link.txt').symlink_to(base / 'outside.txt')
+    folder = base / 'hub' / 'projects' / 'demo-key'
+    folder.mkdir(parents=True)
+    (folder / 'orchestra.json').write_text(json.dumps({
+        'project': {'name': 'Demo', 'paths': [str(project)]}, 'plugin': 'orchestra', 'last_used': '2026-01-01'}))
+    return base / 'hub', project
+
+
+class AtlasRouteTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        base = Path(self.tmp.name).resolve()
+        self.hub, self.project = make_atlas_project(base)
+        site = base / 'site'
+        site.mkdir()
+        (site / 'index.html').write_text('<html><meta name="token" content="__TOKEN__"></html>')
+        env = {**__import__('os').environ, 'CLAUDE_HUB_DIR': str(self.hub)}
+        self.proc = subprocess.Popen([sys.executable, str(SERVER), '--data', str(base / 'data'), '--project', str(self.project),
+                                      '--page', str(site / 'index.html'), '--idle', '3'], stdout=subprocess.PIPE, text=True, env=env)
+        self.port = json.loads(self.proc.stdout.readline())['port']
+
+    def tearDown(self):
+        if self.proc.poll() is None:
+            self.proc.kill()
+        self.proc.wait()
+        self.proc.stdout.close()
+        self.tmp.cleanup()
+
+    def get(self, path, method='GET'):
+        c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=20)
+        c.request(method, path, headers={'Host': f'127.0.0.1:{self.port}'})
+        r = c.getresponse()
+        out = r.status, {k.lower(): v for k, v in r.getheaders()}, r.read().decode()
+        c.close()
+        return out
+
+    def test_serves_the_atlas_without_a_token(self):
+        for path in ('/atlas/demo-key/', '/atlas/demo-key/index.html'):
+            status, headers, body = self.get(path)
+            self.assertEqual(status, 200)
+            self.assertIn("script-src 'unsafe-inline'", headers['content-security-policy'])
+            self.assertIn("frame-ancestors 'self'", headers['content-security-policy'])
+            self.assertIn("a.rel='noopener noreferrer'", body)
+            self.assertLess(body.index('<script>'), body.index('</body>'))
+        status, headers, body = self.get('/atlas/demo-key/tickets/x.json')
+        self.assertEqual((status, body, headers['content-type']), (200, '{"id": "x"}', 'application/json'))
+        self.assertIn("default-src 'none'", headers['content-security-policy'])
+
+    def test_refuses_what_is_not_the_atlas(self):
+        for path in ('/atlas/nope/', '/atlas/demo-key/../secret.txt', '/atlas/demo-key/%2e%2e/secret.txt',
+                     '/atlas/demo-key/link.txt', '/atlas/demo-key/run.py', '/atlas/demo-key/missing.json',
+                     '/atlas/../', '/atlas/%2e%2e/x'):
+            self.assertEqual(self.get(path)[0], 404, path)
+        self.assertIn(self.get('/atlas/demo-key/', method='POST')[0], (403, 404))
+
+    def test_a_hidden_project_still_serves(self):
+        (self.hub / 'projects' / 'demo-key' / 'hidden').touch()
+        self.assertEqual(self.get('/atlas/demo-key/')[0], 200)
+
+    def test_the_phone_needs_the_sign_in(self):
+        import os
+        import threading
+        from http.server import ThreadingHTTPServer
+        from unittest import mock
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        import page_server
+        from orchestra_core import phone
+        data = Path(self.tmp.name) / 'phone-data'
+        data.mkdir()
+        port_box = [0]
+        with mock.patch.dict(os.environ, {'CLAUDE_HUB_DIR': str(self.hub)}):
+            handler = page_server.make_handler('t', 'page', port_box, data, None, [0.0], ['127.0.0.1'], phone.Attempts())
+            server = ThreadingHTTPServer(('127.0.0.1', 0), handler)
+            port_box[0] = server.server_address[1]
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                def call(headers):
+                    c = http.client.HTTPConnection('127.0.0.1', port_box[0], timeout=20)
+                    c.request('GET', '/atlas/demo-key/', headers={'Host': f'127.0.0.1:{port_box[0]}', **headers})
+                    r = c.getresponse()
+                    r.read()
+                    c.close()
+                    return r.status
+
+                self.assertEqual(call({}), 403)
+                self.assertEqual(call({'Cookie': f"orchestra={phone.secret(data)['cookie']}"}), 200)
+            finally:
+                server.shutdown()
+                server.server_close()
+
+
 class ProjectPageLayoutTest(unittest.TestCase):
     """Source-level check only: no browser here, so the 375, 540 and 720px fit is checked by hand."""
 

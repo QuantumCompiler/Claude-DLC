@@ -130,7 +130,7 @@ export function ProjectPage({ hub, id }: { hub: HubData; id: string }) {
             {tiles.length > 0 && (
               <Grid min="200px">
                 {tiles.map(u => (
-                  <AtlasCard key={u.plugin} title={title(hub, u.plugin)} subtitle={<>Last used {when(u.last_used)}</>} url={u.url}>
+                  <AtlasCard key={u.plugin} title={title(hub, u.plugin)} subtitle={<>Last used {when(u.last_used)}</>} url={u.url} project={project.key} local={!!u.local}>
                     {summary(u.summary) ? <Mono>{summary(u.summary)}</Mono> : <span>Nothing to count yet.</span>}
                   </AtlasCard>
                 ))}
@@ -143,7 +143,8 @@ export function ProjectPage({ hub, id }: { hub: HubData; id: string }) {
                 <Card key={u.plugin} title={title(hub, u.plugin)} subtitle={<>Last used {when(u.last_used)}</>}>
                   <Stack gap={2}>
                     <span>{summary(u.summary) || 'Nothing to count yet.'}</span>
-                    {u.url && <ArtifactLink url={u.url}>Open the atlas</ArtifactLink>}
+                    {u.plugin === 'charter' && u.local && <a href={`#/charter/atlas/${encodeURIComponent(project.key)}`}>Open the atlas</a>}
+                    {u.url && <ArtifactLink url={u.url}>{u.plugin === 'charter' && u.local ? 'Open the artifact' : 'Open the atlas'}</ArtifactLink>}
                     {own && plugin && <a href={`#/${plugin.id}${u.route ? `/${u.route}` : ''}`}>Open {plugin.title}</a>}
                   </Stack>
                 </Card>

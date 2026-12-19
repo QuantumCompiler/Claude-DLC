@@ -248,6 +248,49 @@ def forward(app: dict, hub: Path, method: str, path: str, query: str, body: byte
 # ------------------------------------------------------------------ projects
 
 
+ATLAS_POLICY = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; "
+                "font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; "
+                "frame-ancestors 'self'")
+ATLAS_EXTENSIONS = ('.html', '.json', '.css', '.js', '.svg', '.png', '.jpg', '.ico', '.woff2', '.txt')
+
+
+def local_atlas(paths: list[str]) -> Path | None:
+    """The folder of the atlas Charter built in the first of these project paths that has one: the "out" of
+    <path>/.claude/charter/atlas.json, kept inside the project, with an index.html. Read only."""
+    for raw in paths:
+        try:
+            root = Path(raw).resolve()
+            if not root.is_dir():
+                continue
+            config = json.loads((root / '.claude' / 'charter' / 'atlas.json').read_text())
+            out = config.get('out') if isinstance(config, dict) else None
+            if not isinstance(out, str) or not out or out.startswith('/') or '..' in Path(out).parts:
+                continue
+            folder = (root / out).resolve()
+            if folder.is_relative_to(root) and (folder / 'index.html').is_file():
+                return folder
+        except (OSError, ValueError, RuntimeError):
+            continue
+    return None
+
+
+def atlas_file(paths: list[str], rel: str = '') -> tuple[bytes, str] | None:
+    """One file of that atlas folder (index.html by default) and its type; None for anything outside the folder
+    or of another kind than the atlas's own."""
+    folder = local_atlas(paths)
+    rel = rel or 'index.html'
+    if folder is None or rel.startswith('/') or '..' in rel.split('/') or '\\' in rel or '\0' in rel:
+        return None
+    try:
+        file = (folder / rel).resolve()
+        kind = file.suffix.lower()
+        if kind not in ATLAS_EXTENSIONS or not file.is_relative_to(folder) or not file.is_file():
+            return None
+        return file.read_bytes(), FILE_TYPES[kind]
+    except (OSError, ValueError):
+        return None
+
+
 def projects(hub: Path | None, only: set[str] | None = None) -> list[dict]:
     """Every project of the registry (<hub>/projects/<key>/<plugin>.json), most recently used first, with each
     installed plugin's summary there. `only`: the plugins to show."""
@@ -278,6 +321,8 @@ def projects(hub: Path | None, only: set[str] | None = None) -> list[dict]:
                             'url': url if url.startswith('https://claude.ai/') else '',
                             'last_used': str(d.get('last_used') or '')})
         # demo repositories and test runs, recorded before registering refused them
+        for entry in entries:
+            entry['local'] = entry['plugin'] == 'charter' and local_atlas(paths) is not None
         if entries and not (own and paths and all(map(pkey.throwaway, paths))):
             out.append({'key': folder.name, 'name': name or folder.name, 'paths': paths, 'last_used': last,
                         'hidden': (folder / HIDDEN).is_file(), 'plugins': entries})

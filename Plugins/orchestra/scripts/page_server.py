@@ -43,6 +43,11 @@ CUSTOM_CSS = 'custom.css'  # <data>/ui/custom.css: the person's own look, linked
 PAGE_POLICY = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
                "connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
 APP = Path(__file__).resolve().parent.parent / 'app'
+ATLAS_KEY = re.compile(r'^[A-Za-z0-9_.-]+$')  # a project key of the registry: one folder name
+# in the atlas's index.html: an address outside leaves the frame, in a new tab
+ATLAS_LINKS = ("<script>document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest("
+               "'a[href]');if(a&&/^https?:/i.test(a.getAttribute('href'))){a.target='_blank';"
+               "a.rel='noopener noreferrer'}},true)</script>")
 
 
 ARTIFACT_URL = re.compile(r'https://claude\.ai/(?:code/)?artifact/([A-Za-z0-9_-]{8,64})/?')
@@ -187,6 +192,31 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._json(404, {'error': 'not found'})
             return self._send(200, found[0], found[1])
 
+        def _atlas(self, path: str):
+            """/atlas/<project key>/<file>: the atlas Charter built inside that project, read only. No token (the page
+            is loaded in a frame and fetches relative files); the host check and sign-in still apply."""
+            key, _, rel = unquote(path[len('/atlas/'):]).partition('/')
+            if not ATLAS_KEY.match(key):
+                return self._json(404, {'error': 'not found'})
+            row = next((p for p in hub.projects(pkey.hub_root(data_dir), only=None) if p['key'] == key), None)
+            found = hub.atlas_file(row['paths'], rel) if row else None
+            if found is None:
+                return self._json(404, {'error': 'not found'})
+            body, kind = found
+            if rel in ('', 'index.html'):
+                text = body.decode('utf-8', 'replace')
+                at = text.rfind('</body>')
+                text = text + ATLAS_LINKS if at < 0 else text[:at] + ATLAS_LINKS + text[at:]
+                body = text.encode()
+            self.send_response(200)
+            self.send_header('Content-Type', kind)
+            self.send_header('Content-Length', str(len(body)))
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            self.send_header('Content-Security-Policy', hub.ATLAS_POLICY)  # every file of the atlas, not only html
+            self.end_headers()
+            self.wfile.write(body)
+
         def _custom_css(self) -> bytes | None:
             """The person's own look, <data>/ui/custom.css, or None when there is none. No other file of ui/ is read."""
             try:
@@ -278,6 +308,11 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                     return self._json(403, {'error': 'forbidden'})
                 seen[0] = time.monotonic()
                 return self._asset(urlparse(self.path).path)
+            if urlparse(self.path).path.startswith('/atlas/'):
+                if not self._allowed(need_token=False):
+                    return self._json(403, {'error': 'forbidden'})
+                seen[0] = time.monotonic()
+                return self._atlas(urlparse(self.path).path)
             # A preview server (--preview) hands its page, token included, to anything on this computer.
             open_page = preview and urlparse(self.path).path == '/'
             if not self._allowed(need_token=not open_page):
