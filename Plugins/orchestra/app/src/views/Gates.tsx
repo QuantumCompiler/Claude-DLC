@@ -32,14 +32,14 @@ const GATES: { id: string; name: string; built: boolean; decides: string }[] = [
   { id: 'config', name: 'Config', built: true, decides: 'Edits to CLAUDE.md, settings and memory.' },
   { id: 'outward', name: 'Outward', built: true, decides: 'Anything that leaves the machine.' },
   { id: 'resource', name: 'Resource', built: true, decides: 'How much heavy work the machine takes at once, across every session.' },
-  { id: 'mr', name: 'MR', built: false, decides: 'Who may merge, and what must be true first.' },
+  { id: 'mr', name: 'MR', built: true, decides: 'Who may merge, and what must be true first.' },
   { id: 'budget', name: 'Budget', built: false, decides: 'Spend per run, session or day.' },
   { id: 'plan_limit', name: 'Plan-limit', built: false, decides: 'The 5-hour and weekly percent of your plan.' },
-  { id: 'automation', name: 'Automation', built: false, decides: 'When an automated agent may run.' },
-  { id: 'concurrency', name: 'Concurrency', built: false, decides: 'Sessions at once, and cleanup.' },
+  { id: 'automation', name: 'Automation', built: true, decides: 'When an automated agent may run.' },
+  { id: 'concurrency', name: 'Concurrency', built: true, decides: 'Sessions at once, and cleanup.' },
   { id: 'escalation', name: 'Escalation', built: false, decides: 'When a stage may use a stronger model or higher effort.' },
   { id: 'fix_round', name: 'Fix-round', built: false, decides: 'How many fix rounds.' },
-  { id: 'scope', name: 'Scope', built: false, decides: 'Growth past declared files or a size limit.' },
+  { id: 'scope', name: 'Scope', built: true, decides: 'Growth past declared files or a size limit.' },
 ]
 
 const MODE_LABELS: Record<string, string> = { off: 'Off', warn: 'Warn (log only)', ask: 'Ask (stop and ask)', enforce: 'Enforce (block)' }
@@ -60,11 +60,21 @@ const LABELS: Record<string, string> = {
   'gates.resource.min_free_ram_pct': 'Wait below this free memory (%)', 'gates.resource.max_load_x100': 'Wait above this load per core (x100)',
   'gates.resource.min_free_disk_gb': 'Wait below this free disk (GB)', 'gates.resource.classes': 'Heavy commands (class:pattern)',
   'gates.resource.machine_dir': 'Shared folder',
+  'gates.mr.who': 'Who may merge', 'gates.mr.require_ci_green': 'Require CI to be green',
+  'gates.mr.block_on_critical': 'Block on open Critical findings', 'gates.mr.require_review': 'Require a Foundry review',
+  'gates.mr.device_checks_required': 'Device checks you must have done', 'gates.mr.default_branches': 'Branches that count as default',
+  'gates.automation.windows': 'Allowed windows (e.g. Mon-Fri 08:00-22:00)', 'gates.automation.quiet_hours': 'Quiet hours (e.g. 22:00-07:00)',
+  'gates.automation.weekdays_only': 'Weekdays only', 'gates.automation.applies_to': 'Applies to (engine, agent)',
+  'gates.concurrency.max_sessions': 'Most sessions at once (0 = no limit)', 'gates.concurrency.max_writers_per_file': 'Most sessions editing one file (0 = no check)',
+  'gates.concurrency.active_minutes': 'A session counts as active for (minutes)', 'gates.concurrency.cleanup': 'Finished worktrees',
+  'gates.scope.max_extra_files': 'Most files outside the declared area', 'gates.scope.max_changed_lines': 'Most changed lines (0 = no limit)',
+  'gates.scope.at_limit': 'At the limit',
 }
 
 const CHOICE_LABELS: Record<string, string> = {
   conductor: 'Conductor', session: 'The session', digest: 'Digest', none: 'No one',
   allow: 'Allow', ask: 'Ask', deny: 'Deny', refuse: 'Refuse', wait: 'Wait',
+  user: 'Only me', session_after_checks: 'The session, once CI is green', stop: 'Stop the run', off: 'Off', report: 'Report them',
 }
 
 const ACTION_TONES: Record<string, 'neutral' | 'warn' | 'accent' | 'bad'> = { allow: 'neutral', warn: 'warn', ask: 'accent', deny: 'bad' }
