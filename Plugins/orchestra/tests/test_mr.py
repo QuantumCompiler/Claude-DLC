@@ -22,8 +22,9 @@ PENDING = json.dumps([{"name": "build", "state": "IN_PROGRESS", "bucket": "pendi
 class FakeRun:
     """Stands in for gh and git: `checks` is what `gh pr checks` prints (None: it cannot run)."""
 
-    def __init__(self, checks=None, branch="feat", rollup=None):
+    def __init__(self, checks=None, branch="feat", rollup=None, files=None):
         self.checks, self.branch, self.rollup, self.calls = checks, branch, rollup, []
+        self.files = None if files is None else json.dumps({"files": [{"path": f} for f in files]})
 
     def __call__(self, args, cwd, timeout):
         self.calls.append(list(args))
@@ -32,7 +33,7 @@ class FakeRun:
         if args[:3] == ["gh", "pr", "checks"]:
             return self.checks
         if args[:3] == ["gh", "pr", "view"]:
-            return self.rollup
+            return self.files if args[-1] == "files" else self.rollup
         return None
 
 
@@ -175,6 +176,62 @@ class DecideTest(unittest.TestCase):
         verdict = mr.decide(self.info, self.settings(**{"gates.mr.who": "session_after_checks"}), self.project, None,
                             run, [self.foundry], sleep=sleep)
         self.assertEqual(verdict["action"], "allow", verdict["reason"])
+
+    INK = ("on:\n  pull_request:\n    paths:\n      - 'Ink/mod/**'\n      - 'Ink/package.json'\n"
+           "      - 'Plugins/*/vendor/ink-mod/**'\npermissions:\n  contents: read\n")
+    STORE = "name: store\non:\n  pull_request:\n    paths: ['Store/counsel-review/**']\n"
+
+    def path_filtered(self, files, workflows=None):
+        flows = Path(self.project) / ".github" / "workflows"
+        flows.mkdir(parents=True)
+        for name, text in (workflows or {"ink.yml": self.INK, "store.yml": self.STORE}).items():
+            (flows / name).write_text(text)
+        mr.CI_WAIT_S, mr.CI_POLL_S = 0.05, 0.01
+        self.addCleanup(lambda: setattr(mr, "CI_WAIT_S", 60) or setattr(mr, "CI_POLL_S", 5))
+        slept = []
+        none = json.dumps({"statusCheckRollup": []})
+        verdict = mr.decide(self.info, self.settings(**{"gates.mr.who": "session_after_checks"}), self.project, None,
+                            FakeRun(None, rollup=none, files=files), [self.foundry], sleep=slept.append)
+        return verdict, slept
+
+    def test_workflows_that_do_not_cover_the_changed_files_pass_at_once(self):
+        verdict, slept = self.path_filtered(["Plugins/orchestra/scripts/hook.py", "docs/x.md"])
+        self.assertEqual(verdict["action"], "allow", verdict["reason"])
+        self.assertIn("no CI for these paths", verdict["reason"])
+        self.assertFalse(slept)
+
+    def test_a_workflow_that_covers_a_changed_file_waits_then_asks(self):
+        for files in (["Ink/mod/a.js", "docs/x.md"], ["Plugins/foundry/vendor/ink-mod/x.js"],
+                      ["Store/counsel-review/a/b.json"]):
+            Path(self.project).joinpath(".github").exists() and __import__("shutil").rmtree(Path(self.project) / ".github")
+            verdict, slept = self.path_filtered(files)
+            self.assertEqual(verdict["action"], "ask", files)
+            self.assertTrue(slept, files)
+
+    def test_paths_ignore_negation_and_unfiltered_workflows(self):
+        ignore = {"w.yml": "on:\n  push:\n    paths-ignore:\n      - 'docs/**'\n"}
+        verdict, slept = self.path_filtered(["docs/a.md", "docs/b/c.md"], ignore)
+        self.assertEqual(verdict["action"], "allow", verdict["reason"])
+        shutil_rm = __import__("shutil").rmtree
+        shutil_rm(Path(self.project) / ".github")
+        verdict, slept = self.path_filtered(["docs/a.md", "src/x.py"], ignore)
+        self.assertEqual(verdict["action"], "ask")
+        shutil_rm(Path(self.project) / ".github")
+        verdict, slept = self.path_filtered(["README.md"], {"w.yml": "on: [push, pull_request]\n"})
+        self.assertEqual(verdict["action"], "ask")
+        shutil_rm(Path(self.project) / ".github")
+        verdict, slept = self.path_filtered(["README.md"], {"w.yml": "on:\n  schedule:\n    - cron: '0 0 * * *'\n"})
+        self.assertEqual(verdict["action"], "allow", verdict["reason"])
+
+    def test_unreadable_filters_or_unknown_files_still_wait(self):
+        verdict, slept = self.path_filtered(["README.md"], {"w.yml": "name: x\njobs: {}\n"})  # no `on:` found
+        self.assertEqual(verdict["action"], "ask")
+        self.assertTrue(slept)
+        shutil_rm = __import__("shutil").rmtree
+        shutil_rm(Path(self.project) / ".github")
+        verdict, slept = self.path_filtered(None)  # gh could not list the files
+        self.assertEqual(verdict["action"], "ask")
+        self.assertTrue(slept)
 
     def test_no_workflows_passes_at_once_without_waiting(self):
         slept = []
