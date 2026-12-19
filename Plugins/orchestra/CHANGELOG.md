@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.40.0
+
+- **A yes given by answering a gate question now records.** The app writes the user's answers into the question call's
+  own input before the after-hook runs, so the check that ignored any call with `answers` also ignored every real
+  answer. The refusal of a call a model pre-filled stays where it belongs, before the call runs. A gate question that
+  records nothing now leaves a line in the gate log (`approval`, `ignored`) with what the tool returned, so a
+  different result shape can be seen instead of guessed.
+
 ## 0.38.0
 
 - **A stopped session can get its yes by asking the user a question.** A gate's stop now tells the model to ask with
