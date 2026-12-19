@@ -830,6 +830,9 @@ def cmd_flavor(args) -> int:
                 print("Usage: flavor dismiss <suggestion id>")
                 return 2
             print(f"Dismissed: {flavor.dismiss(data_dir, args.id)['id']}")
+        elif action == "import-memory":
+            queued, skipped = flavor.import_memory(data_dir, Path(args.root) if args.root else None)
+            print(f"Memory import: {queued} queued as suggestions, {skipped} skipped (already known).")
     except flavor.FlavorError as exc:
         print(f"Orchestra flavor could not {action}: {exc}")
         return 1
@@ -939,8 +942,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--wait", type=float, default=packs.STOP_WAIT_S, help="seconds to wait for the run to end")
 
     p = sub.add_parser("flavor", help="the user's flavor: how they like work done (list, add, edit, rm, suggest, "
-                                      "accept, dismiss, preview)")
-    p.add_argument("action", choices=["list", "add", "edit", "rm", "suggest", "accept", "dismiss", "preview"])
+                                      "accept, dismiss, preview, import-memory)")
+    p.add_argument("action", choices=["list", "add", "edit", "rm", "suggest", "accept", "dismiss", "preview",
+                                      "import-memory"])
+    p.add_argument("--root", help="with import-memory: the Claude folder to read memory from (default ~/.claude)")
     p.add_argument("id", nargs="?", help="an entry id (edit, rm) or suggestion id (accept, dismiss)")
     p.add_argument("--category")
     p.add_argument("--text")

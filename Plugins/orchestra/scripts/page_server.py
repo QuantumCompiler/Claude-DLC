@@ -379,8 +379,19 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
             if not isinstance(body, dict):
                 return self._json(400, {'error': 'expected a JSON object'})
             action = path[len('/api/flavor/'):]
-            if action not in ('add', 'edit', 'delete', 'accept', 'dismiss', 'override', 'switch-off'):
+            if action not in ('add', 'edit', 'delete', 'accept', 'dismiss', 'override', 'switch-off',
+                              'import-memory'):
                 return self._json(404, {'error': 'not found'})
+            if action == 'import-memory':
+                # reads the Claude memory folder (read only) and queues suggestions; "root" is optional
+                root = body.get('root')
+                try:
+                    if root is not None and not isinstance(root, str):
+                        raise flavor.FlavorError('root must be text')
+                    queued, skipped = flavor.import_memory(data_dir, Path(root) if root else None)
+                    return self._json(200, {'queued': queued, 'skipped': skipped})
+                except (flavor.FlavorError, cfg.SettingsError, OSError) as exc:
+                    return self._json(400, {'error': str(exc)})
             scope = body.get('scope', flavor.GLOBAL)
 
             def text_of(name, required=False):

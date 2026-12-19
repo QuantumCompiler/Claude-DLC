@@ -350,6 +350,8 @@ The app's Usage mode (below) reads that file, and only that file, for its "Plan 
 
 Flavor is a short, structured memory of how you like work done: UI, architecture, code style, process. Entries are one to three sentences, each a `rule` (always) or a `lean` (usually), kept in `<data folder>/flavor/` (`global.json`, `projects/<project key>.json`, `suggestions.json`; mode 0600). A project entry can override a global one or switch it off there. At a session start Orchestra gives the session a digest (rules first, within `flavor.max_chars`); with no entries, or `flavor.enabled` off, it prints nothing. The digest asks the session to record a correction with `orchestra.py flavor suggest`; a suggestion changes nothing until you `accept` it, and a dismissed one is not suggested again. Manage it with `orchestra.py flavor list | add | edit | rm | suggest | accept | dismiss | preview` (`--project` for this project's flavor, `--json` for `list` and `preview`). Entries never hold code or file contents.
 
+`orchestra.py flavor import-memory [--root <dir>]` (or **Import from Claude memory** on the Flavor tab) reads the `feedback` and `user` notes under `<root>/projects/*/memory/` (root default `~/.claude`) and queues each as a pending suggestion for you to accept or dismiss; notes already known are skipped. The memory files are only read, never changed.
+
 ## Switch it off
 
 - For one session: start Claude Code with `ORCHESTRA=off` in the environment, for example `ORCHESTRA=off claude`.
