@@ -3,11 +3,12 @@ import { BarList, Card, CollapsibleSection, DataTable, EmptyState, Grid, Mono, P
 import type { Column, DataColumn, DataSort } from '@ink/react'
 import { Loader } from '../Loader'
 import { usePoll, useScoped } from '../lib'
-import { PlanLimitsCard, UnitToggle, formatCost, useUnit } from '../unit'
+import { PlanLimitsCard, UnitToggle, formatCost, usePeriod, useUnit } from '../unit'
+import { asPeriod } from '../unitLogic'
 import s from './Costs.module.css'
 import {
-  TOKEN_KINDS, busiestDay, busiestModel, byModel, byProject, cost, costIn, dayKey, figureIn, foldColumns, kindTotals, mainModelIn,
-  modelCount, modelName, perDay, projectName, seriesFor, splitRecent, startOf, startedAt, totalTokens, usageTokens,
+  PERIODS, TOKEN_KINDS, periodColumns, periodNote, periodTitle, busiestDay, busiestModel, byModel, byProject, cost, costIn, dayKey, figureIn, foldColumns, kindTotals, mainModelIn,
+  modelCount, modelName, projectName, seriesFor, splitRecent, startOf, startedAt, totalTokens, usageTokens,
 } from './costsView'
 import type { Session, Unit } from './costsView'
 
@@ -169,16 +170,34 @@ export function hasMoney(sessions: Session[], unit: Unit = 'api'): boolean {
   return money > 0 || hasModelMoney
 }
 
-/** The "Cost per day" (API) or "Tokens per day" (Usage) columns of the last 14 days, stacked by model (or project). */
-export function CostPerDay({ sessions, by = 'model' }: { sessions: Session[]; by?: 'model' | 'project' }) {
+/** The "Time unit" switch of the cost chart: one shared setting, so Home's chart and Costs' chart follow it together. */
+function PeriodControl() {
+  const { period, setPeriod } = usePeriod()
+  const { saving } = useUnit()
+  return (
+    <Segmented label="Time unit" value={period} disabled={saving} onChange={v => setPeriod(asPeriod(v))}
+      options={PERIODS.map(p => ({ value: p.value, label: p.label }))} />
+  )
+}
+
+/** The cost (API) or token (Usage) columns for the chosen time unit, stacked by model (or project). With `control` it carries its own "Time unit" switch. */
+export function CostPerDay({ sessions, by = 'model', control = true }: { sessions: Session[]; by?: 'model' | 'project'; control?: boolean }) {
   const { unit } = useUnit()
+  const { period } = usePeriod()
   const series = seriesFor(sessions, by, unit)
-  const columns = foldColumns(perDay(sessions, by, 14, unit), series)
-  return <StackedColumns title={unit === 'usage' ? 'Tokens per day' : 'Cost per day'} columns={columns} series={series} format={v => formatCost(v, unit)} />
+  const columns = foldColumns(periodColumns(sessions, by, period, unit), series)
+  return (
+    <Stack gap={3}>
+      {control ? <div className={s.stackRow}><PeriodControl /></div> : null}
+      <StackedColumns title={periodTitle(period, unit)} columns={columns} series={series} format={v => formatCost(v, unit)} />
+      <span className={s.note}>{periodNote(period)}</span>
+    </Stack>
+  )
 }
 
 function Charts({ sessions, unit }: { sessions: Session[]; unit: Unit }) {
   const [by, setBy] = useState<'model' | 'project'>('model')
+  const { period } = usePeriod()
   if (!hasMoney(sessions, unit)) return null
   const word = unit === 'usage' ? 'Tokens' : 'Cost'
   const projects = byProject(sessions, unit)
@@ -189,15 +208,16 @@ function Charts({ sessions, unit }: { sessions: Session[]; unit: Unit }) {
       <Grid min="280px">
         <div className={s.wideChart}>
           <div className={s.chartHead}>
-            <h4 className={s.chartTitle}>{word} per day</h4>
+            <h4 className={s.chartTitle}>{periodTitle(period, unit)}</h4>
             <div className={s.stackRow}>
               <Stack row>
                 <Segmented label="Stack by" value={by} onChange={v => setBy(v as 'model' | 'project')}
                   options={[{ value: 'model', label: 'Model' }, { value: 'project', label: 'Project' }]} />
+                <PeriodControl />
               </Stack>
             </div>
           </div>
-          <CostPerDay sessions={sessions} by={by} />
+          <CostPerDay sessions={sessions} by={by} control={false} />
         </div>
         <BarList title={`${word} by project`} rows={projects} format={fmt} />
         <BarList title={`${word} by model`} rows={models} format={fmt} />

@@ -47,7 +47,10 @@ AT_LEAST_ONE = {"flows.max_depth", "flows.max_steps", "flows.budget_usd"}
 
 
 # Text settings that take one of a few words.
-CHOICES = {"display.unit": ("api", "usage")}
+CHOICES = {
+    "display.unit": ("api", "usage"),
+    "display.period": ("year", "month", "day", "hour", "run"),
+}
 
 
 def kind(default) -> str:

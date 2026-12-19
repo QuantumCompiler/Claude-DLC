@@ -6,7 +6,9 @@
 
 .wideChart { min-width: 0; }
 .wideChart h4:not(.chartTitle) { display: none; }
-.stackRow { min-width: 0; }
+.stackRow { min-width: 0; max-width: 100%; }
+.stackRow > * { flex-wrap: wrap; max-width: 100%; }
+.note { color: var(--ink-text-dim); font-size: var(--ink-text-s); }
 
 @media (min-width: 48rem) {
   .wideChart { grid-column: span 2; }

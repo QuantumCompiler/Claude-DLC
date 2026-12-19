@@ -172,6 +172,12 @@ class SettingsPageServerTest(unittest.TestCase):
         self.assertEqual(self.row(d, 'display.unit')['value'], 'usage')
         self.assertEqual(self.call('POST', '/api/settings', {'scope': 'user', 'set': {'display.unit': 'euros'}})[0], 400)
 
+    def test_display_period_saves_and_is_refused_when_wrong(self):
+        status, d = self.call('POST', '/api/settings', {'scope': 'user', 'set': {'display.period': 'hour'}})
+        self.assertEqual(status, 200)
+        self.assertEqual(self.row(d, 'display.period')['value'], 'hour')
+        self.assertEqual(self.call('POST', '/api/settings', {'scope': 'user', 'set': {'display.period': 'week'}})[0], 400)
+
     def test_exits_once_the_page_stops_checking_in(self):
         self.assertEqual(self.call('GET', '/api/ping')[0], 200)
         self.proc.wait(timeout=15)
