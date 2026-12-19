@@ -10,6 +10,7 @@ import { Costs } from './views/Costs'
 import { Measurements } from './views/Measurements'
 import { Activity } from './views/Activity'
 import { Flavor } from './views/Flavor'
+import { Gates } from './views/Gates'
 import { Settings } from './views/Settings'
 import { Frame } from './views/Frame'
 import { Linked } from './views/Linked'
@@ -26,6 +27,7 @@ const NAV: NavItem[] = [
   { id: 'activity', label: 'Activity', icon: 'list' },
   { id: 'projects', label: 'Projects', icon: 'bag' },
   { id: 'flavor', label: 'Flavor', icon: 'sparkle' },
+  { id: 'gates', label: 'Gates', icon: 'alert' },
   { id: 'settings', label: 'Settings', icon: 'gear' },
 ]
 const IDS = NAV.map(n => n.id)
@@ -107,6 +109,7 @@ export function App() {
   else if (current === 'projects' && p[1]) view = <Project.Provider value={p[1]}><ProjectPage hub={hub} id={p[1]} /></Project.Provider>
   else if (current === 'projects') view = <Projects hub={hub} />
   else if (current === 'flavor') view = <Flavor />
+  else if (current === 'gates') view = <Gates />
   else if (current === 'settings') view = <Settings />
   else view = <Home />
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.39.0
+
+- **A Gates page in the app.** One card per gate with its mode, a "built" or "not built yet" badge and, for the built
+  gates, its other settings under Details. A save bar saves to all projects or this project, and a project override
+  waiting for your yes is named in a banner.
+- **Recent decisions on the Gates page.** The last 50 gate decisions, newest first, from the new `/api/gates/log`
+  endpoint (not served to the phone). Settings no longer lists the `gates.*` rows; it points to the Gates page.
+
 ## 0.38.0
 
 - **A stopped session can get its yes by asking the user a question.** A gate's stop now tells the model to ask with
