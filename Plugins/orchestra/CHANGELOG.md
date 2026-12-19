@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.38.0
+
+- **A stopped session can get its yes by asking the user a question.** A gate's stop now tells the model to ask with
+  AskUserQuestion, naming `gate call <id>` in the question, with options such as `Approve once` and `Approve for this
+  run`; the user's real answer (read from the tool's result by a PostToolUse hook, never from model text) records the
+  yes. The typed line `approve <id> [once|run|project]` still works and is now found as a line of its own anywhere in
+  a message, so text the app puts before it no longer hides it; a line inside another session's message is ignored.
+- **No gate can block the way out.** `SendMessage`, the session send tool, `AskUserQuestion`, `ReadNotifications` and
+  `FetchInboxMessage` are never stopped by any gate in any mode, so a stopped session can always relay to the
+  conductor or ask the user.
+
 ## 0.37.0
 
 - **Sessions a conductor starts are marked for the gates by their first prompt.** The conduct brief now opens with
