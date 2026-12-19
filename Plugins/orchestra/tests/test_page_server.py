@@ -215,6 +215,10 @@ class SettingsPageServerTest(unittest.TestCase):
         self.assertEqual(d['five_hour']['used_percentage'], 42)
         self.assertNotIn('seven_day', d)  # its window has reset
         self.assertGreaterEqual(d['age_seconds'], 120)
+        self.assertTrue(d['fresh'])
+        (self.data / 'plan-limits.json').write_text(json.dumps({
+            'captured_at': time.time() - 3600, 'five_hour': {'used_percentage': 42, 'resets_at': soon}}))
+        self.assertFalse(self.call('GET', '/api/plan-limits')[1]['fresh'])
 
     def test_display_unit_saves_and_is_refused_when_wrong(self):
         status, d = self.call('POST', '/api/settings', {'scope': 'user', 'set': {'display.unit': 'usage'}})

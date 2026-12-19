@@ -59,6 +59,10 @@ AT_CAP_STRICTEST_FIRST = ("refuse", "wait", "ask")  # wait never asks, so it let
 CLEANUP_ACTIONS = ("off", "report")  # loosest first
 MR_WHO = ("user", "conductor", "session_after_checks")  # strictest first: the last lets the session merge itself
 SCOPE_AT_LIMIT = ("stop", "ask")  # strictest first
+PLAN_AT_STOP = ("stop", "finish_stage", "ask")  # strictest first
+# Plan-limit percentages: a higher one warns or stops later, so it lets more through.
+_PLAN_MORE_LOOSER = {"gates.plan_limit.five_hour_warn", "gates.plan_limit.five_hour_stop",
+                     "gates.plan_limit.weekly_warn", "gates.plan_limit.weekly_stop"}
 
 # Text settings that take one of a few words.
 CHOICES = {
@@ -72,6 +76,7 @@ CHOICES = {
     "gates.concurrency.cleanup": CLEANUP_ACTIONS,
     "gates.mr.who": MR_WHO,
     "gates.scope.at_limit": SCOPE_AT_LIMIT,
+    "gates.plan_limit.at_stop": ("ask", "finish_stage", "stop"),
 }
 
 # The user's own list of project overrides they said yes to: "<project key>:<setting key>".
@@ -137,6 +142,12 @@ def _loosens(key: str, base, value) -> bool:
         return MR_WHO.index(value) > MR_WHO.index(base)
     if key == "gates.scope.at_limit":
         return SCOPE_AT_LIMIT.index(value) > SCOPE_AT_LIMIT.index(base)
+    if key == "gates.plan_limit.at_stop":
+        return PLAN_AT_STOP.index(value) > PLAN_AT_STOP.index(base)
+    if key in _PLAN_MORE_LOOSER:
+        return value > base
+    if key == "gates.plan_limit.stale_minutes":
+        return value < base  # a reading is ignored sooner, so the gate is silent more often
     if key == "gates.scope.max_extra_files":
         return value > base
     if key == "gates.scope.max_changed_lines":

@@ -394,7 +394,31 @@
     },
     "gates.plan_limit.mode": {
       "default": "warn",
-      "comment": "Gate Plan-limit (not built yet): off, warn, ask or enforce."
+      "comment": "Gate Plan-limit: off, warn, ask or enforce. Reads the 5-hour and weekly percent the status line saves (it must be set up). Warn queues one conductor notice and tells the next session each time a window first reaches a warn or stop level; it never stops anything. Ask stops a stage agent's Agent call at a stop level and asks you; enforce does that for every Agent call. The engine ends an implementation run before its next stage (see at_stop). A project file that lowers the mode is ignored until you accept it."
+    },
+    "gates.plan_limit.five_hour_warn": {
+      "default": 80,
+      "comment": "Gate Plan-limit: the percent of the 5-hour window at which a warning is queued (a whole number, 1 to 100). Must not be above five_hour_stop; a bad pair is reported and the defaults (80 and 95) are used for it. A project file that raises it is ignored until you accept it."
+    },
+    "gates.plan_limit.five_hour_stop": {
+      "default": 95,
+      "comment": "Gate Plan-limit: the percent of the 5-hour window at which new stages stop (a whole number, 1 to 100, at least five_hour_warn). A project file that raises it is ignored until you accept it."
+    },
+    "gates.plan_limit.weekly_warn": {
+      "default": 80,
+      "comment": "Gate Plan-limit: the percent of the weekly window at which a warning is queued (a whole number, 1 to 100). Must not be above weekly_stop; a bad pair is reported and the defaults (80 and 95) are used for it. A project file that raises it is ignored until you accept it."
+    },
+    "gates.plan_limit.weekly_stop": {
+      "default": 95,
+      "comment": "Gate Plan-limit: the percent of the weekly window at which new stages stop (a whole number, 1 to 100, at least weekly_warn). A project file that raises it is ignored until you accept it."
+    },
+    "gates.plan_limit.at_stop": {
+      "default": "ask",
+      "comment": "Gate Plan-limit: what ask and enforce modes do at a stop level. In the engine, 'finish_stage' lets the stage that is running finish, then ends the run before the next one; 'stop' ends the run before the next stage; 'ask' does the same and the outcome tells the caller to ask you whether to continue anyway. At an Agent call all three ask first (a hook cannot finish a stage). There is no model downgrade in this version. A project file that moves this toward ask is ignored until you accept it."
+    },
+    "gates.plan_limit.stale_minutes": {
+      "default": 15,
+      "comment": "Gate Plan-limit: a status-line reading older than this many minutes is not used; the gate is silent and the Gates page says there is no fresh reading. A project file that lowers it is ignored until you accept it."
     },
     "gates.mr.mode": {
       "default": "ask",

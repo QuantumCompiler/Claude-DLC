@@ -56,6 +56,15 @@ class ViewsTest(unittest.TestCase):
         self.assertNotIn("five_hour", later)
         self.assertIn("seven_day", later)
 
+    def test_plan_limits_say_whether_the_reading_is_fresh(self):
+        (self.data / "plan-limits.json").write_text(json.dumps({
+            "captured_at": 1000.0, "five_hour": {"used_percentage": 42, "resets_at": 99999}}))
+        self.assertTrue(views.plan_limits(self.data, now=1000.0 + 15 * 60)["fresh"])
+        self.assertFalse(views.plan_limits(self.data, now=1000.0 + 15 * 60 + 1)["fresh"])
+        self.assertTrue(views.plan_limits(self.data, now=1000.0 + 20 * 60, stale_minutes=30)["fresh"])
+        (self.data / "plan-limits.json").write_text(json.dumps({"five_hour": {"used_percentage": 1, "resets_at": 99999}}))
+        self.assertFalse(views.plan_limits(self.data, now=20)["fresh"])
+
     def test_plan_limits_keep_a_missing_window_missing(self):
         (self.data / "plan-limits.json").write_text(json.dumps({"captured_at": 10, "seven_day": {"used_percentage": 5, "resets_at": 99}}))
         out = views.plan_limits(self.data, now=20)

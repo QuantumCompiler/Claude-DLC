@@ -21,6 +21,7 @@ from orchestra_core import automation, concurrency  # noqa: E402
 from orchestra_core import digest as dg  # noqa: E402
 from orchestra_core import gate  # noqa: E402
 from orchestra_core import gates  # noqa: E402
+from orchestra_core import plan_limit  # noqa: E402
 from orchestra_core import playbook as pb  # noqa: E402
 from orchestra_core import resource  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
@@ -552,7 +553,13 @@ def pre_automation(ctx: Ctx) -> None:
     _touch_session(ctx)
     event = gates.event_of(ctx.payload)
     strongest = gates.Decision()
-    for name in ("automation", "concurrency"):
+    try:
+        plan_limit.observe(ctx)  # queues a notice for a level newly crossed; never raises
+        for problem in plan_limit.threshold_problems(ctx.settings):
+            _log_error(f"settings: {problem}")
+    except Exception:
+        _log_error("pre-automation plan-limit")
+    for name in ("automation", "concurrency", "plan_limit"):
         decision = gates.evaluate(name, event, ctx)
         gates.record(decision, event, ctx)
         if gates.STRENGTH[decision.action] > gates.STRENGTH[strongest.action]:
@@ -706,8 +713,16 @@ def user_prompt(ctx: Ctx) -> None:
         return
     gates.nested_from_prompt(str(ctx.payload.get("prompt") or ""), ctx)
     ident = gates.approval_from_prompt(str(ctx.payload.get("prompt") or ""), ctx)
-    if ident:
-        emit("UserPromptSubmit", additionalContext=f"Orchestra recorded your yes to gate call {ident}.")
+    parts = [f"Orchestra recorded your yes to gate call {ident}."] if ident else []
+    try:  # a plan-limit level newly crossed is told once, to the first session that is prompted
+        plan_limit.observe(ctx)
+        notice = plan_limit.take_pending(ctx.data_dir)
+        if notice:
+            parts.append(notice)
+    except Exception:
+        _log_error("user-prompt plan-limit")
+    if parts:
+        emit("UserPromptSubmit", additionalContext="\n".join(parts))
 
 
 def session_start(ctx: Ctx) -> None:

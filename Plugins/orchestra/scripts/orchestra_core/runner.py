@@ -200,6 +200,13 @@ def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = 
             return state
         nxt = state["next"]
         gate = state.get("gate")
+        if nxt.get("agent"):  # the Plan-limit gate: the stage that ran has finished, the next one is not started
+            with pb.update(data_dir, session) as box:
+                stopped = pb.plan_limit_stop(box["data"], _settings(data_dir, box["data"]), data_dir)
+                outcome = box["data"].get("outcome")
+            if stopped:
+                _log(data_dir, session, action="finished", outcome=outcome)
+                continue
         if nxt.get("agent") and nxt["mode"] == "review" and gate and not gate.get("fell_back"):
             if gate_fn is run_gate and not gate_available():
                 with pb.update(data_dir, session) as box:

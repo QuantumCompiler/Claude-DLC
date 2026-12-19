@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.51.0
+
+- **The Plan-limit gate.** Orchestra reads the 5-hour and weekly percent the status line saves and reacts: each time a
+  window first reaches a warn or stop level it queues one conductor notice and tells the next session you prompt
+  ("Plan limit: 5-hour window at 85% (resets in 1h 20m); weekly at 40%."). In `ask` or `enforce` mode a stage agent's
+  Agent call at a stop level asks first, and the engine ends an implementation run before its next stage with a
+  `plan-limit:` outcome (`at_stop`: `ask`, `finish_stage` or `stop`; a stage that is running is never cut). The mode
+  defaults to `warn`, which never stops anything. A reading older than `stale_minutes` (15) is ignored. A project file
+  cannot lower the mode, raise a percentage or move `at_stop` toward ask without your yes. There is no model downgrade
+  in this version.
+
 ## 0.50.0
 
 - **The MR gate treats a repository with no CI as passing.** When `gh` answers that the pull request has no checks,

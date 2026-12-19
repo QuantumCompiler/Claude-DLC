@@ -123,6 +123,46 @@ class DriveTest(unittest.TestCase):
         with self.assertRaises(runner.RunnerError):
             runner.drive(self.data, "s1", "another-run", agent_fn=self.agent())
 
+    def plan(self, percent, mode="ask", at_stop="stop"):
+        (self.data / "settings.json").write_text(json.dumps({"gates.plan_limit.mode": mode,
+                                                             "gates.plan_limit.at_stop": at_stop}))
+        (self.data / "plan-limits.json").write_text(json.dumps({
+            "captured_at": time.time(), "five_hour": {"used_percentage": percent, "resets_at": time.time() + 3600}}))
+
+    def test_plan_limit_stops_the_run_before_its_first_stage(self):
+        self.plan(97)
+        st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.agent())
+        self.assertEqual(self.calls, [])
+        self.assertTrue(st["done"])
+        self.assertTrue(st["outcome"].startswith("plan-limit:"), st["outcome"])
+
+    def test_plan_limit_lets_the_running_stage_finish_then_ends_the_run(self):
+        for at_stop, words in (("finish_stage", "finished"), ("stop", "stopped before"),
+                               ("ask", "Ask the user whether to continue anyway")):
+            with self.subTest(at_stop):
+                self.setUp()  # a fresh run
+                self.plan(10, at_stop=at_stop)
+                inner = self.agent()
+
+                def fn(agent, prompt, cwd, model, log_path):  # the limit is reached while the stage runs
+                    out = inner(agent, prompt, cwd, model, log_path)
+                    self.plan(97, at_stop=at_stop)
+                    return out
+
+                st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=fn)
+                self.assertEqual(self.calls, ["inventory"])  # the stage that ran was kept, none was started after it
+                self.assertTrue(st["inventory_path"])
+                self.assertTrue(st["done"])
+                self.assertTrue(st["outcome"].startswith("plan-limit:"), st["outcome"])
+                self.assertIn(words, st["outcome"])
+
+    def test_plan_limit_in_warn_mode_never_stops_the_run(self):
+        self.plan(100, mode="warn")
+        st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.agent())
+        self.assertTrue(st["done"])
+        self.assertFalse(st["outcome"].startswith("plan-limit:"), st["outcome"])
+        self.assertEqual(self.calls[0], "inventory")
+
     def test_main_ends_the_run_on_an_unexpected_error(self):
         with unittest.mock.patch.object(runner, "drive", side_effect=ValueError("bad")):
             self.assertEqual(runner.main(self.data, "s1", self.st["run_id"]), 1)

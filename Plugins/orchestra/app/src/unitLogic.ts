@@ -26,6 +26,7 @@ export const measure = (unit: Unit): string => (unit === 'usage' ? 'tokens' : 'c
 export type Window = { used_percentage: number; resets_at: number }
 export type PlanLimits = {
   available: boolean
+  fresh?: boolean
   captured_at?: number
   age_seconds?: number
   five_hour?: Window
