@@ -88,19 +88,29 @@ def main() -> int:
     return 0
 
 
+def prefix_rows(r: dict):
+    """(label, first-call record, whole cost) per stage: from the headless stages' record when it has one, else
+    (older records) per agent."""
+    stages = (r.get("playbook") or {}).get("headless_first_calls")
+    if stages:
+        for stage, f in stages.items():
+            yield f"stage {stage}", f, f["usd"]
+        return
+    for agent, a in (r.get("by_agent") or {}).items():
+        if a.get("first_call"):
+            yield agent, a["first_call"], a["usd"]
+
+
 def prefix_table(data: Path) -> str:
-    """Per agent in each run record: the first call's harness overhead next to the agent's whole cost."""
-    lines = ["| Run | Task | Agent | First call: 5m write / 1h write / read | Harness overhead | Agent cost | Overhead share |",
+    """Per stage (or agent, in older records) in each run record: harness overhead next to the whole cost."""
+    lines = ["| Run | Task | Stage / agent | First call: 5m write / 1h write / read | Harness overhead | Working + overhead cost | Overhead share |",
              "| --- | --- | --- | --- | --- | --- | --- |"]
     for _, task in SIZES + PARTS:
         for r in runs.load_runs(data, task):
-            for agent, a in (r.get("by_agent") or {}).items():
-                f = a.get("first_call")
-                if not f:
-                    continue
-                oh, tot = Decimal(f["overhead_usd"]), Decimal(a["usd"])
+            for label, f, total in prefix_rows(r):
+                oh, tot = Decimal(f["overhead_usd"]), Decimal(total)
                 share = f"{oh / tot * 100:.0f}%" if tot else "-"
-                lines.append(f"| {r['session_id'][:8]} | {task} | {agent} | {f['cache_write_5m']:,} / "
+                lines.append(f"| {r['session_id'][:8]} | {task} | {label} | {f['cache_write_5m']:,} / "
                              f"{f['cache_write_1h']:,} / {f['cache_read']:,} | {usd(oh)} | {usd(tot)} | {share} |")
     return "\n".join(lines)
 
