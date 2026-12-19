@@ -30,7 +30,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import orchestra  # noqa: E402
-from orchestra_core import hub, ledger, phone, views  # noqa: E402  (orchestra_core puts vendor/ink-server on sys.path)
+from orchestra_core import flavor, hub, ledger, phone, views  # noqa: E402  (orchestra_core puts vendor/ink-server on sys.path)
 from orchestra_core import project_key as pkey  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 from ink_server import http as ink_http  # noqa: E402
@@ -325,7 +325,102 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._json(200, {'ok': True})
             if path == '/api/settings':
                 return self._describe()
+            if path == '/api/flavor':
+                return self._flavor_get(parse_qs(urlparse(self.path).query))
             return self._view(path, parse_qs(urlparse(self.path).query))
+
+        def _flavor_state(self, scope: str) -> dict:
+            """One scope of the flavor as the Flavor tab shows it, through orchestra_core.flavor."""
+            values = cfg.load(data_dir, project)['values']
+            key = None if scope == flavor.GLOBAL else scope
+            mine = flavor.entries(data_dir, scope)
+            rows = [dict(e, inherited=False, overrides_text=None) for e in mine]
+            if key:
+                glob = flavor.entries(data_dir, flavor.GLOBAL)
+                by_id = {g.get('id'): g for g in glob}
+                replaced = {e['overrides'] for e in mine if e.get('overrides')}
+                for row in rows:
+                    if row.get('overrides'):
+                        row['overrides_text'] = (by_id.get(row['overrides']) or {}).get('text', '')
+                rows += [dict(g, inherited=True, overrides_text=None) for g in glob if g.get('id') not in replaced]
+            order = {c: i for i, c in enumerate(flavor.CATEGORY_ORDER)}
+            names = sorted({r.get('category', '') for r in rows}, key=lambda c: (order.get(c, len(order)), c))
+            categories = [{'category': c, 'label': flavor.label(c),
+                           'entries': sorted((r for r in rows if r.get('category') == c),
+                                             key=lambda r: (r.get('strength') != 'rule', r.get('created', '')))}
+                          for c in names]
+            text = flavor.digest(data_dir, key, values['flavor.max_chars'], values['flavor.suggest_from_session'])
+            folder = pkey.hub_root(data_dir)
+            listed = hub.projects(folder, only={'orchestra'} if closed else None)
+            return {'scope': scope, 'categories': categories,
+                    'suggestions': flavor.suggestions(data_dir, scope, 'pending'),
+                    'digest': text, 'chars': len(text),
+                    'settings': {'flavor.enabled': values['flavor.enabled'], 'flavor.max_chars': values['flavor.max_chars']},
+                    'projects': [{'key': p['key'], 'name': p.get('name', p['key'])} for p in listed if not p.get('hidden')],
+                    'remote': remote}
+
+        def _flavor_get(self, query: dict):
+            scope = (query.get('scope') or [flavor.GLOBAL])[0] or flavor.GLOBAL
+            try:
+                flavor.entries(data_dir, scope)  # refuses a scope that is not a project key
+                return self._json(200, self._flavor_state(scope))
+            except (flavor.FlavorError, cfg.SettingsError, OSError) as exc:
+                return self._json(400, {'error': str(exc)})
+
+        def _flavor_post(self, path: str):
+            """The Flavor tab's changes, each answered with the scope's new state."""
+            n = int(self.headers.get('Content-Length') or 0)
+            if n > MAX_BODY:
+                return self._json(400, {'error': 'body too large'})
+            try:
+                body = json.loads(self.rfile.read(n) or b'null')
+            except ValueError:
+                return self._json(400, {'error': 'not JSON'})
+            if not isinstance(body, dict):
+                return self._json(400, {'error': 'expected a JSON object'})
+            action = path[len('/api/flavor/'):]
+            if action not in ('add', 'edit', 'delete', 'accept', 'dismiss', 'override', 'switch-off'):
+                return self._json(404, {'error': 'not found'})
+            scope = body.get('scope', flavor.GLOBAL)
+
+            def text_of(name, required=False):
+                value = body.get(name)
+                if value is None and not required:
+                    return None
+                if not isinstance(value, str):
+                    raise flavor.FlavorError(f'{name} must be text')
+                return value
+
+            try:
+                if not isinstance(scope, str):
+                    raise flavor.FlavorError('scope must be "global" or a project key')
+                entry_id = None if action == 'add' else text_of('id', True)
+                if action == 'add':
+                    flavor.add(data_dir, scope, text_of('category', True), text_of('text', True),
+                               text_of('strength') or 'lean', evidence=text_of('evidence') or '')
+                elif action == 'edit':
+                    flavor.edit(data_dir, scope, entry_id, text_of('text'), text_of('category'), text_of('strength'))
+                elif action == 'delete':
+                    flavor.remove(data_dir, scope, entry_id)
+                elif action == 'accept':
+                    target = text_of('scope')
+                    flavor.accept(data_dir, entry_id, text_of('text'), text_of('category'), text_of('strength'), target)
+                    scope = target or scope
+                elif action == 'dismiss':
+                    flavor.dismiss(data_dir, entry_id)
+                else:  # override / switch-off: a project's change to a global entry
+                    if scope == flavor.GLOBAL:
+                        raise flavor.FlavorError('only a project can override a global entry')
+                    base = next((g for g in flavor.entries(data_dir, flavor.GLOBAL) if g.get('id') == entry_id), None)
+                    if base is None:
+                        raise flavor.FlavorError(f'there is no global entry {entry_id} to override')
+                    off = action == 'switch-off'
+                    flavor.add(data_dir, scope, text_of('category') or base.get('category', ''),
+                               '' if off else (text_of('text') or base.get('text', '')),
+                               text_of('strength') or base.get('strength', 'lean'), overrides=entry_id)
+                return self._json(200, self._flavor_state(scope))
+            except (flavor.FlavorError, cfg.SettingsError, OSError) as exc:
+                return self._json(400, {'error': str(exc)})
 
         def _hide(self):
             """{"key", "hidden"}: a project out of the lists, or back. Nothing is deleted."""
@@ -363,6 +458,8 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._hide()
             if urlparse(self.path).path == '/api/open-artifact':
                 return self._open_artifact()
+            if urlparse(self.path).path.startswith('/api/flavor/'):
+                return self._flavor_post(urlparse(self.path).path)
             if urlparse(self.path).path != '/api/settings':
                 return self._json(404, {'error': 'not found'})
             n = int(self.headers.get('Content-Length') or 0)
