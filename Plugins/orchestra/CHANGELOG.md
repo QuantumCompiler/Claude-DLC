@@ -2,11 +2,12 @@
 
 ## 0.37.0
 
-- **The conductor can mark a nested session for the gates.** `python3 <orchestra>/scripts/orchestra_core/gates.py nested
-  --data <data folder> --folder <the session's working folder>` (or `--session <Claude Code session id>`) records it in
-  `<data>/gates/nested.json`; a gate that stops that session then tells it to relay the ask to the conductor. A folder
-  mark covers every session working in that folder or inside it. A model cannot edit the marker file or run the
-  command through a tool call (the same tamper rule as `approve`).
+- **Sessions a conductor starts are marked for the gates by their first prompt.** The conduct brief now opens with
+  the line `[orchestra: conductor-started session]`; when a session's first message opens with it, the
+  UserPromptSubmit hook records that Claude Code session id in `<data>/gates/nested.json`, and a gate that stops it
+  tells it to relay the ask to the conductor. Nothing to run, nothing keyed to a folder, and the conductor session
+  itself is never marked. A model cannot edit the marker file or run `gates.py nested --session <id>` (the same tamper
+  rule as `approve`); that command is for the user, in a terminal.
 
 ## 0.36.0
 

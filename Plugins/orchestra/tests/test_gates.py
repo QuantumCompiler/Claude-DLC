@@ -36,25 +36,27 @@ class GatesTest(unittest.TestCase):
     def edit(self, path):
         return {"tool": "Edit", "input": {"file_path": str(path)}}
 
-    def test_conductor_marker_by_session_and_by_folder(self):
-        self.assertFalse(gates.is_marked_nested(self.data, "s1", self.project))
-        gates.mark_nested(self.data, session="s1")
-        self.assertTrue(gates.is_marked_nested(self.data, "s1", self.project))
-        self.assertFalse(gates.is_marked_nested(self.data, "other", self.project))
-        inner = self.project / "sub"
-        inner.mkdir()
-        gates.mark_nested(self.data, folder=str(self.project))
-        self.assertTrue(gates.is_marked_nested(self.data, "other", inner))
-        self.assertFalse(gates.is_marked_nested(self.data, "other", str(self.project) + "-x"))
+    def test_prompt_sentinel_marks_only_that_session(self):
+        ctx = self.ctx()
+        self.assertFalse(gates.is_marked_nested(self.data, "s1"))
+        self.assertFalse(gates.nested_from_prompt("hello\n" + gates.NESTED_SENTINEL, ctx))
+        self.assertFalse(gates.is_marked_nested(self.data, "s1"))
+        self.assertTrue(gates.nested_from_prompt("\n" + gates.NESTED_SENTINEL + "\nYou are the session", ctx))
+        self.assertTrue(gates.is_marked_nested(self.data, "s1"))
+        self.assertFalse(gates.is_marked_nested(self.data, "other"))
         with self.assertRaises(ValueError):
-            gates.mark_nested(self.data)
+            gates.mark_nested(self.data, "")
 
     def test_cli_nested_and_model_cannot_write_the_marker(self):
-        self.assertEqual(gates.main(["nested", "--data", str(self.data), "--folder", str(self.project)]), 0)
-        self.assertTrue(gates.is_marked_nested(self.data, "x", self.project))
+        self.assertEqual(gates.main(["nested", "--data", str(self.data), "--session", "u1"]), 0)
+        self.assertTrue(gates.is_marked_nested(self.data, "u1"))
         for command in (f"python3 gates.py nested --data {self.data} --session s9",
                         f"echo [] > {self.data}/gates/nested.json"):
             self.assertTrue(gates._tampers(self.bash(command)), command)
+
+    def test_brief_opens_with_the_sentinel(self):
+        from orchestra_core import conduct
+        self.assertEqual(conduct.brief("ticket").splitlines()[0], gates.NESTED_SENTINEL)
 
     def test_unknown_gate_is_an_error_and_unbuilt_gate_allows(self):
         with self.assertRaises(ValueError):
