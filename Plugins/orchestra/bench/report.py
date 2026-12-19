@@ -26,7 +26,21 @@ def usd(x) -> str:
 
 
 def tokens(r: dict) -> int:
-    return sum(r["tokens_by_kind"].values())
+    return sum((r.get("tokens_by_kind") or {}).values())
+
+
+def is_failed_zero(r: dict) -> bool:
+    """A run that failed and cost nothing: the session never started (the records stay on disk, out of the figures)."""
+    return r["check"] == "fail" and Decimal(r["total_usd"]) == 0
+
+
+def split_failed(rs: list[dict]) -> tuple[list[dict], list[dict]]:
+    """(runs that count, failed $0 runs left out)."""
+    return [r for r in rs if not is_failed_zero(r)], [r for r in rs if is_failed_zero(r)]
+
+
+def left_out(n: int) -> str:
+    return f" (+{n} failed $0 left out)" if n else ""
 
 
 def cell(rs: list[dict]) -> str:
@@ -54,32 +68,33 @@ def main() -> int:
     print("| Task | Orchestra off: mean (min-max, runs) | Orchestra on: mean (min-max, runs) | Difference (means) | Check passed, both ways |")
     print("| --- | --- | --- | --- | --- |")
     for size, task in SIZES:
-        rs = runs.load_runs(data, task)
+        rs, dropped = split_failed(runs.load_runs(data, task))
         off = [r for r in rs if r["orchestra"] == "off"]
         on = [r for r in rs if r["orchestra"] == "on"]
         c = runs.compare(rs)
+        gone = left_out(len(dropped))
         if c["difference"] is None:
-            print(f"| {size} ({task}) | {arm_cell(off)} | {arm_cell(on)} | not enough runs | |")
+            print(f"| {size} ({task}) | {arm_cell(off)} | {arm_cell(on)}{gone} | not enough runs | |")
             continue
         pct = c["difference"] / c["off"]["mean"] * 100
         checks = f"off {sum(r['check'] == 'pass' for r in off)}/{len(off)}, on {sum(r['check'] == 'pass' for r in on)}/{len(on)}"
-        print(f"| {size} ({task}) | {arm_cell(off)} | {arm_cell(on)} | {'+' if pct > 0 else ''}{pct:.0f}% ({verdict(c)}) | {checks} |")
+        print(f"| {size} ({task}) | {arm_cell(off)} | {arm_cell(on)}{gone} | {'+' if pct > 0 else ''}{pct:.0f}% ({verdict(c)}) | {checks} |")
 
     print()
     print("| Long task, one part at a time | Runs | Check | Cost |")
     print("| --- | --- | --- | --- |")
     for name, task in PARTS + [("All together (playbook)", "port-regex-partial")]:
-        rs = runs.load_runs(data, task)
+        rs, dropped = split_failed(runs.load_runs(data, task))
         if task == "port-regex-partial":
             rs = [r for r in rs if r["orchestra"] == "on"]
-        print(f"| {name} | {len(rs)} | {', '.join(r['check'] for r in rs) or '-'} | {cell(rs)} |")
+        print(f"| {name} | {len(rs)}{left_out(len(dropped))} | {', '.join(r['check'] for r in rs) or '-'} | {cell(rs)} |")
 
     print()
     print("| Run | Task | Orchestra | Cost | Tokens (all kinds) | Of which cache reads | Output tokens | Record |")
     print("| --- | --- | --- | --- | --- | --- | --- | --- |")
     for _, task in SIZES + PARTS:
-        for r in runs.load_runs(data, task):
-            t = r["tokens_by_kind"]
+        for r in split_failed(runs.load_runs(data, task))[0]:
+            t = {"cache_read": 0, "output": 0, **(r.get("tokens_by_kind") or {})}
             print(f"| {r['session_id'][:8]} | {task} | {r['orchestra']} | {usd(r['total_usd'])} | {tokens(r):,} | "
                   f"{t['cache_read']:,} | {t['output']:,} | runs/{task}/ |")
 
@@ -106,7 +121,7 @@ def prefix_table(data: Path) -> str:
     lines = ["| Run | Task | Stage / agent | First call: 5m write / 1h write / read | Harness overhead | Working + overhead cost | Overhead share |",
              "| --- | --- | --- | --- | --- | --- | --- |"]
     for _, task in SIZES + PARTS:
-        for r in runs.load_runs(data, task):
+        for r in split_failed(runs.load_runs(data, task))[0]:
             for label, f, total in prefix_rows(r):
                 oh, tot = Decimal(f["overhead_usd"]), Decimal(total)
                 share = f"{oh / tot * 100:.0f}%" if tot else "-"

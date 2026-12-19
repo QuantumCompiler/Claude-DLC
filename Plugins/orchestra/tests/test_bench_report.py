@@ -55,3 +55,33 @@ class BenchReport(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FailedZeroRuns(unittest.TestCase):
+    def test_failed_zero_runs_are_split_out(self):
+        rs = [run("on", "0.80"), run("on", "0", "fail"), run("on", "0.0000", "fail"), run("on", "0.70", "fail")]
+        kept, dropped = report.split_failed(rs)
+        self.assertEqual(len(kept), 2)  # a failed run that cost money still counts
+        self.assertEqual(len(dropped), 2)
+        self.assertEqual(report.left_out(0), "")
+        self.assertEqual(report.left_out(2), " (+2 failed $0 left out)")
+
+    def test_tokens_of_an_empty_record(self):
+        self.assertEqual(report.tokens({"tokens_by_kind": {}}), 0)
+        self.assertEqual(report.tokens({}), 0)
+
+    def test_report_runs_with_failed_zero_records(self):
+        import json, subprocess, tempfile
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d) / "runs" / "port-regex-partial"
+            folder.mkdir(parents=True)
+            for i, (state, usd, check, toks) in enumerate([("off", "1.00", "pass", {"input": 1, "cache_read": 2, "output": 3}),
+                                                           ("on", "0.80", "pass", {"input": 1, "cache_read": 2, "output": 3}),
+                                                           ("on", "0", "fail", {})]):
+                (folder / f"r{i}.json").write_text(json.dumps({
+                    "orchestra": state, "total_usd": usd, "check": check, "tokens_by_kind": toks,
+                    "session_id": f"sess{i:04d}xx", "task": "port-regex-partial"}))
+            out = subprocess.run([sys.executable, str(ROOT / "bench" / "report.py"), "--data", d],
+                                 capture_output=True, text=True)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertIn("(+1 failed $0 left out)", out.stdout)

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.55.0
+
+- **The long bench task starts the playbook headless again.** The runner asked for `/orchestra:port`, which only
+  prints that it is now `/foundry:run port`, so every Orchestra-on run recorded a failed $0 run. It now sends
+  `/foundry:run port ...` and allows the Skill tool.
+- **`bench/report.py` leaves failed $0 runs out of its figures.** They are shown as a count ("+N failed $0 left out")
+  and the records stay on disk; a failed run that cost money still counts. The per-run table no longer crashes on a
+  record with an empty `tokens_by_kind`.
+
 ## 0.54.0
 
 - **The MR gate only waits for checks that a workflow would run.** With workflows in the repository and no checks yet,
