@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.50.0
+
+- **The MR gate treats a repository with no CI as passing.** When `gh` answers that the pull request has no checks,
+  `session_after_checks` counts CI as satisfied ("no CI is configured"). Failing and pending checks, `gh` missing or not
+  answering, and a push with no pull request still count as not green.
+
 ## 0.49.0
 
 - **The Gates page names the new gates' settings.** MR, Automation, Concurrency and Scope show plain labels instead of
