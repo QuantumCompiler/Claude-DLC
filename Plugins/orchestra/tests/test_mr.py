@@ -1,0 +1,256 @@
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from orchestra_core import gates, mr  # noqa: E402
+from orchestra_core import settings as cfg  # noqa: E402
+
+GREEN = json.dumps([{"name": "build", "state": "SUCCESS", "bucket": "pass"}])
+RED = json.dumps([{"name": "build", "state": "FAILURE", "bucket": "fail"},
+                  {"name": "lint", "state": "SUCCESS", "bucket": "pass"}])
+PENDING = json.dumps([{"name": "build", "state": "IN_PROGRESS", "bucket": "pending"}])
+
+
+class FakeRun:
+    """Stands in for gh and git: `checks` is what `gh pr checks` prints (None: it cannot run)."""
+
+    def __init__(self, checks=None, branch="feat", rollup=None):
+        self.checks, self.branch, self.rollup, self.calls = checks, branch, rollup, []
+
+    def __call__(self, args, cwd, timeout):
+        self.calls.append(list(args))
+        if args[0] == "git":
+            return f"{self.branch}\n"
+        if args[:3] == ["gh", "pr", "checks"]:
+            return self.checks
+        if args[:3] == ["gh", "pr", "view"]:
+            return self.rollup
+        return None
+
+
+class ClassifyTest(unittest.TestCase):
+    def test_merge_commands_are_found(self):
+        for command in ("gh pr merge 12 --squash", "glab mr merge 3", "gh api repos/o/r/pulls/12/merge -X PUT",
+                        "git push origin main", "git push -u origin master", "git push origin HEAD:main",
+                        "git push origin +feat:refs/heads/main", "cd x && gh pr merge --auto",
+                        "GH_TOKEN=x gh pr merge https://github.com/o/r/pull/7"):
+            self.assertIsNotNone(mr.classify(command), command)
+
+    def test_other_commands_are_not(self):
+        for command in ("git push origin feature", "git push -u origin feat/x", "gh pr view 12", "gh pr checks 12",
+                        "git status", "git merge main", "ls", "echo gh pr merge", "gh api repos/o/r/pulls/12",
+                        "glab mr view 3", ""):
+            self.assertIsNone(mr.classify(command, current_branch=lambda: "feat"), command)
+
+    def test_the_pr_number_is_read(self):
+        self.assertEqual(mr.classify("gh pr merge 12 --squash")["number"], "12")
+        self.assertEqual(mr.classify("gh pr merge https://github.com/o/r/pull/7")["number"], "7")
+        self.assertEqual(mr.classify("gh api repos/o/r/pulls/9/merge -X PUT")["number"], "9")
+        self.assertIsNone(mr.classify("gh pr merge")["number"])
+
+    def test_a_bare_push_asks_git_only_then(self):
+        asked = []
+
+        def branch(name):
+            def inner():
+                asked.append(name)
+                return name
+            return inner
+        self.assertIsNotNone(mr.classify("git push", current_branch=branch("main")))
+        self.assertIsNone(mr.classify("git push", current_branch=branch("feat")))
+        self.assertIsNotNone(mr.classify("git push origin HEAD", current_branch=branch("master")))
+        asked.clear()
+        self.assertIsNone(mr.classify("git push origin feature", current_branch=branch("main")))
+        self.assertIsNone(mr.classify("git status", current_branch=branch("main")))
+        self.assertEqual(asked, [])
+
+    def test_default_branches_are_a_setting(self):
+        self.assertIsNone(mr.classify("git push origin main", ["release"]))
+        self.assertIsNotNone(mr.classify("git push origin release", ["release"]))
+
+
+class DecideTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name).resolve()
+        self.project = root / "project"
+        self.project.mkdir()
+        self.foundry = root / "foundry"
+        (self.foundry / "runs").mkdir(parents=True)
+        self.info = mr.classify("gh pr merge 12")
+
+    def settings(self, **over):
+        return {**cfg.load_defaults(), **over}
+
+    def decide(self, run, who="session_after_checks", sources=None, **over):
+        return mr.decide(self.info, self.settings(**{"gates.mr.who": who}, **over), self.project, sources, run,
+                         [self.foundry])
+
+    def review(self, findings, head="feat", name="20261219-0001", repo=None, phase="done", triage=None):
+        run = self.foundry / "runs" / name
+        run.mkdir(parents=True)
+        (run / "state.json").write_text(json.dumps({"phase": phase, "repo_root": str(repo or self.project),
+                                                    "started_at": 1}))
+        (run / "change.json").write_text(json.dumps({"head": head}))
+        (run / "findings.json").write_text(json.dumps({"findings": findings}))
+        if triage:
+            (run / "triage.json").write_text(json.dumps({"findings": triage}))
+
+    def test_user_and_conductor_always_ask_and_run_nothing(self):
+        run = FakeRun(GREEN)
+        for who, word in (("user", "only the user"), ("conductor", "conductor")):
+            verdict = self.decide(run, who)
+            self.assertEqual(verdict["action"], "ask")
+            self.assertIn(word, verdict["reason"])
+            self.assertIn("PR #12", verdict["reason"])
+        self.assertEqual(run.calls, [])
+
+    def test_session_after_checks_allows_when_ci_is_green(self):
+        run = FakeRun(GREEN)
+        self.review([{"id": "f1", "level": "medium"}])
+        verdict = self.decide(run)
+        self.assertEqual(verdict["action"], "allow", verdict["reason"])
+        self.assertIn(["gh", "pr", "checks", "12", "--json", "name,state,bucket"], run.calls)
+
+    def test_red_pending_and_unknown_ci_ask_and_say_so(self):
+        for checks, word in ((RED, "not green (1 failing: build)"), (PENDING, "still running"), (None, "unknown"),
+                             ("not json", "unknown"), ("[]", "unknown")):
+            verdict = self.decide(FakeRun(checks))
+            self.assertEqual(verdict["action"], "ask", checks)
+            self.assertIn(word, verdict["reason"])
+        self.assertIn("counts as not green", self.decide(FakeRun(None))["reason"])
+
+    def test_the_status_rollup_is_the_fallback(self):
+        rollup = json.dumps({"statusCheckRollup": [{"name": "build", "conclusion": "SUCCESS", "status": "COMPLETED"}]})
+        self.assertEqual(self.decide(FakeRun(None, rollup=rollup))["action"], "allow")
+        failing = json.dumps({"statusCheckRollup": [{"name": "build", "conclusion": "FAILURE"}]})
+        self.assertEqual(self.decide(FakeRun(None, rollup=failing))["action"], "ask")
+
+    def test_ci_off_skips_the_check(self):
+        run = FakeRun(None)
+        self.assertEqual(self.decide(run, **{"gates.mr.require_ci_green": False})["action"], "allow")
+        self.assertFalse([c for c in run.calls if c[0] == "gh"])
+
+    def test_a_push_to_main_has_no_pr_so_ci_is_unknown(self):
+        self.info = mr.classify("git push origin main")
+        verdict = self.decide(FakeRun(GREEN))
+        self.assertEqual(verdict["action"], "ask")
+        self.assertIn("CI state unknown", verdict["reason"])
+
+    def test_open_critical_findings_block(self):
+        self.review([{"id": "f1", "level": "critical"}, {"id": "f2", "level": "critical"}, {"id": "f3", "level": "low"}],
+                    triage={"f2": {"verdict": "invalid"}})
+        verdict = self.decide(FakeRun(GREEN))
+        self.assertEqual(verdict["action"], "ask")
+        self.assertIn("1 open Critical Foundry finding(s) in review 20261219-0001", verdict["reason"])
+        self.assertEqual(self.decide(FakeRun(GREEN), **{"gates.mr.block_on_critical": False})["action"], "allow")
+
+    def test_a_review_of_another_branch_repo_or_unfinished_is_not_found(self):
+        self.review([{"id": "f1", "level": "critical"}], head="other", name="a")
+        self.review([{"id": "f1", "level": "critical"}], repo=self.foundry, name="b")
+        self.review([{"id": "f1", "level": "critical"}], phase="hunting", name="c")
+        self.assertEqual(mr.open_critical(self.project, "feat", [self.foundry]), (None, ""))
+
+    def test_no_review_is_unmet_only_when_required(self):
+        verdict = self.decide(FakeRun(GREEN))
+        self.assertEqual(verdict["action"], "allow")
+        self.assertIsNone(mr.open_critical(self.project, "feat", [self.foundry])[0])
+        verdict = self.decide(FakeRun(GREEN), **{"gates.mr.require_review": True})
+        self.assertEqual(verdict["action"], "ask")
+        self.assertIn("no Foundry review found", verdict["reason"])
+        verdict = self.decide(FakeRun(GREEN), **{"gates.mr.require_review": True, "gates.mr.block_on_critical": False})
+        self.assertEqual(verdict["action"], "allow")
+
+    def test_device_checks_always_ask_even_with_everything_green(self):
+        self.review([])
+        for who in ("user", "conductor", "session_after_checks"):
+            verdict = self.decide(FakeRun(GREEN), who, **{"gates.mr.device_checks_required": ["tried on iPhone", "dark mode"]})
+            self.assertEqual(verdict["action"], "ask", who)
+            self.assertIn("device checks you must have done: tried on iPhone, dark mode", verdict["reason"])
+
+    def test_the_alias_maps_merge_without_asking_until_who_is_set(self):
+        run = FakeRun(GREEN)
+        on = {"conduct.merge_without_asking": True}
+        self.assertEqual(mr.effective_who(self.settings(**on), {"gates.mr.who": "default"}), "session_after_checks")
+        self.assertEqual(mr.effective_who(self.settings(**on)), "session_after_checks")
+        self.assertEqual(mr.effective_who(self.settings(**on), {"gates.mr.who": "user (x)"}), "user")
+        self.assertEqual(mr.effective_who(self.settings(**on), {"conduct.merge_without_asking": "project (x)"}), "user")
+        self.assertEqual(mr.effective_who(self.settings()), "user")
+        verdict = self.decide(run, "user", {"gates.mr.who": "default"}, **on)
+        self.assertEqual(verdict["action"], "allow")
+        self.assertEqual(self.decide(run, "user", {"gates.mr.who": "user (x)"}, **on)["action"], "ask")
+
+    def test_nothing_raises(self):
+        def boom(args, cwd, timeout):
+            raise RuntimeError("no")
+        self.assertEqual(self.decide(boom)["action"], "ask")
+
+
+class MrGateTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name).resolve()
+        self.data, self.project = root / "data", root / "project"
+        self.data.mkdir()
+        self.project.mkdir()
+        patch = mock.patch.dict(os.environ, {"ORCHESTRA_MACHINE_DIR": str(root / "machine")})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def ctx(self, run=None, **settings):
+        return SimpleNamespace(settings={**cfg.load_defaults(), **settings}, data_dir=self.data, project=self.project,
+                               session="s1", nested=False, run=run or FakeRun(GREEN), foundry_dirs=[])
+
+    def bash(self, command):
+        return {"tool": "Bash", "input": {"command": command}}
+
+    def test_a_merge_asks_and_names_the_pr_and_how_to_ask(self):
+        ctx = self.ctx()
+        decision = gates.check(self.bash("gh pr merge 12 --squash"), ctx)
+        self.assertEqual((decision.action, decision.gate), ("ask", "mr"))
+        message = gates.deny_reason(decision, ctx)
+        self.assertIn("PR #12", message)
+        self.assertIn(f"gate call {decision.id}", message)
+        self.assertIn("approve " + decision.id, message)
+
+    def test_a_yes_lets_that_merge_through_once(self):
+        ctx = self.ctx()
+        event = self.bash("gh pr merge 12")
+        decision = gates.check(event, ctx)
+        gates.approve(self.data, decision.id)
+        self.assertEqual(gates.check(event, ctx).action, "allow")
+        self.assertEqual(gates.check(event, ctx).action, "ask")
+
+    def test_session_after_checks_allows_and_the_modes_apply(self):
+        ctx = self.ctx(**{"gates.mr.who": "session_after_checks"})
+        self.assertEqual(gates.evaluate("mr", self.bash("gh pr merge 12"), ctx).action, "allow")
+        for mode, action in (("off", "allow"), ("warn", "warn"), ("ask", "ask"), ("enforce", "deny")):
+            ctx = self.ctx(**{"gates.mr.mode": mode})
+            self.assertEqual(gates.evaluate("mr", self.bash("gh pr merge 12"), ctx).action, action, mode)
+
+    def test_other_commands_and_tools_cost_nothing(self):
+        run = FakeRun(GREEN)
+        ctx = self.ctx(run=run)
+        for command in ("git push origin feature", "gh pr view 12", "ls -la", "git status"):
+            self.assertEqual(gates.evaluate("mr", self.bash(command), ctx).action, "allow", command)
+        self.assertEqual(gates.evaluate("mr", {"tool": "Edit", "input": {"file_path": "gh pr merge"}}, ctx).action, "allow")
+        self.assertEqual(run.calls, [])
+
+    def test_the_relay_and_question_tools_are_never_stopped(self):
+        ctx = self.ctx(**{"gates.mr.mode": "enforce"})
+        for tool in gates.NEVER_BLOCK:
+            self.assertEqual(gates.check({"tool": tool, "input": {"command": "gh pr merge 1"}}, ctx).action, "allow")
+
+
+if __name__ == "__main__":
+    unittest.main()

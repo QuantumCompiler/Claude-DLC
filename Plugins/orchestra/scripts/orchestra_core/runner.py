@@ -175,6 +175,15 @@ def runner_file(state: dict, data_dir: Path) -> Path:
     return pb.state_run_dir(state, data_dir) / "runner.json"
 
 
+def _settings(data_dir: Path, state: dict) -> dict | None:
+    """The settings the Scope gate reads after a stage; None (no scope check) when they cannot be loaded."""
+    try:
+        from . import settings as cfg
+        return cfg.load(data_dir, state.get("project"))["values"]
+    except Exception:
+        return None
+
+
 def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = None,
           agent_fn=run_agent, check_fn=None, gate_fn=None) -> dict:
     """Carry the run to its end. `agent_fn`, `check_fn` and `gate_fn` are seams for tests."""
@@ -266,7 +275,7 @@ def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = 
             with pb.update(data_dir, session) as box:
                 st = box["data"]
                 st.setdefault("headless", []).append({"session": sid, "stage": STAGE_OF[mode], "mode": mode})
-                out = pb.complete_agent(st, text, data_dir)
+                out = pb.complete_agent(st, text, data_dir, settings=_settings(data_dir, st))
                 if st["done"]:
                     _log(data_dir, session, action="finished", outcome=st["outcome"])
             _log(data_dir, session, action="returned", mode=out["mode"], bytes=out["bytes"], session_id=sid)

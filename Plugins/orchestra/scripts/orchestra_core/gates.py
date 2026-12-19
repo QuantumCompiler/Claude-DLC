@@ -1,8 +1,9 @@
 """Orchestra gates: built-in policies that decide when work may proceed, when it must stop and ask, and who is told.
 
-`evaluate(gate, event, ctx)` returns a Decision. Built so far: question, destructive, config, outward, automation and
-concurrency (the last two use automation.py and concurrency.py); the rest are known to the settings store but decide
-nothing yet.
+`evaluate(gate, event, ctx)` returns a Decision. Built so far: question, destructive, config, outward, automation,
+concurrency (the last two use automation.py and concurrency.py), mr (mr.py: a Bash call that merges) and scope
+(scope.py: the engine checks it after a draft or fix stage, so a tool call never stops on it); the rest are known to the
+settings store but decide nothing yet.
 
 An event is {"tool": <tool name>, "input": <tool input>}. A ctx has settings (the effective flat settings), data_dir,
 project, session and nested (True in a session a conductor started).
@@ -35,7 +36,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-BUILT = ("question", "destructive", "config", "outward", "automation", "concurrency")
+BUILT = ("question", "destructive", "config", "outward", "automation", "concurrency", "mr", "scope")
 KNOWN = ("question", "budget", "plan_limit", "mr", "outward", "destructive", "automation", "concurrency", "config",
          "escalation", "fix_round", "scope", "resource")
 BACKUP_SUFFIX = ".orchestra-backup"
@@ -517,8 +518,41 @@ def _concurrency(event: dict, ctx) -> Decision:
     return Decision(gate="concurrency")
 
 
+def mr(event: dict, ctx) -> Decision:
+    """Who may merge, and what must be true first. Only a Bash command that merges is looked at (`mr.classify`
+    reads the text before anything runs); a check that cannot run never breaks a call."""
+    if event["tool"] != "Bash":
+        return Decision(gate="mr")
+    try:
+        return _mr(event, ctx)
+    except Exception:
+        return Decision(gate="mr")
+
+
+def _mr(event: dict, ctx) -> Decision:
+    command = str(event["input"].get("command", ""))
+    mod = _sibling("mr")
+    run = getattr(ctx, "run", None)
+    info = mod.classify(command, ctx.settings.get("gates.mr.default_branches"),
+                        lambda: mod.git_branch(ctx.project, run))
+    if info is None:
+        return Decision(gate="mr")
+    verdict = mod.decide(info, ctx.settings, ctx.project, getattr(ctx, "sources", None), run,
+                         getattr(ctx, "foundry_dirs", None))
+    ident = _ident("mr", command)
+    if verdict["action"] == "allow":
+        return Decision("allow", verdict["reason"], _notify(ctx, "mr"), [], "mr", ident)
+    return Decision(_stop(_mode(ctx, "mr"), "ask"), verdict["reason"], _notify(ctx, "mr"), verdict["options"], "mr",
+                    ident)
+
+
+def scope(event: dict, ctx) -> Decision:
+    """Scope is checked by the engine after each draft or fix stage (scope.py), not on a tool call."""
+    return Decision(gate="scope")
+
+
 GATE_FUNCTIONS = {"question": question, "destructive": destructive, "config": config, "outward": outward,
-                  "automation": automation, "concurrency": concurrency}
+                  "automation": automation, "concurrency": concurrency, "mr": mr, "scope": scope}
 
 
 # ------------------------------------------------------------------ evaluate and record

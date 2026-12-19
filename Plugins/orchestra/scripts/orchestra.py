@@ -568,7 +568,7 @@ def cmd_playbook_next(args) -> int:
             st = box["data"]
             if st.get("pending_agent") and st["pending_agent"].get("stash"):
                 out = playbook.complete_agent(st, st["pending_agent"]["stash"]["text"], data_dir,
-                                              loaded["values"]["playbook.test_break_draft"])
+                                              loaded["values"]["playbook.test_break_draft"], loaded["values"])
                 _log(data_dir, args.session, part="playbook", action="returned", mode=out["mode"],
                      bytes=out["bytes"], via="playbook_next")
                 if st["done"]:

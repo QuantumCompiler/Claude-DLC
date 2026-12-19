@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.48.0
+
+- **The MR gate.** A Bash command that merges (`gh pr merge`, `glab mr merge`, `gh api .../merge`, or a `git push`
+  of `main`/`master`, also `HEAD:main`) now stops and asks. `gates.mr.who` is `user` (default), `conductor` or
+  `session_after_checks`; the last lets the session merge only once CI is green (`require_ci_green`) and the latest
+  Foundry review of the branch has no open Critical finding (`block_on_critical`; `require_review` also counts a missing
+  review as unmet). Unknown CI state counts as not green. `device_checks_required` is listed in every ask and always
+  forces one. `conduct.merge_without_asking` keeps working as an alias for `session_after_checks` while you have not set
+  `who`. Other commands cost nothing extra.
+- **The Scope gate.** After each draft or fix stage of an implementation run the engine counts the changed or new files
+  outside the declared area (`max_extra_files`, default 3) and the lines changed (`max_changed_lines`, 0 for no
+  limit). In `warn` mode it logs the decision and adds a "Scope:" line to the run report; in `ask` and `enforce` it
+  ends the run with a `scope:` outcome, and with `at_limit` `ask` the outcome tells the caller to ask you whether to raise
+  the limit or accept the extra files.
+- **Settings.** A project file may not loosen either gate: a lower mode, `who` moved toward `session_after_checks`,
+  fewer required checks or default branches, a higher limit, or `at_limit` `ask` over `stop` is ignored until you accept it.
+
 ## 0.47.0
 
 - **The bench takes a repeat count.** `bench/run.sh <task> <on|off|both> [repeats]` and the `port-regex-partial`

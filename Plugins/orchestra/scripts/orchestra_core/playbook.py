@@ -22,7 +22,7 @@ import uuid
 from decimal import Decimal
 from pathlib import Path
 
-from . import ledger, routines, stages
+from . import ledger, routines, scope, stages
 from .digest import key_of, locked_json, touch_registry
 
 STAGES = ["inventory", "brief", "draft", "check", "review", "fix"]  # "fix" includes the final report
@@ -565,9 +565,11 @@ def report_command(state: dict, data_dir: Path) -> str:
 # ------------------------------------------------------------------ transitions
 
 
-def complete_agent(state: dict, text: str, data_dir: Path, break_draft: bool = False) -> dict:
+def complete_agent(state: dict, text: str, data_dir: Path, break_draft: bool = False,
+                   settings: dict | None = None) -> dict:
     """Apply the pending stage agent's final text and move the run on: the one place a stage ends,
     whether its result came from the Agent tool (foreground) or from SubagentStop (background).
+    With `settings`, an implementation's draft or fix stage is then checked by the Scope gate, which may end the run.
     Returns what happened, for the caller's log and reply."""
     mode = state["pending_agent"]["mode"]
     state["pending_agent"] = None
@@ -583,6 +585,10 @@ def complete_agent(state: dict, text: str, data_dir: Path, break_draft: bool = F
         after_draft(state, mode)
         if break_draft and mode in ("draft", "fix"):
             out["broken"] = break_target(state)
+        if settings is not None and state.get("kind") == "build" and mode in scope.STAGE_MODES:
+            outcome = scope.after_stage(state, settings, data_dir, lambda: changed_files(state))
+            if outcome:
+                _finish(state, outcome)
     return out
 
 
@@ -907,6 +913,9 @@ def report(state: dict, data_dir: Path, costs: dict | None, cost_error: str | No
         if h["verdict"] != "pass":
             lines += [f"Last review asked for changes ({'then fixed, not reviewed again' if ok else 'still open'}):", h["issues"].strip()]
     lines += routine_lines(state)
+    scope_line = scope.report_line(state)
+    if scope_line:
+        lines.append(scope_line)
     lines += gate_report_lines(state)
     if costs is not None:
         run = {k: Decimal(v) for k, v in costs.items() if k != "before"}
