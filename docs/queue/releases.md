@@ -71,3 +71,9 @@ Shared server helpers and the rest of the house style.
 state: open
 
 The design persona.
+
+## Orchestra 0.14
+
+state: open
+
+Cut the cost of Orchestra's fixed overhead and limit it: settle the harness facts, measure with repeats and per-stage cache cost, a hard dollar budget, a lint for always-loaded text, a direct-API backend for read-only stages and a cheaper hook dispatcher.
