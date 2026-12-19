@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.37.0
+
+- **Sessions a conductor starts are marked for the gates by their first prompt.** The conduct brief now opens with
+  the line `[orchestra: conductor-started session]`; when a session's first message opens with it, the
+  UserPromptSubmit hook records that Claude Code session id in `<data>/gates/nested.json`, and a gate that stops it
+  tells it to relay the ask to the conductor. Nothing to run, nothing keyed to a folder, and the conductor session
+  itself is never marked. A model cannot edit the marker file or run `gates.py nested --session <id>` (the same tamper
+  rule as `approve`); that command is for the user, in a terminal.
+- **The Outward gate no longer stops messages to other Claude sessions** (`SendMessage` and the session-management
+  send tool): that message is the relay the other gates ask for, so stopping it left a nested session unable to ask.
+  Found when the installed gates stopped this plugin's own session. Slack, email and other message tools still ask.
+
 ## 0.36.0
 
 - **The Outward gate no longer stops a request to your own machine.** `curl -X POST http://127.0.0.1:...` and other

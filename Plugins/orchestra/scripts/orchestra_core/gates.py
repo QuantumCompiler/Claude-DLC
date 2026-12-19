@@ -38,6 +38,7 @@ KNOWN = ("question", "budget", "plan_limit", "mr", "outward", "destructive", "au
          "escalation", "fix_round", "scope", "resource")
 BACKUP_SUFFIX = ".orchestra-backup"
 STRENGTH = {"allow": 0, "warn": 1, "ask": 2, "deny": 3}
+RELAY_TOOLS = {"SendMessage", "mcp__ccd_session_mgmt__send_message"}
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 
 
@@ -58,6 +59,53 @@ def is_nested(environ=None) -> bool:
     still tells the model to relay to the conductor if one started it."""
     environ = os.environ if environ is None else environ
     return environ.get("ORCHESTRA_GATES", "").strip().lower() in {"conductor", "nested"}
+
+
+NESTED_FILE = "nested.json"
+NESTED_SENTINEL = "[orchestra: conductor-started session]"
+
+
+def _nested_path(data_dir: Path) -> Path:
+    return Path(data_dir) / "gates" / NESTED_FILE
+
+
+def mark_nested(data_dir: Path, session: str) -> None:
+    """Record a Claude Code session id as started by a conductor. Written by the UserPromptSubmit hook when a session's
+    prompt opens with NESTED_SENTINEL (the conduct brief's first line), or by the user in a terminal; never by a
+    model's tool call (the tamper rule). Atomic; read by every gate hook."""
+    if not session:
+        raise ValueError("give a session id")
+    path = _nested_path(data_dir)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path.parent / "nested.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        marks = [m for m in read_nested(data_dir) if m.get("session") != session]
+        marks.append({"session": session, "at": time.time()})
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(marks[-500:], indent=1))
+        tmp.replace(path)
+
+
+def read_nested(data_dir: Path) -> list:
+    try:
+        marks = json.loads(_nested_path(data_dir).read_text())
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        return []
+    return [m for m in marks if isinstance(m, dict)] if isinstance(marks, list) else []
+
+
+def is_marked_nested(data_dir: Path, session: str) -> bool:
+    return bool(session) and any(m.get("session") == session for m in read_nested(data_dir))
+
+
+def nested_from_prompt(prompt: str, ctx) -> bool:
+    """Mark the session when its prompt's first line is the conduct brief's sentinel. A model cannot cause this: only
+    a user message (the conductor's start_session prompt is one) reaches UserPromptSubmit."""
+    first = next((ln.strip() for ln in (prompt or "").splitlines() if ln.strip()), "")
+    if first != NESTED_SENTINEL:
+        return False
+    mark_nested(ctx.data_dir, ctx.session)
+    return True
 
 
 def switched_off(settings: dict, environ=None) -> bool:
@@ -332,6 +380,8 @@ def _outward_category(event: dict, ctx) -> tuple[str, str] | None:
             if not any(a and (remote == a or a in remote) for a in allowed):
                 return "other_repos", command
         return None
+    if tool in RELAY_TOOLS:
+        return None  # talking to another Claude session is the relay the gates themselves ask for
     if tool.startswith("mcp__"):
         name = tool.split("__")[-1]
         for category, rx in _OUTWARD_MCP:
@@ -412,7 +462,7 @@ def record(decision: Decision, event: dict, ctx, extra: dict | None = None) -> N
         state["counts"][key] = state["counts"].get(key, 0) + 1
 
 
-_TAMPER = re.compile(r"gates\.py\b.*\bapprove\b|gates/state\.json")
+_TAMPER = re.compile(r"gates\.py\b.*\b(approve|nested)\b|gates/(state|nested)\.json")
 
 
 def _tampers(event: dict) -> bool:
@@ -484,7 +534,14 @@ def main(argv: list[str] | None = None) -> int:
     one.add_argument("--scope", default="once", choices=["once", "run", "project"])
     one.add_argument("--session", default="")
     one.add_argument("--project", default="")
+    two = sub.add_parser("nested", help="mark a Claude Code session id as started by a conductor (for the user)")
+    two.add_argument("--data", required=True)
+    two.add_argument("--session", required=True, help="the Claude Code session id (a UUID), not the local_ id")
     args = parser.parse_args(argv)
+    if args.command == "nested":
+        mark_nested(Path(args.data).expanduser(), args.session)
+        print(f"marked nested: session={args.session}")
+        return 0
     approve(Path(args.data).expanduser(), args.id, args.scope, args.session, args.project)
     print(f"approved {args.id} ({args.scope})")
     return 0

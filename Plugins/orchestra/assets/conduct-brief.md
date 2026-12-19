@@ -1,3 +1,4 @@
+[orchestra: conductor-started session]
 You are the session for one {unit}: <TITLE>. A conductor session started you; it does the relaying, you do the work.
 
 Task:
