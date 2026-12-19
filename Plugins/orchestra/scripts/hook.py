@@ -648,6 +648,14 @@ def post_question(ctx: Ctx) -> None:
     ident = gates.approval_from_question(ctx.payload.get("tool_input") or {}, ctx.payload.get("tool_response"), ctx)
     if ident:
         emit("PostToolUse", additionalContext=f"Orchestra recorded the user's yes to gate call {ident}.")
+        return
+    questions = (ctx.payload.get("tool_input") or {}).get("questions") or []
+    if any("gate call" in str(q.get("question", "")) for q in questions if isinstance(q, dict)):
+        # a gate question that recorded nothing: keep what the tool returned, to see why (the user's own answer)
+        gates._append(gates._folder(ctx) / "log.jsonl", {
+            "t": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "session": ctx.session, "gate": "approval",
+            "action": "ignored", "tool": "AskUserQuestion", "subject": "gate question not recorded",
+            "reason": ("response: " + repr(ctx.payload.get("tool_response")))[:600]})
 
 
 def user_prompt(ctx: Ctx) -> None:
