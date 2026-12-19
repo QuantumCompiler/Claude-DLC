@@ -3,7 +3,7 @@
 Status: draft for the user's approval, 2026-12-19. Orchestra 0.28.0 is the base.
 
 A **gate** is a built-in policy that decides when work may proceed, when it must stop and ask, and who is told.
-Twelve gates ship in the first version. Each has global defaults and per-project overrides, edited in the Orchestra
+Thirteen gates ship in the first version. Each has global defaults and per-project overrides, edited in the Orchestra
 app's Settings.
 
 ## Decisions the user made
@@ -13,6 +13,9 @@ app's Settings.
 | Out-of-the-box strictness | Hard on risky, soft on cost. Destructive, Outward, Config and MR gates block and ask from day one. Budget, Plan-limit, Scope, Fix-round, Escalation, Concurrency and Automation only warn until a cap is set. |
 | How an ask reaches the user | Through the conductor, one queue. A session with no conductor asks the user itself. |
 | Project vs global | Project wins, per field. Order: built-in default < global < project < environment. |
+| Resource over cap | Queue and wait up to 2 minutes, then ask (via the conductor). |
+| Resource caps | Default from the hardware; each class editable globally or per project. |
+| Store | One shared resolver module, Flavor keeps its own files, gates stay in settings.json. |
 | Budget cap default | Warn at 70% and 90%; at the cap pause and ask (raise, downgrade, finish the stage then stop, or stop). |
 
 ## What exists today (read from Plugins/orchestra)
@@ -31,22 +34,21 @@ app's Settings.
   conductor. Standing permissions are `conduct.merge_without_asking` and `conduct.start_next_without_asking`; these
   become the Gates' MR and Automation settings (kept as aliases, so nothing breaks).
 
-## One store, one order (shared with Flavor)
+## One resolver, own files (decided with Flavor and the user)
 
-Gates live in Orchestra's existing store as flat keys `gates.<gate>.<field>`. The same two files and the same
-resolution order serve Flavor's preference memory under a `prefs.*` namespace:
+The user chose "Shared resolver, own files". Flavor keeps its list files (`<data>/flavor/global.json`,
+`projects/<project_key>.json`, `suggestions.json`) because preferences are list-shaped with pending suggestions and
+do not fit flat key/value. Gates stay flat keys `gates.<gate>.<field>` in Orchestra's settings store. One small module,
+`orchestra_core/layers.py`, holds the rules both use:
 
-1. built-in default (`config/settings.default.json`)
-2. global (`<data>/settings.json`)
-3. project (`<project>/.claude/orchestra.json`)
-4. environment / one session override (`ORCHESTRA_GATES=off` for a single session, never persisted)
+1. one **project key** (from `project_key.py`),
+2. lookup order: built-in default, then global, then project, with the project overriding the global per field (per
+   entry for Flavor, where `overrides: <id>` replaces a global entry),
+3. per-source provenance (`default`, `global`, `project`).
 
-Per-key provenance (`default`, `global`, `project`) is returned by `settings.describe` and shown in the app.
-**Who builds the layer:** the Gates session extends `settings.py` (namespaces, list-of-rule values, write to a chosen
-layer, provenance) in PR 1; the Flavor session builds `prefs.*` on top of it. Status: proposal sent to the Flavor
-session (local_41da4f93) on 2026-12-19, awaiting its reply; this section changes if Flavor already has a different
-file shape. A project file may hold only keys the user listed as project-overridable; `app.phone_access` style
-global-only keys stay global-only.
+`settings.py` and `flavor.py` both call it; Flavor's behavior and tests do not change. This switch is a separate small
+PR (after PR 1, which merged as 0.33.0 with the layering still inside `settings.py`). Hostile project files may not
+loosen gates (see below); Flavor's layering has no such rule and is unchanged.
 
 Every gate has: `mode` (`off`, `warn`, `ask`, `enforce`) plus its own fields below. `warn` logs and tells the
 conductor; `ask` stops and asks; `enforce` blocks with no ask (hard stop). Gates also take `notify`: `conductor`
@@ -94,6 +96,7 @@ Fields are `gates.<gate>.<field>`. Defaults are the first-run behavior.
 | **Config** | CLAUDE.md, settings, memory edits | PreToolUse on Edit/Write/Bash targeting those paths | `paths` (CLAUDE.md, `~/.claude/settings*.json`, `~/.claude/projects/*/memory/**`), `require_backup` (on: the deny reason tells the model to copy first, and the gate checks the backup exists before allowing), `mode` ask |
 | **Escalation** | When a stage may use a stronger model or higher effort | Stage boundary (engine) | `allow_step_up` (on), `max_step_ups` (1), `strong_models` allowed list, `effort_cap` (`high`), `ask_above` (any use of `fable`/`opus` beyond the routine), `mode` warn |
 | **Fix-round** | How many fix rounds | Stage boundary; reuses `playbook.max_fix_rounds` | `max_rounds` (2), `at_limit` = `step_up` / `ask` / `stop` (`step_up`), `mode` warn |
+| **Resource** | How much heavy work the machine takes at once, across every session | Hook on `Bash` for heavy commands + SessionStart/PostToolUse release; machine-wide slots | See the Resource gate section; `mode` ask |
 | **Scope** | Growth past declared files or a size limit | PostToolUse Edit/Write compares touched files to the declared `--files`; checks diff size at stage boundary | `max_extra_files` (3), `max_changed_lines` (0 = no limit), `at_limit` = `ask`/`stop` (`ask`), `mode` warn |
 
 Notes on limits that are real:
@@ -108,6 +111,42 @@ Notes on limits that are real:
 - A project file in a hostile checkout must not be able to loosen gates: the first time a project file loosens a
   gate (lower mode, wider allow list) it is ignored and the app shows "project override waiting for your yes" until
   accepted in Settings. (Same shape as the pack permission hostile-checkout test in `tests/test_servers.py`.)
+
+## The Resource gate (added at the user's request, urgent)
+
+Why: parallel agents have started about 20 iOS builds at once and made the machine unusable. Every gate above counts
+work per run or per session; this one counts per **machine**.
+
+- **Detect hardware** once per boot into `<machine dir>/hardware.json`: cores (`sysctl hw.ncpu`), RAM
+  (`hw.memsize`), free disk on the data and project volumes, GPU (`system_profiler`, cached; absent is fine).
+- **Machine-wide slots.** The machine dir is `~/.claude/orchestra-machine/` (not the plugin data folder, which is per
+  plugin install), holding one lease file per running heavy job under `slots/<class>/`, created with an atomic
+  `O_EXCL` write and a lease time (default 30 min, refreshed by the hook on later calls). A lease whose session or
+  owner process is gone expires. Twenty agents in twenty sessions therefore share one limit; subagents and parallel
+  sessions are all covered because the hook runs in each of them.
+- **Heavy-job classes** (matched on Bash command text like the Destructive gate): `xcodebuild`, `simulator`
+  (`xcrun simctl`, `open -a Simulator`), `docker`, `node` (`npm|pnpm|yarn` install/build/test), `tests`
+  (`pytest`, `swift test`, `cargo test`, `go test`, `ctest`, `gradle`), `compile` (`make`, `ninja`, `cmake --build`).
+  The list and each class's patterns are editable.
+- **Caps default from the hardware** (the user's choice), each editable globally or per project:
+  `xcodebuild` and `simulator` = RAM/16 GB, at least 1, at most 2; `docker` = 2; `node`, `tests`, `compile` = cores/4,
+  at least 1. `gates.resource.cap.<class>` = 0 means "use the hardware default"; a number means exactly that.
+- **Live load checks** before a heavy command: memory pressure (`memory_pressure` / `vm_stat`, refuse when free+inactive
+  falls under `min_free_ram_pct`, default 15), 1-minute load average over `max_load_per_core` (default 1.5), free disk
+  under `min_free_disk_gb` (default 15 for xcodebuild/simulator/docker). A failed check counts as over cap.
+- **When over a cap** (the user's choice: queue, wait, then ask): the hook waits for a slot, polling, up to
+  `wait_seconds` (default 120; the hook's own timeout is raised to match). If a slot opens the command runs. If not, the
+  hook denies with "queued behind N jobs; wait a minute and retry, or ask the conductor to approve running anyway",
+  and nested sessions relay that ask like any gate. `at_cap` can be set to `refuse` (deny at once) or `wait` (never ask).
+- **Releasing** happens in PostToolUse and PostToolUseFailure for Bash and in SubagentStop and Stop; a lease also frees
+  itself at its end time, so a killed session cannot hold a slot forever.
+- **Fields:** `gates.resource.mode` (default `ask`), `.wait_seconds`, `.at_cap`, `.cap.<class>`, `.min_free_ram_pct`,
+  `.max_load_per_core`, `.min_free_disk_gb`, `.classes` (list), `.machine_dir`.
+- **Honest limits:** only commands that go through Claude Code's Bash tool are seen. A build started inside a script,
+  an editor or another app is not counted. A hook cannot slow a command already running; it only decides before the
+  next one starts. The slot is held from the start of the hook until the Bash call ends, so a command that spawns
+  background work and returns frees its slot early. macOS only for detection in v1 (Linux falls back to `/proc` and
+  `nproc`; other systems turn the load checks off and say so).
 
 ## Settings UI
 
@@ -126,9 +165,14 @@ and is merged by this session. After each merge the conductor is messaged with t
 
 | PR | Version | Contents |
 | --- | --- | --- |
-| 1. Core + safety | 0.29.0 | `gates.py`, store extension, state/log/queue, conductor brief rule, hostile-checkout rule, Gates page (all gates listed, only these active): **Question, Destructive, Config, Outward** |
-| 2. Cost | 0.30.0 | **Budget, Plan-limit, Escalation, Fix-round** (engine boundary checks, conductor warnings, dry-run line) |
-| 3. Flow | 0.31.0 | **MR, Scope, Automation, Concurrency** (maps `conduct.merge_without_asking` etc.) |
+| 1. Core + safety | 0.33.0 (merged, #141) | `gates.py`, store keys, state/log/queue, conductor brief rule, hostile-checkout rule: **Question, Destructive, Config, Outward** |
+| 2. Shared resolver | next free | `layers.py`; `settings.py` and `flavor.py` switch to it with no change in behavior; Flavor's tests stay green |
+| 3. Resource | next free | **Resource** gate, machine-wide slots, hardware detection, load checks |
+| 4. Gates page | next free | Gates page in the app (every gate, dry-run line, provenance badges) |
+| 5. Cost | next free | **Budget, Plan-limit, Escalation, Fix-round** |
+| 6. Flow | next free | **MR, Scope, Automation, Concurrency** |
+
+Versions are taken at merge time (the next free one on main), never fixed in advance.
 
 ## Out of scope for v1
 
