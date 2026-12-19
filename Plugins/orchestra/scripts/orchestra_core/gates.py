@@ -304,6 +304,18 @@ def _push_remote(command: str) -> str | None:
     return None
 
 
+_URL = re.compile(r"https?://([^/\s:'\"]+|\[[^\]]+\])", re.I)
+_LOOPBACK = {"localhost", "127.0.0.1", "[::1]", "0.0.0.0"}
+
+
+def _only_loopback(command: str) -> bool:
+    """Whether the command names URLs and every one is on this machine (and it is a curl, not a gh call)."""
+    if re.search(r"\bgh\s+(issue|pr)\b", command):
+        return False
+    hosts = [h.lower() for h in _URL.findall(command)]
+    return bool(hosts) and all(h in _LOOPBACK for h in hosts)
+
+
 def _outward_category(event: dict, ctx) -> tuple[str, str] | None:
     """(category, what) when the call leaves the machine, else None."""
     tool, data = event["tool"], event["input"]
@@ -311,6 +323,8 @@ def _outward_category(event: dict, ctx) -> tuple[str, str] | None:
         command = str(data.get("command", ""))
         for category, rx in _OUTWARD_BASH:
             if rx.search(command):
+                if category == "post" and _only_loopback(command):
+                    continue  # a request to this machine does not leave it
                 return category, command
         remote = _push_remote(command)
         if remote is not None:

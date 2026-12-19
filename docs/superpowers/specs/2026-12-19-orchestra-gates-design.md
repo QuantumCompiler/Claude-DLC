@@ -15,6 +15,7 @@ app's Settings.
 | Project vs global | Project wins, per field. Order: built-in default < global < project < environment. |
 | Resource over cap | Queue and wait up to 2 minutes, then ask (via the conductor). |
 | Resource caps | Default from the hardware; each class editable globally or per project. |
+| Budget, Escalation, Fix-round enforcement | Orchestra unit U4 (`orchestra/feature/run-budget`) owns it: `playbook.max_usd` (hard per-run dollar budget, outcome "budget"), `playbook.confirm_step_up`, per-run `max_fix_rounds`. Gates adds only the warning thresholds, conductor notices and gate settings on top of those limits, and builds no enforcement of its own. Cost gates are built after U4 merges. |
 | Store | One shared resolver module, Flavor keeps its own files, gates stay in settings.json. |
 | Budget cap default | Warn at 70% and 90%; at the cap pause and ask (raise, downgrade, finish the stage then stop, or stop). |
 
@@ -169,7 +170,7 @@ and is merged by this session. After each merge the conductor is messaged with t
 | 2. Shared resolver | next free | `layers.py`; `settings.py` and `flavor.py` switch to it with no change in behavior; Flavor's tests stay green |
 | 3. Resource | next free | **Resource** gate, machine-wide slots, hardware detection, load checks |
 | 4. Gates page | next free | Gates page in the app (every gate, dry-run line, provenance badges) |
-| 5. Cost | next free | **Budget, Plan-limit, Escalation, Fix-round** |
+| 5. Cost | after U4 merges | **Budget, Escalation, Fix-round** as warnings, notices and settings over U4's limits; **Plan-limit** in full |
 | 6. Flow | next free | **MR, Scope, Automation, Concurrency** |
 
 Versions are taken at merge time (the next free one on main), never fixed in advance.

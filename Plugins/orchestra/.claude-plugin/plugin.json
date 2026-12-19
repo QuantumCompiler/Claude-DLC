@@ -1,6 +1,6 @@
 {
   "name": "orchestra",
-  "version": "0.35.0",
+  "version": "0.36.0",
   "description": "Lowers the API bill for long coding work by moving reading and drafting onto cheaper Claude models, and measures the result in dollars.",
   "author": {
     "name": "Taylor"
