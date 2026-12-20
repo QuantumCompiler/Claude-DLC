@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.71.0
+
+- **Hooks start faster: a hook imports only the modules its handler uses.** `hook.py` imported every Orchestra module
+  (gates, playbook, packs, resource and the rest) before it looked at the event. They now load on first use, so a Read
+  or Bash hook no longer pays for the playbook and the 13 gates. Median of 15 on this machine, per hook call:
+  `pre-read` 109 to 44 ms, `post-read` 110 to 41 ms, `pre-gate` 116 to 66 ms, `post-bash` 109 to 49 ms (a bare
+  `python3` start is 19 ms). Behaviour is unchanged (Digest cache hits, read gate, output filter, re-read counting,
+  SubagentStop results, the 13 gates, NEVER_BLOCK, approvals and the gate log); every existing test passes unchanged,
+  and a new test checks that a Read hook does not load the gates, playbook or packs. No hub client or in-process
+  module was needed: the spawn is 19 ms, the imports were 90.
+
 ## 0.70.0
 
 - **A 5-minute prompt cache for headless stages, and `--strict-mcp-config` on every `claude -p`.** New setting
