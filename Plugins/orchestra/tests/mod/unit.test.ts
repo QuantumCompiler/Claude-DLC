@@ -46,7 +46,7 @@ test('limitLines: a missing window is left out, nothing is invented', () => {
   const t = now.getTime() / 1000
   const lines = limitLines({ available: true, five_hour: { used_percentage: 42, resets_at: t + 7800 } }, now)
   expect(lines.map(l => l.key)).toEqual(['five_hour'])
-  expect(lines[0].text).toBe('5-hour limit 42% used, resets in 2 h 10 min')
+  expect(lines[0]!.text).toBe('5-hour limit 42% used, resets in 2 h 10 min')
   expect(limitLines({ available: false }, now)).toEqual([])
   expect(limitLines(null, now)).toEqual([])
   expect(NO_PLAN_LIMITS).toContain('No plan-limit data yet.')

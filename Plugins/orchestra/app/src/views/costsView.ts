@@ -134,7 +134,7 @@ export function busiestDay(sessions: Session[], unit: Unit): { key: string; tota
 
 /** Token totals over the sessions, per kind (input, output, cache read, cache write). */
 export function kindTotals(sessions: Session[]): Record<string, number> {
-  const out: Record<string, number> = { input: 0, output: 0, cache_read: 0, cache_write: 0 }
+  const out = { input: 0, output: 0, cache_read: 0, cache_write: 0 }
   for (const s of sessions) {
     const k = s.tokens_by_kind
     if (!k) continue
@@ -220,7 +220,7 @@ export const PERIODS: { value: Period; label: string; cap: number; noun: string;
   { value: 'run', label: 'Per run', cap: 30, noun: 'runs', per: 'run' },
 ]
 
-const periodInfo = (period: Period) => PERIODS.find(p => p.value === period) ?? PERIODS[2]
+const periodInfo = (period: Period) => PERIODS.find(p => p.value === period) ?? PERIODS[2]!
 
 /** The chart title: "Cost per day", "Tokens per hour", "Cost per run". */
 export function periodTitle(period: Period, unit: Unit): string {
@@ -302,14 +302,15 @@ export function foldColumns(columns: Column[], series: Series[]): Column[] {
 function barRows(sessions: Session[], by: By, unit: Unit): BarRow[] {
   const totals = totalsBy(sessions, by, unit)
   const series = stackOrder(Object.keys(totals), totals)
+  const value = (name: string) => totals[name] ?? 0
   const position = (name: string) => {
     const i = series.findIndex(s => s.key === name)
     return i >= 0 ? i : series.length - 1
   }
   return Object.keys(totals)
-    .filter(name => totals[name] > 0)
-    .sort((a, b) => totals[b] - totals[a] || a.localeCompare(b))
-    .map(name => ({ key: name, label: name, value: totals[name], color: position(name) }))
+    .filter(name => value(name) > 0)
+    .sort((a, b) => value(b) - value(a) || a.localeCompare(b))
+    .map(name => ({ key: name, label: name, value: value(name), color: position(name) }))
 }
 
 export const byProject = (sessions: Session[], unit: Unit = 'api'): BarRow[] => barRows(sessions, 'project', unit)
