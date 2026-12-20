@@ -62,7 +62,7 @@ Move Sovereign onto Charter, then the Product Manager's own work.
 
 ## Ink 0.5
 
-state: open
+state: shipped
 
 Shared server helpers and the rest of the house style.
 

@@ -26,3 +26,8 @@ fails above 600 tokens per plugin. Change the default with `--budget`, `CONTEXT_
 `default_tokens` in `.claude/orchestra/context-budget.json`; an agreed exception for one plugin goes under
 `"plugins"` in that file. CI runs it on changes to the plugin folders (`.github/workflows/context-budget.yml`).
 Orchestra's SessionStart text is counted at its cap (`flavor.max_chars`), an estimate of the worst case.
+
+## MCP servers
+
+Layout, the settings loader, README sections and changelog style for an MCP server are in `docs/mcp-conventions.md`;
+start from `Ink/templates/mcp-server/`.

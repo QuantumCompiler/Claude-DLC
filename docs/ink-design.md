@@ -169,7 +169,8 @@ published as an artifact, so the house style has one page to point at.
    measurements, activity, settings.
 5. **counsel-review's app in React**, view by view: Home, Reviews, Routines & Skills, Create, Store, Settings. The old
    page serves the views not yet moved, until none are left.
-6. **The MCP servers**: the layout and settings conventions, one server at a time as each is next changed.
+6. **The MCP servers**: the layout and settings conventions, one server at a time as each is next changed. The conventions are written in
+   `docs/mcp-conventions.md`, with a runnable template in `Ink/templates/mcp-server/`.
 
 Each step ships on its own and leaves both plugins working.
 

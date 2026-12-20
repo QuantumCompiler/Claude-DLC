@@ -45,6 +45,9 @@ Added in 0.13.0: chart data helpers (pure TypeScript, no React), generalised fro
 `StackedColumn` per local calendar day, 14 at most and 7 at least, counting items or summing a `value`) and `barRows`
 (`BarList` rows, `color` = the series position).
 
+0.14.0: `Ink/templates/mcp-server/`, a runnable template for an MCP server (layout, layered settings loader, README and
+changelog skeletons); the conventions are in `docs/mcp-conventions.md`. No component changed.
+
 0.13.1: DataTable cells are tighter on a narrow container.
 
 Added in 0.12.0: `DataTable`, the slim sortable table moved from Orchestra's Costs page: sticky header buttons that sort
