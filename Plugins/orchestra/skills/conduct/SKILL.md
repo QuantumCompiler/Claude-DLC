@@ -1,6 +1,6 @@
 ---
 name: conduct
-description: Orchestra's main job. Act as the conductor of a long piece of work, one nested session per unit (a release, ticket, epic or milestone), only when the user or the project's instructions ask for a conductor or for one session per unit; or record or compare a measured run (save this session as a run of a task with pass or fail, show the Orchestra-on and Orchestra-off runs side by side). Building and porting are Foundry's (/foundry:run). With no arguments it asks which.
+description: Conductor of long work, one nested session per unit (release, ticket, epic, milestone), only when the user or project instructions ask for one; or record or compare a measured run (pass or fail, Orchestra on vs off). Building and porting are /foundry:run.
 argument-hint: "[record <task> <pass|fail> | compare <task> | flow <routine> [key=value ...] | --routine <name> [what to conduct]]"
 allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/orchestra.py" *), Skill(foundry:run *), AskUserQuestion, Read(/${CLAUDE_PLUGIN_ROOT}/**)
 ---

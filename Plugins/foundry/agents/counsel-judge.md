@@ -1,6 +1,6 @@
 ---
 name: counsel-judge
-description: Foundry's judge. Reads the comments other people left on a PR/MR and decides, against the code, whether each one is valid. Used by the counsel-review review skill only.
+description: Review judge: checks whether PR/MR comments are valid against the code. counsel-review only.
 tools: Read, Grep, Glob, Bash, Write
 model: inherit
 maxTurns: 60

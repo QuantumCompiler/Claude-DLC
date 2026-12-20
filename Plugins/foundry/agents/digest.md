@@ -1,6 +1,6 @@
 ---
 name: digest
-description: Answers one specific question about one large file with line numbers, on a cheap model. Prompt: "FILE: <path>" and "QUESTION: <question>".
+description: Answers one question about one large file with line numbers. Prompt: "FILE: <path>" "QUESTION: <q>".
 tools: Read, Grep
 model: claude-haiku-5-5
 maxTurns: 8

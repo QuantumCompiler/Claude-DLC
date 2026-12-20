@@ -1,6 +1,6 @@
 ---
 name: create
-description: Make or change anything Foundry holds - a review skill, a routine, an automation policy, its settings (defaults, models, GitLab hosts, which skills run), the app's look, or skills and routines from the Store (browse, install, update, remove). Use when the user runs /foundry:create or asks to make or change one of these.
+description: Make or change anything Foundry holds: review skills, routines, policy, settings, the app's look, Store items. Use for /foundry:create.
 argument-hint: "[what to make | settings | store]"
 allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" *), AskUserQuestion, Read(/${CLAUDE_PLUGIN_ROOT}/**)
 ---

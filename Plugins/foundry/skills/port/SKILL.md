@@ -1,6 +1,6 @@
 ---
 name: port
-description: Run a staged job (port a module, write tests for it, ...) with the cheapest model that can do each stage. The rules file says what the job means.
+description: Staged job (port a module, write tests for it) with the cheapest model per stage; the rules file defines the job.
 argument-hint: <source> <target> --rules <file>
 user-invocable: false
 allowed-tools: Skill(orchestra:run *)

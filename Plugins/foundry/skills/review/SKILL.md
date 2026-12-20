@@ -1,7 +1,7 @@
 ---
 name: review
 user-invocable: false
-description: Review code changes like a careful colleague before they are merged - your own branch before opening a PR, or someone else's PR/MR - with line-anchored findings rated Critical, Medium or Low. Use when the user asks to review their branch, their changes, a PR or an MR, or runs /counsel-review.
+description: Review code changes like a careful colleague - your branch before a PR, or someone's PR/MR - with findings rated Critical, Medium or Low. Use for review requests or /counsel-review.
 argument-hint: <self|peer> [PR/MR number or URL] [--repo folder | --clone [--keep-clone]] [--routine name | --skills a,b] [--base ref] [--from review --carry] [--others read|judge]
 allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" pack-start *), Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" pack-wait *), Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" pack-stop *), Read
 ---
