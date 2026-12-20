@@ -38,6 +38,13 @@ class FakeRun:
 
 
 class ClassifyTest(unittest.TestCase):
+    def test_text_inside_a_heredoc_is_not_a_command(self):
+        script = "python3 - <<'E'\nrun('gh pr merge 5')\nprint('git push origin main')\nE"
+        self.assertIsNone(mr.classify(script))
+        self.assertIsNone(mr.classify("cat > notes.md <<EOF\ngh pr merge 5\nEOF"))
+        self.assertIsNotNone(mr.classify("python3 - <<'E'\nx\nE\ngh pr merge 5"))
+        self.assertIsNotNone(mr.classify("gh pr merge 5 <<'E'\nx\nE"))
+
     def test_merge_commands_are_found(self):
         for command in ("gh pr merge 12 --squash", "glab mr merge 3", "gh api repos/o/r/pulls/12/merge -X PUT",
                         "git push origin main", "git push -u origin master", "git push origin HEAD:main",
@@ -328,6 +335,34 @@ class MrGateTest(unittest.TestCase):
         self.assertIn("PR #12", message)
         self.assertIn(f"gate call {decision.id}", message)
         self.assertIn("approve " + decision.id, message)
+
+    def test_gh_runs_where_the_command_runs_not_where_the_session_started(self):
+        """Live case: the session started in a folder that is not the repository (CLAUDE_PROJECT_DIR), and the shell
+        had moved into the repository; gh must run there or every merge reads as 'CI state unknown'."""
+        repo = Path(self.tmp.name).resolve() / "repo"
+        repo.mkdir()
+        cwds = []
+        green = FakeRun(GREEN)
+
+        def run(args, cwd, timeout):
+            cwds.append(Path(str(cwd)))
+            return green(args, cwd, timeout)
+
+        ctx = self.ctx(run, **{"gates.mr.who": "session_after_checks"})
+        ctx.payload = {"cwd": str(repo)}
+        decision = gates.check(self.bash("gh pr merge 169 --merge 2>&1 | tail -3"), ctx)
+        self.assertEqual(decision.action, "allow", decision.reason)
+        self.assertTrue(cwds and all(c == repo for c in cwds), cwds)
+        cwds.clear()
+        ctx.payload = {"cwd": str(self.project)}
+        gates.check(self.bash(f"cd {repo} && gh pr merge 169"), ctx)
+        self.assertTrue(cwds and all(c == repo for c in cwds), cwds)
+
+    def test_no_foundry_review_does_not_block_and_says_why(self):
+        ctx = self.ctx(**{"gates.mr.who": "session_after_checks"})
+        decision = gates.evaluate("mr", self.bash("gh pr merge 12"), ctx)
+        self.assertEqual(decision.action, "allow", decision.reason)
+        self.assertIn("no Critical finding is open", decision.reason)
 
     def test_a_yes_lets_that_merge_through_once(self):
         ctx = self.ctx()
