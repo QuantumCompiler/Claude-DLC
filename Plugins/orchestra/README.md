@@ -113,7 +113,7 @@ The run ends with `orchestra.py playbook-report`, whose output is the final repo
 
 ```
 Orchestra implementation report: <title>
-RESULT: pass | fail
+RESULT: pass | pass (last fix not reviewed) | fail | stopped (budget)
 Why: <how the run ended>
 Rounds: <n> of <max> fix rounds; reviews: <verdicts>
 Files changed (<n>):
@@ -125,7 +125,7 @@ Cost of this run: $<total> (inventory $..., draft $..., check $..., review $...,
 Report saved: <path>
 ```
 
-`RESULT: pass` means the run finished, its last check passed, and no reviewer issue was left without a fix round. Nothing is committed: that is the caller's decision.
+`RESULT: pass` means the run finished, its last check passed, and no reviewer issue was left without a fix round. `RESULT: stopped (budget)` means the budget stop ended the run before its next stage, so the reviewer never saw the work; it is reported so whatever the check says, and the Why and Check lines keep the details. Nothing is committed: that is the caller's decision.
 
 ### Routines and implementation skills
 

@@ -11,13 +11,19 @@ type Cost ={ session: string; last?: string; total_usd?: number }
 export type { RunRow }
 export const openRun = (r: RunRow) => { location.hash = runHref(r) }
 
-const NEEDS_ATTENTION = ['fail', 'unreviewed', 'unfinished']
-const resultOf = (r: Row) => (r.running ? 'other' : r.result === 'pass' || r.result === 'fail' ? r.result : 'other')
+const NEEDS_ATTENTION = ['fail', 'unreviewed', 'unfinished', 'stopped']
+const resultOf = (r: Row) => (r.running ? 'other' : r.result === 'pass' || r.result === 'fail' || r.result === 'stopped' ? r.result : 'other')
 const RESULT_SERIES: ChartSeries[] = [
   { key: 'pass', label: 'Pass' },
   { key: 'fail', label: 'Fail' },
+  { key: 'stopped', label: 'stopped (budget)' },
   { key: 'other', label: 'Other' },
 ]
+// The shared list picks a badge tone and its "needs attention" tab from the result word, and has no word for a
+// budget stop. The list gets 'unreviewed' (warn tone, in the attention tab; the reviewer never saw the work) and the
+// run's title carries the label "stopped (budget)".
+const STOPPED_LABEL = 'stopped (budget)'
+const forList = (r: Row): Row => (r.result === 'stopped' ? { ...r, result: 'unreviewed', title: `${r.title} · ${STOPPED_LABEL}` } : r)
 const projectOf = (r: Row) => r.name || 'unknown'
 const count = (n: number) => <Mono>{n}</Mono>
 
@@ -58,7 +64,7 @@ export function Runs({ embedded = false, loaded }: { embedded?: boolean; loaded?
                 </Grid>
               </Card>
               {/* the list's day totals are dollars: in Usage mode they are left out (null = not in) */}
-              <RunsList rows={d.runs} costs={unit === 'usage' ? null : costs.data?.sessions ?? null} onOpen={openRun}
+              <RunsList rows={d.runs.map(forList)} costs={unit === 'usage' ? null : costs.data?.sessions ?? null} onOpen={openRun}
                 storageKey="orchestra-runs" previousOpen={false} empty="No playbook runs yet." />
             </Stack>
           )

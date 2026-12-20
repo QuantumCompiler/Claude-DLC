@@ -330,6 +330,13 @@ class CommandsTest(Base):
         self.assertEqual(routines.stats_lines(self.data)[1],
                          "  item: 1 run(s), 1 passed, median fix rounds 1, most 1, median cost $0.42, total $0.42")
 
+    def test_stats_does_not_count_a_stopped_run_as_a_pass(self):
+        run = self.data / "playbook" / "s1" / "20261215-000000-aaaaaa"
+        run.mkdir(parents=True)
+        (run / "report.md").write_text("Orchestra implementation report: x\nRESULT: stopped (budget)\nWhy: budget: x\n"
+                                       "Rounds: 0 of 3 fix rounds\nRoutine: item (project)\n")
+        self.assertIn("item: 1 run(s), 0 passed", routines.stats_lines(self.data)[1])
+
 
 class ConductRoutineTest(Base):
     def test_conduct_by_routine(self):

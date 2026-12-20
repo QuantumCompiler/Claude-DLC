@@ -30,6 +30,24 @@ class ViewsTest(unittest.TestCase):
         rows = views.list_runs(self.data)
         self.assertEqual([(r["title"], r["result"]) for r in rows], [("Latest", "pass"), ("Earlier", "fail")])
 
+    def test_a_budget_stopped_run_is_stopped(self):
+        base = self.data / "playbook"
+        (base / "s1" / "20261212-090000-bbbbbb" / "report.md").write_text(
+            "Orchestra implementation report: Earlier\nRESULT: stopped (budget)\n")
+        rows = views.list_runs(self.data)
+        self.assertEqual([r["result"] for r in rows], ["pass", "stopped"])
+        state = json.loads((base / "s1.json").read_text())
+        state.update(budget_stopped=True, outcome="budget: the run has spent $2")
+        (base / "s1.json").write_text(json.dumps(state))
+        self.assertEqual(views.list_runs(self.data)[0]["result"], "stopped")
+
+    def test_a_plain_stopped_report_is_not_a_budget_stop(self):
+        base = self.data / "playbook"
+        (base / "s1" / "20261212-090000-bbbbbb" / "report.md").write_text(
+            "Orchestra implementation report: Earlier\nRESULT: stopped\n")
+        rows = views.list_runs(self.data)
+        self.assertEqual([r["result"] for r in rows], ["pass", "unfinished"])
+
     def test_run_detail(self):
         d = views.run_detail(self.data, "s1", "20261213-100000-aaaaaa")
         self.assertEqual(d["diff"], "+x\n")
