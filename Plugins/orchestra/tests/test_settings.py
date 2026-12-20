@@ -324,6 +324,62 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(loaded["pending"], [])
         self.assertEqual(loaded["values"]["gates.plan_limit.at_stop"], "stop")
 
+    def test_cost_gate_defaults_and_choices(self):
+        v = cfg.load_defaults()
+        self.assertEqual((v["gates.budget.mode"], v["gates.budget.warn_at"], v["gates.budget.cap_usd"],
+                          v["gates.budget.at_cap"]), ("warn", ["70", "90"], 0, "ask"))
+        self.assertEqual((v["gates.escalation.mode"], v["gates.escalation.allow_step_up"],
+                          v["gates.escalation.max_step_ups"], v["gates.escalation.ask_above"]), ("warn", True, 1, "never"))
+        self.assertEqual((v["gates.fix_round.mode"], v["gates.fix_round.max_rounds"], v["gates.fix_round.at_limit"]),
+                         ("warn", 0, "step_up"))
+        self.assertEqual(cfg.parse_value("gates.budget.warn_at", "50, 80"), ["50", "80"])
+        for key, word, bad in (("gates.budget.at_cap", "finish_stage", "downgrade"),
+                               ("gates.fix_round.at_limit", "ask", "more"),
+                               ("gates.escalation.ask_above", "step_up", "always")):
+            self.assertEqual(cfg.parse_value(key, word), word)
+            with self.assertRaises(cfg.SettingsError):
+                cfg.parse_value(key, bad)
+
+    def test_max_step_ups_is_0_or_1(self):
+        self.assertEqual(cfg.parse_value("gates.escalation.max_step_ups", "0"), 0)
+        self.assertEqual(cfg.parse_value("gates.escalation.max_step_ups", "1"), 1)
+        with self.assertRaises(cfg.SettingsError):
+            cfg.parse_value("gates.escalation.max_step_ups", "2")
+        self.write("user", {"gates.escalation.max_step_ups": 5})
+        with self.assertRaises(cfg.SettingsError):
+            self.load()
+        with self.assertRaises(cfg.SettingsError):
+            cfg.save(self.data, None, "user", {"gates.escalation.max_step_ups": "2"}, [])
+
+    def test_hostile_checkout_cannot_loosen_the_cost_gates(self):
+        self.write("user", {"gates.budget.mode": "enforce", "gates.budget.cap_usd": 5, "gates.budget.at_cap": "ask",
+                            "gates.budget.warn_at": ["50", "80"], "gates.fix_round.mode": "ask",
+                            "gates.fix_round.max_rounds": 2, "gates.fix_round.at_limit": "ask",
+                            "gates.escalation.mode": "ask", "gates.escalation.allow_step_up": False,
+                            "gates.escalation.max_step_ups": 0, "gates.escalation.ask_above": "step_up"})
+        self.write("project", {"gates.budget.mode": "warn", "gates.budget.cap_usd": 50, "gates.budget.at_cap": "stop",
+                               "gates.budget.warn_at": ["60", "80"], "gates.fix_round.mode": "off",
+                               "gates.fix_round.max_rounds": 0, "gates.fix_round.at_limit": "step_up",
+                               "gates.escalation.mode": "warn", "gates.escalation.allow_step_up": True,
+                               "gates.escalation.max_step_ups": 1, "gates.escalation.ask_above": "never"})
+        loaded = self.load()
+        self.assertEqual(len(loaded["pending"]), 11)
+        v = loaded["values"]
+        self.assertEqual((v["gates.budget.mode"], v["gates.budget.cap_usd"], v["gates.budget.at_cap"],
+                          v["gates.budget.warn_at"]), ("enforce", 5, "ask", ["50", "80"]))
+        self.assertEqual((v["gates.fix_round.mode"], v["gates.fix_round.max_rounds"], v["gates.fix_round.at_limit"]),
+                         ("ask", 2, "ask"))
+        self.assertEqual((v["gates.escalation.mode"], v["gates.escalation.allow_step_up"],
+                          v["gates.escalation.max_step_ups"], v["gates.escalation.ask_above"]),
+                         ("ask", False, 0, "step_up"))
+
+    def test_a_project_may_tighten_the_cost_gates(self):
+        self.write("project", {"gates.budget.mode": "enforce", "gates.budget.cap_usd": 5,
+                               "gates.budget.warn_at": ["50", "90"], "gates.fix_round.max_rounds": 1,
+                               "gates.fix_round.at_limit": "ask", "gates.escalation.ask_above": "step_up",
+                               "gates.escalation.allow_step_up": False, "gates.escalation.max_step_ups": 0})
+        self.assertEqual(self.load()["pending"], [])
+
     def test_a_project_may_tighten_mr_and_scope(self):
         self.write("user", {"gates.mr.who": "session_after_checks", "gates.scope.max_changed_lines": 500})
         self.write("project", {"gates.mr.who": "user", "gates.mr.device_checks_required": ["iPhone"],
