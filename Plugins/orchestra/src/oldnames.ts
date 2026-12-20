@@ -7,7 +7,7 @@
  * A name is heard in one of two hooks:
  * - `command.run` while it is still a hidden skill (`user-invocable: false`): `routines`. The
  *   model still reaches those with the Skill tool, which `command.run` does not see.
- * - `prompt.submit` once it no longer exists: `build`, `port` (0.63.0), `open`, `settings`, `record`, `compare`, `tune`, `cost`, `status`, `why`.
+ * - `prompt.submit` once it no longer exists: `build`, `port` (0.64.0), `open`, `settings`, `record`, `compare`, `tune`, `cost`, `status`, `why`.
  */
 
 export type OldName = {
