@@ -1,6 +1,6 @@
 ---
 name: routines
-description: List, show or check Orchestra's implementation routines, conduct routines and implementation skills for this project. Use when the user asks to see their Orchestra routines or implementation skills, or to check them. People reach it with /orchestra:info routines.
+description: List, show or check Orchestra routines and implementation skills. Reached via /orchestra:info routines.
 argument-hint: "[show <name> [--files a,b] | check [<name>]]"
 user-invocable: false
 allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/orchestra.py" *)

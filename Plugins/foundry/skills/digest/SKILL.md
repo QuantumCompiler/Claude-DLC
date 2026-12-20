@@ -1,6 +1,6 @@
 ---
 name: digest
-description: When to ask Foundry's cheap reader about a large file instead of reading it whole.
+description: Ask Foundry's cheap reader about a large file instead of reading it whole.
 user-invocable: false
 ---
 

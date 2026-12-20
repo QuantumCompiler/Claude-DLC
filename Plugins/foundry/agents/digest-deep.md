@@ -1,6 +1,6 @@
 ---
 name: digest-deep
-description: Second, stronger reader for a Digest answer that came back unsure. Same prompt as orchestra-digest. Use once per question, only after an unsure answer.
+description: Stronger Digest reader; once per question, only after an unsure Digest answer.
 tools: Read, Grep
 model: claude-sonnet-5-5
 maxTurns: 8

@@ -1,6 +1,6 @@
 ---
 name: run
-description: Orchestra playbook run for a persona's stage pack. Called by a persona's skill (foundry:implement, foundry:port); not for direct use.
+description: Orchestra playbook for a stage pack; called by foundry:implement and foundry:port only.
 argument-hint: --pack <plugin>:<job> <the job's arguments>
 user-invocable: false
 allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/orchestra.py" *), Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/playbook_check.py" *)

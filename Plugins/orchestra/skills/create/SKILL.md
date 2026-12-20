@@ -1,6 +1,6 @@
 ---
 name: create
-description: Make or change anything Orchestra holds. Make an implementation routine, a conduct routine, an implementation skill or a rules file; change a setting or open the settings page (thresholds, models, the phone, the conductor); tune thresholds from what the ledger measured (propose, apply, undo); change the app's look (colors, spacing, fonts, reset the look); list, show or check the routines, implementation skills and rules that exist. With no arguments it asks what to make or change.
+description: Make or change anything Orchestra holds: implementation or conduct routines, implementation skills, rules files, settings, thresholds (tune), the app's look; list or check them. No arguments: it asks.
 argument-hint: "[routine | conduct routine | skill | rules | settings [key=value] | tune [--apply | --undo] | look <change> | servers | list | show <name> | check [<name>]]"
 allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/orchestra.py" *), Bash(open http://127.0.0.1:*), Bash(xdg-open http://127.0.0.1:*), mcp__Claude_Browser__preview_start, mcp__ccd_view__show_pane, AskUserQuestion, Read, Write, Edit, Glob, Read(/${CLAUDE_PLUGIN_ROOT}/**)
 ---

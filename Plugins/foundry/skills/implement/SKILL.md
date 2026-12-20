@@ -1,6 +1,6 @@
 ---
 name: implement
-description: Run Orchestra's staged playbook for one change in place in this git repository (a GitHub issue, a feature, a fix across several files and docs) - Haiku 5.5 takes the inventory, Sonnet 5.5 drafts and fixes, the rules file's check runs, this session's model reviews, and a script writes the final report. Use only when a skill or the user asks for an Orchestra implementation with a rules file or an implementation routine; the caller only relays next steps.
+description: Orchestra's staged playbook for one change (issue, feature, multi-file fix) with a rules file or routine. Called by foundry:run or a skill; the caller relays next steps.
 argument-hint: --rules <file> | --routine <name> --job <file> --files a,b [--root <dir>] [--max-rounds <n>] [--check-timeout <seconds>] [--counsel <routine>]
 user-invocable: false
 allowed-tools: Skill(orchestra:run *)

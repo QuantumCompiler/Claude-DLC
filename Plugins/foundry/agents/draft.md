@@ -1,6 +1,6 @@
 ---
 name: draft
-description: Orchestra playbook stage only; never call directly.
+description: Playbook stage; never call directly.
 tools: Read, Write, Edit
 model: claude-sonnet-5-5
 maxTurns: 30

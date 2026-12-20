@@ -1,6 +1,6 @@
 ---
 name: review
-description: Orchestra playbook stage only; never call directly.
+description: Playbook stage; never call directly.
 tools: Read, Grep
 model: inherit
 maxTurns: 20

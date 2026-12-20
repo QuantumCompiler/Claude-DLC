@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.25.1
+
+- **Always-loaded text is under the 600-token budget.** Skill descriptions are shorter, and the 8 playbook agents say
+  "Playbook stage; never call directly." (983 to 596 tokens by `check_context_budget.py`). `review`, `run` and `create`
+  keep the trigger words people type (review my branch, PR, MR, implement, port, /counsel-review). Nothing was renamed or removed.
+
 ## 0.25.0
 
 - **The gate review and the automatic review's report writer pass `--strict-mcp-config`.** No connector's tool schemas (about 25-29k

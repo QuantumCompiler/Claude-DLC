@@ -1,6 +1,6 @@
 ---
 name: info
-description: Show where to open Foundry's app on this computer and on your phone, with the phone's code. info open opens the app; info routines lists or shows the review routines and review skills.
+description: Where to open Foundry's app on this computer and phone. info open opens it; info routines lists review routines and skills.
 argument-hint: "[open | routines [show <name>]]"
 allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" *), Bash(open http://127.0.0.1:*), Bash(xdg-open http://127.0.0.1:*), mcp__Claude_Browser__preview_start, mcp__ccd_view__show_pane, Skill(foundry:routines *), Read(/${CLAUDE_PLUGIN_ROOT}/**)
 ---

@@ -1,7 +1,7 @@
 ---
 name: routines
 user-invocable: false
-description: List or show counsel-review routines and review skills. Use when the user wants to see their review routines or skills. Creating one is /foundry:create.
+description: List or show counsel-review routines and review skills. Creating one is /foundry:create.
 argument-hint: [list | show <name> | new | new-skill]
 allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" *), Read, Write
 ---

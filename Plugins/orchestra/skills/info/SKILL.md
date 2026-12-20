@@ -1,6 +1,6 @@
 ---
 name: info
-description: Show Orchestra's addresses and figures. With no arguments, the app's address on this computer and on your phone. info cost shows this session's cost so far by model, agent and token kind; info status shows the version, whether Orchestra is on or off and where its data folder is; info why explains Gatekeeper's and Digest's recent decisions in this session; info routines lists, shows or checks the implementation routines, conduct routines and implementation skills; info open opens the Orchestra app (runs, costs, measurements, activity, settings).
+description: Orchestra's app address, cost and status. info cost: this session's cost; status: version, on or off; why: Gatekeeper and Digest decisions; routines: list or check; open: open the app.
 argument-hint: "[cost | status | why | routines [show <name> | check [<name>]] | open]"
 allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/orchestra.py" *), Bash(open http://127.0.0.1:*), Bash(xdg-open http://127.0.0.1:*), mcp__Claude_Browser__preview_start, mcp__ccd_view__show_pane, Read(/${CLAUDE_PLUGIN_ROOT}/**)
 ---

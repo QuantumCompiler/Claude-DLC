@@ -1,6 +1,6 @@
 ---
 name: counsel-reviewer
-description: Foundry's reviewer. Investigates one review skill's concern in a change, beyond the diff, and writes line-anchored findings. Used by the counsel-review review skill only.
+description: Reviewer: investigates one review skill's concern beyond the diff, writes line-anchored findings. counsel-review only.
 tools: Read, Grep, Glob, Bash, Write
 model: inherit
 maxTurns: 60

@@ -1,6 +1,6 @@
 ---
 name: draft-strong
-description: Orchestra playbook stage only; never call directly.
+description: Playbook stage; never call directly.
 tools: Read, Write, Edit
 model: inherit
 maxTurns: 30

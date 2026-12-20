@@ -1,6 +1,6 @@
 ---
 name: counsel-hunter
-description: Foundry's hunter. Reads a change and decides which review skills apply to which files. Used by the counsel-review review skill only.
+description: Review hunter: picks which review skills apply to which files. counsel-review only.
 tools: Read, Grep, Glob, Bash, Write
 model: sonnet
 maxTurns: 25

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.73.1
+
+- **Always-loaded text is under the 600-token budget.** The descriptions of `conduct`, `create`, `info`, `routines` and `run`
+  are shorter (728 to 422 tokens by `check_context_budget.py`). Each still says when to use it and keeps the words people
+  type (conductor, unit, record, compare, routines, cost, status, open). No skill was renamed or removed.
+
 ## 0.73.0
 
 - **A finished session no longer counts toward `max_sessions`.** The session registry kept a session for the whole
