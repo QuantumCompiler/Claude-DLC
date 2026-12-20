@@ -5,9 +5,9 @@
  * REMOVE THIS TABLE (and its hooks and test) in the third release after 0.10.0, which is 0.13.0.
  *
  * A name is heard in one of two hooks:
- * - `command.run` while it is still a hidden skill (`user-invocable: false`): `build`, `routines`, `port`. The
+ * - `command.run` while it is still a hidden skill (`user-invocable: false`): `routines`. The
  *   model still reaches those with the Skill tool, which `command.run` does not see.
- * - `prompt.submit` once it no longer exists: `open`, `settings`, `record`, `compare`, `tune`, `cost`, `status`, `why`.
+ * - `prompt.submit` once it no longer exists: `build`, `port` (0.64.0), `open`, `settings`, `record`, `compare`, `tune`, `cost`, `status`, `why`.
  */
 
 export type OldName = {
@@ -23,9 +23,9 @@ export type OldName = {
 }
 
 export const OLD_NAMES: readonly OldName[] = [
-  { name: 'build', heard: 'command.run', command: 'foundry:run', words: 'build' },
+  { name: 'build', heard: 'prompt.submit', command: 'foundry:run', words: 'build' },
   { name: 'routines', heard: 'command.run', command: 'info', words: 'routines' },
-  { name: 'port', heard: 'command.run', command: 'foundry:run', words: 'port' },
+  { name: 'port', heard: 'prompt.submit', command: 'foundry:run', words: 'port' },
   { name: 'open', heard: 'prompt.submit', command: 'info', words: 'open', own: { hash: '' } },
   { name: 'settings', heard: 'prompt.submit', command: 'create', words: 'settings', own: { hash: '#/settings' } },
   { name: 'record', heard: 'prompt.submit', command: 'conduct', words: 'record' },

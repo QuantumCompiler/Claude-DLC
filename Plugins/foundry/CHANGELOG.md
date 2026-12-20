@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.0
+
+- **The old `foundry:build` skill is gone.** Say `foundry:implement`. A routine's `pack = "foundry:build"` still works.
+
 ## 0.23.0
 
 - **A project's own review routines and skills.** Foundry reads `<project>/.claude/foundry/routines/*.toml` and

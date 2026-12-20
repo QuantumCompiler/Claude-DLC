@@ -954,7 +954,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("probe", help="TEMPORARY: the phone probe's log (used by the mod); --read prints its last 40 lines")
     p.add_argument("--line", help="a line to append, with a timestamp")
     p.add_argument("--read", action="store_true", help="print the log's last 40 lines")
-    p = sub.add_parser("playbook-start", help="open a playbook run (used by /orchestra:port)")
+    p = sub.add_parser("playbook-start", help="open a playbook run (used by /foundry:run port)")
     p.add_argument("--session", required=True)
     p.add_argument("rest", nargs=argparse.REMAINDER)
     p = sub.add_parser("implement-start", aliases=["build-start"], help="open an implementation run: a change in place (used by /foundry:implement)")

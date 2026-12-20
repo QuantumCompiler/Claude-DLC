@@ -1,7 +1,7 @@
 # Claude-DLC projects
 
 For the conductor (`/orchestra:conduct --routine claude-dlc`): each project has one session, titled by its display
-name, which builds with its routine (`/orchestra:build --routine <routine> --job <file> --files <paths>`). A request
+name, which builds with its routine (`/foundry:implement --routine <routine> --job <file> --files <paths>`). A request
 that names no project, touches several, or is about a new thing to make goes to the standing **Thinking Room**
 session.
 

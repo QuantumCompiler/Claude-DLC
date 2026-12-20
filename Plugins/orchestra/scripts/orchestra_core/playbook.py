@@ -1,6 +1,6 @@
 """The staged playbook (Task 05): inventory -> brief -> draft -> check -> review -> fix, then report.
 
-Two kinds of job run through it. A **port** (/orchestra:port) writes a target from one source. An **implementation**
+Two kinds of job run through it. A **port** (/foundry:run port) writes a target from one source. An **implementation**
 (/foundry:implement, which a model or another skill may start) makes a change in place in an existing git
 repository: the rules file names the files or area, and what changed is read from git.
 

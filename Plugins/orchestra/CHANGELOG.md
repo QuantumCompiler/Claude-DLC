@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.64.0
+
+- **The old `build` and `port` skills are gone.** `/orchestra:build` and `/orchestra:port`, typed, are answered by the
+  old-names table (`/foundry:implement`, `/foundry:run port`); the model's Skill tool no longer finds them, so briefs
+  that name them must say `foundry:implement` or `foundry:run`. Their descriptions leave every session's context.
+- **The Flavor digest is capped at 600 characters** (`flavor.max_chars`, was 1500), to cut what every session starts with.
+
 ## 0.63.0
 
 - **The Destructive, Outward and Config gates no longer read plain text as a command.** A commit message, a pull request

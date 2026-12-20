@@ -1,0 +1,8 @@
+{
+  "default_tokens": 600,
+  "plugins": {
+    "orchestra": 730,
+    "foundry": 985
+  },
+  "comment": "orchestra and foundry are frozen at their counts (ticket 66); ticket 70 trims them to the default and removes these two lines."
+}
