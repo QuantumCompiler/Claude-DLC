@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.65.0
+
+- **The Gates page has an Accept button.** Each project override waiting for your yes is listed with what the project
+  asks for and what is in force now, with "Accept for this project" (and "Accept all" for two or more) and an Undo.
+  `POST /api/gates/accept` only accepts keys that are pending right now, and only with the page's token; a project
+  file still cannot write the accepted list. `describe` rows that are pending carry `pending_value`.
+
 ## 0.64.0
 
 - **The old `build` and `port` skills are gone.** `/orchestra:build` and `/orchestra:port`, typed, are answered by the
