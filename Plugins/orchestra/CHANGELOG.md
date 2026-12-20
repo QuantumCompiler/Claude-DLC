@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.72.0
+
+- **The 5-minute cache is benched, and it stays off.** `bench/implement-weight-notation/run.sh <off|5m|ab>` runs one small
+  change through `/foundry:run implement` (whose stages are headless) with `playbook.cache_5m` off or on, and `report.py`
+  prints the two arms with their spread. Result, 5 runs a side on Opus 5.5 with Haiku and Sonnet stages (the 5-minute arm
+  has 6, the first being the check that its stages really write 5-minute cache): 1 hour $0.215 mean ($0.208-$0.219),
+  5 minutes $0.218 mean ($0.209-$0.218), +1%, within spread, check passed 11 of 11. The stages' first calls did move: they
+  wrote 5-minute cache (978 / 2,805 / 6,537 tokens in the first run) and no 1-hour cache, and their cost fell about a
+  quarter ($0.099 to $0.074 for the three first calls) but the main session's own 1-hour writes dominate the run, so the
+  total did not move. The port task cannot show this setting: its stages are Agent calls in the calling session. The bench's
+  `port-regex-partial` `playbook-5m` and `cache-ab` modes, added in 0.70.0, are removed for that reason.
+
 ## 0.71.0
 
 - **Hooks start faster: a hook imports only the modules its handler uses.** `hook.py` imported every Orchestra module
@@ -18,7 +30,7 @@
   `CLAUDE_CODE_PROMPT_CACHE_TTL=5m` and `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL=5m`. Foundry's gate review, its
   automatic-review report writer and the Digest accuracy bench now pass `--strict-mcp-config` too, so no connector's
   tool schemas load into them; tests fail if any runner's argv lacks it. Digest's reader is an Agent-tool subagent,
-  so the caller's session covers it. The bench has `port-regex-partial/run.sh playbook-5m` and `cache-ab [repeats]`.
+  so the caller's session covers it. The bench has `port-regex-partial/run.sh (see the bench).
   The default is unchanged until a bench shows a saving beyond the spread.
 
 ## 0.69.0

@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from orchestra_core import runs  # noqa: E402
 
 SIZES = [("Long", "port-regex-partial"), ("Medium", "llama-size-suffix"), ("Short", "short-weight-notation")]
+CACHE = [("1-hour cache (today)", "implement-weight-notation"), ("5-minute cache", "implement-weight-notation-5m")]
 PARTS = [("Tiered agents only", "port-regex-partial-tiered-only"), ("Digest only", "port-regex-partial-digest-only"),
          ("Gatekeeper only", "port-regex-partial-gatekeeper-only")]
 
@@ -90,6 +91,22 @@ def main() -> int:
         print(f"| {name} | {len(rs)}{left_out(len(dropped))} | {', '.join(r['check'] for r in rs) or '-'} | {cell(rs)} |")
 
     print()
+    print("| Cache TTL on headless stages (/foundry:implement) | Runs | Check passed | Cost: mean (min-max, runs) |")
+    print("| --- | --- | --- | --- |")
+    arms = []
+    for name, task in CACHE:
+        rs = split_failed(runs.load_runs(data, task))[0]
+        arms.append(rs)
+        print(f"| {name} | {len(rs)} | {sum(r['check'] == 'pass' for r in rs)}/{len(rs)} | {arm_cell(rs)} |")
+    a, b = (runs.summarize(rs) for rs in arms)
+    if a and b:
+        pct = (b["mean"] - a["mean"]) / a["mean"] * 100
+        print()
+        print(f"5-minute against 1-hour: {'+' if pct > 0 else ''}{pct:.0f}% on the means; "
+              + ("within spread (the ranges overlap)." if not (b["max"] < a["min"] or a["max"] < b["min"])
+                 else "beyond spread (the ranges do not overlap)."))
+
+    print()
     print("| Run | Task | Orchestra | Cost | Tokens (all kinds) | Of which cache reads | Output tokens | Record |")
     print("| --- | --- | --- | --- | --- | --- | --- | --- |")
     for _, task in SIZES + PARTS:
@@ -120,7 +137,7 @@ def prefix_table(data: Path) -> str:
     """Per stage (or agent, in older records) in each run record: harness overhead next to the whole cost."""
     lines = ["| Run | Task | Stage / agent | First call: 5m write / 1h write / read | Harness overhead | Working + overhead cost | Overhead share |",
              "| --- | --- | --- | --- | --- | --- | --- |"]
-    for _, task in SIZES + PARTS:
+    for _, task in SIZES + PARTS + CACHE:
         for r in split_failed(runs.load_runs(data, task))[0]:
             for label, f, total in prefix_rows(r):
                 oh, tot = Decimal(f["overhead_usd"]), Decimal(total)
