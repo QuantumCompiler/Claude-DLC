@@ -12,20 +12,36 @@ import json
 import os
 import sys
 import time
-import traceback
+from importlib import import_module
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from orchestra_core import automation, concurrency  # noqa: E402
-from orchestra_core import digest as dg  # noqa: E402
-from orchestra_core import gate  # noqa: E402
-from orchestra_core import gates  # noqa: E402
-from orchestra_core import plan_limit  # noqa: E402
-from orchestra_core import playbook as pb  # noqa: E402
-from orchestra_core import resource  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
-from orchestra_core import stages  # noqa: E402
+
+
+class _Lazy:
+    """Stands in for an orchestra_core module: imports it on first attribute access."""
+
+    def __init__(self, name: str):
+        self._name = name
+        self._module = None
+
+    def __getattr__(self, attr: str):
+        if self._module is None:
+            self._module = import_module(f"orchestra_core.{self._name}")
+        return getattr(self._module, attr)
+
+
+automation = _Lazy("automation")
+concurrency = _Lazy("concurrency")
+dg = _Lazy("digest")
+gate = _Lazy("gate")
+gates = _Lazy("gates")
+plan_limit = _Lazy("plan_limit")
+pb = _Lazy("playbook")
+resource = _Lazy("resource")
+stages = _Lazy("stages")
 
 
 def emit(event: str, **fields) -> None:
@@ -578,6 +594,7 @@ MAX_WAIT_SECONDS = 180  # the hook's own timeout is 200 s
 
 def _log_error(kind: str) -> None:
     try:
+        import traceback
         with open(cfg.resolve_data_dir() / "hook-errors.log", "a") as fh:
             fh.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S')} {kind}\n{traceback.format_exc()}\n")
     except Exception:
@@ -786,6 +803,8 @@ def main() -> int:
         HANDLERS[kind](Ctx(payload))
     except Exception:  # never break the user's session over Orchestra
         try:
+            import traceback
+
             data_dir = cfg.resolve_data_dir()
             with open(data_dir / "hook-errors.log", "a") as fh:
                 fh.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S')} {kind}\n{traceback.format_exc()}\n")
