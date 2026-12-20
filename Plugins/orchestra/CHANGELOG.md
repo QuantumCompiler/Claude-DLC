@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.56.0
+
+- **A hard dollar budget per run (ticket 65).** `playbook.max_usd` (0 = no limit) or `--max-usd` on `implement-start`:
+  before each stage the runner prices the run's headless stages, and a stage that would start at or after the budget
+  is not started. The run ends cleanly with the outcome `budget:` and a report with a `Budget:` line. A stage already
+  running is not cut off. If the prices cannot be read the limit cannot be checked and the run goes on.
+- **A pause before the step-up.** `playbook.confirm_step_up` (default off) or `--confirm-step-up`: the run stops before
+  the step-up to the session's model, `implement-wait` prints the question, and `implement-confirm --yes|--no` answers
+  it (yes starts the runner again, no ends the run).
+- **A per-run fix-round override.** `drive()` takes `max_fix_rounds` (the implementation's `--max-rounds` already set it
+  at start), `max_usd` and `confirm_step_up`.
+- **`playbook.limits(state)`** returns the budget, spend, fix rounds, step-up and pause state for the Gates session.
+- A project file can tighten `playbook.max_usd` and `playbook.confirm_step_up` but loosening them waits for your yes.
+  Both are on the Settings page.
+
 ## 0.55.0
 
 - **The long bench task starts the playbook headless again.** The runner asked for `/orchestra:port`, which only

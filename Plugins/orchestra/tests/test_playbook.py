@@ -175,5 +175,98 @@ class StageCostTest(unittest.TestCase):
         self.assertEqual(since["draft"] + since["check"] + since["fix"], 70)
 
 
+class LimitsTest(unittest.TestCase):
+    def state(self, **kw):
+        st = fresh_state()
+        st.update({"done": False, "outcome": None, "pending_agent": None, "rounds_log": [],
+                   "next": {"agent": "foundry:draft", "mode": "draft"}, **kw})
+        return st
+
+    def test_limit_text(self):
+        self.assertEqual(pb._limit_usd(3), "3")
+        self.assertEqual(pb._limit_usd("2.50"), "2.50")
+        for none in (0, "0", None, "", "x", -1, "nan"):
+            self.assertIsNone(pb._limit_usd(none))
+
+    def test_budget_stop_only_at_or_over_the_budget(self):
+        st = self.state(max_usd="2")
+        self.assertFalse(pb.budget_stop(st, Decimal("1.99")))
+        self.assertEqual(st["spent_usd"], "1.99")
+        self.assertFalse(st["done"])
+        self.assertTrue(pb.budget_stop(st, Decimal("2")))
+        self.assertTrue(st["done"] and st["budget_stopped"])
+        self.assertTrue(st["outcome"].startswith("budget:"))
+        self.assertEqual(st["next"], {"report": True})
+
+    def test_no_budget_never_stops(self):
+        st = self.state()
+        self.assertFalse(pb.budget_stop(st, Decimal("999")))
+        self.assertFalse(st["done"])
+
+    def test_budget_stop_gives_back_a_pending_stage(self):
+        st = self.state(max_usd="1", rounds=1, rounds_log=[{"round": 1}], pending_agent={"mode": "fix"})
+        self.assertTrue(pb.budget_stop(st, Decimal("1")))
+        self.assertEqual(st["rounds"], 0)
+        self.assertIsNone(st["pending_agent"])
+
+    def test_step_up_pause_needs_the_setting_and_the_step_up_next(self):
+        st = self.state(next={"agent": "foundry:implement-strong", "mode": "step_up"}, rounds=1, fails_in_row=2)
+        self.assertFalse(pb.step_up_pause(st))  # off by default
+        st["confirm_step_up"] = True
+        st["next"] = {"agent": "foundry:implement", "mode": "fix"}
+        self.assertFalse(pb.step_up_pause(st))  # a plain fix round is never asked about
+        st["next"] = {"agent": "foundry:implement-strong", "mode": "step_up"}
+        self.assertTrue(pb.step_up_pause(st))
+        self.assertEqual(st["paused"]["kind"], "step_up")
+        self.assertTrue(pb.step_up_pause(st))  # still waiting; asked once
+        self.assertEqual(len([1 for _ in [st["paused"]]]), 1)
+
+    def test_step_up_answered_is_not_asked_again(self):
+        st = self.state(confirm_step_up=True, next={"agent": "x", "mode": "step_up"}, rounds=1)
+        pb.step_up_pause(st)
+        self.assertEqual(pb.answer_pause(st, True), "step-up confirmed")
+        self.assertIsNone(st["paused"])
+        self.assertFalse(pb.step_up_pause(st))
+
+    def test_declined_step_up_ends_the_run(self):
+        st = self.state(confirm_step_up=True, next={"agent": "x", "mode": "step_up"}, rounds=1)
+        pb.step_up_pause(st)
+        self.assertEqual(pb.answer_pause(st, False), "step-up declined")
+        self.assertTrue(st["done"])
+        self.assertIn("declined", st["outcome"])
+
+    def test_answer_without_a_question_is_refused(self):
+        with self.assertRaises(pb.PlaybookError):
+            pb.answer_pause(self.state(), True)
+
+    def test_limits_view(self):
+        st = self.state(max_usd="4", spent_usd="1", rounds=1)
+        lim = pb.limits(st)
+        self.assertEqual((lim["left_usd"], lim["budget_spent"], lim["fix_rounds_left"]), ("3", False, 1))
+        self.assertFalse(lim["confirm_step_up"])
+        st["spent_usd"] = "4"
+        self.assertTrue(pb.limits(st)["budget_spent"])
+        none = pb.limits(self.state())
+        self.assertIsNone(none["max_usd"])
+        self.assertIsNone(none["left_usd"])
+        self.assertFalse(none["budget_spent"])
+
+    def test_arguments(self):
+        o = pb.parse_build_args(["--rules", "r.md", "--max-usd", "$2.5", "--confirm-step-up", "--max-rounds=4"])
+        self.assertEqual((o["max_usd"], o["confirm_step_up"], o["max_rounds"]), (Decimal("2.5"), True, 4))
+        o = pb.parse_build_args(["--rules", "r.md"])
+        self.assertEqual((o["max_usd"], o["confirm_step_up"]), (None, False))
+        for bad in ("x", "-1", "nan"):
+            with self.assertRaises(pb.PlaybookError):
+                pb.parse_build_args(["--rules", "r.md", "--max-usd", bad])
+
+    def test_report_names_the_budget(self):
+        st = self.state(max_usd="2", spent_usd="2.1", budget_stopped=True, done=True, outcome="budget: x",
+                        rules={"title": "T"}, checks=[], review_history=[], kind="port", target="t")
+        text = pb.report(st, Path("."), None)
+        self.assertIn("Budget: $2.10 of $2.00 spent", text)
+        self.assertIn("budget reached", text)
+
+
 if __name__ == "__main__":
     unittest.main()

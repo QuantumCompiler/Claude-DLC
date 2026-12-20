@@ -19,7 +19,7 @@ import re
 import subprocess
 import time
 import uuid
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from . import ledger, plan_limit, routines, scope, stages
@@ -256,6 +256,7 @@ def start(data_dir: Path, session_id: str, project: Path, argv: list[str], setti
         "schema": 1, "session": session_id, "project": str(project), "started": _now(),
         "source": source, "source_abs": str(sp), "target": target, "target_abs": str((project / target).resolve()),
         "rules_path": rules_path, "rules": rules, "max_rounds": settings["playbook.max_fix_rounds"],
+        "max_usd": _limit_usd(settings.get("playbook.max_usd")), "confirm_step_up": bool(settings.get("playbook.confirm_step_up")),
         "rounds": 0, "fails_in_row": 0, "stepped_up": False, "reviews": 0, "changed_since_review": False,
         "checks": [], "review_history": [], "rounds_log": [], "opened_originals": [], "max_reviews": settings["playbook.max_reviews"],
         "inventory_path": None, "brief_path": None, "done": False, "outcome": None,
@@ -274,18 +275,23 @@ def start(data_dir: Path, session_id: str, project: Path, argv: list[str], setti
 
 
 BUILD_USAGE = ("Usage: /foundry:implement --rules <file> | --routine <name> [--job <file>] [--files a,b] [--rules <file>]; "
-               "options [--root <dir>] [--max-rounds <n>] [--check-timeout <seconds>] [--counsel <routine>]")
+               "options [--root <dir>] [--max-rounds <n>] [--max-usd <dollars>] [--confirm-step-up] "
+               "[--check-timeout <seconds>] [--counsel <routine>]")
 
 
 def parse_build_args(argv: list[str]) -> dict:
     opts = {"rules": None, "root": None, "max_rounds": None, "check_timeout": None, "counsel": None,
-             "routine": None, "job": None, "files": None}
-    names = {"--rules": "rules", "--root": "root", "--max-rounds": "max_rounds", "--check-timeout": "check_timeout",
+             "routine": None, "job": None, "files": None, "max_usd": None, "confirm_step_up": False}
+    names = {"--max-usd": "max_usd", "--rules": "rules", "--root": "root", "--max-rounds": "max_rounds", "--check-timeout": "check_timeout",
              "--counsel": "counsel", "--routine": "routine", "--job": "job", "--files": "files"}
     i = 0
     while i < len(argv):
         a = argv[i]
         key, value = None, None
+        if a == "--confirm-step-up":
+            opts["confirm_step_up"] = True
+            i += 1
+            continue
         if a in names and i + 1 < len(argv):
             key, value = names[a], argv[i + 1]
             i += 2
@@ -301,6 +307,13 @@ def parse_build_args(argv: list[str]) -> dict:
         raise PlaybookError("--job and --files go with --routine; without one, the rules file holds the job and files. "
                             + BUILD_USAGE)
     opts["files"] = [f.strip() for f in (opts["files"] or "").split(",") if f.strip()]
+    if opts["max_usd"] is not None:
+        try:
+            opts["max_usd"] = Decimal(str(opts["max_usd"]).lstrip("$"))
+        except InvalidOperation:
+            raise PlaybookError(f"--max-usd needs a dollar amount, not {opts['max_usd']!r}.") from None
+        if not opts["max_usd"].is_finite() or opts["max_usd"] < 0:
+            raise PlaybookError("--max-usd must be 0 (no limit) or more.")
     for key, low, high in (("max_rounds", 1, MAX_ROUNDS_LIMIT), ("check_timeout", 30, 4 * 3600)):
         if opts[key] is not None:
             try:
@@ -403,6 +416,8 @@ def start_build(data_dir: Path, session_id: str, cwd: Path, argv: list[str], set
         "started": _now(), "rules_path": str(rp) if rp else None, "rules": rules, "area": area, "area_new": new,
         "base_commit": head, "dirty_at_start": {},
         "max_rounds": max_rounds, "max_reviews": settings["playbook.max_reviews"],
+        "max_usd": _limit_usd(opts["max_usd"] if opts["max_usd"] is not None else settings.get("playbook.max_usd")),
+        "confirm_step_up": bool(opts["confirm_step_up"] or settings.get("playbook.confirm_step_up")),
         "check_timeout_s": (opts["check_timeout"] or routine.get("check_timeout")
                             or settings.get("playbook.check_timeout_s", CHECK_TIMEOUT_S)),
         "check_wait_s": settings.get("playbook.check_wait_s", CHECK_WAIT_S),
@@ -592,6 +607,75 @@ def complete_agent(state: dict, text: str, data_dir: Path, break_draft: bool = F
     if settings is not None:
         plan_limit_stop(state, settings, data_dir)
     return out
+
+
+def _limit_usd(value) -> str | None:
+    """A dollar limit as stored in the run: text of a positive amount, or None for no limit (0, empty, bad)."""
+    try:
+        d = Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        return None
+    return str(d) if d.is_finite() and d > 0 else None
+
+
+def limits(state: dict) -> dict:
+    """What a run's limits are and how much of each is used, for the Gates session and the status views to read.
+    `max_usd` is None for no limit; `spent_usd` is the last figure the runner priced (None until the first stage
+    is about to start); `paused` is the question the run waits on, or None."""
+    spent = state.get("spent_usd")
+    max_usd = state.get("max_usd")
+    return {"max_usd": max_usd, "spent_usd": spent,
+            "left_usd": str(Decimal(max_usd) - Decimal(spent)) if max_usd and spent is not None else None,
+            "budget_spent": bool(max_usd and spent is not None and Decimal(spent) >= Decimal(max_usd)),
+            "rounds": state.get("rounds", 0), "max_fix_rounds": state.get("max_rounds"),
+            "fix_rounds_left": max(0, state.get("max_rounds", 0) - state.get("rounds", 0)),
+            "stepped_up": bool(state.get("stepped_up")), "confirm_step_up": bool(state.get("confirm_step_up")),
+            "step_up_confirmed": bool(state.get("step_up_confirmed")),
+            "step_up_next": (state.get("next") or {}).get("mode") == "step_up",
+            "paused": state.get("paused")}
+
+
+def budget_stop(state: dict, spent: Decimal) -> bool:
+    """Record what the run has spent; end it, before its next stage starts, when that is the budget or more.
+    The outcome starts with `budget:`. True when the run was ended."""
+    state["spent_usd"] = str(spent)
+    max_usd = state.get("max_usd")
+    if state.get("done") or not max_usd or spent < Decimal(max_usd):
+        return False
+    if state.get("pending_agent"):
+        give_back_pending(state)
+    state["budget_stopped"] = True
+    _finish(state, f"budget: the run has spent {ledger.usd(spent)} of its {ledger.usd(Decimal(max_usd))} budget; "
+                   "no stage was started after that")
+    return True
+
+
+def step_up_pause(state: dict) -> bool:
+    """Pause, before the step-up to the session's model, when the run asks first and has not been answered.
+    True when the run is now waiting."""
+    if not state.get("confirm_step_up") or state.get("step_up_confirmed") or state.get("paused"):
+        return bool(state.get("paused"))
+    if (state.get("next") or {}).get("mode") != "step_up":
+        return False
+    state["paused"] = {"kind": "step_up", "since": _now(), "rounds": state["rounds"], "max_rounds": state["max_rounds"],
+                       "question": f"The check failed {state['fails_in_row']} times in a row. Step up to the session's "
+                                   "model for fix round %d of %d? It costs more than the mid-tier fix."
+                                   % (state["rounds"] + 1, state["max_rounds"]),
+                       "options": ["yes: step up", "no: end the run here"]}
+    return True
+
+
+def answer_pause(state: dict, yes: bool) -> str:
+    """Apply the answer to a pause. Returns what happened."""
+    pause = state.get("paused")
+    if not pause:
+        raise PlaybookError("the run is not waiting for an answer")
+    state["paused"] = None
+    if yes:
+        state["step_up_confirmed"] = True
+        return "step-up confirmed"
+    _finish(state, "the step-up to the session's model was declined; the run ended before it")
+    return "step-up declined"
 
 
 def plan_limit_stop(state: dict, settings: dict | None, data_dir: Path) -> bool:
@@ -906,6 +990,11 @@ def report(state: dict, data_dir: Path, costs: dict | None, cost_error: str | No
     lines.append(f"Rounds: {state['rounds']} of {state['max_rounds']} fix rounds"
                  + (", stepped up to the strong model" if state.get("stepped_up") else "")
                  + f"; reviews: {', '.join(verdicts) or 'none'}")
+    if state.get("max_usd"):
+        spent = state.get("spent_usd")
+        lines.append(f"Budget: {ledger.usd(Decimal(spent)) if spent is not None else 'not priced'} of "
+                     f"{ledger.usd(Decimal(state['max_usd']))} spent when the last stage started"
+                     + (" (budget reached: the run was stopped before its next stage)" if state.get("budget_stopped") else ""))
     if kind == "build":
         try:
             files = changed_files(state)

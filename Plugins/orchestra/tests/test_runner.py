@@ -10,6 +10,7 @@ import textwrap
 import time
 import unittest
 import unittest.mock
+from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -128,6 +129,122 @@ class DriveTest(unittest.TestCase):
                                                              "gates.plan_limit.at_stop": at_stop}))
         (self.data / "plan-limits.json").write_text(json.dumps({
             "captured_at": time.time(), "five_hour": {"used_percentage": percent, "resets_at": time.time() + 3600}}))
+
+    # ---- the run's limits: budget, the pause before the step-up, the fix-round override
+
+    def stubborn(self):
+        """An agent whose drafts and fixes never pass the check until the step-up."""
+        def fn(agent, prompt, cwd, model, log_path):
+            mode = pb.load(self.data, "s1")["pending_agent"]["mode"]
+            self.calls.append(mode)
+            if mode == "inventory":
+                return "SUMMARY: x\nITEMS:\n- none\nOPEN:\n- none", "h0"
+            if mode == "review":
+                return "VERDICT: pass\nISSUES:\nnone", f"h{len(self.calls)}"
+            body = "clamp" if mode == "step_up" else "x"
+            (Path(cwd) / "Sources" / "Sampler.swift").write_text("struct Sampler { var %s = 1 }\n" % body)
+            return "FILES:\n- Sources/Sampler.swift: changed", f"h{len(self.calls)}"
+        return fn
+
+    def spent(self, *amounts):
+        """A price reader: the cost so far is the next amount for each call (the last one repeats)."""
+        queue = [Decimal(str(a)) for a in amounts]
+        return lambda state: queue.pop(0) if len(queue) > 1 else queue[0]
+
+    def test_budget_spent_stops_the_run_before_the_next_stage(self):
+        # nothing spent at the inventory, $1.50 before the draft: over the $1 budget
+        st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.agent(),
+                          spent_fn=self.spent(0, "1.50"), max_usd="1")
+        self.assertEqual(self.calls, ["inventory"])
+        self.assertTrue(st["done"])
+        self.assertTrue(st["outcome"].startswith("budget:"))
+        self.assertTrue(st["budget_stopped"])
+        self.assertFalse(pb.passed(st))
+        self.assertIsNone(st["pending_agent"])
+        report = pb.report(st, self.data, None)
+        self.assertIn("budget reached", report)
+        self.assertIn("Why: budget:", report)
+
+    def test_budget_not_reached_lets_the_run_finish(self):
+        st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.agent(),
+                          spent_fn=self.spent("0.10"), max_usd=5)
+        self.assertTrue(pb.passed(st))
+        self.assertEqual(st["spent_usd"], "0.10")
+        self.assertFalse(pb.limits(st)["budget_spent"])
+
+    def test_the_budget_of_the_run_comes_from_its_settings(self):
+        pb.start_build(self.data, "s1", self.repo, ["--rules", str(self.base / "rules.md")],
+                       {**SETTINGS, "playbook.max_usd": 3})
+        st = pb.load(self.data, "s1")
+        self.assertEqual(st["max_usd"], "3")
+        st = runner.drive(self.data, "s1", st["run_id"], agent_fn=self.agent(), spent_fn=self.spent(3))
+        self.assertEqual(self.calls, [])
+        self.assertTrue(st["outcome"].startswith("budget:"))
+
+    def test_no_budget_never_prices_anything(self):
+        def boom(state):
+            raise AssertionError("priced a run with no budget")
+        st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.agent(), spent_fn=boom)
+        self.assertTrue(pb.passed(st))
+
+    def test_unreadable_prices_do_not_stop_the_run(self):
+        st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.agent(),
+                          spent_fn=lambda s: None, max_usd=1)
+        self.assertTrue(pb.passed(st))
+        self.assertIsNone(pb.limits(st)["spent_usd"])
+
+    def test_the_step_up_goes_ahead_by_itself_by_default(self):
+        st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.stubborn())
+        self.assertEqual(self.calls, ["inventory", "draft", "fix", "step_up", "review"])
+        self.assertIsNone(st.get("paused"))
+        self.assertTrue(st["stepped_up"])
+
+    def test_confirm_step_up_pauses_before_it_and_yes_goes_on(self):
+        st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.stubborn(), confirm_step_up=True)
+        self.assertEqual(self.calls, ["inventory", "draft", "fix"])
+        self.assertFalse(st["done"])
+        self.assertEqual(st["paused"]["kind"], "step_up")
+        self.assertEqual(st["next"]["mode"], "step_up")
+        self.assertTrue(pb.limits(st)["paused"])
+        self.assertEqual(runner.wait(self.data, "s1", 0)[1], "paused")  # waiting is not a dead runner
+        with unittest.mock.patch.object(runner, "launch") as launch:
+            self.assertEqual(runner.answer(self.data, "s1", True), "step-up confirmed")
+            launch.assert_called_once()
+        st = runner.drive(self.data, "s1", st["run_id"], agent_fn=self.stubborn())
+        self.assertEqual(self.calls[3:], ["step_up", "review"])
+        self.assertTrue(pb.passed(st))
+
+    def test_confirm_step_up_no_ends_the_run_before_the_step_up(self):
+        runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.stubborn(), confirm_step_up=True)
+        self.assertEqual(runner.answer(self.data, "s1", False), "step-up declined")
+        st = pb.load(self.data, "s1")
+        self.assertTrue(st["done"])
+        self.assertIn("declined", st["outcome"])
+        self.assertNotIn("step_up", self.calls)
+        with self.assertRaises(runner.RunnerError):
+            runner.answer(self.data, "s1", True)  # nothing left to answer
+
+    def test_a_paused_run_asked_again_stays_paused(self):
+        st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.stubborn(), confirm_step_up=True)
+        again = runner.drive(self.data, "s1", st["run_id"], agent_fn=self.stubborn())
+        self.assertEqual(again["paused"], st["paused"])
+        self.assertEqual(self.calls, ["inventory", "draft", "fix"])
+
+    def test_max_fix_rounds_override_per_run(self):
+        st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.stubborn(), max_fix_rounds=1)
+        self.assertEqual(st["max_rounds"], 1)
+        self.assertEqual(self.calls, ["inventory", "draft", "fix"])
+        self.assertIn("check still failing after 1 fix rounds", st["outcome"])
+        self.assertEqual(pb.limits(st)["fix_rounds_left"], 0)
+
+    def test_limits_function_reports_every_limit(self):
+        runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.stubborn(), spent_fn=self.spent("2.5"),
+                     max_usd=10, confirm_step_up=True)
+        lim = pb.limits(pb.load(self.data, "s1"))
+        self.assertEqual((lim["max_usd"], lim["spent_usd"], lim["left_usd"]), ("10", "2.5", "7.5"))
+        self.assertEqual((lim["rounds"], lim["max_fix_rounds"], lim["fix_rounds_left"]), (1, 2, 1))
+        self.assertTrue(lim["confirm_step_up"] and lim["step_up_next"] and not lim["step_up_confirmed"])
+        self.assertEqual(lim["paused"]["kind"], "step_up")
 
     def test_plan_limit_stops_the_run_before_its_first_stage(self):
         self.plan(97)
