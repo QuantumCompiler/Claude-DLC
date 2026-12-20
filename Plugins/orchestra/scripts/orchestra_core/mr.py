@@ -103,17 +103,43 @@ def _segment(text: str, branches: list[str], current_branch) -> dict | None:
     return None
 
 
+_HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?^\s*\2\s*$", re.S | re.M)
+
+
+def _without_heredocs(command: str) -> str:
+    """The command with the text of its here-documents taken out: that text is data fed to a program (a script
+    that mentions `gh pr merge`), not a command that runs. The line that starts the here-document stays."""
+    return _HEREDOC.sub(lambda m: m.group(0).split("\n", 1)[0] + "\n", command)
+
+
 def classify(command: str, branches: list[str] | None = None, current_branch=None) -> dict | None:
     """What kind of merge this command is ({tool, what, number, target}), or None when it is not one.
     `current_branch` is called only for a push that names no branch."""
     if not command or not _QUICK.search(command) or not re.search(r"merge|push", command):
         return None
+    command = _without_heredocs(command)
     branches = list(branches or DEFAULT_BRANCHES)
     for part in _SPLIT.split(command):
         found = _segment(part, branches, current_branch)
         if found:
             return found
     return None
+
+
+def command_dir(command: str, cwd) -> Path:
+    """The folder the command runs in: the tool call's own working directory (not the folder the session was started
+    in, which need not be the repository), moved by a leading `cd <folder> &&` when there is one."""
+    here = Path(str(cwd))
+    try:
+        words = shlex.split(command.strip().split("&&")[0].split(";")[0])
+    except ValueError:
+        return here
+    if len(words) == 2 and words[0] == "cd":
+        target = Path(words[1]).expanduser()
+        target = target if target.is_absolute() else here / target
+        if target.is_dir():
+            return target
+    return here
 
 
 def effective_who(settings: dict, sources: dict | None = None) -> str:
@@ -521,9 +547,11 @@ def decide(info: dict, settings: dict, project, sources: dict | None = None, run
         if settings.get("gates.mr.block_on_critical", True):
             count, review = open_critical(project, git_branch(project, run), foundry_dirs)
             if count is None:
-                facts.append("no Foundry review found")
                 if settings.get("gates.mr.require_review", False):
+                    facts.append("no Foundry review found")
                     unmet.append("no Foundry review found for this branch")
+                else:
+                    facts.append("no Foundry review found, so no Critical finding is open (a review is not required)")
             else:
                 facts.append(f"Foundry review {review}: {count} open Critical finding(s)")
                 if count:

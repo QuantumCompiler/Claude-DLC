@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.57.0
+
+- **The MR gate runs `gh` where the merge command runs.** It used the folder the session was started in, which need
+  not be the repository, so `gh` found no pull request and every merge read as "CI state unknown". It now uses the
+  tool call's own working directory (and a leading `cd <folder> &&`). Text inside a here-document (a script that
+  mentions `gh pr merge`) is no longer taken for a merge command. "No Foundry review found" is now said to be a fact,
+  not a blocker, unless `gates.mr.require_review` is on.
+
 ## 0.56.0
 
 - **A hard dollar budget per run (ticket 65).** `playbook.max_usd` (0 = no limit) or `--max-usd` on `implement-start`:

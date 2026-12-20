@@ -534,11 +534,12 @@ def _mr(event: dict, ctx) -> Decision:
     command = str(event["input"].get("command", ""))
     mod = _sibling("mr")
     run = getattr(ctx, "run", None)
+    workdir = mod.command_dir(command, (getattr(ctx, "payload", None) or {}).get("cwd") or ctx.project)
     info = mod.classify(command, ctx.settings.get("gates.mr.default_branches"),
-                        lambda: mod.git_branch(ctx.project, run))
+                        lambda: mod.git_branch(workdir, run))
     if info is None:
         return Decision(gate="mr")
-    verdict = mod.decide(info, ctx.settings, ctx.project, getattr(ctx, "sources", None), run,
+    verdict = mod.decide(info, ctx.settings, workdir, getattr(ctx, "sources", None), run,
                          getattr(ctx, "foundry_dirs", None))
     ident = _ident("mr", command)
     if verdict["action"] == "allow":
