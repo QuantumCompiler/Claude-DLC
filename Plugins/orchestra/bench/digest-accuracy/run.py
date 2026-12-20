@@ -24,7 +24,7 @@ def ranges(text):
 
 def one(p):
     prompt = f"FILE: {p['file']}\nQUESTION: {p['question']}"
-    r = subprocess.run(["claude", "-p", prompt, "--agent", agent, "--output-format", "json"],
+    r = subprocess.run(["claude", "-p", prompt, "--agent", agent, "--strict-mcp-config", "--output-format", "json"],
                        cwd=bench, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=600)
     (out / f"{p['id']:02d}.json").write_text(r.stdout)
     d = json.loads(r.stdout)

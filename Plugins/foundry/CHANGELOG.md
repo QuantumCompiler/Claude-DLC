@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.25.0
+
+- **The gate review and the automatic review's report writer pass `--strict-mcp-config`.** No connector's tool schemas (about 25-29k
+  tokens) load into these headless `claude -p` runs any more. Tests cover both argvs.
+
 ## 0.24.0
 
 - **The old `foundry:build` skill is gone.** Say `foundry:implement`. A routine's `pack = "foundry:build"` still works.

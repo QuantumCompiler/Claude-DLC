@@ -165,7 +165,8 @@ class PackCase(unittest.TestCase):
                "agents": [{"id": "a1", "agent": "worker", "prompt": "p1"}]}
         return {**out, **over}
 
-    def run_pack(self, pack=None, inp=None, session=None, model=None, agent=None, tmp_root=None) -> dict:
+    def run_pack(self, pack=None, inp=None, session=None, model=None, agent=None, tmp_root=None,
+                 project=None) -> dict:
         self.write_pack(pack or base_pack())
         inp = {"record": str(self.record), **(inp or {})}
         inp["outputs"] = {"prepare": self.prepare_out(), **inp.get("outputs", {})}
@@ -174,7 +175,7 @@ class PackCase(unittest.TestCase):
         folder.mkdir(parents=True)
         (folder / "input.json").write_text(json.dumps(inp))
         packs._patch(folder, run_id=run_id, status="running", error=None, result=None, agents=[], session=session,
-                     model=model)
+                     model=model, project=str(project) if project else None)
         packs.Run(self.data, packs._load_state(folder), packs.load_pack(f"{PLUGIN}:job"), agent or FakeAgent(),
                   tmp_root).run()
         return packs._load_state(folder)
@@ -432,6 +433,38 @@ class TestRuns(PackCase):
         env = self.records("check")[0]["env"]
         self.assertEqual((env["CLAUDE_DROP"], env["ANTHROPIC_API_KEY"]), ("1", "k"))
         self.assertEqual(env["CLAUDE_PLUGIN_ROOT"], str(self.plugin))
+
+    def test_five_minute_cache_only_when_the_setting_is_on(self):
+        cache = ("CLAUDE_CODE_PROMPT_CACHE_TTL", "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL")
+        agent = FakeAgent()
+        self.run_pack(agent=agent)
+        for key in cache:
+            self.assertNotIn(key, agent.calls[0]["env"])
+        self.data.mkdir(parents=True, exist_ok=True)
+        (self.data / "settings.json").write_text(json.dumps({"playbook.cache_5m": True}))
+        agent = FakeAgent()
+        self.run_pack(agent=agent)
+        for key in cache:
+            self.assertEqual(agent.calls[0]["env"][key], "5m")
+        for key in cache:  # scripts are not model calls: they do not get it
+            self.assertNotIn(key, self.records("check")[-1]["env"])
+
+    def test_five_minute_cache_from_the_projects_settings(self):
+        project = self.tmp / "proj"
+        (project / ".claude").mkdir(parents=True)
+        (project / ".claude" / "orchestra.json").write_text(json.dumps({"playbook.cache_5m": True}))
+        agent = FakeAgent()
+        self.run_pack(agent=agent, project=project)
+        for key in ("CLAUDE_CODE_PROMPT_CACHE_TTL", "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL"):
+            self.assertEqual(agent.calls[0]["env"][key], "5m")
+
+    def test_every_agent_command_is_strict_about_mcp(self):
+        agent = FakeAgent()
+        self.run_pack(agent=agent)
+        self.assertTrue(agent.calls)
+        for call in agent.calls:
+            self.assertEqual(call["cmd"][1], "-p")
+            self.assertIn("--strict-mcp-config", call["cmd"])
 
     def test_exact_agent_command_line(self):
         agent = FakeAgent()

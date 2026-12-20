@@ -677,7 +677,7 @@ def write_command(run_id: str, claude: str = 'claude') -> list:
     allowed = ['Read', 'Grep', 'Glob', f'Edit(/{data}/**)',
                f'Bash(python3 "{script}" *)', f'Bash(python3 {script} *)']
     return [claude, '-p', f'/foundry:run send {run_id} report', '--permission-mode', 'dontAsk',
-            '--allowedTools', *allowed, '--no-session-persistence', '--output-format', 'text']
+            '--allowedTools', *allowed, '--strict-mcp-config', '--no-session-persistence', '--output-format', 'text']
 
 
 def write_comments(d: Path, exe: str, launch) -> dict | None:

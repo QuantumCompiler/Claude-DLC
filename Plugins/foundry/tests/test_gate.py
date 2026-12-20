@@ -102,6 +102,15 @@ class WorkDirTest(DataDirCase):
         self.assertEqual(cmd['env']['COUNSEL_WORK_DIR'], str(paths.default_work_dir()))
         self.assertNotIn('/.claude', str(paths.default_work_dir()))
 
+    def test_every_headless_argv_is_strict_about_mcp(self):
+        from counsel_core import auto
+        argvs = [gate.headless(['self'], str(self.tmp))['argv'],
+                 gate.command(['self'], str(self.tmp), 'gid', 'sid', model='m')['argv'],
+                 auto.write_command('20261212-1-abcd', 'claude')]
+        for argv in argvs:
+            self.assertIn('-p', argv)
+            self.assertIn('--strict-mcp-config', argv)
+
 
 if __name__ == '__main__':
     unittest.main()

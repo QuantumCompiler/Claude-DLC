@@ -120,6 +120,10 @@
       "default": true,
       "comment": "Playbook (/foundry:implement): run the whole implementation in Orchestra's own background runner, each agent stage a headless 'claude -p' session that starts from a few thousand tokens, so the calling session spends one or two turns per build instead of about three per stage, each re-reading its whole context. Off, or with no 'claude' command on PATH: the calling session relays every stage itself, as before."
     },
+    "playbook.cache_5m": {
+      "default": false,
+      "comment": "Playbook: when on, each headless stage ('claude -p': the one-turn runner's stages and job pack agents) gets CLAUDE_CODE_PROMPT_CACHE_TTL=5m and CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL=5m in its environment, so it writes a 5-minute prompt cache instead of the 1-hour one a subscription gets by default. Off by default until a bench shows a saving beyond the spread (bench/port-regex-partial/run.sh cache-ab). Digest's reader is an Agent-tool subagent, covered by the calling session's own cache settings."
+    },
     "personas.enabled": {
       "default": ["foundry", "charter"],
       "comment": "Personas whose own routines Orchestra runs, named '<id>:<routine>' (for example 'charter:ticket'): a persona is a plugin with a persona.json, and its routines and implementation skills are in its own folder. Only the personas listed here are found; a persona that is listed but not installed is skipped. This gates persona routines only: job packs and stage packs ('pack-start', '--pack') are not affected."

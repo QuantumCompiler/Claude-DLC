@@ -515,7 +515,8 @@ def cmd_pack_start(args) -> int:
                                    "the job pack does not run."}))
         return 1
     try:
-        run_id = packs.start(data_dir, args.pack, Path(args.input), args.session, args.model)
+        run_id = packs.start(data_dir, args.pack, Path(args.input), args.session, args.model,
+                              _project(args))
     except packs.PackError as exc:
         print(json.dumps({"error": str(exc)}))
         return 1
