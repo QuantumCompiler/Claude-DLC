@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.59.0
+## 0.60.0
 
 - **The Budget, Escalation and Fix-round gates are built.** They sit on the run limits (`playbook.max_usd`,
   `playbook.confirm_step_up`, `playbook.max_fix_rounds`) and add conductor notices, settings and an "ask what to do"
@@ -11,6 +11,11 @@
   rounds. Escalation notices the step-up, can end the run before it (`allow_step_up` off, `max_step_ups` 0) or turn
   on `confirm_step_up` (`ask_above`); `effort_cap`, `strong_models` and per-stage effort are not built. A project file
   cannot loosen any of the new settings without your yes.
+
+## 0.59.0
+
+- **The MR gate no longer reads a shell redirect as the pull request.** `gh pr merge --squash 2>&1 | head` took `2>&1`
+  for a branch name and stopped the merge with "CI state unknown". Redirects (`2>&1`, `>file`, `&>log`) are skipped.
 
 ## 0.58.0
 
