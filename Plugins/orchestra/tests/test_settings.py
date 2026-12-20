@@ -248,6 +248,50 @@ class SettingsTest(unittest.TestCase):
             with self.assertRaises(cfg.SettingsError):
                 cfg.accept_project_override(self.data, self.project, key)
 
+    def test_accept_overrides_takes_effect_and_revoke_puts_it_back(self):
+        self.write("project", {"gates.destructive.mode": "warn", "gates.config.mode": "off"})
+        self.write("user", {cfg.ACCEPTED_KEY: ["elsewhere:gates.mr.mode"]})
+        cfg.accept_overrides(self.data, self.project, ["gates.destructive.mode"])
+        cfg.accept_overrides(self.data, self.project, ["gates.config.mode"])
+        accepted = json.loads((self.data / "settings.json").read_text())[cfg.ACCEPTED_KEY]
+        key = cfg.project_key(self.project)
+        self.assertEqual(accepted, ["elsewhere:gates.mr.mode", f"{key}:gates.destructive.mode", f"{key}:gates.config.mode"])
+        self.assertEqual(self.load()["pending"], [])
+        self.assertEqual(self.load()["values"]["gates.destructive.mode"], "warn")
+        cfg.revoke_overrides(self.data, self.project, ["gates.destructive.mode"])
+        self.assertEqual(self.load()["pending"], ["gates.destructive.mode"])
+        accepted = json.loads((self.data / "settings.json").read_text())[cfg.ACCEPTED_KEY]
+        self.assertEqual(accepted, ["elsewhere:gates.mr.mode", f"{key}:gates.config.mode"])
+
+    def test_accept_overrides_refuses_what_is_not_pending(self):
+        self.write("project", {"gates.destructive.mode": "enforce"})
+        for key in ("gates.destructive.mode", "gates.config.mode", "no.such", cfg.ACCEPTED_KEY):
+            with self.assertRaises(cfg.SettingsError):
+                cfg.accept_overrides(self.data, self.project, [key])
+        self.assertFalse((self.data / "settings.json").exists())
+
+    def test_accept_overrides_has_no_duplicates(self):
+        self.write("project", {"gates.destructive.mode": "warn"})
+        cfg.accept_overrides(self.data, self.project, ["gates.destructive.mode"])
+        cfg.revoke_overrides(self.data, self.project, ["gates.destructive.mode"])
+        cfg.accept_overrides(self.data, self.project, ["gates.destructive.mode"])
+        accepted = json.loads((self.data / "settings.json").read_text())[cfg.ACCEPTED_KEY]
+        self.assertEqual(len(accepted), 1)
+
+    def test_a_project_cannot_write_the_accepted_list_through_accept(self):
+        self.write("project", {cfg.ACCEPTED_KEY: ["x:gates.destructive.mode"]})
+        self.assertEqual(self.load()["pending"], [cfg.ACCEPTED_KEY])
+        with self.assertRaises(cfg.SettingsError):
+            cfg.accept_overrides(self.data, self.project, [cfg.ACCEPTED_KEY])
+        self.assertEqual(self.load()["values"][cfg.ACCEPTED_KEY], [])
+
+    def test_describe_carries_pending_value_only_when_pending(self):
+        self.write("project", {"gates.destructive.mode": "off", "gates.config.mode": "enforce"})
+        rows = {r["key"]: r for r in cfg.describe(self.data, self.project, environ={})["settings"]}
+        self.assertEqual(rows["gates.destructive.mode"]["pending_value"], "off")
+        self.assertNotIn("pending_value", rows["gates.config.mode"])
+        self.assertNotIn("project_key", rows["gates.destructive.mode"])
+
     def test_mr_and_scope_defaults_and_choices(self):
         v = self.load()["values"]
         self.assertEqual((v["gates.mr.who"], v["gates.mr.require_ci_green"], v["gates.mr.block_on_critical"]),

@@ -12,6 +12,7 @@ type Row = {
   user: unknown
   project: unknown
   pending?: boolean
+  pending_value?: string
   readonly: boolean
   comment?: string
   choices?: string[]
@@ -131,6 +132,8 @@ export function Gates() {
   const [entries, setEntries] = useState<Entry[] | null>(null)
   const [logError, setLogError] = useState<string | null>(null)
   const [planFresh, setPlanFresh] = useState<boolean | null>(null)
+  const [accepting, setAccepting] = useState(false)
+  const [accepted, setAccepted] = useState<{ text: string; kind: 'ok' | 'bad'; undo?: string[] } | null>(null)
 
   useEffect(() => {
     let live = true
@@ -175,6 +178,19 @@ export function Gates() {
     })
     setResets(prev => prev.filter(k => k !== row.key))
     setStatus(null)
+  }
+
+  function decide(keys: string[], revoke: boolean) {
+    const names = keys.map(k => LABELS[k] || k).join(', ')
+    setAccepting(true)
+    post<Described>('api/gates/accept', { keys, revoke }).then(d => {
+      setDescribed(d)
+      setAccepted(revoke
+        ? { text: `Took back ${names} for this project`, kind: 'ok' }
+        : { text: `Accepted ${names} for this project`, kind: 'ok', undo: keys })
+    }, (e: Error) => {
+      setAccepted({ text: 'Not accepted: ' + e.message, kind: 'bad' })
+    }).finally(() => setAccepting(false))
   }
 
   function discard() {
@@ -280,9 +296,27 @@ export function Gates() {
             </Grid>
             {pending.length > 0 && (
               <Banner tone="warn">
-                A project file tried to loosen these gates. They stay as they are until you accept them in All projects.{' '}
-                {pending.map((r, i) => <span key={r.key}>{i > 0 && ', '}<Mono>{r.key}</Mono></span>)}
+                <Stack gap={2}>
+                  <span>A project file tried to loosen these gates. They stay as they are until you accept them.</span>
+                  {pending.map(r => (
+                    <Stack key={r.key} row gap={2} align="center" wrap>
+                      <span><strong>{LABELS[r.key] || r.key}</strong>: this project asks for <Mono>{r.pending_value ?? ''}</Mono>, now <Mono>{asText(r.kind, r.value)}</Mono></span>
+                      {!remote && <Button variant="quiet" size="s" disabled={accepting} onClick={() => decide([r.key], false)}>Accept for this project</Button>}
+                    </Stack>
+                  ))}
+                  {!remote && pending.length >= 2 && (
+                    <Stack row gap={2}>
+                      <Button size="s" disabled={accepting} onClick={() => decide(pending.map(r => r.key), false)}>Accept all</Button>
+                    </Stack>
+                  )}
+                </Stack>
               </Banner>
+            )}
+            {accepted && (
+              <Stack row gap={2} align="center" wrap>
+                <Badge tone={accepted.kind === 'ok' ? 'ok' : 'bad'}>{accepted.text}</Badge>
+                {accepted.undo && !remote && <Button variant="quiet" size="s" disabled={accepting} onClick={() => decide(accepted.undo!, true)}>Undo</Button>}
+              </Stack>
             )}
             {!remote && (
               <Select

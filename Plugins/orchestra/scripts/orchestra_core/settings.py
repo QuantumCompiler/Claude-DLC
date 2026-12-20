@@ -332,6 +332,14 @@ def _scope_path(data_dir: Path, project_dir: Path | None, scope: str) -> Path:
     raise SettingsError(f"scope must be user or project, not {scope!r}")
 
 
+def _as_text(value) -> str:
+    if isinstance(value, bool):
+        return "on" if value else "off"
+    if isinstance(value, list):
+        return ", ".join(str(item) for item in value)
+    return str(value)
+
+
 def describe(data_dir: Path, project_dir: Path | None = None, environ=None) -> dict:
     """Every setting with its value in force, default, source, each scope's override and its comment."""
     environ = os.environ if environ is None else environ
@@ -350,6 +358,7 @@ def describe(data_dir: Path, project_dir: Path | None = None, environ=None) -> d
         "user": user.get(key),
         "project": project.get(key),
         "pending": key in loaded["pending"],
+        **({"pending_value": _as_text(project.get(key))} if key in loaded["pending"] else {}),
         "readonly": key in READONLY,
         "comment": entry["comment"],
         **({"choices": list(CHOICES[key])} if key in CHOICES else {}),
@@ -378,6 +387,38 @@ def accept_project_override(data_dir: Path, project_dir: Path, key: str) -> Path
     tmp.write_text(json.dumps(current, indent=2) + "\n")
     tmp.replace(path)
     return path
+
+
+def _write_accepted(data_dir: Path, accepted: list) -> Path:
+    path = data_dir / USER_SETTINGS_NAME
+    current = _load_overrides(path, load_defaults())
+    current[ACCEPTED_KEY] = accepted
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(current, indent=2) + "\n")
+    tmp.replace(path)
+    return path
+
+
+def accept_overrides(data_dir: Path, project_dir: Path, keys: list) -> Path:
+    """Record the user's yes to project overrides that are pending right now, in the user's own file."""
+    pending = load(data_dir, project_dir)["pending"]
+    for key in keys:
+        if key == ACCEPTED_KEY or key not in pending:
+            raise SettingsError(f"{key} is not waiting for your yes in this project")
+    accepted = list(_load_overrides(data_dir / USER_SETTINGS_NAME, load_defaults()).get(ACCEPTED_KEY, []))
+    for key in keys:
+        entry = f"{project_key(project_dir)}:{key}"
+        if entry not in accepted:
+            accepted.append(entry)
+    return _write_accepted(data_dir, accepted)
+
+
+def revoke_overrides(data_dir: Path, project_dir: Path, keys: list) -> Path:
+    """Take back the user's yes to project overrides."""
+    gone = {f"{project_key(project_dir)}:{key}" for key in keys}
+    accepted = list(_load_overrides(data_dir / USER_SETTINGS_NAME, load_defaults()).get(ACCEPTED_KEY, []))
+    return _write_accepted(data_dir, [entry for entry in accepted if entry not in gone])
 
 
 def save(data_dir: Path, project_dir: Path | None, scope: str, values: dict, resets: list) -> Path:

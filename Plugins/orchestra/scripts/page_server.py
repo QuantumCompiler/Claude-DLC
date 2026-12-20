@@ -481,6 +481,28 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._json(400, {'error': 'not an artifact address'})
             return self._json(200, {'ok': open_artifact(art_id)})
 
+        def _gates_accept(self):
+            """{"keys": [...], "revoke": false}: the user's yes (or take-back) for pending project overrides."""
+            if project is None:
+                return self._json(400, {'error': 'no project'})
+            n = int(self.headers.get('Content-Length') or 0)
+            if n > MAX_BODY:
+                return self._json(400, {'error': 'body too large'})
+            try:
+                body = json.loads(self.rfile.read(n) or b'null')
+            except ValueError:
+                return self._json(400, {'error': 'not JSON'})
+            keys = body.get('keys') if isinstance(body, dict) else None
+            revoke = body.get('revoke', False) if isinstance(body, dict) else None
+            if not (isinstance(keys, list) and keys and all(isinstance(k, str) for k in keys)
+                    and isinstance(revoke, bool)):
+                return self._json(400, {'error': 'expected {"keys": [setting names], "revoke": true or false}'})
+            try:
+                (cfg.revoke_overrides if revoke else cfg.accept_overrides)(data_dir, project, keys)
+            except cfg.SettingsError as exc:
+                return self._json(400, {'error': str(exc)})
+            return self._describe()
+
         def _post(self):
             if remote and self._local_name() and urlparse(self.path).path == '/signin':
                 return self._sign_in()
@@ -497,6 +519,8 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._open_artifact()
             if urlparse(self.path).path.startswith('/api/flavor/'):
                 return self._flavor_post(urlparse(self.path).path)
+            if urlparse(self.path).path == '/api/gates/accept':
+                return self._gates_accept()
             if urlparse(self.path).path != '/api/settings':
                 return self._json(404, {'error': 'not found'})
             n = int(self.headers.get('Content-Length') or 0)

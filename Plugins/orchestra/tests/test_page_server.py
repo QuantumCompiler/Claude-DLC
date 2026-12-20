@@ -71,6 +71,38 @@ class SettingsPageServerTest(unittest.TestCase):
         self.assertEqual(self.call('POST', '/api/open-artifact', {'url': 'https://claude.ai/artifact/abcdefgh'},
                                    token=False)[0], 403)
 
+    def test_gates_accept_and_revoke(self):
+        (self.project / '.claude').mkdir()
+        (self.project / '.claude' / 'orchestra.json').write_text(json.dumps({'gates.destructive.mode': 'warn'}))
+        status, d = self.call('GET', '/api/settings')
+        self.assertTrue(self.row(d, 'gates.destructive.mode')['pending'])
+        status, d = self.call('POST', '/api/gates/accept', {'keys': ['gates.destructive.mode'], 'revoke': False})
+        self.assertEqual(status, 200)
+        r = self.row(d, 'gates.destructive.mode')
+        self.assertFalse(r['pending'])
+        self.assertEqual(r['value'], 'warn')
+        status, d = self.call('POST', '/api/gates/accept', {'keys': ['gates.destructive.mode'], 'revoke': True})
+        self.assertEqual(status, 200)
+        self.assertTrue(self.row(d, 'gates.destructive.mode')['pending'])
+        self.assertEqual(self.call('POST', '/api/gates/accept', {'keys': ['gates.config.mode']})[0], 400)
+
+    def test_gates_accept_refuses_bad_bodies_and_a_missing_token(self):
+        for body in ([], {}, {'keys': []}, {'keys': 'x'}, {'keys': [1]}, {'keys': ['a'], 'revoke': 'yes'}):
+            self.assertEqual(self.call('POST', '/api/gates/accept', body)[0], 400, body)
+        self.assertEqual(self.call('POST', '/api/gates/accept', {'keys': ['a']}, token=False)[0], 403)
+
+    def test_gates_accept_needs_a_project(self):
+        self.proc.kill()
+        self.proc.wait()
+        self.proc.stdout.close()
+        site = Path(self.tmp.name) / 'site'
+        self.proc = subprocess.Popen([sys.executable, str(SERVER), '--data', str(self.data),
+                                      '--page', str(site / 'index.html'), '--idle', '3'], stdout=subprocess.PIPE, text=True)
+        info = json.loads(self.proc.stdout.readline())
+        self.port, self.token = info['port'], info['token']
+        status, body = self.call('POST', '/api/gates/accept', {'keys': ['gates.destructive.mode']})
+        self.assertEqual((status, body['error']), (400, 'no project'))
+
     def test_page_needs_the_token_and_a_local_host(self):
         status, page = self.call('GET', f'/?t={self.token}', token=False)
         self.assertEqual(status, 200)
