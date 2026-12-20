@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -64,11 +65,62 @@ class AgentSpecTest(unittest.TestCase):
         self.assertEqual(json.loads(cmd[cmd.index("--agents") + 1])["orchestra-stage"]["model"], "claude-opus-5-5")
         self.assertNotIn("--model", runner.agent_command(spec, "sid", None, "claude"))
 
+    def test_every_claude_p_argv_has_strict_mcp_config(self):
+        """The stage runner's argv, and the Digest bench's inline argv (it runs on import, so its source is read)."""
+        for agent in ("foundry:implement", "foundry:implement-review", "foundry:inventory"):
+            cmd = runner.agent_command(runner.agent_spec(agent), "sid", None, "claude")
+            self.assertEqual(cmd[1], "-p")
+            self.assertIn("--strict-mcp-config", cmd)
+        source = (ROOT / "bench" / "digest-accuracy" / "run.py").read_text()
+        calls = re.findall(r'\[\s*"claude",\s*"-p".*?\]', source, re.S)
+        self.assertTrue(calls)
+        for call in calls:
+            self.assertIn('"--strict-mcp-config"', call)
+
     def test_parse_result_skips_warnings(self):
         out = '[warn] x\n{"type":"result","result":"ok","session_id":"a"}\n'
         self.assertEqual(runner.parse_result(out)["result"], "ok")
         with self.assertRaises(runner.RunnerError):
             runner.parse_result("nothing here")
+
+
+class RunAgentEnvTest(unittest.TestCase):
+    """`playbook.cache_5m` reaches the environment of the headless stage `run_agent` starts."""
+
+    class Proc:
+        returncode = 0
+
+        def __init__(self, cmd, **kw):
+            RunAgentEnvTest.started = {"cmd": cmd, **kw}
+
+        def communicate(self, prompt, timeout=None):
+            return json.dumps({"type": "result", "result": "ok", "session_id": "s"}), ""
+
+    def run_stage(self, settings):
+        tmp = Path(tempfile.mkdtemp(prefix="orchestra-runner-env-"))
+        self.addCleanup(subprocess.run, ["rm", "-rf", str(tmp)])
+        data = tmp / "data"
+        data.mkdir()
+        if settings is not None:
+            (data / "settings.json").write_text(json.dumps(settings))
+        env = {k: v for k, v in os.environ.items() if k not in runner.CACHE_5M_ENV}
+        env.update(CLAUDE_PLUGIN_DATA=str(data), ORCHESTRA_CLAUDE_BIN="claude")
+        with unittest.mock.patch.dict(os.environ, env, clear=True), \
+                unittest.mock.patch.object(runner.subprocess, "Popen", self.Proc):
+            runner.run_agent("foundry:inventory", "p", str(tmp), None, tmp / "err.log")
+        return self.started
+
+    def test_off_by_default(self):
+        started = self.run_stage(None)
+        for key in runner.CACHE_5M_ENV:
+            self.assertNotIn(key, started["env"])
+        self.assertIn("--strict-mcp-config", started["cmd"])
+
+    def test_on_sets_both_variables(self):
+        env = self.run_stage({"playbook.cache_5m": True})["env"]
+        self.assertEqual(env["CLAUDE_CODE_PROMPT_CACHE_TTL"], "5m")
+        self.assertEqual(env["CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL"], "5m")
+        self.assertEqual(env["ORCHESTRA_HEADLESS_STAGE"], "1")
 
 
 class DriveTest(unittest.TestCase):

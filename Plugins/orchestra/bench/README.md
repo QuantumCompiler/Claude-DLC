@@ -18,3 +18,6 @@ for `both` and `all`, else 1) and run the arms alternately, one after another, w
 reported and the next one goes on. `report.py` shows each arm's mean, min-max and number of runs, and marks a difference
 "within spread" when the two arms' ranges overlap. A full bench is 5 runs per arm, so it costs real API money: show the
 estimate first and run it only on a yes.
+
+Cache modes: `port-regex-partial/run.sh playbook-5m` is `playbook` with `playbook.cache_5m` on (recorded as task
+`port-regex-partial-5m`); `cache-ab [repeats]` alternates `playbook` and `playbook-5m` (default 5 each).

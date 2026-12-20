@@ -5,13 +5,15 @@
 #   run.sh all [repeats]   direct and playbook alternately, repeats times each (default 5), unattended
 #   run.sh <mode> [repeats]  any mode below, repeated (default 1)
 #   run.sh playbook-break  Orchestra on, with playbook.test_break_draft (the stepping-up path; recorded as its own task)
+#   run.sh playbook-5m     like playbook, with playbook.cache_5m on (recorded as task port-regex-partial-5m)
+#   run.sh cache-ab [repeats]  playbook and playbook-5m alternately, repeats times each (default 5), unattended
 set -uo pipefail
-MODE="$1"; REPEATS="${2:-1}"; [ "$MODE" = all ] && REPEATS="${2:-5}"
+MODE="$1"; REPEATS="${2:-1}"; { [ "$MODE" = all ] || [ "$MODE" = cache-ab ]; } && REPEATS="${2:-5}"
 [[ "$REPEATS" =~ ^[1-9][0-9]*$ ]] || { echo "repeats must be a positive number"; exit 2; }
 B="$HOME/Data/Development/Projects/Orchestra-bench/llama.cpp"
 [ -d "$B/build" ] || { echo "bench copy missing or not built: $B (see bench/README.md)"; exit 2; }
-if [ "$MODE" = all ] || [ "$REPEATS" != 1 ]; then
-  MODES=("$MODE"); [ "$MODE" = all ] && MODES=(direct playbook)
+if [ "$MODE" = all ] || [ "$MODE" = cache-ab ] || [ "$REPEATS" != 1 ]; then
+  MODES=("$MODE"); [ "$MODE" = all ] && MODES=(direct playbook); [ "$MODE" = cache-ab ] && MODES=(playbook playbook-5m)
   for ((i = 1; i <= REPEATS; i++)); do
     for m in "${MODES[@]}"; do
       echo "== repeat $i of $REPEATS, $m =="
@@ -30,10 +32,11 @@ cd "$B"
 cp "$HERE/rules.md" "$B/.claude/port-rules.md"   # inside the project, ignored by git (.claude/ is excluded)
 TASK=port-regex-partial
 case "$MODE" in
-  playbook|playbook-break)
+  playbook|playbook-break|playbook-5m)
     STATE=on
     PROMPT="/foundry:run port common/regex-partial.cpp port/regex_partial.py --rules .claude/port-rules.md"
     if [ "$MODE" = playbook-break ]; then echo '{"playbook.test_break_draft": true}' > .claude/orchestra.json; TASK=port-regex-partial-break; fi
+    if [ "$MODE" = playbook-5m ]; then echo '{"playbook.cache_5m": true}' > .claude/orchestra.json; TASK=port-regex-partial-5m; fi
     TOOLS=(Read Grep Glob "Skill(foundry:*)" "Skill(orchestra:*)") ;;
   tiered-only)
     # The playbook's tiered agents with Digest and Gatekeeper switched off (Task 08, one part at a time).
@@ -60,7 +63,7 @@ $(cat "$HERE/rules.md")
 
 When you are done, run the command under '## Check' and make it pass."
     TOOLS=(Read Edit Write Grep Glob "Bash(pytest *)") ;;
-  *) echo "usage: run.sh playbook|direct|playbook-break|tiered-only|digest-only|gatekeeper-only"; exit 2 ;;
+  *) echo "usage: run.sh playbook|playbook-5m|cache-ab|direct|playbook-break|tiered-only|digest-only|gatekeeper-only"; exit 2 ;;
 esac
 echo "running $TASK ($MODE, Orchestra $STATE) ..."
 ORCHESTRA=$STATE claude -p "$PROMPT" --model claude-opus-5-5 --output-format json --permission-mode acceptEdits \

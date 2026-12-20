@@ -45,6 +45,20 @@ class RunnerError(Exception):
     pass
 
 
+# What `playbook.cache_5m` adds to a headless stage's environment (the default on a subscription is a 1-hour cache).
+CACHE_5M_ENV = {"CLAUDE_CODE_PROMPT_CACHE_TTL": "5m", "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL": "5m"}
+
+
+def cache_5m_enabled(data_dir: Path | str | None = None, project: Path | str | None = None) -> bool:
+    """The `playbook.cache_5m` setting; False when the settings cannot be loaded."""
+    try:
+        from . import settings as cfg
+        data = cfg.resolve_data_dir(str(data_dir) if data_dir else None)
+        return cfg.load(data, Path(project) if project else None)["values"].get("playbook.cache_5m") is True
+    except Exception:
+        return False
+
+
 # ------------------------------------------------------------------ agents
 
 
@@ -133,6 +147,8 @@ def run_agent(agent: str, prompt: str, cwd: str, model: str | None, log_path: Pa
     sid = str(uuid.uuid4())
     cmd = agent_command(spec, sid, model, binary)
     env = {**os.environ, "ORCHESTRA_PLAYBOOK": "1", "ORCHESTRA_HEADLESS_STAGE": "1"}
+    if cache_5m_enabled(project=cwd):
+        env.update(CACHE_5M_ENV)
     with open(log_path, "w") as err_fh:
         proc = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err_fh,
                                 text=True, env=env, start_new_session=True)
@@ -208,6 +224,7 @@ def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = 
     - `confirm_step_up`: the run pauses (returns with state["paused"] set) before the step-up to the session's
       model, until `playbook.answer_pause` is applied (`implement-confirm`) and the runner is started again.
     - `max_fix_rounds` replaces the run's fix-round limit."""
+    os.environ.setdefault("CLAUDE_PLUGIN_DATA", str(data_dir))  # run_agent reads playbook.cache_5m from the data folder
     if check_fn is None:
         check_fn = run_check
     if gate_fn is None:

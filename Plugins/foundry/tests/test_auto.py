@@ -293,6 +293,7 @@ class HowItPostsTest(AutoCase):
         self.assertIn('/foundry:run send 20261212-1-abcd report', cmd)
         self.assertIn('dontAsk', cmd)
         self.assertNotIn('Agent', cmd)
+        self.assertIn('--strict-mcp-config', cmd)
 
 
 class MergeTest(AutoCase):

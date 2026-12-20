@@ -58,7 +58,7 @@ def headless(args: list, cwd: str, claude: str | None = None) -> dict:
                f'Edit(/{paths.default_work_dir()}/**)',  # the run's own folder (paths.work_dir)
                f'Bash(python3 "{script}" *)', f'Bash(python3 {script} *)']
     argv = [claude or shutil.which('claude') or 'claude', '-p', prompt, '--permission-mode', 'dontAsk',
-            '--allowedTools', *allowed, '--no-session-persistence', '--output-format', 'text']
+            '--allowedTools', *allowed, '--strict-mcp-config', '--no-session-persistence', '--output-format', 'text']
     return {'argv': argv, 'cwd': cwd, 'env': auto.clean_env()}
 
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.70.0
+
+- **A 5-minute prompt cache for headless stages, and `--strict-mcp-config` on every `claude -p`.** New setting
+  `playbook.cache_5m` (off by default): when on, the one-turn runner's stages and job pack agents get
+  `CLAUDE_CODE_PROMPT_CACHE_TTL=5m` and `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL=5m`. Foundry's gate review, its
+  automatic-review report writer and the Digest accuracy bench now pass `--strict-mcp-config` too, so no connector's
+  tool schemas load into them; tests fail if any runner's argv lacks it. Digest's reader is an Agent-tool subagent,
+  so the caller's session covers it. The bench has `port-regex-partial/run.sh playbook-5m` and `cache-ab [repeats]`.
+  The default is unchanged until a bench shows a saving beyond the spread.
+
 ## 0.69.0
 
 - **The hooks module, app logic and mod tests type-check.** `tsc` was reporting 63 errors, most because the declarations

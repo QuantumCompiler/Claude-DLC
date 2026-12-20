@@ -441,8 +441,10 @@ def in_git_work_tree(folder: Path) -> bool:
     return r.returncode == 0 and r.stdout.strip() == "true"
 
 
-def start(data_dir: Path, pack: str, input_file: Path, session: str | None, model: str | None) -> str:
-    """Check the pack, make the run, start `pack-run` detached. Returns the run id."""
+def start(data_dir: Path, pack: str, input_file: Path, session: str | None, model: str | None,
+          project: Path | str | None = None) -> str:
+    """Check the pack, make the run, start `pack-run` detached. Returns the run id. The project (if any) is kept
+    in the state, so the run reads the project's settings."""
     load_pack(pack)
     try:
         payload = json.loads(Path(input_file).read_text())
@@ -452,7 +454,7 @@ def start(data_dir: Path, pack: str, input_file: Path, session: str | None, mode
     folder = run_dir(data_dir, run_id)
     (folder / "logs").mkdir(parents=True)
     (folder / "input.json").write_text(json.dumps(payload))
-    _patch(folder, run_id=run_id, pack=pack, session=session or None, model=model or None, status="running",
+    _patch(folder, run_id=run_id, pack=pack, session=session or None, model=model or None, project=str(project) if project else None, status="running",
            error=None, result=None, agents=[], started=_now(), finished=None, pid=None)
     with open(folder / "logs" / "pack-run.err", "a") as err_fh:
         proc = subprocess.Popen([sys.executable, str(SCRIPTS_DIR / "orchestra.py"), "--data", str(data_dir),
@@ -518,6 +520,7 @@ class Run:
         self.pack = pack
         self.agent_fn = agent_fn
         self.tmp_root = tmp_root
+        self.cache_5m = runner.cache_5m_enabled(data_dir, state.get("project")) # playbook.cache_5m: a 5-minute prompt cache for the agents
         (self.folder / "logs").mkdir(parents=True, exist_ok=True)
         self.input = json.loads((self.folder / "input.json").read_text())
         self.root: Path = pack["plugin"]["root"]
@@ -663,6 +666,8 @@ class Run:
         if agent:
             env.update(self.agent_env)
             env.update({"ORCHESTRA_PLAYBOOK": "1", "ORCHESTRA_HEADLESS_STAGE": "1"})
+            if self.cache_5m:
+                env.update(runner.CACHE_5M_ENV)
         plugin = self.pack["plugin"]
         env["CLAUDE_PLUGIN_ROOT"] = str(plugin["root"])
         env["CLAUDE_PLUGIN_DATA"] = str(plugin["data"])
