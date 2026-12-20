@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.60.0
+
+- **The old `build` and `port` skills are gone.** `/orchestra:build` and `/orchestra:port`, typed, are answered by the
+  old-names table (`/foundry:implement`, `/foundry:run port`); the model's Skill tool no longer finds them, so briefs
+  that name them must say `foundry:implement` or `foundry:run`. Their descriptions leave every session's context.
+- **The Flavor digest is capped at 600 characters** (`flavor.max_chars`, was 1500), to cut what every session starts with.
+
 ## 0.59.0
 
 - **The MR gate no longer reads a shell redirect as the pull request.** `gh pr merge --squash 2>&1 | head` took `2>&1`

@@ -225,7 +225,7 @@
       "comment": "Flavor: give every session a short digest of how you like work done (UI, architecture, code style, process) and accept suggestions. Off: nothing is injected and nothing is recorded."
     },
     "flavor.max_chars": {
-      "default": 1500,
+      "default": 600,
       "comment": "Flavor: the most characters the session-start digest may have. Rules come first, then the newest leans; the digest says how many were left out."
     },
     "flavor.suggest_from_session": {

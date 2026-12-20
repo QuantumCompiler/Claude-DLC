@@ -395,7 +395,7 @@ class BackgroundAgentsTest(unittest.TestCase):
 
 class SkillTest(unittest.TestCase):
     def test_build_skills_are_model_invocable_and_start_a_run(self):
-        for name, word in (("build", "orchestra:run"), ("run", "run-start")):
+        for name, word in (("run", "run-start"),):
             skill = (ROOT / "skills" / name / "SKILL.md").read_text()
             self.assertNotIn("disable-model-invocation", skill.split("\n---\n", 1)[0])
             self.assertIn(word, skill)

@@ -1,12 +1,12 @@
 #!/bin/bash
-# The second rules file, end to end: /orchestra:port used to write tests for gguf-py/gguf/utility.py.
+# The second rules file, end to end: /foundry:run port used to write tests for gguf-py/gguf/utility.py.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(dirname "$(dirname "$HERE")")"
 B="$HOME/Data/Development/Projects/Orchestra-bench/llama.cpp"
 DATA="$HOME/.claude/plugins/data/orchestra-orchestra-local"; LOGS="$DATA/bench-logs"; STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 "$ROOT/bench/prepare.sh" > /dev/null 2>&1 || { echo "prepare failed"; exit 1; }
 cd "$B" && cp "$HERE/rules.md" .claude/tests-rules.md
-ORCHESTRA=on claude -p "/orchestra:port gguf-py/gguf/utility.py tests-written/test_utility.py --rules .claude/tests-rules.md" \
+ORCHESTRA=on claude -p "/foundry:run port gguf-py/gguf/utility.py tests-written/test_utility.py --rules .claude/tests-rules.md" \
   --model claude-opus-5-5 --output-format json --permission-mode acceptEdits --allowedTools Read Grep Glob \
   < /dev/null > "$LOGS/$STAMP-tests-gguf-utility.session.json" 2> "$LOGS/$STAMP-tests-gguf-utility.stderr"
 SID=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["session_id"])' "$LOGS/$STAMP-tests-gguf-utility.session.json")

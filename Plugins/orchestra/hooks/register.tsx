@@ -357,12 +357,8 @@ export const register: Register = on => {
 
   // The old names (src/oldnames.ts; removed in 0.13.0). A name that is still a hidden skill is heard here, in
   // `command.run`, when a person types it (a plugin's own call, and the model's Skill tool, never come here).
-  on('command.run', { command: 'orchestra:build' }, async ($, e, next) =>
-    typedByPerson(e.origin) ? answerHidden($, 'build', e.args) : next(e))
   on('command.run', { command: 'orchestra:routines' }, async ($, e, next) =>
     typedByPerson(e.origin) ? answerHidden($, 'routines', e.args) : next(e))
-  on('command.run', { command: 'orchestra:port' }, async ($, e, next) =>
-    typedByPerson(e.origin) ? answerHidden($, 'port', e.args) : next(e))
 
   // A name that no longer exists is heard here, as the line typed: `/orchestra:<name> args`. The line is
   // dropped (the drop's words are what the person reads), and what it now is runs just after.

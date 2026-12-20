@@ -56,7 +56,7 @@ class FlavorPageTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual((state['scope'], state['categories'], state['suggestions'], state['digest'], state['chars']),
                          ('global', [], [], '', 0))
-        self.assertEqual(state['settings'], {'flavor.enabled': True, 'flavor.max_chars': 1500})
+        self.assertEqual(state['settings'], {'flavor.enabled': True, 'flavor.max_chars': 600})
         self.assertIsInstance(state['projects'], list)
         self.assertFalse(state['remote'])
 

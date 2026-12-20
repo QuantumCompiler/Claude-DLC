@@ -10,12 +10,12 @@ test('every old name maps to one of the three visible commands', () => {
 })
 
 test('hidden skills are heard in command.run, removed ones in prompt.submit', () => {
-  for (const name of ['build', 'routines', 'port']) expect(oldName(name, 'command.run')?.name).toBe(name)
-  for (const name of ['open', 'settings', 'record', 'compare', 'tune', 'cost', 'status', 'why']) {
+  for (const name of ['routines']) expect(oldName(name, 'command.run')?.name).toBe(name)
+  for (const name of ['build', 'port', 'open', 'settings', 'record', 'compare', 'tune', 'cost', 'status', 'why']) {
     expect(oldName(name, 'prompt.submit')?.name).toBe(name)
     expect(oldName(name, 'command.run')).toBeUndefined()
   }
-  expect(oldName('orchestra:build', 'command.run')?.name).toBe('build')
+  expect(oldName('orchestra:routines', 'command.run')?.name).toBe('routines')
   expect(oldName('conduct', 'command.run')).toBeUndefined()
   expect(oldName('digest', 'command.run')).toBeUndefined()
 })
@@ -30,8 +30,8 @@ test('the arguments are passed on to the new command', () => {
     const r = renamed(o, args)
     return r.args === '' ? `/${r.command}` : `/${r.command} ${r.args}`
   }
-  expect(renamed(at('build', 'command.run'), '--rules r.md')).toEqual({ command: 'foundry:run', args: 'build --rules r.md' })
-  expect(newLine(at('port', 'command.run'), 'a b --rules r.md')).toBe('/foundry:run port a b --rules r.md')
+  expect(renamed(at('build', 'prompt.submit'), '--rules r.md')).toEqual({ command: 'foundry:run', args: 'build --rules r.md' })
+  expect(newLine(at('port', 'prompt.submit'), 'a b --rules r.md')).toBe('/foundry:run port a b --rules r.md')
   expect(newLine(at('record', 'prompt.submit'), 'task pass')).toBe('/orchestra:conduct record task pass')
   expect(newLine(at('compare', 'prompt.submit'), 'task')).toBe('/orchestra:conduct compare task')
   expect(newLine(at('tune', 'prompt.submit'), '--apply')).toBe('/orchestra:create tune --apply')
@@ -53,7 +53,7 @@ test('a typed line is read for a removed name only', () => {
   expect(typedOld('/orchestra:tune --apply')?.args).toBe('--apply')
   expect(typedOld('  /orchestra:cost  ')).toMatchObject({ args: '' })
   expect(typedOld('/orchestra:record my task pass')?.args).toBe('my task pass')
-  expect(typedOld('/orchestra:build --rules r.md')).toBeUndefined()
+  expect(typedOld('/orchestra:build --rules r.md')?.args).toBe('--rules r.md')
   expect(typedOld('/orchestra:conduct build')).toBeUndefined()
   expect(typedOld('/orchestra:digest')).toBeUndefined()
   expect(typedOld('/orchestra:costly')).toBeUndefined()
@@ -62,7 +62,7 @@ test('a typed line is read for a removed name only', () => {
 
 test('one line says the new name', () => {
   expect(notice(oldName('cost', 'prompt.submit')!)).toBe('/orchestra:cost is now /orchestra:info cost.')
-  expect(notice(oldName('build', 'command.run')!)).toBe('/orchestra:build is now /foundry:run build.')
+  expect(notice(oldName('build', 'prompt.submit')!)).toBe('/orchestra:build is now /foundry:run build.')
 })
 
 test('a plugin\'s own call is not a typed command', () => {

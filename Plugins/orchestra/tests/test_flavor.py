@@ -209,7 +209,7 @@ class SettingsTest(Base):
     def test_flavor_settings_and_their_kinds(self):
         values = cfg.load(self.data)["values"]
         self.assertIs(values["flavor.enabled"], True)
-        self.assertEqual(values["flavor.max_chars"], 1500)
+        self.assertEqual(values["flavor.max_chars"], 600)
         self.assertIs(values["flavor.suggest_from_session"], True)
         defaults = cfg.load_defaults()
         self.assertEqual(cfg.kind(defaults["flavor.enabled"]), "bool")
