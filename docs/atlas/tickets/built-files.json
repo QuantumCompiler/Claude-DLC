@@ -1,11 +1,11 @@
 {
  "plugin": "0.4.3",
- "commit": "b6cd76811cebc910765c99b5f3e931885f50fda0",
- "sources": "b3112620f1d74f35233082d372eb42dc91c04f6660f57baa907e7f987c434d59",
+ "commit": "56353bb4b1ff68bcbae49266aa2192471fc41d90",
+ "sources": "2f8065127c63d1d0c63a43fd75fc032ba79b693fc1981b8caf88d7f6b545ea40",
  "summary": {
-  "closed": 68,
+  "closed": 69,
   "total": 70,
-  "building": "Ink 0.5",
+  "building": "Atelier 1.0",
   "needs_you": 0
  },
  "files": [
