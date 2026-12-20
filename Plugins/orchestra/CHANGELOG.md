@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.59.0
+
+- **The MR gate no longer reads a shell redirect as the pull request.** `gh pr merge --squash 2>&1 | head` took `2>&1`
+  for a branch name and stopped the merge with "CI state unknown". Redirects (`2>&1`, `>file`, `&>log`) are skipped.
+
 ## 0.58.0
 
 - **The MR gate checks the pull request a merge command names.** `gh pr merge <number|url|branch>` (and `--repo`/`-R`)
