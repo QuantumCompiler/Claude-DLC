@@ -33,12 +33,12 @@ const GATES: { id: string; name: string; built: boolean; decides: string }[] = [
   { id: 'outward', name: 'Outward', built: true, decides: 'Anything that leaves the machine.' },
   { id: 'resource', name: 'Resource', built: true, decides: 'How much heavy work the machine takes at once, across every session.' },
   { id: 'mr', name: 'MR', built: true, decides: 'Who may merge, and what must be true first.' },
-  { id: 'budget', name: 'Budget', built: false, decides: 'Spend per run, session or day.' },
+  { id: 'budget', name: 'Budget', built: true, decides: 'Spend per run.' },
   { id: 'plan_limit', name: 'Plan-limit', built: true, decides: 'The 5-hour and weekly percent of your plan.' },
   { id: 'automation', name: 'Automation', built: true, decides: 'When an automated agent may run.' },
   { id: 'concurrency', name: 'Concurrency', built: true, decides: 'Sessions at once, and cleanup.' },
-  { id: 'escalation', name: 'Escalation', built: false, decides: 'When a stage may use a stronger model or higher effort.' },
-  { id: 'fix_round', name: 'Fix-round', built: false, decides: 'How many fix rounds.' },
+  { id: 'escalation', name: 'Escalation', built: true, decides: "When a run may step up to the session's model." },
+  { id: 'fix_round', name: 'Fix-round', built: true, decides: 'How many fix rounds.' },
   { id: 'scope', name: 'Scope', built: true, decides: 'Growth past declared files or a size limit.' },
 ]
 
@@ -72,12 +72,18 @@ const LABELS: Record<string, string> = {
   'gates.plan_limit.five_hour_warn': 'Warn at this 5-hour percent', 'gates.plan_limit.five_hour_stop': 'Stop at this 5-hour percent',
   'gates.plan_limit.weekly_warn': 'Warn at this weekly percent', 'gates.plan_limit.weekly_stop': 'Stop at this weekly percent',
   'gates.plan_limit.at_stop': 'At the stop percent', 'gates.plan_limit.stale_minutes': 'Ignore a reading older than (minutes)',
+  'gates.budget.warn_at': 'Warn at these percents of the budget (e.g. 70, 90)', 'gates.budget.cap_usd': 'Budget when a run has none (dollars, 0 = none)',
+  'gates.budget.at_cap': 'When the budget is spent',
+  'gates.escalation.allow_step_up': 'Allow the step-up to the session\'s model', 'gates.escalation.max_step_ups': 'Most step-ups (0 or 1)',
+  'gates.escalation.ask_above': 'Ask first before',
+  'gates.fix_round.max_rounds': 'Most fix rounds (0 = the playbook limit)', 'gates.fix_round.at_limit': 'When the rounds are used up',
 }
 
 const CHOICE_LABELS: Record<string, string> = {
   conductor: 'Conductor', session: 'The session', digest: 'Digest', none: 'No one',
   allow: 'Allow', ask: 'Ask', deny: 'Deny', refuse: 'Refuse', wait: 'Wait',
   user: 'Only me', session_after_checks: 'The session, once CI is green', stop: 'Stop the run', finish_stage: 'Finish the stage, then stop', off: 'Off', report: 'Report them',
+  never: 'Never', step_up: 'Step up to the stronger model',
 }
 
 const ACTION_TONES: Record<string, 'neutral' | 'warn' | 'accent' | 'bad'> = { allow: 'neutral', warn: 'warn', ask: 'accent', deny: 'bad' }

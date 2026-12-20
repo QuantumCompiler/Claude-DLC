@@ -22,7 +22,7 @@ import uuid
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-from . import ledger, plan_limit, routines, scope, stages
+from . import cost_gates, ledger, plan_limit, routines, scope, stages
 from .digest import key_of, locked_json, touch_registry
 
 STAGES = ["inventory", "brief", "draft", "check", "review", "fix"]  # "fix" includes the final report
@@ -264,6 +264,7 @@ def start(data_dir: Path, session_id: str, project: Path, argv: list[str], setti
         "check_wait_s": settings.get("playbook.check_wait_s", CHECK_WAIT_S),
         "stage_pack": pack, "next": {"agent": pack["agents"]["inventory"], "mode": "inventory"},
     }
+    cost_gates.start_limits(state, settings, data_dir)
     _stamp_project(state, data_dir)
     with update(data_dir, session_id) as box:
         box["data"] = state
@@ -439,6 +440,7 @@ def start_build(data_dir: Path, session_id: str, cwd: Path, argv: list[str], set
         state["max_reviews"] = max(state["max_reviews"], settings.get("playbook.counsel_max_reviews", 3))
     elif routine.get("review") == "skip":
         state["max_reviews"] = 0  # the check alone decides; a gate, when one is asked for, still runs
+    cost_gates.start_limits(state, settings, data_dir)
     _stamp_project(state, data_dir)
     rules_rel = _rules_rel(state)
     state["dirty_at_start"] = {k: v for k, v in _dirty(root).items() if k != rules_rel}
@@ -695,6 +697,22 @@ def plan_limit_stop(state: dict, settings: dict | None, data_dir: Path) -> bool:
         return False
 
 
+def escalation_stop(state: dict, settings: dict | None, data_dir: Path) -> bool:
+    """The Escalation gate, before the step-up to the session's model: end the run when the gate does not allow the
+    step-up (outcome starts `escalation:`), or turn on this run's confirm_step_up (`ask_above`). Never raises;
+    True when the run was ended."""
+    try:
+        outcome = cost_gates.escalation_check(state, settings, data_dir)
+        if not outcome:
+            return False
+        if state.get("pending_agent"):
+            give_back_pending(state)
+        _finish(state, outcome)
+        return True
+    except Exception:
+        return False
+
+
 def give_back_pending(state: dict) -> None:
     """The pending agent produced nothing: forget it, and give back the round it opened."""
     mode = state["pending_agent"]["mode"]
@@ -731,7 +749,7 @@ def after_check(state: dict, ok: bool, code: int, summary: str, log: str) -> Non
         return
     state["fails_in_row"] += 1
     if state["rounds"] >= state["max_rounds"]:
-        _finish(state, f"check still failing after {state['rounds']} fix rounds")
+        _finish(state, f"check still failing after {state['rounds']} fix rounds" + cost_gates.ask_rounds_text(state))
     elif state["fails_in_row"] >= 2 and not state["stepped_up"]:
         state["next"] = {"agent": agent_for(state, "step_up"), "mode": "step_up"}
     else:
@@ -747,7 +765,7 @@ def after_review(state: dict, verdict: str, issues: str) -> None:
     elif state["rounds"] < state["max_rounds"]:
         state["next"] = {"agent": agent_for(state, "draft"), "mode": "fix", "from": "review"}
     else:
-        _finish(state, "the reviewer asked for changes but no fix rounds are left")
+        _finish(state, "the reviewer asked for changes but no fix rounds are left" + cost_gates.ask_rounds_text(state))
 
 
 def begin_round(state: dict, mode: str) -> None:

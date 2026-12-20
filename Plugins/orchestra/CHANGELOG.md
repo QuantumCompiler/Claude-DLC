@@ -1,11 +1,37 @@
 # Changelog
 
-## 0.60.0
+## 0.63.0
 
 - **The old `build` and `port` skills are gone.** `/orchestra:build` and `/orchestra:port`, typed, are answered by the
   old-names table (`/foundry:implement`, `/foundry:run port`); the model's Skill tool no longer finds them, so briefs
   that name them must say `foundry:implement` or `foundry:run`. Their descriptions leave every session's context.
 - **The Flavor digest is capped at 600 characters** (`flavor.max_chars`, was 1500), to cut what every session starts with.
+
+## 0.62.0
+
+- **A "for this run" or "for this project" yes reaches the session that asked.** When a conductor answers a relayed
+  question, the yes was scoped to the conductor's own session, so the nested session's call asked again. It is now
+  scoped to the session (and project) recorded in the gate log for that call id; a typed `approve <id> run` for an id
+  that was never asked still falls back to the answering session.
+
+## 0.61.0
+
+- **A yes to a destructive or outward call follows the action, not the whole command.** The call id is made from the
+  step that trips the gate (a recursive file removal of named folders, a pull request creation), so one approval
+  covers the same action asked again alone or inside a longer command, and a different action gets a new id. (The
+  Config gate already keyed on the guarded files, the MR gate on the pull request.)
+
+## 0.60.0
+
+- **The Budget, Escalation and Fix-round gates are built.** They sit on the run limits (`playbook.max_usd`,
+  `playbook.confirm_step_up`, `playbook.max_fix_rounds`) and add conductor notices, settings and an "ask what to do"
+  outcome; mode `warn` changes no run. Budget (run scope only; no session or day budget, no downgrade) queues one notice
+  per `warn_at` percent (default 70, 90) and at the cap, applies `cap_usd` to a run with no budget of its own, and with
+  `at_cap` ask words the outcome to ask whether to raise the budget. Fix-round notices the last round and the used-up
+  rounds, can only tighten the limit with `max_rounds`, and with `at_limit` ask words the outcome to ask for more
+  rounds. Escalation notices the step-up, can end the run before it (`allow_step_up` off, `max_step_ups` 0) or turn
+  on `confirm_step_up` (`ask_above`); `effort_cap`, `strong_models` and per-stage effort are not built. A project file
+  cannot loosen any of the new settings without your yes.
 
 ## 0.59.0
 

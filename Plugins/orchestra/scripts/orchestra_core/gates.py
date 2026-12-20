@@ -3,8 +3,9 @@
 `evaluate(gate, event, ctx)` returns a Decision. Built so far: question, destructive, config, outward, automation,
 concurrency (the last two use automation.py and concurrency.py), mr (mr.py: a Bash call that merges), scope
 (scope.py: the engine checks it after a draft or fix stage, so a tool call never stops on it) and plan_limit
-(plan_limit.py: an Agent call at the stop level asks; the engine stops before its next stage); the rest are known to the
-settings store but decide nothing yet.
+(plan_limit.py: an Agent call at the stop level asks; the engine stops before its next stage), and budget, escalation
+and fix_round (cost_gates.py: the engine queues the notices and words the outcomes; a tool call never stops on them);
+the rest are known to the settings store but decide nothing yet.
 
 An event is {"tool": <tool name>, "input": <tool input>}. A ctx has settings (the effective flat settings), data_dir,
 project, session and nested (True in a session a conductor started).
@@ -37,7 +38,8 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-BUILT = ("question", "destructive", "config", "outward", "automation", "concurrency", "mr", "scope", "plan_limit")
+BUILT = ("question", "destructive", "config", "outward", "automation", "concurrency", "mr", "scope", "plan_limit",
+         "budget", "escalation", "fix_round")
 KNOWN = ("question", "budget", "plan_limit", "mr", "outward", "destructive", "automation", "concurrency", "config",
          "escalation", "fix_round", "scope", "resource")
 BACKUP_SUFFIX = ".orchestra-backup"
@@ -209,6 +211,22 @@ def _ident(gate: str, subject: str) -> str:
     return hashlib.sha1(f"{gate}\0{subject}".encode()).hexdigest()[:10]
 
 
+_STEPS = re.compile(r"\s*(?:&&|\|\||;|\n)\s*")
+
+
+def _step_at(command: str, pos: int) -> str:
+    """The step of a command (between && || ; and line breaks) that holds the text at `pos`, with its white space
+    made even. A call's id is made from this step, not from the whole command: the same action asked again, alone or
+    inside a longer command, gets the same id, so one yes covers it."""
+    start = 0
+    for m in _STEPS.finditer(command):
+        if m.start() >= pos:
+            break
+        start = m.end()
+    end = _STEPS.search(command, max(pos, start))
+    return " ".join(command[start:end.start() if end else len(command)].split())
+
+
 def _mode(ctx, gate: str) -> str:
     return ctx.settings.get(f"gates.{gate}.mode", "off")
 
@@ -273,7 +291,7 @@ def destructive(event: dict, ctx) -> Decision:
                         f"the command does something that cannot be undone ({hit.group(0).strip()})",
                         _notify(ctx, "destructive"),
                         ["run it as written", "run a safer form", "do not run it"], "destructive",
-                        _ident("destructive", command))
+                        _ident("destructive", _step_at(command, hit.start())))
     return Decision(gate="destructive")
 
 
@@ -411,15 +429,17 @@ def _outward_category(event: dict, ctx) -> tuple[str, str] | None:
     if tool == "Bash":
         command = str(data.get("command", ""))
         for category, rx in _OUTWARD_BASH:
-            if rx.search(command):
+            hit = rx.search(command)
+            if hit:
                 if category == "post" and _only_loopback(command):
                     continue  # a request to this machine does not leave it
-                return category, command
+                return category, _step_at(command, hit.start())
         remote = _push_remote(command)
         if remote is not None:
             allowed = ["origin", *ctx.settings.get("gates.outward.allow_repos", [])]
             if not any(a and (remote == a or a in remote) for a in allowed):
-                return "other_repos", command
+                push = re.search(r"\bpush\b", command)
+                return "other_repos", _step_at(command, push.start() if push else 0)
         return None
     if tool in RELAY_TOOLS:
         return None  # talking to another Claude session is the relay the gates themselves ask for
@@ -553,6 +573,21 @@ def scope(event: dict, ctx) -> Decision:
     return Decision(gate="scope")
 
 
+def budget(event: dict, ctx) -> Decision:
+    """Budget is checked by the engine before each stage (cost_gates.py), not on a tool call."""
+    return Decision(gate="budget")
+
+
+def escalation(event: dict, ctx) -> Decision:
+    """Escalation is checked by the engine before the step-up (cost_gates.py), not on a tool call."""
+    return Decision(gate="escalation")
+
+
+def fix_round(event: dict, ctx) -> Decision:
+    """Fix-round is checked by the engine as the fix rounds start and run out (cost_gates.py), not on a tool call."""
+    return Decision(gate="fix_round")
+
+
 def plan_limit(event: dict, ctx) -> Decision:
     """At the stop level of the 5-hour or weekly plan window, an Agent call for a stage agent (any Agent call in
     enforce mode) asks first. A hook cannot finish a stage, so every at_stop choice asks here. The engine's own stop
@@ -584,7 +619,7 @@ def _plan_limit(event: dict, ctx) -> Decision:
 
 GATE_FUNCTIONS = {"question": question, "destructive": destructive, "config": config, "outward": outward,
                   "automation": automation, "concurrency": concurrency, "mr": mr, "scope": scope,
-                  "plan_limit": plan_limit}
+                  "plan_limit": plan_limit, "budget": budget, "escalation": escalation, "fix_round": fix_round}
 
 
 # ------------------------------------------------------------------ evaluate and record
@@ -644,6 +679,27 @@ def _tampers(event: dict) -> bool:
     return False
 
 
+def asker(data_dir: Path, ident: str) -> dict | None:
+    """The log entry of the latest call that asked under this id (its session and project), else None."""
+    entries = read_lines(Path(data_dir) / "gates" / "log.jsonl")
+    for entry in reversed(entries):
+        if entry.get("id") == ident and entry.get("action") in {"ask", "deny"}:
+            return entry
+    return None
+
+
+def _record_yes(ctx, ident: str, scope: str) -> None:
+    """Record the user's yes. A run or project yes belongs to the session (and project) that ASKED under this id,
+    which is not the session the user answered in when the ask was relayed (a conductor answers for a nested
+    session): scoping it to the answering session would never cover the call that asked."""
+    session, project = "", ""
+    if scope in {"run", "project"}:
+        asked = asker(ctx.data_dir, ident) or {}
+        session = (asked.get("session") or ctx.session) if scope == "run" else ""
+        project = (asked.get("project") or str(ctx.project)) if scope == "project" else ""
+    approve(ctx.data_dir, ident, scope, session, project)
+
+
 _APPROVE = re.compile(r"^[ \t]*approve[ \t]+([0-9a-f]{10})(?:[ \t]+(once|run|project))?[ \t]*$", re.I | re.M)
 _ID_IN_TEXT = re.compile(r"\bgate call ([0-9a-f]{10})\b", re.I)
 
@@ -656,8 +712,7 @@ def approval_from_prompt(prompt: str, ctx) -> str | None:
     if not found:
         return None
     ident, scope = found.group(1).lower(), (found.group(2) or "once").lower()
-    approve(ctx.data_dir, ident, scope, ctx.session if scope == "run" else "",
-            str(ctx.project) if scope == "project" else "")
+    _record_yes(ctx, ident, scope)
     return ident
 
 
@@ -696,8 +751,7 @@ def approval_from_question(tool_input: dict, tool_response, ctx) -> str | None:
         low = answer.lower()
         scope = "run" if "run" in low else "project" if "project" in low else "once"
         ident = found.group(1).lower()
-        approve(ctx.data_dir, ident, scope, ctx.session if scope == "run" else "",
-                str(ctx.project) if scope == "project" else "")
+        _record_yes(ctx, ident, scope)
         return ident
     return None
 

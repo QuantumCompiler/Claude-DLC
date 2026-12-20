@@ -398,7 +398,19 @@
     },
     "gates.budget.mode": {
       "default": "warn",
-      "comment": "Gate Budget (not built yet): off, warn, ask or enforce."
+      "comment": "Gate Budget: off, warn, ask or enforce. Scope in this version is the run only (no session or day budget, no downgrade). warn queues a conductor notice when a run's spend reaches each warn_at percent of its budget and when it is spent, and changes nothing else. ask and enforce also apply cap_usd and word the outcome at the cap (at_cap). The run's own limit (playbook.max_usd, --max-usd) is what stops a run. A project file that lowers the mode is ignored until you accept it."
+    },
+    "gates.budget.warn_at": {
+      "default": ["70", "90"],
+      "comment": "Gate Budget: the percents of the run's budget (1 to 99, ascending, separated by commas) at which one conductor notice is queued. A bad list is reported and 70, 90 is used. A project file that raises one is ignored until you accept it."
+    },
+    "gates.budget.cap_usd": {
+      "default": 0,
+      "comment": "Gate Budget: whole dollars, 0 means none. Used as a run's budget, in ask and enforce modes, only when the run has no playbook.max_usd or --max-usd of its own; set when the run starts. In warn mode it only drives the notices. A project file that raises it or sets 0 is ignored until you accept it."
+    },
+    "gates.budget.at_cap": {
+      "default": "ask",
+      "comment": "Gate Budget: what an ask or enforce mode does when the budget is spent. 'ask' ends the run (as the run limit always does) and the outcome tells the caller to ask you whether to raise the budget and rerun. 'stop' and 'finish_stage' end it with the plain budget outcome: a running stage is never cut. A project file that moves this toward no asking is ignored until you accept it."
     },
     "gates.plan_limit.mode": {
       "default": "warn",
@@ -498,11 +510,31 @@
     },
     "gates.escalation.mode": {
       "default": "warn",
-      "comment": "Gate Escalation (not built yet): off, warn, ask or enforce."
+      "comment": "Gate Escalation: off, warn, ask or enforce. It covers the one step-up to the session's model (the engine steps up at most once). effort_cap, strong_models and per-stage effort are not built in this version. warn queues one conductor notice when a run steps up and never changes the run. ask and enforce apply allow_step_up, max_step_ups and ask_above. A project file that lowers the mode is ignored until you accept it."
+    },
+    "gates.escalation.allow_step_up": {
+      "default": true,
+      "comment": "Gate Escalation: whether a run may step up to the session's model. When off, in ask or enforce mode, the run ends before the step-up with an outcome that says how to allow it. A project file that turns it on when you have it off is ignored until you accept it."
+    },
+    "gates.escalation.max_step_ups": {
+      "default": 1,
+      "comment": "Gate Escalation: 0 or 1. The engine steps up at most once, so 1 is the most; 0 is the same as allow_step_up off. A project file that raises it is ignored until you accept it."
+    },
+    "gates.escalation.ask_above": {
+      "default": "never",
+      "comment": "Gate Escalation: 'never' steps up without asking; 'step_up' turns on confirm_step_up for the run (in ask or enforce mode), so it pauses before the step-up and implement-confirm asks you. A project file that moves this toward no asking is ignored until you accept it."
     },
     "gates.fix_round.mode": {
       "default": "warn",
-      "comment": "Gate Fix-round (not built yet): off, warn, ask or enforce."
+      "comment": "Gate Fix-round: off, warn, ask or enforce. warn queues a conductor notice when the last fix round starts and when the rounds are used up, and changes nothing else. ask and enforce also apply max_rounds and at_limit. A project file that lowers the mode is ignored until you accept it."
+    },
+    "gates.fix_round.max_rounds": {
+      "default": 0,
+      "comment": "Gate Fix-round: 0 uses playbook.max_fix_rounds. Otherwise (ask and enforce modes) a run's limit is the smaller of this and playbook.max_fix_rounds: the gate can tighten the limit, never raise it. A project file that raises it or sets 0 is ignored until you accept it."
+    },
+    "gates.fix_round.at_limit": {
+      "default": "step_up",
+      "comment": "Gate Fix-round: what an ask or enforce mode does when the fix rounds are used up. 'step_up' is the engine's own behaviour. 'stop' ends the run with the plain outcome. 'ask' adds to the outcome that the caller should ask you whether to allow more rounds and rerun. A project file that moves this toward no asking is ignored until you accept it."
     },
     "gates.scope.mode": {
       "default": "warn",
