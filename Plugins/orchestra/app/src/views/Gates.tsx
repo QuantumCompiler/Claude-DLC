@@ -49,6 +49,7 @@ const LABELS: Record<string, string> = {
   'gates.question.route': 'Questions go to', 'gates.question.digest_minutes': 'Batch questions for (minutes)',
   'gates.question.interrupt_on': 'A hard stop interrupts at once', 'gates.question.notify': 'Who is told',
   'gates.destructive.patterns': 'Commands that count (patterns)', 'gates.destructive.allow_in_worktree': 'Allow in a worktree',
+  'gates.destructive.script_patterns': 'Script calls that count (patterns, scripts only)',
   'gates.destructive.notify': 'Who is told',
   'gates.config.paths': 'Guarded files', 'gates.config.require_backup': 'Require a backup first', 'gates.config.notify': 'Who is told',
   'gates.outward.publish': 'Publishing', 'gates.outward.post': 'Posting', 'gates.outward.message': 'Sending messages',

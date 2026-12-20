@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.66.0
+
+- **The gates close four detection gaps.** A command with two destructive steps now asks once under a combined id
+  (the log entry's `covers` lists it and each step); one yes, by question or typed `approve <id>`, covers the
+  combination or either step, and is one use. Scripts fed to python, node, ruby, perl, deno or bun (a here-document, or
+  the string of `-c` / `-e` / `--eval`) are read too, with quoted lists such as `['git', 'reset', '--hard']` taken as
+  command text, and the new `gates.destructive.script_patterns` (`shutil.rmtree(`, `os.remove(`, `fs.rmSync(` and the
+  like) apply to scripts only. `--note`, `--summary`, `--text`, `--msg`, `--annotation` and `--desc` now carry text, as
+  `--body` does. A session past `gates.concurrency.max_sessions` (the earliest `first_seen` sessions keep going) is
+  stopped at Bash and edit calls, not only at an Agent call; at `warn` it is logged once per session.
+
 ## 0.65.0
 
 - **The Gates page has an Accept button.** Each project override waiting for your yes is listed with what the project

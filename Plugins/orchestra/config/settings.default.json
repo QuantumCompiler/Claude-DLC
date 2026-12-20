@@ -281,6 +281,16 @@
       ],
       "comment": "Gate Destructive: regular expressions (case-insensitive) matched against a Bash command. The built-in list; a project file that removes entries is ignored until you accept it."
     },
+    "gates.destructive.script_patterns": {
+      "default": [
+        "\\bshutil\\.rmtree\\s*\\(",
+        "\\bos\\.(remove|unlink)\\s*\\(",
+        "\\bPath\\s*\\(.*\\)\\s*\\.unlink\\s*\\(",
+        "\\bfs\\.(rmSync|rmdirSync)\\s*\\(",
+        "\\brm\\s*\\(.*\\b(recursive|force)\\b"
+      ],
+      "comment": "Gate Destructive: regular expressions (case-insensitive) used ONLY on the script a python, node, ruby, perl, deno or bun call runs (a here-document or the string of -c / -e), as well as the patterns above. Kept apart so shell commands keep their false-positive rate. A project file that removes entries is ignored until you accept it."
+    },
     "gates.destructive.allow_in_worktree": {
       "default": true,
       "comment": "Gate Destructive: allow these commands without asking when the session works in a git worktree (a branch of its own)."
