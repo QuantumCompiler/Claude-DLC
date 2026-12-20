@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.63.0
+
+- **The Destructive, Outward and Config gates no longer read plain text as a command.** A commit message, a pull request
+  `--body` or `--title`, an `echo` or `printf` string, and a here-document body (unless it is fed to a shell) are
+  ignored, so a message that mentions a reset or a push is not stopped. What runs still counts: `bash -c '...'`,
+  `sh -c`, `eval "..."`, any quoted string with a command substitution in it, `psql -c "..."`, and a here-document fed
+  to `bash`. The Config gate now also looks inside a `bash -c` string for writes to guarded files.
+
 ## 0.62.0
 
 - **A "for this run" or "for this project" yes reaches the session that asked.** When a conductor answers a relayed
