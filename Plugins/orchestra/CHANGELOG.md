@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.67.0
+
+- **The Gates page names a pending mode key in words.** "gates.destructive.mode: this project asks for off, now ask"
+  now reads "Destructive gate: mode: this project asks for Off, now Ask (stop and ask)".
+
 ## 0.66.0
 
 - **The gates close four detection gaps.** A command with two destructive steps now asks once under a combined id
