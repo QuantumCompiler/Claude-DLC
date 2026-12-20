@@ -541,7 +541,7 @@ def _mr(event: dict, ctx) -> Decision:
         return Decision(gate="mr")
     verdict = mod.decide(info, ctx.settings, workdir, getattr(ctx, "sources", None), run,
                          getattr(ctx, "foundry_dirs", None))
-    ident = _ident("mr", command)
+    ident = _ident("mr", mod.action_key(info, workdir, mod.git_branch(workdir, run)))
     if verdict["action"] == "allow":
         return Decision("allow", verdict["reason"], _notify(ctx, "mr"), [], "mr", ident)
     return Decision(_stop(_mode(ctx, "mr"), "ask"), verdict["reason"], _notify(ctx, "mr"), verdict["options"], "mr",

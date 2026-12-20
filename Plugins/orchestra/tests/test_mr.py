@@ -58,6 +58,19 @@ class ClassifyTest(unittest.TestCase):
                         "glab mr view 3", ""):
             self.assertIsNone(mr.classify(command, current_branch=lambda: "feat"), command)
 
+    def test_a_named_branch_url_or_repo_is_the_target(self):
+        info = mr.classify("gh pr merge repo/chore/atlas-ticket-65 --merge")
+        self.assertEqual((info["ref"], info["number"]), ("repo/chore/atlas-ticket-65", None))
+        self.assertIn("repo/chore/atlas-ticket-65", info["target"])
+        self.assertEqual(mr.gh_target(info), ["repo/chore/atlas-ticket-65"])
+        info = mr.classify("gh pr merge --repo o/r --squash 12")
+        self.assertEqual((info["ref"], info["repo"], mr.gh_target(info)), ("12", "o/r", ["12", "-R", "o/r"]))
+        info = mr.classify("gh pr merge -R o/r --body 'x y' feat")
+        self.assertEqual((info["ref"], info["repo"]), ("feat", "o/r"))
+        info = mr.classify("gh pr merge https://github.com/o/r/pull/7 --merge")
+        self.assertEqual((info["number"], info["ref"]), ("7", "https://github.com/o/r/pull/7"))
+        self.assertIsNone(mr.classify("gh pr merge --merge")["ref"])
+
     def test_the_pr_number_is_read(self):
         self.assertEqual(mr.classify("gh pr merge 12 --squash")["number"], "12")
         self.assertEqual(mr.classify("gh pr merge https://github.com/o/r/pull/7")["number"], "7")
@@ -363,6 +376,35 @@ class MrGateTest(unittest.TestCase):
         decision = gates.evaluate("mr", self.bash("gh pr merge 12"), ctx)
         self.assertEqual(decision.action, "allow", decision.reason)
         self.assertIn("no Critical finding is open", decision.reason)
+
+    def test_gh_looks_at_the_named_pull_request_not_the_current_branch(self):
+        calls = []
+        green = FakeRun(GREEN)
+
+        def run(args, cwd, timeout):
+            calls.append(list(args))
+            return green(args, cwd, timeout)
+
+        ctx = self.ctx(run, **{"gates.mr.who": "session_after_checks"})
+        ctx.payload = {"cwd": str(self.project)}
+        decision = gates.evaluate("mr", self.bash("gh pr merge repo/chore/atlas-ticket-65 --merge"), ctx)
+        self.assertEqual(decision.action, "allow", decision.reason)
+        self.assertIn(["gh", "pr", "checks", "repo/chore/atlas-ticket-65", "--json", "name,state,bucket"], calls)
+
+    def test_an_approval_follows_the_action_not_the_command_text(self):
+        ctx = self.ctx()
+        ctx.payload = {"cwd": str(self.project)}
+        first = gates.check(self.bash("gh pr merge 169 --merge 2>&1 | tail -3; gh pr view 169 --json state | cat"), ctx)
+        again = gates.evaluate("mr", self.bash("gh pr merge 169"), ctx)
+        other = gates.evaluate("mr", self.bash("gh pr merge 170"), ctx)
+        self.assertEqual(first.id, again.id)
+        self.assertNotEqual(first.id, other.id)
+        gates.approve(self.data, first.id)  # recorded from any session: a once approval is not tied to one
+        self.assertEqual(gates.check(self.bash("gh pr merge 169 --squash"), ctx).action, "allow")
+        self.assertEqual(gates.check(self.bash("gh pr merge 169"), ctx).action, "ask")  # used up
+        named = gates.check(self.bash("gh pr merge feat-x --merge"), ctx)
+        same = gates.evaluate("mr", self.bash("cd /tmp && gh pr merge feat-x"), ctx)
+        self.assertEqual(named.id, same.id)
 
     def test_a_yes_lets_that_merge_through_once(self):
         ctx = self.ctx()
