@@ -19,5 +19,7 @@ reported and the next one goes on. `report.py` shows each arm's mean, min-max an
 "within spread" when the two arms' ranges overlap. A full bench is 5 runs per arm, so it costs real API money: show the
 estimate first and run it only on a yes.
 
-Cache modes: `port-regex-partial/run.sh playbook-5m` is `playbook` with `playbook.cache_5m` on (recorded as task
-`port-regex-partial-5m`); `cache-ab [repeats]` alternates `playbook` and `playbook-5m` (default 5 each).
+Cache TTL: `implement-weight-notation/run.sh <off|5m|ab> [repeats]` runs one small change through `/foundry:run implement`,
+whose stages are headless `claude -p` sessions, with `playbook.cache_5m` off (task `implement-weight-notation`) or on
+(`implement-weight-notation-5m`); `ab` alternates them (default 5 each). `BENCH_MAX_USD` (a whole number) caps one run.
+The port task cannot show it: its stages are Agent calls in the main session, which this setting does not reach.
