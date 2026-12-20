@@ -46,6 +46,8 @@ def _text(path: Path) -> str | None:
 def _result(state: dict) -> str:
     if not state.get("done"):
         return "unfinished"
+    if playbook.budget_stopped(state):
+        return "stopped"
     if not playbook.passed(state):
         return "fail"
     return "unreviewed" if playbook.unreviewed(state) else "pass"
@@ -84,7 +86,7 @@ def list_runs(data_dir: Path, project: str | None = None) -> list[dict]:
             continue
         text = _text(report) or ""
         head = re.match(r"Orchestra (\w+) report: (.*)", text)  # "build" in a report written before the rename
-        result = re.search(r"^RESULT: (pass|fail)( \(last fix not reviewed\))?", text, re.M)
+        result = re.search(r"^RESULT: (pass|fail|stopped(?= \(budget\)))( \(last fix not reviewed\)| \(budget\))?", text, re.M)
         stamp = re.match(r"(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)", run)
         # an earlier run of a session, in most cases in the folder its latest one is in
         where = (states.get(session) or {}).get("project", "")
@@ -94,7 +96,7 @@ def list_runs(data_dir: Path, project: str | None = None) -> list[dict]:
                     "kind": ("implementation" if head.group(1) == "build" else head.group(1)) if head else "", "project": where, "key": own,
                     "name": key.name(own, where),
                     "started": "{}-{}-{}T{}:{}:{}Z".format(*stamp.groups()) if stamp else "",
-                    "result": ("unreviewed" if result.group(2) else result.group(1)) if result else "unfinished", "rounds": None, "outcome": None})
+                    "result": ("unreviewed" if result.group(2) and "fix" in result.group(2) else result.group(1)) if result else "unfinished", "rounds": None, "outcome": None})
         parent = (_text(report.parent / "flow_run") or "").strip()
         if parent:
             out[-1]["parent"] = parent

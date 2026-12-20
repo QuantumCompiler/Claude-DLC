@@ -997,12 +997,21 @@ def unreviewed(state: dict) -> bool:
         and bool(state.get("changed_since_review"))
 
 
+def budget_stopped(state: dict) -> bool:
+    """The budget stop ended the run: its outcome begins with `budget:`."""
+    return bool(state.get("budget_stopped")) and (state.get("outcome") or "").startswith("budget:")
+
+
 def report(state: dict, data_dir: Path, costs: dict | None, cost_error: str | None = None) -> str:
     r = state["rules"]
     ok = passed(state)
     kind = state.get("kind", "port")
+    if budget_stopped(state):
+        result = "stopped (budget)"  # the reviewer never saw the work, whatever the check says
+    else:
+        result = f"{'pass' if ok else 'fail'}{' (last fix not reviewed)' if ok and unreviewed(state) else ''}"
     lines = [f"Orchestra {'implementation' if kind == 'build' else kind} report: {r['title']}",
-             f"RESULT: {'pass' if ok else 'fail'}{' (last fix not reviewed)' if ok and unreviewed(state) else ''}",
+             f"RESULT: {result}",
              f"Why: {state.get('outcome') or 'the run has not finished'}"]
     verdicts = [h["verdict"] for h in state.get("review_history", [])]
     lines.append(f"Rounds: {state['rounds']} of {state['max_rounds']} fix rounds"

@@ -784,7 +784,7 @@ def stats(data_dir: Path) -> dict[str, dict]:
             continue
         row = out.setdefault(m.group(1), {"runs": 0, "passed": 0, "rounds": [], "costs": []})
         row["runs"] += 1
-        row["passed"] += bool(re.search(r"^RESULT: pass", text, re.M))
+        row["passed"] += bool(re.search(r"^RESULT: pass\b", text, re.M))  # "stopped (budget)" is a run, not a pass
         r = re.search(r"^Rounds: (\d+) of", text, re.M)
         if r:
             row["rounds"].append(int(r.group(1)))

@@ -364,7 +364,7 @@ Asked for so that another project's skill (Sovereign's release skill) can run th
 - **Changes come from git.** At the start the run records `HEAD` and a hash of every file that already differed from it. Changed files are those that differ now and not exactly as they did then. So a caller's own earlier edits are left out unless the run touches them again, and the rules file is never counted.
 - **Long checks.** The Bash tool stops a command after 10 minutes at most. The check now runs in a detached runner. `playbook_check.py` waits up to `playbook.check_wait_s` (480 s); if the runner has not finished, it says so and the dispatcher runs the same command again, which waits on the same runner. Each command is stopped after `playbook.check_timeout_s` (1800 s, or `--check-timeout`). Port runs use the same runner.
 - **One folder per run.** A session may run several builds in a row (one per issue), so each run has its own folder (`playbook/<session>/<run id>/`), and the report's cost counts only calls and stage markers from the run's start.
-- **The report is written by a script** (`orchestra.py playbook-report`), not by the dispatcher, so the caller can rely on its first line, `RESULT: pass|fail`. Port runs end with it too.
+- **The report is written by a script** (`orchestra.py playbook-report`), not by the dispatcher, so the caller can rely on its first line, `RESULT: pass|fail|stopped (budget)`. Port runs end with it too.
 
 ## 0.2.1: stage agents in the background
 

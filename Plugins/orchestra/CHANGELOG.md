@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.68.0
+
+- **A budget-stopped run is its own result.** The report's first line is `RESULT: stopped (budget)` for a run the
+  budget stop ended, whatever its check said; before, a passing check read `RESULT: pass` though the reviewer never saw
+  the work. The runs list shows `stopped` (warn tone, counted under needs attention, not as failed), and the routine's
+  pass count leaves it out. Other runs are unchanged.
+
 ## 0.67.0
 
 - **The Gates page names a pending mode key in words.** "gates.destructive.mode: this project asks for off, now ask"

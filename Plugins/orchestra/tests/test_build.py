@@ -400,6 +400,10 @@ class SkillTest(unittest.TestCase):
             self.assertNotIn("disable-model-invocation", skill.split("\n---\n", 1)[0])
             self.assertIn(word, skill)
 
+    def test_readme_and_skill_state_the_stopped_result(self):
+        self.assertIn("RESULT: stopped (budget)", (ROOT / "README.md").read_text())
+        self.assertIn("stopped (budget)", (ROOT / "skills" / "run" / "SKILL.md").read_text())
+
 
 if __name__ == "__main__":
     unittest.main()

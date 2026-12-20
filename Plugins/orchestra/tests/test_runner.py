@@ -164,6 +164,25 @@ class DriveTest(unittest.TestCase):
         report = pb.report(st, self.data, None)
         self.assertIn("budget reached", report)
         self.assertIn("Why: budget:", report)
+        self.assertEqual(report.splitlines()[1], "RESULT: stopped (budget)")
+
+    def test_budget_stopped_is_stopped_whatever_the_check_says(self):
+        st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.agent(),
+                          spent_fn=self.spent(0, "1.50"), max_usd="1")
+        for ok in (True, False):
+            st["checks"] = [{"ok": ok, "exit": 0 if ok else 1, "summary": "s"}]
+            self.assertEqual(pb.report(st, self.data, None).splitlines()[1], "RESULT: stopped (budget)")
+
+    def test_other_runs_keep_their_result_line(self):
+        st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.agent(),
+                          spent_fn=self.spent("0.10"), max_usd=5)
+        self.assertEqual(pb.report(st, self.data, None).splitlines()[1], "RESULT: pass")
+        st["checks"] = [{"ok": False, "exit": 1, "summary": "s"}]
+        self.assertEqual(pb.report(st, self.data, None).splitlines()[1], "RESULT: fail")
+        st["checks"] = [{"ok": True, "exit": 0, "summary": "s"}]
+        st["review_history"] = [{"verdict": "fail", "issues": "x"}]
+        st["changed_since_review"] = ["a.py"]
+        self.assertEqual(pb.report(st, self.data, None).splitlines()[1], "RESULT: pass (last fix not reviewed)")
 
     def test_budget_not_reached_lets_the_run_finish(self):
         st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.agent(),

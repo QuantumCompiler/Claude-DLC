@@ -18,6 +18,6 @@ Otherwise (the output asks for an Agent call), follow the "next step" instructio
 - The check: run the given Bash command with timeout 600000. A check can take many minutes; if it says it is still running, run the same command again.
 - The end: run the report command given and pass its output on unchanged.
 
-Either way the report starts with `RESULT: pass` or `RESULT: fail` and lists the files changed, the check summary and the cost of the run.
+Either way the report starts with `RESULT:` followed by pass, fail or stopped (budget), and lists the files changed, the check summary and the cost of the run.
 
 Do not read, write or run anything else yourself, and do not explore the repository, fix files or retry a stage on your own: the agents and the check do the work, the reviewer judges it, and the loop is bounded by Orchestra. Do not commit, push or open a pull request: that is the caller's decision after the report.
