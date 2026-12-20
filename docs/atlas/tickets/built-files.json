@@ -1,9 +1,9 @@
 {
  "plugin": "0.4.3",
- "commit": "25963d1f0546920ca58918c21ce33b3403ed3249",
- "sources": "b84f8abf5f1d94837999a58c23f2f24bb8a0a2b3ba8001c2fd60095820f0f911",
+ "commit": "b6cd76811cebc910765c99b5f3e931885f50fda0",
+ "sources": "b3112620f1d74f35233082d372eb42dc91c04f6660f57baa907e7f987c434d59",
  "summary": {
-  "closed": 66,
+  "closed": 68,
   "total": 70,
   "building": "Ink 0.5",
   "needs_you": 0
