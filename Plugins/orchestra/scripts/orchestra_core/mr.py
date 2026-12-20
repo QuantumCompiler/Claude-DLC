@@ -40,6 +40,7 @@ def _tokens(text: str) -> list[str]:
         return text.split()
 
 
+_REDIRECT = re.compile(r"^(\d*|&)(>>?|<)")
 _VALUE_FLAGS = {"--repo", "-R", "--body", "-b", "--body-file", "-F", "--subject", "-t", "--match-head-commit",
                 "--author-email", "-A"}
 
@@ -51,6 +52,9 @@ def _after_merge(args: list[str]) -> tuple[list[str], str | None]:
     for i, a in enumerate(rest):
         if skip:
             skip = False
+            continue
+        if _REDIRECT.match(a):  # `2>&1`, `>out.txt`, `2>/dev/null`; a bare `>` takes the next word as its file
+            skip = a.rstrip("&0123456789-") in (">", ">>", "<", "&>", "&>>", "2>", "2>>", "1>", "1>>")
             continue
         if a.startswith("--repo="):
             repo = a.split("=", 1)[1]

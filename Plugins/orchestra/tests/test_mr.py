@@ -71,6 +71,15 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual((info["number"], info["ref"]), ("7", "https://github.com/o/r/pull/7"))
         self.assertIsNone(mr.classify("gh pr merge --merge")["ref"])
 
+    def test_redirects_are_not_the_target(self):
+        for command in ("gh pr merge --squash 2>&1 | head -2", "gh pr merge 2>/dev/null", "gh pr merge --merge >out.txt",
+                        "gh pr merge --merge > out.txt 2>&1", "gh pr merge &>log"):
+            info = mr.classify(command)
+            self.assertIsNone(info["ref"], command)
+            self.assertEqual(info["target"], "the current branch's pull request", command)
+        self.assertEqual(mr.classify("gh pr merge 12 2>&1 | tail -3")["ref"], "12")
+        self.assertEqual(mr.classify("gh pr merge feat > out.txt")["ref"], "feat")
+
     def test_the_pr_number_is_read(self):
         self.assertEqual(mr.classify("gh pr merge 12 --squash")["number"], "12")
         self.assertEqual(mr.classify("gh pr merge https://github.com/o/r/pull/7")["number"], "7")
