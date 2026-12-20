@@ -211,6 +211,82 @@ def _ident(gate: str, subject: str) -> str:
     return hashlib.sha1(f"{gate}\0{subject}".encode()).hexdigest()[:10]
 
 
+
+# ------------------------------------------------------------------ text that is not a command
+
+_SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "fish"}
+_HEREDOC_START = re.compile(r"<<-?[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+# Text-carrying words: what stands before a quoted string that is only words (a commit message, a pull request body,
+# an echo), as opposed to one that is run (`bash -c '...'`, `eval "..."`, `psql -c "..."`, `ssh host "..."`).
+_TEXT_BEFORE = re.compile(
+    r"(?:(?:^|[\s(])(?:echo|printf)(?:[ \t]+(?:-\S+|\"\"|''))*[ \t]+"
+    r"|[ \t](?:-[A-Za-z]*m|--message|--body|-b|--title|-t|--subject|--notes|--description|--comment|--reason)(?:[ \t]+|=))$")
+
+
+def scrub_text(command: str) -> str:
+    """The command with the words that are only text taken out, for the gates that look for what a command does:
+    here-document bodies (unless the text is fed to a shell) and quoted strings that are a message, a body or an echo
+    (`git commit -m "..."`, `gh pr create --body "..."`, `echo '...'`). The strings that run stay: `bash -c '...'`,
+    `sh -c`, `eval "..."`, and any quoted string with a command substitution in it. Never raises."""
+    try:
+        return _scrub(command)
+    except Exception:
+        return command
+
+
+def _scrub(command: str) -> str:
+    out: list[str] = []
+    i, n = 0, len(command)
+    pending: list[tuple[str, bool]] = []  # here-documents whose bodies start after the next line break
+    seg_start = 0  # where the current step starts in `out` joined
+    while i < n:
+        c = command[i]
+        if c == "\n" and pending:
+            out.append(c)
+            i += 1
+            for word, keep in pending:
+                while i < n:
+                    end = command.find("\n", i)
+                    line = command[i:(n if end < 0 else end)]
+                    i = n if end < 0 else end + 1
+                    if line.strip() == word:
+                        break
+                    if keep:
+                        out.append(line + "\n")
+            pending = []
+            continue
+        if c in "\"'":
+            end = i + 1
+            while end < n and command[end] != c:
+                end += 2 if (c == '"' and command[end] == "\\") else 1
+            if end >= n:  # an unclosed quote: leave the rest as it is
+                out.append(command[i:])
+                break
+            body = command[i + 1:end]
+            so_far = "".join(out)
+            step = re.split(r"&&|\|\||;|\n|\|", so_far)[-1]
+            runs = c == '"' and ("$(" in body or "`" in body)
+            if _TEXT_BEFORE.search(step) and not runs:
+                out.append(c + c)
+            else:
+                out.append(command[i:end + 1])
+            i = end + 1
+            continue
+        if c == "<" and command.startswith("<<", i) and not command.startswith("<<<", i):
+            m = _HEREDOC_START.match(command, i)
+            if m:
+                so_far = "".join(out)
+                step = re.split(r"&&|\|\||;|\n|\|", so_far)[-1].split()
+                prog = next((w.rsplit("/", 1)[-1] for w in step if "=" not in w and w not in ("sudo", "env", "exec")), "")
+                pending.append((m.group(2), prog in _SHELLS))
+                out.append(m.group(0))
+                i = m.end()
+                continue
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
 _STEPS = re.compile(r"\s*(?:&&|\|\||;|\n)\s*")
 
 
@@ -280,7 +356,7 @@ def question(event: dict, ctx) -> Decision:
 def destructive(event: dict, ctx) -> Decision:
     if event["tool"] != "Bash":
         return Decision(gate="destructive")
-    command = str(event["input"].get("command", ""))
+    command = scrub_text(str(event["input"].get("command", "")))
     for rx in _regexes(ctx.settings.get("gates.destructive.patterns", [])):
         hit = rx.search(command)
         if not hit:
@@ -322,6 +398,9 @@ _WRITERS = {"tee", "mv", "rm", "truncate", "touch", "ln", "install", "shred", "u
 def _bash_config_writes(command: str, ctx) -> list[str]:
     """The guarded files a shell command writes to. Reading them (grep, cat, head, sed -n, rg, ls, wc, diff, ...)
     is not writing: only a redirect into one, or a command that changes its arguments, counts."""
+    command = scrub_text(command)
+    for shell_string in re.finditer(r"\b(?:bash|sh|zsh|dash)\s+(?:-\w+\s+)*-c\s+(['\"])(.*?)\1", command, re.S):
+        command += "\n" + shell_string.group(2)  # a shell's own string is a command too
     targets = []
     for found in _REDIRECT.findall(command):
         if found != "/dev/null" and _guarded(found, ctx):
@@ -427,7 +506,7 @@ def _outward_category(event: dict, ctx) -> tuple[str, str] | None:
     """(category, what) when the call leaves the machine, else None."""
     tool, data = event["tool"], event["input"]
     if tool == "Bash":
-        command = str(data.get("command", ""))
+        command = scrub_text(str(data.get("command", "")))
         for category, rx in _OUTWARD_BASH:
             hit = rx.search(command)
             if hit:

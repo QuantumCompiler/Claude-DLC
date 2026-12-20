@@ -434,3 +434,55 @@ class ActionIdTest(unittest.TestCase):
         self.assertEqual(a.action, "ask")
         self.assertEqual(a.id, b.id)
         self.assertNotEqual(a.id, c.id)
+
+
+
+class QuotedTextTest(unittest.TestCase):
+    """Text that is only text (a message, a body, an echo, a here-document) is not a command to the gates."""
+
+    def ctx(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name).resolve()
+        (root / "data").mkdir()
+        (root / "project").mkdir()
+        return SimpleNamespace(settings=cfg.load_defaults(), data_dir=root / "data", project=root / "project",
+                               session="s1", nested=False)
+
+    def action(self, gate, command):
+        return gates.evaluate(gate, {"tool": "Bash", "input": {"command": command}}, self.ctx()).action
+
+    def test_text_is_not_a_destructive_command(self):
+        for command in ('git commit -m "remove with git rm -rq old and git reset --hard"',
+                        "git commit -am 'never run git push --force'",
+                        'gh pr create --title "x" --body "uses git reset --hard"',
+                        "echo 'git reset --hard' > notes.txt",
+                        "cat > notes.md <<'EOF'\ngit reset --hard\ngit clean -fdx\nEOF",
+                        'printf "%s" "git push --force"'):
+            self.assertEqual(self.action("destructive", command), "allow", command)
+
+    def test_what_runs_still_counts(self):
+        for command in ("git reset --hard", 'bash -c "git reset --hard"', "sh -c 'git push --force origin x'",
+                        'eval "git reset --hard"', 'git commit -m "$(git reset --hard)"',
+                        "git commit -m ok && git reset --hard", "bash <<EOF\ngit reset --hard\nEOF",
+                        'echo hi; psql -c "DROP TABLE users"'):
+            self.assertEqual(self.action("destructive", command), "ask", command)
+
+    def test_text_is_not_an_outward_command(self):
+        for command in ('git commit -m "then gh pr create and git push origin x"',
+                        "echo 'gh pr create' > note.txt",
+                        "cat > n.md <<EOF\ngh pr create --title x\nEOF"):
+            self.assertEqual(self.action("outward", command), "allow", command)
+        self.assertEqual(self.action("outward", "gh pr create --title x"), "ask")
+        self.assertEqual(self.action("outward", "bash -c 'gh pr create --title x'"), "ask")
+
+    def test_text_is_not_a_config_write(self):
+        for command in ('git commit -m "update CLAUDE.md > x"', "echo 'edited ~/.claude/settings.json' >> log.txt"):
+            self.assertEqual(self.action("config", command), "allow", command)
+        self.assertEqual(self.action("config", "echo x > CLAUDE.md"), "ask")
+        self.assertEqual(self.action("config", "bash -c 'echo x > CLAUDE.md'"), "ask")
+
+    def test_scrub_keeps_positions_sane_and_never_raises(self):
+        self.assertEqual(gates.scrub_text('git commit -m "a b" && ls'), 'git commit -m "" && ls')
+        self.assertEqual(gates.scrub_text("echo 'unclosed"), "echo 'unclosed")
+        self.assertEqual(gates.scrub_text(""), "")
