@@ -184,13 +184,45 @@ def _settings(data_dir: Path, state: dict) -> dict | None:
         return None
 
 
+def spent_usd(state: dict) -> Decimal | None:
+    """What the run's headless stages have cost so far; None when the prices cannot be read. A stage session whose
+    record is missing counts as nothing (it is listed in the state as `unpriced`)."""
+    try:
+        costs, missing = headless_costs(state, ledger.load_rates())
+    except Exception:
+        return None
+    state["unpriced"] = missing
+    return sum(costs.values(), Decimal(0))
+
+
 def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = None,
-          agent_fn=run_agent, check_fn=None, gate_fn=None) -> dict:
-    """Carry the run to its end. `agent_fn`, `check_fn` and `gate_fn` are seams for tests."""
+          agent_fn=run_agent, check_fn=None, gate_fn=None, spent_fn=None,
+          max_usd=None, max_fix_rounds: int | None = None, confirm_step_up: bool | None = None) -> dict:
+    """Carry the run to its end. `agent_fn`, `check_fn`, `gate_fn` and `spent_fn` are seams for tests.
+
+    The run's limits (read them with `playbook.limits(state)`):
+    - `max_usd` (else the run's own, from `playbook.max_usd` or `--max-usd`; 0 or None is no limit): when a stage
+      would start after the run has spent that much, the run ends with an outcome starting `budget:`. A stage that
+      is running is not cut off.
+    - `confirm_step_up`: the run pauses (returns with state["paused"] set) before the step-up to the session's
+      model, until `playbook.answer_pause` is applied (`implement-confirm`) and the runner is started again.
+    - `max_fix_rounds` replaces the run's fix-round limit."""
     if check_fn is None:
         check_fn = run_check
     if gate_fn is None:
         gate_fn = run_gate
+    if spent_fn is None:
+        spent_fn = spent_usd
+    if max_usd is not None or max_fix_rounds is not None or confirm_step_up is not None:
+        with pb.update(data_dir, session) as box:
+            st = box["data"]
+            if isinstance(st, dict) and st.get("run_id") == run_id:
+                if max_usd is not None:
+                    st["max_usd"] = pb._limit_usd(max_usd)
+                if max_fix_rounds is not None:
+                    st["max_rounds"] = max_fix_rounds
+                if confirm_step_up is not None:
+                    st["confirm_step_up"] = bool(confirm_step_up)
     failures = 0
     while True:
         state = pb.load(data_dir, session)
@@ -200,6 +232,22 @@ def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = 
             return state
         nxt = state["next"]
         gate = state.get("gate")
+        if nxt.get("agent"):  # the budget: no stage starts once it is spent
+            with pb.update(data_dir, session) as box:
+                st = box["data"]
+                spent = spent_fn(st) if st.get("max_usd") else None
+                stopped = spent is not None and pb.budget_stop(st, spent)
+                if not stopped and st.get("max_usd") and spent is None:
+                    st["spent_usd"] = None  # the prices could not be read: the limit cannot be checked
+                outcome = st.get("outcome")
+            if stopped:
+                _log(data_dir, session, action="finished", outcome=outcome)
+                continue
+            with pb.update(data_dir, session) as box:
+                waiting = pb.step_up_pause(box["data"])
+            if waiting:
+                _log(data_dir, session, action="paused", why="step_up", rounds=state["rounds"])
+                return pb.load(data_dir, session)
         if nxt.get("agent"):  # the Plan-limit gate: the stage that ran has finished, the next one is not started
             with pb.update(data_dir, session) as box:
                 stopped = pb.plan_limit_stop(box["data"], _settings(data_dir, box["data"]), data_dir)
@@ -486,6 +534,8 @@ def wait(data_dir: Path, session: str, wait_s: float) -> tuple[dict | None, str]
             return None, "no playbook run in this session"
         if state["done"]:
             return state, ""
+        if state.get("paused"):  # the runner ended on purpose and waits for an answer: do not start it again
+            return state, "paused"
         rf = runner_file(state, data_dir)
         info = json.loads(rf.read_text()) if rf.exists() else {}
         if not info or not alive(info.get("pid", -1)):
@@ -511,6 +561,35 @@ def wait(data_dir: Path, session: str, wait_s: float) -> tuple[dict | None, str]
             return state, (f"Orchestra implementation: still running ({ran} s so far; now: {stage.get('mode', 'starting')}, "
                            f"fix rounds {state['rounds']} of {state['max_rounds']}).")
         time.sleep(min(1.0, max(0.05, deadline - time.monotonic())))
+
+
+def paused_instruction(state: dict, data_dir: Path) -> str:
+    q = state["paused"]
+    cmd = (f'python3 "{SCRIPTS_DIR / "orchestra.py"}" --data "{data_dir}" implement-confirm --session "{state["session"]}"')
+    return (f"Orchestra implementation: PAUSED. {q['question']}\n"
+            "Ask the user (or, as a conductor, the person you work for) now; do not answer for them. Then run exactly one of:\n"
+            f"  {cmd} --yes\n  {cmd} --no\n"
+            "and afterwards run implement-wait again.")
+
+
+def answer(data_dir: Path, session: str, yes: bool) -> str:
+    """Apply the answer to a paused run; on yes the runner is started again. Returns what happened."""
+    with pb.update(data_dir, session) as box:
+        st = box["data"]
+        if st is None or st.get("done"):
+            raise RunnerError("this session has no unfinished run")
+        try:
+            what = pb.answer_pause(st, yes)
+        except pb.PlaybookError as exc:
+            raise RunnerError(str(exc)) from None
+        if st["done"]:
+            _log(data_dir, session, action="finished", outcome=st["outcome"])
+        rf = runner_file(st, data_dir)
+    _log(data_dir, session, action="answered", answer="yes" if yes else "no")
+    if yes:
+        rf.unlink(missing_ok=True)  # a fresh start, not a relaunch of a runner that died
+        launch(data_dir, session)
+    return what
 
 
 def headless_costs(state: dict, rates: dict, projects: Path | None = None) -> tuple[dict, list[str]]:

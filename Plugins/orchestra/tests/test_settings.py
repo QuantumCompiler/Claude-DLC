@@ -274,6 +274,24 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual((v["gates.mr.who"], v["gates.mr.mode"], v["gates.scope.max_changed_lines"],
                           v["gates.scope.at_limit"], v["gates.scope.max_extra_files"]), ("user", "enforce", 200, "stop", 3))
 
+    def test_run_limits_defaults_and_hostile_checkout(self):
+        v = cfg.load_defaults()
+        self.assertEqual((v["playbook.max_usd"], v["playbook.confirm_step_up"]), (0, False))
+        self.assertEqual(cfg.parse_value("playbook.max_usd", "5"), 5)
+        with self.assertRaises(cfg.SettingsError):
+            cfg.parse_value("playbook.confirm_step_up", "maybe")
+        self.write("user", {"playbook.max_usd": 5, "playbook.confirm_step_up": True})
+        self.write("project", {"playbook.max_usd": 50, "playbook.confirm_step_up": False})
+        loaded = self.load()
+        self.assertEqual(len(loaded["pending"]), 2)
+        self.assertEqual((loaded["values"]["playbook.max_usd"], loaded["values"]["playbook.confirm_step_up"]), (5, True))
+        self.write("project", {"playbook.max_usd": 0})
+        self.assertEqual(len(self.load()["pending"]), 1)  # no limit is looser than any limit
+        self.write("project", {"playbook.max_usd": 2, "playbook.confirm_step_up": True})
+        loaded = self.load()
+        self.assertEqual(len(loaded["pending"]), 0)  # tighter is fine
+        self.assertEqual(loaded["values"]["playbook.max_usd"], 2)
+
     def test_plan_limit_defaults_and_choices(self):
         v = cfg.load_defaults()
         self.assertEqual((v["gates.plan_limit.mode"], v["gates.plan_limit.five_hour_warn"],

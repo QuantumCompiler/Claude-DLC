@@ -93,7 +93,7 @@ _RESOURCE_LESS_LOOSER = {"gates.resource.min_free_ram_pct", "gates.resource.min_
 # Lists of things let through: a project that adds an item loosens the gate.
 _ALLOW_LISTS = {"gates.outward.allow_repos"}
 # Switches and the value that lets more through.
-_LOOSE_SWITCH = {"gates.destructive.allow_in_worktree": True, "gates.config.require_backup": False,
+_LOOSE_SWITCH = {"playbook.confirm_step_up": False, "gates.destructive.allow_in_worktree": True, "gates.config.require_backup": False,
                  "gates.question.interrupt_on": False, "gates.automation.weekdays_only": False,
                  "gates.mr.require_ci_green": False, "gates.mr.block_on_critical": False,
                  "gates.mr.require_review": False}
@@ -148,6 +148,11 @@ def _loosens(key: str, base, value) -> bool:
         return value > base
     if key == "gates.plan_limit.stale_minutes":
         return value < base  # a reading is ignored sooner, so the gate is silent more often
+    if key == "playbook.max_usd":
+        # 0 means no limit: the loosest value, and nothing is looser than it
+        if value == base or base == 0:
+            return False
+        return value == 0 or value > base
     if key == "gates.scope.max_extra_files":
         return value > base
     if key == "gates.scope.max_changed_lines":
@@ -253,12 +258,16 @@ def resolve_data_dir(explicit: str | None = None) -> Path:
     return path
 
 
+# Playbook limits a project file may tighten but not loosen, like a gate.
+RUN_LIMITS = ("playbook.max_usd", "playbook.confirm_step_up")
+
+
 # Whether a project file's value is ignored for now: it loosens a gate and the user has not said yes.
 # The accepted list itself is the user's alone.
 def _pending(settings: dict, project_dir: Path, key: str, value) -> bool:
     if key == ACCEPTED_KEY:
         return True
-    if key != "enabled" and not key.startswith("gates."):
+    if key != "enabled" and not key.startswith("gates.") and key not in RUN_LIMITS:
         return False
     if f"{project_key(project_dir)}:{key}" in settings.get(ACCEPTED_KEY, []):
         return False

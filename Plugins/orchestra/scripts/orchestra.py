@@ -371,11 +371,28 @@ def cmd_build_wait(args) -> int:
     if state is None:
         print(f"Orchestra implementation: {progress}.")
         return 2
+    if state.get("paused"):
+        print(runner.paused_instruction(state, data_dir))
+        return 0
     if progress:
         print(progress + "\n")
         print(runner.wait_instruction(state, data_dir))
         return 0
     return _print_report(data_dir, state)
+
+
+def cmd_build_confirm(args) -> int:
+    data_dir, _ = _settings(args)
+    try:
+        what = runner.answer(data_dir, args.session, args.yes)
+    except runner.RunnerError as exc:
+        print(f"Orchestra implementation: {exc}.")
+        return 2
+    state = playbook.load(data_dir, args.session)
+    print(f"Orchestra implementation: {what}.")
+    if not state["done"]:
+        print(runner.wait_instruction(state, data_dir))
+    return 0
 
 
 def _step_line(s: dict) -> str:
@@ -954,6 +971,11 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("implement-wait", aliases=["build-wait"], help="wait for this session's one-turn implementation; prints the report when it ends")
     p.add_argument("--session", required=True)
     p.add_argument("--wait", type=float, help="seconds to wait in this call (default: playbook.check_wait_s)")
+    p = sub.add_parser("implement-confirm", help="answer a paused implementation (the step-up to the session's model)")
+    p.add_argument("--session", required=True)
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--yes", action="store_true", help="step up")
+    g.add_argument("--no", action="store_true", help="end the run before the step-up")
     p = sub.add_parser("flow-start", help="check and start a flow routine in the background (used by /orchestra:conduct)")
     p.add_argument("--session", required=True)
     p.add_argument("routine")
@@ -1022,7 +1044,7 @@ def main(argv: list[str] | None = None) -> int:
                 "run-start": cmd_run_start,
                 "playbook-report": cmd_playbook_report,
                 "implement-runner": cmd_build_runner, "build-runner": cmd_build_runner,
-                "implement-wait": cmd_build_wait, "build-wait": cmd_build_wait,
+                "implement-wait": cmd_build_wait, "implement-confirm": cmd_build_confirm, "build-wait": cmd_build_wait,
                 "pack-start": cmd_pack_start, "pack-run": cmd_pack_run, "pack-wait": cmd_pack_wait,
                 "pack-stop": cmd_pack_stop, "flow-start": cmd_flow_start, "flow-run": cmd_flow_run,
                 "flow-wait": cmd_flow_wait, "flow-resume": cmd_flow_resume, "flow-stop": cmd_flow_stop,
