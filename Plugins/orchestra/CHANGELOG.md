@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.58.0
+
+- **The MR gate checks the pull request a merge command names.** `gh pr merge <number|url|branch>` (and `--repo`/`-R`)
+  now looks at that pull request's checks and files, not the current branch's, so a merge run from another worktree
+  no longer reads as "CI state unknown".
+- **An approval follows the action, not the command text.** The gate call id for a merge is made from what is merged
+  (the pull request, or the folder and branch when none is named), so a yes to one call covers the same merge asked
+  again, alone or with other commands around it, from any session.
+
 ## 0.57.0
 
 - **The MR gate runs `gh` where the merge command runs.** It used the folder the session was started in, which need

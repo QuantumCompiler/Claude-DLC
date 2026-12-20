@@ -40,6 +40,29 @@ def _tokens(text: str) -> list[str]:
         return text.split()
 
 
+_VALUE_FLAGS = {"--repo", "-R", "--body", "-b", "--body-file", "-F", "--subject", "-t", "--match-head-commit",
+                "--author-email", "-A"}
+
+
+def _after_merge(args: list[str]) -> tuple[list[str], str | None]:
+    """(positional words after `merge`, the --repo value): flag values are not positional words."""
+    at = next((i for i, a in enumerate(args) if a == "merge"), None)
+    rest, positional, repo, skip = (args[at + 1:] if at is not None else []), [], None, False
+    for i, a in enumerate(rest):
+        if skip:
+            skip = False
+            continue
+        if a.startswith("--repo="):
+            repo = a.split("=", 1)[1]
+        elif a in _VALUE_FLAGS:
+            skip = True
+            if a in ("--repo", "-R") and i + 1 < len(rest):
+                repo = rest[i + 1]
+        elif not a.startswith("-"):
+            positional.append(a)
+    return positional, repo
+
+
 def _number(words: list[str]) -> str | None:
     for w in words:
         if w.isdigit():
@@ -83,9 +106,13 @@ def _segment(text: str, branches: list[str], current_branch) -> dict | None:
     if prog in ("gh", "glab"):
         noun = "pr" if prog == "gh" else "mr"
         if words[:2] == [noun, "merge"]:
-            n = _number(words[2:])
-            return {"tool": prog, "what": f"{prog} {noun} merge", "number": n,
-                    "target": f"{'PR' if prog == 'gh' else 'MR'} #{n}" if n else "the current branch's pull request"}
+            positional, repo = _after_merge(args)
+            ref = positional[0] if positional else None
+            n = _number(positional[:1])
+            label = "PR" if prog == "gh" else "MR"
+            target = (f"{label} #{n}" if n else f"the {label} of {ref}" if ref else "the current branch's pull request")
+            return {"tool": prog, "what": f"{prog} {noun} merge", "number": n, "ref": ref, "repo": repo,
+                    "target": target}
         if words[:1] == ["api"]:
             for w in words[1:]:
                 found = _API_MERGE.search(w)
@@ -124,6 +151,22 @@ def classify(command: str, branches: list[str] | None = None, current_branch=Non
         if found:
             return found
     return None
+
+
+def gh_target(info: dict) -> list[str]:
+    """The pull request a gh command names (a number, a URL or a branch), and its repository: the arguments that
+    make `gh pr view` and `gh pr checks` look at that pull request, not at the current branch's."""
+    ref = info.get("ref") or info.get("number")
+    return ([ref] if ref else []) + (["-R", info["repo"]] if info.get("repo") else [])
+
+
+def action_key(info: dict, workdir, branch) -> str:
+    """What an approval is about: this merge of this pull request (or this push), not the command's exact text, so a
+    yes covers the same action asked again (a retry, or the call with other commands around it)."""
+    named = info.get("ref") or info.get("number")
+    if info["tool"] == "gh" and info["what"].endswith("merge") and not named:
+        return f"{info['what']}|{Path(str(workdir))}|{branch or ''}"
+    return f"{info['what']}|{info.get('repo') or ''}|{named or info['target']}"
 
 
 def command_dir(command: str, cwd) -> Path:
@@ -404,7 +447,7 @@ def would_trigger(workflows: list[Path], files: list[str] | None) -> bool | None
 
 
 def changed_files(info: dict, call) -> list[str] | None:
-    number = [info["number"]] if info.get("number") else []
+    number = gh_target(info)
     try:
         data = json.loads(call(["gh", "pr", "view", *number, "--json", "files"]) or "")
         files = [str(f["path"]) for f in data["files"]]
@@ -414,7 +457,7 @@ def changed_files(info: dict, call) -> list[str] | None:
 
 
 def _poll(info: dict, call) -> tuple[str, str] | None:
-    number = [info["number"]] if info.get("number") else []
+    number = gh_target(info)
     found = _from_checks(call(["gh", "pr", "checks", *number, "--json", "name,state,bucket"]))
     if found is None:
         found = _from_rollup(call(["gh", "pr", "view", *number, "--json", "statusCheckRollup"]))
