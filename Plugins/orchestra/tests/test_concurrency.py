@@ -197,6 +197,92 @@ class GateTest(unittest.TestCase):
         self.assertEqual(gates.evaluate("concurrency", self.edit(), ctx).action, "allow")
         self.assertEqual(gates.evaluate("concurrency", self.agent, ctx).action, "allow")  # counts only this session
 
+    # --- a session that never calls an Agent
+
+    bash = {"tool": "Bash", "input": {"command": "ls"}}
+
+    def three(self):
+        """Sessions s1 (this one), a and b, first seen in the order a, b, s1."""
+        now = time.time()
+        cc.touch(self.mdir, "a", "/p", now=now)
+        cc.touch(self.mdir, "b", "/p", now=now)
+        cc.touch(self.mdir, "s1", "/p", now=now)
+        for name, first in (("a", now - 300), ("b", now - 200), ("s1", now - 100)):
+            path = self.mdir / "sessions" / f"{name}.json"
+            record = json.loads(path.read_text())
+            record["first_seen"] = first
+            path.write_text(json.dumps(record))
+
+    def test_first_seen_is_kept_when_the_record_is_rewritten(self):
+        cc.touch(self.mdir, "a", "/p", now=1000)
+        cc.touch(self.mdir, "a", "/p", now=1100)
+        record = json.loads((self.mdir / "sessions" / "a.json").read_text())
+        self.assertEqual((record["first_seen"], record["last_seen"]), (1000, 1100))
+
+    def test_over_limit_follows_first_seen_then_session_id(self):
+        now = time.time()
+        for session, first in (("c", now - 30), ("b", now - 20), ("a", now - 20)):
+            cc.touch(self.mdir, session, "/p", now=now)
+            path = self.mdir / "sessions" / f"{session}.json"
+            path.write_text(json.dumps({**json.loads(path.read_text()), "first_seen": first}))
+        cc.touch(self.mdir, "old", "/p", now=now)  # first_seen kept from a record without one: the oldest
+        path = self.mdir / "sessions" / "old.json"
+        record = json.loads(path.read_text())
+        del record["first_seen"]
+        path.write_text(json.dumps(record))
+        cc.touch(self.mdir, "old", "/p", now=now)
+        order = [s for s in ("old", "c", "a", "b") if not cc.over_limit(self.mdir, 15, s, 2)]
+        self.assertEqual(order, ["old", "c"])  # the record without first_seen is the oldest, then c
+        self.assertEqual([s for s in ("old", "c", "a", "b") if not cc.over_limit(self.mdir, 15, s, 3)],
+                         ["old", "c", "a"])  # a and b tie: by session id
+        self.assertFalse(cc.over_limit(self.mdir, 15, "a", 0))  # no cap
+        self.assertTrue(cc.over_limit(self.mdir, 15, "new", 4))  # no record yet: the newest
+
+    def test_bash_and_edit_of_a_session_over_the_limit_are_stopped(self):
+        self.three()
+        ctx = self.ctx(**{"gates.concurrency.mode": "ask", "gates.concurrency.max_sessions": 1})
+        for event in (self.bash, self.edit()):
+            d = gates.evaluate("concurrency", event, ctx)
+            self.assertEqual(d.action, "ask", event["tool"])
+            self.assertIn("3 sessions are working at once (the limit is 1)", d.reason)
+            self.assertIn("Approve for this run", d.reason)
+            self.assertEqual(d.options, ["go ahead", "wait for a session to finish", "do not start it"])
+        self.assertEqual(gates.check(self.bash, self.ctx(**{"gates.concurrency.mode": "enforce",
+                                                          "gates.concurrency.max_sessions": 1})).action, "deny")
+
+    def test_a_session_within_the_limit_and_the_never_block_tools_pass(self):
+        self.three()
+        ctx = self.ctx(**{"gates.concurrency.mode": "enforce", "gates.concurrency.max_sessions": 1})
+        self.assertEqual(gates.evaluate("concurrency", self.bash, self.ctx(
+            "a", **{"gates.concurrency.mode": "enforce", "gates.concurrency.max_sessions": 1})).action, "allow")
+        self.assertEqual(gates.evaluate("concurrency", self.bash, self.ctx(
+            "s1", **{"gates.concurrency.mode": "enforce", "gates.concurrency.max_sessions": 3})).action, "allow")
+        for tool in ("SendMessage", "AskUserQuestion", "ReadNotifications"):
+            self.assertEqual(gates.check({"tool": tool, "input": {}}, ctx).action, "allow", tool)
+            self.assertEqual(gates.concurrency({"tool": tool, "input": {}}, ctx).action, "allow", tool)
+
+    def test_warn_logs_an_over_limit_session_once(self):
+        self.three()
+        ctx = self.ctx(**{"gates.concurrency.mode": "warn", "gates.concurrency.max_sessions": 1})
+        first = gates.check(self.bash, ctx)
+        second = gates.check(self.bash, ctx)
+        self.assertEqual((first.action, second.action), ("warn", "allow"))
+        log = gates.read_lines(self.data / "gates" / "log.jsonl")
+        self.assertEqual([e["action"] for e in log if e["gate"] == "concurrency"], ["warn"])
+
+    def test_a_run_yes_lets_the_session_continue_and_a_once_yes_one_call(self):
+        self.three()
+        ctx = self.ctx(**{"gates.concurrency.mode": "ask", "gates.concurrency.max_sessions": 1})
+        d = gates.check(self.bash, ctx)
+        self.assertEqual(d.action, "ask")
+        gates.approve(self.data, d.id, "once")
+        self.assertEqual(gates.check(self.bash, ctx).action, "allow")
+        self.assertEqual(gates.check(self.bash, ctx).action, "ask")
+        gates.approve(self.data, d.id, "run", session="s1")
+        for _ in range(3):
+            self.assertEqual(gates.check(self.bash, ctx).action, "allow")
+        self.assertEqual(gates.check(self.edit(), ctx).action, "allow")
+
 
 class HookTest(unittest.TestCase):
     def setUp(self):

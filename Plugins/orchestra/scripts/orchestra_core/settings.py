@@ -95,7 +95,7 @@ _ZERO_LOOSEST = {"playbook.max_usd", "gates.scope.max_changed_lines", "gates.bud
 ACCEPTED_KEY = "gates.accepted_project_overrides"
 
 # Lists that only guard when long: a project that drops an item loosens the gate.
-_GUARD_LISTS = {"gates.destructive.patterns", "gates.config.paths", "gates.resource.classes",
+_GUARD_LISTS = {"gates.destructive.patterns", "gates.destructive.script_patterns", "gates.config.paths", "gates.resource.classes",
                 "gates.automation.quiet_hours", "gates.automation.applies_to", "gates.mr.device_checks_required",
                 "gates.mr.default_branches"}
 # Resource is machine-wide: a project may only tighten it. Whole numbers where more lets more through ...

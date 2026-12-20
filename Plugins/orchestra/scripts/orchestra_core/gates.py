@@ -59,6 +59,7 @@ class Decision:
     options: list = field(default_factory=list)
     gate: str = ""
     id: str = ""  # names the call, so a yes can be recorded against it
+    covers: list = field(default_factory=list)  # a combined id lists itself and each step's own id: one yes covers all
 
 
 def is_nested(environ=None) -> bool:
@@ -181,13 +182,19 @@ def read_lines(path: Path) -> list[dict]:
     return out
 
 
-def approve(data_dir: Path, ident: str, scope: str = "once", session: str = "", project: str = "") -> None:
-    """Record the user's yes to one call: once, for this session's run, or for this project."""
+def approve(data_dir: Path, ident: str, scope: str = "once", session: str = "", project: str = "",
+            group: str = "", also: list | None = None) -> None:
+    """Record the user's yes to one call: once, for this session's run, or for this project. `also` lists more ids
+    approved by the same yes (a combined command's steps); all of them carry `group` (default: `ident`), and a once
+    use of any of them uses up the whole group."""
     if scope not in {"once", "run", "project"}:
         raise ValueError(f"scope must be once, run or project, not {scope!r}")
+    ids = [ident] + [i for i in (also or []) if i != ident]
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     with _locked_state(data_dir) as state:
-        state["approvals"].append({"id": ident, "scope": scope, "session": session, "project": project,
-                                   "t": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+        for one in ids:
+            state["approvals"].append({"id": one, "scope": scope, "session": session, "project": project,
+                                       "group": group or ident, "t": stamp})
 
 
 def _take_approval(ctx, ident: str) -> bool:
@@ -200,7 +207,12 @@ def _take_approval(ctx, ident: str) -> bool:
             if item["scope"] == "project" and item.get("project") not in ("", str(ctx.project)):
                 continue
             if item["scope"] == "once":
-                state["approvals"].remove(item)
+                group = item.get("group")
+                if group:  # one yes is one use, whichever id of the group runs next
+                    state["approvals"][:] = [a for a in state["approvals"]
+                                             if not (a.get("group") == group and a.get("scope") == "once")]
+                else:
+                    state["approvals"].remove(item)
             return True
     return False
 
@@ -220,7 +232,8 @@ _HEREDOC_START = re.compile(r"<<-?[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
 # an echo), as opposed to one that is run (`bash -c '...'`, `eval "..."`, `psql -c "..."`, `ssh host "..."`).
 _TEXT_BEFORE = re.compile(
     r"(?:(?:^|[\s(])(?:echo|printf)(?:[ \t]+(?:-\S+|\"\"|''))*[ \t]+"
-    r"|[ \t](?:-[A-Za-z]*m|--message|--body|-b|--title|-t|--subject|--notes|--description|--comment|--reason)(?:[ \t]+|=))$")
+    r"|[ \t](?:-[A-Za-z]*m|--message|--body|-b|--title|-t|--subject|--notes?|--description|--comment|--reason"
+    r"|--summary|--text|--msg|--annotation|--desc)(?:[ \t]+|=))$")
 
 
 def scrub_text(command: str) -> str:
@@ -353,22 +366,108 @@ def question(event: dict, ctx) -> Decision:
     return Decision("allow", f"questions route to the {route}", _notify(ctx, "question"), [], "question")
 
 
+_INTERPRETER = r"(?:python[0-9.]*|node|nodejs|ruby|perl|deno|bun)"
+_PROGRAM = re.compile(rf"^{_INTERPRETER}$")
+_SCRIPT_STRING = re.compile(
+    rf"(?:^|[\s;&|(])(?:\S*/)?{_INTERPRETER}(?:[ \t]+[^\s\"'|&;]+)*?[ \t]+(?:-c|-e|--eval)[ \t]*"
+    r"(\"(?:\\.|[^\"\\])*\"|'[^']*')")
+_QUOTED_ITEM = r"(?:\"[^\"\n]*\"|'[^'\n]*'|[A-Za-z_][\w.]*)"
+_QUOTED_LIST = re.compile(rf"\[\s*{_QUOTED_ITEM}(?:\s*,\s*{_QUOTED_ITEM})*\s*,?\s*\]")
+_LIST_ITEM = re.compile(_QUOTED_ITEM)
+
+
+def _list_as_command(match) -> str:
+    """`['git', 'reset', '--hard']` as `git reset --hard`; a list that does not start with a string stays."""
+    items = _LIST_ITEM.findall(match.group(0)[1:-1])
+    if not items or items[0][0] not in "\"'":
+        return match.group(0)
+    return " ".join(i[1:-1] if i[0] in "\"'" else i for i in items)
+
+
+def _script_view(command: str) -> str:
+    """The scripts a python, node, ruby, perl, deno or bun call runs (a here-document, or the string of -c / -e /
+    --eval), joined, with quoted lists written as command text. Built from the raw command, because `scrub_text`
+    drops a here-document body; the -c / -e strings come from the scrubbed command, so a message that only names
+    one is not a script. "" when there is none. Never raises."""
+    try:
+        bodies = []
+        for m in _HEREDOC_START.finditer(command):
+            if command.startswith("<<<", m.start()):
+                continue
+            step = re.split(r"&&|\|\||;|\n|\|", command[:m.start()])[-1].split()
+            prog = next((w.rsplit("/", 1)[-1] for w in step if "=" not in w and w not in ("sudo", "env", "exec")), "")
+            if not _PROGRAM.match(prog):
+                continue
+            newline = command.find("\n", m.end())
+            if newline < 0:
+                continue
+            lines = []
+            for line in command[newline + 1:].split("\n"):
+                if line.strip() == m.group(2):
+                    break
+                lines.append(line)
+            bodies.append("\n".join(lines))
+        for m in _SCRIPT_STRING.finditer(scrub_text(command)):
+            body = m.group(1)
+            inner = body[1:-1]
+            if body[0] == '"':
+                inner = re.sub(r"\\([\"\\$`])", r"\1", inner)
+            bodies.append(inner)
+        return _QUOTED_LIST.sub(_list_as_command, "\n".join(bodies)) if bodies else ""
+    except Exception:
+        return ""
+
+
+def _destructive_steps(command: str, view: str, ctx) -> list[tuple[str, str]]:
+    """Every destructive step as (step text, what matched), in order, each step once. A step of the command is the
+    text between && || ; and line breaks; a hit in a script is identified by its line, white space made even."""
+    patterns = ctx.settings.get("gates.destructive.patterns", [])
+    found: list[tuple[int, str, str]] = []
+    # a hit inside the string of -c / -e is found again in the script view, where its line names it: count it there
+    spans = [m.span(1) for m in _SCRIPT_STRING.finditer(command)] if view else []
+    for rx in _regexes(patterns):
+        for hit in rx.finditer(command):
+            if any(a <= hit.start() < b for a, b in spans):
+                continue
+            found.append((hit.start(), _step_at(command, hit.start()), hit.group(0).strip()))
+    if view:
+        offset = len(command) + 1
+        scripts = [*patterns, *ctx.settings.get("gates.destructive.script_patterns", [])]
+        for rx in _regexes(scripts):
+            for hit in rx.finditer(view):
+                start = view.rfind("\n", 0, hit.start()) + 1
+                end = view.find("\n", hit.start())
+                line = " ".join(view[start:end if end >= 0 else len(view)].split())
+                found.append((offset + hit.start(), line, hit.group(0).strip()))
+    steps: list[tuple[str, str]] = []
+    seen = set()
+    for _, step, matched in sorted(found, key=lambda f: f[0]):
+        if step not in seen:
+            seen.add(step)
+            steps.append((step, matched))
+    return steps
+
+
 def destructive(event: dict, ctx) -> Decision:
     if event["tool"] != "Bash":
         return Decision(gate="destructive")
-    command = scrub_text(str(event["input"].get("command", "")))
-    for rx in _regexes(ctx.settings.get("gates.destructive.patterns", [])):
-        hit = rx.search(command)
-        if not hit:
-            continue
-        if ctx.settings.get("gates.destructive.allow_in_worktree") and _in_worktree(ctx.project):
-            return Decision(gate="destructive")
-        return Decision(_stop(_mode(ctx, "destructive"), "ask"),
-                        f"the command does something that cannot be undone ({hit.group(0).strip()})",
-                        _notify(ctx, "destructive"),
-                        ["run it as written", "run a safer form", "do not run it"], "destructive",
-                        _ident("destructive", _step_at(command, hit.start())))
-    return Decision(gate="destructive")
+    raw = str(event["input"].get("command", ""))
+    steps = _destructive_steps(scrub_text(raw), _script_view(raw), ctx)
+    if not steps:
+        return Decision(gate="destructive")
+    if ctx.settings.get("gates.destructive.allow_in_worktree") and _in_worktree(ctx.project):
+        return Decision(gate="destructive")
+    mode, notify = _mode(ctx, "destructive"), _notify(ctx, "destructive")
+    options = ["run it as written", "run a safer form", "do not run it"]
+    if len(steps) == 1:
+        step, matched = steps[0]
+        return Decision(_stop(mode, "ask"), f"the command does something that cannot be undone ({matched})", notify,
+                        options, "destructive", _ident("destructive", step))
+    own = [_ident("destructive", step) for step, _ in steps]
+    combined = _ident("destructive", "\0".join(sorted(step for step, _ in steps)))
+    listed = "; ".join(f"{step} ({matched})" for step, matched in steps)
+    return Decision(_stop(mode, "ask"), f"the command does {len(steps)} things that cannot be undone: {listed}",
+                    notify, options, "destructive", combined, [combined, *own])
 
 
 def _guarded(path: str, ctx) -> bool:
@@ -579,7 +678,8 @@ def automation(event: dict, ctx) -> Decision:
 
 
 def concurrency(event: dict, ctx) -> Decision:
-    """Too many sessions at once (at an Agent call or a session start), or two sessions editing one file."""
+    """Too many sessions at once (at an Agent call, a session start, or any other call of a session past the limit),
+    or two sessions editing one file."""
     try:
         return _concurrency(event, ctx)
     except Exception:  # counting never breaks a call
@@ -592,19 +692,20 @@ def _concurrency(event: dict, ctx) -> Decision:
     mdir = res.machine_dir(s)
     minutes = s.get("gates.concurrency.active_minutes", 15)
     mode, notify = _mode(ctx, "concurrency"), _notify(ctx, "concurrency")
+    if tool in NEVER_BLOCK:
+        return Decision(gate="concurrency")
     if tool in EDIT_TOOLS:
         limit = s.get("gates.concurrency.max_writers_per_file", 1)
         path = event["input"].get("file_path") or event["input"].get("notebook_path")
-        if not path or limit <= 0:
-            return Decision(gate="concurrency")
-        target = Path(path).expanduser()
-        target = (target if target.is_absolute() else Path(ctx.project) / target).resolve()
-        others = mod.other_writers(mdir, target, ctx.session, minutes)
-        if len(others) + 1 <= limit:
-            return Decision(gate="concurrency")
-        return Decision(_stop(mode, "ask"), f"session {others[0]} is also editing this file ({target.name})", notify,
-                        ["go ahead", "wait for the other session", "do not edit it"], "concurrency",
-                        _ident("concurrency", f"edit {target}"))
+        if path and limit > 0:
+            target = Path(path).expanduser()
+            target = (target if target.is_absolute() else Path(ctx.project) / target).resolve()
+            others = mod.other_writers(mdir, target, ctx.session, minutes)
+            if len(others) + 1 > limit:
+                return Decision(_stop(mode, "ask"), f"session {others[0]} is also editing this file ({target.name})",
+                                notify, ["go ahead", "wait for the other session", "do not edit it"], "concurrency",
+                                _ident("concurrency", f"edit {target}"))
+        return _over_limit(mod, mdir, minutes, mode, notify, ctx)
     if tool in ("Agent", "SessionStart"):
         cap = s.get("gates.concurrency.max_sessions", 0)
         if cap <= 0:
@@ -615,7 +716,27 @@ def _concurrency(event: dict, ctx) -> Decision:
         return Decision(_stop(mode, "ask"), f"{n} sessions are working at once (the limit is {cap})", notify,
                         ["go ahead", "wait for a session to finish", "do not start it"], "concurrency",
                         _ident("concurrency", f"sessions {ctx.session}"))
-    return Decision(gate="concurrency")
+    return _over_limit(mod, mdir, minutes, mode, notify, ctx)
+
+
+def _over_limit(mod, mdir, minutes, mode: str, notify: str, ctx) -> Decision:
+    """A session that is not among the first `max_sessions` is stopped at any tool call, not only at an Agent call.
+    Within the limit this costs one read of the session registry."""
+    cap = ctx.settings.get("gates.concurrency.max_sessions", 0)
+    if cap <= 0 or not mod.over_limit(mdir, minutes, ctx.session, cap):
+        return Decision(gate="concurrency")
+    if mode == "warn":
+        with _locked_state(ctx.data_dir) as state:  # log it once per session, not on every call
+            warned = state.setdefault("over_limit_warned", {})
+            if ctx.session in warned:
+                return Decision(gate="concurrency")
+            warned[ctx.session] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    n = mod.count(mdir, minutes, ctx.session)
+    return Decision(_stop(mode, "ask"),
+                    f"{n} sessions are working at once (the limit is {cap}) and this session is not one of the first "
+                    f"{cap}. \"Approve for this run\" lets this session continue (a once yes covers one call).",
+                    notify, ["go ahead", "wait for a session to finish", "do not start it"], "concurrency",
+                    _ident("concurrency", f"sessions {ctx.session}"))
 
 
 def mr(event: dict, ctx) -> Decision:
@@ -734,7 +855,7 @@ def record(decision: Decision, event: dict, ctx, extra: dict | None = None) -> N
     entry = {"t": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "session": ctx.session,
              "project": str(ctx.project), "gate": decision.gate, "action": decision.action,
              "tool": event["tool"], "subject": _subject(event), "reason": decision.reason, "id": decision.id,
-             **(extra or {})}
+             "covers": list(decision.covers), **(extra or {})}
     folder = _folder(ctx)
     _append(folder / "log.jsonl", entry)
     if decision.action != "allow" and decision.notify in {"conductor", "digest"}:
@@ -772,11 +893,13 @@ def _record_yes(ctx, ident: str, scope: str) -> None:
     which is not the session the user answered in when the ask was relayed (a conductor answers for a nested
     session): scoping it to the answering session would never cover the call that asked."""
     session, project = "", ""
+    asked = asker(ctx.data_dir, ident) or {}
     if scope in {"run", "project"}:
-        asked = asker(ctx.data_dir, ident) or {}
         session = (asked.get("session") or ctx.session) if scope == "run" else ""
         project = (asked.get("project") or str(ctx.project)) if scope == "project" else ""
-    approve(ctx.data_dir, ident, scope, session, project)
+    # a combined command's yes also covers each of its steps (the asker's `covers`), as one group
+    covers = [c for c in (asked.get("covers") or []) if isinstance(c, str)]
+    approve(ctx.data_dir, ident, scope, session, project, group=ident, also=covers)
 
 
 _APPROVE = re.compile(r"^[ \t]*approve[ \t]+([0-9a-f]{10})(?:[ \t]+(once|run|project))?[ \t]*$", re.I | re.M)

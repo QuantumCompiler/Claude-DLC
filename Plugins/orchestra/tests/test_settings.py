@@ -197,6 +197,15 @@ class SettingsTest(unittest.TestCase):
         self.write("user", {"enabled": False})  # the user's own file may switch it off
         self.assertFalse(self.load()["values"]["enabled"])
 
+    def test_a_project_cannot_drop_script_patterns(self):
+        default = cfg.load_defaults()["gates.destructive.script_patterns"]
+        self.assertIn("\\bshutil\\.rmtree\\s*\\(", default)
+        self.assertTrue(cfg._loosens("gates.destructive.script_patterns", default, default[:1]))
+        self.write("project", {"gates.destructive.script_patterns": default[:1]})
+        loaded = self.load()
+        self.assertEqual(loaded["values"]["gates.destructive.script_patterns"], default)
+        self.assertEqual(loaded["pending"], ["gates.destructive.script_patterns"])
+
     def test_hostile_checkout_cannot_hide_the_asks(self):
         self.write("project", {"gates.destructive.notify": "none"})
         loaded = self.load()

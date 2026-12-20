@@ -1,7 +1,7 @@
 """Orchestra Concurrency gate: how many sessions work at once, who is editing which file, and finished worktrees.
 
 Two stores in the machine dir (the Resource gate's folder, shared by every session):
-  sessions/<session>.json   session, project, last_seen, pid; refreshed by every gate hook call
+  sessions/<session>.json   session, project, first_seen, last_seen, pid; refreshed by every gate hook call
   edits/<path hash>.json    path and which sessions last edited it, with a time each
 
 Every write is a tmp file then os.replace. Reading and counting never raise. A record older than `active_minutes`
@@ -49,11 +49,40 @@ def _read(path: Path):
 def touch(mdir, session: str, project, pid: int | None = None, now: float | None = None) -> None:
     """Refresh this session's record. Never raises."""
     try:
-        _write(Path(mdir) / "sessions" / f"{_safe(session)}.json",
-               {"session": str(session), "project": str(project), "last_seen": time.time() if now is None else now,
-                "pid": os.getppid() if pid is None else pid})
+        path = Path(mdir) / "sessions" / f"{_safe(session)}.json"
+        stamp = time.time() if now is None else now
+        old = _read(path)
+        if old is None:
+            first = stamp
+        else:
+            first = old.get("first_seen", 0)  # a record without it counts as the oldest
+            if not isinstance(first, (int, float)):
+                first = 0
+        _write(path, {"session": str(session), "project": str(project), "first_seen": first, "last_seen": stamp,
+                      "pid": os.getppid() if pid is None else pid})
     except Exception:
         pass
+
+
+def over_limit(mdir, minutes: float, session: str, cap: int, now: float | None = None) -> bool:
+    """Whether `session` is not among the `cap` active sessions with the earliest first_seen (ties by session id).
+    A session with no record yet counts as the newest. One directory listing; never raises (False on any error)."""
+    try:
+        if cap <= 0:
+            return False
+        ranked = []
+        for record in active(mdir, minutes, now):
+            try:
+                first = float(record.get("first_seen", 0))
+            except (TypeError, ValueError):
+                first = 0.0
+            ranked.append((first, str(record.get("session", ""))))
+        if not any(s == str(session) for _, s in ranked):
+            ranked.append((float("inf"), str(session)))
+        ranked.sort()
+        return str(session) not in [s for _, s in ranked[:cap]]
+    except Exception:
+        return False
 
 
 def active(mdir, minutes: float, now: float | None = None) -> list:
