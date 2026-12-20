@@ -1,0 +1,23 @@
+# Each plugin's always-loaded text (skill, agent and command descriptions, SessionStart text) stays within budget.
+name: context budget
+
+on:
+  pull_request:
+    paths:
+      - 'Plugins/**'
+      - 'Skills/**'
+      - '.claude/orchestra/checks/check_context_budget.py'
+      - '.claude/orchestra/context-budget.json'
+      - '.github/workflows/context-budget.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 .claude/orchestra/checks/check_context_budget.py
