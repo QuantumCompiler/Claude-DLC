@@ -6,7 +6,7 @@
   change through `/foundry:run implement` (whose stages are headless) with `playbook.cache_5m` off or on, and `report.py`
   prints the two arms with their spread. Result, 5 runs a side on Opus 5.5 with Haiku and Sonnet stages (the 5-minute arm
   has 6, the first being the check that its stages really write 5-minute cache): 1 hour $0.215 mean ($0.208-$0.219),
-  5 minutes $0.218 mean ($0.209-$0.218), +1%, within spread, check passed 11 of 11. The stages' first calls did move: they
+  5 minutes $0.218 mean ($0.209-$0.230), +1%, within spread, check passed 11 of 11. The stages' first calls did move: they
   wrote 5-minute cache (978 / 2,805 / 6,537 tokens in the first run) and no 1-hour cache, and their cost fell about a
   quarter ($0.099 to $0.074 for the three first calls) but the main session's own 1-hour writes dominate the run, so the
   total did not move. The port task cannot show this setting: its stages are Agent calls in the calling session. The bench's
