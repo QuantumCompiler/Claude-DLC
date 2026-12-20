@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.73.0
+
+- **A finished session no longer counts toward `max_sessions`.** The session registry kept a session for the whole
+  active window (15 minutes) after its last tool call, so headless sessions that had already exited were counted as
+  "working at once" (found when a batch of 10 short sessions was stopped as "14 sessions are working at once"). A
+  record whose process (`pid`) is gone is now dropped when sessions are counted. A record with no usable pid still counts.
+
 ## 0.72.1
 
 - **The atlas's "← Library" link stays in the hub.** In the local copy of an atlas, that link (the published atlas's

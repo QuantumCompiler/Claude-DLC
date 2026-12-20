@@ -213,6 +213,24 @@ class GateTest(unittest.TestCase):
             record["first_seen"] = first
             path.write_text(json.dumps(record))
 
+    def test_a_session_whose_process_ended_does_not_count(self):
+        import subprocess, sys
+        done = subprocess.Popen([sys.executable, "-c", "pass"])
+        done.wait()  # a pid that is gone
+        cc.touch(self.mdir, "ended", "/p", pid=done.pid)
+        cc.touch(self.mdir, "running", "/p", pid=os.getpid())
+        self.assertEqual([r["session"] for r in cc.active(self.mdir, 15)], ["running"])
+        self.assertEqual(cc.count(self.mdir, 15), 1)
+        self.assertFalse((self.mdir / "sessions" / "ended.json").exists())  # pruned
+
+    def test_a_record_without_a_usable_pid_still_counts(self):
+        cc.touch(self.mdir, "nopid", "/p")
+        path = self.mdir / "sessions" / "nopid.json"
+        record = json.loads(path.read_text())
+        record["pid"] = None
+        path.write_text(json.dumps(record))
+        self.assertEqual(cc.count(self.mdir, 15), 1)
+
     def test_first_seen_is_kept_when_the_record_is_rewritten(self):
         cc.touch(self.mdir, "a", "/p", now=1000)
         cc.touch(self.mdir, "a", "/p", now=1100)

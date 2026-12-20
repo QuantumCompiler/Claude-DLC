@@ -85,15 +85,32 @@ def over_limit(mdir, minutes: float, session: str, cap: int, now: float | None =
         return False
 
 
+def _alive(pid) -> bool:
+    """Whether the process a record names is still running. A record without a usable pid counts as alive: only a
+    process known to be gone ends a session early."""
+    try:
+        pid = int(pid)
+        if pid <= 0:
+            return True
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except (PermissionError, TypeError, ValueError, OverflowError, OSError):
+        return True
+    return True
+
+
 def active(mdir, minutes: float, now: float | None = None) -> list:
-    """The records of sessions seen within `minutes`; older ones are pruned. Never raises."""
+    """The records of sessions seen within `minutes` whose process still runs; older ones, and those of ended
+    sessions, are pruned (a finished session does not count for the rest of the window). Never raises."""
     now = time.time() if now is None else now
     live = []
     try:
         for path in sorted((Path(mdir) / "sessions").glob("*.json")):
             record = _read(path)
             try:
-                fresh = record is not None and now - float(record["last_seen"]) <= minutes * 60
+                fresh = record is not None and now - float(record["last_seen"]) <= minutes * 60 \
+                    and _alive(record.get("pid"))
             except (KeyError, TypeError, ValueError):
                 fresh = False
             if fresh:
