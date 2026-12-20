@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.62.0
+
+- **A "for this run" or "for this project" yes reaches the session that asked.** When a conductor answers a relayed
+  question, the yes was scoped to the conductor's own session, so the nested session's call asked again. It is now
+  scoped to the session (and project) recorded in the gate log for that call id; a typed `approve <id> run` for an id
+  that was never asked still falls back to the answering session.
+
 ## 0.61.0
 
 - **A yes to a destructive or outward call follows the action, not the whole command.** The call id is made from the

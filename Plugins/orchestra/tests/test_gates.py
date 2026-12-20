@@ -339,6 +339,61 @@ if __name__ == "__main__":
 
 
 
+class RelayedYesTest(unittest.TestCase):
+    """A conductor answers for the nested session that asked: a run or project yes must reach that session."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name).resolve()
+        (root / "data").mkdir()
+        (root / "worktree").mkdir()
+        (root / "conductor").mkdir()
+        self.data = root / "data"
+        settings = cfg.load_defaults()
+        self.nested = SimpleNamespace(settings=settings, data_dir=self.data, project=root / "worktree",
+                                      session="nested-1", nested=True)
+        self.conductor = SimpleNamespace(settings=settings, data_dir=self.data, project=root / "conductor",
+                                         session="conductor-1", nested=False)
+        self.event = {"tool": "Bash", "input": {"command": "git rm -rq old1 old2"}}
+
+    def ask(self):
+        decision = gates.check(self.event, self.nested)
+        self.assertEqual(decision.action, "ask")
+        return decision
+
+    def answer(self, ident, label):
+        q = f"Allow it? gate call {ident}"
+        tool_input = {"questions": [{"question": q, "options": [{"label": "Approve once"},
+                                                               {"label": "Approve for this run"},
+                                                               {"label": "Approve for this project"},
+                                                               {"label": "Do not run it"}]}]}
+        self.assertEqual(gates.approval_from_question(tool_input, {"answers": {q: label}}, self.conductor), ident)
+
+    def test_a_run_yes_answered_in_the_conductor_covers_the_nested_session(self):
+        ident = self.ask().id
+        self.answer(ident, "Approve for this run")
+        self.assertEqual(gates.check(self.event, self.nested).action, "allow")
+        self.assertEqual(gates.check(self.event, self.nested).action, "allow")  # a run yes is not used up
+        elsewhere = SimpleNamespace(**{**vars(self.nested), "session": "nested-2"})
+        self.assertEqual(gates.check(self.event, elsewhere).action, "ask")  # but it is that session's only
+        self.assertEqual(gates.check(self.event, self.conductor).action, "ask")
+
+    def test_a_project_yes_answered_in_the_conductor_covers_the_asking_project(self):
+        ident = self.ask().id
+        self.answer(ident, "Approve for this project")
+        self.assertEqual(gates.check(self.event, self.nested).action, "allow")
+        self.assertEqual(gates.check(self.event, self.conductor).action, "ask")
+
+    def test_a_typed_run_yes_and_an_unasked_id_fall_back_to_the_answering_session(self):
+        ident = self.ask().id
+        self.assertEqual(gates.approval_from_prompt(f"approve {ident} run", self.nested), ident)
+        self.assertEqual(gates.check(self.event, self.nested).action, "allow")
+        self.assertEqual(gates.approval_from_prompt("approve 0123456789 run", self.conductor), "0123456789")
+        state = json.loads((self.data / "gates" / "state.json").read_text())
+        self.assertEqual(state["approvals"][-1]["session"], "conductor-1")
+
+
 class ActionIdTest(unittest.TestCase):
     """A call's id comes from the action (the step that trips the gate), so one yes covers it inside a longer command."""
 

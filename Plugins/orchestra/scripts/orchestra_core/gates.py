@@ -679,6 +679,27 @@ def _tampers(event: dict) -> bool:
     return False
 
 
+def asker(data_dir: Path, ident: str) -> dict | None:
+    """The log entry of the latest call that asked under this id (its session and project), else None."""
+    entries = read_lines(Path(data_dir) / "gates" / "log.jsonl")
+    for entry in reversed(entries):
+        if entry.get("id") == ident and entry.get("action") in {"ask", "deny"}:
+            return entry
+    return None
+
+
+def _record_yes(ctx, ident: str, scope: str) -> None:
+    """Record the user's yes. A run or project yes belongs to the session (and project) that ASKED under this id,
+    which is not the session the user answered in when the ask was relayed (a conductor answers for a nested
+    session): scoping it to the answering session would never cover the call that asked."""
+    session, project = "", ""
+    if scope in {"run", "project"}:
+        asked = asker(ctx.data_dir, ident) or {}
+        session = (asked.get("session") or ctx.session) if scope == "run" else ""
+        project = (asked.get("project") or str(ctx.project)) if scope == "project" else ""
+    approve(ctx.data_dir, ident, scope, session, project)
+
+
 _APPROVE = re.compile(r"^[ \t]*approve[ \t]+([0-9a-f]{10})(?:[ \t]+(once|run|project))?[ \t]*$", re.I | re.M)
 _ID_IN_TEXT = re.compile(r"\bgate call ([0-9a-f]{10})\b", re.I)
 
@@ -691,8 +712,7 @@ def approval_from_prompt(prompt: str, ctx) -> str | None:
     if not found:
         return None
     ident, scope = found.group(1).lower(), (found.group(2) or "once").lower()
-    approve(ctx.data_dir, ident, scope, ctx.session if scope == "run" else "",
-            str(ctx.project) if scope == "project" else "")
+    _record_yes(ctx, ident, scope)
     return ident
 
 
@@ -731,8 +751,7 @@ def approval_from_question(tool_input: dict, tool_response, ctx) -> str | None:
         low = answer.lower()
         scope = "run" if "run" in low else "project" if "project" in low else "once"
         ident = found.group(1).lower()
-        approve(ctx.data_dir, ident, scope, ctx.session if scope == "run" else "",
-                str(ctx.project) if scope == "project" else "")
+        _record_yes(ctx, ident, scope)
         return ident
     return None
 
