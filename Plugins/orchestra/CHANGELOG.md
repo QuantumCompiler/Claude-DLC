@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.72.1
+
+- **The atlas's "← Library" link stays in the hub.** In the local copy of an atlas, that link (the published atlas's
+  link to the Library artifact on claude.ai, where the person had to sign in) now goes to Charter's page in the hub, as
+  the hub's own Back does. The page server adds to the atlas's `index.html` the script it already added for outside
+  links; a click on `.libback` asks the hub (a message to the page that frames it) to open `#/charter`, and an atlas
+  opened on its own goes to `../../#/charter`. The published artifact is unchanged and keeps linking to the Library.
+  Charter's builder is unchanged. The only claude.ai address in the atlas's pages is that link (20 copies, one per
+  page); every other address in it is relative.
+- **The atlas page says when its local copy is behind.** The local copy is the build committed in the project's folder,
+  so it stays old until that folder is pulled or `/charter:run` builds it again, while the hub's figures come from the
+  last publish. The page now compares the two and shows, for example, "Local copy: 64 of 70 tickets closed; the
+  published atlas has 65 of 70", with what to do.
+
 ## 0.72.0
 
 - **The 5-minute cache is benched, and it stays off.** `bench/implement-weight-notation/run.sh <off|5m|ab>` runs one small

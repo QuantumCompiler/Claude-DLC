@@ -396,6 +396,8 @@ class AtlasRouteTest(unittest.TestCase):
             self.assertIn("script-src 'unsafe-inline'", headers['content-security-policy'])
             self.assertIn("frame-ancestors 'self'", headers['content-security-policy'])
             self.assertIn("a.rel='noopener noreferrer'", body)
+            self.assertIn("a.classList.contains('libback')", body)  # ← Library stays in the hub
+            self.assertIn("orchestraAtlas:'library'", body)
             self.assertLess(body.index('<script>'), body.index('</body>'))
         status, headers, body = self.get('/atlas/demo-key/tickets/x.json')
         self.assertEqual((status, body, headers['content-type']), (200, '{"id": "x"}', 'application/json'))

@@ -44,9 +44,14 @@ PAGE_POLICY = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-
                "connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
 APP = Path(__file__).resolve().parent.parent / 'app'
 ATLAS_KEY = re.compile(r'^[A-Za-z0-9_.-]+$')  # a project key of the registry: one folder name
-# in the atlas's index.html: an address outside leaves the frame, in a new tab
+# in the atlas's index.html. An address outside leaves the frame, in a new tab. The published atlas's "← Library" link
+# (a claude.ai address, which would ask the person to sign in) is the hub's own Back to Charter here: the hub's page
+# listens for the message; opened on its own, the atlas goes to the hub's Charter view itself.
 ATLAS_LINKS = ("<script>document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest("
-               "'a[href]');if(a&&/^https?:/i.test(a.getAttribute('href'))){a.target='_blank';"
+               "'a[href]');if(!a)return;if(a.classList.contains('libback')){e.preventDefault();e.stopPropagation();"
+               "if(parent!==window)parent.postMessage({orchestraAtlas:'library'},location.origin);"
+               "else location.href='../../#/charter';return}"
+               "if(/^https?:/i.test(a.getAttribute('href'))){a.target='_blank';"
                "a.rel='noopener noreferrer'}},true)</script>")
 
 
