@@ -77,7 +77,19 @@ CHOICES = {
     "gates.mr.who": MR_WHO,
     "gates.scope.at_limit": SCOPE_AT_LIMIT,
     "gates.plan_limit.at_stop": ("ask", "finish_stage", "stop"),
+    "gates.budget.at_cap": ("ask", "finish_stage", "stop"),
+    "gates.fix_round.at_limit": ("step_up", "ask", "stop"),
+    "gates.escalation.ask_above": ("never", "step_up"),
 }
+# The cost gates' choices, strictest first: a project that moves toward no asking lets more through.
+COST_ASK_ORDER = {"gates.budget.at_cap": ("ask", "finish_stage", "stop"),
+                  "gates.fix_round.at_limit": ("ask", "stop", "step_up"),
+                  "gates.escalation.ask_above": ("step_up", "never")}
+# Whole-number settings with an upper bound (the engine steps up at most once).
+AT_MOST = {"gates.escalation.max_step_ups": 1}
+# Where 0 means none or "use the run's own limit" and so is the loosest value, like playbook.max_usd.
+_ZERO_LOOSEST = {"playbook.max_usd", "gates.scope.max_changed_lines", "gates.budget.cap_usd",
+                 "gates.fix_round.max_rounds"}
 
 # The user's own list of project overrides they said yes to: "<project key>:<setting key>".
 ACCEPTED_KEY = "gates.accepted_project_overrides"
@@ -96,7 +108,7 @@ _ALLOW_LISTS = {"gates.outward.allow_repos"}
 _LOOSE_SWITCH = {"playbook.confirm_step_up": False, "gates.destructive.allow_in_worktree": True, "gates.config.require_backup": False,
                  "gates.question.interrupt_on": False, "gates.automation.weekdays_only": False,
                  "gates.mr.require_ci_green": False, "gates.mr.block_on_critical": False,
-                 "gates.mr.require_review": False}
+                 "gates.mr.require_review": False, "gates.escalation.allow_step_up": True}
 
 
 def project_key(project_dir: Path) -> str:
@@ -148,18 +160,24 @@ def _loosens(key: str, base, value) -> bool:
         return value > base
     if key == "gates.plan_limit.stale_minutes":
         return value < base  # a reading is ignored sooner, so the gate is silent more often
-    if key == "playbook.max_usd":
+    if key in COST_ASK_ORDER:
+        return COST_ASK_ORDER[key].index(value) > COST_ASK_ORDER[key].index(base)
+    if key == "gates.budget.warn_at":
+        # a base percent that no value reaches in time: the notice comes later, or never
+        try:
+            low = [int(v) for v in value]
+            return any(not any(v <= int(b) for v in low) for b in base)
+        except (TypeError, ValueError):
+            return False
+    if key == "gates.escalation.max_step_ups":
+        return value > base
+    if key in _ZERO_LOOSEST:
         # 0 means no limit: the loosest value, and nothing is looser than it
         if value == base or base == 0:
             return False
         return value == 0 or value > base
     if key == "gates.scope.max_extra_files":
         return value > base
-    if key == "gates.scope.max_changed_lines":
-        # 0 means no limit: the loosest value, and nothing is looser than it
-        if value == base or base == 0:
-            return False
-        return value == 0 or value > base
     if key == "gates.automation.windows":
         # empty means always allowed: dropping every window, or adding one, lets more through
         if not base:
@@ -196,6 +214,9 @@ def _check_type(key: str, value, default, where: str) -> None:
     least = 1 if key in AT_LEAST_ONE else 0
     if ok and want == "int" and value < least:
         ok = False
+    if ok and want == "int" and key in AT_MOST and value > AT_MOST[key]:
+        raise SettingsError(f"{where}: {key} must be a whole number from {least} to {AT_MOST[key]}, "
+                            f"not {json.dumps(value)}")
     if ok and key in CHOICES and value not in CHOICES[key]:
         raise SettingsError(f"{where}: {key} must be {' or '.join(CHOICES[key])}, not {json.dumps(value)}")
     if not ok:
@@ -219,6 +240,8 @@ def parse_value(key: str, text: str):
         least = 1 if key in AT_LEAST_ONE else 0
         if not raw.isdigit() or int(raw) < least:
             raise SettingsError(f"{key} must be a whole number, {least} or more, not {text!r}")
+        if key in AT_MOST and int(raw) > AT_MOST[key]:
+            raise SettingsError(f"{key} must be a whole number from {least} to {AT_MOST[key]}, not {text!r}")
         return int(raw)
     if want == "list":
         return [part.strip() for part in raw.split(",") if part.strip()]

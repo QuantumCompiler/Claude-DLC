@@ -3,8 +3,9 @@
 `evaluate(gate, event, ctx)` returns a Decision. Built so far: question, destructive, config, outward, automation,
 concurrency (the last two use automation.py and concurrency.py), mr (mr.py: a Bash call that merges), scope
 (scope.py: the engine checks it after a draft or fix stage, so a tool call never stops on it) and plan_limit
-(plan_limit.py: an Agent call at the stop level asks; the engine stops before its next stage); the rest are known to the
-settings store but decide nothing yet.
+(plan_limit.py: an Agent call at the stop level asks; the engine stops before its next stage), and budget, escalation
+and fix_round (cost_gates.py: the engine queues the notices and words the outcomes; a tool call never stops on them);
+the rest are known to the settings store but decide nothing yet.
 
 An event is {"tool": <tool name>, "input": <tool input>}. A ctx has settings (the effective flat settings), data_dir,
 project, session and nested (True in a session a conductor started).
@@ -37,7 +38,8 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-BUILT = ("question", "destructive", "config", "outward", "automation", "concurrency", "mr", "scope", "plan_limit")
+BUILT = ("question", "destructive", "config", "outward", "automation", "concurrency", "mr", "scope", "plan_limit",
+         "budget", "escalation", "fix_round")
 KNOWN = ("question", "budget", "plan_limit", "mr", "outward", "destructive", "automation", "concurrency", "config",
          "escalation", "fix_round", "scope", "resource")
 BACKUP_SUFFIX = ".orchestra-backup"
@@ -553,6 +555,21 @@ def scope(event: dict, ctx) -> Decision:
     return Decision(gate="scope")
 
 
+def budget(event: dict, ctx) -> Decision:
+    """Budget is checked by the engine before each stage (cost_gates.py), not on a tool call."""
+    return Decision(gate="budget")
+
+
+def escalation(event: dict, ctx) -> Decision:
+    """Escalation is checked by the engine before the step-up (cost_gates.py), not on a tool call."""
+    return Decision(gate="escalation")
+
+
+def fix_round(event: dict, ctx) -> Decision:
+    """Fix-round is checked by the engine as the fix rounds start and run out (cost_gates.py), not on a tool call."""
+    return Decision(gate="fix_round")
+
+
 def plan_limit(event: dict, ctx) -> Decision:
     """At the stop level of the 5-hour or weekly plan window, an Agent call for a stage agent (any Agent call in
     enforce mode) asks first. A hook cannot finish a stage, so every at_stop choice asks here. The engine's own stop
@@ -584,7 +601,7 @@ def _plan_limit(event: dict, ctx) -> Decision:
 
 GATE_FUNCTIONS = {"question": question, "destructive": destructive, "config": config, "outward": outward,
                   "automation": automation, "concurrency": concurrency, "mr": mr, "scope": scope,
-                  "plan_limit": plan_limit}
+                  "plan_limit": plan_limit, "budget": budget, "escalation": escalation, "fix_round": fix_round}
 
 
 # ------------------------------------------------------------------ evaluate and record

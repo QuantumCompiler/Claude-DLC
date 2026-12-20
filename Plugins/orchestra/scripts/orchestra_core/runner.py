@@ -16,6 +16,7 @@ replaces who carries the steps out.
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import re
@@ -28,7 +29,7 @@ import uuid
 from decimal import Decimal
 from pathlib import Path
 
-from . import ledger
+from . import cost_gates, ledger
 from . import playbook as pb
 from .digest import log_event
 
@@ -229,20 +230,41 @@ def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = 
         if state is None or state.get("run_id") != run_id:
             raise RunnerError("the run was replaced by another one in this session")
         if state["done"]:
+            if "fix rounds" in (state.get("outcome") or ""):  # the Fix-round gate's notice, once per run
+                with pb.update(data_dir, session) as box:
+                    cost_gates.rounds_used_up(box["data"], _settings(data_dir, state), data_dir)
             return state
         nxt = state["next"]
         gate = state.get("gate")
         if nxt.get("agent"):  # the budget: no stage starts once it is spent
+            settings = _settings(data_dir, state)  # for the cost gates' notices; None when it cannot be loaded
             with pb.update(data_dir, session) as box:
                 st = box["data"]
                 spent = spent_fn(st) if st.get("max_usd") else None
                 stopped = spent is not None and pb.budget_stop(st, spent)
                 if not stopped and st.get("max_usd") and spent is None:
                     st["spent_usd"] = None  # the prices could not be read: the limit cannot be checked
+                cap = cost_gates.warn_cap(st, settings)
+                if cap:  # warn mode: a copy is priced, so the run's own state stays as it is today
+                    try:
+                        seen = spent_fn(copy.deepcopy(st))
+                    except Exception:
+                        seen = None
+                    if seen is not None:
+                        cost_gates.budget_after(st, settings, data_dir, False, budget=cap, spent=seen)
+                else:
+                    cost_gates.budget_after(st, settings, data_dir, stopped)
                 outcome = st.get("outcome")
             if stopped:
                 _log(data_dir, session, action="finished", outcome=outcome)
                 continue
+            if nxt.get("mode") == "step_up":  # the Escalation gate: before the step-up, the run may end or ask
+                with pb.update(data_dir, session) as box:
+                    ended = pb.escalation_stop(box["data"], settings, data_dir)
+                    outcome = box["data"].get("outcome")
+                if ended:
+                    _log(data_dir, session, action="finished", outcome=outcome)
+                    continue
             with pb.update(data_dir, session) as box:
                 waiting = pb.step_up_pause(box["data"])
             if waiting:
@@ -255,6 +277,9 @@ def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = 
             if stopped:
                 _log(data_dir, session, action="finished", outcome=outcome)
                 continue
+        if nxt.get("agent") and nxt["mode"] in ("fix", "step_up"):  # the Fix-round and Escalation notices
+            with pb.update(data_dir, session) as box:
+                cost_gates.before_stage(box["data"], _settings(data_dir, box["data"]), data_dir, nxt["mode"])
         if nxt.get("agent") and nxt["mode"] == "review" and gate and not gate.get("fell_back"):
             if gate_fn is run_gate and not gate_available():
                 with pb.update(data_dir, session) as box:

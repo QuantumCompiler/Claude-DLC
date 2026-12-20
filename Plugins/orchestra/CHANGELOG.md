@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.59.0
+
+- **The Budget, Escalation and Fix-round gates are built.** They sit on the run limits (`playbook.max_usd`,
+  `playbook.confirm_step_up`, `playbook.max_fix_rounds`) and add conductor notices, settings and an "ask what to do"
+  outcome; mode `warn` changes no run. Budget (run scope only; no session or day budget, no downgrade) queues one notice
+  per `warn_at` percent (default 70, 90) and at the cap, applies `cap_usd` to a run with no budget of its own, and with
+  `at_cap` ask words the outcome to ask whether to raise the budget. Fix-round notices the last round and the used-up
+  rounds, can only tighten the limit with `max_rounds`, and with `at_limit` ask words the outcome to ask for more
+  rounds. Escalation notices the step-up, can end the run before it (`allow_step_up` off, `max_step_ups` 0) or turn
+  on `confirm_step_up` (`ask_above`); `effort_cap`, `strong_models` and per-stage effort are not built. A project file
+  cannot loosen any of the new settings without your yes.
+
 ## 0.58.0
 
 - **The MR gate checks the pull request a merge command names.** `gh pr merge <number|url|branch>` (and `--repo`/`-R`)
