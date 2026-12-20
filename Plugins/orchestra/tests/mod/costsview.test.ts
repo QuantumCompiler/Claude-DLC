@@ -59,11 +59,11 @@ test('perDay: starts at the first day with spend, at least seven days, ending on
     'model',
   )
   expect(columns).toHaveLength(8)
-  expect(columns[7].label).toBe('17')
-  expect(columns[7].parts).toEqual({ 'opus-5-5': 2, 'sonnet-5-5': 1 })
-  expect(columns[0].label).toBe('10')
-  expect(columns[0].parts).toEqual({ 'opus-5-5': 0.5 })
-  expect(columns[1].parts).toEqual({})
+  expect(columns[7]!.label).toBe('17')
+  expect(columns[7]!.parts).toEqual({ 'opus-5-5': 2, 'sonnet-5-5': 1 })
+  expect(columns[0]!.label).toBe('10')
+  expect(columns[0]!.parts).toEqual({ 'opus-5-5': 0.5 })
+  expect(columns[1]!.parts).toEqual({})
   expect(perDay([], 'model')).toEqual([])
 })
 
@@ -71,12 +71,12 @@ test('perDay: a single day still gets seven columns, the range never passes four
   expect(perDay([session('a')], 'model')).toHaveLength(7)
   const columns = perDay([session('a'), session('b', { start: at(4) }), session('c', { start: at(1) })], 'model')
   expect(columns).toHaveLength(14)
-  expect(columns[0].label).toBe('4')
+  expect(columns[0]!.label).toBe('4')
 })
 
 test('perDay: by project, an unnamed project is unknown', () => {
   const columns = perDay([session('a', { project: undefined, total_usd: '3' })], 'project')
-  expect(columns[columns.length - 1].parts).toEqual({ 'unknown project': 3 })
+  expect(columns[columns.length - 1]!.parts).toEqual({ 'unknown project': 3 })
 })
 
 test('byProject: sorted by cost, string money, no-figure sessions count zero', () => {
@@ -87,9 +87,9 @@ test('byProject: sorted by cost, string money, no-figure sessions count zero', (
     session('d', { project: 'broken', error: 'unreadable', total_usd: 9 }),
   ])
   expect(rows.map(r => r.label)).toEqual(['big', 'small'])
-  expect(rows[0].value).toBe(7)
-  expect(rows[0].color).toBe(0)
-  expect(rows[1].color).toBe(1)
+  expect(rows[0]!.value).toBe(7)
+  expect(rows[0]!.color).toBe(0)
+  expect(rows[1]!.color).toBe(1)
 })
 
 test('dayLabel: Today, Yesterday, else the short date', () => {
@@ -124,9 +124,9 @@ test('usage: per day and by model are stacked by tokens', () => {
   const sessions = [counted('a'), counted('b', { start: at(16) })]
   expect(totalsBy(sessions, 'model', 'usage')).toEqual({ 'opus-5-5': 1260, 'haiku-5-5': 740 })
   const days = perDay(sessions, 'model', 14, 'usage')
-  expect(days[days.length - 1].parts['opus-5-5']).toBe(630)
+  expect(days[days.length - 1]!.parts['opus-5-5']).toBe(630)
   expect(byModel(sessions, 'usage').map(r => r.label)).toEqual(['opus-5-5', 'haiku-5-5'])
-  expect(byProject(sessions, 'usage')[0].value).toBe(2000)
+  expect(byProject(sessions, 'usage')[0]!.value).toBe(2000)
 })
 
 test('usage: kind totals fold the two cache-write sizes, busiest model and day', () => {

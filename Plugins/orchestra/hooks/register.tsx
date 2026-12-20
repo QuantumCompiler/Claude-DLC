@@ -258,7 +258,8 @@ function probePhone(on: Parameters<Register>[0]): void {
     seen($, 'AbovePromptList', e)
     return next(e)
   })
-  on('ui.render', { component: 'openButton' }, ($, e, next) => {
+  // a plugin's own component name has no literal in the engine's types: a pattern that matches only it
+  on('ui.render', { component: /^openButton$/ }, ($, e, next) => {
     seen($, 'openButton', e)
     return next(e)
   })

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.69.0
+
+- **The hooks module, app logic and mod tests type-check.** `tsc` was reporting 63 errors, most because the declarations
+  beside the mod came from the 2.1.289 command line while the desktop app runs 2.1.353 (`hookEnv`, `AbovePromptList`,
+  `session.info` and the rest exist there). A copy of the 2.1.353 declarations is now kept in `typecheck/`, and a new
+  workflow, `orchestra typecheck`, runs `tsc` with the app's own TypeScript on every pull request that touches Orchestra.
+  Code changes are type-only: index reads in `costsView.ts` and the tests, and the probe's `openButton` matcher as a
+  pattern. No behaviour changes.
+
 ## 0.68.0
 
 - **A budget-stopped run is its own result.** The report's first line is `RESULT: stopped (budget)` for a run the

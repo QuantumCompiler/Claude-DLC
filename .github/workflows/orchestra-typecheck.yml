@@ -1,0 +1,28 @@
+# Orchestra's hooks module, app logic and mod tests type-check against the plugin API declarations kept in
+# Plugins/orchestra/typecheck (a copy of what Claude Code writes beside a mod). TypeScript comes from the app's lockfile.
+name: orchestra typecheck
+
+on:
+  pull_request:
+    paths:
+      - 'Plugins/orchestra/**'
+
+permissions:
+  contents: read
+
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install the app's packages
+        working-directory: Plugins/orchestra/app
+        run: npm ci --no-audit --no-fund
+      - name: Type-check
+        working-directory: Plugins/orchestra
+        run: app/node_modules/.bin/tsc -p typecheck/tsconfig.json

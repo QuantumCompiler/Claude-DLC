@@ -40,49 +40,49 @@ test('periodTitle and periodNote follow the unit and the period', () => {
 test('year: five consecutive years ending at the newest, across a year boundary', () => {
   const cols = periodColumns([session('a', when(2025, 12, 31)), session('b', when(2026, 1, 1))], 'model', 'year')
   expect(cols.map(c => c.label)).toEqual(['2022', '2023', '2024', '2025', '2026'])
-  expect(total(cols[3].parts)).toBe(1)
-  expect(total(cols[4].parts)).toBe(1)
-  expect(total(cols[0].parts)).toBe(0)
+  expect(total(cols[3]!.parts)).toBe(1)
+  expect(total(cols[4]!.parts)).toBe(1)
+  expect(total(cols[0]!.parts)).toBe(0)
 })
 
 test('month: twelve months, the year in the long label, across a year boundary', () => {
   const cols = periodColumns([session('a', when(2025, 12, 31)), session('b', when(2026, 1, 2))], 'model', 'month')
   expect(cols).toHaveLength(12)
-  expect(cols[11].label).toBe('Jan')
-  expect(cols[11].longLabel).toBe('Jan 2026')
-  expect(cols[10].label).toBe('Dec')
-  expect(cols[10].longLabel).toBe('Dec 2025')
-  expect(total(cols[10].parts)).toBe(1)
-  expect(total(cols[11].parts)).toBe(1)
-  expect(cols[0].label).toBe('Feb')
+  expect(cols[11]!.label).toBe('Jan')
+  expect(cols[11]!.longLabel).toBe('Jan 2026')
+  expect(cols[10]!.label).toBe('Dec')
+  expect(cols[10]!.longLabel).toBe('Dec 2025')
+  expect(total(cols[10]!.parts)).toBe(1)
+  expect(total(cols[11]!.parts)).toBe(1)
+  expect(cols[0]!.label).toBe('Feb')
 })
 
 test('hour: 24 consecutive hours across midnight, empty ones kept', () => {
   const cols = periodColumns([session('a', when(2026, 12, 17, 23, 30)), session('b', when(2026, 12, 18, 1, 5), 2)], 'model', 'hour')
   expect(cols).toHaveLength(24)
-  expect(cols[23].label).toBe('1')
-  expect(total(cols[23].parts)).toBe(2)
-  expect(cols[21].label).toBe('23')
-  expect(total(cols[21].parts)).toBe(1)
-  expect(total(cols[22].parts)).toBe(0)
-  expect(cols[23].longLabel).toContain('Fri, Dec 18')
+  expect(cols[23]!.label).toBe('1')
+  expect(total(cols[23]!.parts)).toBe(2)
+  expect(cols[21]!.label).toBe('23')
+  expect(total(cols[21]!.parts)).toBe(1)
+  expect(total(cols[22]!.parts)).toBe(0)
+  expect(cols[23]!.longLabel).toContain('Fri, Dec 18')
 })
 
 test('day: keeps the existing perDay behaviour', () => {
   const cols = periodColumns([session('a', when(2026, 12, 17))], 'model', 'day')
   expect(cols).toHaveLength(7)
-  expect(cols[6].label).toBe('17')
+  expect(cols[6]!.label).toBe('17')
 })
 
 test('run: the newest 30 sessions, oldest to newest, one column each', () => {
   const sessions = Array.from({ length: 35 }, (_, i) => session('s' + i, when(2026, 12, 1, 0, i), i + 1))
   const cols = periodColumns(sessions.slice().reverse(), 'model', 'run')
   expect(cols).toHaveLength(30)
-  expect(cols[0].label).toBe('1')
-  expect(cols[29].label).toBe('30')
-  expect(total(cols[0].parts)).toBe(6)
-  expect(total(cols[29].parts)).toBe(35)
-  expect(cols[29].longLabel.replace(/\s/g, ' ')).toBe('alpha · Dec 1, 12:34 AM')
+  expect(cols[0]!.label).toBe('1')
+  expect(cols[29]!.label).toBe('30')
+  expect(total(cols[0]!.parts)).toBe(6)
+  expect(total(cols[29]!.parts)).toBe(35)
+  expect(cols[29]!.longLabel.replace(/\s/g, ' ')).toBe('alpha · Dec 1, 12:34 AM')
 })
 
 test('run: skips errors, zero values and sessions without a time', () => {
@@ -94,13 +94,13 @@ test('run: skips errors, zero values and sessions without a time', () => {
   ]
   const cols = periodColumns(sessions, 'model', 'run')
   expect(cols).toHaveLength(1)
-  expect(total(cols[0].parts)).toBe(1)
+  expect(total(cols[0]!.parts)).toBe(1)
 })
 
 test('usage mode counts tokens, not dollars', () => {
   const s = session('a', when(2026, 12, 17), 9, { tokens_by_kind: { input: 10, output: 5, cache_read: 0, cache_write_5m: 0, cache_write_1h: 0 } as never, tokens_by_model_kind: { 'claude-opus-5-5': { input: 10, output: 5 } } })
   const cols = periodColumns([s], 'model', 'month', 'usage')
-  expect(total(cols[11].parts)).toBe(15)
+  expect(total(cols[11]!.parts)).toBe(15)
 })
 
 test('no sessions with a time gives no columns', () => {
