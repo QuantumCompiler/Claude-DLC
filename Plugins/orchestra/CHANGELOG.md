@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.61.0
+
+- **A yes to a destructive or outward call follows the action, not the whole command.** The call id is made from the
+  step that trips the gate (a recursive file removal of named folders, a pull request creation), so one approval
+  covers the same action asked again alone or inside a longer command, and a different action gets a new id. (The
+  Config gate already keyed on the guarded files, the MR gate on the pull request.)
+
 ## 0.60.0
 
 - **The Budget, Escalation and Fix-round gates are built.** They sit on the run limits (`playbook.max_usd`,

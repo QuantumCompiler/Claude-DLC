@@ -211,6 +211,22 @@ def _ident(gate: str, subject: str) -> str:
     return hashlib.sha1(f"{gate}\0{subject}".encode()).hexdigest()[:10]
 
 
+_STEPS = re.compile(r"\s*(?:&&|\|\||;|\n)\s*")
+
+
+def _step_at(command: str, pos: int) -> str:
+    """The step of a command (between && || ; and line breaks) that holds the text at `pos`, with its white space
+    made even. A call's id is made from this step, not from the whole command: the same action asked again, alone or
+    inside a longer command, gets the same id, so one yes covers it."""
+    start = 0
+    for m in _STEPS.finditer(command):
+        if m.start() >= pos:
+            break
+        start = m.end()
+    end = _STEPS.search(command, max(pos, start))
+    return " ".join(command[start:end.start() if end else len(command)].split())
+
+
 def _mode(ctx, gate: str) -> str:
     return ctx.settings.get(f"gates.{gate}.mode", "off")
 
@@ -275,7 +291,7 @@ def destructive(event: dict, ctx) -> Decision:
                         f"the command does something that cannot be undone ({hit.group(0).strip()})",
                         _notify(ctx, "destructive"),
                         ["run it as written", "run a safer form", "do not run it"], "destructive",
-                        _ident("destructive", command))
+                        _ident("destructive", _step_at(command, hit.start())))
     return Decision(gate="destructive")
 
 
@@ -413,15 +429,17 @@ def _outward_category(event: dict, ctx) -> tuple[str, str] | None:
     if tool == "Bash":
         command = str(data.get("command", ""))
         for category, rx in _OUTWARD_BASH:
-            if rx.search(command):
+            hit = rx.search(command)
+            if hit:
                 if category == "post" and _only_loopback(command):
                     continue  # a request to this machine does not leave it
-                return category, command
+                return category, _step_at(command, hit.start())
         remote = _push_remote(command)
         if remote is not None:
             allowed = ["origin", *ctx.settings.get("gates.outward.allow_repos", [])]
             if not any(a and (remote == a or a in remote) for a in allowed):
-                return "other_repos", command
+                push = re.search(r"\bpush\b", command)
+                return "other_repos", _step_at(command, push.start() if push else 0)
         return None
     if tool in RELAY_TOOLS:
         return None  # talking to another Claude session is the relay the gates themselves ask for
