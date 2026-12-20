@@ -90,6 +90,19 @@ const CHOICE_LABELS: Record<string, string> = {
 
 const ACTION_TONES: Record<string, 'neutral' | 'warn' | 'accent' | 'bad'> = { allow: 'neutral', warn: 'warn', ask: 'accent', deny: 'bad' }
 
+// A setting's plain name: the table above, else "<Gate> gate: mode" for a mode key, else the key itself.
+function labelOf(key: string): string {
+  if (LABELS[key]) return LABELS[key]
+  const m = /^gates\.([a-z_]+)\.mode$/.exec(key)
+  const gate = m && GATES.find(g => g.id === m[1])
+  return gate ? `${gate.name} gate: mode` : key
+}
+
+// A value in words: a gate mode as its choice label ("Ask (stop and ask)"), anything else as it is.
+function valueText(key: string, text: string): string {
+  return key.endsWith('.mode') && MODE_LABELS[text] ? MODE_LABELS[text] : text
+}
+
 function asText(kind: Row['kind'], v: unknown): string {
   if (kind === 'bool') return v === true ? 'on' : 'off'
   if (kind === 'list') return Array.isArray(v) ? v.join(', ') : String(v)
@@ -182,7 +195,7 @@ export function Gates() {
   }
 
   function decide(keys: string[], revoke: boolean) {
-    const names = keys.map(k => LABELS[k] || k).join(', ')
+    const names = keys.map(labelOf).join(', ')
     setAccepting(true)
     post<Described>('api/gates/accept', { keys, revoke }).then(d => {
       setDescribed(d)
@@ -301,7 +314,7 @@ export function Gates() {
                   <span>A project file tried to loosen these gates. They stay as they are until you accept them.</span>
                   {pending.map(r => (
                     <Stack key={r.key} row gap={2} align="center" wrap>
-                      <span><strong>{LABELS[r.key] || r.key}</strong>: this project asks for <Mono>{r.pending_value ?? ''}</Mono>, now <Mono>{asText(r.kind, r.value)}</Mono></span>
+                      <span><strong>{labelOf(r.key)}</strong>: this project asks for <Mono>{valueText(r.key, r.pending_value ?? '')}</Mono>, now <Mono>{valueText(r.key, asText(r.kind, r.value))}</Mono></span>
                       {!remote && <Button variant="quiet" size="s" disabled={accepting} onClick={() => decide([r.key], false)}>Accept for this project</Button>}
                     </Stack>
                   ))}
