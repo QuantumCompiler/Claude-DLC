@@ -58,7 +58,7 @@ def prepare(data):
         'Write only the findings file, and change no other file.\n')
     return {'agents': [{'id': 'challenge', 'agent': 'challenge', 'prompt': prompt, 'required': True,
                         'model': want.get('model') or MODEL}],
-            'read_dirs': [str(root), str(run)], 'write_dir': str(run),
+            'read_dirs': [str(root)], 'write_dir': str(run),
             'result': {'run_dir': str(run), 'spec': str(spec), 'keep': bool(want.get('keep'))}}
 
 

@@ -120,7 +120,7 @@ class PackSteps(unittest.TestCase):
         agent, = self.prep['agents']
         self.assertEqual((agent['agent'], agent['required'], agent['model']), ('challenge', True, 'claude-opus-5-6'))
         self.assertEqual(self.prep['write_dir'], str(self.run_dir))
-        self.assertIn(str(self.root.resolve()), self.prep['read_dirs'])
+        self.assertEqual(self.prep['read_dirs'], [str(self.root.resolve())])   # the engine refuses the write folder as a read folder too
         self.assertTrue(str(self.run_dir / 'findings.json') in agent['prompt'])
         self.assertFalse(self.run_dir.is_relative_to(self.root))
 
