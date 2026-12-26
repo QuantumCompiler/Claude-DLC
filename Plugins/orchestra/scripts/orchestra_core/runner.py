@@ -214,7 +214,8 @@ def spent_usd(state: dict) -> Decimal | None:
 
 def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = None,
           agent_fn=run_agent, check_fn=None, gate_fn=None, spent_fn=None,
-          max_usd=None, max_fix_rounds: int | None = None, confirm_step_up: bool | None = None) -> dict:
+          max_usd=None, max_fix_rounds: int | None = None, confirm_step_up: bool | None = None,
+          pgate_fn=None) -> dict:
     """Carry the run to its end. `agent_fn`, `check_fn`, `gate_fn` and `spent_fn` are seams for tests.
 
     The run's limits (read them with `playbook.limits(state)`):
@@ -229,6 +230,8 @@ def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = 
         check_fn = run_check
     if gate_fn is None:
         gate_fn = run_gate
+    if pgate_fn is None:
+        pgate_fn = run_persona_gate
     if spent_fn is None:
         spent_fn = spent_usd
     if max_usd is not None or max_fix_rounds is not None or confirm_step_up is not None:
@@ -297,6 +300,41 @@ def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = 
         if nxt.get("agent") and nxt["mode"] in ("fix", "step_up"):  # the Fix-round and Escalation notices
             with pb.update(data_dir, session) as box:
                 cost_gates.before_stage(box["data"], _settings(data_dir, box["data"]), data_dir, nxt["mode"])
+        if nxt.get("persona_gate") is not None:  # a persona's gate, after the review that passed
+            i = nxt["persona_gate"]
+            pg = state["pgates"][i]
+            who = f"{pg['persona']} {pg['routine']}"
+            with pb.update(data_dir, session) as box:
+                box["data"]["runner_stage"] = {"mode": f"review gate ({who})", "since": pb._now()}
+            _log(data_dir, session, action="stage", stage="review", mode="persona gate", agent=who)
+            try:
+                result = pgate_fn(state, i, data_dir, review_model)
+                with pb.update(data_dir, session) as box:
+                    verdict, issues = pb.persona_gate_verdict(box["data"]["pgates"][i], result)
+            except (RunnerError, pb.PlaybookError) as exc:
+                failures += 1
+                with pb.update(data_dir, session) as box:
+                    st = box["data"]
+                    _gate_sessions(st, getattr(exc, "sessions", []))
+                    if failures >= AGENT_ATTEMPTS:  # a gate that cannot run is never a pass
+                        st["aborted"] = True
+                        pb._finish(st, f"the {who} gate failed {failures} times: {exc}")
+                _log(data_dir, session, action="gate_failed", detail=str(exc)[:300])
+                continue
+            failures = 0
+            with pb.update(data_dir, session) as box:
+                st = box["data"]
+                g = st["pgates"][i]
+                keep = ("level", "title", "file", "start_line", "end_line")
+                found = [{k: f.get(k) for k in keep} for f in result["findings"]]
+                g["runs"].append({"run_id": result["run_id"], "findings": found,
+                                  "blocking": [f for f in found if f["level"] in g["blocks"]]})
+                _gate_sessions(st, result.get("sessions"))
+                pb.after_persona_gate(st, i, verdict, issues)
+                if st["done"]:
+                    _log(data_dir, session, action="finished", outcome=st["outcome"])
+            _log(data_dir, session, action="gate", run=result["run_id"], verdict=verdict, gate=who)
+            continue
         if nxt.get("agent") and nxt["mode"] == "review" and gate and not gate.get("fell_back"):
             if gate_fn is run_gate and not gate_available():
                 with pb.update(data_dir, session) as box:
@@ -496,6 +534,37 @@ def run_gate(state: dict, data_dir: Path, model: str | None) -> dict:
         raise failed(f"the review's findings could not be read ({exc}; see {folder})") from None
     return {"run_id": result["run_id"], "sessions": sessions, "counts": found.get("counts") or result.get("counts"),
             "findings": found.get("findings", [])}
+
+
+def run_persona_gate(state: dict, i: int, data_dir: Path, model: str | None) -> dict:
+    """Run persona gate `i`'s job pack (`<persona>:<routine>`) on the engine and wait for it. The pack's script steps
+    print a `result` of {"findings": [...]}; with none, or a pack that does not pass, this raises RunnerError."""
+    from . import packs
+
+    g = state["pgates"][i]
+    pack = f"{g['persona']}:{g['routine']}"
+    want = pb.state_run_dir(state, data_dir) / f"pgate-{i + 1}-{len(g['runs']) + 1}.json"
+    want.write_text(json.dumps({"repo": state["project"], "base": state["base_commit"], "routine": g["routine"],
+                                "files": state["rules"].get("file_entries") or [],
+                                "context": [p for p in (state.get("inventory_path"), state.get("brief_path")) if p]}, indent=2))
+    try:
+        run = packs.start(data_dir, pack, want, state.get("caller_session") or state["session"], model, state["project"])
+        out = packs.wait(data_dir, run, GATE_POLL_S)
+        while out["status"] == "running":
+            out = packs.wait(data_dir, run, GATE_POLL_S)
+    except packs.PackError as exc:
+        raise RunnerError(str(exc)) from None
+    sessions = [s["session"] for s in (packs._load_state(packs.run_dir(data_dir, run)) or {}).get("sessions") or []]
+    if out["status"] != "pass":
+        exc = RunnerError(f"{pack} ended {out['status']}: {out.get('error') or 'no reason given'}")
+        exc.sessions = sessions
+        raise exc
+    result = out.get("result")
+    if not isinstance(result, dict) or not isinstance(result.get("findings"), list):
+        exc = RunnerError(f"{pack} returned no findings list")
+        exc.sessions = sessions
+        raise exc
+    return {"run_id": run, "sessions": sessions, "findings": result["findings"]}
 
 
 def _gate_sessions(state: dict, sessions) -> None:

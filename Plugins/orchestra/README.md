@@ -163,7 +163,7 @@ An **implementation routine** is a TOML file:
 | `skills` | Its implementation skills, by name |
 | `check` | Required. The check commands |
 | `check_timeout`, `max_rounds` | Like `--check-timeout` and `--max-rounds` |
-| `review_gate` | `"foundry <routine>"` (`"counsel-review <routine>"` still works): Foundry reviews the change, its `review` job run on Orchestra's engine |
+| `review_gate` | `"foundry <routine>"` (`"counsel-review <routine>"` still works): Foundry reviews the change, its `review` job run on Orchestra's engine. More lines (or `;`) add a persona's gate after it, such as `atelier ui-review`: the persona must list the routine under `gates` in its `persona.json` and have a job pack of that name. Critical and medium findings go back to a fix round, low ones only warn; a gate that cannot run or returns no findings is never a pass. One-turn builds only |
 | `notes` | A paragraph put before the job |
 | `files` | Paths every implementation of it includes |
 | `inventory` | `"run"` (default) or `"skip"` for small implementations |

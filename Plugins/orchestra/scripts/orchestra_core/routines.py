@@ -525,10 +525,10 @@ def build_rules(routine: dict, used: list[dict], job: str, job_title: str, files
     rules["file_entries"] = entries
     rules["files"] = "\n".join(f"- `{e}`" for e in entries)
     rules["check_commands"] = list(rf.get("check_commands") or routine["check"])
-    gate = rf.get("counsel_routine")
-    if not gate and routine.get("review_gate"):
-        gate = playbook.parse_review_gate(routine["review_gate"])
-    rules["counsel_routine"] = gate
+    gate, extra = rf.get("counsel_routine"), list(rf.get("persona_gates") or [])
+    if not (gate or extra) and routine.get("review_gate"):
+        gate, extra = playbook.parse_review_gates(routine["review_gate"])
+    rules["counsel_routine"], rules["persona_gates"] = gate, extra
     return rules
 
 
@@ -582,7 +582,7 @@ def check(project: Path | None, data_dir: Path, name: str | None = None) -> list
             if r.get("review_gate"):
                 from . import playbook
                 try:
-                    playbook.parse_review_gate(r["review_gate"])
+                    playbook.check_persona_gates(playbook.parse_review_gates(r["review_gate"])[1])
                 except playbook.PlaybookError as exc:
                     problems.append(f"Routine {n!r}: {exc}")
         elif r["kind"] == "flow":

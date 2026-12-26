@@ -487,9 +487,12 @@ class GateTest(unittest.TestCase):
         self.assertEqual(pb.parse_review_gate("foundry sovereign"), "sovereign")
         self.assertEqual(pb.parse_review_gate("- `counsel-review default`"), "default")
         self.assertIsNone(pb.parse_review_gate(""))
-        for bad in ("counsel sovereign", "counsel-review a\ncounsel-review b"):
+        for bad in ("counsel-review a\ncounsel-review b",):
             with self.assertRaises(pb.PlaybookError):
                 pb.parse_review_gate(bad)
+        # a name that is not Foundry is a persona's gate, refused where the persona cannot be found
+        with self.assertRaises(pb.PlaybookError):
+            pb.check_persona_gates(pb.parse_review_gates("counsel sovereign")[1])
         self.assertEqual(self.st["gate"]["routine"], "sovereign")
         self.assertEqual(self.st["max_reviews"], 3)
         (self.base / "plain.md").write_text(CHECK_RULES)
