@@ -21,6 +21,7 @@ type Described = {
   environment: string | null
   settings: Row[]
   remote: boolean
+  problems?: string[]
 }
 type Scope = 'user' | 'project'
 type Status = { text: string; kind: 'ok' | 'bad' } | null
@@ -217,6 +218,7 @@ export function Settings() {
       <PageHeader title="Settings" />
       <Stack gap={4}>
         {loadError && <Banner tone="bad">{loadError}</Banner>}
+        {described?.problems?.map(problem => <Banner key={problem} tone="warn"><span style={{ overflowWrap: 'anywhere' }}>{problem}</span></Banner>)}
         {!described && !loadError && <Progress label="Loading…" />}
         {described && (
           <>

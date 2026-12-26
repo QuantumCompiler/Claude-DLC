@@ -484,6 +484,12 @@ def start(data_dir: Path, pack: str, input_file: Path, session: str | None, mode
     """Check the pack, make the run, start `pack-run` detached. Returns the run id. The project (if any) is kept
     in the state, so the run reads the project's settings. The run's dollar cap is `max_usd` when given, else the
     lower of the pack file's `max_usd` and the user's limit (`run_cap`); none is no cap."""
+    if max_usd is None:
+        from . import settings as cfg
+
+        refusal = cfg.spend_refusal(cfg.load(data_dir, Path(project) if project else None)["problems"])
+        if refusal:
+            raise PackError(f"The run could not start: {refusal}")
     loaded = load_pack(pack)
     cap = run_cap(data_dir, loaded.get("max_usd") if isinstance(loaded, dict) else None, max_usd, project)
     try:

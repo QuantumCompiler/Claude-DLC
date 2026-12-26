@@ -42,12 +42,11 @@ class SettingsEditTest(unittest.TestCase):
             with self.assertRaises(cfg.SettingsError, msg=(key, text)):
                 cfg.parse_value(key, text)
 
-    def test_loader_refuses_wrong_types(self):
+    def test_loader_skips_and_names_wrong_types(self):
         for bad in ['{"gate.read_min_bytes": "50000"}', '{"enabled": 1}', '{"digest.min_file_lines": true}',
                     '{"filter.noisy_commands": "make"}', '{"roles.main": 3}']:
             (self.data / "settings.json").write_text(bad)
-            with self.assertRaises(cfg.SettingsError, msg=bad):
-                cfg.load(self.data, self.project, environ={})
+            self.assertEqual(len(cfg.load(self.data, self.project, environ={})["problems"]), 1, bad)
 
     def test_describe(self):
         (self.data / "settings.json").write_text('{"roles.draft": "Composer"}')

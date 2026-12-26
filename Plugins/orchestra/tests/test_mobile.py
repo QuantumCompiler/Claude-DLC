@@ -76,11 +76,10 @@ class MobileTest(unittest.TestCase):
         self.assertEqual(out["cost"], {"usd": 1.75})
         self.assertIsNone(out["error"])
 
-    def test_a_broken_settings_file_is_an_error_field_and_exit_zero(self):
+    def test_a_broken_settings_file_is_skipped_and_exit_zero(self):
         (self.data / "settings.json").write_text("{not json")
         code, text, out = self.run_command()
         self.assertEqual(code, 0)
-        self.assertTrue(out["error"])
         self.assertNotIn("token", text)
         self.assertNotIn('"code"', text)
         self.assertEqual(out["phone"]["on"], False)

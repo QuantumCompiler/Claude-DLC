@@ -4,6 +4,8 @@ My custom [Claude Code](https://claude.com/claude-code) skills and plugins, kept
 
 ## Install everything
 
+Orchestra and Foundry need Python 3.11 or later as `python3`; the installer says if yours is older.
+
 From the root of a clone, `scripts/install.sh` does a fresh install into Claude Code:
 
 ```bash

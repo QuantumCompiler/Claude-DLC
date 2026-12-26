@@ -18,6 +18,27 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import pycheck  # noqa: E402
+
+
+def _old_python(argv: list) -> int:
+    """The command line on an old Python: say why, in the form the caller reads, and do nothing else."""
+    words = [a for i, a in enumerate(argv) if not a.startswith("-") and (i == 0 or argv[i - 1] not in ("--data", "--project"))]
+    command = words[0] if words else ""
+    if command == "statusbar":
+        print(json.dumps({"disabled": False, "error": pycheck.message(), "roles": {}, "skipped_at": None}))
+        return 0
+    if command == "status":
+        version = json.loads((Path(__file__).resolve().parents[1] / ".claude-plugin" / "plugin.json").read_text())
+        print(f"Orchestra {version['version']}")
+        print(f"Python:      {pycheck.found()} ({sys.executable})  TOO OLD")
+    print(pycheck.message())
+    return 0 if command in ("status", "info", "run-start") else 1
+
+
+if __name__ == "__main__" and pycheck.too_old():  # before any import that needs a newer Python
+    sys.exit(_old_python(sys.argv[1:]))
+
 from orchestra_core import appdata, conduct, controller, events, flows, ledger, packs, playbook, routines, runner, runs, servers, statusbar  # noqa: E402
 from orchestra_core import automation  # noqa: E402
 from orchestra_core import digest as dg  # noqa: E402
@@ -46,6 +67,7 @@ def cmd_status(args) -> int:
     print(f"Orchestra {cfg.plugin_version()}")
     print(f"State:       {state}  (from {sources['enabled']})")
     print(f"Data folder: {data_dir}")
+    print(f"Python:      {pycheck.found()} ({sys.executable})")
     project = _project(args)
     by_hand = list(values["read_directly"])
     auto = [p for p in dg.auto_marked(data_dir, project) if p not in by_hand]
@@ -57,6 +79,10 @@ def cmd_status(args) -> int:
             print(f"  {path}  (marked automatically: read in full again after Digest)")
     else:
         print(f"Marked 'read directly' in {project}: none")
+    if loaded["problems"]:
+        print("Settings that could not be used:")
+        for problem in loaded["problems"]:
+            print(f"  {cfg.warning(problem)}")
     print("Thresholds in force:")
     for key in ("gate.read_min_bytes", "gate.quiet_start_reads", "digest.min_file_lines",
                 "filter.min_output_lines", "filter.noisy_commands"):
@@ -265,6 +291,16 @@ def _automation_stop(args, data_dir, values, now=None) -> int | None:
     return 1
 
 
+def _spend_stop(loaded: dict, what: str, argv: list) -> bool:
+    """Say why a paid run may not start on a settings problem. A `--max-usd` given for it is its own limit."""
+    if any("--max-usd" in str(a) for a in argv):
+        return False
+    refusal = cfg.spend_refusal(loaded["problems"])
+    if refusal:
+        print(f"{what} could not start: {refusal}")
+    return refusal is not None
+
+
 def cmd_playbook_start(args) -> int:
     data_dir, loaded = _settings(args)
     project = Path(args.project or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()).resolve()
@@ -274,6 +310,8 @@ def cmd_playbook_start(args) -> int:
     stopped = _automation_stop(args, data_dir, loaded["values"])
     if stopped is not None:
         return stopped
+    if _spend_stop(loaded, "Orchestra playbook", args.rest):
+        return 0
     try:
         state = playbook.start(data_dir, args.session, project, args.rest, loaded["values"])
     except playbook.PlaybookError as exc:
@@ -298,6 +336,8 @@ def cmd_build_start(args) -> int:
     stopped = _automation_stop(args, data_dir, loaded["values"])
     if stopped is not None:
         return stopped
+    if _spend_stop(loaded, "Orchestra playbook", args.rest):
+        return 0
     try:
         state = playbook.start_build(data_dir, args.session, Path(os.getcwd()).resolve(), args.rest, loaded["values"])
     except playbook.PlaybookError as exc:
@@ -413,6 +453,8 @@ def cmd_flow_start(args) -> int:
     stopped = _automation_stop(args, data_dir, loaded["values"])
     if stopped is not None:
         return stopped
+    if _spend_stop(loaded, "Orchestra flow", []):
+        return 1
     inputs = {}
     for pair in args.input:
         key, eq, value = pair.partition("=")
@@ -483,6 +525,9 @@ def _print_flow_report(data_dir: Path, state: dict) -> int:
 def cmd_flow_resume(args) -> int:
     """Answer a paused flow, or take up one that failed or stopped; starts its process again."""
     data_dir = cfg.resolve_data_dir(args.data)
+    before = flows.load(data_dir, args.run)
+    if before and _spend_stop(cfg.load(data_dir, Path(before["project"])), "Orchestra flow", []):
+        return 1
     try:
         state = flows.resume(data_dir, args.run, args.answer)
     except flows.FlowError as exc:
