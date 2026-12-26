@@ -51,11 +51,11 @@ FAKE_CLAUDE = textwrap.dedent('''\
 class AgentSpecTest(unittest.TestCase):
     def test_build_agents(self):
         d = runner.agent_spec("foundry:implement")
-        self.assertEqual(d["model"], "claude-sonnet-5-6")
+        self.assertEqual(d["model"], "sonnet")
         self.assertEqual(d["tools"], ["Read", "Write", "Edit", "Grep", "Glob"])
         self.assertIn("FILES:", d["prompt"])
         self.assertIsNone(runner.agent_spec("foundry:implement-review")["model"])  # inherit: the caller's model
-        self.assertEqual(runner.agent_spec("foundry:inventory")["model"], "claude-haiku-5-5")
+        self.assertEqual(runner.agent_spec("foundry:inventory")["model"], "haiku")
 
     def test_command_pins_tools_and_model(self):
         spec = runner.agent_spec("foundry:implement-review")
@@ -104,12 +104,19 @@ class RunAgentEnvTest(unittest.TestCase):
         data.mkdir()
         if settings is not None:
             (data / "settings.json").write_text(json.dumps(settings))
-        env = {k: v for k, v in os.environ.items() if k not in runner.CACHE_5M_ENV}
+        env = {k: v for k, v in os.environ.items() if k not in runner.CACHE_5M_ENV
+               and not k.startswith("ANTHROPIC_DEFAULT_") and k != "CLAUDE_CODE_SUBAGENT_MODEL_FORCE"}
         env.update(CLAUDE_PLUGIN_DATA=str(data), ORCHESTRA_CLAUDE_BIN="claude")
         with unittest.mock.patch.dict(os.environ, env, clear=True), \
                 unittest.mock.patch.object(runner.subprocess, "Popen", self.Proc):
             runner.run_agent("foundry:inventory", "p", str(tmp), None, tmp / "err.log")
         return self.started
+
+    def test_the_family_becomes_the_approved_id_in_both_places(self):
+        cmd = self.run_stage(None)["cmd"]
+        approved = json.loads((ROOT / "config" / "models.json").read_text())["families"]["haiku"]
+        self.assertEqual(cmd[cmd.index("--model") + 1], approved)
+        self.assertEqual(json.loads(cmd[cmd.index("--agents") + 1])["orchestra-stage"]["model"], approved)
 
     def test_off_by_default(self):
         started = self.run_stage(None)

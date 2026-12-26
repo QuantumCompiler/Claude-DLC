@@ -25,7 +25,6 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from . import project_key as pkey  # a copy: Shared/projects/sync.py writes it
-from .model_names import model_with_id  # a copy: Shared/models/sync.py writes it
 
 # The readers are Foundry's agents; the cache and the hooks stay here (decision 13).
 READER = "foundry:digest"
@@ -115,25 +114,16 @@ def installed() -> bool:
     return True
 
 
-def agent_model(tier: str) -> str:
-    m = re.search(r"^model:\s*(\S+)\s*$", agent_file(tier).read_text(), re.MULTILINE)
-    return m.group(1) if m else "inherit"
-
-
 def model_override(tier: str, setting: str) -> tuple[str | None, str]:
-    """(value for the Agent tool's per-call `model`, or None; the model that will run).
+    """(value for the Agent tool's per-call `model`, or None; the model asked for).
 
-    Claude Code's per-call model takes aliases only; a full id comes from the agent file.
+    Claude Code's per-call model takes aliases only, so a full id is not passed: Orchestra's mod applies it when the
+    agent starts.
     """
     if setting in ALIASES:
         return setting, setting
-    fixed = agent_model(tier)
-    if setting != fixed:
-        raise DigestRequestError(
-            f"Orchestra setting asks for reader model '{model_with_id(setting)}', but the agent file pins '{model_with_id(fixed)}' and "
-            "Claude Code only accepts an alias per call. Use an alias, or change the agent file."
-        )
-    return None, fixed
+    agent_file(tier)  # Digest is not offered without its readers
+    return None, setting
 
 
 def instructions_version(tier: str) -> str:

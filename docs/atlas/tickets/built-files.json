@@ -1,11 +1,11 @@
 {
  "plugin": "0.5.2",
- "commit": "7f909f1f5435cbe985d1ab40964da5df68e65a11",
- "sources": "9520cfc3feba2e9b0972048e037a4d4ee2abf0e54d93c62096d1a208f38b7922",
+ "commit": "c6f1c8ba6d2dea671e19179bae90c78167bc43c7",
+ "sources": "2e03ba1c8baf21f64ee4c0f07fd8e9fc49e91cf0e869d35a06d3d2b55ebb426a",
  "summary": {
   "closed": 78,
   "total": 115,
-  "building": "Nested roles 1.0",
+  "building": "Models 1.0",
   "needs_you": 0
  },
  "files": [

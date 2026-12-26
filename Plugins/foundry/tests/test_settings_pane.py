@@ -1,6 +1,10 @@
 import contextlib
 import io
 import json
+import os
+import tempfile
+from pathlib import Path
+from unittest import mock
 
 from support import DataDirCase
 
@@ -35,7 +39,11 @@ class SettingsPaneTest(DataDirCase):
         self.assertIn('default', rows['routine']['options'])
         self.assertEqual(rows['reviewer_model']['value'], 'inherit')
         self.assertEqual(rows['hunter_model']['options'], ['inherit', 'fable', 'opus', 'sonnet', 'haiku'])  # most capable first
-        self.assertEqual(rows['hunter_model']['labels']['opus'], 'Opus 5.6')
+        with tempfile.TemporaryDirectory() as hub, mock.patch.dict(os.environ, {'CLAUDE_HUB_DIR': hub}):
+            self.assertEqual(self.rows()['hunter_model']['labels']['opus'], 'Opus')  # no approved model known
+            (Path(hub) / 'models.json').write_text('{"approved": {"opus": "claude-opus-9-1"}}')
+            labels = self.rows()['hunter_model']['labels']
+            self.assertEqual((labels['opus'], labels['sonnet']), ('Opus 9.1', 'Sonnet'))
         self.assertEqual(set(rows['reviewer_model']['labels']), set(rows['reviewer_model']['options']))  # every choice is named
         self.assertFalse(rows['mode']['set'])
         self.assertNotIn('skills', settings.describe())

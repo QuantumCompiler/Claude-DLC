@@ -14,7 +14,7 @@ import compass  # noqa: E402
 
 MAX_SPEC_BYTES = 300_000
 MAX_FINDINGS = 20
-MODEL = 'claude-opus-5-6'
+MODEL = 'opus'
 FIELDS = ('title', 'blurb')
 AGENT_KEYS = {'level', 'kind', 'title', 'section', 'quote', 'line', 'blurb', 'fix', 'needs_decision'}
 

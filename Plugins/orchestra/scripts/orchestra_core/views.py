@@ -254,7 +254,7 @@ def activity(data_dir: Path, describe, project: str | None = None) -> list[dict]
     key = keys_for(data_dir)
     out = []
     for e in reversed(controller.read_events(data_dir)):
-        if e.get("part") not in ("gate", "filter", "digest"):
+        if e.get("part") not in ("gate", "filter", "digest", "models"):
             continue
         own = key(e.get("project"), e.get("project_key"))
         if project and own != project:

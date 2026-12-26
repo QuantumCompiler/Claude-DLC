@@ -45,6 +45,7 @@ from orchestra_core import digest as dg  # noqa: E402
 from orchestra_core import flavor  # noqa: E402
 from orchestra_core import gates  # noqa: E402
 from orchestra_core import mobile  # noqa: E402
+from orchestra_core import models  # noqa: E402
 from orchestra_core import phone  # noqa: E402
 from orchestra_core import project_key  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
@@ -236,6 +237,8 @@ WHY = {
         "request": "the request was malformed or too general", "model_setting": "the model setting is unusable"}.get(e["reason"], e["reason"]) + ".",
     ("digest", "answered"): lambda e: f"Digest's {e['tier']} answered about {e['file']} ({e['confidence']})" + (", saved to its cache" if e.get("cached") else "") + ".",
     ("digest", "read_after_digest"): lambda e: f"{e['file']} was read in full after Digest (time {e['count']}); this counts against Digest" + (" and the file is now marked 'read directly'" if e.get("marked") else "") + ".",
+    ("models", "not_applied"): lambda e: f"{e['agent']} ran on {', '.join(model_name(m) for m in e['ran'])}, not "
+        f"{model_name(e['wanted'])}: Orchestra could not set its model.",
 }
 
 
@@ -253,7 +256,8 @@ def describe_event(e: dict, values: dict) -> str:
 def cmd_why(args) -> int:
     data_dir, loaded = _settings(args)
     values = loaded["values"]
-    evs = [e for e in controller.read_events(data_dir) if e.get("session") == args.session and e.get("part") in ("gate", "filter", "digest")]
+    evs = [e for e in controller.read_events(data_dir)
+           if e.get("session") == args.session and e.get("part") in ("gate", "filter", "digest", "models")]
     if not evs:
         print("Gatekeeper and Digest made no decisions in this session (reads under the size threshold are not logged).")
         return 0
@@ -333,13 +337,14 @@ def cmd_playbook_start(args) -> int:
     return 0
 
 
-def _stage_model(agent: str, fallback: str) -> str:
-    """The name of the model an agent file pins, or `fallback` when the file cannot be read or pins none."""
+def _stage_model(agent: str, fallback: str, data_dir: Path) -> str:
+    """The name of the model an agent file asks for, a family as its approved model, or `fallback` when the file cannot
+    be read or names none."""
     try:
         model = runner.agent_spec(agent)["model"]
     except (runner.RunnerError, OSError):
         return fallback
-    return model_name(model) if model else fallback
+    return model_name(models.resolve(model, data_dir, os.environ)) if model else fallback
 
 
 def cmd_build_start(args) -> int:
@@ -371,8 +376,8 @@ def cmd_build_start(args) -> int:
         print(f"  note: this replaces an unfinished run in this session ({state['replaced_unfinished']})")
     skip = state.get("inventory_path") and state["next"].get("mode") != "inventory"
     inventory = ("inventory skipped by the routine" if skip
-                 else f"inventory ({_stage_model('foundry:inventory', 'cheap model')})")
-    print(f"  stages: {inventory}, brief, draft ({_stage_model('foundry:draft', 'mid-tier model')}), check, "
+                 else f"inventory ({_stage_model('foundry:inventory', 'cheap model', data_dir)})")
+    print(f"  stages: {inventory}, brief, draft ({_stage_model('foundry:draft', 'mid-tier model', data_dir)}), check, "
           f"review (this session's model), fix (at most {state['max_rounds']} rounds), report")
     print(f"  check, in {state['project']} (each command stopped after {state['check_timeout_s']} s): "
           + " && ".join(r["check_commands"]))
@@ -383,7 +388,7 @@ def cmd_build_start(args) -> int:
             st["one_turn"] = True
             st["review_model"] = runner.caller_model(args.session)
             if st.get("gate"):
-                st["gate"]["model"] = loaded["values"]["playbook.counsel_model"] or st["review_model"] or "claude-sonnet-5-6"
+                st["gate"]["model"] = loaded["values"]["playbook.counsel_model"] or st["review_model"] or "sonnet"
             state = st
         runner.launch(data_dir, args.session)
         print("  one turn: Orchestra's runner carries out every stage in the background (each agent a headless "
@@ -392,7 +397,8 @@ def cmd_build_start(args) -> int:
             print(f"  review gate: {g['persona']} {g['routine']} runs after the review passes; findings rated "
                   f"{', '.join(g['blocks'])} go back to a fix round, low ones are listed in the report.")
         if state.get("gate"):
-            print(f"  review gate: Foundry {state['gate']['routine']} on {model_name(state['gate']['model'])} reviews the "
+            gate_model = model_name(models.resolve(state["gate"]["model"], data_dir, os.environ))
+            print(f"  review gate: Foundry {state['gate']['routine']} on {gate_model} reviews the "
                   f"change; findings rated {', '.join(state['gate']['fix_levels'])} go back to a fix round, the "
                   "rest are listed in the report.")
         print()
@@ -765,7 +771,14 @@ def cmd_conduct(args) -> int:
         model = runner.caller_model(args.session) if args.session else None
     verify = (f'python3 "{Path(__file__).resolve()}" --data "{data_dir_of(args)}" --project "{_project(args)}" '
               f"verify --routine {args.routine}") if args.routine else ""
-    print(conduct.rules(loaded["values"], routine, verify, model))
+    print(conduct.rules(loaded["values"], routine, verify, model, data_dir_of(args)))
+    return 0
+
+
+def cmd_model_for(args) -> int:
+    """JSON for the mod: which model an agent of these plugins is to run on."""
+    print(json.dumps(models.for_agent(args.agent, args.model, cfg.resolve_data_dir(args.data), _project(args),
+                                      os.environ)))
     return 0
 
 
@@ -1034,6 +1047,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--session", required=True)
     p.add_argument("--since", type=float, default=0.0, help="session start, seconds since the epoch")
     sub.add_parser("mobile", help="JSON for the button on the iPhone (used by the mod)")
+    p = sub.add_parser("model-for", help="JSON: the model an agent is to run on (used by the mod)")
+    p.add_argument("--agent", required=True, help="<plugin>:<name>")
+    p.add_argument("--model", help="the model the call itself asked for")
     p = sub.add_parser("probe", help="TEMPORARY: the phone probe's log (used by the mod); --read prints its last 40 lines")
     p.add_argument("--line", help="a line to append, with a timestamp")
     p.add_argument("--read", action="store_true", help="print the log's last 40 lines")
@@ -1136,7 +1152,7 @@ def main(argv: list[str] | None = None) -> int:
                 "flow-report": cmd_flow_report,
                 "playbook-next": cmd_playbook_next, "tune": cmd_tune, "why": cmd_why,
                 "app-data": cmd_app_data, "statusbar": cmd_statusbar, "mobile": cmd_mobile, "probe": cmd_probe, "conduct": cmd_conduct, "routines": cmd_routines, "verify": cmd_verify, "info": cmd_info, "settings": cmd_settings, "servers": cmd_servers,
-                "flavor": cmd_flavor}
+                "flavor": cmd_flavor, "model-for": cmd_model_for}
     try:
         return handlers[args.command](args)
     except (cfg.SettingsError, ledger.LedgerError) as exc:

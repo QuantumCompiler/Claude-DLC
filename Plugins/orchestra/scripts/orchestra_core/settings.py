@@ -427,6 +427,32 @@ def _as_text(value) -> str:
     return str(value)
 
 
+def _model_options(data_dir: Path) -> list[dict]:
+    """The choices of a *_model setting: each family's approved model, then every priced id."""
+    from . import ledger, models  # only describe() needs them
+    from .model_names import model_name  # a copy: Shared/models/sync.py writes it
+
+    approved = models.approved(data_dir)
+    options = []
+    for family in models.FAMILIES:
+        name, title = model_name(approved[family]), family.capitalize()
+        options.append({"value": family, "label": f"{title}: approved ({name.removeprefix(title + ' ')})"})
+    try:
+        ids = list(ledger.load_rates()["models"])
+    except ledger.LedgerError:
+        ids = list(approved.values())
+    return options + [{"value": i, "label": model_name(i)} for i in ids]
+
+
+def _with_value(options: list[dict], value: str) -> list[dict]:
+    """The options, with the value in force added when it is none of them."""
+    if any(o["value"] == value for o in options):
+        return options
+    from .model_names import model_name
+
+    return [{"value": value, "label": model_name(value) if value else "The calling session's model"}, *options]
+
+
 def describe(data_dir: Path, project_dir: Path | None = None, environ=None) -> dict:
     """Every setting with its value in force, default, source, each scope's override and its comment."""
     environ = os.environ if environ is None else environ
@@ -450,6 +476,10 @@ def describe(data_dir: Path, project_dir: Path | None = None, environ=None) -> d
         "comment": entry["comment"],
         **({"choices": list(CHOICES[key])} if key in CHOICES else {}),
     } for key, entry in spec.items()]
+    options = _model_options(data_dir)
+    for row in rows:
+        if row["key"].endswith("_model"):
+            row["options"] = _with_value(options, row["value"])
     return {
         "scopes": {"user": str(data_dir / USER_SETTINGS_NAME),
                    "project": str(project_dir / PROJECT_SETTINGS_REL) if project_dir else None},

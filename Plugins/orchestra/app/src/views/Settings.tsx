@@ -15,6 +15,8 @@ type Row = {
   readonly: boolean
   comment?: string
   choices?: string[]
+  /** The choices of a model setting, with their names. */
+  options?: { value: string; label: string }[]
 }
 type Described = {
   scopes: { user: string; project: string | null }
@@ -25,8 +27,6 @@ type Described = {
 }
 type Scope = 'user' | 'project'
 type Status = { text: string; kind: 'ok' | 'bad' } | null
-
-const MODELS = ['claude-haiku-5-5', 'claude-sonnet-5-6', 'claude-sonnet-5-5', 'claude-opus-5-6', 'claude-opus-5-5', 'claude-fable-5-2']
 
 const GROUPS: { title: string; test: (k: string) => boolean }[] = [
   { title: 'Switches', test: k => k === 'enabled' || k === 'digest.enabled' || k === 'gatekeeper.enabled' },
@@ -150,9 +150,10 @@ export function Settings() {
     if (row.choices) {
       return <Select label={label} value={value} disabled={ro} options={row.choices.map(c => ({ value: c, label: CHOICE_LABELS[c] ?? c }))} onChange={e => setEdit(row, e.target.value)} />
     }
-    if (/_model$/.test(row.key)) {
-      const models = MODELS.includes(value) ? MODELS : [value, ...MODELS]
-      return <Select label={label} value={value} disabled={ro} options={models.map(m => ({ value: m, label: modelName(m) }))} onChange={e => setEdit(row, e.target.value)} />
+    if (row.options) {
+      // an edit, or one scope's value, may be none of the choices: keep it selectable
+      const options = row.options.some(o => o.value === value) ? row.options : [{ value, label: modelName(value) }, ...row.options]
+      return <Select label={label} value={value} disabled={ro} options={options} onChange={e => setEdit(row, e.target.value)} />
     }
     return (
       <TextField

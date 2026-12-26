@@ -7,6 +7,8 @@
 //   app's browser pane itself, with no model call. Where there is no browser pane, the visible command
 //   (/orchestra:info open --open <url>) opens it. Without the app, /orchestra:create settings shows the
 //   settings as text.
+// - Models: an agent of this repository's plugins starts on the approved model of its family, or the one its
+//   call or a setting pins (`orchestra.py model-for`, src/models.ts).
 // - The old command names (src/oldnames.ts, removed in 0.13.0): answered here for two releases.
 // Every use of `$` stays in this file: the engine follows `$` only into functions declared here.
 import type { EngineInterface, Register, Timer } from 'claude-code'
@@ -16,6 +18,7 @@ import { notice, oldName, renamed, typedByPerson, typedLine, typedOld } from '..
 import type { OldName } from '../src/oldnames'
 import { mobileLines, mobileStale } from '../src/mobile'
 import type { MobileLine, MobileState } from '../src/mobile'
+import { modelForArgs, namedModel, notSet, ranAsAsked, setsModel } from '../src/models'
 import { BROWSER, answerText, tabFor } from '../src/pane'
 import { SKIPPED_FOR, orchestraAgent, statusWord } from '../src/statusline'
 import type { BarState } from '../src/statusline'
@@ -138,6 +141,17 @@ async function refresh($: EngineInterface): Promise<void> {
 
 function failed(what: string, error: unknown): string {
   return `${what}: ${error instanceof Error ? error.message : String(error)}`
+}
+
+/** The model `orchestra.py model-for` names for an agent, or undefined when nothing is to be changed. */
+async function modelFor($: EngineInterface, agent: string, model: string | undefined): Promise<string | undefined> {
+  const py = await locatePython($)
+  const ran = await $.process.run(
+    [py.path, `${py.root}/scripts/orchestra.py`, ...(cwd === undefined ? [] : ['--project', cwd]), ...modelForArgs(agent, model)],
+    { env: py.env, timeoutMs: 15_000 },
+  )
+  if (ran.exitCode !== 0) throw new Error(`orchestra.py model-for exited ${ran.exitCode}`)
+  return namedModel(ran.stdout)
 }
 
 /** The settings page's server: the one already running, or a new one; resolves once it listens. */
@@ -309,6 +323,23 @@ export const register: Register = on => {
       void refresh($)
     }
   })
+
+  // The agent's model is set as it starts. A spawn is never refused or failed: on a problem it goes on as it was.
+  on('agent.spawn', async ($, e, next) => {
+    if (!setsModel(e)) return next(e)
+    let model: string | undefined
+    try {
+      model = await modelFor($, e.subagentType, e.model)
+    } catch (error) {
+      $.ui.log(failed('orchestra model', error), { to: 'debug' })
+      $.ui.toast(notSet(e.subagentType))
+      return next(e)
+    }
+    if (model === undefined) return next(e)
+    const started = await next({ ...e, model })
+    if (started.deny === undefined && !ranAsAsked(model, started.model)) $.ui.toast(notSet(e.subagentType, model, started.model))
+    return started
+  }).catch(($, e, next) => next(e))
 
   // `/orchestra:info open` and `/orchestra:create settings` (bare) open the app in the browser pane with no
   // model call. With `--open <url>` (the fallback below) or any other arguments, the skill takes them.

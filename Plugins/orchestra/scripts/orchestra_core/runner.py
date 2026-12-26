@@ -29,7 +29,7 @@ import uuid
 from decimal import Decimal
 from pathlib import Path
 
-from . import cost_gates, ledger
+from . import cost_gates, ledger, models
 from . import playbook as pb
 from .digest import log_event
 
@@ -144,8 +144,10 @@ def run_agent(agent: str, prompt: str, cwd: str, model: str | None, log_path: Pa
     if not binary:
         raise RunnerError("the claude command is not on PATH")
     spec = agent_spec(agent)
+    data = os.environ.get("CLAUDE_PLUGIN_DATA")  # drive() and a flow set it from their data folder
+    spec = {**spec, "model": models.resolve(spec["model"], data, os.environ)}  # a family becomes its approved id
     sid = str(uuid.uuid4())
-    cmd = agent_command(spec, sid, model, binary)
+    cmd = agent_command(spec, sid, models.resolve(model, data, os.environ), binary)
     env = {**os.environ, "ORCHESTRA_PLAYBOOK": "1", "ORCHESTRA_HEADLESS_STAGE": "1"}
     if cache_5m_enabled(project=cwd):
         env.update(CACHE_5M_ENV)

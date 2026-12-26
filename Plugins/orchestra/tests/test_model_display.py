@@ -23,7 +23,6 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import orchestra  # noqa: E402
 from orchestra_core import conduct, ledger, packs, runner  # noqa: E402
-from orchestra_core import digest as dg  # noqa: E402
 from orchestra_core.model_names import model_name  # noqa: E402
 
 RAW_ID = re.compile(r"claude-[a-z]+-[0-9][a-z0-9-]*")
@@ -68,11 +67,6 @@ class PrintedTextTest(unittest.TestCase):
         for session in ("claude-opus-5-5", "claude-sonnet-5-5", None):
             with self.subTest(session=session):
                 self.assertNamed("\n".join(conduct.routine_lines(routine, "", session)))
-
-    def test_digest_model_setting_error(self):
-        with self.assertRaises(dg.DigestRequestError) as caught:
-            dg.model_override("reader", "claude-opus-5-5")
-        self.assertNamed(str(caught.exception))
 
     def test_pack_estimate_note(self):
         priced = {"usd": Decimal(1), "estimated_usd": Decimal(1), "estimated": ["s1"], "unknown": []}

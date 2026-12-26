@@ -5,7 +5,9 @@ Standard library only. No model calls.
 
 from __future__ import annotations
 
-from . import personas
+import os
+
+from . import models, personas
 from .model_names import model_name, model_with_id  # a copy: Shared/models/sync.py writes it
 from .settings import PLUGIN_ROOT
 
@@ -50,7 +52,7 @@ def _persona_builds(pid: str, title: str) -> str:
             "for the item")
 
 
-def routine_lines(routine: dict, verify_cmd: str, session_model: str | None) -> list[str]:
+def routine_lines(routine: dict, verify_cmd: str, session_model: str | None, data_dir=None) -> list[str]:
     unit = routine["unit"]
     lines = ["", f"Conduct routine {routine['name']} ({routine.get('source', '?')}: {routine.get('path')}):"]
     if routine.get("description"):
@@ -100,7 +102,8 @@ def routine_lines(routine: dict, verify_cmd: str, session_model: str | None) -> 
                      + "; ".join(routine["verify"]) + ". Tell the user only what it confirms; send a failed claim back.")
     want = routine.get("conductor_model")
     if want:
-        if session_model and session_model != want:
+        want = models.resolve(want, data_dir, os.environ)  # a family is compared as its approved model
+        if session_model and not models.same(want, session_model):
             lines.append(f"- This routine's conductor runs on {model_with_id(want)}; this session runs on "
                          f"{model_name(session_model)}. The "
                          "conductor only starts sessions, relays and checks, so a cheaper model is enough. Before "
@@ -130,7 +133,8 @@ def units_text(routine: dict) -> str:
     return "\n".join(lines)
 
 
-def rules(values: dict, routine: dict | None = None, verify_cmd: str = "", session_model: str | None = None) -> str:
+def rules(values: dict, routine: dict | None = None, verify_cmd: str = "", session_model: str | None = None,
+          data_dir=None) -> str:
     values = with_routine(values, routine)
     unit = values["conduct.unit"].strip()
     lines = [
@@ -171,7 +175,7 @@ def rules(values: dict, routine: dict | None = None, verify_cmd: str = "", sessi
     else:
         lines.append(f"- No standing permission to start the next {unit}: ask the user first.")
     if routine:
-        lines += routine_lines(routine, verify_cmd, session_model)
+        lines += routine_lines(routine, verify_cmd, session_model, data_dir)
     lines += ["", "Brief for each nested session (send it as the prompt, with <TITLE> and <TASK> filled in):",
               "---", brief(unit, values["conduct.merge_without_asking"], (routine or {}).get("branch_rule")), "---"]
     return "\n".join(lines)

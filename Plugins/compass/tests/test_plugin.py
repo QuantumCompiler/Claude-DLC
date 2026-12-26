@@ -30,7 +30,7 @@ class ManifestTests(unittest.TestCase):
 
     def test_depends_on_orchestra_and_allows_its_marketplace(self):
         self.assertEqual(self.plugin['dependencies'],
-                         [{'name': 'orchestra', 'marketplace': 'orchestra-local', 'version': '>=0.78.0'}])
+                         [{'name': 'orchestra', 'marketplace': 'orchestra-local', 'version': '>=0.81.0'}])
         self.assertEqual(self.market['allowCrossMarketplaceDependenciesOn'], ['orchestra-local'])
 
     def test_persona_declares_its_routine_job_and_files(self):
