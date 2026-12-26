@@ -4,7 +4,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 SKILLS = ROOT / 'skills'
 ATLAS = ROOT / 'scripts' / 'atlas.py'
 LINK = re.compile(r'\[[^\]]*\]\(([^)\s]+)\)')
-COMMAND = re.compile(r'atlas\.py"?\s+([a-z][a-z-]*)(?:\s+([a-z]+))?')
+COMMAND = re.compile(r'atlas\.py"?\s+([a-z][a-z-]*)(?:\s+([a-z][a-z-]*))?')
 
 
 def front_matter(path):
@@ -55,7 +55,7 @@ class CommandTests(unittest.TestCase):
         seen = set()
         for f in skill_files():
             for sub, action in COMMAND.findall(f.read_text(encoding='utf-8')):
-                seen.add((sub, action if sub == 'queue' and action in ('next', 'init', 'new') else ''))
+                seen.add((sub, action if sub == 'queue' and action in ('next', 'init', 'new', 'priorities', 'apply-priorities') else ''))
         self.assertTrue({s for s, _ in seen} >= {'gate', 'plan', 'published', 'status', 'build', 'serve', 'queue', 'check'})
         for sub, action in sorted(seen):
             cmd = [sys.executable, str(ATLAS), sub] + ([action] if action else []) + ['--help']
