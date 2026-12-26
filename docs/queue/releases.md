@@ -112,10 +112,18 @@ New Claude models without editing five plugins. Build order: one way of showing 
 
 state: open
 
+Kept for later: nothing here is built until Foundry's ordinary QA is (the user, 2026-12-26).
+
 `/foundry:run pentest`: security testing of your own plugins' local web and MCP servers, and of secrets leaking into logs, in a sandboxed copy. The sandbox proof (98) goes first; if it fails, the rest waits for the user's decision about a container. Then the approval and step limits in Orchestra (99, 100), the broker (101), the checks and sample app (102), the run (103), the page and retest (104), tickets from findings (105) and the first real run (106).
 
 ## Foundry Pentest 1.1
 
 state: open
 
-After 1.0: prompt injection, hooks and gates and built pages (107), and scanners as leads (108).
+Kept for later, with 1.0. After 1.0: prompt injection, hooks and gates and built pages (107), and scanners as leads (108).
+
+## Nested roles 1.0
+
+state: open
+
+Three levels of sessions: the Conductor, a Lead per plugin for each release or job, and Drafter sessions under each Lead (docs/nested-roles-design.md). Build order: the Drafter gate (109), the Lead rules (110) and rounds (111), then the bench (112), then the hub tree (113) and the plugins' activity words (114). Ticket 115, a gate bug, can go at any time. Until 109 to 111 ship, sessions work as they do today.
