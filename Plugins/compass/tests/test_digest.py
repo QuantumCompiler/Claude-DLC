@@ -50,7 +50,7 @@ class Steps(unittest.TestCase):
 
     def test_only_the_copies_are_readable_and_only_out_is_writable(self):
         agent, = self.prep['agents']
-        self.assertEqual((agent['agent'], agent['required'], agent['model']), ('digest', True, 'claude-sonnet-5-5'))
+        self.assertEqual((agent['agent'], agent['required'], agent['model']), ('digest', True, 'claude-sonnet-5-6'))
         self.assertEqual(self.prep['read_dirs'], [str(self.run_dir / 'in')])
         self.assertEqual(self.prep['write_dir'], str(self.run_dir / 'out'))
         self.assertEqual(sorted(p.name for p in (self.run_dir / 'in').iterdir()), ['F1.md', 'F2.txt'])
