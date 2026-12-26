@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.79.0
+
+- **A bad setting costs only itself.** A wrong type, an out-of-range value or an unknown key used to stop every hook silently, switching all gates off. Now that one setting falls back (a project's to your own value, then the default), everything else applies, and you are told once a session which file and setting is wrong; `/orchestra:info status`, the status line and the Settings page show it until fixed. A file that is not a JSON object is skipped whole. Saving still refuses bad values.
+- **A paid run does not start on a bad spending limit**, unless you give `--max-usd`.
+- A whole number written as `3.0` is accepted.
+- A hook that fails says so once a session instead of only logging it.
+
 ## 0.78.2
 
 - **An old Python is said plainly.** Orchestra needs Python 3.11. Under an older `python3` its hooks used to crash, leaving the gates off unnoticed. Now they do nothing, block nothing, and say so once a session; the status line and command line say why; `/orchestra:info status` shows the Python in use; `install.sh` warns.

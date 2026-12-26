@@ -79,6 +79,10 @@ def cmd_status(args) -> int:
             print(f"  {path}  (marked automatically: read in full again after Digest)")
     else:
         print(f"Marked 'read directly' in {project}: none")
+    if loaded["problems"]:
+        print("Settings that could not be used:")
+        for problem in loaded["problems"]:
+            print(f"  {cfg.warning(problem)}")
     print("Thresholds in force:")
     for key in ("gate.read_min_bytes", "gate.quiet_start_reads", "digest.min_file_lines",
                 "filter.min_output_lines", "filter.noisy_commands"):
@@ -287,6 +291,16 @@ def _automation_stop(args, data_dir, values, now=None) -> int | None:
     return 1
 
 
+def _spend_stop(loaded: dict, what: str, argv: list) -> bool:
+    """Say why a paid run may not start on a settings problem. A `--max-usd` given for it is its own limit."""
+    if any("--max-usd" in str(a) for a in argv):
+        return False
+    refusal = cfg.spend_refusal(loaded["problems"])
+    if refusal:
+        print(f"{what} could not start: {refusal}")
+    return refusal is not None
+
+
 def cmd_playbook_start(args) -> int:
     data_dir, loaded = _settings(args)
     project = Path(args.project or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()).resolve()
@@ -296,6 +310,8 @@ def cmd_playbook_start(args) -> int:
     stopped = _automation_stop(args, data_dir, loaded["values"])
     if stopped is not None:
         return stopped
+    if _spend_stop(loaded, "Orchestra playbook", args.rest):
+        return 0
     try:
         state = playbook.start(data_dir, args.session, project, args.rest, loaded["values"])
     except playbook.PlaybookError as exc:
@@ -320,6 +336,8 @@ def cmd_build_start(args) -> int:
     stopped = _automation_stop(args, data_dir, loaded["values"])
     if stopped is not None:
         return stopped
+    if _spend_stop(loaded, "Orchestra playbook", args.rest):
+        return 0
     try:
         state = playbook.start_build(data_dir, args.session, Path(os.getcwd()).resolve(), args.rest, loaded["values"])
     except playbook.PlaybookError as exc:
@@ -435,6 +453,8 @@ def cmd_flow_start(args) -> int:
     stopped = _automation_stop(args, data_dir, loaded["values"])
     if stopped is not None:
         return stopped
+    if _spend_stop(loaded, "Orchestra flow", []):
+        return 1
     inputs = {}
     for pair in args.input:
         key, eq, value = pair.partition("=")
@@ -505,6 +525,9 @@ def _print_flow_report(data_dir: Path, state: dict) -> int:
 def cmd_flow_resume(args) -> int:
     """Answer a paused flow, or take up one that failed or stopped; starts its process again."""
     data_dir = cfg.resolve_data_dir(args.data)
+    before = flows.load(data_dir, args.run)
+    if before and _spend_stop(cfg.load(data_dir, Path(before["project"])), "Orchestra flow", []):
+        return 1
     try:
         state = flows.resume(data_dir, args.run, args.answer)
     except flows.FlowError as exc:

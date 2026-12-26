@@ -203,8 +203,16 @@ def kind(default) -> str:
     return "str"
 
 
+def _whole(value, default):
+    """3.0 written for a whole-number setting is 3."""
+    if kind(default) == "int" and isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value
+
+
 def _check_type(key: str, value, default, where: str) -> None:
     want = kind(default)
+    value = _whole(value, default)
     ok = {
         "bool": isinstance(value, bool),
         "int": isinstance(value, int) and not isinstance(value, bool) and value >= 0,
@@ -238,6 +246,8 @@ def parse_value(key: str, text: str):
         return raw.lower() in _ON
     if want == "int":
         least = 1 if key in AT_LEAST_ONE else 0
+        if raw.endswith(".0"):
+            raw = raw[:-2]
         if not raw.isdigit() or int(raw) < least:
             raise SettingsError(f"{key} must be a whole number, {least} or more, not {text!r}")
         if key in AT_MOST and int(raw) > AT_MOST[key]:
@@ -266,7 +276,73 @@ def _load_overrides(path: Path, known: dict) -> dict:
         raise SettingsError(f"{path} names unknown settings: {', '.join(unknown)}")
     for key, value in data.items():
         _check_type(key, value, known[key], str(path))
-    return data
+    return {key: _whole(value, known[key]) for key, value in data.items()}
+
+
+# Settings that decide whether a paid run has a dollar limit: a run does not start while one of them is wrong.
+SPEND_KEYS = {"playbook.max_usd", "gates.budget.cap_usd", "gates.budget.mode", "flows.budget_usd"}
+
+
+def _spends(key: str) -> bool:
+    """A limit's own key, or an unknown one that looks meant as a limit (misspelt, or written as nested objects)."""
+    return key in SPEND_KEYS or "usd" in key or "budget" in key or key in ("playbook", "gates", "flows")
+
+
+def _problem(path, key, what, data=None) -> dict:
+    try:
+        stat = os.stat(path)
+        stamp = f"{stat.st_mtime_ns}:{stat.st_size}"
+    except (OSError, TypeError):
+        stamp = ""
+    return {"file": str(path), "setting": key, "what": what, "stamp": stamp,
+            "spend": key is None or _spends(key)}
+
+
+def _read_overrides(path: Path, known: dict) -> tuple[dict, list]:
+    """One file's usable values and what is wrong with the rest. A bad setting costs only itself; a file that
+    cannot be read as a JSON object is skipped whole. Never raises, never rewrites the file."""
+    try:
+        if not path.is_file():
+            return {}, []
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError) as exc:
+        return {}, [_problem(path, None, f"cannot be read ({type(exc).__name__})")]
+    except (ValueError, RecursionError) as exc:
+        return {}, [_problem(path, None, f"is not valid JSON ({exc})")]
+    if not isinstance(data, dict):
+        return {}, [_problem(path, None, "does not hold a JSON object of setting: value pairs")]
+    good, problems = {}, []
+    for key, value in data.items():
+        if key not in known:
+            problems.append(_problem(path, key, "is not an Orchestra setting"))
+            continue
+        try:
+            _check_type(key, value, known[key], str(path))
+        except SettingsError as exc:
+            problems.append(_problem(path, key, str(exc).split(f"{key} ", 1)[-1]))
+            continue
+        good[key] = _whole(value, known[key])
+    return good, problems
+
+
+def warning(problem: dict) -> str:
+    """One problem as the user reads it: the file, the setting, what is wrong and what is used instead."""
+    if problem["setting"] is None:
+        return (f"{problem['file']} {problem['what']}: the whole file is skipped until it is fixed; "
+                "your other settings file and the defaults apply.")
+    name = f"{problem['file']}: {problem['setting']} {problem['what']}"
+    if "using" not in problem:
+        return f"{name}; it is ignored."
+    return f"{name}; using {json.dumps(problem['using'])} ({problem['from']}) until it is fixed."
+
+
+def spend_refusal(problems: list) -> str | None:
+    """Why a paid run may not start: a spending limit, or a file that may hold one, is wrong. None when fine."""
+    bad = [warning(p) for p in problems if p["spend"]]
+    if not bad:
+        return None
+    return ("a spending limit cannot be read, and Orchestra will not run without it. Fix it, or give --max-usd. "
+            + " ".join(bad))
 
 
 def resolve_data_dir(explicit: str | None = None) -> Path:
@@ -301,11 +377,13 @@ def load(data_dir: Path, project_dir: Path | None = None, environ=None) -> dict:
     """Return the effective settings, where each came from, and the project overrides waiting for a yes."""
     environ = os.environ if environ is None else environ
     defaults = load_defaults()
-    layers = [("user", _load_overrides(data_dir / USER_SETTINGS_NAME, defaults),
-               f"user ({data_dir / USER_SETTINGS_NAME})")]
+    user, problems = _read_overrides(data_dir / USER_SETTINGS_NAME, defaults)
+    layers = [("user", user, f"user ({data_dir / USER_SETTINGS_NAME})")]
     if project_dir is not None:
         path = project_dir / PROJECT_SETTINGS_REL
-        layers.append(("project", _load_overrides(path, defaults), f"project ({path})"))
+        project, more = _read_overrides(path, defaults)
+        problems += more
+        layers.append(("project", project, f"project ({path})"))
 
     def accept(scope, key, value, current):
         return not (scope == "project" and _pending(current, project_dir, key, value))
@@ -317,9 +395,18 @@ def load(data_dir: Path, project_dir: Path | None = None, environ=None) -> dict:
         settings["enabled"] = switch in _ON
         sources["enabled"] = f"environment (ORCHESTRA={switch})"
     elif switch:
-        raise SettingsError(f"ORCHESTRA={switch!r} is not understood; use on or off")
+        problems.append({"file": "The environment", "setting": "ORCHESTRA", "stamp": switch, "spend": False,
+                         "what": f"is {switch!r}, not on or off"})
 
-    return {"values": settings, "sources": sources, "pending": pending}
+    for problem in problems:
+        key = problem["setting"]
+        if key in settings:
+            source = sources[key]
+            problem["using"] = settings[key]
+            problem["from"] = "your own setting" if source.startswith("user") else (
+                "the default" if source == "default" else "the other file")
+
+    return {"values": settings, "sources": sources, "pending": pending, "problems": problems}
 
 
 def _scope_path(data_dir: Path, project_dir: Path | None, scope: str) -> Path:
@@ -346,8 +433,8 @@ def describe(data_dir: Path, project_dir: Path | None = None, environ=None) -> d
     loaded = load(data_dir, project_dir, environ)
     spec = json.loads(DEFAULTS_FILE.read_text())["settings"]
     defaults = load_defaults()
-    user = _load_overrides(data_dir / USER_SETTINGS_NAME, defaults)
-    project = _load_overrides(project_dir / PROJECT_SETTINGS_REL, defaults) if project_dir else {}
+    user = _read_overrides(data_dir / USER_SETTINGS_NAME, defaults)[0]
+    project = _read_overrides(project_dir / PROJECT_SETTINGS_REL, defaults)[0] if project_dir else {}
     switch = environ.get("ORCHESTRA", "").strip().lower()
     rows = [{
         "key": key,
@@ -367,6 +454,7 @@ def describe(data_dir: Path, project_dir: Path | None = None, environ=None) -> d
         "scopes": {"user": str(data_dir / USER_SETTINGS_NAME),
                    "project": str(project_dir / PROJECT_SETTINGS_REL) if project_dir else None},
         "environment": f"ORCHESTRA={switch}" if switch else None,
+        "problems": [warning(p) for p in loaded["problems"]],
         "settings": rows,
     }
 
