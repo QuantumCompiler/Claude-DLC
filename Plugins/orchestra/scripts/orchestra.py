@@ -332,6 +332,9 @@ def cmd_build_start(args) -> int:
         runner.launch(data_dir, args.session)
         print("  one turn: Orchestra's runner carries out every stage in the background (each agent a headless "
               "session that starts small); this session only waits for the report.")
+        for g in state.get("pgates") or []:
+            print(f"  review gate: {g['persona']} {g['routine']} runs after the review passes; findings rated "
+                  f"{', '.join(g['blocks'])} go back to a fix round, low ones are listed in the report.")
         if state.get("gate"):
             print(f"  review gate: Foundry {state['gate']['routine']} on {state['gate']['model']} reviews the "
                   f"change; findings rated {', '.join(state['gate']['fix_levels'])} go back to a fix round, the "
@@ -339,7 +342,7 @@ def cmd_build_start(args) -> int:
         print()
         print(runner.wait_instruction(state, data_dir))
         return 0
-    if state.get("gate"):
+    if state.get("gate") or state.get("pgates"):
         print("  note: the review gate runs only in one-turn implementations; this run uses Orchestra's own reviewer.")
     print(playbook.instruction(state, data_dir))
     return 0

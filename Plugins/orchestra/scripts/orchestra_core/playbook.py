@@ -118,24 +118,64 @@ def parse_rules(text: str, kind: str = "port", require: bool = True) -> dict:
     for k in ("job", "inventory", "draft", "review", "open_questions", "files", "review_gate"):
         rules.setdefault(k, "")
     if kind == "build":
-        rules["counsel_routine"] = parse_review_gate(rules["review_gate"])
+        rules["counsel_routine"], rules["persona_gates"] = parse_review_gates(rules["review_gate"])
         rules["file_entries"] = file_entries(rules["files"])
         if not rules["file_entries"] and (require or rules["files"]):
             raise PlaybookError("The '## Files' section names no files.")
     return rules
 
 
-def parse_review_gate(text: str) -> str | None:
-    """'## Review gate' -> the Foundry routine it names ('foundry sovereign' -> 'sovereign')."""
-    lines = [re.sub(r"^[-*+]\s+", "", ln.strip()).strip("`").strip() for ln in text.splitlines()
+GATE_LINE = re.compile(r"([A-Za-z0-9][A-Za-z0-9_-]*)\s+([A-Za-z0-9_.-]+)")
+PERSONA_BLOCKS = ("critical", "medium")  # the levels that stop a persona's gate; low only warns
+
+
+def parse_review_gates(text: str) -> tuple[str | None, list[dict]]:
+    """'## Review gate' -> (the Foundry routine or None, the persona gates in order). Foundry's line, when there is
+    one, comes first: 'foundry sovereign' then 'atelier ui-review'. A persona gate is {'persona', 'routine'}."""
+    lines = [re.sub(r"^[-*+]\s+", "", ln.strip()).strip("`").strip() for ln in text.replace(";", "\n").splitlines()
              if ln.strip() and not ln.strip().startswith(("```", "#"))]
-    if not lines:
-        return None
-    m = re.fullmatch(r"(?:foundry|counsel-review)\s+([A-Za-z0-9_.-]+)", lines[0])
-    if not m or len(lines) > 1:
-        raise PlaybookError("'## Review gate' takes one line: foundry <routine>, such as 'foundry sovereign' ('counsel-review <routine>' "
-                            "still works).")
-    return m.group(1)
+    counsel, extra = None, []
+    for i, line in enumerate(lines):
+        m = GATE_LINE.fullmatch(line)
+        if not m:
+            raise PlaybookError("'## Review gate' takes lines of '<plugin> <routine>', such as 'foundry sovereign' "
+                                "('counsel-review <routine>' still works), then a persona's gate such as 'atelier ui-review'.")
+        who, routine = m.groups()
+        if who in ("foundry", "counsel-review"):
+            if i or counsel:
+                raise PlaybookError("'## Review gate': Foundry's gate is one line and comes first; a persona's gates follow it.")
+            counsel = routine
+        else:
+            extra.append({"persona": who, "routine": routine})
+    seen = [(g["persona"], g["routine"]) for g in extra]
+    if len(set(seen)) != len(seen):
+        raise PlaybookError("'## Review gate' names the same gate twice.")
+    return counsel, extra
+
+
+def parse_review_gate(text: str) -> str | None:
+    """'## Review gate' -> the Foundry routine it names ('foundry sovereign' -> 'sovereign'); None when it names none."""
+    return parse_review_gates(text)[0]
+
+
+def check_persona_gates(extra: list[dict]) -> None:
+    """A persona's gate runs only if that persona is installed, lists the routine under `gates` and has a job pack
+    of the same name. Raises PlaybookError, so that a gate that cannot run is never taken for a pass."""
+    from . import personas  # late: personas imports settings
+
+    for g in extra:
+        root = personas.find(g["persona"])
+        label = f"{g['persona']} {g['routine']}"
+        if root is None:
+            raise PlaybookError(f"Review gate '{label}': no persona {g['persona']} is installed or beside Orchestra.")
+        try:
+            meta = json.loads((root / "persona.json").read_text())
+        except (OSError, ValueError):
+            raise PlaybookError(f"Review gate '{label}': {g['persona']}'s persona.json cannot be read.") from None
+        if g["routine"] not in (meta.get("gates") or []):
+            raise PlaybookError(f"Review gate '{label}': {g['persona']} does not list {g['routine']} under its gates.")
+        if not isinstance((meta.get("jobs") or {}).get(g["routine"]), str):
+            raise PlaybookError(f"Review gate '{label}': {g['persona']} has no job pack named {g['routine']}.")
 
 
 def file_entries(text: str) -> list[str]:
@@ -440,6 +480,12 @@ def start_build(data_dir: Path, session_id: str, cwd: Path, argv: list[str], set
         state["max_reviews"] = max(state["max_reviews"], settings.get("playbook.counsel_max_reviews", 3))
     elif routine.get("review") == "skip":
         state["max_reviews"] = 0  # the check alone decides; a gate, when one is asked for, still runs
+    extra = rules.get("persona_gates") or []
+    if extra:
+        check_persona_gates(extra)  # a gate that cannot run stops the start: it is never taken for a pass
+        # each runs, in order, once the review before it passes; low findings only warn
+        state["pgates"] = [{**g, "blocks": list(PERSONA_BLOCKS), "runs": [], "verdict": None} for g in extra]
+        state["max_reviews"] = max(state["max_reviews"], settings.get("playbook.counsel_max_reviews", 3)) + len(extra)
     cost_gates.start_limits(state, settings, data_dir)
     _stamp_project(state, data_dir)
     rules_rel = _rules_rel(state)
@@ -735,6 +781,8 @@ def after_inventory(state: dict, text: str, data_dir: Path) -> None:
 
 def after_draft(state: dict, mode: str) -> None:
     state["changed_since_review"] = True
+    for g in state.get("pgates") or []:
+        g["verdict"] = None  # changed code goes past every persona gate again
     state["next"] = {"check": True}
 
 
@@ -760,12 +808,73 @@ def after_review(state: dict, verdict: str, issues: str) -> None:
     state["reviews"] += 1
     state["changed_since_review"] = False
     state["review_history"].append({"verdict": verdict, "issues": issues[:6000], "t": _now()})
-    if verdict == "pass":
+    if verdict == "pass" and state.get("pgates"):
+        if state.get("one_turn"):
+            state["next"] = {"persona_gate": 0, "mode": "review"}
+        else:  # only Orchestra's runner runs a persona's gate: no run ends as passed without it
+            state["aborted"] = True
+            _finish(state, "the persona review gate runs only in one-turn builds, so it did not run")
+    elif verdict == "pass":
         _finish(state, "check passed and the reviewer accepted the draft")
     elif state["rounds"] < state["max_rounds"]:
         state["next"] = {"agent": agent_for(state, "draft"), "mode": "fix", "from": "review"}
     else:
         _finish(state, "the reviewer asked for changes but no fix rounds are left" + cost_gates.ask_rounds_text(state))
+
+
+def after_persona_gate(state: dict, i: int, verdict: str, issues: str) -> None:
+    """A persona gate's verdict: the next gate, the end of the run, or a fix round that goes back through the check
+    and every review."""
+    g = state["pgates"][i]
+    g["verdict"] = verdict
+    if verdict == "pass":
+        if i + 1 < len(state["pgates"]):
+            state["next"] = {"persona_gate": i + 1, "mode": "review"}
+        else:
+            _finish(state, "check passed and the reviewer and the persona gates accepted the draft")
+        return
+    state["reviews"] += 1
+    state["changed_since_review"] = False
+    state["review_history"].append({"verdict": verdict, "issues": f"[{g['persona']} {g['routine']}]\n{issues}"[:6000], "t": _now()})
+    if state["rounds"] < state["max_rounds"]:
+        state["next"] = {"agent": agent_for(state, "draft"), "mode": "fix", "from": "review"}
+    else:
+        _finish(state, f"the {g['persona']} gate asked for changes but no fix rounds are left" + cost_gates.ask_rounds_text(state))
+
+
+def persona_gate_verdict(g: dict, result: dict) -> tuple[str, str]:
+    """A persona gate's findings -> 'pass' or 'fix' and the issues for the fix round. Raises PlaybookError when the
+    result carries no usable findings list: no verdict is never a pass."""
+    found = result.get("findings") if isinstance(result, dict) else None
+    if not isinstance(found, list) or not all(isinstance(f, dict) and f.get("level") in LEVELS for f in found):
+        raise PlaybookError(f"the {g['persona']} gate returned no usable findings, so it has no verdict")
+    blocking = [f for f in found if f["level"] in g["blocks"]]
+    if not blocking:
+        return "pass", "(none)"
+    out = []
+    for n, f in enumerate(blocking[:8], 1):
+        item = f"{n}. {f.get('file')}:{f.get('start_line')}-{f.get('end_line')} [{f['level']}] {f.get('title')}: {str(f.get('blurb', '')).strip()}"
+        if f.get("fix"):
+            item += "\n   Suggested fix: " + str(f["fix"]).strip()[:600]
+        out.append(item)
+    if len(blocking) > 8:
+        out.append(f"({len(blocking) - 8} more of these levels; fix the ones above first)")
+    return "fix", "\n".join(out)
+
+
+def persona_gate_lines(state: dict) -> list[str]:
+    lines = []
+    for g in state.get("pgates") or []:
+        if not g["runs"]:
+            lines.append(f"Review gate: {g['persona']} {g['routine']}: never ran")
+            continue
+        last = g["runs"][-1]
+        lines.append(f"Review gate: {g['persona']} {g['routine']}, {len(g['runs'])} run(s), last {last['run_id']}: "
+                     + ("passed" if g["verdict"] == "pass" else "still blocked" if last.get("blocking") else "not passed"))
+        for f in last.get("findings", []):
+            if f["level"] not in g["blocks"] or g["verdict"] != "pass":
+                lines.append(f"  {f['level'].title()}: {f.get('file')}:{f.get('start_line')}-{f.get('end_line')} {f.get('title')}")
+    return lines
 
 
 def begin_round(state: dict, mode: str) -> None:
@@ -988,6 +1097,8 @@ def passed(state: dict) -> bool:
     g = state.get("gate")
     if g and not g.get("fell_back") and g["runs"] and g["runs"][-1].get("blocking"):
         return False  # the gate's last word was blocking findings: fixed or not, no review has passed them
+    if any(g.get("verdict") != "pass" for g in state.get("pgates") or []):
+        return False  # a persona's gate asked for changes, or never ran: no one has passed the change
     return "no fix rounds are left" not in (state.get("outcome") or "")
 
 
@@ -1052,6 +1163,7 @@ def report(state: dict, data_dir: Path, costs: dict | None, cost_error: str | No
     if scope_line:
         lines.append(scope_line)
     lines += gate_report_lines(state)
+    lines += persona_gate_lines(state)
     if costs is not None:
         run = {k: Decimal(v) for k, v in costs.items() if k != "before"}
         total = sum(run.values(), Decimal(0))

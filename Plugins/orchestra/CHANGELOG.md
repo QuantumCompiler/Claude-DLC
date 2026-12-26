@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.74.0
+
+- **Any persona can supply a review gate.** `review_gate` takes more lines after Foundry's: `foundry sovereign` then
+  `atelier ui-review`. A persona's gate runs only if the persona is installed, lists the routine under `gates` in its
+  `persona.json` and has a job pack of the same name; the gate runs that pack after the review passes, in order, and
+  its script steps print `result: {"findings": [...]}`. Critical and medium findings go back to a fix round (low ones
+  only warn) and every gate then runs again. A gate that cannot run, fails twice or returns no findings list ends the
+  run as not passed, never as a pass. Foundry's `foundry <routine>` and `counsel-review <routine>` lines work as before.
+  Persona gates run in one-turn builds; a build run in the session ends as not passed rather than skip them.
+
 ## 0.73.1
 
 - **Always-loaded text is under the 600-token budget.** The descriptions of `conduct`, `create`, `info`, `routines` and `run`

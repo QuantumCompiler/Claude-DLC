@@ -87,7 +87,7 @@ job_drop_sections = ["Comments"]
 | `skills` | the implementation skills it always includes (a skill's `when` can still leave it out) |
 | `check`, `check_timeout` | the check commands and their time limit |
 | `max_rounds` | fix rounds |
-| `review_gate` | the counsel-review routine that reviews the change (see the gate design) |
+| `review_gate` | the Foundry routine that reviews the change (see the gate design), then a persona's gates, one per line or `;`-separated (`foundry sovereign` then `atelier ui-review`): the persona lists the routine under `gates` and ships a job pack of that name whose script steps print `result: {"findings": [...]}`. After the review passes each gate runs in order; critical and medium findings go to a fix round and every gate runs again; no verdict is never a pass |
 | `notes` | a short paragraph put at the top of the brief |
 | `files` | paths every build of this routine includes (optional) |
 | `inventory` | `run` (default) or `skip`, for routines whose builds are small, such as docs-only ones |

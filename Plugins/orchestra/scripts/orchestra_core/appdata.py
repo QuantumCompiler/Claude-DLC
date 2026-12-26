@@ -189,7 +189,7 @@ def _checked(data_dir: Path, project: Path | None, kind: str, draft: dict) -> tu
             if missing:
                 return [f"there is no implementation skill named {', '.join(missing)}; make it first"], text, []
             if r.get("review_gate"):
-                playbook.parse_review_gate(r["review_gate"])
+                playbook.check_persona_gates(playbook.parse_review_gates(r["review_gate"])[1])
             lines = [f'Implementation routine "{name}"', f"  check: {' && '.join(r['check'])}",
                      f"  implementation skills: {', '.join(r['skills']) or 'none'}",
                      f"  review gate: {r.get('review_gate') or 'Orchestra reviews'}"]
