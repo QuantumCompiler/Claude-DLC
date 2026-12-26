@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.77.0
+
+- **A dollar cap for job pack runs.** `pack-start --max-usd <dollars>`, a pack file's `max_usd` (a number above zero),
+  `playbook.max_usd`, then `gates.budget.cap_usd` (modes ask and enforce) set a cap, in that order, as for a build. The
+  cost is checked before each agent attempt and after each one ends; at or above the cap no agent starts and the run
+  ends `stopped`, with a note starting `budget:` (the result object says `result: "stopped (budget)"`). Each agent also
+  gets `--max-budget-usd` (what is left, divided by the agents of its step that run at once). A run can still overshoot
+  by the agents already running; `--max-budget-usd` is a client-side estimate and has not been tested on a paid run.
+  A run with no cap behaves as before.
+- **A recorded cost, and an unknown cost is not free.** The result object and the run state add `cost_usd`,
+  `cost_estimated_usd`, `cost_unknown` (session ids) and `cost_note` (`cost_missing` stays). A model with no entry in
+  `rates.json` is priced as an estimate at the dearest model's rates and marked as one; a session with no readable
+  transcript is unknown. A capped pack run, a capped build and a flow stop when a cost is unknown (a build says
+  `RESULT: stopped (budget)`; a flow, its "could not be read" stop, no longer a raw ledger error).
+- **A build's persona gate** passes its pack the build's remaining budget as the pack's cap, and its cost is in the
+  build's total.
+
 ## 0.76.0
 
 - **`else_run` on a flow step.** A step with `run = "a:b"` may add `else_run = "c:d"`: when `a:b` cannot be loaded

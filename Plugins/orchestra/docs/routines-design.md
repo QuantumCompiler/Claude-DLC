@@ -365,7 +365,10 @@ uses when no `--input` gives it.
 its own and what its parent has left, so a child never raises a parent's limit. Before the next step starts, if any
 enclosing flow has spent its budget or more, the run ends `stopped` with the note `budget`. **A step already running
 is not cut off**: the budget is kept between steps, so one step can take a flow past it. After each step its sessions
-are priced with the ledger; a session that cannot be priced ends the run `stopped`, because cost is never guessed.
+are priced with the ledger (`runner.price_sessions`, shared with builds and pack runs): a model with no price counts at
+an estimate (the dearest model's rates), and a session that cannot be read ends the run `stopped` with the "could not be
+read" note, never a raw ledger error, because an unknown cost is never counted as free. A build step is capped by
+`playbook.max_usd` as a build is; its persona gates get the build's remaining budget as their pack's cap.
 One flow runs at a time per repository.
 
 **Pausing.** An `ask` step pauses the whole tree: the run is `paused`, its question is in the state and the process

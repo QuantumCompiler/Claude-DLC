@@ -12,7 +12,7 @@ import os
 import re
 import sys
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -524,9 +524,18 @@ def cmd_pack_start(args) -> int:
         print(json.dumps({"error": "Orchestra is off for this session (ORCHESTRA=off or the 'enabled' setting): "
                                    "the job pack does not run."}))
         return 1
+    max_usd = getattr(args, "max_usd", None)
+    if max_usd is not None:
+        try:
+            ok = Decimal(max_usd).is_finite() and Decimal(max_usd) >= 0
+        except InvalidOperation:
+            ok = False
+        if not ok:
+            print(json.dumps({"error": "--max-usd must be 0 (no limit) or more."}))
+            return 1
     try:
         run_id = packs.start(data_dir, args.pack, Path(args.input), args.session, args.model,
-                              _project(args))
+                              _project(args), max_usd=max_usd)
     except packs.PackError as exc:
         print(json.dumps({"error": str(exc)}))
         return 1
@@ -1011,6 +1020,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--input", required=True, help="a JSON file the pack's scripts get as `input`")
     p.add_argument("--session", help="the calling session, if any")
     p.add_argument("--model", help="the caller's model, for agents that inherit")
+    p.add_argument("--max-usd", help="the run's dollar cap (else the pack's max_usd, playbook.max_usd, "
+                                     "gates.budget.cap_usd); no agent starts once it is spent")
     p = sub.add_parser("pack-run", help="the detached process of a job pack run (started by pack-start)")
     p.add_argument("--run", required=True)
     p = sub.add_parser("pack-wait", help="wait for a job pack run; prints its result object")

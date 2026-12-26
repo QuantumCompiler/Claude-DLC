@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 import unittest.mock
+from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -147,6 +148,20 @@ class RunTest(PersonaFolder):
         self.assertFalse(pb.passed(st))
         self.assertIn("no usable findings", st["outcome"])
 
+    def test_the_gates_cost_is_in_the_builds_total_and_can_stop_the_build(self):
+        """The gate's session joins the build's sessions; its $4 is spent, so the fix round it asked for is not started."""
+        def spent(state):
+            return Decimal(4) * sum(1 for h in state.get("headless", []) if h["mode"] == "gate")
+
+        st = self.start()
+        st = runner.drive(self.data, "s1", st["run_id"], agent_fn=self.agent, gate_fn=self.foundry,
+                          pgate_fn=self.persona_gate([MED], []), spent_fn=spent, max_usd=3)
+        self.assertIn({"session": "s1", "stage": "review", "mode": "gate"}, st["headless"])
+        self.assertEqual(spent(st), Decimal(4))
+        self.assertTrue(st["outcome"].startswith("budget:"), st["outcome"])
+        self.assertEqual(self.modes, ["inventory", "draft"])  # no fix round after the gate's cost
+        self.assertEqual(len(self.pgates), 1)
+
     def test_a_persona_gate_alone_runs_after_orchestras_reviewer(self):
         st = self.drive(self.start(ONLY), [])
         self.assertEqual(self.modes, ["inventory", "draft", "review"])
@@ -191,6 +206,23 @@ class PackTest(PersonaFolder):
             got = runner.run_persona_gate(state, 0, data, "m")
         self.assertEqual(got["findings"], [MED])
         self.assertEqual(start.call_args.args[1], "atelier:ui-review")
+        self.assertIsNone(start.call_args.kwargs["max_usd"])  # a build with no cap: its gate has none
+
+    def test_the_gate_pack_gets_the_builds_remaining_budget_as_its_cap(self):
+        self.persona({"id": "atelier"})
+        state = {"pgates": [{"persona": "atelier", "routine": "ui-review", "runs": []}], "project": "/x", "base_commit": "b",
+                 "rules": {}, "session": "s", "max_usd": "5"}
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        data = Path(tmp.name)
+        ok = {"status": "pass", "result": {"findings": []}}
+        with unittest.mock.patch.object(pb, "state_run_dir", lambda s, d: data), \
+                unittest.mock.patch.object(runner, "spent_usd", return_value=Decimal("1.25")), \
+                unittest.mock.patch.object(packs, "start", return_value="r1") as start, \
+                unittest.mock.patch.object(packs, "wait", return_value=ok), \
+                unittest.mock.patch.object(packs, "_load_state", return_value=None):
+            runner.run_persona_gate(state, 0, data, None)
+        self.assertEqual(start.call_args.kwargs["max_usd"], "3.75")
 
 
 if __name__ == "__main__":

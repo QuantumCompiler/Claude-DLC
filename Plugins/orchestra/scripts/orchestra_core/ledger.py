@@ -67,6 +67,22 @@ def model_rates(rates: dict, model: str) -> dict:
     )
 
 
+def is_known_model(rates: dict, model: str) -> bool:
+    try:
+        model_rates(rates, model)
+    except LedgerError:
+        return False
+    return True
+
+
+def dearest_rates(rates: dict) -> dict:
+    """The entry of the model with the highest output rate: what an estimate uses for a model with no entry."""
+    models = rates["models"]
+    if not models:
+        raise LedgerError(f"{RATES_FILE.name} has no models to estimate from")
+    return models[max(sorted(models), key=lambda m: models[m]["output"])]
+
+
 # ---------------------------------------------------------------- calls
 
 
@@ -207,13 +223,15 @@ def read_calls(path: Path, agent: str) -> list[Call]:
 # ---------------------------------------------------------------- pricing
 
 
-def price_call(call: Call, rates: dict) -> dict:
-    """Dollar cost of one call by token kind, as Decimals."""
-    entry = model_rates(rates, call.model)
+def price_call(call: Call, rates: dict, estimate: bool = False) -> dict:
+    """Dollar cost of one call by token kind, as Decimals. A model with no entry raises, unless `estimate` is set:
+    then the call is priced at the dearest model's entry (its fast tier for a fast call, if it has one)."""
+    estimated = estimate and not is_known_model(rates, call.model)
+    entry = dearest_rates(rates) if estimated else model_rates(rates, call.model)
     if call.speed == "fast":
-        if "fast" not in entry:
+        if "fast" not in entry and not estimated:
             raise LedgerError(f"{call.where}: fast mode on {call.model} has no fast prices")
-        tier = entry["fast"]
+        tier = entry.get("fast", entry)
     elif call.speed == "standard":
         tier = entry
     else:

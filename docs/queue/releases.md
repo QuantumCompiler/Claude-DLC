@@ -82,7 +82,7 @@ Cut the cost of Orchestra's fixed overhead and limit it: settle the harness fact
 
 state: open
 
-Compass, the Product persona, and Orchestra's small changes it needs. Charter becomes Program: the spec work moves to Compass, and Charter keeps tickets, releases, status and the atlas. Build order: persona aliases (71), choices in `ask` and what `owns` does (72), the Compass plugin (73), Charter's deprecation of the spec side (74), then spec challenge (75), research (76), strategy and priorities (77), launch and results (78), the idea-to-results flow (79), and the install and README change (80).
+Compass, the Product persona, and Orchestra's small changes it needs. Charter becomes Program: the spec work moves to Compass, and Charter keeps tickets, releases, status and the atlas. Build order: persona aliases (71), choices in `ask` and what `owns` does (72), the Compass plugin (73), Charter's deprecation of the spec side (74), then spec challenge (75), a dollar cap and recorded cost for job pack runs (90), research (76), strategy and priorities (77), launch and results (78), the idea-to-results flow (79), and the install and README change (80).
 
 ## Product 1.1
 

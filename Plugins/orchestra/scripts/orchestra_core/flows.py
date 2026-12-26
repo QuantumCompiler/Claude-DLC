@@ -281,13 +281,11 @@ def run_shell(cmd: str, cwd: Path, timeout: int, env: dict | None = None) -> tup
 
 
 def price_sessions(headless: list[dict]) -> tuple[Decimal, list[str]]:
-    """(what these sessions cost, the ones that could not be priced); `headless` is a playbook state's list."""
-    try:
-        rates = ledger.load_rates()
-    except (ledger.LedgerError, OSError):
-        return Decimal(0), [h["session"] for h in headless]
-    by_stage, missing = runner.headless_costs({"headless": headless}, rates)
-    return sum(by_stage.values(), Decimal(0)), missing
+    """(what these sessions cost, the ones that could not be priced); `headless` is a playbook state's list. A model
+    with no price counts at the estimate (the shared `runner.price_sessions`); an unreadable session is listed, never
+    free, and never a raw ledger error."""
+    priced = runner.price_sessions([h["session"] for h in headless])
+    return priced["usd"], priced["unknown"]
 
 
 class _Ctx:
@@ -633,7 +631,7 @@ class _Run:
         """The implementation's own report.md, as `implement-wait` writes it; the calling session's cost belongs to no flow child."""
         costs, err = None, None
         try:
-            stages_cost, missing = runner.headless_costs(final, ledger.load_rates())
+            stages_cost, missing = runner.headless_costs(final, ledger.load_rates(), estimate=True)
             costs = {s: str(stages_cost.get(s, Decimal(0))) for s in pb.STAGES}
             err = f"{len(missing)} stage session(s) not found" if missing else None
         except (ledger.LedgerError, OSError) as exc:

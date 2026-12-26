@@ -16,12 +16,13 @@ import time
 import unittest
 import unittest.mock
 import uuid
+from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import orchestra  # noqa: E402
-from orchestra_core import packs  # noqa: E402
+from orchestra_core import ledger, packs  # noqa: E402
 from test_ledger import record, write_jsonl  # noqa: E402
 
 PY = sys.executable
@@ -166,7 +167,7 @@ class PackCase(unittest.TestCase):
         return {**out, **over}
 
     def run_pack(self, pack=None, inp=None, session=None, model=None, agent=None, tmp_root=None,
-                 project=None) -> dict:
+                 project=None, max_usd=None) -> dict:
         self.write_pack(pack or base_pack())
         inp = {"record": str(self.record), **(inp or {})}
         inp["outputs"] = {"prepare": self.prepare_out(), **inp.get("outputs", {})}
@@ -175,7 +176,8 @@ class PackCase(unittest.TestCase):
         folder.mkdir(parents=True)
         (folder / "input.json").write_text(json.dumps(inp))
         packs._patch(folder, run_id=run_id, status="running", error=None, result=None, agents=[], session=session,
-                     model=model, project=str(project) if project else None)
+                     model=model, project=str(project) if project else None, max_usd=max_usd,
+                     spent_usd=None if max_usd is None else "0")
         packs.Run(self.data, packs._load_state(folder), packs.load_pack(f"{PLUGIN}:job"), agent or FakeAgent(),
                   tmp_root).run()
         return packs._load_state(folder)
@@ -538,9 +540,14 @@ class TestCommands(PackCase):
         self.assertEqual((code, list(started)), (0, ["run_id"]))
         code, result = self.call("pack-wait", "--run", started["run_id"], "--wait", "60")
         self.assertEqual(code, 0)
+        unknown = result["cost_unknown"]  # the fake leaves no transcript: the attempt's session is unknown
+        self.assertEqual(len(unknown), 1)
         self.assertEqual(result, {"run_id": started["run_id"], "status": "pass", "result": None, "error": None,
                                   "agents": [{"id": "a1", "ok": True, "session_id": "fake-sid"}],
-                                  "cost_usd": None, "cost_missing": 1})  # the fake leaves no transcript
+                                  "max_usd": None, "spent_usd": None,
+                                  "cost_usd": None, "cost_estimated_usd": 0.0, "cost_unknown": unknown,
+                                  "cost_missing": 1, "cost_note": result["cost_note"]})
+        self.assertIn(unknown[0], result["cost_note"])
         calls = [json.loads(line) for line in (self.claude.parent / "calls.jsonl").read_text().splitlines()]
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0]["prompt"], "p1")
@@ -814,6 +821,165 @@ class TestCost(PackCase):
         state = self.run_pack(inp={"outputs": {"prepare": self.prepare_out(agents=[])}})
         result = packs.result_object(state)
         self.assertEqual((result["cost_usd"], result["cost_missing"]), (None, 0))
+        self.assertIn("no agent", result["cost_note"])  # null is never silent
+
+    def test_a_model_with_no_price_is_an_estimate_and_marked(self):
+        def agent(cmd, prompt, cwd, env, log_path, timeout):
+            self.transcript(cmd[cmd.index("--session-id") + 1], record(model="claude-nimbus-9", inp=1_000_000))
+            return "ok", "x"
+        state = self.run_pack(agent=agent)
+        result = packs.result_object(state)
+        dearest = float(ledger.dearest_rates(ledger.load_rates())["input"])
+        self.assertEqual((result["cost_usd"], result["cost_estimated_usd"]), (dearest, dearest))
+        self.assertEqual((result["cost_unknown"], result["cost_missing"]), ([], 0))
+        self.assertIn("estimate", result["cost_note"])
+        self.assertEqual(state["cost_usd"], dearest)  # recorded in the run state too
+        self.assertEqual(state["cost_estimated_usd"], dearest)
+
+    def test_an_unreadable_session_is_named_and_the_figure_is_not_zero_without_a_note(self):
+        state = self.run_pack()  # the fake agent leaves no transcript
+        result = packs.result_object(state)
+        session = state["sessions"][0]["session"]
+        self.assertEqual(result["cost_unknown"], [session])
+        self.assertIn(session, result["cost_note"])
+        self.assertEqual(state["cost_unknown"], [session])
+
+    # ---- the dollar cap
+
+    def test_no_cap_means_no_flag_and_no_check(self):
+        agent = FakeAgent()
+        state = self.run_pack(inp=self.two(), agent=agent)
+        self.assertEqual(state["status"], "pass", state)
+        self.assertEqual(len(agent.calls), 2)  # an unknown cost does not stop a run with no cap
+        for call in agent.calls:
+            self.assertNotIn("--max-budget-usd", call["cmd"])
+        self.assertNotIn("budget", packs.result_object(state)["error"] or "")
+
+    def test_at_or_above_the_cap_no_agent_starts_and_the_run_ends_stopped(self):
+        started = []
+        priced = self.priced_agent()
+
+        def agent(cmd, prompt, cwd, env, log_path, timeout):
+            started.append(prompt)
+            return priced(cmd, prompt, cwd, env, log_path, timeout)
+        state = self.run_pack(inp={"outputs": {"prepare": self.prepare_out(agents=entries("p1", "p2", "p3"))}},
+                              agent=agent, max_usd="10")
+        self.assertEqual(started, ["p1", "p2"])  # $8 after p1 is under $10; $16 after p2 is over: p3 never starts
+        self.assertEqual(state["status"], "stopped")
+        self.assertTrue(state["error"].startswith("budget:"), state["error"])
+        self.assertEqual(Decimal(state["spent_usd"]), Decimal(16))
+        self.assertEqual([r["stdin"]["status"] for r in self.records("finally")], ["stopped"])  # finally still ran
+        result = packs.result_object(state)
+        self.assertEqual((result["status"], result["result"]), ("stopped", "stopped (budget)"))
+        self.assertEqual((result["cost_usd"], result["max_usd"]), (16.0, "10"))
+
+    def test_a_cap_not_reached_lets_the_run_pass(self):
+        state = self.run_pack(agent=self.priced_agent(), max_usd="100")
+        self.assertEqual(state["status"], "pass", state)
+        result = packs.result_object(state)
+        self.assertIsNone(result["result"])
+        self.assertEqual(result["cost_usd"], 8.0)
+
+    def test_an_unknown_cost_stops_a_capped_run_and_names_the_session(self):
+        agent = FakeAgent()  # leaves no transcript
+        state = self.run_pack(inp=self.two(), agent=agent, max_usd="50")
+        self.assertEqual(len(agent.calls), 1)  # the second agent never starts
+        self.assertEqual(state["status"], "stopped")
+        self.assertTrue(state["error"].startswith("budget:"))
+        self.assertIn("unknown", state["error"])
+        self.assertIn(state["sessions"][0]["session"], state["error"])
+        self.assertEqual(packs.result_object(state)["result"], "stopped (budget)")
+
+    def test_a_cost_unknown_before_any_agent_cannot_exist_so_the_first_agent_starts(self):
+        agent = FakeAgent()
+        self.run_pack(agent=agent, max_usd="50")
+        self.assertEqual(len(agent.calls), 1)
+
+    def test_each_agent_gets_what_is_left_divided_by_the_agents_running_at_once(self):
+        cmds = []
+        priced = self.priced_agent()
+
+        def agent(cmd, prompt, cwd, env, log_path, timeout):
+            cmds.append(cmd)
+            return priced(cmd, prompt, cwd, env, log_path, timeout)
+
+        def flag(cmd):
+            return cmd[cmd.index("--max-budget-usd") + 1]
+        self.run_pack(inp=self.two(), agent=agent, max_usd="20")  # one at a time: $20, then $12 left
+        self.assertEqual([flag(c) for c in cmds], ["20.0000", "12.0000"])
+        cmds.clear()
+        self.run_pack(pack={**base_pack(), "parallel": 2}, inp=self.two(), agent=agent, max_usd="20")
+        self.assertEqual([flag(c) for c in cmds], ["10.0000", "10.0000"])  # two at once share the $20
+
+    def test_agent_command_adds_the_flag_only_with_a_budget(self):
+        pack = self.load()
+        spec = packs.agent_spec(pack["plugin"]["root"], "worker")
+        args = (spec, pack, [], None, "sid", None, "claude")
+        self.assertNotIn("--max-budget-usd", packs.agent_command(*args))
+        cmd = packs.agent_command(*args, "2.5000")
+        self.assertEqual(cmd[cmd.index("--max-budget-usd") + 1], "2.5000")
+
+
+class TestCap(PackCase):
+    def test_pack_key_must_be_a_number_above_zero(self):
+        self.assertEqual(self.load(max_usd=5)["max_usd"], 5)
+        self.assertEqual(self.load(max_usd=0.5)["max_usd"], 0.5)
+        self.assertIsNone(self.load()["max_usd"])
+        for bad in (0, -1, "5", True, [1]):
+            with self.subTest(bad=bad), self.assertRaisesRegex(packs.PackError, "max_usd must be a number above zero"):
+                self.load(max_usd=bad)
+
+    def cap(self, pack_cap=None, given=None, **settings):
+        values = {"playbook.max_usd": 0, "gates.budget.mode": "warn", "gates.budget.cap_usd": 0, **settings}
+        with unittest.mock.patch("orchestra_core.settings.load", return_value={"values": values}):
+            return packs.run_cap(self.data, pack_cap, given, None)
+
+    def test_precedence_flag_pack_playbook_gate(self):
+        both = {"playbook.max_usd": 3, "gates.budget.mode": "enforce", "gates.budget.cap_usd": 2}
+        self.assertEqual(self.cap(5, "7", **both), "7")  # --max-usd
+        self.assertEqual(self.cap(5, None, **both), "5")  # the pack's key
+        self.assertEqual(self.cap(None, None, **both), "3")  # playbook.max_usd
+        self.assertEqual(self.cap(None, None, **{**both, "playbook.max_usd": 0}), "2")  # the gate's cap
+        self.assertEqual(self.cap(None, None, **{**both, "gates.budget.mode": "ask", "playbook.max_usd": 0}), "2")
+
+    def test_the_gates_cap_applies_only_in_ask_and_enforce(self):
+        self.assertIsNone(self.cap(None, None, **{"gates.budget.cap_usd": 2}))  # warn
+        self.assertIsNone(self.cap(None, None, **{"gates.budget.cap_usd": 2, "gates.budget.mode": "off"}))
+
+    def test_nothing_set_is_no_cap(self):
+        self.assertIsNone(self.cap())
+        self.assertIsNone(self.cap(None, "0"))
+
+    def test_start_keeps_the_cap_in_the_state(self):
+        self.write_pack({**base_pack(), "max_usd": 4})
+        inp = self.tmp / "in.json"
+        inp.write_text("{}")
+        with unittest.mock.patch.object(packs.subprocess, "Popen") as popen:
+            popen.return_value.pid = 1
+            first = packs.start(self.data, f"{PLUGIN}:job", inp, None, None)
+            second = packs.start(self.data, f"{PLUGIN}:job", inp, None, None, max_usd="9")
+        state = packs._load_state(packs.run_dir(self.data, first))
+        self.assertEqual((state["max_usd"], state["spent_usd"]), ("4", "0"))
+        self.assertEqual(packs._load_state(packs.run_dir(self.data, second))["max_usd"], "9")
+
+    def test_the_command_line_takes_max_usd(self):
+        self.write_pack(base_pack())
+        inp = self.tmp / "in.json"
+        inp.write_text("{}")
+        out = io.StringIO()
+        with unittest.mock.patch.object(packs.subprocess, "Popen") as popen, contextlib.redirect_stdout(out):
+            popen.return_value.pid = 1
+            code = orchestra.main(["--data", str(self.data), "--project", str(self.tmp), "pack-start", "--pack",
+                                   f"{PLUGIN}:job", "--input", str(inp), "--max-usd", "2.5"])
+        self.assertEqual(code, 0, out.getvalue())
+        run_id = json.loads(out.getvalue())["run_id"]
+        self.assertEqual(packs._load_state(packs.run_dir(self.data, run_id))["max_usd"], "2.5")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = orchestra.main(["--data", str(self.data), "--project", str(self.tmp), "pack-start", "--pack",
+                                   f"{PLUGIN}:job", "--input", str(inp), "--max-usd", "-1"])
+        self.assertEqual(code, 1)
+        self.assertIn("--max-usd", json.loads(out.getvalue())["error"])
 
 
 class TestStop(BusyCase):

@@ -167,6 +167,10 @@ feature: it is `drive()` logic over costs already in each stage's `modelUsage`. 
 should be enforced mid-stage: `--max-budget-usd` on each `claude -p`, which ends a stage with `error_max_budget_usd`
 (the run then stops with outcome "budget"), but it is a client-side estimate. Pass the remaining budget to each stage.
 Note that `total_cost_usd` is only known after a stage; a stage cannot be predicted before it starts.
+Ticket 90 uses the flag on job pack agents: `--max-budget-usd <left / agents of the step running at once>`, only on a
+run with a cap. It is a client-side estimate and has **not been tested against a paid run**; the cap itself is kept by
+Orchestra, which prices the finished attempts before each agent starts. A run can overshoot by the agents already
+running. An unknown cost (no readable transcript, or prices that cannot be read) stops a capped run.
 
 **U6, ticket 67 (`api` backend for read-only stages): not ruled out, but its premise changes.** (1) "A short fixed
 system prompt, only that stage's tools" is **already what the `claude-p` backend does** (about 3.2k tokens, see (a)).

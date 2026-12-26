@@ -41,8 +41,8 @@ WAIT_S = 30               # pack-wait, when the caller gives no --wait
 STOP_WAIT_S = 150         # pack-stop waits for `finally` (HOOK_TIMEOUT_S) and the kills
 SIGNIN_TIMEOUT_S = 60     # `claude auth status`
 
-PACK_KEYS = {"schema", "timeout_s", "parallel", "default_model", "agents", "keep_env", "allow", "deny", "steps",
-             "progress", "finally"}
+PACK_KEYS = {"schema", "timeout_s", "max_usd", "parallel", "default_model", "agents", "keep_env", "allow", "deny",
+             "steps", "progress", "finally"}
 STEP_KEYS = {"id", "run", "agents_from"}
 OUT_KEYS = {"agents", "read_dirs", "write_dir", "env", "agent_env", "end", "result"}
 AGENT_KEYS = {"id", "agent", "prompt", "model", "then", "required"}
@@ -59,6 +59,10 @@ class PackError(Exception):
 
 class _Stopped(Exception):
     """pack-stop (SIGTERM) asked the run to end: not a failure of the pack."""
+
+
+class _BudgetStop(Exception):
+    """The run's dollar cap is spent, or its cost is unknown: the run ends `stopped`, the note starting `budget:`."""
 
 
 # ------------------------------------------------------------------ finding a pack
@@ -193,6 +197,10 @@ def check_pack(raw, found: dict, pack: str) -> dict:
         value = raw.get(key, default)
         if not isinstance(value, int) or isinstance(value, bool) or value < 1:
             raise PackError(f"{pack}: {key} must be a whole number above zero.")
+    cap = raw.get("max_usd")
+    if cap is not None and (not isinstance(cap, (int, float)) or isinstance(cap, bool) or not cap > 0
+                            or cap == float("inf")):
+        raise PackError(f"{pack}: max_usd must be a number above zero.")
     if raw.get("default_model") is not None and not isinstance(raw["default_model"], str):
         raise PackError(f"{pack}: default_model must be a string.")
     agents = _strings(raw.get("agents", []), "agents", pack)
@@ -233,7 +241,7 @@ def check_pack(raw, found: dict, pack: str) -> dict:
                                 "earlier script step.")
             steps.append({"id": sid, "agents_from": step["agents_from"]})
         seen.add(sid)
-    out = {"timeout_s": raw.get("timeout_s", 3600), "parallel": raw.get("parallel", 1),
+    out = {"timeout_s": raw.get("timeout_s", 3600), "max_usd": cap, "parallel": raw.get("parallel", 1),
            "default_model": raw.get("default_model"), "agents": agents, "keep_env": keep_env,
            "allow": [_fill(r, root) for r in allow], "deny": [_fill(r, root) for r in deny], "steps": steps,
            "progress": None, "finally": None}
@@ -319,9 +327,10 @@ def check_write_dir(value, read_dirs: list[Path]) -> Path:
 
 
 def agent_command(spec: dict, pack: dict, read_dirs: list[Path], write_dir: Path | None, session_id: str,
-                  model: str | None, binary: str) -> list[str]:
+                  model: str | None, binary: str, max_budget_usd: str | None = None) -> list[str]:
     """The headless command of one agent: dontAsk, only the folders it may read, no MCP, and no settings of the
-    project or the user, so no allow rule, hook or plugin of theirs reaches the agent."""
+    project or the user, so no allow rule, hook or plugin of theirs reaches the agent. With `max_budget_usd` (dollars
+    as text) the agent also gets `--max-budget-usd`; without it, no such flag."""
     defn = {"description": f"Orchestra job pack agent ({spec['name']})", "prompt": spec["prompt"],
             "tools": spec["tools"]}
     if spec["max_turns"]:
@@ -354,6 +363,8 @@ def agent_command(spec: dict, pack: dict, read_dirs: list[Path], write_dir: Path
     cmd += ["--strict-mcp-config", "--setting-sources", "", "--output-format", "json"]
     if model:
         cmd += ["--model", model]
+    if max_budget_usd:
+        cmd += ["--max-budget-usd", max_budget_usd]
     return cmd
 
 
@@ -441,11 +452,33 @@ def in_git_work_tree(folder: Path) -> bool:
     return r.returncode == 0 and r.stdout.strip() == "true"
 
 
+def run_cap(data_dir: Path, pack_cap, given, project) -> str | None:
+    """The run's dollar cap as text, or None: `given` (--max-usd), the pack file's `max_usd`, `playbook.max_usd`,
+    then `gates.budget.cap_usd` in modes ask and enforce (the helper a build uses). A given value of 0 is no cap
+    from that source, as it is for a build."""
+    from . import cost_gates, settings as cfg
+
+    cap = pb._limit_usd(given) or pb._limit_usd(pack_cap)
+    try:
+        values = cfg.load(data_dir, project)["values"]
+    except Exception:
+        return cap
+    if cap is None:
+        cap = pb._limit_usd(values.get("playbook.max_usd"))
+    if cap is None:
+        tmp = {"max_usd": None, "max_rounds": 0}  # start_limits tightens max_rounds: not used here
+        cost_gates.start_limits(tmp, values, data_dir)
+        cap = tmp["max_usd"]
+    return cap
+
+
 def start(data_dir: Path, pack: str, input_file: Path, session: str | None, model: str | None,
-          project: Path | str | None = None) -> str:
+          project: Path | str | None = None, max_usd=None) -> str:
     """Check the pack, make the run, start `pack-run` detached. Returns the run id. The project (if any) is kept
-    in the state, so the run reads the project's settings."""
-    load_pack(pack)
+    in the state, so the run reads the project's settings. The run's dollar cap is, in this order, `max_usd`, the
+    pack file's `max_usd`, `playbook.max_usd`, `gates.budget.cap_usd` (modes ask and enforce); none is no cap."""
+    loaded = load_pack(pack)
+    cap = run_cap(data_dir, loaded.get("max_usd") if isinstance(loaded, dict) else None, max_usd, project)
     try:
         payload = json.loads(Path(input_file).read_text())
     except (OSError, json.JSONDecodeError) as exc:
@@ -455,7 +488,8 @@ def start(data_dir: Path, pack: str, input_file: Path, session: str | None, mode
     (folder / "logs").mkdir(parents=True)
     (folder / "input.json").write_text(json.dumps(payload))
     _patch(folder, run_id=run_id, pack=pack, session=session or None, model=model or None, project=str(project) if project else None, status="running",
-           error=None, result=None, agents=[], started=_now(), finished=None, pid=None)
+           error=None, result=None, agents=[], started=_now(), finished=None, pid=None,
+           max_usd=cap, spent_usd=None if cap is None else "0")
     with open(folder / "logs" / "pack-run.err", "a") as err_fh:
         proc = subprocess.Popen([sys.executable, str(SCRIPTS_DIR / "orchestra.py"), "--data", str(data_dir),
                                  "pack-run", "--run", run_id], cwd=tempfile.gettempdir(), start_new_session=True,
@@ -539,6 +573,13 @@ class Run:
         self.plock = threading.Lock()
         self.threads: list[threading.Thread] = []
         self.signed_in = False
+        cap = pb._limit_usd(state.get("max_usd"))
+        self.max_usd = Decimal(cap) if cap else None   # the run's dollar cap; None is no cap
+        self.spent = Decimal(0)                        # what the finished attempts cost, at the last check
+        self.live: set[str] = set()                    # attempts still running: not priced until they end
+        self.budget_lock = threading.Lock()
+        self.budget_stop: str | None = None            # the note once the budget has stopped the run
+        self.step_width = 1                            # agents of the running step that run at once
         self.stop_requested = False  # SIGTERM came: the run ends "stopped"
         self.halted = False          # no agent may start or go on
         self.finishing = False       # `finally` runs: a stop now lets it finish
@@ -606,6 +647,8 @@ class Run:
                     status, error = "empty", self.ended.get("message")
             except _Stopped:
                 status, error = "stopped", "The run was stopped."
+            except _BudgetStop as exc:
+                status, error = "stopped", str(exc)
             except PackError as exc:
                 status, error = "fail", str(exc)
             except Exception as exc:  # the run still ends, with finally
@@ -623,7 +666,49 @@ class Run:
                     self._log(f"finally failed: {exc}")
         finally:
             shutil.rmtree(self.workdir, ignore_errors=True)
-        _patch(self.folder, status=status, error=error, finished=_now(), sessions=list(self.attempts))
+        fields = {}
+        try:
+            report = cost_report({"sessions": list(self.attempts)})
+            fields = {k: report[k] for k in ("cost_usd", "cost_estimated_usd", "cost_unknown", "cost_note")}
+            if self.max_usd:
+                fields["spent_usd"] = str(report["_usd"])
+        except Exception:
+            pass
+        _patch(self.folder, status=status, error=error, finished=_now(), sessions=list(self.attempts), **fields)
+
+    # -- the dollar cap
+
+    def _check_budget(self) -> None:
+        """With a cap: price the attempts that have ended and raise _BudgetStop at or above the cap, or when a cost is
+        unknown (an unknown cost is not free). Called before each agent attempt and after each one ends. Attempts
+        still running are not priced: a run can overshoot by what the agents already running spend."""
+        if not self.max_usd:
+            return
+        self._check_stop()
+        with self.budget_lock:
+            if self.budget_stop:
+                raise _BudgetStop(self.budget_stop)
+            ended = [a["session"] for a in list(self.attempts) if a["session"] not in self.live]
+            priced = runner.price_sessions(ended)
+            self.spent = priced["usd"]
+            _patch(self.folder, spent_usd=str(self.spent))
+            cap = ledger.usd(self.max_usd)
+            if priced["unknown"]:
+                self.budget_stop = (f"budget: the cost of the run is unknown (no readable record for session "
+                                    f"{', '.join(priced['unknown'])}), so its {cap} budget cannot be kept; "
+                                    "no agent was started after that")
+            elif self.spent >= self.max_usd:
+                self.budget_stop = (f"budget: the run has spent {ledger.usd(self.spent)} of its {cap} budget; "
+                                    "no agent was started after that")
+            if self.budget_stop:
+                raise _BudgetStop(self.budget_stop)
+
+    def _agent_budget(self) -> str | None:
+        """`--max-budget-usd` for an agent: what is left, divided by the agents of its step that run at once."""
+        if not self.max_usd:
+            return None
+        share = ((self.max_usd - self.spent) / max(1, self.step_width)).quantize(Decimal("0.0001"), rounding="ROUND_DOWN")
+        return format(max(share, Decimal("0.0001")), "f")
 
     def _steps(self) -> None:
         listed: dict[str, list] = {}
@@ -788,6 +873,7 @@ class Run:
                 results.put((index, exc))
 
         pending, running = deque(range(total)), 0
+        self.step_width = max(1, min(self.pack["parallel"], total))
         try:
             while done < total:
                 while pending and running < self.pack["parallel"]:
@@ -861,20 +947,28 @@ class Run:
         error = None
         for attempt in range(1, AGENT_ATTEMPTS + 1):
             self._check_time()
+            self._check_budget()  # no agent starts once the cap is spent or the cost is unknown
             attempt_session = str(uuid.uuid4())
             cmd = agent_command(spec, self.pack, self.read_dirs, self.write_dir, attempt_session, model,
-                                runner.claude_bin() or "claude")
+                                runner.claude_bin() or "claude", self._agent_budget())
             # kept before the attempt runs, so that a failed or stopped attempt is still priced
+            self.live.add(attempt_session)
             self.attempts.append({"session": attempt_session, "mode": entry["id"], "stage": step["id"]})
             args = (cmd, entry["prompt"], self.workdir, self._environment(True), log,
                     min(self.deadline - time.monotonic(), runner.AGENT_TIMEOUT_S))
+            outcome = None
             try:
                 _, session_id = (run_agent(*args, owner=self) if self.agent_fn is run_agent
                                  else self.agent_fn(*args))
-                return True, session_id, None
+                outcome = (True, session_id, None)
             except (PackError, OSError) as exc:
                 error = str(exc)
                 self._log(f"agent {entry['id']} attempt {attempt} failed: {error}")
+            finally:
+                self.live.discard(attempt_session)
+            self._check_budget()  # the attempt has ended: what it cost counts now
+            if outcome:
+                return outcome
         return False, None, error
 
 
@@ -884,35 +978,45 @@ class Run:
 def run_cost(state: dict) -> tuple[float | None, int]:
     """(dollars, sessions not found) of every agent attempt of the run, failed ones and subagents included,
     priced from the transcripts as `runner.headless_costs` does. The dollars are None when nothing could be priced."""
-    sessions = state.get("sessions") or []
+    report = cost_report(state)
+    return report["cost_usd"], report["cost_missing"]
+
+
+def cost_report(state: dict) -> dict:
+    """The cost of every agent attempt of the run (failed ones and subagents included), never counting an unknown
+    session as free. A model with no price is priced as an estimate (the dearest model's rates). `cost_usd` is
+    None only when nothing could be priced or no agent ran, and `cost_note` then says why. `_usd` is the exact sum."""
+    sessions = [s["session"] for s in state.get("sessions") or []]
     if not sessions:
-        return None, 0
-    try:
-        rates = ledger.load_rates()
-    except ledger.LedgerError:
-        return None, len(sessions)
-    total, priced, missing = Decimal(0), 0, 0
-    for one in sessions:
-        try:
-            costs, gone = runner.headless_costs({"headless": [one]}, rates)
-        except ledger.LedgerError:  # a model with no rates
-            missing += 1
-            continue
-        if gone:
-            missing += 1
-            continue
-        total += sum(costs.values(), Decimal(0))
-        priced += 1
-    return (float(total) if priced else None), missing
+        return {"cost_usd": None, "cost_estimated_usd": 0.0, "cost_unknown": [], "cost_missing": 0,
+                "cost_note": "no agent was started, so nothing was spent.", "_usd": Decimal(0)}
+    priced = runner.price_sessions(sessions)
+    unknown, estimated = priced["unknown"], priced["estimated"]
+    notes = []
+    if estimated:
+        notes.append(f"{len(estimated)} session(s) used a model with no price in rates.json and are priced as an "
+                     f"estimate at the dearest model's rates: {', '.join(estimated)}.")
+    if unknown:
+        notes.append(f"{len(unknown)} session(s) have no readable transcript, so the cost is at least this: "
+                     f"{', '.join(unknown)}.")
+    some = len(unknown) < len(set(sessions))
+    if not some:
+        notes.append("nothing could be priced, so there is no figure.")
+    return {"cost_usd": float(priced["usd"]) if some else None,
+            "cost_estimated_usd": float(priced["estimated_usd"]), "cost_unknown": unknown,
+            "cost_missing": len(unknown), "cost_note": " ".join(notes) or None, "_usd": priced["usd"]}
 
 
 def result_object(state: dict) -> dict:
-    cost, missing = run_cost(state)
-    return {"run_id": state["run_id"], "status": state["status"], "result": state.get("result"),
+    report = cost_report(state)
+    stopped_by_budget = state["status"] == "stopped" and str(state.get("error") or "").startswith("budget:")
+    return {"run_id": state["run_id"], "status": state["status"],
+            "result": "stopped (budget)" if stopped_by_budget else state.get("result"),
             "error": state.get("error"),
             "agents": [{"id": a["id"], "ok": a["ok"], "session_id": a.get("session_id")}
                        for a in state.get("agents", [])],
-            "cost_usd": cost, "cost_missing": missing}
+            "max_usd": state.get("max_usd"), "spent_usd": state.get("spent_usd"),
+            **{k: v for k, v in report.items() if not k.startswith("_")}}
 
 
 def wait(data_dir: Path, run_id: str, wait_s: float = WAIT_S) -> dict:
