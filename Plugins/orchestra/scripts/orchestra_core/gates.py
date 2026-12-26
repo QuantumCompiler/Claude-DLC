@@ -11,12 +11,13 @@ An event is {"tool": <tool name>, "input": <tool input>}. A ctx has settings (th
 project, session and nested (True in a session a conductor started).
 
 Files, all under <data>/gates/:
-  state.json   approvals and decision counts, read and written under a lock
+  state.json   decision counts, read and written under a lock
   log.jsonl    one line per decision that was not a plain allow
   queue.jsonl  asks and warnings for the conductor, one line each, append only
 
-A yes is recorded only from the user's own message (`approve <id>`, read by the UserPromptSubmit hook) or by the user
-running `python3 gates.py approve --data <folder> <id>` in a terminal. A tool call that tries either is denied.
+A yes is recorded only from the user's own message or answer (read by their session's hooks) or by the user in their
+own terminal; provenance.py checks which, and approvals.py keeps the record. This makes a false yes harder and easier
+to see; it cannot make one impossible.
 
 Standard library only. No model calls.
 """
@@ -149,7 +150,6 @@ def _locked_state(data_dir: Path):
             state = {}
         if not isinstance(state, dict):
             state = {}
-        state.setdefault("approvals", [])
         state.setdefault("counts", {})
         yield state
         tmp = path.with_suffix(".tmp")
@@ -183,36 +183,45 @@ def read_lines(path: Path) -> list[dict]:
 
 
 def approve(data_dir: Path, ident: str, scope: str = "once", session: str = "", project: str = "",
-            group: str = "", also: list | None = None) -> None:
+            group: str = "", also: list | None = None, how: str = "terminal", asked_in: str = "") -> bool:
     """Record the user's yes to one call: once, for this session's run, or for this project. `also` lists more ids
     approved by the same yes (a combined command's steps); all of them carry `group` (default: `ident`), and a once
-    use of any of them uses up the whole group."""
+    use of any of them uses up the whole group. `how` is how the yes arrived; one that cannot be traced to the user
+    (provenance.py) is not recorded, and this returns False."""
     if scope not in {"once", "run", "project"}:
         raise ValueError(f"scope must be once, run or project, not {scope!r}")
+    log, origin = _sibling("approvals"), _sibling("provenance")
+    why = origin.refusal(how)
+    if why:
+        _sibling("notices").add(f"yes-refused:{ident}:{time.time()}", f"Orchestra did not record a yes to gate call "
+                                f"{ident}: {why}. Say yes again in your own session.")
+        return False
     ids = [ident] + [i for i in (also or []) if i != ident]
-    stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    with _locked_state(data_dir) as state:
+    group = group or ident
+    with log.locked(data_dir) as (entries, add):
+        group = f"{group}@{len(entries)}"  # each yes is its own group, so an earlier use does not spend a new one
         for one in ids:
-            state["approvals"].append({"id": one, "scope": scope, "session": session, "project": project,
-                                       "group": group or ident, "t": stamp})
+            entry = add({"kind": "grant", "id": one, "scope": scope, "session": session, "project": project,
+                         "group": group, "how": how, "asked_in": asked_in or session})
+    _sibling("notices").add(f"yes-recorded:{entry['n']}", f"Orchestra recorded your yes ({scope}) to gate call "
+                            f"{ident}, from {log.HOW.get(how, how)}.")
+    return True
 
 
 def _take_approval(ctx, ident: str) -> bool:
-    with _locked_state(ctx.data_dir) as state:
-        for item in state["approvals"]:
-            if item.get("id") != ident:
+    log = _sibling("approvals")
+    with log.locked(ctx.data_dir) as (entries, add):
+        for grant in log.open_grants(entries):
+            if grant.get("id") != ident:
                 continue
-            if item["scope"] == "run" and item.get("session") not in ("", ctx.session):
+            if grant["scope"] == "run" and grant.get("session") not in ("", ctx.session):
                 continue
-            if item["scope"] == "project" and item.get("project") not in ("", str(ctx.project)):
+            if grant["scope"] == "project" and grant.get("project") not in ("", str(ctx.project)):
                 continue
-            if item["scope"] == "once":
-                group = item.get("group")
-                if group:  # one yes is one use, whichever id of the group runs next
-                    state["approvals"][:] = [a for a in state["approvals"]
-                                             if not (a.get("group") == group and a.get("scope") == "once")]
-                else:
-                    state["approvals"].remove(item)
+            used = add({"kind": "use", "grant": grant["n"], "id": ident, "scope": grant["scope"],
+                        "group": grant.get("group"), "session": ctx.session, "project": str(ctx.project)})
+            _sibling("notices").add(f"yes-used:{used['n']}", f"Orchestra: allowed gate call {ident} by your yes of "
+                                    f"{log.clock(grant)}.")
             return True
     return False
 
@@ -495,6 +504,10 @@ _WRITERS = {"tee", "mv", "rm", "truncate", "touch", "ln", "install", "shred", "u
 
 
 def _bash_config_writes(command: str, ctx) -> list[str]:
+    return _writes(command, lambda w: _guarded(w, ctx))
+
+
+def _writes(command: str, _is) -> list[str]:
     """The guarded files a shell command writes to. Reading them (grep, cat, head, sed -n, rg, ls, wc, diff, ...)
     is not writing: only a redirect into one, or a command that changes its arguments, counts."""
     command = scrub_text(command)
@@ -502,7 +515,7 @@ def _bash_config_writes(command: str, ctx) -> list[str]:
         command += "\n" + shell_string.group(2)  # a shell's own string is a command too
     targets = []
     for found in _REDIRECT.findall(command):
-        if found != "/dev/null" and _guarded(found, ctx):
+        if found != "/dev/null" and _is(found):
             targets.append(found)
     for segment in _SEGMENTS.split(command):
         words = [w for w in _tokens(segment) if w]
@@ -513,19 +526,67 @@ def _bash_config_writes(command: str, ctx) -> list[str]:
         head = os.path.basename(words[0])
         args = [w for w in words[1:] if not w.startswith("-")]
         if head in _WRITERS:
-            targets += [w for w in args if _guarded(w, ctx)]
+            targets += [w for w in args if _is(w)]
         elif head == "cp" or head == "rsync":
-            targets += [w for w in args[-1:] if _guarded(w, ctx)]  # only the destination is written
+            targets += [w for w in args[-1:] if _is(w)]  # only the destination is written
         elif head in ("sed", "perl", "ruby") and any(
                 w == "--in-place" or (w.startswith("-") and not w.startswith("--") and "i" in w[1:])
                 for w in words[1:]):
-            targets += [w for w in args if _guarded(w, ctx)]
+            targets += [w for w in args if _is(w)]
         elif head == "dd":
-            targets += [w[3:] for w in words[1:] if w.startswith("of=") and _guarded(w[3:], ctx)]
+            targets += [w[3:] for w in words[1:] if w.startswith("of=") and _is(w[3:])]
     return list(dict.fromkeys(targets))
 
 
 _ENV_WORD = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+
+
+PLUGIN_FOLDER = Path(__file__).resolve().parents[2]
+
+
+def _real(path: str, cwd) -> str:
+    return os.path.realpath(os.path.join(str(cwd), os.path.expanduser(path)))
+
+
+def _within(path: str, folder) -> bool:
+    root = os.path.realpath(str(folder))
+    return path == root or path.startswith(root + os.sep)
+
+
+def _written(event: dict, cwd) -> list[str]:
+    """The real paths a call writes, as far as they can be read from it."""
+    data = event["input"]
+    if event["tool"] in EDIT_TOOLS:
+        path = data.get("file_path") or data.get("notebook_path")
+        return [_real(str(path), cwd)] if path else []
+    if event["tool"] != "Bash":
+        return []
+    found, here = [], str(cwd)
+    for step in _SEGMENTS.split(scrub_text(str(data.get("command", "")))):
+        words = _tokens(step)
+        if len(words) == 2 and words[0] == "cd":
+            here = _real(words[1], here)
+            continue
+        found += [_real(w, here) for w in _writes(step, lambda _: True)]
+    return found
+
+
+def _guard(event: dict, ctx, cwd) -> Decision | None:
+    """A write into the record of yeses or the gates' own files is refused; one to Orchestra's settings or to the
+    running plugin's files is asked about."""
+    written = _written(event, cwd)
+    data_dir = Path(ctx.data_dir)
+    if any(_within(p, data_dir / "approvals") or _within(p, data_dir / "gates") for p in written):
+        return Decision("deny", "only Orchestra writes its record of approvals and gate files", "conductor", [],
+                        "config", _ident("guard", _subject(event)))
+    hit = [p for p in written if p == os.path.realpath(data_dir / "settings.json") or _within(p, PLUGIN_FOLDER)]
+    if not hit:
+        return None
+    ident = _ident("config", "guard " + " ".join(hit))
+    if _take_approval(ctx, ident):
+        return None
+    return Decision("ask", f"{', '.join(hit)} decides what Orchestra's gates do; ask before changing it",
+                    "conductor", ["make the change", "do not change it"], "config", ident)
 
 
 def _config_targets(event: dict, ctx) -> list[str]:
@@ -888,7 +949,8 @@ def record(decision: Decision, event: dict, ctx, extra: dict | None = None) -> N
         state["counts"][key] = state["counts"].get(key, 0) + 1
 
 
-_TAMPER = re.compile(r"gates\.py\b.*\b(approve|nested)\b|gates/(state|nested)\.json")
+_TAMPER = re.compile(r"gates\.py\b.*\b(approve|nested)\b|gates/(state|nested)\.json|approvals/log\.jsonl"
+                     r"|hook\.py\b.*\b(user-prompt|post-question)\b")
 
 
 def _tampers(event: dict, cwd: str = ".") -> bool:
@@ -919,7 +981,7 @@ def asker(data_dir: Path, ident: str) -> dict | None:
     return None
 
 
-def _record_yes(ctx, ident: str, scope: str) -> None:
+def _record_yes(ctx, ident: str, scope: str, how: str) -> bool:
     """Record the user's yes. A run or project yes belongs to the session (and project) that ASKED under this id,
     which is not the session the user answered in when the ask was relayed (a conductor answers for a nested
     session): scoping it to the answering session would never cover the call that asked."""
@@ -930,7 +992,8 @@ def _record_yes(ctx, ident: str, scope: str) -> None:
         project = (asked.get("project") or str(ctx.project)) if scope == "project" else ""
     # a combined command's yes also covers each of its steps (the asker's `covers`), as one group
     covers = [c for c in (asked.get("covers") or []) if isinstance(c, str)]
-    approve(ctx.data_dir, ident, scope, session, project, group=ident, also=covers)
+    return approve(ctx.data_dir, ident, scope, session, project, group=ident, also=covers, how=how,
+                   asked_in=str(asked.get("session") or ctx.session))
 
 
 _APPROVE = re.compile(r"^[ \t]*approve[ \t]+([0-9a-f]{10})(?:[ \t]+(once|run|project))?[ \t]*$", re.I | re.M)
@@ -945,8 +1008,7 @@ def approval_from_prompt(prompt: str, ctx) -> str | None:
     if not found:
         return None
     ident, scope = found.group(1).lower(), (found.group(2) or "once").lower()
-    _record_yes(ctx, ident, scope)
-    return ident
+    return ident if _record_yes(ctx, ident, scope, "message") else None
 
 
 def _prefilled(tool_input) -> bool:
@@ -984,8 +1046,7 @@ def approval_from_question(tool_input: dict, tool_response, ctx) -> str | None:
         low = answer.lower()
         scope = "run" if "run" in low else "project" if "project" in low else "once"
         ident = found.group(1).lower()
-        _record_yes(ctx, ident, scope)
-        return ident
+        return ident if _record_yes(ctx, ident, scope, "question") else None
     return None
 
 
@@ -1005,6 +1066,13 @@ def check(event: dict, ctx) -> Decision:
         record(decision, event, ctx)
         return decision
     strongest = Decision()
+    cwd = str((getattr(ctx, "payload", None) or {}).get("cwd") or ctx.project)
+    guarded = _guard(event, ctx, cwd)
+    if guarded:
+        record(guarded, event, ctx)
+        if guarded.action == "deny":
+            return guarded
+        strongest = guarded
     for gate in BUILT:
         decision = evaluate(gate, event, ctx)
         record(decision, event, ctx)
@@ -1054,7 +1122,9 @@ def main(argv: list[str] | None = None) -> int:
         mark_nested(Path(args.data).expanduser(), args.session)
         print(f"marked nested: session={args.session}")
         return 0
-    approve(Path(args.data).expanduser(), args.id, args.scope, args.session, args.project)
+    if not approve(Path(args.data).expanduser(), args.id, args.scope, args.session, args.project):
+        print(" ".join(_sibling("notices").found.values()), file=sys.stderr)
+        return 1
     print(f"approved {args.id} ({args.scope})")
     return 0
 

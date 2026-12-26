@@ -18,6 +18,11 @@ RED = json.dumps([{"name": "build", "state": "FAILURE", "bucket": "fail"},
                   {"name": "lint", "state": "SUCCESS", "bucket": "pass"}])
 PENDING = json.dumps([{"name": "build", "state": "IN_PROGRESS", "bucket": "pending"}])
 
+from orchestra_core import provenance  # noqa: E402
+
+provenance.refusal = lambda how: None  # a test is not the user's session; test_provenance covers the check
+
+
 
 class FakeRun:
     """Stands in for gh and git: `checks` is what `gh pr checks` prints (None: it cannot run)."""
