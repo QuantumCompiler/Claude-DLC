@@ -13,7 +13,8 @@ class Step1(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
         base = pathlib.Path(tmp.name); self.beside = base / 'plugins'; self.beside.mkdir()
         self.data, self.project = base / 'data', base / 'project'
-        self.data.mkdir(); self.project.mkdir()
+        self.data.mkdir(); (self.project / '.claude/orchestra/routines').mkdir(parents=True)
+        (self.project / '.claude/orchestra/routines/ticket.toml').write_text('check = ["true"]\n')
         shutil.copytree(PLUGINS / 'orchestra', self.beside / 'orchestra', ignore=shutil.ignore_patterns('node_modules', 'tests', '.git'))
         shutil.copytree(ROOT, self.beside / 'charter', ignore=shutil.ignore_patterns('node_modules', 'tests', '.git', 'vendor'))
         self.cfg = base / 'config'
