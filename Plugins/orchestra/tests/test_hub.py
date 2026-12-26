@@ -6,8 +6,10 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 import unittest.mock
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -18,11 +20,19 @@ SERVER = ROOT / 'scripts' / 'page_server.py'
 
 # A plugin's own server: says where it is in the hub folder, and answers with what it was asked.
 FAKE = '''
-import json, os
+import hashlib, hmac, json, os
 from http.server import BaseHTTPRequestHandler, HTTPServer
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def _go(self):
+        if self.path.startswith('/srv/hello?n='):
+            port = self.server.server_address[1]
+            text = 'server\\n%s\\n%d\\n' % (self.path.split('=', 1)[1], port)
+            out = json.dumps({'proof': hmac.new(b'plugin-secret', text.encode(), hashlib.sha256).hexdigest()}).encode()
+            self.send_response(200)
+            self.send_header('Content-Length', str(len(out)))
+            self.end_headers()
+            return self.wfile.write(out)
         n = int(self.headers.get('Content-Length') or 0)
         body = json.dumps({'method': self.command, 'path': self.path, 'token': self.headers.get('X-Token'),
                            'host': self.headers.get('Host'), 'body': self.rfile.read(n).decode()}).encode()
@@ -121,6 +131,33 @@ class HubTest(HubServerTest):
         for path in ('/p/demo/../demo/secret.js', '/p/demo/%2e%2e/secret.js', '/p/demo/index.html', '/p/none/'):
             self.assertNotEqual(self.get(path, token=True)[0], 200, path)
         self.assertEqual(self.get('/p/demo/assets/a.js', token=False)[0], 200)
+
+    def test_a_server_that_cannot_prove_it_holds_the_token_is_never_sent_it(self):
+        from orchestra_core import hub as core
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(__import__('shutil').rmtree, folder, True)
+        heard = []
+
+        class Other(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                heard.append(f'{self.path} {self.headers}')
+                self.send_response(200)
+                self.send_header('Content-Length', '14')
+                self.end_headers()
+                self.wfile.write(b'{"proof": "x"}')
+
+        other = HTTPServer(('127.0.0.1', 0), Other)
+        threading.Thread(target=other.serve_forever, daemon=True).start()
+        self.addCleanup(other.server_close)
+        self.addCleanup(other.shutdown)
+        (folder / 'demo.json').write_text(json.dumps(
+            {'port': other.server_address[1], 'token': 'plugin-secret', 'pid': os.getpid()}))
+        self.assertIsNone(core._record(folder, 'demo'))
+        self.assertEqual(len(heard), 1)
+        self.assertNotIn('plugin-secret', heard[0])
 
     def test_forwards_the_api_with_the_plugins_token(self):
         self.assertEqual(self.get('/p/demo/api/x')[0], 403)

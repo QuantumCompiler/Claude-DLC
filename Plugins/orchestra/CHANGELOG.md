@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.84.3
+
+- The app sends another plugin's server its token only after that server proves it holds it. A server from before this check (Foundry before 0.25.4) is left alone and a new one is started.
+
 ## 0.84.2
 
 - A Foundry findings file that cannot be read is no longer taken as "no review": the merge check says so, asks in the blocking modes and warns in warn mode.
