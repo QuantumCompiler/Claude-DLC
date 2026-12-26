@@ -91,7 +91,14 @@ class SpecChecks(Repo):
 class Config(Repo):
     def test_defaults(self):
         self.assertEqual(self.paths(), {'source': 'defaults', 'dir': '', 'spec': 'SPEC.md', 'roadmap': 'ROADMAP.md',
-                                        'specs': 'docs/specs'})
+                                        'specs': 'docs/specs', 'research': 'docs/product/research',
+                                        'feedback': 'docs/product/feedback'})
+
+    def test_research_and_feedback_come_only_from_compass_json(self):
+        self.put('.claude/charter/atlas.json', json.dumps({'docs': {'research': 'x', 'feedback': 'y'}}))
+        self.assertEqual((self.paths()['research'], self.paths()['feedback']), ('docs/product/research', 'docs/product/feedback'))
+        self.put('.claude/compass/compass.json', json.dumps({'docs': {'research': 'r/', 'feedback': 'f/in'}}))
+        self.assertEqual((self.paths()['research'], self.paths()['feedback']), ('r', 'f/in'))
 
     def test_atlas_json_docs_block_is_read(self):
         self.put('.claude/charter/atlas.json', json.dumps({'project': 'Acme', 'docs': {'dir': 'documentation', 'spec': 'GOAL.md'}}))

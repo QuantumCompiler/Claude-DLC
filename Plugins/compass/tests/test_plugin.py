@@ -6,6 +6,10 @@ ORCHESTRA = ROOT.parent / 'orchestra'
 sys.path.insert(0, str(ORCHESTRA / 'scripts'))
 
 
+JOBS = {'write': 'packs/write.json', 'challenge': 'packs/challenge.json', 'digest': 'packs/digest.json'}
+NO_FILE = {'spec-review', 'research', 'feedback-digest'}   # run by a job pack, or by the live session
+
+
 def load(path):
     return json.loads(path.read_text())
 
@@ -20,7 +24,7 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(self.plugin['name'], 'compass')
         self.assertEqual(self.market['plugins'][0]['name'], 'compass')
         self.assertEqual(self.market['name'], 'compass-local')
-        self.assertEqual(self.plugin['version'], '1.1.0')
+        self.assertEqual(self.plugin['version'], '1.2.0')
         self.assertEqual(self.market['plugins'][0]['version'], self.plugin['version'])
         self.assertEqual(self.persona['id'], 'compass')
 
@@ -31,8 +35,8 @@ class ManifestTests(unittest.TestCase):
 
     def test_persona_declares_its_routine_job_and_files(self):
         self.assertEqual(self.persona['schema'], 1)
-        self.assertEqual(sorted(self.persona['routines']), ['idea-to-spec', 'spec-fix', 'spec-review'])
-        self.assertEqual(self.persona['jobs'], {'write': 'packs/write.json', 'challenge': 'packs/challenge.json'})
+        self.assertEqual(sorted(self.persona['routines']), ['feedback-digest', 'idea-to-spec', 'research', 'spec-fix', 'spec-review'])
+        self.assertEqual(self.persona['jobs'], JOBS)
         self.assertEqual(self.persona['owns'], ['SPEC.md', 'ROADMAP.md', 'docs/specs/**', 'docs/product/**'])
         for rel in self.persona['jobs'].values():
             self.assertTrue((ROOT / rel).is_file(), rel)
@@ -45,11 +49,11 @@ class ManifestTests(unittest.TestCase):
 
     def test_routines_with_no_file_are_the_ones_a_job_pack_runs(self):
         tomls = {t.stem for t in (ROOT / 'routines').glob('*.toml')}
-        self.assertEqual(set(self.persona['routines']) - tomls, {'spec-review'})
+        self.assertEqual(set(self.persona['routines']) - tomls, NO_FILE)
 
     def test_routines_and_skills_named_exist(self):
         tomls = sorted((ROOT / 'routines').glob('*.toml'))
-        self.assertEqual([t.stem for t in tomls], sorted(set(self.persona['routines']) - {'spec-review'}))
+        self.assertEqual([t.stem for t in tomls], sorted(set(self.persona['routines']) - NO_FILE))
         for toml in tomls:
             text = toml.read_text()
             self.assertIn('pack = "compass:write"', text)
@@ -77,7 +81,7 @@ class OrchestraTests(unittest.TestCase):
         self.assertTrue((ROOT / pack['prompts']).is_dir())
         for agent in pack['agents'].values():
             self.assertTrue((ROOT / 'agents' / f'{agent}.md').is_file(), agent)
-        self.assertEqual(load(ROOT / 'persona.json')['jobs'], {'write': 'packs/write.json', 'challenge': 'packs/challenge.json'})
+        self.assertEqual(load(ROOT / 'persona.json')['jobs'], JOBS)
 
     def test_orchestra_reads_the_routine_and_the_skill(self):
         from orchestra_core import personas, routines
@@ -85,7 +89,7 @@ class OrchestraTests(unittest.TestCase):
         r = routines.parse_routine(path.read_text(), path)
         self.assertEqual((r['name'], r['pack'], r['skills']), ('idea-to-spec', 'compass:write', ['spec-format']))
         self.assertEqual(r['check'], ['python3 {persona}/scripts/compass.py draft-check specs'])
-        self.assertEqual(sorted(personas.skill_files('compass')), ['spec-format'])
+        self.assertEqual(sorted(personas.skill_files('compass')), ['research-format', 'spec-format'])
 
 
 if __name__ == '__main__':

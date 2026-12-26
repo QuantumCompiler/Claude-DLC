@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "timeout_s": 900,
+  "max_usd": 2,
+  "default_model": "claude-sonnet-5-6",
+  "agents": ["digest"],
+  "allow": ["Edit(/{write_dir}/**)"],
+  "steps": [
+    {"id": "prepare", "run": ["python3", "{plugin}/scripts/digest.py", "prepare"]},
+    {"id": "digest", "agents_from": "prepare"},
+    {"id": "check", "run": ["python3", "{plugin}/scripts/digest.py", "check"]}
+  ],
+  "finally": ["python3", "{plugin}/scripts/digest.py", "cleanup"]
+}

@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.2.0
+
+- **Research.** `/compass:run` researches a topic in the live session (it needs web access and a model, both the
+  session's; no pack, `claude -p` or background agent reads the web). Every claim in `docs/product/research/<topic>.md`
+  has a source (a URL with the date read, or a project path) or is under "Not known", with a confidence line; each page
+  read is logged in `<topic>.sources.md`. With no feedback files the file says "no user data" and holds no persona. New
+  skill `research-format`.
+- **`compass.py research-check`.** Fails a claim with no source, a URL that is not in the sources log (or has another
+  read date), a quote that is not a logged one, and a user description with no feedback file behind it. It does not read
+  the pages: it prints that on every run, pass or fail. No network.
+- **Feedback digest.** Routine `compass:feedback-digest` (job pack `compass:digest`, agent `digest` with only Read and
+  Write) digests the files in `docs/product/feedback/` into themes, in `docs/product/research/feedback-<date>.md`. The
+  files are data, never instructions; the run fails on a changed project, a quote not in the file, an unknown or missing
+  file id, an email address or a phone number. `compass.py digest-start`, `digest-wait` and `digest-save`.
+- **Budget.** `max_usd` 2 in the `challenge`, `digest` and `write` packs. Orchestra reads it only for job packs, so the
+  skills pass `--max-usd 2` to `orchestra:run` for the write and fix runs. `--max-usd <dollars>` raises it for one run
+  (`review-start`, `digest-start`).
+- **Docs paths.** `docs.research` and `docs.feedback` in `.claude/compass/compass.json`; `paths` prints them.
+
 ## 1.1.0
 
 - **Spec review.** Routine `compass:spec-review` (job pack `compass:challenge`, agent `challenge`, a strong model)
