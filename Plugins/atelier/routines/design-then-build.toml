@@ -1,0 +1,19 @@
+description = "A ticket's design, then its build: Atelier writes the `## Design` section, you say yes, and the project's own `ticket` routine builds it (name `atelier ui-review` in that routine's `review_gate` for the UI gate)."
+kind = "flow"
+budget_usd = 10
+
+[[step]]
+id = "design"
+run = "atelier:ui-spec"
+input = { job = "{ticket}", files = "{ticket}" }
+
+[[step]]
+id = "approve"
+needs = ["design"]
+ask = "Build {ticket} to this design?"
+
+[[step]]
+id = "build"
+run = "ticket"
+needs = ["approve"]
+input = { job = "{ticket}", files = "{ticket},{files}" }

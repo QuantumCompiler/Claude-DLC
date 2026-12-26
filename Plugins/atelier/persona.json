@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "id": "atelier",
+  "title": "Atelier",
+  "verb": "review",
+  "routines": {"ui-spec": "Writes a ticket's design section", "ui-review": "Reviews a change's UI code against Ink and the ticket's design"},
+  "gates": ["ui-review"],
+  "owns": ["docs/design/**"],
+  "jobs": {"design": "packs/design.json", "ui-review": "packs/ui-review.json"}
+}

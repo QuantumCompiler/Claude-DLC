@@ -1,0 +1,12 @@
+---
+name: info
+description: Use when the user runs /atelier:info, or asks what Atelier is, whether the UI gate is on, or which design routines exist. Prints Atelier's routines, the gate and whether Orchestra can run them, then ends.
+---
+
+# Atelier: info
+
+Prints and ends. It asks nothing.
+
+1. **Routines:** `atelier:ui-spec` (writes a ticket's `## Design` section), `atelier:design-then-build` (design, a yes, then the project's `ticket` routine).
+2. **The gate:** `atelier ui-review`, named in a build routine's `review_gate` after Foundry's. Critical and medium findings stop the build, low ones warn. List the project's routines that name it: `grep -l "atelier ui-review" .claude/orchestra/routines/*.toml`.
+3. **Ready:** say whether Orchestra is installed and on, and whether Atelier is in `personas.enabled` (`/orchestra:info status`). If not, say what is missing.

@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "agents": {
+    "inventory": "inventory",
+    "draft": "draft",
+    "step_up": "draft-strong",
+    "review": "review"
+  },
+  "prompts": "prompts/design",
+  "defaults": {
+    "inventory": "For each file: its headings and what each section says; the ticket's acceptance criteria, quoted exactly; the screens and components the work touches; the Ink tokens and components the project already uses, by name; the design documents that exist, and the layout the existing tickets' `## Design` sections use.",
+    "rules": "(none beyond the job)",
+    "review": "That the design answers every acceptance criterion, names Ink tokens and components and no raw colour, size or font, covers empty, loading, error and filled states, says how it looks at desktop, iPhone Duo both ways, iPhone, in light and dark, and invents no requirement."
+  }
+}
