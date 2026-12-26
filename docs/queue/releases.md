@@ -94,4 +94,4 @@ Remove Charter's deprecated spec copies (81), two releases after the deprecation
 
 state: open
 
-A bigger Atelier, after Compass. Build order: the `design` verb (82), mockups (83), flows, usability review and copy (84), CI for Ink (85), the drift and gallery reports (86), Foundry's `ink` review routine (87), then Atelier owning Ink's design layers (88), which waits for the CI and the review routine.
+A bigger Atelier, after Compass. Build order: the `design` verb (82), mockups (83), flows, usability review and copy (84), CI for Ink (85), the drift and gallery reports (86), Foundry's `ink` review routine (87), Orchestra enforcing a persona's `owns` (89), then Atelier owning Ink's design layers (88), which waits for the CI, the review routine and the enforcement.
