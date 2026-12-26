@@ -1,11 +1,11 @@
 {
  "plugin": "0.6.2",
- "commit": "ee47e0eae76484386b48eac79440791915de3b85",
+ "commit": "4922a6a089c21a0f7e6dd48854eea6abe94739a0",
  "sources": "b5f4d3ce0690c68de49886c38d2cb71d887779c6e6924575996eaab0338ce3ec",
  "summary": {
-  "closed": 81,
+  "closed": 82,
   "total": 125,
-  "building": "Foundry QA 1.0",
+  "building": "Product 1.0",
   "needs_you": 0
  },
  "files": [
