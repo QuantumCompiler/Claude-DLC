@@ -2,6 +2,8 @@
 
 ## 1.0.2
 
+- **A higher cap reaches the design run.** `/atelier:review` passes a `--max-usd` you give it on to the run. The $2
+  never raises a lower limit of your own.
 - **The draft agent runs on Claude Sonnet 5.6.**
 
 ## 1.0.1

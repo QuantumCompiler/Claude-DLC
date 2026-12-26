@@ -453,16 +453,23 @@ def in_git_work_tree(folder: Path) -> bool:
 
 
 def run_cap(data_dir: Path, pack_cap, given, project) -> str | None:
-    """The run's dollar cap as text, or None: `given` (--max-usd), the pack file's `max_usd`, `playbook.max_usd`,
-    then `gates.budget.cap_usd` in modes ask and enforce (the helper a build uses). A given value of 0 is no cap
-    from that source, as it is for a build."""
+    """The run's dollar cap as text, or None. `given` (--max-usd) wins over the pack's and the user's limits, higher
+    or lower; 0 removes both, as for a build, and `gates.budget.cap_usd` (modes ask and enforce) then applies. With
+    nothing given, the lower of the pack file's `max_usd` and the user's limit (`playbook.default_cap`)."""
     from . import cost_gates, settings as cfg
 
-    cap = pb._limit_usd(given) or pb._limit_usd(pack_cap)
     try:
         values = cfg.load(data_dir, project)["values"]
     except Exception:
-        return cap
+        return pb._limit_usd(given) if given is not None else pb._limit_usd(pack_cap)
+    if given is None:
+        return pb.default_cap(pack_cap, values)
+    cap = pb._limit_usd(given)
+    if cap is None:
+        tmp = {"max_usd": None, "max_rounds": 0}
+        cost_gates.start_limits(tmp, values, data_dir)
+        cap = tmp["max_usd"]
+    return cap
     if cap is None:
         cap = pb._limit_usd(values.get("playbook.max_usd"))
     if cap is None:
@@ -475,8 +482,8 @@ def run_cap(data_dir: Path, pack_cap, given, project) -> str | None:
 def start(data_dir: Path, pack: str, input_file: Path, session: str | None, model: str | None,
           project: Path | str | None = None, max_usd=None) -> str:
     """Check the pack, make the run, start `pack-run` detached. Returns the run id. The project (if any) is kept
-    in the state, so the run reads the project's settings. The run's dollar cap is, in this order, `max_usd`, the
-    pack file's `max_usd`, `playbook.max_usd`, `gates.budget.cap_usd` (modes ask and enforce); none is no cap."""
+    in the state, so the run reads the project's settings. The run's dollar cap is `max_usd` when given, else the
+    lower of the pack file's `max_usd` and the user's limit (`run_cap`); none is no cap."""
     loaded = load_pack(pack)
     cap = run_cap(data_dir, loaded.get("max_usd") if isinstance(loaded, dict) else None, max_usd, project)
     try:

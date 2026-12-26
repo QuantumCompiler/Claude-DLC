@@ -2,6 +2,10 @@
 
 ## 0.78.1
 
+- **A pack's `max_usd` never raises your limit.** Without `--max-usd`, a build, port or job pack run is capped at the
+  lower of the pack's `max_usd` and `playbook.max_usd` (else `gates.budget.cap_usd` in modes ask and enforce). 0.77.0
+  and 0.78.0 let the pack's figure win even over a lower one of yours. `--max-usd 0` now removes the pack's cap on a
+  job pack run too.
 - **Sonnet 5.6.** `digest.step_up_model`, `playbook.counsel_model` and the built-in fallbacks name `claude-sonnet-5-6`, and the app's model list adds Sonnet 5.6 and Opus 5.6 (the older ones stay, so a saved choice still shows). A headless run uses the `claude` on your PATH: update it if it is older than your Claude app.
 
 ## 0.78.0
