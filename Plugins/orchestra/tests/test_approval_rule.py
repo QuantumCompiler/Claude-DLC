@@ -15,6 +15,7 @@ CODE = "scripts/orchestra_core/gates" + ".py"  # the recording code
 STORE = "gates/state" + ".json"  # the approval store
 YES = f"python3 {CODE} approve 0123456789 --data /d"
 
+TICKET_115 = "cd Plugins/orchestra/scripts/orchestra_core; grep -n -E 'conductor-started|NESTED|nested|is_nested|gates\\.question\\.route|def who_is|parent' gates.py gate.py ledger.py hub.py views.py appdata.py | head -60; grep -n -i -E 'conductor|nested|gate question|approval' ../../docs/counsel-gate-design.md | head -5; ls ../../app/src/views"
 
 class Rule(unittest.TestCase):
     def setUp(self):
@@ -50,6 +51,12 @@ class Rule(unittest.TestCase):
                 f"cat > /tmp/orc-edit-test.py <<'EOF'\n{script}EOF\npython3 /tmp/orc-edit-test.py && grep -n x docs/design.md",
         ):
             self.assertFalse(self.blocked(command), command)
+
+    def test_ticket_115_command_and_a_document_quoting_it(self):
+        command = TICKET_115
+        self.assertFalse(self.blocked(command))
+        self.assertFalse(self.blocked(f"cat > docs/note.md <<'EOF'\n{command}\nEOF"))
+        self.assertTrue(self.blocked(f"{command}; {YES}"))
 
     def test_recording_stays_blocked(self):
         home = "~/.claude/plugins/data/o/" + STORE
