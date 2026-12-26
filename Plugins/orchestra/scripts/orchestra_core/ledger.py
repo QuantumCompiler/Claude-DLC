@@ -45,12 +45,18 @@ class LedgerError(Exception):
 def load_rates(path: Path = RATES_FILE) -> dict:
     try:
         rates = json.loads(path.read_text(), parse_float=Decimal, parse_int=Decimal)
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:
         raise LedgerError(f"cannot read rates file {path}: {exc}") from exc
+    if not isinstance(rates, dict):
+        raise LedgerError(f"rates file {path} is not a JSON object")
     for key in ("read_on", "source", "models", "inference_geo_multiplier", "web_search_per_1000"):
         if key not in rates:
             raise LedgerError(f"rates file {path} has no '{key}'")
-    for model_id, entry in rates["models"].items():
+    models = rates["models"]
+    if not isinstance(models, dict) or not all(isinstance(e, dict) and all(
+            isinstance(e.get(t, {}), dict) for t in ("fast", "long_prompt")) for e in models.values()):
+        raise LedgerError(f"rates file {path}: 'models' must map each model to its prices")
+    for model_id, entry in models.items():
         for tier in [entry] + [entry[t] for t in ("fast", "long_prompt") if t in entry]:
             missing = [k for k in KINDS if k not in tier]
             if missing:

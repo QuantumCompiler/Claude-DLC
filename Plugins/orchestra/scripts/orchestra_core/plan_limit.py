@@ -19,6 +19,8 @@ import traceback
 from pathlib import Path
 from types import SimpleNamespace
 
+from . import notices
+
 SNAPSHOT_NAME = "plan-limits.json"
 # (the snapshot's window, the settings' prefix, the words used for it)
 WINDOWS = (("five_hour", "five_hour", "5-hour window"), ("seven_day", "weekly", "weekly"))
@@ -64,11 +66,33 @@ def _stale_seconds(settings: dict) -> float:
     return minutes * 60
 
 
+UNKNOWN = (f"Orchestra cannot read the plan-limit reading ({SNAPSHOT_NAME}), so plan use is unknown and the "
+           "plan limit is not being checked.")
+
+
+def _readable(data) -> bool:
+    if not isinstance(data, dict):
+        return False
+    for window, _, _ in WINDOWS:
+        value = data.get(window)
+        if value is None:
+            continue
+        if not isinstance(value, dict) or any(value.get(k) is not None and not _num(value.get(k))
+                                              for k in ("used_percentage", "resets_at")):
+            return False
+    return True
+
+
 def read_snapshot(data_dir) -> dict | None:
+    """The status line's last reading, or None. A file that is there and cannot be read is noted as unknown."""
     try:
         data = json.loads((Path(data_dir) / SNAPSHOT_NAME).read_text())
-    except (OSError, ValueError):
+    except FileNotFoundError:
         return None
+    except (OSError, ValueError):
+        data = None
+    if not _readable(data):
+        notices.add("plan-limit-unknown", UNKNOWN)
     return data if isinstance(data, dict) else None
 
 
@@ -246,6 +270,8 @@ def _engine_stop(state: dict, settings: dict, data_dir, now: float, snapshot) ->
         return None
     if snapshot is None:
         snapshot = read_snapshot(data_dir)
+        if "plan-limit-unknown" in notices.found:
+            print(f"orchestra: {UNKNOWN}", file=sys.stderr)
     reading = plan_limit_state(settings, snapshot, now)
     ctx = SimpleNamespace(settings=settings, data_dir=Path(data_dir), session=state.get("session", ""),
                           project=state.get("project", ""), nested=False)

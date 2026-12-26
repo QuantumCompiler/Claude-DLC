@@ -746,8 +746,18 @@ def mr(event: dict, ctx) -> Decision:
         return Decision(gate="mr")
     try:
         return _mr(event, ctx)
-    except Exception:
-        return Decision(gate="mr")
+    except Exception as exc:
+        what = f"{type(exc).__name__}: {str(exc)[:200]}"
+        try:
+            looks = _sibling("mr").classify(str(event["input"].get("command", "")))
+        except Exception:
+            looks = None
+        _sibling("notices").add("failed:mr", f"Orchestra's merge check failed ({what}).")
+        if not looks:
+            return Decision(gate="mr")
+        return Decision(_stop(_mode(ctx, "mr"), "ask"), f"{looks['what']}: the merge check failed ({what})",
+                        _notify(ctx, "mr"), ["merge it", "do not merge it"], "mr",
+                        _ident("mr", str(event["input"].get("command", ""))))
 
 
 def _mr(event: dict, ctx) -> Decision:
@@ -755,8 +765,20 @@ def _mr(event: dict, ctx) -> Decision:
     mod = _sibling("mr")
     run = getattr(ctx, "run", None)
     workdir = mod.command_dir(command, (getattr(ctx, "payload", None) or {}).get("cwd") or ctx.project)
-    info = mod.classify(command, ctx.settings.get("gates.mr.default_branches"),
-                        lambda: mod.git_branch(workdir, run))
+    unread = []
+
+    def branch():
+        found = mod.git_branch(workdir, run)
+        if found is None:
+            unread.append(True)
+        return found
+
+    info = mod.classify(command, ctx.settings.get("gates.mr.default_branches"), branch)
+    if info is None and unread:  # a push that names no branch, and git would not say which one is checked out
+        reason = "git push: git could not say which branch this updates, so it may be a default branch"
+        _sibling("notices").add("mr-branch-unknown", f"Orchestra's merge check: {reason}.")
+        return Decision(_stop(_mode(ctx, "mr"), "ask"), reason, _notify(ctx, "mr"), ["push it", "do not push it"],
+                        "mr", _ident("mr", f"unknown branch {workdir} {command}"))
     if info is None:
         return Decision(gate="mr")
     verdict = mod.decide(info, ctx.settings, workdir, getattr(ctx, "sources", None), run,

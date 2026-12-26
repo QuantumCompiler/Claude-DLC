@@ -592,7 +592,10 @@ def decide(info: dict, settings: dict, project, sources: dict | None = None, run
                 unmet.append("CI state unknown, which counts as not green" if state == "unknown"
                              else f"CI is not green ({detail})")
         if settings.get("gates.mr.block_on_critical", True):
-            count, review = open_critical(project, git_branch(project, run), foundry_dirs)
+            branch = git_branch(project, run)
+            if branch is None:
+                unmet.append("git could not say the branch, so the review read may be another branch's")
+            count, review = open_critical(project, branch, foundry_dirs)
             if count is None:
                 if settings.get("gates.mr.require_review", False):
                     facts.append("no Foundry review found")

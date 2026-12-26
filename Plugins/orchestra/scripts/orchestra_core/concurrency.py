@@ -21,6 +21,8 @@ from pathlib import Path
 
 from . import resource
 
+from . import notices
+
 MAX_LISTED = 5
 GIT_TIMEOUT_S = 2
 
@@ -160,8 +162,9 @@ def note_edit(mdir, path, session: str, minutes: float, now: float | None = None
         writers = {s: t for s, t in writers.items() if now - float(t) <= minutes * 60}
         writers[str(session)] = now
         _write(file, {"path": str(path), "writers": writers})
-    except Exception:
-        pass
+    except Exception as exc:
+        notices.add("failed:note-edit", f"Orchestra could not record this edit ({type(exc).__name__}: {str(exc)[:200]}), "
+                    "so another session editing the same file would not be caught.")
 
 
 # ------------------------------------------------------------------ cleanup
