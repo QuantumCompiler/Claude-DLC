@@ -88,7 +88,7 @@ async function locatePython($: EngineInterface): Promise<{ path: string; root: s
   if (root === undefined) throw new Error('CLAUDE_PLUGIN_ROOT is not set')
   for (const path of PYTHONS) {
     try {
-      const ran = await $.process.run([path, '-c', 'import sys; print(sys.version_info >= (3, 10))'], { env, timeoutMs: 5000 })
+      const ran = await $.process.run([path, '-c', 'import sys; print(sys.version_info >= (3, 11))'], { env, timeoutMs: 5000 })
       if (ran.exitCode === 0 && ran.stdout.trim() === 'True') {
         python = { path, root, env }
         return python
@@ -97,7 +97,7 @@ async function locatePython($: EngineInterface): Promise<{ path: string; root: s
       // not there: try the next one
     }
   }
-  throw new Error('Orchestra needs Python 3.10 or later')
+  throw new Error('Orchestra needs Python 3.11 or later')
 }
 
 async function show($: EngineInterface): Promise<void> {

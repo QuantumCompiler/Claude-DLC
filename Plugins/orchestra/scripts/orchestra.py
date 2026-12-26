@@ -18,6 +18,27 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import pycheck  # noqa: E402
+
+
+def _old_python(argv: list) -> int:
+    """The command line on an old Python: say why, in the form the caller reads, and do nothing else."""
+    words = [a for i, a in enumerate(argv) if not a.startswith("-") and (i == 0 or argv[i - 1] not in ("--data", "--project"))]
+    command = words[0] if words else ""
+    if command == "statusbar":
+        print(json.dumps({"disabled": False, "error": pycheck.message(), "roles": {}, "skipped_at": None}))
+        return 0
+    if command == "status":
+        version = json.loads((Path(__file__).resolve().parents[1] / ".claude-plugin" / "plugin.json").read_text())
+        print(f"Orchestra {version['version']}")
+        print(f"Python:      {pycheck.found()} ({sys.executable})  TOO OLD")
+    print(pycheck.message())
+    return 0 if command in ("status", "info", "run-start") else 1
+
+
+if __name__ == "__main__" and pycheck.too_old():  # before any import that needs a newer Python
+    sys.exit(_old_python(sys.argv[1:]))
+
 from orchestra_core import appdata, conduct, controller, events, flows, ledger, packs, playbook, routines, runner, runs, servers, statusbar  # noqa: E402
 from orchestra_core import automation  # noqa: E402
 from orchestra_core import digest as dg  # noqa: E402
@@ -46,6 +67,7 @@ def cmd_status(args) -> int:
     print(f"Orchestra {cfg.plugin_version()}")
     print(f"State:       {state}  (from {sources['enabled']})")
     print(f"Data folder: {data_dir}")
+    print(f"Python:      {pycheck.found()} ({sys.executable})")
     project = _project(args)
     by_hand = list(values["read_directly"])
     auto = [p for p in dg.auto_marked(data_dir, project) if p not in by_hand]

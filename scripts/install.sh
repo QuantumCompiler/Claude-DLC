@@ -124,9 +124,26 @@ install_skills() {
   done
 }
 
+# Orchestra and Foundry need Python 3.11 as `python3`. Installing still goes ahead: it is a warning, said again at the end.
+python_warning=""
+check_python() {
+  local found
+  found="$(python3 -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])' 2>/dev/null || true)"
+  if [[ -z "$found" ]]; then
+    python_warning="python3 was not found. Orchestra and Foundry need Python 3.11 or later."
+  elif ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
+    python_warning="python3 is $found ($(command -v python3)). Orchestra and Foundry need Python 3.11 or later: until then Orchestra's gates are off."
+  else
+    note "python3 is $found (3.11 or later is needed)"
+    return 0
+  fi
+  echo "   ! $python_warning" >&2
+}
+
 install_plugins() {
   step "Plugins: Plugins/*"
   need claude
+  check_python
   local dir
   for dir in "$root"/Plugins/*/; do
     dir="${dir%/}"
@@ -212,6 +229,7 @@ $do_plugins && install_plugins
 $do_mcps    && install_mcps
 
 echo
+[[ -n "$python_warning" ]] && echo "WARNING: $python_warning" >&2
 if [[ ${#failures[@]} -gt 0 ]]; then
   echo "Finished with ${#failures[@]} problem(s):"
   printf '  - %s\n' "${failures[@]}"
