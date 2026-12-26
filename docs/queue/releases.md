@@ -82,7 +82,7 @@ Cut the cost of Orchestra's fixed overhead and limit it: settle the harness fact
 
 state: open
 
-Compass, the Product persona, and Orchestra's small changes it needs. Charter becomes Program: the spec work moves to Compass, and Charter keeps tickets, releases, status and the atlas. Build order: persona aliases (71), choices in `ask` and what `owns` does (72), the Compass plugin (73), Charter's deprecation of the spec side (74), then spec challenge (75), a dollar cap and recorded cost for job pack runs (90), research (76), strategy and priorities (77), launch and results (78), the idea-to-results flow (79), and the install and README change (80).
+Compass, the Product persona, and Orchestra's small changes it needs. Charter becomes Program: the spec work moves to Compass, and Charter keeps tickets, releases, status and the atlas. Build order: persona aliases (71), choices in `ask` and what `owns` does (72), the Compass plugin (73), Charter's deprecation of the spec side (74), then spec challenge (75), a dollar cap and recorded cost for job pack runs (90), research (76), a simple hub page for plugins with no app (91), strategy and priorities (77), launch and results (78), the idea-to-results flow (79), and the install and README change (80).
 
 ## Product 1.1
 
@@ -95,3 +95,9 @@ Remove Charter's deprecated spec copies (81), two releases after the deprecation
 state: open
 
 A bigger Atelier, after Compass. Build order: the `design` verb (82), mockups (83), flows, usability review and copy (84), CI for Ink (85), the drift and gallery reports (86), Foundry's `ink` review routine (87), Orchestra enforcing a persona's `owns` (89), then Atelier owning Ink's design layers (88), which waits for the CI, the review routine and the enforcement.
+
+## Plugin pages 1.0
+
+state: open
+
+Fuller hub pages, after Product 1.0 and Atelier 1.1: Compass's specs, research and roadmap (92), and Atelier's designs and mockups to choose between (93).
