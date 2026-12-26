@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.84.1
+
+- A Foundry findings file that cannot be read is no longer taken as "no review": the merge check says so, asks in the blocking modes and warns in warn mode.
+
 ## 0.84.0
 
 - **A yes is checked before it is recorded.** It counts when it comes from your own session or your own terminal. When Orchestra cannot tell, nothing is recorded, you are told, and the gate asks again. A `! ...` command typed inside a session is not your own terminal.

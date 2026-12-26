@@ -217,9 +217,16 @@ for r in releases:
         for kid in f[2]:
             for k in keys(kid[1]): FEATOF[k] = label
 
-versions = sorted({grp(t) for t in TICKETS if version(grp(t))} | {r['name'] for r in releases if version(r['name'])}, key=version)
+# releases that share a version number keep the order of releases.md (the source's groups, else the roadmap)
+ORDER = {n: i for i, n in enumerate(dict.fromkeys([*GROUPS_INFO, *(r['name'] for r in releases)]))}
+versions = sorted({grp(t) for t in TICKETS if version(grp(t))} | {r['name'] for r in releases if version(r['name'])},
+                  key=lambda n: (version(n), ORDER.get(n, len(ORDER)), n))
 def of(name): return [t for t in TICKETS if grp(t) == name]
+def under_way(v): return any(t['open'] and t.get('in_progress') for t in of(v))
 open_versions = [v for v in versions if any(t['open'] for t in of(v))]
+if open_versions:   # of the lowest number, the release with work under way comes first
+    tied = [v for v in open_versions if version(v) == version(open_versions[0])]
+    open_versions[:len(tied)] = sorted(tied, key=lambda v: not under_way(v))
 # shipped_by "tag": a version has shipped only when a git tag names it; its tickets close on its branch, before the merge
 SHIP = opt('releases.shipped_by', 'closed')
 _tpre, _, _tpost = opt('releases.tag_pattern', 'v{version}').partition('{version}')
@@ -232,7 +239,7 @@ def in_review(v):
     """Under review: no tag, above the highest tag, no open ticket, and at least one done."""
     return (SHIP == 'tag' and version(v) not in RELEASED and version(v) > HIGHEST and v not in open_versions
             and any(render.state_of(t)[0] == 'done' for t in of(v)))
-current = (set(open_versions[:1]) | {v for v in open_versions if any(t['open'] and t.get('in_progress') for t in of(v))}
+current = (set(open_versions[:1]) | {v for v in open_versions if under_way(v)}
            | {v for v in versions if in_review(v)})
 planned = [v for v in open_versions if v not in current]
 first_open = version(open_versions[0]) if open_versions else None
