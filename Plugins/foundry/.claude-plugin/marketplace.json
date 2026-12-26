@@ -9,7 +9,7 @@
       "name": "foundry",
       "source": "./",
       "description": "Foundry: implements code on Orchestra, and reviews a branch or a PR/MR: a hunter picks review skills, reviewers investigate beyond the diff, findings come back as Critical, Medium or Low.",
-      "version": "0.25.1"
+      "version": "0.25.2"
     }
   ],
   "allowCrossMarketplaceDependenciesOn": [

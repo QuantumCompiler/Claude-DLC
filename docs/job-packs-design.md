@@ -45,8 +45,9 @@ path the caller gives.
 }
 ```
 
-`max_usd` is optional: a default dollar cap, a number above zero. The cap of a run is, in this order, `pack-start
---max-usd`, the pack's `max_usd`, `playbook.max_usd`, then `gates.budget.cap_usd` (modes ask and enforce); with none, a
+`max_usd` is optional: a default dollar cap, a number above zero. `pack-start --max-usd` wins when given; otherwise the
+cap is the lower of the pack's `max_usd` and the user's limit (`playbook.max_usd`, else `gates.budget.cap_usd` in modes
+ask and enforce), so a pack never raises a limit the user set. With none, a
 run has no cap and behaves as before (see "The dollar cap" below).
 
 There are two kinds of step. There are no conditions or templates: **a script decides, and the engine does what it

@@ -45,11 +45,11 @@ findings, is never a pass. It runs in one-turn builds. Alone: `/atelier:review`,
 
 ## The dollar cap
 
-A design run (`atelier:ui-spec`, and the design step of `design-then-build`) stops at **$2**: no stage starts once that much is
-spent, though a stage already running finishes. To raise it for one run, give the run its own cap, for example ask
-`/atelier:review` to design the ticket with `--max-usd 5` (`0` is no limit). The cap is the pack's `max_usd` in
-`packs/design.json`; it takes precedence over Orchestra's `playbook.max_usd`. The UI gate runs scripts only and costs
-nothing.
+A design run (`atelier:ui-spec`) stops at **$2**, or at your own limit when that is lower (`playbook.max_usd`, else the
+budget gate's `cap_usd`): no stage starts once that much is spent, though a stage already running finishes. To raise it
+for one run, give `/atelier:review` the flag, for example `/atelier:review design ticket 12 --max-usd 5` (`0` removes
+the cap). The design step inside `design-then-build` takes no flag and keeps the $2. The UI gate runs scripts only and
+costs nothing.
 
 ## Turning it on
 

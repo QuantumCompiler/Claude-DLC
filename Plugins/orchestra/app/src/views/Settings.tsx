@@ -25,7 +25,7 @@ type Described = {
 type Scope = 'user' | 'project'
 type Status = { text: string; kind: 'ok' | 'bad' } | null
 
-const MODELS = ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-2']
+const MODELS = ['claude-haiku-5-5', 'claude-sonnet-5-6', 'claude-sonnet-5-5', 'claude-opus-5-6', 'claude-opus-5-5', 'claude-fable-5-2']
 
 const GROUPS: { title: string; test: (k: string) => boolean }[] = [
   { title: 'Switches', test: k => k === 'enabled' || k === 'digest.enabled' || k === 'gatekeeper.enabled' },

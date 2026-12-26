@@ -47,6 +47,10 @@ class ManifestTests(unittest.TestCase):
     def test_a_design_run_is_capped_at_two_dollars(self):
         self.assertEqual(load(ROOT / 'packs' / 'design.json')['max_usd'], 2)
 
+    def test_the_design_steps_pass_a_cap_to_the_run(self):
+        text = (ROOT / 'skills/review/references/design.md').read_text()
+        self.assertIn('--max-usd <dollars>', text)
+
     def test_orchestra_loads_the_design_pack_and_the_gate_pack(self):
         from orchestra_core import packs
         self.assertEqual(packs.check_pack(load(ROOT / 'packs' / 'ui-review.json'),

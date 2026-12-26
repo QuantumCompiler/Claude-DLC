@@ -9,7 +9,7 @@
       "name": "charter",
       "source": "./",
       "description": "Charter is the Program Manager: it keeps a project's tickets, releases and status, builds the Project Atlas (one page published as a Claude artifact) and keeps the Library of every project's atlas.",
-      "version": "0.5.1"
+      "version": "0.5.2"
     }
   ],
   "allowCrossMarketplaceDependenciesOn": [

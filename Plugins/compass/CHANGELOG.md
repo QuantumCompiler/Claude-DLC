@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2.1
+## 1.2.2
 
 - **Fixes spec writing, broken in 1.2.0.** Orchestra could not parse the new `research-format` skill (the `##` headings in
   its examples), so no Compass write run started: not `idea-to-spec`, not `spec-fix`.
@@ -8,6 +8,10 @@
   runs (a spec, a fix round) are capped by the pack, however they are started. The skills no longer pass `--max-usd 2`, and
   1.2.0's note that the engine ignores it there was wrong for Orchestra 0.78.0. `--max-usd <dollars>` still sets one run's
   cap.
+
+## 1.2.1
+
+- **The draft agent runs on Claude Sonnet 5.6.**
 
 ## 1.2.0
 

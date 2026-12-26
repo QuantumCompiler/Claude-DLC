@@ -69,8 +69,10 @@ read the digest before you share it.** With no files it ends with "no user data"
 A spec, a fix round, a review and a digest are each capped at $2 a run: the `max_usd` of the `write`, `challenge` and
 `digest` packs (Orchestra reads it in all three from 0.78.0). Raise it for one run by asking `/compass:run` for it ("cap
 it at $5"), which passes `--max-usd <dollars>` to `compass.py review-start`, `digest-start` or `orchestra:run`; `0` on
-`orchestra:run` is no limit. The pack's cap takes precedence over Orchestra's `playbook.max_usd`. A run of the routine
-started another way (`/foundry:implement --routine compass:idea-to-spec`) has the same cap. Research has none.
+`orchestra:run` is no limit from the pack. A run of the routine started another way
+(`/foundry:implement --routine compass:idea-to-spec`) has the same cap. If your own limit (`playbook.max_usd`) is lower
+than $2, it wins on Orchestra 0.78.1 or later (0.78.0 uses the pack's $2); `--max-usd` wins over both. Research has no
+cap.
 
 ## Turning it on
 
