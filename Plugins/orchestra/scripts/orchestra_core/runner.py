@@ -546,6 +546,7 @@ def run_persona_gate(state: dict, i: int, data_dir: Path, model: str | None) -> 
     want = pb.state_run_dir(state, data_dir) / f"pgate-{i + 1}-{len(g['runs']) + 1}.json"
     want.write_text(json.dumps({"repo": state["project"], "base": state["base_commit"], "routine": g["routine"],
                                 "files": state["rules"].get("file_entries") or [],
+                                "job": state["rules"].get("job") or "",
                                 "context": [p for p in (state.get("inventory_path"), state.get("brief_path")) if p]}, indent=2))
     try:
         run = packs.start(data_dir, pack, want, state.get("caller_session") or state["session"], model, state["project"])
