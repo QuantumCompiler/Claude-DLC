@@ -449,6 +449,10 @@ class _Run:
                 if src is None or src["status"] != "pass" or (what == "answer" and src["kind"] != "ask"):
                     raise _Fail(f"unknown placeholder {{{ref}.{what}}}: there is no finished "
                                 f"{'ask ' if what == 'answer' else ''}step {ref!r} before this one")
+                if what == "answer" and src.get("options") and (src["answer"] or "") not in src["options"]:
+                    # never a choice: a missing or unreadable answer is not one of the options
+                    raise _Fail(f"the answer of ask step {ref!r} is missing or not one of its options "
+                                f"({', '.join(src['options'])})")
                 values = list(src["outputs"]) if what == "outputs" else [src["answer"] or ""]
             if env is not None:
                 names = []
@@ -493,8 +497,11 @@ class _Run:
 
     def do_ask(self, step: dict, node: dict, ctx: _Ctx) -> None:
         text = self.sub(step["ask"], ctx)
+        options = list(step.get("options") or [])
         node.update(status="paused", note=text)
-        self.state["question"] = {"path": node["path"], "text": text}
+        if options:
+            node["options"] = options
+        self.state["question"] = {"path": node["path"], "text": text, **({"options": options} if options else {})}
         raise _Pause()
 
     def do_check(self, step: dict, node: dict, ctx: _Ctx) -> None:
@@ -761,10 +768,22 @@ def resume(data_dir: Path, run_id: str, answer: str | None) -> dict:
         node = find(state["tree"], state["question"]["path"])
         if node is None:
             raise FlowError("The question's step is not in the run any more.")
-        if answer.strip().lower() == "no":
+        options = state["question"].get("options") or []
+        if options:
+            given = answer.strip()
+            if given.lower() == "stop":  # always allowed, listed or not
+                node.update(status="skipped", note="declined")
+                return end_declined(data_dir, state, "the question was answered stop")
+            match = next((o for o in options if o.lower() == given.lower()), None)
+            if match is None:
+                raise FlowError(f"{given!r} is not one of the options for run {run_id}: {', '.join(options)}, or "
+                                "stop. The flow is still waiting; answer with one of them.")
+            node.update(status="pass", answer=match, note="")
+        elif answer.strip().lower() == "no":
             node.update(status="skipped", note="declined")
             return end_declined(data_dir, state)
-        node.update(status="pass", answer=answer.strip(), note="")
+        else:
+            node.update(status="pass", answer=answer.strip(), note="")
     _reset(state["tree"])
     state.update(status="running", question=None)
     state["tree"]["status"] = "running"
@@ -774,9 +793,9 @@ def resume(data_dir: Path, run_id: str, answer: str | None) -> dict:
     return state
 
 
-def end_declined(data_dir: Path, state: dict) -> dict:
+def end_declined(data_dir: Path, state: dict, note: str = "the question was declined") -> dict:
     state.update(status="stopped", question=None)
-    state["tree"].update(status="fail", note="the question was declined")
+    state["tree"].update(status="fail", note=note)
     with update(data_dir, state["run_id"]) as box:
         box["data"] = state
     write_report(data_dir, state)

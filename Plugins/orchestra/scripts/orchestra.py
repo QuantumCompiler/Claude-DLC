@@ -428,6 +428,8 @@ def cmd_flow_start(args) -> int:
         print(f"Orchestra flow could not start: {exc}")
         return 1
     print(f"Orchestra flow started: {args.routine} (run {state['run_id']})")
+    if routine.get("notice"):
+        print(f"  {routine['notice']}")
     print(f"  repository {state['project']}")
     print("  steps, one after another:")
     print("\n".join(_step_line(s) for s in routine["step"]))
@@ -446,8 +448,13 @@ def cmd_flow_run(args) -> int:
 def _flow_paused(data_dir: Path, state: dict) -> int:
     print(f"Orchestra flow paused: {state['routine']} (run {state['run_id']}) asks:\n")
     print(state["question"]["text"] + "\n")
+    options = state["question"].get("options") or []
+    if options:
+        print("Options: " + ", ".join(options) + ", or stop (ends the flow). Offer exactly these.\n")
     print("Ask the user (AskUserQuestion), then run with Bash exactly, with the answer in place of the "
-          f"placeholder: `{flows.resume_command(data_dir, state['run_id'])}`. An answer of no ends the flow.")
+          f"placeholder: `{flows.resume_command(data_dir, state['run_id'])}`. "
+          + ("An answer of stop ends the flow; any other answer than an option is refused."
+             if options else "An answer of no ends the flow."))
     return 0
 
 

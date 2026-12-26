@@ -38,7 +38,7 @@ UNIT_KEYS = {"name": True, "folder": False, "title": False, "persona": False, "b
 STANDING_KEYS = {"name": True, "covers": True}
 # A flow routine: its own keys, and the keys of one [[step]] table.
 FLOW_KEYS = ("name", "kind", "description", "budget_usd", "step")
-STEP_KEYS = ("id", "run", "agent", "check", "ask", "needs", "for_each", "input", "tier", "on_fail", "check_timeout")
+STEP_KEYS = ("id", "run", "agent", "check", "ask", "options", "needs", "for_each", "input", "tier", "on_fail", "check_timeout")
 STEP_DOES = ("run", "agent", "check", "ask")
 STEP_ID_RE = re.compile(r"[A-Za-z0-9_-]+")
 FOR_EACH_RE = re.compile(r"([A-Za-z0-9_-]+)\.outputs")
@@ -306,6 +306,14 @@ def _step(s: dict, i: int, earlier: list[str], flow: str, where: str) -> None:
     if "check" in s and (not isinstance(s["check"], list) or not s["check"]
                          or not all(isinstance(x, str) and x.strip() for x in s["check"])):
         raise RoutineError(f"'check' in {here} must be a non-empty list of command strings.")
+    if "options" in s:
+        o = s["options"]
+        if "ask" not in s:
+            raise RoutineError(f"'options' in {here} goes only with ask.")
+        if (not isinstance(o, list) or len(o) < 2 or not all(isinstance(x, str) and x.strip() for x in o)
+                or len({x.strip().lower() for x in o}) != len(o)):
+            raise RoutineError(f"'options' in {here} must be a list of two or more different, non-empty strings.")
+        s["options"] = [x.strip() for x in o]
     needs = s.get("needs", [])
     if not isinstance(needs, list) or not all(isinstance(x, str) for x in needs):
         raise RoutineError(f"'needs' in {here} must be a list of step ids.")
@@ -407,11 +415,27 @@ def _conduct_persona_problems(r: dict, project: Path | None, data_dir: Path) -> 
     return out
 
 
-def load(name: str, project: Path | None, data_dir: Path, kind: str | None = None) -> dict:
+def load(name: str, project: Path | None, data_dir: Path, kind: str | None = None, _alias: bool = True) -> dict:
+    """A routine by name. A name no routine has is looked up in the personas' aliases (`persona.json` `aliases`),
+    once: a routine that still exists under its old name wins. The result of an alias has `alias`
+    (`{"from", "to"}`) and a `notice` that says which name replaces the old one."""
     pid = persona_of(name)
     if not (NAME_RE.fullmatch(name or "") or pid):
         raise RoutineError(f"{name!r} is not a routine name.")
     found = routine_files(project, data_dir)
+    if name not in found and _alias and pid:
+        entry = personas.aliases()[0].get(name)
+        if entry:
+            new = entry[0]
+            if new not in found:
+                try:
+                    raise _persona_missing(new, persona_of(new), new.partition(":")[2], project, data_dir)
+                except RoutineError as exc:
+                    raise RoutineError(f"{name!r} is now called {new!r}. {exc}") from None
+            r = load(new, project, data_dir, kind, _alias=False)
+            r["alias"] = {"from": name, "to": new}
+            r["notice"] = f"{name} is now called {new}: running {new}. Use {new} from now on."
+            return r
     if name not in found:
         if pid:
             raise _persona_missing(name, pid, name.partition(":")[2], project, data_dir)
@@ -556,6 +580,12 @@ def check(project: Path | None, data_dir: Path, name: str | None = None) -> list
     known = skill_set({n: f for n, (f, _) in _files("skills", ".md", project, data_dir).items()})
     found = routine_files(project, data_dir)
     names = [name] if name else sorted(found)
+    if name and name not in found and name in personas.aliases()[0]:
+        try:
+            load(name, project, data_dir)
+        except RoutineError as exc:
+            return [str(exc)]
+        return alias_problems(project, data_dir, name)
     if name and name not in found:
         if persona_of(name):
             try:
@@ -563,6 +593,8 @@ def check(project: Path | None, data_dir: Path, name: str | None = None) -> list
             except RoutineError as exc:
                 return [str(exc)]
         return [f"No routine {name!r}."]
+    if not name:
+        problems += alias_problems(project, data_dir)
     persona_known: dict[str, dict] = {}  # a persona's skills, read once, when one of its routines is checked
     for n in names:
         f, _ = found[n]
@@ -597,6 +629,25 @@ def check(project: Path | None, data_dir: Path, name: str | None = None) -> list
                 if ub and not _is_build(ub, found):
                     problems.append(f"Conduct routine {n!r}: unit {u['name']!r} names implementation routine {ub!r}, "
                                     "which does not exist (or is not an implementation routine).")
+    return problems
+
+
+def alias_problems(project: Path | None, data_dir: Path, only: str | None = None) -> list[str]:
+    """What is wrong with the personas' aliases (all, or the one for old name `only`): a bad name, a loop, a chain, an
+    old name two personas claim, a target persona that is not installed or switched on, or a target that has no
+    routine. The target's persona is only checked for an alias that an enabled persona declares."""
+    table, problems = personas.aliases()
+    if only:
+        problems = [p for p in problems if f"{only!r}" in p]
+    found = routine_files(project, data_dir)
+    on = personas.enabled(project, data_dir)
+    for old, (new, pid) in sorted(table.items()):
+        if (only and old != only) or pid not in on or new in found:
+            continue
+        try:
+            raise _persona_missing(new, persona_of(new), new.partition(":")[2], project, data_dir)
+        except RoutineError as exc:
+            problems.append(f"Alias {old!r} to {new!r} (persona {pid!r}): {exc}")
     return problems
 
 
