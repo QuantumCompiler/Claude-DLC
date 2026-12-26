@@ -998,8 +998,11 @@ def _model_change(event: dict, ctx, cwd: str) -> Decision | None:
     ident = _ident("models", steps)
     reason = f"it changes which model a family runs on, which needs your yes ({steps[:200]})"
     if _take_approval(ctx, ident):
-        with _locked_state(ctx.data_dir) as state:  # one use: a wider yes is not kept
-            state["approvals"][:] = [a for a in state["approvals"] if a.get("id") != ident]
+        log = _sibling("approvals")
+        with log.locked(ctx.data_dir) as (entries, add):  # one use: a wider yes is not kept
+            for grant in log.open_grants(entries):
+                if grant.get("id") == ident:
+                    add({"kind": "withdraw", "grant": grant["n"], "id": ident})
         return Decision("allow", f"{reason} (approved)", _notify(ctx, "config"), [], "config", ident)
     return Decision("ask", reason, _notify(ctx, "config"), ["go ahead", "do not do it"], "config", ident)
 
