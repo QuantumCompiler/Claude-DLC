@@ -93,6 +93,12 @@ def graph(name: str, project: Path | None, data_dir: Path, settings: dict, check
                             f"{limit} (setting flows.max_depth).")
         for s in r["step"]:
             where = f"Flow {n!r}, step {s['id']!r}: "
+            if "else_run" in s:
+                # `run` when that routine can be loaded (its persona installed and on), else `else_run`
+                try:
+                    routines.load(s["run"], project, data_dir)
+                except routines.RoutineError:
+                    s["run"] = s["else_run"]
             if "run" in s:
                 if (checking and routines.persona_of(n) and ":" not in s["run"]
                         and s["run"] not in routines._files("routines", ".toml", project, data_dir)):

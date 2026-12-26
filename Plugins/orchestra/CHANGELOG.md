@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.76.0
+
+- **`else_run` on a flow step.** A step with `run = "a:b"` may add `else_run = "c:d"`: when `a:b` cannot be loaded
+  (its persona is not installed or not in `personas.enabled`), the step runs `c:d` instead. One step, one id, so later
+  steps still read `{<id>.outputs}`. `routines check` and a flow's start use the same choice. Charter's
+  `idea-to-publish` uses it to run `compass:idea-to-spec` when Compass is on.
+
 ## 0.75.0
 
 - **Persona aliases.** A persona's `persona.json` may map an old routine name to a new one:

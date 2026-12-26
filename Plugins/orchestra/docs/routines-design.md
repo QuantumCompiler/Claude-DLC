@@ -332,6 +332,11 @@ agent for `cheap` and its strong draft agent for `strong`; a failed attempt is t
 files `git status` shows as changed by it. `check` runs each command in the repository and stops at the first that
 fails. `ask` pauses the run.
 
+**A step that falls back (0.76.0).** `else_run = "<persona>:<routine>"` goes with `run`: when `run` cannot be loaded (its
+persona is not installed or not in `personas.enabled`, or it has no such routine) the step runs `else_run`. The choice is
+made when the flow is checked and again when it runs, so a persona switched on or off between the two is read at run time.
+It is separate from aliases, whose rule (a routine that still exists wins) is unchanged.
+
 **Choices in `ask` (0.75.0).** Before 0.75.0 an `ask` took any text as its answer, and only `no` was special. An `ask` step may now
 have `options = ["A", "B", "stop"]`: two or more different, non-empty strings. `flow-wait` prints them, and
 `flow-resume --answer` takes one of them (matched without regard to case or spaces and stored as the option's own text).

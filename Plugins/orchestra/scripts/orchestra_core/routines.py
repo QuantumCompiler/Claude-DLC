@@ -38,7 +38,7 @@ UNIT_KEYS = {"name": True, "folder": False, "title": False, "persona": False, "b
 STANDING_KEYS = {"name": True, "covers": True}
 # A flow routine: its own keys, and the keys of one [[step]] table.
 FLOW_KEYS = ("name", "kind", "description", "budget_usd", "step")
-STEP_KEYS = ("id", "run", "agent", "check", "ask", "options", "needs", "for_each", "input", "tier", "on_fail", "check_timeout")
+STEP_KEYS = ("id", "run", "else_run", "agent", "check", "ask", "options", "needs", "for_each", "input", "tier", "on_fail", "check_timeout")
 STEP_DOES = ("run", "agent", "check", "ask")
 STEP_ID_RE = re.compile(r"[A-Za-z0-9_-]+")
 FOR_EACH_RE = re.compile(r"([A-Za-z0-9_-]+)\.outputs")
@@ -300,12 +300,14 @@ def _step(s: dict, i: int, earlier: list[str], flow: str, where: str) -> None:
     does = [k for k in STEP_DOES if k in s]
     if len(does) != 1:
         raise RoutineError(f"The {here} must have exactly one of run, agent, check or ask.")
-    for k in ("run", "agent", "ask", "for_each", "tier", "on_fail"):
+    for k in ("run", "else_run", "agent", "ask", "for_each", "tier", "on_fail"):
         if k in s and (not isinstance(s[k], str) or not s[k].strip()):
             raise RoutineError(f"{k!r} in {here} must be a non-empty string.")
     if "check" in s and (not isinstance(s["check"], list) or not s["check"]
                          or not all(isinstance(x, str) and x.strip() for x in s["check"])):
         raise RoutineError(f"'check' in {here} must be a non-empty list of command strings.")
+    if "else_run" in s and "run" not in s:
+        raise RoutineError(f"'else_run' in {here} goes only with run.")
     if "options" in s:
         o = s["options"]
         if "ask" not in s:
