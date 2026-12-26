@@ -68,7 +68,7 @@ Shared server helpers and the rest of the house style.
 
 ## Atelier 1.0
 
-state: open
+state: shipped
 
 The design persona.
 
