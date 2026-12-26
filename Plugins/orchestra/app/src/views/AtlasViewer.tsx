@@ -3,6 +3,9 @@ import { Button, EmptyState, PageHeader } from '@ink/react'
 import type { HubData } from '../hub'
 import { ArtifactLink } from '../ArtifactLink'
 
+// The atlas is a project's own files: it runs without the app's origin (the server's response says the same).
+const SANDBOX = 'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-downloads'
+
 /** The atlas Charter built on this computer, shown inside the hub. The page is served by the page server's
  * read-only /atlas/<project key>/ route; the address is relative to the hub page so it also works on the phone. */
 export function AtlasViewer({ hub, projectKey }: { hub: HubData; projectKey: string }) {
@@ -18,7 +21,8 @@ export function AtlasViewer({ hub, projectKey }: { hub: HubData; projectKey: str
   // through the script the page server adds to the atlas, to go back to Charter's library view.
   useEffect(() => {
     const on = (e: MessageEvent) => {
-      if (e.origin === location.origin && e.source === frame.current?.contentWindow
+      // The frame is sandboxed, so its origin reads "null": the window it came from is what is checked.
+      if (e.origin === 'null' && e.source === frame.current?.contentWindow
         && e.data?.orchestraAtlas === 'library') location.hash = '#/charter'
     }
     window.addEventListener('message', on)
@@ -46,7 +50,7 @@ export function AtlasViewer({ hub, projectKey }: { hub: HubData; projectKey: str
       <PageHeader title={`${name} atlas`} subtitle={subtitle}
         actions={<><Button onClick={back}>Back</Button>{link}</>} />
       {entry?.local ? (
-        <iframe ref={frame} title={`${name} atlas`} src={`atlas/${encodeURIComponent(projectKey)}/index.html`}
+        <iframe ref={frame} title={`${name} atlas`} sandbox={SANDBOX} src={`atlas/${encodeURIComponent(projectKey)}/index.html`}
           style={{
             display: 'block', width: '100%', height: 'calc(100dvh - 12rem)', minHeight: '24rem',
             border: '1px solid var(--ink-border)', borderRadius: 'var(--ink-radius-l)',

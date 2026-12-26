@@ -16,13 +16,15 @@ same (assets/gate-review.md), so a gate review is an ordinary review: it opens i
 from __future__ import annotations
 
 import json
+import os
 import re
 import secrets
 import shutil
 import subprocess
 import uuid
+from pathlib import Path
 
-from . import auto, paths, runs
+from . import auto, paths, runs, sandbox
 
 TIMEOUT = 3600  # one gate review, before it is stopped
 LEVELS = ('critical', 'medium', 'low')
@@ -45,21 +47,49 @@ def _quote(a: str) -> str:
     return a if re.fullmatch(r'[A-Za-z0-9_./:@#!%+=,-]+', a) else '"' + a.replace('"', '\\"') + '"'
 
 
+def _option(args: list, name: str) -> list:
+    return [args[i + 1] for i, a in enumerate(args[:-1]) if a == name]
+
+
+def _inputs(args: list, root: str) -> tuple[list, list, list]:
+    """(folders, files) the review reads besides the repository: what was attached to it or to its routine,
+    and the folders of the skills it may run. The third is the attached items alone."""
+    from . import catalog, routines, settings
+    attached, skills = list(_option(args, '--context')), []
+    with paths.project(root):
+        try:
+            r = routines.load((_option(args, '--routine') or [settings.load()['routine']])[0])
+            attached += r.get('attach') or []
+            picked = [n for x in _option(args, '--skills') for n in x.split(',')]
+            known = catalog.skills()
+            pool = [known[n] for n in picked if n in known] if picked else catalog.pool(r)
+            skills = sandbox.skill_folders([s['path'] for s in pool])
+        except (ValueError, OSError):
+            pass  # `start` says what is wrong
+    items = [Path(p).expanduser().resolve() for p in attached]
+    items = [p for p in items if sandbox.readable(p)]
+    return ([str(p) for p in items if p.is_dir()] + skills, [str(p) for p in items if p.is_file()],
+            [str(p) for p in items])
+
+
 def headless(args: list, cwd: str, claude: str | None = None) -> dict:
     """A Claude Code run of its own that does the review in one session (assets/gate-review.md): it may read and
-    search, run Foundry's own script (which reads git, safegit), start the review agents and write the
-    review's files; everything else is refused (dontAsk). Returns what to start it with: argv, cwd and env."""
-    script = paths.PLUGIN_ROOT / 'scripts' / 'counsel.py'
-    data = paths.data_dir()
+    search the repository, what was attached and the skills, run Foundry's own script (which reads git, safegit),
+    start the review agents and write the review's files in a folder of this run's own; everything else is refused
+    (see sandbox). Returns what to start it with: argv, cwd and env."""
     text = (paths.PLUGIN_ROOT / 'assets' / 'gate-review.md').read_text()
     prompt = text.replace('${CLAUDE_PLUGIN_ROOT}', str(paths.PLUGIN_ROOT)).replace(
         '$ARGUMENTS', ' '.join(_quote(a) for a in args))
-    allowed = ['Read', 'Grep', 'Glob', 'Agent', f'Edit(/{data}/**)',  # Edit rules cover every file-writing tool
-               f'Edit(/{paths.default_work_dir()}/**)',  # the run's own folder (paths.work_dir)
-               f'Bash(python3 "{script}" *)', f'Bash(python3 {script} *)']
-    argv = [claude or shutil.which('claude') or 'claude', '-p', prompt, '--permission-mode', 'dontAsk',
-            '--allowedTools', *allowed, '--strict-mcp-config', '--no-session-persistence', '--output-format', 'text']
-    return {'argv': argv, 'cwd': cwd, 'env': auto.clean_env()}
+    root = str(paths._toplevel(cwd) or Path(cwd).resolve())
+    work = str(paths.default_work_dir() / ('run-' + secrets.token_hex(8)))
+    folders, files, attached = _inputs(args, root)
+    folders = [root, str(paths.PLUGIN_ROOT), *folders]
+    argv = sandbox.command(claude or shutil.which('claude') or 'claude', prompt,
+                           ['Read', 'Grep', 'Glob', 'Bash', 'Write', 'Edit', 'Agent'],
+                           [*folders, work], files, edit=[work])
+    env = auto.clean_env() | {'COUNSEL_WORK_DIR': work, 'COUNSEL_GIT_ROOTS': os.pathsep.join([*folders, work]),
+                              'COUNSEL_READ': os.pathsep.join([root, *attached])}
+    return {'argv': argv, 'cwd': cwd, 'env': env}
 
 
 def command(args: list, cwd: str, gate_id: str, session_id: str, model: str | None = None,
