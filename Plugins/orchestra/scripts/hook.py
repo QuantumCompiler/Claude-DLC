@@ -24,6 +24,7 @@ import pycheck  # noqa: E402
 if __name__ == "__main__" and pycheck.too_old():  # before any import that needs a newer Python
     sys.exit(pycheck.hook(sys.argv[1] if len(sys.argv) > 1 else ""))
 
+from orchestra_core import notices  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 
 
@@ -939,6 +940,12 @@ def main() -> int:
             if pycheck.first_time(session, f"failed:{part}"):
                 notes.append(f"Orchestra's {part} step failed ({what}); the rest carried on. "
                              "Details are in hook-errors.log in Orchestra's data folder.")
+        except Exception:
+            pass
+    for key, text in notices.found.items():
+        try:
+            if pycheck.first_time(session, key):
+                notes.append(text)
         except Exception:
             pass
     try:
