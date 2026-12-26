@@ -11,6 +11,11 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from orchestra_core import gates  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 
+from orchestra_core import approvals, provenance  # noqa: E402
+
+provenance.refusal = lambda how: None  # a test is not the user's session; test_provenance covers the check
+
+
 
 class _Base(unittest.TestCase):
     def setUp(self):
@@ -62,7 +67,7 @@ class TwoStepsTest(_Base):
         self.assertEqual(gates.check(self.bash("git reset --hard"), self.ctx).action, "allow")
         self.assertEqual(gates.check(self.bash("rm -rf build"), self.ctx).action, "ask")  # the one use is gone
         self.assertEqual(gates.check(self.bash(self.both), self.ctx).action, "ask")
-        self.assertEqual(self.state()["approvals"], [])
+        self.assertEqual(approvals.open_grants(approvals.read(self.ctx.data_dir)), [])
 
     def test_a_once_yes_to_the_combination_runs_it_once(self):
         first = gates.check(self.bash(self.both), self.ctx)
@@ -76,7 +81,7 @@ class TwoStepsTest(_Base):
         gates.approval_from_prompt(f"approve {first.id} run", self.ctx)
         for command in (self.both, "git reset --hard", "rm -rf build", self.both):
             self.assertEqual(gates.check(self.bash(command), self.ctx).action, "allow", command)
-        self.assertTrue(all(a["group"] == first.id for a in self.state()["approvals"]))
+        self.assertTrue(all(a["group"].startswith(first.id) for a in approvals.open_grants(approvals.read(self.ctx.data_dir))))
 
     def test_an_answer_to_the_question_covers_the_steps_too(self):
         first = gates.check(self.bash(self.both), self.ctx)

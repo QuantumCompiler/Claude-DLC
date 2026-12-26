@@ -24,7 +24,7 @@ import pycheck  # noqa: E402
 if __name__ == "__main__" and pycheck.too_old():  # before any import that needs a newer Python
     sys.exit(pycheck.hook(sys.argv[1] if len(sys.argv) > 1 else ""))
 
-from orchestra_core import notices  # noqa: E402
+from orchestra_core import approvals, notices  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 
 
@@ -884,7 +884,7 @@ HANDLERS = {"session-start": session_start, "pre-agent": pre_agent, "post-agent"
 
 
 # The events whose output can carry words to the user and the model alike.
-_PROMPTED = {"session-start": "SessionStart", "user-prompt": "UserPromptSubmit"}
+_PROMPTED = {"session-start": "SessionStart", "user-prompt": "UserPromptSubmit", "post-question": "PostToolUse"}
 
 
 def _log_failure(kind: str) -> None:
@@ -908,7 +908,7 @@ def _say(output: str, kind: str, notes: list) -> str:
     except ValueError:
         return output
     text = "\n".join(notes)
-    out["systemMessage"] = text
+    out["systemMessage"] = "\n".join(t for t in (out.get("systemMessage"), text) if t)
     if kind in _PROMPTED:
         specific = out.setdefault("hookSpecificOutput", {"hookEventName": _PROMPTED[kind]})
         said = specific.get("additionalContext")
@@ -942,6 +942,11 @@ def main() -> int:
                              "Details are in hook-errors.log in Orchestra's data folder.")
         except Exception:
             pass
+    if ctx is not None and (kind in _PROMPTED or kind == "post-bash"):
+        try:
+            notes += approvals.untold_settings(ctx.data_dir)
+        except Exception:
+            _log_failure(kind)
     for key, text in notices.found.items():
         try:
             if pycheck.first_time(session, key):

@@ -570,4 +570,12 @@ def save(data_dir: Path, project_dir: Path | None, scope: str, values: dict, res
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(json.dumps(current, indent=2) + "\n")
     tmp.replace(path)
+    changed = {**{k: json.dumps(v) for k, v in parsed.items()}, **{k: "its default" for k in resets}}
+    changed = {k: v for k, v in changed.items() if k == "enabled" or k.startswith("gates.")}
+    if changed:
+        from . import approvals  # late: only a gate setting is recorded
+
+        with approvals.locked(data_dir) as (_, add):
+            for key, value in changed.items():
+                add({"kind": "setting", "key": key, "value": value[:120], "scope": scope})
     return path

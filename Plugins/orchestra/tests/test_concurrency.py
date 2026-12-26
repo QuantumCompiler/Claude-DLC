@@ -15,6 +15,11 @@ from orchestra_core import concurrency as cc  # noqa: E402
 from orchestra_core import gates  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 
+from orchestra_core import provenance  # noqa: E402
+
+provenance.refusal = lambda how: None  # a test is not the user's session; test_provenance covers the check
+
+
 
 class StoreTest(unittest.TestCase):
     def setUp(self):
