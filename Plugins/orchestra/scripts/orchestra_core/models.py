@@ -140,16 +140,28 @@ def found_entries(data: dict) -> dict:
     return out
 
 
+def records(data: dict, key: str) -> dict:
+    """{family: record} held under `previous` or `dismissed`; a record that is not an object is left out."""
+    held = data.get(key)
+    return {f: r for f, r in held.items() if f in FAMILIES and isinstance(r, dict)} if isinstance(held, dict) else {}
+
+
+def kept_ids(data: dict) -> set:
+    """The ids whose recorded price is kept: each approved one, and each one there is a way back to."""
+    before = {r.get("model") for r in records(data, "previous").values()}
+    return set(data.get("approved", {}).values()) | {i for i in before if isinstance(i, str)}
+
+
 def approved_prices(data_dir: Path | str) -> dict:
-    """{id: entry as rates.json writes one} of the approved models the last check priced, marked `found`. A broken
-    models.json gives none. Nothing is written."""
+    """{id: entry as rates.json writes one} of the approved models, and those approved before them, that a check
+    priced, marked `found`. A broken models.json gives none. Nothing is written."""
     data, _ = read(data_dir)
     if not data:
         return {}
-    approved_ids = set(data.get("approved", {}).values())
+    ids = kept_ids(data)
     out = {}
     for model_id, row in found_entries(data).items():
-        if model_id not in approved_ids:
+        if model_id not in ids:
             continue
         entry = {"name": f"Claude {model_name(model_id)}", "found": True, **{k: row[k] for k in PRICE_KINDS}}
         if "long_prompt" in row:

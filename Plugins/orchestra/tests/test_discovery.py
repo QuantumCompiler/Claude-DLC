@@ -81,7 +81,7 @@ class CheckTest(Base):
         self.assertEqual((state["ok"], state["error"]), (True, None))
         [found] = discovery.proposals(self.data)
         self.assertEqual((found["proposed"], found["current"], found["source"]), (NEW, before["sonnet"], "page"))
-        self.assertEqual(found["proposed_price"], {"input": "3", "output": "15"})
+        self.assertEqual(found["proposed_price"], {"input": "3", "output": "15", "cache_read": "0.30"})
         self.assertEqual(found["min_claude"], "3.0.5")
         self.assertEqual(self.held()["approved"], before)
         haiku = state["models"]["claude-haiku-1-1"]

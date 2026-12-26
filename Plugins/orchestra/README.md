@@ -295,7 +295,7 @@ In Usage mode, Home and Costs also show a **Plan limits** card: your 5-hour and 
 
 The page is React on Ink (the house design system), built from `app/` into the committed `app/dist/` with `cd app && npm install && npm run build`. Installs need only Python: the built files are served as they are.
 
-Only Settings and Flavor change anything (and hiding a project from the lists). Flavor writes through the same store as `orchestra.py flavor` (`POST /api/flavor/...`), and the phone only reads it. The hub's "Open the artifact" link opens the artifact in your default browser, so the hub stays where it is: on this Mac the page asks the server (`POST /api/open-artifact`) to run `open https://claude.ai/artifact/<id>`, and only for a `claude.ai` artifact address; if that fails, or on the phone, the link opens the https address in a new tab. The server listens on `127.0.0.1` behind a random token and stops ten minutes after the tab closes.
+Only Settings (its values, and approving or undoing a model) and Flavor change anything (and hiding a project from the lists). Flavor writes through the same store as `orchestra.py flavor` (`POST /api/flavor/...`), and the phone only reads it. The hub's "Open the artifact" link opens the artifact in your default browser, so the hub stays where it is: on this Mac the page asks the server (`POST /api/open-artifact`) to run `open https://claude.ai/artifact/<id>`, and only for a `claude.ai` artifact address; if that fails, or on the phone, the link opens the https address in a new tab. The server listens on `127.0.0.1` behind a random token and stops ten minutes after the tab closes.
 
 ### On your phone
 
@@ -370,7 +370,23 @@ Agent files, job packs and defaults name a model **family** (`haiku`, `sonnet`, 
 - With Orchestra off (the plugin disabled, or mods disabled), agents run Claude Code's own latest model of their family. This is the one exception to "nothing switches without your yes".
 - When an agent did not run the model it should have, whatever the cause, you are told as it stops, and `/orchestra:info why` lists it.
 
-**Looking for new models.** At most once a week, at a session start (and on **Check now** on the Settings page, or `orchestra.py models check`), Orchestra reads three public pages: the [models overview](https://platform.claude.com/docs/en/about-claude/models/overview.md) and [pricing](https://platform.claude.com/docs/en/about-claude/pricing.md) pages and Claude Code's [model settings page](https://code.claude.com/docs/en/model-config.md). The requests are plain GETs that send nothing about you, your project or your computer. A newer model is proposed (`orchestra.py models status`, the Settings page, one line at a session start); **it is never switched**. A model you have approved that `config/rates.json` does not list yet is priced from what the check read. To turn the weekly check off, set `{"models.check_weekly": false}` in your settings.
+**Looking for new models.** At most once a week, at a session start (and on **Check now** on the Settings page, or `orchestra.py models check`), Orchestra reads three public pages: the [models overview](https://platform.claude.com/docs/en/about-claude/models/overview.md) and [pricing](https://platform.claude.com/docs/en/about-claude/pricing.md) pages and Claude Code's [model settings page](https://code.claude.com/docs/en/model-config.md). The requests are plain GETs that send nothing about you, your project or your computer. A newer model is proposed (`orchestra.py models status`, the Settings page, one line at a session start); **it is never switched without your yes**. A model you have approved (and the one before it) that `config/rates.json` does not list yet is priced from what the check read. To turn the weekly check off, set `{"models.check_weekly": false}` in your settings.
+
+**Approving a model.** In the app, the Models section of Settings shows each proposal as a card: the current and the new model with their input, output and cache-read prices, whether your Claude Code is new enough, and what is pinned. **Use …** approves it, **Not now** dismisses it, and **Go back to …** undoes the last approval. In Claude Code, `/orchestra:create models` asks you; in a terminal:
+
+```
+orchestra.py models status
+orchestra.py models approve <family> <model id>
+orchestra.py models dismiss <family> <model id>
+orchestra.py models undo <family>
+```
+
+- **Approve** moves that one family, in every plugin. The model id must be the one proposed now. It is refused when your Claude Code is older than the model needs (the older of the one running the app and the one headless stages start); a version that cannot be read is said, and does not stop you.
+- **Not now** hides the proposal, and its session-start line, until there is a newer model, a price changes or the minimum version changes.
+- **Undo** goes back one step, and the earlier model keeps its recorded price.
+- **Pins do not move**: exact ids in `*_model` settings, `conductor_model` in conduct routines, `ANTHROPIC_DEFAULT_<FAMILY>_MODEL` and `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`.
+- **An agent cannot say yes for you.** A tool call that runs `models approve` or `models undo` is stopped until you approve it, once per call, whatever the gate modes say. In your own terminal nothing stops you. With Orchestra or its gates switched off (`ORCHESTRA=off`, `ORCHESTRA_GATES=off`) there is no stop.
+- **Orchestra off** is the exception to all of this: agents then run Claude Code's own latest model of their family without asking.
 
 ## Switch one part off
 
