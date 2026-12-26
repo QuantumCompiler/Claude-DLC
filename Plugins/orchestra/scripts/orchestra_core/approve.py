@@ -15,8 +15,9 @@ import re
 import subprocess
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
-from . import discovery, models, routines, runner
+from . import approvals, discovery, gates, models, provenance, routines, runner
 from . import settings as cfg
 from .model_names import model_name  # a copy: Shared/models/sync.py writes it
 
@@ -120,6 +121,49 @@ def pins_for(found: list, family: str) -> list:
             if p["where"] == FORCE or (_ALIASES.get(p["where"]) or models.family_of(p["model"])) == family]
 
 
+# ---------------------------------------------------------------- whose yes it is
+
+
+def _permit(data_dir, project_dir, change: str, app: str | None, environ) -> str:
+    """How the person said yes to this exact change, or Refused. Checked here, where the model moves, so it holds
+    however the call was written. app: None when this is a command; "" for a click in the app; otherwise why the app's
+    click does not count. A command counts from the user's own terminal, or with a yes to it that Orchestra
+    recorded from the user, which is used up."""
+    if app is not None:
+        if app:
+            raise Refused(f"Not changed: {app}. Open it with /orchestra:info open, or run the command in your own "
+                          "terminal.")
+        return "your click in the app"
+    # a command detached from its session no longer looks like one, but still carries the session's mark
+    in_session = environ.get("CLAUDECODE") or environ.get("CLAUDE_CODE_SESSION_ID")
+    if not in_session and provenance.refusal("terminal") is None:
+        return "your terminal"
+    ident = gates._ident("models", change)
+    try:
+        settings = cfg.load(data_dir, project_dir)["values"]
+    except cfg.SettingsError:
+        settings = cfg.load_defaults()
+    ctx = SimpleNamespace(settings=settings, data_dir=Path(data_dir), project=project_dir or Path.cwd(),
+                          session=environ.get("CLAUDE_CODE_SESSION_ID", ""), nested=False)
+    if gates.take_approval(ctx, ident):
+        with approvals.locked(data_dir) as (entries, add):  # one use: a wider yes is not kept
+            for grant in approvals.open_grants(entries):
+                if grant.get("id") == ident:
+                    add({"kind": "withdraw", "grant": grant["n"], "id": ident})
+        return "your yes"
+    decision = gates.Decision("ask", f"it changes which model a family runs on ({change})", "conductor",
+                              ["go ahead", "do not do it"], "config", ident)
+    gates.record(decision, {"tool": "Bash", "input": {"command": f"models {change}"}}, ctx)
+    raise Refused(f"Not changed yet: {change} needs the user's yes. Ask them with 'gate call {ident}' in the question "
+                  f"(options: Approve once, Do not run it), or they send: approve {ident}. Then run this again.")
+
+
+def _said(data_dir, family: str, model_id: str, how: str) -> None:
+    """Lists the change beside the yeses, and has it announced."""
+    with approvals.locked(data_dir) as (_, add):
+        add({"kind": "setting", "key": f"model {family}", "value": model_id[:120], "scope": how})
+
+
 # ---------------------------------------------------------------- the answers
 
 
@@ -152,7 +196,7 @@ def _write(data_dir, change, refusal: str) -> None:
     models.approved(data_dir)  # the hub copy the other plugins read follows
 
 
-def approve(data_dir, project_dir, family: str, model_id: str, environ, run=None) -> dict:
+def approve(data_dir, project_dir, family: str, model_id: str, environ, run=None, app: str | None = None) -> dict:
     """Makes the proposed model the approved one of its family, and keeps a way back. Returns the proposal. Raises
     Refused. project_dir is where the person said it from; the approval is theirs, for every project."""
     proposal = _proposal(data_dir, family, model_id)
@@ -160,6 +204,7 @@ def approve(data_dir, project_dir, family: str, model_id: str, environ, run=None
     if version["ok"] is False:
         raise Refused(f"Claude Code {version['installed']} is too old for this model: update to {version['needed']} or "
                       "later first. Nothing was changed.")
+    how = _permit(data_dir, project_dir, f"approve {family} {model_id}", app, environ)
 
     def change(data: dict) -> dict | None:
         held = data.get("approved", {})
@@ -170,6 +215,7 @@ def approve(data_dir, project_dir, family: str, model_id: str, environ, run=None
         return {**data, "approved": {**held, family: model_id}, "previous": previous, "dismissed": dismissed}
 
     _write(data_dir, change, f"The {family} model changed in the meantime: nothing was changed.")
+    _said(data_dir, family, model_id, how)
     return proposal
 
 
@@ -186,11 +232,15 @@ def dismiss(data_dir, family: str, model_id: str) -> dict:
     return proposal
 
 
-def undo(data_dir, family: str) -> str:
+def undo(data_dir, family: str, project_dir=None, environ=None, app: str | None = None) -> str:
     """Puts back the family's model from before the last approval, one step. Returns its id. Raises Refused."""
     if family not in models.FAMILIES:
         raise Refused(f"There is no model family {family!r}: use {', '.join(models.FAMILIES)}.")
     _readable(data_dir)
+    target = models.records(models.read(data_dir)[0], "previous").get(family, {}).get("model")
+    if not isinstance(target, str) or not target:
+        raise Refused(f"There is nothing to undo for {family}.")
+    how = _permit(data_dir, project_dir, f"undo {family} {target}", app, os.environ if environ is None else environ)
     back = []
 
     def change(data: dict) -> dict | None:
@@ -202,4 +252,5 @@ def undo(data_dir, family: str) -> str:
         return {**data, "approved": {**data.get("approved", {}), family: model}, "previous": previous}
 
     _write(data_dir, change, f"There is nothing to undo for {family}.")
+    _said(data_dir, family, back[0], how)
     return back[0]

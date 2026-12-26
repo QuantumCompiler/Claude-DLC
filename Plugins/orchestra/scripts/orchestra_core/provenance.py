@@ -55,6 +55,15 @@ def from_terminal(above: list) -> str | None:
     return None
 
 
+def app_refusal() -> str | None:
+    """Why the app's buttons may not stand for the user, or None. Asked once, when the app's server starts: the
+    app is started by Claude Code itself (the mod) or from the user's terminal, never by a command in a session."""
+    above = chain()
+    if from_terminal(above) is None or from_hook(above, os.environ) is None:
+        return None
+    return "this app was started by a command in a Claude session"
+
+
 def refusal(how: str) -> str | None:
     """Why a yes that arrived `how` ("message", "question" or "terminal") may not be recorded, or None."""
     above = chain()

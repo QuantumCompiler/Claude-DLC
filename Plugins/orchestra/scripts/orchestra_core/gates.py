@@ -577,8 +577,9 @@ def _guard(event: dict, ctx, cwd) -> Decision | None:
     running plugin's files is asked about."""
     written = _written(event, cwd)
     data_dir = Path(ctx.data_dir)
-    if any(_within(p, data_dir / "approvals") or _within(p, data_dir / "gates") for p in written):
-        return Decision("deny", "only Orchestra writes its record of approvals and gate files", "conductor", [],
+    if any(_within(p, data_dir / "approvals") or _within(p, data_dir / "gates")
+           or p == os.path.realpath(data_dir / "models.json") for p in written):
+        return Decision("deny", "only Orchestra writes its record of approvals, its gate files and the approved models", "conductor", [],
                         "config", _ident("guard", _subject(event)))
     hit = [p for p in written if p == os.path.realpath(data_dir / "settings.json") or _within(p, PLUGIN_FOLDER)]
     if not hit:
@@ -973,40 +974,6 @@ def _tampers(event: dict, cwd: str = ".") -> bool:
     return False
 
 
-_MODEL_CHANGE = re.compile(r"orchestra[\s\S]*?\bmodels\b[\"']?[ \t]+(?:--?\S+[ \t]+)*[\"']?(?:approve|undo)\b")
-_MODEL_WORDS = re.compile(r"\bmodels\b[\"']?[ \t]+(?:--?\S+[ \t]+)*[\"']?(?:approve|undo)\b")
-
-
-def _model_change(event: dict, ctx, cwd: str) -> Decision | None:
-    """The stop for a command that changes which model a family runs on (`orchestra.py models approve` or `undo`):
-    only the person says yes to that. No gate mode turns it off, and a yes is used once, however wide it was given.
-    None for any other call."""
-    if event["tool"] != "Bash":
-        return None
-    command = str(event["input"].get("command", "")).replace("\\\r\n", " ").replace("\\\n", " ")
-    try:
-        harmless = _sibling("harmless")
-        if _MODEL_CHANGE.search(command):
-            changes = not harmless.only_reads_or_writes_documents(command, cwd)
-        else:
-            changes = harmless.runs_a_document(command, cwd, _MODEL_CHANGE)
-    except Exception:  # what cannot be judged stays stopped
-        changes = bool(_MODEL_CHANGE.search(command))
-    if not changes:
-        return None
-    steps = " && ".join(_step_at(command, m.start()) for m in _MODEL_WORDS.finditer(command)) or command
-    ident = _ident("models", steps)
-    reason = f"it changes which model a family runs on, which needs your yes ({steps[:200]})"
-    if _take_approval(ctx, ident):
-        log = _sibling("approvals")
-        with log.locked(ctx.data_dir) as (entries, add):  # one use: a wider yes is not kept
-            for grant in log.open_grants(entries):
-                if grant.get("id") == ident:
-                    add({"kind": "withdraw", "grant": grant["n"], "id": ident})
-        return Decision("allow", f"{reason} (approved)", _notify(ctx, "config"), [], "config", ident)
-    return Decision("ask", reason, _notify(ctx, "config"), ["go ahead", "do not do it"], "config", ident)
-
-
 def asker(data_dir: Path, ident: str) -> dict | None:
     """The log entry of the latest call that asked under this id (its session and project), else None."""
     entries = read_lines(Path(data_dir) / "gates" / "log.jsonl")
@@ -1114,13 +1081,6 @@ def check(event: dict, ctx) -> Decision:
         record(decision, event, ctx)
         if STRENGTH[decision.action] > STRENGTH[strongest.action]:
             strongest = decision
-    # asked last, and only when nothing else stops the call: its yes is not used up by a call that does not run
-    if STRENGTH[strongest.action] < STRENGTH["ask"]:
-        change = _model_change(event, ctx, cwd)
-        if change is not None:
-            record(change, event, ctx)
-            if STRENGTH[change.action] > STRENGTH[strongest.action]:
-                strongest = change
     return strongest
 
 

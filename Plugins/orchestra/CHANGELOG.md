@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.85.1
+
+- Approving or undoing a model now follows the other approvals: it needs a yes recorded from you, your own terminal or the app's button, and the change is announced and listed under Gates.
+
 ## 0.85.0
 
 - Phones sign in again once: a phone’s cookie no longer opens anything by itself.
