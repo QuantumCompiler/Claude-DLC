@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { formatDay as dayLabel, formatTokens as tokens, formatUsd as usd } from '../../app/vendor/ink/react/format'
-import { busiestDay, busiestModel, byModel, byModelName, byProject, figureIn, kindsByModelName, kindTotals, mainModelIn, modelCount, modelName, perDay, projectName, splitRecent, stackOrder, totalsBy, usageTokens } from '../../app/src/views/costsView'
+import { busiestDay, busiestModel, byModel, byModelName, byProject, estMark, figureIn, kindsByModelName, kindTotals, mainModelIn, modelCount, modelName, perDay, projectName, splitRecent, stackOrder, totalsBy, usageTokens } from '../../app/src/views/costsView'
 import type { Session } from '../../app/src/views/costsView'
 
 const at = (day: number, hour = 12) => new Date(2026, 11, day, hour).toISOString()
@@ -90,6 +90,14 @@ test('byProject: sorted by cost, string money, no-figure sessions count zero', (
   expect(rows[0]!.value).toBe(7)
   expect(rows[0]!.color).toBe(0)
   expect(rows[1]!.color).toBe(1)
+})
+
+test('estMark: a dollar figure with an estimated call in it is marked, tokens never are', () => {
+  const guessed = session('a', { estimated_calls: 2 })
+  expect(estMark([session('b'), guessed])).toBe(' est.')
+  expect(estMark([session('b')])).toBe('')
+  expect(estMark([guessed], 'usage')).toBe('')
+  expect(estMark([session('c', { estimated_calls: 1, error: 'unreadable' })])).toBe('')
 })
 
 test('dayLabel: Today, Yesterday, else the short date', () => {

@@ -67,7 +67,8 @@ def main() -> int:
         b = ledger.cost_of_calls(ledger.session_calls(transcript), ledger.load_rates())
         agents = len(b.by_agent) - 1
         extra = f" · {agents} sub-agent{'s' if agents != 1 else ''}" if agents > 0 else ""
-        print(f"orchestra {ledger.usd(b.total)}{extra}")
+        mark = " est." if b.estimated_calls else ""
+        print(f"orchestra {ledger.usd(b.total)}{mark}{extra}")
     except (ledger.LedgerError, KeyError, json.JSONDecodeError) as exc:
         print(f"orchestra: cost unknown ({exc})"[:120])
     return 0

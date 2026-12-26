@@ -43,6 +43,7 @@ class _Lazy:
 automation = _Lazy("automation")
 concurrency = _Lazy("concurrency")
 dg = _Lazy("digest")
+discovery = _Lazy("discovery")
 gate = _Lazy("gate")
 gates = _Lazy("gates")
 ledger = _Lazy("ledger")
@@ -823,6 +824,17 @@ def session_start(ctx: Ctx) -> None:
         parts.extend(f"Orchestra: {text}" for text in broken)
     except Exception:
         _log_error("session-start models")
+    if ctx.settings.get("enabled"):
+        try:  # says what is newer than the approved models; switches nothing
+            line = discovery.notice(discovery.proposals(ctx.data_dir))
+            if line:
+                parts.append(line)
+        except Exception:
+            _log_error("session-start model proposals")
+        try:  # the weekly check runs on its own, detached: the session never waits for it
+            discovery.start_if_due(ctx.data_dir, ctx.project)
+        except Exception:
+            _log_error("session-start model check")
     try:
         if ctx.settings.get("flavor.enabled"):
             from orchestra_core import flavor, project_key  # only a session start needs them

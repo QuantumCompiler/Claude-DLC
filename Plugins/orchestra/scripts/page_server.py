@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import secrets
 import subprocess
@@ -30,7 +31,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import orchestra  # noqa: E402
-from orchestra_core import flavor, gates, hub, ledger, phone, views  # noqa: E402  (orchestra_core puts vendor/ink-server on sys.path)
+from orchestra_core import discovery, flavor, gates, hub, ledger, phone, views  # noqa: E402  (orchestra_core puts vendor/ink-server on sys.path)
 from orchestra_core import project_key as pkey  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 from ink_server import http as ink_http  # noqa: E402
@@ -214,6 +215,7 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 '/api/plan-limits': plan_limits_view,
                 '/api/measurements': lambda: views.measurements(data_dir),
                 '/api/activity': lambda: {'events': views.activity(data_dir, describe, only)},
+                '/api/models': lambda: discovery.status(data_dir, project),
             }
             if path not in makers:
                 return self._json(404, {'error': 'not found'})
@@ -520,6 +522,18 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._json(400, {'error': str(exc)})
             return self._describe()
 
+        def _models_check(self):
+            """"Check now": reads the pages for new models, whatever the weekly setting says. Switches nothing."""
+            n = int(self.headers.get('Content-Length') or 0)
+            if n > MAX_BODY:
+                return self._json(400, {'error': 'body too large'})
+            self.rfile.read(n)  # nothing in it is used
+            try:
+                discovery.check(data_dir)
+                return self._json(200, discovery.status(data_dir, project))
+            except (cfg.SettingsError, OSError) as exc:
+                return self._json(400, {'error': str(exc)})
+
         def _post(self):
             if remote and self._local_name() and urlparse(self.path).path == '/signin':
                 return self._sign_in()
@@ -538,6 +552,8 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._flavor_post(urlparse(self.path).path)
             if urlparse(self.path).path == '/api/gates/accept':
                 return self._gates_accept()
+            if urlparse(self.path).path == '/api/models/check':
+                return self._models_check()
             if urlparse(self.path).path != '/api/settings':
                 return self._json(404, {'error': 'not found'})
             n = int(self.headers.get('Content-Length') or 0)
@@ -578,6 +594,8 @@ def main(argv=None) -> int:
     except cfg.SettingsError as exc:
         print(json.dumps({'error': str(exc)}), flush=True)
         return 1
+    if not os.environ.get('CLAUDE_PLUGIN_DATA'):  # where ledger.load_rates looks for found models
+        os.environ['CLAUDE_PLUGIN_DATA'] = str(data_dir)
     page = Path(a.page).read_text()
     assets = Path(a.page).resolve().parent / 'assets'
     token = secrets.token_urlsafe(24)

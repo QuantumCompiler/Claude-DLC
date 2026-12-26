@@ -8,7 +8,7 @@ import { asPeriod } from '../unitLogic'
 import s from './Costs.module.css'
 import {
   PERIODS, TOKEN_KINDS, periodColumns, periodNote, periodTitle, busiestDay, busiestModel, byModel, byModelName, byProject, cost, costIn, dayKey, figureIn, foldColumns, kindTotals, kindsByModelName, mainModelIn,
-  modelCount, modelName, projectName, seriesFor, splitRecent, startOf, startedAt, totalTokens, usageTokens,
+  modelCount, modelName, projectName, seriesFor, splitRecent, startOf, startedAt, totalTokens, usageTokens, estMark,
 } from './costsView'
 import type { Session, Unit } from './costsView'
 
@@ -71,6 +71,7 @@ function Detail({ session, unit }: { session: Session; unit: Unit }) {
   return (
     <div className={s.detailBody}>
       <span>Session <Mono>{session.session}</Mono>{calls ? <> · <Mono>{calls}</Mono> model calls</> : null}</span>
+      {estMark([session], unit) ? <span>The cost is an estimate (est.): <Mono>{session.estimated_calls}</Mono> fast call(s) on a model with no fast price.</span> : null}
       {session.error && !counted ? <span>{session.error}</span> : counted ? (
         <Grid min="300px">
           <div className={s.kinds}><ModelTokens session={session} /></div>
@@ -120,7 +121,7 @@ function SessionsTable({ sessions, sort, onSort, caption, unit }: { sessions: Se
   const columns: DataColumn<Session>[] = [
     {
       key: 'cost', header: usage ? 'Tokens' : 'Cost', numeric: true, firstDir: 'desc', sortBy: x => costIn(x, unit),
-      cell: x => { const v = figureIn(x, unit); return <Mono>{v === undefined ? '—' : formatCost(v, unit)}</Mono> },
+      cell: x => { const v = figureIn(x, unit); return <Mono>{v === undefined ? '—' : formatCost(v, unit) + estMark([x], unit)}</Mono> },
     },
     { key: 'project', header: 'Project', ellipsis: true, sortBy: x => projectName(x).toLowerCase(), cell: x => <span title={projectName(x)}>{projectName(x)}</span> },
     { key: 'started', header: 'Started', firstDir: 'desc', sortBy: time, cell: x => startedAt(startOf(x), flat) },
@@ -153,7 +154,8 @@ function SessionsTable({ sessions, sort, onSort, caption, unit }: { sessions: Se
       groupBy={x => {
         const key = dayOf(x)
         const day = days[key]
-        return { key, heading: `${day.label} · ${plural(day.count, 'session')}`, aside: <Mono>{formatCost(day.total, unit)}</Mono> }
+        const mark = estMark(sessions.filter(s => dayOf(s) === key), unit)
+        return { key, heading: `${day.label} · ${plural(day.count, 'session')}`, aside: <Mono>{formatCost(day.total, unit) + mark}</Mono> }
       }}
       detail={x => <Detail session={x} unit={unit} />}
       detailLabel={x => `Show the breakdown of ${projectName(x)} ${startedAt(startOf(x), flat)}`.trim()}
@@ -190,7 +192,7 @@ export function CostPerDay({ sessions, by = 'model', control = true }: { session
     <Stack gap={3}>
       {control ? <div className={s.stackRow}><PeriodControl /></div> : null}
       <StackedColumns title={periodTitle(period, unit)} columns={columns} series={series} format={v => formatCost(v, unit)} />
-      <span className={s.note}>{periodNote(period)}</span>
+      <span className={s.note}>{periodNote(period)}{estMark(sessions, unit) ? ' Amounts include estimates (est.).' : ''}</span>
     </Stack>
   )
 }
@@ -219,8 +221,8 @@ function Charts({ sessions, unit }: { sessions: Session[]; unit: Unit }) {
           </div>
           <CostPerDay sessions={sessions} by={by} control={false} />
         </div>
-        <BarList title={`${word} by project`} rows={projects} format={fmt} />
-        <BarList title={`${word} by model`} rows={models} format={fmt} />
+        <BarList title={`${word} by project${estMark(sessions, unit)}`} rows={projects} format={fmt} />
+        <BarList title={`${word} by model${estMark(sessions, unit)}`} rows={models} format={fmt} />
       </Grid>
     </Card>
   )
@@ -270,10 +272,10 @@ export function Costs() {
             <Stack gap={4}>
               {unit === 'usage' ? <><PlanLimitsCard /><UsageStats sessions={d.sessions} /></> : (
                 <Grid min="150px">
-                  <StatCard label="Total cost" value={<Mono>{formatCost(total, 'api')}</Mono>} />
+                  <StatCard label="Total cost" value={<Mono>{formatCost(total, 'api') + estMark(d.sessions)}</Mono>} />
                   <StatCard label="Sessions" value={<Mono>{d.sessions.length}</Mono>} />
-                  <StatCard label="Today" value={<Mono>{formatCost(todays.reduce((sum, x) => sum + cost(x), 0), 'api')}</Mono>} />
-                  <StatCard label="Average per session" value={<Mono>{formatCost(total / d.sessions.length, 'api')}</Mono>} />
+                  <StatCard label="Today" value={<Mono>{formatCost(todays.reduce((sum, x) => sum + cost(x), 0), 'api') + estMark(todays)}</Mono>} />
+                  <StatCard label="Average per session" value={<Mono>{formatCost(total / d.sessions.length, 'api') + estMark(d.sessions)}</Mono>} />
                 </Grid>
               )}
               <Charts sessions={d.sessions} unit={unit} />

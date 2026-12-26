@@ -60,6 +60,21 @@ class PlanLimitsTest(unittest.TestCase):
         self.assertEqual(out, "orchestra: no transcript yet\n")
         self.assertFalse(self.data.exists())
 
+    def test_a_cost_that_is_an_estimate_says_so(self):
+        rates = statusline.ledger.load_rates()
+        price = next(iter(rates["models"].values()))
+        rates["models"]["claude-sonnet-9-1"] = {**{k: price[k] for k in statusline.ledger.KINDS}, "found": True}
+        transcript = Path(self.tmp.name) / "session.jsonl"
+        for speed, marked in (("standard", False), ("fast", True)):
+            usage = {"input_tokens": 1000, "output_tokens": 1000, "cache_read_input_tokens": 0,
+                     "cache_creation_input_tokens": 0, "speed": speed}
+            transcript.write_text(json.dumps({"type": "assistant", "message": {
+                "id": "m1", "model": "claude-sonnet-9-1", "usage": usage}}) + "\n")
+            with mock.patch.object(statusline.ledger, "load_rates", return_value=rates):
+                out = self.run_main({"transcript_path": str(transcript)})[1]
+            self.assertTrue(out.startswith("orchestra $"), out)
+            self.assertEqual(" est." in out, marked, out)
+
     def test_errors_are_swallowed(self):
         (Path(self.tmp.name) / "blocker").write_text("a file, not a folder")
         env = {"CLAUDE_PLUGIN_DATA": str(Path(self.tmp.name) / "blocker" / "inside")}

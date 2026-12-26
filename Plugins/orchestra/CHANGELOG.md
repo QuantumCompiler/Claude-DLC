@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.82.0
+
+- **Orchestra looks for new models once a week.** It reads three public Anthropic pages (models, prices, the Claude Code version a model needs), sends no key and nothing about you, and records what is newer as a proposal. It never switches a model; the next session says one line about it. Settings has the switch and a Check now button.
+- A page that cannot be read or does not look as expected changes nothing, and the error is shown.
+- A fast call on a model found this way is priced as an estimate, and marked as one.
+
 ## 0.81.0
 
 - **One place says which model each family means.** Agent files, packs and defaults name a family (haiku, sonnet, opus); Orchestra holds the approved model of each in its data folder and applies it, to headless runs itself and to in-session agents through its mod. A full id you or a project wrote stays pinned. Nothing changes which model you run today. An agent that ran another model says so.

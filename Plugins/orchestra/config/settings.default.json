@@ -565,6 +565,10 @@
     "gates.scope.at_limit": {
       "default": "ask",
       "comment": "Gate Scope: what an ask or enforce mode does over a limit. 'stop' finishes the run with a scope outcome. 'ask' also stops the run, and the outcome tells the caller to ask you whether to raise the limit or accept the extra files. A project file that sets ask when you have stop is ignored until you accept it."
+    },
+    "models.check_weekly": {
+      "default": true,
+      "comment": "New models: at most once a week, at a session start, Orchestra reads three public Anthropic pages (the models overview and pricing on platform.claude.com, and the model settings page on code.claude.com) and tells you when a newer model is out. Nothing about you, your project or your computer is sent. It never switches a model. A project file can turn it off, not on."
     }
   }
 }
