@@ -32,7 +32,17 @@ def handler_for(folder):
             real = os.path.realpath(self.translate_path(self.path))
             return real == root or real.startswith(root + os.sep)
 
+        def named(self):
+            """Whether the request names this computer at this server's port: a page elsewhere that points its own
+            name at 127.0.0.1 is refused."""
+            port = self.server.server_address[1]
+            names = ('127.0.0.1', 'localhost', '[::1]')
+            return (self.headers.get('Host') or '').lower() in [f'{n}:{port}' for n in names]
+
         def send_head(self):
+            if not self.named():
+                self.send_error(403, 'Forbidden')
+                return None
             if not self.inside():
                 self.send_error(404, 'Not found')
                 return None

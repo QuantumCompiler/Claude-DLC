@@ -12,6 +12,14 @@ TICKETS = {}                # ticket key -> ticket, for the linked rows of the t
 BROWSE = None               # compiled regex matching a tracker URL of one ticket; group 1 is its key
 KEYREF = re.compile(r'(?<![\w&/#"=])#(\d+)\b')   # how a bare reference looks in ticket text
 
+def safe_url(u):
+    """The address if it may be a link, else '': a relative one, or http, https or mailto. A browser drops spaces
+    and control characters and ignores case in a scheme, so it is read that way here."""
+    u = str(u or '')
+    seen = re.sub(r'[\x00-\x20\x7f-\x9f]+', '', u).lower()
+    if re.match(r'[a-z][a-z0-9+.-]*:', seen) and not seen.startswith(('http:', 'https:', 'mailto:')): return ''
+    return u
+
 def anchor(key):
     """The in-page id of a ticket: '#12' -> issue-12, 'ACM-12' -> issue-acm-12."""
     return 'issue-' + re.sub(r'[^a-z0-9]+', '-', str(key).lower()).strip('-')
@@ -27,7 +35,7 @@ def inline(t):
     def keep(s): kept.append(s); return f'\x00{len(kept)-1}\x00'
     t = re.sub(r'`([^`]+)`', lambda m: keep('<code>' + html.escape(m.group(1), quote=False) + '</code>'), t)
     def mdlink(m):
-        url = LINK(m.group(2)); text = inline_plain(m.group(1))
+        url = safe_url(LINK(m.group(2))); text = inline_plain(m.group(1))
         return keep(f'<a href="{html.escape(url)}">{text}</a>' if url else text)
     t = re.sub(r'\[([^\]]+)\]\(([^)\s]+)\)', mdlink, t)
     def bare(m):
@@ -361,7 +369,7 @@ def rail(t, group_href='', source_name='the tracker'):
     if t.get('priority'): rows.append(('Priority', esc(t['priority'].upper() if re.match(r'^p\d+$', t['priority'], re.I) else t['priority'])))
     rows.append(('Release', esc(t.get('group') or 'No release')))
     if when: rows.append(when)
-    if t.get('url'):
+    if t.get('url') and safe_url(t['url']):
         m = re.search(r'/([^/?#]+\.md)$', t['url'])
         rows.append(('File', f'<a class="gh" href="{esc(t["url"])}" target="_blank" rel="noopener">' + (f'{esc(m.group(1))} ↗' if m else f'On {esc(source_name)} ↗') + '</a>'))
     dl = ''.join(f'<dt>{k}</dt><dd>{v}</dd>' for k, v in rows)
