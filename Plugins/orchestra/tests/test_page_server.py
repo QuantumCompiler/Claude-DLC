@@ -1,5 +1,6 @@
 import http.client
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -389,6 +390,26 @@ class AtlasRouteTest(unittest.TestCase):
         c.close()
         return out
 
+    def test_the_atlas_is_cut_off_from_the_app(self):
+        status, headers, body = self.get('/atlas/demo-key/index.html')
+        policy = headers['content-security-policy']
+        sandbox = policy.split(';')[0].split()
+        self.assertEqual(sandbox[0], 'sandbox')
+        self.assertNotIn('allow-same-origin', sandbox)
+        self.assertNotIn('allow-top-navigation', sandbox)
+        self.assertIn("connect-src 'none'", policy)
+        self.assertNotIn('access-control-allow-origin', headers)
+        # it cannot fetch, so its ticket files are in the page, ahead of its own scripts
+        self.assertIn('"tickets/x.json": "{\\"id\\": \\"x\\"}"', body)
+        status, headers, _ = self.get('/api/settings')
+        self.assertEqual(status, 403)  # the app answers no page without its token
+
+    def test_ticket_text_cannot_close_the_script_that_carries_it(self):
+        (self.project / 'docs' / 'atlas' / 'tickets' / 'x.json').write_text('{"t": "</script><p>"}')
+        body = self.get('/atlas/demo-key/index.html')[2]
+        self.assertNotIn('</script><p>', body)
+        self.assertIn('\\u003c/script>', body)
+
     def test_serves_the_atlas_without_a_token(self):
         for path in ('/atlas/demo-key/', '/atlas/demo-key/index.html'):
             status, headers, body = self.get(path)
@@ -452,6 +473,15 @@ class ProjectPageLayoutTest(unittest.TestCase):
     def test_embedded_runs_sit_in_a_block_that_may_shrink(self):
         src = (ROOT / 'app' / 'src' / 'views' / 'Projects.tsx').read_text()
         self.assertRegex(src, r'<div style=\{\{ minWidth: 0 \}\}>\s*<Runs embedded')
+
+    def test_the_atlas_frame_is_sandboxed_without_the_apps_origin(self):
+        src = (ROOT / 'app' / 'src' / 'views' / 'AtlasViewer.tsx').read_text()
+        self.assertIn('sandbox={SANDBOX}', src)
+        value = re.search(r"const SANDBOX = '([^']*)'", src).group(1)
+        self.assertNotIn('allow-same-origin', value)
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        from orchestra_core import hub
+        self.assertEqual(value, hub.ATLAS_SANDBOX)
 
     def test_header_path_wraps(self):
         src = (ROOT / 'app' / 'src' / 'views' / 'Projects.tsx').read_text()

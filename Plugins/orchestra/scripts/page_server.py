@@ -50,9 +50,18 @@ ATLAS_KEY = re.compile(r'^[A-Za-z0-9_.-]+$')  # a project key of the registry: o
 ATLAS_LINKS = ("<script>document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest("
                "'a[href]');if(!a)return;if(a.classList.contains('libback')){e.preventDefault();e.stopPropagation();"
                "if(parent!==window)parent.postMessage({orchestraAtlas:'library'},location.origin);"
-               "else location.href='../../#/charter';return}"
+               "else location.href='/#/charter';return}"
                "if(/^https?:/i.test(a.getAttribute('href'))){a.target='_blank';"
                "a.rel='noopener noreferrer'}},true)</script>")
+
+
+def atlas_data(files: dict) -> str:
+    """The script that answers the atlas's own fetch() of its ticket files from the page: a sandboxed page has no
+    origin to fetch with. It goes ahead of the atlas's scripts."""
+    data = json.dumps(files).replace('<', '\\u003c')
+    return (f"<script>(function(){{var f={data};window.fetch=function(u){{u=String(u);"
+            "return Object.prototype.hasOwnProperty.call(f,u)?Promise.resolve(new Response(f[u])):"
+            "Promise.reject(new TypeError('not in this atlas'))}})()</script>")
 
 
 ARTIFACT_URL = re.compile(r'https://claude\.ai/(?:code/)?artifact/([A-Za-z0-9_-]{8,64})/?')
@@ -238,6 +247,9 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 text = body.decode('utf-8', 'replace')
                 at = text.rfind('</body>')
                 text = text + ATLAS_LINKS if at < 0 else text[:at] + ATLAS_LINKS + text[at:]
+                data = atlas_data(hub.atlas_tickets(row['paths']))
+                at = text.find('<script')
+                text = data + text if at < 0 else text[:at] + data + text[at:]
                 body = text.encode()
             self.send_response(200)
             self.send_header('Content-Type', kind)

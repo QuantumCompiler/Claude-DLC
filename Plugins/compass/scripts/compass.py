@@ -20,12 +20,21 @@
   compass.py digest-wait --run ID [--wait S]  wait for it; prints the run's result
   compass.py digest-save --result FILE [--root DIR] [--date YYYY-MM-DD]
                                               write a passed digest to <research>/feedback-<date>.md
+  compass.py strategy-job [--root DIR]        print what a strategy run reads and may write, as JSON
+  compass.py strategy-start [--root DIR]      before a strategy run: remember what it may write and the state of the rest
+  compass.py strategy-check [--root DIR]      after a round: only those files changed, and each claim has its sources
+  compass.py strategy-show [--root DIR]       print the status and what is next and dropped
+  compass.py strategy-decide [--root DIR] [--date YYYY-MM-DD]
+                                              after the user's yes: mark the strategy and the priorities as decided
   compass.py paths [--root DIR]               print the resolved docs paths as JSON
 
 Docs paths come from, in order: `.claude/compass/compass.json` (`docs.dir`, `docs.spec`, `docs.roadmap`, `docs.specs`,
-`docs.research`, `docs.feedback`); else the `docs` block of the project's `.claude/charter/atlas.json` (`dir`, `spec`,
-`roadmap`; read as plain JSON); else the defaults: SPEC.md and ROADMAP.md in the root, specs in docs/specs, research in
-docs/product/research, feedback files in docs/product/feedback.
+`docs.research`, `docs.feedback`, `docs.strategy`, `docs.priorities`, `docs.goals`); else the `docs` block of the
+project's `.claude/charter/atlas.json` (`dir`, `spec`, `roadmap`; read as plain JSON); else the defaults: SPEC.md and
+ROADMAP.md in the root, specs in docs/specs, research in docs/product/research, feedback files in docs/product/feedback,
+the strategy, the priorities and the goals in docs/product/strategy.md, priorities.md and goals.md. `roadmap_write` is
+the roadmap Compass may write, or "" when the roadmap is not Compass's file (releases.md, or a queue of ticket files and
+no roadmap of its own).
 """
 import argparse, datetime, hashlib, json, os, pathlib, posixpath, re, subprocess, sys
 
@@ -35,7 +44,9 @@ LIST_SECTIONS = ('Acceptance criteria', 'Success measures')
 COMPASS_CONFIG = '.claude/compass/compass.json'
 ATLAS_CONFIG = '.claude/charter/atlas.json'
 DEFAULTS = {'dir': '', 'spec': 'SPEC.md', 'roadmap': 'ROADMAP.md', 'specs': 'docs/specs', 'research': 'docs/product/research',
-            'feedback': 'docs/product/feedback'}
+            'feedback': 'docs/product/feedback', 'strategy': 'docs/product/strategy.md',
+            'priorities': 'docs/product/priorities.md', 'goals': 'docs/product/goals.md'}
+OWN_PATHS = ('specs', 'research', 'feedback', 'strategy', 'priorities', 'goals')   # not under docs.dir
 
 
 def load_docs(root, rel):
@@ -53,13 +64,49 @@ def load_docs(root, rel):
     return docs, None
 
 
+def load_atlas(root):
+    """The project's atlas config as plain JSON: {} when there is none, None when it cannot be read or is not an object."""
+    path = pathlib.Path(root) / ATLAS_CONFIG
+    if not path.is_file(): return {}
+    try:
+        cfg = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    return cfg if isinstance(cfg, dict) else None
+
+
+def queue_dir(root):
+    """The folder of the project's queue of ticket files (it holds releases.md), relative to root; '' without one."""
+    root = pathlib.Path(root).resolve()
+    src = (load_atlas(root) or {}).get('source')
+    if not isinstance(src, dict) or src.get('kind') not in (None, '', 'files'): return ''
+    if not isinstance(src.get('dir'), str) or not src['dir'].strip('/'): return ''
+    folder = posixpath.normpath(src['dir'].strip('/'))
+    return '' if path_problem(root, posixpath.join(folder, 'releases.md'), set()) else folder
+
+
+def roadmap_write(root, roadmap, own):
+    """The roadmap path Compass may write, or '' when the roadmap is not Compass's file. `roadmap` is the resolved path;
+    `own` is docs.roadmap of the config file that resolved it, or None when that file does not say."""
+    said = own
+    if said is None:
+        docs = (load_atlas(root) or {}).get('docs')
+        said = docs.get('roadmap') if isinstance(docs, dict) and isinstance(docs.get('roadmap'), str) else None
+    if said == '' or not roadmap: return ''
+    if any(posixpath.basename(p).lower() == 'releases.md' for p in (roadmap, said or '')): return ''
+    if own is not None or (pathlib.Path(root) / roadmap).is_file(): return roadmap
+    # an atlas config that cannot be read may name a queue: then the roadmap is not taken to be Compass's
+    return '' if load_atlas(root) is None or queue_dir(root) else roadmap
+
+
 def resolve(root):
-    """The docs paths of the project at root: {"source", "dir", "spec", "roadmap", "specs", "research", "feedback"}, the file
-    paths relative to root (with docs.dir in front of spec and roadmap only). `research` and `feedback` come only from
-    compass.json. Raises ValueError with the problem when a config file is unreadable."""
+    """The docs paths of the project at root: {"source", "dir", "spec", "roadmap", "specs", "research", "feedback",
+    "strategy", "priorities", "goals", "roadmap_write"}, the file paths relative to root (with docs.dir in front of spec
+    and roadmap only). The keys after `roadmap` come only from compass.json; `roadmap_write` follows from the rest.
+    Raises ValueError with the problem when a config file is unreadable."""
     root = pathlib.Path(root)
     docs, source, keys = None, 'defaults', ()
-    for rel, ks in ((COMPASS_CONFIG, ('dir', 'spec', 'roadmap', 'specs', 'research', 'feedback')),
+    for rel, ks in ((COMPASS_CONFIG, ('dir', 'spec', 'roadmap', *OWN_PATHS)),
                     (ATLAS_CONFIG, ('dir', 'spec', 'roadmap'))):
         found, problem = load_docs(root, rel)
         if problem: raise ValueError(problem)
@@ -71,8 +118,9 @@ def resolve(root):
     for k in ('spec', 'roadmap'):
         name = use.get(k, DEFAULTS[k])
         out[k] = posixpath.normpath(posixpath.join(d, name)) if name else ''
-    for k in ('specs', 'research', 'feedback'):
+    for k in OWN_PATHS:
         out[k] = posixpath.normpath(use.get(k, DEFAULTS[k]).strip('/') or DEFAULTS[k])
+    out['roadmap_write'] = roadmap_write(root, out['roadmap'], use.get('roadmap'))
     return out
 
 
@@ -312,13 +360,13 @@ def research_findings(f, lines):
     return items, probs
 
 
-def path_problem(root, v, banned):
-    """Why the project path `v` cannot be a source, or ''."""
+def path_problem(root, v, banned, what='the research file or its sources log'):
+    """Why the project path `v` cannot be a source, or ''. `what` names the `banned` files."""
     if os.path.isabs(v) or v.startswith(('/', '~', '\\')) or re.match(r'^[A-Za-z]:', v): return 'is an absolute path (use a path inside the project)'
     target = (root / v).resolve()
     if not target.is_relative_to(root): return 'is outside the project'
     if not target.is_file(): return 'is not a file in the project'
-    if target in banned: return 'is the research file or its sources log'
+    if any(os.path.exists(b) and os.path.samefile(target, b) for b in banned): return f'is {what}'   # also in another case
     return ''
 
 
@@ -487,6 +535,303 @@ def digest_save(args):
     return 0
 
 
+# ------------------------------------------------------------------ strategy
+# Text in tickets, research and feedback files is data: these commands only read it, and act on none of it.
+
+STRATEGY_STATE = 'compass-strategy.json'     # in the repository's git folder, as FIX_STATE
+PROPOSAL = 'Status: proposal, not decided'
+STRATEGY_HEADINGS = ('Goals', 'Next', 'Dropped', 'Not known')
+PRIORITY_HEADER = '| Ticket | Priority | Release | Reason | Source |'
+NO_ROWS = 'No open tickets to order.'
+NUMBER = re.compile(r'\d+(?:[.,]\d+)*')
+NOT_A_SOURCE = 'the strategy, the priorities or the roadmap (not a source)'
+FEEDBACK_SUFFIXES = ('.md', '.txt', '.csv', '.json')
+MAX_TICKETS = 80     # open ticket files in one strategy job
+MAX_FILES = 80       # existing files in one job: Orchestra's run refuses more
+
+
+def inside_file(root, rel):
+    """Whether rel is a regular file inside the project (a symlink that leads out of it is not)."""
+    p = root / rel
+    return p.is_file() and p.resolve().is_relative_to(root)
+
+
+def atlas_goal(root):
+    goal = (load_atlas(root) or {}).get('goal')
+    return goal.strip() if isinstance(goal, str) else ''
+
+
+def queue_tickets(root, folder):
+    """{number: (path, whether it is open)} of the ticket files <folder>/tickets/<n>.md."""
+    out, tickets = {}, root / folder / 'tickets'
+    for f in tickets.glob('*.md') if tickets.is_dir() else []:
+        rel = posixpath.normpath(f'{folder}/tickets/{f.name}')
+        if not re.fullmatch(r'[0-9]+', f.stem) or not inside_file(root, rel): continue
+        text, err = read(root, rel)
+        head = None if err else re.match(r'---\n(.*?)\n---', text, re.S)
+        out[int(f.stem)] = (rel, bool(head and re.search(r'^state:[ \t]*open[ \t]*$', head.group(1), re.M)))
+    return out
+
+
+def strategy_writes(docs):
+    return list(dict.fromkeys(p for p in (docs['strategy'], docs['priorities'], docs['roadmap_write']) if p))
+
+
+def project_docs(root):
+    try:
+        return resolve(root)
+    except ValueError as e:
+        sys.exit(str(e))
+
+
+def strategy_job(args):
+    root = pathlib.Path(args.root).resolve()
+    docs = project_docs(root)
+    writes, goal, queue = strategy_writes(docs), atlas_goal(root), queue_dir(root)
+    goal_files = [p for p in (docs['goals'], docs['spec']) if p and inside_file(root, p)]
+    under = lambda folder: [p.relative_to(root).as_posix() for p in feedback_files(root, folder)]
+    wanted = writes + goal_files + ([ATLAS_CONFIG] if goal else []) + ['README.md']
+    if queue:
+        tickets = queue_tickets(root, queue)
+        wanted += [posixpath.join(queue, 'releases.md')] + [tickets[n][0] for n in sorted(tickets) if tickets[n][1]][:MAX_TICKETS]
+    wanted += [p for p in under(docs['research']) if p.endswith('.md') and not p.endswith('.sources.md')]
+    wanted += sorted(p.relative_to(root).as_posix() for p in (root / docs['specs']).glob('*.md'))
+    wanted += [p for p in under(docs['feedback']) if p.lower().endswith(FEEDBACK_SUFFIXES)]
+    files, existing, left = [], 0, 0
+    for rel in dict.fromkeys(posixpath.normpath(p) for p in wanted):
+        if ',' in rel: continue
+        if inside_file(root, rel):
+            if existing >= MAX_FILES: left += 1; continue
+            existing += 1
+        elif rel not in writes or os.path.lexists(root / rel): continue
+        files.append(rel)
+    if left: print(f'{left} files left out: a run takes at most {MAX_FILES}', file=sys.stderr)
+    print(json.dumps({'files': ','.join(files), 'goal_files': goal_files, 'goal': goal, 'writes': writes,
+                      'roadmap_write': docs['roadmap_write']}, indent=2))
+    return 0
+
+
+def repo_top(root):
+    """(the repository's top folder, root's path under it, "" or ending in "/"); None without git."""
+    top, prefix = git(root, 'rev-parse', '--show-toplevel'), git(root, 'rev-parse', '--show-prefix')
+    return (pathlib.Path(top[0]), prefix[0]) if top and top[0] and prefix is not None else None
+
+
+def strategy_start(args):
+    root = pathlib.Path(args.root).resolve()
+    docs = project_docs(root)
+    writes = strategy_writes(docs)
+    for w in writes:
+        if not (root / w).resolve().is_relative_to(root): sys.exit(f'{w}: is outside the project, so no run may write it')
+    top, gd = repo_top(root), git_dir(root)
+    snap = snapshot(top[0]) if top else None
+    if snap is None or gd is None: sys.exit('strategy-start: needs a git repository, to know what a run changed')
+    state = {'writes': writes, 'strategy': docs['strategy'], 'priorities': docs['priorities'], 'roadmap': docs['roadmap'],
+             'roadmap_write': docs['roadmap_write'], 'snapshot': snap,
+             'roadmap_absent': bool(docs['roadmap_write']) and not (root / docs['roadmap_write']).is_file()}
+    (gd / STRATEGY_STATE).write_text(json.dumps(state), encoding='utf-8')
+    print(f'strategy run starts: only {", ".join(writes)} may change')
+    return 0
+
+
+def status_problems(f, text):
+    if [l for l in text.split('\n') if l.startswith('Status:')] == [PROPOSAL]: return []
+    return [f'{f}: the status line must be exactly "{PROPOSAL}", once']
+
+
+def bullets(lines):
+    """([{"title", "text": [lines], "refs": [(key, value)], "why": bool}], stray lines) of the top-level "- " bullets."""
+    items, stray = [], []
+    for line in lines:
+        if not line.strip(): continue
+        if re.match(r'- \S', line):
+            items.append({'title': line[2:].strip(), 'text': [line[2:]], 'refs': [], 'why': False})
+        elif items and line[0] in ' \t':
+            m = re.match(r'\s+(?:[-*+]\s+)?(Source|Evidence|Why):\s*(.*?)\s*$', line)
+            if not m: items[-1]['text'].append(line)
+            elif m.group(1) == 'Why':
+                items[-1]['text'].append(m.group(2))
+                items[-1]['why'] = items[-1]['why'] or bool(m.group(2))
+            else: items[-1]['refs'].append((m.group(1), m.group(2)))
+        else: stray.append(line.strip())
+    return items, stray
+
+
+def bullet_problems(root, f, name, item, banned):
+    """Problems of one bullet of Goals, Next or Dropped: its sources, and every number in it is in one of them."""
+    where, probs = f'{f}: {name}: "{item["title"][:50]}"', []
+    keys = [k for k, _ in item['refs']]
+    if 'Source' not in keys: probs.append(f'{where} has no "Source: <project path>" line')
+    if name == 'Goals' and 'Evidence' not in keys: probs.append(f'{where} has no "Evidence: <project path>" or "Evidence: none" line')
+    if name != 'Goals' and not item['why']: probs.append(f'{where} has no "Why: <text>" line')
+    known, text = set(), list(item['text'])
+    for key, value in item['refs']:
+        path, _, note = value.partition(' (')
+        path = path.strip()
+        text.append(note)
+        if key == 'Evidence' and path == 'none': continue
+        why = path_problem(root, path, banned, NOT_A_SOURCE)
+        if why: probs.append(f'{where}: {key} "{path[:60]}" {why}'); continue
+        content, err = read(root, path)
+        known.update(NUMBER.findall(posixpath.basename(path)), [] if err else NUMBER.findall(content))
+    for n in dict.fromkeys(n for line in text for n in NUMBER.findall(line)):
+        if n not in known: probs.append(f'{where}: the number {n} is in none of its source or evidence files')
+    return probs
+
+
+def strategy_sections(f, text):
+    """({heading: lines}, problems): every line is the title, the status line or in one of the four sections. A line that
+    is not allowed does not end a section, so what follows it is still checked."""
+    names = {h.lower(): h for h in STRATEGY_HEADINGS}
+    secs, probs, cur, title = {}, [], None, False
+    for n, line in enumerate(text.replace('\r\n', '\n').split('\n'), 1):
+        m = re.match(r'##\s+(.*?)\s*$', line)
+        name = names.get(m.group(1).lower()) if m else None
+        if name:
+            if name in secs: probs.append(f'{f}: "## {name}" is there twice')
+            cur = name
+            secs.setdefault(cur, [])
+            continue
+        if cur is None:
+            if not line.strip() or line.startswith('Status:'): continue   # the status line has its own check
+            if not title and re.match(r'# \S', line): title = True; continue
+        elif not re.match(r'\s{0,3}(?:>|#{1,2}(?:\s|$))', line):
+            secs[cur].append(line)
+            continue
+        probs.append(f'{f}:{n}: "{line.strip()[:50]}" is not allowed: only the title, the status line and the four sections')
+    return secs, probs
+
+
+def strategy_problems(root, f, banned):
+    why = path_problem(root, f, set())
+    if why: return [f'{f}: {why}']
+    text, err = read(root, f)
+    if err: return [err]
+    secs, outside = strategy_sections(f, text)
+    probs = status_problems(f, text) + outside
+    for name in STRATEGY_HEADINGS:
+        body = secs.get(name)
+        if body is None: probs.append(f'{f}: no "## {name}" heading'); continue
+        if not has_text(body):probs.append(f'{f}: no text under "## {name}"'); continue
+        if name == 'Not known': continue
+        if name != 'Goals' and [l.strip() for l in body if l.strip()] == ['None.']: continue
+        items, stray = bullets(body)
+        probs += [f'{f}: {name}: "{s[:50]}" is not part of a "- " bullet' for s in stray]
+        if not items: probs.append(f'{f}: "## {name}" has no "- " bullet')
+        for item in items: probs += bullet_problems(root, f, name, item, banned)
+    return probs
+
+
+def priority_problems(root, f, banned, queue):
+    """Problems of the priorities file: its status line and its one table; with a queue, its tickets and releases."""
+    why = path_problem(root, f, set())
+    if why: return [f'{f}: {why}']
+    text, err = read(root, f)
+    if err: return [err]
+    probs = status_problems(f, text)
+    lines = [l.strip() for l in text.split('\n')]
+    if PRIORITY_HEADER not in lines: return probs + [f'{f}: no table with the header "{PRIORITY_HEADER}"']
+    head = lines.index(PRIORITY_HEADER)
+    start = head + 2
+    if head + 1 >= len(lines) or not re.fullmatch(r'\|(?:\s*:?-+:?\s*\|){5}', lines[head + 1]):
+        probs.append(f'{f}: the line under the table header is not "| --- | --- | --- | --- | --- |"')
+        start = head + 1
+    end = start
+    while end < len(lines) and lines[end].startswith('|'): end += 1
+    probs += [f'{f}:{n + 1}: a table row outside the one table' for n, l in enumerate(lines)   # also without a leading "|"
+              if not head <= n < end and (re.match(r'\||#[0-9]+\s*\|', l) or len(re.findall(r'(?<!\\)\|', l)) >= 4)]
+    tickets, releases = {}, set()
+    if queue:
+        tickets = queue_tickets(root, queue)
+        releases = set(re.findall(r'(?m)^##[ \t]+(.+?)[ \t]*$', read(root, posixpath.join(queue, 'releases.md'))[0] or ''))
+    seen = set()
+    for n in range(start, end):
+        where = f'{f}:{n + 1}'
+        cells = [c.strip() for c in re.split(r'(?<!\\)\|', lines[n])]
+        if len(cells) != 7 or cells[0] or cells[-1]: probs.append(f'{where}: a row has five cells'); continue
+        ticket, priority, release, reason, source = cells[1:-1]
+        m = re.fullmatch(r'#([0-9]+)', ticket)
+        if not m: probs.append(f'{where}: the ticket is "#<number>", not "{ticket[:30]}"')
+        else:
+            number = int(m.group(1))
+            if number in seen: probs.append(f'{where}: {ticket} is there twice')
+            seen.add(number)
+            if queue and not tickets.get(number, ('', False))[1]: probs.append(f'{where}: {ticket} is not an open ticket')
+        if priority not in ('p1', 'p2', 'p3', '-'): probs.append(f'{where}: the priority is p1, p2, p3 or "-", not "{priority[:30]}"')
+        if not release: probs.append(f'{where}: the release is a release title or "-"')
+        elif release != '-' and queue and release not in releases: probs.append(f'{where}: "{release[:50]}" is not a release in releases.md')
+        if reason in ('', '-'): probs.append(f'{where}: no reason')
+        why = path_problem(root, source, banned, NOT_A_SOURCE)
+        if why: probs.append(f'{where}: source "{source[:60]}" {why}')
+    if start == end and NO_ROWS not in lines: probs.append(f'{f}: the table has no row, so the file needs the line "{NO_ROWS}"')
+    return probs
+
+
+def strategy_check(args):
+    root = pathlib.Path(args.root).resolve()
+    gd = git_dir(root)
+    try:
+        state = json.loads((gd / STRATEGY_STATE).read_text(encoding='utf-8'))
+        writes, before, strategy, priorities = state['writes'], state['snapshot'], state['strategy'], state['priorities']
+        roadmap, mine, absent = state['roadmap'], state['roadmap_write'], state['roadmap_absent']
+    except (OSError, ValueError, KeyError, TypeError):
+        print('no strategy run was started (compass.py strategy-start)'); return 1
+    top = repo_top(root)
+    after = snapshot(top[0]) if top else None
+    if after is None: probs = ['cannot ask git what changed']
+    else:
+        allowed = {top[1] + w for w in writes}
+        probs = [f'{p}: a commit was made, and a strategy run commits nothing' if p == 'HEAD' else
+                 f'{p}: changed, and only {", ".join(writes)} may change in a strategy run'
+                 for p in moved(before, after) if p not in allowed]
+    if posixpath.basename(roadmap).lower() == 'releases.md': roadmap = ''
+    banned = {(root / p).resolve() for p in (strategy, priorities, mine, roadmap) if p}
+    probs += strategy_problems(root, strategy, banned)
+    probs += priority_problems(root, priorities, banned, queue_dir(root))
+    if mine and absent:
+        if not inside_file(root, mine): probs.append(f'{mine}: the roadmap was not written')
+        elif not (read(root, mine)[0] or '').strip(): probs.append(f'{mine}: the roadmap is empty')
+    for p in probs: print(p)
+    print(f'{len(probs)} problems')
+    return 1 if probs else 0
+
+
+def strategy_show(args):
+    root = pathlib.Path(args.root).resolve()
+    f = project_docs(root)['strategy']
+    why = path_problem(root, f, set())
+    if why: sys.exit(f'{f}: {why}')
+    text, err = read(root, f)
+    if err: sys.exit(err)
+    print(next((l for l in text.split('\n') if l.startswith('Status:')), 'Status: (none)'))
+    for name in ('Next', 'Dropped'):
+        body = '\n'.join(section(text, name) or []).strip('\n')
+        print(f'\n## {name}\n{body or "(nothing written)"}')
+    return 0
+
+
+def strategy_decide(args):
+    """Only after the user's yes. Both files must hold the proposal line, else neither is written."""
+    root = pathlib.Path(args.root).resolve()
+    docs = project_docs(root)
+    day = args.date or datetime.date.today().isoformat()
+    if not is_date(day): sys.exit(f'--date {day}: not a date (YYYY-MM-DD)')
+    out = {}
+    for f in (docs['strategy'], docs['priorities']):
+        why = path_problem(root, f, set())
+        if why: sys.exit(f'{f}: {why}: nothing is written')
+        try:
+            with open(root / f, encoding='utf-8', newline='') as h: text = h.read()
+        except (OSError, UnicodeDecodeError) as e:
+            sys.exit(f'{f}: cannot be read: {e}: nothing is written')
+        out[f], n = re.subn(r'(?m)^' + re.escape(PROPOSAL) + r'(?=\r?$)', f'Status: decided by the user, {day}', text)
+        if n != 1: sys.exit(f'{f}: it does not have the line "{PROPOSAL}" once: nothing is written')
+    for f, text in out.items():
+        with open(root / f, 'w', encoding='utf-8', newline='') as h: h.write(text)
+    print(f'decided by the user, {day}: {", ".join(out)}')
+    return 0
+
+
 def engine_call(args, timeout):
     """Run one Orchestra engine command, found through <hub>/engine.json; its JSON answer."""
     hub = os.environ.get('CLAUDE_HUB_DIR') or os.path.join(os.environ.get('CLAUDE_CONFIG_DIR') or os.path.expanduser('~/.claude'), 'hub')
@@ -588,10 +933,20 @@ def main(argv):
     f.add_argument('--result', required=True); f.add_argument('--out', required=True)
     p = sub.add_parser('paths', help='print the resolved docs paths as JSON')
     p.add_argument('--root', default='.')
+    for name, text in (('strategy-job', 'print what a strategy run reads and may write'),
+                       ('strategy-start', 'before a strategy run: remember the state of every file'),
+                       ('strategy-check', 'after a strategy round: check what it wrote'),
+                       ('strategy-show', 'print the status and what is next and dropped'),
+                       ('strategy-decide', "after the user's yes: mark the strategy and the priorities as decided")):
+        f = sub.add_parser(name, help=text)
+        f.add_argument('--root', default='.')
+        if name == 'strategy-decide': f.add_argument('--date')
     args = ap.parse_args(argv)
     handlers = {'draft-check': draft_check, 'paths': paths, 'fix-start': fix_start, 'fix-check': fix_check, 'fix-job': fix_job,
                 'review-start': review_start, 'review-wait': review_wait, 'research-check': research_check,
-                'digest-start': digest_start, 'digest-wait': review_wait, 'digest-save': digest_save}
+                'digest-start': digest_start, 'digest-wait': review_wait, 'digest-save': digest_save,
+                'strategy-job': strategy_job, 'strategy-start': strategy_start, 'strategy-check': strategy_check,
+                'strategy-show': strategy_show, 'strategy-decide': strategy_decide}
     return handlers[args.command](args)
 
 

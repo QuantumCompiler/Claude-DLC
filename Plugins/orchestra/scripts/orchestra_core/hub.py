@@ -248,9 +248,14 @@ def forward(app: dict, hub: Path, method: str, path: str, query: str, body: byte
 # ------------------------------------------------------------------ projects
 
 
-ATLAS_POLICY = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; "
-                "font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; "
+# The atlas is a project's own files, so it is never given the app's origin: `sandbox` without allow-same-origin, on
+# the response too, so an atlas opened by its address is as closed as one in the frame (which carries the same words).
+# It fetches nothing: the page server puts its ticket files into the page (atlas_tickets).
+ATLAS_SANDBOX = 'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-downloads'
+ATLAS_POLICY = (f"sandbox {ATLAS_SANDBOX}; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+                "img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; "
                 "frame-ancestors 'self'")
+ATLAS_TICKETS_MAX = 24 << 20
 ATLAS_EXTENSIONS = ('.html', '.json', '.css', '.js', '.svg', '.png', '.jpg', '.ico', '.woff2', '.txt')
 
 
@@ -272,6 +277,24 @@ def local_atlas(paths: list[str]) -> Path | None:
         except (OSError, ValueError, RuntimeError):
             continue
     return None
+
+
+def atlas_tickets(paths: list[str]) -> dict:
+    """{'tickets/<name>.json': its text} of a project's atlas, up to ATLAS_TICKETS_MAX characters in all."""
+    out, size = {}, 0
+    folder = local_atlas(paths)
+    if folder is None:
+        return out
+    for f in sorted((folder / 'tickets').glob('*.json')):
+        found = atlas_file(paths, f'tickets/{f.name}')
+        if found is None:
+            continue
+        text = found[0].decode('utf-8', 'replace')
+        size += len(text)
+        if size > ATLAS_TICKETS_MAX:
+            break
+        out[f'tickets/{f.name}'] = text
+    return out
 
 
 def atlas_file(paths: list[str], rel: str = '') -> tuple[bytes, str] | None:

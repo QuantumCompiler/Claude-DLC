@@ -139,5 +139,11 @@ class NotApplied(Case):
         self.assertIsNotNone(self.stop("charter:draft", SHIPPED["opus"], asked="opus"))
 
 
+class UnknownAgentFileTests(unittest.TestCase):
+    def test_an_agent_whose_file_cannot_be_read_is_an_error_not_silence(self):
+        with self.assertRaises(models.ModelError):
+            models.for_agent("foundry:no-such-agent", None, None, None, {})
+
+
 if __name__ == "__main__":
     unittest.main()

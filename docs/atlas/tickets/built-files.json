@@ -1,11 +1,11 @@
 {
- "plugin": "0.5.2",
- "commit": "c6f1c8ba6d2dea671e19179bae90c78167bc43c7",
+ "plugin": "0.6.2",
+ "commit": "7bc52114e2c5ba430994d4bf2302a80d72d95af1",
  "sources": "2e03ba1c8baf21f64ee4c0f07fd8e9fc49e91cf0e869d35a06d3d2b55ebb426a",
  "summary": {
-  "closed": 78,
-  "total": 115,
-  "building": "Models 1.0",
+  "closed": 80,
+  "total": 125,
+  "building": "Product 1.0",
   "needs_you": 0
  },
  "files": [
@@ -23,6 +23,8 @@
   "tickets/foundry-0-20.json",
   "tickets/foundry-pentest-1-0.json",
   "tickets/foundry-pentest-1-1.json",
+  "tickets/foundry-qa-1-0.json",
+  "tickets/foundry-qa-1-1.json",
   "tickets/ink-0-5.json",
   "tickets/models-1-0.json",
   "tickets/nested-roles-1-0.json",

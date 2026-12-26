@@ -30,6 +30,8 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import hmac
+import http.client
 import json
 import os
 import re
@@ -37,6 +39,7 @@ import secrets
 import sys
 import threading
 import time
+from collections import deque
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
@@ -459,15 +462,33 @@ def app_address(port: int | None = None) -> dict:
     return d
 
 
+def _proof(token: str, role: str, nonce: str, port: int, path: str = '') -> str:
+    """That a side holds the token, without saying it: bound to the other side's one-time nonce, the port the
+    server listens on (so another server's answer cannot be passed off) and, from a caller, what it asks."""
+    text = '\n'.join((role, nonce, str(port), path))
+    return hmac.new(token.encode(), text.encode(), hashlib.sha256).hexdigest()
+
+
 def _ask(port: int, token: str, path: str, method: str = 'GET') -> dict | None:
-    """One call to the server already at this port, if it is ours (it knows the token); None otherwise."""
+    """One call to the server already at this port, if it proves it holds our token; None otherwise, and the
+    token is never sent. An older server cannot prove it, so it keeps the address and we take a free one."""
     import urllib.request
-    req = urllib.request.Request(f'http://127.0.0.1:{port}{path}', method=method, data=b'{}' if method == 'POST' else None,
-                                 headers={'X-Token': token, 'Content-Type': 'application/json'})
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    def call(url, headers, method='GET'):
+        req = urllib.request.Request(f'http://127.0.0.1:{port}{url}', method=method, headers=headers,
+                                     data=b'{}' if method == 'POST' else None)
+        with opener.open(req, timeout=3) as r:
+            return json.loads(r.read(65536))
+    nonce = secrets.token_hex(16)
     try:
-        with urllib.request.urlopen(req, timeout=3) as r:
-            return json.loads(r.read())
-    except (OSError, ValueError):
+        hello = call(f'/srv/hello?n={nonce}', {})
+        if not hmac.compare_digest(str(hello['proof']).encode(), _proof(token, 'server', nonce, port).encode()):
+            return None
+        theirs = str(hello['nonce'])
+        return call(path, {'X-Nonce': theirs, 'X-Proof': _proof(token, 'client', theirs, port, path),
+                           'Content-Type': 'application/json'}, method)
+    except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
         return None
 
 
@@ -549,6 +570,7 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
     # Changes with every new version of the page: an open page reloads into it.
     build = hashlib.sha256(page.encode()).hexdigest()[:12]
     version = app_update.version()
+    nonces = deque(maxlen=64)  # given out by /srv/hello, each good for one call
     class Handler(ink_http.Handler):
         page_policy = PAGE_POLICY
         _send = ink_http.Handler.send
@@ -645,10 +667,33 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 return False
             if remote:
                 return self._phone_ok()
-            ok = secrets.compare_digest(self.token_given(), token)
+            ok = secrets.compare_digest(self.token_given(), token) or self._proven()
             if ok and seen is not None:
                 seen[0] = time.monotonic()
             return ok
+
+        def _hello(self) -> bool:
+            """/srv/hello: proves to a newer server that this one holds the same token, and gives it a one-time
+            nonce to prove the same back. True when the request was that."""
+            u = urlparse(self.path)
+            if remote or u.path != '/srv/hello':
+                return False
+            if not self._host_ok():
+                self._json(403, {'error': 'forbidden'})
+                return True
+            theirs, mine = (parse_qs(u.query).get('n') or [''])[0][:64], secrets.token_hex(16)
+            nonces.append(mine)
+            self._json(200, {'proof': _proof(token, 'server', theirs, port_box[0]), 'nonce': mine})
+            return True
+
+        def _proven(self) -> bool:
+            """A /srv call carrying a proof for a nonce given out here, which is then spent."""
+            nonce, proof = self.headers.get('X-Nonce') or '', self.headers.get('X-Proof') or ''
+            path = urlparse(self.path).path
+            if not (path.startswith('/srv/') and nonce in nonces):
+                return False
+            nonces.remove(nonce)
+            return hmac.compare_digest(proof.encode(), _proof(token, 'client', nonce, port_box[0], path).encode())
 
         def _cookie_ok(self) -> bool:
             return self._has_cookie(COOKIE, token)
@@ -698,6 +743,8 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
 
         def _get(self):
             if self._phone_home() if remote else self._home():
+                return
+            if self._hello():
                 return
             if self._asset():
                 return

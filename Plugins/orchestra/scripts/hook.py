@@ -516,7 +516,11 @@ def check_model(ctx: Ctx) -> None:
             return
         ran = sorted({c.model for c in ledger.read_calls(Path(path), agent) if c.model})
         found, asked = _call_model(ctx, Path(path))
-        wanted = models.for_agent(agent, asked, ctx.data_dir, ctx.project, os.environ)["model"]
+        try:
+            wanted = models.for_agent(agent, asked, ctx.data_dir, ctx.project, os.environ)["model"]
+        except models.ModelError as exc:
+            print(json.dumps({"systemMessage": f"Orchestra could not set the model of {agent}: {exc}"}))
+            return
         if not wanted:
             return
         wrong = [m for m in ran if not models.same(wanted, m)]

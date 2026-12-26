@@ -14,6 +14,8 @@ atlas. Writing a spec from an idea is Product's job and now belongs to the Compa
 | `/charter:info` | Prints the artifact link and the local preview address, then ends |
 
 A hidden skill, `backlog`, lets the model answer "what is next?" and write tickets and releases without a menu entry.
+Another, `apply-priorities`, applies a `priorities.md` (Compass writes one) to the tickets' `priority` and `release`:
+it shows each old and new value and writes only after you say "apply".
 A project's settings are one file, `.claude/charter/atlas.json`; the builder stays in the plugin.
 
 ## Specs and tickets
@@ -73,6 +75,10 @@ The skills call `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas.py" <command> --co
 - `queue next` lists the ready tickets in build order; `queue init` writes an empty queue; `queue new --title T --type X
   [--release R] [--priority p1|p2|p3] [--body-file F]` writes the next ticket and prints its path. A github or jira
   source's queue belongs to the tracker.
+- `queue priorities [--file F]` writes nothing: it prints what a priorities file would change (old and new priority and
+  release, and the reason) and a token. `queue apply-priorities --token <hex> [--file F]` writes only those two fields of
+  the tickets the file names, all or nothing, and only while the file, `releases.md` and those tickets are as listed.
+  `--file` defaults to `docs.priorities` of `.claude/compass/compass.json`, else `docs/product/priorities.md`.
 
 - `entry` prints this atlas's Library row as JSON, `{"path": "atlases/<id>", "data": {name, url, published, closed, total,
   building, needs_you}, "replaces": [paths of older ids]}`, from the config's `project` and `artifact.url` and the build record's summary; it stops when
@@ -96,14 +102,14 @@ live from its own database (`atlases/<id>`). `/charter:run` and `/charter:create
 | `persona.json`, `packs/`, `agents/`, `prompts/write/` | The stage pack `charter:write`: its agents and prompts |
 | `routines/`, `implementation-skills/` | The persona routines `idea-to-spec` and `spec-to-tickets`, the flow `idea-to-publish`, and the implementation skills `spec-format` and `ticket-format` |
 | `scripts/atlas.py` | The entry point: `check`, `draft-check`, `gate`, `plan`, `published`, `status`, `build`, `serve`, `entry`, `library`, `queue` |
-| `scripts/atlas_core/` | The builder: `build.py`, `render.py`, `sources.py`, and `backlog.py` (reads and checks the queue of ticket files); `queue.py` (queue next, init, new); `serve.py` (the local preview server); `gate.py` (the publish gate, the build record); `plan.py` (plan, published, status); `library.py` (entry, library); `drafts.py` (draft-check) |
-| `skills/` | `create`, `run` and `info` (visible) and `backlog` (hidden), each a `SKILL.md`; `create` and `run` have `references/` |
+| `scripts/atlas_core/` | The builder: `build.py`, `render.py`, `sources.py`, and `backlog.py` (reads and checks the queue of ticket files); `queue.py` (queue next, init, new, priorities, apply-priorities); `serve.py` (the local preview server); `gate.py` (the publish gate, the build record); `plan.py` (plan, published, status); `library.py` (entry, library); `drafts.py` (draft-check) |
+| `skills/` | `create`, `run` and `info` (visible) and `backlog` and `apply-priorities` (hidden), each a `SKILL.md`; `create` and `run` have `references/` |
 | `references/` | The settings, the sources, the page and the design, which the skills point to |
 | `assets/` | `style.css`, `library.html` (the Library page) and `atlas.example.json` |
 | `hooks/` | `hooks.json` (modules only) and `register.tsx`, the Atlas button; every use of `$` stays there |
 | `src/atlas.ts` | The button's pure helpers: the label, the commands' arguments, the address, the toasts, the browser pane's tools |
 | `vendor/ink-mod/` | The shared button row, copied by `Ink/scripts/sync.mjs --mod`; never edited here |
-| `tests/` | `mod/register.test.tsx` (the button; run by `claude plugin test`), `run.py` (builder tests), `test_library.py` (the summary, entry, library, the page), `test_files_source.py` (the files source), `test_releases.py`, `test_ticket_sections.py`, `test_gate.py` (the gate, the build record), `test_draft_check.py` (draft-check, `## Design`, the routines and pack), `test_plan.py` (plan, published, status), `test_serve_queue.py` (serve, queue), `test_skills.py` (the skills' front matter, links and commands), `test_plugin.py` (manifests), `make_fixtures.py`, `fixtures/` |
+| `tests/` | `mod/register.test.tsx` (the button; run by `claude plugin test`), `run.py` (builder tests), `test_library.py` (the summary, entry, library, the page), `test_files_source.py` (the files source), `test_releases.py`, `test_ticket_sections.py`, `test_gate.py` (the gate, the build record), `test_draft_check.py` (draft-check, `## Design`, the routines and pack), `test_plan.py` (plan, published, status), `test_serve_queue.py` (serve, queue), `test_apply_priorities.py` (queue priorities, apply-priorities), `test_skills.py` (the skills' front matter, links and commands), `test_plugin.py` (manifests), `make_fixtures.py`, `fixtures/` |
 
 ## Test
 

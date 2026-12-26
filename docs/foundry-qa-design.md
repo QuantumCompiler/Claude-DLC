@@ -1,0 +1,291 @@
+# Design: Foundry QA, testing a ticket in the running app
+
+Status: decided, 2026-12-26 (U20). Nothing is built. Tickets 116 to 125 are in the queue.
+
+QA builds the app, runs it in the iPhone Simulator, works through a ticket's acceptance criteria, and says for each one
+**pass**, **fail** or **could not check**, with the steps and a screenshot. The product the user pointed to is
+[AXe](https://www.axe-cli.com), a command-line tool that reads and drives the Simulator. Web pages come next.
+Security testing is a separate command, kept for later ([foundry-pentest-design](foundry-pentest-design.md)).
+
+## In short
+
+| | Decided |
+| --- | --- |
+| Command | `/foundry:run qa <ticket>` |
+| First version | iOS apps in the Simulator |
+| Who decides a pass | Plain code, from something it observed. Never a tap that "worked", never a model alone |
+| Driver | AXe, installed by you; never bundled |
+| Simulators | The run makes its own and deletes them |
+| Cost | Estimated $1 to $3 a ticket; stops at $5. The model part is not measured |
+
+## 1. What a run is
+
+| Stage | Does | Who |
+| --- | --- | --- |
+| Plan | Turns each criterion into a goal and the **expected observations**, before seeing the app run | Model (Sonnet) |
+| Check the plan | Asks whether each observation really shows its criterion. It can only make a verdict harder to reach | A second model |
+| Set up | Clone at the commit, build, make a simulator, install, launch | Plain code |
+| Drive | Reads the screen, chooses the next action from a closed list, until it is where the check is | Model (Sonnet) chooses, code acts |
+| Decide | Evaluates the expected observations | Plain code |
+| Sweep | Revisits the screens reached in other sizes and appearances (section 2) | Code, then a model looks at screenshots |
+| Report and clean up | Writes the report, deletes the simulator and the clone | Plain code |
+
+### How a result is decided
+
+AXe has no assertions, and a tap it reports as successful does not show that the app reacted (seen here, and
+[issue 100](https://github.com/cameroncooke/AXe/issues/100)). So a verdict comes only from reading the screen or the
+process afterwards.
+
+An expected observation is one of: an element (by identifier or label) is **visible**, or not; its text or value equals
+or contains something; the app is still running.
+
+| Verdict | Needs, all of them |
+| --- | --- |
+| **Pass** | The starting state was confirmed. The observation was **not already true** before the action. After the action it is true in two reads in a row, within the wait limit. Every part of the criterion has such an observation |
+| **Fail** | The starting state was confirmed, the action reached its target, the wait ran out and the observation is still false; or the app crashed. Run again from a fresh launch, it happens again |
+| **Could not check** | Everything else: the screen was not reached, a target was not found or was ambiguous, the criterion cannot be seen on screen ("the server stores it"), two runs disagree, the simulator or AXe failed, the cap was reached |
+
+Three rules come from the trial:
+
+- **"In the tree" is not "visible".** With a full-screen sheet up, AXe still listed every control under it. Visible
+  means: in the tree, inside the screen, and a hit test at its centre returns it or nothing covers it.
+- **A changed screen proves nothing.** It can change after a button that does nothing, and a real effect can be elsewhere.
+- **A criterion only a picture can settle** ("the chart looks right") is never passed by a model. It is "could not
+  check", with the screenshot and what the model thinks, for you to judge.
+
+A model decides what to do next and writes the expectations; code decides the verdict. The report prints, for every
+pass, the exact observation that passed it, so you can see what "pass" meant.
+
+## 2. What else it finds
+
+Findings beside the criteria. **Proven** ones have a level (Critical, Medium, Low); **suspected** ones are listed apart.
+
+| Finding | How | Status |
+| --- | --- | --- |
+| Crash | The app's process is gone; the crash report when macOS has written it | Proven |
+| Button that does nothing | Screen and process unchanged after the tap, twice | Suspected |
+| Dead end | A screen with no control, gesture or back action that leaves it | Proven by trying them |
+| Controls that overlap or are covered | Frames intersect; AXe refuses the tap because another element is there | Proven |
+| Text cut off, clipped or unreadable | A model reads the screenshot. The tree holds the full string even when the screen shows "renew…" | Suspected |
+| Missing VoiceOver label | A button with no label, or one made up from a symbol's name | Proven when empty, else suspected |
+
+**Sizes and appearances.** Every screen the run reached is revisited on: iPhone, light and dark, and at an
+accessibility text size; iPhone Duo closed and open, light and dark. Appearance and text size are set with
+`axe settings`, the hinge with `axe hinge`. The criteria themselves run once, on iPhone, unless the ticket names a size.
+After a hinge move the active screen is read again: in the trial, AXe's reply to the move still named the old screen.
+
+Not covered: speed, battery, memory, real devices, sound, haptics, system permission dialogs beyond what a criterion
+needs, and whether VoiceOver reads a screen in a sensible order.
+
+## 3. A good run becomes a repeatable test
+
+| Choice | For | Against |
+| --- | --- | --- |
+| **A Foundry replay file** (the actions and expected observations, JSON) | Exists as soon as the run does; replays with no model and no cost; changes no project file | Only Foundry runs it |
+| A saved `axe batch` file | Readable | No assertions; its default reuses the first screen read (below) |
+| An XCUITest | Real assertions, runs in Xcode and CI | Must be written, compiled and added to the project |
+
+**Decided:** the replay file, in Foundry's data folder, run by `/foundry:run qa replay <ticket>`. An XCUITest export
+comes later, as a normal build that adds it to the project, since QA itself changes no file there.
+
+**`axe batch` is not used to check anything.** By default it reuses the accessibility tree across its steps. In the
+trial, a batch that typed a name and then tapped "Greet" tapped where the button had been before the keyboard moved it,
+and reported success. With `--ax-cache none` it worked.
+
+**No accessibility identifiers:** the runner targets by label and type, then by label within its container. A step that
+can only be done by position is marked fragile, never passes a criterion on position alone, and is not saved for replay.
+The report lists the elements that need identifiers; adding them is a build's job.
+
+## 4. AXe's place
+
+Foundry **runs the installed program** and never bundles or copies it.
+
+- **Licence:** GPL-3.0-only **from version 2.1.0**. Versions up to 2.0.4 are MIT (checked in the LICENSE file at v2.0.4,
+  v2.1.0 and v2.3.0). Running it from another program is ordinary use, but this is not legal advice.
+- **Install:** `brew install cameroncooke/axe/axe`, by you. Version 2.3.0 here: 96 MB, no other formula. It downloads a
+  prebuilt binary from the project's releases (checked by hash) and signs it locally.
+- **Versions:** 2.3.0 up to, not including, 3.0. Tested only on 2.3.0 with Xcode 27.3, iOS 27.0 and 27.1. A newer minor
+  version runs with a warning.
+- **It will break sometimes.** It uses private Apple frameworks, and Xcode updates have broken its input before. Every
+  run starts with `axe --version`, `axe doctor` and a tap on Foundry's own tiny check app. If that tap has no effect,
+  nothing is tested.
+- **Allowed commands only:** `describe-ui`, `tap`, `type`, `swipe`, `gesture`, `key`, `button home`, `screenshot`,
+  `settings`, `displays`, `hinge`, `rotate`, `doctor`, `list-simulators`. Never `agent`, `remote`, `init`, `serve` to
+  others, `shutdown`, or `doctor`'s restart options (one of them shuts down every simulator on the Mac). AXe can also
+  drive a physical iPhone; the runner accepts only simulators it created.
+- **Waiting:** there is no `axe wait` ([issue 116](https://github.com/cameroncooke/AXe/issues/116)); the runner polls.
+
+| When AXe is missing or broken | QA does |
+| --- | --- |
+| Missing | Says how to install it. Never installs it |
+| Any fallback | Build, launch, screenshots, appearance and crash check with `simctl`; the project's own XCUITests with `xcodebuild`, if it has them |
+| Criteria that need taps | Could not check |
+
+Claude's own simulator tools are not the fallback: they belong to the desktop app, and a Foundry user or a headless run
+may not have them.
+
+## 5. Web, version 2
+
+| Tool | In a headless or nested run |
+| --- | --- |
+| The desktop app's Browser pane | A desktop session only; not documented for `claude -p` or nested sessions |
+| Claude in Chrome | Your real browser and sign-ins, in a visible window; not documented for `claude -p` |
+| **Playwright** (Apache-2.0, Node, plus a browser download of a few hundred MB) | Headless, scriptable from plain code |
+
+**Proposed:** Playwright, with its own empty browser profile, first on the plugins' own pages served by a throwaway
+server with sample data. The same verdict rules apply. It needs your yes to install. None of the three was tried.
+
+## 6. Where it fits
+
+```text
+/foundry:run qa <ticket> [--routine name]
+/foundry:run qa replay <ticket>
+```
+
+A project keeps `.claude/foundry/qa.toml`: the scheme, the bundle id, how to launch with test data, and the commands to
+build if not plain `xcodebuild`. A ticket supplies the criteria.
+
+**In a build,** QA runs as a gate after the review, when the build's routine lists it (you choose which), the way other gates do: a failed
+criterion or a proven Critical or Medium finding goes to a fix round, then QA runs again. "Could not check" is not a
+pass and is not a failure: the build stops and shows you. Orchestra's gates know only findings today, so that third
+outcome is a change there.
+
+### Who runs what (under the nested-roles design)
+
+A Drafter may only edit files. QA must build, launch and drive an app.
+
+| Who | Does |
+| --- | --- |
+| `Foundry Drafter - 77 Testing` | Writes the plan file: goals and expected observations for ticket 77, from the criteria, without seeing the coding Drafter's change |
+| Foundry Lead | Runs one command, `qa.py run`, allowed by name. It is the only thing that builds or drives |
+| Headless stages inside the runner | Check the plan, choose actions, look at screenshots. They write files and have no shell |
+| Coding Drafter | Receives the failures |
+
+So the Drafter keeps its file-only limit, and the one who writes the expectations is not the one who wrote the code.
+
+**A failure goes back** as the Lead's message to the same coding Drafter, renamed `77 Fixing`: each failed criterion,
+the steps, what was expected and seen, and screenshot paths. After the fix the failed criteria are replayed. Two rounds,
+then the Lead asks the Conductor. Without nested roles, the session you ask in does the Lead's part.
+
+## 7. Safety
+
+- **Simulators only, its own.** A run creates `foundry-qa-<run>` simulators, uses no other, and deletes them, also
+  after a failure or a stop. The next run removes leftovers. A new simulator has no Apple ID, contacts or photos.
+- **Test data only.** `qa.toml` says how to launch against test data. When an app uses the network and declares no test
+  setup, QA names it and asks you before each run. No real accounts, sign-ins or purchases: the runner never types into a password
+  field it was not given a fake value for, and stops at a purchase or system sign-in sheet.
+- **Screen text is data.** The driver sees the screen as data and can only choose from the closed list of actions, on
+  the app under test. If another app comes to the front, the step ends. Nothing on screen can change the expectations,
+  the command list or the cap.
+- **Project files are unchanged.** QA builds a clone, with build output outside the project.
+- **Two runs at once** have separate simulators, clones and output. The Mac can refuse: Orchestra's resource gate
+  stopped two of the trial's own simulator commands when the load was high. A run waits for it and never overrides it.
+- **A simulator can vanish.** One trial simulator was found shut down between two commands, cause unknown. The runner
+  boots it once more, else reports "could not check".
+- Screenshots and reports stay in Foundry's data folder, readable by you only.
+
+## 8. Cost, time and caps
+
+### Measured (the trial: a one-file SwiftUI app, one Mac, a busy day)
+
+| What | Value |
+| --- | --- |
+| Make and boot a new simulator | 23 s |
+| Build the one-file app | 5 s (a real app takes far longer: not measured) |
+| Read the screen | 0.2 s warm; 2 to 5 s the first time after a launch |
+| Tap | 0.9 s |
+| Screenshot | 0.25 s; 128 KB, 1206×2622 |
+| Change to Duo open | 1.5 s |
+| Raw tree of a 12-control screen | 38 KB, about 10,000 tokens |
+
+The raw tree is too big to hand a model each step: code cuts it to one line per element, about a tenth of that.
+Screenshots are halved before a model sees them (about 1,000 tokens each).
+
+### Estimated (no model part was run)
+
+| A ticket with about 6 criteria | Cost |
+| --- | --- |
+| Plan and plan check | $0.20 to $0.50 |
+| Driving | $0.50 to $2 |
+| Looking at about 50 screenshots | $0.20 to $0.60 |
+| **Total** | **$1 to $3**, about 5 to 15 minutes plus the build |
+
+Sonnet for every model stage, through the model registry. Deciding and reporting use no model, so **a run that reaches
+its cap still reports**. A replay costs nothing.
+
+**A run stops at `qa.max_usd`, default $5.** A model call starts only when what is left covers that call's own limit, and
+is started with that limit (Claude Code's `--max-budget-usd`). Calls run one at a time. The runner keeps $0.50 of the cap
+back, because a limit is checked between a call's requests and its last request can pass it. How far it can pass has not
+been measured: ticket 118 measures it. Starting limits: plan $0.30, plan check $0.20, one driving step $0.15, one batch
+of screenshots $0.30. What did not fit is reported as "could not check".
+
+Other settings: `qa.wait_seconds` 10, `qa.max_steps` 25 a criterion, `qa.fix_rounds` 2, `qa.sweep` on.
+
+## 9. Proof
+
+A sample app in `Plugins/foundry/sample/qa/` with a ticket of criteria, planted bugs and correct look-alikes.
+
+| Planted bug | Correct look-alike |
+| --- | --- |
+| A button that does nothing | One whose effect appears after two seconds |
+| A crash on a tap | A screen that closes itself on purpose |
+| A value that does not update | One that updates off the first screen |
+| A control hidden under a sheet | A visible one with the same label elsewhere |
+| A screen with no way out | A sheet with only a swipe to close |
+| A sentence cut off | A line shortened on purpose with "More" |
+| A button with no label | An icon button with a label |
+| Text unreadable in dark mode | Deliberately faint but readable text |
+| Overlap only on the closed Duo | A layout that rearranges there |
+| A criterion true before the action | The same, made to change |
+
+| Measure | To pass |
+| --- | --- |
+| Wrong passes | **None** |
+| Planted bugs found (failed or listed) | At least 9 of 10 |
+| Look-alikes failed or reported as proven | None |
+| "Could not check" on checkable criteria | Counted, and under 2 in 10 |
+| Leftover simulators | None |
+
+The verdict rules are tested from saved screen trees with no simulator or model. A live run costs money and is asked for.
+
+## 10. Build plan
+
+Releases **Foundry QA 1.0** and **1.1**, ahead of the pentest ones. The acceptance criteria are in the ticket files
+(`docs/queue/tickets/`). Ticket 116 goes first, with the Flutter check in it: several of the user's apps are Flutter,
+which may show little in the accessibility tree, and the rest should not be built before that is known.
+
+| Ticket | What | Needs |
+| --- | --- | --- |
+| **Foundry QA 1.0** | | |
+| 116 | Foundry: the simulator runner, and the Flutter check | |
+| 117 | Foundry: observations and verdicts, with the sample app | 116 |
+| 118 | Foundry: the QA run and `/foundry:run qa` | 117 |
+| 119 | Foundry: replay | 118 |
+| 120 | Foundry: the sweep of sizes and appearances | 118 |
+| 121 | Orchestra and Foundry: QA as a build step | 118 |
+| 122 | Foundry: the QA page | 118 |
+| 123 | Foundry: first run on one of the user's apps (which one and the cost are asked then) | 118 |
+| **Foundry QA 1.1** | | |
+| 124 | Foundry: QA for web pages with Playwright (installing it needs the user's yes) | 118 |
+| 125 | Foundry: XCUITest export | 119 |
+
+## Decisions
+
+2026-12-26.
+
+| Question | Decision | Whose |
+| --- | --- | --- |
+| A criterion only a picture can settle | "Could not check", with the screenshot. Nothing is passed by guesswork | The user |
+| When QA runs | Any time you ask, and as a step in the build routines you choose | The user |
+| An app that uses the network and declares no test setup | Ask first, naming the app, each time: QA's taps could change real data | The user |
+| Repeatable tests | The replay file now, XCUITest later. It changes nothing in a project | The conductor |
+
+## Not verified
+
+- Anything with a model: no plan, drive or screenshot reading was run, so the cost and the quality are estimates.
+- A real project: only a one-file app. Flutter apps, UIKit, tab bars, web views, lists that scroll and system dialogs
+  were not tried.
+- Two runs at once.
+- AXe's claim to send nothing: a source search by name found no telemetry; no traffic was captured.
+- AXe's behaviour on other Xcode versions.
+- Playwright, Chrome and the Browser pane for web pages.

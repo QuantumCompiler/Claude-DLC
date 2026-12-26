@@ -1155,7 +1155,7 @@ def main(argv: list[str] | None = None) -> int:
                 "flavor": cmd_flavor, "model-for": cmd_model_for}
     try:
         return handlers[args.command](args)
-    except (cfg.SettingsError, ledger.LedgerError) as exc:
+    except (cfg.SettingsError, ledger.LedgerError, models.ModelError) as exc:
         print(f"orchestra: {exc}", file=sys.stderr)
         return 2
 

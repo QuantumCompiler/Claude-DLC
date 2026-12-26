@@ -298,7 +298,7 @@ names them before the go-ahead, and `routines show` lists them. There is no gene
 | Compass | Researching | `WebSearch`, `WebFetch` | Nothing extra |
 | Compass | Writing, Reviewing, Fixing, Digesting | none | Puts supplied files where the Drafter can read them |
 | Foundry | Coding, Porting, Fixing | none | Runs the tests and checks |
-| Foundry | Testing | **Not settled: the Lead runs the app, or a tool allowed by name; see U20's design** | Runs the tests and checks |
+| Foundry | Testing | none: it writes tests, or a QA run's plan file | Runs the tests and checks, and `qa.py run` for app testing |
 | Foundry | Reviewing | none | Writes the diff to a file; posts comments |
 | Charter | Writing, Planning, Fixing | none | Commits |
 | Charter | Publishing | none | Builds the atlas and publishes it |
@@ -315,11 +315,11 @@ security testing ([foundry-pentest-design.md](foundry-pentest-design.md), kept f
 that starts the job pack, and a Drafter that only edits files cannot start it. Either the Lead starts the pack, with no
 Drafter for that step, or that one tool is declared for the activity. It is settled before that design is built.
 
-**Testing is not settled either.** Foundry's ordinary QA will test apps with [AXe](https://www.axe-cli.com), a
-command-line tool for the iOS Simulator (U20, `docs/foundry-qa-design.md`), so a `Testing` Drafter would have to build,
-launch and drive an app. The gate is not widened here. Its per-activity list holds **tool names**, so a command-line
-program fits it only if offered as a named tool of its own. `Bash` is never on the list. Otherwise the Lead builds,
-launches and drives the app, and the Drafter writes the tests.
+**Testing is settled by the QA design** ([foundry-qa-design.md](foundry-qa-design.md)). Foundry's ordinary QA tests an app
+with [AXe](https://www.axe-cli.com) in the iOS Simulator. The `Testing` Drafter only edits files: it writes the plan, what
+to try and what must be seen, from the ticket's acceptance criteria and without seeing the coding Drafter's change. The
+**Lead** runs one command allowed by name, `qa.py run`, which is the only thing that builds, launches or drives the app.
+The gate is not widened.
 
 ## 3. Haiku drafting, Sonnet checking
 
@@ -622,7 +622,7 @@ one Orchestra last set; otherwise it leaves it. Drafters do not rename themselve
 
 **Testing and QA.** Here, "Testing" means a Drafter whose deliverable is tests. It does not cover running the checks
 (the Lead does), exploratory testing, trying screens or devices, or judging release readiness. Foundry's ordinary app
-testing with AXe is designed by U20 in `docs/foundry-qa-design.md`. Security testing is a separate command,
+testing with AXe is [foundry-qa-design.md](foundry-qa-design.md): there the Drafter writes the plan and the Lead runs it. Security testing is a separate command,
 [foundry-pentest-design.md](foundry-pentest-design.md), built later, and adds the word `Pentesting`. For both, see
 "Activities that need more than editing".
 

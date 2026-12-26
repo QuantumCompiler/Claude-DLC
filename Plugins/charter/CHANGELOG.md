@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.2
+
+- **Agents name a model family, not a version.**
+- Needs Orchestra 0.81.0, which applies the approved model of each family. With Orchestra off, its agents run Claude Code's own latest model of their family.
+
+## 0.6.1
+
+- **Security: only web and mail links.** A page links only http, https, mailto and relative addresses.
+- **Security: the local preview answers only to this computer's names.**
+
+## 0.6.0
+
+- **`charter:apply-priorities`.** A hidden skill applies `priorities.md` (the Compass plugin writes it) to the ticket files: it shows each old and new value and writes only after an explicit "apply".
+- **`atlas.py queue priorities` and `queue apply-priorities --token <hex>`.** The first writes nothing; the second writes only the `priority` and `release` lines of the named open tickets, all or nothing, and refuses when the priorities file, `releases.md` or one of those tickets changed after the list.
+
 ## 0.5.2
 
 - **The draft agent runs on Claude Sonnet 5.6.**

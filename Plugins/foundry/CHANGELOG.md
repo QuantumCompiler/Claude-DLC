@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.25.5
+
+- **Agents name a model family, not a version**; Settings names each choice from the model Orchestra approved.
+- Needs Orchestra 0.81.0, which applies the approved model of each family. With Orchestra off, its agents run Claude Code's own latest model of their family.
+
+## 0.25.4
+
+- **Security: reviews that run on their own are confined.** They read the repository under review, what you attached and the skills, and no longer use your Claude Code settings. An automatic post that names a file outside the repository is held for you.
+- **Security: the app's server is checked before it is trusted.** After updating, a server still running from the older version keeps the usual address until it stops; the new one uses another port meanwhile.
+
 ## 0.25.3
 
 - **Model choices are named by one rule**, so Settings shows Opus 5.6 and Sonnet 5.6 for the aliases.

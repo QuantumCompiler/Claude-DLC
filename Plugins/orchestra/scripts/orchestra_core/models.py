@@ -31,6 +31,10 @@ _FAMILY = re.compile(r"(haiku|sonnet|opus|fable)(\[1m\])?")
 _AGENT_NAME = re.compile(r"[A-Za-z0-9_-]+")
 
 
+class ModelError(Exception):
+    """An agent of these plugins whose file cannot be read, so the model it should run is not known."""
+
+
 def shipped() -> dict:
     """{family: id} as this version of the plugin ships it."""
     return dict(json.loads(SHIPPED_FILE.read_text())["families"])
@@ -122,14 +126,15 @@ def resolve(value, data_dir: Path | str | None, environ):
 
 
 def _file_model(plugin: str, name: str) -> str | None:
-    """The `model:` of <plugin>/agents/<name>.md, or None."""
+    """The `model:` of <plugin>/agents/<name>.md, or None when it names none. Raises ModelError when the file cannot
+    be found or read."""
     from . import packs  # here: packs imports this module
 
     try:
         root = PLUGIN_ROOT if plugin == "orchestra" else packs.find_plugin(plugin)["root"]
         text = (root / "agents" / f"{name}.md").read_text()
-    except (packs.PackError, OSError):
-        return None
+    except (packs.PackError, OSError) as exc:
+        raise ModelError(f"cannot read the agent file of {plugin}:{name}: {exc}") from None
     front = re.match(r"^---\n(.*?)\n---\n", text, re.DOTALL)
     found = re.search(r"^model:\s*(\S+)\s*$", front[1], re.MULTILINE) if front else None
     return found[1] if found else None

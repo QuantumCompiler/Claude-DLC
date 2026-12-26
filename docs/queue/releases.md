@@ -108,6 +108,18 @@ state: open
 
 New Claude models without editing five plugins. Build order: one way of showing model names (94), one place that says which model each family means (95), a weekly look for new models (96), then the approve step (97).
 
+## Foundry QA 1.0
+
+state: open
+
+`/foundry:run qa <ticket>`: an iOS app is built and run on a simulator of its own, and each acceptance criterion gets pass, fail or could not check. The runner and a Flutter check (116) go first, then verdicts and the sample app (117), the run (118), replay (119), the sweep (120), the build step (121), the page (122) and the first real run (123).
+
+## Foundry QA 1.1
+
+state: open
+
+After 1.0: web pages with Playwright (124) and an XCUITest export (125).
+
 ## Foundry Pentest 1.0
 
 state: open
