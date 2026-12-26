@@ -106,10 +106,12 @@ Fuller hub pages, after Product 1.0 and Atelier 1.1: Compass's specs, research a
 
 state: open
 
+Kept for later: nothing here is built until Foundry's ordinary QA is (the user, 2026-12-26).
+
 `/foundry:run pentest`: security testing of your own plugins' local web and MCP servers, and of secrets leaking into logs, in a sandboxed copy. The sandbox proof (98) goes first; if it fails, the rest waits for the user's decision about a container. Then the approval and step limits in Orchestra (99, 100), the broker (101), the checks and sample app (102), the run (103), the page and retest (104), tickets from findings (105) and the first real run (106).
 
 ## Foundry Pentest 1.1
 
 state: open
 
-After 1.0: prompt injection, hooks and gates and built pages (107), and scanners as leads (108).
+Kept for later, with 1.0. After 1.0: prompt injection, hooks and gates and built pages (107), and scanners as leads (108).
