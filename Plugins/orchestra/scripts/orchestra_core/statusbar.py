@@ -85,6 +85,7 @@ def state(data_dir: Path, project: Path | None, session: str, since: float = 0.0
     except cfg.SettingsError as exc:
         out["error"] = str(exc)
         return out
+    problems = cfg.load(data_dir, project, environ)["problems"]
     for agent, key in ROLE_SETTINGS.items():
         name = values.get(key)
         if not isinstance(name, str) or not name.strip():
@@ -94,7 +95,7 @@ def state(data_dir: Path, project: Path | None, session: str, since: float = 0.0
     out["disabled"] = not values["enabled"]
     if phone.wanted(data_dir)[0]:
         out["phone"] = True  # the mod keeps the app running
-    out["error"] = _hook_error_since(data_dir, since)
+    out["error"] = cfg.warning(problems[0]) if problems else _hook_error_since(data_dir, since)
     if not out["disabled"]:
         out["skipped_at"] = _last_skip(data_dir, session)
     return out

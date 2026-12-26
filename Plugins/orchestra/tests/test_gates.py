@@ -324,14 +324,15 @@ class GateHookTest(unittest.TestCase):
         self.assertIsNone(self.run_hook("Bash", {"command": "git reset --hard"}, ORCHESTRA="off"))
         self.assertIsNone(self.run_hook("Bash", {"command": "ls"}))
 
-    def test_a_broken_settings_file_fails_open_and_is_logged(self):
+    def test_a_broken_settings_file_is_skipped_and_the_gates_stay_on(self):
         (self.data / "settings.json").write_text("{not json")
         payload = {"session_id": "s1", "tool_name": "Bash", "tool_input": {"command": "git reset --hard"}}
         env = {**os.environ, "CLAUDE_PLUGIN_DATA": str(self.data)}
         r = subprocess.run([sys.executable, str(ROOT / "scripts" / "hook.py"), "pre-gate"], input=json.dumps(payload),
                            capture_output=True, text=True, env=env, cwd=self.tmp.name)
-        self.assertEqual((r.returncode, r.stdout.strip()), (0, ""))
-        self.assertTrue((self.data / "hook-errors.log").is_file())
+        self.assertEqual(r.returncode, 0)
+        self.assertEqual(json.loads(r.stdout)["hookSpecificOutput"]["hookEventName"], "PreToolUse")
+        self.assertFalse((self.data / "hook-errors.log").is_file())
 
 
 if __name__ == "__main__":
