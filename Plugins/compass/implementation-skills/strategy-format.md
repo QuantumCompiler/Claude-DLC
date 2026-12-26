@@ -50,7 +50,7 @@ applies: Weighing ideas against the project's goals
     | --- | --- | --- | --- | --- |
     | #<number> | <p1, p2, p3 or -> | <release title, or -> | <reason> | <project path> |
 
-- One row for each ticket you order, no ticket twice. `-` as priority means unchanged; `-` as release means none. With a queue of ticket files, only open tickets, and a release is the title of a `## ` heading in `releases.md`. The reason is never empty, and the source is a file that exists.
+- One row for each ticket you order, no ticket twice. `-` means unchanged, as priority and as release: the ticket keeps what it has. A ticket is never taken out of a release, only moved to another one that is named in the row, so a reason never claims a change that its row does not make. With a queue of ticket files, only open tickets, and a release is the title of a `## ` heading in `releases.md`. The reason is never empty, and the source is a file that exists.
 - With no row, keep the header and add the line `No open tickets to order.`.
 - The roadmap, only when the job names it as a write. A new one has this layout (shown indented; the project atlas reads it as it is): `# Roadmap`, then each release, then ideas and non-goals.
 

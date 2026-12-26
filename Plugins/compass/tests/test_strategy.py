@@ -373,5 +373,13 @@ class Atlas(unittest.TestCase):
             self.assertIn(text, page)
 
 
+class ReleaseDash(unittest.TestCase):
+    def test_the_format_says_a_dash_keeps_the_release(self):
+        # charter:apply-priorities reads "-" as unchanged, so the format must not say it removes a release
+        text = (pathlib.Path(__file__).resolve().parent.parent / 'implementation-skills/strategy-format.md').read_text()
+        self.assertIn('`-` means unchanged, as priority and as release', text)
+        self.assertNotIn('means none', text)
+
+
 if __name__ == '__main__':
     unittest.main()
