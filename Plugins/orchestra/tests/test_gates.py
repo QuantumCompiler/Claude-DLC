@@ -14,6 +14,11 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from orchestra_core import gates  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 
+from orchestra_core import approvals, provenance  # noqa: E402
+
+provenance.refusal = lambda how: None  # a test is not the user's session; test_provenance covers the check
+
+
 
 class GatesTest(unittest.TestCase):
     def setUp(self):
@@ -391,8 +396,7 @@ class RelayedYesTest(unittest.TestCase):
         self.assertEqual(gates.approval_from_prompt(f"approve {ident} run", self.nested), ident)
         self.assertEqual(gates.check(self.event, self.nested).action, "allow")
         self.assertEqual(gates.approval_from_prompt("approve 0123456789 run", self.conductor), "0123456789")
-        state = json.loads((self.data / "gates" / "state.json").read_text())
-        self.assertEqual(state["approvals"][-1]["session"], "conductor-1")
+        self.assertEqual(approvals.read(self.data)[-1]["session"], "conductor-1")
 
 
 class ActionIdTest(unittest.TestCase):

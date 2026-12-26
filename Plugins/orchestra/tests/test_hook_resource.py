@@ -16,6 +16,11 @@ from orchestra_core import resource  # noqa: E402
 GB = 1024 ** 3
 FINE = {"free_ram_pct": 80, "load_per_core": 0.1, "free_disk_gb": 500}
 
+from orchestra_core import provenance  # noqa: E402
+
+provenance.refusal = lambda how: None  # a test is not the user's session; test_provenance covers the check
+
+
 
 class HookResourceTest(unittest.TestCase):
     def setUp(self):
@@ -46,7 +51,7 @@ class HookResourceTest(unittest.TestCase):
         done = subprocess.run([sys.executable, str(SCRIPTS / "hook.py"), kind], input=json.dumps(body), env=env,
                               capture_output=True, text=True, timeout=60)
         self.assertEqual(done.returncode, 0, done.stderr)
-        return json.loads(done.stdout)["hookSpecificOutput"] if done.stdout.strip() else None
+        return json.loads(done.stdout).get("hookSpecificOutput") if done.stdout.strip() else None
 
     def denied(self, out):
         self.assertIsNotNone(out)

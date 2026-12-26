@@ -29,6 +29,11 @@ def snap(five=None, week=None, captured=NOW - 60, resets=NOW + 4800):
         out["seven_day"] = {"used_percentage": week, "resets_at": resets + 86400}
     return out
 
+from orchestra_core import provenance  # noqa: E402
+
+provenance.refusal = lambda how: None  # a test is not the user's session; test_provenance covers the check
+
+
 
 class StateTest(unittest.TestCase):
     def settings(self, **more):
@@ -302,10 +307,14 @@ class HookTest(unittest.TestCase):
             snap(five=five, captured=time.time(), resets=time.time() + 4800)))
 
     def run_hook(self, kind, payload):
-        done = subprocess.run([sys.executable, str(HOOK), kind], input=json.dumps(payload), capture_output=True,
+        # a test is not the user's session: the hook runs with the check on where a yes comes from stood in
+        stand_in = ("import sys; sys.path.insert(0, %r); from orchestra_core import provenance; "
+                    "provenance.refusal = lambda how: None; import hook; sys.argv = ['hook', sys.argv[1]]; "
+                    "sys.exit(hook.main())" % str(HOOK.parent))
+        done = subprocess.run([sys.executable, "-c", stand_in, kind], input=json.dumps(payload), capture_output=True,
                               text=True, env=self.env, timeout=30)
         self.assertEqual(done.returncode, 0, done.stderr)
-        return json.loads(done.stdout)["hookSpecificOutput"] if done.stdout.strip() else None
+        return json.loads(done.stdout).get("hookSpecificOutput") if done.stdout.strip() else None
 
     def test_user_prompt_adds_context_once_per_new_level(self):
         self.snapshot(85)

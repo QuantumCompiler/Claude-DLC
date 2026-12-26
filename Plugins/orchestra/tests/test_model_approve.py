@@ -23,6 +23,11 @@ from orchestra_core import settings as cfg  # noqa: E402
 OLD = "claude-sonnet-1-0"
 INSTALLED_VERSION = approve.installed_version  # the real one, where a test below has it replaced
 
+from orchestra_core import provenance  # noqa: E402
+
+provenance.refusal = lambda how: None  # a test is not the user's session; test_provenance covers the check
+
+
 
 class ApproveBase(Base):
     def setUp(self):

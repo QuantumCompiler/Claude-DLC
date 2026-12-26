@@ -1,8 +1,16 @@
 # Changelog
 
-## 0.83.1
+## 0.84.1
 
 - A run's start line names the model of the agents its stage pack really starts, for port jobs too, including a model you map or force yourself.
+
+## 0.84.0
+
+- **A yes is checked before it is recorded.** It counts when it comes from your own session or your own terminal. When Orchestra cannot tell, nothing is recorded, you are told, and the gate asks again. A `! ...` command typed inside a session is not your own terminal.
+- You are told in one line each time a yes is recorded, used, or a gate setting is changed through Orchestra. Gates in the app lists your yeses, and can withdraw an open one.
+- The record of approvals has its own folder; if it is changed outside Orchestra, every open yes lapses and you are told. Approvals recorded before this version have lapsed: you will be asked again.
+- Writes to Orchestra's own records are refused, and changes to its settings or running code are asked about.
+- This makes a false yes harder and easier to see. It cannot make one impossible: a session runs with your own rights.
 
 ## 0.83.0
 

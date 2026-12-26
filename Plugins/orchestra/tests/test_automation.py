@@ -33,6 +33,11 @@ def check(now, **fields):
 # every minute of the day
 ALWAYS_QUIET = ["00:00-23:59", "23:59-00:00"]
 
+from orchestra_core import provenance  # noqa: E402
+
+provenance.refusal = lambda how: None  # a test is not the user's session; test_provenance covers the check
+
+
 
 class CheckTest(unittest.TestCase):
     def test_no_settings_means_always_allowed(self):
