@@ -7,16 +7,21 @@ A plugin declares its app in its persona.json:
 
 The hub serves its built files under /p/<id>/ and forwards /p/<id>/api/... to the plugin's own server on
 127.0.0.1, adding that server's token. A running server says where it is in <hub>/<id>.json ({port, token, pid},
-the user's only); with none running, the hub starts the declared script, which must write that file. Without
+the user's only); with none running, the hub starts the declared script, which must write that file. Before the token
+is sent there, the server proves it holds it: GET /srv/hello?n=<nonce> answers {"proof"}, the HMAC-SHA256, keyed with
+the token, of "server", the nonce and the port, one per line (Foundry's server does). Without
 "server" the app is static. Orchestra keeps no list of plugins, and reads nothing else of theirs but the project
 registry files. No model calls. Standard library only.
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
 import http.client
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -187,14 +192,23 @@ def _record(hub: Path, name: str) -> tuple[int, str] | None:
     if not (isinstance(port, int) and 0 < port < 65536 and isinstance(token, str) and isinstance(pid, int)
             and pid > 0 and runner.alive(pid)):
         return None
+    return (port, token) if _holds(port, token) else None
+
+
+def _holds(port: int, token: str) -> bool:
+    """That what listens on the port holds the recorded token, asked without sending it: a record outlives its
+    server, and the port and process number can both be another program's by then."""
+    nonce = secrets.token_hex(16)
     conn = http.client.HTTPConnection('127.0.0.1', port, timeout=2)
     try:
-        conn.connect()
-    except OSError:
-        return None
+        conn.request('GET', f'/srv/hello?n={nonce}')
+        given = str(json.loads(conn.getresponse().read(4096))['proof'])
+    except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+        return False
     finally:
         conn.close()
-    return port, token
+    mine = hmac.new(token.encode(), f'server\n{nonce}\n{port}\n'.encode(), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(given.encode(), mine.encode())
 
 
 def server_for(app: dict, hub: Path) -> tuple[int, str]:
