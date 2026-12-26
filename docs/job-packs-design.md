@@ -24,6 +24,7 @@ path the caller gives.
 {
   "schema": 1,
   "timeout_s": 3600,
+  "max_usd": 5,
   "parallel": 4,
   "default_model": "claude-sonnet-5-5",
   "agents": ["counsel-hunter", "counsel-reviewer", "counsel-judge"],
@@ -43,6 +44,10 @@ path the caller gives.
   "finally":  ["python3", "{plugin}/scripts/pack.py", "cleanup"]
 }
 ```
+
+`max_usd` is optional: a default dollar cap, a number above zero. The cap of a run is, in this order, `pack-start
+--max-usd`, the pack's `max_usd`, `playbook.max_usd`, then `gates.budget.cap_usd` (modes ask and enforce); with none, a
+run has no cap and behaves as before (see "The dollar cap" below).
 
 There are two kinds of step. There are no conditions or templates: **a script decides, and the engine does what it
 printed.**
@@ -130,7 +135,7 @@ Each run has its own folder, `<data>/runs/<run_id>/` (state, logs), so any numbe
 it, when there is one, is a field, not the key.
 
 ```
-orchestra.py pack-start --pack counsel-review:review --input in.json [--session <id>] [--model m]
+orchestra.py pack-start --pack counsel-review:review --input in.json [--session <id>] [--model m] [--max-usd <dollars>]
     prints {"run_id": "..."} at once; the run goes on by itself
 orchestra.py pack-wait --run <id> [--wait <s>]
 orchestra.py pack-stop --run <id> [--wait <s>]
@@ -146,11 +151,30 @@ reported; a run whose process is gone becomes `fail`, as `pack-wait` does.
 
 ```json
 {"run_id": "...", "status": "pass | fail | empty | stopped", "result": {}, "error": null,
- "agents": [{"id": "security", "ok": true, "session_id": "..."}], "cost_usd": 0.41, "cost_missing": 0}
+ "agents": [{"id": "security", "ok": true, "session_id": "..."}], "max_usd": null, "spent_usd": null,
+ "cost_usd": 0.41, "cost_estimated_usd": 0.0, "cost_unknown": [], "cost_missing": 0, "cost_note": null}
 ```
 
 `cost_usd` is the sum of every agent attempt's session, failed attempts and subagents included, priced from the
-transcripts. It is null when nothing could be priced; `cost_missing` counts the sessions that were not found.
+transcripts. A model with no entry in `rates.json` is priced as an estimate at the dearest model's rates (highest
+output rate; its fast tier for a fast call, if it has one), and `cost_estimated_usd` is that part of `cost_usd`. A
+session with no readable transcript is unknown: it is listed in `cost_unknown` (`cost_missing` is its count, kept for
+old readers) and `cost_usd` is then at least that. `cost_usd` is null only when no agent started or nothing could be
+priced, and `cost_note` says why. The same fields are kept in the run's state.
+
+### The dollar cap
+
+A run with a cap (`pack-start --max-usd`, the pack's `max_usd`, `playbook.max_usd`, `gates.budget.cap_usd` in modes
+ask and enforce, in that order) prices its finished agent attempts before each attempt and after each one ends. At or
+above the cap, or when a cost is unknown (an unknown cost is not free), no agent starts: the run ends `stopped`, `finally`
+still runs, the error starts with `budget:` and the result object says `result: "stopped (budget)"`. Each agent is
+started with `--max-budget-usd <what is left / the agents of its step that run at once>`; with no cap there is no flag.
+`spent_usd` in the state is the last figure priced.
+
+**How far a run can overshoot.** At most by the agents already running when the cap is reached: they are not cut off
+and their cost is only counted once they end. `--max-budget-usd` is a client-side estimate (see
+`docs/harness-facts.md`) and has not been tested against a paid run, so it is a second guard, not a promise. A
+build's persona gate gets the build's remaining budget as its cap, and its cost counts in the build's total.
 
 The app, the inbox, automatic reviews, the gate and the MCP server all use `pack-start` and `pack-wait`.
 

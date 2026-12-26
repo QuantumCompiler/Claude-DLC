@@ -16,10 +16,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from orchestra_core import packs, playbook as pb  # noqa: E402
+from orchestra_core import ledger, packs, playbook as pb  # noqa: E402
 from orchestra_core import runner  # noqa: E402
 
 from test_build import RULES, SETTINGS, make_repo  # noqa: E402
+from test_ledger import record, write_jsonl  # noqa: E402
 
 CHECK_RULES = RULES.replace("swift build && swift test", "grep -q clamp Sources/Sampler.swift")
 
@@ -121,6 +122,54 @@ class RunAgentEnvTest(unittest.TestCase):
         self.assertEqual(env["CLAUDE_CODE_PROMPT_CACHE_TTL"], "5m")
         self.assertEqual(env["CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL"], "5m")
         self.assertEqual(env["ORCHESTRA_HEADLESS_STAGE"], "1")
+
+
+class PriceSessionsTest(unittest.TestCase):
+    """runner.price_sessions: what sessions cost, with estimates counted and unknown sessions listed, never free."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.projects = Path(tmp.name) / "projects"  # <config dir>/projects
+        self.projects.mkdir()
+
+    def transcript(self, session, *records):
+        write_jsonl(self.projects / "proj" / f"{session}.jsonl", records)
+
+    def test_a_known_model_is_priced(self):
+        self.transcript("a", record(inp=1_000_000))
+        out = runner.price_sessions(["a"], projects=self.projects)
+        self.assertEqual(out, {"usd": Decimal(4), "estimated_usd": Decimal(0), "estimated": [], "unknown": []})
+
+    def test_a_model_with_no_price_is_an_estimate_at_the_dearest_model(self):
+        self.transcript("a", record(inp=1_000_000), record(model="claude-nimbus-9", msg_id="m2", inp=1_000_000))
+        dearest = ledger.dearest_rates(ledger.load_rates())["input"]
+        out = runner.price_sessions(["a"], projects=self.projects)
+        self.assertEqual(out["estimated"], ["a"])
+        self.assertEqual(out["estimated_usd"], dearest)
+        self.assertEqual(out["usd"], Decimal(4) + dearest)
+        self.assertEqual(out["unknown"], [])
+
+    def test_a_session_with_no_transcript_is_unknown_not_zero(self):
+        self.transcript("a", record(inp=1_000_000))
+        out = runner.price_sessions(["a", "gone", "a"], projects=self.projects)
+        self.assertEqual((out["usd"], out["unknown"]), (Decimal(4), ["gone"]))
+
+    def test_unreadable_rates_make_every_session_unknown(self):
+        self.transcript("a", record(inp=1_000_000))
+        with unittest.mock.patch.object(ledger, "load_rates", side_effect=ledger.LedgerError("no rates")):
+            out = runner.price_sessions(["a", "b"], projects=self.projects)
+        self.assertEqual((out["usd"], out["unknown"]), (Decimal(0), ["a", "b"]))
+
+    def test_spent_usd_is_none_when_a_session_is_unknown_and_counts_estimates(self):
+        self.transcript("a", record(model="claude-nimbus-9", inp=1_000_000))
+        known = {"session": "a", "stage": "draft", "mode": "draft"}
+        with unittest.mock.patch.object(ledger, "config_dir", return_value=self.projects.parent):
+            self.assertEqual(runner.spent_usd({"headless": [known]}),
+                             ledger.dearest_rates(ledger.load_rates())["input"])
+            state = {"headless": [known, {"session": "gone", "stage": "draft", "mode": "draft"}]}
+            self.assertIsNone(runner.spent_usd(state))
+            self.assertEqual(state["unpriced"], ["gone"])
 
 
 class DriveTest(unittest.TestCase):
@@ -258,11 +307,29 @@ class DriveTest(unittest.TestCase):
         st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.agent(), spent_fn=boom)
         self.assertTrue(pb.passed(st))
 
-    def test_unreadable_prices_do_not_stop_the_run(self):
+    def test_an_unknown_cost_stops_a_capped_run(self):
         st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.agent(),
                           spent_fn=lambda s: None, max_usd=1)
+        self.assertEqual(self.calls, [])  # never keeps running with the cap unchecked
+        self.assertTrue(st["done"])
+        self.assertTrue(st["outcome"].startswith("budget:"))
+        self.assertIn("unknown", st["outcome"])
+        self.assertFalse(pb.passed(st))
+        self.assertEqual(pb.report(st, self.data, None).splitlines()[1], "RESULT: stopped (budget)")
+
+    def test_an_unknown_session_stops_a_capped_run_and_is_named(self):
+        """The real price reader: a stage session with no transcript is not free."""
+        projects = self.base / "projects"
+        projects.mkdir()
+        with unittest.mock.patch.object(runner.ledger, "config_dir", return_value=self.base):
+            st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.agent(), max_usd=100)
+        self.assertEqual(self.calls, ["inventory"])  # the first stage ran; its session has no record
+        self.assertTrue(st["outcome"].startswith("budget:"))
+        self.assertIn("h1", st["outcome"])
+
+    def test_no_cap_with_unknown_cost_runs_as_before(self):
+        st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.agent())
         self.assertTrue(pb.passed(st))
-        self.assertIsNone(pb.limits(st)["spent_usd"])
 
     def test_the_step_up_goes_ahead_by_itself_by_default(self):
         st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.stubborn())
@@ -549,10 +616,11 @@ class GateTest(unittest.TestCase):
         """Stands in for the pack engine: pack-start makes the run's folder, pack-wait says how it ended."""
         self.started = []
 
-        def start(data_dir, pack, input_file, session, model):
+        def start(data_dir, pack, input_file, session, model, project=None, max_usd=None):
             self.started.append((pack, json.loads(input_file.read_text()), session, model))
+            self.max_usd = max_usd
             folder = packs.run_dir(data_dir, "p1")
-            (folder / "logs").mkdir(parents=True)
+            (folder / "logs").mkdir(parents=True, exist_ok=True)
             (folder / "logs" / "prepare.log").write_text("error: no routine sovereign\n")
             (folder / "state.json").write_text(json.dumps({"sessions": [{"session": x} for x in sessions]}))
             return "p1"
@@ -573,6 +641,30 @@ class GateTest(unittest.TestCase):
         self.assertEqual((pack, session, model), ("foundry:review", "s1", "claude-sonnet-5-5"))
         self.assertEqual(want["repo"], str(self.repo.resolve()))
         self.assertIsNone(pb.load(self.data, "s1")["gate"]["pack_run"])
+
+    def test_the_gate_pack_gets_the_builds_remaining_budget_as_its_cap(self):
+        with pb.update(self.data, "s1") as box:
+            box["data"]["max_usd"] = "5"
+        with unittest.mock.patch.object(runner, "spent_usd", return_value=Decimal("1.50")), \
+                self.engine("fail", error="Step prepare exited with code 1 (log: x)"):
+            with self.assertRaises(runner.RunnerError):
+                runner.run_gate(pb.load(self.data, "s1"), self.data, None)
+        self.assertEqual(self.max_usd, "3.50")
+
+    def test_a_gate_with_the_cap_spent_or_unknown_gets_the_smallest_cap_not_none(self):
+        with pb.update(self.data, "s1") as box:
+            box["data"]["max_usd"] = "5"
+        for spent in (Decimal(5), None):
+            with unittest.mock.patch.object(runner, "spent_usd", return_value=spent), self.engine("fail", error="x"):
+                with self.assertRaises(runner.RunnerError):
+                    runner.run_gate(pb.load(self.data, "s1"), self.data, None)
+            self.assertEqual(self.max_usd, "0.0001")
+
+    def test_a_build_with_no_cap_starts_the_gate_with_none(self):
+        with self.engine("fail", error="x"):
+            with self.assertRaises(runner.RunnerError):
+                runner.run_gate(pb.load(self.data, "s1"), self.data, None)
+        self.assertIsNone(self.max_usd)
 
     def test_a_failed_review_says_why_and_keeps_its_cost(self):
         with self.engine("fail", error="Step prepare exited with code 1 (log: x)"):

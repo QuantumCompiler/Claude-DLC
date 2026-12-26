@@ -17,11 +17,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from orchestra_core import appdata, flows, routines, runner, views  # noqa: E402
+from orchestra_core import appdata, flows, ledger, routines, runner, views  # noqa: E402
 from orchestra_core import playbook as pb  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 
 from test_build import make_repo  # noqa: E402
+from test_ledger import record, write_jsonl  # noqa: E402
 
 HEAD = 'kind = "flow"\n'
 SKILL = "---\nname: writer\napplies: writing files\n---\n## Rules\n- Write what the input asks.\n"
@@ -434,6 +435,38 @@ class RunTest(FlowCase):
         self.assertIn("budget can no longer be kept", state["tree"]["note"])
         self.assertEqual(len(self.agent_calls), 1)
         self.assertEqual(self.node(state, "a")["status"], "pass")
+
+    def real_prices(self, *models):
+        """The shared price function, over transcripts written for agent-1, agent-2, ... (one model each)."""
+        for n, model in enumerate(models, 1):
+            write_jsonl(self.base / "claude" / "projects" / "proj" / f"agent-{n}.jsonl",
+                        [record(model=model, inp=1_000_000)])
+        patch = unittest.mock.patch.object(ledger, "config_dir", return_value=self.base / "claude")
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_a_model_with_no_price_counts_at_the_estimate_not_as_a_raw_ledger_error(self):
+        self.routine("p", flow_of('id = "a"\nagent = "writer"', 'id = "b"\nagent = "writer"'))
+        self.real_prices("claude-opus-5-5", "claude-nimbus-9")
+        state = self.run_flow("p", price_fn=flows.price_sessions)
+        self.assertEqual(state["status"], "pass", state["tree"].get("note"))
+        dearest = ledger.dearest_rates(ledger.load_rates())["input"]
+        self.assertEqual(Decimal(self.node(state, "a")["cost_usd"]), Decimal(4))
+        self.assertEqual(Decimal(self.node(state, "b")["cost_usd"]), dearest)
+
+    def test_a_session_with_no_transcript_stops_a_flow_with_the_could_not_be_read_stop(self):
+        self.routine("p", flow_of('id = "a"\nagent = "writer"', 'id = "b"\nagent = "writer"'))
+        self.real_prices()  # no transcripts at all
+        state = self.run_flow("p", price_fn=flows.price_sessions)
+        self.assertEqual(state["status"], "stopped")
+        self.assertIn("could not be read (session agent-1)", state["tree"]["note"])
+        self.assertEqual(len(self.agent_calls), 1)
+
+    def test_unreadable_prices_leave_every_session_unpriced_not_free(self):
+        with unittest.mock.patch.object(ledger, "load_rates", side_effect=ledger.LedgerError("no rates")):
+            got = flows.price_sessions([{"session": "x", "stage": "draft", "mode": "draft"}])
+        self.assertEqual(got, (Decimal(0), ["x"]))
+        self.assertEqual(flows.price_sessions([{"session": "gone", "stage": "draft", "mode": "draft"}])[1], ["gone"])
 
     def test_a_nested_flows_cost_tree_and_report(self):
         self.routine("outer", flow_of('id = "a1"\nagent = "writer"', 'id = "sub"\nrun = "inner"'))

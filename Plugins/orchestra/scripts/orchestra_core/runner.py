@@ -202,14 +202,28 @@ def _settings(data_dir: Path, state: dict) -> dict | None:
 
 
 def spent_usd(state: dict) -> Decimal | None:
-    """What the run's headless stages have cost so far; None when the prices cannot be read. A stage session whose
-    record is missing counts as nothing (it is listed in the state as `unpriced`)."""
+    """What the run's headless stages have cost so far (a model with no price counts at the estimate); None when the
+    cost is unknown: the prices cannot be read, or a stage session has no readable record (listed in the state as
+    `unpriced`). An unknown cost is never counted as nothing."""
     try:
-        costs, missing = headless_costs(state, ledger.load_rates())
+        priced = price_sessions([h["session"] for h in state.get("headless", [])])
     except Exception:
         return None
-    state["unpriced"] = missing
-    return sum(costs.values(), Decimal(0))
+    state["unpriced"] = priced["unknown"]
+    if priced["unknown"]:
+        return None
+    return priced["usd"]
+
+
+def _remaining_usd(state: dict) -> str | None:
+    """What is left of the run's budget (a positive amount as text), for a pack the run starts: None with no cap.
+    At or over the cap, or with an unknown cost, the pack gets the smallest amount the engine accepts."""
+    cap = pb._limit_usd(state.get("max_usd"))
+    if cap is None:
+        return None
+    spent = spent_usd(copy.deepcopy(state))
+    left = Decimal(cap) - spent if spent is not None else Decimal(0)
+    return str(left) if left > 0 else "0.0001"
 
 
 def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = None,
@@ -221,7 +235,8 @@ def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = 
     The run's limits (read them with `playbook.limits(state)`):
     - `max_usd` (else the run's own, from `playbook.max_usd` or `--max-usd`; 0 or None is no limit): when a stage
       would start after the run has spent that much, the run ends with an outcome starting `budget:`. A stage that
-      is running is not cut off.
+      is running is not cut off. With a limit, a cost that is unknown (a session with no readable record, or prices
+      that cannot be read) ends the run the same way, naming the session: an unknown cost is never free.
     - `confirm_step_up`: the run pauses (returns with state["paused"] set) before the step-up to the session's
       model, until `playbook.answer_pause` is applied (`implement-confirm`) and the runner is started again.
     - `max_fix_rounds` replaces the run's fix-round limit."""
@@ -263,7 +278,18 @@ def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = 
                 spent = spent_fn(st) if st.get("max_usd") else None
                 stopped = spent is not None and pb.budget_stop(st, spent)
                 if not stopped and st.get("max_usd") and spent is None:
-                    st["spent_usd"] = None  # the prices could not be read: the limit cannot be checked
+                    # the cost is unknown (prices unreadable, or a session with no record): the cap cannot be
+                    # checked, and an unknown cost is not free, so no stage starts
+                    st["spent_usd"] = None
+                    if st.get("pending_agent"):
+                        pb.give_back_pending(st)
+                    st["budget_stopped"] = True
+                    names = ", ".join(st.get("unpriced") or [])
+                    pb._finish(st, "budget: the cost of the run is unknown ("
+                                   + (f"no readable record for session {names}" if names else "the prices cannot be read")
+                                   + f"), so its {ledger.usd(Decimal(st['max_usd']))} budget cannot be kept; "
+                                   "no stage was started after that")
+                    stopped = True
                 cap = cost_gates.warn_cap(st, settings)
                 if cap:  # warn mode: a copy is priced, so the run's own state stays as it is today
                     try:
@@ -500,7 +526,8 @@ def run_gate(state: dict, data_dir: Path, model: str | None) -> dict:
         want.write_text(json.dumps(gate_input(state), indent=2))
         try:
             # an implementation a flow runs has a made-up session; the review belongs to the session that called the flow
-            run = packs.start(data_dir, GATE_PACK, want, state.get("caller_session") or state["session"], model)
+            run = packs.start(data_dir, GATE_PACK, want, state.get("caller_session") or state["session"], model,
+                              max_usd=_remaining_usd(state))
         except packs.PackError as exc:
             raise RunnerError(str(exc)) from None
         with pb.update(data_dir, state["session"]) as box:
@@ -549,7 +576,8 @@ def run_persona_gate(state: dict, i: int, data_dir: Path, model: str | None) -> 
                                 "job": state["rules"].get("job") or "",
                                 "context": [p for p in (state.get("inventory_path"), state.get("brief_path")) if p]}, indent=2))
     try:
-        run = packs.start(data_dir, pack, want, state.get("caller_session") or state["session"], model, state["project"])
+        run = packs.start(data_dir, pack, want, state.get("caller_session") or state["session"], model, state["project"],
+                          max_usd=_remaining_usd(state))
         out = packs.wait(data_dir, run, GATE_POLL_S)
         while out["status"] == "running":
             out = packs.wait(data_dir, run, GATE_POLL_S)
@@ -704,22 +732,66 @@ def answer(data_dir: Path, session: str, yes: bool) -> str:
     return what
 
 
-def headless_costs(state: dict, rates: dict, projects: Path | None = None) -> tuple[dict, list[str]]:
-    """Cost of the run's headless stage sessions, by stage; and the sessions that could not be priced."""
+def _session_calls(session: str, mode: str, projects: Path | None = None) -> list:
+    transcript = ledger.find_transcript(session, projects)
+    calls = ledger.read_calls(transcript, mode)
+    for f in sorted((transcript.with_suffix("") / "subagents").glob("agent-*.jsonl")):
+        calls += ledger.read_calls(f, f.stem)  # a gate's hunter and reviewers
+    return calls
+
+
+def headless_costs(state: dict, rates: dict, projects: Path | None = None,
+                   estimate: bool = False) -> tuple[dict, list[str]]:
+    """Cost of the run's headless stage sessions, by stage; and the sessions that could not be priced. A model with
+    no price raises, unless `estimate` is set (then it is priced at the dearest model's entry)."""
     out: dict[str, Decimal] = {}
     missing = []
     for h in state.get("headless", []):
         try:
-            transcript = ledger.find_transcript(h["session"], projects)
-            calls = ledger.read_calls(transcript, h["mode"])
-            for f in sorted((transcript.with_suffix("") / "subagents").glob("agent-*.jsonl")):
-                calls += ledger.read_calls(f, f.stem)  # a gate's hunter and reviewers
+            calls = _session_calls(h["session"], h["mode"], projects)
         except (ledger.LedgerError, OSError):
             missing.append(h["session"])
             continue
         out[h["stage"]] = out.get(h["stage"], Decimal(0)) + sum(
-            (sum(ledger.price_call(c, rates).values()) for c in calls), Decimal(0))
+            (sum(ledger.price_call(c, rates, estimate).values()) for c in calls), Decimal(0))
     return out, missing
+
+
+def price_sessions(sessions, rates: dict | None = None, projects: Path | None = None) -> dict:
+    """What agent sessions (ids, with their sub-agents) cost, never counting one as free.
+    Returns {usd: Decimal (estimates included), estimated_usd: Decimal (the part that is an estimate),
+    estimated: ids with a model that has no price (priced at the dearest model), unknown: ids with no readable
+    transcript (every id when the rates cannot be read)}."""
+    ids = list(dict.fromkeys(sessions or []))
+    zero = Decimal(0)
+    if rates is None:
+        try:
+            rates = ledger.load_rates()
+        except (ledger.LedgerError, OSError):
+            return {"usd": zero, "estimated_usd": zero, "estimated": [], "unknown": ids}
+    total = estimated_usd = zero
+    estimated: list[str] = []
+    unknown: list[str] = []
+    for sid in ids:
+        try:
+            calls = _session_calls(sid, "main", projects)
+            cost = zero
+            guessed = zero
+            for c in calls:
+                c_usd = sum(ledger.price_call(c, rates, True).values(), zero)
+                cost += c_usd
+                if not ledger.is_known_model(rates, c.model):
+                    guessed += c_usd
+        except (ledger.LedgerError, OSError):
+            unknown.append(sid)
+            continue
+        total += cost
+        if guessed:
+            estimated_usd += guessed
+            estimated.append(sid)
+        elif any(not ledger.is_known_model(rates, c.model) for c in calls):
+            estimated.append(sid)
+    return {"usd": total, "estimated_usd": estimated_usd, "estimated": estimated, "unknown": unknown}
 
 
 def headless_prefix(state: dict, rates: dict, projects: Path | None = None) -> dict:
@@ -758,7 +830,7 @@ def dispatch_cost(session: str, since: str, rates: dict, projects: Path | None =
 
 def run_costs(state: dict, rates: dict, projects: Path | None = None) -> tuple[dict | None, str | None]:
     costs = {s: Decimal(0) for s in pb.STAGES}
-    stages, missing = headless_costs(state, rates, projects)
+    stages, missing = headless_costs(state, rates, projects, estimate=True)
     for k, v in stages.items():
         costs[k] += v
     err = None

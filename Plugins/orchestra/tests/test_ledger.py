@@ -127,6 +127,39 @@ class BadRecordTest(unittest.TestCase):
         self.assertError(record(model="claude-sonnet-5-5", speed="fast"), "fast")
 
 
+def _tier(inp, out, **extra):
+    return {"input": Decimal(inp), "cache_write_5m": Decimal(inp), "cache_write_1h": Decimal(inp),
+            "cache_read": Decimal(inp), "output": Decimal(out), **extra}
+
+
+class EstimateTest(unittest.TestCase):
+    """A model with no entry in rates.json is priced as an estimate only when the caller asks."""
+
+    def test_real_pricing_stays_strict(self):
+        call = ledger.call_from_record(record(model="claude-nimbus-9", inp=1_000_000), "main", "t:1")
+        with self.assertRaises(LedgerError):
+            ledger.price_call(call, RATES)
+
+    def test_an_estimate_uses_the_dearest_models_entry(self):
+        call = ledger.call_from_record(record(model="claude-nimbus-9", out=1_000_000), "main", "t:1")
+        dearest = max(m["output"] for m in RATES["models"].values())
+        self.assertEqual(sum(ledger.price_call(call, RATES, estimate=True).values(), Decimal(0)), dearest)
+        self.assertEqual(ledger.dearest_rates(RATES)["output"], dearest)
+
+    def test_a_known_model_is_not_estimated(self):
+        call = ledger.call_from_record(record(inp=1_000_000), "main", "t:1")
+        self.assertEqual(sum(ledger.price_call(call, RATES, estimate=True).values(), Decimal(0)), Decimal(4))
+
+    def test_a_fast_call_uses_the_dearest_models_fast_tier_when_it_has_one(self):
+        rates = {**RATES, "models": {"cheap": _tier(1, 5), "dear": _tier(1, 10, fast=_tier(3, 30)),
+                                     "dearer": _tier(1, 12)}}
+        call = ledger.call_from_record(record(model="unknown-1", out=1_000_000, speed="fast"), "main", "t:1")
+        # the dearest is "dearer", which has no fast tier: its standard tier
+        self.assertEqual(sum(ledger.price_call(call, rates, estimate=True).values(), Decimal(0)), Decimal(12))
+        rates["models"]["dearer"] = _tier(1, 12, fast=_tier(3, 30))
+        self.assertEqual(sum(ledger.price_call(call, rates, estimate=True).values(), Decimal(0)), Decimal(30))
+
+
 class SessionTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
