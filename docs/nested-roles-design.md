@@ -347,11 +347,65 @@ The user is asked at the joins the project already asks at. A later stage starts
 
 ### Titles
 
-| Level | Title |
+The user settled these on 2026-12-26: `Conductor`, `<Plugin> Lead`, and `<Plugin> Drafter - <ticket> <Activity>`, such as
+`Foundry Drafter - 77 Coding` or `Compass Drafter - 76 Researching`. Work with no ticket takes a short name in the
+ticket's place: `Charter Drafter - Atlas Publishing`. The user's words: "I also would like to have the names of these
+sessions follow this pattern".
+
+| Level | Title | Where it shows |
+| --- | --- | --- |
+| Conductor | `Conductor` | Sidebar |
+| Lead | `<Plugin> Lead` | Sidebar, under its Conductor |
+| Drafter | `<Plugin> Drafter - <ticket or short name> <Activity>` | Orchestra's hub, under its Lead (a Drafter is not a sidebar session) |
+
+**Orchestra builds every title** from the plugin, the ticket or short name, and the job's activity. No session makes up
+its own. A Conductor finds its Leads with `list_sessions`, not by reading titles.
+
+**Activity words.** A plugin declares a fixed list in its `persona.json`, mapping its jobs and routines to a word, so a
+new plugin brings its own. A job or routine with no word fails `routines check`.
+
+```json
+"activities": {"implement": "Coding", "port": "Porting", "review": "Reviewing", "tests": "Testing"}
+```
+
+| Plugin | Words | From |
+| --- | --- | --- |
+| Foundry | Coding, Porting, Reviewing, Fixing, Testing | Jobs `implement`, `port`, `review` |
+| Charter | Writing, Planning, Publishing, Fixing | Job `write`; `spec-to-tickets`; the atlas (the Drafter builds it, the Lead publishes) |
+| Compass | Writing, Reviewing, Fixing, Researching, Digesting | `idea-to-spec`, `spec-review`, `spec-fix`, `research`, `feedback-digest` |
+| Atelier | Designing, Reviewing, Fixing | `ui-spec`, `ui-review` |
+| Orchestra | Coding, Reviewing, Fixing, Testing | It has no `persona.json`, so its list ships with the title builder |
+
+**When the work changes.** A fix round stays with the **same Drafter**, which the rubber duck needs, and its title
+changes from `77 Coding` to `77 Fixing`. The hub keeps the history of titles. A new piece of work, such as a review of
+the finished change or tests written for it, gets a **second Drafter**, as "always all three" says. A fix round is part
+of its job, not a new piece of work.
+
+**Telling Drafters apart.** Suffixes come in this order, each only when needed:
+
+| Case | Title |
 | --- | --- |
-| Conductor | the project, such as `Claude-DLC` |
-| Lead | `<Plugin> Lead`, such as `Foundry Lead` |
-| Drafter | the job id, such as `U19`, shown in the hub as `U19 · Drafter · Haiku 5.5` |
+| Two Drafters with the same activity on one ticket | `Foundry Drafter - 77 Coding`, `Foundry Drafter - 77 Coding 2` |
+| A retry with a new Drafter | `Foundry Drafter - 77 Coding (try 2)` |
+| A job moved up from Haiku | `Foundry Drafter - 77 Coding (Sonnet)` |
+
+**Length and order.** A title is at most 60 characters. With a ticket number the longest form is about 53. A short name
+is cut to fit; the plugin, activity and suffixes are never cut. Titles sort by plugin, then ticket. The hub sorts ticket
+numbers as numbers (9 before 77), so numbers are not padded.
+
+**Two projects at once.** Titles do not show the project, so two projects give two rows called `Conductor` and may give
+two called `Foundry Lead`. The hub groups by project. In the sidebar, a Lead sits under its own Conductor, and each
+session has its project folder (how plainly the sidebar shows it was not checked). See open decision 6.
+
+**Testing, until there is a QA agent.** For Foundry, "Testing" means a Drafter whose deliverable is tests: tests for
+existing code, or a job's acceptance tests written before the code, so the coding Drafter is not judged only by its own
+(a second Drafter, per the rubber-duck rules). Running checks is the runner's work, not a Drafter's. It does not cover
+exploratory testing, trying screens or devices, or judging release readiness. A QA agent would get its own words and
+rules; none is designed here.
+
+**Switching over.** Running sessions keep their `U#` names until they finish. `U#` ends when the Leads exist. These
+titles replace `conduct.title_pattern` and the `<Title>: ` prefix for nested roles; unit conducting without roles keeps
+both.
 
 ### Settings (proposed)
 
@@ -381,13 +435,13 @@ brief already says the session reviews what Sonnet drafts, and drafters already 
 
 | Today | Becomes |
 | --- | --- |
-| The `Claude-DLC` conductor | The Conductor. Model Opus |
+| The `Claude-DLC` conductor | The `Conductor`. Model Opus |
 | Orchestra, Foundry, Charter sessions | Retired when idle; a fresh `<Plugin> Lead` starts at the next job, with a handover written from their reports |
 | Gates, Flavor | Their work goes to the Orchestra Lead |
 | Thinking Room | Finishes its current fix. Thinking work then goes to the Lead of the plugin concerned |
 | Sovereign Migration | Stays as it is: it belongs to Sovereign, not to a plugin |
 | (none) | Compass Lead and Atelier Lead, at their first job |
-| One session per ticket (`U19`, ...) | A job inside a Lead |
+| One session per ticket (`U19`, ...) | A job inside a Lead. Running sessions keep their `U#` names until they finish |
 
 Old sessions are left or archived, never deleted without the user asking.
 
@@ -396,7 +450,7 @@ Old sessions are left or archived, never deleted without the user asking.
 | Id | Ticket | Acceptance | Needs |
 | --- | --- | --- | --- |
 | N1 | Bench the Haiku Drafter with a Sonnet Lead: a script for the Lead loop, the document task, run arms A and B | The table of section 3 filled, within $30; a yes or no per kind of work | The user's yes to spend; U17 |
-| N2 | Orchestra: Lead role. `nest.*` settings, Lead brief, conductor rules for standing Leads, handover and job files | A Lead started once takes two jobs by message, and a replacement continues from the files | U17 |
+| N2 | Orchestra: Lead role. `nest.*` settings, Lead brief, conductor rules for standing Leads, handover and job files, the title builder and `persona.json` `activities` | A Lead started once takes two jobs by message, a replacement continues from the files, and titles match the Titles section (tests cover each suffix and the 60-character cut) | U17 |
 | N3 | Orchestra: a Drafter run a Lead can question: explanation in the report, `drafter-ask` resuming the headless session, round limit, step-up, no Orchestra review stage | Tests cover agreement, the limit and each step-up trigger; a resumed Drafter keeps its history | N2 |
 | N4 | Orchestra: gates across three levels | A live gate stop in a headless stage and in a Lead reaches the user and returns with the right scope | N2 |
 | N5 | Hub: the Conductor → Lead → job tree with cost per level | Totals match the ledger; desktop, iPhone Duo both ways, iPhone, light and dark | N2, N3 |
@@ -410,6 +464,10 @@ N1 first: its result decides the Drafter's default and whether N3's Haiku path i
 2. Run the bench: 16 runs, $30 cap (recommended), a smaller one, or none.
 3. The Drafter's model until the bench has run: Sonnet (recommended) or Haiku at once.
 4. Old standing sessions: fold into the five Leads (recommended) or keep alongside.
+5. A QA agent: not specified yet. Until it is, "Testing" means writing tests (recommended: leave it so, and specify QA
+   separately).
+6. Two projects open: keep the user's titles and tell them apart by nesting, folder and the hub (recommended), or add the
+   project to the title, such as `Conductor - Apogee`.
 
 ## Follow-ups outside this unit
 
