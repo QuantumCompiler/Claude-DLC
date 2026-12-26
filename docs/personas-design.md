@@ -1,7 +1,9 @@
 # Design: personas, a suite of agentic plugins that works like a company
 
 Status: decided, 2026-12-15, and revised the same day, twice: **Foundry is Foundry renamed**, and **Charter is
-Project Atlas renamed** (done: `Plugins/charter`), with the product work added. Digest's cache and hooks [stay in Orchestra](#decisions) (13). Design only: no plugin code
+Project Atlas renamed** (done: `Plugins/charter`), with the product work added. Digest's cache and hooks [stay in Orchestra](#decisions) (13). **Revised 2026-12-26:** a Product persona, Compass, takes the
+product work and Charter becomes Program; Atelier grows and owns Ink ([product-and-atelier-design](product-and-atelier-design.md),
+decisions 14 to 18). Design only: no plugin code
 changes with this document.
 
 ## Goal
@@ -58,13 +60,15 @@ throwaway config folder): **it works when that list is there and both marketplac
 | --- | --- | --- | --- | --- | --- | --- |
 | Engineering Manager | `orchestra` (engine and EM) | Assigns work, runs routines and conductors, checks claims | Tickets, routines | Nothing of its own: the sessions it starts write | `/orchestra:conduct` | ships |
 | Engineer, Staff and Principal reviewer | `foundry` (today `counsel-review`) | Builds, ports and reviews code; its reviewers stay **Counsel** | Tickets, the code, the diff, routines | Code, `MILESTONES.md`, ticket comments, findings, reports, PR comments | `/foundry:run` | steps A and B |
-| Product Manager | `charter` (`Plugins/charter`, was `project-atlas`) | Product conversation, specs, tickets, priorities; builds and publishes the atlas, the Library and cross-project status | Ideas, SPEC, ROADMAP, the queue, releases, MILESTONES, git | SPEC, ROADMAP, tickets, `releases.md`, the atlas, the Library | `/charter:run` | renamed; atlas commands and Library built; button, Sovereign and product work to come |
-| Design | `atelier` (`Plugins/atelier`) | Design specs and reviews; the UI gate | Tickets, Ink, the app | A ticket's `## Design` section, design docs, gate findings | `/atelier:review` | ships |
+| Product Manager | `compass` (`Plugins/compass`, planned) | What to build and why: research, strategy and roadmap, specs, launch and results | Ideas, feedback, research, the queue, releases, git | `SPEC.md`, `ROADMAP.md`, `docs/specs/**`, `docs/product/**` | `/compass:run` | [designed](product-and-atelier-design.md), not built |
+| Program Manager | `charter` (`Plugins/charter`, was `project-atlas`) | Tickets, priorities and releases; builds and publishes the atlas, the Library and cross-project status | SPEC, ROADMAP, the queue, releases, MILESTONES, git, `docs/product/priorities.md` | Tickets (header, body, priority), `releases.md`, the atlas, the Library | `/charter:run` | renamed; atlas commands and Library built; button, Sovereign and the narrowing to Program to come |
+| Design | `atelier` (`Plugins/atelier`) | Design specs, mockups, UX flows and reviews; the UI gate; owns Ink's design layers | Tickets, specs, Ink, the apps | A ticket's `## Design` section, `docs/design/**`, Ink's tokens, components and gallery | `/atelier:design` (was `review`) | ships; growth [designed](product-and-atelier-design.md) |
 
 **Foundry is the engineering team:** the engineer and Counsel, the reviewers, in one plugin on Orchestra.
 
-**There is no separate Program persona:** the Product Manager owns the atlas. One persona is one plugin,
-and each keeps the three commands of [plugin-commands-design](plugin-commands-design.md).
+**Charter is Program, and Product is a separate persona** (decision 9, revised 2026-12-26): Compass decides what to build
+and why, and Charter keeps the record and the atlas. One persona is one plugin, and each keeps the three commands of
+[plugin-commands-design](plugin-commands-design.md).
 
 ### Names
 
@@ -74,20 +78,26 @@ folder. The name Foundry stays for the review side: Foundry's reviewers are Coun
 | Persona | Plugin | Commands | Why |
 | --- | --- | --- | --- |
 | Engineer and reviewers | **Foundry** (`foundry`) | `/foundry:create`, `info`, `run` | Where things are made to a drawing and tested before they leave |
-| Product Manager | **Charter** (`charter`) | `/charter:create`, `info`, `run` | A charter says what is to be built and what counts as done |
-| Design | **Atelier** (`atelier`) | `/atelier:create`, `info`, `review` | A design studio where work is made and critiqued |
+| Product Manager | **Compass** (`compass`) | `/compass:create`, `info`, `run` | Which way to go, and when you have drifted |
+| Program Manager | **Charter** (`charter`) | `/charter:create`, `info`, `run` | A charter says what is to be built and what counts as done |
+| Design | **Atelier** (`atelier`) | `/atelier:create`, `info`, `design` | A design studio where work is made and critiqued |
 
 A day in the company:
 
 ```
-idea → charter (talk, spec, tickets) → atelier (design section) → foundry (build) → foundry (Counsel's gate)
+idea → compass (research, strategy, spec) → charter (tickets) → atelier (design) → foundry (build) → foundry (Counsel's gate)
                                                                                            ↓
                                                         charter (publish the atlas) ← ticket closed
 ```
 
 Every arrow is a file in the repository or a routine step. No arrow is one plugin calling into another's code.
 
-## Charter: the Product Manager and the atlas
+## Charter: the Program Manager and the atlas
+
+**Revised 2026-12-26:** Charter was both the Product Manager and the Program Manager. Product now belongs to **Compass**
+([design](product-and-atelier-design.md)), which takes the spec work. The rest of this section describes Charter as it
+is today; as Compass lands, the rows that say "specs" and "talks about the product" move there, and Charter keeps the
+queue, the releases, the atlas and the Library.
 
 One plugin holds both the conversation about the product and the record of it.
 
@@ -202,10 +212,10 @@ One writer per file or field. Anyone may read.
 
 | File or field | Writer |
 | --- | --- |
-| `SPEC.md`, `ROADMAP.md` | charter |
-| `tickets/<n>.md` header and body | charter creates; see [Tickets](#the-shared-ticket-file) for who changes what later |
+| `SPEC.md`, `ROADMAP.md`, `docs/specs/**`, `docs/product/**` | compass (revised 2026-12-26; charter until Compass lands) |
+| `tickets/<n>.md` header and body, `priority`, `release` | charter creates; see [Tickets](#the-shared-ticket-file) for who changes what later |
 | `releases.md`, the atlas, the Library | charter |
-| Design documents, a ticket's `## Design` | atelier |
+| Design documents, a ticket's `## Design`, `docs/design/**`, Ink's tokens, components and gallery (not a plugin's app) | atelier |
 | Code, `MILESTONES.md`, a ticket's flags and close | foundry |
 | Review runs and reports | foundry (its own data folder, plus a ticket comment through the build) |
 | `.claude/<id>/` | that persona |
@@ -477,7 +487,7 @@ Made by the user, 2026-12-15.
 6. **A flow that writes tickets stops and asks** before they are built.
 7. **One verb:** `/foundry:run`, which asks build or review.
 8. **Data moves on first run**, and old names keep working for two releases.
-9. **Charter owns the atlas.** Project Atlas becomes part of Charter; there is no Program persona.
+9. **Charter owns the atlas.** Project Atlas becomes part of Charter. *Revised 2026-12-26: Charter is the Program persona, and Product is a new plugin, Compass ([decision 14](#decisions)).*
 10. **`scripts/install.sh` is fixed now**, in its own change.
 
 11. **`project-atlas` is renamed to `charter` after the builder's look-matching merges**, before step 3, the gate. Done.
@@ -487,3 +497,11 @@ The hub's decisions, including that it lands after step A, are in [hub-design](h
 
 13. **Digest's cache and hooks stay in Orchestra**, with the read gate and output filter. Its reader agents and skill
     are Foundry's. Decided 2026-12-16.
+
+Made by the user, 2026-12-26 ([product-and-atelier-design](product-and-atelier-design.md#decided)):
+
+14. **Product is its own plugin, Compass.** Charter becomes Program: tickets, releases, status, the atlas and the Library. Compass decides what to build and why, in one plugin: research, strategy and roadmap, specs, launch and results. Charter's `idea-to-spec` moves to it, with old names kept for two releases.
+15. **Atelier grows** with mockups and prototypes, UX flows and research, and the design system. It does not review screenshots of the running app.
+16. **Atelier owns Ink.** It changes tokens, components and the gallery itself, through a job pack, and never edits a plugin's app. Safeguards: contrast, Ink's tests and gallery build, a version bump and changelog, a pull request with CI, and an independent review by Foundry's Counsel gate.
+17. **Atelier's verb is `design`**; `/atelier:review` keeps working for two releases.
+18. **Research runs in the live session**; there is no headless web stage.
