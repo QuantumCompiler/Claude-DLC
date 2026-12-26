@@ -1,10 +1,15 @@
 # Design: three levels (Conductor, Lead, Drafter)
 
-Status: study and design, 2026-12-26 (U19). Nothing is built. No ticket is in the queue yet.
+Status: study and design, 2026-12-26 (U19). Nothing is built. The tickets are in the queue, release "Nested roles 1.0"
+(109 to 115).
 
 ## Verdict: works with changes
 
 Drafters can be real sessions nested under their Lead. The Lead cannot be standing.
+
+**Haiku will save little.** A Drafter session starts at 78K tokens, close to the 100K line where Haiku's price rises
+five times. On estimates a ticket costs about $1.70 to $2.60 with Haiku Drafters and $2.40 to $3.70 with Sonnet, and if
+Haiku needs twice the turns almost nothing is saved. The bench decides it, on real Drafter sessions.
 
 | What was asked | Answer |
 | --- | --- |
@@ -13,10 +18,9 @@ Drafters can be real sessions nested under their Lead. The Lead cannot be standi
 | One standing Lead per plugin | **Does not work as described.** A standing Lead gets new work by message, and on such a turn the app refused to start a session (Probe 2, Remote Control on) |
 | Haiku drafts, Sonnet checks | Possible, but Haiku drafting has **never been measured** here. Sonnet drafts until Haiku passes, one kind of work at a time |
 
-**The change:** a Lead is started **per batch of a plugin's work** (a release, or one job), with its whole brief. It
-starts each Drafter when it is needed, on its first turn or on the turn an earlier Drafter's report wakes it (seen with
-the Probe Lead, Remote Control on). Drafters run one after another. What a plugin remembers moves to files. "Standing"
-was the user's first choice; after the probes the conductor directed one Lead per batch.
+**The change:** a Lead is started **per release or job of a plugin**, with its whole brief. It starts each Drafter when
+it is needed, on its first turn or on the turn an earlier Drafter's report wakes it (seen with the Probe Lead, Remote
+Control on). Drafters run one after another. What a plugin remembers moves to files.
 
 This rests on **observed behaviour of one app version, not a documented promise** (see "If the app changes").
 
@@ -24,11 +28,20 @@ This rests on **observed behaviour of one app version, not a documented promise*
 
 - "I want the drafters to be nested under the leads, this is a non-negotiable." Real sidebar sessions. A hub list may
   be extra, never a replacement.
-- Bench: 4 tasks, each twice both ways (16 runs), stop at $30.
+- **Leads: one per release or job**, instead of the standing Lead first chosen. The option the user picked reads: "You
+  send one message, I start the Leads that can begin, and each works through its list with its Drafters under it. Its
+  notes are saved on disk, so the next Foundry Lead knows what was decided. Work that passes from one plugin to the next
+  needs a message from you at each handover." No stock of spare Drafters.
+- **Limits: edit files only.** "Drafters read and change files for their job. Their Lead runs the tests, commits and
+  merges. A new Orchestra gate enforces it, and if a command gets past the gate, the app asks you first." (The last
+  part holds only partly: see "A Drafter's limits".)
+- **Finished Drafters: deleted together at the end.** "When a Lead finishes, you get one card to delete all its
+  Drafters. They stay in the sidebar until then."
+- Bench: 4 tasks, each twice both ways (16 runs), **never past $30**.
 - Drafters: Sonnet, then Haiku for each kind of work once it passes that test.
 - Old sessions: replaced by five Leads. Thinking Room retires when its work is done, Sovereign Migration stays, old
   ones are archived, not deleted.
-- Titles: see "Titles".
+- Titles: see "Titles". QA: designed separately (U20).
 
 ## 1. What the desktop app can do
 
@@ -118,15 +131,15 @@ One link of the chain is proven. A third start, and a start after the Lead has h
 
 ## 2. The shape
 
-### The Lead, one per batch
+### The Lead, one per release or job
 
 | | |
 | --- | --- |
 | Started by | The Conductor, on a turn the user's own message began |
-| Brief | Every job of the batch, with the user's words, acceptance criteria, permissions and the handover files |
-| First turn | Settles its plan and starts the first Drafter or Drafters |
+| Brief | Every job of the release, with the user's words, acceptance criteria, permissions and the handover files |
+| First turn | Settles its plan and starts the first Drafter |
 | After that | Checks each report, starts the next Drafter on that turn, sends rounds by message, commits, merges where permitted, writes the handover |
-| Ends | When the batch is checked. Archived or deleted |
+| Ends | When the work is checked. Deletes its Drafters, and is archived |
 
 **A message can end the chain.** See "A question in the middle". Drafters report only by their end-of-turn note, the
 Conductor sends a working Lead nothing but answers, and a refused start is never worked around.
@@ -135,7 +148,7 @@ Conductor sends a working Lead nothing but answers, and a refused start is never
 
 The answer reaches the Lead as a message, and on that turn a start is refused. In order of preference:
 
-1. **Ask before any work starts.** The Conductor reads the batch and asks everything it can see before it starts the
+1. **Ask before any work starts.** The Conductor reads the list and asks everything it can see before it starts the
    Lead. The Lead's first turn asks only if it must, before its first start.
 2. **Ask early, while a Drafter is still working.** The Lead asks as soon as it sees the question and carries on with
    what does not depend on it. The answer goes into the files, and rounds with existing Drafters need no start. The next
@@ -162,10 +175,10 @@ one's check, rounds and merge wait, and a Drafter that hangs keeps the Lead asle
 ### New work for a Lead that has finished
 
 **Start a new Lead.** A message to the old one cannot give the work a Drafter. The user sees a new `<Plugin> Lead` row
-under the Conductor, and the finished one archived or deleted with its Drafters. The new Lead reads the handover, so the
-user does not repeat earlier decisions.
+under the Conductor, and the finished one archived, its Drafters deleted. The new Lead reads the handover, so the user
+does not repeat earlier decisions.
 
-The one exception: a follow-up on the finished batch's own work, while that job's Drafter still exists, goes by message
+The one exception: a follow-up on the finished Lead's own work, while that job's Drafter still exists, goes by message
 to the Lead, which sends a round. No start is needed.
 
 ### How long one Lead can go
@@ -174,19 +187,19 @@ A Sonnet session here has a 400K window and compacts itself at 92% (read with `g
 **Estimate**, not measured: each job adds 15K to 30K (the diff, check output, questions), so about 10 to 19 jobs would
 fill it, and each turn costs more as it fills.
 
-- A batch is at most `nest.batch_max_jobs` (8) jobs, and the first real batches are 3.
+- A Lead takes at most `nest.batch_max_jobs` (8) jobs, and the first real ones take 3.
 - The Lead writes the handover files after **every** job, so nothing depends on its memory.
 - After each job it reads its own context. Past `nest.lead_refresh_percent` (60) it finishes, reports what is left, and
   the user's next message starts a fresh Lead. It never starts its own successor, which would sit a level too deep.
 - **A second, unknown limit:** the app says that "after many such messages in a row with none from the user" notes wait
-  for the next turn. The number is not given. It may stall a long batch before context does.
+  for the next turn. The number is not given. It may stall a long list before context does.
 
 ### If the app changes
 
 **Noticing.** An Orchestra hook on `start_session` records every attempt: app and Claude Code version, what began the
 turn, Remote Control, the result word for word. (That the hook sees a refusal is not tested.) The Lead also checks each
-new Drafter's `nestedUnder`, and the Conductor checks for stalled Leads. After a version change the next batch is small,
-and the Conductor tells the user the first time a start that used to work is refused.
+new Drafter's `nestedUnder`, and the Conductor checks for stalled Leads. After a version change the next Lead takes few
+jobs, and the Conductor tells the user the first time a start that used to work is refused.
 
 **Falling back**, keeping every Drafter under its Lead:
 
@@ -199,16 +212,13 @@ and the Conductor tells the user the first time a start that used to work is ref
 ### Against a truly standing Lead, the user loses
 
 - **Live memory.** A new Lead knows only what the files say, plus what it reads.
-- **One running conversation per plugin.** The sidebar shows a Lead per batch.
+- **One running conversation per plugin.** The sidebar shows a Lead per release or job.
 - **Small jobs out of the blue.** Each needs a new Lead, so a user message and about $0.15 to start.
-- **New work added mid-batch.** It waits for the next Lead, which needs a user message.
+- **New work added along the way.** It waits for the next Lead, which needs a user message.
 - **Questions in the middle** may cost a fresh Lead, so one more message.
 
-It gains a small context (so cheap waking) and no refresh or replacement machinery.
-
-**Considered and not recommended:** keep a standing Lead and have it start a stock of spare Drafters on its first turn,
-to hand out to work that arrives later by message. It would keep the standing Lead, but its only purpose is to get past
-the refusal, the sidebar fills with idle spares, and the stock runs out.
+It gains a small context (so cheap waking) and no refresh or replacement machinery. A standing Lead with a stock of spare
+Drafters started up front was considered and dropped: its only purpose was to get past the refusal.
 
 ### When each Drafter of a job starts and works
 
@@ -235,46 +245,74 @@ sends the findings. That one inherits the Haiku conversation and rewrites its ca
 
 ### The Conductor's side: how often the user must send something
 
-| | Remote Control | At the desk |
-| --- | --- | --- |
-| Start Leads | One message from the user per group of starts | A message, or a click on a proposal card |
-| Jobs with no dependency between them | One message starts all their Leads | The same |
-| A chain (spec → tickets → design → build) | Plan on **one message per stage**, four in all | Possibly none after the first; a card click where a start is proposed |
-| A release of build tickets | One message | One message |
+| | What the user sends |
+| --- | --- |
+| Jobs with no dependency between them | One message; the Conductor starts all their Leads |
+| A release of build tickets | One message |
+| A chain across plugins (spec → tickets → design → build) | **One message at each handover** |
 
 To keep it low, the Conductor:
 
 - asks every question **before** asking for the go-ahead, so one "go" starts everything;
-- starts all independent Leads on that one message;
+- starts all the Leads that can begin on that one message;
 - makes a Lead cover a release, not a ticket;
 - has Leads report by their end-of-turn note, keeping `SendMessage` for questions and gate stops;
 - says, when a stage is done, exactly what to send to start the next.
 
+At the desk a proposal card could stand in for some messages; the user was told to expect one message per handover.
+
 ### Deleting
 
-| Choice | Clicks | Effect |
-| --- | --- | --- |
-| Delete each Drafter as it is checked | One card each | Clean; most interruptions |
-| **Delete the batch in one call at the end** (recommended) | One card per batch | Transcripts gone; costs stay in Orchestra's ledger; up to 25 per card |
-| Archive as each is checked | None in bypass mode, with the user's standing yes | Reversible; frees the process; the list of archived sessions grows |
-| Leave them | None | Sidebar clutter; live processes keep their memory |
+When a Lead finishes and its Drafters' work is checked, the Lead deletes all its Drafters in **one `delete_session`
+call**, which shows the user one card (up to 25 sessions). Until then they stay in the sidebar. Their transcripts are
+gone; costs stay in Orchestra's ledger. A Drafter that is working, pinned, open on screen or has uncommitted changes is
+skipped, and the Lead says which. Whether the card can be answered from a phone is not documented.
 
-Whether the delete card can be answered from a phone is not documented. A Drafter that is working, pinned, open on
-screen or has uncommitted changes is skipped.
+### A Drafter's limits: edit files only
 
-### A Drafter's limits
+A Drafter session has the full toolset and would inherit bypass permissions. Three things limit it:
 
-A Drafter session, unlike a headless stage, has the full toolset, and inherits bypass permissions: it could run a
-command, merge or push. Its brief forbids it, and a brief is not a limit. Two real limits:
+1. **The Drafter gate (to build), the real limit.** A `PreToolUse` hook for a session whose first line is
+   `[orchestra: drafter]`. It is an **allow list**: `Read`, `Grep`, `Glob`, `Edit`, `Write`, the app's own task-list and
+   wrap-up tools, and the tools its activity declares. **Every other tool is refused**, including `Bash`, `Agent`,
+   `SendMessage`, `start_session`, the artifact tools and every MCP tool. Edits outside the job's file area are refused.
+   Because it goes by tool name, it does not depend on reading command text. A hook's refusal held in bypass mode in
+   this study (Orchestra's config gate stopped a command). It is an exception to Orchestra's rule that no gate blocks
+   the way out: a Drafter's way out is its end-of-turn note. A project file cannot add tools.
+2. **`acceptEdits` mode**, which the Lead starts Drafters in. **It is a weaker backstop than the user was told**: by the
+   [permission-modes page](https://code.claude.com/docs/en/permission-modes.md), it runs `mkdir`, `touch`, `rm`,
+   `rmdir`, `mv`, `cp` and `sed` inside the working folder without asking. Other commands ask. So for those seven, and
+   for anything the user's own allow rules let through (not looked at), only the gate stands in the way.
+3. **The brief**, which is not a limit.
 
-1. **A lower permission mode.** The Lead starts Drafters in `acceptEdits`: file edits go through, and a command that
-   no rule allows asks the user. A Lead in bypass can still message it. Drafters do not run checks, so prompts should
-   be rare. What the user's own allow rules let through was not looked at.
-2. **A Drafter role gate** (to build): an Orchestra hook that, for a session whose first line is
-   `[orchestra: drafter]`, stops push, merge, publish, starting sessions and outward tools. Hooks act in every
-   permission mode. It matches the text of commands, so it lowers the risk and does not remove it.
+**No Drafter runs with real work until the gate is on.** A Lead checks that and starts none otherwise. Until the gate
+and the Lead rules exist, sessions stay as they are today.
 
-Recommended: both.
+### Activities that need more than editing
+
+Each extra tool is declared by name, per activity, in the plugin's `persona.json`, and shown to the user: the Conductor
+names them before the go-ahead, and `routines show` lists them. There is no general exception.
+
+| Plugin | Activity | Extra tools | The Lead does |
+| --- | --- | --- | --- |
+| Compass | Researching | `WebSearch`, `WebFetch` | Nothing extra |
+| Compass | Writing, Reviewing, Fixing, Digesting | none | Puts supplied files where the Drafter can read them |
+| Foundry | Coding, Porting, Fixing, Testing | none | Runs the tests and checks |
+| Foundry | Reviewing | none | Writes the diff to a file; posts comments |
+| Charter | Writing, Planning, Fixing | none | Commits |
+| Charter | Publishing | none | Builds the atlas and publishes it |
+| Atelier | Designing, Reviewing, Fixing | none | Takes screenshots and looks at screens |
+| Orchestra | Coding, Reviewing, Fixing, Testing | none | Runs the tests; writes the diff |
+
+**The app may still ask.** The gate lets a declared tool through; it does not approve it. In `acceptEdits`, `WebFetch`
+asks for permission (documented; `WebSearch` is not stated), so a research Drafter may stop on a prompt until the user
+answers, or allows the tool in their own settings.
+
+**What cannot fit "edit files only":** running anything (tests, builds, the atlas builder, git), publishing, and looking
+at a screen. The Lead does those, so those steps have no Drafter of their own. **One case does not fit:** Foundry's
+security testing ([foundry-qa-design.md](foundry-qa-design.md)) has a `Pentesting` Drafter that starts the job pack,
+and a Drafter that only edits files cannot start it. Either the Lead starts the pack, with no Drafter for that step, or
+that one tool is declared for the activity. Ticket 114 settles it.
 
 ## 3. Haiku drafting, Sonnet checking
 
@@ -367,7 +405,7 @@ Gate findings go back to the Drafter; the Lead reads only the fix.
 
 ### Bench plan (agreed; not run)
 
-4 tasks, each twice both ways, 16 runs, stop at $30. Uses Orchestra's pinned private copy of llama.cpp
+4 tasks, each twice both ways, 16 runs, never past $30. Uses Orchestra's pinned private copy of llama.cpp
 (`Plugins/orchestra/bench/`).
 
 | Task | Kind | Judge |
@@ -380,15 +418,19 @@ Gate findings go back to the Drafter; the Lead reads only the fix.
 - **Arms:** A = a Haiku Drafter session with a Sonnet Lead (2 rounds, then move up). B = a Sonnet Drafter session
   alone, same check, no review.
 - **Run as it would really be used:** Drafter sessions in the app, started by a bench Lead, one copy of the code per
-  run. A script cannot start desktop sessions, and a headless run starts far smaller, so it would sit under Haiku's
-  price line and flatter Haiku.
+  run, with the Drafter gate on. A script cannot start desktop sessions, and a headless run starts far smaller, so it
+  would sit under Haiku's price line and flatter Haiku. If a real session cannot be priced from its transcript, the
+  bench stops and reports; it does not substitute headless runs.
 - **Measured:** pass or fail on a check neither arm saw, rounds, move-ups, wall seconds, dollars for Drafter and Lead,
   priced by Orchestra's ledger from the transcripts.
-- **The $30 stop** is checked between runs, one at a time: a session has no hard dollar cap, so the total can pass $30
-  by at most the run in flight. A run past $3 is stopped with `stop_session`. Expected spend: $12 to $20.
+- **Never past $30.** Each run has a cap: $2.50 for the port, $1.50 for each other run, $28 in all, leaving $2 for the
+  Conductor and overhead. **A run starts only if $30 less what is spent covers its cap**; otherwise the bench stops and
+  reports. A desktop session has no built-in dollar cap, so the Drafter gate enforces it: it refuses further tools once
+  the run's ledger cost is within $0.25 of the cap. A model request already in flight is the only overshoot, which the
+  margin is meant to cover (not tested). Expected spend: $12 to $20.
 - **Decision, per kind of work:** Haiku takes the kind if both its runs pass, it costs less, and it takes no more than
   1.5 times as long. Two runs show large differences only.
-- **Needs first:** the Lead brief (ticket N1).
+- **Needs first:** the Drafter gate and the Lead rules (tickets 109 to 111).
 
 ## 4. What "always all three" costs
 
@@ -419,7 +461,7 @@ Even at 55K, a ticket-sized Drafter passes 100K.
 | Level | Model | Tokens | Cost, warm prefix / all cold |
 | --- | --- | --- | --- |
 | Conductor | Opus | 44K median opened by the user; 76K nested | about $0.20 to $0.30 / $0.60 |
-| Lead | Sonnet | 78K | $0.15 / $0.31, once per batch |
+| Lead | Sonnet | 78K | $0.15 / $0.31, once per release or job |
 | Drafter | Sonnet (until a kind passes) | 78K | $0.15 / $0.31 |
 | Drafter | Haiku | 78K | $0.008 / $0.016 |
 
@@ -428,9 +470,9 @@ A Drafter messaged more than an hour after its last turn pays the cold figure.
 ### Per job
 
 Measured per turn: an Opus conductor about $0.085, a Sonnet session $0.027 to $0.046. Turn counts are **estimates**.
-The Lead and Conductor start-ups are shared by a batch; the tiny job is shown alone.
+The Lead and Conductor start-ups are shared by a release; the tiny job is shown alone.
 
-| | Tiny job, a batch of one | Ticket-sized job in a release |
+| | Tiny job on its own | Ticket-sized job in a release |
 | --- | --- | --- |
 | Conductor | $0.25 | $0.50 |
 | Lead | $0.35 | $0.70 to $1.20 |
@@ -451,10 +493,10 @@ tiny job costs more this way, and takes longer.
 
 | | Conductor | Lead | Drafter |
 | --- | --- | --- | --- |
-| Is | The session the user opens | A session per plugin per batch, started by the Conductor | A session started by its Lead, one per piece of work |
+| Is | The session the user opens | A session per plugin per release or job, started by the Conductor | A session started by its Lead, one per piece of work |
 | Model family | Opus | Sonnet | Sonnet, then Haiku per kind of work |
-| Does | Talks to the user, splits and orders work, starts Leads, relays, checks claims, rolls up | Writes criteria and checks, starts and directs Drafters, reviews, commits, merges where permitted, writes the handover | Drafts, explains, fixes |
-| Never | Does a plugin's work | Talks to the user, drafts the deliverable itself | Messages anyone, commits, merges, pushes, starts sessions, runs the judging check |
+| Does | Talks to the user, splits and orders work, starts Leads, relays, checks claims, rolls up | Writes criteria and checks, starts and directs Drafters, runs tests, reviews, commits, merges where permitted, writes the handover | Reads and edits files, explains, fixes |
+| Never | Does a plugin's work | Talks to the user, drafts the deliverable itself | Runs commands, messages anyone, commits, merges, pushes, starts sessions |
 
 Plugins with Leads: Orchestra (the engine, with Gates and Flavor), Foundry, Charter, Atelier, Compass.
 
@@ -512,7 +554,8 @@ adopted and are archived.
 ### A job that spans plugins
 
 A chain of Lead jobs, each handing over a file in the repository: Compass (spec) → Charter (tickets) → Atelier
-(design) → Foundry (build, with Atelier's UI gate). A later stage starts from the file, not from a retelling.
+(design) → Foundry (build, with Atelier's UI gate). A later stage starts from the file, not from a retelling, on the
+user's message.
 
 ### Titles
 
@@ -523,17 +566,20 @@ The user's pattern, 2026-12-26: `Conductor`, `<Plugin> Lead`, and `<Plugin> Draf
 **Orchestra builds every title** from the plugin, the ticket or short name, and the activity. The session that starts
 or renames another uses what Orchestra printed; no session makes up its own.
 
-**Activity words.** A plugin declares them in its `persona.json`, mapping its jobs and routines to a word, so a new
-plugin brings its own. A job or routine with no word fails `routines check`.
+**Activity words.** A plugin declares them in its `persona.json`, mapping its jobs and routines to a word, with any
+extra tools, so a new plugin brings its own. A job or routine with no word fails `routines check`.
 
 ```json
-"activities": {"implement": "Coding", "port": "Porting", "review": "Reviewing", "tests": "Testing"}
+"activities": {
+  "research": {"word": "Researching", "tools": ["WebSearch", "WebFetch"]},
+  "idea-to-spec": {"word": "Writing"}
+}
 ```
 
 | Plugin | Words | From |
 | --- | --- | --- |
 | Foundry | Coding, Porting, Reviewing, Fixing, Testing | Jobs `implement`, `port`, `review` |
-| Charter | Writing, Planning, Publishing, Fixing | Job `write`; `spec-to-tickets`; the atlas (the Drafter builds it, the Lead publishes) |
+| Charter | Writing, Planning, Publishing, Fixing | Job `write`; `spec-to-tickets`; the atlas (the Drafter edits its sources, the Lead builds and publishes) |
 | Compass | Writing, Reviewing, Fixing, Researching, Digesting | `idea-to-spec`, `spec-review`, `spec-fix`, `research`, `feedback-digest` |
 | Atelier | Designing, Reviewing, Fixing | `ui-spec`, `ui-review` |
 | Orchestra | Coding, Reviewing, Fixing, Testing | It has no `persona.json`, so its list ships with the title builder |
@@ -569,8 +615,8 @@ one Orchestra last set; otherwise it leaves it. Drafters do not rename themselve
 
 **Testing and QA.** Here, "Testing" means a Drafter whose deliverable is tests. It does not cover running the checks
 (the Lead does), exploratory testing, trying screens or devices, or judging release readiness. Foundry's QA is being
-designed separately (U20, security testing: `docs/foundry-qa-design.md`, not yet on main). Its words and titles come
-from there.
+designed separately (U20, security testing: [foundry-qa-design.md](foundry-qa-design.md)). It adds the word
+`Pentesting`; see "Activities that need more than editing" for where the two designs disagree.
 
 **Switching over.** Running sessions keep their `U#` names until they finish. `U#` ends when the Leads exist.
 
@@ -588,7 +634,7 @@ from there.
 | `nest.batch_max_jobs` | 8 |
 | `nest.lead_refresh_percent` | 60 |
 
-Families only; versions come from U17's model registry.
+Families only; versions come from the model registry.
 
 ### Cost per level in the hub
 
@@ -600,36 +646,37 @@ deleted sessions keep their ledger lines.
 
 | Today | Becomes |
 | --- | --- |
+| Until tickets 109 to 111 ship | **Nothing changes** |
 | The `Claude-DLC` conductor | `Conductor`, on Opus |
-| Orchestra, Foundry, Charter sessions | Archived when idle; a `<Plugin> Lead` starts at the next batch, with a handover written from their reports |
+| Orchestra, Foundry, Charter sessions | Archived when idle; a `<Plugin> Lead` starts at the next release or job, with a handover written from their reports |
 | Gates, Flavor | Their work goes to the Orchestra Lead |
 | Thinking Room | Retires when its current work is done; thinking work goes to the plugin's Lead |
 | Sovereign Migration | Stays: it belongs to Sovereign |
-| (none) | Compass and Atelier Leads at their first batch |
+| (none) | Compass and Atelier Leads at their first job |
 | One session per ticket (`U19`, ...) | A job inside a Lead |
 
-## Build plan (drafts, not in the queue)
+## Build plan
 
-| Id | Ticket | Acceptance | Needs |
+Release "Nested roles 1.0", in this order. The ticket files in `docs/queue/tickets/` hold the acceptance criteria.
+
+| Order | Ticket | What | Needs |
 | --- | --- | --- | --- |
-| N1 | Orchestra: Lead and Drafter briefs, Lead-per-batch conductor rules, handover and job files, `nest.*` settings | A Lead takes a two-job batch, starting the second Drafter on the first's report; a later Lead continues from the files; every start attempt is recorded and a stalled Lead is reported | U17 |
-| N2 | Run the bench, arms A and B | The decision table filled for each kind, stopped at $30 | N1 |
-| N3 | Orchestra: title builder and `persona.json` `activities` | Tests cover each suffix, the 60-character cut and a missing word | N1 |
-| N4 | Orchestra: Drafter role gate, and gates across three levels | A live Drafter push is stopped; a gate stop reaches the user and returns with the right scope | N1 |
-| N5 | Orchestra: rounds and move-up (round limit, agreement, `set_session_model`, no Orchestra review stage) | Tests cover each move-up trigger; a live Drafter changes model and keeps its history | N1 |
-| N6 | Hub: the three-level tree with cost, as an extra view | Totals match the ledger; desktop, iPhone Duo both ways, iPhone, light and dark | N1 |
-| N7 | Persona plugins and docs: five Leads; update `personas-design.md` and `routines-design.md` (one-level rule) | A cross-plugin job runs spec → build | N1, N3 |
+| 1 | 109 | The Drafter gate and per-activity tools | none |
+| 2 | 110 | Lead and Drafter briefs, conductor rules, handover files, settings, titles | 109 |
+| 3 | 111 | Rounds, moving up, and noticing when the app's behaviour changes | 110 |
+| 4 | 112 | The bench | 109, 110, 111 |
+| 5 | 113 | The three-level tree with cost in the hub | 110 |
+| 6 | 114 | Plugins' activity words, and the design documents' one-level rule | 110 |
+| any | 115 | Bug: a config gate false positive | none |
 
-## Open decisions
+## The config gate's false positive
 
-1. A Drafter's limits: `acceptEdits` and a role gate (recommended), or bypass and the gate alone.
-2. Drafters when done: one delete card per batch (recommended, and what "deleted once checked" meant), or archive.
+Ticket 115. The Orchestra config gate stopped a read-only command with "approvals are recorded only from the user's own
+message, never by a tool call. This is a hard stop". It was not retried. The command:
 
-## Follow-ups outside this unit
+```text
+cd Plugins/orchestra/scripts/orchestra_core; grep -n -E 'conductor-started|NESTED|nested|is_nested|gates\.question\.route|def who_is|parent' gates.py gate.py ledger.py hub.py views.py appdata.py | head -60; grep -n -i -E 'conductor|nested|gate question|approval' ../../docs/counsel-gate-design.md | head -5; ls ../../app/src/views
+```
 
-- **A gate false positive.** The Orchestra config gate stopped a read-only command with "approvals are recorded only
-  from the user's own message, never by a tool call. This is a hard stop". It was not retried. The command:
-
-  ```text
-  cd Plugins/orchestra/scripts/orchestra_core; grep -n -E 'conductor-started|NESTED|nested|is_nested|gates\.question\.route|def who_is|parent' gates.py gate.py ledger.py hub.py views.py appdata.py | head -60; grep -n -i -E 'conductor|nested|gate question|approval' ../../docs/counsel-gate-design.md | head -5; ls ../../app/src/views
-  ```
+The same gate later stopped a script that was to write this command into this document and its bug ticket. The user then
+allowed the document, the tickets and the release list to be saved with the editing tools.
