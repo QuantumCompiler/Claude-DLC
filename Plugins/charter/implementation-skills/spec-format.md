@@ -1,6 +1,6 @@
 ---
 name: spec-format
-applies: Writing a spec from an idea
+applies: Writing a spec from an idea (deprecated since Charter 0.5.0, Compass has the current spec format)
 ---
 # The format of a spec
 

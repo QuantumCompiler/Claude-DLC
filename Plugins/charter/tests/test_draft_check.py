@@ -205,7 +205,7 @@ class Pack(unittest.TestCase):
 
     def test_the_manifests_depend_on_orchestra(self):
         plugin = json.loads((K / '.claude-plugin/plugin.json').read_text())
-        self.assertEqual(plugin['dependencies'], [{'name': 'orchestra', 'marketplace': 'orchestra-local', 'version': '>=0.22.0'}])
+        self.assertEqual(plugin['dependencies'], [{'name': 'orchestra', 'marketplace': 'orchestra-local', 'version': '>=0.76.0'}])
         market = json.loads((K / '.claude-plugin/marketplace.json').read_text())
         self.assertEqual(market['allowCrossMarketplaceDependenciesOn'], ['orchestra-local'])
 
@@ -254,7 +254,8 @@ class Pack(unittest.TestCase):
         self.assertEqual([s['id'] for s in r['step']], ['spec', 'write_tickets', 'tickets', 'implement_tickets', 'implement', 'atlas'])
         spec, ask1, tickets, ask2, implement, atlas = r['step']
         self.assertEqual((spec['run'], spec['input']),
-                         ('charter:idea-to-spec', {'idea': '{idea}', 'files': 'docs/specs/{name}.md,.claude/charter/atlas.json'}))
+                         ('compass:idea-to-spec', {'idea': '{idea}', 'files': 'docs/specs/{name}.md,.claude/charter/atlas.json,{files}'}))
+        self.assertEqual(spec['else_run'], 'charter:idea-to-spec')
         # {persona} in the atlas check is filled in by Orchestra, not given by the user.
         self.assertEqual([m for m in flows.missing_inputs(r, {}) if m != 'persona'], ['files', 'idea', 'latest', 'name', 'release'])
         given = dict(idea='i', name='n', latest='q/tickets/1.md', release='r', files='a,b')

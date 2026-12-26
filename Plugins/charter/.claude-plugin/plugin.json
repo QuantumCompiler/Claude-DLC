@@ -1,7 +1,7 @@
 {
   "name": "charter",
-  "version": "0.4.3",
-  "description": "Charter builds a project's Project Atlas, one page published as a Claude artifact, from the project's own files or tracker.",
+  "version": "0.5.0",
+  "description": "Charter is the Program Manager: it keeps a project's tickets, releases and status, builds the Project Atlas (one page published as a Claude artifact) and keeps the Library of every project's atlas.",
   "author": {
     "name": "Taylor"
   },
@@ -15,7 +15,7 @@
     {
       "name": "orchestra",
       "marketplace": "orchestra-local",
-      "version": ">=0.22.0"
+      "version": ">=0.76.0"
     }
   ]
 }

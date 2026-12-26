@@ -1,4 +1,4 @@
-description = "Write a spec from an idea: docs/specs/<name>.md, with a goal, a scope, testable acceptance criteria and open questions."
+description = "DEPRECATED since Charter 0.5.0, use compass:idea-to-spec (/compass:run); kept for two releases. Write a spec from an idea: docs/specs/<name>.md, with a goal, a scope, testable acceptance criteria and open questions."
 pack = "charter:write"
 kind = "implementation"
 skills = ["spec-format"]

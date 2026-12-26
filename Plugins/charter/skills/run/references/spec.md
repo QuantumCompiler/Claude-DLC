@@ -1,4 +1,6 @@
-# Write a spec from an idea
+# Write a spec from an idea (deprecated)
+
+Deprecated since Charter 0.5.0: this is Compass's job now (`/compass:run`). **If `compass` is in `personas.enabled`, tell the user to run `/compass:run` and stop.** Otherwise (Compass is off or not installed) carry on below: Charter's own copy works as before and stays for two releases.
 
 Orchestra writes the spec: its routine `charter:idea-to-spec` drafts `docs/specs/<name>.md`, and `atlas.py draft-check specs` checks it after each round. This skill only prepares the job and shows the result.
 

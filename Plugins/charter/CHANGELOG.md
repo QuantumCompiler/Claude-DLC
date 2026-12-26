@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.0
+
+- **Charter is the Program Manager.** The plugin description, README and `/charter:info` say so: tickets, releases,
+  status, the atlas and the Library.
+- **The spec side is deprecated.** `charter:idea-to-spec`, the `spec-format` skill, `atlas.py draft-check specs` and the
+  `/charter:run` spec row are marked deprecated, and still work. **This release starts the two-release window**: they
+  may be removed in Charter 0.7.0 (ticket 81). A project without Compass loses nothing.
+- **`charter:idea-to-publish` step 1 follows Compass.** With `compass` in `personas.enabled` it runs
+  `compass:idea-to-spec`; with Compass off or not installed it runs Charter's own copy, as before (`else_run`). Later
+  steps read the spec from the step's outputs. The step's `files` also takes the flow's `files`, so a project's own
+  docs paths can be named. The `/charter:run` spec row points to `/compass:run` when Compass is on.
+- Needs Orchestra 0.76.0 (`else_run`).
+
 ## 0.4.3
 
 - **Implementations.** Charter's skills folder is `implementation-skills/` (Orchestra still reads `build-skills/`), its

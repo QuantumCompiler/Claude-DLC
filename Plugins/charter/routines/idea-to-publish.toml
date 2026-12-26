@@ -1,11 +1,12 @@
-description = "From an idea to a checked atlas: write a spec, write tickets from it, implement them with the project's own ticket routine, and validate the queue. A session publishes."
+description = "From an idea to a checked atlas: write a spec (with Compass when it is enabled, else with Charter's own deprecated copy), write tickets from it, implement them with the project's own ticket routine, and validate the queue. A session publishes."
 kind = "flow"
 budget_usd = 15
 
 [[step]]
 id = "spec"
-run = "charter:idea-to-spec"
-input = { idea = "{idea}", files = "docs/specs/{name}.md,.claude/charter/atlas.json" }
+run = "compass:idea-to-spec"
+else_run = "charter:idea-to-spec"
+input = { idea = "{idea}", files = "docs/specs/{name}.md,.claude/charter/atlas.json,{files}" }
 
 [[step]]
 id = "write_tickets"
