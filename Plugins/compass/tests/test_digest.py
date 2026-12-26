@@ -1,10 +1,13 @@
 """Ticket 76: the `digest` pack's script steps, `digest-save`, the $2 cap and the no-web rules. No model, no network."""
 import json, pathlib, re, shutil, subprocess, sys, tempfile, unittest
+from unittest import mock
 
 K = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(K.parent / 'orchestra' / 'scripts'))
+sys.path.insert(0, str(K / "scripts"))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from test_draft_check import GIT_ENV, COMPASS, Repo, run  # noqa: E402
+import compass  # noqa: E402
 
 DIGEST = K / 'scripts' / 'digest.py'
 FB = 'docs/product/feedback'
@@ -259,13 +262,47 @@ class Cap(unittest.TestCase):
             self.assertEqual(packs.run_cap(tmp, pack['max_usd'], '5', None), '5')
         self.assertEqual([s['id'] for s in packs.load_pack('compass:digest')['steps']], ['prepare', 'digest', 'check'])
 
-    def test_the_skills_pass_the_cap_for_the_write_pack_and_the_readme_says_how_to_raise_it(self):
+    def test_the_skills_leave_the_cap_to_the_pack_and_say_how_to_raise_it(self):
         for ref in ('spec', 'review'):
             text = (K / f'skills/run/references/{ref}.md').read_text()
-            self.assertIn('--pack compass:write', text); self.assertIn('--max-usd 2', text)
-        readme = (K / 'README.md').read_text()
-        for needle in ('--max-usd', 'max_usd', 'stage pack', '$2'): self.assertIn(needle, readme)
-        self.assertIn('--max-usd', (K / 'skills/run/references/digest.md').read_text())
+            self.assertIn('--pack compass:write', text); self.assertNotIn('--max-usd 2', text)
+            self.assertIn('--max-usd <dollars>', text)
+        for rel in ('skills/run/SKILL.md', 'skills/run/references/digest.md', 'README.md'):
+            self.assertIn('--max-usd', (K / rel).read_text(), rel)
+
+    def test_a_job_pack_run_carries_the_cap(self):
+        from orchestra_core import packs
+        tmp = pathlib.Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, tmp, True)
+        (tmp / 'in.json').write_text('{}')
+        for name in ('compass:digest', 'compass:challenge'):
+            for given, want in ((None, '2'), ('5', '5')):
+                with mock.patch.object(packs.subprocess, 'Popen', return_value=mock.Mock(pid=1)):
+                    run_id = packs.start(tmp, name, tmp / 'in.json', None, None, max_usd=given)
+                self.assertEqual(packs._load_state(packs.run_dir(tmp, run_id))['max_usd'], want, name)
+
+    def test_review_start_and_digest_start_pass_a_higher_cap_to_the_engine(self):
+        for argv in (['review-start', '--spec', 'x.md', '--max-usd', '5'], ['digest-start', '--max-usd', '5']):
+            with mock.patch.object(compass, 'engine_call', return_value={'run_id': 'r'}) as call, mock.patch('builtins.print'):
+                self.assertEqual(compass.main(argv), 0)
+            cmd = call.call_args[0][0]
+            self.assertEqual(cmd[cmd.index('--max-usd') + 1], '5', argv[0])
+
+
+class StagePackCap(Repo):
+    def test_a_write_run_carries_the_cap_and_a_higher_one_passes_through(self):
+        from orchestra_core import personas, playbook, settings
+        data = pathlib.Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, data, True)
+        self.put('README.md', '# Kettle\n'); self.commit()
+        (data / 'job.md').write_text('A kettle that boils in a minute.\n')
+        values = settings.load(data)['values']
+        on = mock.patch.object(personas, 'enabled', return_value=['compass'])
+        on.start(); self.addCleanup(on.stop)
+        for routine in ('compass:idea-to-spec', 'compass:spec-fix'):
+            for extra, want in (([], '2'), (['--max-usd', '5'], '5')):
+                argv = ['--pack', 'compass:write', '--routine', routine, '--job', str(data / 'job.md'),
+                        '--files', 'README.md,docs/specs/kettle.md', *extra]
+                state = playbook.start_build(data, 's1', self.root, argv, values)
+                self.assertEqual(state['max_usd'], want, (routine, extra))
 
 
 class NoWeb(unittest.TestCase):
