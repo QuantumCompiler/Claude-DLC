@@ -40,6 +40,7 @@ if __name__ == "__main__" and pycheck.too_old():  # before any import that needs
     sys.exit(_old_python(sys.argv[1:]))
 
 from orchestra_core import appdata, conduct, controller, events, flows, ledger, packs, playbook, routines, runner, runs, servers, statusbar  # noqa: E402
+from orchestra_core import approve  # noqa: E402
 from orchestra_core import automation  # noqa: E402
 from orchestra_core import digest as dg  # noqa: E402
 from orchestra_core import discovery  # noqa: E402
@@ -786,7 +787,39 @@ def cmd_model_for(args) -> int:
     return 0
 
 
-def _print_models(state: dict) -> None:
+def _version_line(version: dict) -> str:
+    if version["needed"] is None:
+        return "The published pages name no minimum version."
+    if version["ok"] is None:
+        return f"Your Claude Code version could not be checked (this model needs {version['needed']} or later)."
+    if version["ok"]:
+        return f"Your Claude Code {version['installed']} is new enough."
+    return f"Update Claude Code to {version['needed']} or later first."
+
+
+def _print_proposal(p: dict, command: str) -> None:
+    """Current and new side by side, what stays as it is, and the commands that answer."""
+    rows = [("", "Now", "New"), ("Model", model_with_id(p["current"]), model_with_id(p["proposed"]))]
+    for label, kind in (("Input, per million tokens", "input"), ("Output, per million tokens", "output"),
+                        ("Cache read, per million tokens", "cache_read")):
+        rows.append((label, *(f"${price[kind]}" if price and price[kind] is not None else "not known"
+                              for price in (p["current_price"], p["proposed_price"]))))
+    left, middle = (max(len(row[i]) for row in rows) for i in (0, 1))
+    print(f"\n{p['proposed_name']} is available (you run {p['current_name']}).")
+    for label, now, new in rows:
+        print(f"  {label:<{left}}  {now:<{middle}}  {new}")
+    print(f"  {_version_line(p['version'])}")
+    if p["pins"]:
+        print("  Stays as it is (pinned):")
+        for pin in p["pins"]:
+            print(f"    {pin['where']}: {model_with_id(pin['model'])}")
+    else:
+        print("  No pinned models here or in your settings.")
+    print(f"  Approve: {command} approve {p['family']} {p['proposed']}")
+    print(f"  Not now: {command} dismiss {p['family']} {p['proposed']}")
+
+
+def _print_models(state: dict, command: str) -> None:
     print(f"Weekly check for new models: {'on' if state['enabled'] else 'off'}")
     if state["checked_at"] is None:
         print("Last check: never")
@@ -796,27 +829,57 @@ def _print_models(state: dict) -> None:
     if state["error"]:
         print(f"Problem: {state['error']}")
     for p in state["proposals"]:
-        print(f"{p['proposed_name']} is available (you run {p['current_name']}).")
-        for name, price in ((p["proposed_name"], p["proposed_price"]), (p["current_name"], p["current_price"])):
-            if price:
-                print(f"  {name}: ${price['input']} input, ${price['output']} output per million tokens")
-        if p["min_claude"]:
-            print(f"  Needs Claude Code {p['min_claude']} or later.")
+        _print_proposal(p, command)
     if not state["proposals"]:
         print("No newer model to propose.")
+    if state["undo"]:
+        print("\nCan be undone:")
+        for u in state["undo"]:
+            print(f"  {u['family']}: from {model_with_id(u['current'])} back to {model_with_id(u['previous'])}")
+            print(f"    {command} undo {u['family']}")
+
+
+# What follows each `models` action.
+_MODELS_ARGUMENTS = {"check": (), "status": (), "approve": ("family", "model_id"), "dismiss": ("family", "model_id"),
+                     "undo": ("family",)}
 
 
 def cmd_models(args) -> int:
-    """`models check` reads the pages for new models; `models status` shows what is known. Neither switches one."""
+    """`models check` reads the pages for new models; `models status` shows what is known. Neither switches one.
+    `approve`, `dismiss` and `undo` are the person's answer (from an agent, the gates ask them first)."""
+    wanted = _MODELS_ARGUMENTS[args.action]
+    given = tuple(name for name in ("family", "model_id") if getattr(args, name) is not None)
+    if given != wanted:
+        usage = " ".join(["models", args.action, *(f"<{name.replace('_', ' ')}>" for name in wanted)])
+        print(f"orchestra: use it as: {usage}", file=sys.stderr)
+        return 2
     data_dir = cfg.resolve_data_dir(args.data)
     project = _project(args)
+    command = f'python3 "{Path(__file__).resolve()}" --data "{data_dir}" models'
     if args.action == "check":
         if args.scheduled and not (discovery.enabled(data_dir, project) and discovery.due(data_dir)):
             return 0
         checked = discovery.check(data_dir)
-        _print_models(discovery.status(data_dir, project))
+        if not args.scheduled:  # the scheduled check is detached: nobody reads it
+            _print_models(discovery.status(data_dir, project), command)
         return 0 if checked["ok"] else 1
-    _print_models(discovery.status(data_dir, project))
+    try:
+        if args.action == "approve":
+            p = approve.approve(data_dir, project, args.family, args.model_id, os.environ)
+            print(f"Approved: {p['proposed_name']} is now the {args.family} model in every plugin. "
+                  f"To go back: {command} undo {args.family}")
+        elif args.action == "dismiss":
+            p = approve.dismiss(data_dir, args.family, args.model_id)
+            print(f"Not now: {p['proposed_name']} is not offered again until its model, price or minimum version "
+                  "changes.")
+        elif args.action == "undo":
+            back = approve.undo(data_dir, args.family)
+            print(f"Undone: the {args.family} model is {model_name(back)} again.")
+        else:
+            _print_models(discovery.status(data_dir, project), command)
+    except approve.Refused as exc:
+        print(f"orchestra: {exc}", file=sys.stderr)
+        return 1
     return 0
 
 
@@ -1088,8 +1151,10 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("model-for", help="JSON: the model an agent is to run on (used by the mod)")
     p.add_argument("--agent", required=True, help="<plugin>:<name>")
     p.add_argument("--model", help="the model the call itself asked for")
-    p = sub.add_parser("models", help="look for new models, or show what was found; never switches one")
-    p.add_argument("action", choices=["check", "status"])
+    p = sub.add_parser("models", help="look for new models, show what was found, or approve, dismiss or undo one")
+    p.add_argument("action", choices=["check", "status", "approve", "dismiss", "undo"])
+    p.add_argument("family", nargs="?", help="with approve, dismiss and undo: haiku, sonnet, opus or fable")
+    p.add_argument("model_id", nargs="?", help="with approve and dismiss: the proposed model's id")
     p.add_argument("--scheduled", action="store_true",
                    help="with check: only when models.check_weekly is on and the last check is over a week old")
     p = sub.add_parser("probe", help="TEMPORARY: the phone probe's log (used by the mod); --read prints its last 40 lines")

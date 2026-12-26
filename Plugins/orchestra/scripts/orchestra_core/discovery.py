@@ -1,7 +1,7 @@
 """Looking for new models: three public Anthropic pages, read at most once a week by itself (and on "Check now").
 
 What is found is recorded in <data>/models.json under `check` and offered as a proposal. The approved model of a family
-(`approved`, in the same file) is never written here: nothing is ever switched.
+(`approved`, in the same file) is never written here: nothing is switched without the person's yes (approve.py).
 
 Only the three URLs below are requested, with a GET that says nothing about the person, the project or the machine.
 The text of a page is data: what does not look exactly as expected changes nothing, and the error is recorded.
@@ -11,7 +11,10 @@ Standard library only. No model calls.
 
 from __future__ import annotations
 
+import hashlib
 import http.client
+import json
+import os
 import re
 import subprocess
 import sys
@@ -19,6 +22,7 @@ import tempfile
 import time
 import urllib.request
 from datetime import datetime, timezone
+from decimal import Decimal
 from urllib.parse import urlsplit
 
 from . import ledger, models
@@ -246,8 +250,8 @@ def check(data_dir, fetch_page=None, now: float | None = None) -> dict:
         previous = previous if isinstance(previous, dict) else {}
         kept = previous
         if found is not None:
-            # an approved model keeps its recorded price after the pages have moved on
-            mine = set(data.get("approved", {}).values())
+            # an approved model, and the one before it, keep their recorded price after the pages have moved on
+            mine = models.kept_ids(data)
             kept = {**{i: e for i, e in previous.items() if i in mine}, **found}
         state.update(checked_at=now, ok=error is None, error=error or note, models=kept)
         return {**data, "check": state}
@@ -314,15 +318,32 @@ def start_if_due(data_dir, project_dir, popen=None) -> bool:
 
 
 def _price(entry) -> dict | None:
-    return {"input": str(entry["input"]), "output": str(entry["output"])} if entry else None
+    if not entry:
+        return None
+    cached = entry.get("cache_read")
+    return {"input": str(entry["input"]), "output": str(entry["output"]),
+            "cache_read": None if cached is None else str(cached)}
+
+
+def _signature(model_id: str, entry: dict, minimum: str | None) -> str:
+    """What a "not now" was said to: the model, all its prices and the version it needs."""
+    def prices(tier) -> dict:
+        return {k: format(Decimal(str(tier[k])).normalize(), "f") for k in PRICE_COLUMNS if k in tier}
+
+    long = entry.get("long_prompt")
+    over = entry.get("long_prompt_tokens") or (long or {}).get("over_tokens")
+    said = [model_id, prices(entry), [over, prices(long)] if long else None, minimum]
+    return hashlib.sha1(json.dumps(said, sort_keys=True).encode()).hexdigest()
 
 
 def proposals(data_dir) -> list:
     """For each family with a model newer than the approved one, the newest: found by the last check, or shipped with
-    this version of the plugin. Nothing is switched."""
+    this version of the plugin. One the person said "not now" to is left out until something about it changes.
+    Nothing is switched."""
     approved = models.approved(data_dir, [])
     data, _ = models.read(data_dir)
     found = models.found_entries(data or {})
+    dismissed = models.records(data or {}, "dismissed")
     shipped = models.shipped()
     try:
         rates = ledger.load_rates()["models"]
@@ -340,27 +361,54 @@ def proposals(data_dir) -> list:
         if not newer:
             continue
         _, from_page, model_id = max(newer)  # the page's entry wins over the plugin's for the same version
+        minimum = found.get(model_id, {}).get("min_claude")
+        signature = _signature(model_id, found.get(model_id) or rates.get(model_id) or {}, minimum)
+        if dismissed.get(family, {}).get("signature") == signature:
+            continue
         out.append({
             "family": family, "current": current, "proposed": model_id,
             "current_name": model_name(current), "proposed_name": model_name(model_id),
             "current_price": _price(rates.get(current) or found.get(current)),
             "proposed_price": _price(found.get(model_id) or rates.get(model_id)),
-            "min_claude": found.get(model_id, {}).get("min_claude"),
+            "min_claude": minimum, "signature": signature,
             "source": "page" if from_page else "plugin",
         })
     return out
 
 
-def status(data_dir, project_dir=None) -> dict:
-    """{enabled, checked_at, ok, error, proposals}. checked_at and ok are None before the first check."""
+def _way_back(data: dict) -> list:
+    """What can be undone: [{family, current, current_name, previous, previous_name}]."""
+    out = []
+    for family, record in models.records(data, "previous").items():
+        current, before = data.get("approved", {}).get(family), record.get("model")
+        if current and isinstance(before, str) and before:
+            out.append({"family": family, "current": current, "current_name": model_name(current),
+                        "previous": before, "previous_name": model_name(before)})
+    return out
+
+
+def status(data_dir, project_dir=None, environ=None, run=None) -> dict:
+    """{enabled, checked_at, ok, error, proposals, undo}. checked_at and ok are None before the first check. Each
+    proposal also says whether the installed Claude Code is new enough (`version`) and what approving would not move
+    (`pins`). `run` starts `claude --version`, as subprocess.run does."""
+    from . import approve  # here: approve imports this module
+
+    environ = os.environ if environ is None else environ
     data, wrong = models.read(data_dir)
     state = _state(data or {})
     error = state.get("error")
     if data is None:
         error = f"models.json {wrong}"
+    found = proposals(data_dir)
+    if found:
+        installed = approve.installed_version(environ, run)
+        pinned = approve.pins(data_dir, project_dir, environ)
+        for p in found:
+            p["version"] = approve.compare(p["min_claude"], installed)
+            p["pins"] = approve.pins_for(pinned, p["family"])
     return {"enabled": enabled(data_dir, project_dir), "checked_at": _time(state.get("checked_at")),
             "ok": False if data is None else state.get("ok"), "error": error if isinstance(error, str) else None,
-            "proposals": proposals(data_dir)}
+            "proposals": found, "undo": _way_back(data or {})}
 
 
 def notice(found: list) -> str | None:
@@ -370,4 +418,4 @@ def notice(found: list) -> str | None:
     new = " and ".join(p["proposed_name"] for p in found)
     now = " and ".join(p["current_name"] for p in found)
     return (f"Orchestra: {new} {'is' if len(found) == 1 else 'are'} available (you run {now}). "
-            "See /orchestra:info open, Settings.")
+            "See /orchestra:create models, or Settings in the app.")

@@ -25,20 +25,24 @@ type Described = {
   remote: boolean
   problems?: string[]
 }
-type Price = { input: string; output: string } | null
+type Price = { input: string; output: string; cache_read: string | null } | null
+type Proposal = {
+  family: string
+  proposed: string
+  current_name: string
+  proposed_name: string
+  current_price: Price
+  proposed_price: Price
+  version: { needed: string | null; installed: string | null; ok: boolean | null }
+  pins: { where: string; model: string; name: string }[]
+}
 type ModelsState = {
   enabled: boolean
   checked_at: number | null
   ok: boolean | null
   error: string | null
-  proposals: {
-    family: string
-    current_name: string
-    proposed_name: string
-    current_price: Price
-    proposed_price: Price
-    min_claude: string | null
-  }[]
+  proposals: Proposal[]
+  undo: { family: string; previous_name: string }[]
 }
 type Scope = 'user' | 'project'
 type Status = { text: string; kind: 'ok' | 'bad' } | null
@@ -101,15 +105,62 @@ function plural(n: number): string {
   return `${n} change${n === 1 ? '' : 's'}`
 }
 
-function priceText(price: Price): string {
-  return price ? `$${price.input} input, $${price.output} output per million tokens` : 'price not known'
+function versionText({ needed, installed, ok }: Proposal['version']): string {
+  if (needed === null) return 'The published pages name no minimum version.'
+  if (ok === null) return 'Your Claude Code version could not be checked.'
+  return ok ? `Your Claude Code ${installed} is new enough.` : `Update Claude Code to ${needed} or later first.`
 }
 
-/** When new models were last looked for, "Check now", and what is newer than the approved ones. Nothing is switched. */
+/** One side of a proposal: the model's name and its prices. */
+function ModelSide({ title, name, price }: { title: string; name: string; price: Price }) {
+  const amount = (v: string | null | undefined) => (v ? `$${v}` : 'not known')
+  return (
+    <Stack gap={1}>
+      <span style={{ color: 'var(--ink-text-dim)', fontSize: 'var(--ink-text-s)' }}>{title}</span>
+      <strong>{name}</strong>
+      <span>Input: {amount(price?.input)}</span>
+      <span>Output: {amount(price?.output)}</span>
+      <span>Cache read: {amount(price?.cache_read)}</span>
+    </Stack>
+  )
+}
+
+/** A newer model, beside the one in use, with the person's two answers. */
+function ProposalCard({ p, remote, busy, answer }: { p: Proposal; remote: boolean; busy: boolean; answer: (action: 'approve' | 'dismiss') => void }) {
+  return (
+    <Card title={`${p.proposed_name} is available`}>
+      <Stack gap={3}>
+        <Grid min="130px">
+          <ModelSide title="Now" name={p.current_name} price={p.current_price} />
+          <ModelSide title="New" name={p.proposed_name} price={p.proposed_price} />
+        </Grid>
+        <span style={{ color: 'var(--ink-text-dim)', fontSize: 'var(--ink-text-s)' }}>Prices per million tokens.</span>
+        <span>{versionText(p.version)}</span>
+        {p.pins.length === 0 ? <span>No pinned models here or in your settings.</span> : (
+          <Stack gap={1}>
+            <span>Stays as it is (pinned):</span>
+            {p.pins.map(pin => <span key={pin.where} style={{ overflowWrap: 'anywhere' }}>{pin.name}: <Mono>{pin.where}</Mono></span>)}
+          </Stack>
+        )}
+        <span>Moves this family in every plugin. With Orchestra or its mod off, agents run Claude Code's own latest model of their family without asking: the one case where a model changes without your yes.</span>
+        {!remote && (
+          <Stack row gap={2} wrap>
+            <Button variant="primary" disabled={busy || p.version.ok === false} onClick={() => answer('approve')}>Use {p.proposed_name}</Button>
+            <Button disabled={busy} onClick={() => answer('dismiss')}>Not now</Button>
+          </Stack>
+        )}
+      </Stack>
+    </Card>
+  )
+}
+
+/** When new models were last looked for, "Check now", and what is newer than the approved ones, to approve or not.
+ *  Nothing is switched without a click. */
 function ModelCheck({ remote }: { remote: boolean }) {
   const [state, setState] = useState<ModelsState | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const [checking, setChecking] = useState(false)
+  const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     let live = true
@@ -128,6 +179,15 @@ function ModelCheck({ remote }: { remote: boolean }) {
       .finally(() => setChecking(false))
   }
 
+  /** Sends the person's answer; the reply is the list as it is now. */
+  function answer(path: string, body: Record<string, string>) {
+    setBusy(true)
+    setFailure(null)
+    post<ModelsState>(path, body)
+      .then(setState, (e: Error) => setFailure('Not changed: ' + e.message))
+      .finally(() => setBusy(false))
+  }
+
   return (
     <Stack gap={2}>
       <Stack row gap={2} align="center" wrap>
@@ -136,11 +196,15 @@ function ModelCheck({ remote }: { remote: boolean }) {
       </Stack>
       {failure && <Banner tone="bad">{failure}</Banner>}
       {state?.error && <Banner tone="warn"><span style={{ overflowWrap: 'anywhere' }}>{state.error}</span></Banner>}
+      {!remote && state && state.undo.length > 0 && (
+        <Stack row gap={2} wrap>
+          {state.undo.map(u => (
+            <Button key={u.family} size="s" disabled={busy} onClick={() => answer('api/models/undo', { family: u.family })}>Go back to {u.previous_name}</Button>
+          ))}
+        </Stack>
+      )}
       {state?.proposals.map(p => (
-        <span key={p.family}>
-          {p.proposed_name} is available (you run {p.current_name}). {p.proposed_name}: {priceText(p.proposed_price)}. {p.current_name}: {priceText(p.current_price)}.
-          {p.min_claude ? ` Needs Claude Code ${p.min_claude} or later.` : ''}
-        </span>
+        <ProposalCard key={p.family} p={p} remote={remote} busy={busy} answer={action => answer(`api/models/${action}`, { family: p.family, model: p.proposed })} />
       ))}
       {state && state.checked_at !== null && state.proposals.length === 0 && <span>No newer model to propose.</span>}
     </Stack>
@@ -316,12 +380,12 @@ export function Settings() {
                     </Stack>
                   </Banner>
                 ) : (
-                  <Card>
-                    <Stack gap={5}>
-                      {buckets[i].map(line)}
-                      {g.title === 'Models' && <ModelCheck remote={remote} />}
-                    </Stack>
-                  </Card>
+                  <Stack gap={3}>
+                    <Card>
+                      <Stack gap={5}>{buckets[i].map(line)}</Stack>
+                    </Card>
+                    {g.title === 'Models' && <ModelCheck remote={remote} />}
+                  </Stack>
                 )}
               </CollapsibleSection>
             ))}

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.84.0
+
+- **A yes is checked before it is recorded.** It counts when it comes from your own session or your own terminal. When Orchestra cannot tell, nothing is recorded, you are told, and the gate asks again. A `! ...` command typed inside a session is not your own terminal.
+- You are told in one line each time a yes is recorded, used, or a gate setting is changed through Orchestra. Gates in the app lists your yeses, and can withdraw an open one.
+- The record of approvals has its own folder; if it is changed outside Orchestra, every open yes lapses and you are told. Approvals recorded before this version have lapsed: you will be asked again.
+- Writes to Orchestra's own records are refused, and changes to its settings or running code are asked about.
+- This makes a false yes harder and easier to see. It cannot make one impossible: a session runs with your own rights.
+
+## 0.83.0
+
+- **Approve a new model with one click.** Settings shows the current and the new model side by side with their prices, whether your Claude Code is new enough, and the pinned models that stay as they are. One click moves that family in every plugin; "Go back to …" undoes it; "Not now" hides it until something about it changes. The same from a command: `/orchestra:create models`.
+- Nothing changes without your yes. An agent that runs the approve or undo command is stopped until you say yes. With Orchestra or its mod off, agents run Claude Code's own latest model of their family.
+
 ## 0.82.1
 
 - Out-of-range `gates.budget.warn_at` percents are reported like any bad setting.

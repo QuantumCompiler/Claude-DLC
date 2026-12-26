@@ -104,7 +104,7 @@ Fuller hub pages, after Product 1.0 and Atelier 1.1: Compass's specs, research a
 
 ## Models 1.0
 
-state: open
+state: shipped
 
 New Claude models without editing five plugins. Build order: one way of showing model names (94), one place that says which model each family means (95), a weekly look for new models (96), then the approve step (97).
 

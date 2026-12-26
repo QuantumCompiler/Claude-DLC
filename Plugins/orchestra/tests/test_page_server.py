@@ -355,14 +355,32 @@ class ModelsRouteTest(unittest.TestCase):
         self.phone_port = serve(['127.0.0.1'], phone.Attempts())
         self.cookie = 'orchestra=' + phone.secret(data)['cookie']
 
-    def call(self, method, path, port, headers):
+    def call(self, method, path, port, headers, send=b'{}'):
         c = http.client.HTTPConnection('127.0.0.1', port, timeout=20)
-        c.request(method, path, body=b'{}' if method == 'POST' else None,
+        c.request(method, path, body=send if method == 'POST' else None,
                   headers={'Host': f'127.0.0.1:{port}', **headers})
         r = c.getresponse()
         body = json.loads(r.read())
         c.close()
         return r.status, body
+
+    def test_model_answers_are_refused_to_the_phone_and_without_the_token(self):
+        for action in ('approve', 'dismiss', 'undo'):
+            path = f'/api/models/{action}'
+            self.assertEqual(self.call('POST', path, self.port, {})[0], 403, action)
+            self.assertEqual(self.call('POST', path, self.phone_port, {'Cookie': self.cookie})[0], 403, action)
+
+    def test_model_answers_refuse_bad_bodies_and_what_is_not_proposed(self):
+        token = {'X-Token': 'tok'}
+        for action, send in (('approve', b'nope'), ('approve', b'[]'), ('approve', b'{"family": "sonnet"}'),
+                             ('dismiss', b'{"family": "sonnet", "model": 1}'),
+                             ('undo', b'{"family": "sonnet", "model": "x"}'),
+                             ('approve', b'{"family": "sonnet", "model": "x"}'),
+                             ('dismiss', b'{"family": "none", "model": "x"}'),
+                             ('undo', b'{"family": "sonnet"}')):
+            status, body = self.call('POST', f'/api/models/{action}', self.port, token, send)
+            self.assertEqual(status, 400, (action, send))
+            self.assertTrue(body['error'])
 
     def test_check_now_records_the_failure_and_the_status_shows_it(self):
         token = {'X-Token': 'tok'}

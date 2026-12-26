@@ -31,7 +31,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import orchestra  # noqa: E402
-from orchestra_core import approvals, discovery, flavor, gates, hub, ledger, phone, views  # noqa: E402  (orchestra_core puts vendor/ink-server on sys.path)
+from orchestra_core import approvals, approve, discovery, flavor, gates, hub, ledger, phone, views  # noqa: E402  (orchestra_core puts vendor/ink-server on sys.path)
 from orchestra_core import project_key as pkey  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 from ink_server import http as ink_http  # noqa: E402
@@ -548,6 +548,30 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
             except (cfg.SettingsError, OSError) as exc:
                 return self._json(400, {'error': str(exc)})
 
+        def _models_answer(self, action):
+            """{"family", "model"} (undo: {"family"}): the person's yes, "not now" or way back, from the Settings page."""
+            n = int(self.headers.get('Content-Length') or 0)
+            if n > MAX_BODY:
+                return self._json(400, {'error': 'body too large'})
+            try:
+                body = json.loads(self.rfile.read(n) or b'null')
+            except ValueError:
+                return self._json(400, {'error': 'not JSON'})
+            keys = ('family',) if action == 'undo' else ('family', 'model')
+            if not (isinstance(body, dict) and set(body) == set(keys)
+                    and all(isinstance(body[k], str) and body[k] for k in keys)):
+                return self._json(400, {'error': 'expected {%s}' % ', '.join(f'"{k}"' for k in keys)})
+            try:
+                if action == 'approve':
+                    approve.approve(data_dir, project, body['family'], body['model'], os.environ)
+                elif action == 'dismiss':
+                    approve.dismiss(data_dir, body['family'], body['model'])
+                else:
+                    approve.undo(data_dir, body['family'])
+                return self._json(200, discovery.status(data_dir, project))
+            except (approve.Refused, cfg.SettingsError, OSError) as exc:
+                return self._json(400, {'error': str(exc)})
+
         def _post(self):
             if remote and self._local_name() and urlparse(self.path).path == '/signin':
                 return self._sign_in()
@@ -570,6 +594,8 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._gates_accept()
             if urlparse(self.path).path == '/api/models/check':
                 return self._models_check()
+            if urlparse(self.path).path in ('/api/models/approve', '/api/models/dismiss', '/api/models/undo'):
+                return self._models_answer(urlparse(self.path).path.rsplit('/', 1)[1])
             if urlparse(self.path).path != '/api/settings':
                 return self._json(404, {'error': 'not found'})
             n = int(self.headers.get('Content-Length') or 0)
