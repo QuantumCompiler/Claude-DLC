@@ -290,7 +290,9 @@ class HowItPostsTest(AutoCase):
 
     def test_write_command_only_writes_and_generates(self):
         cmd = auto.write_command('20261212-1-abcd', 'claude')
-        self.assertIn('/foundry:run send 20261212-1-abcd report', cmd)
+        prompt = cmd[cmd.index('-p') + 1]
+        self.assertTrue(prompt.startswith('Arguments: `20261212-1-abcd report`'), prompt[:80])
+        self.assertIn('Never post without', prompt)
         self.assertIn('dontAsk', cmd)
         self.assertNotIn('Agent', cmd)
         self.assertIn('--strict-mcp-config', cmd)

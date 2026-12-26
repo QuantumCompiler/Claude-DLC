@@ -24,6 +24,20 @@ def command(name):
     return wrap
 
 
+def _within_reach(a, mode: str) -> None:
+    """In a run of its own, a review starts only on what that run may read (COUNSEL_READ)."""
+    given = os.environ.get('COUNSEL_READ')
+    if given is None:
+        return
+    allowed = [Path(p).resolve() for p in given.split(os.pathsep) if p]
+    for p in [a.repo or a.cwd, *(a.context or [])]:
+        real = Path(p).expanduser().resolve()
+        if not any(real == r or real.is_relative_to(r) for r in allowed):
+            raise ValueError(f'{p} is outside what this review may read')
+    if mode != 'self' or a.clone or a.target:
+        raise ValueError('this review is of the repository as it is here')
+
+
 @command('git')
 def cmd_git(a):
     return safegit.run(a.args)  # main() calls safegit itself: these arguments belong to git, not to argparse
@@ -54,6 +68,7 @@ def cmd_skills(a):
 @command('start')
 def cmd_start(a):
     s = settings.load()
+    _within_reach(a, a.mode or s['mode'])
     out = runs.start(a.repo or a.cwd, mode=a.mode or s['mode'], target=a.target, routine=a.routine or s['routine'],
                      base=a.base, clone=a.clone, diff_only=a.diff_only, context=a.context, keep_clone=a.keep_clone,
                      skills=[x.strip() for x in (a.skills or '').split(',') if x.strip()] or None,

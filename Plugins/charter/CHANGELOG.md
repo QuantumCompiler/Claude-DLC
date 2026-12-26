@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1
+
+- **Security: only web and mail links.** A page links only http, https, mailto and relative addresses.
+- **Security: the local preview answers only to this computer's names.**
+
 ## 0.6.0
 
 - **`charter:apply-priorities`.** A hidden skill applies `priorities.md` (the Compass plugin writes it) to the ticket files: it shows each old and new value and writes only after an explicit "apply".

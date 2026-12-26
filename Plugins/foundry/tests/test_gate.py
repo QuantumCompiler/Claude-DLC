@@ -98,8 +98,9 @@ class WorkDirTest(DataDirCase):
     def test_headless_commands_allow_the_work_folder(self):
         from counsel_core import paths
         cmd = gate.headless(['self'], str(self.tmp))
-        self.assertIn(f'Edit(/{paths.default_work_dir()}/**)', cmd['argv'])
-        self.assertEqual(cmd['env']['COUNSEL_WORK_DIR'], str(paths.default_work_dir()))
+        work = Path(cmd['env']['COUNSEL_WORK_DIR'])  # a folder of this run's own
+        self.assertEqual(work.parent, paths.default_work_dir())
+        self.assertIn(f'Edit(/{work}/**)', cmd['argv'])
         self.assertNotIn('/.claude', str(paths.default_work_dir()))
 
     def test_every_headless_argv_is_strict_about_mcp(self):

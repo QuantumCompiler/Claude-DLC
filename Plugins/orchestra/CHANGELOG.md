@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.80.1
+
+- **Security: the atlas page is isolated from the app.** It works as before; its ticket data now comes with the page.
+
 ## 0.80.0
 
 - **Models are shown by name.** Cost reports, the app's charts, tables and settings, gate and Digest messages and errors say "Opus 5.6", not `claude-opus-5-6`; where you must type an id, the name stands beside it. Ids in settings, records and commands are unchanged.

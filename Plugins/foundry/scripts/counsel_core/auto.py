@@ -514,6 +514,8 @@ def signed_in(claude: str | None = None, fresh: bool = False, runner=subprocess.
 
 def _launch(cmd: list, cwd: str, timeout: float) -> tuple[int, str]:
     env = clean_env()
+    folders = [cmd[i + 1] for i, a in enumerate(cmd[:-1]) if a == '--add-dir']
+    env['COUNSEL_GIT_ROOTS'] = os.pathsep.join([cwd, *folders])
     try:
         p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout, env=env)
     except FileNotFoundError:
@@ -671,19 +673,42 @@ def apply(run_dir, p: dict) -> dict:
 
 def write_command(run_id: str, claude: str = 'claude') -> list:
     """The headless Claude Code run that writes the comments a policy left to it and generates the report, as
-    Generate report does: send's report step, which never posts. Same narrow permissions as the review."""
-    script = Path(__file__).resolve().parent.parent / 'counsel.py'
-    data = paths.data_dir()
-    allowed = ['Read', 'Grep', 'Glob', f'Edit(/{data}/**)',
-               f'Bash(python3 "{script}" *)', f'Bash(python3 {script} *)']
-    return [claude, '-p', f'/foundry:run send {run_id} report', '--permission-mode', 'dontAsk',
-            '--allowedTools', *allowed, '--strict-mcp-config', '--no-session-persistence', '--output-format', 'text']
+    Generate report does: send's report step, which never posts. It may read the reviewed code and the run's
+    own folder, and write through Foundry's script only (see sandbox)."""
+    from . import sandbox
+    steps = (paths.PLUGIN_ROOT / 'skills' / 'run' / 'references' / 'send.md').read_text()
+    prompt = f'Arguments: `{run_id} report`\n\n' + steps.replace('<root>', str(paths.PLUGIN_ROOT))
+    folders = [str(paths.PLUGIN_ROOT), *_reviewed(paths.local_dir('runs') / run_id)]
+    return sandbox.command(claude, prompt, ['Read', 'Grep', 'Glob', 'Bash'], folders)
+
+
+def _reviewed(d: Path) -> list:
+    """The folders of the code a run reviewed that are still there."""
+    try:
+        c = json.loads((d / 'change.json').read_text())
+    except (OSError, ValueError):
+        return []
+    return list(dict.fromkeys(x for x in (c.get('review_root'), c.get('repo_root')) if x and Path(x).is_dir()))
+
+
+_PATHS = re.compile(r'(?<![\w./:-])(?:~|\$HOME|/(?:Users|home|root|etc|var|private|tmp|opt|Volumes))/[^\s`"\'<>()\[\]{},;:\\]+')
+
+
+def outside_files(d: Path, post) -> list:
+    """Files on this computer, outside the reviewed repository, that the text about to be posted names."""
+    roots = [Path(r).resolve() for r in _reviewed(d)]
+    out = []
+    for named in _PATHS.findall(json.dumps(post, ensure_ascii=False)):
+        p = Path(os.path.expanduser(named.replace('$HOME', '~').rstrip('.'))).resolve()
+        if p.is_file() and not any(p.is_relative_to(r) for r in roots):
+            out.append(named)
+    return out
 
 
 def write_comments(d: Path, exe: str, launch) -> dict | None:
     """Has Claude write the comments, then reads back the report it generated; None when it didn't."""
     from . import generated
-    code, out = launch(write_command(d.name, exe), str(paths.data_dir()), RUN_SECONDS)
+    code, out = launch(write_command(d.name, exe), str(d.resolve()), RUN_SECONDS)
     reps = generated.load(d)['reports']
     if code != 0 or not reps:
         return None
@@ -752,7 +777,12 @@ def run(name: str, key: str, claude: str | None = None, launch=_launch, runner=f
             result['report'] = made['n']
         if p['mode'] == 'draft':
             return log(base | {'event': 'ready', 'run_id': d.name} | result)
-        comments.build(d, runner=runner, from_report=True)
+        draft = comments.build(d, runner=runner, from_report=True)
+        outside = outside_files(d, draft)
+        if outside:
+            return log(base | {'event': 'failed', 'run_id': d.name,
+                               'why': f'not posted: the comments name a file outside the repository '
+                                      f'({outside[0]}); open the review and check it'})
         posted = comments.post(d, yes=True, runner=runner)
         return log(base | {'event': 'posted', 'run_id': d.name, 'link': posted.get('url')} | result)
     except Busy:

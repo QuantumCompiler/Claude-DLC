@@ -86,7 +86,7 @@ ROADMAP, SPEC, RECORDS = doc('roadmap', 'ROADMAP.md'), doc('spec', 'SPEC.md'), d
 BLOB = opt('links.blob_base', '')
 def link(u):
     """A document's relative link, as a URL on the code host; '' (no link) when no host is configured."""
-    if re.match(r'^[a-z]+:', u): return u
+    if re.match(r'^[A-Za-z][A-Za-z0-9+.-]*:', u): return render.safe_url(u)
     if u.startswith('#') or not BLOB: return ''      # a heading inside the document: no such place on this page
     path, _, frag = u.partition('#'); p = posixpath.normpath(posixpath.join(DOCDIR, path))
     return BLOB.rstrip('/') + '/' + p + ('#' + frag if frag else '')
@@ -450,7 +450,7 @@ for p in MERGES:
     recs = [(h, b) for h, b, hashes in LOOSE if any(o.startswith(x) for x in hashes for o in p['commits'])]
     if not recs: continue
     nrecords += len(recs); pid = 'shipped-' + slug(p['name']); nrec = f'{len(recs)} record' + ('' if len(recs) == 1 else 's')
-    lead_ = f'<p class="order">Merged {p["merged_at"][:10]} as <a href="{esc(p["url"])}">pull request {p["number"]}</a>. It has no ticket, so it is recorded in {esc(RECNAME)} only.</p>'
+    lead_ = f'<p class="order">Merged {p["merged_at"][:10]} as <a href="{esc(render.safe_url(p["url"]))}">pull request {p["number"]}</a>. It has no ticket, so it is recorded in {esc(RECNAME)} only.</p>'
     body = '<div class="recs">' + ''.join(render.panel(inline(h), render.render_body(b)) for h, b in recs) + '</div>'
     page(pid, 'completed', back('completed') + phead(esc(p['name']), f'<span class="pill s-done">{nrec}</span>') + searchbox() + lead_ + body)
     comp_feat.append(row(pid, 'completed', p['name'], ptag(p), None, nrec)); nav['completed'].append((p['name'], nrec))   # the branch is the chip, like a release
@@ -528,7 +528,7 @@ if maint_closed:
     PN = {p['number']: p for p in MERGES}
     for k, v in sorted(by.items(), key=lambda kv: PN[kv[0]]['merged_at'] if kv[0] else '9', reverse=True):
         p = PN.get(k); name = p['name'] if p else ('Closed' if not MERGES else 'Closed, not yet merged'); pid = 'maintenance-' + slug(name)
-        lead_ = f'<p class="order">{esc(ptag(p))}. Merged {p["merged_at"][:10]} as <a href="{esc(p["url"])}">pull request {p["number"]}</a>.</p>' if p else ''
+        lead_ = f'<p class="order">{esc(ptag(p))}. Merged {p["merged_at"][:10]} as <a href="{esc(render.safe_url(p["url"]))}">pull request {p["number"]}</a>.</p>' if p else ''
         gpage(pid, msec, esc(name), v, grid(v), lead_, done=True)
         chip, rt = (name, ptag(p)) if p else ('', name)       # a merged branch is the chip and its pull request's title the row's words
         comp_maint.append(row(pid, msec, chip, rt, None, f'{len(v)} closed')); nav[msec].append((name, f'{len(v)} closed'))
