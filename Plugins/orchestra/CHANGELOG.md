@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.81.0
+
+- **One place says which model each family means.** Agent files, packs and defaults name a family (haiku, sonnet, opus); Orchestra holds the approved model of each in its data folder and applies it, to headless runs itself and to in-session agents through its mod. A full id you or a project wrote stays pinned. Nothing changes which model you run today. An agent that ran another model says so.
+- With Orchestra off (or mods disabled), agents run Claude Code's own latest model of their family.
+
 ## 0.80.1
 
 - **Security: the atlas page is isolated from the app.** It works as before; its ticket data now comes with the page.

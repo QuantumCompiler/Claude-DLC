@@ -39,7 +39,7 @@ The menu shows three commands. Each is a short router: with arguments it does wh
 | Command | What it does |
 | --- | --- |
 | `/orchestra:conduct` | Orchestra's main job. With no arguments it asks: implement one change here, run this as one session per unit, or port or measure a job |
-| `/foundry:run implement --rules <file> \| --routine <name> --job <file> --files a,b [...]` | The staged playbook for one change in place in a git repository (a GitHub issue across several files and docs): inventory (Haiku 5.5), brief, draft (Sonnet 5.5), check, review (this session's model), fix, report. It hands to the hidden skill `orchestra:build`, which a model or another skill may also start with the Skill tool (args `--rules <file> ...`). See [Build: a change in place](#build-a-change-in-place) |
+| `/foundry:run implement --rules <file> \| --routine <name> --job <file> --files a,b [...]` | The staged playbook for one change in place in a git repository (a GitHub issue across several files and docs): inventory (the approved Haiku), brief, draft (the approved Sonnet), check, review (this session's model), fix, report. It hands to the hidden skill `orchestra:build`, which a model or another skill may also start with the Skill tool (args `--rules <file> ...`). See [Build: a change in place](#build-a-change-in-place) |
 | `/foundry:run port <source> <target> --rules <file>` | The same playbook over a source and a target. The rules file says what the job is (a port, writing tests, ...); see `bench/port-regex-partial/rules.md` and `bench/tests-gguf-utility/rules.md`. Hands to the hidden skill `orchestra:port` |
 | `/orchestra:conduct record <task> <pass\|fail>` | Save this session as a measured run of a task, with its check result |
 | `/orchestra:conduct compare <task>` | The on and off runs of a task side by side, with the difference in dollars and percent |
@@ -76,7 +76,7 @@ The old commands still work for two releases, through the mod (`src/oldnames.ts`
 
 ### Implement: a change in place
 
-`/foundry:run implement` runs inventory (Haiku 5.5), brief, draft (Sonnet 5.6, `foundry:implement`), check, review (the session's model, `foundry:implement-review`), fix (Sonnet 5.5; after two failed checks in a row, one step-up to the session's model), report. The session that starts it only relays Orchestra's next steps; the agents do the work. The draft agents can Read, Edit, Write, Grep and Glob, but not run commands: the check runs the implementation and tests, and its failures come back to the fix stage.
+`/foundry:run implement` runs inventory (Haiku), brief, draft (Sonnet, `foundry:implement`), check, review (the session's model, `foundry:implement-review`), fix (Sonnet; after two failed checks in a row, one step-up to the session's model), report. The session that starts it only relays Orchestra's next steps; the agents do the work. The draft agents can Read, Edit, Write, Grep and Glob, but not run commands: the check runs the implementation and tests, and its failures come back to the fix stage.
 
 Arguments:
 
@@ -360,6 +360,16 @@ It shows, for example, `orchestra $0.3259 · 1 sub-agent`.
 
 The app's Usage mode (below) reads that file, and only that file, for its "Plan limits" card. Orchestra never edits your `settings.json` or reads any credentials.
 
+## Which model each family means
+
+Agent files, job packs and defaults name a model **family** (`haiku`, `sonnet`, `opus`, `fable`), not a version. Orchestra holds the approved model of each family and applies it: to headless stages when it builds their command, and to in-session agents of Orchestra, Foundry, Charter, Atelier and Compass through its mod, as each one starts.
+
+- The registry is [config/models.json](config/models.json), the only place a current version is written. Your data folder keeps its own copy (`models.json`, key `approved`), seeded once, so a plugin update that changes the shipped value moves nobody. A copy for other plugins is written to `<hub>/models.json`.
+- An exact model id written by you or a project (in a setting, a routine or an agent call) is a **pin** and is never moved.
+- If you map an alias yourself (`ANTHROPIC_DEFAULT_<FAMILY>_MODEL`), or force one model on every subagent (`CLAUDE_CODE_SUBAGENT_MODEL_FORCE`), Orchestra leaves it to Claude Code.
+- With Orchestra off (the plugin disabled, or mods disabled), agents run Claude Code's own latest model of their family. This is the one exception to "nothing switches without your yes".
+- When an agent did not run the model it should have, whatever the cause, you are told as it stops, and `/orchestra:info why` lists it.
+
 ## Switch one part off
 
 `digest.enabled` and `gatekeeper.enabled` (both `true` by default) turn Digest or Gatekeeper off on their own, in `<data folder>/settings.json` or `<project>/.claude/orchestra.json`. `/orchestra:info status` shows every threshold in force and where it comes from. All settings, with their reasons, are in [config/settings.default.json](config/settings.default.json). The measured result is in [REPORT.md](REPORT.md).
@@ -381,7 +391,7 @@ Flavor is a short, structured memory of how you like work done: UI, architecture
 
 A wrong setting costs only itself: a project's falls back to your own value, else the default; a file that is not a JSON object is skipped whole. You are told once a session, and again if the file changes and is still wrong; `/orchestra:info status` and the Settings page show it until it is fixed. A paid run does not start while a spending limit is wrong, unless it is given `--max-usd`.
 
-`/orchestra:create settings` opens the app at its Settings page, with every setting in groups (switches, read gate, Digest, output filter, playbook, conductor, status line names, display, tuning): switches for on/off, number fields, model and choice menus and text fields, each with what it does. In the desktop app it opens in Claude's browser pane; in a terminal, in your browser. Each setting shows its value in force and where it comes from. **Save to** picks the file for all projects or for this project. **Remove the … value** drops that file's own value, and **Save** writes every change at once. A value of the wrong kind, such as text in a number field, is refused, and nothing is saved. Changes apply on the next tool call; the status line picks up new names within 5 seconds. The two playbook model settings are shown for reference only, because the agent files pin those models. The page is served by `scripts/page_server.py`, which the mod starts on `127.0.0.1` at a random port, behind a random token; it saves through the same checks as `orchestra.py settings`, and stops by itself ten minutes after the tab is closed. If the mod isn't loaded, the same command prints the settings as text.
+`/orchestra:create settings` opens the app at its Settings page, with every setting in groups (switches, read gate, Digest, output filter, playbook, conductor, status line names, display, tuning): switches for on/off, number fields, model and choice menus and text fields, each with what it does. In the desktop app it opens in Claude's browser pane; in a terminal, in your browser. Each setting shows its value in force and where it comes from. **Save to** picks the file for all projects or for this project. **Remove the … value** drops that file's own value, and **Save** writes every change at once. A value of the wrong kind, such as text in a number field, is refused, and nothing is saved. Changes apply on the next tool call; the status line picks up new names within 5 seconds. The two playbook model settings are shown for reference only, because the agent files name those models' families (see [Which model each family means](#which-model-each-family-means)). The page is served by `scripts/page_server.py`, which the mod starts on `127.0.0.1` at a random port, behind a random token; it saves through the same checks as `orchestra.py settings`, and stops by itself ten minutes after the tab is closed. If the mod isn't loaded, the same command prints the settings as text.
 
 Every setting, with its default and what it does, is in [config/settings.default.json](config/settings.default.json). You can also override them by hand with flat `{"key": value}` pairs in:
 

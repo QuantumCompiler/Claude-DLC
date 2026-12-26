@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1
+
+- **Agents, packs and jobs name a model family, not a version.**
+- Needs Orchestra 0.81.0, which applies the approved model of each family. With Orchestra off, its agents run Claude Code's own latest model of their family.
+
 ## 1.3.0
 
 - **Strategy and roadmap.** `/compass:run` weighs ideas against the project's stated goals (`compass:strategy`, on the

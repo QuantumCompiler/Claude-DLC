@@ -27,7 +27,7 @@ from collections import deque
 from decimal import Decimal
 from pathlib import Path
 
-from . import ledger
+from . import ledger, models
 from . import playbook as pb
 from . import project_key as pkey  # a copy: Shared/projects/sync.py writes it
 from . import runner
@@ -562,6 +562,7 @@ class Run:
 
     def __init__(self, data_dir: Path, state: dict, pack: dict, agent_fn=run_agent, tmp_root: Path | None = None):
         self.run_id = state["run_id"]
+        self.data_dir = data_dir
         self.folder = run_dir(data_dir, self.run_id)
         self.session = state.get("session")
         self.model = state.get("model")
@@ -956,7 +957,8 @@ class Run:
 
     def _one_agent(self, step: dict, entry: dict) -> tuple[bool, str | None, str | None]:
         spec = agent_spec(self.root, entry["agent"])
-        model = self._model(entry, spec)
+        # a family becomes its approved id, unless the environment the agent gets maps it itself
+        model = models.resolve(self._model(entry, spec), self.data_dir, self._environment(True))
         log = self.folder / "logs" / f"agent-{entry['id']}.log"
         error = None
         for attempt in range(1, AGENT_ATTEMPTS + 1):

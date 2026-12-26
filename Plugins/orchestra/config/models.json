@@ -1,0 +1,9 @@
+{
+  "_about": "The approved model id of each family: the only place a current model version is written. Agent files, packs and defaults name a family; a data folder keeps its own copy (<data>/models.json), seeded from this file, so a plugin update moves nobody. Every id here needs a price in rates.json.",
+  "families": {
+    "haiku": "claude-haiku-5-5",
+    "sonnet": "claude-sonnet-5-6",
+    "opus": "claude-opus-5-6",
+    "fable": "claude-fable-5-2"
+  }
+}

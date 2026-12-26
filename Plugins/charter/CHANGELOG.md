@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.2
+
+- **Agents name a model family, not a version.**
+- Needs Orchestra 0.81.0, which applies the approved model of each family. With Orchestra off, its agents run Claude Code's own latest model of their family.
+
 ## 0.6.1
 
 - **Security: only web and mail links.** A page links only http, https, mailto and relative addresses.

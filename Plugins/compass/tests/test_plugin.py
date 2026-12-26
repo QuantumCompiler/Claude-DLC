@@ -24,13 +24,13 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(self.plugin['name'], 'compass')
         self.assertEqual(self.market['plugins'][0]['name'], 'compass')
         self.assertEqual(self.market['name'], 'compass-local')
-        self.assertEqual(self.plugin['version'], '1.3.0')
+        self.assertEqual(self.plugin['version'], '1.3.1')
         self.assertEqual(self.market['plugins'][0]['version'], self.plugin['version'])
         self.assertEqual(self.persona['id'], 'compass')
 
     def test_depends_on_orchestra_and_allows_its_marketplace(self):
         self.assertEqual(self.plugin['dependencies'],
-                         [{'name': 'orchestra', 'marketplace': 'orchestra-local', 'version': '>=0.78.0'}])
+                         [{'name': 'orchestra', 'marketplace': 'orchestra-local', 'version': '>=0.81.0'}])
         self.assertEqual(self.market['allowCrossMarketplaceDependenciesOn'], ['orchestra-local'])
 
     def test_persona_declares_its_routine_job_and_files(self):

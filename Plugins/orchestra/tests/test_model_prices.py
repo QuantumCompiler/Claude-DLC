@@ -15,8 +15,8 @@ FULL_ID = re.compile(r"claude-[a-z]+-[0-9][0-9-]*[0-9]|claude-[a-z]+-[0-9]")
 
 
 def named_models() -> dict[str, list[str]]:
-    """{model id: [where it is named]} across agents' front matter, packs and Orchestra's default settings.
-    Aliases (`inherit`, `sonnet`) are Claude Code's to resolve and are left out."""
+    """{model id: [where it is named]} across the model registry, agents' front matter, packs and Orchestra's default
+    settings. Family names and `inherit` are left out: a family's id is the registry's."""
     found: dict[str, list[str]] = {}
 
     def add(value, where):
@@ -38,6 +38,8 @@ def named_models() -> dict[str, list[str]]:
             for value in node:
                 walk(value, where)
 
+    for family, model in json.loads((ROOT / "config" / "models.json").read_text())["families"].items():
+        add(model, f"orchestra/config/models.json {family}")
     for pack in PLUGINS.glob("*/packs/*.json"):
         walk(json.loads(pack.read_text()), str(pack.relative_to(PLUGINS)))
     for key, spec in json.loads((ROOT / "config" / "settings.default.json").read_text()).items():
@@ -54,7 +56,7 @@ class ModelPricesTest(unittest.TestCase):
         missing = {model: where for model, where in found.items() if not ledger.is_known_model(rates, model)}
         self.assertEqual(missing, {}, "add their prices to config/rates.json from the pricing page")
 
-    def test_a_pack_model_is_seen(self):
+    def test_a_registry_model_is_seen(self):
         self.assertIn("claude-opus-5-6", named_models())
 
 

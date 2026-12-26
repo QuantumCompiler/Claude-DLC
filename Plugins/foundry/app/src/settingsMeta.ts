@@ -56,7 +56,7 @@ export const S_GROUPS: SettingsGroup[] = [
   {
     title: 'Models',
     keys: ['hunter_model', 'reviewer_model'],
-    note: 'The hunter picks the skills; one reviewer runs per skill. Each choice runs the newest model of its family, named here as it is today.',
+    note: 'The hunter picks the skills; one reviewer runs per skill. Each choice runs the model Orchestra has approved for its family.',
   },
   {
     title: 'Review requests',

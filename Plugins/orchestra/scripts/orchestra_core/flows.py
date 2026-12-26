@@ -305,6 +305,7 @@ class _Run:
     def __init__(self, data_dir: Path, state: dict, settings: dict, agent_fn=None, check_fn=None, drive_fn=None,
                  price_fn=None):
         self.data_dir, self.state, self.settings = data_dir, state, settings
+        os.environ.setdefault("CLAUDE_PLUGIN_DATA", str(data_dir))  # run_agent reads the data folder, as in drive()
         self.agent_fn = agent_fn or runner.run_agent
         self.check_fn = check_fn or run_shell
         self.drive_fn = drive_fn or runner.drive
@@ -603,7 +604,7 @@ class _Run:
                                review_model=review_model)
             if box["data"].get("gate"):
                 box["data"]["gate"]["model"] = (self.settings.get("playbook.counsel_model") or review_model
-                                                or "claude-sonnet-5-6")
+                                                or "sonnet")
         node["child"] = {"session": session, "run": st["run_id"]}
         (pb.state_run_dir(st, self.data_dir) / "flow_run").write_text(self.state["run_id"] + "\n")
         self.save()

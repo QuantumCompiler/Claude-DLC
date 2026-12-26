@@ -2,7 +2,7 @@
 name: digest
 description: Answers one question about one large file with line numbers. Prompt: "FILE: <path>" "QUESTION: <q>".
 tools: Read, Grep
-model: claude-haiku-5-5
+model: haiku
 maxTurns: 8
 omitClaudeMd: true
 ---

@@ -15,7 +15,7 @@
     },
     "gate.read_min_bytes": {
       "default": 50000,
-      "comment": "Read gate (Task 04): a whole-file read of a text file at least this large is stopped once, with a suggestion to use Digest, Grep or a line range. 50 KB is about 12,000 tokens, about $0.10 written to the main model's cache on Opus 5.5; a stopped read costs one extra short turn (about $0.01)."
+      "comment": "Read gate (Task 04): a whole-file read of a text file at least this large is stopped once, with a suggestion to use Digest, Grep or a line range. 50 KB is about 12,000 tokens, about $0.10 written to the main model's cache on the main model; a stopped read costs one extra short turn (about $0.01)."
     },
     "gate.quiet_start_reads": {
       "default": 20,
@@ -26,11 +26,11 @@
       "comment": "Digest (Task 03): files shorter than this are read directly; Digest is not offered. Measured 2026-12-10 for one question in a fresh session: a wash at 42 lines, about 10% cheaper at 204 lines, 73% cheaper at 4,160 lines. 200 keeps a margin for answers that end in a full read anyway."
     },
     "digest.reader_model": {
-      "default": "claude-haiku-5-5",
-      "comment": "Digest (Task 03): the model behind the foundry:digest reader, the one seam for putting a different reader behind Digest. A full model id must match the agent file's model (Claude Code's per-call override takes only aliases); an alias (haiku, sonnet, opus, fable) is passed per call. Note: on this machine the alias 'haiku' resolved to Haiku 4.5, ten times Haiku 5.5's price."
+      "default": "haiku",
+      "comment": "Digest (Task 03): the model behind the foundry:digest reader, the one seam for putting a different reader behind Digest. A family name (haiku, sonnet, opus, fable) follows the approved model; a full id pins it (Orchestra's mod applies it when the reader starts)."
     },
     "digest.step_up_model": {
-      "default": "claude-sonnet-5-6",
+      "default": "sonnet",
       "comment": "Digest (Task 03): the mid-tier reader an unsure answer goes to once, before the main model opens the file. Same rule as digest.reader_model for ids and aliases."
     },
     "digest.cache_max_mb": {
@@ -85,12 +85,12 @@
       "comment": "Output filter (Task 04): saved full logs are kept up to this total size; the oldest are removed first."
     },
     "playbook.inventory_model": {
-      "default": "claude-haiku-5-5",
-      "comment": "Playbook (Task 05): informational; the inventory agent pins this model in Foundry's agents/inventory.md (a per-call model may only be an alias, and the alias 'haiku' ran Haiku 4.5 here)."
+      "default": "haiku",
+      "comment": "Playbook (Task 05): informational; Foundry's agents/inventory.md names this family, which follows the approved model."
     },
     "playbook.draft_model": {
-      "default": "claude-sonnet-5-6",
-      "comment": "Playbook (Task 05): informational; the draft agent pins this model in Foundry's agents/draft.md. Review and step-up run on the session's model (model: inherit)."
+      "default": "sonnet",
+      "comment": "Playbook (Task 05): informational; Foundry's agents/draft.md names this family, which follows the approved model. Review and step-up run on the session's model (model: inherit)."
     },
     "playbook.max_fix_rounds": {
       "default": 2,
@@ -106,7 +106,7 @@
     },
     "playbook.max_reviews": {
       "default": 1,
-      "comment": "Playbook (Task 05): how many times the strong model reviews. Each review on Opus 5.5 cost about $0.21 in the first measured run; a second review found only finer points of ECMAScript fidelity."
+      "comment": "Playbook (Task 05): how many times the strong model reviews. Each review on the main model cost about $0.21 in the first measured run; a second review found only finer points of ECMAScript fidelity."
     },
     "playbook.check_timeout_s": {
       "default": 1800,
@@ -138,7 +138,7 @@
     },
     "playbook.counsel_model": {
       "default": "",
-      "comment": "Playbook, review gate: the model Foundry's review runs on (its reviewers inherit it), as a full id. Empty: the calling session's model, as when the review ran in that session."
+      "comment": "Playbook, review gate: the model Foundry's review runs on (its reviewers inherit it). A family name follows the approved model; a full id pins it. Empty: the calling session's model, as when the review ran in that session."
     },
     "playbook.test_break_draft": {
       "default": false,

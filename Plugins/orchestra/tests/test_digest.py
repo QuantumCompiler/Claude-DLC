@@ -156,7 +156,9 @@ class HookTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def run_hook(self, kind, payload, **env):
-        e = {**os.environ, "CLAUDE_PLUGIN_DATA": str(self.data), "CLAUDE_PROJECT_DIR": str(self.project), **env}
+        mine = {k: v for k, v in os.environ.items()  # the person's own model mapping is not the test's
+                if not k.startswith("ANTHROPIC_DEFAULT_") and k != "CLAUDE_CODE_SUBAGENT_MODEL_FORCE"}
+        e = {**mine, "CLAUDE_PLUGIN_DATA": str(self.data), "CLAUDE_PROJECT_DIR": str(self.project), **env}
         e.pop("ORCHESTRA", None)
         e.update(env)
         out = subprocess.run([sys.executable, str(ROOT / "scripts" / "hook.py"), kind],
@@ -178,7 +180,7 @@ class HookTest(unittest.TestCase):
         q = "Which function returns 7 exactly?"
         out = self.run_hook("pre-agent", self.agent("big.cpp", q))
         self.assertEqual(out["permissionDecision"], "allow")
-        self.assertNotIn("model", out["updatedInput"])  # pinned full id in the agent file runs
+        self.assertEqual(out["updatedInput"]["model"], "haiku")  # the family is passed per call
         post = {**self.agent("big.cpp", q), "tool_response": {"content": [
             {"type": "text", "text": dg.format_answer({**ANSWER, "answer": "f7", "lines": "8"})}]}}
         self.run_hook("post-agent", post)
@@ -204,16 +206,18 @@ class HookTest(unittest.TestCase):
     def test_step_up_uses_step_up_model(self):
         out = self.run_hook("pre-agent", self.agent("big.cpp", "Which function returns 3?",
                                                      agent="foundry:digest-deep"))
-        self.assertNotIn("model", out["updatedInput"])
+        self.assertEqual(out["updatedInput"]["model"], "sonnet")
         self.assertIn("Sonnet 5.6", out["permissionDecisionReason"])
 
-    def test_alias_setting_passed_per_call_and_mismatch_declined(self):
+    def test_alias_setting_passed_per_call_and_full_id_left_to_the_mod(self):
         (self.data / "settings.json").write_text('{"digest.reader_model": "sonnet"}')
         out = self.run_hook("pre-agent", self.agent("big.cpp", "Which function returns 4?"))
         self.assertEqual(out["updatedInput"]["model"], "sonnet")
         (self.data / "settings.json").write_text('{"digest.reader_model": "claude-opus-5-5"}')
         out = self.run_hook("pre-agent", self.agent("big.cpp", "Which function returns 4?", tid="t2"))
-        self.assertIn("only accepts an alias", out["permissionDecisionReason"])
+        self.assertEqual(out["permissionDecision"], "allow")
+        self.assertNotIn("model", out["updatedInput"])
+        self.assertIn("Opus 5.5", out["permissionDecisionReason"])
 
     def test_declines(self):
         small = self.run_hook("pre-agent", self.agent("small.cpp", "Which function is the entry point?"))

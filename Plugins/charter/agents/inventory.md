@@ -2,7 +2,7 @@
 name: inventory
 description: Playbook stage; never call directly.
 tools: Read, Grep, Glob
-model: claude-haiku-5-5
+model: haiku
 maxTurns: 20
 omitClaudeMd: true
 ---

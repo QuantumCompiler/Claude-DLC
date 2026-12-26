@@ -118,7 +118,7 @@ class PackSteps(unittest.TestCase):
 
     def test_prepare_lists_one_strong_reviewer_that_reads_the_project_and_writes_only_the_run(self):
         agent, = self.prep['agents']
-        self.assertEqual((agent['agent'], agent['required'], agent['model']), ('challenge', True, 'claude-opus-5-6'))
+        self.assertEqual((agent['agent'], agent['required'], agent['model']), ('challenge', True, 'opus'))
         self.assertEqual(self.prep['write_dir'], str(self.run_dir))
         self.assertEqual(self.prep['read_dirs'], [str(self.root.resolve())])   # the engine refuses the write folder as a read folder too
         self.assertTrue(str(self.run_dir / 'findings.json') in agent['prompt'])

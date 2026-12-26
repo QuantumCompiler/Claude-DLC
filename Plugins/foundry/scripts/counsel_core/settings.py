@@ -3,7 +3,7 @@ import json
 import re
 import tomllib
 
-from . import MODES, paths
+from . import MODES, paths, project_key  # project_key is a copy: Shared/projects/sync.py writes it
 from .model_names import model_name  # a copy: Shared/models/sync.py writes it
 
 DEFAULTS = {
@@ -24,13 +24,9 @@ AUTO_LIMITS = ('1', '3', '5', '10', '20', '50', '100')
 SWITCH = ('on', 'off')
 SIGNATURE_MAX = 200
 
-# The Agent tool's model choices, most capable first; inherit means the session's own model. The Agent tool takes
-# a family, not a version: each runs that family's newest model. ALIAS_IDS says which that is today; update it when
-# a new version comes out. MODEL_NAMES is what people read.
+# The model choices, most capable first; inherit means the session's own model. Each choice is a family: it runs the
+# model Orchestra has approved for it, which describe() reads from <hub>/models.json to name the choice.
 MODELS = ('inherit', 'fable', 'opus', 'sonnet', 'haiku')
-ALIAS_IDS = {'fable': 'claude-fable-5-2', 'opus': 'claude-opus-5-6', 'sonnet': 'claude-sonnet-5-6',
-             'haiku': 'claude-haiku-5-5'}
-MODEL_NAMES = {'inherit': 'Same as this session', **{alias: model_name(i) for alias, i in ALIAS_IDS.items()}}
 # The settings the settings pane shows, in its order.
 PANE_KEYS = ('mode', 'routine', 'hunter_model', 'reviewer_model', 'gitlab_hosts', 'signature', 'inbox', 'inbox_every', 'auto_daily_limit',
              'phone_access', 'phone_writes', 'phone_port')
@@ -113,6 +109,20 @@ def _options(key: str) -> list | None:
     return None
 
 
+def _model_names() -> dict:
+    """What people read for each choice: the family with its version when Orchestra's approved model is known, else
+    just the family's name."""
+    approved = {}
+    try:
+        hub = project_key.hub_root(paths.data_dir())
+        if hub:
+            approved = dict(json.loads((hub / 'models.json').read_text())['approved'])
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    names = {family: model_name(approved.get(family) or family) for family in MODELS if family != 'inherit'}
+    return {'inherit': 'Same as this session', **names}
+
+
 def describe() -> dict:
     """Every setting the pane shows, with its value, default, whether the file sets it and its choices."""
     s = load()
@@ -123,7 +133,7 @@ def describe() -> dict:
         kind = 'text' if key in TEXT_KEYS + PORT_KEYS else 'list' if options is None else 'choice'
         row = {'key': key, 'kind': kind, 'value': s[key], 'default': DEFAULTS[key], 'set': key in set_keys, 'options': options}
         if key in ('hunter_model', 'reviewer_model'):
-            row['labels'] = dict(MODEL_NAMES)
+            row['labels'] = _model_names()
         rows.append(row)
     return {'file': str(_file()), 'settings': rows}
 

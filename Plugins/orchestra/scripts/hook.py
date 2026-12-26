@@ -45,6 +45,8 @@ concurrency = _Lazy("concurrency")
 dg = _Lazy("digest")
 gate = _Lazy("gate")
 gates = _Lazy("gates")
+ledger = _Lazy("ledger")
+models = _Lazy("models")
 names = _Lazy("model_names")  # a copy: Shared/models/sync.py writes it
 plan_limit = _Lazy("plan_limit")
 pb = _Lazy("playbook")
@@ -137,6 +139,7 @@ def pre_agent(ctx: Ctx) -> None:
     except dg.DigestRequestError as exc:
         ctx.log(part="digest", action="declined", reason="model_setting", detail=str(exc)[:160])
         return deny(str(exc) + " Read the file directly for now.")
+    model = models.resolve(model, ctx.data_dir, os.environ)  # the cache is keyed by the model, not the family
     fingerprint = dg.file_fingerprint(path)
     key = dg.cache_key(fingerprint, question, model, version)
     cache = dg.Cache(ctx.data_dir, s["digest.cache_max_mb"])
@@ -159,7 +162,7 @@ def pre_agent(ctx: Ctx) -> None:
     ctx.log(part="digest", action="cache_miss", tier=tier, file=dg.rel(path, ctx.project), lines=lines,
             bytes=path.stat().st_size, model=model, tool_use_id=ctx.payload.get("tool_use_id"))
     if override is None:
-        ti_out = {k: v for k, v in ti.items() if k != "model"}  # let the agent file's pinned model run
+        ti_out = {k: v for k, v in ti.items() if k != "model"}  # the mod applies a full id when the agent starts
     else:
         ti_out = {**ti, "model": override}
     emit("PreToolUse", permissionDecision="allow",
@@ -455,6 +458,7 @@ def subagent_stop(ctx: Ctx) -> None:
     """A stage agent stopped: take its final message. In the background this is the only way its
     result reaches Orchestra; in the foreground it is kept until the Agent tool's own result arrives."""
     release_session(ctx)
+    check_model(ctx)
     if ctx.payload.get("agent_type") not in pb.stage_agents():
         return
     state = pb.load(ctx.data_dir, ctx.session)
@@ -479,6 +483,57 @@ def subagent_stop(ctx: Ctx) -> None:
                 pb.give_back_pending(st)
             return
         pending["stash"] = {"agent_id": agent_id, "text": text}
+
+
+def _call_model(ctx: Ctx, transcript: Path) -> tuple[bool, str | None]:
+    """(whether the Agent call that started this sub-agent was found, the model it asked for). An Orchestra hook
+    decides the model of a Digest reader and a playbook stage, so what their call asked for does not count."""
+    agent = ctx.payload.get("agent_type")
+    if agent in dg.READERS or agent in pb.stage_agents():
+        return True, None
+    tool_use_id = ledger.agent_meta(transcript.with_suffix(".meta.json")).get("toolUseId")
+    main = ctx.payload.get("transcript_path")
+    if not tool_use_id or not main:
+        return False, None
+    with open(main) as fh:
+        for line in fh:
+            if tool_use_id not in line:
+                continue
+            content = (json.loads(line).get("message") or {}).get("content")
+            for block in content if isinstance(content, list) else []:
+                if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("id") == tool_use_id:
+                    return True, (block.get("input") or {}).get("model")
+    return False, None
+
+
+def check_model(ctx: Ctx) -> None:
+    """Say so when an agent of these plugins did not run the model it should have, whatever the cause. It never
+    blocks, and any failure is silent."""
+    try:
+        agent = str(ctx.payload.get("agent_type") or "")
+        path = ctx.payload.get("agent_transcript_path")
+        if agent.partition(":")[0] not in models.PLUGINS or not path:
+            return
+        ran = sorted({c.model for c in ledger.read_calls(Path(path), agent) if c.model})
+        found, asked = _call_model(ctx, Path(path))
+        try:
+            wanted = models.for_agent(agent, asked, ctx.data_dir, ctx.project, os.environ)["model"]
+        except models.ModelError as exc:
+            print(json.dumps({"systemMessage": f"Orchestra could not set the model of {agent}: {exc}"}))
+            return
+        if not wanted:
+            return
+        wrong = [m for m in ran if not models.same(wanted, m)]
+        if not found:
+            # the call may have named another family's model, which cannot be seen: only another version counts
+            wrong = [m for m in wrong if models.family_of(m) == models.family_of(wanted)]
+        if not wrong:
+            return
+        ctx.log(part="models", action="not_applied", agent=agent, wanted=wanted, ran=wrong)
+        print(json.dumps({"systemMessage": f"{agent} ran on {', '.join(names.model_name(m) for m in wrong)}, not "
+                                           f"{names.model_name(wanted)}: Orchestra could not set its model."}))
+    except Exception:
+        pass
 
 
 def _handback_text(msg: dict) -> str:
@@ -762,6 +817,12 @@ def session_start(ctx: Ctx) -> None:
 
     packs.write_engine_json(ctx.data_dir)
     parts = []
+    try:  # seeds <data>/models.json and the hub's copy other plugins read
+        broken: list = []
+        models.approved(ctx.data_dir, broken)
+        parts.extend(f"Orchestra: {text}" for text in broken)
+    except Exception:
+        _log_error("session-start models")
     try:
         if ctx.settings.get("flavor.enabled"):
             from orchestra_core import flavor, project_key  # only a session start needs them

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.3
+
+- **Agents name a model family, not a version.**
+- Needs Orchestra 0.81.0, which applies the approved model of each family. With Orchestra off, its agents run Claude Code's own latest model of their family.
+
 ## 1.0.2
 
 - **A higher cap reaches the design run.** `/atelier:review` passes a `--max-usd` you give it on to the run. The $2
