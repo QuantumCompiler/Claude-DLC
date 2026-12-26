@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.82.0
+
+- **Orchestra looks for new models once a week.** It reads three public Anthropic pages (models, prices, the Claude Code version a model needs), sends no key and nothing about you, and records what is newer as a proposal. It never switches a model; the next session says one line about it. Settings has the switch and a Check now button.
+- A page that cannot be read or does not look as expected changes nothing, and the error is shown.
+- A fast call on a model found this way is priced as an estimate, and marked as one.
+
 ## 0.81.2
 
 - The approvals rule no longer stops commands that only search, show or write documents about approvals. Recording one is still blocked, and the stop now names its gate call so it can be reported.

@@ -4,19 +4,24 @@ Agent files, packs and defaults name a family (haiku, sonnet, opus, fable). The 
 <data>/models.json, seeded once from config/models.json, so a plugin update that changes the shipped value moves
 nobody. An exact id written by a user or a project is a pin and is never moved.
 
+The same file holds what the last check for new models found (key `check`, written by discovery.py).
+
 Standard library only. No model calls.
 """
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import re
 import sys
 import tempfile
+from decimal import Decimal
 from pathlib import Path
 
 from . import project_key as pkey  # a copy: Shared/projects/sync.py writes it
+from .model_names import model_name  # a copy: Shared/models/sync.py writes it
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 SHIPPED_FILE = PLUGIN_ROOT / "config" / "models.json"
@@ -29,6 +34,11 @@ SETTING_OF = {"foundry:digest": "digest.reader_model", "foundry:digest-deep": "d
 
 _FAMILY = re.compile(r"(haiku|sonnet|opus|fable)(\[1m\])?")
 _AGENT_NAME = re.compile(r"[A-Za-z0-9_-]+")
+_VERSIONED = re.compile(r"claude-(haiku|sonnet|opus|fable)-(\d{1,2})(?:-(\d{1,2}))?(?:-\d{8})?(?:\[1m\])?")
+# The id of a model a check may record: no date, no suffix.
+MODEL_ID = re.compile(r"claude-(haiku|sonnet|opus|fable)-\d{1,2}(-\d{1,2})?")
+PRICE_KINDS = ("input", "cache_write_5m", "cache_write_1h", "cache_read", "output")
+MAX_PRICE = Decimal(1000)  # dollars per million tokens: anything above is not a price
 
 
 class ModelError(Exception):
@@ -66,6 +76,86 @@ def _read(path: Path) -> tuple[dict | None, str | None]:
     if not isinstance(held, dict) or any(f in held and not (isinstance(held[f], str) and held[f]) for f in FAMILIES):
         return None, "has an 'approved' that is not {family: model id}"
     return data, None
+
+
+def read(data_dir: Path | str) -> tuple[dict | None, str | None]:
+    """<data>/models.json as _read gives it. Nothing is written."""
+    return _read(Path(data_dir) / FILE_NAME)
+
+
+def update(data_dir: Path | str, change) -> bool:
+    """Rewrites <data>/models.json as change(data) returns it, one writer at a time. False, with nothing written, when
+    the file is broken or `change` returns None. Raises OSError."""
+    folder = Path(data_dir)
+    folder.mkdir(parents=True, exist_ok=True)
+    with open(folder / "models.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        data, _ = _read(folder / FILE_NAME)
+        new = None if data is None else change(data)
+        if new is None:
+            return False
+        _write_json(folder / FILE_NAME, new)
+    return True
+
+
+def version_of(model_id: str) -> tuple | None:
+    """(major, minor) of a model id, or None when it is not of the usual form."""
+    found = _VERSIONED.fullmatch(model_id or "")
+    return (int(found[2]), int(found[3] or 0)) if found else None
+
+
+def price_tier(raw) -> dict | None:
+    """{kind: Decimal} of one set of prices, or None when any is missing or they cannot be prices: each over 0 and at
+    most MAX_PRICE, cache_read < input <= cache_write_5m <= cache_write_1h, and output >= input."""
+    try:
+        p = {k: Decimal(str(raw[k])) for k in PRICE_KINDS}
+    except (KeyError, TypeError, ValueError, ArithmeticError):
+        return None
+    if not all(v.is_finite() and 0 < v <= MAX_PRICE for v in p.values()):
+        return None
+    if not (p["cache_read"] < p["input"] <= p["cache_write_5m"] <= p["cache_write_1h"] and p["output"] >= p["input"]):
+        return None
+    return p
+
+
+def found_entries(data: dict) -> dict:
+    """{id: entry} of what the last check recorded in models.json's `check`, prices as Decimals. An entry that is not
+    well formed is left out."""
+    check = data.get("check")
+    held = check.get("models") if isinstance(check, dict) else None
+    out = {}
+    for model_id, entry in held.items() if isinstance(held, dict) else []:
+        match = MODEL_ID.fullmatch(model_id)
+        prices = price_tier(entry)
+        if not match or prices is None or entry.get("family") != match[1]:
+            continue
+        minimum = entry.get("min_claude")
+        row = {"family": match[1], **prices, "min_claude": minimum if isinstance(minimum, str) else None}
+        if "long_prompt" in entry:
+            long_prices, over = price_tier(entry["long_prompt"]), entry.get("long_prompt_tokens")
+            if long_prices is None or not isinstance(over, int) or isinstance(over, bool) or over <= 0:
+                continue
+            row.update(long_prompt=long_prices, long_prompt_tokens=over)
+        out[model_id] = row
+    return out
+
+
+def approved_prices(data_dir: Path | str) -> dict:
+    """{id: entry as rates.json writes one} of the approved models the last check priced, marked `found`. A broken
+    models.json gives none. Nothing is written."""
+    data, _ = read(data_dir)
+    if not data:
+        return {}
+    approved_ids = set(data.get("approved", {}).values())
+    out = {}
+    for model_id, row in found_entries(data).items():
+        if model_id not in approved_ids:
+            continue
+        entry = {"name": f"Claude {model_name(model_id)}", "found": True, **{k: row[k] for k in PRICE_KINDS}}
+        if "long_prompt" in row:
+            entry["long_prompt"] = {"over_tokens": row["long_prompt_tokens"], **row["long_prompt"]}
+        out[model_id] = entry
+    return out
 
 
 def approved(data_dir: Path | str | None, problems: list | None = None) -> dict:

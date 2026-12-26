@@ -13,6 +13,8 @@ export type Session = {
   end?: string
   calls?: number | string
   total_usd?: number | string | null
+  /** Calls whose price is an estimate (the ledger leaves the key out when there are none). */
+  estimated_calls?: number
   error?: string
   by_model_usd: Record<string, number | string>
   by_agent: Record<string, { usd: number | string; models?: unknown }>
@@ -44,6 +46,12 @@ export function figure(s: Session): number | undefined {
 }
 
 export const cost = (s: Session): number => figure(s) ?? 0
+
+/** What follows a dollar figure made of these sessions: " est." when any of it is an estimate. Token counts are
+ * never estimates, so Usage mode has no mark. */
+export function estMark(sessions: Pick<Session, 'total_usd' | 'estimated_calls' | 'error'>[], unit: Unit = 'api'): string {
+  return unit === 'api' && sessions.some(s => !s.error && num(s.estimated_calls) > 0) ? ' est.' : ''
+}
 
 export function startOf(s: Session): Date | undefined {
   const t = s.start ?? s.last

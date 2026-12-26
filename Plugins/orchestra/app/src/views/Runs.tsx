@@ -1,12 +1,13 @@
-import { BarList, Card, EmptyState, Grid, Mono, PageHeader, RunsList, Stack, StackedColumns, StatCard, barRows, dayColumns, topSeries, type ChartSeries, type RunRow } from '@ink/react'
+import { BarList, Banner, Card, EmptyState, Grid, Mono, PageHeader, RunsList, Stack, StackedColumns, StatCard, barRows, dayColumns, topSeries, type ChartSeries, type RunRow } from '@ink/react'
 import { Loader } from '../Loader'
 import { runHref, usePoll, useScoped, type Loaded } from '../lib'
 import { UnitToggle, useUnit } from '../unit'
+import { estMark } from './costsView'
 import { dateOf } from './dayList'
 
 type Row = RunRow & { parent?: string }
 export type RunsAnswer = { runs: Row[] }
-type Cost ={ session: string; last?: string; total_usd?: number }
+type Cost ={ session: string; last?: string; total_usd?: number; estimated_calls?: number }
 
 export type { RunRow }
 export const openRun = (r: RunRow) => { location.hash = runHref(r) }
@@ -63,6 +64,8 @@ export function Runs({ embedded = false, loaded }: { embedded?: boolean; loaded?
                   <BarList title="Runs by project" rows={barRows({ items: d.runs, key: projectOf, series: projectSeries })} format={n => String(n)} />
                 </Grid>
               </Card>
+              {/* the shared list formats its own day totals, so an estimate is marked above it */}
+              {estMark(costs.data?.sessions ?? [], unit) ? <Banner tone="info">Some day totals are estimates (est.): fast calls on a model with no fast price.</Banner> : null}
               {/* the list's day totals are dollars: in Usage mode they are left out (null = not in) */}
               <RunsList rows={d.runs.map(forList)} costs={unit === 'usage' ? null : costs.data?.sessions ?? null} onOpen={openRun}
                 storageKey="orchestra-runs" previousOpen={false} empty="No playbook runs yet." />

@@ -28,13 +28,14 @@ def _runs(data_dir: Path) -> dict:
 
 
 def _cost(data_dir: Path) -> dict:
-    total = Decimal(0)
+    total, estimated = Decimal(0), 0
     for row in views.costs(data_dir)["sessions"]:
         try:
             total += Decimal(str(row["total_usd"]))
         except (KeyError, InvalidOperation):  # a session the ledger could not price
             continue
-    return {"usd": float(total)}
+        estimated += row.get("estimated_calls", 0)
+    return {"usd": float(total), **({"estimated_calls": estimated} if estimated else {})}
 
 
 def summary(data_dir: Path) -> dict:

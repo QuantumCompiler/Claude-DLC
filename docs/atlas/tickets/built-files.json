@@ -1,11 +1,11 @@
 {
  "plugin": "0.6.2",
- "commit": "1bebae430035f6122e87cfd1e6d6a0d0ef9e469f",
- "sources": "adf820dc45b365aea841692c297e26a6b6a7ad6f1ea28a807a2189333759ef77",
+ "commit": "4922a6a089c21a0f7e6dd48854eea6abe94739a0",
+ "sources": "b5f4d3ce0690c68de49886c38d2cb71d887779c6e6924575996eaab0338ce3ec",
  "summary": {
-  "closed": 81,
+  "closed": 82,
   "total": 125,
-  "building": "Models 1.0",
+  "building": "Product 1.0",
   "needs_you": 0
  },
  "files": [

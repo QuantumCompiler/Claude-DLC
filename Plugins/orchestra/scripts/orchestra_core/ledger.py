@@ -9,9 +9,12 @@ Each assistant message record carries the model and a `usage` block. A message
 with several content blocks is written as several records with the same
 message id and the same usage, so usage is counted once per message id.
 
-Every price comes from config/rates.json. Anything the reader cannot price
-(unknown model, missing field, unexpected record shape) is an error that names
-the problem: never a silent zero, never a guessed price.
+Every price comes from config/rates.json, except those of an approved model it
+does not list yet: they are what the last check for new models read from the
+pricing page (<data>/models.json). Anything the reader cannot price (unknown
+model, missing field, unexpected record shape) is an error that names the
+problem: never a silent zero. The one guess, a fast call on such a found model,
+is marked as an estimate.
 """
 
 from __future__ import annotations
@@ -22,6 +25,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 
+from . import models as registry
 from .model_names import model_with_id  # a copy: Shared/models/sync.py writes it
 from .settings import PLUGIN_ROOT
 
@@ -51,7 +55,21 @@ def load_rates(path: Path = RATES_FILE) -> dict:
             missing = [k for k in KINDS if k not in tier]
             if missing:
                 raise LedgerError(f"rates for {model_with_id(model_id)} lack {', '.join(missing)}")
+    _add_approved(rates)
     return rates
+
+
+def _add_approved(rates: dict) -> None:
+    """The approved models rates.json lacks, at the prices the last check read (the data folder of
+    CLAUDE_PLUGIN_DATA). rates.json always wins. Whatever is wrong with models.json changes nothing."""
+    data_dir = os.environ.get("CLAUDE_PLUGIN_DATA")
+    if not data_dir:
+        return
+    try:
+        for model_id, entry in registry.approved_prices(data_dir).items():
+            rates["models"].setdefault(model_id, entry)
+    except Exception:
+        pass
 
 
 def model_rates(rates: dict, model: str) -> dict:
@@ -224,10 +242,24 @@ def read_calls(path: Path, agent: str) -> list[Call]:
 # ---------------------------------------------------------------- pricing
 
 
+def _fast_unpriced(call: Call, rates: dict) -> bool:
+    """A fast call on a model found by a check: the check reads no fast prices."""
+    if call.speed != "fast" or not is_known_model(rates, call.model):
+        return False
+    entry = model_rates(rates, call.model)
+    return bool(entry.get("found")) and "fast" not in entry
+
+
+def is_estimate(call: Call, rates: dict) -> bool:
+    """Whether what price_call gives for this call is an estimate rather than the model's own price."""
+    return not is_known_model(rates, call.model) or _fast_unpriced(call, rates)
+
+
 def price_call(call: Call, rates: dict, estimate: bool = False) -> dict:
     """Dollar cost of one call by token kind, as Decimals. A model with no entry raises, unless `estimate` is set:
-    then the call is priced at the dearest model's entry (its fast tier for a fast call, if it has one)."""
-    estimated = estimate and not is_known_model(rates, call.model)
+    then the call is priced at the dearest model's entry (its fast tier for a fast call, if it has one). A fast call
+    on a model found by a check is always priced that way (see is_estimate)."""
+    estimated = _fast_unpriced(call, rates) or (estimate and not is_known_model(rates, call.model))
     entry = dearest_rates(rates) if estimated else model_rates(rates, call.model)
     if call.speed == "fast":
         if "fast" not in entry and not estimated:
@@ -312,6 +344,7 @@ class Breakdown:
     calls: int = 0
     start: str = ""
     end: str = ""
+    estimated_calls: int = 0  # priced as an estimate (is_estimate)
 
     def as_dict(self) -> dict:
         def money(d):
@@ -331,6 +364,7 @@ class Breakdown:
             "by_kind_usd": money(self.by_kind),
             "tokens_by_kind": dict(self.tokens_by_kind),
             "tokens_by_model_kind": {m: dict(v) for m, v in self.tokens_by_model.items()},
+            **({"estimated_calls": self.estimated_calls} if self.estimated_calls else {}),
         }
 
 
@@ -354,6 +388,7 @@ def cost_of_calls(calls: list[Call], rates: dict) -> Breakdown:
         c = sum(cost.values(), zero)
         b.total += c
         b.calls += 1
+        b.estimated_calls += is_estimate(call, rates)
         b.by_model[call.model] = b.by_model.get(call.model, zero) + c
         agent = b.by_agent.setdefault(call.agent, {"models": set(), "cost": zero})
         agent["models"].add(call.model)

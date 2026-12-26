@@ -4,7 +4,7 @@
 export type MobileState = {
   phone: { on: boolean; port: number; addresses: string[] }
   runs: { running: number; last: { title: string; result: string; started: string }[] }
-  cost: { usd: number }
+  cost: { usd: number; estimated_calls?: number }
   error: string | null
 }
 
@@ -45,7 +45,7 @@ export function mobileLines(s: MobileState | undefined, failure: string | undefi
   }
   lines.push({ kind: 'text', text: `${runningText(s.runs.running)}.` })
   for (const r of s.runs.last) lines.push({ kind: 'text', text: `${r.title}: ${r.result}` })
-  lines.push({ kind: 'text', text: `Cost of recent sessions: ${dollars(s.cost.usd)}` })
+  lines.push({ kind: 'text', text: `Cost of recent sessions: ${dollars(s.cost.usd)}${s.cost.estimated_calls ? ' est.' : ''}` })
   const why = failure ?? s.error
   if (why !== null && why !== undefined) lines.push({ kind: 'text', text: `Could not read the summary: ${why}` })
   return lines

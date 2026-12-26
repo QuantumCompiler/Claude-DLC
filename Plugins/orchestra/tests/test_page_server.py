@@ -179,7 +179,7 @@ class SettingsPageServerTest(unittest.TestCase):
         self.assertEqual(self.call('POST', '/api/settings', {'scope': 'everyone', 'set': {}})[0], 400)
 
     def test_read_only_pages_need_the_token(self):
-        for path in ('/api/home', '/api/runs', '/api/costs', '/api/measurements', '/api/activity', '/api/plan-limits'):
+        for path in ('/api/home', '/api/runs', '/api/costs', '/api/measurements', '/api/activity', '/api/plan-limits', '/api/models'):
             self.assertEqual(self.call('GET', path, token=False)[0], 403, path)
             self.assertEqual(self.call('GET', path)[0], 200, path)
         self.assertEqual(self.call('GET', '/api/run?session=..&run=x')[0], 404)
@@ -303,6 +303,65 @@ class UnexpectedErrorTest(unittest.TestCase):
         log = (data / 'logs' / 'page-server.log').read_text()
         self.assertIn('KeyError', log)
         self.assertIn('Traceback', log)
+
+
+class ModelsRouteTest(unittest.TestCase):
+    """GET /api/models and POST /api/models/check, in process, with the fetch replaced: no network."""
+
+    def setUp(self):
+        import threading
+        from http.server import ThreadingHTTPServer
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        import page_server as ps
+        from orchestra_core import phone
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        data = Path(tmp.name) / 'data'
+        data.mkdir()
+        self.asked = []
+
+        def offline(url):
+            self.asked.append(url)
+            raise ps.discovery.DiscoveryError('offline')
+        old = ps.discovery.fetch
+        ps.discovery.fetch = offline
+        self.addCleanup(setattr, ps.discovery, 'fetch', old)
+
+        def serve(*extra):
+            port_box = [0]
+            server = ThreadingHTTPServer(('127.0.0.1', 0), ps.make_handler('tok', '', port_box, data, None, [0.0], *extra))
+            server.daemon_threads = True
+            port_box[0] = server.server_address[1]
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+            return port_box[0]
+
+        self.port = serve()
+        self.phone_port = serve(['127.0.0.1'], phone.Attempts())
+        self.cookie = 'orchestra=' + phone.secret(data)['cookie']
+
+    def call(self, method, path, port, headers):
+        c = http.client.HTTPConnection('127.0.0.1', port, timeout=20)
+        c.request(method, path, body=b'{}' if method == 'POST' else None,
+                  headers={'Host': f'127.0.0.1:{port}', **headers})
+        r = c.getresponse()
+        body = json.loads(r.read())
+        c.close()
+        return r.status, body
+
+    def test_check_now_records_the_failure_and_the_status_shows_it(self):
+        token = {'X-Token': 'tok'}
+        status, body = self.call('GET', '/api/models', self.port, token)
+        self.assertEqual((status, body['checked_at'], body['proposals']), (200, None, []))
+        status, body = self.call('POST', '/api/models/check', self.port, token)
+        self.assertEqual((status, body['ok'], body['error']), (200, False, 'offline'))
+        self.assertIsNotNone(body['checked_at'])
+
+    def test_check_now_needs_the_token_and_is_refused_to_the_phone(self):
+        self.assertEqual(self.call('POST', '/api/models/check', self.port, {})[0], 403)
+        self.assertEqual(self.call('POST', '/api/models/check', self.phone_port, {'Cookie': self.cookie})[0], 403)
+        self.assertEqual(self.asked, [])
 
 
 class OpenArtifactTest(unittest.TestCase):

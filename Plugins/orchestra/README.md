@@ -370,6 +370,8 @@ Agent files, job packs and defaults name a model **family** (`haiku`, `sonnet`, 
 - With Orchestra off (the plugin disabled, or mods disabled), agents run Claude Code's own latest model of their family. This is the one exception to "nothing switches without your yes".
 - When an agent did not run the model it should have, whatever the cause, you are told as it stops, and `/orchestra:info why` lists it.
 
+**Looking for new models.** At most once a week, at a session start (and on **Check now** on the Settings page, or `orchestra.py models check`), Orchestra reads three public pages: the [models overview](https://platform.claude.com/docs/en/about-claude/models/overview.md) and [pricing](https://platform.claude.com/docs/en/about-claude/pricing.md) pages and Claude Code's [model settings page](https://code.claude.com/docs/en/model-config.md). The requests are plain GETs that send nothing about you, your project or your computer. A newer model is proposed (`orchestra.py models status`, the Settings page, one line at a session start); **it is never switched**. A model you have approved that `config/rates.json` does not list yet is priced from what the check read. To turn the weekly check off, set `{"models.check_weekly": false}` in your settings.
+
 ## Switch one part off
 
 `digest.enabled` and `gatekeeper.enabled` (both `true` by default) turn Digest or Gatekeeper off on their own, in `<data folder>/settings.json` or `<project>/.claude/orchestra.json`. `/orchestra:info status` shows every threshold in force and where it comes from. All settings, with their reasons, are in [config/settings.default.json](config/settings.default.json). The measured result is in [REPORT.md](REPORT.md).

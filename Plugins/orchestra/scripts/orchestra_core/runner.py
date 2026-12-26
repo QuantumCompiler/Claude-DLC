@@ -782,7 +782,7 @@ def price_sessions(sessions, rates: dict | None = None, projects: Path | None = 
             for c in calls:
                 c_usd = sum(ledger.price_call(c, rates, True).values(), zero)
                 cost += c_usd
-                if not ledger.is_known_model(rates, c.model):
+                if ledger.is_estimate(c, rates):
                     guessed += c_usd
         except (ledger.LedgerError, OSError):
             unknown.append(sid)
@@ -791,7 +791,7 @@ def price_sessions(sessions, rates: dict | None = None, projects: Path | None = 
         if guessed:
             estimated_usd += guessed
             estimated.append(sid)
-        elif any(not ledger.is_known_model(rates, c.model) for c in calls):
+        elif any(ledger.is_estimate(c, rates) for c in calls):
             estimated.append(sid)
     return {"usd": total, "estimated_usd": estimated_usd, "estimated": estimated, "unknown": unknown}
 
@@ -808,7 +808,7 @@ def unpriced_models(sessions, rates: dict | None = None, projects: Path | None =
             calls = _session_calls(sid, "main", projects)
         except (ledger.LedgerError, OSError):
             continue
-        found.update(c.model for c in calls if not ledger.is_known_model(rates, c.model))
+        found.update(c.model for c in calls if ledger.is_estimate(c, rates))
     return sorted(found)
 
 

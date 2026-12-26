@@ -42,6 +42,7 @@ if __name__ == "__main__" and pycheck.too_old():  # before any import that needs
 from orchestra_core import appdata, conduct, controller, events, flows, ledger, packs, playbook, routines, runner, runs, servers, statusbar  # noqa: E402
 from orchestra_core import automation  # noqa: E402
 from orchestra_core import digest as dg  # noqa: E402
+from orchestra_core import discovery  # noqa: E402
 from orchestra_core import flavor  # noqa: E402
 from orchestra_core import gates  # noqa: E402
 from orchestra_core import mobile  # noqa: E402
@@ -110,6 +111,9 @@ def _print_breakdown(b: ledger.Breakdown) -> None:
         count = b.tokens_by_kind.get(kind if kind != "web_search" else "web_searches", 0)
         unit = "searches" if kind == "web_search" else "tokens"
         print(f"  {kind:<16} {count:>12,} {unit:<8} {usd(cost):>10}")
+    if b.estimated_calls:
+        print(f"Includes an estimate: {b.estimated_calls} fast call(s) on a model with no fast price, priced at the "
+              "dearest model's rates.")
 
 
 def cmd_cost(args) -> int:
@@ -782,6 +786,40 @@ def cmd_model_for(args) -> int:
     return 0
 
 
+def _print_models(state: dict) -> None:
+    print(f"Weekly check for new models: {'on' if state['enabled'] else 'off'}")
+    if state["checked_at"] is None:
+        print("Last check: never")
+    else:
+        when = datetime.fromtimestamp(state["checked_at"]).strftime("%Y-%m-%d %H:%M")
+        print(f"Last check: {when}{'' if state['ok'] else ', failed'}")
+    if state["error"]:
+        print(f"Problem: {state['error']}")
+    for p in state["proposals"]:
+        print(f"{p['proposed_name']} is available (you run {p['current_name']}).")
+        for name, price in ((p["proposed_name"], p["proposed_price"]), (p["current_name"], p["current_price"])):
+            if price:
+                print(f"  {name}: ${price['input']} input, ${price['output']} output per million tokens")
+        if p["min_claude"]:
+            print(f"  Needs Claude Code {p['min_claude']} or later.")
+    if not state["proposals"]:
+        print("No newer model to propose.")
+
+
+def cmd_models(args) -> int:
+    """`models check` reads the pages for new models; `models status` shows what is known. Neither switches one."""
+    data_dir = cfg.resolve_data_dir(args.data)
+    project = _project(args)
+    if args.action == "check":
+        if args.scheduled and not (discovery.enabled(data_dir, project) and discovery.due(data_dir)):
+            return 0
+        checked = discovery.check(data_dir)
+        _print_models(discovery.status(data_dir, project))
+        return 0 if checked["ok"] else 1
+    _print_models(discovery.status(data_dir, project))
+    return 0
+
+
 def data_dir_of(args) -> Path:
     return cfg.resolve_data_dir(args.data)
 
@@ -1050,6 +1088,10 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("model-for", help="JSON: the model an agent is to run on (used by the mod)")
     p.add_argument("--agent", required=True, help="<plugin>:<name>")
     p.add_argument("--model", help="the model the call itself asked for")
+    p = sub.add_parser("models", help="look for new models, or show what was found; never switches one")
+    p.add_argument("action", choices=["check", "status"])
+    p.add_argument("--scheduled", action="store_true",
+                   help="with check: only when models.check_weekly is on and the last check is over a week old")
     p = sub.add_parser("probe", help="TEMPORARY: the phone probe's log (used by the mod); --read prints its last 40 lines")
     p.add_argument("--line", help="a line to append, with a timestamp")
     p.add_argument("--read", action="store_true", help="print the log's last 40 lines")
@@ -1140,6 +1182,8 @@ def main(argv: list[str] | None = None) -> int:
         args.rest = extra
     elif extra:
         parser.error(f"unrecognized arguments: {' '.join(extra)}")
+    if args.data and not os.environ.get("CLAUDE_PLUGIN_DATA"):  # where ledger.load_rates looks for found models
+        os.environ["CLAUDE_PLUGIN_DATA"] = str(Path(args.data).expanduser())
     handlers = {"status": cmd_status, "cost": cmd_cost, "record": cmd_record, "compare": cmd_compare,
                 "playbook-start": cmd_playbook_start, "implement-start": cmd_build_start, "build-start": cmd_build_start,
                 "run-start": cmd_run_start,
@@ -1152,7 +1196,7 @@ def main(argv: list[str] | None = None) -> int:
                 "flow-report": cmd_flow_report,
                 "playbook-next": cmd_playbook_next, "tune": cmd_tune, "why": cmd_why,
                 "app-data": cmd_app_data, "statusbar": cmd_statusbar, "mobile": cmd_mobile, "probe": cmd_probe, "conduct": cmd_conduct, "routines": cmd_routines, "verify": cmd_verify, "info": cmd_info, "settings": cmd_settings, "servers": cmd_servers,
-                "flavor": cmd_flavor, "model-for": cmd_model_for}
+                "flavor": cmd_flavor, "model-for": cmd_model_for, "models": cmd_models}
     try:
         return handlers[args.command](args)
     except (cfg.SettingsError, ledger.LedgerError, models.ModelError) as exc:

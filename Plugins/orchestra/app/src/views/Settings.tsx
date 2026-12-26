@@ -25,6 +25,21 @@ type Described = {
   remote: boolean
   problems?: string[]
 }
+type Price = { input: string; output: string } | null
+type ModelsState = {
+  enabled: boolean
+  checked_at: number | null
+  ok: boolean | null
+  error: string | null
+  proposals: {
+    family: string
+    current_name: string
+    proposed_name: string
+    current_price: Price
+    proposed_price: Price
+    min_claude: string | null
+  }[]
+}
 type Scope = 'user' | 'project'
 type Status = { text: string; kind: 'ok' | 'bad' } | null
 
@@ -39,6 +54,7 @@ const GROUPS: { title: string; test: (k: string) => boolean }[] = [
   { title: 'Status line names', test: k => k.startsWith('roles.') },
   { title: 'Display', test: k => k.startsWith('display.') },
   { title: 'Gates', test: k => k.startsWith('gates.') },
+  { title: 'Models', test: k => k.startsWith('models.') },
   { title: 'Tuning', test: () => true },
 ]
 
@@ -59,6 +75,7 @@ const LABELS: Record<string, string> = {
   'roles.main': 'Main session', 'roles.reader': 'Reader', 'roles.deep_reader': 'Step-up reader', 'roles.inventory': 'Inventory',
   'roles.draft': 'Draft', 'roles.strong_draft': 'Stepped-up draft', 'roles.review': 'Review',
   'display.unit': 'Show costs as', 'display.period': 'Time unit of the charts',
+  'models.check_weekly': 'Look for new models each week',
 }
 
 const CHOICE_LABELS: Record<string, string> = {
@@ -82,6 +99,52 @@ function sourceText(row: Row): string {
 
 function plural(n: number): string {
   return `${n} change${n === 1 ? '' : 's'}`
+}
+
+function priceText(price: Price): string {
+  return price ? `$${price.input} input, $${price.output} output per million tokens` : 'price not known'
+}
+
+/** When new models were last looked for, "Check now", and what is newer than the approved ones. Nothing is switched. */
+function ModelCheck({ remote }: { remote: boolean }) {
+  const [state, setState] = useState<ModelsState | null>(null)
+  const [failure, setFailure] = useState<string | null>(null)
+  const [checking, setChecking] = useState(false)
+
+  useEffect(() => {
+    let live = true
+    get<ModelsState>('api/models').then(
+      s => { if (live) setState(s) },
+      (e: Error) => { if (live) setFailure('Could not read the model check: ' + e.message) },
+    )
+    return () => { live = false }
+  }, [])
+
+  function check() {
+    setChecking(true)
+    setFailure(null)
+    post<ModelsState>('api/models/check', {})
+      .then(setState, (e: Error) => setFailure('Could not check: ' + e.message))
+      .finally(() => setChecking(false))
+  }
+
+  return (
+    <Stack gap={2}>
+      <Stack row gap={2} align="center" wrap>
+        {!remote && <Button size="s" busy={checking} disabled={checking} onClick={check}>Check now</Button>}
+        {state && <span>{state.checked_at === null ? 'Not checked yet.' : `Last checked ${new Date(state.checked_at * 1000).toLocaleString()}.`}</span>}
+      </Stack>
+      {failure && <Banner tone="bad">{failure}</Banner>}
+      {state?.error && <Banner tone="warn"><span style={{ overflowWrap: 'anywhere' }}>{state.error}</span></Banner>}
+      {state?.proposals.map(p => (
+        <span key={p.family}>
+          {p.proposed_name} is available (you run {p.current_name}). {p.proposed_name}: {priceText(p.proposed_price)}. {p.current_name}: {priceText(p.current_price)}.
+          {p.min_claude ? ` Needs Claude Code ${p.min_claude} or later.` : ''}
+        </span>
+      ))}
+      {state && state.checked_at !== null && state.proposals.length === 0 && <span>No newer model to propose.</span>}
+    </Stack>
+  )
 }
 
 export function Settings() {
@@ -254,7 +317,10 @@ export function Settings() {
                   </Banner>
                 ) : (
                   <Card>
-                    <Stack gap={5}>{buckets[i].map(line)}</Stack>
+                    <Stack gap={5}>
+                      {buckets[i].map(line)}
+                      {g.title === 'Models' && <ModelCheck remote={remote} />}
+                    </Stack>
                   </Card>
                 )}
               </CollapsibleSection>

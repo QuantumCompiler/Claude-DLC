@@ -3,7 +3,7 @@ import { Loader } from '../Loader'
 import { usePoll, useScoped, when } from '../lib'
 import { PlanLimitsCard, UnitToggle, formatCost, useUnit } from '../unit'
 import { CostPerDay, hasMoney } from './Costs'
-import { figureIn } from './costsView'
+import { estMark, figureIn } from './costsView'
 import type { Session } from './costsView'
 import { openRun } from './Runs'
 import type { RunRow } from './Runs'
@@ -12,7 +12,7 @@ type HomeData = {
   version: string
   enabled: boolean
   parts: Record<string, boolean>
-  latest: { total_usd?: number; name?: string; last?: string; error?: string; tokens_by_kind?: Record<string, number> } | null
+  latest: { total_usd?: number; estimated_calls?: number; name?: string; last?: string; error?: string; tokens_by_kind?: Record<string, number> } | null
   runs: RunRow[]
   runs_total: number
   phone: { urls: string[]; code: string } | null
@@ -40,7 +40,7 @@ export function Home() {
                 <StatCard label="Orchestra" value={d.enabled ? 'On' : 'Off'} note={<>version <Mono>{d.version}</Mono> · {parts}</>} />
                 <StatCard
                   label="Latest session"
-                  value={figure === undefined ? 'no figure' : <Mono>{formatCost(figure, unit)}</Mono>}
+                  value={figure === undefined ? 'no figure' : <Mono>{formatCost(figure, unit) + estMark(latest ? [latest] : [], unit)}</Mono>}
                   note={note}
                 />
                 <StatCard label="Playbook runs" value={<Mono>{String(d.runs_total)}</Mono>} note="kept in the data folder" />
