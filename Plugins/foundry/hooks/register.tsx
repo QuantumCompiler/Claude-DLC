@@ -254,6 +254,18 @@ async function openInPane($: EngineInterface, url: string, reload: boolean): Pro
   }
 }
 
+/** An address that opens the page once: the one it started with is used up after its first opening. */
+async function freshUrl($: EngineInterface, p: PageServer): Promise<string> {
+  try {
+    const got = await $.http.fetch(`${p.base}/api/link`, { headers: { 'X-Token': p.token }, timeoutMs: 5000 })
+    const url = (JSON.parse(got.text) as { url?: unknown }).url
+    if (got.ok && typeof url === 'string') return url
+  } catch {
+    // the address it started with
+  }
+  return p.url
+}
+
 /**
  * Shows a view of the app and brings it into sight. An app already open in a tab goes to the view by itself;
  * the mod then brings that tab forward, or opens the app in a new one, through the browser pane's own tools,
@@ -266,10 +278,11 @@ async function showView($: EngineInterface, view: View): Promise<{ text: string;
   const name = view === 'reviews/new' ? 'New Review' : view.startsWith('reviews/routines') ? 'Routines & Skills' : VIEW_NAMES[view.split('/')[0] ?? ''] ?? 'Foundry'
   // An open page moves to the view at once by itself; the pane's tools only bring it into sight.
   const open = await pageOpen($, p)
-  if (await openInPane($, `${p.url}#/${view}`, !open)) {
+  const url = await freshUrl($, p)
+  if (await openInPane($, `${url}#/${view}`, !open)) {
     return { text: `Foundry: ${open ? 'showing' : 'opened'} ${name}`, isTextDisplayOnly: true }
   }
-  runAfterCommand($, 'foundry:info', `open ${p.url}#/${view}${open ? ' already-open' : ''}`)
+  runAfterCommand($, 'foundry:info', `open ${url}#/${view}${open ? ' already-open' : ''}`)
   return { text: `Foundry: ${open ? 'showing' : 'opening'} ${name}`, isTextDisplayOnly: true }
 }
 
@@ -618,7 +631,7 @@ export const register: Register = on => {
       if (word !== '') return next(e)
       const p = await startApp($)
       const py = await locatePython($)
-      const ran = await $.process.run([py.path, `${py.root}/scripts/counsel.py`, 'info', '--desktop', p.url], { env: py.env, timeoutMs: 15_000 })
+      const ran = await $.process.run([py.path, `${py.root}/scripts/counsel.py`, 'info', '--desktop', await freshUrl($, p)], { env: py.env, timeoutMs: 15_000 })
       if (ran.exitCode !== 0) return next(e)
       return { text: ran.stdout.trim() }
     } catch (error) {

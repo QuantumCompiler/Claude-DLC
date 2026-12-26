@@ -6,6 +6,8 @@ A second listener, on a fixed port, serves the same pages read only. A phone typ
 
 from __future__ import annotations
 
+import os
+import secrets
 from pathlib import Path
 
 from ink_server import phone as shared
@@ -29,6 +31,25 @@ def wanted(data_dir: Path) -> tuple[bool, int]:
 def secret(data_dir: Path) -> dict:
     """The code and the cookie value, made once and kept, readable by you only."""
     return shared.secret(data_dir / FILE)
+
+
+def page_key(data_dir: Path) -> str:
+    """The second half of the phone's sign-in, made once and kept like the code. The page is handed it when it signs
+    in and keeps it where only this address's own page can read it; a request needs it and the cookie both, since a
+    cookie is sent to every port of this computer."""
+    file = data_dir / "phone-page.key"
+    try:
+        found = file.read_text().strip()
+        if len(found) >= 32:
+            return found
+    except OSError:
+        pass
+    made = secrets.token_urlsafe(32)
+    file.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w') as out:
+        out.write(made)
+    return made
 
 
 def names() -> list[str]:

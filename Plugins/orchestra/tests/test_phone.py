@@ -78,11 +78,13 @@ class PhoneServerTest(unittest.TestCase):
         self.proc.stdout.close()
         self.tmp.cleanup()
 
-    def call(self, method, path, body=None, host=None, cookie=None):
+    def call(self, method, path, body=None, host=None, cookie=None, key=True):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=20)
         headers = {"Host": host or self.host}
         if cookie:
             headers["Cookie"] = cookie
+            if key:
+                headers["X-Token"] = phone.page_key(self.data)  # what the signed-in page sends
         c.request(method, path, body=body, headers=headers)
         r = c.getresponse()
         out = (r.status, r.read().decode(), r.getheader("Set-Cookie"))
@@ -95,13 +97,16 @@ class PhoneServerTest(unittest.TestCase):
         code = phone.secret(self.data)["code"]
         wrong = f"{(int(code) + 1) % 10**6:06d}"
         self.assertEqual(self.call("POST", "/signin", f"code={wrong}")[0], 403)
-        status, _, cookie = self.call("POST", "/signin", f"code={code}")
-        self.assertEqual(status, 303)
+        status, page, cookie = self.call("POST", "/signin", f"code={code}")
+        self.assertEqual(status, 200)
+        self.assertIn(f'content="{phone.page_key(self.data)}"', page)
         cookie = cookie.split(";")[0]
         status, body, _ = self.call("GET", "/api/home", cookie=cookie)
         self.assertEqual(status, 200)
         self.assertIsNone(json.loads(body)["phone"])
         self.assertNotIn(code, body)
+        self.assertEqual(self.call("GET", "/api/home", cookie=cookie, key=False)[0], 403)  # the cookie alone
+        self.assertIn('action="/signin"', self.call("GET", "/signin", cookie=cookie)[1])
         self.assertIn('content=""', self.call("GET", "/", cookie=cookie)[1])
         save = json.dumps({"scope": "user", "set": {"enabled": "off"}})
         self.assertEqual(self.call("POST", "/api/settings", save, cookie=cookie)[0], 403)

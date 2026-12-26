@@ -101,46 +101,45 @@ class AppServerTest(unittest.TestCase):
         c.close()
         return r.status, r.getheader('Location'), r.getheader('Set-Cookie'), body
 
-    def test_the_token_link_leaves_a_cookie_and_the_app_lives_at_counsel_review(self):
-        self.assertTrue(self.url.startswith(f'http://127.0.0.1:{self.port}/?t='))
+    def test_a_link_hands_the_page_its_token_once_and_leaves_no_cookie(self):
+        self.assertTrue(self.url.startswith(f'http://127.0.0.1:{self.port}/?k='))
+        self.assertNotIn(self.token, self.url)  # the token is never in an address
         self.assertEqual(self.home, f'http://127.0.0.1:{self.port}/counsel-review')
-        # The token link: a cookie only this address can read, then the clean address.
-        status, where, cookie, _ = self.raw(f'/?t={self.token}')
-        self.assertEqual((status, where), (302, '/counsel-review'))
-        self.assertEqual(cookie, f'counsel_review={self.token}; Path=/; Max-Age=34560000; HttpOnly; SameSite=Strict')
-        jar = f'counsel_review={self.token}'
-        status, _, _, page = self.raw('/counsel-review', cookie=jar)
-        self.assertEqual(status, 200)
+        link = self.url[len(f'http://127.0.0.1:{self.port}'):]
+        status, _, cookie, page = self.raw(link)
+        self.assertEqual((status, cookie), (200, None))
         self.assertIn(f'content="{self.token}"', page)
+        self.assertIn('<meta name="keep" content="1">', page)  # the page keeps it in its own origin's storage
         self.assertNotIn('__BUILD__', page)  # the page knows its version, to reload into a new one
         self.assertIn('<div id="root">', page)  # the React app; its views come from files under /assets/
         self.assertIn('<title>Foundry</title>', page)
-        self.assertEqual(self.raw('/', cookie=jar)[:2], (302, '/counsel-review'))
-        self.assertEqual(self.raw('/counsel-review?t=' + self.token)[:2], (302, '/counsel-review'))
-        # No cookie, a wrong one, or another host: no page, and no token in what comes back.
-        for path, c, host in [('/counsel-review', None, None), ('/counsel-review', 'counsel_review=nope', None),
-                              ('/', None, None), ('/?t=wrong', None, None),
-                              ('/counsel-review', jar, 'evil.example:80')]:
-            status, _, set_cookie, body = self.raw(path, cookie=c, host=host)
-            self.assertIn(status, (401, 403), path)
-            self.assertIsNone(set_cookie)
+        # Used once, made up, missing, or an old token in the address: the page, with nothing in it.
+        self.assertEqual(self.raw(link)[:3], (302, '/counsel-review', None))
+        for path in ('/counsel-review', '/counsel-review?k=1.x.y', '/counsel-review?t=' + self.token):
+            status, _, set_cookie, body = self.raw(path)
+            self.assertEqual((status, set_cookie), (200, None), path)
             self.assertNotIn(self.token, body)
-        self.assertIn('Run <code>/foundry:info open</code>', self.raw('/counsel-review')[3])
-        # The API still wants the token itself; the cookie alone isn't enough.
-        self.assertEqual(self.call('GET', '/api/overview', token=False)[0], 403)
+        self.assertEqual(self.raw('/')[:2], (302, '/counsel-review'))
+        self.assertEqual(self.raw('/counsel-review', host='evil.example:80')[0], 403)
+        # A running page or the mod asks for the next link.
+        fresh = self.call('GET', '/api/link')[1]['url']
+        self.assertIn(f'content="{self.token}"', self.raw(fresh[len(f'http://127.0.0.1:{self.port}'):])[3])
+        self.assertEqual(self.call('GET', '/api/link', token=False)[0], 403)
         self.assertEqual(self.call('GET', '/api/overview', host='evil.example:80')[0], 403)
-        self.assertEqual(self.raw('/counsel-review', cookie=jar, host=f'localhost:{self.port}')[0], 200)
+
+    def test_the_cookie_an_older_version_left_is_taken_away(self):
+        status, where, cookie, body = self.raw('/counsel-review', cookie=f'counsel_review={self.token}')
+        self.assertEqual((status, where), (302, '/counsel-review'))
+        self.assertEqual(cookie, 'counsel_review=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict')
+        self.assertNotIn(self.token, body)
 
     def test_the_old_classic_address_is_an_unknown_path(self):
-        jar = f'counsel_review={self.token}'
-        for c, host in [(None, None), ('counsel_review=nope', None), (jar, None), (jar, 'evil.example:80')]:
-            status, _, set_cookie, body = self.raw('/counsel-review/classic', cookie=c, host=host)
+        for path, host in [('/counsel-review/classic', None), ('/counsel-review/classic', 'evil.example:80')]:
+            status, _, set_cookie, body = self.raw(path, host=host)
             self.assertIn(status, (403, 404))
             self.assertIsNone(set_cookie)
             self.assertNotIn(self.token, body)
             self.assertNotIn('<div id="root">', body)
-        # Not even the token link makes it a page.
-        self.assertIn(self.raw('/counsel-review/classic?t=' + self.token)[0], (403, 404))
 
     def policy(self, path, cookie):
         c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=10)
@@ -151,8 +150,7 @@ class AppServerTest(unittest.TestCase):
         return r.getheader('Content-Security-Policy')
 
     def test_the_page_runs_no_inline_script(self):
-        jar = f'counsel_review={self.token}'
-        policy = self.policy('/counsel-review', jar)
+        policy = self.policy('/counsel-review', 'other=1')
         script = [d for d in policy.split(';') if d.strip().startswith('script-src')][0]
         self.assertEqual(script.strip(), "script-src 'self'")
         self.assertNotIn("'unsafe-inline'", script)
@@ -408,20 +406,32 @@ class AddressTest(unittest.TestCase):
         self.assertIn('needs a Claude Code session', answer['error'])
         self.assertEqual(call('GET', '/api/projects')[1]['projects'], [])
 
+    def test_the_token_is_changed_once_after_the_update(self):
+        saved = Path(self.tmp.name) / 'data' / 'app.json'
+        saved.parent.mkdir(parents=True, exist_ok=True)
+        port = free_port()
+        saved.write_text(json.dumps({'port': port, 'token': 'T' * 32}))  # as an older version wrote it
+        first, info = self.start()
+        self.assertEqual(info['port'], port)  # the address stays
+        self.assertNotEqual(info['token'], 'T' * 32)
+        first.kill()
+        first.wait()
+        self.assertEqual(self.start()[1]['token'], info['token'])  # only once
+
     def test_the_address_stays_and_moves_to_the_newest_server(self):
         port = free_port()
         a, first = self.start('--port', str(port), '--owner', 'one')
         self.assertEqual((first['port'], first['fixed']), (port, True))
         saved = Path(self.tmp.name) / 'data' / 'app.json'
         self.assertEqual(saved.stat().st_mode & 0o777, 0o600)
-        self.assertEqual(json.loads(saved.read_text()), {'port': port, 'token': first['token']})
+        self.assertEqual(json.loads(saved.read_text()), {'port': port, 'token': first['token'], 'v': 2})
         # Another live session: it gets a free port of its own, and the first keeps the address.
         _, other = self.start('--owner', 'two')
         self.assertEqual((other['fixed'], other['token']), (False, first['token']))
         self.assertNotEqual(other['port'], port)
         # The same session again (a reload): the old server steps aside, and the address is the same.
         _, again = self.start('--owner', 'one')
-        self.assertEqual((again['url'], again['fixed']), (first['url'], True))
+        self.assertEqual((again['home'], again['fixed']), (first['home'], True))
         self.assertEqual(a.wait(10), 0)
         # A page that was on the old server gets the new one's state at once, not after a long wait.
         t = time.monotonic()
@@ -430,7 +440,7 @@ class AddressTest(unittest.TestCase):
         # A server whose session ended (its mod gone quiet) gives the address up too.
         time.sleep(1.2)
         _, after = self.start('--owner', 'three', '--gone', '1')
-        self.assertEqual((after['url'], after['fixed']), (first['url'], True))
+        self.assertEqual((after['home'], after['fixed']), (first['home'], True))
 
 if __name__ == '__main__':
     unittest.main()

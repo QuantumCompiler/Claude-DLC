@@ -93,7 +93,7 @@ def stop() -> dict:
 def open_app() -> dict:
     info = start()
     a = _address()
-    url = f"http://127.0.0.1:{info['port']}/?t={a['token']}"
+    url = page_server.link_url(info['port'], a['token'])
     opener = 'open' if sys.platform == 'darwin' else 'xdg-open'
     subprocess.run([opener, url], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return info | {'opened': f"http://127.0.0.1:{info['port']}{page_server.HOME}"}
