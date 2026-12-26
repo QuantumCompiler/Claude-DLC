@@ -1,0 +1,41 @@
+# Runs every plugin's Python tests on a pull request that changes Plugins/** (or this workflow).
+# All five run, not only the changed one, because some suites compare plugins with each other: Charter's
+# compares its agents and packs with Foundry's and parses its routines with Orchestra's code.
+# Not run here: context-budget.yml (always-loaded text), orchestra-typecheck.yml (the TypeScript app),
+# ink-mod.yml (Ink's own tests and the vendored copies) and counsel-review-store.yml (the store).
+name: plugin tests
+
+on:
+  pull_request:
+    paths:
+      - 'Plugins/**'
+      - '.github/workflows/plugin-tests.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugin-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: ${{ matrix.plugin }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        plugin: [orchestra, foundry, charter, atelier, compass]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run the unit tests
+        working-directory: Plugins/${{ matrix.plugin }}
+        run: python3 -m unittest discover -s tests
+      - name: Run Charter's build checks
+        if: matrix.plugin == 'charter'
+        working-directory: Plugins/charter
+        run: python3 tests/run.py

@@ -201,7 +201,7 @@ class Pack(unittest.TestCase):
         for agent in pack['agents'].values():
             text = (K / 'agents' / f'{agent}.md').read_text()
             self.assertIn(f'name: {agent}\n', text)
-            self.assertIn('description: Orchestra playbook stage only; never call directly.\n', text)
+            self.assertIn('description: Playbook stage; never call directly.\n', text)
 
     def test_the_manifests_depend_on_orchestra(self):
         plugin = json.loads((K / '.claude-plugin/plugin.json').read_text())
