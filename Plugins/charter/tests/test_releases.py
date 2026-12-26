@@ -1,6 +1,6 @@
 """Releases, the home page and the section pages of a files source, as the reference atlas draws them.
 Temporary folders only; each project is a git repository made in one, with no global git settings and no network."""
-import json, pathlib, re, subprocess, sys, unittest
+import json, os, pathlib, re, subprocess, sys, unittest, unittest.mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import test_files_source as T
@@ -392,6 +392,29 @@ class SovereignMatchTests(ReleaseBase):
         text = ''.join(p.read_text() for p in (out / 'tickets').glob('*.json'))
         self.assertIn('<dt>Opened</dt><dd>2026-01-01</dd>', text); self.assertIn('<dt>Closed</dt><dd>2026-01-05</dd>', text)
         self.assertNotIn('<dt>Updated</dt>', text)
+
+
+class SharedVersionTests(ReleaseBase):
+    """Releases with one version number keep the order of releases.md, whatever Python's hash seed."""
+    CFG = {'release_pattern': r'^\D*(\d+)\.(\d+)(?:\.(\d+))?$'}
+    RELEASES = '# Releases\n' + ''.join(f'\n## {n} 1.0\nstate: current\n\nWords.\n' for n in ('Zeta', 'Alpha', 'Mid', 'Beta'))
+
+    def building(self, tickets):
+        seen = set()
+        for seed in ('0', '1', '2', '3', '4', '5'):
+            with unittest.mock.patch.dict(os.environ, {'PYTHONHASHSEED': seed}):
+                self.setUp()
+                _, _, out = self.build(tickets, self.CFG, releases=self.RELEASES)
+            seen.add(json.loads((out / 'tickets' / 'built-files.json').read_text())['summary']['building'])
+        return seen
+
+    def test_the_first_in_releases_md_is_being_built(self):
+        tickets = {n: ticket(n, release=f'{name} 1.0') for n, name in enumerate(('Alpha', 'Zeta', 'Mid'), 1)}
+        self.assertEqual(self.building(tickets), {'Zeta 1.0'})
+
+    def test_the_one_with_work_under_way_is_being_built(self):
+        tickets = {1: ticket(1, release='Zeta 1.0'), 2: ticket(2, release='Mid 1.0', flags='[in-progress]')}
+        self.assertEqual(self.building(tickets), {'Mid 1.0'})
 
 
 if __name__ == '__main__':

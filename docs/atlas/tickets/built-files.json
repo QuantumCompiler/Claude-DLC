@@ -1,11 +1,11 @@
 {
- "plugin": "0.6.2",
- "commit": "2f42c47e8849ac91a3b8a3e68431201404156037",
+ "plugin": "0.6.3",
+ "commit": "85ea14f31bd026f8949d6bfdb7227aeb8cc92db2",
  "sources": "a5b273fbb9205790c4bab6cebc641d44b9e157c8eea8364c1278ddce532076e2",
  "summary": {
   "closed": 83,
   "total": 125,
-  "building": "Foundry Pentest 1.0",
+  "building": "Product 1.0",
   "needs_you": 0
  },
  "files": [
