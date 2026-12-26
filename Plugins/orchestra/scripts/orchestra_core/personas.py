@@ -124,3 +124,44 @@ def routine_files(pid: str) -> dict[str, Path]:
 
 def skill_files(pid: str) -> dict[str, Path]:
     return {**files(pid, "build-skills", ".md"), **files(pid, "implementation-skills", ".md")}  # build-skills: the old name
+
+
+def aliases() -> tuple[dict[str, tuple[str, str]], list[str]]:
+    """The routine aliases every installed persona declares in its `persona.json` (`"aliases": {"old": "new"}`, both
+    `<persona>:<routine>`): old name -> (new name, the persona that declares it), and the problems found. An alias with
+    a bad name, one that points at itself, or an old name two personas claim is a problem and is not in the table.
+    A target that is itself an old name (a chain, or a loop) is a problem too, but the alias is still followed, once."""
+    table: dict[str, tuple[str, str]] = {}
+    claims: dict[str, list[str]] = {}
+    problems: list[str] = []
+    for pid in installed():
+        root = find(pid)
+        try:
+            given = json.loads((root / "persona.json").read_text()).get("aliases") if root else None
+        except (OSError, ValueError, AttributeError):
+            given = None
+        if given is None:
+            continue
+        if not isinstance(given, dict):
+            problems.append(f"Persona {pid!r}: 'aliases' in its persona.json must be a table of old name to new name.")
+            continue
+        for old, new in given.items():
+            if not (persona_of(old) and isinstance(new, str) and persona_of(new)):
+                problems.append(f"Persona {pid!r}: alias {old!r} to {new!r} must be <persona>:<routine> to "
+                                "<persona>:<routine>.")
+            elif old == new:
+                problems.append(f"Persona {pid!r}: alias {old!r} points at itself.")
+            else:
+                claims.setdefault(old, []).append(pid)
+                table[old] = (new, pid)
+    for old, who in claims.items():
+        if len(who) > 1:
+            problems.append(f"Alias {old!r} is claimed by more than one persona ({', '.join(sorted(who))}); "
+                            "only one may rename it.")
+            del table[old]
+    for old, (new, pid) in sorted(table.items()):
+        if new in table:
+            kind = "a loop" if table[new][0] == old else "a chain"
+            problems.append(f"Alias {old!r} to {new!r} (persona {pid!r}) is {kind}: {new!r} is itself renamed to "
+                            f"{table[new][0]!r}. Point {old!r} at the final name.")
+    return table, problems

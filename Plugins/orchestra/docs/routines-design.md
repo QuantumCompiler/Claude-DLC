@@ -143,6 +143,32 @@ shell-quoted (`shlex.quote`), when the routine is loaded (`routines.load`); a pr
 text as it is. An implementation's rules come from the project's own documents and change with them, so they belong in
 the repository.
 
+### Aliases: an old routine name that still works (0.75.0)
+
+A persona's `persona.json` may rename routines it took over: `"aliases": {"charter:idea-to-spec": "compass:idea-to-spec"}`
+(old name to new name, both `<persona>:<routine>`). A project that names the old routine keeps working:
+
+- **A name no routine has** is looked up in the aliases of every installed persona, once (never a chain). The new routine
+  runs, and the run's start output says `charter:idea-to-spec is now called compass:idea-to-spec: running ... Use ... from
+  now on.` A flow step's `run` and a conduct routine's `build_routine` are followed in the same way.
+- **A routine that still exists under the old name wins.** While the old persona keeps its routine, the alias is not used (the
+  deprecation window); remove the routine to make the alias take over.
+- **An alias to a persona that is not installed or not in `personas.enabled` fails**, naming the persona and what to do
+  (install the plugin, or add the id to `personas.enabled`); an alias to a routine the target does not have fails too.
+- **`routines check`** reports an alias that is not `<persona>:<routine>` to `<persona>:<routine>`, one that points at
+  itself, a chain or a loop (the target is itself an old name), an old name that two personas claim (neither is followed),
+  and an alias of an enabled persona whose target is missing or switched off.
+
+## What `owns` does (checked 0.75.0)
+
+`persona.json` `owns` is a list of path globs for the files a persona writes ([personas-design](../../../docs/personas-design.md),
+"Files a persona owns"). **Nothing reads it.** No Orchestra, Foundry, Charter or Atelier code opens that key (searched in
+every script, hook and app source); it is a statement for people and for the design docs, checked by no gate, flow or
+build. A persona's routine can write any file its build is given. So `owns` is not enforced: Atelier's `docs/design/**` and
+the Ink paths planned for it are a promise, not a limit. Enforcing it (a build or gate that fails when a run changes a file
+outside the persona's `owns` and the files the user named) is a separate piece of work: ticket text drafted for the user in
+the notes of the session that wrote this.
+
 ## Commands
 
 - `/orchestra:routines`: list the routines and skills this project can use, and where each comes from, with the
@@ -295,7 +321,7 @@ input = { job = "{item}", files = "src" }
 and `_`, unique) and exactly one of `run`, `agent`, `check` or `ask`, and may have `needs` (ids of earlier steps),
 `for_each` (`"<earlier id>.outputs"`, which implies that id in `needs`), `input` (string values; `run` and `agent`
 only), `tier` (`cheap` by default, or `strong`; `agent` only), `on_fail` (`stop` by default, or `continue`) and
-`check_timeout` (30 to 14400 seconds, 600 by default; `check` only).
+`check_timeout` (30 to 14400 seconds, 600 by default; `check` only) and, on an `ask` step, `options` (below).
 
 **What a step does.** `run` of an implementation routine is a normal one-turn implementation, in the flow's process: `input.job` is the job
 file, `input.files` the files (comma-separated), and any other input key is written into a job file in the run's folder
@@ -305,6 +331,15 @@ named implementation skill (its Rules and Inventory sections, then the input as 
 agent for `cheap` and its strong draft agent for `strong`; a failed attempt is tried once more, and its outputs are the
 files `git status` shows as changed by it. `check` runs each command in the repository and stops at the first that
 fails. `ask` pauses the run.
+
+**Choices in `ask` (0.75.0).** Before 0.75.0 an `ask` took any text as its answer, and only `no` was special. An `ask` step may now
+have `options = ["A", "B", "stop"]`: two or more different, non-empty strings. `flow-wait` prints them, and
+`flow-resume --answer` takes one of them (matched without regard to case or spaces and stored as the option's own text).
+An answer that is not an option is refused with an error and the run keeps waiting, unchanged. `stop` always ends the run,
+listed or not (the step is `skipped` with the note `declined`, the flow `stopped`; it cannot be resumed). With options, `no` is
+just a word that must be an option. A later step reads the choice as `{<id>.answer}`. If that step's answer is missing or is
+not one of the options (a state file that was damaged), the step fails: a missing or unreadable answer is never a choice or an
+approval. An `ask` with no `options` works as before: any answer, `no` ends it.
 
 **Placeholders.** In `input` values, `ask` text and `check` commands: `{name}` is an input of the flow (`--input
 name=value`), `{item}` the current item of `for_each`, `{<id>.outputs}` a step's outputs joined with spaces (with
@@ -330,7 +365,7 @@ One flow runs at a time per repository.
 
 **Pausing.** An `ask` step pauses the whole tree: the run is `paused`, its question is in the state and the process
 ends. `flow-resume --answer` carries on. An answer of `no` marks the step `skipped` with the note `declined` and ends
-the flow `stopped`; it cannot be resumed. Only `ask` steps pause: an implementation or agent step cannot ask. A `fail` or
+the flow `stopped`; it cannot be resumed. (With `options`, the end is `stop` instead of `no`.) Only `ask` steps pause: an implementation or agent step cannot ask. A `fail` or
 `stopped` run can be resumed too: steps that passed are not run again, a step left `running` is run again from its
 start, and a stop for steps or budget stays stopped until the setting or the routine's budget allows more.
 

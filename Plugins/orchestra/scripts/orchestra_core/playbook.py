@@ -530,7 +530,7 @@ def _routine_rules(opts: dict, root: Path, cwd: Path, rp: Path | None, data_dir:
         raise PlaybookError(str(exc)) from None
     info = {"name": routine["name"], "source": routine["source"], "path": routine["path"],
             "skills": [s["name"] for s in used], "left_out": left, "job_path": str(jp) if jp else None,
-            "_routine": routine}
+            "notice": routine.get("notice"), "_routine": routine}
     return rules, info
 
 
@@ -558,6 +558,8 @@ def routine_lines(state: dict) -> list[str]:
     if not r:
         return []
     out = [f"Routine: {r['name']} ({r['source']}); implementation skills: {', '.join(r['skills']) or 'none'}"]
+    if r.get("notice"):
+        out.append(f"  {r['notice']}")
     if r.get("left_out"):
         out.append(f"  left out by their 'when' (no file in the area matches): {', '.join(r['left_out'])}")
     return out

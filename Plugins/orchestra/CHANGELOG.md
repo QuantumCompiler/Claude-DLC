@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.75.0
+
+- **Persona aliases.** A persona's `persona.json` may map an old routine name to a new one:
+  `"aliases": {"charter:idea-to-spec": "compass:idea-to-spec"}`. A name no routine has runs the new routine and the
+  run's start output says which name replaces it. A routine that still exists under the old name wins over the alias. An alias to a
+  persona that is not installed or not enabled fails, naming the persona and what to enable. `routines check` reports a
+  bad alias, a loop, a chain, two personas claiming one old name, and a missing or switched-off target.
+- **Choices in `ask`.** A flow's `ask` step takes `options = ["A", "B", "stop"]`: the answer must be one of them (anything
+  else is refused and the run keeps waiting), `stop` ends the run, and a later step reads the choice as `{<id>.answer}`.
+  A missing or unreadable answer fails that step; it is never a choice. An `ask` without `options` is unchanged.
+- **`owns` written down.** `docs/routines-design.md` says what `persona.json` `owns` does: nothing reads it yet.
+
 ## 0.74.0
 
 - **Any persona can supply a review gate.** `review_gate` takes more lines after Foundry's: `foundry sovereign` then
