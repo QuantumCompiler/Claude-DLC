@@ -24,7 +24,7 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(self.plugin['name'], 'compass')
         self.assertEqual(self.market['plugins'][0]['name'], 'compass')
         self.assertEqual(self.market['name'], 'compass-local')
-        self.assertEqual(self.plugin['version'], '1.2.3')
+        self.assertEqual(self.plugin['version'], '1.3.0')
         self.assertEqual(self.market['plugins'][0]['version'], self.plugin['version'])
         self.assertEqual(self.persona['id'], 'compass')
 
@@ -35,7 +35,7 @@ class ManifestTests(unittest.TestCase):
 
     def test_persona_declares_its_routine_job_and_files(self):
         self.assertEqual(self.persona['schema'], 1)
-        self.assertEqual(sorted(self.persona['routines']), ['feedback-digest', 'idea-to-spec', 'research', 'spec-fix', 'spec-review'])
+        self.assertEqual(sorted(self.persona['routines']), ['feedback-digest', 'idea-to-spec', 'research', 'spec-fix', 'spec-review', 'strategy'])
         self.assertEqual(self.persona['jobs'], JOBS)
         self.assertEqual(self.persona['owns'], ['SPEC.md', 'ROADMAP.md', 'docs/specs/**', 'docs/product/**'])
         for rel in self.persona['jobs'].values():
@@ -95,7 +95,11 @@ class OrchestraTests(unittest.TestCase):
         r = routines.parse_routine(path.read_text(), path)
         self.assertEqual((r['name'], r['pack'], r['skills']), ('idea-to-spec', 'compass:write', ['spec-format']))
         self.assertEqual(r['check'], ['python3 {persona}/scripts/compass.py draft-check specs'])
-        self.assertEqual(sorted(personas.skill_files('compass')), ['research-format', 'spec-format'])
+        self.assertEqual(sorted(personas.skill_files('compass')), ['research-format', 'spec-format', 'strategy-format'])
+        path = ROOT / 'routines' / 'strategy.toml'
+        r = routines.parse_routine(path.read_text(), path)
+        self.assertEqual((r['name'], r['pack'], r['skills']), ('strategy', 'compass:write', ['strategy-format']))
+        self.assertEqual(r['check'], ['python3 {persona}/scripts/compass.py strategy-check'])
 
 
 if __name__ == '__main__':

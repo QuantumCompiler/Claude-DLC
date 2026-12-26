@@ -23,6 +23,10 @@ For the tickets of a whole spec, see [Turn a spec into tickets](../run/reference
 
 Edit the file in place: a ticket's header (`number` matches the file name and is never reused; `state` is `open`, `closed` or `cancelled`; set `closed` to the date when closing; `flags`, `blocked_by`, `parent`), or a `## <title>` section of `releases.md` (`state:`, optional `pr:` and `pr-status:`, then the story). Never renumber, reuse or delete a number. Then `atlas.py check`: it must end with `0 problems`. A comment goes under `## Comments` in the ticket.
 
+## Priorities from a file
+
+To set the priority and release of several tickets from `priorities.md`, use `charter:apply-priorities` ([apply priorities](../apply-priorities/SKILL.md)): it shows each change and asks first.
+
 ## Then the upkeep rule
 
 A change to a ticket, a release or the roadmap is not finished until the atlas is published: follow the upkeep rule in the project's `CLAUDE.md`, which is to run `/charter:run` and publish in the same pass.

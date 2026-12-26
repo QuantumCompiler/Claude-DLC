@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.0
+
+- **Strategy and roadmap.** `/compass:run` weighs ideas against the project's stated goals (`compass:strategy`, on the
+  `compass:write` pack) and writes `docs/product/strategy.md`, `docs/product/priorities.md` and, when the roadmap is
+  Compass's file, the roadmap. With no stated goal it asks you for them. The result is a proposal until you accept it.
+- **A check for it.** `compass.py strategy-check` fails a run that changes any other file, gives a bullet no source,
+  states a number its sources do not hold, or orders a ticket that is not open. New commands: `strategy-job`,
+  `strategy-start`, `strategy-check`, `strategy-show`, `strategy-decide`.
+- **New paths.** `docs.strategy`, `docs.priorities` and `docs.goals` in `compass.json`; `compass.py paths` also prints
+  `roadmap_write`, the roadmap Compass may write.
+
 ## 1.2.3
 
 - **The feedback digest names its model** ("Sonnet 5.6"), not its id.

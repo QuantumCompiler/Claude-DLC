@@ -8,7 +8,8 @@
     "spec-review": "Reviews a spec and reports what is wrong with it",
     "spec-fix": "Fixes a spec from a review's findings",
     "research": "Researches a topic in the live session, every claim with a source",
-    "feedback-digest": "Digests the feedback files you supply into themes, with no names"
+    "feedback-digest": "Digests the feedback files you supply into themes, with no names",
+    "strategy": "Weighs ideas against the goals and proposes the strategy, the roadmap and the priorities"
   },
   "owns": [
     "SPEC.md",
