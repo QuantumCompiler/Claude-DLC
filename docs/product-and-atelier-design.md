@@ -356,7 +356,7 @@ All small; none blocks Compass's first steps.
 | --- | --- | --- |
 | **Persona aliases:** `persona.json` `aliases` maps an old routine name to a new one (`charter:idea-to-spec` to `compass:idea-to-spec`), and the notice names the new one | The split's old names | S |
 | **A choice in `ask`:** an `ask` step that offers named options and gives the chosen one to later steps | Mockups, strategy bets, Ink proposals | S to M. **Not verified** whether `ask` has it today; step 1b checks first. |
-| Whether `owns` is read | A persona that writes outside its files; now matters more, since Atelier writes `Ink/**` | **Not verified** whether Orchestra enforces `owns` or only records it. Step 1b reads the code. |
+| Whether `owns` is read | A persona that writes outside its files; now matters more, since Atelier writes `Ink/**` | **Checked:** nothing reads `owns` today. Ticket 89 makes a run report, and when required fail, a change outside it; the `ink-change` flow requires enforcement. |
 
 The user chose live-session research, so no web tool for a pack stage is needed. Nothing else: flows, packs, gates, cost roll-up and nesting exist. `personas.enabled` gains `compass`, off until the
 user turns it on.
@@ -376,7 +376,6 @@ user turns it on.
 
 ## Not verified
 
-- That `owns` in `persona.json` is read by anything today.
 - That a flow `ask` can offer options.
 - That the copied `write` pack, with Compass's prompts, gives the same specs as Charter's: step 2 compares them on one
   existing spec.
@@ -411,7 +410,8 @@ the queue in the change that follows this one.
 | 11 | atelier | M | Flows, usability review, copy | 9 |
 | 12a | ink | S | CI for Ink: a workflow that runs `npm ci`, `npm run build`, Ink's tests and every `sync.mjs --check` on a pull request | |
 | 12b | atelier | M | `ink-drift` and `gallery-check` (report only) | 9 |
-| 12c | atelier | L | Atelier owns Ink: the `atelier:ink` pack, `ink-propose`, the `ink-change` flow, `sync.mjs --list`, ownership in `persona.json`, `docs/ink-design.md` | 1b, 9, 12a, 12d |
+| 12c | atelier | L | Atelier owns Ink: the `atelier:ink` pack, `ink-propose`, the `ink-change` flow, `sync.mjs --list`, ownership in `persona.json`, `docs/ink-design.md` | 1b, 9, 12a, 12d, 15 |
+| 15 | orchestra | S | Enforce a persona's `owns`: report by default, fail when a run requires it; the `ink-change` flow does (ticket 89) | |
 | 12d | repo | S | Foundry's review routine `ink` (project-local) and its review skills, tested on a seeded Ink change | 12a |
 | 13 | charter | S | Remove Charter's copies and old-name rows | 3, and two releases after it |
 | 14 | repo | S | `install.sh` and the README name Compass (the persona map and decision 9 were updated with this document) | 2 |
@@ -436,6 +436,7 @@ the queue in the change that follows this one.
 | 12b | 86 | Atelier 1.1 |
 | 12d | 87 | Atelier 1.1 |
 | 12c | 88 | Atelier 1.1 |
+| 15 | 89 | Atelier 1.1 |
 
 Steps 4 to 7, 10 to 11 and 12b are independent of each other once their dependencies land, so they can go in any order
 or in parallel on different files. Atelier's steps wait for the Compass steps by plan, not by dependency.
