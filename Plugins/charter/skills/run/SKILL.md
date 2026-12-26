@@ -1,6 +1,6 @@
 ---
 name: run
-description: Use when the user runs /charter:run, or asks to publish, update or republish the Project Atlas, to rebuild or preview it, to see whether it is stale, or to answer the comments left on its artifact. Pulls, gates, builds and publishes the atlas as a Claude artifact. It also writes a spec from an idea and turns a spec into tickets, on Orchestra.
+description: Use when the user runs /charter:run, or asks to publish, update or republish the Project Atlas, to rebuild or preview it, to see whether it is stale, or to answer the comments left on its artifact. Pulls, gates, builds and publishes the atlas as a Claude artifact. It also turns a spec into tickets, on Orchestra; writing a spec from an idea moved to Compass (`/compass:run`), with Charter's own copy deprecated.
 ---
 
 # Charter: run
@@ -17,7 +17,7 @@ In these files `atlas.py <command>` stands for `python3 "${CLAUDE_PLUGIN_ROOT}/s
 | Build and preview | "build", "preview", "show me the page" | [references/build.md](references/build.md) |
 | Status | "is it stale?", "what changed?" | [references/status.md](references/status.md) |
 | Comments | "answer the comments", "the review on the atlas" | [references/comments.md](references/comments.md) |
-| Write a spec from an idea | "write a spec for…", "spec this idea" | [references/spec.md](references/spec.md) |
+| Write a spec from an idea (moved to Compass) | "write a spec for…", "spec this idea" | `/compass:run` when Compass is enabled; else [references/spec.md](references/spec.md) (deprecated) |
 | Turn a spec into tickets | "make tickets from the spec", "break this spec down" | [references/tickets.md](references/tickets.md) |
 | From an idea to a published atlas | "build this idea end to end", "idea to publish" | [references/idea-to-publish.md](references/idea-to-publish.md) |
 

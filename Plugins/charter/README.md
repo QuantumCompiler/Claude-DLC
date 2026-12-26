@@ -1,7 +1,8 @@
 # Charter
 
-Charter is a Claude Code plugin that builds a project's Project Atlas, one page published as a Claude artifact, from
-the project's own files or its tracker. The design and its step-by-step plan are in
+Charter is the Program Manager. It keeps a project's tickets, releases and status, and builds the Project Atlas, one page
+published as a Claude artifact, from the project's own files or its tracker, and keeps the Library of every project's
+atlas. Writing a spec from an idea is Product's job and now belongs to the Compass plugin. The design and its step-by-step plan are in
 [docs/project-atlas-design.md](../../docs/project-atlas-design.md).
 
 ## Commands
@@ -17,6 +18,10 @@ A project's settings are one file, `.claude/charter/atlas.json`; the builder sta
 
 ## Specs and tickets
 
+**Deprecated (Charter 0.5.0):** writing a spec from an idea (`charter:idea-to-spec`, the `spec-format` skill and
+`atlas.py draft-check specs`) moved to Compass (`/compass:run`, `compass:idea-to-spec`). Charter keeps its own copies for
+two releases, so a project without Compass loses nothing; they are then removed. Tickets stay with Charter.
+
 Charter writes specs and tickets on Orchestra's engine, as Foundry implements code on it, so it needs the Orchestra plugin
 (0.20.0 or later; a dependency in the manifest). `/charter:run` talks an idea through, then runs the routine
 `charter:idea-to-spec`, which writes `docs/specs/<name>.md` (a goal, a scope, testable acceptance criteria and open
@@ -25,7 +30,7 @@ with a files queue). Both run the stage pack `charter:write`, and each round is 
 You are shown what was written and asked whether it is right; nothing is built from the tickets without your yes.
 A ticket may have a `## Design` section, which the page shows as a Design panel after the description.
 
-The flow `charter:idea-to-publish` (`routines/idea-to-publish.toml`, Orchestra 0.20.0 or later) runs the two routines
+The flow `charter:idea-to-publish` (`routines/idea-to-publish.toml`, Orchestra 0.76.0 or later) takes its first step from Compass when `compass` is in `personas.enabled` (`compass:idea-to-spec`), else from Charter's own copy (`else_run`); later steps read the spec from the step's outputs, wherever it was written. It runs the two routines
 in one go: spec, a question, tickets, a question, each ticket implemented by the project's own `ticket` implementation routine
 (`.claude/orchestra/routines/ticket.toml`; Charter cannot know how a project builds and checks), then `atlas.py check`.
 Start it from `/charter:run` ("build this idea end to end"). A flow cannot publish: the session does that afterwards.
