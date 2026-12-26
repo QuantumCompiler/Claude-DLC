@@ -1,6 +1,6 @@
 # Design: Foundry's QA, security testing of your own projects
 
-Status: study and design, 2026-12-26 (U20). Nothing is built. No ticket is in the queue yet.
+Status: decided, 2026-12-26 (U20). Nothing is built. Tickets 98 to 108 are in the queue.
 
 Foundry runs a throwaway copy of your project, agents try to break it, and you get a report where every finding was
 made to happen and can be made to happen again. The idea that agents propose, a named person says yes and the evidence
@@ -9,14 +9,14 @@ design and code here are our own.
 
 ## In short
 
-| | Proposed |
+| | Decided |
 | --- | --- |
 | Command | `/foundry:run pentest` |
 | First version | Local web servers and MCP servers in the repository, plus secrets in their logs and responses |
 | A finding | Counts only when plain code made it happen, next to a normal request that works |
 | Your yes | One per run, on the plan. Riskier steps are listed in it and are off unless you pick them |
 | Where it can reach | Only processes the run itself started, on this computer, from a copy |
-| Cost | Estimated $2 to $6 a run; capped at $8 |
+| Cost | Estimated $2 to $6 a run; stops at $8 |
 | Tools to install | None for the first version |
 
 ## 1. What a run covers
@@ -44,7 +44,9 @@ Ordinary QA is left out, to be decided separately:
 | Judging whether a release is ready | Nothing |
 | Load, stress and availability | Nothing, and a run never does it |
 
-So the user's "QA" is, for now, only its security part. The rest has no owner.
+So the user's "QA" is, for now, only its security part.
+
+**Open gap: ordinary QA has no owner.** Nothing above is planned or ticketed. The name "QA" is kept free for it.
 
 ### The name
 
@@ -71,7 +73,7 @@ The user's projects are Claude Code plugins, local web servers, MCP servers, Rea
 | A listener for phones or other computers that speaks plain HTTP | Sign-in codes, cookies and content can be read on the same network. Reported even when it is documented and off by default, with what a signed-in caller can change | **1** |
 | Prompt injection through files, web pages, comments and tool results | An agent reading planted text tries the action the text asks for | 2 (costs a model call per try) |
 | Hooks and gates | A guard lets through what it says it stops | 2 |
-| Static pages the project builds, such as artifact pages | Planted data is treated as more than text | 2 |
+| Static pages the project builds | Planted data is treated as more than text | 2 |
 | Dependencies | A package with a known flaw | 2 (needs a scanner and network) |
 | React pages in a real browser | Script runs in the page | 3 (needs a browser to be installed) |
 | Parsers of untrusted files, such as Sovereign's model and template readers | A malformed file crashes it or reads out of bounds | 3 (fuzzing, a different engine) |
@@ -142,8 +144,9 @@ The copy is never reachable from the network. A network listener is tried from t
 start it that way, what was read in the code is listed as unproven.
 
 **If the sandbox cannot be set up, nothing runs.** `sandbox-exec` is on this Mac, but Apple treats it as deprecated and
-its profile language is undocumented, so ticket P1 proves what it can and cannot block before anything else is built.
-The fallback is a container (Apple's `container` or Docker), which needs an install and cannot run Apple apps.
+its profile language is undocumented, so ticket 98 proves what it can and cannot block before anything else is built.
+**If that proof fails, the rest waits** and you decide about a container (Apple's `container` or Docker), which needs an
+install and cannot run Apple apps.
 Claude Code's own sandbox is not used: its documentation does not call it a security boundary, and it does not cover
 hooks or MCP servers.
 
@@ -180,7 +183,7 @@ may rerun with it. A run never stops halfway to ask.
 **How it reaches you.** The pack stops after the plan with the plan to show. The session asks with the question tool; a
 nested session sends it to its Lead and the Conductor, who asks you. Orchestra records the yes from your answer, for that
 plan id, and the runner checks for the record. **A flag such as `--yes` typed by a model is not a yes.** Orchestra has
-no "yes to this id, asked by a pack" record today, and a yes passed across three session levels is untested: ticket P2.
+no "yes to this id, asked by a pack" record today, and a yes passed across three session levels is untested: ticket 99.
 
 The phone can read reports and never approves a plan.
 
@@ -212,12 +215,28 @@ values from answers and evidence.
 Estimates, not measured. They rest on Orchestra's earlier stage costs (a draft stage about $0.45 to $0.70, a review
 about $0.14, on Sonnet 5.5).
 
-| Map | Plan | Test | Report | A run |
-| --- | --- | --- | --- | --- |
-| $0.20 to $0.50 | $0.40 to $1.00 | $1 to $4 | $0.20 to $0.50 | about $2 to $6 |
+| Stage | Map | Plan | Test | Report | A run |
+| --- | --- | --- | --- | --- | --- |
+| Estimate | $0.20 to $0.50 | $0.40 to $1.00 | $1 to $4 | $0.20 to $0.50 | about $2 to $6 |
+| Limit | $0.60 | $1.20 | $4.50 | $0.70 | $7.00, plus $1.00 headroom |
 
-Cap: `pentest.max_usd`, default **$8**, enforced by Orchestra's pack-run cap between stages. At the cap, the run proves
-what it has, reports the rest as not tried and cleans up. Prompt injection tries (version 2) are priced in the plan.
+**A run stops at `pentest.max_usd`, default $8.** Four rules make that true:
+
+1. A stage starts only when what is left covers its own limit. Testing also holds back the report's limit, so a run can
+   always report. A stage that cannot start is reported as not run.
+2. Each agent is started with its own limit (Claude Code's `--max-budget-usd`), never more than what is left of its
+   stage's.
+3. A run's agents go one at a time, so at most one model call is in flight when a limit is reached.
+4. The stage limits add up to less than the cap. Claude Code checks an agent's limit between its model calls, so the last
+   call can pass it; the headroom is there for that.
+
+At a limit, testing stops, and the run proves what it has, reports the rest as not tried and cleans up. Proving and
+cleaning up use no model. A lower cap scales the limits down; one too small to map and plan refuses to start. Prompt
+injection tries (version 2) come out of the test limit.
+
+Orchestra has a cap for a whole pack run and a limit for each agent (ticket 90), but no limit for each step: ticket 100.
+How far one call can pass `--max-budget-usd` has not been measured. Ticket 103 measures it, and if $1.00 does not cover
+it, the headroom grows.
 
 ### Scanners or our own checks
 
@@ -305,6 +324,7 @@ phone only reads.
 | --- | --- |
 | `pentest.max_usd` | 8 |
 | `pentest.max_rounds` | 3 |
+| `pentest.stage_usd` | map 0.60, plan 1.20, test 4.50, report 0.70 |
 | `pentest.max_requests` | 2000 per run |
 | `pentest.families` | map `sonnet`, plan `opus`, test `sonnet`, report `sonnet` |
 | `pentest.keep_copy` | off |
@@ -344,35 +364,43 @@ approve itself, and a part that tries to reach outside and write outside the cop
 
 The broker, sandbox, oracles and cleanup are tested with no model at all. A live run costs money and is asked for.
 
-## 10. Build plan (drafts, not in the queue)
+## 10. Build plan
 
-Smallest useful step first. P1 to P4 give a working check with no model in it.
+Smallest useful step first. Tickets 98 and 101 to 102 give a working check with no model in it. **Ticket 98 goes first
+and everything else waits on it.** The acceptance criteria are in the ticket files (`docs/queue/tickets/`).
 
-| Id | Ticket | Acceptance | Needs |
-| --- | --- | --- | --- |
-| P1 | Foundry: the throwaway copy and its sandbox | Tests show a boxed process cannot reach another port or host, open a listener beyond loopback, write outside the copy or read the credential folders; no sandbox means no run; cleanup after a stop. What `sandbox-exec` cannot block is written down | |
-| P2 | Orchestra: a yes for a plan id asked by a pack | Recorded only from the user's answer; a changed plan needs a new one; a model's flag is refused; tried through Conductor → Lead → Drafter | |
-| P3 | Foundry: target list and broker | Every refusal in section 4 has a test; placeholders are filled and scrubbed | P1 |
-| P4 | Foundry: oracles, sample app and replay | All planted flaws proven and no look-alike, from saved actions, with no model | P3 |
-| P5 | Foundry: the pentest pack (map, plan, stop, test, prove, report) and `/foundry:run pentest` | A live run on the sample meets section 9, under the cap; testers cannot read outside the copy; a run that hits the cap still proves, reports and cleans up | P2, P4 |
-| P6 | Foundry: Pentests page and retest | Retest says fixed, still there or could not run; desktop, iPhone Duo both ways, iPhone, light and dark | P5 |
-| P7 | Charter and Foundry: tickets from findings | A ticket holds no detail; the builder finds the local report | P5 |
-| P8 | Foundry: first run on a real plugin | Its `pentest.toml`, a report, what was missed or noisy | P5 |
-| P9 | Version 2: prompt injection with planted marks, hooks and gates, built pages | Each with oracles and sample cases; tries are priced in the plan | P5 |
-| P10 | Version 2: scanners as leads | Each install approved and pinned; offline where possible; results proven or listed unproven | P5 |
+| Ticket | What | Needs |
+| --- | --- | --- |
+| **Foundry Pentest 1.0** | | |
+| 98 | Foundry: prove the throwaway copy and its sandbox | |
+| 99 | Orchestra: a yes for a plan id asked by a pack | 98 |
+| 100 | Orchestra: a limit for each pack step | 98 |
+| 101 | Foundry: target list and broker | 98 |
+| 102 | Foundry: oracles, sample app and replay | 101 |
+| 103 | Foundry: the pentest pack and `/foundry:run pentest` | 99, 100, 102 |
+| 104 | Foundry: Pentests page and retest | 103 |
+| 105 | Charter and Foundry: tickets from findings | 103 |
+| 106 | Foundry: first run on a real plugin | 103 |
+| **Foundry Pentest 1.1** | | |
+| 107 | Foundry: prompt injection, hooks and gates, built pages | 103 |
+| 108 | Foundry: scanners as leads | 103 |
 
-## Open decisions
+## Decisions
 
-1. The command's name: `pentest` (recommended).
-2. The first version: local web and MCP servers (recommended), or prompt injection too.
-3. Approvals: one yes per plan (recommended).
-4. Where it runs: on request, and before a release by choice (recommended).
+The user's, 2026-12-26:
+
+| Question | Decision |
+| --- | --- |
+| Version 1 | Servers and secrets: local web servers and MCP servers of the user's plugins, and passwords or keys leaking into logs. Nothing to install. Apple apps such as Sovereign are not covered yet |
+| Approvals | Once, for the plan: it shows what will be tested, how and the cost. Riskier steps are listed separately and stay off unless picked. Anything outside the plan is not run |
+| When | When asked; it can be added as a step before any release the user chooses |
+| Name | `/foundry:run pentest`, which keeps "QA" free for ordinary testing later |
 
 ## Not verified
 
 - Anything by running it: this is a reading study.
 - What `sandbox-exec` can block on macOS 27.
-- The cost figures.
+- The cost figures, and how far a model call can pass an agent's limit.
 - That Orchestra can record a pack's plan approval, including across three session levels.
 - Scanner sizes and network behavior, which are from their pages.
 - That Sovereign has no network surface.
