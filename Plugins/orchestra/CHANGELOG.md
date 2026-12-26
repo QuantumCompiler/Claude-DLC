@@ -1,8 +1,12 @@
 # Changelog
 
-## 0.84.1
+## 0.84.2
 
 - A Foundry findings file that cannot be read is no longer taken as "no review": the merge check says so, asks in the blocking modes and warns in warn mode.
+
+## 0.84.1
+
+- A run's start line names the model of the agents its stage pack really starts, for port jobs too, including a model you map or force yourself.
 
 ## 0.84.0
 

@@ -12,10 +12,14 @@ PLUGINS = ROOT.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 from orchestra_core import ledger, models  # noqa: E402
 
-VERSION = re.compile(r"claude-(?:haiku|sonnet|opus|fable|mythos)-[0-9]|\b(?:Haiku|Sonnet|Opus|Fable|Mythos) [0-9]")
+VERSION = re.compile(r"claude-(?:haiku|sonnet|opus|fable|mythos)-[0-9]|\b(?:haiku|sonnet|opus|fable|mythos)[ -][0-9]",
+                     re.IGNORECASE)
 
+# Changelogs and the dated documents under docs/ are in none of these, so they may name versions.
 SCANNED = [f"Plugins/*/{name}" for name in ("agents", "packs", "scripts", "src", "hooks", "config", "skills",
-                                            "assets", "app/src")] + ["Shared", "Ink/react/src", "Ink/mod"]
+                                            "assets", "app/src", ".claude-plugin")] \
+    + ["Shared", "Ink/react/src", "Ink/mod"]
+SCANNED_FILES = ["Plugins/*/README.md"]
 SKIPPED_FOLDERS = {"node_modules", "__pycache__", "dist", "vendor"}
 
 # Why each of these may name a version.
@@ -37,7 +41,7 @@ def allowed(path: Path) -> bool:
 
 
 def scanned() -> list[Path]:
-    files = []
+    files = [p for pattern in SCANNED_FILES for p in REPO.glob(pattern)]
     for pattern in SCANNED:
         for folder in REPO.glob(pattern):
             files += [p for p in folder.rglob("*")
@@ -48,7 +52,8 @@ def scanned() -> list[Path]:
 class RegistryTest(unittest.TestCase):
     def test_no_version_outside_the_registry(self):
         files = scanned()
-        self.assertIn(ROOT / "config" / "models.json", files, "the search is broken")
+        for name in ("config/models.json", "README.md", ".claude-plugin/plugin.json"):
+            self.assertIn(ROOT / name, files, "the search is broken")
         found = []
         for path in files:
             if allowed(path):
@@ -57,6 +62,12 @@ class RegistryTest(unittest.TestCase):
                 if VERSION.search(line):
                     found.append(f"{path.relative_to(REPO)}:{n}: {line.strip()[:120]}")
         self.assertEqual(found, [], "name the family; a version belongs in orchestra/config/models.json")
+
+    def test_the_pattern_catches_names_typed_by_hand(self):
+        for text in ("inventory (Haiku 5.5), brief, draft (Sonnet 5.5)", "sonnet 5.5", "Sonnet-5", "claude-opus-5"):
+            self.assertTrue(VERSION.search(text), text)
+        for text in ("the Sonnet family", "claude-{family}"):
+            self.assertIsNone(VERSION.search(text), text)
 
     def test_every_registry_id_has_a_price(self):
         rates = ledger.load_rates()
