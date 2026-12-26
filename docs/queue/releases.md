@@ -115,3 +115,9 @@ Kept for later: nothing here is built until Foundry's ordinary QA is (the user, 
 state: open
 
 Kept for later, with 1.0. After 1.0: prompt injection, hooks and gates and built pages (107), and scanners as leads (108).
+
+## Nested roles 1.0
+
+state: open
+
+Three levels of sessions: the Conductor, a Lead per plugin for each release or job, and Drafter sessions under each Lead (docs/nested-roles-design.md). Build order: the Drafter gate (109), the Lead rules (110) and rounds (111), then the bench (112), then the hub tree (113) and the plugins' activity words (114). Ticket 115, a gate bug, can go at any time. Until 109 to 111 ship, sessions work as they do today.
