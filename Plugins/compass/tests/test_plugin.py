@@ -24,13 +24,13 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(self.plugin['name'], 'compass')
         self.assertEqual(self.market['plugins'][0]['name'], 'compass')
         self.assertEqual(self.market['name'], 'compass-local')
-        self.assertEqual(self.plugin['version'], '1.2.0')
+        self.assertEqual(self.plugin['version'], '1.2.1')
         self.assertEqual(self.market['plugins'][0]['version'], self.plugin['version'])
         self.assertEqual(self.persona['id'], 'compass')
 
     def test_depends_on_orchestra_and_allows_its_marketplace(self):
         self.assertEqual(self.plugin['dependencies'],
-                         [{'name': 'orchestra', 'marketplace': 'orchestra-local', 'version': '>=0.75.0'}])
+                         [{'name': 'orchestra', 'marketplace': 'orchestra-local', 'version': '>=0.78.0'}])
         self.assertEqual(self.market['allowCrossMarketplaceDependenciesOn'], ['orchestra-local'])
 
     def test_persona_declares_its_routine_job_and_files(self):
@@ -82,6 +82,12 @@ class OrchestraTests(unittest.TestCase):
         for agent in pack['agents'].values():
             self.assertTrue((ROOT / 'agents' / f'{agent}.md').is_file(), agent)
         self.assertEqual(load(ROOT / 'persona.json')['jobs'], JOBS)
+
+    def test_orchestra_parses_every_skill_of_the_persona(self):
+        # one skill it cannot parse stops every Compass routine, not only the one that names it
+        from orchestra_core import routines
+        for path in sorted((ROOT / 'implementation-skills').glob('*.md')):
+            self.assertEqual(routines.parse_skill(path.read_text(), path)['name'], path.stem)
 
     def test_orchestra_reads_the_routine_and_the_skill(self):
         from orchestra_core import personas, routines

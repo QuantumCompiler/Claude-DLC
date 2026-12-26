@@ -1,6 +1,6 @@
 {
   "name": "compass",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Compass is the product persona: it writes and reviews specs, researches topics with sources, and digests feedback files, on Orchestra.",
   "author": {
     "name": "Taylor"
@@ -14,7 +14,7 @@
     {
       "name": "orchestra",
       "marketplace": "orchestra-local",
-      "version": ">=0.75.0"
+      "version": ">=0.78.0"
     }
   ]
 }

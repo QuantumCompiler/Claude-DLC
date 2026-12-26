@@ -9,6 +9,6 @@ Orchestra runs the review: the job pack `compass:challenge` (one strong-model re
 5. **The fix round**, only on the user's yes, and only when there are `critical` or `medium` findings. Up to Orchestra's `playbook.max_fix_rounds` rounds (`orchestra.py settings`; ask `/orchestra:info` when unsure), each:
    1. `compass.py fix-job --result <saved answer> --out <job file>` writes the job and prints how many findings need a fix and how many a decision.
    2. `compass.py fix-start --spec <spec>`.
-   3. Call the skill `orchestra:run` with `--pack compass:write --routine compass:spec-fix --job <job file> --files <spec> --max-usd 2` and follow it (the engine ignores `max_usd` in a stage pack, so pass `--max-usd 2`, or the amount the user asks for). Its check, `compass.py fix-check`, fails the round if any file but the spec changed.
+   3. Call the skill `orchestra:run` with `--pack compass:write --routine compass:spec-fix --job <job file> --files <spec>` and follow it (capped at $2 by the pack; add `--max-usd <dollars>` only when the user asks for another cap). Its check, `compass.py fix-check`, fails the round if any file but the spec changed.
    4. Review again (steps 2 and 3). Stop when no `critical` or `medium` finding is left that does not need a decision, or the rounds are used.
 6. **Findings that need a decision** are in the spec's Open questions after the round. Show them to the user and ask; do not answer them for the user. Nothing is built from the spec, and no ticket is written, without the user's yes.
