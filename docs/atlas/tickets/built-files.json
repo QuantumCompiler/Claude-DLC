@@ -1,16 +1,17 @@
 {
  "plugin": "0.4.3",
- "commit": "3278c14f6734e29b313b5435ed5956fe1102648c",
+ "commit": "6d46dc7a7f89aef4350a0699f1e5f143d72c37b6",
  "sources": "2c88de083fa20278ba07f6d4600eab9b5f1c7b63855a82cf9375cf853fe8bbdd",
  "summary": {
   "closed": 70,
-  "total": 70,
-  "building": "",
+  "total": 88,
+  "building": "Product 1.0",
   "needs_you": 0
  },
  "files": [
   "index.html",
   "tickets/atelier-1-0.json",
+  "tickets/atelier-1-1.json",
   "tickets/built-files.json",
   "tickets/charter-0-2-1.json",
   "tickets/charter-0-3.json",
@@ -24,6 +25,8 @@
   "tickets/orchestra-0-12-6.json",
   "tickets/orchestra-0-13.json",
   "tickets/orchestra-cost.json",
+  "tickets/product-1-0.json",
+  "tickets/product-1-1.json",
   "tickets/search.json"
  ]
 }

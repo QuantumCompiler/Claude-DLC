@@ -416,13 +416,34 @@ the queue in the change that follows this one.
 | 13 | charter | S | Remove Charter's copies and old-name rows | 3, and two releases after it |
 | 14 | repo | S | `install.sh` and the README name Compass (the persona map and decision 9 were updated with this document) | 2 |
 
+| Step | Ticket | Release |
+| --- | --- | --- |
+| 1a | 71 | Product 1.0 |
+| 1b | 72 | Product 1.0 |
+| 2 | 73 | Product 1.0 |
+| 3 | 74 | Product 1.0 |
+| 4 | 75 | Product 1.0 |
+| 5 | 76 | Product 1.0 |
+| 6 | 77 | Product 1.0 |
+| 7 | 78 | Product 1.0 |
+| 8 | 79 | Product 1.0 |
+| 14 | 80 | Product 1.0 |
+| 13 | 81 | Product 1.1 |
+| 9 | 82 | Atelier 1.1 |
+| 10 | 83 | Atelier 1.1 |
+| 11 | 84 | Atelier 1.1 |
+| 12a | 85 | Atelier 1.1 |
+| 12b | 86 | Atelier 1.1 |
+| 12d | 87 | Atelier 1.1 |
+| 12c | 88 | Atelier 1.1 |
+
 Steps 4 to 7, 10 to 11 and 12b are independent of each other once their dependencies land, so they can go in any order
 or in parallel on different files. Atelier's steps wait for the Compass steps by plan, not by dependency.
 
 ## Draft tickets
 
 The drafts below are the tickets' text, in the queue's ticket format. The tickets themselves are in `docs/queue/tickets/`,
-one per step, in the releases **Product 1.0** (Compass and Orchestra's small changes, built first) and **Atelier 1.1**.
+one per step, in the releases **Product 1.0** (Compass and Orchestra's small changes, built first), **Atelier 1.1**, and **Product 1.1**, which holds only step 13 (it waits two releases, so it cannot sit in a release that must ship first).
 
 ### 1a. Orchestra: persona aliases
 
@@ -646,7 +667,7 @@ Acceptance criteria
 
 ### 13. Charter: remove the deprecated copies
 
-type task, priority p3, release Product 1.0.
+type task, priority p3, release Product 1.1.
 
 Waits for step 3 **and for two releases after it**, so it is not built with the rest of its release: remove Charter's `idea-to-spec`, `spec-format` and spec check, and the `write` pack's spec
 path.
