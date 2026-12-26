@@ -1,7 +1,7 @@
 {
   "name": "compass",
-  "version": "1.0.0",
-  "description": "Compass is the product persona: it writes a spec from an idea on Orchestra.",
+  "version": "1.1.0",
+  "description": "Compass is the product persona: it writes a spec from an idea, and reviews one, on Orchestra.",
   "author": {
     "name": "Taylor"
   },

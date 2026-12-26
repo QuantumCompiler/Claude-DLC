@@ -1,0 +1,6 @@
+description = "Fix a spec from a review's findings: change only the spec, and never invent a source, a number or a user; a finding that needs a decision becomes an open question."
+pack = "compass:write"
+kind = "implementation"
+skills = ["spec-format"]
+notes = "The job lists the findings of a spec review. Edit only the one spec it names and write no other file. Fix a finding only with what the spec and the project's files say. A finding that needs a decision, a fact, a number or a source nobody has given goes into the spec's Open questions; never make one up."
+check = ["python3 {persona}/scripts/compass.py fix-check"]

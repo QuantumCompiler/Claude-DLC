@@ -1,4 +1,4 @@
-description = "Write a spec from an idea: docs/specs/<name>.md, with a goal, a scope, testable acceptance criteria and open questions."
+description = "Write a spec from an idea: docs/specs/<name>.md, with a goal, a scope, testable acceptance criteria, success measures and open questions."
 pack = "compass:write"
 kind = "implementation"
 skills = ["spec-format"]

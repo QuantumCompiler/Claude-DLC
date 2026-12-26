@@ -8,4 +8,4 @@ Orchestra writes the spec: its routine `compass:idea-to-spec` drafts `<specs fol
 4. **Run it.** Orchestra off or not installed: say so and stop. Otherwise call the skill `orchestra:run` with `--pack compass:write --routine compass:idea-to-spec --job <the job file> --files <list>` and follow it. `--files` names the file to write, `<specs>/<name>.md`, and whichever of the `spec` and `roadmap` files from `compass.py paths`, `README.md` and `releases.md` (the queue's) exist.
 5. **After the run**, show the user the spec that was written and ask whether it is right. Change what they ask for. Nothing is built from the spec, and no ticket is written, without the user's yes.
 
-The spec has a Goal, a Scope (in and out), Acceptance criteria (each testable) and Open questions (each a decision only the user can make, or "None."). It writes no tickets.
+The spec has a Goal, a Scope (in and out), Acceptance criteria (each testable), Success measures (what is measured, the target and where the data comes from; never a made-up number) and Open questions (each a decision only the user can make, or "None."). It writes no tickets.

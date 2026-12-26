@@ -3,7 +3,19 @@
   "id": "compass",
   "title": "Compass",
   "verb": "run",
-  "routines": {"idea-to-spec": "Writes a spec from an idea"},
-  "owns": ["SPEC.md", "ROADMAP.md", "docs/specs/**", "docs/product/**"],
-  "jobs": {"write": "packs/write.json"}
+  "routines": {
+    "idea-to-spec": "Writes a spec from an idea",
+    "spec-review": "Reviews a spec and reports what is wrong with it",
+    "spec-fix": "Fixes a spec from a review's findings"
+  },
+  "owns": [
+    "SPEC.md",
+    "ROADMAP.md",
+    "docs/specs/**",
+    "docs/product/**"
+  ],
+  "jobs": {
+    "write": "packs/write.json",
+    "challenge": "packs/challenge.json"
+  }
 }

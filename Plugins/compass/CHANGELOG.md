@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.1.0
+
+- **Spec review.** Routine `compass:spec-review` (job pack `compass:challenge`, agent `challenge`, a strong model)
+  reads a spec and the project's files and reports a requirement with no source, an untestable criterion, a success
+  measure with no way to measure it, scope against the goal, and an unanswered open question, as `critical`, `medium`
+  and `low` findings. It writes only its findings file in the run folder, and the run fails if any other file changed. A
+  reviewer that fails, times out or returns no findings list is never a pass. It works on any spec.
+- **Fix round.** Routine `compass:spec-fix` edits only the spec from the findings (`compass.py fix-job`, `fix-start`,
+  `fix-check`), for at most `playbook.max_fix_rounds` rounds; a finding that needs a decision becomes an open question.
+- **`## Success measures`.** `spec-format` and `compass.py draft-check specs` want five sections: a spec with no success
+  measures fails. `draft-check specs --spec FILE` checks one named spec. Charter's own spec format and check are unchanged,
+  and `spec-to-tickets` reads four- and five-section specs alike.
+- `/compass:run` offers a spec review as well as writing a spec.
+- The agents' descriptions are shortened to "Playbook stage; never call directly." (less always-loaded text).
+
 ## 1.0.0
 
 - **The Compass persona.** `/compass:run` writes a spec from an idea on Orchestra (routine `compass:idea-to-spec`, pack
