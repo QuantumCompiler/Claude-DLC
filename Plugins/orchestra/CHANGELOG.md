@@ -5,6 +5,13 @@
 - **Approve a new model with one click.** Settings shows the current and the new model side by side with their prices, whether your Claude Code is new enough, and the pinned models that stay as they are. One click moves that family in every plugin; "Go back to …" undoes it; "Not now" hides it until something about it changes. The same from a command: `/orchestra:create models`.
 - Nothing changes without your yes. An agent that runs the approve or undo command is stopped until you say yes. With Orchestra or its mod off, agents run Claude Code's own latest model of their family.
 
+## 0.82.1
+
+- Out-of-range `gates.budget.warn_at` percents are reported like any bad setting.
+- An edit that cannot be recorded, and an unreadable plan-limit reading (now "unknown"), are said once a session.
+- Merge gate: a push that names no branch when git cannot say it, a branch git cannot say during the checks, or a merge check that fails now asks in the blocking modes and warns in warn mode.
+- A damaged rates or routine file gives a clear message.
+
 ## 0.82.0
 
 - **Orchestra looks for new models once a week.** It reads three public Anthropic pages (models, prices, the Claude Code version a model needs), sends no key and nothing about you, and records what is newer as a proposal. It never switches a model; the next session says one line about it. Settings has the switch and a Check now button.

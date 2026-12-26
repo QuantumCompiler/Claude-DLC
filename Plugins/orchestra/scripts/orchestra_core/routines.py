@@ -155,11 +155,11 @@ def skills(project: Path | None, data_dir: Path, persona: str | None = None) -> 
     `implementation-skills/` (or `build-skills/`) come last in the order: the project's, its superprojects', yours, then the persona's."""
     out = {}
     for f in (personas.skill_files(persona).values() if persona else []):
-        s = parse_skill(f.read_text(), f)
+        s = parse_skill(_text(f), f)
         s["source"] = persona
         out[s["name"]] = s
     for name, (f, source) in _files("skills", ".md", project, data_dir).items():
-        s = parse_skill(f.read_text(), f)
+        s = parse_skill(_text(f), f)
         s["source"] = source
         out[s["name"]] = s
     return out
@@ -380,6 +380,13 @@ def _table(entry, key: str, i: int, allowed: dict[str, bool], seen: set[str], ro
 persona_of = personas.persona_of
 
 
+def _text(f: Path) -> str:
+    try:
+        return f.read_text()
+    except (OSError, UnicodeDecodeError) as exc:
+        raise RoutineError(f"Routine file {f} cannot be read: {exc}") from exc
+
+
 def routine_files(project: Path | None, data_dir: Path) -> dict[str, tuple[Path, str]]:
     """Every routine by name: the project's, its superprojects' and yours, and `<id>:<name>` for each routine of each
     persona switched on in `personas.enabled` (the persona's id is its source)."""
@@ -444,7 +451,7 @@ def load(name: str, project: Path | None, data_dir: Path, kind: str | None = Non
         where = " or ".join(str(d) for d, _ in dirs("routines", project, data_dir))
         raise RoutineError(f"No routine {name!r} (looked for {name}.toml in {where}).")
     f, source = found[name]
-    r = parse_routine(f.read_text(), f)
+    r = parse_routine(_text(f), f)
     r["source"] = source
     if pid:
         r["name"] = name
@@ -569,7 +576,7 @@ def check(project: Path | None, data_dir: Path, name: str | None = None) -> list
         got: dict = {}
         for f in files.values():
             try:
-                s = parse_skill(f.read_text(), f)
+                s = parse_skill(_text(f), f)
                 if s["name"] != f.stem:
                     problems.append(f"{f}: its name is {s['name']!r}; name the file {s['name']}.md")
                 for p in s["when"]:
@@ -601,7 +608,7 @@ def check(project: Path | None, data_dir: Path, name: str | None = None) -> list
     for n in names:
         f, _ = found[n]
         try:
-            r = parse_routine(f.read_text(), f)
+            r = parse_routine(_text(f), f)
         except RoutineError as exc:
             problems.append(str(exc))
             continue
@@ -674,7 +681,7 @@ def _is_build(name: str, found: dict[str, tuple[Path, str]]) -> bool:
     if name not in found:
         return False
     try:
-        return parse_routine(found[name][0].read_text(), found[name][0])["kind"] == "build"
+        return parse_routine(_text(found[name][0]), found[name][0])["kind"] == "build"
     except RoutineError:
         return False
 
@@ -686,7 +693,7 @@ def listing(project: Path | None, data_dir: Path) -> str:
         lines.append("  (none)")
     for n, (f, source) in sorted(found.items()):
         try:
-            r = parse_routine(f.read_text(), f)
+            r = parse_routine(_text(f), f)
             what = r.get("description") or (f"{len(r['skills'])} skill(s)" if r["kind"] == "build"
                                             else f"{len(r['step'])} step(s)" if r["kind"] == "flow"
                                             else f"one session per {r['unit']}")
@@ -699,7 +706,7 @@ def listing(project: Path | None, data_dir: Path) -> str:
         lines.append("  (none)")
     for n, (f, source) in sorted(sk.items()):
         try:
-            s = parse_skill(f.read_text(), f)
+            s = parse_skill(_text(f), f)
             when = f" [when {', '.join(s['when'])}]" if s["when"] else ""
             lines.append(f"  {n:24} {source:8} {s['applies'] or s['title']}{when}")
         except RoutineError as exc:

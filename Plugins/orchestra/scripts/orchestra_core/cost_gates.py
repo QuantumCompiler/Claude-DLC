@@ -19,6 +19,7 @@ Standard library only. No model calls.
 from __future__ import annotations
 
 import time
+import sys
 import traceback
 from decimal import Decimal
 from pathlib import Path
@@ -112,8 +113,10 @@ def warn_cap(state: dict, settings: dict | None) -> int | None:
         if (_mode(settings, "budget") == "warn" and not state.get("max_usd")
                 and isinstance(cap, int) and not isinstance(cap, bool) and cap > 0):
             return cap
-    except Exception:
-        pass
+    except Exception as exc:
+        _log_error(state.get("data_dir", "."), f"warn_cap: {type(exc).__name__}")
+        print(f"orchestra: the budget cap could not be read ({type(exc).__name__}: {str(exc)[:200]}), so this run "
+              "gives no budget notices", file=sys.stderr)
     return None
 
 

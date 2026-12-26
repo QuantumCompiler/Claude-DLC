@@ -210,6 +210,14 @@ def _whole(value, default):
     return value
 
 
+def _percents(value: list) -> bool:
+    try:
+        levels = [int(v.strip()) for v in value]
+    except ValueError:
+        return False
+    return bool(levels) and 1 <= levels[0] and levels[-1] <= 99 and all(a < b for a, b in zip(levels, levels[1:]))
+
+
 def _check_type(key: str, value, default, where: str) -> None:
     want = kind(default)
     value = _whole(value, default)
@@ -225,6 +233,8 @@ def _check_type(key: str, value, default, where: str) -> None:
     if ok and want == "int" and key in AT_MOST and value > AT_MOST[key]:
         raise SettingsError(f"{where}: {key} must be a whole number from {least} to {AT_MOST[key]}, "
                             f"not {json.dumps(value)}")
+    if ok and key == "gates.budget.warn_at" and not _percents(value):
+        raise SettingsError(f"{where}: {key} must be whole percents from 1 to 99, ascending, not {json.dumps(value)}")
     if ok and key in CHOICES and value not in CHOICES[key]:
         raise SettingsError(f"{where}: {key} must be {' or '.join(CHOICES[key])}, not {json.dumps(value)}")
     if not ok:
@@ -254,7 +264,10 @@ def parse_value(key: str, text: str):
             raise SettingsError(f"{key} must be a whole number from {least} to {AT_MOST[key]}, not {text!r}")
         return int(raw)
     if want == "list":
-        return [part.strip() for part in raw.split(",") if part.strip()]
+        parts = [part.strip() for part in raw.split(",") if part.strip()]
+        if key == "gates.budget.warn_at" and not _percents(parts):
+            raise SettingsError(f"{key} must be whole percents from 1 to 99, ascending, not {text!r}")
+        return parts
     if not raw:
         raise SettingsError(f"{key} cannot be empty")
     if key in CHOICES and raw not in CHOICES[key]:
