@@ -297,7 +297,8 @@ names them before the go-ahead, and `routines show` lists them. There is no gene
 | --- | --- | --- | --- |
 | Compass | Researching | `WebSearch`, `WebFetch` | Nothing extra |
 | Compass | Writing, Reviewing, Fixing, Digesting | none | Puts supplied files where the Drafter can read them |
-| Foundry | Coding, Porting, Fixing, Testing | none | Runs the tests and checks |
+| Foundry | Coding, Porting, Fixing | none | Runs the tests and checks |
+| Foundry | Testing | **Not settled: the Lead runs the app, or a tool allowed by name; see U20's design** | Runs the tests and checks |
 | Foundry | Reviewing | none | Writes the diff to a file; posts comments |
 | Charter | Writing, Planning, Fixing | none | Commits |
 | Charter | Publishing | none | Builds the atlas and publishes it |
@@ -313,6 +314,12 @@ at a screen. The Lead does those, so those steps have no Drafter of their own. *
 security testing ([foundry-pentest-design.md](foundry-pentest-design.md), kept for later) has a `Pentesting` Drafter
 that starts the job pack, and a Drafter that only edits files cannot start it. Either the Lead starts the pack, with no
 Drafter for that step, or that one tool is declared for the activity. It is settled before that design is built.
+
+**Testing is not settled either.** Foundry's ordinary QA will test apps with [AXe](https://www.axe-cli.com), a
+command-line tool for the iOS Simulator (U20, `docs/foundry-qa-design.md`), so a `Testing` Drafter would have to build,
+launch and drive an app. The gate is not widened here. Its per-activity list holds **tool names**, so a command-line
+program fits it only if offered as a named tool of its own. `Bash` is never on the list. Otherwise the Lead builds,
+launches and drives the app, and the Drafter writes the tests.
 
 ## 3. Haiku drafting, Sonnet checking
 
@@ -614,9 +621,10 @@ bypass Lead could silently overwrite a name the user typed, the Lead renames onl
 one Orchestra last set; otherwise it leaves it. Drafters do not rename themselves.
 
 **Testing and QA.** Here, "Testing" means a Drafter whose deliverable is tests. It does not cover running the checks
-(the Lead does), exploratory testing, trying screens or devices, or judging release readiness. Foundry's ordinary QA
-is designed separately. Its security testing ([foundry-pentest-design.md](foundry-pentest-design.md), U20) is kept for
-later and adds the word `Pentesting`; see "Activities that need more than editing" for where the two designs disagree.
+(the Lead does), exploratory testing, trying screens or devices, or judging release readiness. Foundry's ordinary app
+testing with AXe is designed by U20 in `docs/foundry-qa-design.md`. Security testing is a separate command,
+[foundry-pentest-design.md](foundry-pentest-design.md), built later, and adds the word `Pentesting`. For both, see
+"Activities that need more than editing".
 
 **Switching over.** Running sessions keep their `U#` names until they finish. `U#` ends when the Leads exist.
 

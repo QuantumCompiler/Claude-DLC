@@ -45,6 +45,7 @@ concurrency = _Lazy("concurrency")
 dg = _Lazy("digest")
 gate = _Lazy("gate")
 gates = _Lazy("gates")
+names = _Lazy("model_names")  # a copy: Shared/models/sync.py writes it
 plan_limit = _Lazy("plan_limit")
 pb = _Lazy("playbook")
 resource = _Lazy("resource")
@@ -162,7 +163,7 @@ def pre_agent(ctx: Ctx) -> None:
     else:
         ti_out = {**ti, "model": override}
     emit("PreToolUse", permissionDecision="allow",
-         permissionDecisionReason=f"Orchestra Digest on {model}", updatedInput=ti_out)
+         permissionDecisionReason=f"Orchestra Digest on {names.model_name(model)}", updatedInput=ti_out)
 
 
 def post_agent(ctx: Ctx) -> None:

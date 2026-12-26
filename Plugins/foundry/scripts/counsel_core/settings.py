@@ -4,6 +4,7 @@ import re
 import tomllib
 
 from . import MODES, paths
+from .model_names import model_name  # a copy: Shared/models/sync.py writes it
 
 DEFAULTS = {
     'mode': 'self',
@@ -24,11 +25,12 @@ SWITCH = ('on', 'off')
 SIGNATURE_MAX = 200
 
 # The Agent tool's model choices, most capable first; inherit means the session's own model. The Agent tool takes
-# a family, not a version: each runs that family's newest model. MODEL_NAMES says which that is today, for people
-# to read; update it when a new version comes out.
+# a family, not a version: each runs that family's newest model. ALIAS_IDS says which that is today; update it when
+# a new version comes out. MODEL_NAMES is what people read.
 MODELS = ('inherit', 'fable', 'opus', 'sonnet', 'haiku')
-MODEL_NAMES = {'inherit': 'Same as this session', 'fable': 'Fable 5.2', 'opus': 'Opus 5.5', 'sonnet': 'Sonnet 5.5',
-               'haiku': 'Haiku 5.5'}
+ALIAS_IDS = {'fable': 'claude-fable-5-2', 'opus': 'claude-opus-5-6', 'sonnet': 'claude-sonnet-5-6',
+             'haiku': 'claude-haiku-5-5'}
+MODEL_NAMES = {'inherit': 'Same as this session', **{alias: model_name(i) for alias, i in ALIAS_IDS.items()}}
 # The settings the settings pane shows, in its order.
 PANE_KEYS = ('mode', 'routine', 'hunter_model', 'reviewer_model', 'gitlab_hosts', 'signature', 'inbox', 'inbox_every', 'auto_daily_limit',
              'phone_access', 'phone_writes', 'phone_port')

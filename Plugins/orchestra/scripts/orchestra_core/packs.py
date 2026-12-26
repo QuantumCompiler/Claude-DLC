@@ -32,6 +32,7 @@ from . import playbook as pb
 from . import project_key as pkey  # a copy: Shared/projects/sync.py writes it
 from . import runner
 from .digest import locked_json
+from .model_names import model_with_id  # a copy: Shared/models/sync.py writes it
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS_DIR = PLUGIN_ROOT / "scripts"
@@ -1007,7 +1008,9 @@ def cost_report(state: dict) -> dict:
     unknown, estimated = priced["unknown"], priced["estimated"]
     notes = []
     if estimated:
-        notes.append(f"{len(estimated)} session(s) used a model with no price in rates.json and are priced as an "
+        models = ", ".join(model_with_id(m) for m in runner.unpriced_models(estimated))
+        notes.append(f"{len(estimated)} session(s) used a model with no price in rates.json"
+                     f"{f', {models},' if models else ''} and are priced as an "
                      f"estimate at the dearest model's rates: {', '.join(estimated)}.")
     if unknown:
         notes.append(f"{len(unknown)} session(s) have no readable transcript, so the cost is at least this: "
