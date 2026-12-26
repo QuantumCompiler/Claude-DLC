@@ -124,6 +124,27 @@ def untold_settings(data_dir) -> list[str]:
             for e in fresh]
 
 
+def listing(data_dir, limit: int = 100) -> dict:
+    """For the app: each yes with how it arrived and when it was used, the newest first, and the other events."""
+    entries = read(data_dir)
+    still = {e["n"] for e in open_grants(entries)}
+    out, events = {}, []
+    for e in entries:
+        if e.get("kind") == "grant":
+            out[e["n"]] = {"n": e["n"], "call": e["id"], "scope": e["scope"], "session": e.get("asked_in", ""),
+                           "how": HOW.get(e.get("how"), str(e.get("how"))), "t": e["t"], "open": e["n"] in still,
+                           "used": [], "withdrawn": ""}
+        elif e.get("kind") == "use" and e.get("grant") in out:
+            out[e["grant"]]["used"].append({"t": e["t"], "session": e.get("session", "")})
+        elif e.get("kind") == "withdraw" and e.get("grant") in out:
+            out[e["grant"]]["withdrawn"] = e["t"]
+        elif e.get("kind") == "setting":
+            events.append({"t": e["t"], "text": f"{e['key']} set to {e['value']} ({e['scope']})"})
+        elif e.get("kind") == "break":
+            events.append({"t": e["t"], "text": "The record was changed outside Orchestra; every open yes lapsed."})
+    return {"approvals": list(out.values())[::-1][:limit], "events": events[::-1][:limit]}
+
+
 def withdraw(data_dir, number: int) -> bool:
     """Take back an open yes. Always safe, so anyone may ask for it."""
     with locked(data_dir) as (entries, add):

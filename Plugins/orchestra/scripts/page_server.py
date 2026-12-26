@@ -31,7 +31,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import orchestra  # noqa: E402
-from orchestra_core import discovery, flavor, gates, hub, ledger, phone, views  # noqa: E402  (orchestra_core puts vendor/ink-server on sys.path)
+from orchestra_core import approvals, discovery, flavor, gates, hub, ledger, phone, views  # noqa: E402  (orchestra_core puts vendor/ink-server on sys.path)
 from orchestra_core import project_key as pkey  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 from ink_server import http as ink_http  # noqa: E402
@@ -202,11 +202,14 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                     minutes = 15
                 return views.plan_limits(data_dir, stale_minutes=minutes)
 
+            if path == '/api/approvals' and remote:
+                return self._json(403, {'error': 'approvals are only shown on the Mac'})
             if path == '/api/gates/log' and remote:
                 return self._json(403, {'error': 'decisions are only shown on the Mac'})
             only = one('project') or None
             makers = {
                 '/api/gates/log': gate_log,
+                '/api/approvals': lambda: approvals.listing(data_dir),
                 '/api/hub': hub_view,
                 '/api/home': lambda: {**views.home(data_dir, project, only), 'phone': None if remote else phone_card()},
                 '/api/runs': lambda: {'runs': views.list_runs(data_dir, only)},
@@ -500,6 +503,17 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._json(400, {'error': 'not an artifact address'})
             return self._json(200, {'ok': open_artifact(art_id)})
 
+        def _withdraw(self):
+            try:
+                number = json.loads(self.rfile.read(min(int(self.headers.get('Content-Length') or 0), MAX_BODY))
+                                    or b'null')['n']
+            except (ValueError, KeyError, TypeError):
+                number = None
+            if not isinstance(number, int) or isinstance(number, bool):
+                return self._json(400, {'error': 'expected {"n": number}'})
+            approvals.withdraw(data_dir, number)
+            return self._json(200, approvals.listing(data_dir))
+
         def _gates_accept(self):
             """{"keys": [...], "revoke": false}: the user's yes (or take-back) for pending project overrides."""
             if project is None:
@@ -550,6 +564,8 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._open_artifact()
             if urlparse(self.path).path.startswith('/api/flavor/'):
                 return self._flavor_post(urlparse(self.path).path)
+            if urlparse(self.path).path == '/api/approvals/withdraw':  # takes a yes back; nothing here grants one
+                return self._withdraw()
             if urlparse(self.path).path == '/api/gates/accept':
                 return self._gates_accept()
             if urlparse(self.path).path == '/api/models/check':

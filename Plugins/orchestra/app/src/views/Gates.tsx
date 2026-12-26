@@ -25,6 +25,8 @@ type Described = {
 }
 type Entry = { t: string; gate: string; action: string; tool: string; subject: string; reason: string; session: string }
 type Scope = 'user' | 'project'
+type Yes = { n: number; call: string; scope: string; session: string; how: string; t: string; open: boolean; used: { t: string; session: string }[]; withdrawn: string }
+type Yeses = { approvals: Yes[]; events: { t: string; text: string }[] }
 type Status = { text: string; kind: 'ok' | 'bad' } | null
 
 const GATES: { id: string; name: string; built: boolean; decides: string }[] = [
@@ -145,6 +147,8 @@ export function Gates() {
   const [fresh, setFresh] = useState<Record<string, number>>({})
   const [entries, setEntries] = useState<Entry[] | null>(null)
   const [logError, setLogError] = useState<string | null>(null)
+  const [yeses, setYeses] = useState<Yeses | null>(null)
+  const [yesError, setYesError] = useState<string | null>(null)
   const [planFresh, setPlanFresh] = useState<boolean | null>(null)
   const [accepting, setAccepting] = useState(false)
   const [accepted, setAccepted] = useState<{ text: string; kind: 'ok' | 'bad'; undo?: string[] } | null>(null)
@@ -169,6 +173,23 @@ export function Gates() {
     )
     return () => { live = false }
   }, [loaded, remote])
+
+  useEffect(() => {
+    if (!loaded || remote) return
+    let live = true
+    get<Yeses>('api/approvals').then(
+      d => { if (live) setYeses(d) },
+      (e: Error) => { if (live) setYesError('Could not read your yeses: ' + e.message) },
+    )
+    return () => { live = false }
+  }, [loaded, remote])
+
+  function withdraw(n: number) {
+    post<Yeses>('api/approvals/withdraw', { n }).then(
+      d => { setYeses(d); setYesError(null) },
+      (e: Error) => setYesError('Not withdrawn: ' + e.message),
+    )
+  }
 
   useEffect(() => {
     if (!loaded) return
@@ -364,6 +385,35 @@ export function Gates() {
                 </Card>
               )
             })}
+            <Card>
+              <Stack gap={3}>
+                <h2 style={{ margin: 0, fontSize: 'var(--ink-text-m)' }}>Your yeses</h2>
+                {remote && <span>Approvals are only shown on the Mac.</span>}
+                {!remote && yesError && <Banner tone="bad">{yesError}</Banner>}
+                {!remote && !yesError && yeses === null && <Progress label="Loading…" />}
+                {!remote && yeses !== null && yeses.approvals.length === 0 && <span>No yes recorded yet.</span>}
+                {!remote && yeses?.approvals.map(y => (
+                  <Stack key={y.n} gap={1}>
+                    <Stack row gap={2} align="center" wrap>
+                      <span style={{ color: 'var(--ink-text-dim)', fontSize: 'var(--ink-text-s)' }}>{shortTime(y.t)}</span>
+                      <span>Gate call <Mono>{y.call}</Mono></span>
+                      <Badge tone={y.open ? 'accent' : 'neutral'}>{y.open ? `open, ${y.scope}` : y.withdrawn ? 'withdrawn' : 'used up'}</Badge>
+                      {y.open && <Button variant="quiet" size="s" onClick={() => withdraw(y.n)}>Withdraw</Button>}
+                    </Stack>
+                    <span style={{ color: 'var(--ink-text-dim)', fontSize: 'var(--ink-text-s)' }}>
+                      From {y.how}, session <Mono>{y.session.slice(0, 8) || 'unknown'}</Mono>.{' '}
+                      {y.used.length ? `Used ${y.used.length} time${y.used.length === 1 ? '' : 's'}, last ${shortTime(y.used[y.used.length - 1].t)}.` : 'Not used.'}
+                    </span>
+                  </Stack>
+                ))}
+                {!remote && yeses?.events.map((e, i) => (
+                  <Stack key={`${e.t}:${i}`} row gap={2} align="center" wrap>
+                    <span style={{ color: 'var(--ink-text-dim)', fontSize: 'var(--ink-text-s)' }}>{shortTime(e.t)}</span>
+                    <span>{e.text}</span>
+                  </Stack>
+                ))}
+              </Stack>
+            </Card>
             <Card>
               <Stack gap={3}>
                 <h2 style={{ margin: 0, fontSize: 'var(--ink-text-m)' }}>Recent decisions</h2>

@@ -208,6 +208,20 @@ class SettingsPageServerTest(unittest.TestCase):
         e = self.call('GET', '/api/gates/log')[1]['entries'][0]
         self.assertEqual((len(e['subject']), len(e['reason'])), (200, 300))
 
+    def test_yeses_are_listed_and_can_only_be_taken_back(self):
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        from orchestra_core import approvals
+        self.data.mkdir(parents=True, exist_ok=True)
+        with approvals.locked(self.data) as (_, add):
+            add({'kind': 'grant', 'id': '0123456789', 'scope': 'run', 'session': '', 'project': '', 'group': 'g',
+                 'how': 'message', 'asked_in': 's'})
+        got = self.call('GET', '/api/approvals')[1]['approvals']
+        self.assertEqual([(y['call'], y['open']) for y in got], [('0123456789', True)])
+        self.assertEqual(self.call('POST', '/api/approvals', {'id': 'x'})[0], 404)
+        self.assertEqual(self.call('POST', '/api/approvals/withdraw', {'n': 'all'})[0], 400)
+        after = self.call('POST', '/api/approvals/withdraw', {'n': got[0]['n']})[1]['approvals']
+        self.assertFalse(after[0]['open'])
+
     def test_gate_log_is_refused_to_the_phone(self):
         import os
         import threading

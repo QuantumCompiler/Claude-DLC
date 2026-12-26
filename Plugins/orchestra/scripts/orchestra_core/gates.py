@@ -194,7 +194,8 @@ def approve(data_dir: Path, ident: str, scope: str = "once", session: str = "", 
     why = origin.refusal(how)
     if why:
         _sibling("notices").add(f"yes-refused:{ident}:{time.time()}", f"Orchestra did not record a yes to gate call "
-                                f"{ident}: {why}. Say yes again in your own session.")
+                                f"{ident}: {why}. Say yes again in your own session, or record it in your own terminal with "
+                                f"Orchestra's approve command (scripts/{Path(__file__).name} in the plugin folder).")
         return False
     ids = [ident] + [i for i in (also or []) if i != ident]
     group = group or ident
