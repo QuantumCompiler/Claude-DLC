@@ -525,7 +525,8 @@ def _same(a, b) -> bool:
 
 def open_critical(project, branch: str | None, dirs: list | None = None) -> tuple[int | None, str]:
     """(count, run id) of open Critical findings in the latest finished review of this repository and branch;
-    (None, "") when no such review is found. A finding the user marked invalid in triage is not open."""
+    (None, "") when no such review is found and (None, run id) when its findings cannot be read. A finding the user
+    marked invalid in triage is not open."""
     best = None  # (started_at, run folder)
     for data in (dirs if dirs is not None else foundry_data_dirs()):
         runs = Path(data) / "runs"
@@ -548,8 +549,8 @@ def open_critical(project, branch: str | None, dirs: list | None = None) -> tupl
     if best is None:
         return None, ""
     found = _json(best[1] / "findings.json")
-    if not isinstance(found, dict):
-        return None, ""
+    if not isinstance(found, dict) or not isinstance(found.get("findings") or [], list):
+        return None, best[1].name
     triage = _json(best[1] / "triage.json")
     calls = triage.get("findings") if isinstance(triage, dict) and isinstance(triage.get("findings"), dict) else {}
     count = 0
@@ -596,7 +597,11 @@ def decide(info: dict, settings: dict, project, sources: dict | None = None, run
             if branch is None:
                 unmet.append("git could not say the branch, so the review read may be another branch's")
             count, review = open_critical(project, branch, foundry_dirs)
-            if count is None:
+            if count is None and review:
+                unreadable = f"the findings file of Foundry review {review} cannot be read"
+                facts.append(unreadable)
+                unmet.append(unreadable)
+            elif count is None:
                 if settings.get("gates.mr.require_review", False):
                     facts.append("no Foundry review found")
                     unmet.append("no Foundry review found for this branch")

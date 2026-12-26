@@ -300,6 +300,13 @@ class DecideTest(unittest.TestCase):
         self.review([{"id": "f1", "level": "critical"}], phase="hunting", name="c")
         self.assertEqual(mr.open_critical(self.project, "feat", [self.foundry]), (None, ""))
 
+    def test_findings_that_cannot_be_read_are_said_and_ask(self):
+        self.review([], name="r1")
+        next(self.foundry.rglob("findings.json")).write_text("{broken")
+        verdict = self.decide(FakeRun(GREEN))
+        self.assertEqual(verdict["action"], "ask")
+        self.assertIn("findings file of Foundry review r1 cannot be read", verdict["reason"])
+
     def test_no_review_is_unmet_only_when_required(self):
         verdict = self.decide(FakeRun(GREEN))
         self.assertEqual(verdict["action"], "allow")
