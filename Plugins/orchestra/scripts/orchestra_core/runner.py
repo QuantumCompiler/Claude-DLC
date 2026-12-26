@@ -794,6 +794,22 @@ def price_sessions(sessions, rates: dict | None = None, projects: Path | None = 
     return {"usd": total, "estimated_usd": estimated_usd, "estimated": estimated, "unknown": unknown}
 
 
+def unpriced_models(sessions, rates: dict | None = None, projects: Path | None = None) -> list[str]:
+    """The ids of the models in these sessions that have no price (what `price_sessions` estimates)."""
+    found: set[str] = set()
+    try:
+        rates = rates or ledger.load_rates()
+    except (ledger.LedgerError, OSError):
+        return []
+    for sid in dict.fromkeys(sessions or []):
+        try:
+            calls = _session_calls(sid, "main", projects)
+        except (ledger.LedgerError, OSError):
+            continue
+        found.update(c.model for c in calls if not ledger.is_known_model(rates, c.model))
+    return sorted(found)
+
+
 def headless_prefix(state: dict, rates: dict, projects: Path | None = None) -> dict:
     """Per stage, summed over its headless sessions and, for a gate, its hunter and reviewer sub-agents: each
     one's first call's cache writes (5m and 1h apart), cache read and their cost (the harness overhead), next to the

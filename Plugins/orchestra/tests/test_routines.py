@@ -346,7 +346,7 @@ class ConductRoutineTest(Base):
         self.assertIn("runs /proj-release first", out)
         self.assertIn("--routine item", out)
         self.assertIn("verify --routine releases", out)
-        self.assertIn("this session runs on claude-opus-5-5", out)
+        self.assertIn("this session runs on Opus 5.5", out)
 
     def test_conduct_refuses_a_build_routine(self):
         code, out = self.cli("conduct", "--routine", "item")

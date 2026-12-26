@@ -3,7 +3,7 @@ import {
   ActionBar, AppShell, Badge, Banner, Button, Card, Code, CollapsibleSection, RunsList, type RunRow, Dialog, Diff, EmptyState, Grid, Icon, IconButton, LevelBadge, LinkCard, Markdown, Mono, PageHeader, Panel,
   BarList, StackedColumns, type ChartSeries, DataTable, formatDay, formatUsd, plural, type DataColumn,
   Progress, QrCode, SearchBar, Section, Segmented, Select, SideNav, Spinner, Stack, StatCard, TabBar, Table, Tabs, TextArea, TextField, Toast, Toggle,
-  useTheme, type Column, type IconName, type Level, type Theme,
+  modelName, useTheme, type Column, type IconName, type Level, type Theme,
 } from '@ink/react'
 import { tokens } from '@ink/tokens'
 
@@ -59,9 +59,9 @@ export function Gallery() {
 }
 
 const CHART_SERIES: ChartSeries[] = [
-  { key: 'opus', label: 'opus-5-5' },
-  { key: 'sonnet', label: 'sonnet-5-5' },
-  { key: 'haiku', label: 'haiku-5' },
+  { key: 'opus', label: modelName('claude-opus-5-5') },
+  { key: 'sonnet', label: modelName('claude-sonnet-5-5') },
+  { key: 'haiku', label: modelName('claude-haiku-5') },
   { key: 'other', label: 'Other' },
 ]
 
@@ -464,14 +464,14 @@ type Job = { id: string; name: string; cost: number; started: Date; model: strin
 const NOW = new Date()
 const at = (daysAgo: number, hour: number, minute: number) => new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() - daysAgo, hour, minute)
 const JOBS: Job[] = [
-  { id: 'j1', name: 'resume', cost: 1.42, started: at(0, 9, 49), model: 'opus-5-5' },
-  { id: 'j2', name: 'review-gate', cost: 0.37, started: at(0, 8, 12), model: 'sonnet-5-5' },
-  { id: 'j3', name: 'build-playbook', cost: 12.8, started: at(1, 16, 30), model: 'opus-5-5' },
-  { id: 'j4', name: 'plan-queue', cost: 0.004, started: at(1, 11, 5), model: 'haiku-5' },
-  { id: 'j5', name: 'atlas-publish', cost: 2.15, started: at(1, 9, 20), model: 'sonnet-5-5' },
-  { id: 'j6', name: 'fixtures', cost: 0.88, started: at(3, 14, 2), model: 'sonnet-5-5' },
-  { id: 'j7', name: 'contrast-check', cost: 0.09, started: at(3, 10, 40), model: 'haiku-5' },
-  { id: 'j8', name: 'release-notes', cost: 3.6, started: at(5, 17, 15), model: 'opus-5-5' },
+  { id: 'j1', name: 'resume', cost: 1.42, started: at(0, 9, 49), model: 'claude-opus-5-5' },
+  { id: 'j2', name: 'review-gate', cost: 0.37, started: at(0, 8, 12), model: 'claude-sonnet-5-5' },
+  { id: 'j3', name: 'build-playbook', cost: 12.8, started: at(1, 16, 30), model: 'claude-opus-5-5' },
+  { id: 'j4', name: 'plan-queue', cost: 0.004, started: at(1, 11, 5), model: 'claude-haiku-5' },
+  { id: 'j5', name: 'atlas-publish', cost: 2.15, started: at(1, 9, 20), model: 'claude-sonnet-5-5' },
+  { id: 'j6', name: 'fixtures', cost: 0.88, started: at(3, 14, 2), model: 'claude-sonnet-5-5' },
+  { id: 'j7', name: 'contrast-check', cost: 0.09, started: at(3, 10, 40), model: 'claude-haiku-5' },
+  { id: 'j8', name: 'release-notes', cost: 3.6, started: at(5, 17, 15), model: 'claude-opus-5-5' },
 ]
 
 function DataTableDemo() {
@@ -479,7 +479,7 @@ function DataTableDemo() {
     { key: 'name', header: 'Name', cell: j => <span title={j.name}>{j.name}</span>, sortBy: j => j.name, ellipsis: true },
     { key: 'cost', header: 'Cost', cell: j => <Mono>{formatUsd(j.cost)}</Mono>, sortBy: j => j.cost, firstDir: 'desc', numeric: true },
     { key: 'started', header: 'Started', cell: j => j.started.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }), sortBy: j => j.started.getTime(), firstDir: 'desc' },
-    { key: 'model', header: 'Main model', cell: j => <Mono>{j.model}</Mono>, sortBy: j => j.model, narrowHide: true },
+    { key: 'model', header: 'Main model', cell: j => <Mono>{modelName(j.model)}</Mono>, sortBy: j => modelName(j.model), narrowHide: true },
   ]
   const [open, setOpen] = useState('')
   const groupBy = (j: Job) => {
@@ -497,7 +497,7 @@ function DataTableDemo() {
         <Card flush>
           <DataTable rows={JOBS} columns={columns} rowKey={j => j.id} caption="Recent jobs"
             defaultSort={{ key: 'started', dir: 'desc' }} groupBy={groupBy}
-            detail={j => <span>Job <Mono>{j.id}</Mono> ran on <Mono>{j.model}</Mono> and cost <Mono>{formatUsd(j.cost)}</Mono>.</span>}
+            detail={j => <span>Job <Mono>{j.id}</Mono> ran on <Mono>{modelName(j.model)}</Mono> and cost <Mono>{formatUsd(j.cost)}</Mono>.</span>}
             detailLabel={j => `Show the breakdown of ${j.name}`}
             onRowClick={j => setOpen(j.id)}
             empty={<EmptyState title="No jobs yet" />} />

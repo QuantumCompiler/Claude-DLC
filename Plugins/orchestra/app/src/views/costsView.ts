@@ -1,4 +1,8 @@
+// relative, not @ink/react: the mod test runner imports this file
+import { modelName } from '../../vendor/ink/react/models'
 import type { Period, Unit } from '../unitLogic'
+
+export { modelName }
 
 export type Session = {
   session: string
@@ -64,29 +68,45 @@ export function startedAt(d: Date | undefined, withDay: boolean): string {
     : d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
 }
 
-export const modelName = (id: string): string => id.replace(/^claude-/, '')
+/** Values per model id summed by the model's name (a dated and an undated id are one model). */
+export function byModelName(map: Record<string, number | string>): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const [id, v] of Object.entries(map)) out[modelName(id)] = (out[modelName(id)] ?? 0) + num(v)
+  return out
+}
 
-export function mainModel(s: Session): string | undefined {
+/** Tokens per model id and kind, summed by the model's name. */
+export function kindsByModelName(map: Record<string, Record<string, number | string>>): Record<string, Record<string, number>> {
+  const out: Record<string, Record<string, number>> = {}
+  for (const [id, kinds] of Object.entries(map)) {
+    const sum = (out[modelName(id)] ??= {})
+    for (const [kind, v] of Object.entries(kinds)) sum[kind] = (sum[kind] ?? 0) + num(v)
+  }
+  return out
+}
+
+/** The first id of the name with the largest total (first wins ties). */
+function topModel(values: [string, number][]): string | undefined {
+  const totals: Record<string, { id: string; total: number }> = {}
+  for (const [id, v] of values) (totals[modelName(id)] ??= { id, total: 0 }).total += v
   let best: string | undefined
   let top = -Infinity
-  for (const [id, v] of Object.entries(s.by_model_usd ?? {})) {
-    if (num(v) > top) { top = num(v); best = id }
-  }
+  for (const { id, total } of Object.values(totals)) if (total > top) { top = total; best = id }
   return best
 }
 
-export const modelCount = (s: Session): number => Object.keys(s.by_model_usd ?? {}).length
+export function mainModel(s: Session): string | undefined {
+  return topModel(Object.entries(s.by_model_usd ?? {}).map(([id, v]) => [id, num(v)]))
+}
+
+/** How many models the session used, by name, in the shown unit. */
+export const modelCount = (s: Session, unit: Unit = 'api'): number =>
+  new Set(Object.keys((unit === 'usage' ? s.tokens_by_model_kind : s.by_model_usd) ?? {}).map(modelName)).size
 
 /** The model with the most of the shown unit: dollars in API, tokens in Usage (first wins ties). */
 export function mainModelIn(s: Session, unit: Unit): string | undefined {
   if (unit === 'api') return mainModel(s)
-  let best: string | undefined
-  let top = -Infinity
-  for (const [id, kinds] of Object.entries(s.tokens_by_model_kind ?? {})) {
-    const n = Object.values(kinds).reduce<number>((sum, v) => sum + num(v), 0)
-    if (n > top) { top = n; best = id }
-  }
-  return best
+  return topModel(Object.entries(s.tokens_by_model_kind ?? {}).map(([id, kinds]) => [id, modelTokens(kinds)]))
 }
 
 export function totalTokens(s: Session): number | undefined {

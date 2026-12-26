@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 
+from .model_names import model_with_id  # a copy: Shared/models/sync.py writes it
 from .settings import PLUGIN_ROOT
 
 RATES_FILE = PLUGIN_ROOT / "config" / "rates.json"
@@ -49,7 +50,7 @@ def load_rates(path: Path = RATES_FILE) -> dict:
         for tier in [entry] + [entry[t] for t in ("fast", "long_prompt") if t in entry]:
             missing = [k for k in KINDS if k not in tier]
             if missing:
-                raise LedgerError(f"rates for {model_id} lack {', '.join(missing)}")
+                raise LedgerError(f"rates for {model_with_id(model_id)} lack {', '.join(missing)}")
     return rates
 
 
@@ -62,7 +63,7 @@ def model_rates(rates: dict, model: str) -> dict:
     if base in models and len(suffix) == 8 and suffix.isdigit():
         return models[base]
     raise LedgerError(
-        f"unknown model '{model}': it has no entry in {RATES_FILE.name}. "
+        f"unknown model '{model_with_id(model)}': it has no entry in {RATES_FILE.name}. "
         "Add its prices from the pricing page; the ledger will not guess."
     )
 
@@ -146,7 +147,7 @@ def call_from_record(record: dict, agent: str, where: str) -> Call:
         if it.get("type") != "message" or "model" in it:
             raise LedgerError(
                 f"{where}: usage holds an iteration of type {it.get('type')!r}"
-                f"{' on ' + str(it.get('model')) if 'model' in it else ''}; "
+                f"{' on ' + str(model_with_id(it.get('model'))) if 'model' in it else ''}; "
                 "the ledger does not yet know how to price it"
             )
 
@@ -230,7 +231,7 @@ def price_call(call: Call, rates: dict, estimate: bool = False) -> dict:
     entry = dearest_rates(rates) if estimated else model_rates(rates, call.model)
     if call.speed == "fast":
         if "fast" not in entry and not estimated:
-            raise LedgerError(f"{call.where}: fast mode on {call.model} has no fast prices")
+            raise LedgerError(f"{call.where}: fast mode on {model_with_id(call.model)} has no fast prices")
         tier = entry.get("fast", entry)
     elif call.speed == "standard":
         tier = entry

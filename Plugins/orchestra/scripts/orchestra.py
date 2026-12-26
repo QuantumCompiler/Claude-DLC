@@ -49,6 +49,7 @@ from orchestra_core import phone  # noqa: E402
 from orchestra_core import project_key  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 from orchestra_core.ledger import usd  # noqa: E402
+from orchestra_core.model_names import model_name, model_with_id  # noqa: E402  (a copy: Shared/models/sync.py writes it)
 
 
 def _project(args) -> Path:
@@ -93,12 +94,16 @@ def cmd_status(args) -> int:
 def _print_breakdown(b: ledger.Breakdown) -> None:
     print(f"Total: {usd(b.total)}  ({b.calls} model calls)")
     print("By model:")
-    for model, cost in sorted(b.by_model.items(), key=lambda kv: -kv[1]):
-        print(f"  {model:<24} {usd(cost):>10}")
+    by_name: dict = {}
+    for model, cost in b.by_model.items():
+        name = model_name(model)
+        by_name[name] = by_name.get(name, Decimal(0)) + cost
+    for name, cost in sorted(by_name.items(), key=lambda kv: -kv[1]):
+        print(f"  {name:<24} {usd(cost):>10}")
     if len(b.by_agent) > 1:
         print("By agent:")
         for agent, v in sorted(b.by_agent.items(), key=lambda kv: -kv[1]["cost"]):
-            print(f"  {agent:<40} {', '.join(sorted(v['models'])):<20} {usd(v['cost']):>10}")
+            print(f"  {agent:<40} {', '.join(sorted({model_name(m) for m in v['models']})):<20} {usd(v['cost']):>10}")
     print("By token kind:")
     for kind, cost in b.by_kind.items():
         count = b.tokens_by_kind.get(kind if kind != "web_search" else "web_searches", 0)
@@ -328,6 +333,15 @@ def cmd_playbook_start(args) -> int:
     return 0
 
 
+def _stage_model(agent: str, fallback: str) -> str:
+    """The name of the model an agent file pins, or `fallback` when the file cannot be read or pins none."""
+    try:
+        model = runner.agent_spec(agent)["model"]
+    except (runner.RunnerError, OSError):
+        return fallback
+    return model_name(model) if model else fallback
+
+
 def cmd_build_start(args) -> int:
     data_dir, loaded = _settings(args)
     if not loaded["values"]["enabled"]:
@@ -356,8 +370,10 @@ def cmd_build_start(args) -> int:
     if state.get("replaced_unfinished"):
         print(f"  note: this replaces an unfinished run in this session ({state['replaced_unfinished']})")
     skip = state.get("inventory_path") and state["next"].get("mode") != "inventory"
-    print(f"  stages: {'inventory skipped by the routine' if skip else 'inventory (Haiku 5.5)'}, brief, draft (Sonnet 5.5), check, review (this session's model), "
-          f"fix (at most {state['max_rounds']} rounds), report")
+    inventory = ("inventory skipped by the routine" if skip
+                 else f"inventory ({_stage_model('foundry:inventory', 'cheap model')})")
+    print(f"  stages: {inventory}, brief, draft ({_stage_model('foundry:draft', 'mid-tier model')}), check, "
+          f"review (this session's model), fix (at most {state['max_rounds']} rounds), report")
     print(f"  check, in {state['project']} (each command stopped after {state['check_timeout_s']} s): "
           + " && ".join(r["check_commands"]))
     print()
@@ -376,7 +392,7 @@ def cmd_build_start(args) -> int:
             print(f"  review gate: {g['persona']} {g['routine']} runs after the review passes; findings rated "
                   f"{', '.join(g['blocks'])} go back to a fix round, low ones are listed in the report.")
         if state.get("gate"):
-            print(f"  review gate: Foundry {state['gate']['routine']} on {state['gate']['model']} reviews the "
+            print(f"  review gate: Foundry {state['gate']['routine']} on {model_name(state['gate']['model'])} reviews the "
                   f"change; findings rated {', '.join(state['gate']['fix_levels'])} go back to a fix round, the "
                   "rest are listed in the report.")
         print()
@@ -716,6 +732,8 @@ def cmd_settings(args) -> int:
         print(f"Environment:  {described['environment']} (overrides 'enabled' for this session)")
     for row in described["settings"]:
         value = ", ".join(row["value"]) if row["kind"] == "list" else row["value"]
+        if row["key"].endswith("_model"):
+            value = model_with_id(value)
         note = "  [informational]" if row["readonly"] else ""
         print(f"  {row['key']:<26} {str(value)[:60]:<60} ({row['source']}){note}")
     return 0

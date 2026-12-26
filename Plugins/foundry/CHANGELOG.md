@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.25.3
+
+- **Model choices are named by one rule**, so Settings shows Opus 5.6 and Sonnet 5.6 for the aliases.
+- **A chart's total no longer covers a very small column** (Ink 0.15.0).
+
 ## 0.25.2
 
 - **Sonnet 5.6.** The draft, implement and step-up reader agents and the `review` pack's default model are `claude-sonnet-5-6`.
