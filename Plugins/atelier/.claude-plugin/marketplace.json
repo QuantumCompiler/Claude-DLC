@@ -9,7 +9,7 @@
       "name": "atelier",
       "source": "./",
       "description": "Atelier is the design persona: it writes a ticket's design section on Orchestra and gates UI changes against Ink.",
-      "version": "1.0.0"
+      "version": "1.0.1"
     }
   ],
   "allowCrossMarketplaceDependenciesOn": [

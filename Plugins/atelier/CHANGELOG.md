@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1
+
+- **A design run stops at $2.** `packs/design.json` sets `max_usd: 2`; `--max-usd` raises it for one run. Needs
+  Orchestra 0.78.0, the first that reads a cap from a stage pack.
+
 ## 1.0.0
 
 - **The Atelier persona.** `/atelier:review` writes a ticket's `## Design` section on Orchestra (routine `atelier:ui-spec`,

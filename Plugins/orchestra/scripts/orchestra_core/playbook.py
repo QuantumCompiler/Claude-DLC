@@ -296,7 +296,7 @@ def start(data_dir: Path, session_id: str, project: Path, argv: list[str], setti
         "schema": 1, "session": session_id, "project": str(project), "started": _now(),
         "source": source, "source_abs": str(sp), "target": target, "target_abs": str((project / target).resolve()),
         "rules_path": rules_path, "rules": rules, "max_rounds": settings["playbook.max_fix_rounds"],
-        "max_usd": _limit_usd(settings.get("playbook.max_usd")), "confirm_step_up": bool(settings.get("playbook.confirm_step_up")),
+        "max_usd": _limit_usd(pack.get("max_usd") or settings.get("playbook.max_usd")), "confirm_step_up": bool(settings.get("playbook.confirm_step_up")),
         "rounds": 0, "fails_in_row": 0, "stepped_up": False, "reviews": 0, "changed_since_review": False,
         "checks": [], "review_history": [], "rounds_log": [], "opened_originals": [], "max_reviews": settings["playbook.max_reviews"],
         "inventory_path": None, "brief_path": None, "done": False, "outcome": None,
@@ -457,7 +457,8 @@ def start_build(data_dir: Path, session_id: str, cwd: Path, argv: list[str], set
         "started": _now(), "rules_path": str(rp) if rp else None, "rules": rules, "area": area, "area_new": new,
         "base_commit": head, "dirty_at_start": {},
         "max_rounds": max_rounds, "max_reviews": settings["playbook.max_reviews"],
-        "max_usd": _limit_usd(opts["max_usd"] if opts["max_usd"] is not None else settings.get("playbook.max_usd")),
+        "max_usd": _limit_usd(opts["max_usd"] if opts["max_usd"] is not None
+                              else pack.get("max_usd") or settings.get("playbook.max_usd")),
         "confirm_step_up": bool(opts["confirm_step_up"] or settings.get("playbook.confirm_step_up")),
         "check_timeout_s": (opts["check_timeout"] or routine.get("check_timeout")
                             or settings.get("playbook.check_timeout_s", CHECK_TIMEOUT_S)),

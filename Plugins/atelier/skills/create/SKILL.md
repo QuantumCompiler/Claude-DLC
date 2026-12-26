@@ -13,4 +13,4 @@ Makes or changes what Atelier holds for a project. Ask with the question tool wh
 | Change the design format | Copy `implementation-skills/design-format.md` from the plugin into the project's `.claude/orchestra/implementation-skills/` and change the copy; a project's skill wins over the plugin's. |
 | A routine of the project's own | Write it under `.claude/orchestra/routines/` with `pack = "atelier:design"`; see Orchestra's routines design. |
 
-The gate blocks on critical and medium findings and only warns on low ones; that is fixed, not a setting. Atelier needs the Orchestra plugin (0.74.0 or later) and runs only where the persona is switched on (`personas.enabled`).
+The gate blocks on critical and medium findings and only warns on low ones; that is fixed, not a setting. Atelier needs the Orchestra plugin (0.78.0 or later) and runs only where the persona is switched on (`personas.enabled`).

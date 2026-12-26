@@ -98,7 +98,7 @@
     },
     "playbook.max_usd": {
       "default": 0,
-      "comment": "Playbook: whole dollars one implementation run may spend on its stages. No stage starts once the run has spent that much: the run ends cleanly with the outcome 'budget' and a report (a stage already running is not cut off). 0 means no limit. A run can set its own with --max-usd. It also covers job pack runs ('pack-start'), after --max-usd and the pack file's max_usd; an unknown cost stops a capped run. A project file that raises it or sets 0 is ignored until you accept it."
+      "comment": "Playbook: whole dollars one implementation run may spend on its stages. No stage starts once the run has spent that much: the run ends cleanly with the outcome 'budget' and a report (a stage already running is not cut off). 0 means no limit. A run can set its own with --max-usd; a stage pack's max_usd, when it has one, comes before this setting. It also covers job pack runs ('pack-start'), after --max-usd and the pack file's max_usd; an unknown cost stops a capped run. A project file that raises it or sets 0 is ignored until you accept it."
     },
     "playbook.confirm_step_up": {
       "default": false,
