@@ -1,0 +1,88 @@
+import json, pathlib, re, sys, unittest
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+MANIFESTS = ROOT / '.claude-plugin'
+ORCHESTRA = ROOT.parent / 'orchestra'
+sys.path.insert(0, str(ORCHESTRA / 'scripts'))
+
+
+def load(path):
+    return json.loads(path.read_text())
+
+
+class ManifestTests(unittest.TestCase):
+    def setUp(self):
+        self.plugin = load(MANIFESTS / 'plugin.json')
+        self.market = load(MANIFESTS / 'marketplace.json')
+        self.persona = load(ROOT / 'persona.json')
+
+    def test_names_and_versions_agree(self):
+        self.assertEqual(self.plugin['name'], 'compass')
+        self.assertEqual(self.market['plugins'][0]['name'], 'compass')
+        self.assertEqual(self.market['name'], 'compass-local')
+        self.assertEqual(self.plugin['version'], '1.0.0')
+        self.assertEqual(self.market['plugins'][0]['version'], self.plugin['version'])
+        self.assertEqual(self.persona['id'], 'compass')
+
+    def test_depends_on_orchestra_and_allows_its_marketplace(self):
+        self.assertEqual(self.plugin['dependencies'],
+                         [{'name': 'orchestra', 'marketplace': 'orchestra-local', 'version': '>=0.75.0'}])
+        self.assertEqual(self.market['allowCrossMarketplaceDependenciesOn'], ['orchestra-local'])
+
+    def test_persona_declares_its_routine_job_and_files(self):
+        self.assertEqual(self.persona['schema'], 1)
+        self.assertEqual(sorted(self.persona['routines']), ['idea-to-spec'])
+        self.assertEqual(self.persona['jobs'], {'write': 'packs/write.json'})
+        self.assertEqual(self.persona['owns'], ['SPEC.md', 'ROADMAP.md', 'docs/specs/**', 'docs/product/**'])
+        for rel in self.persona['jobs'].values():
+            self.assertTrue((ROOT / rel).is_file(), rel)
+
+    def test_no_alias_in_the_persona(self):
+        self.assertNotIn('aliases', self.persona)
+
+    def test_skills_are_the_three_commands(self):
+        self.assertEqual(sorted(p.name for p in (ROOT / 'skills').iterdir()), ['create', 'info', 'run'])
+
+    def test_routines_and_skills_named_exist(self):
+        tomls = sorted((ROOT / 'routines').glob('*.toml'))
+        self.assertEqual([t.stem for t in tomls], sorted(self.persona['routines']))
+        for toml in tomls:
+            text = toml.read_text()
+            self.assertIn('pack = "compass:write"', text)
+            for group in re.findall(r'skills = \[(.*?)\]', text):
+                for s in re.findall(r'"([^"]+)"', group):
+                    self.assertTrue((ROOT / 'implementation-skills' / f'{s}.md').is_file(), s)
+
+    def test_scripts_use_nothing_of_charter(self):
+        for py in (ROOT / 'scripts').rglob('*.py'):
+            # a project's own atlas.json may be read; Charter's code and data folder may not
+            text = py.read_text().replace('.claude/charter/atlas.json', '')
+            self.assertIsNone(re.search(r'^\s*(import|from)\s+(charter|atlas)', text, re.M), py.name)
+            self.assertNotRegex(text, r'(?i)plugins/charter|charter[/\\]data|plugin_data.*charter')
+            self.assertNotIn('charter', text.lower(), py.name)
+
+    def test_the_persona_is_in_no_default_enabled_list(self):
+        defaults = load(ORCHESTRA / 'config' / 'settings.default.json')
+        self.assertNotIn('compass', defaults['settings']['personas.enabled']['default'])
+
+
+class OrchestraTests(unittest.TestCase):
+    def test_the_job_pack_names_its_agents_and_prompts(self):
+        pack = load(ROOT / 'packs' / 'write.json')
+        self.assertEqual(pack['agents'], {'inventory': 'inventory', 'draft': 'draft', 'step_up': 'draft-strong', 'review': 'review'})
+        self.assertTrue((ROOT / pack['prompts']).is_dir())
+        for agent in pack['agents'].values():
+            self.assertTrue((ROOT / 'agents' / f'{agent}.md').is_file(), agent)
+        self.assertEqual(load(ROOT / 'persona.json')['jobs'], {'write': 'packs/write.json'})
+
+    def test_orchestra_reads_the_routine_and_the_skill(self):
+        from orchestra_core import personas, routines
+        path = ROOT / 'routines' / 'idea-to-spec.toml'
+        r = routines.parse_routine(path.read_text(), path)
+        self.assertEqual((r['name'], r['pack'], r['skills']), ('idea-to-spec', 'compass:write', ['spec-format']))
+        self.assertEqual(r['check'], ['python3 {persona}/scripts/compass.py draft-check specs'])
+        self.assertEqual(sorted(personas.skill_files('compass')), ['spec-format'])
+
+
+if __name__ == '__main__':
+    unittest.main()

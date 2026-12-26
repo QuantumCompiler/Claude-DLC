@@ -1,0 +1,6 @@
+description = "Write a spec from an idea: docs/specs/<name>.md, with a goal, a scope, testable acceptance criteria and open questions."
+pack = "compass:write"
+kind = "implementation"
+skills = ["spec-format"]
+notes = "The job is an idea talked through with the user. Write one spec, in plain words, and no tickets. Say only what the idea and the project's files say: what is not known is an open question for the user, not a guess."
+check = ["python3 {persona}/scripts/compass.py draft-check specs"]

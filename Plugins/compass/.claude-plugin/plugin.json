@@ -1,0 +1,20 @@
+{
+  "name": "compass",
+  "version": "1.0.0",
+  "description": "Compass is the product persona: it writes a spec from an idea on Orchestra.",
+  "author": {
+    "name": "Taylor"
+  },
+  "license": "MIT",
+  "keywords": [
+    "product",
+    "spec"
+  ],
+  "dependencies": [
+    {
+      "name": "orchestra",
+      "marketplace": "orchestra-local",
+      "version": ">=0.75.0"
+    }
+  ]
+}

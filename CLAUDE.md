@@ -9,6 +9,7 @@ Name a branch `<prefix>/<kind>/<short-name>`.
 | `orchestra` | Orchestra |
 | `foundry` | Foundry (`Plugins/foundry`, Implementations and Reviews) |
 | `charter` | Charter |
+| `compass` | Compass |
 | `ink` | Ink |
 | `repo` | Docs, scripts, `install.sh` and work across plugins |
 
