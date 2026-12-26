@@ -1,8 +1,9 @@
 # Design: a Product persona, Charter as Program, and a bigger Atelier
 
-Status: **proposed**, 2026-12-26. Not decided. Design only: no plugin code, queue or release changes come with this
-document, and [personas-design](personas-design.md) is not changed until the user decides. It builds on that document's
-[persona contract](personas-design.md#the-persona-contract) and [job packs](job-packs-design.md).
+Status: **decided**, 2026-12-26: the user chose the name, Ink ownership, the verb and the research setting, and approved
+the plan (see [Decided](#decided)). Design only: no plugin code comes with this document. The persona map and decision 9
+in [personas-design](personas-design.md) were updated with it; the tickets are added in the next change. It builds on that
+document's [persona contract](personas-design.md#the-persona-contract) and [job packs](job-packs-design.md).
 
 ## Goal
 
@@ -13,9 +14,11 @@ Atelier (UX). Two things are missing:
    ([decision 9](personas-design.md#decisions): "there is no Program persona"). A new plugin decides **what to build and
    why**, and Charter narrows to **Program**: tickets, releases, status, the atlas and the Library.
 2. **A bigger Atelier.** It writes a ticket's `## Design` section and gates UI code today. It should also make mockups
-   and prototypes, work out UX flows, and look after Ink.
+   and prototypes, work out UX flows, and own Ink.
 
-Decided by the user, 2026-12-26 (relayed by the conductor):
+## Decided
+
+By the user, 2026-12-26 (relayed by the conductor):
 
 | # | Decision |
 | --- | --- |
@@ -23,9 +26,14 @@ Decided by the user, 2026-12-26 (relayed by the conductor):
 | 2 | **Product does four jobs:** research, strategy and roadmap, specs, launch and results. |
 | 3 | **Atelier adds three:** mockups and prototypes, UX flows and research, owning the design system. **Not** looking at real screens: no screenshot review of the running app. |
 | 4 | **One plugin** for Product, with several routines. |
+| 5 | **The name is Compass.** |
+| 6 | **Atelier edits all of Ink:** it changes tokens and components directly, and so also writes shared code. [How that is kept safe](#atelier-owns-ink). |
+| 7 | **Atelier's verb is `design`:** `/atelier:design`, and `/atelier:review` keeps working for two releases. |
+| 8 | **Research runs in the live session.** No headless web stage. |
+| 9 | **The plan is approved**, Compass first: Orchestra's small changes and Compass, then Atelier. |
 
-What is proposed below, and not yet decided: the name, the commands, the file split, the flow, the plan, and four
-[questions](#decisions-needed).
+One point inside decision 6 was settled here and is the user's to confirm: [which parts of Ink](#atelier-owns-ink)
+"all of Ink" covers.
 
 ## The company, after the split
 
@@ -52,7 +60,7 @@ role is for.
 
 | Option | Says | Commands | Against |
 | --- | --- | --- | --- |
-| **Compass** (my pick) | Which way to go, and when you have drifted. Product's work is direction. | `/compass:create`, `info`, `run` | The word is common (other products carry it); inside this suite it is unambiguous. |
+| **Compass** (chosen) | Which way to go, and when you have drifted. Product's work is direction. | `/compass:create`, `info`, `run` | The word is common (other products carry it); inside this suite it is unambiguous. |
 | **Lodestar** | The fixed star you steer by: the goal. | `/lodestar:create`, `info`, `run` | Longer; less plain. |
 | **Almanac** | What is known and what is ahead: research, plan, record of results. | `/almanac:create`, `info`, `run` | Suggests a reference book, not a decision-maker. |
 
@@ -180,8 +188,8 @@ counts as done, and the atlas is its record.
 ## Atelier, bigger
 
 Atelier keeps its three commands, its `## Design` section, its `ui-review` gate and its static, no-screenshot checking.
-It adds the routines below. All run on Orchestra; each writes only under `docs/design/**`, which Atelier already owns
-(`persona.json` `owns`).
+It adds the routines below. All run on Orchestra. Every routine writes only under `docs/design/**`, which Atelier
+already owns (`persona.json` `owns`), **except `ink-change`, which writes Ink** ([below](#atelier-owns-ink)).
 
 | Job | Routine | Pack or kind | Reads | Writes |
 | --- | --- | --- | --- | --- |
@@ -191,8 +199,9 @@ It adds the routines below. All run on Orchestra; each writes only under `docs/d
 | Usability review | `usability-review` | pack with the `ui-review` shape, no write | A flow document or a screen's code | Findings, as `ui-review` returns them; a summary in `docs/design/reviews/<name>.md` |
 | Interface wording | `copy` | pack `atelier:design` | The strings in a screen's code | `docs/design/copy/<name>.md`: each string, the proposed wording, the reason. It never edits code. |
 | Design system | `ink-drift` | script step plus a review pack | The plugins' apps (`app/**`), Ink's tokens and components | `docs/design/drift/<date>.md`: file and line of each raw colour, size or font, and each hand-rolled part Ink already has |
-| | `ink-propose` | pack `atelier:design` | The drift reports, the apps | `docs/design/ink-proposals/<n>.md`: a new component or token, the screens that need it, its props, its states |
 | | `gallery-check` | script step | `Ink/react/src` exports, `Ink/gallery/src` pages | Findings: an exported part with no gallery page, a token with no swatch |
+| | `ink-propose` | pack `atelier:design` | The drift reports, the apps | `docs/design/ink-proposals/<n>.md`: a new component or token, the screens that need it, its props, its states. The user approves it before anything is built. |
+| | `ink-change` | flow, pack `atelier:ink` | An approved proposal, or a small fix | **`Ink/**`** (the design layers below), by the [safeguards](#atelier-owns-ink) |
 
 ### Mockups: how the user chooses between directions
 
@@ -208,25 +217,76 @@ It adds the routines below. All run on Orchestra; each writes only under `docs/d
    directions stay in `docs/design/<n>/` as the record of what was rejected.
 5. Build proceeds from the chosen direction. The build routine's gate is the existing `atelier ui-review`.
 
-### Where Atelier's Ink ownership stops
+### Atelier owns Ink
 
-Ink changes ship to every plugin: a token or component change bumps Ink's version, must pass `npm run contrast`, and
-every plugin's vendored copy is synced with `Ink/scripts/sync.mjs` ([ink-design](ink-design.md)). So:
+The user chose that Atelier **edits all of Ink**. Ink changes ship to every plugin, so the designer now writes shared
+code, and Atelier must not be the only judge of its own Ink change. This is how that works.
 
-- **Atelier proposes and reports; it does not edit `Ink/**`.** `ink-drift`, `ink-propose` and `gallery-check` write
-  under `docs/design/**` only.
-- **An accepted proposal becomes a ticket** (Charter's queue) for the project's `ink` build routine, built by Foundry
-  with Ink's rules, and each plugin that vendors Ink gets its own sync ticket. Atelier then reviews the result with
-  `ui-review`.
-- **Atelier never edits a plugin's app.** Fixing drift is a build job in that plugin's own routine.
+**What Atelier writes.** Ink's design layers: `Ink/tokens/**`, `Ink/react/**`, `Ink/gallery/**`, `Ink/brands/**`,
+`Ink/README.md` and `docs/ink-design.md`. **Settled here, for the user to confirm:** Ink's plumbing (`Ink/mod/**`,
+`Ink/server/**`, `Ink/templates/**`, `Ink/scripts/**`, the `package.json` files and the lockfile) is shared runtime and
+build code, not design. It stays with the existing `ink` build routine, built by Foundry; Atelier may propose a change to
+it and Foundry builds it. `persona.json` then declares `"owns": ["docs/design/**", "Ink/tokens/**", "Ink/react/**",
+"Ink/gallery/**", "Ink/brands/**", "Ink/README.md", "docs/ink-design.md"]`. If the user wants plumbing too, the list
+grows and the safeguards below are unchanged.
 
-[Question 2](#decisions-needed) asks whether to loosen this for gallery-only changes.
+**The route for an Ink change: the `ink-change` flow.**
+
+| # | Step | Who | Stops to ask? |
+| --- | --- | --- | --- |
+| 1 | `ink-propose`: the need, the screens, the new or changed component or token, props, states, a mockup | atelier | **Yes**, for a new component or token, a change to any existing token's value, or a breaking change. Not for a gallery-only change or a bug fix. |
+| 2 | Build in a branch: the `atelier:ink` pack writes the design layers | atelier | No |
+| 3 | The check: `cd Ink && npm ci && npm run build` (tokens, `npm run contrast`, the React type check, the gallery build) and Ink's own tests (`Ink/server/tests`) | script | No |
+| 4 | **Independent review:** Foundry's Counsel gate, as `review_gate = "foundry ink"`, with a review routine `ink` whose skills check the rules in `ink-rules`, breaking changes and gallery coverage | **foundry** | No; a critical or medium finding goes to a fix round |
+| 5 | Version and changelog: Ink's version in `Ink/package.json` and `Ink/README.md`, and an entry in `Ink/CHANGELOG.md` (Ink has none today; the first change creates it) | atelier | No |
+| 6 | Sync the carriers ([below](#who-syncs-ink-into-the-plugins)) | each plugin's own routine | No |
+| 7 | Open the PR; CI must pass | | Merge follows the project's rule |
+
+**The safeguards, all required:** `npm run contrast`; the type check and the gallery build; Ink's tests; a version
+bump and a changelog entry; a PR with CI; and a review by someone other than Atelier.
+
+- **Atelier is never the only judge.** Foundry's Counsel gate (step 4) reviews every Ink change. Atelier's own
+  `ui-review` is **not** used on an Ink change: it checks UI code against Ink, so it would be grading itself. The user
+  is the third judge, at step 1, for anything that changes how every plugin looks.
+- **CI is missing today.** `.github/workflows/ink-mod.yml` checks the vendored mod and server copies; nothing runs
+  `npm run build` on a pull request. Step 12a adds that workflow before Atelier writes any Ink.
+- **Atelier never edits a plugin's app.** The user's answer covers Ink, not the apps. Fixing drift in an app is a build
+  job in that plugin's own routine (`orchestra`, `foundry`), by that plugin's rules.
+
+#### Who syncs Ink into the plugins
+
+Plugins carry generated copies of Ink: `<plugin>/app/vendor/ink/` (tokens and React source), and
+`<plugin>/vendor/ink-mod/` and `vendor/ink-server/` (shared mod and server code). `Ink/scripts/sync.mjs` writes them
+and `--check` fails when one is out of date; each plugin's own build routine already runs it. So:
+
+1. **One branch, one PR.** The `ink-change` flow's step 6 lists the carriers (a new `sync.mjs --list`) and runs one
+   build per carrier through **that plugin's own routine**: it runs `sync.mjs`, bumps the plugin's version and
+   CHANGELOG as the repository's rule requires, and passes its own checks. Atelier writes none of the copies.
+2. The vendored copies are generated: nobody edits them by hand, and a hand edit fails `--check`.
+3. Atelier's PR therefore touches Ink and each carrier's `vendor/` folders and version files, as Ink changes have
+   always landed (for example "ink 0.13.0 + orchestra 0.25.0").
+
+#### A breaking change
+
+A change is **breaking** when it removes or renames a token or a component export, or changes what a prop means.
+
+- **Prefer not to break.** The pack keeps the old token as an alias to the new one, and the old export as a re-export,
+  for two Ink releases, and marks it deprecated in the gallery.
+- **When it cannot be avoided,** step 1 stops and asks the user, with the carriers and the places they use the old
+  name (found by search, so the list is a fact and not a guess). Each carrier's build in step 6 then migrates its own
+  uses, since fixing an app is that plugin's job; the PR merges only when every carrier passes.
+- Ink's version rises by a minor step for a breaking change and a patch for the rest (it is 0.x).
+
+#### Is `ink-propose` still needed
+
+Yes, as the step where the user approves a new component or token before it is built, and for a breaking change. It is
+skipped for a gallery-only change or a bug fix. It also keeps what was asked for in `docs/design/ink-proposals/`.
 
 ### Verb
 
-`/atelier:review` is the third command today. With mockups and flows, "review" no longer says what the command does.
-[Question 3](#decisions-needed) proposes renaming the verb to `design`, keeping `review` as an old name for two
-releases.
+Decided: the third command is **`/atelier:design`**. It asks which job: a ticket's design, mockups, flows, usability
+review, copy, or an Ink change. `/atelier:review` keeps working for two releases and names the new command. The gate's
+name, `atelier ui-review`, does not change.
 
 ## The company flow: idea to results
 
@@ -295,11 +355,10 @@ All small; none blocks Compass's first steps.
 | Need | For | Size |
 | --- | --- | --- |
 | **Persona aliases:** `persona.json` `aliases` maps an old routine name to a new one (`charter:idea-to-spec` to `compass:idea-to-spec`), and the notice names the new one | The split's old names | S |
-| **A choice in `ask`:** an `ask` step that offers named options and gives the chosen one to later steps | Mockups, strategy bets | S to M. **Not verified** whether `ask` has it today; step 1b checks first. |
-| **Optional web tools for a pack stage:** a pack names `WebSearch` and `WebFetch` for one stage, and the ledger prices the calls | Headless research | M. Only if [question 4](#decisions-needed) says yes. |
-| Whether `owns` is read | A persona that writes outside its files | **Not verified** whether Orchestra enforces `owns` or only records it. Step 1b reads the code. |
+| **A choice in `ask`:** an `ask` step that offers named options and gives the chosen one to later steps | Mockups, strategy bets, Ink proposals | S to M. **Not verified** whether `ask` has it today; step 1b checks first. |
+| Whether `owns` is read | A persona that writes outside its files; now matters more, since Atelier writes `Ink/**` | **Not verified** whether Orchestra enforces `owns` or only records it. Step 1b reads the code. |
 
-Nothing else: flows, packs, gates, cost roll-up and nesting exist. `personas.enabled` gains `compass`, off until the
+The user chose live-session research, so no web tool for a pack stage is needed. Nothing else: flows, packs, gates, cost roll-up and nesting exist. `personas.enabled` gains `compass`, off until the
 user turns it on.
 
 ### Left out
@@ -311,7 +370,9 @@ user turns it on.
 - Scheduling the results check.
 - Real user research beyond reading files the user supplies: no interviews, surveys or scraping.
 - Moving the atlas, the Library or `releases.md`.
-- Changes to Ink by Atelier (see above).
+- Atelier editing a plugin's app (it edits Ink, not the apps).
+- Ink's plumbing (`mod`, `server`, `templates`, `scripts`) as Atelier's files, unless the user says so ([above](#atelier-owns-ink)).
+- A headless web stage for research (the user chose the live session).
 
 ## Not verified
 
@@ -322,49 +383,46 @@ user turns it on.
 - That a standalone HTML mockup can use Ink's tokens without a build, in the browser pane, in light and dark.
 - The cost of any job here.
 - That Sovereign's `docs` block resolves for Compass the way it does for the atlas.
-
-## Decisions needed
-
-At most four. The recommendation is first in each.
-
-1. **Name:** Compass, Lodestar, Almanac.
-2. **Atelier and Ink:** (a) propose and report only; (b) may also edit the Ink gallery through a build job; (c) may edit Ink fully.
-3. **Atelier's verb:** (a) rename `review` to `design`, `review` as an old name for two releases; (b) keep `review`.
-4. **Research:** (a) in the live session only; (b) a headless research stage with web tools, priced in the ledger.
+- That a headless `atelier:ink` stage can run `npm ci` and `npm run build` (it needs Node and the package cache); today only the `ink` build routine has done it.
+- That Foundry's Counsel gate, given a review routine `ink`, finds a missed contrast pair or a breaking change; step 12d tests it on a seeded change.
+- That `sync.mjs --list` can find every carrier, including app copies, without a plugin naming itself.
 
 ## Step plan
 
-Small units, in build order, each mergeable alone. Size: **S** one build job, **M** a few, **L** several. "Waits on" is
-what must be merged first. Ticket numbers do not exist yet: nothing is added to the queue until the user approves this
-plan. Each step's branch uses its plugin's prefix (`compass/...`, `orchestra/...`, `charter/...`, `atelier/...`,
-`repo/...`), and each plugin change bumps its version and CHANGELOG.
+Approved by the user, 2026-12-26, **Compass first**: Orchestra's small changes and Compass, then Atelier. Small units in
+build order, each mergeable alone. Size: **S** one build job, **M** a few, **L** several. "Waits on" is what must be
+merged first. Each step's branch uses its plugin's prefix (`compass/...`, `orchestra/...`, `charter/...`,
+`atelier/...`, `ink/...`, `repo/...`), and each plugin change bumps its version and CHANGELOG. The tickets are added to
+the queue in the change that follows this one.
 
 | Step | Plugin | Size | Does | Waits on |
 | --- | --- | --- | --- | --- |
-| 1a | orchestra | S | Persona aliases | the user's yes |
-| 1b | orchestra | S | Check `ask` choices (build them if missing); read how `owns` is used | the user's yes |
-| 2 | compass | M | The plugin: manifest, persona, commands, `write` pack copy, `idea-to-spec` and `spec-format` copied, `draft-check specs`, config | the user's yes |
+| 1a | orchestra | S | Persona aliases | |
+| 1b | orchestra | S | Check `ask` choices (build them if missing); read how `owns` is used | |
+| 2 | compass | M | The plugin: manifest, persona, commands, `write` pack copy, `idea-to-spec` and `spec-format` copied, `draft-check specs`, config | |
 | 3 | charter | S | Deprecate the spec side: pointer rows, `idea-to-publish` step 1 uses `compass:idea-to-spec` when enabled, description says Program | 1a, 2 |
 | 4 | compass | M | Spec challenge: `challenge` pack, `spec-review`, the success measures section | 2 |
 | 5 | compass | M | Research: format skill, sources log, `research-check`, `feedback-digest` | 2 |
 | 6 | compass, charter | M | Strategy and roadmap; `priorities.md`; `charter:apply-priorities` | 2, 3 |
 | 7 | compass | M | Launch and results | 4 |
-| 8 | compass | M | The `idea-to-results` flow | 1b, 3 to 7 |
-| 9 | atelier | S | The verb rename, if approved (question 3) | the user's yes |
-| 10 | atelier | L | Mockups: `mockup` pack, check script, `choose` step in `design-then-build` | 1b |
+| 8 | compass | M | The `idea-to-results` flow | 1b, 3, 4, 5, 6, 7 |
+| 9 | atelier | S | The verb: `/atelier:design`, with `review` as an old name | |
+| 10 | atelier | L | Mockups: `mockup` pack, check script, `choose` step in `design-then-build` | 1b, 9 |
 | 11 | atelier | M | Flows, usability review, copy | 9 |
-| 12 | atelier | M | Design system: `ink-drift`, `ink-propose`, `gallery-check` | 9 |
-| 13 | charter | S | Remove Charter's copies and old-name rows | 3, two releases later |
-| 14 | repo | S | `personas-design.md`: the map, decision 9 and new decisions; `install.sh` and the README name Compass | 2 |
+| 12a | ink | S | CI for Ink: a workflow that runs `npm ci`, `npm run build`, Ink's tests and every `sync.mjs --check` on a pull request | |
+| 12b | atelier | M | `ink-drift` and `gallery-check` (report only) | 9 |
+| 12c | atelier | L | Atelier owns Ink: the `atelier:ink` pack, `ink-propose`, the `ink-change` flow, `sync.mjs --list`, ownership in `persona.json`, `docs/ink-design.md` | 1b, 9, 12a, 12d |
+| 12d | repo | S | Foundry's review routine `ink` (project-local) and its review skills, tested on a seeded Ink change | 12a |
+| 13 | charter | S | Remove Charter's copies and old-name rows | 3, and two releases after it |
+| 14 | repo | S | `install.sh` and the README name Compass (the persona map and decision 9 were updated with this document) | 2 |
 
-Steps 4 to 7 and 10 to 12 are independent of each other once their dependencies land, so they can go in any order or in
-parallel on different files.
+Steps 4 to 7, 10 to 11 and 12b are independent of each other once their dependencies land, so they can go in any order
+or in parallel on different files. Atelier's steps wait for the Compass steps by plan, not by dependency.
 
 ## Draft tickets
 
-Drafts in the queue's ticket format, **not added to the queue**. `release` would be a new release, "Product 1.0"
-(Compass) and "Atelier 1.1" (the Atelier steps); neither exists in `releases.md` yet. Numbers are filled when the user
-approves.
+The drafts below are the tickets' text, in the queue's ticket format. The tickets themselves are in `docs/queue/tickets/`,
+one per step, in the releases **Product 1.0** (Compass and Orchestra's small changes, built first) and **Atelier 1.1**.
 
 ### 1a. Orchestra: persona aliases
 
@@ -495,12 +553,13 @@ Acceptance criteria
 
 type task, priority p3, release Atelier 1.1.
 
-If approved: `/atelier:design` replaces `/atelier:review`; `review` stays two releases as an old name.
+Decided: `/atelier:design` replaces `/atelier:review` as the third command; `review` stays two releases as an old name.
 
 Acceptance criteria
-- The menu shows `create`, `info`, `design`.
+- The menu shows `create`, `info`, `design`; `/atelier:design` with no arguments asks which job (a ticket's design, mockups, flows, usability review, copy, or an Ink change, as each exists).
 - Typing `/atelier:review` still works and names the new command.
-- The `ui-review` gate name is unchanged.
+- The `ui-review` gate name and `persona.json`'s `verb` and routines are updated and unchanged in behaviour.
+- The context budget stays within 600 tokens.
 
 ### 10. Atelier: mockups
 
@@ -526,23 +585,70 @@ Acceptance criteria
 - `usability-review` returns findings in the gate's shape and writes only under `docs/design/reviews/`.
 - `copy` lists each string with proposed wording and edits no code.
 
-### 12. Atelier: design system
+### 12a. Ink: CI
+
+type task, priority p2, release Atelier 1.1.
+
+Nothing runs `npm run build` on a pull request today; only the vendored mod and server copies are checked
+(`.github/workflows/ink-mod.yml`). Add a workflow that runs, when `Ink/**` or any vendored copy changes: `npm ci` and
+`npm run build` in `Ink/` (tokens, contrast, type check, gallery build), Ink's server tests, and every
+`sync.mjs --check` (apps, mod, server).
+
+Acceptance criteria
+- A pull request that changes `Ink/tokens/tokens.json` so that a text pair fails contrast fails the workflow.
+- A pull request that changes Ink without refreshing a plugin's vendored copy fails the workflow.
+- A pull request that touches neither does not run it.
+- The workflow has `contents: read` and no secrets.
+
+### 12b. Atelier: drift and gallery reports
 
 type story, priority p3, release Atelier 1.1.
 
-`ink-drift`, `ink-propose`, `gallery-check`.
+`ink-drift` and `gallery-check`, report only.
 
 Acceptance criteria
-- `ink-drift` names the file and line of each raw value and each hand-rolled part Ink has; its scan is a script.
-- `ink-propose` writes a proposal with the screens that need it, props and states.
-- `gallery-check` lists each Ink export with no gallery page.
-- No file under `Ink/**` or any plugin's `app/**` is changed.
+- `ink-drift` names the file and line of each raw colour, size or font and each hand-rolled part Ink has; its scan is a script.
+- `gallery-check` lists each Ink export with no gallery page and each token with no swatch.
+- Reports are written under `docs/design/` only; no file under `Ink/**` or a plugin's `app/**` changes.
+
+### 12c. Atelier: owning Ink
+
+type story, priority p2, release Atelier 1.1.
+
+Atelier becomes the writer of Ink's design layers (`Ink/tokens`, `react`, `gallery`, `brands`, `README.md`,
+`docs/ink-design.md`) through the `atelier:ink` job pack and the `ink-change` flow described in this design:
+`ink-propose` with the user's approval where required, the build, the check, Foundry's independent review, a version
+bump and changelog, and a sync of every carrier by that plugin's own routine in the same PR. Add `sync.mjs --list`.
+Update `persona.json` `owns` and `docs/ink-design.md`.
+
+Acceptance criteria
+- A new component or token, a change to a token's value, or a breaking change stops for the user's approval; a gallery-only change or a bug fix does not.
+- The build fails if `npm run build` (including contrast) or Ink's tests fail.
+- The flow runs `review_gate = "foundry ink"`, and Atelier's `ui-review` is not used on an Ink change.
+- Ink's version and `Ink/CHANGELOG.md` change in every Ink PR.
+- After an Ink change, every carrier (app, mod and server copies) is refreshed by its own plugin's routine in the same PR, each with its version and CHANGELOG bumped, and every `sync.mjs --check` passes.
+- A breaking change keeps the old token or export as a deprecated alias for two Ink releases, or stops and asks with the places that use it.
+- No plugin's `app/**` is edited by Atelier.
+- Ink's plumbing (`mod`, `server`, `templates`, `scripts`, `package.json`) is not edited by the flow, unless the user has said otherwise.
+
+### 12d. Repo: Foundry's `ink` review routine
+
+type task, priority p2, release Atelier 1.1.
+
+Add a project-local Foundry review routine `ink` (`.claude/foundry/routines/ink.toml`) and its review skills: the rules in
+`ink-rules` (tokens only, no raw values, light and dark, gallery coverage), breaking changes, and contrast pairs that a
+change touches.
+
+Acceptance criteria
+- `counsel.py routines list` shows `ink` with source `project`.
+- On a seeded change with a raw colour, a missing gallery page and a renamed export, the review reports all three.
+- On a clean change it reports no critical or medium finding.
 
 ### 13. Charter: remove the deprecated copies
 
 type task, priority p3, release Product 1.0.
 
-Two releases after step 3: remove Charter's `idea-to-spec`, `spec-format` and spec check, and the `write` pack's spec
+Waits for step 3 **and for two releases after it**, so it is not built with the rest of its release: remove Charter's `idea-to-spec`, `spec-format` and spec check, and the `write` pack's spec
 path.
 
 Acceptance criteria
@@ -550,13 +656,13 @@ Acceptance criteria
 - `charter:idea-to-publish` runs with Compass on.
 - Charter's tests pass.
 
-### 14. Repo: update the persona design
+### 14. Repo: install and README name Compass
 
 type task, priority p3, release Product 1.0.
 
-Update `personas-design.md` (the map, decision 9, new decisions) and the README and `install.sh` to name Compass.
+The persona map and decision 9 in `personas-design.md` were updated with this design. Update `scripts/install.sh` and
+the README to name Compass.
 
 Acceptance criteria
-- The persona map shows four personas and Charter as Program.
-- `install.sh --plugins` installs Compass with its `--keep-data` rules intact.
-- The doc's Not-verified list matches this one.
+- `install.sh --plugins` installs Compass with its `--keep-data` rules intact and adds nothing to the user's settings beyond what installing a plugin does.
+- The README lists Compass and Charter as Program.
