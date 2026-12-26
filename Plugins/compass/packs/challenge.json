@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "timeout_s": 900,
+  "default_model": "claude-opus-5-6",
+  "agents": ["challenge"],
+  "allow": ["Edit(/{write_dir}/**)"],
+  "steps": [
+    {"id": "prepare", "run": ["python3", "{plugin}/scripts/pack.py", "prepare"]},
+    {"id": "review", "agents_from": "prepare"},
+    {"id": "check", "run": ["python3", "{plugin}/scripts/pack.py", "check"]}
+  ],
+  "finally": ["python3", "{plugin}/scripts/pack.py", "cleanup"]
+}

@@ -20,7 +20,7 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(self.plugin['name'], 'compass')
         self.assertEqual(self.market['plugins'][0]['name'], 'compass')
         self.assertEqual(self.market['name'], 'compass-local')
-        self.assertEqual(self.plugin['version'], '1.0.0')
+        self.assertEqual(self.plugin['version'], '1.1.0')
         self.assertEqual(self.market['plugins'][0]['version'], self.plugin['version'])
         self.assertEqual(self.persona['id'], 'compass')
 
@@ -31,8 +31,8 @@ class ManifestTests(unittest.TestCase):
 
     def test_persona_declares_its_routine_job_and_files(self):
         self.assertEqual(self.persona['schema'], 1)
-        self.assertEqual(sorted(self.persona['routines']), ['idea-to-spec'])
-        self.assertEqual(self.persona['jobs'], {'write': 'packs/write.json'})
+        self.assertEqual(sorted(self.persona['routines']), ['idea-to-spec', 'spec-fix', 'spec-review'])
+        self.assertEqual(self.persona['jobs'], {'write': 'packs/write.json', 'challenge': 'packs/challenge.json'})
         self.assertEqual(self.persona['owns'], ['SPEC.md', 'ROADMAP.md', 'docs/specs/**', 'docs/product/**'])
         for rel in self.persona['jobs'].values():
             self.assertTrue((ROOT / rel).is_file(), rel)
@@ -43,9 +43,13 @@ class ManifestTests(unittest.TestCase):
     def test_skills_are_the_three_commands(self):
         self.assertEqual(sorted(p.name for p in (ROOT / 'skills').iterdir()), ['create', 'info', 'run'])
 
+    def test_routines_with_no_file_are_the_ones_a_job_pack_runs(self):
+        tomls = {t.stem for t in (ROOT / 'routines').glob('*.toml')}
+        self.assertEqual(set(self.persona['routines']) - tomls, {'spec-review'})
+
     def test_routines_and_skills_named_exist(self):
         tomls = sorted((ROOT / 'routines').glob('*.toml'))
-        self.assertEqual([t.stem for t in tomls], sorted(self.persona['routines']))
+        self.assertEqual([t.stem for t in tomls], sorted(set(self.persona['routines']) - {'spec-review'}))
         for toml in tomls:
             text = toml.read_text()
             self.assertIn('pack = "compass:write"', text)
@@ -73,7 +77,7 @@ class OrchestraTests(unittest.TestCase):
         self.assertTrue((ROOT / pack['prompts']).is_dir())
         for agent in pack['agents'].values():
             self.assertTrue((ROOT / 'agents' / f'{agent}.md').is_file(), agent)
-        self.assertEqual(load(ROOT / 'persona.json')['jobs'], {'write': 'packs/write.json'})
+        self.assertEqual(load(ROOT / 'persona.json')['jobs'], {'write': 'packs/write.json', 'challenge': 'packs/challenge.json'})
 
     def test_orchestra_reads_the_routine_and_the_skill(self):
         from orchestra_core import personas, routines

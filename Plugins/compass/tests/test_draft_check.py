@@ -18,6 +18,9 @@ In: boiling. Out: tea.
 - It boils in a minute.
 - It refuses when empty.
 
+## Success measures
+- Boil time, read from the kettle's log, is under a minute for nine in ten boils, checked on 2027-01-31.
+
 ## Open questions
 None.
 '''
