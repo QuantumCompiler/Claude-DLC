@@ -334,7 +334,9 @@ def cmd_playbook_start(args) -> int:
     r = state["rules"]
     print(f"Orchestra playbook started: {r['title']}")
     print(f"  source {state['source']}  ->  target {state['target']}   (rules: {state['rules_path']})")
-    print(f"  stages: inventory (cheap model), brief, draft (mid-tier), check, review (this session's model), "
+    inventory, draft = (_stage_model(playbook.agent_for(state, role), data_dir, one_turn=False)
+                        for role in ("inventory", "draft"))
+    print(f"  stages: inventory ({inventory}), brief, draft ({draft}), check, review (this session's model), "
           f"fix (at most {state['max_rounds']} rounds), report")
     print(f"  check commands: " + " && ".join(r["check_commands"]))
     print()
@@ -342,14 +344,21 @@ def cmd_playbook_start(args) -> int:
     return 0
 
 
-def _stage_model(agent: str, fallback: str, data_dir: Path) -> str:
-    """The name of the model an agent file asks for, a family as its approved model, or `fallback` when the file cannot
-    be read or names none."""
+def _stage_model(agent: str, data_dir: Path, one_turn: bool) -> str:
+    """The name of the model a run starts the stage agent `agent` on. `one_turn`: each stage is a session of its own, so
+    CLAUDE_CODE_SUBAGENT_MODEL_FORCE, which is for subagents, does not apply."""
+    forced = os.environ.get("CLAUDE_CODE_SUBAGENT_MODEL_FORCE")
+    if forced and not one_turn:
+        return model_name(forced)
     try:
         model = runner.agent_spec(agent)["model"]
-    except (runner.RunnerError, OSError):
-        return fallback
-    return model_name(models.resolve(model, data_dir, os.environ)) if model else fallback
+    except (runner.RunnerError, OSError, ValueError):
+        return "model not known"
+    if not model:  # the file says inherit, or names no model
+        return "this session's model"
+    family = model.partition("[")[0]
+    mapped = os.environ.get(f"ANTHROPIC_DEFAULT_{family.upper()}_MODEL") if family in models.FAMILIES else None
+    return model_name(mapped or models.resolve(model, data_dir, os.environ))
 
 
 def cmd_build_start(args) -> int:
@@ -379,15 +388,17 @@ def cmd_build_start(args) -> int:
               "only if the run changes them again")
     if state.get("replaced_unfinished"):
         print(f"  note: this replaces an unfinished run in this session ({state['replaced_unfinished']})")
+    one_turn = bool(loaded["values"]["playbook.one_turn"] and runner.claude_bin())
     skip = state.get("inventory_path") and state["next"].get("mode") != "inventory"
-    inventory = ("inventory skipped by the routine" if skip
-                 else f"inventory ({_stage_model('foundry:inventory', 'cheap model', data_dir)})")
-    print(f"  stages: {inventory}, brief, draft ({_stage_model('foundry:draft', 'mid-tier model', data_dir)}), check, "
+    inventory = ("inventory skipped by the routine" if skip else
+                 f"inventory ({_stage_model(playbook.agent_for(state, 'inventory'), data_dir, one_turn)})")
+    draft = _stage_model(playbook.agent_for(state, "draft"), data_dir, one_turn)
+    print(f"  stages: {inventory}, brief, draft ({draft}), check, "
           f"review (this session's model), fix (at most {state['max_rounds']} rounds), report")
     print(f"  check, in {state['project']} (each command stopped after {state['check_timeout_s']} s): "
           + " && ".join(r["check_commands"]))
     print()
-    if loaded["values"]["playbook.one_turn"] and runner.claude_bin():
+    if one_turn:
         with playbook.update(data_dir, args.session) as box:
             st = box["data"]
             st["one_turn"] = True
