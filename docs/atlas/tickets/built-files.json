@@ -1,11 +1,11 @@
 {
  "plugin": "0.5.2",
- "commit": "2441f7aba46d00ab0d845662f3f4eddd700f037a",
- "sources": "3661f7996bafaa59ba512b49c626eb7a131da24ae3e0fbf8f0a77c7d2cfe84d5",
+ "commit": "7f909f1f5435cbe985d1ab40964da5df68e65a11",
+ "sources": "9520cfc3feba2e9b0972048e037a4d4ee2abf0e54d93c62096d1a208f38b7922",
  "summary": {
-  "closed": 77,
-  "total": 111,
-  "building": "Product 1.0",
+  "closed": 78,
+  "total": 115,
+  "building": "Nested roles 1.0",
   "needs_you": 0
  },
  "files": [
@@ -24,6 +24,7 @@
   "tickets/foundry-pentest-1-0.json",
   "tickets/foundry-pentest-1-1.json",
   "tickets/ink-0-5.json",
+  "tickets/models-1-0.json",
   "tickets/nested-roles-1-0.json",
   "tickets/orchestra-0-12-6.json",
   "tickets/orchestra-0-13.json",

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.3
+
+- **The feedback digest names its model** ("Sonnet 5.6"), not its id.
+
 ## 1.2.2
 
 - **Fixes spec writing, broken in 1.2.0.** Orchestra could not parse the new `research-format` skill (the `##` headings in

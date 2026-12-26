@@ -7,7 +7,7 @@ import { PlanLimitsCard, UnitToggle, formatCost, usePeriod, useUnit } from '../u
 import { asPeriod } from '../unitLogic'
 import s from './Costs.module.css'
 import {
-  PERIODS, TOKEN_KINDS, periodColumns, periodNote, periodTitle, busiestDay, busiestModel, byModel, byProject, cost, costIn, dayKey, figureIn, foldColumns, kindTotals, mainModelIn,
+  PERIODS, TOKEN_KINDS, periodColumns, periodNote, periodTitle, busiestDay, busiestModel, byModel, byModelName, byProject, cost, costIn, dayKey, figureIn, foldColumns, kindTotals, kindsByModelName, mainModelIn,
   modelCount, modelName, projectName, seriesFor, splitRecent, startOf, startedAt, totalTokens, usageTokens,
 } from './costsView'
 import type { Session, Unit } from './costsView'
@@ -35,10 +35,10 @@ type ModelLine = { name: string; total: number; kinds: Record<string, number> }
 
 /** Usage mode: tokens by model, each of the four kinds in its own column. */
 function ModelTokens({ session }: { session: Session }) {
-  const rows: ModelLine[] = Object.entries(session.tokens_by_model_kind ?? {})
-    .map(([id, k]) => {
-      const kinds = Object.fromEntries(TOKEN_KINDS.map(t => [t, Number(k[t]) || 0]))
-      return { name: modelName(id), total: Object.values(kinds).reduce((a, b) => a + b, 0), kinds }
+  const rows: ModelLine[] = Object.entries(kindsByModelName(session.tokens_by_model_kind ?? {}))
+    .map(([name, k]) => {
+      const kinds = Object.fromEntries(TOKEN_KINDS.map(t => [t, k[t] ?? 0]))
+      return { name, total: Object.values(kinds).reduce((a, b) => a + b, 0), kinds }
     })
     .sort((a, b) => b.total - a.total)
   const columns: Column<ModelLine>[] = [
@@ -78,7 +78,7 @@ function Detail({ session, unit }: { session: Session; unit: Unit }) {
         </Grid>
       ) : (
         <Grid min="300px">
-          <Breakdown title="By model" map={session.by_model_usd ?? {}} />
+          <Breakdown title="By model" map={byModelName(session.by_model_usd ?? {})} />
           <Breakdown title="By agent" map={agents} />
           <div className={s.kinds}>
             <Breakdown title="By token kind" map={session.by_kind_usd ?? {}} counts={session.tokens_by_kind} />
@@ -128,7 +128,7 @@ function SessionsTable({ sessions, sort, onSort, caption, unit }: { sessions: Se
       key: 'model', header: 'Main model', narrowHide: true, sortBy: x => modelName(mainModelIn(x, unit) ?? '').toLowerCase(),
       cell: x => {
         const model = mainModelIn(x, unit)
-        const more = (usage ? Object.keys(x.tokens_by_model_kind ?? {}).length : modelCount(x)) - 1
+        const more = modelCount(x, unit) - 1
         return model ? <><Mono>{modelName(model)}</Mono>{more > 0 ? <span className={s.faint}> +{more}</span> : null}</> : '—'
       },
     },

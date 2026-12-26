@@ -25,6 +25,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from . import project_key as pkey  # a copy: Shared/projects/sync.py writes it
+from .model_names import model_with_id  # a copy: Shared/models/sync.py writes it
 
 # The readers are Foundry's agents; the cache and the hooks stay here (decision 13).
 READER = "foundry:digest"
@@ -129,7 +130,7 @@ def model_override(tier: str, setting: str) -> tuple[str | None, str]:
     fixed = agent_model(tier)
     if setting != fixed:
         raise DigestRequestError(
-            f"Orchestra setting asks for reader model '{setting}', but the agent file pins '{fixed}' and "
+            f"Orchestra setting asks for reader model '{model_with_id(setting)}', but the agent file pins '{model_with_id(fixed)}' and "
             "Claude Code only accepts an alias per call. Use an alias, or change the agent file."
         )
     return None, fixed
