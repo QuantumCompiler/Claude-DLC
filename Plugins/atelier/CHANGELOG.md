@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2
+
+- **The draft agent runs on Claude Sonnet 5.6.**
+
 ## 1.0.1
 
 - **A design run stops at $2.** `packs/design.json` sets `max_usd: 2`; `--max-usd` raises it for one run. Needs

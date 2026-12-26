@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.2
+
+- **Sonnet 5.6.** The draft, implement and step-up reader agents and the `review` pack's default model are `claude-sonnet-5-6`.
+
 ## 0.25.1
 
 - **Always-loaded text is under the 600-token budget.** Skill descriptions are shorter, and the 8 playbook agents say

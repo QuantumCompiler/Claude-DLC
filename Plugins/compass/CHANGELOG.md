@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1
+
+- **The draft agent runs on Claude Sonnet 5.6.**
+
 ## 1.1.0
 
 - **Spec review.** Routine `compass:spec-review` (job pack `compass:challenge`, agent `challenge`, a strong model)

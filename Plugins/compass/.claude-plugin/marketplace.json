@@ -9,7 +9,7 @@
       "name": "compass",
       "source": "./",
       "description": "Compass is the product persona: it writes a spec from an idea, and reviews one, on Orchestra.",
-      "version": "1.1.0"
+      "version": "1.1.1"
     }
   ],
   "allowCrossMarketplaceDependenciesOn": [

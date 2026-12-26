@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.2
+
+- **The draft agent runs on Claude Sonnet 5.6.**
+
 ## 0.5.1
 
 - **The agents' descriptions match Foundry's.** Foundry shortened its agents' descriptions to "Playbook stage; never call directly." in 0.25.1 to keep always-loaded text under the 600-token budget; Charter's four agents still carried the longer text and so failed `test_the_agents_have_foundrys_front_matter`. They now use the shorter text (the shorter side is right: agent descriptions are loaded in every session). No behaviour changes.

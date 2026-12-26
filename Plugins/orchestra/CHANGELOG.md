@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.78.1
+
+- **Sonnet 5.6.** `digest.step_up_model`, `playbook.counsel_model` and the built-in fallbacks name `claude-sonnet-5-6`, and the app's model list adds Sonnet 5.6 and Opus 5.6 (the older ones stay, so a saved choice still shows). A headless run uses the `claude` on your PATH: update it if it is older than your Claude app.
+
 ## 0.78.0
 
 - **Claude Opus 5.6 and Sonnet 5.6 have prices.** `rates.json` had no row for either, so their runs were only

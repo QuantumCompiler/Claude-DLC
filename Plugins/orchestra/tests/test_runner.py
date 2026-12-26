@@ -51,7 +51,7 @@ FAKE_CLAUDE = textwrap.dedent('''\
 class AgentSpecTest(unittest.TestCase):
     def test_build_agents(self):
         d = runner.agent_spec("foundry:implement")
-        self.assertEqual(d["model"], "claude-sonnet-5-5")
+        self.assertEqual(d["model"], "claude-sonnet-5-6")
         self.assertEqual(d["tools"], ["Read", "Write", "Edit", "Grep", "Glob"])
         self.assertIn("FILES:", d["prompt"])
         self.assertIsNone(runner.agent_spec("foundry:implement-review")["model"])  # inherit: the caller's model
@@ -568,13 +568,13 @@ class GateTest(unittest.TestCase):
         self.assertNotIn("gate", pb.start_build(self.data, "s3", self.repo, ["--rules", str(self.base / "plain.md")], SETTINGS))
 
     def test_critical_goes_to_a_fix_round_then_a_narrow_review(self):
-        st = runner.drive(self.data, "s1", self.st["run_id"], review_model="claude-sonnet-5-5",
+        st = runner.drive(self.data, "s1", self.st["run_id"], review_model="claude-sonnet-5-6",
                           agent_fn=self.agent, gate_fn=self.gate([CRIT, LOW], [LOW]))
         self.assertEqual(self.modes, ["inventory", "draft", "fix"])  # Orchestra's own reviewer never runs
         self.assertIn("clamp ignores lo > hi", self.prompts[-1])  # the finding is the fix round's brief
         self.assertIn("Evidence: no guard", self.prompts[-1])
         first, second = self.gates[0]["input"], self.gates[1]["input"]
-        self.assertEqual(self.gates[0]["model"], "claude-sonnet-5-5")
+        self.assertEqual(self.gates[0]["model"], "claude-sonnet-5-6")
         self.assertEqual((first["mode"], first["routine"], first["base"]), ("self", "sovereign", st["base_commit"]))
         self.assertNotIn("previous", first)
         self.assertEqual(len(first["context"]), 2)  # the inventory and the brief
@@ -635,10 +635,10 @@ class GateTest(unittest.TestCase):
         review.mkdir(parents=True)
         (review / "findings.json").write_text(json.dumps({"counts": {"critical": 1}, "findings": [CRIT]}))
         with self.engine("pass", {"run_id": "r1", "run_dir": str(self.base / "gone")}):
-            out = runner.run_gate(pb.load(self.data, "s1"), self.data, "claude-sonnet-5-5")
+            out = runner.run_gate(pb.load(self.data, "s1"), self.data, "claude-sonnet-5-6")
         self.assertEqual(out, {"run_id": "r1", "sessions": ["a", "b"], "counts": {"critical": 1}, "findings": [CRIT]})
         pack, want, session, model = self.started[0]
-        self.assertEqual((pack, session, model), ("foundry:review", "s1", "claude-sonnet-5-5"))
+        self.assertEqual((pack, session, model), ("foundry:review", "s1", "claude-sonnet-5-6"))
         self.assertEqual(want["repo"], str(self.repo.resolve()))
         self.assertIsNone(pb.load(self.data, "s1")["gate"]["pack_run"])
 

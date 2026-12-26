@@ -327,7 +327,7 @@ def cmd_build_start(args) -> int:
             st["one_turn"] = True
             st["review_model"] = runner.caller_model(args.session)
             if st.get("gate"):
-                st["gate"]["model"] = loaded["values"]["playbook.counsel_model"] or st["review_model"] or "claude-sonnet-5-5"
+                st["gate"]["model"] = loaded["values"]["playbook.counsel_model"] or st["review_model"] or "claude-sonnet-5-6"
             state = st
         runner.launch(data_dir, args.session)
         print("  one turn: Orchestra's runner carries out every stage in the background (each agent a headless "

@@ -74,7 +74,7 @@ The old commands still work for two releases, through the mod (`src/oldnames.ts`
 
 ### Implement: a change in place
 
-`/foundry:run implement` runs inventory (Haiku 5.5), brief, draft (Sonnet 5.5, `foundry:implement`), check, review (the session's model, `foundry:implement-review`), fix (Sonnet 5.5; after two failed checks in a row, one step-up to the session's model), report. The session that starts it only relays Orchestra's next steps; the agents do the work. The draft agents can Read, Edit, Write, Grep and Glob, but not run commands: the check runs the implementation and tests, and its failures come back to the fix stage.
+`/foundry:run implement` runs inventory (Haiku 5.5), brief, draft (Sonnet 5.6, `foundry:implement`), check, review (the session's model, `foundry:implement-review`), fix (Sonnet 5.5; after two failed checks in a row, one step-up to the session's model), report. The session that starts it only relays Orchestra's next steps; the agents do the work. The draft agents can Read, Edit, Write, Grep and Glob, but not run commands: the check runs the implementation and tests, and its failures come back to the fix stage.
 
 Arguments:
 

@@ -2,7 +2,7 @@
   "schema": 1,
   "timeout_s": 3600,
   "parallel": 4,
-  "default_model": "claude-sonnet-5-5",
+  "default_model": "claude-sonnet-5-6",
   "agents": ["counsel-hunter", "counsel-reviewer", "counsel-judge"],
   "keep_env": ["COUNSEL_GATE_ID", "COUNSEL_AUTO", "COUNSEL_WORK_DIR"],
   "allow": [
