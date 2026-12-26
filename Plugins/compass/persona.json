@@ -6,7 +6,9 @@
   "routines": {
     "idea-to-spec": "Writes a spec from an idea",
     "spec-review": "Reviews a spec and reports what is wrong with it",
-    "spec-fix": "Fixes a spec from a review's findings"
+    "spec-fix": "Fixes a spec from a review's findings",
+    "research": "Researches a topic in the live session, every claim with a source",
+    "feedback-digest": "Digests the feedback files you supply into themes, with no names"
   },
   "owns": [
     "SPEC.md",
@@ -16,6 +18,7 @@
   ],
   "jobs": {
     "write": "packs/write.json",
-    "challenge": "packs/challenge.json"
+    "challenge": "packs/challenge.json",
+    "digest": "packs/digest.json"
   }
 }

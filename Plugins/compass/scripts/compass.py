@@ -4,7 +4,7 @@
   compass.py draft-check specs [--root DIR] [--spec FILE]
                                               check the specs a write routine left, new or changed against git HEAD,
                                               or just FILE (a spec that is already committed, or not Compass's)
-  compass.py review-start --spec FILE [--root DIR] [--model M] [--session ID]
+  compass.py review-start --spec FILE [--root DIR] [--model M] [--max-usd USD] [--session ID]
                                               start the spec review on Orchestra's engine; prints {"run_id"}
   compass.py review-wait --run ID [--wait S]  wait for it; prints the run's result (status, result.findings, cost_usd)
   compass.py fix-start --spec FILE [--root DIR]
@@ -12,20 +12,30 @@
   compass.py fix-check [--root DIR]           after a round: only the spec changed, and it still has its sections
   compass.py fix-job --result FILE --out FILE print how many findings need a fix and how many a decision; write the
                                               fix round's job file from a spec-review result
+  compass.py research-check [--root DIR] [--topic NAME | --file FILE]
+                                              check a research file the live session wrote: every claim cites a source, and
+                                              every URL is in the sources log (no network; it does not read the pages)
+  compass.py digest-start [--root DIR] [--files a,b] [--model M] [--max-usd USD] [--session ID]
+                                              start the feedback digest on Orchestra's engine; prints {"run_id"}
+  compass.py digest-wait --run ID [--wait S]  wait for it; prints the run's result
+  compass.py digest-save --result FILE [--root DIR] [--date YYYY-MM-DD]
+                                              write a passed digest to <research>/feedback-<date>.md
   compass.py paths [--root DIR]               print the resolved docs paths as JSON
 
-Docs paths come from, in order: `.claude/compass/compass.json` (`docs.dir`, `docs.spec`, `docs.roadmap`, `docs.specs`);
-else the `docs` block of the project's `.claude/charter/atlas.json` (`dir`, `spec`, `roadmap`; read as plain JSON);
-else the defaults: SPEC.md and ROADMAP.md in the root, specs in docs/specs.
+Docs paths come from, in order: `.claude/compass/compass.json` (`docs.dir`, `docs.spec`, `docs.roadmap`, `docs.specs`,
+`docs.research`, `docs.feedback`); else the `docs` block of the project's `.claude/charter/atlas.json` (`dir`, `spec`,
+`roadmap`; read as plain JSON); else the defaults: SPEC.md and ROADMAP.md in the root, specs in docs/specs, research in
+docs/product/research, feedback files in docs/product/feedback.
 """
-import argparse, hashlib, json, os, pathlib, posixpath, re, subprocess, sys
+import argparse, datetime, hashlib, json, os, pathlib, posixpath, re, subprocess, sys
 
 SPEC_HEADINGS = ['Goal', 'Scope', 'Acceptance criteria', 'Success measures', 'Open questions']
 LIST_ITEM = re.compile(r'^\s*(?:[-*+]|\d+[.)])\s+\S')
 LIST_SECTIONS = ('Acceptance criteria', 'Success measures')
 COMPASS_CONFIG = '.claude/compass/compass.json'
 ATLAS_CONFIG = '.claude/charter/atlas.json'
-DEFAULTS = {'dir': '', 'spec': 'SPEC.md', 'roadmap': 'ROADMAP.md', 'specs': 'docs/specs'}
+DEFAULTS = {'dir': '', 'spec': 'SPEC.md', 'roadmap': 'ROADMAP.md', 'specs': 'docs/specs', 'research': 'docs/product/research',
+            'feedback': 'docs/product/feedback'}
 
 
 def load_docs(root, rel):
@@ -44,11 +54,13 @@ def load_docs(root, rel):
 
 
 def resolve(root):
-    """The docs paths of the project at root: {"source", "dir", "spec", "roadmap", "specs"}, the file paths relative to root
-    (with docs.dir in front). Raises ValueError with the problem when a config file is unreadable."""
+    """The docs paths of the project at root: {"source", "dir", "spec", "roadmap", "specs", "research", "feedback"}, the file
+    paths relative to root (with docs.dir in front of spec and roadmap only). `research` and `feedback` come only from
+    compass.json. Raises ValueError with the problem when a config file is unreadable."""
     root = pathlib.Path(root)
     docs, source, keys = None, 'defaults', ()
-    for rel, ks in ((COMPASS_CONFIG, ('dir', 'spec', 'roadmap', 'specs')), (ATLAS_CONFIG, ('dir', 'spec', 'roadmap'))):
+    for rel, ks in ((COMPASS_CONFIG, ('dir', 'spec', 'roadmap', 'specs', 'research', 'feedback')),
+                    (ATLAS_CONFIG, ('dir', 'spec', 'roadmap'))):
         found, problem = load_docs(root, rel)
         if problem: raise ValueError(problem)
         if found is not None: docs, source, keys = found, rel, ks; break
@@ -59,7 +71,8 @@ def resolve(root):
     for k in ('spec', 'roadmap'):
         name = use.get(k, DEFAULTS[k])
         out[k] = posixpath.normpath(posixpath.join(d, name)) if name else ''
-    out['specs'] = posixpath.normpath(use.get('specs', DEFAULTS['specs']).strip('/') or DEFAULTS['specs'])
+    for k in ('specs', 'research', 'feedback'):
+        out[k] = posixpath.normpath(use.get(k, DEFAULTS[k]).strip('/') or DEFAULTS[k])
     return out
 
 
@@ -231,6 +244,249 @@ def fix_job(args):
     return 0
 
 
+# ------------------------------------------------------------------ research
+
+RESEARCH_HEADINGS = ['Question', 'Findings', 'Users', 'Not known']
+CONFIDENCE = ('stated by one source', 'stated by several sources', 'inferred by Compass')
+QUOTE_WORDS = 25      # a logged quote is at most this long; a quote of five words or more in a claim must be a logged one
+LIMIT = ('research-check checks only that each claim cites a source and that URLs are in the sources log. '
+         'It does not check that the page says what the claim says: open each page and read it.')
+URL_RE = re.compile(r'^https?://\S+$')
+
+
+def norm(s): return ' '.join(s.split())
+def words(s): return len(s.split())
+def is_date(s):
+    try: return bool(re.fullmatch(r'\d{4}-\d{2}-\d{2}', s)) and bool(datetime.date.fromisoformat(s))
+    except ValueError: return False
+
+
+def feedback_files(root, folder):
+    """The files in the feedback folder of root, recursive, sorted; names that start with "." are left out."""
+    out = []
+    for dp, dn, fn in os.walk(pathlib.Path(root) / folder):
+        dn[:] = [d for d in dn if not d.startswith('.')]
+        out += [pathlib.Path(dp) / n for n in fn if not n.startswith('.')]
+    return sorted(out)
+
+
+def sources_log(root, rel):
+    """({url: {"read", "passage", "quotes"}}, problems) of a sources log."""
+    text, err = read(root, rel)
+    if err: return {}, [err]
+    entries, probs, cur = {}, [], None
+    for n, line in enumerate(text.replace('\r\n', '\n').split('\n'), 1):
+        m = re.match(r'^##\s+(.*?)\s*$', line)
+        if m:
+            url = m.group(1)
+            if not URL_RE.match(url): probs.append(f'{rel}:{n}: "## {url}" is not a URL'); cur = None
+            elif url in entries: probs.append(f'{rel}:{n}: {url} is in the log twice'); cur = None
+            else: cur = entries[url] = {'read': '', 'passage': '', 'quotes': []}
+            continue
+        m = re.match(r'^\s*[-*]\s+(Read|Passage|Quote):\s*(.*?)\s*$', line)
+        if not m or cur is None: continue
+        key, val = m.groups()
+        if key == 'Read': cur['read'] = val
+        elif key == 'Passage': cur['passage'] = val
+        else:
+            q = norm(val.strip('"“” '))
+            cur['quotes'].append(q)
+            if len(cur['quotes']) == 2: probs.append(f'{rel}:{n}: more than one Quote for one source')
+            if words(q) > QUOTE_WORDS: probs.append(f'{rel}:{n}: a Quote of {words(q)} words (at most {QUOTE_WORDS})')
+    return entries, probs
+
+
+def research_findings(f, lines):
+    """([{"n", "claim", "subs"}], problems) of the lines of `## Findings`; a claim is a top-level bullet with its sub-bullets."""
+    items, probs, none = [], [], 0
+    for n, line in lines:
+        s = line.strip()
+        if not s: continue
+        if s == 'None.' and line == s: none += 1
+        elif re.match(r'^- \S', line): items.append({'n': n, 'claim': [line[2:].strip()], 'subs': []})
+        elif items and re.match(r'^\s+[-*]\s+\S', line): items[-1]['subs'].append((n, re.sub(r'^\s+[-*]\s+', '', line).strip()))
+        elif items and line[0] in ' \t': items[-1]['claim'].append(s)
+        else: probs.append((n, f'"{s[:50]}" is not a claim with sources (a claim is a "- " bullet)'))
+    if none and (items or probs or none > 1): probs.append((lines[0][0] if lines else 0, '"None." is mixed with other text'))
+    if not none and not items and not probs: probs.append((lines[0][0] if lines else 0, 'no claim (write "None." when there is no finding)'))
+    return items, probs
+
+
+def path_problem(root, v, banned):
+    """Why the project path `v` cannot be a source, or ''."""
+    if os.path.isabs(v) or v.startswith(('/', '~', '\\')) or re.match(r'^[A-Za-z]:', v): return 'is an absolute path (use a path inside the project)'
+    target = (root / v).resolve()
+    if not target.is_relative_to(root): return 'is outside the project'
+    if not target.is_file(): return 'is not a file in the project'
+    if target in banned: return 'is the research file or its sources log'
+    return ''
+
+
+def finding_problems(root, f, log_rel, items, sources, banned):
+    probs = []
+    for it in items:
+        where, claim = f'{f}:{it["n"]}', ' '.join(it['claim'])
+        srcs, conf, keys, quotes = [], [], set(), []
+        for n, text in it['subs']:
+            m = re.match(r'^(Source|Confidence):\s*(.*)$', text)
+            if not m: probs.append(f'{f}:{n}: sub-bullet "{text[:40]}" is neither Source: nor Confidence:')
+            elif m.group(1) == 'Source': srcs.append((n, m.group(2).strip()))
+            else: conf.append((n, m.group(2).strip()))
+        if not srcs: probs.append(f'{where}: claim has no Source: "{claim[:50]}"')
+        for n, v in srcs:
+            if re.match(r'^https?://', v):
+                m = re.fullmatch(r'(https?://\S+) \(read (\S+)\)', v)
+                if not m or not is_date(m.group(2)): probs.append(f'{f}:{n}: a URL source is "URL (read YYYY-MM-DD)", with a real date: {v[:80]}'); continue
+                url, day = m.groups(); keys.add(url); e = sources.get(url)
+                if e is None: probs.append(f'{f}:{n}: {url} is not in {log_rel}')
+                elif e['read'] != day: probs.append(f'{f}:{n}: {url} was read {day} here but {e["read"] or "no date"} in {log_rel}')
+                elif not e['passage']: probs.append(f'{f}:{n}: {url} has no Passage in {log_rel}')
+                else: quotes += e['quotes']
+            else:
+                why = path_problem(root, v, banned)
+                if why: probs.append(f'{f}:{n}: source "{v[:60]}" {why}')
+                keys.add(str((root / v).resolve()))
+        if len(conf) != 1: probs.append(f'{where}: claim needs exactly one Confidence: line, has {len(conf)}')
+        elif conf[0][1] not in CONFIDENCE: probs.append(f'{f}:{conf[0][0]}: Confidence is one of: ' + '; '.join(CONFIDENCE))
+        elif conf[0][1] == CONFIDENCE[1] and len(keys) < 2: probs.append(f'{f}:{conf[0][0]}: "{CONFIDENCE[1]}" needs two different sources')
+        for m in re.finditer(r'"([^"]*)"|“([^”]*)”', claim):
+            q = norm(m.group(1) or m.group(2) or '')
+            if words(q) >= 5 and not any(q in lq for lq in quotes):
+                probs.append(f'{where}: the quote "{q[:40]}..." is not the Quote of a logged source of this claim')
+    return probs
+
+
+def users_problems(root, f, lines, fb, files):
+    """Problems of `## Users`: with no feedback files only `no user data`; else that, or descriptions with `Based on:` files."""
+    body = [(n, l) for n, l in lines if l.strip()]
+    none = lambda s: bool(re.fullmatch(r'no user data\.?', s.strip(), re.I))
+    if len(body) == 1 and none(body[0][1]) and body[0][1] == body[0][1].strip(): return []
+    if not files: return [f'{f}: no files in {fb}, so "## Users" is exactly "no user data" and nothing else']
+    if not body: return [f'{f}: "## Users" is empty (say "no user data" or describe users from the files in {fb})']
+    probs, items = [], []
+    for n, l in body:
+        if re.match(r'^- \S', l): items.append({'n': n, 'based': []})
+        elif items and re.match(r'^\s+[-*]\s+\S', l): items[-1]['based'].append((n, re.sub(r'^\s+[-*]\s+', '', l).strip()))
+        else: probs.append(f'{f}:{n}: "{l.strip()[:50]}" is not a user description ("- " bullet with "- Based on: N items: path, path")')
+    base = (root / fb).resolve()
+    for it in items:
+        if len(it['based']) != 1: probs.append(f'{f}:{it["n"]}: a user description needs one "Based on:" line'); continue
+        n, text = it['based'][0]
+        m = re.fullmatch(r'Based on:\s*(\d+) items?:\s*(.+)', text)
+        paths = [p.strip() for p in m.group(2).split(',')] if m else []
+        if not m or int(m.group(1)) != len(paths) or not all(paths):
+            probs.append(f'{f}:{n}: write "Based on: N items: path, path" with N the number of paths'); continue
+        allowed = {pathlib.Path(x).resolve() for x in files}
+        seen = set()
+        for p in paths:
+            t = (root / p).resolve()
+            if os.path.isabs(p) or not t.is_relative_to(base) or t not in allowed: probs.append(f'{f}:{n}: {p} is not a file in {fb}')
+            elif t in seen: probs.append(f'{f}:{n}: {p} is named twice (each file counts once)')
+            seen.add(t)
+    return probs
+
+
+def research_problems(root, f, docs):
+    """Problems of one research file (a path relative to root); see implementation-skills/research-format.md."""
+    text, err = read(root, f)
+    if err: return [err]
+    root = pathlib.Path(root).resolve()
+    log_rel = (f[:-3] if f.endswith('.md') else f) + '.sources.md'
+    probs, sources = [], {}
+    if (root / log_rel).is_file(): sources, probs = sources_log(root, log_rel)
+    fb = docs['feedback']
+    files = feedback_files(root, fb)
+    head, secs, cur, title = [], {}, None, False
+    lines = text.replace('\r\n', '\n').split('\n')
+    for n, line in enumerate(lines, 1):
+        m = re.match(r'^##\s+(.*?)\s*$', line)
+        if m:
+            name = m.group(1)
+            if name not in RESEARCH_HEADINGS: probs.append(f'{f}:{n}: "## {name}" is not a section (only {", ".join(RESEARCH_HEADINGS)})'); cur = False
+            elif name in secs: probs.append(f'{f}:{n}: "## {name}" is there twice'); cur = False
+            else: secs[name] = []; cur = name
+        elif cur is None: head.append((n, line))
+        elif cur: secs[cur].append((n, line))
+    for n, line in head:
+        if not line.strip() or line.rstrip() == 'Needs: web access and a model': continue
+        if line.startswith('Date: ') and is_date(line[6:].strip()): continue
+        if re.match(r'^# \S', line) and not title: title = True
+        else: probs.append(f'{f}:{n}: "{line.strip()[:50]}" is not allowed before the first "##"')
+    for h in RESEARCH_HEADINGS:
+        if h not in secs: probs.append(f'{f}: no "## {h}" heading')
+    if 'Question' in secs:
+        body = [(n, l.strip()) for n, l in secs['Question'] if l.strip()]
+        if not body: probs.append(f'{f}: no text under "## Question"')
+        probs += [f'{f}:{n}: a question ends with "?": "{l[:50]}"' for n, l in body if not l.endswith('?')]
+    if 'Findings' in secs:
+        items, bad = research_findings(f, secs['Findings'])
+        probs += [f'{f}:{n}: {why}' for n, why in bad]
+        probs += finding_problems(root, f, log_rel, items, sources, {(root / f).resolve(), (root / log_rel).resolve()})
+    if 'Users' in secs: probs += users_problems(root, f, secs['Users'], fb, files)
+    if 'Not known' in secs:
+        body = [(n, l) for n, l in secs['Not known'] if l.strip()]
+        if not body: probs.append(f'{f}: no text under "## Not known" (write "None.")')
+        for n, l in body:
+            if not (re.match(r'^- \S', l) or l.strip() == 'None.' or (l[0] in ' \t' and any(re.match(r'^- \S', b) for _, b in body))):
+                probs.append(f'{f}:{n}: "{l.strip()[:50]}" is not a "- " item under "## Not known"')
+    if not files:
+        for n, line in enumerate(lines, 1):
+            if re.match(r'(?i)^[\s#*-]*personas?\b', line): probs.append(f'{f}:{n}: a persona needs user data, and there are no files in {fb}')
+    return probs
+
+
+def research_check(args):
+    root = pathlib.Path(args.root).resolve()
+    try:
+        docs = resolve(root)
+    except ValueError as e:
+        sys.exit(str(e))
+    folder, probs = docs['research'], []
+    if args.topic: files = [posixpath.normpath(f'{folder}/{args.topic}.md')]
+    elif args.file: files = [posixpath.normpath(os.path.relpath((root / args.file).resolve(), root).replace(os.sep, '/'))]
+    else:
+        ch = changed(root, folder)
+        files = [] if ch is None else sorted(f for f in ch[0] | ch[1] if f.endswith('.md') and posixpath.dirname(f) == folder
+                                             and not f.endswith('.sources.md') and not posixpath.basename(f).startswith('feedback-'))
+        if ch is None: probs.append(f'{folder}: cannot ask git what changed')
+        elif not files: probs.append(f'{folder}: no research file is new or changed (a research file is {folder}/<name>.md)')
+    for f in files: probs += research_problems(root, f, docs)
+    for p in probs: print(p)
+    print(f'{len(probs)} problems')
+    print(LIMIT)
+    return 1 if probs else 0
+
+
+# ------------------------------------------------------------------ the feedback digest
+
+def digest_save(args):
+    """Write the digest of a saved digest-wait answer to <research>/feedback-<date>.md. Only a pass with a digest is written."""
+    try:
+        res = json.loads(pathlib.Path(args.result).read_text(encoding='utf-8'))
+    except (OSError, ValueError) as e:
+        sys.exit(f'{args.result}: cannot be read: {e}')
+    if isinstance(res, dict) and res.get('status') == 'empty':
+        print(res.get('error') or res.get('message') or 'no user data'); return 0
+    digest = (res.get('result') or {}).get('digest') if isinstance(res, dict) and isinstance(res.get('result'), dict) else None
+    if not isinstance(res, dict) or res.get('status') != 'pass' or not isinstance(digest, str) or not digest.strip():
+        sys.exit('the digest did not finish with a digest: that is not a pass, and nothing is written')
+    root = pathlib.Path(args.root).resolve()
+    try:
+        folder = resolve(root)['research']
+    except ValueError as e:
+        sys.exit(str(e))
+    day = args.date or datetime.date.today().isoformat()
+    if not is_date(day): sys.exit(f'--date {day}: not a date (YYYY-MM-DD)')
+    (root / folder).mkdir(parents=True, exist_ok=True)
+    path, i = root / folder / f'feedback-{day}.md', 1
+    while path.exists():
+        i += 1; path = root / folder / f'feedback-{day}-{i}.md'
+    path.write_text(digest if digest.endswith('\n') else digest + '\n', encoding='utf-8')
+    print(json.dumps({'written': posixpath.relpath(path.as_posix(), root.as_posix()), 'cost_usd': res.get('cost_usd'),
+                      'cost_estimated_usd': res.get('cost_estimated_usd'), 'cost_note': res.get('cost_note')}))
+    return 0
+
+
 def engine_call(args, timeout):
     """Run one Orchestra engine command, found through <hub>/engine.json; its JSON answer."""
     hub = os.environ.get('CLAUDE_HUB_DIR') or os.path.join(os.environ.get('CLAUDE_CONFIG_DIR') or os.path.expanduser('~/.claude'), 'hub')
@@ -248,18 +504,28 @@ def engine_call(args, timeout):
         sys.exit('Orchestra\'s engine failed: ' + (r.stderr or r.stdout).strip()[-500:])
 
 
-def review_start(args):
+def pack_start(args, pack, want):
+    """Start the job pack on the engine with `want` as its input (and --session, --max-usd when given); prints {"run_id"}."""
     import tempfile
-    want = {'spec': os.path.abspath(args.spec), 'root': os.path.abspath(args.root)}
     if args.model: want['model'] = args.model
     with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as f: json.dump(want, f)
     try:
-        cmd = ['pack-start', '--pack', 'compass:challenge', '--input', f.name] + (['--session', args.session] if args.session else [])
+        cmd = ['pack-start', '--pack', pack, '--input', f.name] + (['--session', args.session] if args.session else []) \
+            + (['--max-usd', str(args.max_usd)] if args.max_usd else [])
         out = engine_call(cmd, 60)
     finally:
         os.unlink(f.name)
     print(json.dumps(out))
     return 1 if out.get('error') else 0
+
+
+def review_start(args):
+    return pack_start(args, 'compass:challenge', {'spec': os.path.abspath(args.spec), 'root': os.path.abspath(args.root)})
+
+
+def digest_start(args):
+    files = [x.strip() for x in (args.files or '').split(',') if x.strip()]
+    return pack_start(args, 'compass:digest', {'root': os.path.abspath(args.root), 'files': files})
 
 
 def review_wait(args):
@@ -300,8 +566,20 @@ def main(argv):
     d.add_argument('--spec', help='check this one spec file, new or not')
     f = sub.add_parser('review-start', help="start the spec review on Orchestra's engine")
     f.add_argument('--spec', required=True); f.add_argument('--root', default='.'); f.add_argument('--model'); f.add_argument('--session')
+    f.add_argument('--max-usd', help="this run's dollar cap (else the pack's, 2)")
     f = sub.add_parser('review-wait', help='wait for the spec review; prints its result')
     f.add_argument('--run', required=True); f.add_argument('--wait', type=float, default=30)
+    f = sub.add_parser('research-check', help="check a research file's claims cite sources and the URLs are in the sources log")
+    f.add_argument('--root', default='.')
+    g = f.add_mutually_exclusive_group()
+    g.add_argument('--topic', help='check <research folder>/<topic>.md'); g.add_argument('--file', help='check this research file')
+    f = sub.add_parser('digest-start', help="start the feedback digest on Orchestra's engine")
+    f.add_argument('--root', default='.'); f.add_argument('--files', help='comma-separated files in the feedback folder (default all)')
+    f.add_argument('--model'); f.add_argument('--session'); f.add_argument('--max-usd', help="this run's dollar cap (else the pack's, 2)")
+    f = sub.add_parser('digest-wait', help='wait for the feedback digest; prints its result')
+    f.add_argument('--run', required=True); f.add_argument('--wait', type=float, default=30)
+    f = sub.add_parser('digest-save', help='write a passed digest to <research folder>/feedback-<date>.md')
+    f.add_argument('--result', required=True); f.add_argument('--root', default='.'); f.add_argument('--date')
     f = sub.add_parser('fix-start', help='before a fix round: remember the spec and the state of every other file')
     f.add_argument('--spec', required=True); f.add_argument('--root', default='.')
     f = sub.add_parser('fix-check', help='after a fix round: only the spec changed, and it has its sections')
@@ -312,7 +590,8 @@ def main(argv):
     p.add_argument('--root', default='.')
     args = ap.parse_args(argv)
     handlers = {'draft-check': draft_check, 'paths': paths, 'fix-start': fix_start, 'fix-check': fix_check, 'fix-job': fix_job,
-                'review-start': review_start, 'review-wait': review_wait}
+                'review-start': review_start, 'review-wait': review_wait, 'research-check': research_check,
+                'digest-start': digest_start, 'digest-wait': review_wait, 'digest-save': digest_save}
     return handlers[args.command](args)
 
 
