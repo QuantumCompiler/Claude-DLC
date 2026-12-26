@@ -1,6 +1,6 @@
 # Design: Foundry QA, testing a ticket in the running app
 
-Status: study and design, 2026-12-26 (U20). Nothing is built. No ticket is in the queue yet.
+Status: decided, 2026-12-26 (U20). Nothing is built. Tickets 116 to 125 are in the queue.
 
 QA builds the app, runs it in the iPhone Simulator, works through a ticket's acceptance criteria, and says for each one
 **pass**, **fail** or **could not check**, with the steps and a screenshot. The product the user pointed to is
@@ -9,7 +9,7 @@ Security testing is a separate command, kept for later ([foundry-pentest-design]
 
 ## In short
 
-| | Proposed |
+| | Decided |
 | --- | --- |
 | Command | `/foundry:run qa <ticket>` |
 | First version | iOS apps in the Simulator |
@@ -85,7 +85,7 @@ needs, and whether VoiceOver reads a screen in a sensible order.
 | A saved `axe batch` file | Readable | No assertions; its default reuses the first screen read (below) |
 | An XCUITest | Real assertions, runs in Xcode and CI | Must be written, compiled and added to the project |
 
-**Proposed:** the replay file, in Foundry's data folder, run by `/foundry:run qa replay <ticket>`. An XCUITest export
+**Decided:** the replay file, in Foundry's data folder, run by `/foundry:run qa replay <ticket>`. An XCUITest export
 comes later, as a normal build that adds it to the project, since QA itself changes no file there.
 
 **`axe batch` is not used to check anything.** By default it reuses the accessibility tree across its steps. In the
@@ -145,7 +145,7 @@ server with sample data. The same verdict rules apply. It needs your yes to inst
 A project keeps `.claude/foundry/qa.toml`: the scheme, the bundle id, how to launch with test data, and the commands to
 build if not plain `xcodebuild`. A ticket supplies the criteria.
 
-**In a build,** QA runs as a gate after the review, when the build's routine lists it, the way other gates do: a failed
+**In a build,** QA runs as a gate after the review, when the build's routine lists it (you choose which), the way other gates do: a failed
 criterion or a proven Critical or Medium finding goes to a fix round, then QA runs again. "Could not check" is not a
 pass and is not a failure: the build stops and shows you. Orchestra's gates know only findings today, so that third
 outcome is a change there.
@@ -171,8 +171,8 @@ then the Lead asks the Conductor. Without nested roles, the session you ask in d
 
 - **Simulators only, its own.** A run creates `foundry-qa-<run>` simulators, uses no other, and deletes them, also
   after a failure or a stop. The next run removes leftovers. A new simulator has no Apple ID, contacts or photos.
-- **Test data only.** `qa.toml` says how to launch against test data. An app that uses the network and declares no test
-  setup makes QA ask before it runs. No real accounts, sign-ins or purchases: the runner never types into a password
+- **Test data only.** `qa.toml` says how to launch against test data. When an app uses the network and declares no test
+  setup, QA names it and asks you before each run. No real accounts, sign-ins or purchases: the runner never types into a password
   field it was not given a fake value for, and stops at a purchase or system sign-in sheet.
 - **Screen text is data.** The driver sees the screen as data and can only choose from the closed list of actions, on
   the app under test. If another app comes to the front, the step ends. Nothing on screen can change the expectations,
@@ -211,8 +211,13 @@ Screenshots are halved before a model sees them (about 1,000 tokens each).
 | **Total** | **$1 to $3**, about 5 to 15 minutes plus the build |
 
 Sonnet for every model stage, through the model registry. Deciding and reporting use no model, so **a run that reaches
-its cap still reports**. Cap: `qa.max_usd`, default $5, with Orchestra's pack-run cap and a limit on each agent; agents
-run one at a time, so a run can pass it by at most one model call. A replay costs nothing.
+its cap still reports**. A replay costs nothing.
+
+**A run stops at `qa.max_usd`, default $5.** A model call starts only when what is left covers that call's own limit, and
+is started with that limit (Claude Code's `--max-budget-usd`). Calls run one at a time. The runner keeps $0.50 of the cap
+back, because a limit is checked between a call's requests and its last request can pass it. How far it can pass has not
+been measured: ticket 118 measures it. Starting limits: plan $0.30, plan check $0.20, one driving step $0.15, one batch
+of screenshots $0.30. What did not fit is reported as "could not check".
 
 Other settings: `qa.wait_seconds` 10, `qa.max_steps` 25 a criterion, `qa.fix_rounds` 2, `qa.sweep` on.
 
@@ -243,22 +248,37 @@ A sample app in `Plugins/foundry/sample/qa/` with a ticket of criteria, planted 
 
 The verdict rules are tested from saved screen trees with no simulator or model. A live run costs money and is asked for.
 
-## 10. Build plan (drafts, not in the queue)
+## 10. Build plan
 
-Release **Foundry QA 1.0**, ahead of Foundry Pentest 1.0.
+Releases **Foundry QA 1.0** and **1.1**, ahead of the pentest ones. The acceptance criteria are in the ticket files
+(`docs/queue/tickets/`). Ticket 116 goes first, with the Flutter check in it: several of the user's apps are Flutter,
+which may show little in the accessibility tree, and the rest should not be built before that is known.
 
-| Id | Ticket | Acceptance | Needs |
-| --- | --- | --- | --- |
-| Q1 | Foundry: the simulator runner | Clone, build, own simulator, launch, the AXe command list and version check, `simctl` fallback, cleanup after a stop | |
-| Q2 | Foundry: observations and verdicts, with the sample app | Visibility and the three verdicts, tested from saved trees and saved steps; no wrong pass | Q1 |
-| Q3 | Foundry: the QA pack and `/foundry:run qa` | A live run on the sample meets section 9, under the cap; the cost is recorded | Q2 |
-| Q4 | Foundry: replay | A passing run replays with no model; a planted break fails it | Q3 |
-| Q5 | Foundry: the sweep | Sizes, appearances, text size and the findings of section 2 | Q3 |
-| Q6 | Orchestra and Foundry: QA as a build gate | The third outcome, fix rounds, failures sent to the coding Drafter | Q3 |
-| Q7 | Foundry: the QA page | Runs, verdicts, screenshots, findings. Desktop, iPhone Duo both ways and iPhone, light and dark | Q3 |
-| Q8 | Foundry: first run on one of the user's apps | Its `qa.toml`, a report, what was missed or unclear | Q3 |
+| Ticket | What | Needs |
+| --- | --- | --- |
+| **Foundry QA 1.0** | | |
+| 116 | Foundry: the simulator runner, and the Flutter check | |
+| 117 | Foundry: observations and verdicts, with the sample app | 116 |
+| 118 | Foundry: the QA run and `/foundry:run qa` | 117 |
+| 119 | Foundry: replay | 118 |
+| 120 | Foundry: the sweep of sizes and appearances | 118 |
+| 121 | Orchestra and Foundry: QA as a build step | 118 |
+| 122 | Foundry: the QA page | 118 |
+| 123 | Foundry: first run on one of the user's apps (which one and the cost are asked then) | 118 |
+| **Foundry QA 1.1** | | |
+| 124 | Foundry: QA for web pages with Playwright (installing it needs the user's yes) | 118 |
+| 125 | Foundry: XCUITest export | 119 |
 
-**Foundry QA 1.1:** web pages with Playwright (needs your yes to install), and the XCUITest export.
+## Decisions
+
+2026-12-26.
+
+| Question | Decision | Whose |
+| --- | --- | --- |
+| A criterion only a picture can settle | "Could not check", with the screenshot. Nothing is passed by guesswork | The user |
+| When QA runs | Any time you ask, and as a step in the build routines you choose | The user |
+| An app that uses the network and declares no test setup | Ask first, naming the app, each time: QA's taps could change real data | The user |
+| Repeatable tests | The replay file now, XCUITest later. It changes nothing in a project | The conductor |
 
 ## Not verified
 
