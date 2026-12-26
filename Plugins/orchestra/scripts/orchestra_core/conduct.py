@@ -6,6 +6,7 @@ Standard library only. No model calls.
 from __future__ import annotations
 
 from . import personas
+from .model_names import model_name, model_with_id  # a copy: Shared/models/sync.py writes it
 from .settings import PLUGIN_ROOT
 
 BRIEF_FILE = PLUGIN_ROOT / "assets" / "conduct-brief.md"
@@ -100,12 +101,14 @@ def routine_lines(routine: dict, verify_cmd: str, session_model: str | None) -> 
     want = routine.get("conductor_model")
     if want:
         if session_model and session_model != want:
-            lines.append(f"- This routine's conductor runs on {want}; this session runs on {session_model}. The "
+            lines.append(f"- This routine's conductor runs on {model_with_id(want)}; this session runs on "
+                         f"{model_name(session_model)}. The "
                          "conductor only starts sessions, relays and checks, so a cheaper model is enough. Before "
                          "anything else, ask the user once (the question tool) whether to go on here or restart on "
-                         f"{want}; then do as they say.")
+                         f"{model_with_id(want)}; then do as they say.")
         else:
-            lines.append(f"- This routine's conductor runs on {want}" + (" (as this session does)." if session_model else "."))
+            lines.append(f"- This routine's conductor runs on {model_with_id(want)}"
+                         + (" (as this session does)." if session_model else "."))
     return lines
 
 

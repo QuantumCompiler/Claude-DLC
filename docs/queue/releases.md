@@ -101,3 +101,9 @@ A bigger Atelier, after Compass. Build order: the `design` verb (82), mockups (8
 state: open
 
 Fuller hub pages, after Product 1.0 and Atelier 1.1: Compass's specs, research and roadmap (92), and Atelier's designs and mockups to choose between (93).
+
+## Models 1.0
+
+state: open
+
+New Claude models without editing five plugins. Build order: one way of showing model names (94), one place that says which model each family means (95), a weekly look for new models (96), then the approve step (97).

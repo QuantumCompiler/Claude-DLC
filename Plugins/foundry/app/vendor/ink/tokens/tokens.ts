@@ -34,6 +34,8 @@ export const tokens = {
     "row-height": "32px",
     "nav-width": "220px",
     "content-max": "1120px",
+    "chart-height": "160px",
+    "chart-value-width": "80px",
     "motion-fast": "120ms",
     "motion-base": "200ms",
     "ease": "cubic-bezier(0.2, 0, 0, 1)"
@@ -70,6 +72,11 @@ export const tokens = {
     "level-low-soft": "#fbf0d9",
     "qr-ink": "#000000",
     "qr-paper": "#ffffff",
+    "viz-1": "#257de0",
+    "viz-2": "#f47230",
+    "viz-3": "#00b894",
+    "viz-4": "#f2a600",
+    "viz-other": "#8a8a99",
     "shadow-popover": "0 8px 24px rgba(20, 20, 40, 0.12), 0 2px 6px rgba(20, 20, 40, 0.08)",
     "scrim": "rgba(20, 20, 36, 0.4)"
   },
@@ -105,12 +112,17 @@ export const tokens = {
     "level-low-soft": "#3a2f14",
     "qr-ink": "#000000",
     "qr-paper": "#ffffff",
+    "viz-1": "#338ced",
+    "viz-2": "#e76624",
+    "viz-3": "#00a888",
+    "viz-4": "#d28e05",
+    "viz-other": "#7c7c8e",
     "shadow-popover": "0 8px 24px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3)",
     "scrim": "rgba(0, 0, 0, 0.55)"
   }
 } as const
 
-export type TokenName = "font-ui" | "font-mono" | "text-xs" | "text-s" | "text-m" | "text-l" | "text-xl" | "text-2xl" | "weight-regular" | "weight-strong" | "leading" | "leading-tight" | "space-1" | "space-2" | "space-3" | "space-4" | "space-5" | "space-6" | "space-7" | "space-8" | "radius-xs" | "radius-s" | "radius-m" | "radius-l" | "radius-pill" | "border" | "focus-width" | "focus-offset" | "control-height" | "control-height-s" | "row-height" | "nav-width" | "content-max" | "motion-fast" | "motion-base" | "ease" | "surface-0" | "surface-1" | "surface-2" | "surface-hover" | "text" | "text-dim" | "text-faint" | "line" | "line-strong" | "accent" | "accent-hover" | "accent-text" | "accent-soft" | "accent-ink" | "focus" | "ok" | "ok-soft" | "warn" | "warn-soft" | "bad" | "bad-soft" | "info" | "info-soft" | "level-critical" | "level-critical-soft" | "level-medium" | "level-medium-soft" | "level-low" | "level-low-soft" | "qr-ink" | "qr-paper" | "shadow-popover" | "scrim"
+export type TokenName = "font-ui" | "font-mono" | "text-xs" | "text-s" | "text-m" | "text-l" | "text-xl" | "text-2xl" | "weight-regular" | "weight-strong" | "leading" | "leading-tight" | "space-1" | "space-2" | "space-3" | "space-4" | "space-5" | "space-6" | "space-7" | "space-8" | "radius-xs" | "radius-s" | "radius-m" | "radius-l" | "radius-pill" | "border" | "focus-width" | "focus-offset" | "control-height" | "control-height-s" | "row-height" | "nav-width" | "content-max" | "chart-height" | "chart-value-width" | "motion-fast" | "motion-base" | "ease" | "surface-0" | "surface-1" | "surface-2" | "surface-hover" | "text" | "text-dim" | "text-faint" | "line" | "line-strong" | "accent" | "accent-hover" | "accent-text" | "accent-soft" | "accent-ink" | "focus" | "ok" | "ok-soft" | "warn" | "warn-soft" | "bad" | "bad-soft" | "info" | "info-soft" | "level-critical" | "level-critical-soft" | "level-medium" | "level-medium-soft" | "level-low" | "level-low-soft" | "qr-ink" | "qr-paper" | "viz-1" | "viz-2" | "viz-3" | "viz-4" | "viz-other" | "shadow-popover" | "scrim"
 
 /** A token as a CSS value: var(--ink-<name>). */
 export function ink(name: TokenName): string {

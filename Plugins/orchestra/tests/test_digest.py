@@ -205,7 +205,7 @@ class HookTest(unittest.TestCase):
         out = self.run_hook("pre-agent", self.agent("big.cpp", "Which function returns 3?",
                                                      agent="foundry:digest-deep"))
         self.assertNotIn("model", out["updatedInput"])
-        self.assertIn("claude-sonnet-5-6", out["permissionDecisionReason"])
+        self.assertIn("Sonnet 5.6", out["permissionDecisionReason"])
 
     def test_alias_setting_passed_per_call_and_mismatch_declined(self):
         (self.data / "settings.json").write_text('{"digest.reader_model": "sonnet"}')

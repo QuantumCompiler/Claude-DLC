@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { formatDay as dayLabel, formatTokens as tokens, formatUsd as usd } from '../../app/vendor/ink/react/format'
-import { busiestDay, busiestModel, byModel, byProject, figureIn, kindTotals, mainModelIn, perDay, projectName, splitRecent, stackOrder, totalsBy, usageTokens } from '../../app/src/views/costsView'
+import { busiestDay, busiestModel, byModel, byModelName, byProject, figureIn, kindsByModelName, kindTotals, mainModelIn, modelCount, modelName, perDay, projectName, splitRecent, stackOrder, totalsBy, usageTokens } from '../../app/src/views/costsView'
 import type { Session } from '../../app/src/views/costsView'
 
 const at = (day: number, hour = 12) => new Date(2026, 11, day, hour).toISOString()
@@ -60,9 +60,9 @@ test('perDay: starts at the first day with spend, at least seven days, ending on
   )
   expect(columns).toHaveLength(8)
   expect(columns[7]!.label).toBe('17')
-  expect(columns[7]!.parts).toEqual({ 'opus-5-5': 2, 'sonnet-5-5': 1 })
+  expect(columns[7]!.parts).toEqual({ 'Opus 5.5': 2, 'Sonnet 5.5': 1 })
   expect(columns[0]!.label).toBe('10')
-  expect(columns[0]!.parts).toEqual({ 'opus-5-5': 0.5 })
+  expect(columns[0]!.parts).toEqual({ 'Opus 5.5': 0.5 })
   expect(columns[1]!.parts).toEqual({})
   expect(perDay([], 'model')).toEqual([])
 })
@@ -122,19 +122,41 @@ test('usage: tokens counted, web searches left out, errors without counts have n
 
 test('usage: per day and by model are stacked by tokens', () => {
   const sessions = [counted('a'), counted('b', { start: at(16) })]
-  expect(totalsBy(sessions, 'model', 'usage')).toEqual({ 'opus-5-5': 1260, 'haiku-5-5': 740 })
+  expect(totalsBy(sessions, 'model', 'usage')).toEqual({ 'Opus 5.5': 1260, 'Haiku 5.5': 740 })
   const days = perDay(sessions, 'model', 14, 'usage')
-  expect(days[days.length - 1]!.parts['opus-5-5']).toBe(630)
-  expect(byModel(sessions, 'usage').map(r => r.label)).toEqual(['opus-5-5', 'haiku-5-5'])
+  expect(days[days.length - 1]!.parts['Opus 5.5']).toBe(630)
+  expect(byModel(sessions, 'usage').map(r => r.label)).toEqual(['Opus 5.5', 'Haiku 5.5'])
   expect(byProject(sessions, 'usage')[0]!.value).toBe(2000)
 })
 
 test('usage: kind totals fold the two cache-write sizes, busiest model and day', () => {
   const sessions = [counted('a'), counted('b', { start: at(16), tokens_by_kind: { input: 1, output: 1, cache_read: 0, cache_write_5m: 0, cache_write_1h: 0 } })]
   expect(kindTotals(sessions)).toEqual({ input: 101, output: 71, cache_read: 800, cache_write: 30 })
-  expect(busiestModel(sessions, 'usage')).toBe('opus-5-5')
+  expect(busiestModel(sessions, 'usage')).toBe('Opus 5.5')
   expect(busiestDay(sessions, 'usage')?.total).toBe(1000)
   expect(mainModelIn(counted('a'), 'usage')).toBe('claude-opus-5-5')
+})
+
+test('modelName: ids, aliases and display names', () => {
+  expect(modelName('claude-opus-5-6')).toBe('Opus 5.6')
+  expect(modelName('claude-haiku-4-5-20251001')).toBe('Haiku 4.5')
+  expect(modelName('claude-3-5-sonnet-20241022')).toBe('Sonnet 3.5')
+  expect(modelName('us.anthropic.claude-sonnet-5-6')).toBe('Sonnet 5.6')
+  expect(modelName('claude-nova-7')).toBe('Nova 7')
+  expect(modelName('sonnet[1m]')).toBe('Sonnet')
+  expect(modelName('Claude Opus 5.6')).toBe('Opus 5.6')
+  expect(modelName('inherit')).toBe('inherit')
+  expect(modelName('<synthetic>')).toBe('<synthetic>')
+})
+
+test('models with one name are one row: a dated and an undated id add up', () => {
+  const two = { 'claude-haiku-4-5': '2', 'claude-haiku-4-5-20251001': 2, 'claude-opus-5-5': 3 }
+  expect(byModelName(two)).toEqual({ 'Haiku 4.5': 4, 'Opus 5.5': 3 })
+  expect(kindsByModelName({ 'claude-haiku-4-5': { input: 1 }, 'claude-haiku-4-5-20251001': { input: 2, output: 3 } })).toEqual({ 'Haiku 4.5': { input: 3, output: 3 } })
+  const s = session('a', { by_model_usd: two })
+  expect(totalsBy([s], 'model')).toEqual({ 'Haiku 4.5': 4, 'Opus 5.5': 3 })
+  expect(modelCount(s)).toBe(2)
+  expect(mainModelIn(s, 'api')).toBe('claude-haiku-4-5')
 })
 
 test('splitRecent: today is Recent, the rest Previous', () => {

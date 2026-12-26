@@ -179,7 +179,7 @@ class Steps(unittest.TestCase):
         self.addCleanup(shutil.rmtree, prep['result']['run_dir'], True)
         (pathlib.Path(prep['result']['run_dir']) / 'out' / 'digest.json').write_text(json.dumps(good()))
         code, out, err = step('check', {'steps': {'prepare': prep}})
-        self.assertEqual(code, 0, err); self.assertIn('claude-haiku-4-5-20251001', out['result']['digest'])
+        self.assertEqual(code, 0, err); self.assertIn('with the model Haiku 4.5.', out['result']['digest'])
 
     def test_a_file_name_holding_a_contact_stops_before_any_agent(self):
         for name in ('survey_1727123456.csv', 'sam@example.com.md'):

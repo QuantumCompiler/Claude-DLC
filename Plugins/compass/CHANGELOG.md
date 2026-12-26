@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.2
+
+- **The feedback digest names its model** ("Sonnet 5.6"), not its id.
+
 ## 1.2.1
 
 - **The draft agent runs on Claude Sonnet 5.6.**

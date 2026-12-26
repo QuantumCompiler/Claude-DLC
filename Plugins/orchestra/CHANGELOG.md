@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.79.0
+
+- **Models are shown by name.** Cost reports, the app's charts, tables and settings, gate and Digest messages and errors say "Opus 5.6", not `claude-opus-5-6`; where you must type an id, the name stands beside it. Ids in settings, records and commands are unchanged.
+- **A chart's total no longer covers a very small column.**
+
 ## 0.78.1
 
 - **A pack's `max_usd` never raises your limit.** Without `--max-usd`, a build, port or job pack run is capped at the

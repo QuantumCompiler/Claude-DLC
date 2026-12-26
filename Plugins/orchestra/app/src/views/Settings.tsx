@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ActionBar, Badge, Banner, Button, Card, CollapsibleSection, Grid, Mono, PageHeader, Progress, Select, Stack, StatCard, TextField, Toggle } from '@ink/react'
+import { ActionBar, Badge, Banner, Button, Card, CollapsibleSection, Grid, modelName, Mono, PageHeader, Progress, Select, Stack, StatCard, TextField, Toggle } from '@ink/react'
 import { get, post } from '../api'
 import { useUnit } from '../unit'
 
@@ -151,7 +151,7 @@ export function Settings() {
     }
     if (/_model$/.test(row.key)) {
       const models = MODELS.includes(value) ? MODELS : [value, ...MODELS]
-      return <Select label={label} value={value} disabled={ro} options={models.map(m => ({ value: m, label: m }))} onChange={e => setEdit(row, e.target.value)} />
+      return <Select label={label} value={value} disabled={ro} options={models.map(m => ({ value: m, label: modelName(m) }))} onChange={e => setEdit(row, e.target.value)} />
     }
     return (
       <TextField

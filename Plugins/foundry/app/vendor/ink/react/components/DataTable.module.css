@@ -1,0 +1,26 @@
+.wrap { overflow: auto; max-height: calc(var(--ink-row-height) * var(--ink-table-rows, 16)); container-type: inline-size; }
+.table { width: 100%; table-layout: auto; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.table th { position: sticky; top: 0; z-index: 1; background: var(--ink-surface-1); text-align: left; font-size: var(--ink-text-s); font-weight: var(--ink-weight-strong); color: var(--ink-text-dim); height: var(--ink-row-height); padding: 0 var(--ink-space-3); border-bottom: var(--ink-border) solid var(--ink-line); white-space: nowrap; }
+.table td { height: var(--ink-row-height); padding: var(--ink-space-1) var(--ink-space-3); border-bottom: var(--ink-border) solid var(--ink-line); white-space: nowrap; }
+.row:hover td { background: var(--ink-surface-hover); }
+.clickable { cursor: pointer; }
+.num { text-align: right !important; font-variant-numeric: tabular-nums; }
+.chev { width: var(--ink-row-height); padding-left: var(--ink-space-1) !important; padding-right: 0 !important; }
+.sort, .toggle { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; display: inline-flex; gap: var(--ink-space-1); align-items: center; }
+.sort:focus-visible, .toggle:focus-visible { outline: var(--ink-focus-width) solid var(--ink-focus); outline-offset: var(--ink-focus-offset); }
+.num .sort { flex-direction: row-reverse; }
+.toggle { color: var(--ink-text-dim); }
+.mark { color: var(--ink-text-faint); font-size: var(--ink-text-s); }
+.group th { text-align: left; background: var(--ink-surface-2); color: var(--ink-text); position: static; }
+.groupHead { display: flex; justify-content: space-between; gap: var(--ink-space-3); }
+.detail td { white-space: normal; padding: var(--ink-space-3); background: var(--ink-surface-1); }
+.table td.ellipsis { min-width: 0; max-width: 0; width: 40%; overflow: hidden; text-overflow: ellipsis; }
+.empty { padding: var(--ink-space-3); }
+.sr { position: absolute; width: var(--ink-border); height: var(--ink-border); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@container (max-width: 35rem) {
+  .narrowHide { display: none; }
+  .table th, .table td { padding-left: var(--ink-space-2); padding-right: var(--ink-space-2); }
+  .table td.chev, .table th.chev { padding-left: var(--ink-space-2) !important; padding-right: var(--ink-space-2) !important; }
+  .table td.ellipsis { min-width: 6rem; }
+}

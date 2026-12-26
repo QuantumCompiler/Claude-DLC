@@ -35,7 +35,7 @@ class SettingsPaneTest(DataDirCase):
         self.assertIn('default', rows['routine']['options'])
         self.assertEqual(rows['reviewer_model']['value'], 'inherit')
         self.assertEqual(rows['hunter_model']['options'], ['inherit', 'fable', 'opus', 'sonnet', 'haiku'])  # most capable first
-        self.assertEqual(rows['hunter_model']['labels']['opus'], 'Opus 5.5')
+        self.assertEqual(rows['hunter_model']['labels']['opus'], 'Opus 5.6')
         self.assertEqual(set(rows['reviewer_model']['labels']), set(rows['reviewer_model']['options']))  # every choice is named
         self.assertFalse(rows['mode']['set'])
         self.assertNotIn('skills', settings.describe())
