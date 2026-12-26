@@ -77,3 +77,21 @@ The design persona.
 state: shipped
 
 Cut the cost of Orchestra's fixed overhead and limit it: settle the harness facts, measure with repeats and per-stage cache cost, a hard dollar budget, a lint for always-loaded text, a direct-API backend for read-only stages and a cheaper hook dispatcher.
+
+## Product 1.0
+
+state: open
+
+Compass, the Product persona, and Orchestra's small changes it needs. Charter becomes Program: the spec work moves to Compass, and Charter keeps tickets, releases, status and the atlas. Build order: persona aliases (71), choices in `ask` and what `owns` does (72), the Compass plugin (73), Charter's deprecation of the spec side (74), then spec challenge (75), research (76), strategy and priorities (77), launch and results (78), the idea-to-results flow (79), and the install and README change (80).
+
+## Product 1.1
+
+state: open
+
+Remove Charter's deprecated spec copies (81), two releases after the deprecation (74) shipped, so projects that still name the old routines have had time to move.
+
+## Atelier 1.1
+
+state: open
+
+A bigger Atelier, after Compass. Build order: the `design` verb (82), mockups (83), flows, usability review and copy (84), CI for Ink (85), the drift and gallery reports (86), Foundry's `ink` review routine (87), then Atelier owning Ink's design layers (88), which waits for the CI and the review routine.
