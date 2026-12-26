@@ -1,0 +1,18 @@
+{
+  "name": "compass-local",
+  "description": "Local development marketplace holding the compass plugin from this folder.",
+  "owner": {
+    "name": "Taylor"
+  },
+  "plugins": [
+    {
+      "name": "compass",
+      "source": "./",
+      "description": "Compass is the product persona: it writes a spec from an idea on Orchestra.",
+      "version": "1.0.0"
+    }
+  ],
+  "allowCrossMarketplaceDependenciesOn": [
+    "orchestra-local"
+  ]
+}

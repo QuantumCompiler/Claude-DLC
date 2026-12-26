@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "id": "compass",
+  "title": "Compass",
+  "verb": "run",
+  "routines": {"idea-to-spec": "Writes a spec from an idea"},
+  "owns": ["SPEC.md", "ROADMAP.md", "docs/specs/**", "docs/product/**"],
+  "jobs": {"write": "packs/write.json"}
+}
