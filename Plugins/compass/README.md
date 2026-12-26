@@ -7,14 +7,14 @@ manifest).
 
 ## Status
 
-Version 1.2.0 has four jobs: **write a spec from an idea**, **review a spec**, **research a topic** and **digest feedback
-files**. Strategy and roadmap, launch and results are not built yet.
+Version 1.3.0 has five jobs: **write a spec from an idea**, **review a spec**, **research a topic**, **digest feedback
+files** and **strategy and roadmap**. Launch and results are not built yet.
 
 ## Commands
 
 | Command | Does |
 | --- | --- |
-| `/compass:run` | Write or review a spec, research a topic or digest feedback files. Bare: asks which of the four |
+| `/compass:run` | Write or review a spec, research a topic, digest feedback files or weigh ideas against the goals. Bare: asks which of the five |
 | `/compass:create` | Change Compass's routines, the spec format or the docs paths for this project |
 | `/compass:info` | Prints the routines, the specs Compass wrote and whether Orchestra can run it, then ends |
 
@@ -64,9 +64,25 @@ agent is told to leave out names, email addresses, phone numbers and handles; th
 email address or a phone number, a quote that is not in the file, or a changed project. **Names can still slip through:
 read the digest before you share it.** With no files it ends with "no user data" and starts no agent.
 
+## Strategy and roadmap
+
+`compass:strategy` (pack `compass:write`) weighs your ideas against the project's stated goals: the goals file, the
+spec, the atlas `goal` and the README. With no stated goal the session asks you and writes your words, dated, to
+`docs/product/goals.md`; it never makes goals up. The run writes `docs/product/strategy.md` (goals, what is next, what
+is dropped and why, what is not known) and `docs/product/priorities.md` (a proposed priority and release for tickets).
+
+It writes the roadmap only when the roadmap is Compass's file: a configured `docs.roadmap`, or an existing roadmap file,
+or a project with no queue of ticket files. Where the roadmap is `releases.md`, it writes no roadmap. It writes no
+ticket and no `releases.md`; `charter:apply-priorities` can apply `priorities.md` to the tickets.
+
+`compass.py strategy-check` proves that only those files changed, that each bullet cites files of the project, that each
+number in it is in one of them, and that the table names open tickets and known releases. It does **not** prove that a
+source says what the bullet says: read it. Both files say `Status: proposal, not decided` until you accept, when
+`compass.py strategy-decide` marks them `decided by the user` with the date.
+
 ## Cost
 
-A spec, a fix round, a review and a digest are each capped at $2 a run: the `max_usd` of the `write`, `challenge` and
+A spec, a fix round, a review, a strategy run and a digest are each capped at $2 a run: the `max_usd` of the `write`, `challenge` and
 `digest` packs (Orchestra reads it in all three from 0.78.0). Raise it for one run by asking `/compass:run` for it ("cap
 it at $5"), which passes `--max-usd <dollars>` to `compass.py review-start`, `digest-start` or `orchestra:run`; `0` on
 `orchestra:run` is no limit from the pack. A run of the routine started another way
@@ -90,11 +106,13 @@ Optional `.claude/compass/compass.json`:
 
 ```json
 {"docs": {"dir": "", "spec": "SPEC.md", "roadmap": "ROADMAP.md", "specs": "docs/specs",
-          "research": "docs/product/research", "feedback": "docs/product/feedback"}}
+          "research": "docs/product/research", "feedback": "docs/product/feedback",
+          "strategy": "docs/product/strategy.md", "priorities": "docs/product/priorities.md",
+          "goals": "docs/product/goals.md"}}
 ```
 
-Every key is optional. `dir` is the folder that holds the spec and the roadmap. `research` and `feedback` are read only
-from this file. With no file, Compass reads the `docs` block of the project's `.claude/charter/atlas.json` (`dir`,
+Every key is optional. `dir` is the folder that holds the spec and the roadmap. `research`, `feedback`, `strategy`,
+`priorities` and `goals` are read only from this file. With no file, Compass reads the `docs` block of the project's `.claude/charter/atlas.json` (`dir`,
 `spec`, `roadmap`), then uses the defaults above.
 `python3 scripts/compass.py paths` prints what it resolved.
 

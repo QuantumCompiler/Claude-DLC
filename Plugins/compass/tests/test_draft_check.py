@@ -92,7 +92,9 @@ class Config(Repo):
     def test_defaults(self):
         self.assertEqual(self.paths(), {'source': 'defaults', 'dir': '', 'spec': 'SPEC.md', 'roadmap': 'ROADMAP.md',
                                         'specs': 'docs/specs', 'research': 'docs/product/research',
-                                        'feedback': 'docs/product/feedback'})
+                                        'feedback': 'docs/product/feedback', 'strategy': 'docs/product/strategy.md',
+                                        'priorities': 'docs/product/priorities.md', 'goals': 'docs/product/goals.md',
+                                        'roadmap_write': 'ROADMAP.md'})
 
     def test_research_and_feedback_come_only_from_compass_json(self):
         self.put('.claude/charter/atlas.json', json.dumps({'docs': {'research': 'x', 'feedback': 'y'}}))
