@@ -1,6 +1,6 @@
 {
   "name": "atelier",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Atelier is the design persona: it writes a ticket's design section on Orchestra and gates UI changes against Ink.",
   "author": {
     "name": "Taylor"
@@ -15,7 +15,7 @@
     {
       "name": "orchestra",
       "marketplace": "orchestra-local",
-      "version": ">=0.74.0"
+      "version": ">=0.78.0"
     }
   ]
 }

@@ -22,7 +22,8 @@ class StageError(Exception):
 
 
 def load(pack: str) -> dict:
-    """{'name', 'agents': {role: 'plugin:agent'}, 'prompts': folder, 'defaults'} of `<plugin>:<job>`."""
+    """{'name', 'agents': {role: 'plugin:agent'}, 'prompts': folder, 'defaults', 'max_usd'} of `<plugin>:<job>`.
+    `max_usd` is the pack's own dollar cap for a run, as text, or None."""
     plugin, _, job = pack.partition(":")
     if not packs.NAME.match(plugin) or not packs.NAME.match(job):
         raise StageError(f"{pack!r} is not a pack name: it is <plugin>:<job>.")
@@ -35,11 +36,15 @@ def load(pack: str) -> dict:
         raw = json.loads(path.read_text())
         agents = {role: f"{plugin}:{raw['agents'][role]}" for role in ROLES}
         prompts = (root / raw["prompts"]).resolve()
+        cap = raw.get("max_usd")
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise StageError(f"{pack} cannot be read as a stage pack ({type(exc).__name__}: {exc}).") from None
     if not (path.is_relative_to(root) and prompts.is_relative_to(root) and prompts.is_dir()):
         raise StageError(f"{pack}'s files must be inside the plugin's folder.")
-    return {"name": pack, "agents": agents, "prompts": str(prompts), "defaults": dict(raw.get("defaults") or {})}
+    if cap is not None and (isinstance(cap, bool) or not isinstance(cap, (int, float)) or not 0 < cap < float("inf")):
+        raise StageError(f"{pack}: max_usd must be a number above zero.")
+    return {"name": pack, "agents": agents, "prompts": str(prompts), "defaults": dict(raw.get("defaults") or {}),
+            "max_usd": None if cap is None else str(cap)}
 
 
 def installed() -> list[dict]:

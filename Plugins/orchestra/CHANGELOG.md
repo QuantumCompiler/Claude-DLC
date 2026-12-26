@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.78.0
+
+- **Claude Opus 5.6 and Sonnet 5.6 have prices.** `rates.json` had no row for either, so their runs were only
+  estimates. Rates read from the pricing page on 2026-12-26; the other rows had not changed. A new test fails when a
+  plugin's agents, packs or Orchestra's default settings name a model with no price.
+- **A stage pack may set `max_usd`.** It caps a build or port run of that pack, after `--max-usd` and before
+  `playbook.max_usd`, as a job pack's does. Before this a stage pack's cap was ignored.
+
 ## 0.77.0
 
 - **A dollar cap for job pack runs.** `pack-start --max-usd <dollars>`, a pack file's `max_usd` (a number above zero),
