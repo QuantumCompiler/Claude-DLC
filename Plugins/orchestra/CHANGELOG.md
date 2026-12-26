@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.78.2
+
+- **An old Python is said plainly.** Orchestra needs Python 3.11. Under an older `python3` its hooks used to crash, leaving the gates off unnoticed. Now they do nothing, block nothing, and say so once a session; the status line and command line say why; `/orchestra:info status` shows the Python in use; `install.sh` warns.
+
 ## 0.78.1
 
 - **A pack's `max_usd` never raises your limit.** Without `--max-usd`, a build, port or job pack run is capped at the

@@ -10,6 +10,8 @@ checks, gates, conducting and the ledger. The agents each stage starts and the t
 
 ## Install locally
 
+Orchestra needs **Python 3.11 or later** as the `python3` on your PATH (macOS's own `/usr/bin/python3` is 3.9). On an older one its gates and other hooks are off: each session says so once, and no tool call is blocked or changed. `/orchestra:info status` shows which Python is in use.
+
 This folder is both the plugin and a one-plugin marketplace named `orchestra-local`. From this folder:
 
 ```bash
