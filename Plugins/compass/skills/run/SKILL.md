@@ -1,23 +1,25 @@
 ---
 name: run
-description: Use when the user runs /compass:run, or asks to write or review a spec, spec this idea, or do product work (research, strategy, roadmap, launch, results).
+description: Use when the user runs /compass:run, or asks to write or review a spec, research a topic, digest feedback files, or do product work (strategy, roadmap, launch, results).
 ---
 
 # Compass: run
 
-Compass is the product persona. It runs on Orchestra: with Orchestra off or not installed, say so and stop.
+Compass is the product persona. Its spec and digest jobs run on Orchestra: with Orchestra off or not installed, say so and stop. Research runs in this session.
 
 In these files `compass.py <command>` stands for `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/compass.py" <command>`, run from the project's root.
 
-Two jobs work in this version:
+Four jobs work in this version:
 
 | Capability | When the user says | Steps |
 | --- | --- | --- |
 | Write a spec from an idea | "write a spec for…", "spec this idea" | [references/spec.md](references/spec.md) |
 | Review a spec | "review this spec", "challenge the spec" | [references/review.md](references/review.md) |
+| Research a topic | "research…", "what do we know about…" | [references/research.md](references/research.md) |
+| Digest feedback files | "digest the feedback", "summarise these interviews" | [references/digest.md](references/digest.md) |
 
-Research, strategy and roadmap, launch and results are not built yet. Say so if asked; do not offer them as working.
+Strategy and roadmap, launch and results are not built yet. Say so if asked; do not offer them as working.
 
-With arguments, match them to the row and do it, asking only for what is missing. **Bare:** ask with the question tool which job, and say that only "write a spec from an idea" and "review a spec" work now.
+With arguments, match them to the row and do it, asking only for what is missing. **Bare:** ask with the question tool which of the four jobs.
 
 Compass's files (`SPEC.md`, `ROADMAP.md`, `docs/specs/`, `docs/product/`) are its by convention; nothing enforces it yet.

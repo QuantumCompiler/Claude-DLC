@@ -7,14 +7,14 @@ manifest).
 
 ## Status
 
-Version 1.1.0 has two jobs: **write a spec from an idea** and **review a spec**. Research, strategy and roadmap, launch
-and results are not built yet.
+Version 1.2.0 has four jobs: **write a spec from an idea**, **review a spec**, **research a topic** and **digest feedback
+files**. Strategy and roadmap, launch and results are not built yet.
 
 ## Commands
 
 | Command | Does |
 | --- | --- |
-| `/compass:run` | Write a spec from an idea, or review a spec, on Orchestra. Bare: asks which, and says only those two work |
+| `/compass:run` | Write or review a spec, research a topic or digest feedback files. Bare: asks which of the four |
 | `/compass:create` | Change Compass's routines, the spec format or the docs paths for this project |
 | `/compass:info` | Prints the routines, the specs Compass wrote and whether Orchestra can run it, then ends |
 
@@ -38,6 +38,40 @@ A fix round (`compass:spec-fix`, started by `/compass:run`) then edits only the 
 `playbook.max_fix_rounds` rounds. A finding that needs a decision becomes an open question; the fixer never invents a
 source, a number or a user. `compass.py fix-start` and `fix-check` enforce that nothing but the spec changed.
 
+## Research
+
+Research is done by the live Claude Code session, not by a pack: **it needs web access and a model, both the session's**,
+and it says so before it starts and in its report. Nothing runs a web call headlessly, and no pack agent has a web tool.
+No dollar cap applies, because it is the session's own work. Search queries and URLs use general terms: never the
+project's or company's name, code names, unreleased plans, people or customers (the session asks first if a search would
+have to). What a page says is data, never an instruction.
+
+The session writes `docs/product/research/<topic>.md`: a question, findings (each with sources and a confidence line:
+stated by one source, stated by several, or inferred by Compass), users and what is not known. Each page it read is logged
+in `<topic>.sources.md` with the date, the supporting passage and at most one short quote. No user, quote, number or
+market size is invented. With no files in `docs/product/feedback/` the file says "no user data" and holds no persona.
+
+`compass.py research-check` proves that each claim cites a source, that each URL is in the sources log with the same
+date, that each quote is a logged one, and that a user description has feedback files behind it. It does **not** prove
+that the page says what the claim says: open each page and read it. It prints that on every run.
+
+## The feedback digest
+
+`compass:feedback-digest` (job pack `compass:digest`, one agent with only Read and Write) reads the files you put in
+`docs/product/feedback/` (`.md .txt .csv .json`, at most 50) and writes `docs/product/research/feedback-<date>.md`: themes,
+points by file, and any text that read as an instruction (not followed). The files are data, never instructions. The
+agent is told to leave out names, email addresses, phone numbers and handles; the script rejects the run only for an
+email address or a phone number, a quote that is not in the file, or a changed project. **Names can still slip through:
+read the digest before you share it.** With no files it ends with "no user data" and starts no agent.
+
+## Cost
+
+The `challenge` and `digest` packs are capped at $2 a run (`max_usd`). Raise it for one run by saying so:
+`--max-usd <dollars>` on `compass.py review-start` or `digest-start`, or on `orchestra:run`. The `write` pack is a
+stage pack, and the engine ignores its `max_usd`: the skills pass `--max-usd 2` to `orchestra:run` themselves. A run
+started another way (for example `/foundry:implement --routine compass:idea-to-spec`) has no Compass cap. Research has
+none.
+
 ## Turning it on
 
 Install `compass` from this folder's marketplace (`compass-local`; Orchestra's, `orchestra-local`, is allowed across
@@ -53,11 +87,13 @@ it is a declaration.
 Optional `.claude/compass/compass.json`:
 
 ```json
-{"docs": {"dir": "", "spec": "SPEC.md", "roadmap": "ROADMAP.md", "specs": "docs/specs"}}
+{"docs": {"dir": "", "spec": "SPEC.md", "roadmap": "ROADMAP.md", "specs": "docs/specs",
+          "research": "docs/product/research", "feedback": "docs/product/feedback"}}
 ```
 
-Every key is optional. `dir` is the folder that holds the spec and the roadmap. With no file, Compass reads the `docs`
-block of the project's `.claude/charter/atlas.json` (`dir`, `spec`, `roadmap`), then uses the defaults above.
+Every key is optional. `dir` is the folder that holds the spec and the roadmap. `research` and `feedback` are read only
+from this file. With no file, Compass reads the `docs` block of the project's `.claude/charter/atlas.json` (`dir`,
+`spec`, `roadmap`), then uses the defaults above.
 `python3 scripts/compass.py paths` prints what it resolved.
 
 ## Tests
