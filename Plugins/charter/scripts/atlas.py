@@ -12,6 +12,8 @@
   atlas.py library [--data <dir>] [--set --slug S --url U | --page]
   atlas.py queue next|init --config <atlas.json> [--root <dir>]
   atlas.py queue new --config <atlas.json> [--root <dir>] --title T --type X [--release R] [--priority p1|p2|p3] [--body-file F]
+  atlas.py queue priorities --config <atlas.json> [--root <dir>] [--file F]
+  atlas.py queue apply-priorities --config <atlas.json> [--root <dir>] [--file F] --token <hex>
 
 check  validates the queue of ticket files the config names (source kind "files"): every header,
        the releases, and what ties tickets together. It prints each problem, then
@@ -53,6 +55,12 @@ queue  next: the ready tickets in build order, "#<n> <priority> <release> <title
        new --title T --type story|task|bug [--release R] [--priority p1|p2|p3] [--body-file F]: writes the next
        tickets/<n>.md (release default: the first release not shipped; priority p2) and prints its path; an invalid
        value or a resulting queue problem writes nothing. With a github or jira source the queue belongs to the tracker.
+       priorities: writes nothing; reads a priorities file (--file, inside the root; default docs.priorities of
+       .claude/compass/compass.json, else docs/product/priorities.md) and prints its status line, each ticket's old and
+       new priority and release with the reason, "<k> of <m> tickets change." and, when k > 0, "token: <hex>".
+       apply-priorities --token <hex>: the same checks again; refuses unless the token matches (the priorities file,
+       releases.md and the named tickets are as listed); writes only the priority and release lines of those tickets, all
+       or nothing, checks the queue, and prints the changed numbers and "0 problems".
 entry  prints one JSON object {"path": "atlases/<id>", "data": {name, url, published, closed, total, building, needs_you},
        "replaces": [paths]}: this atlas's row in the Library. name is the config's "project"; url is artifact.url;
        published is now (UTC); the figures are the build record's summary. <id> is the project key
@@ -165,11 +173,16 @@ def main(argv):
     l.add_argument('--set', action='store_true', help='record the Library (with --slug and --url)')
     l.add_argument('--slug'); l.add_argument('--url')
     l.add_argument('--page', action='store_true', help="print the path and version of the plugin's Library page")
-    q = sub.add_parser('queue', help='the queue of ticket files: next, init, new')
+    q = sub.add_parser('queue', help='the queue of ticket files: next, init, new, priorities, apply-priorities')
     qs = q.add_subparsers(dest='action', required=True)
-    for name, text in (('next', 'list the tickets ready to build'), ('init', 'write an empty queue'), ('new', 'write the next ticket')):
+    for name, text in (('next', 'list the tickets ready to build'), ('init', 'write an empty queue'), ('new', 'write the next ticket'),
+                       ('priorities', 'show what a priorities file would change'), ('apply-priorities', 'write what priorities showed')):
         x = qs.add_parser(name, help=text)
         x.add_argument('--config', required=True); x.add_argument('--root', default='.')
+        if name in ('priorities', 'apply-priorities'):
+            x.add_argument('--file', help='default: docs.priorities of compass.json, else docs/product/priorities.md')
+        if name == 'apply-priorities':
+            x.add_argument('--token', required=True, help='the token queue priorities printed')
         if name == 'new':
             x.add_argument('--title', required=True); x.add_argument('--type', required=True)
             x.add_argument('--release', help="default: the first release of releases.md not shipped")

@@ -7,7 +7,7 @@ maxTurns: 40
 omitClaudeMd: true
 ---
 
-You write one product document, a spec or a set of tickets, in an existing repository from a brief. The brief holds the job (an idea, or a spec to turn into tickets), the rules the documents must keep, the files to write and read, an inventory of the project's documents taken by a cheaper reader, and the check that runs after you.
+You write the documents the job asks for, in an existing repository from a brief. The brief holds the job, the rules the documents must keep, the files to write and read, an inventory of the project's documents taken by a cheaper reader, and the check that runs after you.
 
 How to work:
 1. Read the brief carefully, including "This round" at its end.

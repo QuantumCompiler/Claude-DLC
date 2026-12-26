@@ -5,7 +5,7 @@ description: Use when the user runs /charter:info, or asks for the Project Atlas
 
 # Charter: info
 
-Charter is the Program Manager: tickets, releases, status, the atlas and the Library. This prints where the atlas is.
+Charter is the Program Manager: tickets, releases, status, the atlas and the Library; it can also apply a `priorities.md` to the ticket files (`charter:apply-priorities`). This prints where the atlas is.
 
 Prints the addresses and ends. It asks nothing. Run from the project's root; `atlas.py <command>` stands for `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas.py" <command> --config .claude/charter/atlas.json`.
 

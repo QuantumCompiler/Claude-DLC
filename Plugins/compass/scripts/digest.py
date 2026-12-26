@@ -11,7 +11,7 @@ in the feedback folder"], "model": "<optional>", "keep": false}. The result is {
 import datetime, json, os, pathlib, re, shutil, sys, tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import compass, pack  # noqa: E402
+import compass, model_names, pack  # noqa: E402  (model_names is a copy: Shared/models/sync.py writes it)
 
 MAX_BYTES = 300_000
 MAX_FILES = 50
@@ -122,7 +122,7 @@ def order(fids): return sorted(set(fids), key=lambda f: int(f[1:]))
 
 def render(day, model, files, items, themes, ignored, not_known):
     n = len(files)
-    out = [f'# Feedback digest, {day}', '', f'This digest rests on {n} file{"" if n == 1 else "s"} and was made by compass:digest with the model {model}.',
+    out = [f'# Feedback digest, {day}', '', f'This digest rests on {n} file{"" if n == 1 else "s"} and was made by compass:digest with the model {model_names.model_name(model)}.',
            '', '## Files', ''] + [f'- {fid}: {v["path"]}' for fid, v in files.items()]
     out += ['', '## Themes', '']
     for t in themes:

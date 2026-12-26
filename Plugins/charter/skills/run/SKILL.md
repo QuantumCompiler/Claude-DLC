@@ -20,6 +20,7 @@ In these files `atlas.py <command>` stands for `python3 "${CLAUDE_PLUGIN_ROOT}/s
 | Write a spec from an idea (moved to Compass) | "write a spec for…", "spec this idea" | `/compass:run` when Compass is enabled; else [references/spec.md](references/spec.md) (deprecated) |
 | Turn a spec into tickets | "make tickets from the spec", "break this spec down" | [references/tickets.md](references/tickets.md) |
 | From an idea to a published atlas | "build this idea end to end", "idea to publish" | [references/idea-to-publish.md](references/idea-to-publish.md) |
+| Apply the priorities to the tickets | "apply the priorities", "apply priorities.md" | [apply-priorities](../apply-priorities/SKILL.md) |
 
 With arguments, match them to a row and do it, asking only for what is missing.
 

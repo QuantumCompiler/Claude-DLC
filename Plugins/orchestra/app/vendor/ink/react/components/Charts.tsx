@@ -92,7 +92,8 @@ export function StackedColumns({ title, columns, series, format, caption }: {
                       onFocus={() => setActive(ci)}
                       onBlur={() => setActive(null)}
                     >
-                      <div className={styles.bar} style={{ height: max > 0 ? `${(total / max) * 100}%` : '0%' }}>
+                      {/* each segment is at least 2px with a 2px gap: the bar is never shorter than they are, so the total stays above them */}
+                      <div className={styles.bar} style={{ height: max > 0 ? `${(total / max) * 100}%` : '0%', minHeight: shown.length ? shown.length * 4 - 2 : 0 }}>
                         {total > 0 && <span className={styles.total}>{format(total)}</span>}
                         {shown.map(({ s, si, v }) => (
                           <span
