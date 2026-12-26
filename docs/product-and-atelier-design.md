@@ -27,13 +27,13 @@ By the user, 2026-12-26 (relayed by the conductor):
 | 3 | **Atelier adds three:** mockups and prototypes, UX flows and research, owning the design system. **Not** looking at real screens: no screenshot review of the running app. |
 | 4 | **One plugin** for Product, with several routines. |
 | 5 | **The name is Compass.** |
-| 6 | **Atelier edits all of Ink:** it changes tokens and components directly, and so also writes shared code. [How that is kept safe](#atelier-owns-ink). |
+| 6 | **Atelier edits Ink's design layers:** tokens, components, the gallery, brands and Ink's docs, directly. Ink's shared code (server, mod, scripts, templates, package files) stays with Foundry's `ink` build routine, and Atelier may propose changes to it. [How that is kept safe](#atelier-owns-ink). |
 | 7 | **Atelier's verb is `design`:** `/atelier:design`, and `/atelier:review` keeps working for two releases. |
 | 8 | **Research runs in the live session.** No headless web stage. |
 | 9 | **The plan is approved**, Compass first: Orchestra's small changes and Compass, then Atelier. |
 
-One point inside decision 6 was settled here and is the user's to confirm: [which parts of Ink](#atelier-owns-ink)
-"all of Ink" covers.
+Decision 6 was narrowed by the user the same day: "all of Ink" means Ink's **design layers**, not its shared code (the
+user's answer: "Design layers only"). See [Atelier owns Ink](#atelier-owns-ink).
 
 ## The company, after the split
 
@@ -219,15 +219,15 @@ already owns (`persona.json` `owns`), **except `ink-change`, which writes Ink** 
 
 ### Atelier owns Ink
 
-The user chose that Atelier **edits all of Ink**. Ink changes ship to every plugin, so the designer now writes shared
-code, and Atelier must not be the only judge of its own Ink change. This is how that works.
+The user chose that Atelier **edits Ink's design layers**. Ink changes ship to every plugin, so the designer now writes
+shared design code, and Atelier must not be the only judge of its own Ink change. This is how that works.
 
 **What Atelier writes.** Ink's design layers: `Ink/tokens/**`, `Ink/react/**`, `Ink/gallery/**`, `Ink/brands/**`,
-`Ink/README.md` and `docs/ink-design.md`. **Settled here, for the user to confirm:** Ink's plumbing (`Ink/mod/**`,
+`Ink/README.md` and `docs/ink-design.md`. **Decided by the user:** Ink's plumbing (`Ink/mod/**`,
 `Ink/server/**`, `Ink/templates/**`, `Ink/scripts/**`, the `package.json` files and the lockfile) is shared runtime and
 build code, not design. It stays with the existing `ink` build routine, built by Foundry; Atelier may propose a change to
 it and Foundry builds it. `persona.json` then declares `"owns": ["docs/design/**", "Ink/tokens/**", "Ink/react/**",
-"Ink/gallery/**", "Ink/brands/**", "Ink/README.md", "docs/ink-design.md"]`. If the user wants plumbing too, the list
+"Ink/gallery/**", "Ink/brands/**", "Ink/README.md", "docs/ink-design.md"]`. If the user later wants plumbing too, the list
 grows and the safeguards below are unchanged.
 
 **The route for an Ink change: the `ink-change` flow.**
