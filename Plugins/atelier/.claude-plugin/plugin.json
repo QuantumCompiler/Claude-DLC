@@ -1,0 +1,21 @@
+{
+  "name": "atelier",
+  "version": "1.0.0",
+  "description": "Atelier is the design persona: it writes a ticket's design section on Orchestra and gates UI changes against Ink.",
+  "author": {
+    "name": "Taylor"
+  },
+  "license": "MIT",
+  "keywords": [
+    "design",
+    "ink",
+    "ui-review"
+  ],
+  "dependencies": [
+    {
+      "name": "orchestra",
+      "marketplace": "orchestra-local",
+      "version": ">=0.74.0"
+    }
+  ]
+}

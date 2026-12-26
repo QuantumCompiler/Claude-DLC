@@ -1,0 +1,62 @@
+import json, pathlib, re, sys, unittest
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+MANIFESTS = ROOT / '.claude-plugin'
+sys.path.insert(0, str(ROOT.parent / 'orchestra' / 'scripts'))
+
+
+def load(path):
+    return json.loads(path.read_text())
+
+
+class ManifestTests(unittest.TestCase):
+    def setUp(self):
+        self.plugin = load(MANIFESTS / 'plugin.json')
+        self.market = load(MANIFESTS / 'marketplace.json')
+        self.persona = load(ROOT / 'persona.json')
+
+    def test_names_and_versions_agree(self):
+        self.assertEqual(self.plugin['name'], 'atelier')
+        self.assertEqual(self.market['plugins'][0]['name'], 'atelier')
+        self.assertEqual(self.market['name'], 'atelier-local')
+        self.assertEqual(self.market['plugins'][0]['version'], self.plugin['version'])
+        self.assertRegex(self.plugin['version'], r'^\d+\.\d+\.\d+$')
+        self.assertEqual(self.persona['id'], 'atelier')
+
+    def test_depends_on_orchestra_and_allows_its_marketplace(self):
+        self.assertEqual([d['name'] for d in self.plugin['dependencies']], ['orchestra'])
+        self.assertIn('orchestra-local', self.market['allowCrossMarketplaceDependenciesOn'])
+
+    def test_every_gate_has_a_job_pack_file_and_every_job_resolves(self):
+        for g in self.persona['gates']:
+            self.assertIn(g, self.persona['jobs'])
+        for job, rel in self.persona['jobs'].items():
+            self.assertTrue((ROOT / rel).is_file(), job)
+
+    def test_skills_are_the_three_commands(self):
+        self.assertEqual(sorted(p.name for p in (ROOT / 'skills').iterdir()), ['create', 'info', 'review'])
+
+    def test_routines_and_skills_named_exist(self):
+        for toml in (ROOT / 'routines').glob('*.toml'):
+            text = toml.read_text()
+            for name in re.findall(r'skills = \[(.*?)\]', text):
+                for s in re.findall(r'"([^"]+)"', name):
+                    self.assertTrue((ROOT / 'implementation-skills' / f'{s}.md').is_file(), s)
+        self.assertEqual(sorted(self.persona['routines']), ['ui-review', 'ui-spec'])
+
+    def test_orchestra_loads_the_design_pack_and_the_gate_pack(self):
+        from orchestra_core import packs
+        self.assertEqual(packs.check_pack(load(ROOT / 'packs' / 'ui-review.json'),
+                                          {'root': ROOT, 'name': 'atelier'}, 'atelier:ui-review')['steps'][0]['id'], 'check')
+
+    def test_orchestra_accepts_the_gate_and_reads_the_routines(self):
+        from orchestra_core import playbook, routines, personas
+        playbook.check_persona_gates([{'persona': 'atelier', 'routine': 'ui-review'}])
+        for name in ('ui-spec', 'design-then-build'):
+            r = routines.parse_routine((ROOT / 'routines' / f'{name}.toml').read_text(), ROOT / 'routines' / f'{name}.toml')
+            self.assertEqual(r['name'], name)
+        self.assertEqual(sorted(personas.skill_files('atelier')), ['design-format'])
+
+
+if __name__ == '__main__':
+    unittest.main()

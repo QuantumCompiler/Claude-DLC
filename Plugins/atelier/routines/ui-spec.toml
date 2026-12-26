@@ -1,0 +1,6 @@
+description = "Write a ticket's `## Design` section: the screens, the Ink parts, the states, and how it looks at desktop, iPhone Duo, iPhone, in light and dark."
+pack = "atelier:design"
+kind = "implementation"
+skills = ["design-format"]
+notes = "The job names a ticket. Write its `## Design` section (and `docs/design/<n>.md` only if the section needs more room) and change nothing else. Design with Ink's tokens and components only."
+check = ["python3 {persona}/scripts/atelier.py design-check"]

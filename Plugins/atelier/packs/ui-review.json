@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "timeout_s": 300,
+  "steps": [
+    {"id": "check", "run": ["python3", "{plugin}/scripts/atelier.py", "ui-review"]}
+  ]
+}

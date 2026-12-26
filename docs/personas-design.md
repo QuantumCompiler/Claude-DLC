@@ -59,7 +59,7 @@ throwaway config folder): **it works when that list is there and both marketplac
 | Engineering Manager | `orchestra` (engine and EM) | Assigns work, runs routines and conductors, checks claims | Tickets, routines | Nothing of its own: the sessions it starts write | `/orchestra:conduct` | ships |
 | Engineer, Staff and Principal reviewer | `foundry` (today `counsel-review`) | Builds, ports and reviews code; its reviewers stay **Counsel** | Tickets, the code, the diff, routines | Code, `MILESTONES.md`, ticket comments, findings, reports, PR comments | `/foundry:run` | steps A and B |
 | Product Manager | `charter` (`Plugins/charter`, was `project-atlas`) | Product conversation, specs, tickets, priorities; builds and publishes the atlas, the Library and cross-project status | Ideas, SPEC, ROADMAP, the queue, releases, MILESTONES, git | SPEC, ROADMAP, tickets, `releases.md`, the atlas, the Library | `/charter:run` | renamed; atlas commands and Library built; button, Sovereign and product work to come |
-| Design | `atelier` (new) | Design specs and reviews; maybe a UI gate | Tickets, Ink, the app | A ticket's `## Design` section, design docs, gate findings | `/atelier:review` | later |
+| Design | `atelier` (`Plugins/atelier`) | Design specs and reviews; the UI gate | Tickets, Ink, the app | A ticket's `## Design` section, design docs, gate findings | `/atelier:review` | ships |
 
 **Foundry is the engineering team:** the engineer and Counsel, the reviewers, in one plugin on Orchestra.
 
@@ -451,7 +451,7 @@ Each step is one build job or a few, ships on its own, and waits on what is list
 | 6 | orchestra | `flow` routines; limits; the cost tree | 2 |
 | 7 | orchestra, charter | The first end-to-end flow, idea to publish. **Done**: `Plugins/charter/routines/idea-to-publish.toml` (`charter:idea-to-publish`) | 4, 6, C2 |
 | 8 | Ink | `Ink/server`, `Ink/mod` | |
-| 9 | atelier | The Atelier persona and its UI gate | 6 |
+| 9 | atelier, orchestra | The Atelier persona and its UI gate. **Done**: `Plugins/atelier` (`atelier:ui-spec`, `atelier:design-then-build`, the `atelier ui-review` gate); Orchestra 0.74.0 lets `review_gate` name a persona's gate after Foundry's (`foundry sovereign` then `atelier ui-review`); the gate is static, no screenshots | 6 |
 | 10 | orchestra | `persona` and `units` in conduct routines | 2 |
 
 Separately, between releases: Sovereign moves to the new names, on the user's yes.
