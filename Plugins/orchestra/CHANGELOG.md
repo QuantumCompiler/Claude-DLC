@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.83.1
+
+- A run's start line names the model of the agents its stage pack really starts, for port jobs too, including a model you map or force yourself.
+
 ## 0.83.0
 
 - **Approve a new model with one click.** Settings shows the current and the new model side by side with their prices, whether your Claude Code is new enough, and the pinned models that stay as they are. One click moves that family in every plugin; "Go back to …" undoes it; "Not now" hides it until something about it changes. The same from a command: `/orchestra:create models`.
