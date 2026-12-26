@@ -22,4 +22,6 @@ Strategy and roadmap, launch and results are not built yet. Say so if asked; do 
 
 With arguments, match them to the row and do it, asking only for what is missing. **Bare:** ask with the question tool which of the four jobs.
 
+A spec, a review or a digest run is capped at $2. When the user asks for a higher cap for one run ("cap it at $5"), add `--max-usd <dollars>` as that job's steps say; never raise it unasked.
+
 Compass's files (`SPEC.md`, `ROADMAP.md`, `docs/specs/`, `docs/product/`) are its by convention; nothing enforces it yet.

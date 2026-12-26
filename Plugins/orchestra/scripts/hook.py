@@ -17,6 +17,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import pycheck  # noqa: E402
+
+if __name__ == "__main__" and pycheck.too_old():  # before any import that needs a newer Python
+    sys.exit(pycheck.hook(sys.argv[1] if len(sys.argv) > 1 else ""))
+
 from orchestra_core import settings as cfg  # noqa: E402
 
 

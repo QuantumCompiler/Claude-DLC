@@ -16,6 +16,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import pycheck  # noqa: E402
+
+if __name__ == "__main__" and pycheck.too_old():
+    print(f"Orchestra: needs Python 3.11+, found {pycheck.found()}")
+    sys.exit(0)
+
 from orchestra_core import ledger  # noqa: E402
 
 PLAN_LIMITS_NAME = "plan-limits.json"
