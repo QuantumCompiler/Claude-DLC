@@ -13,11 +13,9 @@ Drafters can be real sessions nested under their Lead. The Lead cannot be standi
 | One standing Lead per plugin | **Does not work as described.** A standing Lead gets new work by message, and on such a turn the app refused to start a session (Probe 2, Remote Control on) |
 | Haiku drafts, Sonnet checks | Possible, but Haiku drafting has **never been measured** here. Sonnet drafts until Haiku passes, one kind of work at a time |
 
-**The change:** a Lead is started **per batch of a plugin's work** (a release, or one job), with its whole brief, and
-starts that batch's Drafters on its first turn. What a plugin remembers moves to files.
-
-**Still unproven:** whether a Lead may start a Drafter on the turn where an earlier Drafter reports. A probe for it is
-written ("Probe Lead") and not yet run. The design works without it.
+**The change:** a Lead is started **per batch of a plugin's work** (a release, or one job), with its whole brief. It
+starts each Drafter when it is needed, on its first turn or on the turn an earlier Drafter's report wakes it (seen with
+the Probe Lead, Remote Control on). What a plugin remembers moves to files.
 
 ## The user's decisions (2026-12-26)
 
@@ -68,6 +66,21 @@ The refusal, word for word:
 > one, so it can't start sessions that way. Don't try again on this turn. If they asked for it, tell them why in one
 > line, and that they can ask in a session they opened themselves, or start it in the desktop app.
 
+### The Probe Lead (observed, from its transcript)
+
+A Sonnet, low-effort session started by the conductor, told to start "Probe Drafter A" on its first turn and "Probe
+Drafter B" on the turn A's note woke it, then to send A one more message. Remote Control on throughout.
+
+| Question | Result |
+| --- | --- |
+| Start on its first turn | **Started** |
+| Start on the turn A's note woke it (`side-sessions-event`, no message before it) | **Started** |
+| Sidebar | Both Drafters under the Probe Lead, which is under the conductor: three levels (by `nestedUnder`, not checked by eye) |
+| Do the Drafters' notes wake it | Yes, each as a new turn |
+| A round by message to A | A got a turn, and its note woke the Lead, in the same turn as B's note |
+
+One link of the chain is proven. A third start, and a start after the Lead has had a round by message, were not tried.
+
 ### Rules from the app's own instructions and tool descriptions
 
 - A side session may start sessions while working on its brief, "or after your sessions report". "After a later message
@@ -94,8 +107,8 @@ The refusal, word for word:
 
 ### Not tested
 
-- A start on the turn a Drafter's note wakes the Lead, and a second round by message (the Probe Lead covers both).
-- Several starts on one first turn, and how many the cap allows.
+- A long chain of starts (the Probe Lead proved one link), and a start after a round by message.
+- Several starts on one turn, and how many the cap allows.
 - Changing a running Drafter's model.
 - Anything with Remote Control off.
 
@@ -107,26 +120,29 @@ The refusal, word for word:
 | --- | --- |
 | Started by | The Conductor, on a turn the user's own message began |
 | Brief | Every job of the batch, with the user's words, acceptance criteria, permissions and the handover files |
-| First turn | Settles its plan and **starts every Drafter the batch needs**, each told to reply "ready" and wait |
-| After that | Sends each Drafter its work by message, reviews, commits, merges where permitted, writes the handover |
-| Ends | When the batch is checked. Archived |
+| First turn | Settles its plan and starts the first Drafter or Drafters |
+| After that | Checks each report, starts the next Drafter on that turn, sends rounds by message, commits, merges where permitted, writes the handover |
+| Ends | When the batch is checked. Archived or deleted |
 
-Starting waiting Drafters on the first turn relies only on what was seen (Probe 1), apart from doing it several times
-at once. It also survives questions: an answer reaches a Lead by message, after which it may start nothing.
+**A message can end the chain.** The app's instructions say that after a later message from a session, a side session
+proposes instead of starting. A question's answer, a word from the Conductor or a Drafter's `SendMessage` is such a
+message. So:
 
-**If the Probe Lead shows that starts work after a report**, a Lead may start each Drafter when it is needed instead,
-which gives each a fresh brief and allows retries. Any message (a question's answer, the Conductor, a Drafter's
-`SendMessage`) may end that for the rest of the Lead's life, so the Lead falls back to what it already started.
+- **Before a Lead asks anything, it starts the Drafters the rest of the batch needs**, each told to reply "ready" and
+  wait. After the answer it feeds them by message.
+- Drafters report only by their end-of-turn note.
+- The Conductor sends a working Lead nothing but answers.
+- If a start is refused, the Lead uses a waiting Drafter or reports what is left for a new Lead. **No way around a
+  refusal.**
 
-**No way around the refusal.** A Drafter starts only on a turn the app allows. A plugin's job arriving later gets a new
-Lead on the user's next message.
+A plugin's job arriving later gets a new Lead on the user's next message.
 
 ### Against a truly standing Lead, the user loses
 
 - **Live memory.** A new Lead knows only what the files say, plus what it reads.
 - **One running conversation per plugin.** The sidebar shows a Lead per batch.
 - **Small jobs out of the blue.** Each needs a new Lead, so a user message and about $0.15 to start.
-- **New work added mid-batch.** It can be queued, but gets a Drafter only if a spare exists or starts are allowed.
+- **New work added mid-batch.** It arrives by message, so it gets a Drafter only if one is waiting.
 
 It gains a small context (so cheap waking) and no refresh or replacement machinery.
 
@@ -136,27 +152,26 @@ the refusal, the sidebar fills with idle spares, and the stock runs out.
 
 ### When each Drafter of a job starts and works
 
-| Drafter | Starts | Works |
-| --- | --- | --- |
-| Testing (when a job needs new acceptance tests) | Lead's first turn | First |
-| Coding, Writing, Researching and the like | Lead's first turn | After the tests exist |
-| Reviewing (only when the job is itself a review) | Lead's first turn | When there is something to review |
+| Drafter | Starts and works |
+| --- | --- |
+| Testing (when a job needs new acceptance tests) | First, on the Lead's first turn or on the turn the job before is checked |
+| Coding, Writing, Researching and the like | On the turn the testing Drafter's note arrives |
+| Reviewing (only when the job is itself a review) | When there is something to review |
 
 Orchestra's inventory, digest and review-gate stages stay headless helpers. They are not Drafters.
 
 ### Rounds by message
 
-A round is a message to a Drafter that already exists, so it needs no start. By the app's documentation an idle session
-gets a turn from a message, and the tool text says a note also follows a turn "a follow-up of yours began". **Not yet
-seen**; the Probe Lead tests it. Drafters report **only by their end-of-turn note**, never `SendMessage`, so their
-reports do not count as messages to the Lead.
+A round is a message to a Drafter that already exists, so it needs no start. Seen with the Probe Lead: the message gave
+the Drafter a turn, and its note woke the Lead. Notes of Drafters working at once can arrive in one turn. Drafters
+report **only by their end-of-turn note**, never `SendMessage`.
 
 ### Moving a job up to Sonnet
 
-A new Sonnet session needs an allowed turn. **Changing the model of the same Drafter needs none**: the Lead calls
-`set_session_model` with its own model, retitles it "(Sonnet)", and sends the findings. No approval card is expected.
-The cost is that Sonnet inherits the Haiku conversation and rewrites its cache (about $0.30 to $0.50). Not tested.
-A retry with a clean Drafter is possible only where a start is allowed.
+First choice: a **new Sonnet Drafter** with the criteria and findings, started on the turn the last Haiku note arrives.
+Whether that turn still allows a start after rounds by message is not tested. If refused, the Lead **changes the model
+of the same Drafter** (`set_session_model` to its own model, no approval card expected), retitles it "(Sonnet)" and
+sends the findings. That one inherits the Haiku conversation and rewrites its cache (about $0.30 to $0.50). Not tested.
 
 ### The Conductor's side: how often the user must send something
 
@@ -313,7 +328,7 @@ Gate findings go back to the Drafter; the Lead reads only the fix.
   by at most the run in flight. A run past $3 is stopped with `stop_session`. Expected spend: $12 to $20.
 - **Decision, per kind of work:** Haiku takes the kind if both its runs pass, it costs less, and it takes no more than
   1.5 times as long. Two runs show large differences only.
-- **Needs first:** the Probe Lead's result, and the Lead brief (ticket N1).
+- **Needs first:** the Lead brief (ticket N1).
 
 ## 4. What "always all three" costs
 
@@ -348,7 +363,7 @@ Even at 55K, a ticket-sized Drafter passes 100K.
 | Drafter | Sonnet (until a kind passes) | 78K | $0.15 / $0.31 |
 | Drafter | Haiku | 78K | $0.008 / $0.016 |
 
-A waiting Drafter whose first real work comes over an hour later pays the cold figure.
+A waiting Drafter (started ahead of a question) whose work comes over an hour later pays the cold figure.
 
 ### Per job
 
@@ -476,10 +491,25 @@ its title.
 **Length and order.** At most 60 characters. With a ticket number the longest form is about 53. A short name is cut to
 fit; plugin, activity and suffixes are never cut. Titles sort by plugin, then ticket, as text; numbers are not padded.
 
-**Two projects at once.** Titles do not show the project. A Drafter sits under its Lead and a Lead under its Conductor,
-and each session has its project folder (how plainly the sidebar shows it was not checked).
+**Two projects at once.** The titles are kept exactly as the user gave them, without the project (the conductor's
+reading of the user's words, not an answer the user gave). What tells projects apart is nesting and folders:
 
-**Testing, until there is a QA agent.** For Foundry, "Testing" means a Drafter whose deliverable is tests. It does not
+- A Drafter sits under its Lead, and a Lead under its Conductor.
+- The sidebar is grouped by folder here today (read with `list_sections`: `group_by` "project"), so two projects appear
+  under two headings **if their sessions have different folders**.
+- A started session takes its starter's folder. Today's conductor is opened in the folder above the projects, so all its
+  sessions show that one. **Open each project's Conductor in that project's folder.**
+
+How the headings and nested rows look together was not checked by eye.
+
+**Renaming** (Coding to Fixing). The **Lead** does it, with `set_session_title` and the title Orchestra printed. By the
+tool's own description the app asks only when **the user** set the current title, and in bypass permissions mode it does
+not ask at all. Titles set at the start are not the user's, so no prompt is expected. No rename was tried. Because a
+bypass Lead could silently overwrite a name the user typed, the Lead renames only when the current title is still the
+one Orchestra last set; otherwise it leaves it. Drafters do not rename themselves.
+
+**Testing, until there is a QA agent** (the conductor's reading: the user has not specified one, so QA is separate,
+later work). For Foundry, "Testing" means a Drafter whose deliverable is tests. It does not
 cover running the checks (the Lead does), exploratory testing, trying screens or devices, or judging release
 readiness. No QA agent is designed here.
 
@@ -521,8 +551,7 @@ deleted sessions keep their ledger lines.
 
 | Id | Ticket | Acceptance | Needs |
 | --- | --- | --- | --- |
-| N0 | Run the Probe Lead | Known: whether a start works after a report, and whether a round by message wakes the Lead | A message from the user |
-| N1 | Orchestra: Lead and Drafter briefs, Lead-per-batch conductor rules, handover and job files, `nest.*` settings | A Lead takes a two-job batch with waiting Drafters; a later Lead continues from the files | N0, U17 |
+| N1 | Orchestra: Lead and Drafter briefs, Lead-per-batch conductor rules, handover and job files, `nest.*` settings | A Lead takes a two-job batch, starting the second Drafter on the first's report; a later Lead continues from the files | U17 |
 | N2 | Run the bench, arms A and B | The decision table filled for each kind, stopped at $30 | N1 |
 | N3 | Orchestra: title builder and `persona.json` `activities` | Tests cover each suffix, the 60-character cut and a missing word | N1 |
 | N4 | Orchestra: Drafter role gate, and gates across three levels | A live Drafter push is stopped; a gate stop reaches the user and returns with the right scope | N1 |
@@ -535,8 +564,6 @@ deleted sessions keep their ledger lines.
 1. The Lead: one per batch (recommended), or standing with a stock of spare Drafters.
 2. A Drafter's limits: `acceptEdits` and a role gate (recommended), or bypass and the gate alone.
 3. Drafters when done: one delete card per batch (recommended, and what "deleted once checked" meant), or archive.
-4. A QA agent: leave "Testing" as writing tests and specify QA separately (recommended), or specify it now.
-5. Two projects open: keep the titles as given (recommended), or add the project, such as `Conductor - Apogee`.
 
 ## Follow-ups outside this unit
 
