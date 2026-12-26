@@ -3,7 +3,7 @@
 Atelier is the design persona of Claude-DLC. It writes a ticket's `## Design` section and gates UI code against Ink. It
 is a content plugin on Orchestra: Orchestra runs its routines and job packs, and Atelier meets Foundry and Charter only
 through the project's files, routines and gates ([personas-design](../../docs/personas-design.md)). It needs the
-Orchestra plugin (0.74.0 or later; a dependency in the manifest).
+Orchestra plugin (0.78.0 or later; a dependency in the manifest).
 
 ## Commands
 
@@ -42,6 +42,14 @@ review_gate = "foundry sovereign\natelier ui-review"
 Critical and medium findings go back to a fix round, and then every gate runs again. A gate that cannot run, or returns no
 findings, is never a pass. It runs in one-turn builds. Alone: `/atelier:review`, or
 `python3 scripts/atelier.py ui-review --repo . --base HEAD --ticket docs/queue/tickets/12.md`.
+
+## The dollar cap
+
+A design run (`atelier:ui-spec`, and the design step of `design-then-build`) stops at **$2**: no stage starts once that much is
+spent, though a stage already running finishes. To raise it for one run, give the run its own cap, for example ask
+`/atelier:review` to design the ticket with `--max-usd 5` (`0` is no limit). The cap is the pack's `max_usd` in
+`packs/design.json`; it takes precedence over Orchestra's `playbook.max_usd`. The UI gate runs scripts only and costs
+nothing.
 
 ## Turning it on
 
