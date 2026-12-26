@@ -15,7 +15,10 @@ Drafters can be real sessions nested under their Lead. The Lead cannot be standi
 
 **The change:** a Lead is started **per batch of a plugin's work** (a release, or one job), with its whole brief. It
 starts each Drafter when it is needed, on its first turn or on the turn an earlier Drafter's report wakes it (seen with
-the Probe Lead, Remote Control on). What a plugin remembers moves to files.
+the Probe Lead, Remote Control on). Drafters run one after another. What a plugin remembers moves to files. "Standing"
+was the user's first choice; after the probes the conductor directed one Lead per batch.
+
+This rests on **observed behaviour of one app version, not a documented promise** (see "If the app changes").
 
 ## The user's decisions (2026-12-26)
 
@@ -79,6 +82,7 @@ Drafter B" on the turn A's note woke it, then to send A one more message. Remote
 | Do the Drafters' notes wake it | Yes, each as a new turn |
 | A round by message to A | A got a turn, and its note woke the Lead, in the same turn as B's note |
 
+The conductor started the Probe Lead on a turn the user's own message began, and received its report by `SendMessage`.
 One link of the chain is proven. A third start, and a start after the Lead has had a round by message, were not tried.
 
 ### Rules from the app's own instructions and tool descriptions
@@ -124,25 +128,81 @@ One link of the chain is proven. A third start, and a start after the Lead has h
 | After that | Checks each report, starts the next Drafter on that turn, sends rounds by message, commits, merges where permitted, writes the handover |
 | Ends | When the batch is checked. Archived or deleted |
 
-**A message can end the chain.** The app's instructions say that after a later message from a session, a side session
-proposes instead of starting. A question's answer, a word from the Conductor or a Drafter's `SendMessage` is such a
-message. So:
+**A message can end the chain.** See "A question in the middle". Drafters report only by their end-of-turn note, the
+Conductor sends a working Lead nothing but answers, and a refused start is never worked around.
 
-- **Before a Lead asks anything, it starts the Drafters the rest of the batch needs**, each told to reply "ready" and
-  wait. After the answer it feeds them by message.
-- Drafters report only by their end-of-turn note.
-- The Conductor sends a working Lead nothing but answers.
-- If a start is refused, the Lead uses a waiting Drafter or reports what is left for a new Lead. **No way around a
-  refusal.**
+### A question in the middle
 
-A plugin's job arriving later gets a new Lead on the user's next message.
+The answer reaches the Lead as a message, and on that turn a start is refused. In order of preference:
+
+1. **Ask before any work starts.** The Conductor reads the batch and asks everything it can see before it starts the
+   Lead. The Lead's first turn asks only if it must, before its first start.
+2. **Ask early, while a Drafter is still working.** The Lead asks as soon as it sees the question and carries on with
+   what does not depend on it. The answer goes into the files, and rounds with existing Drafters need no start. The next
+   thing to wake the Lead is that Drafter's own report. **Whether a start is allowed on that turn, after a message, is
+   not tested**, and the app's wording ("after a later message from a session, propose") suggests it may not be.
+3. **Fresh Lead.** If a start is refused, or nothing is left running, the Lead finishes what it can, writes the handover
+   with the answer, and reports. The Conductor says what is left; the user's **next message** lets it start a new Lead
+   from the files. An answer through the question tool does not count as that message.
+
+Never done: waking a Drafter only to get an event that allows a start, or starting idle Drafters ahead of a question so
+that there is something to message. Both exist only to get round the rule.
+
+### Two Drafters at once
+
+The Lead is woken only when **both** are done (seen: a note was held until the other Drafter finished). So the quicker
+one's check, rounds and merge wait, and a Drafter that hangs keeps the Lead asleep.
+
+- **Default: one at a time** (`nest.parallel_drafters` 1).
+- Two only for independent jobs of similar size with separate file areas.
+- By the app's own words, a note also waits if the Drafter's turn **failed or was stopped, or the user typed into that
+  Drafter**. The Lead then does not wake (not tested). On the user's next message the Conductor compares each Lead's job
+  list with `list_sessions` and reports any Lead that has stalled. A fresh Lead takes over its remaining jobs.
+
+### New work for a Lead that has finished
+
+**Start a new Lead.** A message to the old one cannot give the work a Drafter. The user sees a new `<Plugin> Lead` row
+under the Conductor, and the finished one archived or deleted with its Drafters. The new Lead reads the handover, so the
+user does not repeat earlier decisions.
+
+The one exception: a follow-up on the finished batch's own work, while that job's Drafter still exists, goes by message
+to the Lead, which sends a round. No start is needed.
+
+### How long one Lead can go
+
+A Sonnet session here has a 400K window and compacts itself at 92% (read with `get_usage`). A Lead starts near 80K.
+**Estimate**, not measured: each job adds 15K to 30K (the diff, check output, questions), so about 10 to 19 jobs would
+fill it, and each turn costs more as it fills.
+
+- A batch is at most `nest.batch_max_jobs` (8) jobs, and the first real batches are 3.
+- The Lead writes the handover files after **every** job, so nothing depends on its memory.
+- After each job it reads its own context. Past `nest.lead_refresh_percent` (60) it finishes, reports what is left, and
+  the user's next message starts a fresh Lead. It never starts its own successor, which would sit a level too deep.
+- **A second, unknown limit:** the app says that "after many such messages in a row with none from the user" notes wait
+  for the next turn. The number is not given. It may stall a long batch before context does.
+
+### If the app changes
+
+**Noticing.** An Orchestra hook on `start_session` records every attempt: app and Claude Code version, what began the
+turn, Remote Control, the result word for word. (That the hook sees a refusal is not tested.) The Lead also checks each
+new Drafter's `nestedUnder`, and the Conductor checks for stalled Leads. After a version change the next batch is small,
+and the Conductor tells the user the first time a start that used to work is refused.
+
+**Falling back**, keeping every Drafter under its Lead:
+
+| If | Then |
+| --- | --- |
+| Starts after a report are refused | One Lead per job, its Drafters started on its first turn (the Probe 1 case). More user messages |
+| First-turn starts are refused too, at the desk | The Lead proposes each Drafter and the user clicks the card. Nesting of a clicked card not tested |
+| Neither works (such as over Remote Control, where cards are not shown) | **Stop and tell the user.** Orchestra does not quietly switch to headless agents or subagents: that breaks the user's rule. The user decides |
 
 ### Against a truly standing Lead, the user loses
 
 - **Live memory.** A new Lead knows only what the files say, plus what it reads.
 - **One running conversation per plugin.** The sidebar shows a Lead per batch.
 - **Small jobs out of the blue.** Each needs a new Lead, so a user message and about $0.15 to start.
-- **New work added mid-batch.** It arrives by message, so it gets a Drafter only if one is waiting.
+- **New work added mid-batch.** It waits for the next Lead, which needs a user message.
+- **Questions in the middle** may cost a fresh Lead, so one more message.
 
 It gains a small context (so cheap waking) and no refresh or replacement machinery.
 
@@ -363,7 +423,7 @@ Even at 55K, a ticket-sized Drafter passes 100K.
 | Drafter | Sonnet (until a kind passes) | 78K | $0.15 / $0.31 |
 | Drafter | Haiku | 78K | $0.008 / $0.016 |
 
-A waiting Drafter (started ahead of a question) whose work comes over an hour later pays the cold figure.
+A Drafter messaged more than an hour after its last turn pays the cold figure.
 
 ### Per job
 
@@ -479,8 +539,7 @@ plugin brings its own. A job or routine with no word fails `routines check`.
 | Orchestra | Coding, Reviewing, Fixing, Testing | It has no `persona.json`, so its list ships with the title builder |
 
 **When the work changes.** A fix round stays with the same Drafter, and the Lead renames it from `77 Coding` to
-`77 Fixing`. A new piece of work, such as a review or tests, gets its own Drafter. A waiting Drafter already carries
-its title.
+`77 Fixing`. A new piece of work, such as a review or tests, gets its own Drafter.
 
 | Case | Title |
 | --- | --- |
@@ -508,10 +567,10 @@ not ask at all. Titles set at the start are not the user's, so no prompt is expe
 bypass Lead could silently overwrite a name the user typed, the Lead renames only when the current title is still the
 one Orchestra last set; otherwise it leaves it. Drafters do not rename themselves.
 
-**Testing, until there is a QA agent** (the conductor's reading: the user has not specified one, so QA is separate,
-later work). For Foundry, "Testing" means a Drafter whose deliverable is tests. It does not
-cover running the checks (the Lead does), exploratory testing, trying screens or devices, or judging release
-readiness. No QA agent is designed here.
+**Testing and QA.** Here, "Testing" means a Drafter whose deliverable is tests. It does not cover running the checks
+(the Lead does), exploratory testing, trying screens or devices, or judging release readiness. Foundry's QA is being
+designed separately (U20, security testing: `docs/foundry-qa-design.md`, not yet on main). Its words and titles come
+from there.
 
 **Switching over.** Running sessions keep their `U#` names until they finish. `U#` ends when the Leads exist.
 
@@ -525,7 +584,9 @@ readiness. No QA agent is designed here.
 | `nest.drafter_family` | `sonnet`, with `nest.haiku_kinds` (empty until the bench) |
 | `nest.drafter_permission_mode` | `acceptEdits` |
 | `nest.max_rounds` | 2 |
-| `nest.parallel_drafters` | 2 |
+| `nest.parallel_drafters` | 1 |
+| `nest.batch_max_jobs` | 8 |
+| `nest.lead_refresh_percent` | 60 |
 
 Families only; versions come from U17's model registry.
 
@@ -551,7 +612,7 @@ deleted sessions keep their ledger lines.
 
 | Id | Ticket | Acceptance | Needs |
 | --- | --- | --- | --- |
-| N1 | Orchestra: Lead and Drafter briefs, Lead-per-batch conductor rules, handover and job files, `nest.*` settings | A Lead takes a two-job batch, starting the second Drafter on the first's report; a later Lead continues from the files | U17 |
+| N1 | Orchestra: Lead and Drafter briefs, Lead-per-batch conductor rules, handover and job files, `nest.*` settings | A Lead takes a two-job batch, starting the second Drafter on the first's report; a later Lead continues from the files; every start attempt is recorded and a stalled Lead is reported | U17 |
 | N2 | Run the bench, arms A and B | The decision table filled for each kind, stopped at $30 | N1 |
 | N3 | Orchestra: title builder and `persona.json` `activities` | Tests cover each suffix, the 60-character cut and a missing word | N1 |
 | N4 | Orchestra: Drafter role gate, and gates across three levels | A live Drafter push is stopped; a gate stop reaches the user and returns with the right scope | N1 |
@@ -561,9 +622,8 @@ deleted sessions keep their ledger lines.
 
 ## Open decisions
 
-1. The Lead: one per batch (recommended), or standing with a stock of spare Drafters.
-2. A Drafter's limits: `acceptEdits` and a role gate (recommended), or bypass and the gate alone.
-3. Drafters when done: one delete card per batch (recommended, and what "deleted once checked" meant), or archive.
+1. A Drafter's limits: `acceptEdits` and a role gate (recommended), or bypass and the gate alone.
+2. Drafters when done: one delete card per batch (recommended, and what "deleted once checked" meant), or archive.
 
 ## Follow-ups outside this unit
 
