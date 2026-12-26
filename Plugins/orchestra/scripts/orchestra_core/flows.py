@@ -603,7 +603,7 @@ class _Run:
                                review_model=review_model)
             if box["data"].get("gate"):
                 box["data"]["gate"]["model"] = (self.settings.get("playbook.counsel_model") or review_model
-                                                or "claude-sonnet-5-5")
+                                                or "claude-sonnet-5-6")
         node["child"] = {"session": session, "run": st["run_id"]}
         (pb.state_run_dir(st, self.data_dir) / "flow_run").write_text(self.state["run_id"] + "\n")
         self.save()

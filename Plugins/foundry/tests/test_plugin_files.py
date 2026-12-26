@@ -37,7 +37,7 @@ class PluginFilesTest(unittest.TestCase):
         front = lambda n: (ROOT / 'agents' / f'{n}.md').read_text().split('\n---\n', 1)
         for draft, strong in (('implement', 'implement-strong'), ('draft', 'draft-strong')):
             self.assertEqual(front(draft)[1], front(strong)[1], 'a step up has the same instructions')
-            self.assertIn('model: claude-sonnet-5-5', front(draft)[0])
+            self.assertIn('model: claude-sonnet-5-6', front(draft)[0])
             self.assertIn('model: inherit', front(strong)[0])
         self.assertNotIn('Bash', front('implement')[0])
         self.assertIn('model: inherit', front('implement-review')[0])

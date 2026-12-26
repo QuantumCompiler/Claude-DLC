@@ -2,7 +2,7 @@
 name: digest-deep
 description: Stronger Digest reader; once per question, only after an unsure Digest answer.
 tools: Read, Grep
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 maxTurns: 8
 omitClaudeMd: true
 ---

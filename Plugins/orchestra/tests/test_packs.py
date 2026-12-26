@@ -937,7 +937,8 @@ class TestCap(PackCase):
     def test_precedence_flag_pack_playbook_gate(self):
         both = {"playbook.max_usd": 3, "gates.budget.mode": "enforce", "gates.budget.cap_usd": 2}
         self.assertEqual(self.cap(5, "7", **both), "7")  # --max-usd
-        self.assertEqual(self.cap(5, None, **both), "5")  # the pack's key
+        self.assertEqual(self.cap(5, None, **both), "3")  # the user's lower limit beats the pack's key
+        self.assertEqual(self.cap(1, None, **both), "1")  # a lower pack key beats the user's
         self.assertEqual(self.cap(None, None, **both), "3")  # playbook.max_usd
         self.assertEqual(self.cap(None, None, **{**both, "playbook.max_usd": 0}), "2")  # the gate's cap
         self.assertEqual(self.cap(None, None, **{**both, "gates.budget.mode": "ask", "playbook.max_usd": 0}), "2")

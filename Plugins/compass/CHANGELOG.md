@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1
+
+- **The draft agent runs on Claude Sonnet 5.6.**
+
 ## 1.2.0
 
 - **Research.** `/compass:run` researches a topic in the live session (it needs web access and a model, both the

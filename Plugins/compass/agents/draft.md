@@ -2,7 +2,7 @@
 name: draft
 description: Playbook stage; never call directly.
 tools: Read, Write, Edit, Grep, Glob
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 maxTurns: 40
 omitClaudeMd: true
 ---
