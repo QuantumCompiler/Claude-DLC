@@ -33,6 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import orchestra  # noqa: E402
 from orchestra_core import approvals, approve, discovery, flavor, gates, hub, ledger, phone, views  # noqa: E402  (orchestra_core puts vendor/ink-server on sys.path)
 from orchestra_core import project_key as pkey  # noqa: E402
+from orchestra_core import provenance  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 from ink_server import http as ink_http  # noqa: E402
 
@@ -106,7 +107,7 @@ def log_failure(data_dir: Path) -> None:
 
 def make_handler(token: str, page: str, port_box: list, data_dir: Path, project: Path | None, seen: list,
                  hosts: list | None = None, attempts=None, assets: Path | None = None, preview: bool = False,
-                 plugins: bool = False):
+                 plugins: bool = False, app_refusal: str = ''):
     """With `hosts`, the handler is the phone's: it answers to those names, signs in by code, and only reads.
     `assets` is the folder /assets/<name> files are read from (the page's own assets/ folder). `plugins`: a preview
     that shows the other plugins' apps too, forwarding reads only."""
@@ -575,11 +576,11 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._json(400, {'error': 'expected {%s}' % ', '.join(f'"{k}"' for k in keys)})
             try:
                 if action == 'approve':
-                    approve.approve(data_dir, project, body['family'], body['model'], os.environ)
+                    approve.approve(data_dir, project, body['family'], body['model'], os.environ, app=app_refusal)
                 elif action == 'dismiss':
                     approve.dismiss(data_dir, body['family'], body['model'])
                 else:
-                    approve.undo(data_dir, body['family'])
+                    approve.undo(data_dir, body['family'], project, os.environ, app=app_refusal)
                 return self._json(200, discovery.status(data_dir, project))
             except (approve.Refused, cfg.SettingsError, OSError) as exc:
                 return self._json(400, {'error': str(exc)})
@@ -656,7 +657,8 @@ def main(argv=None) -> int:
     port_box, seen = [0], [time.monotonic()]
     server = ThreadingHTTPServer(('127.0.0.1', a.preview or 0), make_handler(
         token, page, port_box, data_dir, Path(a.project) if a.project else None, seen, assets=assets,
-        preview=a.preview is not None, plugins=a.plugins))
+        preview=a.preview is not None, plugins=a.plugins,
+        app_refusal=provenance.app_refusal() or ''))
     server.daemon_threads = True
     port_box[0] = server.server_address[1]
     print(json.dumps({'port': port_box[0], 'token': token,

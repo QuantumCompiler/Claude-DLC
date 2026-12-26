@@ -120,7 +120,7 @@ def untold_settings(data_dir) -> list[str]:
     fresh = [e for e in read(data_dir) if e.get("kind") == "setting" and e["n"] > seen]
     if fresh:
         (where / "told").write_text(str(fresh[-1]["n"]))
-    return [f"Orchestra: the gate setting {e['key']} was set to {e['value']} ({e['scope']}) at {clock(e)}."
+    return [f"Orchestra: {'the' if e['key'].startswith('model ') else 'the gate setting'} {e['key']} was set to {e['value']} ({e['scope']}) at {clock(e)}."
             for e in fresh]
 
 

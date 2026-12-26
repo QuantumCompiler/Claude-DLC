@@ -385,7 +385,7 @@ orchestra.py models undo <family>
 - **Not now** hides the proposal, and its session-start line, until there is a newer model, a price changes or the minimum version changes.
 - **Undo** goes back one step, and the earlier model keeps its recorded price.
 - **Pins do not move**: exact ids in `*_model` settings, `conductor_model` in conduct routines, `ANTHROPIC_DEFAULT_<FAMILY>_MODEL` and `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`.
-- **An agent cannot say yes for you.** A tool call that runs `models approve` or `models undo` is stopped until you approve it, once per call, whatever the gate modes say. In your own terminal nothing stops you. With Orchestra or its gates switched off (`ORCHESTRA=off`, `ORCHESTRA_GATES=off`) there is no stop.
+- **An agent cannot say yes for you.** From a session, `models approve` and `models undo` change nothing until you have said yes to that exact change, once per change, whatever the gate modes say and however the command is written. Your recorded yes, the app's button or your own terminal are what count; the button counts only in an app that Claude Code or your terminal started. Every change is announced and listed under **Gates**. As with other approvals, this makes a false yes harder and easier to see; it is not a wall.
 - **Orchestra off** is the exception to all of this: agents then run Claude Code's own latest model of their family without asking.
 
 ## Switch one part off

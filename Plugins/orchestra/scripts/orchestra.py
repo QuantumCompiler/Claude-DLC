@@ -857,7 +857,7 @@ _MODELS_ARGUMENTS = {"check": (), "status": (), "approve": ("family", "model_id"
 
 def cmd_models(args) -> int:
     """`models check` reads the pages for new models; `models status` shows what is known. Neither switches one.
-    `approve`, `dismiss` and `undo` are the person's answer (from an agent, the gates ask them first)."""
+    `approve`, `dismiss` and `undo` are the person's answer (from a session, only with a yes of theirs that Orchestra recorded)."""
     wanted = _MODELS_ARGUMENTS[args.action]
     given = tuple(name for name in ("family", "model_id") if getattr(args, name) is not None)
     if given != wanted:
@@ -884,7 +884,7 @@ def cmd_models(args) -> int:
             print(f"Not now: {p['proposed_name']} is not offered again until its model, price or minimum version "
                   "changes.")
         elif args.action == "undo":
-            back = approve.undo(data_dir, args.family)
+            back = approve.undo(data_dir, args.family, project, os.environ)
             print(f"Undone: the {args.family} model is {model_name(back)} again.")
         else:
             _print_models(discovery.status(data_dir, project), command)

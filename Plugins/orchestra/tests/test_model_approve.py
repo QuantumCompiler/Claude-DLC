@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_discovery import CONFIG, NEW, NOW, OVERVIEW, PRICING, Base, pages  # noqa: E402  (it sets the script path)
 
 import orchestra  # noqa: E402
-from orchestra_core import approve, discovery, gates, ledger, models  # noqa: E402
+from orchestra_core import approvals, approve, discovery, gates, ledger, models  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 
 OLD = "claude-sonnet-1-0"
@@ -101,7 +101,7 @@ class AnswerTest(ApproveBase):
         discovery.check(self.data, pages(*later), NOW + 1)
         self.yes("claude-sonnet-9-2")
         discovery.check(self.data, pages(*later), NOW + 2)
-        self.assertEqual(approve.undo(self.data, "sonnet"), NEW)
+        self.assertEqual(approve.undo(self.data, "sonnet", environ={}), NEW)
         self.assertEqual(self.held()["approved"]["sonnet"], NEW)
         rates = ledger.load_rates()
         self.assertEqual(Decimal(str(rates["models"][NEW]["input"])), Decimal(3))
@@ -138,6 +138,11 @@ class AnswerTest(ApproveBase):
         self.assertEqual(json.loads(settings.read_text()), {"digest.reader_model": OLD})
 
     def test_the_command(self):
+        for name in ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID"):  # the user's own terminal has neither
+            patch = mock.patch.dict(os.environ)
+            patch.start()
+            self.addCleanup(patch.stop)
+            os.environ.pop(name, None)
         def run(*words):
             out, err = io.StringIO(), io.StringIO()
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -154,39 +159,57 @@ class AnswerTest(ApproveBase):
             self.assertEqual(run("undo")[0], 2)
 
 
-class GateTest(Base):
-    COMMAND = f'python3 "/p/scripts/orchestra.py" --data "/d" models approve sonnet {NEW}'
+class WhoseYesTest(ApproveBase):
+    """From a session, the model moves only on a yes Orchestra recorded from the user, however the call is made."""
 
     def setUp(self):
         super().setUp()
-        patch = mock.patch.dict(os.environ, {"ORCHESTRA_MACHINE_DIR": str(self.data / "machine")})
-        patch.start()
-        self.addCleanup(patch.stop)
+        for patch in (mock.patch.dict(os.environ, {"ORCHESTRA_MACHINE_DIR": str(self.data / "machine"),
+                                                   "CLAUDE_CODE_SESSION_ID": "s1"}),
+                      mock.patch.object(provenance, "refusal", lambda how: "from inside a Claude session"
+                                        if how == "terminal" else None)):
+            patch.start()
+            self.addCleanup(patch.stop)
 
-    def ctx(self, mode):
-        settings = {**cfg.load_defaults(), **{f"gates.{g}.mode": mode for g in gates.BUILT}}
-        return SimpleNamespace(settings=settings, data_dir=self.data, project=self.data, session="s1", nested=False)
+    def ctx(self):
+        return SimpleNamespace(settings=cfg.load_defaults(), data_dir=self.data, project=self.data, session="s1",
+                               nested=False)
 
-    def check(self, command, mode="off"):
-        return gates.check({"tool": "Bash", "input": {"command": command}}, self.ctx(mode))
+    def yes(self, model=NEW):
+        return approve.approve(self.data, None, "sonnet", model, os.environ)
 
-    def test_an_agents_approve_and_undo_ask_whatever_the_modes(self):
-        for command in (self.COMMAND, "cd x && python3 orchestra.py models undo sonnet",
-                        "python3 orchestra.py --data d \\\n models approve sonnet x"):
-            for mode in ("off", "warn"):
-                self.assertEqual(self.check(command, mode).action, "ask", (command, mode))
+    def ident(self):
+        with self.assertRaises(approve.Refused) as caught:
+            self.yes()
+        self.assertEqual(self.held()["approved"]["sonnet"], OLD)
+        return str(caught.exception).split("gate call ")[1][:10]
 
-    def test_a_yes_lets_it_through_once(self):
-        first = self.check(self.COMMAND)
-        gates.approval_from_prompt(f"approve {first.id} run", self.ctx("off"))
-        self.assertEqual(self.check(self.COMMAND).action, "allow")
-        self.assertEqual(self.check(self.COMMAND).action, "ask")
+    def test_without_a_yes_nothing_moves_and_one_yes_moves_it_once(self):
+        gates.approval_from_prompt(f"approve {self.ident()} run", self.ctx())
+        self.yes()
+        self.assertEqual(self.held()["approved"]["sonnet"], NEW)
+        listed = approvals.listing(self.data)
+        self.assertFalse(listed["approvals"][0]["open"])
+        self.assertIn("model sonnet", listed["events"][0]["text"])
+        self.assertIn("model sonnet", approvals.untold_settings(self.data)[0])
+        with self.assertRaises(approve.Refused):  # undo is another change, with its own yes
+            approve.undo(self.data, "sonnet")
+        self.assertEqual(self.held()["approved"]["sonnet"], NEW)
 
-    def test_other_commands_and_documents_pass(self):
-        for command in ("python3 orchestra.py models status", "python3 orchestra.py models dismiss sonnet x",
-                        "grep -n 'models approve' scripts/orchestra.py",
-                        "cat > docs/note.md <<'EOF'\nRun orchestra.py models approve sonnet x.\nEOF"):
-            self.assertEqual(self.check(command).action, "allow", command)
+    def test_a_detached_command_from_a_session_is_not_the_users_terminal(self):
+        with mock.patch.object(provenance, "refusal", lambda how: None):
+            self.ident()
+
+    def test_the_apps_click_counts_only_from_an_app_no_command_started(self):
+        with self.assertRaises(approve.Refused):
+            approve.approve(self.data, None, "sonnet", NEW, {}, app="started by a command")
+        self.assertEqual(self.held()["approved"]["sonnet"], OLD)
+        approve.approve(self.data, None, "sonnet", NEW, {}, app="")
+        self.assertEqual(self.held()["approved"]["sonnet"], NEW)
+
+    def test_the_file_of_approved_models_is_not_written_by_a_tool(self):
+        event = {"tool": "Write", "input": {"file_path": str(self.data / "models.json")}}
+        self.assertEqual(gates.check(event, self.ctx()).action, "deny")
 
 
 if __name__ == "__main__":
