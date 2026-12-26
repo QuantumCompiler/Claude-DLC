@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.81.2
+
+- The approvals rule no longer stops commands that only search, show or write documents about approvals. Recording one is still blocked, and the stop now names its gate call so it can be reported.
+
 ## 0.81.0
 
 - **One place says which model each family means.** Agent files, packs and defaults name a family (haiku, sonnet, opus); Orchestra holds the approved model of each in its data folder and applies it, to headless runs itself and to in-session agents through its mod. A full id you or a project wrote stays pinned. Nothing changes which model you run today. An agent that ran another model says so.

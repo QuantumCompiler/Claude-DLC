@@ -869,11 +869,20 @@ def record(decision: Decision, event: dict, ctx, extra: dict | None = None) -> N
 _TAMPER = re.compile(r"gates\.py\b.*\b(approve|nested)\b|gates/(state|nested)\.json")
 
 
-def _tampers(event: dict) -> bool:
-    """Whether a call would record an approval itself: only the user's own message may do that."""
+def _tampers(event: dict, cwd: str = ".") -> bool:
+    """Whether a call would record an approval itself: only the user's own message may do that. A command that names
+    the store or the recording code is let through only when harmless.py can tell it just reads, or writes a
+    document about them."""
     data = event["input"]
     if event["tool"] == "Bash":
-        return bool(_TAMPER.search(str(data.get("command", ""))))
+        command = str(data.get("command", ""))
+        try:
+            harmless = _sibling("harmless")
+            if _TAMPER.search(command):
+                return not harmless.only_reads_or_writes_documents(command, cwd)
+            return harmless.runs_a_document(command, cwd, _TAMPER)
+        except Exception:  # what cannot be judged stays blocked
+            return bool(_TAMPER.search(command))
     if event["tool"] in EDIT_TOOLS:
         return "gates/state.json" in str(data.get("file_path") or data.get("notebook_path") or "")
     return False
@@ -968,7 +977,7 @@ def check(event: dict, ctx) -> Decision:
         return decision
     if event["tool"] in NEVER_BLOCK:
         return Decision()
-    if _tampers(event):
+    if _tampers(event, str((getattr(ctx, "payload", None) or {}).get("cwd") or ctx.project)):
         decision = Decision("deny", "approvals are recorded only from the user's own message, never by a tool call",
                             "conductor", [], "config", _ident("tamper", _subject(event)))
         record(decision, event, ctx)
@@ -986,7 +995,10 @@ def deny_reason(decision: Decision, ctx) -> str:
     """What the denied model is told to do: relay to the conductor in a nested session, ask the user otherwise."""
     route = ctx.settings.get("gates.question.route", "conductor")
     if decision.action == "deny":
-        return f"Orchestra gate {decision.gate} blocked this: {decision.reason}. This is a hard stop; do not retry it."
+        named = (f" No yes lifts it. If it stopped something harmless, report it as gate call {decision.id}."
+                 if decision.id else "")
+        return (f"Orchestra gate {decision.gate} blocked this: {decision.reason}. This is a hard stop; "
+                f"do not retry it.{named}")
     options = "; ".join(decision.options)
     head = f"Orchestra gate {decision.gate} stopped this call: {decision.reason}."
     if getattr(ctx, "nested", False) and route != "session":
