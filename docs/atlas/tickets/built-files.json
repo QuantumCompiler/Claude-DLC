@@ -1,11 +1,11 @@
 {
  "plugin": "0.6.2",
- "commit": "f372c316f91d427b806a72be88be51c3c4e7b3c1",
- "sources": "b21fcb94310454bf2c319ed820a2928a3ebe61def2ad3e6e2ed80f85cdd03b3a",
+ "commit": "ee47e0eae76484386b48eac79440791915de3b85",
+ "sources": "b5f4d3ce0690c68de49886c38d2cb71d887779c6e6924575996eaab0338ce3ec",
  "summary": {
   "closed": 81,
   "total": 125,
-  "building": "Nested roles 1.0",
+  "building": "Foundry QA 1.0",
   "needs_you": 0
  },
  "files": [
