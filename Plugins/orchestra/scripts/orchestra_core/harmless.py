@@ -49,11 +49,8 @@ def _temp_script(path: str, cwd: str) -> str | None:
 
 
 def _document_path(node, fixed: dict, cwd: str) -> bool:
-    """A path given as a fixed string, a name that only ever holds fixed strings, or an f-string that ends in a
-    document's suffix."""
-    if isinstance(node, ast.JoinedStr):
-        last = node.values[-1] if node.values else None
-        return isinstance(last, ast.Constant) and str(last.value).endswith(DOCS)
+    """A path given as a fixed string, or a name that only ever holds fixed strings. A built path (an f-string, a
+    sum) is refused: where it leads cannot be checked, and it could be a link."""
     values = [node.value] if isinstance(node, ast.Constant) else \
         fixed.get(node.id) if isinstance(node, ast.Name) else None
     return bool(values) and all(isinstance(v, str) and _doc(v, cwd) for v in values)

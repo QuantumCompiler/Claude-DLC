@@ -42,7 +42,7 @@ class Rule(unittest.TestCase):
         script = (f"p='docs/design.md'; s=open(p).read()\n"
                   "def r(a, b):\n    global s\n    assert s.count(a) == 1, a[:70]; s = s.replace(a, b)\n"
                   f"r('x', 'run `{YES}` in a terminal')\nopen(p, 'w').write(s)\n"
-                  "p = 'docs/queue.md'; open(p, 'w').write(f'{{len(s)}}')\nfor n in [1]:\n    s += 'y'\n    open(f'docs/{{n}}.md', 'w').write(s)\n")
+                  "p = 'docs/queue.md'; open(p, 'w').write(f'{{len(s)}}')\nfor n in [1]:\n    s += 'y'\n    print(f'{{n}}')\n")
         for command in (
                 f"cat > docs/note.md <<'EOF'\nThe user runs `{YES}`.\nEOF",
                 f"cat >> docs/note.md <<\"END\"\n{STORE}\nEND\ngrep -c state docs/note.md",
@@ -105,6 +105,13 @@ class Rule(unittest.TestCase):
         for name in ("note.md", "hard.md"):
             self.assertTrue(self.blocked(f"cat > {name} <<'EOF'\n{STORE}\nEOF"), name)
             self.assertTrue(self.blocked(f"python3 - <<'EOF'\nopen('{name}','w').write('{STORE}')\nEOF"), name)
+
+    def test_a_built_path_is_refused_as_it_could_name_a_link(self):
+        store = Path(self.work, "gates", "state" + ".json")
+        store.parent.mkdir()
+        store.write_text("{}")
+        os.symlink(store, Path(self.work, "note.md"))
+        self.assertTrue(self.blocked(f"python3 - <<'EOF'\nn='note'\nopen(f'{{n}}.md','w').write('{STORE}')\nEOF"))
 
     def test_running_a_document_that_holds_a_yes_is_blocked(self):
         Path(self.work, "note.md").write_text(YES + "\n")
