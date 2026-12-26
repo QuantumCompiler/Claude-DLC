@@ -42,14 +42,12 @@ class SettingsTest(unittest.TestCase):
         loaded = cfg.load(self.data, self.project, environ={"ORCHESTRA": "off"})
         self.assertFalse(loaded["values"]["enabled"])
 
-    def test_unknown_switch_value_is_an_error(self):
-        with self.assertRaises(cfg.SettingsError):
-            cfg.load(self.data, self.project, environ={"ORCHESTRA": "maybe"})
+    def test_unknown_switch_value_is_ignored_and_named(self):
+        self.assertTrue(cfg.load(self.data, self.project, environ={"ORCHESTRA": "maybe"})["problems"])
 
-    def test_unknown_setting_is_an_error(self):
+    def test_unknown_setting_is_skipped_and_named(self):
         (self.data / "settings.json").write_text('{"no.such": 1}')
-        with self.assertRaises(cfg.SettingsError):
-            cfg.load(self.data, self.project, environ={})
+        self.assertTrue(cfg.load(self.data, self.project, environ={})["problems"])
 
     def test_display_unit_defaults_to_api_and_takes_only_its_two_words(self):
         self.assertEqual(cfg.load(self.data, self.project, environ={})["values"]["display.unit"], "api")
@@ -62,8 +60,7 @@ class SettingsTest(unittest.TestCase):
             with self.assertRaises(cfg.SettingsError):
                 cfg.parse_value("display.unit", bad)
         (self.data / "settings.json").write_text('{"display.unit": "dollars"}')
-        with self.assertRaises(cfg.SettingsError):
-            cfg.load(self.data, self.project, environ={})
+        self.assertTrue(cfg.load(self.data, self.project, environ={})["problems"])
         with self.assertRaises(cfg.SettingsError):
             cfg.save(self.data, self.project, "user", {"display.unit": "tokens"}, [])
 
@@ -79,15 +76,13 @@ class SettingsTest(unittest.TestCase):
             with self.assertRaises(cfg.SettingsError):
                 cfg.parse_value("display.period", bad)
         (self.data / "settings.json").write_text('{"display.period": "week"}')
-        with self.assertRaises(cfg.SettingsError):
-            cfg.load(self.data, self.project, environ={})
+        self.assertTrue(cfg.load(self.data, self.project, environ={})["problems"])
         with self.assertRaises(cfg.SettingsError):
             cfg.save(self.data, self.project, "user", {"display.period": "week"}, [])
 
-    def test_damaged_file_is_an_error(self):
+    def test_damaged_file_is_skipped_and_named(self):
         (self.data / "settings.json").write_text("{not json")
-        with self.assertRaises(cfg.SettingsError):
-            cfg.load(self.data, self.project, environ={})
+        self.assertTrue(cfg.load(self.data, self.project, environ={})["problems"])
 
     def write(self, scope, values):
         path = self.data / "settings.json" if scope == "user" else self.project / ".claude" / "orchestra.json"
@@ -123,8 +118,7 @@ class SettingsTest(unittest.TestCase):
         for bad in ({"gates.destructive.mode": "loud"}, {"gates.outward.post": "maybe"},
                     {"gates.question.route": "phone"}, {"gates.config.paths": "CLAUDE.md"}):
             self.write("user", bad)
-            with self.assertRaises(cfg.SettingsError):
-                self.load()
+            self.assertTrue(self.load()["problems"])
         self.assertEqual(cfg.parse_value("gates.destructive.mode", " enforce "), "enforce")
         self.assertEqual(cfg.parse_value("gates.config.paths", "CLAUDE.md, a.md"), ["CLAUDE.md", "a.md"])
         with self.assertRaises(cfg.SettingsError):
@@ -399,8 +393,7 @@ class SettingsTest(unittest.TestCase):
         with self.assertRaises(cfg.SettingsError):
             cfg.parse_value("gates.escalation.max_step_ups", "2")
         self.write("user", {"gates.escalation.max_step_ups": 5})
-        with self.assertRaises(cfg.SettingsError):
-            self.load()
+        self.assertTrue(self.load()["problems"])
         with self.assertRaises(cfg.SettingsError):
             cfg.save(self.data, None, "user", {"gates.escalation.max_step_ups": "2"}, [])
 

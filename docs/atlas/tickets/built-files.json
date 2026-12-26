@@ -1,11 +1,11 @@
 {
  "plugin": "0.5.2",
- "commit": "de3687290a8e38f92240648ebbf73c1b92e76105",
+ "commit": "e379574e0d485836a32fea90c7a0d5a17c4ebd1c",
  "sources": "ea781840a96713df02bbcac2e5c13fc68509a14e837e7a4e7f4b851d35c55cae",
  "summary": {
   "closed": 78,
   "total": 97,
-  "building": "Plugin pages 1.0",
+  "building": "Models 1.0",
   "needs_you": 0
  },
  "files": [

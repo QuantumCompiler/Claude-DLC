@@ -8,6 +8,8 @@ to <data>/hook-errors.log and the tool call goes ahead untouched.
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import sys
@@ -64,6 +66,7 @@ class Ctx:
         self.data_dir = cfg.resolve_data_dir()
         self.project = Path(os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or os.getcwd())
         loaded = cfg.load(self.data_dir, self.project)
+        self.problems = loaded["problems"]  # settings that could not be used
         self.settings = loaded["values"]
         self.sources = loaded["sources"]  # where each setting came from (the MR gate's alias reads it)
         self.session = payload.get("session_id", "unknown")
@@ -598,7 +601,12 @@ LEASE_SECONDS = 1800
 MAX_WAIT_SECONDS = 180  # the hook's own timeout is 200 s
 
 
+_failed: list = []  # parts of this hook that failed and carried on: main() tells the user once
+
+
 def _log_error(kind: str) -> None:
+    exc = sys.exc_info()[1]
+    _failed.append((kind, f"{type(exc).__name__}: {str(exc)[:200]}"))
     try:
         import traceback
         with open(cfg.resolve_data_dir() / "hook-errors.log", "a") as fh:
@@ -764,7 +772,7 @@ def session_start(ctx: Ctx) -> None:
             if text:
                 parts.append(text)
     except Exception:  # flavor is a nicety: it never fails the session
-        pass
+        _log_error("session-start flavor")
     parts.extend(_concurrency_start(ctx))
     if parts:
         emit("SessionStart", additionalContext="\n\n".join(parts))
@@ -801,21 +809,74 @@ HANDLERS = {"session-start": session_start, "pre-agent": pre_agent, "post-agent"
             "pre-automation": pre_automation}
 
 
+# The events whose output can carry words to the user and the model alike.
+_PROMPTED = {"session-start": "SessionStart", "user-prompt": "UserPromptSubmit"}
+
+
+def _log_failure(kind: str) -> None:
+    try:
+        import traceback
+
+        data_dir = cfg.resolve_data_dir()
+        with open(data_dir / "hook-errors.log", "a") as fh:
+            fh.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S')} {kind}\n{traceback.format_exc()}\n")
+    except Exception:
+        pass
+
+
+def _say(output: str, kind: str, notes: list) -> str:
+    """The hook's own output with the notes added: shown to the user, and at a session's start or a prompt told
+    to the model too. Output that is not one JSON object is left alone."""
+    if not notes:
+        return output
+    try:
+        out = json.loads(output) if output.strip() else {}
+    except ValueError:
+        return output
+    text = "\n".join(notes)
+    out["systemMessage"] = text
+    if kind in _PROMPTED:
+        specific = out.setdefault("hookSpecificOutput", {"hookEventName": _PROMPTED[kind]})
+        said = specific.get("additionalContext")
+        specific["additionalContext"] = (said + "\n\n" if said else "") + text + " Tell the user this in one line."
+    return json.dumps(out) + "\n"
+
+
 def main() -> int:
     kind = sys.argv[1] if len(sys.argv) > 1 else ""
     started = time.perf_counter()
+    buffer, notes, session, ctx = io.StringIO(), [], "", None
     try:
         payload = json.load(sys.stdin)
-        HANDLERS[kind](Ctx(payload))
-    except Exception:  # never break the user's session over Orchestra
+        session = str(payload.get("session_id") or "")
+        with contextlib.redirect_stdout(buffer):
+            ctx = Ctx(payload)
+            HANDLERS[kind](ctx)
+    except Exception as exc:  # never break the user's session over Orchestra, and never give up unnoticed
+        _log_failure(kind)
         try:
-            import traceback
-
-            data_dir = cfg.resolve_data_dir()
-            with open(data_dir / "hook-errors.log", "a") as fh:
-                fh.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S')} {kind}\n{traceback.format_exc()}\n")
+            what = f"{type(exc).__name__}: {str(exc)[:200]}"
+            if pycheck.first_time(session, f"failed:{type(exc).__name__}"):
+                notes.append(f"Orchestra's {kind} hook failed ({what}), so that check did not run. "
+                             "Details are in hook-errors.log in Orchestra's data folder.")
         except Exception:
             pass
+    for part, what in _failed:
+        try:
+            if pycheck.first_time(session, f"failed:{part}"):
+                notes.append(f"Orchestra's {part} step failed ({what}); the rest carried on. "
+                             "Details are in hook-errors.log in Orchestra's data folder.")
+        except Exception:
+            pass
+    try:
+        if ctx is not None and kind in _PROMPTED:
+            for problem in ctx.problems:
+                about = f"{problem['file']}:{problem['setting']}:{problem['stamp']}"
+                if pycheck.first_time(session, about):
+                    notes.append("Orchestra settings: " + cfg.warning(problem))
+    except Exception:
+        _log_failure(kind)
+    sys.stdout.write(_say(buffer.getvalue(), kind, notes))
     if os.environ.get("ORCHESTRA_HOOK_TIMING"):
         print(f"{kind} {1000 * (time.perf_counter() - started):.1f} ms", file=sys.stderr)
     return 0

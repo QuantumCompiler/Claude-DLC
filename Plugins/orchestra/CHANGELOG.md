@@ -1,9 +1,16 @@
 # Changelog
 
-## 0.79.0
+## 0.80.0
 
 - **Models are shown by name.** Cost reports, the app's charts, tables and settings, gate and Digest messages and errors say "Opus 5.6", not `claude-opus-5-6`; where you must type an id, the name stands beside it. Ids in settings, records and commands are unchanged.
 - **A chart's total no longer covers a very small column.**
+
+## 0.79.0
+
+- **A bad setting costs only itself.** A wrong type, an out-of-range value or an unknown key used to stop every hook silently, switching all gates off. Now that one setting falls back (a project's to your own value, then the default), everything else applies, and you are told once a session which file and setting is wrong; `/orchestra:info status`, the status line and the Settings page show it until fixed. A file that is not a JSON object is skipped whole. Saving still refuses bad values.
+- **A paid run does not start on a bad spending limit**, unless you give `--max-usd`.
+- A whole number written as `3.0` is accepted.
+- A hook that fails says so once a session instead of only logging it.
 
 ## 0.78.2
 
