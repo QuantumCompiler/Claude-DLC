@@ -1,11 +1,11 @@
 {
  "plugin": "0.5.2",
- "commit": "dde16e19154d06d63bf78899decfe5f8038810ba",
- "sources": "959d021b457b2f107c2bc51da17d3f065f19f5388c03581eb5baf29826e2e49b",
+ "commit": "cabdbe89bdc9dba092ac222274e75d003e86da4c",
+ "sources": "4fc007780cdaa304effb7fac2a5b355051401037c984bc6adf6e54e8dbadf365",
  "summary": {
   "closed": 77,
-  "total": 93,
-  "building": "Product 1.0",
+  "total": 104,
+  "building": "Plugin pages 1.0",
   "needs_you": 0
  },
  "files": [
@@ -21,6 +21,8 @@
   "tickets/foundry-0-18.json",
   "tickets/foundry-0-19.json",
   "tickets/foundry-0-20.json",
+  "tickets/foundry-pentest-1-0.json",
+  "tickets/foundry-pentest-1-1.json",
   "tickets/ink-0-5.json",
   "tickets/orchestra-0-12-6.json",
   "tickets/orchestra-0-13.json",
