@@ -5,6 +5,7 @@ address and a 6-digit code shown on the Mac once, then keeps a cookie. It can on
 changes anything (a review, a post, a verdict, a setting, a token, an install) is refused by the server, and
 the Git tokens are never served. Plain HTTP. Standard library only.
 """
+import os
 import secrets
 import threading
 import time
@@ -37,6 +38,25 @@ NEVER = frozenset({'/api/tokens', '/api/bye', '/api/implementation/start', '/api
 NEVER_UNDER = ('/mod/', '/srv/', '/api/phone/')
 PHONE_KEYS = frozenset({'phone_access', 'phone_port', 'phone_writes'})
 SECRET = 'Not from your phone: implementations are started, and Git tokens and the Phone settings changed, on your Mac.'
+
+
+def page_key() -> str:
+    """The second half of the phone's sign-in, made once and kept like the code. The page is handed it when it signs
+    in and keeps it where only this address's own page can read it; a request needs it and the cookie both, since a
+    cookie is sent to every port of this computer."""
+    file = paths.data_dir() / 'phone-page.key'
+    try:
+        found = file.read_text().strip()
+        if len(found) >= 32:
+            return found
+    except OSError:
+        pass
+    made = secrets.token_urlsafe(32)
+    file.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w') as out:
+        out.write(made)
+    return made
 
 
 def writes() -> bool:

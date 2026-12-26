@@ -62,11 +62,7 @@ ASSET_TYPES = ink_http.ASSET_TYPES
 # The new page loads its own script and styles from /assets/ and runs no inline script.
 PAGE_POLICY = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
                "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
-LOCKED = ('<!DOCTYPE html><meta charset="utf-8"><title>Foundry</title>'
-          '<body style="font:15px -apple-system,system-ui,sans-serif;background:#16181c;color:#e6e7e9;padding:48px">'
-          '<h1 style="font-size:20px">Foundry</h1><p>This browser hasn’t opened Foundry yet. Run '
-          '<code>/foundry:info open</code> in Claude Code once: it opens the app here, and from then on this address '
-          'works by itself in this browser.</p>')
+LINK_SECONDS = 600  # a link that opens the page works once, and only this long
 WAIT_SECONDS = 25
 MAX_BODY = 1 << 20
 CHAT_EVENTS = {'say', 'pick', 'save', 'saved', 'talk', 'close', 'new_chat'}
@@ -434,26 +430,32 @@ def one_skill(name: str) -> dict:
     return create.show_skill(name)
 
 
+TOKEN_VERSION = 2  # raised when every copy of the token is to stop working
+
+
 def app_address(port: int | None = None) -> dict:
     """The app's lasting address, {port, token}: read from app.json in the data folder, or made once and saved
     there (readable by you only). port: a port to use from now on."""
     import os
     from counsel_core import paths
     f = paths.data_dir() / 'app.json'
+    old = None
     try:
-        d = json.loads(f.read_text())
-        ok = isinstance(d, dict) and isinstance(d.get('token'), str) and len(d['token']) >= 24 \
+        d = old = json.loads(f.read_text())
+        ok = isinstance(d, dict) and d.get('v') == TOKEN_VERSION and isinstance(d.get('token'), str) and len(d['token']) >= 24 \
             and isinstance(d.get('port'), int) and 1024 <= d['port'] <= 65535
     except (OSError, ValueError):
         ok = False
     if not ok:
-        d = {'port': DEFAULT_PORT, 'token': secrets.token_urlsafe(24)}
+        was = old.get('port') if isinstance(old, dict) else None
+        d = {'port': was if isinstance(was, int) and 1024 <= was <= 65535 else DEFAULT_PORT,
+             'token': secrets.token_urlsafe(24), 'v': TOKEN_VERSION}
     if port is not None:
         if not 1024 <= port <= 65535:
             raise ValueError('the port must be 1024 to 65535')
         d['port'] = port
     if not ok or port is not None:
-        tmp = f.with_suffix('.tmp')
+        tmp = f.with_suffix(f'.tmp{os.getpid()}')
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, 'w') as out:
             json.dump(d, out, indent=2)
@@ -467,6 +469,22 @@ def _proof(token: str, role: str, nonce: str, port: int, path: str = '') -> str:
     server listens on (so another server's answer cannot be passed off) and, from a caller, what it asks."""
     text = '\n'.join((role, nonce, str(port), path))
     return hmac.new(token.encode(), text.encode(), hashlib.sha256).hexdigest()
+
+
+def link_url(port: int, token: str) -> str:
+    """An address that opens the page once, within LINK_SECONDS. It carries a signed pass, never the token."""
+    text = f'{int(time.time()) + LINK_SECONDS}.{secrets.token_urlsafe(9)}'
+    return f'http://127.0.0.1:{port}/?k={text}.{_proof(token, "link", text, port)}'
+
+
+def _link_ok(given: str, port: int, token: str, used: set) -> bool:
+    text, _, sig = given.rpartition('.')
+    until = text.partition('.')[0]
+    if not (until.isdigit() and int(until) >= time.time() and text not in used
+            and hmac.compare_digest(sig.encode(), _proof(token, 'link', text, port).encode())):
+        return False
+    used.add(text)
+    return True
 
 
 def _ask(port: int, token: str, path: str, method: str = 'GET') -> dict | None:
@@ -571,6 +589,8 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
     build = hashlib.sha256(page.encode()).hexdigest()[:12]
     version = app_update.version()
     nonces = deque(maxlen=64)  # given out by /srv/hello, each good for one call
+    used_links: set = set()
+
     class Handler(ink_http.Handler):
         page_policy = PAGE_POLICY
         _send = ink_http.Handler.send
@@ -608,8 +628,20 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
 
         def _signed_in(self) -> None:
             s = phone.secret()
-            self.redirect(303, HOME, f"{phone.COOKIE}={s['cookie']}; Path=/; Max-Age={phone.COOKIE_AGE}; HttpOnly; SameSite=Strict",
-                          no_store=True)
+            # The cookie alone opens nothing: the page's key is handed over here, once, and kept by the page.
+            self.set_cookie = f"{phone.COOKIE}={s['cookie']}; Path=/; Max-Age={phone.COOKIE_AGE}; HttpOnly; SameSite=Strict"
+            self._phone_page(phone.page_key(), '1')
+
+        def end_headers(self) -> None:
+            if getattr(self, 'set_cookie', None):
+                self.send_header('Set-Cookie', self.set_cookie)
+                self.set_cookie = None
+            super().end_headers()
+
+        def _phone_page(self, key: str, keep: str) -> None:
+            self._send(200, with_look(page.replace('__TOKEN__', key).replace('__KEEP__', keep).replace('__BUILD__', build)
+                                      .replace('__PHONE__', '2' if phone.writes() else '1')),
+                       'text/html; charset=utf-8', PAGE_POLICY)
 
         def _phone_home(self) -> bool:
             """The phone's page, at /foundry:info open, behind the code. True when this request was for it."""
@@ -623,18 +655,16 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 else:
                     self._signed_in()
                 return True
-            if u.path not in ('/', HOME):
+            if u.path not in ('/', HOME, '/signin'):
                 return False
             if not self._host_ok():
                 self._json(403, {'error': 'forbidden'})
-            elif not self._phone_ok():
+            elif u.path == '/signin' or not self._phone_ok():
                 self._sign_in_page('Type the code shown on your Mac.')
             elif u.path == '/':
                 self.redirect(302, HOME)
             else:
-                self._send(200, with_look(page.replace('__TOKEN__', '').replace('__BUILD__', build)
-                                          .replace('__PHONE__', '2' if phone.writes() else '1')),
-                           'text/html; charset=utf-8', PAGE_POLICY)
+                self._phone_page('', '')
             return True
 
         def _asset(self) -> bool:
@@ -666,7 +696,7 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             if not self._host_ok():
                 return False
             if remote:
-                return self._phone_ok()
+                return self._phone_ok() and hmac.compare_digest(self.token_given().encode(), phone.page_key().encode())
             ok = secrets.compare_digest(self.token_given(), token) or self._proven()
             if ok and seen is not None:
                 seen[0] = time.monotonic()
@@ -695,32 +725,28 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             nonces.remove(nonce)
             return hmac.compare_digest(proof.encode(), _proof(token, 'client', nonce, port_box[0], path).encode())
 
-        def _cookie_ok(self) -> bool:
-            return self._has_cookie(COOKIE, token)
-
         def _home(self) -> bool:
-            """The page itself, at /counsel-review. The token link (/?t=… or /counsel-review?t=…) leaves the token in
-            a cookie only this address can read, then moves to the clean address; after that the cookie is enough.
-            True when this request was one of those."""
+            """The page itself, at /counsel-review. A link from link_url (/?k=…) gets the page with the token, which
+            the page keeps in storage that only this address's own page can read: no cookie, which every port on
+            127.0.0.1 would be sent. Without a link the page comes with no token and uses the one it kept. True when
+            this request was for the page."""
             u = urlparse(self.path)
             if u.path not in ('/', HOME):
                 return False
             if not self._host_ok():
                 self._json(403, {'error': 'forbidden'})
                 return True
-            given = (parse_qs(u.query).get('t') or [''])[0]
-            if given and secrets.compare_digest(given, token):
-                self.redirect(302, HOME, f'{COOKIE}={token}; Path=/; Max-Age={COOKIE_AGE}; HttpOnly; SameSite=Strict',
-                              no_store=True)
+            if self.cookie(COOKIE) is not None:  # the cookie an older version left: take it away, then ask again
+                self.redirect(302, self.path, f'{COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict', no_store=True)
                 return True
-            if not (preview or self._cookie_ok()):  # --preview: no token link needed
-                self._send(401, LOCKED.encode(), 'text/html; charset=utf-8')
-                return True
-            if u.path == '/':
+            given = (parse_qs(u.query).get('k') or [''])[0]
+            linked = bool(given) and _link_ok(given, port_box[0], token, used_links)
+            if u.path == '/' and not linked:
                 self.redirect(302, HOME)
                 return True
             relay.page_seen = time.monotonic()
-            self._send(200, with_look(page.replace('__TOKEN__', token).replace('__BUILD__', build)
+            self._send(200, with_look(page.replace('__TOKEN__', token if linked or preview else '')
+                                      .replace('__KEEP__', '1' if linked else '').replace('__BUILD__', build)
                                       .replace('__PHONE__', '')),
                        'text/html; charset=utf-8', PAGE_POLICY)
             return True
@@ -822,6 +848,8 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 return self._answer(one_routine, name)
             if u.path == '/api/skill':
                 return self._answer(one_skill, name)
+            if u.path == '/api/link' and not remote:  # a fresh address that opens the page once
+                return self._json(200, {'url': link_url(port_box[0], token)})
             if u.path == '/api/phone/qr' and not remote:  # a QR code that signs a phone in once
                 return self._answer(phone.qr_link)
             if u.path == '/api/settings':
@@ -1121,7 +1149,7 @@ def main(argv=None) -> int:
     port_box[0] = server.server_address[1]
     record = register_in_hub(port_box[0], token) if a.preview is None else None
     print(json.dumps({'port': port_box[0], 'token': token, 'fixed': fixed,
-                      'url': f'http://127.0.0.1:{port_box[0]}/?t={token}',
+                      'url': link_url(port_box[0], token),
                       'home': f'http://127.0.0.1:{port_box[0]}{HOME}'}), flush=True)
 
     attempts = phone_mod.Attempts()

@@ -45,6 +45,8 @@ class PhoneTest(unittest.TestCase):
         headers = {'Host': f'{host}:{self.port}', 'Content-Type': kind}
         if cookie:
             headers['Cookie'] = cookie
+            if path.startswith('/api/') or path.startswith(('/mod/', '/srv/')):
+                token = token or phone.page_key()  # what the signed-in page sends
         if token:
             headers['X-Token'] = token
         data = body if isinstance(body, (str, type(None))) else json.dumps(body)
@@ -58,8 +60,9 @@ class PhoneTest(unittest.TestCase):
         return self.call('POST', '/signin', f"code={code or phone.secret()['code']}", kind='application/x-www-form-urlencoded')
 
     def cookie(self):
-        status, headers, _ = self.sign_in()
-        self.assertEqual(status, 303)
+        status, headers, page = self.sign_in()
+        self.assertEqual(status, 200)
+        self.assertIn(f'content="{phone.page_key()}"', page)  # handed over here, once
         self.assertIn('HttpOnly', headers['Set-Cookie'])
         return headers['Set-Cookie'].split(';')[0]
 
@@ -73,6 +76,16 @@ class PhoneTest(unittest.TestCase):
         self.assertIn('<meta name="phone" content="1">', body)
         self.assertIn('<meta name="token" content="">', body)
         self.assertNotIn(self.token, body)
+        self.assertNotIn(phone.page_key(), body)
+
+    def test_the_cookie_alone_opens_nothing(self):
+        c = self.cookie()
+        headers = {'Host': f'mac.local:{self.port}', 'Cookie': c}
+        con = http.client.HTTPConnection('127.0.0.1', self.port, timeout=10)
+        con.request('GET', '/api/reviews', headers=headers)
+        self.assertEqual(con.getresponse().status, 403)
+        con.close()
+        self.assertIn('Type the code', self.call('GET', '/signin', cookie=c)[2])  # how a phone gets its key again
 
     def test_the_token_opens_nothing_and_another_host_name_is_refused(self):
         self.assertEqual(self.call('GET', '/api/reviews', token=self.token)[0], 403)
@@ -87,7 +100,7 @@ class PhoneTest(unittest.TestCase):
         self.assertEqual(self.sign_in('999999' if phone.secret()['code'] != '999999' else '888888')[0], 403)
         self.assertEqual(self.sign_in()[0], 429)  # even the right code, while locked
         self.attempts.until = 0
-        self.assertEqual(self.sign_in()[0], 303)
+        self.assertEqual(self.sign_in()[0], 200)
 
     def test_it_reads_and_never_changes_or_sees_tokens(self):
         c = self.cookie()
@@ -128,7 +141,7 @@ class PhoneTest(unittest.TestCase):
         key = phone.LINKS.make()
         self.assertEqual(self.call('GET', f'/join?k={key}', host='evil.example')[0], 403)
         status, headers, _ = self.call('GET', f'/join?k={key}')
-        self.assertEqual(status, 303)
+        self.assertEqual(status, 200)
         c = headers['Set-Cookie'].split(';')[0]
         self.assertIn('content="1"', self.call('GET', '/counsel-review', cookie=c)[2])
         status, _, body = self.call('GET', f'/join?k={key}')  # once only

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.26.0
+
+- The app no longer keeps its key in a cookie. A link from `/foundry:info open` works once and the page keeps the key itself; the old cookie is removed and the key is changed once on the first start. Run `/foundry:info open` once in each browser you use.
+- Phones sign in again once.
+
 ## 0.25.5
 
 - **Agents name a model family, not a version**; Settings names each choice from the model Orchestra approved.

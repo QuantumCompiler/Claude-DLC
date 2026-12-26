@@ -140,11 +140,21 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._sign_in_page('Too many wrong codes. Wait five minutes.', 429)
             if answer == 'wrong':
                 return self._sign_in_page('That code is not right.', 403)
-            self.redirect(303, '/', f"orchestra={secret['cookie']}; Max-Age=2592000; Path=/; HttpOnly; SameSite=Strict")
+            # The cookie alone opens nothing: the page's key is handed over here, once, and kept by the page.
+            self.set_cookie = f"orchestra={secret['cookie']}; Max-Age=2592000; Path=/; HttpOnly; SameSite=Strict"
+            self._send(200, self._page(phone.page_key(data_dir)), 'text/html; charset=utf-8')
+
+        def end_headers(self):
+            if getattr(self, 'set_cookie', None):
+                self.send_header('Set-Cookie', self.set_cookie)
+                self.set_cookie = None
+            super().end_headers()
 
         def _allowed(self, need_token: bool = True) -> bool:
             if remote:
-                return self._local_name() and self._signed_in()
+                if not (self._local_name() and self._signed_in()):
+                    return False
+                return not need_token or secrets.compare_digest(self.token_given().encode(), phone.page_key(data_dir).encode())
             if not self.local_host(port_box[0]):
                 return False
             if not need_token:
@@ -273,9 +283,9 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
             except OSError:
                 return None
 
-        def _page(self) -> bytes:
+        def _page(self, key: str = '') -> bytes:
             """The built page, with the token, and a link to custom.css after the built-in styles when the file exists."""
-            text = page.replace('__TOKEN__', '' if remote else token)
+            text = page.replace('__TOKEN__', key if remote else token).replace('__KEEP__', '1' if key else '')
             return ink_http.with_custom_css(text, self._custom_css() is not None, CUSTOM_CSS).encode()
 
         def _plugin(self, method: str):
@@ -341,7 +351,8 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
         def _get(self):
             if urlparse(self.path).path.startswith('/p/'):
                 return self._plugin('GET')
-            if remote and self._local_name() and not self._signed_in() and urlparse(self.path).path == '/':
+            if remote and self._local_name() and (urlparse(self.path).path == '/signin'
+                                                  or not self._signed_in() and urlparse(self.path).path == '/'):
                 return self._sign_in_page('Type the code shown on your Mac.')
             if urlparse(self.path).path == f'/{CUSTOM_CSS}':
                 if not self._allowed(need_token=False):
@@ -363,7 +374,8 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._atlas(urlparse(self.path).path)
             # A preview server (--preview) hands its page, token included, to anything on this computer.
             open_page = preview and urlparse(self.path).path == '/'
-            if not self._allowed(need_token=not open_page):
+            # The phone's page itself holds no key, so its cookie is enough; its API calls need both.
+            if not self._allowed(need_token=not (open_page or remote and urlparse(self.path).path == '/')):
                 return self._json(403, {'error': 'forbidden'})
             seen[0] = time.monotonic()
             path = urlparse(self.path).path

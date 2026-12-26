@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.85.0
+
+- Phones sign in again once: a phone’s cookie no longer opens anything by itself.
+
 ## 0.84.3
 
 - The app sends another plugin's server its token only after that server proves it holds it. A server from before this check (Foundry before 0.25.4) is left alone and a new one is started.

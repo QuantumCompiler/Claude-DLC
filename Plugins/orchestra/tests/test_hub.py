@@ -330,7 +330,8 @@ class PhoneHubTest(unittest.TestCase):
 
                 def call(path, method='GET'):
                     c = http.client.HTTPConnection('127.0.0.1', port_box[0], timeout=20)
-                    c.request(method, path, headers={'Host': f'127.0.0.1:{port_box[0]}', 'Cookie': cookie})
+                    c.request(method, path, headers={'Host': f'127.0.0.1:{port_box[0]}', 'Cookie': cookie,
+                                                      'X-Token': phone.page_key(data)})
                     r = c.getresponse()
                     out = r.status, r.read().decode()
                     c.close()

@@ -155,7 +155,8 @@ class FlavorPageTest(unittest.TestCase):
         port_box[0] = server.server_address[1]
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            headers = {'Host': f'127.0.0.1:{port_box[0]}', 'Cookie': f"orchestra={phone.secret(self.data)['cookie']}"}
+            headers = {'Host': f'127.0.0.1:{port_box[0]}', 'Cookie': f"orchestra={phone.secret(self.data)['cookie']}",
+                       'X-Token': phone.page_key(self.data)}
 
             def call(method, path, body=None):
                 c = http.client.HTTPConnection('127.0.0.1', port_box[0], timeout=20)
