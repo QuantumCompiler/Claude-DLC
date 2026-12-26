@@ -3,6 +3,7 @@
 Imported before anything that needs 3.11, so this file must parse and run on 3.9: no tomllib, no newer syntax.
 """
 
+import hashlib
 import json
 import os
 import sys
@@ -25,18 +26,24 @@ def message() -> str:
             "other hooks do nothing until a newer python3 is first on PATH." % (NEEDED + (found(), sys.executable)))
 
 
-def _first_time(session: str) -> bool:
-    """True once per session, across hook processes. When no marker can be written, true: say it again."""
-    safe = "".join(c for c in session if c.isalnum() or c in "-_")[:80] or "unknown"
-    base = os.environ.get("CLAUDE_PLUGIN_DATA") or os.path.join(tempfile.gettempdir(), "orchestra")
-    try:
-        folder = Path(base) / "old-python"
-        folder.mkdir(parents=True, exist_ok=True)
-        (folder / safe).touch(exist_ok=False)
-    except FileExistsError:
-        return False
-    except OSError:
-        return True
+def first_time(session: str, about: str = "old-python") -> bool:
+    """True the first time a session is told `about` something, across hook processes. The marker goes in the data
+    folder, else the temp folder; when neither takes it, true: say it again rather than not at all."""
+    safe = "".join(c for c in session if c.isalnum() or c in "-_")[:60] or "unknown"
+    name = safe + "-" + hashlib.sha256(about.encode("utf-8", "replace")).hexdigest()[:16]
+    temp = os.path.join(tempfile.gettempdir(), "orchestra-%s" % getattr(os, "getuid", lambda: 0)())
+    for base in (os.environ.get("CLAUDE_PLUGIN_DATA"), temp):
+        if not base:
+            continue
+        try:
+            folder = Path(base) / "told"
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / name).touch(exist_ok=False)
+            return True
+        except FileExistsError:
+            return False
+        except OSError:
+            continue
     return True
 
 
@@ -49,7 +56,7 @@ def hook(kind: str, stdin=None) -> int:
         session = str(json.load(stdin or sys.stdin).get("session_id") or "")
     except Exception:
         session = ""
-    if _first_time(session):
+    if first_time(session):
         text = message()
         print(json.dumps({"systemMessage": text, "hookSpecificOutput": {
             "hookEventName": events[kind], "additionalContext": text + " Tell the user this in one line."}}))
