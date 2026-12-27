@@ -392,6 +392,36 @@ How it works: the mod starts one small server for the session (`scripts/page_ser
 
 Findings whose file or lines don't exist are dropped before you see them, and overlapping findings from two skills are merged.
 
+## QA runner (no command yet)
+
+`scripts/qa.py` is the first part of QA for iOS apps ([design](../../docs/foundry-qa-design.md)). It builds a commit in a
+clone outside the project, makes a simulator of its own, installs and launches the app, and deletes both afterwards. It
+calls no model, so it costs nothing. `/foundry:run qa` comes later and will judge a ticket's criteria.
+
+```bash
+python3 scripts/qa.py check                      # is AXe usable?
+python3 scripts/qa.py smoke --project <folder>   # build HEAD, launch it, read the screen
+python3 scripts/qa.py cleanup                    # remove what a dead run left
+```
+
+It needs a Mac with Xcode and Python 3.11. Taps need [AXe](https://www.axe-cli.com) 2.3 up to 3.0, which you install
+(`brew install cameroncooke/axe/axe`); Foundry runs it and never bundles it. Without it, or when a tap on Foundry's own
+check app has no effect, the run uses `simctl`: launch, light and dark screenshots, the crash check and your UI tests.
+Settings go in `.claude/foundry/qa.toml`, read from your working copy: `scheme`, `bundle_id`, `[build]`, `[launch]`,
+`[simulator]` and `[limits]` (`scripts/qa_core/config.py` lists the keys).
+
+A run waits while the Mac is busy before building or booting. Cleaning up never waits. A stop or a kill removes the
+run's simulator and clone; if that is cut off too, the next run or `cleanup` removes them.
+
+**What it does not protect.** The build and the app get a clean environment, without your tokens. They are not
+sandboxed: a project's build steps, and an app in the simulator, run as you and can read your files. Run it only on
+code you would build yourself.
+
+**Flutter.** AXe reads and taps Flutter apps in a debug simulator build (checked with Flutter 3.13.9 on iOS 26.5 and
+27.0). A control with no label can be tapped only by position, and text drawn with `CustomPaint` cannot be read, so it
+can only be seen in a screenshot. A Flutter project needs its build commands in `qa.toml`; the run prints them when
+they are missing. Flutter 3.13.9's own `flutter build ios --simulator` fails with Xcode 27.3, hence `xcodebuild`.
+
 ## Tests
 
 ```bash
