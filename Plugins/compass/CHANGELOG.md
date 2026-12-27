@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.0
+
+- **The data behind Compass's own page.** `page_data.py` reads a project's specs with their last review, research, feedback digests, strategy, roadmap and releases. Read only, with a made-up sample.
+- **A server for that page.** `page_server.py` answers only GET, on `127.0.0.1`, with a token, for the hub or as a preview. The page is not built yet, so the hub still shows the simple one.
+
 ## 1.7.0
 
 - **Idea to results.** `compass:idea-to-results` takes an idea through research, strategy, spec, review and fix, tickets, design, build, atlas check and launch drafts, stopping for your yes. Budget $20. Nothing is sent. Needs Orchestra 0.92.0.
