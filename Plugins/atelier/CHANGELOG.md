@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.0
+
+- **Ink changes.** The routine `atelier:ink` (pack `atelier:ink`) builds a change to Ink's design layers: tokens, React components, gallery, brands, `Ink/README.md` and `docs/ink-design.md`. Its check builds Ink and runs Ink's server tests; Foundry's review routine `ink` is required, and its medium findings go back to a fix round. Atelier's `ui-review` is not a gate on it.
+- The implementation skill `atelier-ink-rules` states the layers, the token-only rule, gallery coverage and deprecated aliases.
+- Needs Orchestra 0.99.0 or later.
+
 ## 1.5.2
 
 - The UI gate no longer reports `var(--ink-font-ui)` or `var(--ink-font-mono)`, Ink's own font tokens, as a raw font when one is the whole value. A fallback, a list or any other name is still reported, and each font declaration on a line is now checked.

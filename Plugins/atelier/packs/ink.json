@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "max_usd": 8,
+  "agents": {
+    "inventory": "inventory",
+    "draft": "ink-draft",
+    "step_up": "ink-draft-strong",
+    "review": "ink-review"
+  },
+  "prompts": "prompts/ink",
+  "defaults": {
+    "inventory": "For each file: the job's acceptance criteria, quoted exactly; the tokens the job concerns, with their names in tokens.json and their light and dark values; the components and exports it concerns, with their props as written; the gallery file that shows each of them; what Ink/README.md says about them; and every place in the repository that uses a token or export the job would remove or rename.",
+    "rules": "(none beyond the job)",
+    "review": "That the change does what the job asks and no more, stays in Ink's design layers, takes every value from a token, is shown in the gallery in light and dark, and removes or renames no token or export without a deprecated alias."
+  }
+}

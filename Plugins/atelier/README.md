@@ -3,7 +3,7 @@
 Atelier is the design persona of Claude-DLC. It writes a ticket's `## Design` section and gates UI code against Ink. It
 is a content plugin on Orchestra: Orchestra runs its routines and job packs, and Atelier meets Foundry and Charter only
 through the project's files, routines and gates ([personas-design](../../docs/personas-design.md)). It needs the
-Orchestra plugin (0.93.0 or later; a dependency in the manifest).
+Orchestra plugin (0.99.0 or later; a dependency in the manifest).
 
 ## Commands
 
@@ -87,6 +87,22 @@ A file that cannot be read is listed as not scanned. The scan reads text, not th
 acting on it. Drift in an app is fixed by that plugin's own build job. Alone: `/atelier:design`, or
 `python3 scripts/reports.py ink-drift --repo <dir>`.
 
+## Ink changes
+
+`atelier:ink` (pack `atelier:ink`) is an implementation routine for Ink's design layers: `Ink/tokens/**`,
+`Ink/react/**`, `Ink/gallery/**`, `Ink/brands/**`, `Ink/README.md` and `docs/ink-design.md`. Its rules
+(`atelier-ink-rules`) keep it out of Ink's plumbing (`mod`, `server`, `templates`, `scripts`, the package files) and
+out of every plugin, ask for a token behind every value and a gallery entry for every component and token, and keep a
+removed or renamed name as a deprecated alias for two Ink releases; where that cannot be done, the name stays and the
+writer lists the places that use it. Ink's version and `Ink/CHANGELOG.md`, and the plugins' copies, are other steps'
+work.
+
+The check is `npm ci` and `npm run build` in `Ink/`, then Ink's server tests. The project's Foundry review routine
+`ink` reviews the change: it is required, so the run fails when it did not happen (Foundry must be installed, and the
+project must have that routine), and its medium findings go back to a fix round with the critical ones. `ui-review`
+is not used here. `persona.json` `owns` does not list Ink yet, so a run reports the Ink files as outside it, and fails
+when `personas.owns_mode` is `enforce`.
+
 ## The dollar cap
 
 A design run (`atelier:ui-spec`) stops at **$2**, or at your own limit when that is lower (`playbook.max_usd`, else the
@@ -94,8 +110,8 @@ budget gate's `cap_usd`): no stage starts once that much is spent, though a stag
 for one run, give `/atelier:design` the flag, for example `/atelier:design ticket 12 --max-usd 5` (`0` removes
 the cap). Flows, copy and usability review runs stop at $2 too, and a mockup run (`atelier:mockups`) at **$6**,
 the same way. Inside a flow no flag is taken: the steps keep these caps, `screen-design` has $10 in all and
-`design-then-build` $16. The UI gate and the two reports run scripts only and cost
-nothing.
+`design-then-build` $16. An Ink change (`atelier:ink`) stops at **$8**, Foundry's review included. The UI gate and the
+two reports run scripts only and cost nothing.
 
 ## Turning it on
 
