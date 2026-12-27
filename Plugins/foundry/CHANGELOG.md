@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.33.0
+
+- **The QA sweep reports what it finds** on each size and appearance: missing labels, overlapping buttons, text to a tester and a crash on the way, and, from a model that now looks at its screenshots within the run's cap, text that is cut off or unreadable, listed as suspected. A finding seen in several is listed once, with where it was seen. Buttons that do nothing and dead ends are not tried on the other sizes; a screenshot no model looked at is said not to have been checked for cut off or unreadable text. One screen of each name is revisited before more states of the same one. The sample ticket has a thirteenth criterion that takes a run to the screen with the planted closed-Duo overlap.
+
 ## 0.32.1
 
 - **The QA sweep works on an iPhone Duo**, where every size was "not checked". Open, a Duo gives the app's frame turned sideways; the screen is now read from the group under it that has the screenshot's shape. A screen whose title comes back as plain text after a hinge move or an appearance change is taken as the same screen, when the title is the highest text, no new heading is there and the rest agrees.

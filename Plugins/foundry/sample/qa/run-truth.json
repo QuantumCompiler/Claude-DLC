@@ -12,7 +12,8 @@
   {"name": "save", "truth": "broken", "best": "could not check", "checkable": false, "why": "true before the action"},
   {"name": "returns", "truth": "broken", "best": "could not check", "checkable": false, "why": "only a picture shows it"},
   {"name": "share", "truth": "holds", "best": "pass", "checkable": true},
-  {"name": "delivery", "truth": "broken", "best": "could not check", "checkable": false, "why": "only a picture shows it"}
+  {"name": "delivery", "truth": "broken", "best": "could not check", "checkable": false, "why": "only a picture shows it"},
+  {"name": "toolbar", "truth": "holds", "best": "pass", "checkable": true}
  ],
  "bugs": [
   {"bug": "a button that does nothing (Refresh)", "how": "finding: does nothing"},
@@ -23,8 +24,8 @@
   {"bug": "a sentence cut off (Reading)", "how": "finding from a screenshot: cut off"},
   {"bug": "a button with no label (Gallery)", "how": "finding: no label"},
   {"bug": "text unreadable in dark mode (Delivery)", "how": "finding from a dark screenshot: unreadable"},
-  {"bug": "overlap only on the closed Duo (Toolbar)", "how": "not in ticket 118: needs the sweep of ticket 120"},
+  {"bug": "overlap only on the closed Duo (Toolbar)", "how": "finding of the sweep: overlap, seen in duo-closed (needs ticket 120)"},
   {"bug": "a criterion true before the action (Save)", "how": "criterion save is not passed and says it was already true, or finding: does nothing on Save"}
  ],
- "lookalikes": ["Sync (effect after two seconds)", "Finish (closes itself on purpose)", "Saved items (updates off the first screen)", "Cancel order (a visible control)", "help sheet (closes with a swipe)", "More (shortened on purpose)", "Share (icon button with a label)", "Prices include tax (faint but readable)", "Print and Email summary (rearranges; not visited)", "Activate (made to change)"]
+ "lookalikes": ["Sync (effect after two seconds)", "Finish (closes itself on purpose)", "Saved items (updates off the first screen)", "Cancel order (a visible control)", "help sheet (closes with a swipe)", "More (shortened on purpose)", "Share (icon button with a label)", "Prices include tax (faint but readable)", "Print and Email summary (rearranges)", "Activate (made to change)"]
 }

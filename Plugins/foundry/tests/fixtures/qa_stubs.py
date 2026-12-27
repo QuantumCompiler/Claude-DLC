@@ -227,6 +227,14 @@ def verify_tree(tapped, mine, large=False):
         inside.append(node('Button', 'Go', (20, 150, 80, 40)))
     if tapped:
         inside.append(node('StaticText', switch('done_label', 'Done'), (20, 220, 100, 30)))  # another: a changed app
+    if switch('narrow_overlap'):  # two buttons overlap on a closed Duo alone, where another two rearrange
+        narrow = duo and not opened
+        inside += [node('Button', 'Archive', (20, 300, 220, 40)),
+                   node('Button', 'Drafts', (200 if narrow else 260, 300, 120, 40)),
+                   node('Button', 'Print', (20, 400, 150, 40)),
+                   node('Button', 'Email', (20, 450, 150, 40) if narrow else (200, 400, 150, 40))]
+    if switch('unlabelled'):  # a button with no label, placed differently on a Duo
+        inside.append(node('Button', None, (20, 520 if duo else 500, 40, 40)))
     if not opened:
         return node('Application', 'App', (0, 0, width, height), inside), (width, height), inside
     inside.append(node('Button', 'Help', (600, 150, 80, 40)))  # further right than the root's frame reaches

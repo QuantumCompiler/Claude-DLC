@@ -327,14 +327,43 @@ def _criterion(one, bundle, entry, run_plan, action, why, driver, seen, out, pat
 def _conclude(result, entries, reasons, driver, seen, budget, ask) -> None:
     """Looking at the screenshots needs no simulator."""
     pictures = [e for e in entries if e.get('picture') is True and e['id'] not in reasons]
+    missed = set()
     if seen.shots:
         looked = findings.look(budget, ask, seen.shots, pictures)
-        for f in looked['findings']:
-            seen.findings.add(**f)
-        for screen, text in looked['instructions']:
-            seen.findings.instruction(screen, text)
+        _seen_by_model(seen, looked)
+        missed = set(looked['missed'])
         for out in result['criteria']:
             out['opinion'] = looked['notes'].get(out['id'])
         result['problems'] += [f'not looked at: {s}' for s in looked['not_looked']]
+    _look_at_sweep(result, seen, budget, ask, missed)
     result['findings'] = seen.findings.listed()
     result['problems'] += seen.skipped
+
+
+def _seen_by_model(seen, looked: dict) -> None:
+    for f in looked['findings']:
+        seen.findings.pictured(**f)
+    for screen, text in looked['instructions']:
+        seen.findings.instruction(screen, text)
+
+
+def _look_at_sweep(result, seen, budget, ask, missed: set) -> None:
+    """The sweep's screenshots, after the run's own, so that a cap reached costs these. Each entry says whether its
+    picture was looked at. `missed` are the run's own that were not."""
+    checked = (result['sweep'] or {}).get('checked') or []
+    # what only another size shows comes first; the iPhone's light and dark are mostly in the run's own already
+    order = ('duo-closed', 'iphone-large', 'duo-open', 'iphone')
+    wanted = sorted((c for c in checked if not c.get('run_picture')),
+                    key=lambda c: next(n for n, p in enumerate(order) if c['variant'].startswith(p)))
+    unseen = {}
+    if wanted:
+        looked = findings.look(budget, ask, [{'screen': c['screen'], 'mode': c['variant'], 'variant': c['variant'],
+                                              'file': c['screenshot']} for c in wanted], [])
+        _seen_by_model(seen, looked)
+        unseen = set(looked['missed'])
+        if unseen:
+            result['problems'].append(f'screenshots of the sweep not looked at: {len(unseen)}, the first: '
+                                      f'{looked["not_looked"][0]}')
+    for c in checked:
+        had = c.get('run_picture')
+        c['looked'] = had not in missed if had else c['screenshot'] not in unseen

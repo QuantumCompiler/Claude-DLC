@@ -1,5 +1,6 @@
 """The free stand-in for the model in `sample/qa/`, through the runner's own callers."""
 import functools
+import json
 import os
 import sys
 import tempfile
@@ -62,7 +63,9 @@ class StandInTest(unittest.TestCase):
 
     def test_the_plan_passes_the_guards(self):
         entries = self.planned()
-        self.assertEqual(len(entries), 12)
+        self.assertEqual(len(entries), 13)
+        truth = json.loads((ROOT / 'sample' / 'qa' / 'run-truth.json').read_text())
+        self.assertEqual(len(truth['criteria']), len(entries))
         for entry in entries:
             self.assertTrue(plan.planned(entry), entry['text'])
             self.assertIsNone(plan.guard(entry), entry['text'])
@@ -101,6 +104,19 @@ class StandInTest(unittest.TestCase):
         self.assertEqual(list(looked['notes']), ['c10'])
         self.assertIn('does not look', looked['notes']['c10'])
         self.assert_free()
+
+    def test_the_look_at_the_sweep_asks_nothing(self):
+        shot = self.tmp / 'shot.png'
+        shot.write_bytes(b'PNG')
+        looked = findings.look(self.budget, self.ask, [{'screen': 'Toolbar', 'mode': 'duo-closed-light',
+                                                        'variant': 'duo-closed-light', 'file': str(shot)}], [])
+        self.assertEqual((looked['findings'], looked['notes'], looked['missed']), ([], {}, []))
+        self.assert_free()
+
+    def test_the_run_is_taken_to_the_toolbar(self):
+        entry = self.planned()[-1]
+        self.assertEqual(entry['action'], [{'tap': {'label': 'Toolbar'}}])
+        self.assertEqual(entry['screen'], {'visible': {'label': 'Toolbar', 'type': 'Heading'}})
 
     def test_an_unknown_call_fails(self):
         for system, text, said in (('You are something else.', 'hello', 'system prompt'),

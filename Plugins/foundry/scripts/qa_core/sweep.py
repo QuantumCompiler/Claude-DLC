@@ -1,11 +1,15 @@
-"""After a run has driven: the screens it reached, again, on other sizes and appearances. Nothing is judged here; the
-elements read and a screenshot are kept of each screen and variant for the findings. What could not be shown is listed
-as not checked, with the reason. No model is called. The simulators are the run's own, one at a time, and are deleted,
-so no setting is restored.
+"""After a run has driven: the screens it reached, again, on other sizes and appearances. No criterion is judged here.
+Of each screen and variant the elements read and a screenshot are kept, and plain code looks for missing labels,
+overlapping buttons, text to a tester and a crash on the way; a model looks at the screenshots later. Nothing is tapped
+but the way there, so buttons that do nothing and dead ends are not tried here. What could not be shown is listed as not
+checked, with the reason, and gives no finding. No model is called here. The simulators are the run's own, one at a
+time, and are deleted, so no setting is restored.
 
 The forms of AXe's `settings` and `hinge` are in the two `AXE_` functions. A setting falls back to `simctl`, and
 nothing is taken as set because a command said so (a setting is read back, a hinge move has to change the size of the
-screen)."""
+screen).
+
+What the sweep sees is turned into findings as section 2 of docs/foundry-qa-design.md describes."""
 from __future__ import annotations
 
 import os
@@ -25,6 +29,14 @@ LARGE_VARIANTS = ('iphone-large-text',)
 DUO_VARIANTS = ('duo-closed-light', 'duo-closed-dark', 'duo-open-light', 'duo-open-dark')
 VARIANTS = NORMAL_VARIANTS + LARGE_VARIANTS + DUO_VARIANTS
 ERRORS = (QaError, OSError, subprocess.SubprocessError)
+
+
+class _Ended(QaError):
+    """The app ended after a step of the way."""
+
+    def __init__(self, screen: str, step: dict):
+        super().__init__('the screen could not be reached again: the app ended on the way')
+        self.screen, self.step = screen, step
 
 
 def AXE_SETTING(name: str, value: str) -> tuple:  # `axe settings set --appearance|--text-size <value>`
@@ -88,12 +100,13 @@ def _reach(run, bundle: str, cfg, screen: dict, shot: Path) -> list:
     observe.first_screen(run, bundle, cfg)
     device = run.axe()
     for step in screen['way']:
-        problem = observe.perform(device, step, observe.read(device, {'go': [step]}, True, 0, shot, []))
+        read = observe.read(device, {'go': [step]}, True, 0, shot, [])
+        problem = observe.perform(device, step, read)
         if problem:
             raise QaError(f'the screen could not be reached again: {problem}')
         time.sleep(observe.SETTLE)
         if not run.on_device(sim.alive, bundle):
-            raise QaError('the screen could not be reached again: the app ended on the way')
+            raise _Ended(findings.screen_name(read['elements']), step)
     return _there(run, bundle, cfg, screen)
 
 
@@ -114,8 +127,8 @@ def _wrong_screen(file: Path, elements: list) -> None:
     """A screenshot of another shape than the screen that was read is of the Duo's other screen."""
     with open(file, 'rb') as f:
         head = f.read(24)
-    if head[:8] != b'\x89PNG\r\n\x1a\n':
-        return
+    if head[:8] != b'\x89PNG\r\n\x1a\n' or len(head) < 24:
+        raise QaError('the screenshot could not be read')
     wide, high = struct.unpack('>II', head[16:24])
     width, height = _size(elements)
     if width and height and high and abs(wide / high - width / height) > 0.05:
@@ -123,10 +136,13 @@ def _wrong_screen(file: Path, elements: list) -> None:
 
 
 class _Sweep:
-    def __init__(self, run, bundle: str, screens: list, folder: Path):
+    def __init__(self, run, bundle: str, screens: list, folder: Path, seen=None):
         self.run, self.bundle, self.screens, self.folder = run, bundle, screens, folder
         self.checked, self.not_checked = [], []
         self.shot = folder / 'sweep-way.png'
+        self.found = seen.findings if seen else findings.Findings()
+        # the run's own screenshots serve for the iPhone's, unless its simulator is a Duo by the project's settings
+        self.seen = seen if seen and 'Duo' not in str(run.device) else None
 
     def missed(self, variants, reason, screen=None) -> None:
         """`screen` None: every screen."""
@@ -143,6 +159,41 @@ class _Sweep:
         smoke.write_json(read, elements)
         return {'screen': screen['name'], 'variant': variant, 'elements': str(read), 'screenshot': str(file)}
 
+    def check(self, screen: dict, variant: str, elements: list) -> tuple:
+        """The screen that is up: its entry, and what plain code finds on it, to be kept only if the variant is. A
+        picture of another screen is an error, so it gives no finding."""
+        entry = self.capture(screen, variant, elements)
+        _wrong_screen(Path(entry['screenshot']), elements)
+        found = findings.Findings()
+        found.labels(elements, entry['screenshot'], screen['name'])
+        found.overlap(self.run.axe(), elements, entry['screenshot'], screen['name'])
+        if self.seen and variant in NORMAL_VARIANTS:
+            had = self.seen.pictured(elements, variant.rsplit('-', 1)[1])
+            if had:
+                entry['run_picture'] = had
+        return entry, found
+
+    def keep(self, entry: dict, found) -> None:
+        self.checked.append(entry)
+        self.found.merge(found, entry['variant'])
+
+    def reach(self, screen: dict, variant: str) -> list:
+        """`_reach`; where the app ends on the way it is tried once more, and twice is a proven crash."""
+        crashes, rebooted = findings.Findings(), getattr(self.run, '_rebooted', False)
+        try:
+            for attempt in (1, 2):
+                try:
+                    return _reach(self.run, self.bundle, self.run.cfg, screen, self.shot)
+                except _Ended as e:
+                    # a simulator that went down takes the app with it, which says nothing about the app
+                    if getattr(self.run, '_rebooted', False) and not rebooted:
+                        raise
+                    crashes.crash(e.screen, e.step)
+                    if attempt == 2:
+                        raise
+        finally:
+            self.found.merge(crashes, variant)
+
     def appearances(self, screen: dict, prefix: str, held: list) -> None:
         """The screen that is up, light and dark, into `held`."""
         for mode in ('light', 'dark'):
@@ -150,10 +201,8 @@ class _Sweep:
             try:
                 _set(self.run, 'appearance', mode)
                 elements = _there(self.run, self.bundle, self.run.cfg, screen)
-                entry = self.capture(screen, variant, elements)
-                if prefix.startswith('duo'):
-                    _wrong_screen(Path(entry['screenshot']), elements)
-                held.append((entry, _size(elements)))
+                entry, found = self.check(screen, variant, elements)
+                held.append((entry, _size(elements), found))
             except ERRORS as e:
                 self.missed([variant], e, screen)
 
@@ -161,11 +210,12 @@ class _Sweep:
         for screen in self.screens:
             held = []
             try:
-                _reach(self.run, self.bundle, self.run.cfg, screen, self.shot)
+                self.reach(screen, NORMAL_VARIANTS[0])
                 self.appearances(screen, 'iphone', held)
             except ERRORS as e:
                 self.missed(NORMAL_VARIANTS, e, screen)
-            self.checked += [entry for entry, _ in held]
+            for entry, _, found in held:
+                self.keep(entry, found)
 
     def large(self) -> None:
         try:
@@ -178,8 +228,8 @@ class _Sweep:
             try:
                 if any('tap_at' in s for s in screen['way']):
                     raise QaError('the screen was reached by a tap at a position, which larger text moves')
-                elements = _reach(self.run, self.bundle, self.run.cfg, screen, self.shot)
-                self.checked.append(self.capture(screen, LARGE_VARIANTS[0], elements))
+                elements = self.reach(screen, LARGE_VARIANTS[0])
+                self.keep(*self.check(screen, LARGE_VARIANTS[0], elements))
             except ERRORS as e:
                 self.missed(LARGE_VARIANTS, e, screen)
 
@@ -193,7 +243,7 @@ class _Sweep:
                 continue
             try:
                 _hinge(self.run, 'closed')
-                _reach(self.run, self.bundle, self.run.cfg, screen, self.shot)
+                self.reach(screen, closed_variants[0])
                 self.appearances(screen, 'duo-closed', closed)
             except ERRORS as e:
                 self.missed(closed_variants, e, screen)
@@ -202,7 +252,7 @@ class _Sweep:
                 try:
                     _there(self.run, self.bundle, self.run.cfg, screen)  # read again after the move
                 except QaError:
-                    _reach(self.run, self.bundle, self.run.cfg, screen, self.shot)
+                    self.reach(screen, open_variants[0])
                 self.appearances(screen, 'duo-open', opened)
             except ERRORS as e:
                 self.missed(open_variants, e, screen)
@@ -214,13 +264,14 @@ class _Sweep:
         why = None
         if not closed or not opened:
             why = 'it is not known that the hinge moved: the other posture was not read'
-        elif {size for _, size in closed} & {size for _, size in opened}:
+        elif {size for _, size, _ in closed} & {size for _, size, _ in opened}:
             wide, high = closed[0][1]
             why = f'the hinge did not move: the screen was {wide}x{high} both closed and open'
         if why:
-            self.missed([entry['variant'] for entry, _ in closed + opened], why, screen)
+            self.missed([entry['variant'] for entry, _, _ in closed + opened], why, screen)
         else:
-            self.checked += [entry for entry, _ in closed + opened]
+            for entry, _, found in closed + opened:
+                self.keep(entry, found)
 
 
 def _on_new(run, check, device: str | None, runtime: str, bundle_app) -> None:
@@ -236,17 +287,21 @@ def _on_new(run, check, device: str | None, runtime: str, bundle_app) -> None:
 
 def _screens(seen) -> tuple:
     """`(screens to revisit, not checked)` from what the run visited."""
-    screens, left = [], []
+    first, more, names, left = [], [], set(), []
+
+    def not_revisited(found, why):
+        left.extend({'screen': found['name'], 'variant': v, 'reason': why} for v in VARIANTS)
+
     for found in seen.reached.values():
         if found['way'] is None:
-            why = 'the way to the screen is not known'
-        elif len(screens) >= MOST_SCREENS:
-            why = f'only {MOST_SCREENS} screens are revisited'
-        else:
-            screens.append(found)
-            continue
-        left += [{'screen': found['name'], 'variant': v, 'reason': why} for v in VARIANTS]
-    return screens, left
+            not_revisited(found, 'the way to the screen is not known')
+        else:  # one screen of each name comes first: the states of a few screens must not use up the number
+            (more if found['name'] in names else first).append(found)
+            names.add(found['name'])
+    screens = first + more
+    for found in screens[MOST_SCREENS:]:
+        not_revisited(found, f'only {MOST_SCREENS} screens are revisited')
+    return screens[:MOST_SCREENS], left
 
 
 def run(one, built: dict, bundle: str, seen) -> dict:
@@ -256,7 +311,7 @@ def run(one, built: dict, bundle: str, seen) -> dict:
     if out['off']:
         return out
     screens, left = _screens(seen)
-    sweep, capped = _Sweep(one, bundle, screens, one.out), len(left)
+    sweep, capped = _Sweep(one, bundle, screens, one.out, seen), len(left)
     sweep.not_checked = left
     if not screens:
         if not left:

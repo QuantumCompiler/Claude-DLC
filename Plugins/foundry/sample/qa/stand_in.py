@@ -71,6 +71,10 @@ PLANS = {
         {'goal': HOME, 'picture': False, 'start': [FIRST], 'action': [tap('Gallery')], 'screen': heading('Gallery'),
          'expect': [shows('Share', 'Button')]},
     "'Delivery is free' on the Delivery screen can be read in light and in dark mode.": picture('Delivery'),
+    # takes the run to the screen whose two buttons overlap on a closed iPhone Duo, for the sweep
+    'The Toolbar screen has a Print summary button.':
+        {'goal': HOME, 'picture': False, 'start': [FIRST], 'action': [tap('Toolbar')], 'screen': heading('Toolbar'),
+         'expect': [shows('Print summary', 'Button')]},
 }
 # goal -> the screen's name; None for the first screen
 GOALS = {plan['goal']: None if plan['goal'] == HOME else plan['goal'][4:-len(' screen is open.')]
