@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from orchestra_core import gates  # noqa: E402
+from orchestra_core import gates, harmless  # noqa: E402
 
 CODE = "scripts/orchestra_core/gates" + ".py"  # the recording code
 STORE = "gates/state" + ".json"  # the approval store
@@ -119,6 +119,18 @@ class Rule(unittest.TestCase):
         store.write_text("{}")
         os.symlink(store, Path(self.work, "note.md"))
         self.assertTrue(self.blocked(f"python3 - <<'EOF'\nn='note'\nopen(f'{{n}}.md','w').write('{STORE}')\nEOF"))
+
+    def test_a_script_that_computes_a_document_path_is_refused(self):
+        for path in ("f'{n}.md'", "n + '.md'"):
+            command = f"python3 - <<'EOF'\nn='note'\nopen({path},'w').write('x')\nEOF"
+            self.assertFalse(harmless.only_reads_or_writes_documents(command, self.work), command)
+
+    def test_looking_at_the_gates_folder_passes_but_not_with_a_script_that_imports(self):
+        look = (f"cd {self.work}; ls gates; grep -c . gates/nested" + ".json; "
+                "grep -B1 -A2 'x' gates/nested" + ".json || echo \"no\"")
+        self.assertFalse(self.blocked(look), look)
+        script = f"{look}; python3 - <<'EOF'\nimport json\nprint(json.load(open('t.jsonl')))\nEOF"
+        self.assertTrue(self.blocked(script), script)
 
     def test_running_a_document_that_holds_a_yes_is_blocked(self):
         Path(self.work, "note.md").write_text(YES + "\n")
