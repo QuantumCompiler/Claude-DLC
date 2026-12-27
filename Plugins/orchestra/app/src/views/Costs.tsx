@@ -6,6 +6,7 @@ import { usePoll, useScoped } from '../lib'
 import { PlanLimitsCard, UnitToggle, formatCost, usePeriod, useUnit } from '../unit'
 import { asPeriod } from '../unitLogic'
 import s from './Costs.module.css'
+import { NestTree } from './NestTree'
 import {
   PERIODS, TOKEN_KINDS, periodColumns, periodNote, periodTitle, busiestDay, busiestModel, byModel, byModelName, byProject, cost, costIn, dayKey, figureIn, foldColumns, kindTotals, kindsByModelName, mainModelIn,
   modelCount, modelName, projectName, seriesFor, splitRecent, startOf, startedAt, totalTokens, usageTokens, estMark,
@@ -289,6 +290,7 @@ export function Costs() {
           )
         }}
       </Loader>
+      <NestTree unit={unit} />
     </>
   )
 }

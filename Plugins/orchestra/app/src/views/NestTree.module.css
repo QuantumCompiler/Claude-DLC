@@ -1,0 +1,25 @@
+.section { display: flex; flex-direction: column; gap: var(--ink-space-3); margin-top: var(--ink-space-5); min-width: 0; }
+.title { margin: 0; font-size: var(--ink-text-m); font-weight: var(--ink-weight-strong); line-height: var(--ink-leading-tight); }
+.line { margin: 0; color: var(--ink-text-dim); font-size: var(--ink-text-s); overflow-wrap: anywhere; }
+.faint { color: var(--ink-text-dim); font-size: var(--ink-text-s); font-weight: var(--ink-weight-normal, 400); }
+
+/* Narrow: the figures sit under the name. */
+.row { display: flex; flex-direction: column; gap: var(--ink-space-1); padding: var(--ink-space-2) var(--ink-space-3); min-width: 0; }
+.name { display: flex; align-items: flex-start; gap: var(--ink-space-2); min-width: 0; }
+.text { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.figures { display: flex; flex-wrap: wrap; gap: var(--ink-space-1) var(--ink-space-3); min-width: 0; overflow-wrap: anywhere; }
+
+.conductor { font-weight: var(--ink-weight-strong); }
+.lead { padding-left: var(--ink-space-3); }
+.job { padding-left: var(--ink-space-5); }
+.drafter { padding-left: var(--ink-space-7); }
+.lead + .figures { padding-left: var(--ink-space-3); }
+.job + .figures { padding-left: var(--ink-space-5); }
+.drafter + .figures { padding-left: var(--ink-space-7); }
+
+@media (min-width: 48rem) {
+  .row { flex-direction: row; align-items: flex-start; justify-content: space-between; gap: var(--ink-space-3); }
+  .name { flex: 1 1 0; }
+  .figures { flex: 0 1 auto; justify-content: flex-end; max-width: 55%; }
+  .row > .figures { padding-left: 0; }
+}

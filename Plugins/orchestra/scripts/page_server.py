@@ -32,6 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import orchestra  # noqa: E402
 from orchestra_core import approvals, approve, discovery, flavor, gates, hub, ledger, phone, views  # noqa: E402  (orchestra_core puts vendor/ink-server on sys.path)
+from orchestra_core import nest_tree  # noqa: E402
 from orchestra_core import plugin_page  # noqa: E402
 from orchestra_core import project_key as pkey  # noqa: E402
 from orchestra_core import provenance  # noqa: E402
@@ -228,6 +229,7 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 '/api/runs': lambda: {'runs': views.list_runs(data_dir, only)},
                 '/api/run': lambda: views.run_detail(data_dir, one('session'), one('run')),
                 '/api/costs': lambda: views.costs(data_dir, only),
+                '/api/nest': lambda: nest_tree.tree(data_dir, only, project=project),
                 '/api/plan-limits': plan_limits_view,
                 '/api/measurements': lambda: views.measurements(data_dir),
                 '/api/activity': lambda: {'events': views.activity(data_dir, describe, only)},
