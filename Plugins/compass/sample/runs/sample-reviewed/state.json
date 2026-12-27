@@ -1,0 +1,11 @@
+{"run_id": "sample-reviewed", "pack": "compass:challenge", "project": null, "status": "pass",
+ "started": "2026-03-10T09:00:00Z", "finished": "2026-03-10T09:04:00Z", "error": null,
+ "result": {"spec": "{root}/docs/specs/shared-shopping-list.md", "rejected": 0, "counts": {"critical": 1, "medium": 1, "low": 0},
+  "findings": [
+   {"level": "critical", "kind": "untestable", "title": "Showing on other devices has no time limit",
+    "quote": "An item added on one device shows on the others.", "section": "Acceptance criteria",
+    "blurb": "Nobody can say when this has failed.", "fix": "Say within how long it shows.", "needs_decision": false},
+   {"level": "medium", "kind": "open-question", "title": "Editing apart is not decided",
+    "quote": "What happens when two people edit the same item without a connection?", "section": "Open questions",
+    "blurb": "The offline criterion depends on the answer.", "needs_decision": true}
+  ]}}

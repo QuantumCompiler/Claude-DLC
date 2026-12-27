@@ -1,0 +1,3 @@
+{"run_id": "sample-unfinished", "pack": "compass:challenge", "project": null, "status": "fail",
+ "started": "2026-03-11T10:00:00Z", "finished": "2026-03-11T10:01:00Z", "error": "The required agent challenge failed.",
+ "result": {"run_dir": "{root}/none", "spec": "{root}/docs/specs/weekly-meal-plan.md", "keep": false}}
