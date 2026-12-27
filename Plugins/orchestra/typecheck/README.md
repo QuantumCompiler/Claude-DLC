@@ -8,4 +8,4 @@ app. Refresh it when the app moves on: the engine writes the folder when a mod l
 app/node_modules/.bin/tsc -p typecheck/tsconfig.json     # from Plugins/orchestra, after `npm ci` in app
 ```
 
-CI runs this on every pull request that touches Orchestra (`.github/workflows/orchestra-typecheck.yml`).
+`python3 scripts/ci.py run <n>` runs this on every pull request that touches Orchestra.
