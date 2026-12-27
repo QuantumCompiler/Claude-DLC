@@ -15,7 +15,7 @@ scripts/install.sh --all
 | Flag | Installs |
 | --- | --- |
 | `--skills` | Links every folder in `Skills/` into `~/.claude/skills` |
-| `--plugins` | Adds each plugin in `Plugins/` as a marketplace and installs it at user scope |
+| `--plugins` | Adds each plugin in `Plugins/` (Orchestra, Atelier, Charter, Compass, Foundry) as a marketplace and installs it at user scope, Orchestra first |
 | `--mcps` | Checks out any missing submodule in `MCP/`, then registers each server with Claude Code at user scope |
 | `--all` | All three |
 | `--dry-run` | Prints what would run and changes nothing |
@@ -76,8 +76,9 @@ Run a skill with `/<skill-name>`, or let Claude pick it up from its description.
 
 | Plugin | What it does |
 | --- | --- |
-| [orchestra](Plugins/orchestra/) | Lowers the API bill for long coding work by moving reading and drafting onto cheaper Claude models, and measures the result in dollars. Shows the role running now in the status line; a settings page (`/orchestra:settings`). Version 0.1.3. See its [README](Plugins/orchestra/README.md). |
-| [charter](Plugins/charter/) | Builds a project's Project Atlas, one page published as a Claude artifact, from the project's own files or tracker. Commands: `/charter:create`, `/charter:run`, `/charter:info`. See its [README](Plugins/charter/README.md) and the [design](docs/project-atlas-design.md). |
+| [orchestra](Plugins/orchestra/) | Lowers the API bill for long coding work by moving reading and drafting onto cheaper Claude models, and measures the result in dollars. Shows the role running now in the status line; a settings page (`/orchestra:settings`). See its [README](Plugins/orchestra/README.md). |
+| [charter](Plugins/charter/) | The Program Manager: tickets, releases and status. Builds a project's Project Atlas, one page published as a Claude artifact, from the project's own files or tracker. Commands: `/charter:create`, `/charter:run`, `/charter:info`. See its [README](Plugins/charter/README.md) and the [design](docs/project-atlas-design.md). |
+| [compass](Plugins/compass/) | The Product Manager, on Orchestra: writes and reviews specs, proposes a strategy and roadmap, researches topics with sources and digests feedback files. Commands: `/compass:run`, `/compass:create`, `/compass:info`. See its [README](Plugins/compass/README.md). |
 | [atelier](Plugins/atelier/) | The design persona: writes a ticket's `## Design` section on Orchestra, and gates UI code against Ink (`review_gate = "foundry <routine>\natelier ui-review"`). Commands: `/atelier:create`, `/atelier:review`, `/atelier:info`. See its [README](Plugins/atelier/README.md). |
 | [foundry](Plugins/foundry/) | The engineering team, on Orchestra: implements and ports code with staged agents, and reviews your branch before you open a PR, or someone else's PR (GitHub) or MR (GitLab): a hunter picks review skills, reviewers investigate beyond the diff, and findings come back line by line as Critical, Medium or Low, in the session and the app, where you generate a report from your choices and export it as Markdown or post it as PR/MR comments. Commands: `/foundry:run`, `/foundry:create`, `/foundry:info`. Its web app has a home page with a search over everything and the reviews running now, an archive of every review with its findings, plan and report, a verdict and note on each finding and posting only the ones you add, routines and skills, creating new ones, a store of shared review skills and routines, and settings (with Git access tokens), and a status line. See its [README](Plugins/foundry/README.md). |
 
@@ -93,7 +94,7 @@ claude plugin marketplace add ./Plugins/orchestra
 claude plugin install orchestra@orchestra-local --scope user
 ```
 
-The same two commands with `foundry` install Foundry (add Orchestra first). A plugin loads from its folder, so after editing it run `claude plugin marketplace update <plugin>-local` and start a new session.
+The same two commands with `atelier`, `charter`, `compass` or `foundry` install the others (add Orchestra first). A plugin loads from its folder, so after editing it run `claude plugin marketplace update <plugin>-local` and start a new session.
 
 ## Layout
 

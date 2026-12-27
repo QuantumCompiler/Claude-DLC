@@ -8,7 +8,8 @@
 #   --mcps       The MCP servers in MCP/: missing submodules are checked out,
 #                then each is registered with Claude Code at user scope.
 #   --plugins    The plugins in Plugins/: each folder's marketplace is added
-#                again and its plugins installed at user scope. Also copies
+#                again and its plugins installed at user scope. Orchestra goes
+#                first, since Atelier, Charter, Compass and Foundry need it. Also copies
 #                scripts/orchestra-statusline.sh to ~/.claude/orchestra-statusline.sh,
 #                a status line command whose path survives Orchestra upgrades.
 #   --skills     The skills in Skills/: each is linked into ~/.claude/skills.
@@ -145,8 +146,13 @@ install_plugins() {
   need claude
   check_python
   local dir
-  for dir in "$root"/Plugins/*/; do
+  # Orchestra first: the others depend on it, so it has to be there when they are installed.
+  for dir in "$root"/Plugins/orchestra/ "$root"/Plugins/*/; do
     dir="${dir%/}"
+    if [[ "$dir" == "$root/Plugins/orchestra" ]]; then
+      [[ -n "${orchestra_done:-}" ]] && continue
+      orchestra_done=1
+    fi
     if [[ -f "$dir/.claude-plugin/marketplace.json" ]]; then
       install_marketplace "$dir"
     elif [[ "$(basename "$dir")" == counsel-review ]]; then
