@@ -15,7 +15,7 @@ function ReviewBelow({ review }: { review: Review }) {
       <Stack row wrap align="center" gap={2}>
         <h3>Review</h3>
         <ReviewResult review={review} />
-        {day && <span className="dim small">{day}</span>}
+        {day && <span className="dim small nowrap">{day}</span>}
       </Stack>
       {review.state === 'not-reviewed' && (
         <EmptyState title="Not reviewed">Run the review with <code>/compass:run</code>.</EmptyState>

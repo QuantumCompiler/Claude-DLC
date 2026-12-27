@@ -63,7 +63,7 @@ function ResearchTopic({ project, id }: { project: string; id: string }) {
           <Card className="document">
             <Stack gap={3}>
               <h2>{topic.title}</h2>
-              <p className="path">{topic.path}{topic.date && ` · ${topic.date}`}</p>
+              <p className="path">{topic.path}{topic.date && <> · <span className="nowrap">{topic.date}</span></>}</p>
               {topic.error
                 ? <Failed onRetry={load.retry}>{topic.error}</Failed>
                 : topic.parsed
@@ -87,7 +87,7 @@ export function Research({ project, selected }: { project: Project; selected: st
           <Desk rows={[...listing.research].sort((a, b) => b.date.localeCompare(a.date))} heading="Topic" caption="Research topics"
             backLabel="All topics" selected={selected} onSelect={id => go('research', id)}
             columns={[
-              { key: 'date', header: 'Date', cell: r => <span className="dim">{r.date}</span> },
+              { key: 'date', header: 'Date', cell: r => <span className="dim nowrap">{r.date}</span> },
               { key: 'claims', header: 'Claims', numeric: true, cell: r => r.claims ?? '—' },
             ]}
             document={r => <ResearchTopic project={listing.key} id={r.id} />} />
