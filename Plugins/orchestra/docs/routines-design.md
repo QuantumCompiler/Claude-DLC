@@ -343,7 +343,37 @@ and `_`, unique) and exactly one of `run`, `agent`, `check`, `ask` or `pack`, an
 `for_each` (`"<earlier id>.outputs"`, which implies that id in `needs`), `input` (string values; `run`, `agent` and
 `pack` only), `tier` (`cheap` by default, or `strong`; `agent` only), `on_fail` (`stop` by default, or `continue`),
 `unless` (below), `optional` (`run` and `pack` only, below), `check_timeout` (30 to 14400 seconds, 600 by default;
-`check` only) and, on an `ask` step, `options` or `options_from` (below).
+`check` only), `items` (`true` only; `check` only, below) and, on an `ask` step, `options` or `options_from` (below).
+
+**A check step that lists items (0.99.0).** `items = true` on a `check` step makes its outputs a list the step states
+itself: the last non-empty line that its commands printed on standard output, which must be a JSON array of non-empty
+strings. `[]` means none. The line is read from everything printed, also when the step's `{<id>.result}` is cut. The
+items keep their order, exact repeats are dropped, and `for_each` takes them in its usual numeric order. The step fails,
+and its note says why, when a command exits non-zero or does not finish, when nothing was printed, or when the last line
+is not such an array; a failed step lists nothing, so a `for_each` over it is skipped (or never started) and the flow
+fails. These items are also among the flow's outputs, as any step's outputs are. A `for_each` over a step that never
+lists outputs (an `ask` step, or a `check` step without `items`) is refused.
+
+This asks a question only when it is needed. The script prints what needs approval, a `for_each` step runs a flow with
+one `ask` for each item, and with `[]` the flow goes straight on:
+
+```toml
+[[step]]
+id = "decide"
+check = ["python3 scripts/needs-approval.py"]   # prints ["schema/users.sql"], or []
+items = true
+
+[[step]]
+id = "gate"
+for_each = "decide.outputs"
+run = "approve-change"                          # a flow of one step: ask = "Approve the change to {path}?"
+input = { path = "{item}" }
+
+[[step]]
+id = "ship"
+needs = ["gate"]
+check = ["scripts/ship.sh"]
+```
 
 **A job pack as a step (0.92.0).** `pack = "<persona>:<job>"` runs a persona's job pack on the engine, as a persona's
 review gate does. Only a persona that is installed and in `personas.enabled` may be named. `input` is written as the
@@ -369,7 +399,7 @@ children of the step, with the step's `input` as the child's inputs. `agent` is 
 named implementation skill (its Rules and Inventory sections, then the input as `## <key>` sections), on the implementation pack's draft
 agent for `cheap` and its strong draft agent for `strong`; a failed attempt is tried once more, and its outputs are the
 files `git status` shows as changed by it. `check` runs each command in the repository and stops at the first that
-fails. `ask` pauses the run.
+fails; it has outputs only with `items = true`. `ask` pauses the run.
 
 **A step that falls back (0.76.0).** `else_run = "<persona>:<routine>"` goes with `run`: when `run` cannot be loaded (its
 persona is not installed or not in `personas.enabled`, or it has no such routine) the step runs `else_run`. The choice is

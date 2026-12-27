@@ -5,8 +5,10 @@ temporary folders; CLAUDE_HUB_DIR points into one of them, so nothing reaches ~/
 """
 
 import functools
+import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -284,12 +286,12 @@ class RunTest(FlowCase):
         self.assertEqual(row["result"], "fail")
 
     def test_no_items_passes_with_nothing_done(self):
-        self.routine("e", flow_of('id = "a"\ncheck = ["true"]', 'id = "b"\nneeds = ["a"]\nfor_each = "a.outputs"\n'
-                                  'check = ["false"]'))
+        self.routine("e", flow_of('id = "a"\ncheck = ["echo \'[]\'"]\nitems = true',
+                                  'id = "b"\nneeds = ["a"]\nfor_each = "a.outputs"\ncheck = ["false"]'))
         state = self.run_flow("e")
         self.assertEqual(state["status"], "pass")
         self.assertIn("nothing to repeat over", self.node(state, "b")["note"])
-        self.assertEqual(self.check_calls, ["true"])
+        self.assertEqual(self.check_calls, ["echo '[]'"])
 
     def test_for_each_repeats_in_numeric_order(self):
         self.routine("n", flow_of('id = "make"\nagent = "writer"',
@@ -532,6 +534,171 @@ class RunTest(FlowCase):
         state = flows.load(self.data, rid)
         self.assertEqual(state["status"], "fail")
         self.assertIn("ValueError: bad", state["tree"]["note"])
+
+
+def items_check(cmd: str, id_: str = "decide", extra: str = "") -> str:
+    """A check step with `items` that runs `cmd` (a JSON string is also a TOML string)."""
+    return f'id = "{id_}"\ncheck = [{json.dumps(cmd)}]\nitems = true{extra}'
+
+
+class ItemsTest(FlowCase):
+    """A check step with `items`, and the question a flow asks only when that step lists something."""
+
+    AFTER = 'id = "after"\nneeds = ["gate"]\ncheck = ["echo went on"]'
+
+    def gated(self, cmd: str, extra: str = "") -> None:
+        self.routine("approval", flow_of('id = "ok"\nask = "Approve {what}?"'))
+        self.routine("gated", flow_of(
+            items_check(cmd, extra=extra),
+            'id = "gate"\nfor_each = "decide.outputs"\nrun = "approval"\ninput = { what = "{item}" }', self.AFTER))
+
+    def answer(self, run_id: str, text: str) -> dict:
+        with unittest.mock.patch.object(flows, "launch"):
+            return flows.resume(self.data, run_id, text)
+
+    def real_diff(self) -> str:
+        """A command that lists the changed files under Sources."""
+        script = self.base / "changed.py"
+        script.write_text('import json, subprocess\n'
+                          'out = subprocess.run(["git", "diff", "--name-only", "HEAD", "--", "Sources"],\n'
+                          '                     capture_output=True, text=True, check=True).stdout\n'
+                          'print("compared with HEAD")\n'
+                          'print(json.dumps(out.splitlines()))\n')
+        return f"{shlex.quote(sys.executable)} {shlex.quote(str(script))}"
+
+    def test_a_change_outside_the_folder_goes_through_without_asking(self):
+        self.gated(self.real_diff())
+        (self.repo / "README.md").write_text("# Changed\n")
+        state = self.run_flow("gated")
+        self.assertEqual(state["status"], "pass", flows.report_text(state))
+        self.assertIsNone(state["question"])
+        self.assertEqual(self.node(state, "decide")["outputs"], [])
+        self.assertIn("nothing to repeat over", self.node(state, "gate")["note"])
+        self.assertEqual(self.node(state, "after")["status"], "pass")
+
+    def test_a_change_inside_the_folder_stops_at_the_question_until_yes(self):
+        cmd = self.real_diff()
+        self.gated(cmd)
+        (self.repo / "Sources" / "Sampler.swift").write_text("struct Sampler { var x = 1 }\n")
+        rid = self.make("gated")
+        state = self.go(rid)
+        self.assertEqual(state["status"], "paused", flows.report_text(state))
+        self.assertEqual(state["question"], {"path": "gate[1]/ok", "text": "Approve Sources/Sampler.swift?"})
+        self.assertEqual(self.node(state, "after")["status"], "pending")
+        self.assertEqual(self.check_calls, [cmd])
+        self.answer(rid, "yes")
+        state = self.go(rid)
+        self.assertEqual(state["status"], "pass", flows.report_text(state))
+        self.assertEqual(self.node(state, "gate[1]/ok")["answer"], "yes")
+        self.assertEqual(self.check_calls, [cmd, "echo went on"])  # the deciding step is not run again
+
+    def test_every_item_is_asked_and_no_declines_the_flow(self):
+        self.gated("""echo '["a", "b"]'""")
+        rid = self.make("gated")
+        self.go(rid)
+        self.answer(rid, "yes")
+        state = self.go(rid)
+        self.assertEqual((state["status"], state["question"]["path"]), ("paused", "gate[2]/ok"))
+        self.assertEqual(self.node(state, "after")["status"], "pending")
+        state = self.answer(rid, "no")
+        self.assertEqual(state["status"], "stopped")
+        self.assertEqual(self.node(state, "after")["status"], "pending")
+        with self.assertRaisesRegex(flows.FlowError, "declined"):
+            flows.resume(self.data, rid, None)
+
+    def test_the_list_keeps_its_order_drops_repeats_and_ignores_standard_error(self):
+        self.routine("list", flow_of(items_check("""echo first; echo '["b", "a", "b"]'; echo; echo warn >&2""")))
+        state = self.run_flow("list")
+        self.assertEqual(state["status"], "pass", flows.report_text(state))
+        self.assertEqual(self.node(state, "decide")["outputs"], ["b", "a"])
+
+    def test_the_list_is_read_from_output_longer_than_the_kept_result(self):
+        code = f"print('x' * {flows.RESULT_MAX + 10}); print('[\"a\"]')"
+        self.routine("long", flow_of(items_check(f"{shlex.quote(sys.executable)} -c {shlex.quote(code)}")))
+        state = self.run_flow("long")
+        self.assertTrue(self.node(state, "decide")["result"].endswith(flows.RESULT_CUT))
+        self.assertEqual(self.node(state, "decide")["outputs"], ["a"])
+
+    def assert_failed_without_skipping(self, state: dict, why: str) -> None:
+        self.assertEqual(state["status"], "fail", flows.report_text(state))
+        self.assertIsNone(state["question"])
+        decide = self.node(state, "decide")
+        self.assertEqual((decide["status"], decide["outputs"]), ("fail", []))
+        self.assertIn(why, decide["note"])
+        self.assertNotIn("echo went on", self.check_calls)
+
+    def test_a_step_that_cannot_say_fails(self):
+        nothing, not_array, bad_entry = "printed nothing", "not a JSON array", "non-empty string"
+        cases = [
+            ("""echo '["a"]'; exit 1""", "failed (exit 1)"),
+            ("""echo '[]'; exit 1""", "failed (exit 1)"),
+            ("true", nothing),
+            ("""echo '["a"]' >&2""", nothing),
+            ("echo not json", not_array),
+            ("""echo '"a"'""", not_array),
+            ("""echo '{"a": 1}'""", not_array),
+            ("""echo '["a"]'; echo done""", not_array),
+            ("echo '[1]'", bad_entry),
+            ("""echo '["a", ""]'""", bad_entry),
+            ("""echo '["  "]'""", bad_entry),
+            ("""printf '%s\\n' '["\\u0000"]'""", bad_entry),
+            ("""printf '%s\\n' '["\\ud800"]'""", bad_entry),
+        ]
+        for cmd, why in cases:
+            with self.subTest(cmd=cmd):
+                self.gated(cmd)
+                self.check_calls.clear()
+                state = self.run_flow("gated")
+                self.assert_failed_without_skipping(state, why)
+                self.assertEqual(self.node(state, "gate")["status"], "pending")
+
+    def test_a_step_that_does_not_finish_fails(self):
+        self.gated("echo '[]'")
+        state = self.run_flow("gated", check_fn=lambda cmd, cwd, timeout, env=None: (None, "stopped after 600 s"))
+        self.assert_failed_without_skipping(state, "not finished")
+
+    def test_on_fail_continue_skips_the_question_and_still_fails(self):
+        self.gated("echo nothing-to-read", extra='\non_fail = "continue"')
+        state = self.run_flow("gated")
+        self.assert_failed_without_skipping(state, "not a JSON array")
+        self.assertEqual([self.node(state, i)["status"] for i in ("gate", "after")], ["skipped", "skipped"])
+
+    def test_a_repeated_step_with_items_lists_what_its_children_list(self):
+        source = items_check("""echo '["a", "b"]'""")
+        each = """printf '["%s.x", "same"]\\n' {item}"""
+        self.routine("each", flow_of(source, items_check(each, "more", '\nfor_each = "decide.outputs"')))
+        state = self.run_flow("each")
+        self.assertEqual(self.node(state, "more")["outputs"], ["a.x", "same", "b.x"])
+        each = """test {item} = a && echo '["a"]'"""
+        self.routine("part", flow_of(source, items_check(each, "more", '\nfor_each = "decide.outputs"')))
+        state = self.run_flow("part")
+        self.assertEqual(state["status"], "fail")
+        self.assertEqual(self.node(state, "more")["outputs"], [])
+
+    def test_what_is_refused(self):
+        after = 'id = "b"\nfor_each = "a.outputs"\ncheck = ["true"]'
+        cases = [
+            (('id = "a"\ncheck = ["true"]', after), "never lists outputs"),
+            (('id = "a"\nask = "x"', after), "never lists outputs"),
+            (('id = "a"\ncheck = ["true"]\nitems = false',), "can only be true"),
+            (('id = "a"\ncheck = ["true"]\nitems = 1',), "can only be true"),
+            (('id = "a"\ncheck = ["true"]\nitems = "true"',), "can only be true"),
+            (('id = "a"\nask = "x"\nitems = true',), "goes only with check"),
+            (('id = "a"\nagent = "writer"\nitems = true',), "goes only with check"),
+        ]
+        for steps, why in cases:
+            with self.subTest(steps=steps):
+                self.routine("no", flow_of(*steps))
+                problems = routines.check(self.repo, self.data, "no")
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(why, problems[0])
+                with self.assertRaisesRegex(flows.FlowError, why):
+                    self.make("no")
+
+    def test_show_names_the_key(self):
+        self.gated("echo '[]'")
+        self.assertIn("items     true", routines.show("gated", self.repo, self.data))
+        self.assertEqual(routines.check(self.repo, self.data, "gated"), [])
 
 
 class BuildStepTest(FlowCase):

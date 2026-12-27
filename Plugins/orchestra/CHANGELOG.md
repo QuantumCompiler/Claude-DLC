@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.99.0
+
+- **A check step can list items, so a flow asks only when it needs to.** `items = true` on a flow's `check` step makes its outputs the JSON array of non-empty strings on the last line of its standard output. A `for_each` step over them can run a flow with an `ask`; with `[]` there is no question and the flow goes on. The items also appear among the flow's outputs.
+- **A step that cannot say fails:** a command that exits non-zero or does not finish, nothing printed, or a last line that is not such an array. A failed step lists nothing, so the steps over it do not pass.
+- **`for_each` over a step that never lists outputs is refused** (an `ask` step, or a `check` step without `items`), by `routines check` and at flow start. Before, the step passed with nothing to repeat over. A routine that does this has to change.
+
 ## 0.98.0
 
 - **A routine or flow key that requires Foundry's review.** `review_required = true` in an implementation or flow routine, or `--require-review` on the build start. A flow's key applies to every implementation step below it, nested flows included.

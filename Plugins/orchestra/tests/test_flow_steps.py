@@ -259,7 +259,7 @@ class NotRun(Case):
 
     def test_else_run_is_not_reported_as_run_when_nothing_ran(self):
         self.routine("real", flow_of('id = "x"\ncheck = ["true"]'))
-        self.routine("f", flow_of('id = "none"\ncheck = ["true"]',
+        self.routine("f", flow_of('id = "none"\ncheck = ["echo \'[]\'"]\nitems = true',
                                   'id = "a"\nfor_each = "none.outputs"\nrun = "ghost"\nelse_run = "real"'))
         note = self.node(self.run_flow("f"), "a")["note"]
         self.assertIn("nothing to repeat over", note)

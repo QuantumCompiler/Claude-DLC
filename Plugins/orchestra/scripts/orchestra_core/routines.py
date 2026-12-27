@@ -39,7 +39,7 @@ STANDING_KEYS = {"name": True, "covers": True}
 # A flow routine: its own keys, and the keys of one [[step]] table.
 FLOW_KEYS = ("name", "kind", "description", "budget_usd", "owns", "gate_fix_levels", "review_required", "step")
 STEP_KEYS = ("id", "run", "else_run", "agent", "check", "ask", "options", "options_from", "needs", "for_each", "input",
-             "tier", "on_fail", "check_timeout", "pack", "unless", "optional")
+             "tier", "on_fail", "check_timeout", "pack", "unless", "optional", "items")
 STEP_DOES = ("run", "agent", "check", "ask", "pack")
 STEP_ID_RE = re.compile(r"[A-Za-z0-9_-]+")
 FOR_EACH_RE = re.compile(r"([A-Za-z0-9_-]+)\.outputs")
@@ -319,6 +319,12 @@ def _parse_flow(data: dict, where: str) -> None:
             if "check" not in source or "for_each" in source:
                 raise RoutineError(f"'options_from' of step {s['id']!r} in flow routine {name!r}{where} must name a "
                                    "check step without for_each.")
+        if "for_each" in s:
+            source = steps[seen.index(FOR_EACH_RE.fullmatch(s["for_each"]).group(1))]
+            if "ask" in source or ("check" in source and "items" not in source):
+                raise RoutineError(f"'for_each' of step {s['id']!r} in flow routine {name!r}{where} names step "
+                                   f"{source['id']!r}, which never lists outputs: an ask step has none, and a check "
+                                   "step has them only with items = true.")
         seen.append(s["id"])
 
 
@@ -353,6 +359,11 @@ def _step(s: dict, i: int, earlier: list[str], flow: str, where: str) -> None:
     if "check" in s and (not isinstance(s["check"], list) or not s["check"]
                          or not all(isinstance(x, str) and x.strip() for x in s["check"])):
         raise RoutineError(f"'check' in {here} must be a non-empty list of command strings.")
+    if "items" in s:
+        if "check" not in s:
+            raise RoutineError(f"'items' in {here} goes only with check.")
+        if s["items"] is not True:
+            raise RoutineError(f"'items' in {here} can only be true.")
     if "else_run" in s and "run" not in s:
         raise RoutineError(f"'else_run' in {here} goes only with run.")
     if "options" in s:
@@ -844,6 +855,8 @@ def show(name: str, project: Path | None, data_dir: Path, files: list[str] | Non
             else:
                 what = f"ask {s['ask']}"
             lines.append(f"  {s['id']}: {what}")
+            if s.get("items"):
+                lines.append("      items     true")
             if s.get("options"):
                 lines.append(f"      options   {', '.join(s['options'])}")
             if s.get("options_from"):
