@@ -1,0 +1,13 @@
+# Ink's version and CHANGELOG, written by a script in every Ink change: no model, and no persona, so it may write
+# Ink/package.json where a persona's own steps may not. Inputs: summary (what changed, one or two sentences) and
+# breaking ("yes" for a removed or renamed token or export or a changed prop, else "no").
+name = "ink-version"
+kind = "flow"
+description = "Raise Ink's version and write Ink/CHANGELOG.md, with no model"
+
+[[step]]
+id = "version"
+check = [
+  "python3 .claude/orchestra/checks/ink_release.py version --summary {summary} --breaking {breaking}",
+  "python3 .claude/orchestra/checks/ink_release.py check",
+]

@@ -1,0 +1,23 @@
+# Orchestra's copy of Ink, after an Ink change: the check copies Ink in and holds the version to account.
+# Run by the flow ink-carriers. Ink's version is raised first, by the flow ink-version.
+name = "ink-sync-orchestra"
+description = "Sync Ink into Orchestra and raise its version and CHANGELOG"
+check = [
+  "python3 .claude/orchestra/checks/ink_release.py sync Plugins/orchestra",
+  "python3 .claude/orchestra/checks/ink_release.py plugin Plugins/orchestra",
+  "(cd Plugins/orchestra/app && npm ci --no-audit --no-fund --loglevel=error && npm run build)",
+  "test -f Plugins/orchestra/app/dist/index.html && grep -q '__TOKEN__' Plugins/orchestra/app/dist/index.html && ! grep -q '<script>' Plugins/orchestra/app/dist/index.html",
+  "(cd Plugins/orchestra && python3 -m unittest discover -s tests)",
+  "(cd Plugins/orchestra && claude plugin validate . && claude plugin test .)",
+]
+check_timeout = 1800
+max_rounds = 2
+inventory = "skip"
+files = [
+  "Plugins/orchestra/.claude-plugin/plugin.json",
+  "Plugins/orchestra/.claude-plugin/marketplace.json",
+  "Plugins/orchestra/CHANGELOG.md",
+  "Ink/package.json",
+  "Ink/CHANGELOG.md",
+]
+notes = "Ink changed (the job says how); Orchestra carries a copy of it. Do three things. 1. Raise Orchestra's version by a patch step in Plugins/orchestra/.claude-plugin/plugin.json and marketplace.json, unless it is already above origin/main's. 2. Add an entry for that version at the top of Plugins/orchestra/CHANGELOG.md, naming the Ink version in Ink/package.json and what changes for Orchestra's user. 3. Only if the change removed or renamed a token or export Orchestra uses, or changed what a prop means: change Orchestra's own code to match. Never edit a vendor/ folder or anything under Ink/: the check copies Ink in."
