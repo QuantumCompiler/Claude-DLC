@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.1
+
+- A design may list the app's `Menu:` and each table's `Columns:`; the mockup check then refuses any other menu item or column, and a direction with no app menu.
+
 ## 1.5.0
 
 - **Ink drift.** The job `atelier ink-drift` reports, by file and line, each raw colour, size or font in the apps and Ink's components, and each element an app may have hand-rolled where Ink has a part, in `docs/design/drift/<date>.md`.

@@ -396,6 +396,9 @@ class Page(HTMLParser):
         self.inputs: set[str] = set()
         self.shape: list[tuple] = []
         self.styles: list[tuple[int, str]] = []
+        self.menu: list[dict] = []  # the items of the app's own menu: .ink-side[data-frame="app"] .ink-item
+        self.heads: list[dict] = []  # table column headings
+        self.framed = False
         self.doctype = self.lang = self.viewport = False
         self.title = ""
 
@@ -437,7 +440,12 @@ class Page(HTMLParser):
         above = [n["tag"] for n in self.stack]
         if "ink-badge" in classes and "details" in above and "td" in above:
             self.bad("a badge inside a <details> in a table cell: a status is shown in the row at every width")
-        node = {"tag": tag, "classes": classes, "state": None}
+        node = {"tag": tag, "classes": classes, "state": None, "text": None,
+                "frame": "ink-side" in classes and first.get("data-frame") == "app"}
+        self.framed = self.framed or node["frame"]
+        if tag == "th" or ("ink-item" in classes and any(n.get("frame") for n in self.stack)):
+            node["text"] = {"line": line, "words": ""}
+            (self.heads if tag == "th" else self.menu).append(node["text"])
         if "data-state" in first:
             node["state"] = {"state": first["data-state"], "id": first.get("id", ""), "line": line, "said": False,
                              "inside": any("mk-states" in n["classes"] for n in self.stack)}
@@ -469,6 +477,9 @@ class Page(HTMLParser):
             self.title += data.strip()
         if data.strip():
             for n in self.stack:
+                # a heading is all its words; a menu item is its first, before any count
+                if n["text"] is not None and (n["tag"] == "th" or not n["text"]["words"]):
+                    n["text"]["words"] += f" {data}"
                 if n["state"]:
                     n["state"]["said"] = True
 
@@ -540,6 +551,34 @@ def page_problems(page: Page, text: str) -> list[tuple[int, str]]:
         why = dead_link(page, href)
         if why:
             out.append((line, f"dead link: {why}"))
+    return out
+
+
+def listed_names(ticket: Path, label: str) -> set[str]:
+    """The names on the `<label>: a, b` lines of the ticket's `## Design`; empty when it has none."""
+    lines = ticket.read_text(encoding="utf-8", errors="replace").splitlines()
+    body = [x.lstrip("> ") for a, b in design_headings(lines) for x in lines[a + 1:b]]
+    found = [m.group(1) for x in body
+             if (m := re.match(rf"\s*(?:[-*] )?\**{label}\**:\**\s*(.+)", x))]
+    return {name(n) for row in found for n in row.split(",") if name(n)}
+
+
+def name(text: str) -> str:
+    """A menu item's or column's name as compared: no backticks, stars, final stop, extra spaces or case."""
+    return " ".join(re.sub(r"[`*]", "", text).split()).rstrip(".").casefold()
+
+
+def design_problems(page: Page, menu: set[str], columns: set[str]) -> list[tuple[int, str]]:
+    """What a direction draws that the design's `Menu:` and `Columns:` lines do not give."""
+    out = []
+    if menu:
+        if not page.framed:
+            out.append((1, "the design lists the app's `Menu:`; draw it as <aside class=\"ink-side\" data-frame=\"app\">"))
+        out += [(i["line"], f"the menu item {one_line(i['words'])!r} is not in the design's `Menu:`")
+                for i in page.menu if name(i["words"]) not in menu]
+    if columns:
+        out += [(h["line"], f"the column {one_line(h['words'])!r} is not in a `Columns:` line of the design")
+                for h in page.heads if name(h["words"]) and name(h["words"]) not in columns]
     return out
 
 
@@ -625,6 +664,9 @@ def check(root: Path, given: str | None) -> list[str]:
                 or p.read_bytes() != standalone(source.read_text(encoding="utf-8", errors="replace"), wanted).encode()):
             bad(f"{base}/dist/{p.name}", 1, "is not what `build` makes of its direction file; run `mockup.py build`")
 
+    ticket = taken.get("ticket") if taken and taken.get("folder") == base else None
+    design = (root / ticket) if ticket and (root / ticket).is_file() else None
+    menu, columns = (listed_names(design, "Menu"), listed_names(design, "Columns")) if design else (set(), set())
     shapes: dict[tuple, str] = {}
     for p in pages:
         rel = f"{base}/{p.name}"
@@ -635,7 +677,7 @@ def check(root: Path, given: str | None) -> list[str]:
             bad(rel, 1, "is not a plain file")
             continue
         page, text = parse(p)
-        for line, what in sorted(set(page_problems(page, text))):
+        for line, what in sorted(set(page_problems(page, text) + design_problems(page, menu, columns))):
             bad(rel, line, what)
         other = shapes.setdefault(tuple(page.shape), p.name)
         if other != p.name:

@@ -14,6 +14,7 @@ applies: Drawing the directions for a ticket's screen
 - Real, specific sample content, no lorem ipsum. All four states designed, each saying what happened and what to do. One primary action per screen.
 - A column the person reads to decide (a status, a result, a level) is shown in the row at every width: under the name on a phone, never only behind a disclosure.
 - A screen inside an existing app draws that app's frame as its code draws it (read the code): the same menu items and pickers, in every direction. Invent no menu item. Add no column or fact that the design and the project's formats do not give.
+- The app's own menu is `<aside class="ink-side" data-frame="app">`. When the design has `Menu:` or `Columns:` lines, draw every menu item and table column from them and no other; the check compares.
 - The directions differ on a phone too, not only on a wide screen.
 - It works at 1440x900, iPhone Duo open both ways (1000x703, 703x1000) and iPhone (393x852), with no page wider than the screen.
 - No script, event attribute, frame or form action; nothing loaded from outside; no `url()` but `url(#id)`. Every link leads to an id in its own page. Do not write `dist/`: `mockup.py build` makes it.

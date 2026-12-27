@@ -10,6 +10,7 @@ applies: Writing a ticket's design section
 - Design with Ink only: name its tokens (`--surface-1`, `--space-4`, `--text-dim`) and components (`Card`, `Table`, `Button`). Never write a raw colour, size or font. If Ink has no part for it, say so as an open question.
 - Every acceptance criterion of the ticket is answered by something in the section. Say only what the ticket and the project's files say; an unknown is an open question for the user.
 - A column the person reads to decide (a status, a result, a level) stays visible at every width; say which column that is.
+- For a screen inside an existing app, a line `Menu: <item>, <item>` names the app's menu items as its code draws them. For each table, a line `Columns: <name>, <name>` names its columns. The mockups may draw no other.
 - Use plain words and short sentences.
 
 ## Review

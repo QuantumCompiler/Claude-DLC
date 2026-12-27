@@ -111,6 +111,25 @@ class Check(Case):
         self.put(page, good.replace('</body>', shown + '</body>'))
         self.assertEqual(self.ok('check'), '0 problem(s)\n')
 
+    def test_menu_items_and_columns_the_design_does_not_list_are_refused(self):
+        self.draw()
+        page = f'{FOLDER}/direction-a.html'
+        good = self.text(page)
+        frame = ('<aside class="ink-side" data-frame="app"><span class="ink-group">App</span>'
+                 '<span class="ink-item"><span>Today</span><span>3</span></span></aside>')
+        table = '<table class="ink-table"><tr><th>Name</th><th>Reviewed</th></tr></table>'
+        self.put(page, good.replace('</body>', frame + table + '</body>'))
+        self.assertEqual(self.ok('check'), '0 problem(s)\n')  # a design with no such line asks nothing
+        self.put(TICKET, self.text(TICKET) + '\n## Design\n\n- Menu: Home\n- **Columns:** `Name`, Last review.\n')
+        self.ok('start', '--job', TICKET)
+        self.put(page, good.replace('</body>', frame + table + '</body>'))
+        self.put(f'{FOLDER}/README.md', README)
+        out = self.problems()
+        self.assertIn("the menu item 'Today' is not in the design", out)
+        self.assertIn("the column 'Reviewed' is not in a `Columns:` line", out)
+        self.assertNotIn("the column 'Name'", out)
+        self.assertIn('draw it as <aside', out)  # direction b has no app menu
+
     def test_the_two_fixtures_pass(self):
         self.draw()
         self.assertEqual(self.ok('check'), '0 problem(s)\n')
