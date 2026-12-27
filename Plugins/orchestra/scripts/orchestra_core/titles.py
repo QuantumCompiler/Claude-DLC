@@ -1,0 +1,63 @@
+"""The titles of nested sessions: `Conductor`, `<Plugin> Lead` and `<Plugin> Drafter - <ticket or short name>
+<Activity>`. Orchestra builds every one; no session makes up its own.
+
+Standard library only, Python 3.9 and later. personas is imported when it is needed, never at import time.
+"""
+
+from __future__ import annotations
+
+MAX_TITLE = 60
+
+# The activity words, by plugin and activity. They ship here until each persona declares its own.
+WORDS = {
+    "foundry": {"implement": "Coding", "port": "Porting", "review": "Reviewing", "fix": "Fixing", "test": "Testing"},
+    "charter": {"write": "Writing", "spec-to-tickets": "Planning", "publish": "Publishing", "fix": "Fixing"},
+    "compass": {"idea-to-spec": "Writing", "spec-review": "Reviewing", "spec-fix": "Fixing",
+                "research": "Researching", "feedback-digest": "Digesting"},
+    "atelier": {"ui-spec": "Designing", "ui-review": "Reviewing", "fix": "Fixing"},
+    "orchestra": {"implement": "Coding", "review": "Reviewing", "fix": "Fixing", "test": "Testing"},
+}
+
+
+class TitleError(ValueError):
+    """A title cannot be built from what was given."""
+
+
+def known() -> str:
+    """Every known activity, as `<plugin>:<activity>`."""
+    return ", ".join(f"{plugin}:{activity}" for plugin, words in WORDS.items() for activity in words)
+
+
+def activity_word(plugin: str, activity: str) -> str:
+    word = WORDS.get(plugin, {}).get(activity)
+    if word is None:
+        raise TitleError(f"{plugin}:{activity} is not a known activity; the known ones are {known()}")
+    return word
+
+
+def plugin_title(plugin: str) -> str:
+    from . import personas
+    return personas.title(plugin)
+
+
+def conductor() -> str:
+    return "Conductor"
+
+
+def lead(plugin: str) -> str:
+    return f"{plugin_title(plugin)} Lead"
+
+
+def drafter(plugin: str, subject, activity: str, number: int = 1, attempt: int = 1, moved_up: bool = False) -> str:
+    """A Drafter's title. `subject` is the ticket or short name: the only part cut to keep within MAX_TITLE."""
+    word = activity_word(plugin, activity)
+    subject = " ".join(str(subject or "").split())
+    if not subject:
+        raise TitleError("a Drafter's title needs a ticket or a short name")
+    suffix = ((f" {number}" if number > 1 else "") + (f" (try {attempt})" if attempt > 1 else "")
+              + (" (Sonnet)" if moved_up else ""))
+    head, tail = f"{plugin_title(plugin)} Drafter - ", f" {word}{suffix}"
+    room = MAX_TITLE - len(head) - len(tail)
+    if room < 1:
+        raise TitleError(f"the title would be longer than {MAX_TITLE} characters")
+    return head + subject[:room].rstrip() + tail

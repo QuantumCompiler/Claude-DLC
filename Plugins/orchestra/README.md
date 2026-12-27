@@ -233,7 +233,7 @@ a small "Open the artifact" link stays for sharing. The atlas's "← Library" li
 `/orchestra:conduct` (or asking for a conductor session) makes a long-lived session run a project as a series of nested sessions. It needs the Claude desktop app's session tools.
 
 - The **conductor** starts the sessions, passes their questions and reports to you and your answers back, and checks their claims (commits, pull requests, CI) with read-only git and `gh` commands before telling you.
-- **One nested session per unit**, directly under the conductor, one at a time unless you ask otherwise. It does all of the unit's work, including fixes in other repositories, using `orchestra:build` (the hidden skill) for each item. It starts no sessions of its own; subagents are fine.
+- **One nested session per unit**, directly under the conductor, one at a time unless you ask otherwise. It does all of the unit's work, including fixes in other repositories, using `orchestra:build` (the hidden skill) for each item. It starts no sessions of its own; subagents are fine. (With nesting on, see [Leads and Drafters](#leads-and-drafters).)
 - **Every question comes from the conductor**, through the question tool. This is how Orchestra works by default, and no setting changes it. Sessions never ask you directly: they send their question, its options and a recommendation to the conductor, which asks you and sends your words back.
 - **Standing permissions are off by default.** While one is off, the conductor asks you each time.
 - **Finished sessions stay** listed under the conductor as the record of their unit, and the conductor starts the next one.
@@ -421,6 +421,27 @@ A line with a value that is not accepted is ignored, so the session can do less,
 **Checking it.** `orchestra.py drafter status` prints `Drafter gate: on`, or `off` with the reason (Orchestra disabled, `ORCHESTRA_GATES=off`, the hooks not registered, or a failed self-test): start no Drafter then. `orchestra.py drafter confirm --job <id>` confirms that exactly one session is marked for the job and prints its area and tools; give a Drafter no work until it does. The gate itself has no switch in settings or the environment. It runs on Python 3.9 too; these two commands need 3.11.
 
 **What it does not do.** It never approves a call: the app's own permission mode still applies to an allowed one. It is the one exception to "no gate blocks the way out": a Drafter cannot ask or send a message, so its way out is its end-of-turn note.
+
+## Leads and Drafters
+
+Off by default. With `nest.enabled` on, `/orchestra:conduct` runs three levels: the conductor starts one **Lead** per plugin for each release or job, and the Lead starts **Drafter** sessions under it. A Drafter only edits files in its area ([Drafter sessions](#drafter-sessions)); the Lead runs the checks, commits, and merges where you have allowed it. The steps are in [references/nest.md](skills/conduct/references/nest.md).
+
+`orchestra.py nest <action>` keeps each plugin's jobs and handover notes in the data folder (`leads/<project>/<plugin>/`, never in the repository), prints the start parameters for a Lead and each Drafter, and records each Drafter's work: its diff, the check's result and the acceptance. It accepts work only when the diff was printed, the check passed, and nothing outside the area changed. It runs no check itself. `nest status` shows what is on.
+
+Orchestra builds the titles: `Conductor`, `<Plugin> Lead`, `<Plugin> Drafter - <ticket or short name> <Activity>`, at most 60 characters.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `nest.enabled` | `false` | Turns Leads and Drafters on |
+| `nest.conductor_family` | `opus` | The model family the conductor is meant to run on |
+| `nest.lead_family` | `sonnet` | The model family of a Lead |
+| `nest.drafter_family` | `sonnet` | The model family of a Drafter |
+| `nest.haiku_kinds` | none | Kinds of work, such as `foundry:implement`, whose Drafters run on Haiku |
+| `nest.drafter_permission_mode` | `acceptEdits` | `acceptEdits` or `default` |
+| `nest.max_rounds` | `2` | Rounds of fixes a Lead sends one Drafter. Not used yet |
+| `nest.parallel_drafters` | `1` | Drafters a Lead may have open at once |
+| `nest.batch_max_jobs` | `8` | The most jobs one Lead takes |
+| `nest.lead_refresh_percent` | `60` | Past this much of its context, a Lead takes no new job |
 
 ## Switch one part off
 

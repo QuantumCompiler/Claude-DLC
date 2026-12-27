@@ -1,7 +1,7 @@
 # Design: three levels (Conductor, Lead, Drafter)
 
-Status: study and design, 2026-12-26 (U19). Nothing is built. The tickets are in the queue, release "Nested roles 1.0"
-(109 to 115).
+Status: study and design, 2026-12-26 (U19). Ticket 110's Lead and Drafter parts are built, off by default
+(`nest.enabled`). The tickets are in the queue, release "Nested roles 1.0" (109 to 115).
 
 ## Verdict: works with changes
 
