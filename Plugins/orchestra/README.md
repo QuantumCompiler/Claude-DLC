@@ -95,6 +95,7 @@ Arguments:
 | `--fix-levels <level,level>` | With a review gate: also send Foundry findings at these levels (`critical`, `medium`, `low`) back to a fix round, on top of `playbook.counsel_fix_levels`. It only adds levels |
 | `--require-review` | The run fails, and says why, when Foundry's review does not happen: Foundry is not found, the run is not one-turn, or the last change was not reviewed. It needs a Foundry gate (`--counsel`, or a `## Review gate` or `review_gate` line); without one the run is not started |
 | `--check-timeout <seconds>` | Each check command is stopped after this long and counts as failed. Default: `playbook.check_timeout_s` (1800) |
+| `--ticket <number or file>` | The ticket QA tests. Required when the review gate lists `foundry qa`, refused when it does not |
 
 **Run limits.** `playbook.max_usd` (or `--max-usd`) is the dollar budget: before each stage the runner prices the run's headless stages so far, and a stage that would start at or after the budget is not started; the run ends cleanly, the report says `Why: budget: ...` and shows the spend. Each headless stage starts with at most what is left (`--max-budget-usd`), which Claude Code checks between turns against its own estimate, so a call can end slightly over its limit and the run can end slightly over its cap. A stage stopped at it is not tried again, and a failed attempt's cost counts. Stages run inside the calling session (`playbook.one_turn` off, or no `claude` on PATH) cannot be cut off: there the cap is checked only between stages. `playbook.confirm_step_up` (or `--confirm-step-up`) makes the run pause before the step-up: `implement-wait` prints `PAUSED` and the question, the caller asks the user (a conductor asks the person it works for), then runs `implement-confirm --session <id> --yes` (the run goes on) or `--no` (it ends before the step-up). `--max-rounds` is the per-run fix-round limit; `drive()` also takes `max_usd`, `max_fix_rounds` and `confirm_step_up`. A project file can tighten `playbook.max_usd` and `playbook.confirm_step_up`, but loosening them waits for your yes, as for a gate. `playbook.limits(state)` returns every limit and its use (budget, spend, fix rounds left, step-up and pause) for gates and status views to read.
 
@@ -130,7 +131,7 @@ The run ends with `orchestra.py playbook-report`, whose output is the final repo
 
 ```
 Orchestra implementation report: <title>
-RESULT: pass | pass (last fix not reviewed) | fail | stopped (budget)
+RESULT: pass | pass (last fix not reviewed) | fail | stopped (budget) | stopped (QA could not check)
 Why: <how the run ended>
 Rounds: <n> of <max> fix rounds; reviews: <verdicts>
 Files changed (<n>):
@@ -143,6 +144,8 @@ Report saved: <path>
 ```
 
 `RESULT: pass` means the run finished, its last check passed, and no reviewer issue was left without a fix round. `RESULT: stopped (budget)` means the budget stop ended the run, before its next stage or during one, so the work was not fully reviewed; it is reported so whatever the check says, and the Why and Check lines keep the details. Nothing is committed: that is the caller's decision.
+
+**QA as a build step.** A last line `foundry qa` in the review gate (a routine's `review_gate` or a rules file's `## Review gate`) has Foundry's QA test a ticket in the app once the check, the review and any persona gates have passed. The run needs `--ticket <number or file>` and does not start without it; only one-turn implementations run QA, and any other ends as not passed. QA builds a throwaway commit of the working tree (no ref, branch or index of yours changes). A failed criterion, or a proven Critical or Medium finding, goes to a fix round, back through the check and every review, and QA runs again. Anything else that is not a pass, including a question QA would ask you first, ends the run as `stopped (QA could not check)`. It never answers for you, and it does not run when the branch has someone else's commits. It spends at most what is left of the run's budget and `max_usd` of `.claude/foundry/qa.toml` (else $5). Under nested sessions the Lead runs it (`nest draft --routine <name>`, then `nest qa`).
 
 ### Routines and implementation skills
 
@@ -178,7 +181,7 @@ An **implementation routine** is a TOML file:
 | `skills` | Its implementation skills, by name |
 | `check` | Required. The check commands |
 | `check_timeout`, `max_rounds` | Like `--check-timeout` and `--max-rounds` |
-| `review_gate` | `"foundry <routine>"` (`"counsel-review <routine>"` still works): Foundry reviews the change, its `review` job run on Orchestra's engine. More lines (or `;`) add a persona's gate after it, such as `atelier ui-review`: the persona must list the routine under `gates` in its `persona.json` and have a job pack of that name. Critical and medium findings go back to a fix round, low ones only warn; a gate that cannot run or returns no findings is never a pass. One-turn builds only |
+| `review_gate` | `"foundry <routine>"` (`"counsel-review <routine>"` still works): Foundry reviews the change, its `review` job run on Orchestra's engine. More lines (or `;`) add a persona's gate after it, such as `atelier ui-review`: the persona must list the routine under `gates` in its `persona.json` and have a job pack of that name. Critical and medium findings go back to a fix round, low ones only warn; a gate that cannot run or returns no findings is never a pass. A last line `foundry qa` adds QA (above). One-turn builds only |
 | `gate_fix_levels` | Levels of Foundry findings that also go back to a fix round, such as `["medium"]`. Like `--fix-levels`, it adds to `playbook.counsel_fix_levels` and never removes a level; the setting, this key and the flag add up |
 | `review_required` | `true` only: like `--require-review`, every run of the routine fails when Foundry's review does not happen |
 | `notes` | A paragraph put before the job |

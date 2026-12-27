@@ -414,6 +414,10 @@ def cmd_build_start(args) -> int:
         runner.launch(data_dir, args.session)
         print("  one turn: Orchestra's runner carries out every stage in the background (each agent a headless "
               "session that starts small); this session only waits for the report.")
+        if state.get("qa"):
+            print(f"  QA: Foundry tests ticket {state['qa']['ticket']} in the app after the reviews pass; a failed "
+                  "criterion or a proven Critical or Medium finding goes back to a fix round, and could not check "
+                  "stops the run.")
         for g in state.get("pgates") or []:
             print(f"  review gate: {g['persona']} {g['routine']} runs after the review passes; findings rated "
                   f"{', '.join(g['blocks'])} go back to a fix round, low ones are listed in the report.")
@@ -440,6 +444,8 @@ def cmd_build_start(args) -> int:
         return 0
     if state.get("gate") or state.get("pgates"):
         print("  note: the review gate runs only in one-turn implementations; this run uses Orchestra's own reviewer.")
+    if state.get("qa"):
+        print("  note: QA runs only in one-turn implementations: this run will not end as passed.")
     print(playbook.instruction(state, data_dir))
     return 0
 
@@ -1251,7 +1257,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("nest", help="nested sessions: a Lead's jobs, brief and Drafters (nest.enabled)")
     p.add_argument("action", choices=list(nest.ACTIONS))
     for flag in ("--plugin", "--job", "--ticket", "--name", "--activity", "--area", "--check", "--session-id",
-                 "--nested-under", "--lead", "--branch", "--pr", "--text", "--current", "--path"):
+                 "--nested-under", "--lead", "--branch", "--pr", "--text", "--current", "--path", "--routine"):
         p.add_argument(flag)
     p.add_argument("--findings", help="with round: a short key for each problem, comma-separated")
     p.add_argument("--false-claim", action="store_true", help="with round: the Drafter's note claimed what is not so")
