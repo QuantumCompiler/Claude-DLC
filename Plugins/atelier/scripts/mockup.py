@@ -434,6 +434,9 @@ class Page(HTMLParser):
             self.ids.setdefault(first["id"], line)
         for name, value in attrs:
             self.attribute(tag, name, value or "", line)
+        above = [n["tag"] for n in self.stack]
+        if "ink-badge" in classes and "details" in above and "td" in above:
+            self.bad("a badge inside a <details> in a table cell: a status is shown in the row at every width")
         node = {"tag": tag, "classes": classes, "state": None}
         if "data-state" in first:
             node["state"] = {"state": first["data-state"], "id": first.get("id", ""), "line": line, "said": False,

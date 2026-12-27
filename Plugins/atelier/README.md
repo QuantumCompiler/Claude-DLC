@@ -9,7 +9,7 @@ Orchestra plugin (0.93.0 or later; a dependency in the manifest).
 
 | Command | Does |
 | --- | --- |
-| `/atelier:design` | Design a ticket (writes its `## Design` section on Orchestra), draw mockups to choose between, write flows or interface wording, review usability, or review a change's UI code against Ink and the ticket's design. Bare: asks which |
+| `/atelier:design` | Design a ticket (writes its `## Design` section on Orchestra), draw mockups to choose between, write flows or interface wording, review usability, review a change's UI code against Ink and the ticket's design, or report Ink drift and gaps in Ink's gallery. Bare: asks which |
 | `/atelier:create` | Add the UI gate to a build routine, or change the design format for this project |
 | `/atelier:info` | Prints the routines, the gate and whether Orchestra can run them, then ends |
 
@@ -71,6 +71,22 @@ Critical and medium findings go back to a fix round, and then every gate runs ag
 findings, is never a pass. It runs in one-turn builds. Alone: `/atelier:design`, or
 `python3 scripts/atelier.py ui-review --repo . --base HEAD --ticket docs/queue/tickets/12.md`.
 
+## Drift and gallery reports
+
+Two report-only jobs of script steps, no model. Each writes one report and changes nothing else; a report or a folder
+above it that is a link is refused.
+
+- `atelier ink-drift` scans the UI files (`.css`, `.scss`, `.tsx`, `.ts`, `.jsx`, `.html`) under every folder named
+  `app`, and under `Ink/react/src` (not `node_modules/`, `vendor/`, `dist/`, `build/`, tests, fixtures, or Ink's token
+  and brand files). It lists each raw colour, font and size by file and line, and in apps each element that may be
+  hand-rolled where Ink has a part. Comments are not scanned. The report is `docs/design/drift/<date>.md`.
+- `atelier gallery-check` lists each value Ink exports that the gallery never uses and each token it has no swatch for,
+  in `docs/design/gallery/<date>.md`.
+
+A file that cannot be read is listed as not scanned. The scan reads text, not the running app, so check a finding before
+acting on it. Drift in an app is fixed by that plugin's own build job. Alone: `/atelier:design`, or
+`python3 scripts/reports.py ink-drift --repo <dir>`.
+
 ## The dollar cap
 
 A design run (`atelier:ui-spec`) stops at **$2**, or at your own limit when that is lower (`playbook.max_usd`, else the
@@ -78,7 +94,8 @@ budget gate's `cap_usd`): no stage starts once that much is spent, though a stag
 for one run, give `/atelier:design` the flag, for example `/atelier:design ticket 12 --max-usd 5` (`0` removes
 the cap). Flows, copy and usability review runs stop at $2 too, and a mockup run (`atelier:mockups`) at **$6**,
 the same way. Inside a flow no flag is taken: the steps keep these caps, `screen-design` has $10 in all and
-`design-then-build` $16. The UI gate runs scripts only and costs nothing.
+`design-then-build` $16. The UI gate and the two reports run scripts only and cost
+nothing.
 
 ## Turning it on
 

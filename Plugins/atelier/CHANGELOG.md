@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.5.0
+
+- **Ink drift.** The job `atelier ink-drift` reports, by file and line, each raw colour, size or font in the apps and Ink's components, and each element an app may have hand-rolled where Ink has a part, in `docs/design/drift/<date>.md`.
+- **Gallery check.** The job `atelier gallery-check` reports each Ink export with no gallery page and each token with no swatch, in `docs/design/gallery/<date>.md`.
+- Both are scripts in `scripts/reports.py`: report only, no model. `/atelier:design` has a row for each.
+
+## 1.4.1
+
+From the first real `screen-design` run (ticket 92):
+
+- The mockup check refuses a status badge behind a disclosure in a table cell, which hid review results on a phone.
+- The mockup and design formats say: keep the column a person decides by visible at every width; draw the existing app's frame as its code does, with no invented menu item or column; directions differ on a phone too.
+
 ## 1.4.0
 
 - **Flows.** The routine `atelier:flows` writes `docs/design/flows/<name>.md`: journeys, the screen map and each screen's states, with no invented user. `scripts/docs.py` starts and checks it.

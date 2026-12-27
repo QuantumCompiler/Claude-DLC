@@ -4,6 +4,7 @@
 //
 //   node Ink/scripts/sync.mjs <app folder>           copy Ink in (builds the tokens first)
 //   node Ink/scripts/sync.mjs --check <app folder>   exit 1 when the copy is older than Ink or edited by hand
+//   node Ink/scripts/sync.mjs --check                every folder in Plugins/ (or its app/) that has a vendor/ink
 //
 // With --mod, the same for Ink's mod folder (shared mod code): copies Ink/mod into <plugin folder>/vendor/ink-mod/
 // with its VERSION file. In each file `__PLUGIN__` becomes the plugin's name from its plugin.json (the engine
@@ -35,22 +36,25 @@ const mod = args.includes('--mod')
 const server = args.includes('--server')
 const app = args.find(a => !a.startsWith('--'))
 if (mod && server) { console.error('usage: sync.mjs takes --mod or --server, not both'); process.exit(2) }
-if (!app && (mod || server) && check) {
-  const flag = mod ? '--mod' : '--server'
-  const vendored = mod ? 'ink-mod' : 'ink-server'
+if (!app && check) {
+  const flags = mod ? ['--mod'] : server ? ['--server'] : []
+  const vendored = mod ? 'ink-mod' : server ? 'ink-server' : 'ink'
   const plugins = join(ink, '..', 'Plugins')
-  const carriers = readdirSync(plugins).filter(p => existsSync(join(plugins, p, 'vendor', vendored))).sort()
+  // an app copy sits in the plugin's folder or in its app/; the mod and server copies only in the plugin's
+  const inside = mod || server ? [''] : ['', 'app']
+  const carriers = readdirSync(plugins).sort().flatMap(p => inside.map(sub => join(plugins, p, sub)))
+    .filter(folder => existsSync(join(folder, 'vendor', vendored)))
   let failed = 0
-  for (const p of carriers) {
+  for (const folder of carriers) {
     try {
-      execFileSync(process.execPath, [fileURLToPath(import.meta.url), flag, '--check', join(plugins, p)], { stdio: 'inherit' })
+      execFileSync(process.execPath, [fileURLToPath(import.meta.url), ...flags, '--check', folder], { stdio: 'inherit' })
     } catch { failed += 1 }
   }
   if (!carriers.length) console.error(`${plugins}: no plugin has a vendor/${vendored}`)
   process.exit(failed || !carriers.length ? 1 : 0)
 }
 if (!app) {
-  console.error('usage: sync.mjs [--check] <app folder> | sync.mjs --mod [--check] <plugin folder> | sync.mjs --server [--check] <plugin folder>')
+  console.error('usage: sync.mjs [--check] <app folder> | sync.mjs --check | sync.mjs --mod [--check] <plugin folder> | sync.mjs --server [--check] <plugin folder>')
   process.exit(2)
 }
 const dest = join(resolve(app), 'vendor', mod ? 'ink-mod' : server ? 'ink-server' : 'ink')

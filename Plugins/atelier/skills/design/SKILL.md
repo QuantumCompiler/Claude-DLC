@@ -1,6 +1,6 @@
 ---
 name: design
-description: Use when the user runs /atelier:design, or asks for a ticket's design, a UI spec, mockups or directions for a screen, flows or a screen map, a usability review, interface wording, or a design review of a change or screen. Writes a ticket's `## Design` section, clickable mockups, flows or copy on Orchestra, reviews usability, or checks a change's UI code against Ink and the ticket's design.
+description: Use when the user runs /atelier:design, or asks for a ticket's design, a UI spec, mockups or directions for a screen, flows or a screen map, a usability review, interface wording, a design review of a change or screen, an Ink drift report or a gallery check. Writes a ticket's `## Design` section, clickable mockups, flows or copy on Orchestra, reviews usability, checks a change's UI code against Ink and the ticket's design, or reports drift from Ink.
 ---
 
 # Atelier: design
@@ -17,8 +17,10 @@ In these files `atelier.py <command>` stands for `python3 "${CLAUDE_PLUGIN_ROOT}
 | Usability review | "usability review", "can a person finish this?" | [references/usability-review.md](references/usability-review.md) |
 | Copy | "the wording of this screen", "review the strings" | [references/copy.md](references/copy.md) |
 | Review a change | "review the UI", "check this against Ink", "is this on design?" | [references/ui-review.md](references/ui-review.md) |
+| Ink drift | "ink drift", "where do the apps drift from Ink?" | [references/reports.md](references/reports.md) |
+| Gallery check | "gallery check", "what is missing from the Ink gallery?" | [references/reports.md](references/reports.md) |
 
-With arguments, match them to a row and do it, asking only for what is missing. **Bare:** ask with the question tool which job, with at most four options: a ticket's design first, then mockups, flows and usability review; say that copy and a UI code review can be typed.
+With arguments, match them to a row and do it, asking only for what is missing. **Bare:** ask with the question tool which job, with at most four options: a ticket's design first, then mockups, flows and usability review; say that copy, a UI code review, the Ink drift report and the gallery check can be typed.
 
 Atelier writes a ticket's `## Design` section and files under `docs/design/`, and nothing else: the ticket's header, description and criteria are Charter's, the code is Foundry's.
 

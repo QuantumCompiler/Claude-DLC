@@ -2,7 +2,7 @@
 # All five run, not only the changed one, because some suites compare plugins with each other: Charter's
 # compares its agents and packs with Foundry's and parses its routines with Orchestra's code.
 # Not run here: context-budget.yml (always-loaded text), orchestra-typecheck.yml (the TypeScript app),
-# ink-mod.yml (Ink's own tests and the vendored copies) and counsel-review-store.yml (the store).
+# ink.yml (Ink's build, its tests and the vendored copies) and counsel-review-store.yml (the store).
 name: plugin tests
 
 on:

@@ -248,8 +248,8 @@ bump and a changelog entry; a PR with CI; and a review by someone other than Ate
 - **Atelier is never the only judge.** Foundry's Counsel gate (step 4) reviews every Ink change. Atelier's own
   `ui-review` is **not** used on an Ink change: it checks UI code against Ink, so it would be grading itself. The user
   is the third judge, at step 1, for anything that changes how every plugin looks.
-- **CI is missing today.** `.github/workflows/ink-mod.yml` checks the vendored mod and server copies; nothing runs
-  `npm run build` on a pull request. Step 12a adds that workflow before Atelier writes any Ink.
+- **CI.** `.github/workflows/ink.yml` (ticket 85) runs on a pull request that changes Ink or a vendored copy: the
+  build (tokens, contrast, type check, gallery), Ink's tests and every `sync.mjs --check`.
 - **Atelier never edits a plugin's app.** The user's answer covers Ink, not the apps. Fixing drift in an app is a build
   job in that plugin's own routine (`orchestra`, `foundry`), by that plugin's rules.
 
