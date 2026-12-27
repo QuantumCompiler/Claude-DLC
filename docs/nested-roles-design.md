@@ -272,8 +272,8 @@ skipped, and the Lead says which. Whether the card can be answered from a phone 
 
 A Drafter session has the full toolset and would inherit bypass permissions. Three things limit it:
 
-1. **The Drafter gate (to build), the real limit.** A `PreToolUse` hook for a session whose first line is
-   `[orchestra: drafter]`. It is an **allow list**: `Read`, `Grep`, `Glob`, `Edit`, `Write`, the app's own task-list and
+1. **The Drafter gate, the real limit.** A `PreToolUse` hook for a session whose first prompt opens
+   with `[orchestra: drafter]`. It is an **allow list**: `Read`, `Grep`, `Glob`, `Edit`, `Write`, the app's own task-list and
    wrap-up tools, and the tools its activity declares. **Every other tool is refused**, including `Bash`, `Agent`,
    `SendMessage`, `start_session`, the artifact tools and every MCP tool. Edits outside the job's file area are refused.
    Because it goes by tool name, it does not depend on reading command text. A hook's refusal held in bypass mode in
@@ -524,7 +524,11 @@ another Lead is busy. The Conductor can read a Lead's state with `list_sessions`
   permitted, what done looks like, and the handover files. The Lead copies the quoted block unchanged into each
   Drafter's work message. A summary never replaces it.
 - **First lines.** A Lead's brief opens with `[orchestra: conductor-started session]`, so gates tell it to relay. A
-  Drafter's opens with `[orchestra: drafter]`.
+  Drafter's opens with `[orchestra: drafter]` and its header (`job:`, `area:`, `activity:`). The app delivers a started
+  session's prompt under a Background section and a `Task:` line when the start has background text, so both markers
+  count as the first line or the first line after `Task:`.
+- **Confirmed before work.** A Drafter's first prompt carries no work. The Lead sends it only after
+  `orchestra.py drafter status` says the gate is on and `drafter confirm --job <id>` confirms the mark.
 - **Question.** Lead → Conductor: the question, options, recommendation, job id. The Conductor asks with
   `AskUserQuestion` and returns the answer quoted.
 - **Gate stop.** A Drafter reports it in its note with the gate and call id, and does not retry. The Lead passes both

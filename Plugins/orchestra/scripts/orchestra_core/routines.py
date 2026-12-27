@@ -18,7 +18,7 @@ import subprocess
 import tomllib
 from pathlib import Path
 
-from . import personas
+from . import drafter, personas
 
 PROJECT_DIR = Path(".claude") / "orchestra"
 SKILL_SECTIONS = {"rules": "draft", "files": "files", "inventory": "inventory", "review": "review"}
@@ -722,10 +722,17 @@ def listing(project: Path | None, data_dir: Path) -> str:
 
 
 def show(name: str, project: Path | None, data_dir: Path, files: list[str] | None = None) -> str:
+    # The extra tools a Drafter gets for the persona activity of the same name.
+    pid = persona_of(name)
+    tools = drafter.activity_tools(name) if pid and pid in personas.enabled(project, data_dir) else []
+    extra = [f"  drafter tools  {', '.join(tools)}"] if tools else []
+    if extra and name not in routine_files(project, data_dir):  # an activity of the live session, with no routine file
+        return "\n".join([f"Routine {name} (persona {pid}, no routine file: run in the live session)"] + extra)
     r = load(name, project, data_dir)
     lines = [f"Routine {name} ({r['kind']}, {r['source']}: {r['path']})"]
     if r.get("description"):
         lines.append(r["description"])
+    lines += extra
     if r["kind"] == "conduct":
         for k in CONDUCT_KEYS:
             if k in r and k not in ("name", "kind", "description", "units", "standing"):

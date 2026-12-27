@@ -44,6 +44,7 @@ from orchestra_core import approve  # noqa: E402
 from orchestra_core import automation  # noqa: E402
 from orchestra_core import digest as dg  # noqa: E402
 from orchestra_core import discovery  # noqa: E402
+from orchestra_core import drafter  # noqa: E402
 from orchestra_core import flavor  # noqa: E402
 from orchestra_core import gates  # noqa: E402
 from orchestra_core import mobile  # noqa: E402
@@ -947,6 +948,35 @@ def cmd_routines(args) -> int:
     return 0
 
 
+def cmd_drafter(args) -> int:
+    """Whether the Drafter gate is on (status), and whether one job's session is marked (confirm)."""
+    try:
+        data_dir, loaded = _settings(args)
+        reason = drafter.off_reason(loaded["values"]["enabled"])
+    except (cfg.SettingsError, OSError, ValueError, KeyError) as exc:
+        data_dir, reason = None, f"the settings or data folder cannot be read: {exc}"
+    if args.action == "status":
+        print("Drafter gate: on" if reason is None else f"Drafter gate: off ({reason}). Start no Drafter.")
+        return 0 if reason is None else 1
+    marks = []
+    if reason is not None:
+        why = f"the Drafter gate is off ({reason})"
+    elif not args.job:
+        why = "no job was given (--job <id>)"
+    else:
+        marks = drafter.marks_for(data_dir, args.job)
+        why = f"{len(marks) or 'no'} sessions are marked for job {args.job}"
+    if len(marks) != 1:
+        print(f"Not confirmed: {why}. Give this Drafter no work.")
+        return 1
+    mark = marks[0]
+    print(f"Confirmed: job {args.job} is a Drafter.")
+    print(f"session: {mark['session']}")
+    print(f"areas:   {', '.join(mark['areas']) or 'none (no edits)'}")
+    print(f"tools:   {', '.join(mark['tools']) or 'no extra tools'}")
+    return 0
+
+
 def cmd_verify(args) -> int:
     """A conduct routine's checks, in one call: each command with its {placeholders} filled in."""
     data_dir, project = cfg.resolve_data_dir(args.data), _project(args)
@@ -1146,6 +1176,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("action", nargs="?", default="list", choices=["list", "show", "check"])
     p.add_argument("name", nargs="?")
     p.add_argument("--files", help="with show: which skills apply to these files (comma-separated)")
+    p = sub.add_parser("drafter", help="whether the Drafter gate is on, and whether a job's session is marked")
+    p.add_argument("action", choices=["status", "confirm"])
+    p.add_argument("--job", help="with confirm: the job id in the Drafter's marker header")
     p = sub.add_parser("verify", help="run a conduct routine's checks in one call")
     p.add_argument("--routine", required=True)
     p.add_argument("--set", action="append", default=[], metavar="KEY=VALUE")
@@ -1272,7 +1305,8 @@ def main(argv: list[str] | None = None) -> int:
                 "flow-report": cmd_flow_report,
                 "playbook-next": cmd_playbook_next, "tune": cmd_tune, "why": cmd_why,
                 "app-data": cmd_app_data, "statusbar": cmd_statusbar, "mobile": cmd_mobile, "probe": cmd_probe, "conduct": cmd_conduct, "routines": cmd_routines, "verify": cmd_verify, "info": cmd_info, "settings": cmd_settings, "servers": cmd_servers,
-                "flavor": cmd_flavor, "model-for": cmd_model_for, "models": cmd_models}
+                "flavor": cmd_flavor, "model-for": cmd_model_for, "models": cmd_models,
+                "drafter": cmd_drafter}
     try:
         return handlers[args.command](args)
     except (cfg.SettingsError, ledger.LedgerError, models.ModelError) as exc:
