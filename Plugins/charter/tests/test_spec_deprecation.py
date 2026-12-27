@@ -1,5 +1,6 @@
-"""Ticket 74: idea-to-publish step 1 follows Compass; Charter's spec copy is deprecated but works; descriptions say Program."""
-import json, os, pathlib, shutil, sys, tempfile, unittest
+"""Ticket 81: Charter's own spec writer is removed. With Compass on, the flow and the old name reach Compass; with it
+off, both say to turn it on. Descriptions say Program Manager (ticket 74)."""
+import json, os, pathlib, shutil, subprocess, sys, tempfile, unittest
 from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -7,8 +8,10 @@ PLUGINS = ROOT.parent
 sys.path.insert(0, str(PLUGINS / 'orchestra' / 'scripts'))
 from orchestra_core import flows, personas, routines  # noqa: E402
 
+TURN_ON = 'Writing a spec needs Compass: turn it on by adding `compass` to the setting `personas.enabled`.'
 
-class Step1(unittest.TestCase):
+
+class Removal(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
         base = pathlib.Path(tmp.name); self.beside = base / 'plugins'; self.beside.mkdir()
@@ -22,20 +25,40 @@ class Step1(unittest.TestCase):
                   mock.patch.dict(os.environ, {'CLAUDE_CONFIG_DIR': str(self.cfg)})):
             p.start(); self.addCleanup(p.stop)
 
-    def step1(self, enabled, compass=True):
+    def setting(self, enabled, compass=True):
         if compass: shutil.copytree(PLUGINS / 'compass', self.beside / 'compass', ignore=shutil.ignore_patterns('node_modules', 'tests', '.git'), dirs_exist_ok=True)
         (self.data / 'settings.json').write_text(json.dumps({'personas.enabled': enabled}))
-        table = flows.graph('charter:idea-to-publish', self.project, self.data, {'flows.max_depth': 5})
-        return table['charter:idea-to-publish']['step'][0]['run']
 
-    def test_compass_enabled_runs_compass(self):
-        self.assertEqual(self.step1(['charter', 'compass']), 'compass:idea-to-spec')
+    def flow(self):
+        return flows.graph('charter:idea-to-publish', self.project, self.data, {'flows.max_depth': 5})
 
-    def test_compass_installed_but_off_runs_charters_own(self):
-        self.assertEqual(self.step1(['charter']), 'charter:idea-to-spec')
+    def old_name(self):
+        return routines.load('charter:idea-to-spec', self.project, self.data)
 
-    def test_compass_not_installed_runs_charters_own(self):
-        self.assertEqual(self.step1(['charter', 'compass'], compass=False), 'charter:idea-to-spec')
+    def test_with_compass_on_the_flow_starts_with_compass(self):
+        self.setting(['charter', 'compass'])
+        self.assertEqual(self.flow()['charter:idea-to-publish']['step'][0]['run'], 'compass:idea-to-spec')
+
+    def test_with_compass_on_the_old_name_resolves_with_a_notice(self):
+        self.setting(['charter', 'compass'])
+        r = self.old_name()
+        self.assertEqual(r['name'], 'compass:idea-to-spec')
+        self.assertEqual(r['alias'], {'from': 'charter:idea-to-spec', 'to': 'compass:idea-to-spec'})
+        self.assertIn('compass:idea-to-spec', r['notice'])
+
+    def refused(self):
+        for call, error in ((self.flow, flows.FlowError), (self.old_name, routines.RoutineError)):
+            with self.assertRaises(error) as ctx:
+                call()
+            self.assertIn('compass', str(ctx.exception))
+
+    def test_compass_installed_but_off_is_refused_by_name(self):
+        self.setting(['charter'])
+        self.refused()
+
+    def test_compass_not_installed_is_refused_by_name(self):
+        self.setting(['charter', 'compass'], compass=False)
+        self.refused()
 
     def test_later_steps_read_the_spec_from_step_outputs(self):
         flow = (ROOT / 'routines/idea-to-publish.toml').read_text()
@@ -47,15 +70,20 @@ class Step1(unittest.TestCase):
 class Words(unittest.TestCase):
     def read(self, rel): return (ROOT / rel).read_text()
 
-    def test_copies_are_marked_deprecated_and_still_there(self):
-        self.assertIn('DEPRECATED', self.read('routines/idea-to-spec.toml'))
-        self.assertIn('deprecated', self.read('implementation-skills/spec-format.md'))
-        self.assertIn('Deprecated', self.read('skills/run/references/spec.md'))
+    def test_the_removed_files_are_gone(self):
+        for rel in ('routines/idea-to-spec.toml', 'implementation-skills/spec-format.md', 'skills/run/references/spec.md'):
+            self.assertFalse((ROOT / rel).exists(), rel)
 
-    def test_run_spec_row_points_to_compass_with_a_way_without_it(self):
+    def test_draft_check_specs_is_refused(self):
+        r = subprocess.run([sys.executable, str(ROOT / 'scripts/atlas.py'), 'draft-check', 'specs'], capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('invalid choice', r.stderr)
+
+    def test_the_skills_say_to_turn_compass_on(self):
+        for rel in ('skills/run/SKILL.md', 'skills/run/references/idea-to-publish.md'):
+            self.assertIn(TURN_ON, self.read(rel), rel)
         row = [l for l in self.read('skills/run/SKILL.md').splitlines() if l.startswith('| Write a spec')][0]
-        self.assertIn('/compass:run', row); self.assertIn('references/spec.md', row)
-        self.assertIn('Otherwise', self.read('skills/run/references/spec.md'))
+        self.assertIn('/compass:run', row)
 
     def test_program_manager_in_readme_info_and_description(self):
         for rel in ('README.md', 'skills/info/SKILL.md', '.claude-plugin/plugin.json', '.claude-plugin/marketplace.json'):

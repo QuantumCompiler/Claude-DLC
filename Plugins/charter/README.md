@@ -2,7 +2,7 @@
 
 Charter is the Program Manager. It keeps a project's tickets, releases and status, and builds the Project Atlas, one page
 published as a Claude artifact, from the project's own files or its tracker, and keeps the Library of every project's
-atlas. Writing a spec from an idea is Product's job and now belongs to the Compass plugin. The design and its step-by-step plan are in
+atlas. Writing a spec from an idea is Product's job and belongs to the Compass plugin. The design and its step-by-step plan are in
 [docs/project-atlas-design.md](../../docs/project-atlas-design.md).
 
 ## Commands
@@ -10,7 +10,7 @@ atlas. Writing a spec from an idea is Product's job and now belongs to the Compa
 | Command | Does |
 | --- | --- |
 | `/charter:create` | A new atlas for this project; adopt an atlas built with an older copied builder; add or change a ticket or release; change settings. Bare: asks which (a project with no atlas goes straight to a new one) |
-| `/charter:run` | Pull, gate, build and publish; build and preview; status; answer the artifact's comments; write a spec from an idea; turn a spec into tickets. Bare: asks what you are after |
+| `/charter:run` | Pull, gate, build and publish; build and preview; status; answer the artifact's comments; turn a spec into tickets (writing a spec is `/compass:run`). Bare: asks what you are after |
 | `/charter:info` | Prints the artifact link and the local preview address, then ends |
 
 A hidden skill, `backlog`, lets the model answer "what is next?" and write tickets and releases without a menu entry.
@@ -20,20 +20,20 @@ A project's settings are one file, `.claude/charter/atlas.json`; the builder sta
 
 ## Specs and tickets
 
-**Deprecated (Charter 0.5.0):** writing a spec from an idea (`charter:idea-to-spec`, the `spec-format` skill and
-`atlas.py draft-check specs`) moved to Compass (`/compass:run`, `compass:idea-to-spec`). Charter keeps its own copies for
-two releases, so a project without Compass loses nothing; they are then removed. Tickets stay with Charter.
+**Removed in 0.7.0:** Charter's own spec writer. Writing a spec from an idea is Compass's (`/compass:run`,
+`compass:idea-to-spec`). The old name `charter:idea-to-spec` is an alias for `compass:idea-to-spec` and needs Compass on
+(`compass` in the setting `personas.enabled`). Tickets stay with Charter.
 
-Charter writes specs and tickets on Orchestra's engine, as Foundry implements code on it, so it needs the Orchestra plugin
-(0.20.0 or later; a dependency in the manifest). `/charter:run` talks an idea through, then runs the routine
-`charter:idea-to-spec`, which writes `docs/specs/<name>.md` (a goal, a scope, testable acceptance criteria and open
-questions), or `charter:spec-to-tickets`, which writes the queue's next tickets from a spec (it needs the atlas config
-with a files queue). Both run the stage pack `charter:write`, and each round is checked by `atlas.py draft-check`.
-You are shown what was written and asked whether it is right; nothing is built from the tickets without your yes.
-A ticket may have a `## Design` section, which the page shows as a Design panel after the description.
+Charter writes tickets on Orchestra's engine, as Foundry implements code on it, so it needs the Orchestra plugin
+(a dependency in the manifest). `/charter:run` runs the routine `charter:spec-to-tickets`, which writes the queue's next
+tickets from a spec (it needs the atlas config with a files queue). It runs the stage pack `charter:write`, and each
+round is checked by `atlas.py draft-check tickets`. You are shown what was written and asked whether it is right; nothing
+is built from the tickets without your yes. A ticket may have a `## Design` section, which the page shows as a Design
+panel after the description.
 
-The flow `charter:idea-to-publish` (`routines/idea-to-publish.toml`, Orchestra 0.76.0 or later) takes its first step from Compass when `compass` is in `personas.enabled` (`compass:idea-to-spec`), else from Charter's own copy (`else_run`); later steps read the spec from the step's outputs, wherever it was written. It runs the two routines
-in one go: spec, a question, tickets, a question, each ticket implemented by the project's own `ticket` implementation routine
+The flow `charter:idea-to-publish` (`routines/idea-to-publish.toml`) goes from an idea to tickets and code in one go: a
+spec written by `compass:idea-to-spec` (so Compass must be on, or the flow stops at its start), a question, tickets from
+the spec, a question, each ticket implemented by the project's own `ticket` implementation routine
 (`.claude/orchestra/routines/ticket.toml`; Charter cannot know how a project builds and checks), then `atlas.py check`.
 Start it from `/charter:run` ("build this idea end to end"). A flow cannot publish: the session does that afterwards.
 
@@ -61,8 +61,8 @@ Then run `/charter:create` in the project.
 The skills call `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas.py" <command> --config <atlas.json> [--root <dir>]`:
 
 - `check` checks a queue of ticket files (the `files` source).
-- `draft-check specs|tickets [--root <dir>]` checks the specs (`docs/specs/*.md`) or the tickets that are new or changed
-  against git HEAD, one line per problem and a count, exit 1 on any; `tickets` needs `--config` of a files queue.
+- `draft-check tickets [--root <dir>]` checks the tickets that are new against git HEAD, one line per problem and a
+  count, exit 1 on any; it needs `--config` of a files queue.
 - `gate [--live <built-files.json>] [--diverged] [--tickets <file>...]` refuses (one `refuse:` line, exit 1) unless the
   build may be published: on a branch with a fetchable upstream, not behind it, `gate.clean` paths unchanged, the plugin
   not older than `requires` or than the live page's, the live page's commit an ancestor of HEAD, the build passing.
@@ -100,7 +100,7 @@ live from its own database (`atlases/<id>`). `/charter:run` and `/charter:create
 | --- | --- |
 | `.claude-plugin/` | The plugin and marketplace manifests |
 | `persona.json`, `packs/`, `agents/`, `prompts/write/` | The stage pack `charter:write`: its agents and prompts |
-| `routines/`, `implementation-skills/` | The persona routines `idea-to-spec` and `spec-to-tickets`, the flow `idea-to-publish`, and the implementation skills `spec-format` and `ticket-format` |
+| `routines/`, `implementation-skills/` | The persona routine `spec-to-tickets`, the flows `idea-to-publish`, `apply-priorities` and `atlas-check`, and the implementation skill `ticket-format` |
 | `scripts/atlas.py` | The entry point: `check`, `draft-check`, `gate`, `plan`, `published`, `status`, `build`, `serve`, `entry`, `library`, `queue` |
 | `scripts/atlas_core/` | The builder: `build.py`, `render.py`, `sources.py`, and `backlog.py` (reads and checks the queue of ticket files); `queue.py` (queue next, init, new, priorities, apply-priorities); `serve.py` (the local preview server); `gate.py` (the publish gate, the build record); `plan.py` (plan, published, status); `library.py` (entry, library); `drafts.py` (draft-check) |
 | `skills/` | `create`, `run` and `info` (visible) and `backlog` and `apply-priorities` (hidden), each a `SKILL.md`; `create` and `run` have `references/` |

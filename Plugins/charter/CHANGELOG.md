@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0
+
+- **Charter's own spec writer is removed.** The routine `charter:idea-to-spec`, the skill `spec-format`, `atlas.py draft-check specs` and the spec path of `/charter:run` are gone. Writing a spec is Compass's (`/compass:run`). Tickets stay with Charter.
+- **The old name still works.** `charter:idea-to-spec` is an alias for `compass:idea-to-spec` and needs `compass` in `personas.enabled`.
+- **`charter:idea-to-publish` needs Compass.** Its first step is `compass:idea-to-spec`, with no fallback; with Compass off, the flow and `/charter:run` say to turn it on.
+
 ## 0.6.5
 
 - **Two small flows for other flows to run.** `charter:apply-priorities` shows what the priorities file would change, asks, and writes only when the answer is `apply`. `charter:atlas-check` checks the queue. Both need Orchestra 0.92.0.
