@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.88.0
+
+- **Leads and Drafters, off by default.** With `nest.enabled`, the conductor starts one Lead per plugin for each release or job, and the Lead directs Drafter sessions that only edit files. `orchestra.py nest` keeps the jobs and handover files, builds the titles, and accepts a Drafter's work only when its diff was printed, the check passed and nothing outside its area changed. New settings `nest.*`. Without the setting, conducting is as before. See the README, Leads and Drafters.
+
 ## 0.87.0
 
 - **The hub draws a page for a plugin with no app of its own.** A `persona.json` whose `app` declares only a `title` and an `icon` gets a sidebar entry and a page: whether the plugin and its routines are on, its commands, its routines and its recent runs. It is listed once installed, switched on or off. The runs list now says which plugin each run belongs to. See the README, The hub.

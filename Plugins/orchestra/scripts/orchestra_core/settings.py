@@ -45,7 +45,8 @@ def load_defaults() -> dict:
 
 
 # Whole-number settings where 0 would make no sense (a flow could never start or never run a step).
-AT_LEAST_ONE = {"flows.max_depth", "flows.max_steps", "flows.budget_usd"}
+AT_LEAST_ONE = {"flows.max_depth", "flows.max_steps", "flows.budget_usd", "nest.parallel_drafters",
+                "nest.batch_max_jobs", "nest.lead_refresh_percent"}
 
 
 # Gate modes, loosest first: a lower position lets more through.
@@ -80,13 +81,15 @@ CHOICES = {
     "gates.budget.at_cap": ("ask", "finish_stage", "stop"),
     "gates.fix_round.at_limit": ("step_up", "ask", "stop"),
     "gates.escalation.ask_above": ("never", "step_up"),
+    **{f"nest.{role}_family": ("haiku", "sonnet", "opus", "fable") for role in ("conductor", "lead", "drafter")},
+    "nest.drafter_permission_mode": ("acceptEdits", "default"),
 }
 # The cost gates' choices, strictest first: a project that moves toward no asking lets more through.
 COST_ASK_ORDER = {"gates.budget.at_cap": ("ask", "finish_stage", "stop"),
                   "gates.fix_round.at_limit": ("ask", "stop", "step_up"),
                   "gates.escalation.ask_above": ("step_up", "never")}
 # Whole-number settings with an upper bound (the engine steps up at most once).
-AT_MOST = {"gates.escalation.max_step_ups": 1}
+AT_MOST = {"gates.escalation.max_step_ups": 1, "nest.lead_refresh_percent": 100}
 # Where 0 means none or "use the run's own limit" and so is the loosest value, like playbook.max_usd.
 _ZERO_LOOSEST = {"playbook.max_usd", "gates.scope.max_changed_lines", "gates.budget.cap_usd",
                  "gates.fix_round.max_rounds"}

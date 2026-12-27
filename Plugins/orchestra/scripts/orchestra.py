@@ -49,6 +49,7 @@ from orchestra_core import flavor  # noqa: E402
 from orchestra_core import gates  # noqa: E402
 from orchestra_core import mobile  # noqa: E402
 from orchestra_core import models  # noqa: E402
+from orchestra_core import nest  # noqa: E402
 from orchestra_core import phone  # noqa: E402
 from orchestra_core import project_key  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
@@ -977,6 +978,12 @@ def cmd_drafter(args) -> int:
     return 0
 
 
+def cmd_nest(args) -> int:
+    """Nested sessions: a Lead's jobs, brief and Drafters (orchestra_core/nest.py)."""
+    data_dir, loaded = _settings(args)
+    return nest.run(args, data_dir, loaded["values"], _project(args))
+
+
 def cmd_verify(args) -> int:
     """A conduct routine's checks, in one call: each command with its {placeholders} filled in."""
     data_dir, project = cfg.resolve_data_dir(args.data), _project(args)
@@ -1179,6 +1186,18 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("drafter", help="whether the Drafter gate is on, and whether a job's session is marked")
     p.add_argument("action", choices=["status", "confirm"])
     p.add_argument("--job", help="with confirm: the job id in the Drafter's marker header")
+    p = sub.add_parser("nest", help="nested sessions: a Lead's jobs, brief and Drafters (nest.enabled)")
+    p.add_argument("action", choices=list(nest.ACTIONS))
+    for flag in ("--plugin", "--job", "--ticket", "--name", "--activity", "--area", "--check", "--session-id",
+                 "--nested-under", "--lead", "--branch", "--pr", "--text", "--current"):
+        p.add_argument(flag)
+    p.add_argument("--role", choices=["conductor", "lead", "drafter"], help="with title")
+    p.add_argument("--jobs", dest="jobs_file", help="with lead-brief: the jobs, a JSON file")
+    p.add_argument("--number", type=int, default=1, help="with title: which Drafter with this activity")
+    p.add_argument("--try", dest="attempt", type=int, default=1, help="with title: which try")
+    p.add_argument("--moved-up", action="store_true", help="with title: moved up to Sonnet")
+    p.add_argument("--context-percent", type=float, help="with next: how full the Lead's context is")
+    p.add_argument("--exit", dest="exit_code", type=int, help="with result: the check's exit code")
     p = sub.add_parser("verify", help="run a conduct routine's checks in one call")
     p.add_argument("--routine", required=True)
     p.add_argument("--set", action="append", default=[], metavar="KEY=VALUE")
@@ -1306,7 +1325,7 @@ def main(argv: list[str] | None = None) -> int:
                 "playbook-next": cmd_playbook_next, "tune": cmd_tune, "why": cmd_why,
                 "app-data": cmd_app_data, "statusbar": cmd_statusbar, "mobile": cmd_mobile, "probe": cmd_probe, "conduct": cmd_conduct, "routines": cmd_routines, "verify": cmd_verify, "info": cmd_info, "settings": cmd_settings, "servers": cmd_servers,
                 "flavor": cmd_flavor, "model-for": cmd_model_for, "models": cmd_models,
-                "drafter": cmd_drafter}
+                "drafter": cmd_drafter, "nest": cmd_nest}
     try:
         return handlers[args.command](args)
     except (cfg.SettingsError, ledger.LedgerError, models.ModelError) as exc:

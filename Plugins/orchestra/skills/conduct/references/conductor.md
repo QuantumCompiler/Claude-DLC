@@ -2,6 +2,8 @@
 
 Start this only when the user or the project's instructions ask for a conductor session, or for this work to be run as one session per unit.
 
+Also run `python3 "<root>/scripts/orchestra.py" --data "<data>" nest status`: if it says nesting is on, also read `<root>/skills/conduct/references/nest.md` and follow it where the two differ.
+
 First run the conductor's rules with Bash: `python3 "<root>/scripts/orchestra.py" --data "<data>" conduct`
 
 You are now the conductor, for the rest of this session. If the output says Orchestra is off or shows an error, tell the user and stop. Otherwise its rules and brief are the settings in force: follow them.

@@ -172,6 +172,46 @@
       "default": false,
       "comment": "Conductor, standing permission: start the next unit's session when one is done. Off: the conductor asks you first."
     },
+    "nest.enabled": {
+      "default": false,
+      "comment": "Leads and Drafters: the conductor starts one Lead per plugin for each release or job, and the Lead directs Drafter sessions that only edit files. Off: conducting is one session per unit."
+    },
+    "nest.conductor_family": {
+      "default": "opus",
+      "comment": "Leads and Drafters: the model family the conductor is meant to run on: haiku, sonnet, opus or fable."
+    },
+    "nest.lead_family": {
+      "default": "sonnet",
+      "comment": "Leads and Drafters: the model family a Lead is started on: haiku, sonnet, opus or fable."
+    },
+    "nest.drafter_family": {
+      "default": "sonnet",
+      "comment": "Leads and Drafters: the model family a Drafter is started on: haiku, sonnet, opus or fable."
+    },
+    "nest.haiku_kinds": {
+      "default": [],
+      "comment": "Leads and Drafters: the kinds of work, such as foundry:implement, whose Drafters run on the haiku family."
+    },
+    "nest.drafter_permission_mode": {
+      "default": "acceptEdits",
+      "comment": "Leads and Drafters: the permission mode a Drafter is started in: acceptEdits or default."
+    },
+    "nest.max_rounds": {
+      "default": 2,
+      "comment": "Leads and Drafters: how many rounds of fixes a Lead sends one Drafter. Not used yet."
+    },
+    "nest.parallel_drafters": {
+      "default": 1,
+      "comment": "Leads and Drafters: how many Drafters a Lead may have open (prepared, not yet accepted or dropped) at once."
+    },
+    "nest.batch_max_jobs": {
+      "default": 8,
+      "comment": "Leads and Drafters: the most jobs one Lead takes."
+    },
+    "nest.lead_refresh_percent": {
+      "default": 60,
+      "comment": "Leads and Drafters: once a Lead's context is this full (percent, 1 to 100), it takes no new job and reports what is left."
+    },
     "flows.max_depth": {
       "default": 3,
       "comment": "Flows (a routine of kind flow): how deep flows may call flows. The flow you start is depth 1; an implementation routine adds none. A flow nested deeper is refused before any step runs."

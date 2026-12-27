@@ -12,6 +12,7 @@ from .model_names import model_name, model_with_id  # a copy: Shared/models/sync
 from .settings import PLUGIN_ROOT
 
 BRIEF_FILE = PLUGIN_ROOT / "assets" / "conduct-brief.md"
+NEST_FILE = PLUGIN_ROOT / "skills" / "conduct" / "references" / "nest.md"
 
 
 MERGE_ASK = ("Never merge until the conductor sends you the user's yes for that merge, unless the user's own words "
@@ -174,6 +175,10 @@ def rules(values: dict, routine: dict | None = None, verify_cmd: str = "", sessi
         lines.append(f"- Standing permission to start the next {unit}: start it once the last one is checked and reported.")
     else:
         lines.append(f"- No standing permission to start the next {unit}: ask the user first.")
+    if values.get("nest.enabled"):
+        lines.append(f"- Nesting is on (nest.enabled): read {NEST_FILE} and follow it where it differs from these rules: "
+                     "one Lead per plugin for each release or job, started with the brief `nest lead-brief` prints, "
+                     "with Drafter sessions under it.")
     if routine:
         lines += routine_lines(routine, verify_cmd, session_model, data_dir)
     lines += ["", "Brief for each nested session (send it as the prompt, with <TITLE> and <TASK> filled in):",
