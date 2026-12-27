@@ -8,7 +8,7 @@ from __future__ import annotations
 
 MAX_TITLE = 60
 
-# The activity words, by plugin and activity. They ship here until each persona declares its own.
+# The activity words of a plugin that declares none in a persona.json, by plugin and activity.
 WORDS = {
     "foundry": {"implement": "Coding", "port": "Porting", "review": "Reviewing", "fix": "Fixing", "test": "Testing"},
     "charter": {"write": "Writing", "spec-to-tickets": "Planning", "publish": "Publishing", "fix": "Fixing"},
@@ -23,13 +23,21 @@ class TitleError(ValueError):
     """A title cannot be built from what was given."""
 
 
+def words(plugin: str) -> dict[str, str]:
+    """A plugin's activity words: its persona's, or the built-in ones when it declares none."""
+    from . import personas
+    return personas.words(plugin) or WORDS.get(plugin, {})
+
+
 def known() -> str:
     """Every known activity, as `<plugin>:<activity>`."""
-    return ", ".join(f"{plugin}:{activity}" for plugin, words in WORDS.items() for activity in words)
+    from . import personas
+    plugins = dict.fromkeys([*personas.installed(), *WORDS])
+    return ", ".join(f"{plugin}:{activity}" for plugin in plugins for activity in words(plugin))
 
 
 def activity_word(plugin: str, activity: str) -> str:
-    word = WORDS.get(plugin, {}).get(activity)
+    word = words(plugin).get(activity)
     if word is None:
         raise TitleError(f"{plugin}:{activity} is not a known activity; the known ones are {known()}")
     return word

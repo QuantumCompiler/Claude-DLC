@@ -159,11 +159,13 @@ so two personas cannot collide.
   "verb": "review",
   "routines": {"ui-spec": "Writes a ticket's design section", "ui-review": "Reviews a built screen"},
   "gates": ["ui-review"],
-  "owns": ["docs/design/**"]
+  "owns": ["docs/design/**"],
+  "activities": {"ui-spec": {"word": "Designing"}, "ui-review": {"word": "Reviewing"}}
 }
 ```
 
-A capability plugin would add `"run": "scripts/<id>.py"`. Orchestra reads this file and, for a content plugin, its
+`activities` gives each job and routine the word Orchestra puts in a Drafter's title, with any extra `tools`
+([nested-roles-design](nested-roles-design.md), "Titles"). A capability plugin would add `"run": "scripts/<id>.py"`. Orchestra reads this file and, for a content plugin, its
 `routines/` and `implementation-skills/` (or `build-skills/`), nothing else. It finds personas among the installed plugins (as it finds
 Foundry today) and runs only those the user has switched on (`personas.enabled`).
 
@@ -278,8 +280,12 @@ run = "charter:atlas"             # builds and checks; a session publishes
 | `ask = "..."` | A question for the user |
 
 The engine runs flows the way it runs one-turn builds today: a detached script starts each step's process and reads its
-result. **Nesting is script recursion, never agents or sessions starting more agents or sessions**, so it does not
-depend on how deep Claude Code lets agents go.
+result. **Flows nest by script recursion, never by agents or sessions starting more agents or sessions**, so they do
+not depend on how deep Claude Code lets agents go.
+
+Sessions are separate from flows. With `nest.enabled` on there are three levels of them: the Conductor, a Lead per
+plugin, and the Lead's Drafters, which only edit files and start nothing
+([nested-roles-design](nested-roles-design.md)). With it off there is one level, as before.
 
 ### What Orchestra needs for it
 

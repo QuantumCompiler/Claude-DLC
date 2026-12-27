@@ -32,7 +32,8 @@ class Personas(unittest.TestCase):
         self.data.mkdir()
         self.project.mkdir()
         self.persona = self.beside / "atelier"
-        self.write(self.persona / "persona.json", json.dumps({"id": "atelier"}))
+        words = {n: {"word": "Testing"} for n in ("item", "flow", "other", "conduct")}
+        self.write(self.persona / "persona.json", json.dumps({"id": "atelier", "activities": words}))
         self.write(self.persona / "routines" / "item.toml", ROUTINE)
         self.write(self.persona / "build-skills" / "style.md", SKILL.format(name="style", what="persona style", rule="Persona."))
         for patch in (mock.patch.object(personas, "PLUGIN_ROOT", self.beside / "orchestra"),

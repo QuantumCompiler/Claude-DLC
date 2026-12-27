@@ -430,6 +430,8 @@ Off by default. With `nest.enabled` on, `/orchestra:conduct` runs three levels: 
 
 Orchestra builds the titles: `Conductor`, `<Plugin> Lead`, `<Plugin> Drafter - <ticket or short name> <Activity>`, at most 60 characters.
 
+**Activity words.** Each plugin declares its own in `persona.json`: `"activities": {"<job or routine>": {"word": "Researching"}}`, with `tools` if it needs extra ones. A word is one to 20 letters, hyphens allowed. `routines check` names every job and routine of a switched-on persona that has no word. A plugin that declares no words gets Orchestra's built-in ones where it has them.
+
 **Rounds.** The Lead judges the diff and the check's output, not the Drafter's explanation alone. Where they disagree, it records the problems with `nest round` and sends its questions to the same Drafter by message, at most `nest.max_rounds` times.
 
 **Moving up to Sonnet.** A Haiku Drafter's job moves up at the round limit, or earlier: the same finding twice, two failed checks in a row, a false claim, an edit tried outside the area, or the Drafter saying it cannot. `nest move-up` prepares a Sonnet Drafter, titled with `(Sonnet)`. If the app refuses that start, `nest move-up --refused` keeps the same session, which the Lead moves to its own model. When the same happens to a Drafter of another family, the Lead asks the conductor.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.4
+
+- Charter declares the activity words for its job and routines in `persona.json`.
+
 ## 0.6.3
 
 - Releases that share a version number keep the order of releases.md, and "being built now" takes the one with work under way. It used to differ between builds.

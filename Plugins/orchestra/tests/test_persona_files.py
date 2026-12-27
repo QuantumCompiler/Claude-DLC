@@ -90,6 +90,10 @@ class PersonaFiles(unittest.TestCase):
                     elif routine["kind"] == "flow":
                         self.assertIn(name, flows.graph(name, self.project, self.data, self.settings))
 
+    def test_every_persona_passes_the_routine_check(self):
+        # a job or routine added without an activity word fails here
+        self.assertEqual(routines.check(self.project, self.data), [])
+
     def test_every_pack_a_persona_names_loads(self):
         for pid in PERSONAS:
             jobs = json.loads((PLUGINS / pid / "persona.json").read_text()).get("jobs", {})

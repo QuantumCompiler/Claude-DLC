@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.1
+
+- Compass declares the activity words for all its jobs and routines in `persona.json`.
+
 ## 1.5.0
 
 - **A page in Orchestra's hub.** Compass declares a title and an icon, and Orchestra 0.87.0 draws its page: whether it is on, its commands, its routines and its recent runs.
