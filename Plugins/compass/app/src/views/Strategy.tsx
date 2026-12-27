@@ -143,8 +143,10 @@ export function Strategy({ project, selected }: { project: Project; selected: st
     <ProjectView title="Strategy" project={project}
       subtitle={part === 'roadmap' ? 'The roadmap file as written.' : 'The reasons, with the order of work beside them.'}
       actions={(
-        <Segmented label="Strategy or roadmap" value={part} onChange={v => go('strategy', v === 'roadmap' ? v : '')}
-          options={[{ value: 'strategy', label: 'Strategy' }, { value: 'roadmap', label: 'Roadmap' }]} />
+        <div className="part-switch">
+          <Segmented label="Strategy or roadmap" value={part} onChange={v => go('strategy', v === 'roadmap' ? v : '')}
+            options={[{ value: 'strategy', label: 'Strategy' }, { value: 'roadmap', label: 'Roadmap' }]} />
+        </div>
       )}>
       {(listing, retry) => {
         const view = listing.strategy

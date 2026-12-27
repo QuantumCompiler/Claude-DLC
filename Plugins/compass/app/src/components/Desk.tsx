@@ -4,7 +4,7 @@ import { Button, Card, DataTable, Stack, type DataColumn } from '@ink/react'
 import type { FileRow } from '../types'
 
 /** The page width, in pixels, from which the list and the document sit side by side. */
-const SIDE_BY_SIDE = 720
+const SIDE_BY_SIDE = 680
 
 /** A row's title, the button that opens it, and whether its file cannot be read. */
 function Title({ row, current, onOpen }: { row: FileRow; current: boolean; onOpen: () => void }) {
