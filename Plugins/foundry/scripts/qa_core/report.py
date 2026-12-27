@@ -56,6 +56,14 @@ def markdown(result: dict) -> str:
     if result.get('unnamed'):
         lines += ['', '## Elements that steps needed, without an identifier', '']
         lines += [f'- {code(e)}' for e in result['unnamed']]
+    replay = result.get('replay')
+    if replay:
+        lines += ['', '## Replay', '']
+        if replay['file']:
+            lines.append(f'- Saved {", ".join(replay["saved"])} to {code(replay["file"])}')
+        else:
+            lines.append(f'- Not written: {code(replay["why"])}. An earlier replay file, if any, is unchanged.')
+        lines += [f'- Left out {e["id"]}: {code(e["reason"])}' for e in replay['left_out']]
     cost = result.get('cost')
     if cost:
         lines += ['', '## Cost', '', '| Stage | Limit | Cost | Over | Error |', '| --- | --- | --- | --- | --- |']
