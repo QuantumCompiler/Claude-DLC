@@ -22,6 +22,6 @@ In these files `atelier.py <command>` stands for `python3 "${CLAUDE_PLUGIN_ROOT}
 
 With arguments, match them to a row and do it, asking only for what is missing. **Bare:** ask with the question tool which job, with at most four options: a ticket's design first, then mockups, flows and usability review; say that copy, a UI code review, the Ink drift report and the gallery check can be typed.
 
-Atelier writes a ticket's `## Design` section and files under `docs/design/`, and nothing else: the ticket's header, description and criteria are Charter's, the code is Foundry's.
+This command writes a ticket's `## Design` section and files under `docs/design/`, and nothing else: the ticket's header, description and criteria are Charter's, the code is Foundry's. The one code Atelier builds is Ink's design layers, through the routine `atelier:ink`.
 
 `/atelier:review` is the old name of this command.

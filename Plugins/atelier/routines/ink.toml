@@ -1,0 +1,18 @@
+# A change to Ink's design layers, the build step of an Ink change. Foundry's review routine `ink`
+# (.claude/foundry/routines/ink.toml in the project) reviews it, and the run fails if that review does not happen.
+# Atelier's ui-review is not a gate here: it judges UI code against Ink, and this change is Ink.
+description = "One change to Ink's design layers: tokens, React components, gallery, brands and Ink's docs"
+pack = "atelier:ink"
+kind = "implementation"
+skills = ["atelier-ink-rules"]
+files = ["Ink/README.md"]
+notes = """Ink is the house style every plugin's app is built from, through a copy in its vendor/ folder. Change its design layers only; the copies are refreshed by each plugin's own routine, not here. The check installs from the lockfile and runs `npm run build` in Ink/ (tokens, contrast, type check, gallery build), then Ink's server tests."""
+check = [
+  "cd Ink && npm ci --no-audit --no-fund && npm run build",
+  "python3 -m unittest discover -s Ink/server/tests",
+]
+check_timeout = 900
+max_rounds = 2
+review_gate = "foundry ink"
+review_required = true
+gate_fix_levels = ["medium"]
