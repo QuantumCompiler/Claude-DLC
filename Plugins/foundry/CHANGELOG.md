@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.1
+
+- **A free rehearsal of a QA run** on the sample app: set `FOUNDRY_QA_CLAUDE_BIN` to the full path of `sample/qa/stand_in.py` and `qa.py run` with `sample/qa/run-ticket.md` costs nothing. The stand-in knows that ticket only and does not look at pictures.
+
 ## 0.29.0
 
 - **`/foundry:run qa <ticket>`** tests a ticket's acceptance criteria in the iOS app: a model writes what must be seen before the app runs and drives to the screen from a closed list of steps, plain code decides. It lists what else it finds, stops at `max_usd` (default 5) and writes a report. It asks before first building a project, and each time for an app that uses the network and declares no test setup.
