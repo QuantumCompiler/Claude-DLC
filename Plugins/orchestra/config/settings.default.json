@@ -128,6 +128,10 @@
       "default": ["foundry", "charter"],
       "comment": "Personas whose own routines Orchestra runs, named '<id>:<routine>' (for example 'charter:ticket'): a persona is a plugin with a persona.json, and its routines and implementation skills are in its own folder. Only the personas listed here are found; a persona that is listed but not installed is skipped. This gates persona routines only: job packs and stage packs ('pack-start', '--pack') are not affected."
     },
+    "personas.owns_mode": {
+      "default": "warn",
+      "comment": "What a run of a persona's routine does about a changed file outside the persona's 'owns' (persona.json) and the files you named for the run: off (no check), warn (the report lists them) or enforce (the run fails, also when the check cannot run). A flow with owns = \"enforce\" and a build started with --owns enforce require it whatever this says. A project file may tighten it; a lower value there waits for your yes."
+    },
     "playbook.counsel_fix_levels": {
       "default": ["critical"],
       "comment": "Playbook, review gate (an implementation whose rules file has '## Review gate: foundry <routine>', or --counsel): Foundry findings at these levels (critical, medium, low) send the change back to a fix round; the others are listed in the report for the caller to fix or file."

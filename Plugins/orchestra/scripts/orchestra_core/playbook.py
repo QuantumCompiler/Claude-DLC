@@ -22,7 +22,7 @@ import uuid
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-from . import cost_gates, ledger, plan_limit, routines, scope, stages
+from . import cost_gates, ledger, owns, plan_limit, routines, scope, stages
 from .digest import key_of, locked_json, touch_registry
 
 STAGES = ["inventory", "brief", "draft", "check", "review", "fix"]  # "fix" includes the final report
@@ -317,14 +317,14 @@ def start(data_dir: Path, session_id: str, project: Path, argv: list[str], setti
 
 BUILD_USAGE = ("Usage: /foundry:implement --rules <file> | --routine <name> [--job <file>] [--files a,b] [--rules <file>]; "
                "options [--root <dir>] [--max-rounds <n>] [--max-usd <dollars>] [--confirm-step-up] "
-               "[--check-timeout <seconds>] [--counsel <routine>]")
+               "[--check-timeout <seconds>] [--counsel <routine>] [--owns enforce]")
 
 
 def parse_build_args(argv: list[str]) -> dict:
     opts = {"rules": None, "root": None, "max_rounds": None, "check_timeout": None, "counsel": None,
-             "routine": None, "job": None, "files": None, "max_usd": None, "confirm_step_up": False}
+             "routine": None, "job": None, "files": None, "max_usd": None, "confirm_step_up": False, "owns": None}
     names = {"--max-usd": "max_usd", "--rules": "rules", "--root": "root", "--max-rounds": "max_rounds", "--check-timeout": "check_timeout",
-             "--counsel": "counsel", "--routine": "routine", "--job": "job", "--files": "files"}
+             "--counsel": "counsel", "--routine": "routine", "--job": "job", "--files": "files", "--owns": "owns"}
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -347,6 +347,9 @@ def parse_build_args(argv: list[str]) -> dict:
     if (opts["job"] or opts["files"]) and not opts["routine"]:
         raise PlaybookError("--job and --files go with --routine; without one, the rules file holds the job and files. "
                             + BUILD_USAGE)
+    if opts["owns"] not in (None, owns.ENFORCE):
+        raise PlaybookError(f"--owns takes only 'enforce' (a run can require the check, never lower it), "
+                            f"not {opts['owns']!r}.")
     opts["files"] = [f.strip() for f in (opts["files"] or "").split(",") if f.strip()]
     if opts["max_usd"] is not None:
         try:
@@ -447,6 +450,11 @@ def start_build(data_dir: Path, session_id: str, cwd: Path, argv: list[str], set
         routine = routine_info.pop("_routine")
     else:
         rules, routine = parse_rules(rp.read_text(), "build"), {}
+    pid = routines.persona_of(routine["name"]) if routine else None
+    if opts["owns"] and not pid:
+        raise PlaybookError("--owns enforce cannot be checked: only a run of a persona's routine "
+                            "(--routine <persona>:<name>) has files it owns.")
+    named = routine_info.pop("_named") if routine_info else []
     area, new = expand_area(root, rules["file_entries"])
     pack = _load_pack(routine.get("pack") or pack_name or stages.DEFAULT["build"])
     head = _git(root, "rev-parse", "--verify", "HEAD").strip()
@@ -494,6 +502,14 @@ def start_build(data_dir: Path, session_id: str, cwd: Path, argv: list[str], set
     if routine.get("inventory") == "skip":
         after_inventory(state, "(No inventory: routine " + routine["name"] + " skips it. Read the files listed under "
                         "Files and area yourself before changing them.)", data_dir)
+    if pid:
+        required = owns.ENFORCE in (opts["owns"], routine.get("owns"))
+        record = owns.begin(root, pid, settings, required, named)
+        if record:
+            if record["mode"] == owns.ENFORCE and record["error"]:
+                raise PlaybookError(f"The run could not start: the owns check is required and cannot run: "
+                                    f"{record['error']}.")
+            state["owns"] = record
     with update(data_dir, session_id) as box:
         old = box["data"]
         if isinstance(old, dict) and not old.get("done"):
@@ -531,7 +547,9 @@ def _routine_rules(opts: dict, root: Path, cwd: Path, rp: Path | None, data_dir:
         raise PlaybookError(str(exc)) from None
     info = {"name": routine["name"], "source": routine["source"], "path": routine["path"],
             "skills": [s["name"] for s in used], "left_out": left, "job_path": str(jp) if jp else None,
-            "notice": routine.get("notice"), "_routine": routine}
+            "notice": routine.get("notice"), "_routine": routine,
+            # what the user named for the run (not the routine's own files), for the owns check
+            "_named": opts["files"] + (rf or {}).get("file_entries", []) + ([str(jp)] if jp else [])}
     return rules, info
 
 
@@ -901,6 +919,15 @@ def begin_round(state: dict, mode: str) -> None:
 
 
 def _finish(state: dict, outcome: str) -> None:
+    if state.get("owns"):
+        result = owns.end(Path(state["project"]), state["owns"])
+        state["owns_result"] = result
+        if result["failed"]:
+            # appended, never put first: budget_stopped reads how the outcome begins
+            why = ("the owns check could not run" if result["error"]
+                   else f"changed files outside what {result['persona']} owns")
+            if f"; failed: {why}" not in outcome:
+                outcome += f"; failed: {why}"
     state["done"] = True
     state["outcome"] = outcome
     state["finished"] = _now()
@@ -1108,6 +1135,8 @@ def passed(state: dict) -> bool:
         return False
     if state.get("aborted"):
         return False  # an agent, the gate or the runner failed: a stage the run needed never finished
+    if state.get("owns_result", {}).get("failed"):
+        return False
     g = state.get("gate")
     if g and not g.get("fell_back") and g["runs"] and g["runs"][-1].get("blocking"):
         return False  # the gate's last word was blocking findings: fixed or not, no review has passed them
@@ -1138,6 +1167,8 @@ def report(state: dict, data_dir: Path, costs: dict | None, cost_error: str | No
     lines = [f"Orchestra {'implementation' if kind == 'build' else kind} report: {r['title']}",
              f"RESULT: {result}",
              f"Why: {state.get('outcome') or 'the run has not finished'}"]
+    if state.get("owns_result"):
+        lines += owns.lines(state["owns_result"])
     verdicts = [h["verdict"] for h in state.get("review_history", [])]
     lines.append(f"Rounds: {state['rounds']} of {state['max_rounds']} fix rounds"
                  + (", stepped up to the strong model" if state.get("stepped_up") else "")
