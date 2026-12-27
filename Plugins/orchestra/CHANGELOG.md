@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.99.2
+
+- **The persona test's project has stand-ins for the two project routines `ink-version` and `ink-carriers`,** as it already had for `ticket`, so a persona's flow may run them. A test also shows that a persona flow naming a routine nobody has still fails. Tests only; nothing changes in how Orchestra runs.
+
 ## 0.99.1
 
 - **`nest place` accepts a folder the app reused.** The app keeps the worktree of a deleted session and may give it to a new one, on a new branch; `place` refused every folder any Drafter had had, which stopped a Lead. It now accepts one only when every Drafter recorded there is accepted or dropped, the app shows its session deleted (its `deleted_<id>` file, and no record of the session), the folder is on another branch than each of them had, the app has the new session on record with this folder, and `git status` shows nothing, nested checkouts included. The other checks are unchanged. A record without a session or a branch still refuses, and so does anything that cannot be told.
