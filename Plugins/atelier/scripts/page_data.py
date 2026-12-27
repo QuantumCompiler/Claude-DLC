@@ -25,7 +25,7 @@ import datetime, json, os, pathlib, posixpath, re, sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import docs, mockup  # noqa: E402  (only their pure readers are called: nothing that runs git or writes)
+import docs, mockup, safe_mockup  # noqa: E402  (only their pure readers are called: nothing that runs git or writes)
 
 MAX_BYTES = 300_000            # one project file
 MAX_RECORD_BYTES = 4_000_000   # one run record
@@ -599,11 +599,18 @@ def _ui_rows(records):
 
 
 def _html(root, direction, sheets):
-    """The direction's file as one self-contained text, for a frame with an empty sandbox."""
+    """The direction's file as one self-contained text, for a frame with an empty sandbox: its styles put into it,
+    then written anew by safe_mockup so that it runs, loads and opens nothing."""
     if not direction['exists']:
         return {**direction, 'html': None}
     text, err = _listed(root, direction['path'])
-    return {**direction, 'html': None if text is None else mockup.standalone(text, sheets), 'error': err}
+    shown = None
+    if text is not None:
+        try:
+            shown = safe_mockup.safe(mockup.standalone(text, sheets))
+        except ValueError as e:
+            err = f"{direction['path']}: {e}"
+    return {**direction, 'html': shown, 'error': err}
 
 
 def item(root, kind, ident, data=None, queue=None):
