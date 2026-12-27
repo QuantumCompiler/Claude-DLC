@@ -41,11 +41,16 @@ class ManifestTests(unittest.TestCase):
     def test_the_verb_is_design_and_the_rest_of_the_persona_is_unchanged(self):
         self.assertEqual(self.persona['verb'], 'design')
         self.assertEqual(sorted(self.persona['routines']),
-                         ['copy', 'flows', 'mockups', 'screen-design', 'ui-review', 'ui-spec', 'usability-review'])
+                         ['copy', 'flows', 'gallery-check', 'ink-drift', 'mockups', 'screen-design', 'ui-review',
+                          'ui-spec', 'usability-review'])
         self.assertEqual(self.persona['gates'], ['ui-review'])
         self.assertEqual(self.persona['jobs'], {'design': 'packs/design.json', 'mockup': 'packs/mockup.json',
                                                 'ui-review': 'packs/ui-review.json',
-                                                'usability-review': 'packs/usability-review.json'})
+                                                'usability-review': 'packs/usability-review.json',
+                                                'ink-drift': 'packs/ink-drift.json',
+                                                'gallery-check': 'packs/gallery-check.json'})
+        for name in ('ink-drift', 'gallery-check'):
+            self.assertEqual(self.persona['activities'][name], {'word': 'Checking'})
         self.assertEqual(self.persona['owns'], ['docs/design/**'])
         for name in ('mockup', 'mockups', 'screen-design', 'flows'):
             self.assertEqual(self.persona['activities'][name], {'word': 'Designing'})
@@ -53,7 +58,7 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(self.persona['activities']['usability-review'], {'word': 'Reviewing'})
 
     def test_the_version(self):
-        self.assertEqual(self.plugin['version'], '1.4.1')
+        self.assertEqual(self.plugin['version'], '1.5.0')
         self.assertEqual(self.plugin['dependencies'][0]['version'], '>=0.93.0')
 
     def test_the_mockup_pack_is_a_stage_pack_capped_at_six_dollars(self):

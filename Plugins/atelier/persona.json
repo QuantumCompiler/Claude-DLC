@@ -4,10 +4,10 @@
   "title": "Atelier",
   "verb": "design",
   "app": {"title": "Atelier", "icon": "sparkle"},
-  "routines": {"ui-spec": "Writes a ticket's design section", "mockups": "Draws directions for a ticket's screen", "screen-design": "Designs a ticket's screen and asks which direction to take", "ui-review": "Reviews a change's UI code against Ink and the ticket's design", "flows": "Writes a screen's journeys, map and states", "usability-review": "Reviews whether a person can finish the task", "copy": "Proposes a screen's interface wording"},
+  "routines": {"ui-spec": "Writes a ticket's design section", "mockups": "Draws directions for a ticket's screen", "screen-design": "Designs a ticket's screen and asks which direction to take", "ui-review": "Reviews a change's UI code against Ink and the ticket's design", "flows": "Writes a screen's journeys, map and states", "usability-review": "Reviews whether a person can finish the task", "copy": "Proposes a screen's interface wording", "ink-drift": "Reports where apps drift from Ink", "gallery-check": "Reports Ink parts and tokens the gallery does not show"},
   "gates": ["ui-review"],
   "owns": ["docs/design/**"],
-  "jobs": {"design": "packs/design.json", "mockup": "packs/mockup.json", "ui-review": "packs/ui-review.json", "usability-review": "packs/usability-review.json"},
+  "jobs": {"design": "packs/design.json", "mockup": "packs/mockup.json", "ui-review": "packs/ui-review.json", "usability-review": "packs/usability-review.json", "ink-drift": "packs/ink-drift.json", "gallery-check": "packs/gallery-check.json"},
   "activities": {
     "design": {"word": "Designing"},
     "ui-spec": {"word": "Designing"},
@@ -18,6 +18,8 @@
     "flows": {"word": "Designing"},
     "copy": {"word": "Writing"},
     "usability-review": {"word": "Reviewing"},
+    "ink-drift": {"word": "Checking"},
+    "gallery-check": {"word": "Checking"},
     "design-then-build": {"word": "Coding"},
     "fix": {"word": "Fixing"}
   }

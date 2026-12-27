@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0
+
+- **Ink drift.** The job `atelier ink-drift` reports, by file and line, each raw colour, size or font in the apps and Ink's components, and each element an app may have hand-rolled where Ink has a part, in `docs/design/drift/<date>.md`.
+- **Gallery check.** The job `atelier gallery-check` reports each Ink export with no gallery page and each token with no swatch, in `docs/design/gallery/<date>.md`.
+- Both are scripts in `scripts/reports.py`: report only, no model. `/atelier:design` has a row for each.
+
 ## 1.4.1
 
 From the first real `screen-design` run (ticket 92):
