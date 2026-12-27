@@ -4,6 +4,10 @@
 
 - **Cost of nested sessions.** The Costs page has a new "Nested sessions" section: Conductor, Lead, job and Drafter with dollars, tokens and time, and totals per level. Orchestra keeps each session's figures, so a deleted session still counts. A figure it cannot work out shows as unknown.
 
+## 0.89.2
+
+- **Fewer false stops from the Config gate.** A command that names folders with variables set at its start, or writes to a quoted path with a space, now passes when Orchestra can read the whole command for certain and nothing it writes is guarded. Writes to your settings, the approvals, Orchestra's own records or its plugin files are stopped as before, and any other command is judged as before.
+
 ## 0.89.1
 
 - **Lead checks** (with `nest.enabled`). `nest check` runs the check command and records the result, in place of `nest ready` and `nest result`. `nest diff` names files git ignores in the area that are new or changed, and `nest check` and `nest accept` wait until each is named with `nest explain`. A `diff` after a check means the check is run again.
