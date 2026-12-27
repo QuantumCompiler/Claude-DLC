@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.99.3
+
+- **`typecheck/README.md` names the local check** (`scripts/ci.py`); the GitHub workflow it named is removed.
+
 ## 0.99.2
 
 - **The persona test's project has stand-ins for the two project routines `ink-version` and `ink-carriers`,** as it already had for `ticket`, so a persona's flow may run them. A test also shows that a persona flow naming a routine nobody has still fails. Tests only; nothing changes in how Orchestra runs.
