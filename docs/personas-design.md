@@ -156,7 +156,7 @@ so two personas cannot collide.
   "schema": 1,
   "id": "atelier",
   "title": "Atelier",
-  "verb": "review",
+  "verb": "design",
   "routines": {"ui-spec": "Writes a ticket's design section", "ui-review": "Reviews a built screen"},
   "gates": ["ui-review"],
   "owns": ["docs/design/**"],

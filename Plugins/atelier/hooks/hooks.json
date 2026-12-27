@@ -1,0 +1,17 @@
+{
+  "description": "Sends the old name /atelier:review to /atelier:design. Remove this file and scripts/old_names.py in the third release after 1.2.0.",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/old_names.py"],
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
