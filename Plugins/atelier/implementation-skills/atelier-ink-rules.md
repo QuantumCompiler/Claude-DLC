@@ -16,6 +16,7 @@ applies: A change to Ink's design layers
 - Color contrast passes `npm run contrast`; never remove a pair or lower a threshold to make it pass.
 - A removed or renamed token or export stays as a deprecated alias for two Ink releases: the old name keeps working with the new one's value or component, is marked deprecated where it is declared and in the gallery, and says in which release it may go.
 - Where a deprecated alias cannot be done (for example, a prop's meaning changes), stop: do not remove, rename or change it. Reply with STOPPED, the name, and every place in the repository that uses it (`<file>:<line>`, vendored copies and apps included), so the user can be asked.
+- When the job names a proposal (a file under `docs/design/ink-proposals/`), make what it asks for. When you stop, also add a `## Stopped` section to that file with the name, why and the places: the run then fails and shows it to the user. Write no such section otherwise.
 - Leave version numbers and `Ink/CHANGELOG.md` as they are: another step writes them.
 
 ## Files

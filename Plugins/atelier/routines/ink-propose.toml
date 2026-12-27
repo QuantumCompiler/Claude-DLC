@@ -1,0 +1,7 @@
+description = "Write the proposal for an Ink change in `docs/design/ink-proposals/<name>.md`: the need, the screens, the component or token, its props, states and a mockup."
+pack = "atelier:design"
+kind = "implementation"
+skills = ["ink-proposal-format"]
+files = ["Ink/README.md"]
+notes = "The job asks for a change to Ink, the design system. Write only the listed proposal under `docs/design/ink-proposals/`. Change nothing else: nothing under `Ink/` and no plugin's files."
+check = ["python3 {persona}/scripts/ink_change.py proposal-check"]

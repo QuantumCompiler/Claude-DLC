@@ -1,0 +1,59 @@
+# A change to Ink from proposal to carriers. Inputs: name (the proposal's file name), job (a file that says what is
+# asked), files (the files of Ink's design layers the change touches), summary (one or two sentences for Ink's
+# CHANGELOG). proposed=1 keeps a proposal that is already written. The script, not a model, decides from the real diff
+# whether to ask. ink-version and ink-carriers are the project's own routines. No review_required here: the build step
+# requires Foundry's review itself, and the carriers' syncs have no Foundry gate.
+description = "An Ink change: proposal, build, your approval when it needs one, version and every carrier"
+kind = "flow"
+owns = "enforce"
+budget_usd = 20
+
+[[step]]
+id = "start"
+check = ["python3 {persona}/scripts/ink_change.py start --name {name} --files {files}"]
+
+[[step]]
+id = "propose"
+needs = ["start"]
+unless = "proposed"
+run = "atelier:ink-propose"
+input = { job = "{job}", files = "{start.result}" }
+
+[[step]]
+id = "build"
+needs = ["start"]
+run = "atelier:ink"
+input = { job = "{job}", proposal = "{start.result}", files = "{start.result},{files}" }
+
+[[step]]
+id = "decide"
+needs = ["build"]
+check = ["python3 {persona}/scripts/ink_change.py items --proposal {start.result}"]
+items = true
+
+[[step]]
+id = "gate"
+for_each = "decide.outputs"
+run = "atelier:ink-approve"
+input = { change = "{item}" }
+
+# nothing more than was approved, then whether it breaks, read from the diff again
+[[step]]
+id = "breaking"
+needs = ["gate"]
+check = [
+  "python3 {persona}/scripts/ink_change.py confirm --proposal {start.result} --approved {decide.outputs}",
+  "python3 {persona}/scripts/ink_change.py breaking",
+]
+
+[[step]]
+id = "version"
+needs = ["breaking"]
+run = "ink-version"
+input = { summary = "{summary}", breaking = "{breaking.result}" }
+
+[[step]]
+id = "carriers"
+needs = ["version"]
+run = "ink-carriers"
+input = { summary = "{summary}" }

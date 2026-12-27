@@ -42,8 +42,8 @@ class ManifestTests(unittest.TestCase):
     def test_the_verb_is_design_and_the_rest_of_the_persona_is_unchanged(self):
         self.assertEqual(self.persona['verb'], 'design')
         self.assertEqual(sorted(self.persona['routines']),
-                         ['copy', 'flows', 'gallery-check', 'ink', 'ink-drift', 'mockups', 'screen-design',
-                          'ui-review', 'ui-spec', 'usability-review'])
+                         ['copy', 'flows', 'gallery-check', 'ink', 'ink-change', 'ink-drift', 'ink-propose', 'mockups',
+                          'screen-design', 'ui-review', 'ui-spec', 'usability-review'])
         self.assertEqual(self.persona['gates'], ['ui-review'])
         self.assertEqual(self.persona['jobs'], {'design': 'packs/design.json', 'mockup': 'packs/mockup.json',
                                                 'ui-review': 'packs/ui-review.json',
@@ -54,14 +54,15 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(self.persona['activities']['ink'], {'word': 'Coding'})
         for name in ('ink-drift', 'gallery-check'):
             self.assertEqual(self.persona['activities'][name], {'word': 'Checking'})
-        self.assertEqual(self.persona['owns'], ['docs/design/**'])
+        self.assertEqual(self.persona['owns'], ['docs/design/**', 'Ink/tokens/**', 'Ink/react/**', 'Ink/gallery/**',
+                                                'Ink/brands/**', 'Ink/README.md', 'docs/ink-design.md'])
         for name in ('mockup', 'mockups', 'screen-design', 'flows'):
             self.assertEqual(self.persona['activities'][name], {'word': 'Designing'})
         self.assertEqual(self.persona['activities']['copy'], {'word': 'Writing'})
         self.assertEqual(self.persona['activities']['usability-review'], {'word': 'Reviewing'})
 
     def test_the_version(self):
-        self.assertEqual(self.plugin['version'], '1.6.0')
+        self.assertEqual(self.plugin['version'], '1.7.0')
         self.assertEqual(self.plugin['dependencies'][0]['version'], '>=0.99.0')
 
     def test_the_mockup_pack_is_a_stage_pack_capped_at_six_dollars(self):
@@ -112,7 +113,8 @@ class ManifestTests(unittest.TestCase):
             r = routines.parse_routine((ROOT / 'routines' / f'{name}.toml').read_text(), ROOT / 'routines' / f'{name}.toml')
             self.assertEqual(r['name'], name)
         self.assertEqual(sorted(personas.skill_files('atelier')),
-                         ['atelier-ink-rules', 'copy-format', 'design-format', 'flow-format', 'mockup-format'])
+                         ['atelier-ink-rules', 'copy-format', 'design-format', 'flow-format', 'ink-proposal-format',
+                          'mockup-format'])
 
 
 def ink_routine():
