@@ -89,6 +89,7 @@ job_drop_sections = ["Comments"]
 | `max_rounds` | fix rounds |
 | `review_gate` | the Foundry routine that reviews the change (see the gate design), then a persona's gates, one per line or `;`-separated (`foundry sovereign` then `atelier ui-review`): the persona lists the routine under `gates` and ships a job pack of that name whose script steps print `result: {"findings": [...]}`. After the review passes each gate runs in order; critical and medium findings go to a fix round and every gate runs again; no verdict is never a pass |
 | `gate_fix_levels` | levels (`critical`, `medium`, `low`) of Foundry findings that also go back to a fix round. These add up rather than override: see below |
+| `review_required` | `true` only (0.98.0), like `--require-review`: a run whose Foundry review did not happen fails and says why. That covers Foundry not being found (Orchestra's reviewer does not stand in), a run that is not one-turn (it fails at start), and a last change the gate did not review. A run with no Foundry gate is not started |
 | `notes` | a short paragraph put at the top of the brief |
 | `files` | paths every build of this routine includes (optional) |
 | `inventory` | `run` (default) or `skip`, for routines whose builds are small, such as docs-only ones |
@@ -333,7 +334,9 @@ run = "ticket-build"
 input = { job = "{item}", files = "src" }
 ```
 
-**Keys.** A flow has `name`, `kind`, `description`, `budget_usd`, `owns`, `gate_fix_levels` and `step`. A flow's
+**Keys.** A flow has `name`, `kind`, `description`, `budget_usd`, `owns`, `gate_fix_levels`, `review_required` and
+`step`. A flow's `review_required = true` (0.98.0) applies to every implementation step below it, in nested flows too,
+as `owns = "enforce"` does; a step whose implementation names no Foundry gate fails. A flow's
 `gate_fix_levels` (0.97.0) applies to every implementation step below it, in nested flows too; the levels of the flows
 around a step, its routine's and the setting's add up. A step has an `id` (letters, digits, `-`
 and `_`, unique) and exactly one of `run`, `agent`, `check`, `ask` or `pack`, and may have `needs` (ids of earlier steps),

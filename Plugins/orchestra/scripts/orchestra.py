@@ -425,6 +425,19 @@ def cmd_build_start(args) -> int:
         print()
         print(runner.wait_instruction(state, data_dir))
         return 0
+    if (state.get("gate") or {}).get("required"):
+        why = ("playbook.one_turn is off" if not loaded["values"]["playbook.one_turn"]
+               else "the claude command is not on PATH")
+        with playbook.update(data_dir, args.session) as box:
+            st = box["data"]
+            st["aborted"] = True
+            playbook._finish(st, f"failed: {playbook.REQUIRED_REVIEW} did not run (the review gate runs only in "
+                                 f"one-turn implementations, and {why})")
+            state = st
+        _log(data_dir, args.session, part="playbook", action="finished", outcome=state["outcome"])
+        print(f"  {state['outcome']}")
+        print(playbook.instruction(state, data_dir))
+        return 0
     if state.get("gate") or state.get("pgates"):
         print("  note: the review gate runs only in one-turn implementations; this run uses Orchestra's own reviewer.")
     print(playbook.instruction(state, data_dir))

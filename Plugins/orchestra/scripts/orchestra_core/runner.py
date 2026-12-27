@@ -397,7 +397,13 @@ def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = 
         if nxt.get("agent") and nxt["mode"] == "review" and gate and not gate.get("fell_back"):
             if gate_fn is run_gate and not gate_available():
                 with pb.update(data_dir, session) as box:
-                    box["data"]["gate"]["fell_back"] = "Foundry, which holds Foundry, is not installed where Orchestra can find it"
+                    st = box["data"]
+                    why = "Foundry, which holds Foundry, is not installed where Orchestra can find it"
+                    st["gate"]["fell_back"] = why
+                    if st["gate"].get("required"):  # Orchestra's own reviewer does not stand in for it
+                        st["aborted"] = True
+                        pb._finish(st, f"failed: {pb.REQUIRED_REVIEW} did not run ({why})")
+                        _log(data_dir, session, action="finished", outcome=st["outcome"])
                 _log(data_dir, session, action="gate_fell_back")
                 continue
             with pb.update(data_dir, session) as box:

@@ -173,6 +173,32 @@ class SkillAndRoutineTest(Base):
         self.assertEqual(code, 1)
         self.assertIn("gate_fix_levels", out)
 
+    def test_review_required(self):
+        build = 'name = "x"\ncheck = ["a"]\n'
+        flow = 'name = "x"\nkind = "flow"\n'
+        step = '[[step]]\nid = "a"\ncheck = ["true"]\n'
+        self.assertIs(routines.parse_routine(build + "review_required = true\n")["review_required"], True)
+        self.assertIs(routines.parse_routine(flow + "review_required = true\n" + step)["review_required"], True)
+        for bad in ("false", '"true"', "1"):
+            for text in (build + f"review_required = {bad}\n", flow + f"review_required = {bad}\n" + step):
+                with self.subTest(text=text), self.assertRaisesRegex(routines.RoutineError, "review_required"):
+                    routines.parse_routine(text)
+        with self.assertRaisesRegex(routines.RoutineError, "Unknown key"):
+            routines.parse_routine('name = "x"\nkind = "conduct"\nunit = "u"\nreview_required = true\n')
+        with self.assertRaisesRegex(pb.PlaybookError, "Unexpected argument"):
+            pb.parse_build_args(["--rules", "r.md", "--require-review=no"])
+        self.assertTrue(pb.parse_build_args(["--rules", "r.md", "--require-review"])["require_review"])
+        self.assertFalse(pb.parse_build_args(["--rules", "r.md"])["require_review"])
+
+    def test_review_required_in_show(self):
+        d = self.repo / ".claude" / "orchestra" / "routines"
+        self.assertNotIn("Foundry review required", self.cli("routines", "show", "item")[1])
+        (d / "item.toml").write_text(ROUTINE + "review_required = true\n")
+        (d / "ship.toml").write_text('name = "ship"\nkind = "flow"\nreview_required = true\n'
+                                     '[[step]]\nid = "a"\ncheck = ["true"]\n')
+        self.assertIn("Foundry review required", self.cli("routines", "show", "item")[1])
+        self.assertIn("Foundry review required", self.cli("routines", "show", "ship")[1])
+
     def test_project_wins_over_yours(self):
         (self.data / "routines").mkdir()
         (self.data / "routines" / "item.toml").write_text('name = "item"\ncheck = ["mine"]\n')

@@ -492,6 +492,22 @@ class OneTurnCliTest(unittest.TestCase):
         self.assertIn("call the Agent tool", out)
         self.assertNotIn("one turn", out)
 
+    def test_a_required_review_fails_at_start_when_the_run_is_not_one_turn(self):
+        (self.repo / ".claude").mkdir()
+        (self.repo / ".claude" / "orchestra.json").write_text(json.dumps({"playbook.one_turn": False}))
+        (self.base / "gate.md").write_text(GATE_RULES)
+        out = self.cli("build-start", "--session", "s4", "--rules", str(self.base / "gate.md"), "--require-review").stdout
+        self.assertIn("the Foundry review this run requires did not run", out)
+        self.assertIn("playbook.one_turn is off", out)
+        self.assertNotIn("uses Orchestra's own reviewer", out)
+        self.assertNotIn("call the Agent tool", out)
+        st = pb.load(self.data, "s4")
+        self.assertTrue(st["done"])
+        self.assertFalse(pb.passed(st))
+        report = self.cli("playbook-report", "--session", "s4").stdout
+        self.assertIn("RESULT: fail", report)
+        self.assertIn("Why: failed: the Foundry review this run requires did not run", report)
+
     def test_dead_runner_is_relaunched_then_given_up(self):
         out = self.cli("build-start", "--session", "s3", "--rules", str(self.base / "rules.md")).stdout
         self.assertIn("implement-wait", out)
@@ -665,6 +681,75 @@ class GateTest(unittest.TestCase):
         self.assertEqual(self.modes, ["inventory", "draft", "review"])
         self.assertTrue(pb.passed(st))
         self.assertIn("did not run (Foundry, which holds Foundry, is not installed", pb.report(st, self.data, None))
+        self.assertNotIn("required", st["gate"])
+        self.assertNotIn("requires", pb.report(st, self.data, None))
+
+    def require(self):
+        self.restart("--rules", str(self.base / "rules.md"), "--require-review")
+
+    def test_a_required_review_that_cannot_run_fails_the_run(self):
+        self.require()
+        self.assertTrue(self.st["gate"]["required"])
+        with unittest.mock.patch.object(runner, "gate_available", return_value=False):
+            st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.agent)
+        self.assertEqual(self.modes, ["inventory", "draft"])  # Orchestra's own reviewer never runs
+        self.assertTrue(st["done"])
+        self.assertTrue(st["aborted"])
+        self.assertFalse(pb.passed(st))
+        report = pb.report(st, self.data, None)
+        self.assertEqual(report.splitlines()[1], "RESULT: fail")
+        self.assertIn("Why: failed: the Foundry review this run requires did not run (Foundry", report)
+        self.assertIn("Review gate: Foundry sovereign (required) did not run", report)
+
+    def test_a_required_review_that_runs_passes_and_the_report_says_it_was_required(self):
+        self.require()
+        st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.agent, gate_fn=self.gate([]))
+        self.assertTrue(pb.passed(st), st["outcome"])
+        self.assertIn("Review gate: Foundry sovereign (required), 1 review(s)", pb.report(st, self.data, None))
+
+    def test_a_required_review_is_missing_without_a_run_or_after_a_later_change(self):
+        self.require()
+        st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.agent, gate_fn=self.gate([]))
+        for change, said in (({"changed_since_review": True}, "did not cover the last change"),
+                             ({"gate": {**st["gate"], "runs": []}}, "never ran"),
+                             ({"gate": {**st["gate"], "fell_back": "gone"}}, "did not run (gone)")):
+            with self.subTest(said=said):
+                self.assertEqual(pb.review_missing({**st, **change}), said)
+                self.assertFalse(pb.passed({**st, **change}))
+
+    def test_a_required_run_whose_last_fix_was_not_reviewed_says_why(self):
+        self.require()
+        with pb.update(self.data, "s1") as box:
+            box["data"]["max_reviews"] = 1
+        st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.agent, gate_fn=self.gate([CRIT]))
+        self.assertEqual(self.modes, ["inventory", "draft", "fix"])
+        self.assertFalse(pb.passed(st))
+        self.assertIn("the Foundry review this run requires did not cover the last change", st["outcome"])
+        self.assertIn("The last change was not reviewed", pb.report(st, self.data, None))
+
+    def test_a_required_review_with_no_gate_is_refused_at_start(self):
+        (self.base / "plain.md").write_text(CHECK_RULES)
+        (self.data / "routines").mkdir()
+        (self.data / "routines" / "nogate.toml").write_text('check = ["true"]\nreview_required = true\n')
+        (self.base / "job.md").write_text("# Add clamp\n\nAdd a clamp option.\n")
+        for argv in (["--rules", str(self.base / "plain.md"), "--require-review"],
+                     ["--routine", "nogate", "--job", str(self.base / "job.md"), "--files", "Sources/Sampler.swift"]):
+            with self.subTest(argv=argv), self.assertRaisesRegex(pb.PlaybookError, "names no Foundry gate"):
+                pb.start_build(self.data, "s2", self.repo, argv, SETTINGS)
+        self.assertIsNone(pb.load(self.data, "s2"))
+
+    def test_the_routine_key_requires_the_review(self):
+        (self.data / "routines").mkdir()
+        (self.data / "routines" / "must.toml").write_text(
+            'check = ["grep -q clamp Sources/Sampler.swift"]\nreview_gate = "foundry sovereign"\n'
+            'review_required = true\n')
+        (self.base / "job.md").write_text("# Add clamp\n\nAdd a clamp option.\n")
+        self.restart("--routine", "must", "--job", str(self.base / "job.md"), "--files", "Sources/Sampler.swift")
+        self.assertTrue(self.st["gate"]["required"])
+        with unittest.mock.patch.object(runner, "gate_available", return_value=False):
+            st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.agent)
+        self.assertNotIn("review", self.modes)
+        self.assertFalse(pb.passed(st))
 
     def test_finds_the_review_pack_next_to_orchestra(self):
         if (ROOT.parent / "foundry").is_dir():
