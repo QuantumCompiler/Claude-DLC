@@ -23,6 +23,11 @@ Examples: `orchestra/feature/job-packs`, `foundry/bug/gate-timeout`, `charter/ch
 
 Branches that are already open keep their names.
 
+## Checks
+
+The checks run on this Mac, not on GitHub. Before merging a pull request, run `python3 scripts/ci.py run <number>`, then
+`python3 scripts/ci.py verify <number>`, then merge. "No checks reported" is never a pass.
+
 ## The Project Atlas
 
 The queue is ticket files in `docs/queue/` (`releases.md` and `tickets/`), and the roadmap and every ticket are
