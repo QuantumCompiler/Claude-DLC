@@ -98,6 +98,19 @@ class Start(Case):
 
 
 class Check(Case):
+    def test_a_status_behind_a_disclosure_in_a_table_is_refused(self):
+        self.draw()
+        page = f'{FOLDER}/direction-a.html'
+        good = self.text(page)
+        hidden = ('<table class="ink-table"><tr><td>Spec<details><summary>Details</summary>'
+                  '<span class="ink-badge">Not reviewed</span></details></td></tr></table>')
+        self.put(page, good.replace('</body>', hidden + '</body>'))
+        self.assertIn('a status is shown in the row', self.problems())
+        shown = ('<table class="ink-table"><tr><td>Spec <span class="ink-badge">Not reviewed</span></td></tr></table>'
+                 '<details><summary>Log</summary><span class="ink-badge">old</span></details>')
+        self.put(page, good.replace('</body>', shown + '</body>'))
+        self.assertEqual(self.ok('check'), '0 problem(s)\n')
+
     def test_the_two_fixtures_pass(self):
         self.draw()
         self.assertEqual(self.ok('check'), '0 problem(s)\n')

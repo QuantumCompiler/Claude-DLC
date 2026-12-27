@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.1
+
+From the first real `screen-design` run (ticket 92):
+
+- The mockup check refuses a status badge behind a disclosure in a table cell, which hid review results on a phone.
+- The mockup and design formats say: keep the column a person decides by visible at every width; draw the existing app's frame as its code does, with no invented menu item or column; directions differ on a phone too.
+
 ## 1.4.0
 
 - **Flows.** The routine `atelier:flows` writes `docs/design/flows/<name>.md`: journeys, the screen map and each screen's states, with no invented user. `scripts/docs.py` starts and checks it.
