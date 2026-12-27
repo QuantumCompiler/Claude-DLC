@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.89.1
+
+- **Lead checks** (with `nest.enabled`). `nest check` runs the check command and records the result, in place of `nest ready` and `nest result`. `nest diff` names files git ignores in the area that are new or changed, and `nest check` and `nest accept` wait until each is named with `nest explain`. A `diff` after a check means the check is run again.
+
 ## 0.89.0
 
 - **Drafter rounds, moving up to Sonnet, and noticing app changes** (with `nest.enabled`). `nest round` counts the rounds a Lead sends one Drafter, up to `nest.max_rounds`, and says when a Haiku Drafter's job moves up (`nest move-up`) or the Lead asks the conductor. A new hook records each `start_session` attempt; `nest starts`, `nest start-result` and `nest fallback` say what the attempts mean, and after a new app version a Lead takes few jobs. `nest stalled` lists unfinished jobs with no working session. See the README, Leads and Drafters.
