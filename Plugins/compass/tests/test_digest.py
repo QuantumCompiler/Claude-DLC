@@ -305,6 +305,18 @@ class StagePackCap(Repo):
                 self.assertEqual(state['max_usd'], want, (routine, extra))
 
 
+# What page_server.py, and no other script, needs to serve on 127.0.0.1: a listener, URL parsing and Ink's handler.
+SERVING = ('from http.server import ThreadingHTTPServer', 'from urllib.parse import parse_qs, unquote, urlparse',
+           'from ink_server import http as ink_http')
+
+
+def network_imports(script, text):
+    """The import lines of a script (its path inside scripts/) that name a network module and are not allowed it."""
+    found = [line for line in text.split('\n')
+             if re.match(r'\s*(import|from)\s+.*\b(urllib|http|socket|requests|ssl|ftplib|smtplib)\b', line)]
+    return [line for line in found if not (script == 'page_server.py' and line.split('#')[0].rstrip() in SERVING)]
+
+
 class NoWeb(unittest.TestCase):
     def test_no_agent_has_a_web_shell_or_mcp_tool(self):
         for f in (K / 'agents').glob('*.md'):
@@ -319,8 +331,14 @@ class NoWeb(unittest.TestCase):
 
     def test_no_script_imports_a_network_module(self):
         for py in (K / 'scripts').rglob('*.py'):
-            self.assertIsNone(re.search(r'^\s*(import|from)\s+[^\n]*\b(urllib|http|socket|requests|ssl|ftplib|smtplib)\b',
-                                        py.read_text(), re.M), py.name)
+            self.assertEqual(network_imports(py.relative_to(K / 'scripts').as_posix(), py.read_text()), [], py.name)
+
+    def test_the_page_server_may_import_only_what_it_serves_with(self):
+        for line in ('import urllib.request', 'from http import client', 'import socket',
+                     'from http.server import ThreadingHTTPServer; import ssl'):
+            self.assertEqual(network_imports('page_server.py', line + '\n'), [line], line)
+        for line in SERVING:
+            self.assertEqual(network_imports('compass.py', line + '\n'), [line], line)
 
     def test_research_says_what_it_needs_and_keeps_queries_general(self):
         text = (K / 'skills/run/references/research.md').read_text()
