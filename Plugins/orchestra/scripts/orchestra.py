@@ -803,6 +803,47 @@ def cmd_model_for(args) -> int:
     return 0
 
 
+CLI_LEASE_S = 7200
+
+
+def cmd_slot(args) -> int:
+    """The resource gate for a job outside the hook (Foundry's QA run). One JSON line. It decides as the hook does
+    (`pre_resource`), and releases only what it handed out itself (owner `cli:...`)."""
+    from orchestra_core import resource
+    try:
+        values = _settings(args)[1]["values"]
+        mdir = resource.machine_dir(values)
+        if args.action == "release":
+            owner = resource.lease_owner(mdir, args.id or "")
+            released = str(owner or "").startswith("cli:") and resource.release(mdir, args.id)
+            print(json.dumps({"released": released}))
+            return 0 if released else 1
+        mode = values.get("gates.resource.mode", "ask")
+        if gates.switched_off(values) or mode == "off":
+            print(json.dumps({"lease": None, "off": True, "reason": "the resource gate is off"}))
+            return 0
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", args.cls or "") or not args.owner or not (args.pid or 0) > 0:
+            raise resource.SlotError("acquire needs --class, --owner and --pid")
+        hw = resource.detect_hardware(mdir)
+        raw = os.environ.get("ORCHESTRA_FAKE_LOAD")
+        fake = json.loads(raw) if raw else None
+        wait = 0 if mode == "warn" or values.get("gates.resource.at_cap", "ask") == "refuse" else max(
+            0, min(args.wait, values.get("gates.resource.wait_seconds", 600)))
+        owner = f"cli:{args.owner}"
+        lease, reason, _ = resource.wait_for_slot(
+            mdir, args.cls, owner, resource.cap_for(args.cls, hw, values), CLI_LEASE_S, wait,
+            check=lambda: resource.load_check(hw, values, args.cls, fake=fake), pid=args.pid)
+        if not lease and mode == "warn":  # warn never refuses, and the job is still counted
+            lease = resource.acquire(mdir, args.cls, owner, sys.maxsize, CLI_LEASE_S, args.pid)
+        print(json.dumps({"lease": lease, "off": False, "reason": reason}))
+        return 0
+    except Exception as exc:  # fail closed, as the hook does
+        why = f"{type(exc).__name__}: {exc}"
+        answer = {"released": False} if args.action == "release" else {"lease": None, "off": False}
+        print(json.dumps(answer | {"reason": why, "error": why}))
+        return 1
+
+
 def _version_line(version: dict) -> str:
     if version["needed"] is None:
         return "The published pages name no minimum version."
@@ -1227,6 +1268,13 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("model-for", help="JSON: the model an agent is to run on (used by the mod)")
     p.add_argument("--agent", required=True, help="<plugin>:<name>")
     p.add_argument("--model", help="the model the call itself asked for")
+    p = sub.add_parser("slot", help="hold a slot of the resource gate for a job outside the hook (used by /foundry:run qa)")
+    p.add_argument("action", choices=["acquire", "release"])
+    p.add_argument("--class", dest="cls", help="with acquire: simulator, xcodebuild, ...")
+    p.add_argument("--owner", help="with acquire: who holds it")
+    p.add_argument("--pid", type=int, help="with acquire: the process whose end frees it")
+    p.add_argument("--wait", type=float, default=0.0, help="with acquire: seconds to wait for a slot")
+    p.add_argument("--id", help="with release: the lease")
     p = sub.add_parser("models", help="look for new models, show what was found, or approve, dismiss or undo one")
     p.add_argument("action", choices=["check", "status", "approve", "dismiss", "undo"])
     p.add_argument("family", nargs="?", help="with approve, dismiss and undo: haiku, sonnet, opus or fable")
@@ -1337,7 +1385,7 @@ def main(argv: list[str] | None = None) -> int:
                 "flow-report": cmd_flow_report,
                 "playbook-next": cmd_playbook_next, "tune": cmd_tune, "why": cmd_why,
                 "app-data": cmd_app_data, "statusbar": cmd_statusbar, "mobile": cmd_mobile, "probe": cmd_probe, "conduct": cmd_conduct, "routines": cmd_routines, "verify": cmd_verify, "info": cmd_info, "settings": cmd_settings, "servers": cmd_servers,
-                "flavor": cmd_flavor, "model-for": cmd_model_for, "models": cmd_models,
+                "flavor": cmd_flavor, "model-for": cmd_model_for, "models": cmd_models, "slot": cmd_slot,
                 "drafter": cmd_drafter, "nest": cmd_nest}
     try:
         return handlers[args.command](args)

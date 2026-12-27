@@ -286,6 +286,42 @@ USERS = [{'udid': '11111111-1111-1111-1111-111111111111', 'name': 'My iPhone', '
          {'udid': '22222222-2222-2222-2222-222222222222', 'name': 'foundry-qa-something', 'state': 'Shutdown'}]
 
 
+CLAUDE = r'''
+import json, os, sys
+
+CONFIG = @CONFIG@
+with open(CONFIG) as f:
+    config = json.load(f)
+system = sys.argv[sys.argv.index('--system-prompt') + 1]
+with open(config['log'], 'a') as f:
+    f.write(json.dumps({'argv': sys.argv[1:], 'env': dict(os.environ), 'cwd': os.getcwd(),
+                        'files': os.listdir('.'), 'stdin': sys.stdin.read()}) + '\n')
+text = next((v for k, v in config['answers'].items() if system.startswith(k)), '')
+line = {'type': 'result', 'subtype': config['subtype'], 'is_error': False, 'result': text}
+if config['cost'] is not None:
+    line['total_cost_usd'] = config['cost']
+print(json.dumps({'type': 'system'}))
+print(json.dumps(line))
+'''
+
+
+class FakeClaude:
+    """A `claude` that answers by how the system prompt starts, and keeps what it was given."""
+
+    def __init__(self, folder, answers=None, cost=0.01, subtype='success'):
+        folder = Path(folder)
+        folder.mkdir(parents=True, exist_ok=True)
+        config, self.log = folder / 'claude.json', folder / 'claude.log'
+        config.write_text(json.dumps({'log': str(self.log), 'cost': cost, 'subtype': subtype,
+                                      'answers': answers or {}}))
+        self.path = folder / 'claude'
+        self.path.write_text(f'#!{sys.executable}\n' + CLAUDE.replace('@CONFIG@', repr(str(config))))
+        self.path.chmod(0o755)
+
+    def calls(self) -> list:
+        return [json.loads(line) for line in self.log.read_text().splitlines()] if self.log.exists() else []
+
+
 class Stubs:
     def __init__(self, folder):
         self.bin = Path(folder) / 'bin'
@@ -332,6 +368,8 @@ class QaCase(DataDirCase):
         os.environ.update(PATH=f'{self.stubs.bin}:/usr/bin:/bin', HOME=str(self.tmp / 'home'),
                           TMPDIR=str(self.tmp / 't'), FOUNDRY_QA_LOAD_FILE=str(load_file),
                           FOUNDRY_QA_NO_WATCHDOG='1')
+        for name in ('CLAUDE_HUB_DIR', 'CLAUDE_CONFIG_DIR'):  # either would lead to the user's own Orchestra
+            os.environ.pop(name, None)
         tempfile.tempdir = str(self.tmp / 't')
         self.project = make_repo(self.tmp / 'project')
         write(self.project, 'App.xcodeproj/project.pbxproj', '// stub\n')

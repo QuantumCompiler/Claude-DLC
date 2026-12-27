@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.94.0
+
+- **`orchestra.py slot acquire|release`**: the resource gate for a job outside the hook (Foundry's QA run). It decides as the hook does, and releases only the slots it handed out.
+
 ## 0.93.0
 
 - **An ask step can take its options from a check step** (`options_from = "<id>"`, in place of `options`): the lines the step printed, 2 to 10 of them, each at most 40 characters. `routines check` and `flow show` know the key.

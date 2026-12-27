@@ -1,8 +1,8 @@
 ---
 name: run
-description: Foundry's main job: review your branch or a PR/MR, send a finished review's report; implement one change (issue, feature, fix; rules file; "build" still works) or port (source to target, rules file). No arguments: it asks.
-argument-hint: "[self | peer <PR/MR> | implement <args> | port <source> <target> --rules <file> | send <review id> [report]]"
-allowed-tools: Skill(foundry:review *), Skill(foundry:implement *), Skill(foundry:implement *), Skill(foundry:port *), AskUserQuestion, Read(/${CLAUDE_PLUGIN_ROOT}/**)
+description: Foundry's main job: review your branch or a PR/MR, send a finished review's report; implement one change (issue, feature, fix; rules file; "build" still works) or port (source to target, rules file); test a ticket in the running iOS app (qa). No arguments: it asks.
+argument-hint: "[self | peer <PR/MR> | implement <args> | port <source> <target> --rules <file> | qa <ticket> | send <review id> [report]]"
+allowed-tools: Skill(foundry:review *), Skill(foundry:implement *), Skill(foundry:implement *), Skill(foundry:port *), AskUserQuestion, Read(/${CLAUDE_PLUGIN_ROOT}/**), Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/qa.py" *)
 ---
 
 Arguments: `$ARGUMENTS`
@@ -14,6 +14,7 @@ This skill is a router. Match the arguments to one row, read or hand to what its
 | Review a change | `self`, `peer`, a PR/MR number or URL, "review ...", the review options (`--routine`, `--base`, ...) | hand to the skill `foundry:review` with the Skill tool, passing the rest of the arguments |
 | Implement one change here: a staged implementation in place in this git repository | `implement`, `build` (the old word), "implement this", an issue or ticket to implement, `--rules`, `--routine ... --job ... --files ...` | hand to the skill `foundry:implement` with the Skill tool, passing the rest of the arguments unchanged |
 | Run a port job: a staged job over a source and a target | `port`, "port this", "write tests for it", `<source> <target> --rules <file>` | hand to the skill `foundry:port` with the Skill tool, passing the rest of the arguments unchanged |
+| Test a ticket's acceptance criteria in the iOS app | `qa <ticket>`, "test this ticket in the app" | `references/qa.md` |
 | Generate a finished review's report, or post it | `send <id> [report]`, "post the review" (the app's buttons run this) | `references/send.md` |
 
 The files the table names are read as they are, so no variables are filled in there. Where they write `<root>` or `<data>`, use: `<root>` = `${CLAUDE_PLUGIN_ROOT}`, `<data>` = `${CLAUDE_PLUGIN_DATA}`.

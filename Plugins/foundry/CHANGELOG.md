@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.0
+
+- **`/foundry:run qa <ticket>`** tests a ticket's acceptance criteria in the iOS app: a model writes what must be seen before the app runs and drives to the screen from a closed list of steps, plain code decides. It lists what else it finds, stops at `max_usd` (default 5) and writes a report. It asks before first building a project, and each time for an app that uses the network and declares no test setup.
+
 ## 0.28.0
 
 - **QA verdicts** (`scripts/qa.py verify`): plain code judges each criterion of a plan file as pass, fail or could not check, from what it reads in the simulator. A sample app with planted bugs is in `sample/qa/`. No command or model yet.

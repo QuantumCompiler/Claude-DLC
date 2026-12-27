@@ -27,6 +27,9 @@ class Config:
     build_seconds: float = 1800
     load_wait_seconds: float = 900
     wait_seconds: float = 10
+    test_data: str | None = None  # what the test setup is, for an app that uses the network
+    max_usd: float = 5
+    max_steps: int = 25
 
 
 def _text(key, value):
@@ -78,14 +81,21 @@ def _number(key, value):
     return value
 
 
+def _count(key, value):
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        raise QaError(f'qa.toml: `{key}` must be a whole number above 0')
+    return value
+
+
 # table -> key -> (field of Config, check)
 KEYS = {
     '': {'scheme': ('scheme', _text), 'bundle_id': ('bundle_id', _text), 'project': ('project', _relative),
          'workspace': ('workspace', _relative), 'configuration': ('configuration', _text)},
     'simulator': {'device': ('device', _text), 'runtime': ('runtime', _text)},
     'build': {'commands': ('commands', _commands), 'app': ('app', _app), 'env': ('build_env', _home_env)},
-    'launch': {'args': ('launch_args', _strings), 'env': ('launch_env', _env)},
-    'limits': {k: (k, _number) for k in ('build_seconds', 'load_wait_seconds', 'wait_seconds')},
+    'launch': {'args': ('launch_args', _strings), 'env': ('launch_env', _env), 'test_data': ('test_data', _text)},
+    'limits': {k: (k, _number) for k in ('build_seconds', 'load_wait_seconds', 'wait_seconds', 'max_usd')}
+              | {'max_steps': ('max_steps', _count)},
 }
 
 

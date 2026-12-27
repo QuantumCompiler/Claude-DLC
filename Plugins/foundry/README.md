@@ -392,13 +392,21 @@ How it works: the mod starts one small server for the session (`scripts/page_ser
 
 Findings whose file or lines don't exist are dropped before you see them, and overlapping findings from two skills are merged.
 
-## QA runner (no command yet)
+## QA for iOS apps
 
-`scripts/qa.py` is the first part of QA for iOS apps ([design](../../docs/foundry-qa-design.md)). It builds a commit in a
-clone outside the project, makes a simulator of its own, installs and launches the app, and deletes both afterwards. It
-calls no model, so it costs nothing. `/foundry:run qa` comes later.
+`/foundry:run qa <ticket>` tests the bullets under a ticket's `## Acceptance criteria` in the running app
+([design](../../docs/foundry-qa-design.md)). Before the app is built, a model writes what must be seen and a second one
+checks it; in the simulator a model picks each step to the screen from a closed list; plain code decides **pass**,
+**fail** or **could not check**. It also lists what else it finds (crashes, buttons with no label or that do nothing,
+dead ends, overlapping or cut off content) and writes `report.md`. It stops at `[limits] max_usd` (default 5) or
+`--max-usd`. It asks before first building a project, and each time when an app uses the network and `qa.toml` names no
+test setup (`[launch] test_data = "..."`).
+
+`scripts/qa.py` builds a commit in a clone outside the project, makes a simulator of its own, installs and launches the
+app, and deletes both afterwards. Only `run` calls a model.
 
 ```bash
+python3 scripts/qa.py run --project <folder> --ticket <number or file>
 python3 scripts/qa.py check                      # is AXe usable?
 python3 scripts/qa.py smoke --project <folder>   # build HEAD, launch it, read the screen
 python3 scripts/qa.py verify --project <folder> --plan plan.json   # judge a plan's criteria
