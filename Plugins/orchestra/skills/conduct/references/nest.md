@@ -20,7 +20,7 @@ Read your part. The command is `python3 "<root>/scripts/orchestra.py" --data "<d
 
 **Start.** Run `status`, then `starts`. Start no Drafter unless it says both `Nesting: on` and `Drafter gate: on`. Read the handover and jobs files. Run `jobs`, and `drop` any open Drafter an earlier Lead left.
 
-**Worktrees.** The app makes one for each Drafter when you start it, on a branch of its own (`claude/...`), and only a session whose own folder it is may edit it. Never make a worktree for a Drafter yourself, never use `EnterWorktree`, and never put one elsewhere. A Drafter has no file area until `place` records the worktree the app made.
+**Worktrees.** The app makes one for each Drafter when you start it, on a branch of its own (`claude/...`), and only a session whose own folder it is may edit it. Never make a worktree for a Drafter yourself, never use `EnterWorktree`, and never put one elsewhere. A Drafter has no file area until `place` records the worktree the app made. The app reuses folders: a new Drafter may get the folder of a deleted session, on a new branch. `place` takes a folder an earlier Drafter had only when that Drafter is accepted or dropped, the app shows its session deleted, and the folder is clean, on another branch and at the start commit; the earlier mark then loses its file area. Files git ignores may be left there from before, and `check` sees them.
 
 **A new Lead's first work message** asks for one small edit inside the area and no more. Check it with `diff`. Send the rest only when it worked, and stop at the first refused edit: `drop`, and report the refusal in full.
 
@@ -51,7 +51,7 @@ Read your part. The command is `python3 "<root>/scripts/orchestra.py" --data "<d
 - A title you change: `retitle --job <job> --current "<title now>" --activity <activity>`, and set only what it prints. A title it refuses stays.
 - Past the context percent or the batch limit, take no new job and report what is left.
 
-**End.** Deleting a Drafter's session also removes its worktree and branch, which is how they are removed. So first confirm each merge (`gh pr view <n> --json state`), run `git fetch origin`, then `drafters`. Delete only the sessions in the list it prints, in one `delete_session` call. A session under `Keep:` stays: name it in your report. Report each job, its branch, PR and check result, and what is left.
+**End.** Deleting a Drafter's session gives up its worktree. It may remove the worktree and branch, or the app may keep the folder and give it to a later session. So first confirm each merge (`gh pr view <n> --json state`), run `git fetch origin`, then `drafters`. Delete only the sessions in the list it prints, in one `delete_session` call. A session under `Keep:` stays: name it in your report. Report each job, its branch, PR and check result, and what is left.
 
 ## Drafter
 
