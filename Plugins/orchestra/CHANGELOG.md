@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.91.0
+
+- **Plugins declare their activity words.** A Drafter's title takes its word from the plugin's `persona.json`, so a new plugin brings its own with no change to Orchestra. `routines check` names every job and routine of a switched-on persona that has no word. Update your other plugins along with Orchestra.
+
 ## 0.90.1
 
 - **The Config gate reads shell commands more strictly.** A few unusual ways of writing a command are no longer treated as understood, so the gate stops them.

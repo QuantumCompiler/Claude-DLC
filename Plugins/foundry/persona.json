@@ -3,6 +3,14 @@
   "id": "foundry",
   "title": "Foundry",
   "jobs": {"review": "packs/review.json", "implement": "packs/implement.json", "build": "packs/implement.json", "port": "packs/port.json"},
+  "activities": {
+    "review": {"word": "Reviewing"},
+    "implement": {"word": "Coding"},
+    "build": {"word": "Coding"},
+    "port": {"word": "Porting"},
+    "fix": {"word": "Fixing"},
+    "test": {"word": "Testing"}
+  },
   "app": {
     "preview": {"run": ["scripts/page_server.py", "--preview", "{port}"], "port": 47822},
     "title": "Foundry",

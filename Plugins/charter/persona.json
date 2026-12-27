@@ -3,6 +3,14 @@
   "id": "charter",
   "title": "Charter",
   "jobs": {"write": "packs/write.json"},
+  "activities": {
+    "write": {"word": "Writing"},
+    "idea-to-spec": {"word": "Writing"},
+    "idea-to-publish": {"word": "Publishing"},
+    "spec-to-tickets": {"word": "Planning"},
+    "publish": {"word": "Publishing"},
+    "fix": {"word": "Fixing"}
+  },
   "app": {
     "preview": {"run": ["scripts/atlas.py", "serve", "--config", "{project}/.claude/charter/atlas.json", "--root", "{project}", "--port", "{port}"],
                 "port": 47824, "needs": "{project}/.claude/charter/atlas.json"},

@@ -16,7 +16,15 @@
     "research": {
       "word": "Researching",
       "tools": ["WebSearch", "WebFetch"]
-    }
+    },
+    "idea-to-spec": {"word": "Writing"},
+    "spec-review": {"word": "Reviewing"},
+    "spec-fix": {"word": "Fixing"},
+    "feedback-digest": {"word": "Digesting"},
+    "strategy": {"word": "Planning"},
+    "write": {"word": "Writing"},
+    "challenge": {"word": "Reviewing"},
+    "digest": {"word": "Digesting"}
   },
   "owns": [
     "SPEC.md",

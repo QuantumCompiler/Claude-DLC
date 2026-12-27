@@ -604,6 +604,10 @@ def check(project: Path | None, data_dir: Path, name: str | None = None) -> list
         return [f"No routine {name!r}."]
     if not name:
         problems += alias_problems(project, data_dir)
+        for pid in personas.enabled(project, data_dir):
+            problems += _word_problems(pid, personas.activity_names(pid))
+    elif persona_of(name):
+        problems += _word_problems(persona_of(name), [name.partition(":")[2]])
     persona_known: dict[str, dict] = {}  # a persona's skills, read once, when one of its routines is checked
     for n in names:
         f, _ = found[n]
@@ -639,6 +643,13 @@ def check(project: Path | None, data_dir: Path, name: str | None = None) -> list
                     problems.append(f"Conduct routine {n!r}: unit {u['name']!r} names implementation routine {ub!r}, "
                                     "which does not exist (or is not an implementation routine).")
     return problems
+
+
+def _word_problems(pid: str, names: list[str]) -> list[str]:
+    """The jobs and routines among `names` for which persona `pid` declares no usable activity word."""
+    words = personas.words(pid)
+    return [f"Persona {pid!r}: {n!r} has no activity word. Add it to 'activities' in its persona.json as "
+            "{\"word\": \"...\"}: one to 20 letters, hyphens allowed." for n in names if n not in words]
 
 
 def alias_problems(project: Path | None, data_dir: Path, only: str | None = None) -> list[str]:

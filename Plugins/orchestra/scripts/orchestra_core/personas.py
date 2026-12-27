@@ -19,6 +19,7 @@ from . import ledger, settings
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 NAME_RE = re.compile(r"[A-Za-z0-9_.-]+")
+WORD_RE = re.compile(r"[A-Za-z][A-Za-z-]{0,19}")  # an activity word
 SETTING = "personas.enabled"
 
 
@@ -116,6 +117,38 @@ def title(pid: str) -> str:
         if isinstance(given, str) and given.strip():
             return given.strip()
     return pid[:1].upper() + pid[1:]
+
+
+def _meta(pid: str) -> dict:
+    """A persona's `persona.json`; {} when there is none or it cannot be read."""
+    root = find(pid)
+    if root is None:
+        return {}
+    try:
+        given = json.loads((root / "persona.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return given if isinstance(given, dict) else {}
+
+
+def words(pid: str) -> dict[str, str]:
+    """The activity words a persona declares (`"activities": {"<name>": {"word": "..."}}`), by activity. An entry
+    without a usable word is left out."""
+    given = _meta(pid).get("activities")
+    if not isinstance(given, dict):
+        return {}
+    return {name: entry["word"] for name, entry in given.items()
+            if isinstance(entry, dict) and isinstance(entry.get("word"), str) and WORD_RE.fullmatch(entry["word"])}
+
+
+def activity_names(pid: str) -> list[str]:
+    """Every job and routine of a persona, each of which needs an activity word."""
+    meta = _meta(pid)
+    names = set(routine_files(pid))
+    for key in ("jobs", "routines"):
+        if isinstance(meta.get(key), dict):
+            names.update(meta[key])
+    return sorted(names)
 
 
 def routine_files(pid: str) -> dict[str, Path]:

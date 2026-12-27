@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.1
+
+- Foundry declares the activity words for its jobs in `persona.json`.
+
 ## 0.26.0
 
 - The app no longer keeps its key in a cookie. A link from `/foundry:info open` works once and the page keeps the key itself; the old cookie is removed and the key is changed once on the first start. Run `/foundry:info open` once in each browser you use.

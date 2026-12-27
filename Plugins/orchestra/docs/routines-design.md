@@ -192,7 +192,10 @@ This is how Sovereign's **Implementation** session works today, and routines sho
 - **It starts one session per unit** (a release, ticket, epic or milestone) with the Claude desktop app's
   `start_session`. The app shows each one **indented under the conductor** in the sidebar, because the conductor
   started it. Implementation's are titled `v0.0.2` to `v0.4.0`, by `conduct.title_pattern` (`v{major}.{minor}.{patch}`).
-- **Nesting is one level only.** A unit's session starts no sessions of its own; subagents are fine.
+- **How deep sessions go.** With `nest.enabled` on there are three levels: the Conductor, a Lead per plugin, and the
+  Lead's Drafters, which only edit files and start nothing ([nested-roles-design](../../../docs/nested-roles-design.md)).
+  With it off there is one level, as before: a unit's session starts no sessions of its own; subagents are fine. Flows
+  nest by script recursion either way.
 - **Every question goes through the conductor.** A unit's session sends its question with `SendMessage`; the
   conductor asks you with the question tool and sends your answer back, quoting you.
 - **The conductor checks before it tells you.** A unit's report is a claim, so the conductor checks it with
@@ -252,7 +255,7 @@ persona = "foundry"                                  # optional, 0.21.0: every u
   applies, that it implements with the persona's routines (`<id>:<name>`). Implementation routines are resolved as before.
   `routines load` and `routines check` report a persona that is not installed or is switched off.
 
-What does not change: one level of nesting, every question through the conductor, checks before telling,
+What does not change: how deep sessions go (above), every question through the conductor, checks before telling,
 finished sessions kept, standing permissions off until you turn them on.
 
 ### Units, standing sessions and branches with no checks (0.9.0)

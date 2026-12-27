@@ -38,7 +38,8 @@ class Aliases(unittest.TestCase):
     def persona(self, pid, extra, routine_names):
         root = self.beside / pid
         (root / "routines").mkdir(parents=True, exist_ok=True)
-        (root / "persona.json").write_text(json.dumps({"id": pid, **extra}))
+        words = {n: {"word": "Testing"} for n in [*routine_names, "flow"]}
+        (root / "persona.json").write_text(json.dumps({"id": pid, "activities": words, **extra}))
         for n in routine_names:
             (root / "routines" / f"{n}.toml").write_text(ROUTINE)
 
