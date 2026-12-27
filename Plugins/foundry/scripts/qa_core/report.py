@@ -24,6 +24,9 @@ def markdown(result: dict) -> str:
              f'- Commit: {code(result.get("commit") or "none")}',
              f'- Ticket: {code(result.get("ticket") or "")}',
              f'- Took: {result.get("seconds", 0)} s']
+    if result.get('replayed'):
+        lines.append(f'- Replay of {code(result["replayed"]["file"])}, saved at commit '
+                     f'{code(result["replayed"]["commit"])}: no model was called and nothing else was explored')
     if result.get('gate'):
         lines.append(f'- Resource gate: {code(result["gate"])}')
     if result.get('reason'):

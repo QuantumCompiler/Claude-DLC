@@ -9,6 +9,10 @@ CLAUDE_PLUGIN_DATA="<data>" python3 "<root>/scripts/qa.py" run --project <folder
 It builds the commit (`--commit`, default HEAD), tries the ticket's acceptance criteria in a simulator of its own and
 prints a result as JSON. It costs model calls, up to `--max-usd` (default 5).
 
+**`qa replay <ticket>`**: `replay` in place of `run`. It does the steps a good run saved, with no model and no cost
+(no `--max-usd`). What the file left out is `could not check`. A missing or changed file is an error: give the reason,
+and do not start a `run` unasked.
+
 **On `status: ask`** (exit 3), show the user exactly `line` (and `found`), and ask with `AskUserQuestion` (load it with
 ToolSearch if it is deferred). Only on a yes:
 

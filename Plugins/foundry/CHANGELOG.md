@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31.0
+
+- **`/foundry:run qa replay <ticket>`** does the saved steps and observations of a ticket again with no model call, with the same consent, guards, own simulator and cleanup as a run. A missing, damaged or changed file, another version, other criteria or another app is an error. What the file left out is could not check, so such a replay does not pass. It changes neither the project nor the replay file.
+
 ## 0.30.0
 
 - **A good QA run saves a replay file** of its ticket in Foundry's data folder: the steps and expected observations of each criterion that passed, never a step by position. A good run went to its end with no failed criterion and at least one to save; any other run leaves the earlier file. The report says what was saved and left out. Replaying it comes later.
