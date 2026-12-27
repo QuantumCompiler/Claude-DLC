@@ -6,7 +6,8 @@
 `prepare` copies the spec into a new run folder, notes the state of the project, and lists the one reviewer. `check` reads
 the findings file the reviewer wrote and fails the run unless it is a findings list, and fails it if the reviewer changed
 anything outside the run folder. The input is {"spec": "<path>", "root": "<project folder, default the current one>",
-"model": "<optional>", "keep": false}. The result is {"spec", "findings": [...], "counts": {...}}."""
+"model": "<optional>", "keep": false}. The result is {"spec", "findings": [...], "counts": {...}, "outputs": [...]};
+`outputs` is the spec's path in the project when there is a finding, else empty."""
 import json, os, pathlib, shutil, sys, tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -96,8 +97,11 @@ def check(data):
     order = {lv: i for i, lv in enumerate(compass.LEVELS)}
     kept.sort(key=lambda f: order[f['level']])
     counts = {lv: sum(1 for f in kept if f['level'] == lv) for lv in compass.LEVELS}
+    # the spec, for a flow's next step to repeat over: only when there is something to fix
+    spec = pathlib.Path(before['spec']).resolve()
+    outputs = [spec.relative_to(root).as_posix()] if kept and spec.is_relative_to(root) else []
     return {'result': {'spec': result.get('spec'), 'findings': kept, 'counts': counts, 'rejected': len(listed[:MAX_FINDINGS]) - len(kept),
-                       'run_dir': str(run) if result.get('keep') else None}}
+                       'run_dir': str(run) if result.get('keep') else None, 'outputs': outputs}}
 
 
 def cleanup(data):

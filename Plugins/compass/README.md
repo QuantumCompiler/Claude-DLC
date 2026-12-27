@@ -2,19 +2,20 @@
 
 Compass is the product persona of Claude-DLC. It writes a spec from an idea and reviews one. It is a content plugin on Orchestra:
 Orchestra runs its routine and job pack, and Compass meets the other personas only through the project's files
-([design](../../docs/product-and-atelier-design.md)). It needs the Orchestra plugin (0.91.1 or later; a dependency in the
+([design](../../docs/product-and-atelier-design.md)). It needs the Orchestra plugin (0.92.0 or later; a dependency in the
 manifest).
 
 ## Status
 
-Version 1.6.1 has seven jobs: **write a spec from an idea**, **review a spec**, **research a topic**, **digest feedback
-files**, **strategy and roadmap**, **launch** (release notes and an announcement draft) and **results**.
+Version 1.7.0 has eight jobs: **write a spec from an idea**, **review a spec**, **research a topic**, **digest feedback
+files**, **strategy and roadmap**, **launch** (release notes and an announcement draft), **results** and **idea to
+results**, the flow that runs them in turn.
 
 ## Commands
 
 | Command | Does |
 | --- | --- |
-| `/compass:run` | Write or review a spec, research a topic, digest feedback files, weigh ideas against the goals, draft release notes or report results. Bare: asks which of the seven |
+| `/compass:run` | Write or review a spec, research a topic, digest feedback files, weigh ideas against the goals, draft release notes or report results, or take an idea to results. Bare: asks which of the eight |
 | `/compass:create` | Change Compass's routines, the spec format or the docs paths for this project |
 | `/compass:info` | Prints the routines, the specs Compass wrote and whether Orchestra can run it, then ends |
 
@@ -95,6 +96,17 @@ the release's tickets name (or that you name) as `met`, `not met` or `not measur
 a measure without data is `not measured`. `compass.py results-check` proves that only that file changed, that every
 measure has one row, and that each quote is in the named data file. It does **not** prove that the quote shows the target
 was met: read the quotes.
+
+## Idea to results
+
+`compass:idea-to-results` is a flow (start it with `/compass:run`) that runs research (in your session), strategy, the
+spec, its review and one fix round, tickets and their priorities (Charter), design (Atelier), the build (your project's
+`ticket` routine), the atlas check and the launch drafts. It stops for your answer after the research, the strategy, the
+spec, the priorities, the design, before building and after the drafts; only the named word approves, and `stop` ends the
+run and keeps the files. A step whose persona or routine is not there is reported as not run. It needs a queue of ticket
+files. Its budget is $20; research is your session's work and is not part of it, and a stage can end slightly over.
+Nothing is sent or posted, and a session publishes the atlas. Results are the later command `/compass:run results`,
+which the flow never runs.
 
 ## Cost
 

@@ -321,10 +321,28 @@ input = { job = "{item}", files = "src" }
 ```
 
 **Keys.** A flow has `name`, `kind`, `description`, `budget_usd` and `step`. A step has an `id` (letters, digits, `-`
-and `_`, unique) and exactly one of `run`, `agent`, `check` or `ask`, and may have `needs` (ids of earlier steps),
-`for_each` (`"<earlier id>.outputs"`, which implies that id in `needs`), `input` (string values; `run` and `agent`
-only), `tier` (`cheap` by default, or `strong`; `agent` only), `on_fail` (`stop` by default, or `continue`) and
-`check_timeout` (30 to 14400 seconds, 600 by default; `check` only) and, on an `ask` step, `options` (below).
+and `_`, unique) and exactly one of `run`, `agent`, `check`, `ask` or `pack`, and may have `needs` (ids of earlier steps),
+`for_each` (`"<earlier id>.outputs"`, which implies that id in `needs`), `input` (string values; `run`, `agent` and
+`pack` only), `tier` (`cheap` by default, or `strong`; `agent` only), `on_fail` (`stop` by default, or `continue`),
+`unless` (below), `optional` (`run` and `pack` only, below), `check_timeout` (30 to 14400 seconds, 600 by default;
+`check` only) and, on an `ask` step, `options` (below).
+
+**A job pack as a step (0.92.0).** `pack = "<persona>:<job>"` runs a persona's job pack on the engine, as a persona's
+review gate does. Only a persona that is installed and in `personas.enabled` may be named. `input` is written as the
+pack's JSON input, with `root` set to the flow's project when not given. The run's cap is the lower of what the job would
+get anyway (the pack's `max_usd` and your limits) and what the flow has left, and its sessions are charged to the step,
+whatever the outcome. A run that ends `pass` passes the step; a run the budget stopped ends the flow `stopped` with a
+`budget:` note; anything else fails the step. The pack's result is kept with the step, and the paths in
+`result["outputs"]` that are relative to the project and name an existing file inside it become the step's outputs.
+`flow-stop` also stops a pack run that is going.
+
+**A step that does not run (0.92.0).** `unless = "<input name>"` leaves the step out when that flow input is `1`, `true`,
+`yes` or `on`, in any case of the letters. `optional = true` leaves a `run` or `pack` step out when what it runs cannot
+be loaded (the persona is not installed or not enabled, there is no such routine or job, and no `else_run` loads), where
+without it the flow is refused. A routine that is there but broken is still refused. Such a step is `not run`, with the
+reason in its note: it costs nothing and counts no step. A step that `needs` one is `not run` too and says which. It is
+never `pass`. The flow can still pass, and then the flow's own note and the report list the steps that did not run and
+why. A resume looks at them again.
 
 **What a step does.** `run` of an implementation routine is a normal one-turn implementation, in the flow's process: `input.job` is the job
 file, `input.files` the files (comma-separated), and any other input key is written into a job file in the run's folder
@@ -338,7 +356,8 @@ fails. `ask` pauses the run.
 **A step that falls back (0.76.0).** `else_run = "<persona>:<routine>"` goes with `run`: when `run` cannot be loaded (its
 persona is not installed or not in `personas.enabled`, or it has no such routine) the step runs `else_run`. The choice is
 made when the flow is checked and again when it runs, so a persona switched on or off between the two is read at run time.
-It is separate from aliases, whose rule (a routine that still exists wins) is unchanged.
+It is separate from aliases, whose rule (a routine that still exists wins) is unchanged. From 0.92.0 the step's note
+says that `else_run` ran, and why.
 
 **Choices in `ask` (0.75.0).** Before 0.75.0 an `ask` took any text as its answer, and only `no` was special. An `ask` step may now
 have `options = ["A", "B", "stop"]`: two or more different, non-empty strings. `flow-wait` prints them, and
@@ -351,7 +370,9 @@ approval. An `ask` with no `options` works as before: any answer, `no` ends it.
 
 **Placeholders.** In `input` values, `ask` text and `check` commands: `{name}` is an input of the flow (`--input
 name=value`), `{item}` the current item of `for_each`, `{<id>.outputs}` a step's outputs joined with spaces (with
-commas in `input.files`) and `{<id>.answer}` an `ask` step's answer. An unknown placeholder fails the step; a brace
+commas in `input.files`), `{<id>.answer}` an `ask` step's answer and `{<id>.result}` (0.92.0) a finished check step's
+whole standard output (at most 20000 characters; a longer one is cut and says so) or a finished pack step's result as
+JSON text. What a placeholder puts in is content: it is not read again for placeholders. An unknown placeholder fails the step; a brace
 that is none of these is left as it is. In a `check` command no value is written into the command: each goes into an
 environment variable that the command refers to (each output separately), so a file name or an idea can never run a
 command, whatever quotes stand around the placeholder (inside single quotes it is not expanded). A `{word}` meant for
@@ -363,7 +384,7 @@ that does not exist, a cycle (`a -> b -> a`) and flows nested deeper than `flows
 depth; an implementation routine adds none. `routines check` reports the same. `flow-start` also refuses a `{name}` the flow
 uses when no `--input` gives it.
 
-**Limits.** `flows.max_steps` (50) counts every run, agent and check step at any depth; one more ends the run
+**Limits.** `flows.max_steps` (50) counts every run, agent, check and pack step at any depth; one more ends the run
 `stopped`. The budget is the flow's `budget_usd`, else `flows.budget_usd` (15). A child flow's budget is the smaller of
 its own and what its parent has left, so a child never raises a parent's limit. Before the next step starts, if any
 enclosing flow has spent its budget or more, the run ends `stopped` with the note `budget`. **Each headless stage

@@ -1,0 +1,152 @@
+description = "From an idea to release notes: research, strategy, a reviewed spec, tickets, design, the build and the launch drafts, stopping for your yes. Nothing is sent. Start it with /compass:run."
+kind = "flow"
+budget_usd = 20
+
+# 1 Research: in the session, at the first question
+[[step]]
+id = "research_ask"
+unless = "skip_research"
+ask = "Do the research for this idea in the session, and keep what you want in {research_dir}. Then answer continue, or stop."
+options = ["continue", "stop"]
+
+# 2 Strategy
+[[step]]
+id = "strategy_start"
+check = ["python3 {persona}/scripts/compass.py strategy-start"]
+
+[[step]]
+id = "strategy"
+needs = ["strategy_start"]
+run = "compass:strategy"
+input = { idea = "{idea}", writes = "{strategy_writes}", files = "{strategy_files},{research_dir}" }
+
+[[step]]
+id = "strategy_shown"
+needs = ["strategy"]
+check = ["python3 {persona}/scripts/compass.py strategy-show"]
+
+[[step]]
+id = "decide"
+needs = ["strategy_shown"]
+ask = """The strategy proposed. It was made before this idea has tickets, so its priorities cover the tickets open now.
+
+{strategy_shown.result}
+Accept it? Answer accept, or stop (the files are kept, still marked as a proposal)."""
+options = ["accept", "stop"]
+
+[[step]]
+id = "decided"
+needs = ["decide"]
+check = ["python3 {persona}/scripts/compass.py strategy-decide"]
+
+# 3 Spec
+[[step]]
+id = "spec"
+needs = ["decided"]
+run = "compass:idea-to-spec"
+input = { idea = "{idea}", files = "{spec_file},{goal_files}" }
+
+# 4 Challenge, then one fix round
+[[step]]
+id = "challenge"
+needs = ["spec"]
+pack = "compass:challenge"
+input = { spec = "{spec.outputs}" }
+
+[[step]]
+id = "fix_start"
+needs = ["challenge"]
+check = ["python3 {persona}/scripts/compass.py fix-start --spec {spec.outputs} --findings {challenge.result}"]
+
+[[step]]
+id = "fix"
+needs = ["fix_start"]
+for_each = "challenge.outputs"
+run = "compass:spec-fix"
+input = { findings = "{challenge.result}", files = "{item}" }
+
+# 5
+[[step]]
+id = "approve_spec"
+needs = ["fix"]
+ask = "Write tickets from this spec? {spec.outputs}. Findings that need a decision are among its open questions. Answer approve, or stop."
+options = ["approve", "stop"]
+
+# 6 Tickets
+[[step]]
+id = "tickets"
+needs = ["approve_spec"]
+run = "charter:spec-to-tickets"
+optional = true
+input = { job = "{spec.outputs}", release = "{release}", files = "{spec.outputs},{ticket_files}" }
+
+# each ticket is built below, so nothing but a ticket file may be among them
+[[step]]
+id = "tickets_only"
+needs = ["tickets"]
+check = ["python3 {persona}/scripts/compass.py tickets-only {tickets.outputs}"]
+
+# 7 Priorities and releases
+[[step]]
+id = "priorities"
+needs = ["tickets"]
+run = "charter:apply-priorities"
+optional = true
+
+# 8 Design
+[[step]]
+id = "design"
+for_each = "tickets.outputs"
+run = "atelier:screen-design"
+else_run = "atelier:ui-spec"
+optional = true
+unless = "skip_design"
+input = { job = "{item}", files = "{item}" }
+
+[[step]]
+id = "design_choice"
+needs = ["design"]
+ask = """The design step is done: {design.outputs}
+Unless a screen-design routine ran (the design step's note says when another routine ran instead), Atelier's flows and mockups were not made: read what is there as a written UI spec only.
+Approve the design? Answer approve, or stop."""
+options = ["approve", "stop"]
+
+# 9
+[[step]]
+id = "approve_build"
+needs = ["tickets"]
+ask = "Implement these tickets? {tickets.outputs}. Answer build, or stop."
+options = ["build", "stop"]
+
+# 10 Build, with the project's own routine and its gates
+[[step]]
+id = "build"
+needs = ["approve_build"]
+for_each = "tickets.outputs"
+run = "ticket"
+optional = true
+input = { job = "{item}" }
+
+# 11 Atlas: checked here; a session publishes it
+[[step]]
+id = "atlas"
+run = "charter:atlas-check"
+optional = true
+
+# 12 Launch drafts
+[[step]]
+id = "notes_start"
+needs = ["tickets"]
+check = ["python3 {persona}/scripts/compass.py notes-start --release {release}"]
+
+[[step]]
+id = "release_notes"
+needs = ["notes_start"]
+run = "compass:release-notes"
+input = { notes = "{notes_start.result}", files = "{launch_files}" }
+
+[[step]]
+id = "read_drafts"
+needs = ["release_notes"]
+ask = "Read the drafts: {release_notes.outputs}. Nothing is sent or posted. Answer accept, or stop."
+options = ["accept", "stop"]

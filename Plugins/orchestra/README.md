@@ -197,9 +197,11 @@ lists each routine's runs, passes, fix rounds and cost. The design is [docs/rout
 
 A **flow routine** (`kind = "flow"`) lists `[[step]]` tables that a detached process runs one after another: an implementation
 or flow routine (`run`), one headless agent following an implementation skill (`agent`, `tier` cheap or strong), a shell command
-(`check`) or a question for you (`ask`). A step can `need` earlier steps, repeat over the files an earlier step made
+(`check`), a question for you (`ask`) or a persona's job pack (`pack = "<persona>:<job>"`). A step can `need` earlier steps, repeat over the files an earlier step made
 (`for_each = "<step>.outputs"`) and carry on after a failure (`on_fail = "continue"`); `{name}`, `{item}`,
-`{<step>.outputs}` and `{<step>.answer}` fill its `input`, `ask` and `check` (passed as environment variables there). The flow and every
+`{<step>.outputs}`, `{<step>.answer}` and `{<step>.result}` (what a check printed, or a pack's result) fill its `input`, `ask` and `check` (passed as environment variables there).
+`unless = "<input>"` leaves a step out when that input is yes, and `optional = true` leaves a `run` or `pack` step out when
+its persona or routine is not there; such a step is `not run`, never `pass`. The flow and every
 routine it reaches are checked before anything runs (`routines check`), except that a persona's flow may run a bare routine name that
 no file gives: the project writes that one itself, and starting the flow refuses it until it does. Run one with `/orchestra:conduct flow <routine>
 [key=value ...]` (`flow-start`, `flow-wait`, `flow-resume`, `flow-stop`, `flow-report` in `scripts/orchestra.py`); the

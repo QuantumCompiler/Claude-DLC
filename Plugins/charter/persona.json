@@ -9,6 +9,8 @@
     "idea-to-publish": {"word": "Publishing"},
     "spec-to-tickets": {"word": "Planning"},
     "publish": {"word": "Publishing"},
+    "apply-priorities": {"word": "Planning"},
+    "atlas-check": {"word": "Checking"},
     "fix": {"word": "Fixing"}
   },
   "app": {

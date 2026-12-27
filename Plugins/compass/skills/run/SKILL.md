@@ -9,7 +9,7 @@ Compass is the product persona. Its spec, strategy, digest, launch and results j
 
 In these files `compass.py <command>` stands for `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/compass.py" <command>`, run from the project's root.
 
-Seven jobs work in this version:
+Eight jobs work in this version:
 
 | Capability | When the user says | Steps |
 | --- | --- | --- |
@@ -20,9 +20,10 @@ Seven jobs work in this version:
 | Strategy and roadmap | "what should we build next", "weigh these ideas", "update the roadmap" | [references/strategy.md](references/strategy.md) |
 | Launch | "write the release notes", "draft the announcement" | [references/launch.md](references/launch.md) |
 | Results | "did the release meet its measures?", "report the results" | [references/results.md](references/results.md) |
+| Idea to results | "take this idea all the way", "from idea to release" | [references/flow.md](references/flow.md) |
 
-With arguments, match them to the row and do it, asking only for what is missing. **Bare:** ask with the question tool which of the seven jobs; it allows four options, so offer the four most likely and name the rest in the question.
+With arguments, match them to the row and do it, asking only for what is missing. **Bare:** ask with the question tool which of the eight jobs; it allows four options, so offer the four most likely and name the rest in the question.
 
-A spec, a review, a strategy, a digest, a launch or a results run is capped at $2; a stage can end slightly over. When the user asks for a higher cap for one run ("cap it at $5"), add `--max-usd <dollars>` as that job's steps say; never raise it unasked.
+The idea-to-results flow has a budget of $20. A spec, a review, a strategy, a digest, a launch or a results run on its own is capped at $2; a stage can end slightly over. When the user asks for a higher cap for one run ("cap it at $5"), add `--max-usd <dollars>` as that job's steps say; never raise it unasked.
 
 Compass's files (`SPEC.md`, `ROADMAP.md`, `docs/specs/`, `docs/product/`) are its by convention; nothing enforces it yet.

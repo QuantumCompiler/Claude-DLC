@@ -310,6 +310,9 @@ ends with Product, so Compass owns it. `charter:idea-to-publish` stays for proje
 | 12 | Launch: `release-notes` and the announcement draft | compass | **Yes.** The user reads it. Nothing is sent. |
 | 13 | Results: `results`, at the release's measure date | compass | **Yes**, for any measure with no data source. |
 
+How step 8 works today: the flow runs `atelier:screen-design` for each ticket when that routine exists, else
+`atelier:ui-spec`, which writes a written UI spec and no flows or mockups. With neither, the step is reported as not run.
+
 Step 13 happens **later**: a flow does not wait for days. The flow ends at step 12 and records the measure date in the
 spec's success measures; `/compass:run results` is the user's later command, or a scheduled session if the user sets
 one up. That scheduling is outside this plan.

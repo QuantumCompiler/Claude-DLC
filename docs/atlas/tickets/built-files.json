@@ -1,11 +1,11 @@
 {
- "plugin": "0.6.4",
- "commit": "5480d164b015281d92bf5d1efc3f400d76d5bbe6",
- "sources": "edacc8cdb8b0dd683004f56ea3ed8570cf9c8e4cefc1bfd05f834718983dfed3",
+ "plugin": "0.6.5",
+ "commit": "122ca9e7419fd8427ae3b204a532f3729978a0e5",
+ "sources": "5ca7ea52647c123b828fbf2274be1b207b2fca1a6ec741c3db4b219b984910c6",
  "summary": {
-  "closed": 87,
+  "closed": 88,
   "total": 125,
-  "building": "Product 1.0",
+  "building": "Plugin pages 1.0",
   "needs_you": 0
  },
  "files": [

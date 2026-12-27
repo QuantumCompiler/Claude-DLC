@@ -1,7 +1,8 @@
 """Flow routines: ordered steps run one after another by a detached Orchestra process (docs/routines-design.md).
 
 A flow routine (kind "flow") lists steps: an implementation or flow routine to run, an implementation skill for one headless agent, a
-check command, or a question for the user. `graph` loads everything a flow reaches and checks it before anything runs.
+check command, a persona's job pack, or a question for the user. `graph` loads everything a flow reaches and checks it
+before anything runs. A step may be left out (`unless`, `optional`): it is then `not run`, never `pass`.
 A run keeps its folder, <data>/flows/<run_id>/: state.json (with the cost tree), runner.json, runner.err, report.md and
 a job file for each implementation step that needs one. Every step's sessions are priced with the ledger as the step ends, so
 the budget can be kept; a cost that cannot be priced ends the run rather than being guessed.
@@ -13,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import posixpath
 import re
 import signal
 import subprocess
@@ -21,7 +23,7 @@ import time
 from decimal import Decimal
 from pathlib import Path
 
-from . import ledger, routines, runner, stages
+from . import ledger, packs, personas, routines, runner, stages
 from . import playbook as pb
 from . import settings as cfg
 from .digest import key_of, locked_json, touch_registry
@@ -30,8 +32,12 @@ TAIL_LINES = 30          # lines of a check's output kept in its note
 MAX_NAMES = 10           # file names the report lists for one step
 KILL_WAIT_S = 10         # flow-stop waits this long after SIGTERM before it kills
 RUN_ID = re.compile(r"^[A-Za-z0-9_-]+$")
-# {name} (a flow input or {item}), {<step id>.outputs} and {<step id>.answer}; a brace after '$' is the shell's
-PLACEHOLDER = re.compile(r"(?<!\$)\{(?:([A-Za-z0-9_-]+)\.(outputs|answer)|([A-Za-z_][A-Za-z0-9_]*))\}")
+# {name} (a flow input or {item}), {<step id>.outputs}, .answer and .result; a brace after '$' is the shell's
+PLACEHOLDER = re.compile(r"(?<!\$)\{(?:([A-Za-z0-9_-]+)\.(outputs|answer|result)|([A-Za-z_][A-Za-z0-9_]*))\}")
+RESULT_MAX = 20000       # characters of a check's standard output kept as its {<id>.result}
+RESULT_CUT = "\n[cut here: the output was longer than a flow keeps]"
+YES = ("1", "true", "yes", "on")   # values of the input named by `unless` that leave its step out
+PACK_POLL_S = 30         # one wait on a running job pack
 
 
 class FlowError(Exception):
@@ -97,13 +103,30 @@ def graph(name: str, project: Path | None, data_dir: Path, settings: dict, check
                 # `run` when that routine can be loaded (its persona installed and on), else `else_run`
                 try:
                     routines.load(s["run"], project, data_dir)
-                except routines.RoutineError:
+                except routines.RoutineError as exc:
+                    s.setdefault("fallback", (s["run"], str(exc)))  # said in the step's note
                     s["run"] = s["else_run"]
             if "run" in s:
+                if s.get("optional"):
+                    why = _not_loadable(s["run"], project, data_dir)
+                    if why:
+                        s["absent"] = (f"{s['fallback'][1]} And else_run: {why}" if "fallback" in s else why)
+                        continue
                 if (checking and routines.persona_of(n) and ":" not in s["run"]
                         and s["run"] not in routines._files("routines", ".toml", project, data_dir)):
                     continue  # the project's own routine, not written yet
                 visit(s["run"], stack, where)
+            elif "pack" in s:
+                why = _pack_absent(s["pack"], project, data_dir)
+                if why and s.get("optional"):
+                    s["absent"] = why
+                    continue
+                if why:
+                    raise FlowError(where + why)
+                try:
+                    packs.load_pack(s["pack"])
+                except packs.PackError as exc:
+                    raise FlowError(f"{where}{exc}") from None
             elif "agent" in s and s["agent"] not in skills_for(n):
                 raise FlowError(f"{where}there is no implementation skill {s['agent']!r}.")
 
@@ -112,6 +135,30 @@ def graph(name: str, project: Path | None, data_dir: Path, settings: dict, check
         raise FlowError(f"Routine {name!r} is a {root['kind']} routine, not a flow routine.")
     visit(name, [], "")
     return table
+
+
+def _not_loadable(name: str, project: Path | None, data_dir: Path) -> str | None:
+    """Why there is no routine `name` to run (persona not installed or off, no such routine), or None. A routine that
+    is there but broken is None: it fails the check of the flow as usual."""
+    try:
+        routines.load(name, project, data_dir)
+    except routines.RoutineError as exc:
+        return None if name in routines.routine_files(project, data_dir) else str(exc)
+    return None
+
+
+def _pack_absent(name: str, project: Path | None, data_dir: Path) -> str | None:
+    """Why the job pack `<persona>:<job>` may not be run here, or None: only an installed persona that is switched on,
+    and only a job it declares."""
+    pid, _, job = name.partition(":")
+    if personas.find(pid) is None:
+        return f"Pack {name!r}: no plugin {pid} with a persona.json is beside Orchestra or installed."
+    if pid not in personas.enabled(project, data_dir):
+        return f"Pack {name!r}: {pid} is switched off: add {pid!r} to the setting {personas.SETTING}."
+    jobs = personas._meta(pid).get("jobs")
+    if not isinstance(jobs, dict) or job not in jobs:
+        return f"Pack {name!r}: {pid} has no job {job!r}."
+    return None
 
 
 def missing_inputs(routine: dict, inputs: dict) -> list[str]:
@@ -182,11 +229,19 @@ def _union(nodes: list[dict]) -> list[str]:
 def _leaf_kind(step: dict, table: dict) -> str:
     if "run" in step:
         return "flow" if table.get(step["run"], {}).get("kind") == "flow" else "build"
-    return "agent" if "agent" in step else "check" if "check" in step else "ask"
+    return "agent" if "agent" in step else "check" if "check" in step else "pack" if "pack" in step else "ask"
 
 
 def _label(step: dict) -> str:
-    return step.get("run") or step.get("agent") or ""
+    return step.get("run") or step.get("agent") or step.get("pack") or ""
+
+
+def _not_run(node: dict) -> list[tuple[str, str]]:
+    """(path, why) of every step below the node that did not run."""
+    out: list[tuple[str, str]] = []
+    for c in node["children"]:
+        out += [(c["path"], c["note"])] if c["status"] == "not run" else _not_run(c)
+    return out
 
 
 def _budget(routine: dict, settings: dict) -> Decimal:
@@ -267,6 +322,15 @@ def start(data_dir: Path, project: Path, session: str, name: str, inputs: dict, 
 # ------------------------------------------------------------------ running
 
 
+class _Output(str):
+    """What a command printed (standard output, then standard error), with `stdout` the standard output alone."""
+
+    def __new__(cls, stdout: str, stderr: str) -> "_Output":
+        out = super().__new__(cls, stdout + stderr)
+        out.stdout = stdout
+        return out
+
+
 def run_shell(cmd: str, cwd: Path, timeout: int, env: dict | None = None) -> tuple[int | None, str]:
     """A check step's command: (exit code, output); the code is None when it ran past its time or did not start.
     `env` holds the placeholder values the command refers to."""
@@ -277,7 +341,39 @@ def run_shell(cmd: str, cwd: Path, timeout: int, env: dict | None = None) -> tup
         return None, f"stopped after {timeout} s"
     except OSError as exc:
         return None, str(exc)
-    return r.returncode, r.stdout + r.stderr
+    return r.returncode, _Output(r.stdout, r.stderr)
+
+
+def run_pack(data_dir: Path, pack: str, input_file: Path, session: str, model: str | None, project: Path,
+             max_usd: str, started) -> dict:
+    """A pack step's job pack on the engine, waited for: its result object, with `sessions` the ids of every agent
+    attempt. `started(run_id)` is called once the run exists, so that flow-stop can stop it."""
+    run = packs.start(data_dir, pack, input_file, session, model, project, max_usd=max_usd)
+    started(run)
+    out = packs.wait(data_dir, run, PACK_POLL_S)
+    while out["status"] == "running":
+        out = packs.wait(data_dir, run, PACK_POLL_S)
+    state = packs._load_state(packs.run_dir(data_dir, run)) or {}
+    return {**out, "sessions": [s["session"] for s in state.get("sessions") or []]}
+
+
+def _inside_outputs(project: Path, listed) -> list[str]:
+    """The paths of `listed` that are project-relative and name an existing file inside the project; others are
+    ignored."""
+    root, out = project.resolve(), []
+    for p in listed if isinstance(listed, list) else []:
+        if not isinstance(p, str) or not p or posixpath.isabs(p):
+            continue
+        try:
+            target = (root / p).resolve()
+            if not (target.is_relative_to(root) and target.is_file()):
+                continue
+        except (OSError, ValueError):
+            continue
+        rel = target.relative_to(root).as_posix()
+        if rel not in out:
+            out.append(rel)
+    return out
 
 
 def price_sessions(headless: list[dict]) -> tuple[Decimal, list[str]]:
@@ -300,16 +396,18 @@ class _Ctx:
 
 class _Run:
     """One run of a flow in this process. The seams are for tests: agent_fn(agent, prompt, cwd, model, log_path),
-    check_fn(command, cwd, timeout, env), drive_fn(data_dir, session, run_id, review_model), price_fn(headless)."""
+    check_fn(command, cwd, timeout, env), drive_fn(data_dir, session, run_id, review_model), price_fn(headless),
+    pack_fn (as run_pack)."""
 
     def __init__(self, data_dir: Path, state: dict, settings: dict, agent_fn=None, check_fn=None, drive_fn=None,
-                 price_fn=None):
+                 price_fn=None, pack_fn=None):
         self.data_dir, self.state, self.settings = data_dir, state, settings
         os.environ.setdefault("CLAUDE_PLUGIN_DATA", str(data_dir))  # run_agent reads the data folder, as in drive()
         self.agent_fn = agent_fn or runner.run_agent
         self.check_fn = check_fn or run_shell
         self.drive_fn = drive_fn or runner.drive
         self.price_fn = price_fn or price_sessions
+        self.pack_fn = pack_fn or run_pack
         self.project = Path(state["project"])
         self.folder = flow_dir(data_dir, state["run_id"])
         self.table: dict[str, dict] = {}
@@ -344,6 +442,8 @@ class _Run:
         root = self.state["tree"]
         _settle(root, {"paused": "paused", "stopped": "pending"}.get(status, "fail"))
         root["status"] = {"pass": "pass", "paused": "paused"}.get(status, "fail")
+        if status == "pass" and _not_run(root):
+            note = "\n".join(["did not run:", *(f"{path}: {why}" for path, why in _not_run(root))])
         if note:
             root["note"] = note
         self.state["status"] = status
@@ -378,6 +478,12 @@ class _Run:
                 kid["status"], kid["note"] = "skipped", f"needs {', '.join(bad)}, which did not pass"
                 self.save()
                 continue
+            why = self.left_out(step, ctx)
+            if why:  # costs nothing, counts no step, and is never a pass; a resume looks again
+                kid.update(status="not run", note=why, outputs=[], answer=None)
+                kid.pop("result", None)
+                self.save()
+                continue
             if step.get("for_each"):
                 self.each(step, kid, ctx)
             else:
@@ -388,6 +494,25 @@ class _Run:
                 if step["on_fail"] != "continue":
                     break
         return result
+
+    def left_out(self, step: dict, ctx: _Ctx) -> str:
+        """Why the step does not run, or "": a step it needs did not run, its `unless` input, or nothing to run."""
+        missed = [n for n in step["needs"] if ctx.by_id[n]["status"] == "not run"]
+        if missed:
+            return f"needs {', '.join(missed)}, which did not run"
+        name = step.get("unless")
+        if name and str(ctx.inputs.get(name, "")).strip().lower() in YES:
+            return f"the input {name} is set"
+        return step.get("absent", "")
+
+    @staticmethod
+    def say_fallback(step: dict, node: dict) -> None:
+        """A step that ran its else_run says so, and why. One whose routine never started says no such thing."""
+        ran = node.get("ran") or any(c.get("ran") for c in node["children"])
+        if "fallback" in step and ran:
+            name, why = step["fallback"]
+            said = f"ran {step['run']} instead of {name}: {why}"
+            node["note"] = "\n".join(x for x in (said, node["note"]) if x)
 
     def each(self, step: dict, node: dict, ctx: _Ctx) -> None:
         """A step over each file another step made: one child per item."""
@@ -414,10 +539,12 @@ class _Run:
                     break
         node["outputs"] = _union(node["children"])
         node["status"] = "fail" if failed else "pass"
+        self.say_fallback(step, node)
 
     def one(self, step: dict, node: dict, ctx: _Ctx) -> None:
         node.update(status="running", note="", outputs=[], answer=None)
-        node.pop("child", None)
+        for key in ("child", "result", "pack_run", "ran"):
+            node.pop(key, None)
         self.save()
         try:
             if "ask" in step:
@@ -426,11 +553,14 @@ class _Run:
                 self.do_check(step, node, ctx)
             elif "agent" in step:
                 self.do_agent(step, node, ctx)
+            elif "pack" in step:
+                self.do_pack(step, node, ctx)
             else:
                 target = self.table[step["run"]]
                 (self.do_flow if target["kind"] == "flow" else self.do_build)(step, node, ctx, target)
         except _Fail as exc:
             node["status"], node["note"] = "fail", str(exc)
+        self.say_fallback(step, node)
 
     # -------------------------------------------------------------- placeholders and limits
 
@@ -451,14 +581,21 @@ class _Run:
                                 + (" and there is no for_each here" if plain == "item" else ""))
             else:
                 src = ctx.by_id.get(ref)
-                if src is None or src["status"] != "pass" or (what == "answer" and src["kind"] != "ask"):
+                if (src is None or src["status"] != "pass" or (what == "answer" and src["kind"] != "ask")
+                        or (what == "result" and "result" not in src)):
+                    kind = {"answer": "ask ", "result": "check or pack "}.get(what, "")
                     raise _Fail(f"unknown placeholder {{{ref}.{what}}}: there is no finished "
-                                f"{'ask ' if what == 'answer' else ''}step {ref!r} before this one")
+                                f"{kind}step {ref!r} before this one")
                 if what == "answer" and src.get("options") and (src["answer"] or "") not in src["options"]:
                     # never a choice: a missing or unreadable answer is not one of the options
                     raise _Fail(f"the answer of ask step {ref!r} is missing or not one of its options "
                                 f"({', '.join(src['options'])})")
-                values = list(src["outputs"]) if what == "outputs" else [src["answer"] or ""]
+                if what == "result":
+                    text_of = (json.dumps(src["result"], ensure_ascii=False) if src["kind"] == "pack"
+                               else src["result"])
+                    values = [text_of.replace("\0", "")]  # an environment variable holds no NUL
+                else:
+                    values = list(src["outputs"]) if what == "outputs" else [src["answer"] or ""]
             if env is not None:
                 names = []
                 for v in values:
@@ -484,7 +621,7 @@ class _Run:
                             f"{ledger.usd(spent)} of its {ledger.usd(budget)}; no step was started after that")
 
     def begin(self, ctx: _Ctx) -> None:
-        """Before a run, agent or check step: its flows' budgets and the step limit."""
+        """Before a run, agent, check or pack step: its flows' budgets and the step limit."""
         self.check_budgets(ctx)
         if self.state["steps_run"] >= self.state["max_steps"]:
             raise _Stop(f"the step limit of {self.state['max_steps']} was reached (setting flows.max_steps)")
@@ -522,15 +659,60 @@ class _Run:
         cmds = [self.sub(c, ctx, env=env) for c in step["check"]]
         self.begin(ctx)
         lines: list[str] = []
+        printed = ""
         code: int | None = 0
         for cmd in cmds:
             code, out = self.check_fn(cmd, self.project, step["check_timeout"], env)
+            printed += getattr(out, "stdout", out)
             lines += out.strip().splitlines()
             if code != 0:
                 lines.append(f"failed ({'exit ' + str(code) if code is not None else 'not finished'}): {cmd}")
                 break
         node["status"] = "pass" if code == 0 else "fail"
         node["note"] = "\n".join(lines[-TAIL_LINES:])
+        node["result"] = (printed if len(printed) <= RESULT_MAX
+                          else printed[:RESULT_MAX - len(RESULT_CUT)] + RESULT_CUT)
+
+    def do_pack(self, step: dict, node: dict, ctx: _Ctx) -> None:
+        values = self.values(step, ctx)
+        values.setdefault("root", str(self.project))
+        try:
+            loaded = packs.load_pack(step["pack"])
+            # as packs.start does for a run given no cap of its own, which this one is given
+            refusal = cfg.spend_refusal(cfg.load(self.data_dir, self.project)["problems"])
+        except (packs.PackError, cfg.SettingsError) as exc:
+            raise _Fail(str(exc)) from None
+        if refusal:
+            raise _Fail(f"The run could not start: {refusal}")
+        self.begin(ctx)
+        left = self.left(ctx)
+        # the lower of what the job would get anyway and what the flow has left
+        own = packs.run_cap(self.data_dir, loaded.get("max_usd"), None, self.project)
+        cap = str(left) if own is None or left <= Decimal(own) else own
+        path = self.folder / f"pack-{self.next_n()}.json"
+        path.write_text(json.dumps(values, indent=2))
+
+        def started(run_id: str) -> None:
+            node["pack_run"] = run_id
+            self.save()
+
+        try:
+            out = self.pack_fn(self.data_dir, step["pack"], path, self.state["session"], self.state.get("model"),
+                               self.project, cap, started)
+        except (packs.PackError, OSError) as exc:
+            raise _Fail(str(exc)) from None
+        status, error, result = out.get("status"), str(out.get("error") or ""), out.get("result")
+        if result is not None:
+            node["result"] = result
+        if status == "pass":
+            node["status"], node["note"] = "pass", ""
+            node["outputs"] = _inside_outputs(self.project, result.get("outputs") if isinstance(result, dict) else None)
+        else:
+            node["status"] = "fail"
+            node["note"] = f"{step['pack']} ended {status}: {error or 'no reason given'}"
+        self.charge(node, [{"session": s, "stage": "pack", "mode": "pack"} for s in out.get("sessions") or []])
+        if status == "stopped" and error.startswith("budget:"):
+            raise _Stop(f"budget: the job pack of step {node['path']} was stopped: {error[len('budget:'):].strip()}")
 
     def do_agent(self, step: dict, node: dict, ctx: _Ctx) -> None:
         values = self.values(step, ctx)
@@ -581,6 +763,7 @@ class _Run:
     def do_flow(self, step: dict, node: dict, ctx: _Ctx, target: dict) -> None:
         values = self.values(step, ctx)
         self.begin(ctx)
+        node["ran"] = True
         parent = ctx.chain[-1]
         # a child's budget is what its parent has left, or less when it names its own
         left = Decimal(parent["budget_usd"]) - (tree_cost(parent) - tree_cost(node))
@@ -632,6 +815,7 @@ class _Run:
                 box["data"]["gate"]["model"] = (self.settings.get("playbook.counsel_model") or review_model
                                                 or "sonnet")
         node["child"] = {"session": session, "run": st["run_id"]}
+        node["ran"] = True
         (pb.state_run_dir(st, self.data_dir) / "flow_run").write_text(self.state["run_id"] + "\n")
         self.save()
         error = None
@@ -683,12 +867,12 @@ def _settle(node: dict, to: str) -> None:
 
 
 def execute(data_dir: Path, run_id: str, settings: dict, agent_fn=None, check_fn=None, drive_fn=None,
-            price_fn=None) -> dict:
+            price_fn=None, pack_fn=None) -> dict:
     """Run a flow to its end or to its next question, in this process. Returns the final state."""
     state = load(data_dir, run_id)
     if state is None:
         raise FlowError(f"There is no flow run {run_id}.")
-    run = _Run(data_dir, state, settings, agent_fn, check_fn, drive_fn, price_fn)
+    run = _Run(data_dir, state, settings, agent_fn, check_fn, drive_fn, price_fn, pack_fn)
     run.go()
     return run.state
 
@@ -855,7 +1039,39 @@ def stop(data_dir: Path, run_id: str) -> dict:
                 os.killpg(pid, signal.SIGKILL)
         except (ProcessLookupError, PermissionError):
             pass
-    return end(data_dir, run_id, "stopped", "stopped with flow-stop", "pending") or state
+    # read before the run is ended, which settles the running nodes
+    packed = _running_packs((load(data_dir, run_id) or state)["tree"])
+    ended = end(data_dir, run_id, "stopped", "stopped with flow-stop", "pending") or state
+    # a job pack runs in its own process group, so killing the flow's left it
+    for path, pack_run in packed:
+        ended = _stop_pack(data_dir, run_id, path, pack_run) or ended
+    return ended
+
+
+def _running_packs(node: dict) -> list[tuple[str, str]]:
+    """(node path, pack run id) of every pack step still running."""
+    out = [(node["path"], node["pack_run"])] if node["status"] == "running" and node.get("pack_run") else []
+    return out + [x for c in node["children"] for x in _running_packs(c)]
+
+
+def _stop_pack(data_dir: Path, run_id: str, path: str, pack_run: str) -> dict | None:
+    """Stop the pack run of a stopped flow's step and charge its sessions to the step. Returns the new state."""
+    try:
+        packs.stop(data_dir, pack_run)
+    except packs.PackError:
+        return None
+    run = packs._load_state(packs.run_dir(data_dir, pack_run)) or {}
+    sessions = [s["session"] for s in run.get("sessions") or []]
+    if not sessions:
+        return None
+    usd, _ = price_sessions([{"session": s} for s in sessions])
+    with update(data_dir, run_id) as box:
+        state = box["data"]
+        node = find(state["tree"], path)
+        node["sessions"] += sessions
+        node["cost_usd"] = str(own_cost(node) + usd)
+    write_report(data_dir, state)
+    return state
 
 
 # ------------------------------------------------------------------ the report

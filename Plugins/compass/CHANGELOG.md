@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.0
+
+- **Idea to results.** `compass:idea-to-results` takes an idea through research, strategy, spec, review and fix, tickets, design, build, atlas check and launch drafts, stopping for your yes. Budget $20. Nothing is sent. Needs Orchestra 0.92.0.
+- `compass.py flow-inputs` prints the values the flow needs; the spec review's result lists the spec in `outputs` when it has findings.
+
 ## 1.6.1
 
 - **The $2 cap, said plainly.** A headless stage now starts with at most what is left of the cap, and a run can still end slightly over it. Needs Orchestra 0.91.1.

@@ -38,8 +38,9 @@ UNIT_KEYS = {"name": True, "folder": False, "title": False, "persona": False, "b
 STANDING_KEYS = {"name": True, "covers": True}
 # A flow routine: its own keys, and the keys of one [[step]] table.
 FLOW_KEYS = ("name", "kind", "description", "budget_usd", "step")
-STEP_KEYS = ("id", "run", "else_run", "agent", "check", "ask", "options", "needs", "for_each", "input", "tier", "on_fail", "check_timeout")
-STEP_DOES = ("run", "agent", "check", "ask")
+STEP_KEYS = ("id", "run", "else_run", "agent", "check", "ask", "options", "needs", "for_each", "input", "tier", "on_fail", "check_timeout",
+             "pack", "unless", "optional")
+STEP_DOES = ("run", "agent", "check", "ask", "pack")
 STEP_ID_RE = re.compile(r"[A-Za-z0-9_-]+")
 FOR_EACH_RE = re.compile(r"([A-Za-z0-9_-]+)\.outputs")
 
@@ -299,10 +300,21 @@ def _step(s: dict, i: int, earlier: list[str], flow: str, where: str) -> None:
         raise RoutineError(f"The id {s['id']!r} is used twice in flow routine {flow!r}{where}.")
     does = [k for k in STEP_DOES if k in s]
     if len(does) != 1:
-        raise RoutineError(f"The {here} must have exactly one of run, agent, check or ask.")
-    for k in ("run", "else_run", "agent", "ask", "for_each", "tier", "on_fail"):
+        raise RoutineError(f"The {here} must have exactly one of run, agent, check, ask or pack.")
+    for k in ("run", "else_run", "agent", "ask", "pack", "unless", "for_each", "tier", "on_fail"):
         if k in s and (not isinstance(s[k], str) or not s[k].strip()):
             raise RoutineError(f"{k!r} in {here} must be a non-empty string.")
+    if "pack" in s:
+        pid, _, job = s["pack"].partition(":")
+        if not (personas.ID_RE.fullmatch(pid) and NAME_RE.fullmatch(job)):
+            raise RoutineError(f"'pack' in {here} is \"<persona>:<job>\".")
+    if "unless" in s and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", s["unless"]):
+        raise RoutineError(f"'unless' in {here} is the name of a flow input.")
+    if "optional" in s:
+        if not isinstance(s["optional"], bool):
+            raise RoutineError(f"'optional' in {here} is true or false.")
+        if not ("run" in s or "pack" in s):
+            raise RoutineError(f"'optional' in {here} goes only with run or pack.")
     if "check" in s and (not isinstance(s["check"], list) or not s["check"]
                          or not all(isinstance(x, str) and x.strip() for x in s["check"])):
         raise RoutineError(f"'check' in {here} must be a non-empty list of command strings.")
@@ -332,8 +344,8 @@ def _step(s: dict, i: int, earlier: list[str], flow: str, where: str) -> None:
             needs = [*needs, m.group(1)]
     s["needs"] = needs
     if "input" in s:
-        if not any(k in s for k in ("run", "agent")):
-            raise RoutineError(f"'input' in {here} goes only with run or agent.")
+        if not any(k in s for k in ("run", "agent", "pack")):
+            raise RoutineError(f"'input' in {here} goes only with run or agent, or with pack.")
         if not isinstance(s["input"], dict) or not all(isinstance(v, str) for v in s["input"].values()):
             raise RoutineError(f"'input' in {here} must be a table of string values.")
     if "tier" in s:
@@ -769,9 +781,17 @@ def show(name: str, project: Path | None, data_dir: Path, files: list[str] | Non
                 what = f"agent {s['agent']} ({s['tier']})"
             elif "check" in s:
                 what = f"check {' && '.join(s['check'])} (each stopped after {s['check_timeout']} s)"
+            elif "pack" in s:
+                what = f"pack {s['pack']}"
             else:
                 what = f"ask {s['ask']}"
             lines.append(f"  {s['id']}: {what}")
+            if s.get("else_run"):
+                lines.append(f"      else_run  {s['else_run']}")
+            if s.get("optional"):
+                lines.append("      optional  true")
+            if s.get("unless"):
+                lines.append(f"      unless    {s['unless']}")
             if s["needs"]:
                 lines.append(f"      needs     {', '.join(s['needs'])}")
             if s.get("for_each"):
