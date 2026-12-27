@@ -3,6 +3,7 @@
   "id": "compass",
   "title": "Compass",
   "verb": "run",
+  "app": {"title": "Compass", "icon": "search"},
   "routines": {
     "idea-to-spec": "Writes a spec from an idea",
     "spec-review": "Reviews a spec and reports what is wrong with it",

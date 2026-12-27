@@ -10,7 +10,9 @@ The hub serves its built files under /p/<id>/ and forwards /p/<id>/api/... to th
 the user's only); with none running, the hub starts the declared script, which must write that file. Before the token
 is sent there, the server proves it holds it: GET /srv/hello?n=<nonce> answers {"proof"}, the HMAC-SHA256, keyed with
 the token, of "server", the nonce and the port, one per line (Foundry's server does). Without
-"server" the app is static. Orchestra keeps no list of plugins, and reads nothing else of theirs but the project
+"server" the app is static. An app that declares only a title and an icon (no "dist", "note", "server" or "preview")
+is a drawn page: Orchestra draws it (orchestra_core.plugin_page), for an installed plugin whether it is on or off.
+Orchestra keeps no list of plugins, and reads nothing else of theirs but the project
 registry files. No model calls. Standard library only.
 """
 from __future__ import annotations
@@ -102,6 +104,10 @@ def app_of(name: str) -> dict | None:
     if not isinstance(declared, dict):
         return None
     title, icon = str(declared.get('title') or name), str(declared.get('icon') or 'doc')
+    if (declared.get('title') and declared.get('icon')  # nothing of its own to show: Orchestra draws the page
+            and not any(k in declared for k in ('dist', 'note', 'server', 'preview'))):
+        return {'id': name, 'title': title, 'icon': icon, 'nav': [], 'note': None, 'embed': False, 'ink': None,
+                'root': root, 'data': found['data'], 'server': None, 'dist': None, 'preview': None, 'page': True}
     preview = declared.get('preview')  # how the desktop app's servers list runs it: orchestra_core.servers
     note = declared.get('note')
     if declared.get('dist') is None and isinstance(note, str) and note:  # no app of its own: say so, and link out
@@ -128,15 +134,23 @@ def app_of(name: str) -> dict | None:
             'preview': preview}
 
 
+def _installed_names() -> set[str]:
+    """Every installed plugin but Orchestra, on or off."""
+    return {key.partition('@')[0] for key in packs._installed()} - {'orchestra'}
+
+
 def apps() -> list[dict]:
-    return sorted((a for a in map(app_of, _names()) if a), key=lambda a: a['title'].lower())
+    """The apps to list: a drawn page for any installed plugin, any other app only for one not switched off."""
+    on, installed = _names(), _installed_names()
+    found = (a for a in map(app_of, on | installed) if a)
+    return sorted((a for a in found if a['id'] in (installed if a.get('page') else on)), key=lambda a: a['title'].lower())
 
 
 def listing(own_app: Path) -> list[dict]:
     """What the page needs to draw each plugin's group: no paths and no tokens."""
     mine = _ink_version(own_app)
     return [{'id': a['id'], 'title': a['title'], 'icon': a['icon'], 'nav': a['nav'], 'embed': a['embed'], 'note': a['note'],
-             'ink': a['ink'] if a['ink'] != mine else None} for a in apps()]
+             'ink': a['ink'] if a['ink'] != mine else None, 'page': bool(a.get('page'))} for a in apps()]
 
 
 def find(name: str) -> dict:

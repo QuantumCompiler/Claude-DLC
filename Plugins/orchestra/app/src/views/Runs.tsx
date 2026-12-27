@@ -24,7 +24,7 @@ const RESULT_SERIES: ChartSeries[] = [
 // budget stop. The list gets 'unreviewed' (warn tone, in the attention tab; the reviewer never saw the work) and the
 // run's title carries the label "stopped (budget)".
 const STOPPED_LABEL = 'stopped (budget)'
-const forList = (r: Row): Row => (r.result === 'stopped' ? { ...r, result: 'unreviewed', title: `${r.title} · ${STOPPED_LABEL}` } : r)
+export const forList = (r: Row): Row => (r.result === 'stopped' ? { ...r, result: 'unreviewed', title: `${r.title} · ${STOPPED_LABEL}` } : r)
 const projectOf = (r: Row) => r.name || 'unknown'
 const count = (n: number) => <Mono>{n}</Mono>
 

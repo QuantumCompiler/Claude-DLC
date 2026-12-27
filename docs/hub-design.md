@@ -66,7 +66,8 @@ In [`persona.json`](personas-design.md#personajson):
 ```
 
 **Finding them:** the hub lists the installed and enabled plugins (as Orchestra finds Foundry today) and keeps
-those whose `persona.json` has an `app`. No list is kept in Orchestra.
+those whose `persona.json` has an `app`. No list is kept in Orchestra. A drawn page (below) is listed for any installed
+plugin, switched off too.
 
 **Finding a server:** a plugin's server writes `{port, token, pid}` to `~/.claude/hub/<id>.json`, readable by the user
 only, when it starts: a neutral folder, so neither plugin reads the other's data. The hub uses a running server and
@@ -120,6 +121,14 @@ from several mods can share one line without naming each other is that plan's to
 - Calls under `/p/<id>/api/` go to the plugin's server with `X-Token` (and a `t=` query) swapped for its token.
 - The sidebar has one entry per plugin; `nav` becomes tabs above that plugin's page. A plugin with no app declares
   `note` instead of `dist`: the hub shows it, with the `url` of each of its registry entries.
+- **A drawn page.** An `app` with a `title` and an `icon` (an Ink icon name) and no `dist`, `note`, `server` or
+  `preview` means Orchestra draws the page. The plugin must be installed (a folder beside Orchestra alone is not
+  enough); it is listed whether it is on or off, with `page: true`, and it is left out of the desktop app's servers
+  list. `GET /api/plugin?id=<id>&project=<key>` answers from the plugin's own files (version, the commands of its
+  skills and command files with their `argument-hint`, its routines), the settings files (whether it is on for that
+  project, and in `personas.enabled`) and Orchestra's run records (the runs whose routine or stage pack is
+  `<id>:...`). It only reads, shows no skill `description`, and is not served where the hub shows no plugins (the phone,
+  a preview without `--plugins`).
 - "Open the atlas" (that `url`) is a plain link, `target="_blank"`. On `127.0.0.1` or `localhost` a left click is posted to
   `POST /api/open-artifact` instead: the hub's server runs `open https://claude.ai/artifact/<id>` (macOS; only for a
   `https://claude.ai/artifact/<id>` or `/code/artifact/<id>` address), so the default browser shows it and the desktop

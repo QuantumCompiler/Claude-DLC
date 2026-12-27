@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.0
+
+- **A page in Orchestra's hub.** Compass declares a title and an icon, and Orchestra 0.87.0 draws its page: whether it is on, its commands, its routines and its recent runs.
+
 ## 1.4.0
 
 - **Research declares its Drafter tools.** A Drafter session doing `compass:research` may also use `WebSearch` and `WebFetch`. The Drafter gate that reads this is in Orchestra 0.86.0.

@@ -3,6 +3,7 @@
   "id": "atelier",
   "title": "Atelier",
   "verb": "review",
+  "app": {"title": "Atelier", "icon": "sparkle"},
   "routines": {"ui-spec": "Writes a ticket's design section", "ui-review": "Reviews a change's UI code against Ink and the ticket's design"},
   "gates": ["ui-review"],
   "owns": ["docs/design/**"],

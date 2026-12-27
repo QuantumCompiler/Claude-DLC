@@ -116,7 +116,7 @@ class HubTest(HubServerTest):
         status, _, body = self.get('/api/hub', token=True)
         demo = next(p for p in json.loads(body)['plugins'] if p['id'] == 'demo')
         self.assertEqual(demo, {'id': 'demo', 'title': 'Demo', 'icon': 'bolt', 'embed': True, 'ink': None, 'note': None,
-                                'nav': [{'route': 'reviews', 'label': 'Reviews', 'icon': 'list'}]})
+                                'page': False, 'nav': [{'route': 'reviews', 'label': 'Reviews', 'icon': 'list'}]})
 
     def test_page_carries_the_hubs_token_and_the_hubs_rules(self):
         self.assertEqual(self.get('/p/demo/')[0], 403)
