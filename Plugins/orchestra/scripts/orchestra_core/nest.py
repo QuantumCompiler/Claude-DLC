@@ -18,6 +18,7 @@ import re
 import signal
 import stat
 import subprocess
+import sys
 import tempfile
 from collections import deque
 from datetime import datetime, timezone
@@ -104,6 +105,37 @@ def _read(path: Path) -> str:
         raise NestError(f"{path} cannot be read ({exc})") from None
 
 
+def load_jobs(path: Path) -> list:
+    """The jobs of a jobs file, [] when there is none; NestError when it cannot be read or parsed."""
+    jobs = []
+    for number, line in enumerate(_read(path).split("\n"), 1):
+        if not line.strip():
+            continue
+        try:
+            job = json.loads(line)
+            if not (isinstance(job["id"], str) and job["state"] in _STATES and isinstance(job["batch"], int)
+                    and isinstance(job["drafters"], list) and all(isinstance(d, dict) for d in job["drafters"])):
+                raise ValueError("not a job")
+        except (ValueError, KeyError, TypeError) as exc:
+            raise NestError(f"{path} cannot be parsed (line {number}: {exc})") from None
+        jobs.append(job)
+    return jobs
+
+
+def _own_session() -> str | None:
+    """Claude Code's id of the session running this command, when the environment names it."""
+    return os.environ.get("CLAUDE_CODE_SESSION_ID") or None
+
+
+def _record_lead(job: dict) -> bool:
+    """Note this session as the job's Lead; True when the record changed."""
+    session = _own_session()
+    if not session or job.get("lead_cli") == session:
+        return False
+    job["lead_cli"] = session
+    return True
+
+
 class Store:
     """One project and plugin's jobs and handover files."""
 
@@ -116,19 +148,7 @@ class Store:
         self.handover_file = folder / "handover.md"
 
     def load(self) -> list:
-        jobs = []
-        for number, line in enumerate(_read(self.jobs_file).split("\n"), 1):
-            if not line.strip():
-                continue
-            try:
-                job = json.loads(line)
-                if not (isinstance(job["id"], str) and job["state"] in _STATES and isinstance(job["batch"], int)
-                        and isinstance(job["drafters"], list) and all(isinstance(d, dict) for d in job["drafters"])):
-                    raise ValueError("not a job")
-            except (ValueError, KeyError, TypeError) as exc:
-                raise NestError(f"{self.jobs_file} cannot be parsed (line {number}: {exc})") from None
-            jobs.append(job)
-        return jobs
+        return load_jobs(self.jobs_file)
 
     def save(self, jobs: list) -> None:
         _write(self.jobs_file, "".join(json.dumps(job) + "\n" for job in jobs))
@@ -360,6 +380,14 @@ class Nest:
     def store(self) -> Store:
         return Store(self.data_dir, self.project, self.args.plugin)
 
+    def take_figures(self, jobs: list) -> None:
+        """Keep the cost of these jobs' sessions. It never makes the command fail."""
+        try:
+            from . import nest_tree  # it imports this module
+            nest_tree.take(self.data_dir, jobs)
+        except Exception as exc:
+            print(f"Cost figures were not kept: {type(exc).__name__}", file=sys.stderr)
+
     def gate_reason(self):
         return drafter.off_reason(self.values["enabled"])
 
@@ -385,8 +413,9 @@ class Nest:
             elif marks[0]["areas"] != [one["area"]]:
                 why = "the mark's area is not the one given to draft"
             else:
-                if not one.get("marked"):
+                if not one.get("marked") or not one.get("cli"):
                     one["marked"], one["areas"] = marks[0]["session"], marks[0]["areas"]
+                    one["cli"] = marks[0]["session"]
                     store.save(jobs)
                 return one, marks[0]
         # A Drafter not yet confirmed whose mark is not there yet may be asked about again: it has had no work.
@@ -482,8 +511,14 @@ class Nest:
             if job is None:
                 job = {"id": entry["id"], "state": "todo", "drafters": []}
                 jobs.append(job)
+            # A new Lead: not known until it records itself. Who had the job before is kept for its cost.
+            before = {key: job.pop(key) for key in ("lead", "lead_cli", "conductor", "conductor_cli") if key in job}
+            if "lead" in before or "lead_cli" in before:
+                job.setdefault("earlier", []).append({**before, "batch": job["batch"]})
             job.update(entry, batch=batch)
-            job.pop("lead", None)  # a new Lead: not known until it records a start
+            for key, name in (("conductor_cli", "CLAUDE_CODE_SESSION_ID"), ("conductor", "CLAUDE_CODE_HOST_SESSION_ID")):
+                if os.environ.get(name):
+                    job[key] = os.environ[name]
             listed.append(job)
         model = models.approved(self.data_dir)[self.values["nest.lead_family"]]
         prompt = self._brief(store, listed, words, permissions)
@@ -529,7 +564,8 @@ class Nest:
         return "\n".join(lines)
 
     def next(self) -> int:
-        jobs = self.store().load()
+        store = self.store()
+        jobs = store.load()
         batch = _batch(jobs)
         todo = [job for job in jobs if job["state"] == "todo" and job["batch"] == batch]
         left = ", ".join(job["id"] for job in todo) or "none"
@@ -546,6 +582,8 @@ class Nest:
         if _full(jobs, job, limit):
             print(f"No next job: this Lead has taken {_taken(jobs)} jobs ({why}). Report what is left: {left}.")
             return 1
+        if _record_lead(job):
+            store.save(jobs)
         print(json.dumps({key: job[key] for key in ("id", "task", "ticket", "name", "activity", "done") if key in job}))
         return 0
 
@@ -704,6 +742,7 @@ class Nest:
         if one.get("session") and one["session"] != args.session_id:
             raise NestError(f"{one['id']} already has the session {one['session']}")
         one["session"], job["lead"] = args.session_id, args.lead
+        _record_lead(job)
         if args.nested_under != args.lead:
             self._drop(job, one)
             store.save(jobs)
@@ -819,6 +858,7 @@ class Nest:
         line = f"{datetime.now(timezone.utc):%Y-%m-%d} {job['id']}: accepted {one['id']} ({one['activity']})"
         line += (f", branch {args.branch}" if args.branch else "") + (f", PR {args.pr}" if args.pr else "")
         store.note(line)
+        self.take_figures([job])
         print(f"Accepted: {one['id']}. Job {job['id']} is {job['state']}.")
         return 0
 
@@ -828,6 +868,7 @@ class Nest:
         one = _current(job)
         self._drop(job, one)
         store.save(jobs)
+        self.take_figures([job])
         print(f"Dropped: {one['id']}. Job {job['id']} is {job['state']}.")
         return 0
 
@@ -835,7 +876,13 @@ class Nest:
         text = " ".join(self.args.text.split())
         if not text:
             raise NestError("the note is empty")
-        self.store().note(text)
+        store = self.store()
+        store.note(text)
+        try:
+            jobs = store.load()
+        except NestError:
+            jobs = []  # the note is kept; there are no figures to take from a jobs file that cannot be read
+        self.take_figures([job for job in jobs if job["batch"] == _batch(jobs)])
         print("Noted.")
         return 0
 
@@ -868,6 +915,7 @@ class Nest:
     def drafters(self) -> int:
         jobs = self.store().load()
         batch = _batch(jobs)
+        self.take_figures([job for job in jobs if job.get("ran") == batch])  # before the Lead deletes them
         print(json.dumps([d["session"] for job in jobs if job.get("ran") == batch for d in job["drafters"]
                           if d.get("session")]))
         return 0
