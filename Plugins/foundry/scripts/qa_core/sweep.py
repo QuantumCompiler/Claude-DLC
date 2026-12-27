@@ -1,0 +1,282 @@
+"""After a run has driven: the screens it reached, again, on other sizes and appearances. Nothing is judged here; the
+elements read and a screenshot are kept of each screen and variant for the findings. What could not be shown is listed
+as not checked, with the reason. No model is called. The simulators are the run's own, one at a time, and are deleted,
+so no setting is restored.
+
+The forms of AXe's `settings` and `hinge` are in the two `AXE_` functions. A setting falls back to `simctl`, and
+nothing is taken as set because a command said so (a setting is read back, a hinge move has to change the size of the
+screen)."""
+from __future__ import annotations
+
+import os
+import struct
+import subprocess
+import time
+from collections import Counter
+from pathlib import Path
+
+from . import QaError, Stopped, axe, findings, observe, sim, smoke
+
+WAIT_AFTER_MODE, WAIT_AFTER_HINGE = 1.0, 2.0
+MOST_SCREENS = 20
+LARGE_TEXT = 'accessibility-extra-large'
+NORMAL_VARIANTS = ('iphone-light', 'iphone-dark')
+LARGE_VARIANTS = ('iphone-large-text',)
+DUO_VARIANTS = ('duo-closed-light', 'duo-closed-dark', 'duo-open-light', 'duo-open-dark')
+VARIANTS = NORMAL_VARIANTS + LARGE_VARIANTS + DUO_VARIANTS
+ERRORS = (QaError, OSError, subprocess.SubprocessError)
+
+
+def AXE_SETTING(name: str, value: str) -> tuple:  # `axe settings set --appearance|--text-size <value>`
+    return 'settings', 'set', {'appearance': '--appearance', 'content-size': '--text-size'}[name], value
+
+
+def AXE_HINGE(state: str) -> tuple:  # `axe hinge set closed|open`
+    return 'hinge', 'set', state
+
+
+def _set(run, name: str, value: str) -> None:
+    """Sets `appearance` or `content-size`, with AXe or else simctl, and reads it back."""
+    write, read = {'appearance': (sim.appearance, sim.appearance_now),
+                   'content-size': (sim.content_size, sim.content_size_now)}[name]
+    try:
+        run.axe().run(*AXE_SETTING(name, value))
+    except QaError:
+        pass  # simctl does it below
+    if run.on_device(read) != value:
+        run.on_device(write, value)
+    time.sleep(WAIT_AFTER_MODE)
+    now = run.on_device(read)
+    if now != value:
+        raise QaError(f'the {name} {value} did not take: the simulator says {now!r}')
+
+
+def _hinge(run, state: str) -> None:
+    run.axe().run(*AXE_HINGE(state))
+    time.sleep(WAIT_AFTER_HINGE)  # what the move answers may still name the screen before it
+
+
+def _same(before: list, now: list) -> bool:
+    """Whether `now` is the screen `before` was, allowing that another size shows more or less of it."""
+    name = findings.screen_name(before)
+    if any(e.get('type') == 'Heading' and e.get('label') == name for e in before):
+        return any(e.get('type') == 'Heading' and e.get('label') == name for e in now)
+    was, is_ = ({str(e.get('label')) for e in read[1:] if e.get('label')} for read in (before, now))
+    if not was or not is_:
+        return was == is_ and findings.screen_name(now) == name
+    return len(was & is_) * 2 >= min(len(was), len(is_))
+
+
+def _reach(run, bundle: str, cfg, screen: dict, shot: Path) -> list:
+    """A fresh launch and the screen's way again: the elements there."""
+    observe.first_screen(run, bundle, cfg)
+    device = run.axe()
+    for step in screen['way']:
+        problem = observe.perform(device, step, observe.read(device, {'go': [step]}, True, 0, shot, []))
+        if problem:
+            raise QaError(f'the screen could not be reached again: {problem}')
+        time.sleep(observe.SETTLE)
+        if not run.on_device(sim.alive, bundle):
+            raise QaError('the screen could not be reached again: the app ended on the way')
+    return _there(run, bundle, cfg, screen)
+
+
+def _there(run, bundle: str, cfg, screen: dict) -> list:
+    elements = observe.settled(run.axe(), cfg)
+    if not run.on_device(sim.alive, bundle):
+        raise QaError('the screen could not be reached again: the app ended')
+    if not elements or not _same(screen['elements'], elements):
+        raise QaError(f'the screen could not be reached again: {findings.screen_name(elements)!r} came up instead')
+    return elements
+
+
+def _size(elements: list) -> tuple:
+    return round(elements[0]['frame']['width']), round(elements[0]['frame']['height'])
+
+
+def _wrong_screen(file: Path, elements: list) -> None:
+    """A screenshot of another shape than the screen that was read is of the Duo's other screen."""
+    with open(file, 'rb') as f:
+        head = f.read(24)
+    if head[:8] != b'\x89PNG\r\n\x1a\n':
+        return
+    wide, high = struct.unpack('>II', head[16:24])
+    width, height = _size(elements)
+    if width and height and high and abs(wide / high - width / height) > 0.05:
+        raise QaError('the screenshot is not of the screen that was read')
+
+
+class _Sweep:
+    def __init__(self, run, bundle: str, screens: list, folder: Path):
+        self.run, self.bundle, self.screens, self.folder = run, bundle, screens, folder
+        self.checked, self.not_checked = [], []
+        self.shot = folder / 'sweep-way.png'
+
+    def missed(self, variants, reason, screen=None) -> None:
+        """`screen` None: every screen."""
+        for one in [screen] if screen else self.screens or [{'name': None}]:
+            self.not_checked += [{'screen': one['name'], 'variant': v, 'reason': str(reason)} for v in variants]
+
+    def capture(self, screen: dict, variant: str, elements: list) -> dict:
+        number = self.screens.index(screen) + 1
+        file = self.folder / f'sweep-{number:02d}-{variant}.png'
+        file.unlink(missing_ok=True)
+        self.run.axe().screenshot(file)
+        os.chmod(file, 0o600)
+        read = file.with_suffix('.json')
+        smoke.write_json(read, elements)
+        return {'screen': screen['name'], 'variant': variant, 'elements': str(read), 'screenshot': str(file)}
+
+    def appearances(self, screen: dict, prefix: str, held: list) -> None:
+        """The screen that is up, light and dark, into `held`."""
+        for mode in ('light', 'dark'):
+            variant = f'{prefix}-{mode}'
+            try:
+                _set(self.run, 'appearance', mode)
+                elements = _there(self.run, self.bundle, self.run.cfg, screen)
+                entry = self.capture(screen, variant, elements)
+                if prefix.startswith('duo'):
+                    _wrong_screen(Path(entry['screenshot']), elements)
+                held.append((entry, _size(elements)))
+            except ERRORS as e:
+                self.missed([variant], e, screen)
+
+    def normal(self) -> None:
+        for screen in self.screens:
+            held = []
+            try:
+                _reach(self.run, self.bundle, self.run.cfg, screen, self.shot)
+                self.appearances(screen, 'iphone', held)
+            except ERRORS as e:
+                self.missed(NORMAL_VARIANTS, e, screen)
+            self.checked += [entry for entry, _ in held]
+
+    def large(self) -> None:
+        try:
+            _set(self.run, 'appearance', 'light')
+            _set(self.run, 'content-size', LARGE_TEXT)
+        except ERRORS as e:
+            self.missed(LARGE_VARIANTS, e)
+            return
+        for screen in self.screens:
+            try:
+                if any('tap_at' in s for s in screen['way']):
+                    raise QaError('the screen was reached by a tap at a position, which larger text moves')
+                elements = _reach(self.run, self.bundle, self.run.cfg, screen, self.shot)
+                self.checked.append(self.capture(screen, LARGE_VARIANTS[0], elements))
+            except ERRORS as e:
+                self.missed(LARGE_VARIANTS, e, screen)
+
+    def duo(self) -> None:
+        for screen in self.screens:
+            closed, opened = [], []
+            closed_variants, open_variants = DUO_VARIANTS[:2], DUO_VARIANTS[2:]
+            if any('tap_at' in s for s in screen['way']):
+                self.missed(DUO_VARIANTS, 'the screen was reached by a tap at a position, which another size moves',
+                            screen)
+                continue
+            try:
+                _hinge(self.run, 'closed')
+                _reach(self.run, self.bundle, self.run.cfg, screen, self.shot)
+                self.appearances(screen, 'duo-closed', closed)
+            except ERRORS as e:
+                self.missed(closed_variants, e, screen)
+            try:
+                _hinge(self.run, 'open')
+                try:
+                    _there(self.run, self.bundle, self.run.cfg, screen)  # read again after the move
+                except QaError:
+                    _reach(self.run, self.bundle, self.run.cfg, screen, self.shot)
+                self.appearances(screen, 'duo-open', opened)
+            except ERRORS as e:
+                self.missed(open_variants, e, screen)
+            self.keep_duo(screen, closed, opened)
+
+    def keep_duo(self, screen: dict, closed: list, opened: list) -> None:
+        """A hinge that moved changes the size of the screen. Without both sizes, or with one size for both, it is not
+        known which posture was looked at."""
+        why = None
+        if not closed or not opened:
+            why = 'it is not known that the hinge moved: the other posture was not read'
+        elif {size for _, size in closed} & {size for _, size in opened}:
+            wide, high = closed[0][1]
+            why = f'the hinge did not move: the screen was {wide}x{high} both closed and open'
+        if why:
+            self.missed([entry['variant'] for entry, _ in closed + opened], why, screen)
+        else:
+            self.checked += [entry for entry, _ in closed + opened]
+
+
+def _on_new(run, check, device: str | None, runtime: str, bundle_app) -> None:
+    """Another simulator of the run's own in place of the one it has, proven to take a tap, with the app."""
+    run.release_simulator()
+    if run.record['sim']:
+        raise QaError('the simulator before it could not be removed')
+    run.make_simulator(device, runtime)
+    if not smoke.check_tap(run, check):
+        raise QaError(smoke.NO_EFFECT)
+    run.on_device(sim.install, bundle_app)
+
+
+def _screens(seen) -> tuple:
+    """`(screens to revisit, not checked)` from what the run visited."""
+    screens, left = [], []
+    for found in seen.reached.values():
+        if found['way'] is None:
+            why = 'the way to the screen is not known'
+        elif len(screens) >= MOST_SCREENS:
+            why = f'only {MOST_SCREENS} screens are revisited'
+        else:
+            screens.append(found)
+            continue
+        left += [{'screen': found['name'], 'variant': v, 'reason': why} for v in VARIANTS]
+    return screens, left
+
+
+def run(one, built: dict, bundle: str, seen) -> dict:
+    """The sweep on the run's simulator and then on a Duo: `{off, checked, not_checked}`. Only Stopped is raised: the
+    sweep changes no verdict."""
+    out = {'off': not one.cfg.sweep, 'checked': [], 'not_checked': []}
+    if out['off']:
+        return out
+    screens, left = _screens(seen)
+    sweep, capped = _Sweep(one, bundle, screens, one.out), len(left)
+    sweep.not_checked = left
+    if not screens:
+        if not left:
+            sweep.missed(VARIANTS, 'no screen was reached')
+        out['not_checked'] = sweep.not_checked
+        return out
+
+    def part(variants, work) -> None:
+        """What `work` has not accounted for when it fails is not checked."""
+        try:
+            work()
+        except Stopped:
+            raise
+        except Exception as e:  # one part that fails leaves the others
+            done = Counter((x['screen'], x['variant']) for x in sweep.checked + sweep.not_checked[capped:])
+            for screen in screens:
+                for variant in variants:
+                    if done[screen['name'], variant]:  # two screens may have one name
+                        done[screen['name'], variant] -= 1
+                    else:
+                        sweep.missed([variant], str(e) or type(e).__name__, screen)
+
+    def iphone() -> None:
+        if 'Duo' in str(one.device):  # the project's settings name a Duo: the iPhone variants need another
+            device, runtime = sim.pick(None, one.cfg.runtime)
+            _on_new(one, built['check'], device, runtime, built['app'])
+        sweep.normal()
+        sweep.large()
+
+    def duo() -> None:
+        device, runtime = sim.pick_duo(one.cfg.runtime)
+        _on_new(one, built['check'], device, runtime, built['app'])
+        sweep.duo()
+
+    part(NORMAL_VARIANTS + LARGE_VARIANTS, iphone)
+    part(DUO_VARIANTS, duo)
+    sweep.shot.unlink(missing_ok=True)
+    out['checked'], out['not_checked'] = sweep.checked, sweep.not_checked
+    return out

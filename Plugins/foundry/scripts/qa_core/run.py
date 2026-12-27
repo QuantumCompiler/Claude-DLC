@@ -21,7 +21,7 @@ class Run:
     def __init__(self, project, commit: str, cfg, out=None):
         self.project, self.commit, self.cfg = Path(project), commit, cfg
         self.out = Path(out).absolute() if out else None
-        self.id = self.work = self.record = None
+        self.id = self.work = self.record = self.device = None
         self.problems = []
         self._lock = self._watchdog = None
         self._handlers = {}
@@ -106,12 +106,15 @@ class Run:
     def owns(self, udid: str) -> bool:
         return bool(udid) and udid == self.udid
 
-    def make_simulator(self) -> tuple:
-        """Waits for room, then creates and boots this run's simulator. Returns `(device type, runtime)`."""
+    def make_simulator(self, device: str | None = None, runtime: str | None = None) -> tuple:
+        """Waits for room, then creates and boots this run's simulator, of the settings' device type and runtime unless
+        both are given. Returns `(device type, runtime)`."""
         if self.record['sim']:
             raise QaError('this run already has a simulator')
         load.wait_for_room(self.cfg.load_wait_seconds)
-        device, runtime = sim.pick(self.cfg.device, self.cfg.runtime)
+        if not (device and runtime):
+            device, runtime = sim.pick(self.cfg.device, self.cfg.runtime)
+        self.device = device
         name = record.sim_name(self.id)
         # written down before it exists, so a run that dies while creating it can still be cleaned
         self.record['sim'] = {'name': name, 'udid': None, 'before': [d['udid'] for d in sim.devices()],

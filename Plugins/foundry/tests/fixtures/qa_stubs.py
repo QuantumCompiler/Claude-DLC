@@ -85,6 +85,13 @@ def picture(path):
     hang('screenshot')
 
 
+def ui(udid, key, value):
+    """A setting of one simulator; one named in the `stuck` switch is accepted and does not take."""
+    if key not in switch('stuck', []):
+        with state() as s:
+            s['ui'].setdefault(udid, {})[key] = value
+
+
 def simctl(sub, rest):
     if sub == 'list':
         with state() as s:
@@ -102,7 +109,7 @@ def simctl(sub, rest):
             time.sleep(late)
         udid = str(uuid.uuid4()).upper()
         with state() as s:
-            s['devices'].append({'udid': udid, 'name': rest[0], 'state': 'Shutdown'})
+            s['devices'].append({'udid': udid, 'name': rest[0], 'state': 'Shutdown', 'type': rest[1]})
             s['created'].append(udid)
         hang('create')
         print(udid)
@@ -156,7 +163,11 @@ def simctl(sub, rest):
     elif sub == 'io':
         picture(rest[2])
     elif sub == 'ui':
-        pass
+        if len(rest) == 2:
+            with state() as s:
+                print(s['ui'].get(udid, {}).get(rest[1], {'appearance': 'light', 'content_size': 'large'}[rest[1]]))
+        else:
+            ui(udid, rest[1], rest[2])
     else:
         die('stub: unknown simctl ' + sub)
 
@@ -197,17 +208,21 @@ def node(kind, label, frame, children=()):
             'frame': dict(zip(('x', 'y', 'width', 'height'), frame)), 'children': list(children)}
 
 
-def verify_tree(tapped):
-    """The app under `qa.py verify`: a tap brings up `Done`."""
-    inside = [node('Heading', 'Home', (20, 100, 200, 30)), node('Button', 'Go', (20, 150, 80, 40))]
+def verify_tree(tapped, width=400, large=False):
+    """The app under `qa.py verify`: a tap brings up `Done`. With the `no_go_large` switch, larger text pushes the
+    button away."""
+    inside = [node('Heading', 'Home', (20, 100, 200, 30))]
+    if not (large and switch('no_go_large')):
+        inside.append(node('Button', 'Go', (20, 150, 80, 40)))
     if tapped:
         inside.append(node('StaticText', switch('done_label', 'Done'), (20, 220, 100, 30)))  # another: a changed app
-    return node('Application', 'App', (0, 0, 400, 800), inside)
+    return node('Application', 'App', (0, 0, width, 800), inside)
 
 
 def verify_png(path, tree):
     """A white screen with a black mark in the middle of each element."""
-    rows = [bytearray(b'\xff' * 1200) for _ in range(800)]
+    width = tree['frame']['width']
+    rows = [bytearray(b'\xff' * width * 3) for _ in range(800)]
     for e in tree['children']:
         f = e['frame']
         x, y = f['x'] + f['width'] // 2, f['y'] + f['height'] // 2
@@ -218,7 +233,7 @@ def verify_png(path, tree):
         return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
 
     with open(path, 'wb') as f:
-        f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 400, 800, 8, 2, 0, 0, 0))
+        f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, 800, 8, 2, 0, 0, 0))
                 + chunk(b'IDAT', zlib.compress(b''.join(b'\0' + bytes(r) for r in rows))) + chunk(b'IEND', b''))
 
 
@@ -232,13 +247,31 @@ def axe():
     command = ARGS[0]
     udid = arg_after('--udid') if '--udid' in ARGS else None
     with state() as s:
-        device(s, udid)
+        mine = device(s, udid)
         front, tapped = s['front'], s['tapped']
+        large = s['ui'].get(udid, {}).get('content_size', 'large') != 'large'
     verify = front != CHECK and switch('verify')
-    if command == 'doctor':
+    # a Duo that is open has a wider screen
+    width = 720 if 'Duo' in mine.get('type', '') and mine.get('hinge') == 'open' else 400
+    if command in switch('axe_lacks', []):
+        die('Error: Unknown subcommand ' + command, 64)
+    # the forms of AXe 2.3.0, and no other
+    given = ARGS[1:ARGS.index('--udid')] if '--udid' in ARGS else ARGS[1:]
+    if command == 'settings':
+        flags = {'--appearance': 'appearance', '--text-size': 'content_size'}
+        if len(given) != 3 or given[0] != 'set' or given[1] not in flags:
+            die('Error: Unexpected argument for settings: ' + ' '.join(given), 64)
+        ui(udid, flags[given[1]], given[2])
+    elif command == 'hinge':
+        if len(given) != 2 or given[0] != 'set' or given[1] not in ('closed', 'open'):
+            die('Error: Unexpected argument for hinge: ' + ' '.join(given), 64)
+        if not switch('hinge_stuck'):
+            with state() as s:
+                device(s, udid)['hinge'] = given[1]
+    elif command == 'doctor':
         fail('doctor')
     elif command == 'describe-ui' and verify:
-        tree = verify_tree(tapped)
+        tree = verify_tree(tapped, width, large)
         if '--point' not in ARGS:
             print(json.dumps([tree]))
             return
@@ -250,7 +283,7 @@ def axe():
                 return
         die('stub: nothing there')
     elif command == 'screenshot' and verify:
-        verify_png(arg_after('--output'), verify_tree(tapped))
+        verify_png(arg_after('--output'), verify_tree(tapped, width, large))
     elif command == 'describe-ui':
         if front == CHECK:
             inside = [node('StaticText', 'QA check tapped' if tapped else 'QA check ready', (10, 10, 100, 20)),
@@ -329,7 +362,7 @@ class Stubs:
         self.file = Path(folder) / 'stubs.json'
         self.file.write_text(json.dumps({
             'devices': USERS, 'runtimes': RUNTIMES, 'created': [], 'installed': [], 'running': [], 'front': None,
-            'tapped': False, 'taps': [], 'log': [], 'hung': [], 'hanging': None, 'switches': {}}))
+            'tapped': False, 'taps': [], 'log': [], 'hung': [], 'hanging': None, 'switches': {}, 'ui': {}}))
         source = f'#!{sys.executable}\n' + SCRIPT.replace('@STATE@', repr(str(self.file)))
         for name in ('axe', 'xcrun', 'xcodebuild', 'codesign'):
             script = self.bin / name

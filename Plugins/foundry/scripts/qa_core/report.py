@@ -19,6 +19,30 @@ def _money(value) -> str:
     return 'unknown' if value is None else f'${value:.4f}'
 
 
+def _sizes(result: dict) -> list:
+    """What the sweep looked at and what it did not. Nothing of it is judged, so nothing is called clean."""
+    lines, sweep = ['', '## Sizes and appearances', ''], result['sweep']
+    if sweep is None:
+        why = 'a replay does not revisit them' if result.get('replayed') else 'the run did not get that far'
+        return lines + [f'Not checked: {why}.']
+    if sweep['off']:
+        return lines + ['Not checked: the sweep is turned off (`sweep` in qa.toml).']
+    if sweep['checked']:
+        lines += ['Read and pictured, not yet judged:', '']
+        screens = {}
+        for c in sweep['checked']:
+            screens.setdefault(c['screen'], []).append(c['variant'])
+        lines += [f'- {code(screen)}: {", ".join(variants)}' for screen, variants in screens.items()]
+    if sweep['not_checked']:
+        lines += ([''] if sweep['checked'] else []) + ['Not checked:', '']
+        missed = {}
+        for n in sweep['not_checked']:
+            missed.setdefault((n['screen'], n['reason']), []).append(n['variant'])
+        lines += [f'- {code(screen or "any screen")}, {", ".join(variants)}: {code(reason)}'
+                  for (screen, reason), variants in missed.items()]
+    return lines
+
+
 def markdown(result: dict) -> str:
     lines = ['# QA report', '', f'Status: **{result["status"]}**', '',
              f'- Commit: {code(result.get("commit") or "none")}',
@@ -56,6 +80,8 @@ def markdown(result: dict) -> str:
             lines.append(f'- **{f["level"]}** {f["kind"]} on {code(f["screen"])}: {code(f["what"])}. '
                          f'{code(f["evidence"])}'
                          + (f' Screenshot: {code(f["screenshot"])}' if f.get('screenshot') else ''))
+    if 'sweep' in result:
+        lines += _sizes(result)
     if result.get('unnamed'):
         lines += ['', '## Elements that steps needed, without an identifier', '']
         lines += [f'- {code(e)}' for e in result['unnamed']]

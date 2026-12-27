@@ -153,10 +153,14 @@ class Visits:
     def __init__(self, findings: Findings, folder):
         self.findings, self.folder = findings, Path(folder)
         self.shots, self.skipped, self.taps, self._ids = [], [], 0, {}
+        self.reached = {}  # of every screen, in the order seen: `{name, elements, way}`, for the sweep
 
-    def visit(self, run, elements: list) -> None:
-        """Checks the screen that is up and screenshots it if it is new."""
+    def visit(self, run, elements: list, way: list | None = None) -> None:
+        """Checks the screen that is up and screenshots it if it is new. `way` is the steps from a fresh launch to it."""
         ident, name = screen_id(elements), screen_name(elements)
+        screen = self.reached.setdefault(ident, {'name': name, 'elements': elements, 'way': None})
+        if way is not None and (screen['way'] is None or len(way) < len(screen['way'])):
+            screen['way'] = list(way)
         try:
             if ident not in self._ids and len(self._ids) < MOST_SCREENS:
                 self._ids[ident] = self._shoot(run, name, len(self._ids) + 1)
@@ -249,7 +253,7 @@ def _button(run, bundle, cfg, path, label, shot, seen: Visits) -> None:
             seen.findings.add('does nothing', 'Medium', 'suspected', name, f'tapping {label!r} changes nothing',
                               'the screen and the process were the same 3 seconds later, twice')
     elif after and after[0].get('label') == before[0].get('label'):
-        seen.visit(run, after)
+        seen.visit(run, after, [*path, step])
         if _dead_end(device, after, shot):
             seen.findings.add('dead end', 'Medium', 'proven', screen_name(after),
                               no_way_out({'label': label}),
@@ -264,7 +268,7 @@ def explore(run, bundle: str, cfg, paths: list, folder, seen: Visits) -> None:
             continue
         try:
             device, elements = _go(run, bundle, cfg, path, shot)
-            seen.visit(run, elements)
+            seen.visit(run, elements, path)
             if _dead_end(device, elements, shot):
                 seen.findings.add('dead end', 'Medium', 'proven', screen_name(elements),
                                   no_way_out(verdict.target(path[-1])),

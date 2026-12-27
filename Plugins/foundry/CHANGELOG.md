@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.0
+
+- **A QA run revisits the screens it reached** on iPhone light, dark and at an accessibility text size, and on iPhone Duo closed and open, light and dark, in simulators of its own. It keeps the elements and a screenshot of each, with no model call; findings from them come later. What could not be shown is listed as not checked, with the reason. `sweep = false` in `qa.toml` turns it off.
+
 ## 0.31.0
 
 - **`/foundry:run qa replay <ticket>`** does the saved steps and observations of a ticket again with no model call, with the same consent, guards, own simulator and cleanup as a run. A missing, damaged or changed file, another version, other criteria or another app is an error. What the file left out is could not check, so such a replay does not pass. It changes neither the project nor the replay file.

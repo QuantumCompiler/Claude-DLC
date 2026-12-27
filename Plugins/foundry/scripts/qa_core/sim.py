@@ -31,16 +31,34 @@ def _version(text) -> tuple:
     return tuple(int(n) for n in re.findall(r'\d+', str(text)))
 
 
-def pick(wanted_type: str | None = None, wanted_runtime: str | None = None) -> tuple:
-    """`(device type, runtime)` identifiers: the newest available iOS runtime and an iPhone of it."""
+def _runtimes(wanted: str | None) -> list:
+    """The available iOS runtimes, newest first, or only `wanted`."""
     runtimes = [r for r in _json('list', 'runtimes', '-j').get('runtimes', [])
                 if r.get('platform') == 'iOS' and r.get('isAvailable')]
-    if wanted_runtime:
-        runtimes = [r for r in runtimes if r.get('identifier') == wanted_runtime]
+    if wanted:
+        runtimes = [r for r in runtimes if r.get('identifier') == wanted]
         if not runtimes:
-            raise QaError(f'the runtime {wanted_runtime} is not installed')
-    for runtime in sorted(runtimes, key=lambda r: _version(r.get('version')), reverse=True):
-        phones = [t for t in runtime.get('supportedDeviceTypes', []) if t.get('productFamily') == 'iPhone']
+            raise QaError(f'the runtime {wanted} is not installed')
+    return sorted(runtimes, key=lambda r: _version(r.get('version')), reverse=True)
+
+
+def _phones(runtime: dict) -> list:
+    return [t for t in runtime.get('supportedDeviceTypes', []) if t.get('productFamily') == 'iPhone']
+
+
+def pick_duo(wanted_runtime: str | None = None) -> tuple:
+    """`(device type, runtime)` of an iPhone Duo, on the newest runtime that has one."""
+    for runtime in _runtimes(wanted_runtime):
+        for t in _phones(runtime):
+            if 'Duo' in t.get('name', ''):
+                return t['identifier'], runtime['identifier']
+    raise QaError('no iOS simulator runtime with an iPhone Duo is installed')
+
+
+def pick(wanted_type: str | None = None, wanted_runtime: str | None = None) -> tuple:
+    """`(device type, runtime)` identifiers: the newest available iOS runtime and an iPhone of it."""
+    for runtime in _runtimes(wanted_runtime):
+        phones = _phones(runtime)
         if wanted_type:
             if any(t['identifier'] == wanted_type for t in phones):
                 return wanted_type, runtime['identifier']
@@ -113,6 +131,19 @@ def appearance(udid: str, mode: str) -> None:
     if mode not in ('light', 'dark'):
         raise QaError(f'unknown appearance {mode}')
     _ctl('ui', udid, 'appearance', mode)
+
+
+def appearance_now(udid: str) -> str:
+    return _ctl('ui', udid, 'appearance').strip()
+
+
+def content_size(udid: str, category: str) -> None:
+    """The text size, as `simctl ui` names it (`large` is the default)."""
+    _ctl('ui', udid, 'content_size', category)
+
+
+def content_size_now(udid: str) -> str:
+    return _ctl('ui', udid, 'content_size').strip()
 
 
 def shutdown(udid: str) -> None:

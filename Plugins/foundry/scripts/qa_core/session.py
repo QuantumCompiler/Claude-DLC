@@ -12,7 +12,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from . import (QaError, Stopped, axe, config, drive, findings, gate, model, network, observe, plan, record, replay,
-               report, sim, smoke, source, verdict)
+               report, sim, smoke, source, sweep, verdict)
 from .run import Run
 
 RUN_LINE = 'QA builds {} and runs its app on this Mac as you: the build and the app can read your files.'
@@ -70,7 +70,7 @@ def _outcome(body, ticket, out) -> dict:
     started = time.monotonic()
     result = {'run': None, 'commit': None, 'ticket': str(ticket), 'status': verdict.UNSURE, 'ask': None, 'line': None,
               'reason': None, 'criteria': [], 'findings': [], 'unnamed': [], 'cost': None, 'problems': [],
-              'seconds': 0, 'report': None, 'gate': None, 'replay': None, 'replayed': None}
+              'seconds': 0, 'report': None, 'gate': None, 'replay': None, 'replayed': None, 'sweep': None}
     state = {'out': Path(out).absolute() if out else None, 'budget': None, 'replay': None}
     try:
         body(result, state)
@@ -236,6 +236,7 @@ def _on_simulator(one, built, drivable, reasons, driver, seen, result, ran) -> N
         except Exception as e:  # one that fails leaves the others
             out['verdict'], out['reason'] = verdict.UNSURE, why or str(e) or type(e).__name__
     findings.explore(one, bundle, one.cfg, paths, one.out, seen)
+    result['sweep'] = sweep.run(one, built, bundle, seen)
 
 
 def _rerun(result, state, project, ticket, commit, config_file, allow_network, asked) -> None:
@@ -292,7 +293,7 @@ def _criterion(one, bundle, entry, run_plan, action, why, driver, seen, out, pat
         driver.begin(entry.get('goal') or '', action)
     told, traces = len(driver.instructions) if driver else 0, []
     answer = observe.criterion(one, bundle, run_plan, driver=driver, traces=traces,
-                               shoot=lambda read: seen.visit(one, read['elements']))
+                               shoot=lambda read, way: seen.visit(one, read['elements'], way))
     if why:
         problem = next((t['problem'] for t in traces if t['problem']), None)
         answer = {'verdict': verdict.UNSURE, 'evidence': [], 'screenshot': answer['screenshot'],

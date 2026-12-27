@@ -142,8 +142,8 @@ def first_screen(run, bundle: str, cfg) -> list:
 
 def attempt(run, bundle: str, cfg, plan: dict, folder, driver=None, shoot=None) -> dict:
     """One attempt at one criterion, from a fresh launch: its trace. With `driver`, the way to the screen is chosen
-    step by step and recorded in `plan['go']`; else `plan['go']` is replayed. `shoot(read)` is called at the end,
-    while the screen is still up."""
+    step by step and recorded in `plan['go']`; else `plan['go']` is replayed. `shoot(read, way)` is called at the end,
+    while the screen is still up; `way` is the steps from a fresh launch to what `read` shows."""
     trace = {'problem': None, 'before': [], 'peek': [], 'steps': [], 'after': [], 'crashed': False,
              'wait_seconds': cfg.wait_seconds}
     shot = Path(folder) / f'{plan["id"]}.png'
@@ -162,7 +162,10 @@ def attempt(run, bundle: str, cfg, plan: dict, folder, driver=None, shoot=None) 
     reads = trace['after'] or trace['before'] or [s['read'] for s in trace['steps']]
     if shoot and reads and not trace['crashed']:
         try:
-            shoot(reads[-1])
+            # before the action: the way there; with no read but a step's, the last one was made before it was taken
+            taken = trace['steps'] if trace['after'] else (
+                [s for s in trace['steps'] if s['phase'] == 'go'] if trace['before'] else trace['steps'][:-1])
+            shoot(reads[-1], [s['step'] for s in taken if s['done']])
         except (QaError, OSError, subprocess.SubprocessError):
             pass  # a picture that cannot be taken changes no verdict
     return trace
