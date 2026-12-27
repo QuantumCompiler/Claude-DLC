@@ -10,7 +10,9 @@
     "spec-fix": "Fixes a spec from a review's findings",
     "research": "Researches a topic in the live session, every claim with a source",
     "feedback-digest": "Digests the feedback files you supply into themes, with no names",
-    "strategy": "Weighs ideas against the goals and proposes the strategy, the roadmap and the priorities"
+    "strategy": "Weighs ideas against the goals and proposes the strategy, the roadmap and the priorities",
+    "release-notes": "Drafts the release notes and an announcement from a release's closed tickets",
+    "results": "Reports a release's success measures from the data files you give"
   },
   "activities": {
     "research": {
@@ -22,6 +24,8 @@
     "spec-fix": {"word": "Fixing"},
     "feedback-digest": {"word": "Digesting"},
     "strategy": {"word": "Planning"},
+    "release-notes": {"word": "Writing"},
+    "results": {"word": "Checking"},
     "write": {"word": "Writing"},
     "challenge": {"word": "Reviewing"},
     "digest": {"word": "Digesting"}

@@ -1,7 +1,7 @@
 {
   "name": "compass",
-  "version": "1.5.1",
-  "description": "Compass is the product persona: it writes and reviews specs, proposes a strategy, researches topics with sources, and digests feedback files, on Orchestra.",
+  "version": "1.6.0",
+  "description": "Compass is the product persona: it writes and reviews specs, proposes a strategy, researches topics with sources, digests feedback files, drafts release notes and reports results, on Orchestra.",
   "author": {
     "name": "Taylor"
   },

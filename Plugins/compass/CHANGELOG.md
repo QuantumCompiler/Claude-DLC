@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.0
+
+- **Release notes and an announcement draft.** `compass:release-notes` writes them from a release's closed tickets. They are drafts: nothing is sent. `compass.py notes-check` rejects any other ticket named in them.
+- **Results.** `compass:results` reports each success measure of a release's specs as met, not met or not measured. Only the data files you give count, and `compass.py results-check` proves each quote is in the named file.
+- New docs paths `launch` and `results` in `compass.json`.
+
 ## 1.5.1
 
 - Compass declares the activity words for all its jobs and routines in `persona.json`.

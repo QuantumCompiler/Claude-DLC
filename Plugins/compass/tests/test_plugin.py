@@ -24,7 +24,7 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(self.plugin['name'], 'compass')
         self.assertEqual(self.market['plugins'][0]['name'], 'compass')
         self.assertEqual(self.market['name'], 'compass-local')
-        self.assertEqual(self.plugin['version'], '1.5.1')
+        self.assertEqual(self.plugin['version'], '1.6.0')
         self.assertEqual(self.market['plugins'][0]['version'], self.plugin['version'])
         self.assertEqual(self.persona['id'], 'compass')
 
@@ -35,7 +35,8 @@ class ManifestTests(unittest.TestCase):
 
     def test_persona_declares_its_routine_job_and_files(self):
         self.assertEqual(self.persona['schema'], 1)
-        self.assertEqual(sorted(self.persona['routines']), ['feedback-digest', 'idea-to-spec', 'research', 'spec-fix', 'spec-review', 'strategy'])
+        self.assertEqual(sorted(self.persona['routines']), ['feedback-digest', 'idea-to-spec', 'release-notes', 'research', 'results', 'spec-fix',
+                                                            'spec-review', 'strategy'])
         self.assertEqual(self.persona['jobs'], JOBS)
         self.assertEqual(self.persona['owns'], ['SPEC.md', 'ROADMAP.md', 'docs/specs/**', 'docs/product/**'])
         for rel in self.persona['jobs'].values():
@@ -95,11 +96,25 @@ class OrchestraTests(unittest.TestCase):
         r = routines.parse_routine(path.read_text(), path)
         self.assertEqual((r['name'], r['pack'], r['skills']), ('idea-to-spec', 'compass:write', ['spec-format']))
         self.assertEqual(r['check'], ['python3 {persona}/scripts/compass.py draft-check specs'])
-        self.assertEqual(sorted(personas.skill_files('compass')), ['research-format', 'spec-format', 'strategy-format'])
+        self.assertEqual(sorted(personas.skill_files('compass')),
+                         ['launch-format', 'research-format', 'results-format', 'spec-format', 'strategy-format'])
         path = ROOT / 'routines' / 'strategy.toml'
         r = routines.parse_routine(path.read_text(), path)
         self.assertEqual((r['name'], r['pack'], r['skills']), ('strategy', 'compass:write', ['strategy-format']))
         self.assertEqual(r['check'], ['python3 {persona}/scripts/compass.py strategy-check'])
+        for name, skill, check in (('release-notes', 'launch-format', 'notes-check'),
+                                   ('results', 'results-format', 'results-check')):
+            path = ROOT / 'routines' / f'{name}.toml'
+            r = routines.parse_routine(path.read_text(), path)
+            self.assertEqual((r['name'], r['pack'], r['skills']), (name, 'compass:write', [skill]))
+            self.assertEqual(r['check'], [f'python3 {{persona}}/scripts/compass.py {check}'])
+
+    def test_no_agent_runs_commands_or_reaches_the_web(self):
+        for agent in sorted((ROOT / 'agents').glob('*.md')):
+            front = agent.read_text().split('---')[1]
+            tools = re.search(r'^tools:(.*)$', front, re.M)
+            self.assertIsNotNone(tools, agent.name)   # without the line an agent has every tool
+            self.assertFalse({t.strip() for t in tools.group(1).split(',')} & {'Bash', 'WebFetch', 'WebSearch'}, agent.name)
 
 
 if __name__ == '__main__':
