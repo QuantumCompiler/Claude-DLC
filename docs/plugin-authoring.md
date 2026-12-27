@@ -24,7 +24,8 @@ competes for the model's attention. It grows with every plugin.
 `python3 .claude/orchestra/checks/check_context_budget.py` counts each plugin's always-loaded text (bytes ÷ 3.5) and
 fails above 600 tokens per plugin. Change the default with `--budget`, `CONTEXT_BUDGET_TOKENS` or
 `default_tokens` in `.claude/orchestra/context-budget.json`; an agreed exception for one plugin goes under
-`"plugins"` in that file. CI runs it on changes to the plugin folders (`.github/workflows/context-budget.yml`).
+`"plugins"` in that file. The [local checks](local-checks.md) run it (`context budget`) when a pull request changes
+`Plugins/`, `Skills/`, the script or that settings file.
 Orchestra's SessionStart text is counted at its cap (`flavor.max_chars`), an estimate of the worst case.
 
 ## MCP servers

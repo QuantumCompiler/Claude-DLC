@@ -99,7 +99,7 @@ behind a code with its sign-in page, JSON responses, the event stream, and the s
 A plugin's server keeps only its routes.
 
 *What was built (0.7.0):* the package is `ink_server` (`Ink/server/ink_server/`), vendored into a plugin as
-`vendor/ink-server/ink_server/` (`node Ink/scripts/sync.mjs --server`, checked in CI like `vendor/ink-mod`). It is a
+`vendor/ink-server/ink_server/` (`node Ink/scripts/sync.mjs --server`, checked by the `ink` check of the [local checks](local-checks.md), like `vendor/ink-mod`). It is a
 base request handler and helpers, not the `App` route registration sketched here: `ink_server.http` has `Handler`
 (quiet log, `send`, `json`, host, token and cookie reads, `redirect`), `asset`, `with_custom_css` and
 `serve_background`; `ink_server.phone` has the code and cookie file, the Mac's names, wrong-code counting and the
@@ -179,7 +179,8 @@ Each plugin with a page gets an `app/` folder:
 - **The API does not change.** `/api/home`, `/api/runs` and the rest stay exactly as the current pages call them,
   so a view can move to React one at a time.
 - **Phone access** serves the same `dist/`, with its sign-in page drawn by Ink.
-- **A test build in CI** (`npm run build` in each `app/`) fails when `dist/` is out of date with `src/`.
+- **`dist/` is rebuilt with every change to `src/`** (`npm run build` in the `app/`). The
+  [local checks](local-checks.md) build `Ink/` but not each `app/`.
 
 ## The reference page
 

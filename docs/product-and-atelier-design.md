@@ -244,13 +244,14 @@ grows and the safeguards below are unchanged.
 | 8 | `/atelier:design` opens one PR after the flow passes | the session | Merge follows the project's rule |
 
 **The safeguards, all required:** `npm run contrast`; the type check and the gallery build; Ink's tests; a version
-bump and a changelog entry; a PR with CI; and a review by someone other than Atelier.
+bump and a changelog entry; a PR that passes the [local checks](local-checks.md); and a review by someone other than
+Atelier.
 
 - **Atelier is never the only judge.** Foundry's review (step 3) covers every Ink change. Atelier's own
   `ui-review` is **not** used on an Ink change: it checks UI code against Ink, so it would be grading itself. The user
   is the third judge, at step 4: after the build, and before the version step and the carriers.
-- **CI.** `.github/workflows/ink.yml` (ticket 85) runs on a pull request that changes Ink or a vendored copy: the
-  build (tokens, contrast, type check, gallery), Ink's tests and every `sync.mjs --check`.
+- **Local checks.** The `ink` check of [`scripts/ci.py`](local-checks.md) applies to a pull request that changes Ink or
+  a vendored copy: the build (tokens, contrast, type check, gallery), Ink's tests and every `sync.mjs --check`.
 - **Atelier never edits a plugin's app.** The user's answer covers Ink, not the apps. Fixing drift in an app is a build
   job in that plugin's own routine (`orchestra`, `foundry`), by that plugin's rules.
 
@@ -621,6 +622,8 @@ Acceptance criteria
 ### 12a. Ink: CI
 
 type task, priority p2, release Atelier 1.1.
+
+*2026-12-27: the GitHub workflows were removed; the [local checks](local-checks.md) run these now.*
 
 Nothing runs `npm run build` on a pull request today; only the vendored mod and server copies are checked
 (`.github/workflows/ink-mod.yml`). Add a workflow that runs, when `Ink/**` or any vendored copy changes: `npm ci` and
