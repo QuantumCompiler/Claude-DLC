@@ -1,0 +1,10 @@
+.wrap { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.table th { position: sticky; top: 0; background: var(--ink-surface-1); text-align: left; font-size: var(--ink-text-s); font-weight: var(--ink-weight-strong); color: var(--ink-text-dim); height: var(--ink-row-height); padding: 0 var(--ink-space-3); border-bottom: var(--ink-border) solid var(--ink-line); white-space: nowrap; }
+.table td { white-space: nowrap; height: var(--ink-row-height); padding: var(--ink-space-1) var(--ink-space-3); border-bottom: var(--ink-border) solid var(--ink-line); }
+.table tr:last-child td { border-bottom: 0; }
+.table tbody tr:hover td { background: var(--ink-surface-hover); }
+.clickable tbody tr { cursor: pointer; }
+.num { text-align: right !important; }
+.sort { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; }
+.arrow { font-size: 10px; color: var(--ink-text-faint); }

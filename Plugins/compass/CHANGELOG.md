@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.0
+
+- **The page's first two views.** Compass's own page shows specs with their last review and research with sources, with the list beside the open document. Feedback, Strategy and Launch say they are not built yet. The hub still shows the simple page.
+
 ## 1.8.0
 
 - **The data behind Compass's own page.** `page_data.py` reads a project's specs with their last review, research, feedback digests, strategy, roadmap and releases. Read only, with a made-up sample.
