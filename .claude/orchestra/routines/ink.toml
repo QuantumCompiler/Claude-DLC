@@ -6,8 +6,9 @@ skills = ["ink-rules"]
 check = [
   "cd Ink && npm ci --no-audit --no-fund --prefer-offline && npm run build",
   "node Ink/scripts/sync.mjs --mod --check",
+  "python3 .claude/orchestra/checks/ink_release.py check",
 ]
 check_timeout = 900
 max_rounds = 2
-files = ["Ink/README.md"]
-notes = """Ink is the house style for every Claude Code plugin and MCP server in Claude-DLC: one set of tokens (Ink/tokens/tokens.json) and one React 19 component library (@ink/react), with a gallery that shows every token and component in light and dark. The design is docs/ink-design.md. The check installs from the lockfile, then runs `npm run build` in Ink/: tokens, WCAG contrast, the React type check and the gallery build."""
+files = ["Ink/README.md", "Ink/package.json", "Ink/CHANGELOG.md"]
+notes = """Ink is the house style for every Claude Code plugin and MCP server in Claude-DLC: one set of tokens (Ink/tokens/tokens.json) and one React 19 component library (@ink/react), with a gallery that shows every token and component in light and dark. The design is docs/ink-design.md. The check installs from the lockfile, then runs `npm run build` in Ink/: tokens, WCAG contrast, the React type check and the gallery build. Every change under Ink/ raises the version in Ink/package.json (a minor step when breaking, else a patch step) and adds its entry to Ink/CHANGELOG.md; the check holds it to that."""

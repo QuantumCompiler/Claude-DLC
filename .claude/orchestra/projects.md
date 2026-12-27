@@ -29,3 +29,9 @@ Plugins/orchestra/scripts/orchestra.py routines show <name>`; check them all wit
 
 Batch related changes into one build, not one build per file or view. Use the `chore` routine for version bumps,
 Ink or Shared syncs and doc-only edits: it has no inventory and no review stage.
+
+## An Ink change and the plugins that carry it
+
+The flow `ink-version` (inputs `summary`, `breaking`) raises Ink's version and writes `Ink/CHANGELOG.md`; then the
+flow `ink-carriers` (input `summary`) runs `ink-sync-<plugin>` for every plugin `sync.mjs --list` names, in the same
+worktree, so it all lands in one PR.

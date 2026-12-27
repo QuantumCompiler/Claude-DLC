@@ -1,0 +1,39 @@
+# Every carrier of Ink, one after another, each by its own routine. A new carrier fails the first step until it
+# has a routine and a step here. Inputs: summary (what changed in Ink, one or two sentences).
+name = "ink-carriers"
+kind = "flow"
+description = "Sync Ink into every plugin that carries it, each raising its version and CHANGELOG"
+
+[[step]]
+id = "carriers"
+check = ["python3 .claude/orchestra/checks/ink_release.py carriers atelier charter compass foundry orchestra"]
+
+[[step]]
+id = "atelier"
+run = "ink-sync-atelier"
+needs = ["carriers"]
+input = { change = "{summary}" }
+
+[[step]]
+id = "charter"
+run = "ink-sync-charter"
+needs = ["atelier"]
+input = { change = "{summary}" }
+
+[[step]]
+id = "compass"
+run = "ink-sync-compass"
+needs = ["charter"]
+input = { change = "{summary}" }
+
+[[step]]
+id = "foundry"
+run = "ink-sync-foundry"
+needs = ["compass"]
+input = { change = "{summary}" }
+
+[[step]]
+id = "orchestra"
+run = "ink-sync-orchestra"
+needs = ["foundry"]
+input = { change = "{summary}" }

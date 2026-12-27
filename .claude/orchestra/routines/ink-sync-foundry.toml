@@ -1,0 +1,23 @@
+# Foundry's copy of Ink, after an Ink change: the check copies Ink in and holds the version to account.
+# Run by the flow ink-carriers. Ink's version is raised first, by the flow ink-version.
+name = "ink-sync-foundry"
+description = "Sync Ink into Foundry and raise its version and CHANGELOG"
+check = [
+  "python3 .claude/orchestra/checks/ink_release.py sync Plugins/foundry",
+  "python3 .claude/orchestra/checks/ink_release.py plugin Plugins/foundry",
+  "(cd Plugins/foundry/app && npm ci --no-audit --no-fund --loglevel=error && npm run build)",
+  "test -f Plugins/foundry/app/dist/index.html && grep -q '__TOKEN__' Plugins/foundry/app/dist/index.html && ! grep -q '<script>' Plugins/foundry/app/dist/index.html",
+  "(cd Plugins/foundry/tests && python3 -m unittest discover -s .)",
+  "(cd Plugins/foundry && claude plugin validate . && claude plugin test .)",
+]
+check_timeout = 1800
+max_rounds = 2
+inventory = "skip"
+files = [
+  "Plugins/foundry/.claude-plugin/plugin.json",
+  "Plugins/foundry/.claude-plugin/marketplace.json",
+  "Plugins/foundry/CHANGELOG.md",
+  "Ink/package.json",
+  "Ink/CHANGELOG.md",
+]
+notes = "Ink changed (the job says how); Foundry carries a copy of it. Do three things. 1. Raise Foundry's version by a patch step in Plugins/foundry/.claude-plugin/plugin.json and marketplace.json, unless it is already above origin/main's. 2. Add an entry for that version at the top of Plugins/foundry/CHANGELOG.md, naming the Ink version in Ink/package.json and what changes for Foundry's user. 3. Only if the change removed or renamed a token or export Foundry uses, or changed what a prop means: change Foundry's own code to match. Never edit a vendor/ folder or anything under Ink/: the check copies Ink in."

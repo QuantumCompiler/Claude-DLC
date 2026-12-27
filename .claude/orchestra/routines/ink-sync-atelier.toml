@@ -1,0 +1,22 @@
+# Atelier's copy of Ink, after an Ink change: the check copies Ink in and holds the version to account.
+# Run by the flow ink-carriers. Ink's version is raised first, by the flow ink-version.
+name = "ink-sync-atelier"
+description = "Sync Ink into Atelier and raise its version and CHANGELOG"
+check = [
+  "python3 .claude/orchestra/checks/ink_release.py sync Plugins/atelier",
+  "python3 .claude/orchestra/checks/ink_release.py plugin Plugins/atelier",
+  "(cd Plugins/atelier && python3 -m unittest discover -s tests)",
+  "claude plugin validate Plugins/atelier",
+]
+check_timeout = 1800
+max_rounds = 2
+inventory = "skip"
+files = [
+  "Plugins/atelier/.claude-plugin/plugin.json",
+  "Plugins/atelier/.claude-plugin/marketplace.json",
+  "Plugins/atelier/CHANGELOG.md",
+  "Ink/package.json",
+  "Ink/CHANGELOG.md",
+  "Plugins/atelier/tests/test_plugin.py",
+]
+notes = "Ink changed (the job says how); Atelier carries a copy of it. Do three things. 1. Raise Atelier's version by a patch step in Plugins/atelier/.claude-plugin/plugin.json and marketplace.json, unless it is already above origin/main's. 2. Add an entry for that version at the top of Plugins/atelier/CHANGELOG.md, naming the Ink version in Ink/package.json and what changes for Atelier's user. 3. Only if the change removed or renamed a token or export Atelier uses, or changed what a prop means: change Atelier's own code to match. Plugins/atelier/tests/test_plugin.py pins the version: change that line to the new one. Never edit a vendor/ folder or anything under Ink/: the check copies Ink in."
