@@ -26,17 +26,27 @@
   compass.py strategy-show [--root DIR]       print the status and what is next and dropped
   compass.py strategy-decide [--root DIR] [--date YYYY-MM-DD]
                                               after the user's yes: mark the strategy and the priorities as decided
+  compass.py notes-start --release TITLE [--root DIR]
+                                              before a release notes run: remember the state, print the closed tickets
+  compass.py notes-check [--root DIR]         after a round: only the two drafts changed, and they name closed tickets only
+  compass.py results-start --release TITLE [--root DIR] [--data a,b] [--spec a,b]
+                                              before a results run: print the specs, their success measures and the data
+  compass.py results-check [--root DIR]       after a round: only the results file changed, and each result has its quote
+  compass.py results-show [--root DIR]        print the results table and the count of each result
   compass.py paths [--root DIR]               print the resolved docs paths as JSON
 
 Docs paths come from, in order: `.claude/compass/compass.json` (`docs.dir`, `docs.spec`, `docs.roadmap`, `docs.specs`,
-`docs.research`, `docs.feedback`, `docs.strategy`, `docs.priorities`, `docs.goals`); else the `docs` block of the
+`docs.research`, `docs.feedback`, `docs.strategy`, `docs.priorities`, `docs.goals`, `docs.launch`, `docs.results`); else the `docs` block of the
 project's `.claude/charter/atlas.json` (`dir`, `spec`, `roadmap`; read as plain JSON); else the defaults: SPEC.md and
 ROADMAP.md in the root, specs in docs/specs, research in docs/product/research, feedback files in docs/product/feedback,
-the strategy, the priorities and the goals in docs/product/strategy.md, priorities.md and goals.md. `roadmap_write` is
+the strategy, the priorities and the goals in docs/product/strategy.md, priorities.md and goals.md, release notes in
+docs/product/launch and results in docs/product/results. `roadmap_write` is
 the roadmap Compass may write, or "" when the roadmap is not Compass's file (releases.md, or a queue of ticket files and
 no roadmap of its own).
 """
 import argparse, datetime, hashlib, json, os, pathlib, posixpath, re, subprocess, sys
+
+import launch
 
 SPEC_HEADINGS = ['Goal', 'Scope', 'Acceptance criteria', 'Success measures', 'Open questions']
 LIST_ITEM = re.compile(r'^\s*(?:[-*+]|\d+[.)])\s+\S')
@@ -45,8 +55,9 @@ COMPASS_CONFIG = '.claude/compass/compass.json'
 ATLAS_CONFIG = '.claude/charter/atlas.json'
 DEFAULTS = {'dir': '', 'spec': 'SPEC.md', 'roadmap': 'ROADMAP.md', 'specs': 'docs/specs', 'research': 'docs/product/research',
             'feedback': 'docs/product/feedback', 'strategy': 'docs/product/strategy.md',
-            'priorities': 'docs/product/priorities.md', 'goals': 'docs/product/goals.md'}
-OWN_PATHS = ('specs', 'research', 'feedback', 'strategy', 'priorities', 'goals')   # not under docs.dir
+            'priorities': 'docs/product/priorities.md', 'goals': 'docs/product/goals.md', 'launch': 'docs/product/launch',
+            'results': 'docs/product/results'}
+OWN_PATHS = ('specs', 'research', 'feedback', 'strategy', 'priorities', 'goals', 'launch', 'results')   # not under docs.dir
 
 
 def load_docs(root, rel):
@@ -101,7 +112,7 @@ def roadmap_write(root, roadmap, own):
 
 def resolve(root):
     """The docs paths of the project at root: {"source", "dir", "spec", "roadmap", "specs", "research", "feedback",
-    "strategy", "priorities", "goals", "roadmap_write"}, the file paths relative to root (with docs.dir in front of spec
+    "strategy", "priorities", "goals", "launch", "results", "roadmap_write"}, the file paths relative to root (with docs.dir in front of spec
     and roadmap only). The keys after `roadmap` come only from compass.json; `roadmap_write` follows from the rest.
     Raises ValueError with the problem when a config file is unreadable."""
     root = pathlib.Path(root)
@@ -941,12 +952,13 @@ def main(argv):
         f = sub.add_parser(name, help=text)
         f.add_argument('--root', default='.')
         if name == 'strategy-decide': f.add_argument('--date')
+    launch_handlers = launch.register(sub, sys.modules[__name__])
     args = ap.parse_args(argv)
     handlers = {'draft-check': draft_check, 'paths': paths, 'fix-start': fix_start, 'fix-check': fix_check, 'fix-job': fix_job,
                 'review-start': review_start, 'review-wait': review_wait, 'research-check': research_check,
                 'digest-start': digest_start, 'digest-wait': review_wait, 'digest-save': digest_save,
                 'strategy-job': strategy_job, 'strategy-start': strategy_start, 'strategy-check': strategy_check,
-                'strategy-show': strategy_show, 'strategy-decide': strategy_decide}
+                'strategy-show': strategy_show, 'strategy-decide': strategy_decide, **launch_handlers}
     return handlers[args.command](args)
 
 

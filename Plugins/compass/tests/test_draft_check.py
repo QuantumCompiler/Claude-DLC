@@ -94,6 +94,7 @@ class Config(Repo):
                                         'specs': 'docs/specs', 'research': 'docs/product/research',
                                         'feedback': 'docs/product/feedback', 'strategy': 'docs/product/strategy.md',
                                         'priorities': 'docs/product/priorities.md', 'goals': 'docs/product/goals.md',
+                                        'launch': 'docs/product/launch', 'results': 'docs/product/results',
                                         'roadmap_write': 'ROADMAP.md'})
 
     def test_research_and_feedback_come_only_from_compass_json(self):

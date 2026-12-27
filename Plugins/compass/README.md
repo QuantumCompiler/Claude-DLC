@@ -7,14 +7,14 @@ manifest).
 
 ## Status
 
-Version 1.3.0 has five jobs: **write a spec from an idea**, **review a spec**, **research a topic**, **digest feedback
-files** and **strategy and roadmap**. Launch and results are not built yet.
+Version 1.6.0 has seven jobs: **write a spec from an idea**, **review a spec**, **research a topic**, **digest feedback
+files**, **strategy and roadmap**, **launch** (release notes and an announcement draft) and **results**.
 
 ## Commands
 
 | Command | Does |
 | --- | --- |
-| `/compass:run` | Write or review a spec, research a topic, digest feedback files or weigh ideas against the goals. Bare: asks which of the five |
+| `/compass:run` | Write or review a spec, research a topic, digest feedback files, weigh ideas against the goals, draft release notes or report results. Bare: asks which of the seven |
 | `/compass:create` | Change Compass's routines, the spec format or the docs paths for this project |
 | `/compass:info` | Prints the routines, the specs Compass wrote and whether Orchestra can run it, then ends |
 
@@ -80,9 +80,25 @@ number in it is in one of them, and that the table names open tickets and known 
 source says what the bullet says: read it. Both files say `Status: proposal, not decided` until you accept, when
 `compass.py strategy-decide` marks them `decided by the user` with the date.
 
+## Launch and results
+
+Both need a queue of ticket files, and a release is the title of a `## ` heading in its `releases.md`.
+
+`compass:release-notes` (pack `compass:write`) writes `docs/product/launch/<release>.md` and
+`<release>-announcement.md` from the release's closed tickets. Both are drafts (`Status: draft, not sent`): nothing is
+sent, posted, published, tagged or committed. `compass.py notes-check` proves that only those two files changed, that
+every ticket they name is a closed ticket of the release, and that each bullet of the notes names one. It does **not**
+prove that a bullet says what its ticket did: read them.
+
+`compass:results` (pack `compass:write`) writes `docs/product/results/<release>.md`: each success measure of the specs
+the release's tickets name (or that you name) as `met`, `not met` or `not measured`. Only the data files you give count;
+a measure without data is `not measured`. `compass.py results-check` proves that only that file changed, that every
+measure has one row, and that each quote is in the named data file. It does **not** prove that the quote shows the target
+was met: read the quotes.
+
 ## Cost
 
-A spec, a fix round, a review, a strategy run and a digest are each capped at $2 a run: the `max_usd` of the `write`, `challenge` and
+A spec, a fix round, a review, a strategy run, a digest, a release notes run and a results run are each capped at $2 a run: the `max_usd` of the `write`, `challenge` and
 `digest` packs (Orchestra reads it in all three from 0.78.0). Raise it for one run by asking `/compass:run` for it ("cap
 it at $5"), which passes `--max-usd <dollars>` to `compass.py review-start`, `digest-start` or `orchestra:run`; `0` on
 `orchestra:run` is no limit from the pack. A run of the routine started another way
@@ -108,11 +124,12 @@ Optional `.claude/compass/compass.json`:
 {"docs": {"dir": "", "spec": "SPEC.md", "roadmap": "ROADMAP.md", "specs": "docs/specs",
           "research": "docs/product/research", "feedback": "docs/product/feedback",
           "strategy": "docs/product/strategy.md", "priorities": "docs/product/priorities.md",
-          "goals": "docs/product/goals.md"}}
+          "goals": "docs/product/goals.md", "launch": "docs/product/launch",
+          "results": "docs/product/results"}}
 ```
 
 Every key is optional. `dir` is the folder that holds the spec and the roadmap. `research`, `feedback`, `strategy`,
-`priorities` and `goals` are read only from this file. With no file, Compass reads the `docs` block of the project's `.claude/charter/atlas.json` (`dir`,
+`priorities`, `goals`, `launch` and `results` are read only from this file. With no file, Compass reads the `docs` block of the project's `.claude/charter/atlas.json` (`dir`,
 `spec`, `roadmap`), then uses the defaults above.
 `python3 scripts/compass.py paths` prints what it resolved.
 
