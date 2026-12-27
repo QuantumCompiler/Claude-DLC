@@ -211,8 +211,16 @@ class Modes(Base):
 class Persona(unittest.TestCase):
     def test_orchestra_still_accepts_the_persona(self):
         from orchestra_core import hub, personas
-        app = hub.app_of('compass')   # still the page Orchestra draws, until the new one is built
-        self.assertEqual((app['page'], app['server'], app['dist']), (True, None, None))
+        app = hub.app_of('compass')   # its own page, with its built files and its server
+        self.assertEqual((app['title'], app['icon'], app.get('page', False)), ('Compass', 'search', False))
+        self.assertEqual(app['dist'], PLUGIN / 'app' / 'dist')
+        self.assertEqual(app['server'], [str(SERVER), '--hub'])
+        self.assertEqual([(n['route'], n['label'], n['icon']) for n in app['nav']],
+                         [('specs', 'Specs', 'doc'), ('research', 'Research', 'search'),
+                          ('feedback', 'Feedback', 'list'), ('strategy', 'Strategy', 'chart'),
+                          ('launch', 'Launch', 'bolt')])
+        self.assertEqual(app['preview'], {'run': ['scripts/page_server.py', '--preview', '{port}'], 'port': 47826})
+        self.assertTrue(app['embed'])
         for name in personas.activity_names('compass'):
             self.assertIn(name, personas.words('compass'))
 

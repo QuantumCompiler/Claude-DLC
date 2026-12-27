@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.11.0
+
+- **The hub shows Compass's own page**, in place of the simple one: Specs, Research, Feedback, Strategy and Launch, read only. The version, commands and routines are in `/compass:info`.
+- On an iPhone Duo held sideways the list sits beside the document, and Strategy beside its priorities.
+- The Strategy or Roadmap switch stays in one place on a narrow screen, the results table gives the measure more room, and the page no longer logs a missing icon.
+
 ## 1.10.0
 
 - **The page's other three views.** Feedback shows the digests, newest first, with any text that read as an instruction marked as not followed. Strategy shows the strategy beside its priorities, and the roadmap. Launch shows each release, led by its results, with its drafts marked "draft, not sent". The hub still shows the simple page.

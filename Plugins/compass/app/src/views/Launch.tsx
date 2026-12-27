@@ -39,13 +39,13 @@ function ResultsTable({ results, release }: { results: Results; release: string 
   // a row names its spec by path; the file's list of specs gives each its title
   const spec = (path: string) => results.specs.find(s => fileName(s.link) === fileName(path))?.title || path
   return (
-    <Card flush className="wraps">
+    <Card flush className="wraps results">
       <DataTable<Row>
         rows={results.rows.map((r, i) => ({ ...r, key: String(i) }))}
         rowKey={r => r.key}
         caption={`Results of ${release}`}
         columns={[
-          { key: 'measure', header: 'Measure', cell: r => <div className="title-cell"><strong className="two-lines" title={r.measure}>{r.measure}</strong></div> },
+          { key: 'measure', header: 'Measure', cell: r => <div className="title-cell measure-cell"><strong className="two-lines" title={r.measure}>{r.measure}</strong></div> },
           { key: 'spec', header: 'Spec', narrowHide: true, cell: r => <div className="text-cell">{spec(r.spec)}</div> },
           { key: 'result', header: 'Result', cell: r => <Result result={r.result} /> },
           { key: 'data', header: 'Data source', narrowHide: true, cell: r => <div className="text-cell">{r.data_source}</div> },
