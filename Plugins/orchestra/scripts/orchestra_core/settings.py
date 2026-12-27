@@ -83,6 +83,7 @@ CHOICES = {
     "gates.escalation.ask_above": ("never", "step_up"),
     **{f"nest.{role}_family": ("haiku", "sonnet", "opus", "fable") for role in ("conductor", "lead", "drafter")},
     "nest.drafter_permission_mode": ("acceptEdits", "default"),
+    "personas.owns_mode": ("off", "warn", "enforce"),  # loosest first
 }
 # The cost gates' choices, strictest first: a project that moves toward no asking lets more through.
 COST_ASK_ORDER = {"gates.budget.at_cap": ("ask", "finish_stage", "stop"),
@@ -127,6 +128,8 @@ def _loosens(key: str, base, value) -> bool:
         return value == "none" and base != "none"
     if key.endswith(".mode") and key in CHOICES:
         return MODES.index(value) < MODES.index(base)
+    if key == "personas.owns_mode":
+        return CHOICES[key].index(value) < CHOICES[key].index(base)
     if CHOICES.get(key) == OUTWARD_ACTIONS:
         return OUTWARD_ACTIONS.index(value) > OUTWARD_ACTIONS.index(base)
     if key == "gates.resource.at_cap":
@@ -373,8 +376,8 @@ def resolve_data_dir(explicit: str | None = None) -> Path:
     return path
 
 
-# Playbook limits a project file may tighten but not loosen, like a gate.
-RUN_LIMITS = ("playbook.max_usd", "playbook.confirm_step_up")
+# Settings outside gates.* that a project file may tighten but not loosen, like a gate.
+RUN_LIMITS = ("playbook.max_usd", "playbook.confirm_step_up", "personas.owns_mode")
 
 
 # Whether a project file's value is ignored for now: it loosens a gate and the user has not said yes.
@@ -509,7 +512,8 @@ def accept_project_override(data_dir: Path, project_dir: Path, key: str) -> Path
     """Record the user's yes to one project override, in the user's own file."""
     path = data_dir / USER_SETTINGS_NAME
     defaults = load_defaults()
-    if not (key == "enabled" or key.startswith("gates.")) or key not in defaults or key == ACCEPTED_KEY:
+    gate = key in ("enabled", "personas.owns_mode") or key.startswith("gates.")
+    if not gate or key not in defaults or key == ACCEPTED_KEY:
         raise SettingsError(f"{key} is not a gate setting a project can override")
     current = _load_overrides(path, defaults)
     entry = f"{project_key(project_dir)}:{key}"
