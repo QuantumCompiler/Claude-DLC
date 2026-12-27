@@ -2,12 +2,12 @@
 
 Compass is the product persona of Claude-DLC. It writes a spec from an idea and reviews one. It is a content plugin on Orchestra:
 Orchestra runs its routine and job pack, and Compass meets the other personas only through the project's files
-([design](../../docs/product-and-atelier-design.md)). It needs the Orchestra plugin (0.78.0 or later; a dependency in the
+([design](../../docs/product-and-atelier-design.md)). It needs the Orchestra plugin (0.91.1 or later; a dependency in the
 manifest).
 
 ## Status
 
-Version 1.6.0 has seven jobs: **write a spec from an idea**, **review a spec**, **research a topic**, **digest feedback
+Version 1.6.1 has seven jobs: **write a spec from an idea**, **review a spec**, **research a topic**, **digest feedback
 files**, **strategy and roadmap**, **launch** (release notes and an announcement draft) and **results**.
 
 ## Commands
@@ -101,7 +101,9 @@ was met: read the quotes.
 A spec, a fix round, a review, a strategy run, a digest, a release notes run and a results run are each capped at $2 a run: the `max_usd` of the `write`, `challenge` and
 `digest` packs (Orchestra reads it in all three from 0.78.0). Raise it for one run by asking `/compass:run` for it ("cap
 it at $5"), which passes `--max-usd <dollars>` to `compass.py review-start`, `digest-start` or `orchestra:run`; `0` on
-`orchestra:run` is no limit from the pack. A run of the routine started another way
+`orchestra:run` is no limit from the pack. Each headless stage starts with at most what is left of the cap, which
+Claude Code checks between turns against its own estimate, so a stage can end slightly over and the run with it; a
+stage run inside your session cannot be cut off, and there the cap is checked only between stages. A run of the routine started another way
 (`/foundry:implement --routine compass:idea-to-spec`) has the same cap. If your own limit (`playbook.max_usd`) is lower
 than $2, it wins on Orchestra 0.78.1 or later (0.78.0 uses the pack's $2); `--max-usd` wins over both. Research has no
 cap.

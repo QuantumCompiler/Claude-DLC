@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.91.1
+
+- **A headless stage starts with at most what is left of its run's cap.** This covers implementation, port and flow stages (`--max-budget-usd`). Claude Code checks it between turns against its own estimate, so a run can still end slightly over. A stage stopped there is not tried again, and a failed attempt's cost counts. A flow's implementation step is also held to what the flow has left.
+
 ## 0.91.0
 
 - **Plugins declare their activity words.** A Drafter's title takes its word from the plugin's `persona.json`, so a new plugin brings its own with no change to Orchestra. `routines check` names every job and routine of a switched-on persona that has no word. Update your other plugins along with Orchestra.

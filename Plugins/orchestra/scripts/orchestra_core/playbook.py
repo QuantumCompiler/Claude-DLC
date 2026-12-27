@@ -1146,7 +1146,9 @@ def report(state: dict, data_dir: Path, costs: dict | None, cost_error: str | No
         spent = state.get("spent_usd")
         lines.append(f"Budget: {ledger.usd(Decimal(spent)) if spent is not None else 'not priced'} of "
                      f"{ledger.usd(Decimal(state['max_usd']))} spent when the last stage started"
-                     + (" (budget reached: the run was stopped before its next stage)" if state.get("budget_stopped") else ""))
+                     + (" (budget reached: a stage was stopped at it)" if state.get("budget_cut") else
+                        " (budget reached: the run was stopped before its next stage)" if state.get("budget_stopped")
+                        else ""))
     if kind == "build":
         try:
             files = changed_files(state)

@@ -26,7 +26,7 @@ import subprocess
 import sys
 import time
 import uuid
-from decimal import Decimal
+from decimal import ROUND_DOWN, Decimal
 from pathlib import Path
 
 from . import cost_gates, ledger, models
@@ -42,7 +42,8 @@ STAGE_OF = {"inventory": "inventory", "draft": "draft", "fix": "fix", "step_up":
 
 
 class RunnerError(Exception):
-    pass
+    sessions: tuple | list = ()   # headless sessions the failed attempt started: they cost money too
+    budget_stopped = False        # claude ended the stage at its --max-budget-usd: it is not tried again
 
 
 # What `playbook.cache_5m` adds to a headless stage's environment (the default on a subscription is a 1-hour cache).
@@ -108,7 +109,13 @@ def caller_model(session: str) -> str | None:
     return None
 
 
-def agent_command(spec: dict, session_id: str, model: str | None, binary: str) -> list[str]:
+def budget_arg(left: Decimal) -> str:
+    """What is left of a cap, as `--max-budget-usd` takes it: rounded down to 4 places, at least 0.0001."""
+    return str(max(left.quantize(Decimal("0.0001"), rounding=ROUND_DOWN), Decimal("0.0001")))
+
+
+def agent_command(spec: dict, session_id: str, model: str | None, binary: str,
+                  max_budget_usd: str | None = None) -> list[str]:
     defn = {"description": f"Orchestra playbook stage ({spec['name']})", "prompt": spec["prompt"],
             "tools": spec["tools"]}
     model = spec["model"] or model
@@ -119,6 +126,8 @@ def agent_command(spec: dict, session_id: str, model: str | None, binary: str) -
            "--strict-mcp-config", "--output-format", "json"]
     if model:
         cmd += ["--model", model]
+    if max_budget_usd is not None:
+        cmd += ["--max-budget-usd", max_budget_usd]
     return cmd
 
 
@@ -138,8 +147,10 @@ def parse_result(stdout: str) -> dict:
 
 
 def run_agent(agent: str, prompt: str, cwd: str, model: str | None, log_path: Path,
-              timeout: int = AGENT_TIMEOUT_S) -> tuple[str, str]:
-    """Run one stage headless. Returns (final text, headless session id). Raises RunnerError."""
+              timeout: int = AGENT_TIMEOUT_S, max_budget_usd: str | None = None) -> tuple[str, str]:
+    """Run one stage headless. Returns (final text, headless session id). Raises RunnerError; one raised after the
+    process ran names the session in `sessions`. `max_budget_usd` (dollar text) is passed as `--max-budget-usd`;
+    claude ending at it raises with `budget_stopped` set."""
     binary = claude_bin()
     if not binary:
         raise RunnerError("the claude command is not on PATH")
@@ -147,10 +158,20 @@ def run_agent(agent: str, prompt: str, cwd: str, model: str | None, log_path: Pa
     data = os.environ.get("CLAUDE_PLUGIN_DATA")  # drive() and a flow set it from their data folder
     spec = {**spec, "model": models.resolve(spec["model"], data, os.environ)}  # a family becomes its approved id
     sid = str(uuid.uuid4())
-    cmd = agent_command(spec, sid, models.resolve(model, data, os.environ), binary)
+    cmd = agent_command(spec, sid, models.resolve(model, data, os.environ), binary, max_budget_usd)
     env = {**os.environ, "ORCHESTRA_PLAYBOOK": "1", "ORCHESTRA_HEADLESS_STAGE": "1"}
     if cache_5m_enabled(project=cwd):
         env.update(CACHE_5M_ENV)
+    try:
+        return _stage_result(cmd, prompt, cwd, env, log_path, timeout, sid)
+    except RunnerError as exc:
+        exc.sessions = [sid]
+        raise
+
+
+def _stage_result(cmd: list[str], prompt: str, cwd: str, env: dict, log_path: Path, timeout: int,
+                  sid: str) -> tuple[str, str]:
+    """The stage's process, run to its end."""
     with open(log_path, "w") as err_fh:
         proc = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err_fh,
                                 text=True, env=env, start_new_session=True)
@@ -164,6 +185,10 @@ def run_agent(agent: str, prompt: str, cwd: str, model: str | None, log_path: Pa
     except RunnerError as exc:
         raise RunnerError(f"{exc} (exit code {proc.returncode}; stderr in {log_path})") from None
     text = res.get("result") if isinstance(res.get("result"), str) else ""
+    if res.get("subtype") == "error_max_budget_usd":
+        exc = RunnerError("the stage was stopped at the run's budget (error_max_budget_usd)")
+        exc.budget_stopped = True
+        raise exc
     if res.get("is_error") or proc.returncode != 0:
         raise RunnerError(f"the agent ended with an error ({res.get('subtype') or proc.returncode}): {text[:300]}")
     if not text.strip():
@@ -236,9 +261,12 @@ def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = 
 
     The run's limits (read them with `playbook.limits(state)`):
     - `max_usd` (else the run's own, from `playbook.max_usd` or `--max-usd`; 0 or None is no limit): when a stage
-      would start after the run has spent that much, the run ends with an outcome starting `budget:`. A stage that
-      is running is not cut off. With a limit, a cost that is unknown (a session with no readable record, or prices
-      that cannot be read) ends the run the same way, naming the session: an unknown cost is never free.
+      would start after the run has spent that much, the run ends with an outcome starting `budget:`. Each headless
+      stage is started with at most what is left (`--max-budget-usd`), which Claude Code checks between turns
+      against its own estimate, so the run can end slightly over; a stage stopped there ends the run the same way
+      and is not tried again. A failed attempt's cost counts. With a limit, a cost that is unknown (a session with
+      no readable record, or prices that cannot be read) ends the run the same way, naming the session: an unknown
+      cost is never free.
     - `confirm_step_up`: the run pauses (returns with state["paused"] set) before the step-up to the session's
       model, until `playbook.answer_pause` is applied (`implement-confirm`) and the runner is started again.
     - `max_fix_rounds` replaces the run's fix-round limit."""
@@ -273,6 +301,7 @@ def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = 
             return state
         nxt = state["next"]
         gate = state.get("gate")
+        cap_left = None  # with a cap, what the next headless stage may spend at most
         if nxt.get("agent"):  # the budget: no stage starts once it is spent
             settings = _settings(data_dir, state)  # for the cost gates' notices; None when it cannot be loaded
             with pb.update(data_dir, session) as box:
@@ -292,6 +321,8 @@ def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = 
                                    + f"), so its {ledger.usd(Decimal(st['max_usd']))} budget cannot be kept; "
                                    "no stage was started after that")
                     stopped = True
+                if not stopped and st.get("max_usd"):
+                    cap_left = budget_arg(Decimal(st["max_usd"]) - spent)
                 cap = cost_gates.warn_cap(st, settings)
                 if cap:  # warn mode: a copy is priced, so the run's own state stays as it is today
                     try:
@@ -422,14 +453,24 @@ def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = 
                  prompt_bytes=len(prompt))
             n = len(state.get("headless", [])) + 1
             log_path = pb.state_run_dir(state, data_dir) / f"agent-{n}-{mode}.err"
+            # passed only to run_agent, so that a stand-in takes the five arguments alone
+            budget = {"max_budget_usd": cap_left} if cap_left is not None and agent_fn is run_agent else {}
             try:
-                text, sid = agent_fn(nxt["agent"], prompt, state["project"], review_model, log_path)
+                text, sid = agent_fn(nxt["agent"], prompt, state["project"], review_model, log_path, **budget)
             except RunnerError as exc:
                 failures += 1
                 with pb.update(data_dir, session) as box:
                     st = box["data"]
                     pb.give_back_pending(st)
-                    if failures >= AGENT_ATTEMPTS:
+                    if st.get("max_usd"):  # a failed attempt costs money too: the next one gets what is really left
+                        st.setdefault("headless", []).extend(
+                            {"session": s, "stage": STAGE_OF[mode], "mode": mode} for s in exc.sessions)
+                    if exc.budget_stopped:
+                        st["budget_stopped"] = st["budget_cut"] = True
+                        of = f" of {ledger.usd(Decimal(st['max_usd']))}" if st.get("max_usd") else ""
+                        pb._finish(st, f"budget: the {mode} stage was stopped at the run's budget{of}; "
+                                       "it was not tried again")
+                    elif failures >= AGENT_ATTEMPTS:
                         st["aborted"] = True
                         pb._finish(st, f"the {mode} agent failed {failures} times: {exc}")
                 _log(data_dir, session, action="agent_failed", mode=mode, detail=str(exc)[:300])

@@ -1,6 +1,6 @@
 # Digest feedback files
 
-Orchestra runs the digest: the job pack `compass:digest` (one agent that reads copies of the feedback files and writes only its findings). It is a headless, paid run that needs a model, capped at $2 by default. The digest is a Markdown file in the research folder.
+Orchestra runs the digest: the job pack `compass:digest` (one agent that reads copies of the feedback files and writes only its findings). It is a headless, paid run that needs a model, capped at $2 by default (it can end slightly over). The digest is a Markdown file in the research folder.
 
 1. **The files.** The user puts them in the feedback folder (`compass.py paths`' `feedback`; `.md .txt .csv .json`, at most 50). Orchestra off or not installed: say so and stop. With no files named, all are read; otherwise pass the ones the user names with `--files`.
 2. **Start**: `compass.py digest-start --session ${CLAUDE_SESSION_ID}` (add `--files a,b` for some; `--max-usd <dollars>` when the user wants a higher cap for this run). It prints `{"run_id"}`. Then `compass.py digest-wait --run <run_id> --wait 120`, again until `status` is not `running`. Save the last answer to a file in the session's scratch folder.
