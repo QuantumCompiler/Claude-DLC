@@ -1,9 +1,9 @@
 {
  "plugin": "0.6.5",
- "commit": "807eb8d3fc17388ed2aa4180b608745dee963a26",
- "sources": "e8ebfa1ddfadb7bc3b1c72636eb37aca383f9167b4d90e20769d4558903afaa5",
+ "commit": "5a9e7412c28c45e8d775be332f89eb7cc21a35f6",
+ "sources": "555fe7b3c7ccc35d7d53f229851cca6fd9344bb21587f347b82952d45125ab53",
  "summary": {
-  "closed": 96,
+  "closed": 99,
   "total": 125,
   "building": "Plugin pages 1.0",
   "needs_you": 0
