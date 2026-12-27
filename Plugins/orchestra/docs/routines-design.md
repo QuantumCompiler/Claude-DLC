@@ -159,15 +159,23 @@ A persona's `persona.json` may rename routines it took over: `"aliases": {"chart
   itself, a chain or a loop (the target is itself an old name), an old name that two personas claim (neither is followed),
   and an alias of an enabled persona whose target is missing or switched off.
 
-## What `owns` does (checked 0.75.0)
+## What `owns` does (0.94.0)
 
 `persona.json` `owns` is a list of path globs for the files a persona writes ([personas-design](../../../docs/personas-design.md),
-"Files a persona owns"). **Nothing reads it.** No Orchestra, Foundry, Charter or Atelier code opens that key (searched in
-every script, hook and app source); it is a statement for people and for the design docs, checked by no gate, flow or
-build. A persona's routine can write any file its build is given. So `owns` is not enforced: Atelier's `docs/design/**` and
-the Ink paths planned for it are a promise, not a limit. Enforcing it (a build or gate that fails when a run changes a file
-outside the persona's `owns` and the files the user named) is a separate piece of work: ticket text drafted for the user in
-the notes of the session that wrote this.
+"Files a persona owns"). A run of a persona's routine is checked: each changed file must be in `owns` or be one the user
+named for the run (`--files`, the files of a `--rules` file, the job file, a flow's own inputs).
+
+- **Mode.** The setting `personas.owns_mode` is `off`, `warn` (the default: the report lists the files) or `enforce` (the
+  run fails). A project file may tighten it; a lower value there waits for your yes. A flow with `owns = "enforce"`, an
+  implementation routine with the same key, and `--owns enforce` require enforcement whatever the setting says.
+- **Attribution.** A flow's `check` and `agent` steps belong to the persona of that flow, a `pack` step to the pack's
+  persona, a build step to its routine's persona. Steps of no persona are not checked, also under a required flow.
+- **What counts.** Files that already differed from HEAD when the run started, and are still as they were, are not
+  blamed. Committed, deleted and renamed files count (both paths). A path and the real path behind it must both be
+  allowed. The check compares what git sees in the run's repository. A resumed flow step still answers for what an
+  earlier attempt changed and did not restore, also when that attempt's process was killed.
+- **Cannot check.** An enforced run whose check cannot run fails; so does a required run of a persona without `owns`.
+  `routines check` reports an `owns` entry that is not a valid glob.
 
 ## Commands
 

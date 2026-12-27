@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.94.0
+
+- **A persona's `owns` is checked.** A build or flow run of `<persona>:<routine>` reports every file it changed outside the persona's `owns` and the files you named. The setting `personas.owns_mode` is `off`, `warn` (the default) or `enforce` (the run fails, also when the check cannot run).
+- A flow with `owns = "enforce"` and a build started with `--owns enforce` require enforcement whatever the setting says.
+- `routines check` reports an `owns` entry that is not a valid glob.
+
 ## 0.93.0
 
 - **An ask step can take its options from a check step** (`options_from = "<id>"`, in place of `options`): the lines the step printed, 2 to 10 of them, each at most 40 characters. `routines check` and `flow show` know the key.

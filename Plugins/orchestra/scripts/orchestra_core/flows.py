@@ -12,6 +12,7 @@ Standard library only. No model calls here: a step's agent runs through runner.r
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import posixpath
@@ -23,7 +24,7 @@ import time
 from decimal import Decimal
 from pathlib import Path
 
-from . import ledger, packs, personas, routines, runner, stages
+from . import ledger, owns, packs, personas, routines, runner, stages
 from . import playbook as pb
 from . import settings as cfg
 from .digest import key_of, locked_json, touch_registry
@@ -268,6 +269,8 @@ def create(data_dir: Path, project: Path, session: str, name: str, inputs: dict,
                         for s in routine["step"]]
     state = {"run_id": run_id, "project": str(root), "project_key": key_of(str(root)), "session": session,
              "routine": name, "inputs": dict(inputs), "model": runner.caller_model(session), "status": "running",
+             # the files the user named, taken from their own inputs only: never from what a step computed
+             "named": owns.input_names(root, inputs),
              "started": pb._now(), "steps_run": 0, "max_steps": int(settings["flows.max_steps"]),
              "budget_usd": str(_budget(routine, settings)), "question": None, "tree": tree}
     with update(data_dir, run_id) as box:
@@ -412,6 +415,7 @@ class _Run:
         self.project = Path(state["project"])
         self.folder = flow_dir(data_dir, state["run_id"])
         self.table: dict[str, dict] = {}
+        self.record: dict | None = None  # the running step's owns record; its snapshot stays out of state.json
 
     def save(self) -> None:
         with update(self.data_dir, self.state["run_id"]) as box:
@@ -467,6 +471,8 @@ class _Run:
 
     def level(self, node: dict, routine: dict, inputs: dict, chain: list[dict]) -> str:
         """Run a flow's steps in order. Returns pass or fail."""
+        if routine.get("owns") == owns.ENFORCE:
+            node["require_owns"] = True  # for every step below this flow too
         kids = self.kids(node, routine)
         by_id = {k["id"]: k for k in kids}
         ctx = _Ctx(routine, inputs, by_id, chain)
@@ -547,21 +553,87 @@ class _Run:
         for key in ("child", "result", "pack_run", "ran"):
             node.pop(key, None)
         self.save()
+        self.record = None
         try:
-            if "ask" in step:
-                self.do_ask(step, node, ctx)
-            elif "check" in step:
-                self.do_check(step, node, ctx)
-            elif "agent" in step:
-                self.do_agent(step, node, ctx)
-            elif "pack" in step:
-                self.do_pack(step, node, ctx)
-            else:
-                target = self.table[step["run"]]
-                (self.do_flow if target["kind"] == "flow" else self.do_build)(step, node, ctx, target)
-        except _Fail as exc:
-            node["status"], node["note"] = "fail", str(exc)
+            try:
+                if "ask" in step:
+                    self.do_ask(step, node, ctx)
+                elif "check" in step:
+                    self.do_check(step, node, ctx)
+                elif "agent" in step:
+                    self.do_agent(step, node, ctx)
+                elif "pack" in step:
+                    self.do_pack(step, node, ctx)
+                else:
+                    target = self.table[step["run"]]
+                    (self.do_flow if target["kind"] == "flow" else self.do_build)(step, node, ctx, target)
+            except _Fail as exc:
+                node["status"], node["note"] = "fail", str(exc)
+        finally:  # also when the step raised or the budget stopped it
+            if self.record:
+                record, self.record = self.record, None
+                self.judge(node, owns.end(self.project, record), record)
+                self.save()
+                self.pending(node).unlink(missing_ok=True)
         self.say_fallback(step, node)
+
+    # -------------------------------------------------------------- what a persona owns
+
+    @staticmethod
+    def required(ctx: _Ctx) -> bool:
+        return any(flow.get("require_owns") for flow in ctx.chain)
+
+    def watch(self, node: dict, ctx: _Ctx, pid: str | None) -> None:
+        """Before a step a persona answers for: take the snapshot `one` compares with when the step is over."""
+        if pid:
+            record = owns.begin(self.project, pid, self.settings, self.required(ctx), self.state.get("named", []))
+            self.record = self.keep(node, ctx, record)
+
+    def pending(self, node: dict) -> Path:
+        """Where a step's owns record stays until the step is judged: a killed process leaves it."""
+        return self.folder / f"owns-{hashlib.sha256(node['path'].encode()).hexdigest()[:16]}.json"
+
+    def keep(self, node: dict, ctx: _Ctx, record: dict | None) -> dict | None:
+        """The record to check the step with: the one an attempt that never ended left, else `record`, now on disk."""
+        path = self.pending(node)
+        try:
+            left = json.loads(path.read_text())
+        except FileNotFoundError:
+            left = None
+        except (OSError, ValueError):
+            return record and {**record, "error": "an interrupted attempt's record could not be read"}
+        if left:  # a new snapshot would take what that attempt changed as there before the run
+            if owns.mode(self.settings, self.required(ctx)) == owns.ENFORCE:
+                left["mode"] = owns.ENFORCE
+            return left
+        if record:
+            part = path.with_suffix(".part")
+            part.write_text(json.dumps(record))
+            os.replace(part, path)
+        return record
+
+    def judge(self, node: dict, result: dict, record: dict) -> None:
+        """Keep a step's owns result on its node, say it in the note and fail the step when the result does."""
+        earlier = node.get("owns")
+        head = (record.get("before") or {}).get("head")
+        if earlier and earlier["outside"]:
+            # an earlier attempt of this step is the same run's: what it did not restore is still the run's change
+            head = earlier.get("head") or head
+            try:
+                still = set(owns.changed(self.project, {"head": head, "files": {}}))
+            except (owns.OwnsError, OSError):
+                still = set(earlier["outside"])
+            left = [p for p in earlier["outside"] if p in still and p not in result["outside"]]
+            if left:
+                result = {**result, "outside": sorted([*result["outside"], *left]),
+                          "mode": owns.ENFORCE if earlier["failed"] else result["mode"],
+                          "failed": result["failed"] or earlier["failed"]}
+        node["owns"] = {**result, "head": head}
+        said = owns.lines(result)
+        if said:
+            node["note"] = "\n".join(x for x in (node["note"], *said) if x)
+        if result["failed"]:
+            node["status"] = "fail"
 
     # -------------------------------------------------------------- placeholders and limits
 
@@ -680,6 +752,7 @@ class _Run:
         env: dict[str, str] = {}
         cmds = [self.sub(c, ctx, env=env) for c in step["check"]]
         self.begin(ctx)
+        self.watch(node, ctx, routines.persona_of(ctx.routine["name"]))
         lines: list[str] = []
         printed = ""
         code: int | None = 0
@@ -707,6 +780,7 @@ class _Run:
         if refusal:
             raise _Fail(f"The run could not start: {refusal}")
         self.begin(ctx)
+        self.watch(node, ctx, step["pack"].partition(":")[0])
         left = self.left(ctx)
         # the lower of what the job would get anyway and what the flow has left
         own = packs.run_cap(self.data_dir, loaded.get("max_usd"), None, self.project)
@@ -750,6 +824,7 @@ class _Run:
         parts = [f"## {head}\n{skill[key]}" for key, head in (("draft", "Rules"), ("inventory", "Inventory")) if skill[key]]
         parts += [f"## {k}\n{v}" for k, v in values.items()] + ["Change only what these ask."]
         self.begin(ctx)
+        self.watch(node, ctx, routines.persona_of(ctx.routine["name"]))
         log = self.folder / f"agent-{self.next_n()}.err"
         headless, failure = [], None
         try:
@@ -819,6 +894,8 @@ class _Run:
         argv = ["--routine", step["run"], "--job", jobfile, "--root", str(self.project)]
         if files:
             argv += ["--files", files]
+        if self.required(ctx) and routines.persona_of(target["name"]):
+            argv += ["--owns", owns.ENFORCE]
         try:
             st = pb.start_build(self.data_dir, session, self.project, argv, self.settings)
         except pb.PlaybookError as exc:
@@ -833,6 +910,12 @@ class _Run:
                 box["data"]["max_usd"] = str(left)
             box["data"].update(caller_session=self.state["session"], flow_run=self.state["run_id"], one_turn=True,
                                review_model=review_model)
+            if box["data"].get("owns"):
+                # the files the user named for the flow, not what this step was given
+                box["data"]["owns"]["named"] = self.state.get("named", [])
+            record = self.keep(node, ctx, box["data"].get("owns"))
+            if record:
+                box["data"]["owns"] = st["owns"] = record
             if box["data"].get("gate"):
                 box["data"]["gate"]["model"] = (self.settings.get("playbook.counsel_model") or review_model
                                                 or "sonnet")
@@ -859,6 +942,13 @@ class _Run:
             node["status"], node["note"] = "pass", ""
         else:
             node["status"], node["note"] = "fail", error or final.get("outcome") or "the implementation did not pass"
+        checked = final.get("owns_result")
+        if checked is None and final.get("owns"):  # the build never finished, so it did not check itself
+            checked = owns.end(self.project, final["owns"])
+        if checked:
+            self.judge(node, checked, final["owns"])
+            self.save()
+            self.pending(node).unlink(missing_ok=True)
         self.charge(node, final.get("headless", []))
         if flow_capped and pb.budget_stopped(final):
             raise _Stop(f"budget: the implementation of step {node['path']} was stopped at what its flow had left "
