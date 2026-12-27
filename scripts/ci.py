@@ -1,0 +1,696 @@
+#!/usr/bin/env python3
+"""Run this repository's checks on this computer, on a clean copy of one commit merged with the current main.
+
+    ci.py run <pull request number | commit sha> [--main SHA] [--jobs N] [--home DIR] [--repo DIR]
+              [--orchestra-data DIR]
+
+Exit codes: 0 pass, 1 some check is not a pass, 2 refused or could not run at all.
+Everything happens in a run folder of its own: the working files of --repo are never read or written, nothing is
+merged into anything real, nothing is pushed or approved. A pull request from another repository is refused.
+"""
+from __future__ import annotations
+
+import argparse
+import getpass
+import itertools
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor, wait
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+
+TIMEOUT = 900       # seconds for one check, all its steps together
+GATE_RETRY = 30     # seconds between two requests for a resource slot
+GATE_LIMIT = 1200   # seconds a step waits for a slot before its check is an error
+ORCHESTRA = Path(__file__).resolve().parents[1] / "Plugins/orchestra/scripts/orchestra.py"
+GITHUB_USED = "GitHub used Linux, Python 3.12 and Node 22"
+
+
+# ---------------------------------------------------------------------------------------------- the checks
+
+@dataclass(frozen=True)
+class Step:
+    argv: tuple
+    cwd: str = "."
+    node: bool = False    # holds a "node" slot of Orchestra's resource gate while it runs
+    store: bool = False   # the counsel-review store check: its own workspace, and its JSON is read
+
+
+@dataclass(frozen=True)
+class Check:
+    name: str
+    paths: tuple
+    steps: tuple
+    github: bool = True
+
+
+def _py(*words: str, cwd: str = ".") -> Step:
+    return Step(("python3", *words), cwd)
+
+
+_UNIT = ("-m", "unittest", "discover", "-s")
+_NPM_CI = ("npm", "ci", "--no-audit", "--no-fund")
+_PLUGIN_PATHS = ("Plugins/**", ".github/workflows/plugin-tests.yml")
+
+
+def _plugin(name: str) -> Check:
+    folder = f"Plugins/{name}"
+    steps = [_py(*_UNIT, "tests", cwd=folder)]
+    if name == "charter":
+        steps.append(_py("tests/run.py", cwd=folder))
+    return Check(f"plugin tests ({name})", _PLUGIN_PATHS, tuple(steps))
+
+
+CHECKS = (
+    Check("context budget",
+          ("Plugins/**", "Skills/**", ".claude/orchestra/checks/check_context_budget.py",
+           ".claude/orchestra/context-budget.json", ".github/workflows/context-budget.yml"),
+          (_py(".claude/orchestra/checks/check_context_budget.py"),)),
+    Check("counsel-review store", ("Store/counsel-review/**",),
+          (Step(("python3", "<scripts>/counsel.py", "store", "check", "pr/Store/counsel-review",
+                 "--main", "base/Store/counsel-review"), store=True),)),
+    Check("ink",
+          ("Ink/**", "Plugins/*/vendor/ink/**", "Plugins/*/app/vendor/ink/**", "Plugins/*/vendor/ink-mod/**",
+           "Plugins/*/vendor/ink-server/**", ".github/workflows/ink.yml"),
+          (Step(_NPM_CI, "Ink", node=True),
+           Step(("npm", "run", "build"), "Ink", node=True),
+           Step(("node", "Ink/scripts/sync.mjs", "--check")),
+           Step(("node", "Ink/scripts/sync.mjs", "--mod", "--check")),
+           Step(("node", "Ink/scripts/sync.mjs", "--server", "--check")),
+           _py(*_UNIT, "Ink/server/tests"),
+           _py(*_UNIT, "Ink/templates/mcp-server/tests"))),
+    Check("orchestra typecheck", ("Plugins/orchestra/**",),
+          (Step(_NPM_CI, "Plugins/orchestra/app", node=True),
+           Step(("app/node_modules/.bin/tsc", "-p", "typecheck/tsconfig.json"), "Plugins/orchestra"))),
+    *(_plugin(p) for p in ("orchestra", "foundry", "charter", "atelier", "compass")),
+    # NOT from GitHub: no workflow runs this one. It tests this script and its neighbours.
+    Check("local checks", ("scripts/**",), (_py(*_UNIT, "scripts/tests"),), github=False),
+)
+
+
+def glob_regex(glob: str) -> re.Pattern:
+    """A workflow path filter: `**` matches anything, `*` anything but `/`; the whole path must match."""
+    parts = re.split(r"(\*\*|\*)", glob)
+    return re.compile("".join(".*" if p == "**" else "[^/]*" if p == "*" else re.escape(p) for p in parts), re.S)
+
+
+def select(changed: list) -> list:
+    return [c for c in CHECKS if any(glob_regex(g).fullmatch(f) for g in c.paths for f in changed)]
+
+
+# ---------------------------------------------------------------------------------------- verdict and results
+
+def verdict(selected: list, checks: list) -> str:
+    """`pass` only when every selected check has a result and every result is exactly `pass`."""
+    names = [c.get("name") for c in checks]
+    complete = len(names) == len(set(names)) and set(selected) == set(names)
+    return "pass" if complete and all(c.get("status") == "pass" for c in checks) else "fail"
+
+
+def result_path(home: Path, head: str, main: str) -> Path:
+    return Path(home) / "results" / f"{head}-{main}.json"
+
+
+def save_result(home: Path, record: dict) -> None:
+    path = result_path(home, record["head"], record["main"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle, temp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as out:
+            json.dump(record, out, indent=2)
+        os.replace(temp, path)
+    finally:
+        if os.path.exists(temp):
+            os.unlink(temp)
+
+
+def load_result(home: Path, head: str, main: str) -> dict | None:
+    """The saved result of this commit merged with this main (full shas), or None."""
+    try:
+        record = json.loads(result_path(home, head, main).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(record, dict) or record.get("head") != head or record.get("main") != main:
+        return None
+    return record
+
+
+def passed(result: dict | None) -> bool:
+    try:
+        return (result["state"] == "done" and result["result"] == "pass"
+                and verdict(result["selected"], result["checks"]) == "pass")
+    except (KeyError, TypeError, AttributeError):
+        return False
+
+
+# ---------------------------------------------------------------------------------------------------- git
+
+class Refused(Exception):
+    pass
+
+
+def _own_env() -> dict:
+    """The user's environment for this script's own git and gh, without what would point them elsewhere."""
+    drop = {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
+            "GIT_NAMESPACE", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GH_REPO"}
+    env = {k: v for k, v in os.environ.items() if k not in drop}
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    return env
+
+
+def _command(argv: list, cwd: Path | None = None) -> subprocess.CompletedProcess:
+    try:
+        return subprocess.run(argv, cwd=cwd, env=_own_env(), stdin=subprocess.DEVNULL, capture_output=True,
+                              text=True, errors="surrogateescape", timeout=900)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise Refused(f"{argv[0]} could not run: {exc}") from None
+
+
+def git(folder: Path, *words: str) -> subprocess.CompletedProcess:
+    return _command(["git", "-c", "core.hooksPath=/dev/null", "-C", str(folder), *words])
+
+
+def git_out(folder: Path, *words: str) -> str:
+    done = git(folder, *words)
+    if done.returncode:
+        raise Refused(f"git {' '.join(words)} failed: {done.stderr.strip()}")
+    return done.stdout
+
+
+def commit_of(clone: Path, name: str) -> str:
+    done = git(clone, "rev-parse", "--verify", "--quiet", f"{name}^{{commit}}")
+    if done.returncode:
+        raise Refused(f"there is no commit {name} in the origin repository")
+    full = done.stdout.strip()
+    if re.fullmatch(r"[0-9a-fA-F]{7,40}", name) and not full.startswith(name.lower()):
+        raise Refused(f"{name} names a branch or tag, not the commit with that sha")
+    return full
+
+
+def origin_url(repo: Path) -> str:
+    url = git_out(repo, "remote", "get-url", "origin").strip()
+    if not url:
+        raise Refused(f"{repo} has no origin URL")
+    local = repo / url
+    return str(local.resolve()) if ":" not in url and local.is_dir() else url
+
+
+def resolve_pull_request(clone: Path, number: int) -> str:
+    done = _command(["gh", "pr", "view", str(number), "--json",
+                     "number,headRefOid,isCrossRepository,baseRefName,state"], cwd=clone)
+    if done.returncode:
+        raise Refused(f"gh could not read pull request {number}: {done.stderr.strip()}")
+    try:
+        info = json.loads(done.stdout)
+        cross, base, oid = info.get("isCrossRepository"), info.get("baseRefName"), info.get("headRefOid")
+    except (ValueError, AttributeError):
+        raise Refused(f"gh gave no readable answer for pull request {number}") from None
+    if cross is not False:
+        raise Refused(f"pull request {number} comes from another repository, or gh does not say it does not")
+    if base != "main":
+        raise Refused(f"pull request {number} is against {base!r}, not main")
+    git_out(clone, "fetch", "--quiet", "origin", f"refs/pull/{number}/head")
+    head = commit_of(clone, "FETCH_HEAD")
+    if head != oid:
+        raise Refused(f"pull request {number}: its head ref is {head}, but gh says {oid}")
+    return head
+
+
+def resolve_commit(clone: Path, sha: str) -> str:
+    head = commit_of(clone, sha)
+    branches = git_out(clone, "branch", "-r", "--contains", head).splitlines()
+    if not any(line.strip().startswith("origin/") for line in branches):
+        raise Refused(f"commit {sha} is on no branch of origin (a commit from a fork is not run)")
+    return head
+
+
+# -------------------------------------------------------------------------------------- the checks' processes
+
+class Interrupted(Exception):
+    pass
+
+
+class Processes:
+    """Every process group a check started, so that all of them can be killed."""
+
+    def __init__(self):
+        self.stopped = threading.Event()
+        self._lock = threading.Lock()
+        self._live = set()
+
+    def start(self, argv: list, **kwargs) -> subprocess.Popen:
+        with self._lock:
+            if self.stopped.is_set():
+                raise Interrupted("interrupted")
+            proc = subprocess.Popen(argv, start_new_session=True, **kwargs)
+            self._live.add(proc)
+        return proc
+
+    @staticmethod
+    def _kill(proc: subprocess.Popen) -> None:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            pass
+
+    def end(self, proc: subprocess.Popen) -> None:
+        """Also after a clean exit: a server the step left behind dies here."""
+        self._kill(proc)
+        proc.wait()
+        with self._lock:
+            self._live.discard(proc)
+
+    def kill_all(self) -> None:
+        self.stopped.set()
+        with self._lock:
+            for proc in self._live:
+                self._kill(proc)
+
+
+# ------------------------------------------------------------------------------------------ the resource gate
+
+class GateError(Exception):
+    pass
+
+
+_owners = itertools.count(1)
+
+
+def slot_command(repo: Path, data: Path, words: list) -> dict:
+    """`orchestra.py slot ...` from beside this script (never the clone's), with the user's own environment."""
+    if not ORCHESTRA.is_file():
+        raise GateError(f"{ORCHESTRA} is missing")
+    argv = [sys.executable, str(ORCHESTRA), "--data", str(data), "--project", str(repo), "slot", *words]
+    try:
+        done = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=180)
+        answer = json.loads(done.stdout.strip())
+        if not isinstance(answer, dict):
+            raise ValueError("not an object")
+    except (OSError, subprocess.TimeoutExpired, ValueError) as exc:
+        raise GateError(f"the resource gate gave no readable answer: {exc}") from None
+    return answer
+
+
+def acquire_slot(ctx: "Context") -> str | None:
+    """A lease to release after the step, or None when the gate is off. Raises GateError. Never an override."""
+    words = ["acquire", "--class", "node", "--owner", f"ci-{os.getpid()}-{next(_owners)}",
+             "--pid", str(os.getpid()), "--wait", "60"]
+    deadline = time.monotonic() + GATE_LIMIT
+    while True:
+        if ctx.procs.stopped.is_set():
+            raise Interrupted("interrupted")
+        answer = slot_command(ctx.repo, ctx.data, words)
+        if "error" in answer:
+            raise GateError(f"the resource gate failed: {answer['error']}")
+        if answer.get("off") is True:
+            return None
+        if answer.get("lease"):
+            return str(answer["lease"])
+        if time.monotonic() >= deadline:
+            raise GateError(f"no resource slot: {answer.get('reason')}")
+        ctx.procs.stopped.wait(GATE_RETRY)
+
+
+def release_slot(ctx: "Context", lease: str, log: Path) -> None:
+    try:
+        slot_command(ctx.repo, ctx.data, ["release", "--id", lease])
+    except GateError as exc:  # the lease dies with this process; the step's status stands
+        with open(log, "a", encoding="utf-8") as out:
+            out.write(f"the slot {lease} was not released: {exc}\n")
+
+
+# ---------------------------------------------------------------------------------------- running one check
+
+@dataclass
+class Context:
+    repo: Path
+    data: Path
+    home: Path
+    run: Path
+    logs: Path
+    clone: Path
+    main: str
+    procs: Processes
+
+
+def _real_program(name: str, question: list) -> str | None:
+    """The program itself, not a version manager's shim, which would not work in a check's environment."""
+    found = shutil.which(name)
+    if not found:
+        return None
+    try:
+        done = subprocess.run([found, *question], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    real = done.stdout.strip()
+    return real if done.returncode == 0 and Path(real).is_file() else None
+
+
+def make_bin(folder: Path) -> None:
+    """The only tools of a check besides the system's: no claude and no gh."""
+    folder.mkdir()
+    node22 = Path("/opt/homebrew/opt/node@22/bin")
+
+    def node_tool(name: str) -> str | None:
+        if (node22 / name).exists():
+            return str(node22 / name)
+        return _real_program("node", ["-p", "process.execPath"]) if name == "node" else shutil.which(name)
+
+    tools = {"python3": _real_program("python3.12", ["-c", "import sys; print(sys.executable)"]) or sys.executable,
+             "git": shutil.which("git")}
+    tools.update({name: node_tool(name) for name in ("node", "npm", "npx")})
+    for name, target in tools.items():
+        if target:
+            (folder / name).symlink_to(target)
+
+
+def check_env(run: Path, home: Path, user_home: Path, tmp: Path) -> dict:
+    """A check's environment, built from scratch: nothing is inherited."""
+    user = getpass.getuser()
+    return {"PATH": f"{run / 'bin'}:/usr/bin:/bin:/usr/sbin:/sbin", "HOME": str(user_home), "TMPDIR": str(tmp),
+            "LANG": "en_US.UTF-8", "USER": user, "LOGNAME": user, "CI": "true",
+            "npm_config_cache": str(home / "npm-cache")}
+
+
+def versions(env: dict) -> dict:
+    found = {}
+    for name, tool in (("python", "python3"), ("node", "node"), ("git", "git")):
+        try:
+            done = subprocess.run([tool, "--version"], env=env, capture_output=True, text=True, timeout=60)
+            found[name] = done.stdout.strip() if done.returncode == 0 else "not found"
+        except (OSError, subprocess.TimeoutExpired):
+            found[name] = "not found"
+    return found
+
+
+def _store_answer(code: int, text: str, log: Path) -> tuple:
+    """(status, detail, notes) of the store check: what main's counsel.py printed."""
+    try:
+        answer = json.loads(text)
+        if not isinstance(answer, dict):
+            raise ValueError("not an object")
+        if "error" in answer:
+            return "fail", f"the checker reported: {answer['error']}", []
+        notes = [f"problem: {p}" for p in answer.get("problems") or []]
+        notes += [f"flag (not a failure): Store/counsel-review/{f['path']}:{f['line']}: {f['why']}"
+                  for f in answer.get("flags") or []]
+    except (ValueError, KeyError, TypeError) as exc:
+        return "error", f"the checker's answer cannot be read: {exc}", []
+    with open(log, "a", encoding="utf-8") as out:
+        out.write("".join(f"{line}\n" for line in notes))
+    if code == 0 and answer.get("ok") is True:
+        return "pass", "", notes
+    return "fail", f"exit code {code}, ok is {answer.get('ok')!r}", notes
+
+
+def run_step(step: Step, work: Path, env: dict, log: Path, budget: float, procs: Processes) -> tuple:
+    """(status, detail, notes) of one step, which may take `budget` seconds."""
+    if budget <= 0:
+        return "timeout", "no time left", []
+    argv = list(step.argv)
+    if step.store:
+        scripts = "base/Plugins/foundry/scripts"
+        if not (work / scripts).is_dir():  # main may be from before the plugin became Foundry
+            scripts = "base/Plugins/counsel-review/scripts"
+        argv = [a.replace("<scripts>", scripts) for a in argv]
+    answer = log.with_suffix(".stdout")
+    with open(log, "ab") as out:
+        out.write(f"$ {' '.join(argv)}  (in {step.cwd})\n".encode())
+        out.flush()
+        offset = out.tell()
+        with open(answer if step.store else os.devnull, "wb") as apart:
+            proc = procs.start(argv, cwd=work / step.cwd, env=env, stdin=subprocess.DEVNULL,
+                               stdout=apart if step.store else out, stderr=out)
+            try:
+                code = proc.wait(timeout=budget)
+            except subprocess.TimeoutExpired:
+                return "timeout", f"over {TIMEOUT} seconds", []
+            finally:
+                procs.end(proc)
+    if procs.stopped.is_set():
+        return "error", "interrupted", []
+    if code == 127:
+        return "error", "a tool it needs was not found (exit code 127)", []
+    if step.store:
+        return _store_answer(code, answer.read_text(encoding="utf-8", errors="replace"), log)
+    if code:
+        return "fail", f"exit code {code}: {' '.join(argv)}", []
+    if "unittest" in argv:
+        with open(log, "rb") as back:
+            back.seek(offset)
+            said = back.read().decode("utf-8", "replace")
+        if re.search(r"^Ran 0 tests\b", said, re.M):
+            return "fail", "Ran 0 tests", []
+        if not re.search(r"^Ran [1-9]\d* tests?\b", said, re.M):
+            return "fail", "unittest did not say how many tests it ran", []
+    return "pass", "", []
+
+
+def log_name(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") + ".log"
+
+
+def run_check(check: Check, number: int, ctx: Context) -> dict:
+    """One check in its own copy of the merged tree, with its own HOME and TMPDIR. Never raises."""
+    started = time.monotonic()
+    log = ctx.logs / log_name(check.name)
+    status, detail, notes = "error", "it has no steps", []
+    try:
+        log.write_bytes(b"")
+        folder = ctx.run / f"c{number}"
+        user_home, tmp, work = folder / "h", folder / "t", folder / "w"
+        user_home.mkdir(parents=True)
+        tmp.mkdir()
+        if any(step.store for step in check.steps):
+            shutil.copytree(ctx.clone, work / "pr", symlinks=True)
+            shutil.copytree(ctx.clone, work / "base", symlinks=True)
+            git_out(work / "base", "checkout", "--quiet", "--force", "--detach", ctx.main)
+            git_out(work / "base", "clean", "-qfdx")
+        else:
+            shutil.copytree(ctx.clone, work, symlinks=True)
+        env = check_env(ctx.run, ctx.home, user_home, tmp)
+        budget = TIMEOUT
+        for step in check.steps:
+            if ctx.procs.stopped.is_set():
+                raise Interrupted("interrupted")
+            lease = acquire_slot(ctx) if step.node else None
+            began = time.monotonic()  # the wait for a slot does not count
+            try:
+                status, detail, more = run_step(step, work, env, log, budget, ctx.procs)
+            finally:
+                budget -= time.monotonic() - began
+                if lease:
+                    release_slot(ctx, lease, log)
+            notes += more
+            if status != "pass":
+                break
+    except OSError as exc:
+        status, detail = "error", f"could not start: {exc}"
+    except Exception as exc:  # anything unexpected is never a pass
+        status, detail = "error", f"{type(exc).__name__}: {exc}"
+    if detail and status != "pass":
+        try:
+            with open(log, "a", encoding="utf-8", errors="replace") as out:
+                out.write(f"{status}: {detail}\n")
+        except OSError:
+            pass
+    return {"name": check.name, "status": status, "seconds": round(time.monotonic() - started, 1),
+            "detail": detail, "notes": notes}
+
+
+def run_checks(selected: list, ctx: Context, jobs: int) -> dict:
+    """name -> result, for the checks that gave one. On an interrupt every group is killed."""
+    pool = ThreadPoolExecutor(max_workers=jobs)
+    futures = {}
+    try:
+        for number, check in enumerate(selected, 1):
+            futures[pool.submit(run_check, check, number, ctx)] = check.name
+        pending = set(futures)
+        while pending:
+            _, pending = wait(pending, timeout=0.2)
+    except KeyboardInterrupt:
+        _ignore_signals()
+        print("interrupted: stopping the checks", file=sys.stderr)
+        ctx.procs.kill_all()
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
+    return {name: f.result() for f, name in futures.items() if f.done() and not f.cancelled() and not f.exception()}
+
+
+# ------------------------------------------------------------------------------------------------ one run
+
+def _interrupt(signum, frame):
+    raise KeyboardInterrupt
+
+
+def _ignore_signals() -> None:
+    if threading.current_thread() is threading.main_thread():
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+
+
+def remove_run_folder(folder: Path) -> None:
+    try:
+        shutil.rmtree(folder)
+    except OSError:
+        for path, _, _ in os.walk(folder):  # a check may have made folders read-only
+            try:
+                os.chmod(path, 0o700)
+            except OSError:
+                pass
+        shutil.rmtree(folder, ignore_errors=True)
+    if folder.exists():
+        print(f"warning: the run folder could not be removed: {folder}", file=sys.stderr)
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def cmd_run(args) -> int:
+    is_number = re.fullmatch(r"[0-9]{1,6}", args.target)
+    if not is_number and not re.fullmatch(r"[0-9a-fA-F]{7,40}", args.target):
+        raise Refused(f"{args.target!r} is neither a pull request number nor a commit sha")
+    if args.main and not re.fullmatch(r"[0-9a-fA-F]{7,40}", args.main):
+        raise Refused(f"--main {args.main!r} is not a commit sha")
+    if args.jobs < 1:
+        raise Refused("--jobs must be 1 or more")
+    repo = Path(args.repo).resolve() if args.repo else Path(__file__).resolve().parents[1]
+    home = Path(args.home or os.environ.get("CLAUDE_DLC_CI_HOME") or "~/.cache/claude-dlc-ci").expanduser().resolve()
+    if home.is_relative_to(repo):
+        raise Refused("--home is inside the repository, and nothing is written there")
+    installed = Path.home() / ".claude/plugins/data/orchestra-orchestra-local"
+    data = (Path(args.orchestra_data).expanduser().resolve() if args.orchestra_data
+            else installed if installed.is_dir() else home / "orchestra-data")
+    url = origin_url(repo)
+
+    run = Path(os.path.realpath(tempfile.mkdtemp(prefix="ci-")))
+    try:
+        clone = run / "r"
+        git_out(run, "clone", "--quiet", "--", url, str(clone))
+        number = int(args.target) if is_number else None
+        head = resolve_pull_request(clone, number) if is_number else resolve_commit(clone, args.target)
+        tip = commit_of(clone, "refs/remotes/origin/main")
+        main = commit_of(clone, args.main) if args.main else tip
+        if git(clone, "merge-base", "--is-ancestor", main, tip).returncode != 0:
+            raise Refused(f"--main {args.main} is not an ancestor of origin/main")
+        if git(clone, "merge-base", "--is-ancestor", head, main).returncode == 0:
+            raise Refused(f"{head[:12]} is already in main {main[:12]}: there is nothing to check")
+        return check_merge(args, repo, data, home, run, clone, number, head, main)
+    finally:
+        _ignore_signals()
+        remove_run_folder(run)
+
+
+def check_merge(args, repo, data, home, run, clone, number, head, main) -> int:
+    logs = home / "logs" / f"{head[:12]}-{main[:12]}-{os.getpid()}"
+    logs.mkdir(parents=True, exist_ok=True)
+    (home / "npm-cache").mkdir(exist_ok=True)
+    record = {"state": "running", "result": "incomplete", "head": head, "main": main, "pr": number,
+              "selected": [], "checks": [], "changed": 0, "versions": {}, "started": _now(), "finished": None,
+              "logs": str(logs)}
+    save_result(home, record)  # over any older result: a run that dies leaves no old pass
+
+    changed = [f for f in git_out(clone, "diff", "--name-only", "--no-renames", "-z",
+                                  f"{main}...{head}").split("\0") if f]
+    record["changed"] = len(changed)
+    make_bin(run / "bin")
+    for folder in ("h", "t"):
+        (run / folder).mkdir()
+    record["versions"] = versions(check_env(run, home, run / "h", run / "t"))
+    print(f"head {head}\nmain {main}\n{len(changed)} changed file(s); logs in {logs}")
+    print("here: " + ", ".join(record["versions"].values()) + f"; {GITHUB_USED}")
+
+    git_out(clone, "checkout", "--quiet", "--detach", main)
+    merge = git(clone, "-c", "user.name=ci", "-c", "user.email=ci@localhost", "-c", "commit.gpgsign=false",
+                "merge", "--no-ff", "--no-edit", head)
+    if merge.returncode:
+        log = logs / log_name("merge")
+        log.write_text(merge.stdout + merge.stderr, encoding="utf-8", errors="replace")
+        selected = ["merge"]
+        checks = [{"name": "merge", "status": "fail", "seconds": 0.0,
+                   "detail": "the commit does not merge into main", "notes": []}]
+    else:
+        git_out(clone, "remote", "set-url", "--push", "origin", "no-push")  # a check cannot push from its copy
+        chosen = select(changed)
+        selected = [c.name for c in chosen]
+        record["selected"] = selected
+        save_result(home, record)
+        ctx = Context(repo, data, home, run, logs, clone, main, Processes())
+        done = run_checks(chosen, ctx, args.jobs) if chosen else {}
+        checks = [done.get(name) or {"name": name, "status": "skipped", "seconds": 0.0,
+                                     "detail": "it gave no result", "notes": []} for name in selected]
+
+    result = verdict(selected, checks)
+    record.update(state="done", result=result, selected=selected, checks=checks, finished=_now())
+    save_result(home, record)
+    report(selected, checks, logs, head, main, result)
+    return 0 if result == "pass" else 1
+
+
+def report(selected: list, checks: list, logs: Path, head: str, main: str, result: str) -> None:
+    local = {c.name for c in CHECKS if not c.github}
+    if not selected:
+        print("0 checks apply")
+    for c in checks:
+        mark = " (local, not from GitHub)" if c["name"] in local else ""
+        print(f"{c['status']:<7} {c['seconds']:>7.1f}s  {c['name']}{mark}")
+        for note in c["notes"]:
+            print(f"    {note}")
+        if c["status"] != "pass":
+            print(f"    {c['detail']}")
+            try:
+                lines = (logs / log_name(c["name"])).read_text(encoding="utf-8", errors="replace").splitlines()
+            except OSError:
+                lines = []
+            for line in lines[-40:]:
+                print(f"    | {line}")
+    good = sum(c["status"] == "pass" for c in checks)
+    print(f"RESULT {result}: {good}/{len(selected)} checks passed (head {head[:12]} merged with main {main[:12]})")
+
+
+def parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(prog="ci.py", description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest="command", required=True)
+    run = sub.add_parser("run", help="check a pull request or a commit, merged with main")
+    run.add_argument("target", help="a pull request number, or a commit sha (7 to 40 hex characters)")
+    run.add_argument("--main", help="an older commit of origin/main to merge with")
+    run.add_argument("--jobs", type=int, default=4, help="checks at once")
+    run.add_argument("--home", help="results, logs and caches (default $CLAUDE_DLC_CI_HOME)")
+    run.add_argument("--repo", help="a checkout whose origin URL is cloned")
+    run.add_argument("--orchestra-data", help="Orchestra's data folder, for the resource gate")
+    run.set_defaults(handler=cmd_run)
+    return ap
+
+
+def main(argv: list | None = None) -> int:
+    args = parser().parse_args(argv)
+    previous = {}
+    if threading.current_thread() is threading.main_thread():
+        previous = {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM)}
+        signal.signal(signal.SIGTERM, _interrupt)
+    try:
+        return args.handler(args)
+    except Refused as exc:
+        print(f"REFUSED: {exc}", file=sys.stderr)
+    except KeyboardInterrupt:
+        print("interrupted before the checks ran", file=sys.stderr)
+    except Exception as exc:
+        print(f"could not run: {type(exc).__name__}: {exc}", file=sys.stderr)
+    finally:
+        for number, handler in previous.items():
+            signal.signal(number, handler if handler is not None else signal.SIG_DFL)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

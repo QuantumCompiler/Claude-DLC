@@ -48,10 +48,14 @@ class PersonaFiles(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
         (self.data / "settings.json").write_text(json.dumps({"personas.enabled": PERSONAS}))
-        # the project's own routine that a persona's flow may run
+        # the project's own routines that a persona's flow may run
         own = self.project / ".claude" / "orchestra" / "routines"
         own.mkdir(parents=True)
         (own / "ticket.toml").write_text('check = ["true"]\n')
+        # flows like the project's real ones, taking the same inputs and doing nothing
+        for name, check in (("ink-version", "true {summary} {breaking}"), ("ink-carriers", "true {summary}")):
+            (own / f"{name}.toml").write_text(
+                f'name = "{name}"\nkind = "flow"\n\n[[step]]\nid = "stand-in"\ncheck = ["{check}"]\n')
         (self.project / "a.txt").write_text("a\n")
         for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "x"]):
             subprocess.run(["git", "-C", str(self.project), *args], check=True, capture_output=True)
@@ -89,6 +93,14 @@ class PersonaFiles(unittest.TestCase):
                         self.assertEqual(self.start(name, pack)["routine"]["name"], name)
                     elif routine["kind"] == "flow":
                         self.assertIn(name, flows.graph(name, self.project, self.data, self.settings))
+
+    def test_a_persona_flow_naming_a_routine_nobody_has_fails(self):
+        pid = PERSONAS[0]
+        flow = self.beside / pid / "routines" / "names-nobody.toml"
+        flow.parent.mkdir(exist_ok=True)
+        flow.write_text('kind = "flow"\n\n[[step]]\nid = "a"\nrun = "nobody-has-this"\n')
+        with self.assertRaisesRegex(flows.FlowError, "No routine 'nobody-has-this'"):
+            flows.graph(f"{pid}:names-nobody", self.project, self.data, self.settings)
 
     def test_every_persona_passes_the_routine_check(self):
         # a job or routine added without an activity word fails here

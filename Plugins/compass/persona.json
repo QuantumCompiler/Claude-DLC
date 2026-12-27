@@ -3,7 +3,20 @@
   "id": "compass",
   "title": "Compass",
   "verb": "run",
-  "app": {"title": "Compass", "icon": "search"},
+  "app": {
+    "preview": {"run": ["scripts/page_server.py", "--preview", "{port}"], "port": 47826},
+    "title": "Compass",
+    "icon": "search",
+    "dist": "app/dist",
+    "server": ["scripts/page_server.py", "--hub"],
+    "nav": [
+      {"route": "specs", "label": "Specs", "icon": "doc"},
+      {"route": "research", "label": "Research", "icon": "search"},
+      {"route": "feedback", "label": "Feedback", "icon": "list"},
+      {"route": "strategy", "label": "Strategy", "icon": "chart"},
+      {"route": "launch", "label": "Launch", "icon": "bolt"}
+    ]
+  },
   "routines": {
     "idea-to-spec": "Writes a spec from an idea",
     "spec-review": "Reviews a spec and reports what is wrong with it",

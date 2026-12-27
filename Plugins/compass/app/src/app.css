@@ -18,6 +18,34 @@
 .two-lines { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .cannot { color: var(--ink-bad); font-size: var(--ink-text-s); }
 .badges { display: inline-flex; flex-wrap: wrap; gap: var(--ink-space-1); }
+/* a date, a priority or a result stays on one line */
+.nowrap { white-space: nowrap; }
+
+/* tables of text: cells wrap, and what still does not fit scrolls inside the card */
+.wraps table td { white-space: normal; vertical-align: top; }
+.text-cell { min-width: 6rem; overflow-wrap: anywhere; }
+.points { margin: 0; padding-left: var(--ink-space-5); overflow-wrap: anywhere; }
+
+/* the strategy beside its priorities, one above the other where there is no room */
+.beside-box { container-type: inline-size; }
+.beside { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ink-space-4); align-items: start; }
+.beside > * { min-width: 0; }
+@container (min-width: 42.5rem) {
+  .beside { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+}
+
+/* a page header's actions go under its title where both do not fit */
+header { flex-wrap: wrap; }
+/* the Strategy or Roadmap switch: where room is short, under the title for both, so it does not jump when used */
+@media (max-width: 900px) {
+  header:has(.part-switch) > :first-child { flex-basis: 100%; }
+}
+
+/* the results: the measure gets the room, the other text columns wrap. Not on a phone, where the result must stay in view */
+@media (min-width: 600px) {
+  .title-cell.measure-cell { min-width: 14rem; }
+  .results table .text-cell { min-width: 4.5rem; }
+}
 
 /* documents: a wide table scrolls inside its card, never the page */
 .document { min-width: 0; overflow-x: auto; overflow-wrap: break-word; }

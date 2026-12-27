@@ -763,6 +763,184 @@ class PlaceTest(NestCase):
                 self.assertEqual(ctx.project, self.tree)
 
 
+OLD = "local_11111111-1111-1111-1111-111111111111"
+NEW = "local_22222222-2222-2222-2222-222222222222"
+
+
+class ReusedFolderTest(NestCase):
+    """The app gives the folder of a deleted session to a new one, on a new branch."""
+
+    def setUp(self):
+        super().setUp()
+        self.settings(enabled="on")
+        self.brief("j1", "j2")
+        self.app = self.base / "app" / "claude-code-sessions" / "a" / "b"
+        self.app.mkdir(parents=True)
+
+    def record(self, app_id, session):
+        (self.app / f"{app_id}.json").write_text(json.dumps({"cliSessionId": session, "cwd": str(self.tree)}))
+
+    def delete(self, app_id=OLD):
+        """What the app leaves of a deleted session."""
+        (self.app / f"{app_id}.json").unlink()
+        (self.app / f"deleted_{app_id[6:]}").write_text("1796964987029")
+
+    def first(self, finish="accept", deleted=True):
+        """j1's Drafter, placed, then accepted and committed, or dropped, or left open."""
+        made = self.draft()
+        self.add_tree(made)
+        self.record(OLD, "s1")
+        self.mark(made["prompt"])
+        self.ok(*self.job("started", "j1", "--session-id", OLD, "--nested-under", "lead", "--lead", "lead"))
+        self.ok(*self.place())
+        self.ok(*self.job("confirm"))
+        self.old_branch = self.branch
+        if finish == "accept":
+            (self.area / "a.py").write_text("A = 2\n")
+            self.passed()
+            self.ok(*self.job("accept"))
+            git(self.tree, "commit", "-qam", "work")
+        elif finish == "drop":
+            self.ok(*self.job("drop"))
+        if deleted:
+            self.delete()
+
+    def second(self, job="j2", branch="claude/new", record=True):
+        """The next Drafter, started in the same folder."""
+        made = self.draft(job)
+        if branch:
+            git(self.tree, "checkout", "-q", "-b", branch, "main")
+            self.branch = branch
+        if record:
+            self.record(NEW, "s2")
+        self.mark(made["prompt"], "s2")
+        self.ok(*self.job("started", job, "--session-id", NEW, "--nested-under", "lead", "--lead", "lead"))
+
+    def marks(self):
+        return {p.stem: json.loads(p.read_text()) for p in (self.data / "drafters").glob("*.json")}
+
+    def no(self, why):
+        before = self.jobs_file().read_text(), self.marks()
+        out = self.refused(*self.place("j2"))
+        self.assertIn(why, out)
+        self.assertEqual((self.jobs_file().read_text(), self.marks()), before)
+        return out
+
+    def gate(self, session):
+        done = subprocess.run([sys.executable, str(ROOT / "scripts" / "drafter_gate.py"), "pre-tool"], check=True,
+                              input=json.dumps({"session_id": session, "tool_name": "Edit",
+                                                "tool_input": {"file_path": str(self.tree / "src" / "a.py")}}),
+                              capture_output=True, text=True,
+                              env={**os.environ, "CLAUDE_PLUGIN_DATA": str(self.data)})
+        return "deny" if '"deny"' in done.stdout else "pass"
+
+    def test_a_finished_and_deleted_drafters_folder_is_accepted(self):
+        self.first()
+        area = str(self.tree / "src")
+        self.second()
+        self.assertEqual(self.gate("s1"), "pass")  # until the folder changes hands
+        self.assertIn(f"may edit {area}", self.ok(*self.place("j2")))
+        marks = self.marks()
+        self.assertEqual((marks["s1"]["areas"], marks["s1"]["released"]), ([], [area]))
+        self.assertEqual(marks["s2"]["areas"], [area])
+        self.assertEqual((self.gate("s1"), self.gate("s2")), ("deny", "pass"))
+        self.ok(*self.job("confirm", "j2"))
+
+    def test_a_dropped_drafters_folder_is_accepted_and_its_cost_still_found(self):
+        self.first("drop")
+        self.second()
+        self.ok(*self.place("j2"))
+        old = json.loads(self.jobs_file().read_text().splitlines()[0])["drafters"][0]
+        for key in ("cli", "marked"):
+            old.pop(key, None)
+        self.assertEqual(nest_tree.from_marks(self.data, old), "s1")
+
+    def test_ignored_files_left_there_are_not_the_new_drafters(self):
+        self.ignore()
+        self.first("drop")
+        (self.area / "old.log").write_text("left\n")
+        self.second()
+        self.ok(*self.place("j2"))
+        self.assertNotIn("old.log", self.ok(*self.job("diff", "j2")))
+
+    def test_drafters_lists_only_sessions_that_still_exist(self):
+        self.first()
+        self.second()
+        self.ok(*self.place("j2"))
+        (self.tree / "src" / "a.py").write_text("A = 3\n")
+        out = self.ok("drafters", "--plugin", "foundry")
+        self.assertNotIn(OLD, out)
+        self.assertIn(f"Keep: j2-d1 {NEW}", out)
+
+    def test_an_open_drafter(self):
+        self.first(None)
+        self.ok(*self.job("note", "j1", "--text", "t"))
+        with mock.patch.object(nest_tree, "APP_SUPPORT", self.base / "app"):
+            path = self.jobs_file()
+            jobs = [json.loads(line) for line in path.read_text().splitlines()]
+            open_one = dict(jobs[0]["drafters"][0])
+            open_one.update(state="open", id="j9-d1")
+            jobs.append({"id": "j9", "state": "running", "batch": 1, "drafters": [open_one]})
+            jobs[0]["drafters"][0]["state"], jobs[0]["state"] = "dropped", "todo"
+            path.write_text("".join(json.dumps(job) + "\n" for job in jobs))
+            self.settings(parallel_drafters=2)
+            self.second()
+            self.assertIn("j9-d1", self.no("that Drafter is not finished"))
+
+    def test_a_session_that_still_exists(self):
+        self.first(deleted=False)
+        self.second()
+        self.assertIn(OLD, self.no("not seen deleted"))
+        (self.app / f"deleted_{OLD[6:]}").write_text("1")  # a marker beside a record proves nothing
+        self.no("not seen deleted")
+
+    def test_when_it_cannot_be_told(self):
+        self.first(deleted=False)
+        self.second()
+        (self.app / f"{OLD}.json").unlink()  # no record, and no marker of a deletion
+        self.no("not seen deleted")
+        (self.app / f"deleted_{OLD[6:]}").write_text("1")
+        with mock.patch.object(os, "listdir", side_effect=PermissionError("no")):
+            self.no("not seen deleted")
+
+    def test_a_record_with_no_branch_or_no_app_session_id(self):
+        self.first()
+        self.second()
+        held = self.jobs_file().read_text()
+        for key, value, why in (("branch", None, "not recorded"), ("session", "local_s1", "not seen deleted")):
+            lines = held.splitlines()
+            job = json.loads(lines[0])
+            job["drafters"][0][key] = value
+            self.jobs_file().write_text("\n".join([json.dumps(job)] + lines[1:]) + "\n")
+            self.no(why)
+
+    def test_the_new_session_must_be_on_the_apps_record(self):
+        self.first()
+        self.second(record=False)
+        self.no("record of the new session is not found")
+
+    def test_the_old_branch(self):
+        self.first()
+        self.second(branch=None)
+        self.no("still on the branch")
+
+    def test_a_dirty_folder_or_another_commit(self):
+        self.first()
+        self.second()
+        (self.tree / "docs" / "x.md").write_text("changed\n")
+        self.no("already holds changes")
+        git(self.tree, "checkout", "-q", "docs/x.md")
+        git(self.tree, "init", "-q", "src/nested")
+        (self.tree / "src" / "nested" / "f").write_text("f\n")
+        self.no("already holds changes")
+        (self.tree / "src" / "nested" / "f").unlink()
+        import shutil
+        shutil.rmtree(self.tree / "src" / "nested")
+        (self.tree / "docs" / "x.md").write_text("changed\n")
+        git(self.tree, "commit", "-qam", "moved")
+        self.no("not at")
+
+
 class StalledTest(NestCase):
     def test_jobs_with_no_working_lead_or_drafter(self):
         self.settings(enabled="on")
