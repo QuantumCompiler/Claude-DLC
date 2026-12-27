@@ -104,7 +104,8 @@ class NestCase(unittest.TestCase):
 class OffTest(NestCase):
     def test_every_action_refuses_and_writes_nothing(self):
         for action in ("lead-brief", "next", "draft", "started", "confirm", "diff", "ready", "result", "accept", "drop",
-                       "note", "jobs", "retitle", "drafters"):
+                       "note", "jobs", "retitle", "drafters", "round", "move-up", "start-result", "starts",
+                       "fallback", "stalled"):
             out = self.refused(action, "--plugin", "foundry", "--job", "j1", "--text", "t")
             self.assertIn("nest.enabled", out)
             self.assertEqual(len(out.strip().splitlines()), 1)
@@ -319,6 +320,138 @@ class DrafterTest(NestCase):
                                                                "--activity", "fix")))
         new = self.ok(*self.job("retitle", "j1", "--current", "Foundry Drafter - 77 Coding", "--activity", "fix"))
         self.assertEqual(new.strip(), "Foundry Drafter - 77 Fixing")
+
+
+TRIGGERS = ("cannot", "false-claim", "outside-area", "same-finding", "failed-checks", "limit")
+
+
+class RoundTest(NestCase):
+    def setUp(self):
+        super().setUp()
+        self.settings(enabled="on", batch_max_jobs=20)
+
+    def shown(self, job, session):
+        """A confirmed Drafter whose diff has been printed."""
+        made = self.draft(job)
+        self.mark(made["prompt"], session)
+        self.ok(*self.job("confirm", job))
+        self.ok(*self.job("diff", job))
+        return made
+
+    def round(self, job, *more):
+        return self.ok(*self.job("round", job, *more)).strip()
+
+    def fail_check(self, job):
+        self.ok(*self.job("ready", job))
+        self.ok(*self.job("result", job, "--exit", "1"))
+
+    def trigger(self, name, job):
+        if name in ("cannot", "false-claim", "outside-area"):
+            return self.round(job, f"--{name}")
+        if name == "same-finding":
+            self.round(job, "--findings", "a")
+            return self.round(job, "--findings", "b,a")
+        if name == "failed-checks":
+            self.fail_check(job)
+            self.assertEqual(self.round(job, "--findings", "a"), "Round 1 of 2: send it by message")
+            self.fail_check(job)
+            return self.round(job, "--findings", "b")
+        self.assertEqual(self.round(job, "--findings", "a"), "Round 1 of 2: send it by message")
+        self.assertEqual(self.round(job, "--findings", "b"), "Round 2 of 2: send it by message")
+        return self.round(job, "--findings", "c")
+
+    def each_trigger(self, start):
+        jobs = [f"j{n}" for n in range(len(TRIGGERS))]
+        self.brief(*jobs)
+        for job, name in zip(jobs, TRIGGERS):
+            with self.subTest(name):
+                self.shown(job, f"s-{job}")
+                self.assertTrue(self.trigger(name, job).startswith(start))
+                self.assertIn("no further round", self.refused(*self.job("round", job, "--findings", "z")))
+                self.assertIn("not a pass" if name == "failed-checks" else "Accept nothing.",
+                              self.refused(*self.job("accept", job)))
+                self.ok(*self.job("drop", job))
+
+    def test_every_trigger_moves_a_haiku_drafter_up(self):
+        self.settings(haiku_kinds="foundry:implement")
+        self.each_trigger("Move up: ")
+
+    def test_every_trigger_makes_a_sonnet_drafter_ask(self):
+        self.each_trigger("Stop: ask the Conductor (")
+
+    def test_a_round_needs_a_finding_a_current_diff_and_a_clean_outside(self):
+        self.brief("j1")
+        made = self.draft()
+        self.mark(made["prompt"])
+        self.assertIn("run diff", self.refused(*self.job("round", "j1", "--findings", "a")))
+        self.ok(*self.job("diff"))
+        self.assertIn("needs a finding", self.refused(*self.job("round")))
+        (self.area / "a.py").write_text("A = 3\n")
+        self.assertIn("run diff", self.refused(*self.job("round", "j1", "--findings", "a")))
+        (self.tree / "docs" / "x.md").write_text("outside\n")
+        self.assertIn("stopped", self.refused(*self.job("round", "j1", "--findings", "a")))
+
+    def moved(self):
+        self.settings(haiku_kinds="foundry:implement")
+        self.brief("j1")
+        self.shown("j1", "s1")
+        self.ok(*self.job("started", "j1", "--session-id", "local_1", "--nested-under", "lead", "--lead", "lead"))
+        self.assertIn("no move-up", self.refused(*self.job("move-up")))
+        (self.area / "a.py").write_text("A = 2\n")
+        self.ok(*self.job("diff"))
+        self.round("j1", "--findings", "a", "--cannot")
+        return json.loads(self.ok(*self.job("move-up")))
+
+    def test_move_up_prepares_a_sonnet_drafter(self):
+        made = self.moved()
+        self.assertTrue(made["model"].startswith("claude-sonnet"), made["model"])
+        self.assertEqual(made["title"], "Foundry Drafter - 77 Coding (Sonnet)")
+        self.assertIn("job: j1-d2", made["prompt"])
+        self.assertEqual(made["findings"], ["a"])
+        self.mark(made["prompt"], "s2")
+        self.ok(*self.job("confirm"))
+        self.assertIn("+A = 2", self.ok(*self.job("diff")))
+        self.ok(*self.job("started", "j1", "--session-id", "local_2", "--nested-under", "lead", "--lead", "lead"))
+        self.assertEqual(json.loads(self.ok("drafters", "--plugin", "foundry")), ["local_1", "local_2"])
+        new = self.ok(*self.job("retitle", "j1", "--current", made["title"], "--activity", "fix"))
+        self.assertEqual(new.strip(), "Foundry Drafter - 77 Fixing (Sonnet)")
+
+    def test_a_refused_move_up_keeps_the_same_session(self):
+        self.moved()
+        kept = json.loads(self.ok(*self.job("move-up", "j1", "--refused")))
+        self.assertEqual(kept["session_id"], "local_1")
+        self.assertTrue(kept["model"].startswith("claude-sonnet"), kept["model"])
+        self.assertEqual(kept["title"], "Foundry Drafter - 77 Coding (Sonnet)")
+        self.assertIn("j1-d1", self.ok(*self.job("confirm")))
+        self.assertEqual(self.round("j1", "--findings", "a"), "Round 1 of 2: send it by message")
+        self.assertTrue(self.round("j1", "--cannot").startswith("Stop: ask the Conductor"))
+
+    def test_a_retry_after_a_move_up_is_the_second_try(self):
+        self.moved()
+        self.ok(*self.job("drop"))
+        self.assertEqual(self.draft()["title"], "Foundry Drafter - 77 Coding (try 2)")
+
+    def test_a_retry_after_a_refused_move_up_is_the_second_try(self):
+        self.moved()
+        self.ok(*self.job("move-up", "j1", "--refused"))
+        self.ok(*self.job("drop"))
+        self.assertEqual(self.draft()["title"], "Foundry Drafter - 77 Coding (try 2)")
+
+
+class StalledTest(NestCase):
+    def test_jobs_with_no_working_lead_or_drafter(self):
+        self.settings(enabled="on")
+        self.brief("j1", "j2")
+        self.assertIn("Lead: not recorded", self.ok("stalled", "--working", "none"))
+        self.draft()
+        self.ok(*self.job("started", "j1", "--session-id", "local_1", "--nested-under", "local_L", "--lead", "local_L"))
+        out = self.ok("stalled", "--working", "none")
+        self.assertIn("foundry  j1  running  Lead: local_L", out)
+        self.assertIn("foundry  j2  todo  Lead: local_L", out)
+        self.assertEqual(self.ok("stalled", "--working", "local_L").strip(), "No stalled Lead.")
+        out = self.ok("stalled", "--working", "local_1,other")
+        self.assertNotIn("j1", out)
+        self.assertIn("j2", out)
 
 
 if __name__ == "__main__":

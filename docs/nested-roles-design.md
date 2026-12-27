@@ -1,6 +1,6 @@
 # Design: three levels (Conductor, Lead, Drafter)
 
-Status: study and design, 2026-12-26 (U19). Ticket 110's Lead and Drafter parts are built, off by default
+Status: study and design, 2026-12-26 (U19). Tickets 110 and 111 are built, off by default
 (`nest.enabled`). The tickets are in the queue, release "Nested roles 1.0" (109 to 115).
 
 ## Verdict: works with changes

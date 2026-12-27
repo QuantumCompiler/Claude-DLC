@@ -1,6 +1,7 @@
 """`orchestra.py nest <action>`: what a Conductor and a Lead keep and check when sessions are nested (the
-`nest.enabled` setting): the jobs and handover files, a Lead's brief, and each Drafter from its first prompt to its
-accepted work. The steps are in skills/conduct/references/nest.md.
+`nest.enabled` setting): the jobs and handover files, a Lead's brief, each Drafter from its first prompt through its
+rounds of fixes to its accepted work, moving a job up to Sonnet, and the Leads that have stalled. Attempts to start a
+session are in starts.py. The steps are in skills/conduct/references/nest.md.
 
 The files are in the data folder, never in a repository: leads/<project key>/<plugin>/handover.md and jobs.jsonl (one
 JSON object per job). A file that cannot be read or parsed makes the command fail; it is never replaced.
@@ -20,7 +21,7 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import drafter, models, project_key, titles
+from . import drafter, models, project_key, starts, titles
 from .model_names import model_name
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
@@ -31,6 +32,7 @@ CONDUCTOR_MARK = "[orchestra: conductor-started session]"
 _PLUGIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,40}")
 _JOB = re.compile(r"[A-Za-z0-9_.-]{1,60}")
 _STATES = ("todo", "running", "done", "stopped")
+FEW_JOBS = 3  # the most jobs a Lead takes while a new app version has not been seen to start sessions
 
 SETTINGS = ("nest.enabled", "nest.conductor_family", "nest.lead_family", "nest.drafter_family", "nest.haiku_kinds",
             "nest.drafter_permission_mode", "nest.max_rounds", "nest.parallel_drafters", "nest.batch_max_jobs",
@@ -56,6 +58,12 @@ ACTIONS = {
     "jobs": (("plugin",), _NOTHING),
     "retitle": (("plugin", "job", "current", "activity"), "Leave the title as it is."),
     "drafters": (("plugin",), _NOTHING),
+    "round": (("plugin", "job"), "Send nothing."),
+    "move-up": (("plugin", "job"), _NO_DRAFTER),
+    "start-result": (("result", "text"), _NOTHING),
+    "starts": ((), _NOTHING),
+    "fallback": ((), _NOTHING),
+    "stalled": (("working",), _NOTHING),
 }
 _OPTION = {"jobs_file": "--jobs", "exit_code": "--exit"}
 
@@ -152,8 +160,8 @@ def _taken(jobs: list) -> int:
     return sum(1 for job in jobs if job.get("ran") == _batch(jobs))
 
 
-def _full(jobs: list, job: dict, values: dict) -> bool:
-    return job.get("ran") != _batch(jobs) and _taken(jobs) >= values["nest.batch_max_jobs"]
+def _full(jobs: list, job: dict, limit: int) -> bool:
+    return job.get("ran") != _batch(jobs) and _taken(jobs) >= limit
 
 
 def _subject(job: dict) -> str:
@@ -316,12 +324,22 @@ class Nest:
         if job["state"] == "stopped":
             raise NestError(f"job {job['id']} is stopped: a file outside its area changed")
         one, _ = self.confirmed(store, jobs, job)
+        self.stop_if_outside(store, jobs, job, one)
+        return one
+
+    def stop_if_outside(self, store: Store, jobs: list, job: dict, one: dict) -> None:
         outside = _outside(one)
         if outside:
             job["state"] = "stopped"
             store.save(jobs)
             raise NestError(f"job {job['id']} is stopped; changed outside its area: {', '.join(outside)}")
-        return one
+
+    def job_limit(self) -> tuple:
+        """(the most jobs this Lead batch takes, why)."""
+        most = self.values["nest.batch_max_jobs"]
+        if most > FEW_JOBS and starts.changed_version(starts.load(self.data_dir), starts.app_version()):
+            return FEW_JOBS, "a new app version: take few jobs"
+        return most, "nest.batch_max_jobs"
 
     def status(self) -> int:
         values = self.values
@@ -389,6 +407,7 @@ class Nest:
                 job = {"id": entry["id"], "state": "todo", "drafters": []}
                 jobs.append(job)
             job.update(entry, batch=batch)
+            job.pop("lead", None)  # a new Lead: not known until it records a start
             listed.append(job)
         model = models.approved(self.data_dir)[self.values["nest.lead_family"]]
         prompt = self._brief(store, listed, words, permissions)
@@ -447,9 +466,9 @@ class Nest:
             print("No next job: none is waiting.")
             return 1
         job = next((j for j in todo if j.get("ran") == batch), todo[0])
-        if _full(jobs, job, self.values):
-            print(f"No next job: this Lead has taken {_taken(jobs)} jobs (nest.batch_max_jobs). Report what is left: "
-                  f"{left}.")
+        limit, why = self.job_limit()
+        if _full(jobs, job, limit):
+            print(f"No next job: this Lead has taken {_taken(jobs)} jobs ({why}). Report what is left: {left}.")
             return 1
         print(json.dumps({key: job[key] for key in ("id", "task", "ticket", "name", "activity", "done") if key in job}))
         return 0
@@ -459,42 +478,126 @@ class Nest:
         self.require_gate()
         store = self.store()
         jobs, job = store.find(args.job)
+        activity = args.activity or job["activity"]
+        family = ("haiku" if f"{store.plugin}:{activity}" in self.values["nest.haiku_kinds"]
+                  else self.values["nest.drafter_family"])
+        print(json.dumps(self._prepare(store, jobs, job, activity, args.area, args.check or "", family), indent=2))
+        return 0
+
+    def _prepare(self, store: Store, jobs: list, job: dict, activity: str, folder: str, check: str, family: str,
+                 replacing: dict = None) -> dict:
+        """Add a Drafter to the job, in place of `replacing` when one is given; returns how to start it."""
         if job["state"] in ("done", "stopped"):
             raise NestError(f"job {job['id']} is {job['state']}")
-        if _full(jobs, job, self.values):
-            raise NestError(f"this Lead has taken {_taken(jobs)} jobs (nest.batch_max_jobs)")
-        opened = [d["id"] for j in jobs for d in j["drafters"] if d["state"] == "open"]
+        limit, why = self.job_limit()
+        if _full(jobs, job, limit):
+            raise NestError(f"this Lead has taken {_taken(jobs)} jobs ({why})")
+        opened = [d["id"] for j in jobs for d in j["drafters"] if d["state"] == "open" and d is not replacing]
         if len(opened) >= self.values["nest.parallel_drafters"]:
             raise NestError(f"{', '.join(opened)} is still open (nest.parallel_drafters "
                             f"{self.values['nest.parallel_drafters']}): accept or drop it first")
-        if not os.path.isdir(args.area):
-            raise NestError(f"{args.area} is not an existing folder")
-        area = os.path.realpath(args.area)
+        if not os.path.isdir(folder):
+            raise NestError(f"{folder} is not an existing folder")
+        area = os.path.realpath(folder)
         if area != area.strip() or any(ord(c) < 32 for c in area):
             raise NestError("the area's path has leading or trailing spaces or control characters")
         root, main = _trees(area)
-        activity = args.activity or job["activity"]
         titles.activity_word(store.plugin, activity)
         number = len(job["drafters"]) + 1
         while drafter.marks_for(self.data_dir, f"{job['id']}-d{number}"):
             number += 1
         same = [d for d in job["drafters"] if d["activity"] == activity]
-        dropped = sum(1 for d in same if d["state"] == "dropped")
+        gone = [d for d in same if d["state"] == "dropped"]
+        tries = sum(1 for d in gone if not d.get("uncounted"))  # a move-up's two records are one try
         one = {"id": f"{job['id']}-d{number}", "state": "open", "activity": activity, "area": area, "root": root,
-               "main": main, "check": args.check or "", "number": len(same) - dropped + 1, "attempt": dropped + 1,
+               "main": main, "check": check, "number": len(same) - len(gone) + 1, "attempt": tries + 1,
+               "family": family, "rounds": 0, "findings": [],
                "baseline": {"work": _snapshot(root), "main": _snapshot(main) if main != root else {}}}
-        one["title"] = titles.drafter(store.plugin, _subject(job), activity, one["number"], one["attempt"])
-        kind = f"{store.plugin}:{activity}"
-        family = "haiku" if kind in self.values["nest.haiku_kinds"] else self.values["nest.drafter_family"]
+        if replacing is not None:
+            one.update(number=replacing["number"], attempt=replacing["attempt"], replaces=replacing["id"],
+                       moved_up=True)
+        one["title"] = titles.drafter(store.plugin, _subject(job), activity, one["number"], one["attempt"],
+                                      one.get("moved_up", False))
         model = models.approved(self.data_dir)[family]
         prompt = "\n".join([
-            drafter.SENTINEL, f"job: {one['id']}", f"area: {area}", f"activity: {kind}", "",
+            drafter.SENTINEL, f"job: {one['id']}", f"area: {area}", f"activity: {store.plugin}:{activity}", "",
             'There is no work yet: call no tool. Reply "ready" and end your turn; the work comes in a message.'])
+        if replacing is not None:
+            replacing.update(state="dropped", uncounted=True)
         job["drafters"].append(one)
         job["state"], job["ran"] = "running", _batch(jobs)
         store.save(jobs)
-        print(json.dumps({"title": one["title"], "model": model,
-                          "permission_mode": self.values["nest.drafter_permission_mode"], "prompt": prompt}, indent=2))
+        return {"title": one["title"], "model": model, "permission_mode": self.values["nest.drafter_permission_mode"],
+                "prompt": prompt}
+
+    def round(self) -> int:
+        args = self.args
+        found = list(dict.fromkeys(k.strip() for k in (args.findings or "").split(",") if k.strip()))
+        if not (found or args.false_claim or args.outside_area or args.cannot):
+            raise NestError("a round needs a finding (--findings) or a flag")
+        store = self.store()
+        jobs, job = store.find(args.job)
+        one = self.checked(store, jobs, job)
+        if one.get("diff") != _area_changes(one)[1]:
+            raise NestError("the area's content is not what diff last printed: run diff and read it")
+        if one.get("move_up") or one.get("ask"):
+            raise NestError(f"{one['id']} gets no further round: " +
+                            ("run move-up" if one.get("move_up") else "ask the Conductor"))
+        seen, sent, most = one.get("findings", []), one.get("rounds", 0), self.values["nest.max_rounds"]
+        again = [key for key in found if key in seen]
+        reason = ("the Drafter says it cannot" if args.cannot
+                  else "a false claim" if args.false_claim
+                  else "an edit outside the area was tried" if args.outside_area
+                  else f"the same finding twice: {', '.join(again)}" if again
+                  else "two failed checks in a row" if job.get("failed_checks", 0) >= 2
+                  else f"the limit of {most} rounds is reached" if sent >= most
+                  else None)
+        one["findings"] = list(dict.fromkeys(seen + found))
+        if reason is None:
+            one["rounds"] = sent + 1
+            said = f"Round {sent + 1} of {most}: send it by message"
+        elif one.get("family") == "haiku":
+            one["move_up"] = reason
+            said = f"Move up: {reason}. Run move-up."
+        else:
+            one["ask"] = reason
+            said = f"Stop: ask the Conductor ({reason})"
+        store.save(jobs)
+        print(said)
+        return 0
+
+    def move_up(self) -> int:
+        store = self.store()
+        jobs, job = store.find(self.args.job)
+        if self.args.refused:
+            return self._keep_session(store, jobs, job)
+        self.require_gate()
+        old = _current(job)
+        if not old.get("move_up"):
+            raise NestError(f"no move-up was called for {old['id']}")
+        self.stop_if_outside(store, jobs, job, old)
+        job["failed_checks"] = 0
+        made = self._prepare(store, jobs, job, old["activity"], old["area"], old["check"], "sonnet", replacing=old)
+        print(json.dumps({**made, "findings": old.get("findings", [])}, indent=2))
+        return 0
+
+    def _keep_session(self, store: Store, jobs: list, job: dict) -> int:
+        """The new start was refused: the replaced Drafter's session goes on, on Sonnet."""
+        new = _current(job)
+        old = next((d for d in job["drafters"] if d["id"] == new.get("replaces")), None)
+        if old is None or new.get("session"):
+            raise NestError(f"{new['id']} is not a move-up Drafter that is still to be started")
+        if not old.get("session"):
+            raise NestError(f"no session is recorded for {old['id']}")
+        model = models.approved(self.data_dir)[self.values["nest.lead_family"]]
+        title = titles.drafter(store.plugin, _subject(job), old["activity"], old["number"], old["attempt"], True)
+        old.pop("move_up", None)
+        old.pop("uncounted", None)
+        old.update(state="open", family="sonnet", moved_up=True, rounds=0, findings=[], title=title)
+        new.update(state="dropped", uncounted=True)
+        job["failed_checks"] = 0
+        store.save(jobs)
+        print(json.dumps({"session_id": old["session"], "model": model, "title": title}, indent=2))
         return 0
 
     def _drop(self, job: dict, one: dict) -> None:
@@ -509,7 +612,7 @@ class Nest:
         one = _current(job)
         if one.get("session") and one["session"] != args.session_id:
             raise NestError(f"{one['id']} already has the session {one['session']}")
-        one["session"] = args.session_id
+        one["session"], job["lead"] = args.session_id, args.lead
         if args.nested_under != args.lead:
             self._drop(job, one)
             store.save(jobs)
@@ -631,7 +734,8 @@ class Nest:
         one = made[-1]
         if args.current != one["title"]:
             raise NestError(f"the title is not the one Orchestra last set ({one['title']!r})")
-        one["title"] = titles.drafter(store.plugin, _subject(job), args.activity, one["number"], one["attempt"])
+        one["title"] = titles.drafter(store.plugin, _subject(job), args.activity, one["number"], one["attempt"],
+                                      one.get("moved_up", False))
         store.save(jobs)
         print(one["title"])
         return 0
@@ -641,6 +745,40 @@ class Nest:
         batch = _batch(jobs)
         print(json.dumps([d["session"] for job in jobs if job.get("ran") == batch for d in job["drafters"]
                           if d.get("session")]))
+        return 0
+
+    def start_result(self) -> int:
+        args = self.args
+        starts.record(self.data_dir, args.session_id or os.environ.get("CLAUDE_CODE_SESSION_ID") or starts.UNKNOWN,
+                      args.result, args.text, "session", turn=args.turn or starts.UNKNOWN,
+                      remote_control="on" if args.remote_control else "not seen")
+        print("Recorded.")
+        return 0
+
+    def starts(self) -> int:
+        print("\n".join(starts.report(self.data_dir)))
+        return 0
+
+    def fallback(self) -> int:
+        print(starts.fallback(self.data_dir))
+        return 0
+
+    def stalled(self) -> int:
+        """The unfinished jobs, of every plugin here, with neither their Lead nor a Drafter working."""
+        working = {i.strip() for i in self.args.working.split(",") if i.strip() not in ("", "none")}
+        folder = self.data_dir / "leads" / project_key.identify(self.project)["key"]
+        lines = []
+        for plugin in sorted(p.name for p in folder.glob("*") if p.is_dir() and _PLUGIN.fullmatch(p.name)):
+            jobs = Store(self.data_dir, self.project, plugin).load()
+            latest = [job for job in jobs if job["batch"] == _batch(jobs)]
+            batch_lead = next((job["lead"] for job in latest if job.get("lead")), None)
+            for job in latest:
+                if job["state"] not in ("todo", "running"):
+                    continue
+                lead = job.get("lead") or batch_lead
+                if not working & {lead, *(d.get("session") for d in job["drafters"])}:
+                    lines.append(f"{plugin}  {job['id']}  {job['state']}  Lead: {lead or 'not recorded'}")
+        print("\n".join(lines) or "No stalled Lead.")
         return 0
 
 

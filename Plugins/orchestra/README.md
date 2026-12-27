@@ -430,6 +430,12 @@ Off by default. With `nest.enabled` on, `/orchestra:conduct` runs three levels: 
 
 Orchestra builds the titles: `Conductor`, `<Plugin> Lead`, `<Plugin> Drafter - <ticket or short name> <Activity>`, at most 60 characters.
 
+**Rounds.** The Lead judges the diff and the check's output, not the Drafter's explanation alone. Where they disagree, it records the problems with `nest round` and sends its questions to the same Drafter by message, at most `nest.max_rounds` times.
+
+**Moving up to Sonnet.** A Haiku Drafter's job moves up at the round limit, or earlier: the same finding twice, two failed checks in a row, a false claim, an edit tried outside the area, or the Drafter saying it cannot. `nest move-up` prepares a Sonnet Drafter, titled with `(Sonnet)`. If the app refuses that start, `nest move-up --refused` keeps the same session, which the Lead moves to its own model. When the same happens to a Drafter of another family, the Lead asks the conductor.
+
+**Noticing app changes.** A hook records each `start_session` attempt in `nest/starts.jsonl` in the data folder: the app and Claude Code versions, what began the turn, Remote Control and the app's answer. `nest starts` shows the latest, and says when the app's version has changed (the Lead then takes at most 3 jobs until a start works) or when a start that used to work was refused. `nest fallback` says what to do about refusals, keeping every Drafter under its Lead or stopping to tell you. `nest stalled` lists unfinished jobs with no working Lead or Drafter.
+
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `nest.enabled` | `false` | Turns Leads and Drafters on |
@@ -438,7 +444,7 @@ Orchestra builds the titles: `Conductor`, `<Plugin> Lead`, `<Plugin> Drafter - <
 | `nest.drafter_family` | `sonnet` | The model family of a Drafter |
 | `nest.haiku_kinds` | none | Kinds of work, such as `foundry:implement`, whose Drafters run on Haiku |
 | `nest.drafter_permission_mode` | `acceptEdits` | `acceptEdits` or `default` |
-| `nest.max_rounds` | `2` | Rounds of fixes a Lead sends one Drafter. Not used yet |
+| `nest.max_rounds` | `2` | Rounds of fixes a Lead sends one Drafter |
 | `nest.parallel_drafters` | `1` | Drafters a Lead may have open at once |
 | `nest.batch_max_jobs` | `8` | The most jobs one Lead takes |
 | `nest.lead_refresh_percent` | `60` | Past this much of its context, a Lead takes no new job |
