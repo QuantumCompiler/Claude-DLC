@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.95.0
+
+- **The Drafter gate takes a bench cap.** A Drafter prompt with `bench-cap` and `bench-run` header lines is refused every tool once its run's cost is within $0.25 of the cap, or cannot be priced, and may read and search only inside its file area. Unusable lines refuse every tool. A Drafter without them is unchanged.
+- **A bench of Haiku and Sonnet Drafters** (ticket 112): `bench/drafter/bench.py` runs the sixteen runs, refuses a run whose Drafter ran on the wrong model, and reports by the rule in `bench/drafter/RULE.md`.
+
 ## 0.94.1
 
 - **A Lead's starts are recorded wherever its folder is.** The hook also records a `start_session` attempt for a session that a jobs file names as a Lead, or as the Conductor of an open job, even when `nest.enabled` is off for the session's folder, such as a parent of the project. With Orchestra off, nothing is recorded.
