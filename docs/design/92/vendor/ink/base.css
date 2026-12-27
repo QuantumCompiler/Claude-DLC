@@ -1,0 +1,23 @@
+/* Ink's page base: fonts, colors and focus from the tokens. Import once, after tokens.css. */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--ink-surface-0);
+  color: var(--ink-text);
+  font-family: var(--ink-font-ui);
+  font-size: var(--ink-text-m);
+  line-height: var(--ink-leading);
+  -webkit-font-smoothing: antialiased;
+}
+code, kbd, pre, samp { font-family: var(--ink-font-mono); font-size: var(--ink-text-s); }
+h1, h2, h3, h4 { margin: 0; font-weight: var(--ink-weight-strong); line-height: var(--ink-leading-tight); }
+h1 { font-size: var(--ink-text-2xl); }
+h2 { font-size: var(--ink-text-xl); }
+h3 { font-size: var(--ink-text-l); }
+h4 { font-size: var(--ink-text-m); }
+p { margin: 0; }
+a { color: var(--ink-accent-ink); text-decoration: none; }
+a:hover { text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--ink-focus); outline-offset: 2px; border-radius: var(--ink-radius-xs); }
+::selection { background: var(--ink-accent-soft); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
