@@ -1,10 +1,10 @@
 {
  "plugin": "0.6.5",
- "commit": "02dc83034796aac05048a793c8c4957ab0140fa9",
- "sources": "3ce4d4eb9fdea6a07879d894666fbc7566efdcea2337c33838f8581dc874fc81",
+ "commit": "9f6600c4c038c43dd7d3cf6b79cd686554039976",
+ "sources": "686d0874b038c1873bdbcfd9b9a0bcef98f1152b9fd6fc38fbf94a14a5d12624",
  "summary": {
-  "closed": 102,
-  "total": 125,
+  "closed": 103,
+  "total": 126,
   "building": "Plugin pages 1.0",
   "needs_you": 0
  },
@@ -26,6 +26,7 @@
   "tickets/foundry-qa-1-0.json",
   "tickets/foundry-qa-1-1.json",
   "tickets/ink-0-5.json",
+  "tickets/local-checks-1-0.json",
   "tickets/models-1-0.json",
   "tickets/nested-roles-1-0.json",
   "tickets/orchestra-0-12-6.json",
