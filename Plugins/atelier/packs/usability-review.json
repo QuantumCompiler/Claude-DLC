@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "timeout_s": 900,
+  "max_usd": 2,
+  "default_model": "opus",
+  "agents": ["usability"],
+  "allow": ["Edit(/{write_dir}/**)"],
+  "steps": [
+    {"id": "prepare", "run": ["python3", "{plugin}/scripts/usability.py", "prepare"]},
+    {"id": "review", "agents_from": "prepare"},
+    {"id": "check", "run": ["python3", "{plugin}/scripts/usability.py", "check"]}
+  ],
+  "finally": ["python3", "{plugin}/scripts/usability.py", "cleanup"]
+}

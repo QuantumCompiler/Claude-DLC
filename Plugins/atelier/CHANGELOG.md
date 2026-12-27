@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.0
+
+- **Flows.** The routine `atelier:flows` writes `docs/design/flows/<name>.md`: journeys, the screen map and each screen's states, with no invented user. `scripts/docs.py` starts and checks it.
+- **Copy.** The routine `atelier:copy` lists each string of a screen's code with the proposed wording and why, in `docs/design/copy/<name>.md`. It edits no code.
+- **Usability review.** The job `atelier usability-review` ($2) reports whether a person can finish the task, as findings with file and lines, and writes `docs/design/reviews/<name>.md`.
+- `screen-design` writes the flows before the mockups, with a $10 budget; `design-then-build` has $16.
+- `/atelier:design` has rows for flows, usability review and copy.
+
 ## 1.3.0
 
 - **Mockups.** The routine `atelier:mockups` (pack `atelier:mockup`, $6) draws two or three directions for a ticket's screen as standalone HTML files in `docs/design/<n>/`; `scripts/mockup.py` prepares, checks, shows and records them. The copies to open, with Ink's styles inside, are built into `docs/design/<n>/dist/`, since a local page in the browser pane loads no other file.

@@ -143,6 +143,14 @@ class Flow(unittest.TestCase):
         if routine == 'atelier:ui-spec':  # a complete `## Design` in the run's ticket
             ticket_file = next(p for p in self.area if '/tickets/' in p)
             self.put(ticket_file, self.text(ticket_file) + DESIGN)
+        elif routine == 'atelier:flows':  # a flows document that passes the real check
+            path = next(p for p in self.area if p.startswith('docs/design/flows/'))
+            name = path.rsplit('/', 1)[1].removesuffix('.md')
+            source = next(p for p in self.area if '/tickets/' in p)
+            self.put(path, f'# Flows: {name}\n\n## Sources\n- {source}\n\n## Who\nNo user data.\n\n'
+                           '## Journeys\n### Boil\n1. The person opens Today.\n\n## Screen map\n- Today\n\n'
+                           '## States\n### Today\n- Empty: Nothing yet. Add one.\n- Loading: Fetching.\n'
+                           '- Error: Could not load. Try again.\n- Filled: The list.\n')
         elif routine == 'atelier:mockups':  # the two sample directions and a filled README
             readme = next(p for p in self.area if p.startswith('docs/design/') and p.endswith('README.md'))
             folder = readme.rsplit('/', 1)[0]
@@ -321,7 +329,7 @@ class Flow(unittest.TestCase):
         self.assertEqual(state['question']['path'], 'design_choice', self.why(state))
         self.assertNotIn('instead of', flows.find(state['tree'], 'design[1]')['note'])  # screen-design, not ui-spec
         self.assertEqual([x for x in self.log if x.startswith('atelier:')],
-                         ['atelier:ui-spec', 'atelier:mockups'] * 2)
+                         ['atelier:ui-spec', 'atelier:flows', 'atelier:mockups'] * 2)
         self.passed(self.walk(state))
 
     def test_stop_at_the_direction_question_ends_the_run_and_keeps_the_files(self):

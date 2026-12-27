@@ -9,7 +9,7 @@ Orchestra plugin (0.93.0 or later; a dependency in the manifest).
 
 | Command | Does |
 | --- | --- |
-| `/atelier:design` | Design a ticket (writes its `## Design` section on Orchestra), draw mockups to choose between, or review a change's UI code against Ink and the ticket's design. Bare: asks which |
+| `/atelier:design` | Design a ticket (writes its `## Design` section on Orchestra), draw mockups to choose between, write flows or interface wording, review usability, or review a change's UI code against Ink and the ticket's design. Bare: asks which |
 | `/atelier:create` | Add the UI gate to a build routine, or change the design format for this project |
 | `/atelier:info` | Prints the routines, the gate and whether Orchestra can run them, then ends |
 
@@ -34,9 +34,20 @@ The files to open are the self-contained copies `mockup.py build` writes to `doc
 browser pane loads no other file, so the copy carries Ink's styles inside it. They are built output, made again at any
 time from the direction files.
 
-`atelier:screen-design` is a flow whose job is a ticket file: the design, the mockups, then a `choose` step. The session
+`atelier:screen-design` is a flow whose job is a ticket file: the design, the flows, the mockups, then a `choose` step. The session
 opens the directions in the browser pane and asks which to take; you may ask for a change first. The choice is written
 in the ticket's `## Design` (`**Chosen:**` and why), and the other directions stay in the folder.
+
+## Flows, copy and usability review
+
+`atelier:flows` (pack `atelier:design`) writes `docs/design/flows/<name>.md`: the sources it read, who the person is (only
+words quoted from a file, else `No user data.`), the journeys, the screen map and each screen's empty, loading, error and
+filled states. `atelier:copy` writes `docs/design/copy/<name>.md`: each string of a screen's code with its line, the
+proposed wording and why. It edits no code. `docs.py check` checks each after every round.
+
+`atelier usability-review` is a job pack with one reviewer (opus unless you name another family): it reads a flow
+document or a screen's code and reports whether a person can finish the task, as findings with a file and lines, and
+writes `docs/design/reviews/<name>.md`. It fixes nothing, and a run that did not finish is not a pass.
 
 ## The UI gate
 
@@ -65,8 +76,9 @@ findings, is never a pass. It runs in one-turn builds. Alone: `/atelier:design`,
 A design run (`atelier:ui-spec`) stops at **$2**, or at your own limit when that is lower (`playbook.max_usd`, else the
 budget gate's `cap_usd`): no stage starts once that much is spent, though a stage already running finishes. To raise it
 for one run, give `/atelier:design` the flag, for example `/atelier:design ticket 12 --max-usd 5` (`0` removes
-the cap). A mockup run (`atelier:mockups`) stops at **$6** the same way. Inside a flow no flag is taken: the steps keep
-these caps, `screen-design` has $8 in all and `design-then-build` $14. The UI gate runs scripts only and costs nothing.
+the cap). Flows, copy and usability review runs stop at $2 too, and a mockup run (`atelier:mockups`) at **$6**,
+the same way. Inside a flow no flag is taken: the steps keep these caps, `screen-design` has $10 in all and
+`design-then-build` $16. The UI gate runs scripts only and costs nothing.
 
 ## Turning it on
 

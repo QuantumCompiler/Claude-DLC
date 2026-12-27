@@ -276,7 +276,9 @@ def start(root: Path, job: str, files: str, three: bool) -> str:
     git_file(root, DESIGN_BEFORE).unlink(missing_ok=True)
     git_file(root, SNAPSHOT).write_text(json.dumps({"folder": base, "ticket": rel, "directions": list(letters),
                                                     "dirty": dirty(root)}), encoding="utf-8")
-    return ",".join([rel, f"{base}/README.md", *(f"{base}/direction-{x}.html" for x in letters),
+    flows = f"docs/design/flows/ticket-{n}.md"  # the drafter reads it when the flows were written
+    return ",".join([rel, *([flows] if (root / flows).is_file() else []), f"{base}/README.md",
+                     *(f"{base}/direction-{x}.html" for x in letters),
                      f"{base}/vendor/ink/kit.css", f"{base}/vendor/ink/tokens.css"])
 
 
