@@ -54,7 +54,7 @@ def qa(project, ticket, commit: str = 'HEAD', config_file=None, out=None, max_us
     started = time.monotonic()
     result = {'run': None, 'commit': None, 'ticket': str(ticket), 'status': verdict.UNSURE, 'ask': None, 'line': None,
               'reason': None, 'criteria': [], 'findings': [], 'unnamed': [], 'cost': None, 'problems': [],
-              'seconds': 0, 'report': None}
+              'seconds': 0, 'report': None, 'gate': None}
     state = {'out': Path(out).absolute() if out else None, 'budget': None}
     try:
         _qa(result, state, project, ticket, commit, config_file, max_usd, allow_network, asked)
@@ -141,7 +141,8 @@ def _qa(result, state, project, ticket, commit, config_file, max_usd, allow_netw
             result['run'] = one.id
             built = smoke.prepare(one, True)
             if drivable:
-                with gate.slot(f'foundry-qa-{one.id}', os.getpid(), cfg.load_wait_seconds, project=root):
+                with gate.slot(f'foundry-qa-{one.id}', os.getpid(), cfg.load_wait_seconds, project=root) as held:
+                    result['gate'] = held
                     try:
                         _on_simulator(one, built, drivable, reasons, driver, seen, result)
                     finally:

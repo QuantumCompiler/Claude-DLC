@@ -14,7 +14,7 @@ sys.path.insert(0, str(HERE / 'fixtures'))
 
 from qa_stubs import FakeClaude, QaCase  # noqa: E402
 from support import commit, write  # noqa: E402
-from qa_core import Stopped, session  # noqa: E402
+from qa_core import QaError, Stopped, gate, session  # noqa: E402
 
 import qa  # noqa: E402
 
@@ -131,6 +131,19 @@ class SessionTest(QaCase):
         self.assertTrue(result['cost']['stopped_at_cap'])
         self.assertEqual(fake.calls(), [])
         self.assertTrue(Path(result['report']).is_file())
+
+
+class GateTest(unittest.TestCase):
+    def test_what_it_did_is_said_and_a_refusal_stops(self):
+        for answer, said in (({'lease': 'simulator-000000000000', 'off': False}, 'a slot was held'),
+                             ({'lease': None, 'off': True}, 'off'), (None, 'not asked: no Orchestra, or one without `slot`')):
+            with mock.patch.object(gate, '_engine', return_value=answer):
+                with gate.slot('o', 1, 0) as held:
+                    self.assertEqual(held, said)
+        with mock.patch.object(gate, '_engine', return_value={'lease': None, 'off': False, 'reason': 'busy'}):
+            with self.assertRaisesRegex(QaError, 'busy'):
+                with gate.slot('o', 1, 0):
+                    self.fail('ran past a refusal')
 
 
 if __name__ == '__main__':

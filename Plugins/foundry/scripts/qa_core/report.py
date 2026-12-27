@@ -24,6 +24,8 @@ def markdown(result: dict) -> str:
              f'- Commit: {code(result.get("commit") or "none")}',
              f'- Ticket: {code(result.get("ticket") or "")}',
              f'- Took: {result.get("seconds", 0)} s']
+    if result.get('gate'):
+        lines.append(f'- Resource gate: {code(result["gate"])}')
     if result.get('reason'):
         lines.append(f'- Reason: {code(result["reason"])}')
     lines += ['', '## Criteria']

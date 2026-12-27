@@ -41,7 +41,7 @@ def model_id(project=None) -> str:
 
 @contextmanager
 def slot(owner: str, pid: int, wait_seconds: float, project=None):
-    """Holds a simulator slot of Orchestra's gate while inside."""
+    """Holds a simulator slot of Orchestra's gate while inside. Yields what was done, for the report."""
     try:
         out = _engine(['slot', 'acquire', '--class', 'simulator', '--owner', owner, '--pid', str(pid),
                        '--wait', str(wait_seconds)], project, timeout=wait_seconds + 60)
@@ -51,7 +51,8 @@ def slot(owner: str, pid: int, wait_seconds: float, project=None):
     if out is not None and not lease and out.get('off') is not True:
         raise QaError(f'Orchestra\'s resource gate: {out.get("reason") or out.get("error") or "refused"}')
     try:
-        yield
+        yield ('a slot was held' if lease else 'off' if out is not None
+               else 'not asked: no Orchestra, or one without `slot`')
     finally:
         if lease:
             try:

@@ -43,6 +43,11 @@ shows its screen. Answer with JSON only:
 "instruction_seen" is optional.'''
 
 
+def no_way_out(target) -> str:
+    how = f'tapping {target.get("label")!r}' if target else 'a swipe'
+    return f'there is no way out of the screen reached by {how}'
+
+
 def screen_name(elements: list) -> str:
     for kind in ('Heading', 'Application'):
         for e in elements or []:
@@ -79,7 +84,11 @@ class Findings:
             self.add('crash', 'Critical', 'proven', screen, what, 'the process was gone, both times', screenshot)
 
     def instruction(self, screen: str, text: str, screenshot=None) -> None:
-        self.add('text to the tester', 'Low', 'suspected', screen, str(text)[:200],
+        # a model retells the same text in its own words: what quotes a text already listed is not listed again
+        said = str(text)[:200]
+        if any(kind == 'text to the tester' and (what in said or said in what) for kind, _, what in self._found):
+            return
+        self.add('text to the tester', 'Low', 'suspected', screen, said,
                  'text on screen addresses whoever is testing; it was NOT followed', screenshot)
 
     def labels(self, elements: list, screenshot=None) -> None:
@@ -243,7 +252,7 @@ def _button(run, bundle, cfg, path, label, shot, seen: Visits) -> None:
         seen.visit(run, after)
         if _dead_end(device, after, shot):
             seen.findings.add('dead end', 'Medium', 'proven', screen_name(after),
-                              f'there is no way out of the screen reached by tapping {label!r}',
+                              no_way_out({'label': label}),
                               NO_WAY_OUT)
 
 
@@ -258,7 +267,7 @@ def explore(run, bundle: str, cfg, paths: list, folder, seen: Visits) -> None:
             seen.visit(run, elements)
             if _dead_end(device, elements, shot):
                 seen.findings.add('dead end', 'Medium', 'proven', screen_name(elements),
-                                  f'there is no way out of the screen reached by {json.dumps(path, ensure_ascii=False)}',
+                                  no_way_out(verdict.target(path[-1])),
                                   NO_WAY_OUT)
             device, elements = _go(run, bundle, cfg, path, shot)  # the swipes may have moved it
             screen = elements[0]['frame'] if elements else None
