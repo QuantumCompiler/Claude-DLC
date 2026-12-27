@@ -92,6 +92,7 @@ Arguments:
 | `--max-usd <dollars>` | A hard budget for this run's stages. No stage starts once the run has spent that much, and each headless stage starts with at most what is left: the run ends with the outcome `budget` and its report (it can end slightly over; see Run limits). Default: `playbook.max_usd` (0, no limit). A run whose cost is unknown (a stage session with no readable record, or prices that cannot be read) is stopped too, as `stopped (budget)`: an unknown cost is never counted as nothing |
 | `--confirm-step-up` | Pause before the step-up to the session's model and ask. Default: `playbook.confirm_step_up` (off) |
 | `--owns enforce` | With a persona's routine: the run fails when it changes a file outside the persona's `owns` and the files you named, whatever `personas.owns_mode` says |
+| `--fix-levels <level,level>` | With a review gate: also send Foundry findings at these levels (`critical`, `medium`, `low`) back to a fix round, on top of `playbook.counsel_fix_levels`. It only adds levels |
 | `--check-timeout <seconds>` | Each check command is stopped after this long and counts as failed. Default: `playbook.check_timeout_s` (1800) |
 
 **Run limits.** `playbook.max_usd` (or `--max-usd`) is the dollar budget: before each stage the runner prices the run's headless stages so far, and a stage that would start at or after the budget is not started; the run ends cleanly, the report says `Why: budget: ...` and shows the spend. Each headless stage starts with at most what is left (`--max-budget-usd`), which Claude Code checks between turns against its own estimate, so a call can end slightly over its limit and the run can end slightly over its cap. A stage stopped at it is not tried again, and a failed attempt's cost counts. Stages run inside the calling session (`playbook.one_turn` off, or no `claude` on PATH) cannot be cut off: there the cap is checked only between stages. `playbook.confirm_step_up` (or `--confirm-step-up`) makes the run pause before the step-up: `implement-wait` prints `PAUSED` and the question, the caller asks the user (a conductor asks the person it works for), then runs `implement-confirm --session <id> --yes` (the run goes on) or `--no` (it ends before the step-up). `--max-rounds` is the per-run fix-round limit; `drive()` also takes `max_usd`, `max_fix_rounds` and `confirm_step_up`. A project file can tighten `playbook.max_usd` and `playbook.confirm_step_up`, but loosening them waits for your yes, as for a gate. `playbook.limits(state)` returns every limit and its use (budget, spend, fix rounds left, step-up and pause) for gates and status views to read.
@@ -177,6 +178,7 @@ An **implementation routine** is a TOML file:
 | `check` | Required. The check commands |
 | `check_timeout`, `max_rounds` | Like `--check-timeout` and `--max-rounds` |
 | `review_gate` | `"foundry <routine>"` (`"counsel-review <routine>"` still works): Foundry reviews the change, its `review` job run on Orchestra's engine. More lines (or `;`) add a persona's gate after it, such as `atelier ui-review`: the persona must list the routine under `gates` in its `persona.json` and have a job pack of that name. Critical and medium findings go back to a fix round, low ones only warn; a gate that cannot run or returns no findings is never a pass. One-turn builds only |
+| `gate_fix_levels` | Levels of Foundry findings that also go back to a fix round, such as `["medium"]`. Like `--fix-levels`, it adds to `playbook.counsel_fix_levels` and never removes a level; the setting, this key and the flag add up |
 | `notes` | A paragraph put before the job |
 | `files` | Paths every implementation of it includes |
 | `inventory` | `"run"` (default) or `"skip"` for small implementations |
@@ -202,7 +204,8 @@ or flow routine (`run`), one headless agent following an implementation skill (`
 (`for_each = "<step>.outputs"`) and carry on after a failure (`on_fail = "continue"`); `{name}`, `{item}`,
 `{<step>.outputs}`, `{<step>.answer}` and `{<step>.result}` (what a check printed, or a pack's result) fill its `input`, `ask` and `check` (passed as environment variables there).
 `unless = "<input>"` leaves a step out when that input is yes, and `optional = true` leaves a `run` or `pack` step out when
-its persona or routine is not there; such a step is `not run`, never `pass`. The flow and every
+its persona or routine is not there; such a step is `not run`, never `pass`. A flow's `gate_fix_levels` adds its
+levels to the review gate of every implementation step below it, nested flows included. The flow and every
 routine it reaches are checked before anything runs (`routines check`), except that a persona's flow may run a bare routine name that
 no file gives: the project writes that one itself, and starting the flow refuses it until it does. Run one with `/orchestra:conduct flow <routine>
 [key=value ...]` (`flow-start`, `flow-wait`, `flow-resume`, `flow-stop`, `flow-report` in `scripts/orchestra.py`); the

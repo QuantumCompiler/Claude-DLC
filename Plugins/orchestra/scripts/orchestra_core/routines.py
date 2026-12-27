@@ -26,7 +26,7 @@ NAME_RE = re.compile(r"[A-Za-z0-9_.-]+")
 
 BUILD_KEYS = {"name": str, "kind": str, "description": str, "skills": list, "check": list, "check_timeout": int,
               "max_rounds": int, "review_gate": str, "notes": str, "files": list, "inventory": str, "review": str,
-              "job_drop_sections": list, "pack": str, "owns": str}
+              "job_drop_sections": list, "pack": str, "owns": str, "gate_fix_levels": list}
 CONDUCT_KEYS = {"name": str, "kind": str, "description": str, "unit": str, "persona": str, "title_pattern": str,
                 "unit_skill": str,
                 "build_routine": str, "implementation_routine": str, "keep_finished": bool, "conductor_does_no_work": bool,
@@ -37,7 +37,7 @@ CONDUCT_KEYS = {"name": str, "kind": str, "description": str, "unit": str, "pers
 UNIT_KEYS = {"name": True, "folder": False, "title": False, "persona": False, "build_routine": False, "implementation_routine": False}
 STANDING_KEYS = {"name": True, "covers": True}
 # A flow routine: its own keys, and the keys of one [[step]] table.
-FLOW_KEYS = ("name", "kind", "description", "budget_usd", "owns", "step")
+FLOW_KEYS = ("name", "kind", "description", "budget_usd", "owns", "gate_fix_levels", "step")
 STEP_KEYS = ("id", "run", "else_run", "agent", "check", "ask", "options", "options_from", "needs", "for_each", "input",
              "tier", "on_fail", "check_timeout", "pack", "unless", "optional")
 STEP_DOES = ("run", "agent", "check", "ask", "pack")
@@ -238,6 +238,7 @@ def parse_routine(text: str, path: Path | None = None) -> dict:
         if data.get("review", "run") not in ("run", "skip"):
             raise RoutineError(f"'review' in routine {data['name']!r} is 'run' or 'skip'{where}.")
         _owns_key(data, where)
+        _gate_fix_levels_key(data, where)
         if "max_rounds" in data and not 1 <= data["max_rounds"] <= 6:
             raise RoutineError(f"'max_rounds' in routine {data['name']!r} must be between 1 and 6{where}.")
         if "check_timeout" in data and not 30 <= data["check_timeout"] <= 4 * 3600:
@@ -270,6 +271,18 @@ def _owns_key(data: dict, where: str) -> None:
         raise RoutineError(f"'owns' in routine {data['name']!r} can only be \"enforce\"{where}.")
 
 
+def _gate_fix_levels_key(data: dict, where: str) -> None:
+    """A routine can add levels to those that send a change back from the Foundry gate (playbook.gate_fix_levels)."""
+    if "gate_fix_levels" not in data:
+        return
+    from . import playbook  # late: playbook imports this module
+
+    value = data["gate_fix_levels"]
+    if not isinstance(value, list) or not all(x in playbook.LEVELS for x in value):
+        raise RoutineError(f"'gate_fix_levels' in routine {data['name']!r} must be a list of "
+                           f"{', '.join(playbook.LEVELS)}{where}.")
+
+
 def _parse_flow(data: dict, where: str) -> None:
     """A flow routine's keys and its [[step]] tables; fills in each step's defaults."""
     name = data["name"]
@@ -282,6 +295,7 @@ def _parse_flow(data: dict, where: str) -> None:
     if not NAME_RE.fullmatch(name):
         raise RoutineError(f"A routine needs a name of letters, digits, '-', '_' or '.'{where}.")
     _owns_key(data, where)
+    _gate_fix_levels_key(data, where)
     if "budget_usd" in data:
         b = data["budget_usd"]
         if isinstance(b, bool) or not isinstance(b, (int, float)) or not b > 0:
@@ -769,6 +783,11 @@ def listing(project: Path | None, data_dir: Path) -> str:
     return "\n".join(lines)
 
 
+def _show_fix_levels(r: dict) -> list[str]:
+    levels = r.get("gate_fix_levels")
+    return [f"  gate adds      {', '.join(levels)} (to playbook.counsel_fix_levels)"] if levels else []
+
+
 def show(name: str, project: Path | None, data_dir: Path, files: list[str] | None = None) -> str:
     # The extra tools a Drafter gets for the persona activity of the same name.
     pid = persona_of(name)
@@ -798,6 +817,7 @@ def show(name: str, project: Path | None, data_dir: Path, files: list[str] | Non
         return "\n".join(lines)
     if r["kind"] == "flow":
         lines.append(f"  budget         {('$' + str(r['budget_usd'])) if 'budget_usd' in r else '(flows.budget_usd)'}")
+        lines += _show_fix_levels(r)
         lines += ["", "Steps:"]
         for s in r["step"]:
             if "run" in s:
@@ -835,6 +855,7 @@ def show(name: str, project: Path | None, data_dir: Path, files: list[str] | Non
               f"  fix rounds     {r.get('max_rounds', '(settings)')}",
               f"  inventory      {r.get('inventory', 'run')}",
               f"  review gate    {r.get('review_gate') or '(none: Orchestra reviews)'}"]
+    lines += _show_fix_levels(r)
     if r.get("files"):
         lines.append(f"  files          {', '.join(r['files'])}")
     if r.get("job_drop_sections"):

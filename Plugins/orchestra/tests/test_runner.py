@@ -517,6 +517,7 @@ CRIT = {"level": "critical", "title": "clamp ignores lo > hi", "file": "Sources/
         "end_line": 1, "blurb": "No error when lo > hi.", "evidence": ["no guard"], "skills": ["bugs"]}
 LOW = {"level": "low", "title": "name could be clearer", "file": "Sources/Sampler.swift", "start_line": 1,
        "end_line": 1, "blurb": "Minor.", "skills": ["project-rules"]}
+MEDIUM = {**CRIT, "level": "medium", "title": "clamp is not documented"}
 
 
 class GateTest(unittest.TestCase):
@@ -593,6 +594,57 @@ class GateTest(unittest.TestCase):
         text = pb.report(st, self.data, None)
         self.assertIn("Review gate: Foundry sovereign, 2 review(s), last run2: passed after fixing 1 finding(s)", text)
         self.assertIn("Low: Sources/Sampler.swift:1-1 name could be clearer", text)
+
+    def restart(self, *argv, setting=("critical",)):
+        """Replace the run of setUp by one started with these arguments and this fix-levels setting."""
+        self.st = pb.start_build(self.data, "s1", self.repo, list(argv),
+                                 {**SETTINGS, "playbook.counsel_fix_levels": list(setting), "playbook.counsel_max_reviews": 3})
+
+    def drive_medium(self):
+        """A run whose first gate finds one medium issue and whose next finds nothing."""
+        return runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.agent, gate_fn=self.gate([MEDIUM], []))
+
+    def assert_medium_fixed(self, st):
+        self.assertEqual(st["gate"]["fix_levels"], ["critical", "medium"])
+        self.assertEqual(self.modes, ["inventory", "draft", "fix"])
+        self.assertIn("clamp is not documented", self.prompts[-1])
+        self.assertTrue(pb.passed(st), st["outcome"])
+
+    def test_without_a_key_a_medium_finding_does_as_the_setting_says(self):
+        st = self.drive_medium()
+        self.assertEqual(st["gate"]["fix_levels"], ["critical"])
+        self.assertEqual(self.modes, ["inventory", "draft"])
+        self.assertTrue(pb.passed(st), st["outcome"])
+
+    def test_the_flag_sends_a_medium_finding_to_a_fix_round(self):
+        self.restart("--rules", str(self.base / "rules.md"), "--fix-levels", "medium")
+        self.assert_medium_fixed(self.drive_medium())
+
+    def test_the_routine_key_sends_a_medium_finding_to_a_fix_round(self):
+        (self.data / "routines").mkdir()
+        (self.data / "routines" / "strict.toml").write_text(
+            'check = ["grep -q clamp Sources/Sampler.swift"]\nreview_gate = "foundry sovereign"\n'
+            'gate_fix_levels = ["medium"]\n')
+        (self.base / "job.md").write_text("# Add clamp\n\nAdd a clamp option.\n")
+        self.restart("--routine", "strict", "--job", str(self.base / "job.md"), "--files", "Sources/Sampler.swift")
+        self.assert_medium_fixed(self.drive_medium())
+
+    def test_naming_fewer_levels_than_the_setting_removes_none(self):
+        self.restart("--rules", str(self.base / "rules.md"), "--fix-levels", "critical",
+                     setting=("critical", "medium"))
+        self.assert_medium_fixed(self.drive_medium())
+
+    def test_fix_levels_add_up_in_level_order(self):
+        setting = {"playbook.counsel_fix_levels": ["low"]}
+        self.assertEqual(pb.gate_fix_levels(setting, ["medium"], ["critical", "low"]), ["critical", "medium", "low"])
+        self.assertEqual(pb.gate_fix_levels(setting, [], []), ["low"])
+
+    def test_a_bad_fix_levels_value_is_refused(self):
+        for bad in ("high", "", "medium,", "Medium"):
+            with self.subTest(bad=bad), self.assertRaisesRegex(pb.PlaybookError, "--fix-levels"):
+                pb.parse_build_args(["--rules", "r.md", "--fix-levels", bad])
+        self.assertEqual(pb.parse_build_args(["--rules", "r.md", "--fix-levels=medium, low"])["fix_levels"],
+                         ["medium", "low"])
 
     def test_still_blocked_after_the_last_review_fails(self):
         st = runner.drive(self.data, "s1", self.st["run_id"], agent_fn=self.agent,
