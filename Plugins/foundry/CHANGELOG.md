@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.1
+
+- **The QA sweep works on an iPhone Duo**, where every size was "not checked". Open, a Duo gives the app's frame turned sideways; the screen is now read from the group under it that has the screenshot's shape. A screen whose title comes back as plain text after a hinge move or an appearance change is taken as the same screen, when the title is the highest text, no new heading is there and the rest agrees.
+
 ## 0.32.0
 
 - **A QA run revisits the screens it reached** on iPhone light, dark and at an accessibility text size, and on iPhone Duo closed and open, light and dark, in simulators of its own. It keeps the elements and a screenshot of each, with no model call; findings from them come later. What could not be shown is listed as not checked, with the reason. `sweep = false` in `qa.toml` turns it off.
