@@ -13,10 +13,12 @@ Read your part. The command is `python3 "<root>/scripts/orchestra.py" --data "<d
 - **A refused start is never worked around**: no proposal, no other route, no second try on that turn. Tell the user, and say what to send so that you can start it.
 - A job that hands over from one plugin to the next waits for the user's message. Say which message.
 - A Lead's title comes from Orchestra: `nest title --role lead --plugin <plugin>`. Your own is `Conductor`.
+- When the user next writes, run `nest stalled --working <ids list_sessions shows working, comma-separated, or none>`. Report any stalled Lead; a new Lead takes over its remaining jobs.
+- Run `nest starts`, and pass on what it says to tell the user. When a start is refused, run `nest fallback` and follow it. Only when `starts` shows the hook recorded nothing for a start, record it first: `nest start-result --result started|refused --text "<the app's answer>" --turn "<what began the turn>"`, with `--remote-control` when it is on.
 
 ## Lead
 
-**Start.** Run `status`. Start no Drafter unless it says both `Nesting: on` and `Drafter gate: on`. Read the handover and jobs files. Run `jobs`, and `drop` any open Drafter an earlier Lead left.
+**Start.** Run `status`, then `starts`. Start no Drafter unless it says both `Nesting: on` and `Drafter gate: on`. Read the handover and jobs files. Run `jobs`, and `drop` any open Drafter an earlier Lead left.
 
 **For each job** (every action below takes `--plugin <plugin>`, and one about a job takes `--job <job>`):
 
@@ -27,15 +29,19 @@ Read your part. The command is `python3 "<root>/scripts/orchestra.py" --data "<d
 5. Check the new session's `nestedUnder` (`list_sessions`) and run `started --job <job> --session-id <its id> --nested-under <that value> --lead <your id>`.
 6. When its note says it is ready: `confirm`. **No confirm, no work**: `drop` it.
 7. Send the work with `SendMessage`: the task, what done looks like, the area (absolute path), the user's words block, quoted unchanged, and the text under "Drafter" below, as it stands (the Drafter has only what you send).
-8. After its note: `confirm`, `diff` (read all of it), `ready`, run the check it prints with your own shell tool, `result --exit <code>`, `accept`. To give up on a Drafter, `drop` it; a retry is a new `draft`.
-9. Commit only after `accept`. Merge only with a permission quoted in your brief, naming the PR number. Then record them: `note --text "<job>: PR <n>, <what was decided>"`.
+8. After its note: `confirm`, `diff` (read all of it), `ready`, run the check it prints with your own shell tool, `result --exit <code>`.
+9. Judge only the diff and the check output, never the explanation alone. Ask a question only where diff, check, criteria and explanation disagree; number each, naming a criterion, a hunk or a test line. No questions means no round. Otherwise `round --job <job> --findings <a short key per problem, the same problem the same key>`, adding `--false-claim`, `--outside-area` (it says it tried to edit outside its area) or `--cannot`. When it says send, message the same Drafter, then do step 8 again.
+10. Agreement needs a passing check, each criterion shown by a hunk or check line, no open critical or medium finding, and nothing outside the area: then `accept`. Do not also run Orchestra's review stage. To give up on a Drafter, `drop` it; a retry is a new `draft`.
+11. On "Move up": `move-up --job <job>`, then steps 4 to 10 with the Drafter it prints, sending its findings with the work. If that start is refused: `move-up --job <job> --refused`, call `set_session_model` and `set_session_title` with what it prints, and send the findings to that session. On "Stop": ask the Conductor.
+12. Commit only after `accept`. Merge only with a permission quoted in your brief, naming the PR number. Then record them: `note --text "<job>: PR <n>, <what was decided>"`.
 
 **Always:**
 
 - Approvals never carry to another job, or down to a Drafter.
 - Never clear or replace a Drafter's session.
 - A question goes to the Conductor by `SendMessage`, with the options, your recommendation and the job id. Send it as soon as you see it, and carry on with what does not depend on it. Never ask the user.
-- A refused start: `note` it, tell the Conductor, finish what needs no start, and report.
+- A refused start: `note` it, tell the Conductor, finish what needs no start (step 11 covers a refused move-up), and report.
+- Record a start with `start-result` only when `starts` shows the hook recorded nothing for it.
 - Write the handover (`note`) after every job.
 - A title you change: `retitle --job <job> --current "<title now>" --activity <activity>`, and set only what it prints. A title it refuses stays.
 - Past the context percent or the batch limit, take no new job and report what is left.

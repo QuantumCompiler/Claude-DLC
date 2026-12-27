@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.89.0
+
+- **Drafter rounds, moving up to Sonnet, and noticing app changes** (with `nest.enabled`). `nest round` counts the rounds a Lead sends one Drafter, up to `nest.max_rounds`, and says when a Haiku Drafter's job moves up (`nest move-up`) or the Lead asks the conductor. A new hook records each `start_session` attempt; `nest starts`, `nest start-result` and `nest fallback` say what the attempts mean, and after a new app version a Lead takes few jobs. `nest stalled` lists unfinished jobs with no working session. See the README, Leads and Drafters.
+
 ## 0.88.0
 
 - **Leads and Drafters, off by default.** With `nest.enabled`, the conductor starts one Lead per plugin for each release or job, and the Lead directs Drafter sessions that only edit files. `orchestra.py nest` keeps the jobs and handover files, builds the titles, and accepts a Drafter's work only when its diff was printed, the check passed and nothing outside its area changed. New settings `nest.*`. Without the setting, conducting is as before. See the README, Leads and Drafters.

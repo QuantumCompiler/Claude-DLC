@@ -54,6 +54,7 @@ plan_limit = _Lazy("plan_limit")
 pb = _Lazy("playbook")
 resource = _Lazy("resource")
 stages = _Lazy("stages")
+starts = _Lazy("starts")
 
 
 def emit(event: str, **fields) -> None:
@@ -876,7 +877,13 @@ def _concurrency_start(ctx: Ctx) -> list:
     return lines
 
 
-HANDLERS = {"session-start": session_start, "pre-agent": pre_agent, "post-agent": post_agent, "post-read": post_read,
+def post_start(ctx: Ctx) -> None:
+    """Record an attempt to start a session, while nesting is on."""
+    if ctx.settings["enabled"] and ctx.settings["nest.enabled"]:
+        starts.from_hook(ctx.data_dir, ctx.payload)
+
+
+HANDLERS = {"post-start": post_start, "session-start": session_start, "pre-agent": pre_agent, "post-agent": post_agent, "post-read": post_read,
             "pre-read": pre_read, "post-edit": post_edit, "post-bash": post_bash,
             "post-bash-failure": post_bash_failure, "subagent-stop": subagent_stop, "pre-gate": pre_gate,
             "user-prompt": user_prompt, "post-question": post_question, "pre-resource": pre_resource, "stop": release_session,
@@ -935,6 +942,8 @@ def main() -> int:
                              "Details are in hook-errors.log in Orchestra's data folder.")
         except Exception:
             pass
+    if kind == "post-start":  # it only records: nothing is said to the user or the model
+        return 0
     for part, what in _failed:
         try:
             if pycheck.first_time(session, f"failed:{part}"):

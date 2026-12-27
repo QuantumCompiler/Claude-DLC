@@ -198,7 +198,7 @@
     },
     "nest.max_rounds": {
       "default": 2,
-      "comment": "Leads and Drafters: how many rounds of fixes a Lead sends one Drafter. Not used yet."
+      "comment": "Leads and Drafters: how many rounds of fixes a Lead sends one Drafter. After them a Haiku Drafter's job moves up to Sonnet, and any other asks the conductor."
     },
     "nest.parallel_drafters": {
       "default": 1,

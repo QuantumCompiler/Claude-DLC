@@ -1191,6 +1191,15 @@ def main(argv: list[str] | None = None) -> int:
     for flag in ("--plugin", "--job", "--ticket", "--name", "--activity", "--area", "--check", "--session-id",
                  "--nested-under", "--lead", "--branch", "--pr", "--text", "--current"):
         p.add_argument(flag)
+    p.add_argument("--findings", help="with round: a short key for each problem, comma-separated")
+    p.add_argument("--false-claim", action="store_true", help="with round: the Drafter's note claimed what is not so")
+    p.add_argument("--outside-area", action="store_true", help="with round: it says it tried to edit outside its area")
+    p.add_argument("--cannot", action="store_true", help="with round: it says it cannot do the job")
+    p.add_argument("--refused", action="store_true", help="with move-up: the app refused the new start")
+    p.add_argument("--result", choices=["started", "refused"], help="with start-result")
+    p.add_argument("--turn", choices=list(nest.starts.TURNS), help="with start-result: what began the turn")
+    p.add_argument("--remote-control", action="store_true", help="with start-result: Remote Control was on")
+    p.add_argument("--working", help="with stalled: the working sessions' ids, comma-separated, or none")
     p.add_argument("--role", choices=["conductor", "lead", "drafter"], help="with title")
     p.add_argument("--jobs", dest="jobs_file", help="with lead-brief: the jobs, a JSON file")
     p.add_argument("--number", type=int, default=1, help="with title: which Drafter with this activity")
