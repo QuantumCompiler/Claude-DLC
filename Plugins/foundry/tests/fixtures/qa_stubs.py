@@ -13,7 +13,7 @@ from pathlib import Path
 from support import DataDirCase, commit, make_repo, write
 
 SCRIPT = r'''
-import fcntl, json, os, plistlib, subprocess, sys, time, uuid
+import fcntl, json, os, plistlib, struct, subprocess, sys, time, uuid, zlib
 from contextlib import contextmanager
 
 STATE = @STATE@
@@ -197,6 +197,31 @@ def node(kind, label, frame, children=()):
             'frame': dict(zip(('x', 'y', 'width', 'height'), frame)), 'children': list(children)}
 
 
+def verify_tree(tapped):
+    """The app under `qa.py verify`: a tap brings up `Done`."""
+    inside = [node('Heading', 'Home', (20, 100, 200, 30)), node('Button', 'Go', (20, 150, 80, 40))]
+    if tapped:
+        inside.append(node('StaticText', 'Done', (20, 220, 100, 30)))
+    return node('Application', 'App', (0, 0, 400, 800), inside)
+
+
+def verify_png(path, tree):
+    """A white screen with a black mark in the middle of each element."""
+    rows = [bytearray(b'\xff' * 1200) for _ in range(800)]
+    for e in tree['children']:
+        f = e['frame']
+        x, y = f['x'] + f['width'] // 2, f['y'] + f['height'] // 2
+        for row in rows[y - 3:y + 3]:
+            row[(x - 5) * 3:(x + 5) * 3] = bytes(30)
+
+    def chunk(kind, data):
+        return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+
+    with open(path, 'wb') as f:
+        f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 400, 800, 8, 2, 0, 0, 0))
+                + chunk(b'IDAT', zlib.compress(b''.join(b'\0' + bytes(r) for r in rows))) + chunk(b'IEND', b''))
+
+
 def axe():
     if ARGS[0] == '--version':
         version = switch('axe_version', '2.3.0')
@@ -209,8 +234,23 @@ def axe():
     with state() as s:
         device(s, udid)
         front, tapped = s['front'], s['tapped']
+    verify = front != CHECK and switch('verify')
     if command == 'doctor':
         fail('doctor')
+    elif command == 'describe-ui' and verify:
+        tree = verify_tree(tapped)
+        if '--point' not in ARGS:
+            print(json.dumps([tree]))
+            return
+        x, y = (float(v) for v in arg_after('--point').split(','))
+        for e in tree['children']:
+            f = e['frame']
+            if f['x'] <= x <= f['x'] + f['width'] and f['y'] <= y <= f['y'] + f['height']:
+                print(json.dumps(e))
+                return
+        die('stub: nothing there')
+    elif command == 'screenshot' and verify:
+        verify_png(arg_after('--output'), verify_tree(tapped))
     elif command == 'describe-ui':
         if front == CHECK:
             inside = [node('StaticText', 'QA check tapped' if tapped else 'QA check ready', (10, 10, 100, 20)),
@@ -222,7 +262,7 @@ def axe():
     elif command == 'tap':
         with state() as s:
             s['taps'].append([front] + ARGS[1:])
-            if front == CHECK and not s['switches'].get('tap_dead'):
+            if (front == CHECK and not s['switches'].get('tap_dead')) or verify:
                 s['tapped'] = True
     elif command == 'screenshot':
         picture(arg_after('--output'))

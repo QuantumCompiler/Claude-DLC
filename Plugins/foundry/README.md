@@ -396,13 +396,24 @@ Findings whose file or lines don't exist are dropped before you see them, and ov
 
 `scripts/qa.py` is the first part of QA for iOS apps ([design](../../docs/foundry-qa-design.md)). It builds a commit in a
 clone outside the project, makes a simulator of its own, installs and launches the app, and deletes both afterwards. It
-calls no model, so it costs nothing. `/foundry:run qa` comes later and will judge a ticket's criteria.
+calls no model, so it costs nothing. `/foundry:run qa` comes later.
 
 ```bash
 python3 scripts/qa.py check                      # is AXe usable?
 python3 scripts/qa.py smoke --project <folder>   # build HEAD, launch it, read the screen
+python3 scripts/qa.py verify --project <folder> --plan plan.json   # judge a plan's criteria
 python3 scripts/qa.py cleanup                    # remove what a dead run left
 ```
+
+**Verdicts.** `verify` takes each criterion from a fresh launch: the way to its screen, the state to confirm, the steps,
+and what must then be seen (`sample/qa/plan.json` is an example). A **pass** needs the starting state confirmed, the
+expected thing not there before, and then there on the named screen for 3 seconds, up to the last look. Seen means: in
+the accessibility tree, on screen, answering a hit test, and with something drawn in its place in the screenshot. A
+**fail** must happen twice. Everything else is **could not check**: a picture, a step by position, an ambiguous name,
+text a canvas draws, something a scroll after a tap brings into view that was there anyway, something said to be gone
+after a swipe. A pass can still be wrong in two cases: a picture or drawing with no accessibility element lies over the
+thing, or it goes away after more than 3 seconds. `python3 sample/qa/app/make.py <new folder>` makes the sample app a
+project to try it on.
 
 It needs a Mac with Xcode and Python 3.11. Taps need [AXe](https://www.axe-cli.com) 2.3 up to 3.0, which you install
 (`brew install cameroncooke/axe/axe`); Foundry runs it and never bundles it. Without it, or when a tap on Foundry's own

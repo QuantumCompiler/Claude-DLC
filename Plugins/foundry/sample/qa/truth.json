@@ -1,0 +1,21 @@
+{
+ "inbox-refresh": "broken",
+ "inbox-sync": "holds",
+ "reports-export": "broken",
+ "timer-finish": "holds",
+ "cart-add": "broken",
+ "wishlist-add": "holds",
+ "plans-subscribe": "broken",
+ "orders-details": "holds",
+ "legal-terms": "broken",
+ "legal-help": "holds",
+ "account-save": "broken",
+ "account-activate": "holds",
+ "checkout-pay": "broken",
+ "editor-delete": "broken",
+ "editor-draft": "broken",
+ "editor-load": "broken",
+ "editor-archive": "broken",
+ "stats-chart": "picture",
+ "stats-title": "holds"
+}
