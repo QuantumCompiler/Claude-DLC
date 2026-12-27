@@ -131,6 +131,8 @@ class TableTest(unittest.TestCase):
         self.assertEqual([(c.name, " ".join(s.argv[:2])) for c in ci.CHECKS for s in c.steps if s.node],
                          [("ink", "npm ci"), ("ink", "npm run"), ("orchestra typecheck", "npm ci")])
         self.assertEqual(ci.TIMEOUT, 900)
+        self.assertEqual([(c.name, s.parts) for c in ci.CHECKS for s in c.steps if s.parts],
+                         [("plugin tests (foundry)", 6)])
 
     def test_workflow_files_are_all_in_the_table(self):
         self.assertEqual(workflow_gaps(ROOT / ".github" / "workflows"), [])
@@ -591,6 +593,105 @@ class Fixture(unittest.TestCase):
             code = ci.main([str(w) for w in words])
         self.assertEqual(list(self.runs.iterdir()), [], "a run folder was left")
         return code, out.getvalue(), err.getvalue()
+
+
+def module(body: str = "pass", setup: str = "") -> str:
+    """A test file with one test that runs `body`."""
+    return (f"import os, time, unittest\n{setup}\nclass T(unittest.TestCase):\n"
+            f"    def test_it(self):\n        {body}\n")
+
+
+class PartsTest(Fixture):
+    """A step whose test files run side by side."""
+    one, assert_status = RunTest.one, RunTest.assert_status
+
+    def parts(self, files, status, parts=2):
+        """Run these files of Plugins/p/tests in parts; (the saved result, the check's log)."""
+        step = ci.Step(("python3", "-m", "unittest", "discover", "-s", "tests"), "Plugins/p", parts=parts)
+        head = self.branch({f"Plugins/p/tests/{name}": text for name, text in files.items()})
+        saved = self.one(ci.Check("parts", ("Plugins/**",), (step,)), head)
+        log = (Path(saved["logs"]) / "parts.log").read_text()
+        self.assertEqual(saved["checks"][0]["status"], status, log)
+        self.assert_status(saved, status)
+        return saved, log
+
+    def test_every_file_runs_and_the_totals_match(self):
+        two = module() + "    def test_more(self):\n        pass\n"
+        files = {"test_a.py": module(), "test_b.py": two, "test_c.py": module(),
+                 "sub/__init__.py": "", "sub/test_d.py": module(), "helper.py": "X = 1\n"}
+        _, log = self.parts(files, "pass")
+        self.assertIn("parts: 4 of 4 files, 5 of 5 tests", log)
+        for name in ("test_a.py", "test_b.py", "test_c.py", "test_d.py"):
+            self.assertEqual(log.count(f"-p {name}  (in Plugins/p)"), 1, log)
+
+    def test_a_file_that_skips_itself_still_counts(self):
+        skip = "import unittest\nraise unittest.SkipTest('not here')\n"
+        _, log = self.parts({"test_a.py": module(), "test_b.py": skip}, "pass")
+        self.assertIn("parts: 2 of 2 files, 2 of 2 tests", log)
+
+    def test_a_failing_test_in_one_part(self):
+        files = {"test_a.py": module("self.fail('broken-here')"), "test_b.py": module()}
+        saved, log = self.parts(files, "fail")
+        self.assertIn("test_a.py: exit code 1", saved["checks"][0]["detail"])
+        self.assertGreater(log.index("broken-here"), log.index("-p test_b.py"))  # failures come last
+
+    def test_a_part_that_runs_fewer_tests_than_were_found(self):
+        more = ("\nclass U(unittest.TestCase):\n    @classmethod\n    def setUpClass(cls):\n"
+                "        raise unittest.SkipTest('no')\n    def test_u(self):\n        pass\n")
+        saved, _ = self.parts({"test_a.py": module() + more}, "fail")
+        self.assertIn("ran 1 of 2 tests", saved["checks"][0]["detail"])
+
+    def test_a_part_that_says_nothing(self):
+        saved, log = self.parts({"test_a.py": module("os._exit(0)"), "test_b.py": module()}, "fail")
+        self.assertIn("did not say", saved["checks"][0]["detail"])
+        self.assertIn("parts: 1 of 2 files, 1 of 2 tests", log)
+
+    def test_a_file_that_cannot_be_imported(self):
+        _, log = self.parts({"test_a.py": module(), "test_b.py": "import no_such_module_here\n"}, "fail")
+        self.assertIn("no_such_module_here", log)
+        self.assertNotIn("-p test_a.py", log)
+
+    def test_no_tests(self):
+        saved, _ = self.parts({"test_a.py": "X = 1\n"}, "fail")
+        self.assertEqual(saved["checks"][0]["detail"], "Ran 0 tests")
+
+    def test_an_unreadable_list(self):
+        with mock.patch.object(ci, "_DISCOVER", "print('not json')"):
+            saved, _ = self.parts({"test_a.py": module()}, "fail")
+        self.assertIn("cannot be read", saved["checks"][0]["detail"])
+
+    def test_two_files_with_one_name(self):
+        files = {"test_a.py": module(), "sub/__init__.py": "", "sub/test_a.py": module()}
+        saved, _ = self.parts(files, "fail")
+        self.assertIn("two test files are named test_a.py", saved["checks"][0]["detail"])
+
+    def test_parts_overlap_and_have_their_own_folders(self):
+        meet = self.temp / "meet"
+        meet.mkdir()
+        setup = f"MEET = {str(meet)!r}\n"
+        body = ("open(os.path.join(MEET, __name__), 'w').write(os.environ['HOME'] + '\\n' + os.environ['TMPDIR'])\n"
+                "        end = time.time() + 60\n"
+                "        while len(os.listdir(MEET)) < 2:\n"
+                "            self.assertLess(time.time(), end, 'the other part never came')\n"
+                "            time.sleep(0.05)\n"
+                "        self.assertEqual(os.listdir(os.environ['TMPDIR']), [])")
+        self.parts({name: module(body, setup) for name in ("test_a.py", "test_b.py")}, "pass")
+        one, two = ((meet / name).read_text().split("\n") for name in ("test_a", "test_b"))
+        self.assertNotEqual(one[0], two[0])
+        self.assertNotEqual(one[1], two[1])
+
+    def test_a_timeout_kills_every_part(self):
+        pids = self.temp / "pids"
+        pids.mkdir()
+        body = f"open(os.path.join({str(pids)!r}, str(os.getpid())), 'w').close()\n        time.sleep(120)"
+        files = {name: module(body) for name in ("test_a.py", "test_b.py", "test_c.py")}
+        with mock.patch.object(ci, "TIMEOUT", 5):
+            self.parts(files, "timeout")
+        started = [int(name) for name in os.listdir(pids)]
+        self.assertEqual(len(started), 2)  # the third never started
+        for pid in started:
+            with self.assertRaises(ProcessLookupError):
+                os.kill(pid, 0)
 
 
 class MarkTest(Fixture):
