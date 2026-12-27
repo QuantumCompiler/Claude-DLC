@@ -1,6 +1,6 @@
 # Design: Foundry QA, testing a ticket in the running app
 
-Status: decided, 2026-12-26 (U20). Nothing is built. Tickets 116 to 125 are in the queue.
+Status: decided, 2026-12-26 (U20). Tickets 116 to 125 are in the queue. Built: the runner (116).
 
 QA builds the app, runs it in the iPhone Simulator, works through a ticket's acceptance criteria, and says for each one
 **pass**, **fail** or **could not check**, with the steps and a screenshot. The product the user pointed to is
@@ -269,6 +269,28 @@ which may show little in the accessibility tree, and the rest should not be buil
 | 124 | Foundry: QA for web pages with Playwright (installing it needs the user's yes) | 118 |
 | 125 | Foundry: XCUITest export | 119 |
 
+## The Flutter check (ticket 116)
+
+**Yes, Flutter apps can be tested this way**, with limits. Tried on 2026-12-26 with a small sample of our own
+(`Plugins/foundry/sample/qa/flutter/`), Flutter 3.13.9, Xcode 27.3, AXe 2.3.0, a debug build on iPhone 17 simulators
+with iOS 26.5 and 27.0. The app needed no change for QA: its accessibility tree was there on the first read.
+
+| What | Result |
+| --- | --- |
+| Read | Title, buttons with a label (a tooltip labels an icon button), text field with its label and typed value, texts, a switch with value 0 or 1, list rows, a dialog's contents |
+| Tapped, effect confirmed by reading again | Field then `axe type`, buttons, the switch, a labelled icon, a plain `GestureDetector` with text, scrolling with `axe swipe` |
+| Only by position | An icon button without a label, a tappable box without text |
+| Not in the tree | Text drawn with `CustomPaint` |
+| Listed but not visible | Rows scrolled off the screen, with a frame of 0 by 0 |
+
+| Limit | What the runner does |
+| --- | --- |
+| Control without a label | Lists it with no label. It can be tapped only at a position, which never passes a criterion on its own |
+| Text drawn with `CustomPaint` | It is not among the elements; only the screenshot shows it, so a criterion about it is "could not check" |
+| `flutter build ios --simulator` in 3.13.9 fails with Xcode 27.3 | Refuses a Flutter project without `[build] commands` and prints commands that use `xcodebuild` (the template's deployment target must also be 15.0 or later) |
+
+Not tried: a newer Flutter, a release build, a real project, plugins that need CocoaPods, platform views and web views.
+
 ## Decisions
 
 2026-12-26.
@@ -283,7 +305,7 @@ which may show little in the accessibility tree, and the rest should not be buil
 ## Not verified
 
 - Anything with a model: no plan, drive or screenshot reading was run, so the cost and the quality are estimates.
-- A real project: only a one-file app. Flutter apps, UIKit, tab bars, web views, lists that scroll and system dialogs
+- A real project: only small sample apps. UIKit, tab bars, web views, lists that scroll and system dialogs
   were not tried.
 - Two runs at once.
 - AXe's claim to send nothing: a source search by name found no telemetry; no traffic was captured.

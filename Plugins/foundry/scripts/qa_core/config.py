@@ -1,0 +1,122 @@
+"""`<project>/.claude/foundry/qa.toml`, read from the user's working copy and never from the commit under test:
+it names commands that run."""
+from __future__ import annotations
+
+import os
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from . import QaError
+
+
+@dataclass
+class Config:
+    scheme: str | None = None
+    bundle_id: str | None = None
+    project: str | None = None
+    workspace: str | None = None
+    configuration: str = 'Debug'
+    device: str | None = None
+    runtime: str | None = None
+    commands: list = field(default_factory=list)
+    app: str | None = None
+    build_env: dict = field(default_factory=dict)
+    launch_args: list = field(default_factory=list)
+    launch_env: dict = field(default_factory=dict)
+    build_seconds: float = 1800
+    load_wait_seconds: float = 900
+    wait_seconds: float = 10
+
+
+def _text(key, value):
+    if not isinstance(value, str) or not value:
+        raise QaError(f'qa.toml: `{key}` must be a non-empty string')
+    return value
+
+
+def _relative(key, value):
+    path = Path(_text(key, value))
+    if path.is_absolute() or '..' in path.parts:
+        raise QaError(f'qa.toml: `{key}` must be a path inside the project')
+    return value
+
+
+def _app(key, value):
+    # inside the clone, or inside the build output, which `{derived}/` names
+    _relative(key, _text(key, value).removeprefix('{derived}/'))
+    return value
+
+
+def _strings(key, value):
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise QaError(f'qa.toml: `{key}` must be a list of strings')
+    return value
+
+
+def _commands(key, value):
+    if not isinstance(value, list) or not all(isinstance(c, list) and c and all(isinstance(a, str) for a in c)
+                                              for c in value):
+        raise QaError(f'qa.toml: `{key}` must be a list of commands, each a list of strings')
+    return value
+
+
+def _env(key, value):
+    if not isinstance(value, dict) or not all(isinstance(v, str) for v in value.values()):
+        raise QaError(f'qa.toml: `{key}` must be a table of strings')
+    return value
+
+
+def _home_env(key, value):
+    # a leading ~ is the user's real home, so a tool cache can be named although the build has a home of its own
+    return {k: os.path.expanduser(v) if v == '~' or v.startswith('~/') else v for k, v in _env(key, value).items()}
+
+
+def _number(key, value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+        raise QaError(f'qa.toml: `{key}` must be a number above 0')
+    return value
+
+
+# table -> key -> (field of Config, check)
+KEYS = {
+    '': {'scheme': ('scheme', _text), 'bundle_id': ('bundle_id', _text), 'project': ('project', _relative),
+         'workspace': ('workspace', _relative), 'configuration': ('configuration', _text)},
+    'simulator': {'device': ('device', _text), 'runtime': ('runtime', _text)},
+    'build': {'commands': ('commands', _commands), 'app': ('app', _app), 'env': ('build_env', _home_env)},
+    'launch': {'args': ('launch_args', _strings), 'env': ('launch_env', _env)},
+    'limits': {k: (k, _number) for k in ('build_seconds', 'load_wait_seconds', 'wait_seconds')},
+}
+
+
+def load(project_dir, file=None) -> Config:
+    """The project's QA settings; the defaults when it has none. A file named by hand must exist."""
+    path = Path(file) if file else Path(project_dir) / '.claude' / 'foundry' / 'qa.toml'
+    cfg = Config()
+    if not file and not path.exists():
+        return cfg
+    try:
+        data = tomllib.loads(path.read_text())
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
+        raise QaError(f'{path} could not be read: {e}') from None
+    for name, value in data.items():
+        if name in KEYS and name:
+            if not isinstance(value, dict):
+                raise QaError(f'qa.toml: `{name}` must be a table')
+            for key, v in value.items():
+                _set(cfg, name, key, v)
+        else:
+            _set(cfg, '', name, value)
+    if cfg.commands and not cfg.app:
+        raise QaError('qa.toml: `build.app` is required with `build.commands`')
+    if cfg.project and cfg.workspace:
+        raise QaError('qa.toml: name `project` or `workspace`, not both')
+    return cfg
+
+
+def _set(cfg: Config, table: str, key: str, value) -> None:
+    full = f'{table}.{key}' if table else key
+    if key not in KEYS[table]:
+        raise QaError(f'qa.toml: unknown key `{full}`')
+    attr, check = KEYS[table][key]
+    setattr(cfg, attr, check(full, value))

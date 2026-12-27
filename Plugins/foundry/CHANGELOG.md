@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.27.0
+
+- **QA runner** (`scripts/qa.py`): builds an iOS app from a commit, launches it in a simulator of its own, drives it with your installed AXe, and removes both afterwards, also after a stop or a kill. No command or model yet: `/foundry:run qa` comes later.
+
 ## 0.26.1
 
 - Foundry declares the activity words for its jobs in `persona.json`.
