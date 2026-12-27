@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.28.0
+
+- **QA verdicts** (`scripts/qa.py verify`): plain code judges each criterion of a plan file as pass, fail or could not check, from what it reads in the simulator. A sample app with planted bugs is in `sample/qa/`. No command or model yet.
+
 ## 0.27.0
 
 - **QA runner** (`scripts/qa.py`): builds an iOS app from a commit, launches it in a simulator of its own, drives it with your installed AXe, and removes both afterwards, also after a stop or a kill. No command or model yet: `/foundry:run qa` comes later.

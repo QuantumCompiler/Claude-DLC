@@ -41,11 +41,19 @@ def run(project, commit: str = 'HEAD', config_file=None, out=None) -> dict:
     if one:
         result['problems'] = one.problems
     result['seconds'] = round(time.monotonic() - started, 1)
-    _report(result, one.out if one and one.out else out)
+    report(result, one.out if one and one.out else out)
     return result
 
 
-def _report(result: dict, out) -> None:
+def write_json(file: Path, data) -> None:
+    """A file only you can read."""
+    with open(os.open(file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as f:
+        os.chmod(file, 0o600)
+        json.dump(data, f, indent=2)
+
+
+def report(result: dict, out) -> None:
+    """Writes `result.json` into `out`, or into a folder of the run's own."""
     try:
         if out is None:
             record.private_dir(record.qa_dir() / 'reports')
@@ -55,15 +63,13 @@ def _report(result: dict, out) -> None:
             record.private_dir(out)
         file = out / 'result.json'
         result['report'] = str(file)
-        with open(os.open(file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as f:
-            os.chmod(file, 0o600)
-            json.dump(result, f, indent=2)
+        write_json(file, result)
     except OSError as e:
         result['report'] = None
         result['problems'] = result['problems'] + [f'the report could not be written: {e}']
 
 
-def _why_not(state: dict) -> str | None:
+def why_not(state: dict) -> str | None:
     """Why AXe cannot be used, or None when it can."""
     if state['state'] == 'ok':
         return None
@@ -72,24 +78,34 @@ def _why_not(state: dict) -> str | None:
     return f'AXe is {state["state"]} ({state["version"] or "no version"}); QA uses 2.3 up to, not including, 3.0'
 
 
-def _steps(one: Run, result: dict) -> None:
+def prepare(one: Run, usable: bool) -> dict:
+    """Clones and builds the commit, and the check app when AXe is usable. No simulator yet."""
     cfg, work = one.cfg, one.work
-    result['reason'] = _why_not(result['axe'])
-    usable = result['reason'] is None
-
-    # the build comes before any simulator exists
     load.wait_for_room(cfg.load_wait_seconds)
     src, derived = work / 'src', work / 'derived'
     source.clone(one.project, one.commit, src, on_start=one.on_start)
     env = proc.build_env(work / 'home', work / 'tmp', cfg.build_env)
     how = source.build(cfg, src, derived, env, on_start=one.on_start)
     app, bundle, executable = source.product(cfg, src, derived)
-    result['bundle_id'] = bundle
     check = checkapp.build(work / 'check', on_start=one.on_start) if usable else None
+    return {'src': src, 'derived': derived, 'env': env, 'how': how, 'app': app, 'bundle': bundle,
+            'executable': executable, 'check': check}
+
+
+def _steps(one: Run, result: dict) -> None:
+    cfg = one.cfg
+    result['reason'] = why_not(result['axe'])
+    usable = result['reason'] is None
+
+    # the build comes before any simulator exists
+    built = prepare(one, usable)
+    src, derived, env, how = (built[k] for k in ('src', 'derived', 'env', 'how'))
+    app, bundle, executable = built['app'], built['bundle'], built['executable']
+    result['bundle_id'] = bundle
 
     device, runtime = one.make_simulator()
     result['simulator'] = {'device': device, 'runtime': runtime}
-    if usable and not _check_tap(one, check):
+    if usable and not check_tap(one, built['check']):
         usable, result['reason'] = False, NO_EFFECT
     result['driver'], result['can_tap'] = ('axe' if usable else 'simctl'), usable
 
@@ -130,7 +146,7 @@ def _steps(one: Run, result: dict) -> None:
     one.release_simulator()
 
 
-def _check_tap(one: Run, app) -> bool:
+def check_tap(one: Run, app) -> bool:
     """Whether a tap through AXe has an effect here, tried on Foundry's own app and never on the one under test."""
     one.on_device(sim.install, app)
     one.on_device(sim.launch, checkapp.BUNDLE_ID)

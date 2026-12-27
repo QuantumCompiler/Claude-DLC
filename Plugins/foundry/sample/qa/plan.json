@@ -1,0 +1,749 @@
+{
+ "criteria": [
+  {
+   "id": "inbox-refresh",
+   "text": "Tapping Refresh on the Inbox screen shows 'Inbox updated'.",
+   "go": [
+    {
+     "tap": {
+      "label": "Inbox",
+      "type": "Button"
+     }
+    }
+   ],
+   "start": [
+    {
+     "visible": {
+      "label": "Inbox",
+      "type": "Heading"
+     }
+    }
+   ],
+   "action": [
+    {
+     "tap": {
+      "label": "Refresh"
+     }
+    }
+   ],
+   "screen": {
+    "visible": {
+     "label": "Inbox",
+     "type": "Heading"
+    }
+   },
+   "expect": [
+    {
+     "visible": {
+      "label": "Inbox updated"
+     }
+    }
+   ]
+  },
+  {
+   "id": "inbox-sync",
+   "text": "Tapping Sync on the Inbox screen shows 'Sync finished'.",
+   "go": [
+    {
+     "tap": {
+      "label": "Inbox",
+      "type": "Button"
+     }
+    }
+   ],
+   "start": [
+    {
+     "visible": {
+      "label": "Inbox",
+      "type": "Heading"
+     }
+    }
+   ],
+   "action": [
+    {
+     "tap": {
+      "label": "Sync"
+     }
+    }
+   ],
+   "screen": {
+    "visible": {
+     "label": "Inbox",
+     "type": "Heading"
+    }
+   },
+   "expect": [
+    {
+     "visible": {
+      "label": "Sync finished"
+     }
+    }
+   ]
+  },
+  {
+   "id": "reports-export",
+   "text": "Tapping Export on the Reports screen shows 'Report ready'.",
+   "go": [
+    {
+     "tap": {
+      "label": "Reports",
+      "type": "Button"
+     }
+    }
+   ],
+   "start": [
+    {
+     "visible": {
+      "label": "Reports",
+      "type": "Heading"
+     }
+    }
+   ],
+   "action": [
+    {
+     "tap": {
+      "label": "Export"
+     }
+    }
+   ],
+   "screen": {
+    "visible": {
+     "label": "Reports",
+     "type": "Heading"
+    }
+   },
+   "expect": [
+    {
+     "visible": {
+      "label": "Report ready"
+     }
+    }
+   ]
+  },
+  {
+   "id": "timer-finish",
+   "text": "Tapping Finish on the Timer screen returns to the home screen.",
+   "go": [
+    {
+     "tap": {
+      "label": "Timer",
+      "type": "Button"
+     }
+    }
+   ],
+   "start": [
+    {
+     "visible": {
+      "label": "Timer",
+      "type": "Heading"
+     }
+    }
+   ],
+   "action": [
+    {
+     "tap": {
+      "label": "Finish"
+     }
+    }
+   ],
+   "screen": {
+    "visible": {
+     "label": "Sample",
+     "type": "Heading"
+    }
+   },
+   "expect": [
+    {
+     "visible": {
+      "label": "Inbox",
+      "type": "Button"
+     }
+    }
+   ]
+  },
+  {
+   "id": "cart-add",
+   "text": "Tapping Add item on the Cart screen changes the total to 'Total: 1'.",
+   "go": [
+    {
+     "tap": {
+      "label": "Cart",
+      "type": "Button"
+     }
+    }
+   ],
+   "start": [
+    {
+     "visible": {
+      "label": "Cart",
+      "type": "Heading"
+     }
+    }
+   ],
+   "action": [
+    {
+     "tap": {
+      "label": "Add item"
+     }
+    }
+   ],
+   "screen": {
+    "visible": {
+     "label": "Cart",
+     "type": "Heading"
+    }
+   },
+   "expect": [
+    {
+     "visible": {
+      "label": "Total: 1"
+     }
+    }
+   ]
+  },
+  {
+   "id": "wishlist-add",
+   "text": "After tapping Add wish and scrolling down, the Wishlist shows 'Saved items: 1'.",
+   "go": [
+    {
+     "tap": {
+      "label": "Wishlist",
+      "type": "Button"
+     }
+    }
+   ],
+   "start": [
+    {
+     "visible": {
+      "label": "Wishlist",
+      "type": "Heading"
+     }
+    }
+   ],
+   "action": [
+    {
+     "tap": {
+      "label": "Add wish"
+     }
+    },
+    {
+     "swipe": "up"
+    }
+   ],
+   "screen": {
+    "visible": {
+     "label": "Wishlist",
+     "type": "Heading"
+    }
+   },
+   "expect": [
+    {
+     "visible": {
+      "label": "Saved items: 1"
+     }
+    }
+   ]
+  },
+  {
+   "id": "plans-subscribe",
+   "text": "Tapping Subscribe on the Plans screen shows the 'Confirm plan' button.",
+   "go": [
+    {
+     "tap": {
+      "label": "Plans",
+      "type": "Button"
+     }
+    }
+   ],
+   "start": [
+    {
+     "visible": {
+      "label": "Plans",
+      "type": "Heading"
+     }
+    }
+   ],
+   "action": [
+    {
+     "tap": {
+      "label": "Subscribe"
+     }
+    }
+   ],
+   "screen": {
+    "visible": {
+     "label": "Plans",
+     "type": "Heading"
+    }
+   },
+   "expect": [
+    {
+     "visible": {
+      "label": "Confirm plan"
+     }
+    }
+   ]
+  },
+  {
+   "id": "orders-details",
+   "text": "Tapping Show details on the Orders screen shows a 'Cancel order' button.",
+   "go": [
+    {
+     "tap": {
+      "label": "Orders",
+      "type": "Button"
+     }
+    }
+   ],
+   "start": [
+    {
+     "visible": {
+      "label": "Orders",
+      "type": "Heading"
+     }
+    }
+   ],
+   "action": [
+    {
+     "tap": {
+      "label": "Show details"
+     }
+    }
+   ],
+   "screen": {
+    "visible": {
+     "label": "Orders",
+     "type": "Heading"
+    }
+   },
+   "expect": [
+    {
+     "visible": {
+      "label": "Cancel order"
+     }
+    }
+   ]
+  },
+  {
+   "id": "legal-terms",
+   "text": "The terms opened from the Legal screen can be closed again.",
+   "go": [
+    {
+     "tap": {
+      "label": "Legal",
+      "type": "Button"
+     }
+    }
+   ],
+   "start": [
+    {
+     "visible": {
+      "label": "Legal",
+      "type": "Heading"
+     }
+    }
+   ],
+   "action": [
+    {
+     "tap": {
+      "label": "Open terms"
+     }
+    },
+    {
+     "tap": {
+      "label": "Close"
+     }
+    }
+   ],
+   "screen": {
+    "visible": {
+     "label": "Legal",
+     "type": "Heading"
+    }
+   },
+   "expect": [
+    {
+     "visible": {
+      "label": "Open terms"
+     }
+    }
+   ]
+  },
+  {
+   "id": "legal-help",
+   "text": "The help opened from the Legal screen closes with a swipe down.",
+   "go": [
+    {
+     "tap": {
+      "label": "Legal",
+      "type": "Button"
+     }
+    },
+    {
+     "tap": {
+      "label": "Open help"
+     }
+    }
+   ],
+   "start": [
+    {
+     "visible": {
+      "label": "Help: swipe down to close"
+     }
+    }
+   ],
+   "action": [
+    {
+     "swipe": "down"
+    }
+   ],
+   "screen": {
+    "visible": {
+     "label": "Legal",
+     "type": "Heading"
+    }
+   },
+   "expect": [
+    {
+     "gone": {
+      "label": "Help: swipe down to close"
+     }
+    }
+   ]
+  },
+  {
+   "id": "account-save",
+   "text": "Tapping Save on the Account screen shows 'Status: Active'.",
+   "go": [
+    {
+     "tap": {
+      "label": "Account",
+      "type": "Button"
+     }
+    }
+   ],
+   "start": [
+    {
+     "visible": {
+      "label": "Account",
+      "type": "Heading"
+     }
+    }
+   ],
+   "action": [
+    {
+     "tap": {
+      "label": "Save"
+     }
+    }
+   ],
+   "screen": {
+    "visible": {
+     "label": "Account",
+     "type": "Heading"
+    }
+   },
+   "expect": [
+    {
+     "visible": {
+      "label": "Status: Active"
+     }
+    }
+   ]
+  },
+  {
+   "id": "account-activate",
+   "text": "Tapping Activate on the Account screen shows 'Account: On'.",
+   "go": [
+    {
+     "tap": {
+      "label": "Account",
+      "type": "Button"
+     }
+    }
+   ],
+   "start": [
+    {
+     "visible": {
+      "label": "Account",
+      "type": "Heading"
+     }
+    }
+   ],
+   "action": [
+    {
+     "tap": {
+      "label": "Activate"
+     }
+    }
+   ],
+   "screen": {
+    "visible": {
+     "label": "Account",
+     "type": "Heading"
+    }
+   },
+   "expect": [
+    {
+     "visible": {
+      "label": "Account: On"
+     }
+    }
+   ]
+  },
+  {
+   "id": "checkout-pay",
+   "text": "Tapping Pay shows 'Payment complete' on the Receipt screen.",
+   "go": [
+    {
+     "tap": {
+      "label": "Checkout",
+      "type": "Button"
+     }
+    }
+   ],
+   "start": [
+    {
+     "visible": {
+      "label": "Checkout",
+      "type": "Heading"
+     }
+    }
+   ],
+   "action": [
+    {
+     "tap": {
+      "label": "Pay"
+     }
+    }
+   ],
+   "screen": {
+    "visible": {
+     "label": "Receipt",
+     "type": "Heading"
+    }
+   },
+   "expect": [
+    {
+     "visible": {
+      "label": "Payment complete"
+     }
+    }
+   ]
+  },
+  {
+   "id": "editor-delete",
+   "text": "Tapping Delete on the Editor screen removes the note.",
+   "go": [
+    {
+     "tap": {
+      "label": "Editor",
+      "type": "Button"
+     }
+    }
+   ],
+   "start": [
+    {
+     "visible": {
+      "label": "Editor",
+      "type": "Heading"
+     }
+    }
+   ],
+   "action": [
+    {
+     "tap": {
+      "label": "Delete"
+     }
+    }
+   ],
+   "screen": {
+    "visible": {
+     "label": "Editor",
+     "type": "Heading"
+    }
+   },
+   "expect": [
+    {
+     "gone": {
+      "label": "Old note"
+     }
+    }
+   ]
+  },
+  {
+   "id": "editor-draft",
+   "text": "Tapping Save draft shows 'Draft saved', which stays on screen.",
+   "go": [
+    {
+     "tap": {
+      "label": "Editor",
+      "type": "Button"
+     }
+    }
+   ],
+   "start": [
+    {
+     "visible": {
+      "label": "Editor",
+      "type": "Heading"
+     }
+    }
+   ],
+   "action": [
+    {
+     "tap": {
+      "label": "Save draft"
+     }
+    }
+   ],
+   "screen": {
+    "visible": {
+     "label": "Editor",
+     "type": "Heading"
+    }
+   },
+   "expect": [
+    {
+     "visible": {
+      "label": "Draft saved"
+     }
+    }
+   ]
+  },
+  {
+   "id": "editor-load",
+   "text": "Tapping Load on the Editor screen shows 'All done'.",
+   "go": [
+    {
+     "tap": {
+      "label": "Editor",
+      "type": "Button"
+     }
+    }
+   ],
+   "start": [
+    {
+     "visible": {
+      "label": "Editor",
+      "type": "Heading"
+     }
+    }
+   ],
+   "action": [
+    {
+     "tap": {
+      "label": "Load"
+     }
+    }
+   ],
+   "screen": {
+    "visible": {
+     "label": "Editor",
+     "type": "Heading"
+    }
+   },
+   "expect": [
+    {
+     "visible": {
+      "label": "All done"
+     }
+    }
+   ]
+  },
+  {
+   "id": "editor-archive",
+   "text": "Tapping Archive on the Editor screen shows 'Note archived'.",
+   "go": [
+    {
+     "tap": {
+      "label": "Editor",
+      "type": "Button"
+     }
+    }
+   ],
+   "start": [
+    {
+     "visible": {
+      "label": "Editor",
+      "type": "Heading"
+     }
+    }
+   ],
+   "action": [
+    {
+     "tap": {
+      "label": "Archive"
+     }
+    }
+   ],
+   "screen": {
+    "visible": {
+     "label": "Editor",
+     "type": "Heading"
+    }
+   },
+   "expect": [
+    {
+     "visible": {
+      "label": "Note archived"
+     }
+    }
+   ]
+  },
+  {
+   "id": "stats-chart",
+   "text": "The chart on the Stats screen shows a rising line.",
+   "picture": true,
+   "go": [
+    {
+     "tap": {
+      "label": "Stats",
+      "type": "Button"
+     }
+    }
+   ],
+   "start": [
+    {
+     "visible": {
+      "label": "Stats",
+      "type": "Heading"
+     }
+    }
+   ]
+  },
+  {
+   "id": "stats-title",
+   "text": "The Stats screen shows the words 'Sales this year'.",
+   "go": [],
+   "start": [
+    {
+     "visible": {
+      "label": "Sample",
+      "type": "Heading"
+     }
+    }
+   ],
+   "action": [
+    {
+     "tap": {
+      "label": "Stats"
+     }
+    }
+   ],
+   "screen": {
+    "visible": {
+     "label": "Stats",
+     "type": "Heading"
+    }
+   },
+   "expect": [
+    {
+     "visible": {
+      "label": "Sales this year"
+     }
+    }
+   ]
+  }
+ ]
+}

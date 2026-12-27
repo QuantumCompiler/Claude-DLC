@@ -1,6 +1,6 @@
 # Design: Foundry QA, testing a ticket in the running app
 
-Status: decided, 2026-12-26 (U20). Tickets 116 to 125 are in the queue. Built: the runner (116).
+Status: decided, 2026-12-26 (U20). Tickets 116 to 125 are in the queue. Built: the runner (116) and the verdicts (117).
 
 QA builds the app, runs it in the iPhone Simulator, works through a ticket's acceptance criteria, and says for each one
 **pass**, **fail** or **could not check**, with the steps and a screenshot. The product the user pointed to is
@@ -47,8 +47,10 @@ or contains something; the app is still running.
 
 Three rules come from the trial:
 
-- **"In the tree" is not "visible".** With a full-screen sheet up, AXe still listed every control under it. Visible
-  means: in the tree, inside the screen, and a hit test at its centre returns it or nothing covers it.
+- **"In the tree" is not "visible".** With a full-screen sheet up, AXe still listed every control under it. A hit test
+  is not enough either: it returned a text pushed off the screen and a text under a blank panel (ticket 117). Visible
+  means: in the tree, inside the screen, a hit test at its centre returns it, and the screenshot shows something drawn
+  in its place.
 - **A changed screen proves nothing.** It can change after a button that does nothing, and a real effect can be elsewhere.
 - **A criterion only a picture can settle** ("the chart looks right") is never passed by a model. It is "could not
   check", with the screenshot and what the model thinks, for you to judge.
@@ -290,6 +292,27 @@ with iOS 26.5 and 27.0. The app needed no change for QA: its accessibility tree 
 | `flutter build ios --simulator` in 3.13.9 fails with Xcode 27.3 | Refuses a Flutter project without `[build] commands` and prints commands that use `xcodebuild` (the template's deployment target must also be 15.0 or later) |
 
 Not tried: a newer Flutter, a release build, a real project, plugins that need CocoaPods, platform views and web views.
+
+## The verdicts (ticket 117)
+
+`qa_core/verdict.py` decides, from saved reads only. Beyond the table in section 1:
+
+| Rule | Why |
+| --- | --- |
+| "Already true" counts anything in the tree, seen or not; "true after" needs it visible | The strict reading each way |
+| A pass must hold 3 seconds, to the last read | A message that goes away is not passed |
+| Every expectation is read on a named screen | The right words on the wrong screen are not passed |
+| A tap followed by a scroll: the scroll is tried alone first | A list does not report what is scrolled away |
+| Gone after a swipe, any step by position, a typed text read back: never a pass | Nothing observed proves them |
+| Text absent while something is drawn that the tree does not have: not a fail | It may be canvas or `CustomPaint` text |
+
+On the sample app (19 criteria, iOS 27.0): no wrong pass. Of 6 that hold and can be checked, 5 passed; a sheet closed
+by a swipe is "could not check". Of 11 broken ones, 4 failed and 7 were "could not check". The traces are saved in
+`tests/fixtures/` and judged again by the tests.
+
+Still able to pass wrongly: a picture or custom drawing with no accessibility element lying over the element, and a
+result that goes away after more than 3 seconds. Each read decodes the screenshot in plain Python, so 19 criteria took
+12 minutes on a busy Mac.
 
 ## Decisions
 
