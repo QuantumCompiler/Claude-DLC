@@ -126,6 +126,39 @@ a work machine). A `../../Ink` reference works on this Mac and breaks anywhere e
 
 One source, and every plugin stays self-contained.
 
+## Atelier writes Ink's design layers
+
+Since Atelier 1.7.0, the design persona changes Ink. The design layers are `Ink/tokens/`, `Ink/react/`,
+`Ink/gallery/`, `Ink/brands/`, `Ink/README.md` and this document. Ink's plumbing (`mod/`, `server/`, `templates/`,
+`scripts/`, the package files and the lockfile) is not among them and stays with the project's `ink` build routine.
+
+- **`atelier:ink`** is the routine that builds one change to the design layers. Its check installs from the lockfile,
+  runs `npm run build` in `Ink/` (tokens, contrast, type check, gallery) and runs Ink's server tests. Foundry's review
+  routine `ink` is required, and its medium findings go back to a fix round. Atelier's own `ui-review` is not a gate
+  on it. Its rules are the skill `atelier-ink-rules`.
+- **`atelier:ink-change`** is the whole route, started through `/atelier:design`. It requires the `owns` check, so a
+  step of Atelier's that changes a file outside what Atelier owns fails the run.
+
+| Step of the flow | Does |
+| --- | --- |
+| `start` | Makes the proposal file, `docs/design/ink-proposals/<name>.md`, when it is missing |
+| `propose` | `atelier:ink-propose` writes it; left out when it is already written |
+| `build` | `atelier:ink`, with its check and Foundry's review |
+| `decide`, `gate` | A script reads the diff against the merge base with `origin/main`; a new token or export, a changed value, prop or signature, or a removal is asked about in one question. A gallery-only change or a bug fix is not |
+| `breaking` | The diff needs nothing beyond what was approved; then whether it breaks |
+| `version` | The project's `ink-version` |
+| `carriers` | The project's `ink-carriers` |
+
+**Version and changelog.** The project's routine `ink-version` writes them, by script with no model: it raises
+`Ink/package.json` by a patch step, or a minor step for a breaking change, and writes `Ink/CHANGELOG.md`.
+
+**Carriers.** The project's flow `ink-carriers` runs one `ink-sync-<plugin>` routine for each plugin that carries a
+copy. Each copies Ink in, raises the plugin's version and CHANGELOG and runs the plugin's checks. The list of routines
+is fixed: the first step fails if `sync.mjs --list` names a plugin without one. `node Ink/scripts/sync.mjs --list`
+names every folder that holds a copy, one line each, with its kind (app, mod or server).
+
+`/atelier:design` opens one pull request with Ink, the proposal and every plugin's copy, after the flow passes.
+
 ## The app pages in React
 
 Each plugin with a page gets an `app/` folder:

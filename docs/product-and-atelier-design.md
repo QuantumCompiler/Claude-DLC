@@ -200,8 +200,8 @@ already owns (`persona.json` `owns`), **except `ink-change`, which writes Ink** 
 | Interface wording | `copy` | pack `atelier:design` | The strings in a screen's code | `docs/design/copy/<name>.md`: each string, the proposed wording, the reason. It never edits code. |
 | Design system | `ink-drift` | script step plus a review pack | The plugins' apps (`app/**`), Ink's tokens and components | `docs/design/drift/<date>.md`: file and line of each raw colour, size or font, and each hand-rolled part Ink already has |
 | | `gallery-check` | script step | `Ink/react/src` exports, `Ink/gallery/src` pages | Findings: an exported part with no gallery page, a token with no swatch |
-| | `ink-propose` | pack `atelier:design` | The drift reports, the apps | `docs/design/ink-proposals/<n>.md`: a new component or token, the screens that need it, its props, its states. The user approves it before anything is built. |
-| | `ink-change` | flow, pack `atelier:ink` | An approved proposal, or a small fix | **`Ink/**`** (the design layers below), by the [safeguards](#atelier-owns-ink) |
+| | `ink-propose` | pack `atelier:design` | The drift reports, the apps | `docs/design/ink-proposals/<n>.md`: the need, the screens, the component or token, its props, its states and a mockup. The user's approval is asked later, after the build, from the real diff ([below](#atelier-owns-ink)). |
+| | `ink-change` | flow, pack `atelier:ink` for the build | A file saying what is asked, the files it touches and a summary for the changelog | **Ink's design layers** ([below](#atelier-owns-ink)), by the safeguards there |
 
 ### Mockups: how the user chooses between directions
 
@@ -230,24 +230,25 @@ it and Foundry builds it. `persona.json` then declares `"owns": ["docs/design/**
 "Ink/gallery/**", "Ink/brands/**", "Ink/README.md", "docs/ink-design.md"]`. If the user later wants plumbing too, the list
 grows and the safeguards below are unchanged.
 
-**The route for an Ink change: the `ink-change` flow.**
+**The route for an Ink change: the `ink-change` flow** (Atelier 1.7.0). It has `owns = "enforce"` and a budget of $20.
 
 | # | Step | Who | Stops to ask? |
 | --- | --- | --- | --- |
-| 1 | `ink-propose`: the need, the screens, the new or changed component or token, props, states, a mockup | atelier | **Yes**, for a new component or token, a change to any existing token's value, or a breaking change. Not for a gallery-only change or a bug fix. |
-| 2 | Build in a branch: the `atelier:ink` pack writes the design layers | atelier | No |
-| 3 | The check: `cd Ink && npm ci && npm run build` (tokens, `npm run contrast`, the React type check, the gallery build) and Ink's own tests (`Ink/server/tests`) | script | No |
-| 4 | **Independent review:** Foundry's Counsel gate, as `review_gate = "foundry ink"`, with a review routine `ink` whose skills check the rules in `ink-rules`, breaking changes and gallery coverage | **foundry** | No; a critical or medium finding goes to a fix round |
-| 5 | Version and changelog: Ink's version in `Ink/package.json` and `Ink/README.md`, and an entry in `Ink/CHANGELOG.md` (Ink has none today; the first change creates it) | atelier | No |
-| 6 | Sync the carriers ([below](#who-syncs-ink-into-the-plugins)) | each plugin's own routine | No |
-| 7 | Open the PR; CI must pass | | Merge follows the project's rule |
+| 1 | Make the proposal file, `docs/design/ink-proposals/<name>.md`, when it is missing | script | No |
+| 2 | `ink-propose` writes it: the need, the screens, the new or changed component or token, props, states, a mockup. Left out when the run says the proposal is already written | atelier | No |
+| 3 | Build: `atelier:ink` writes the design layers. Its check is `npm ci` and `npm run build` in `Ink/` (tokens, contrast, the React type check, the gallery build) and Ink's server tests (`Ink/server/tests`). Its **independent review** is Foundry's gate (`review_gate = "foundry ink"`, `review_required = true`, `gate_fix_levels = ["medium"]`): the run fails if the review does not happen, and medium findings go back to a fix round too. The pack's cap is $8 | atelier, reviewed by **foundry** | No |
+| 4 | Approval: a script reads the real diff and lists what needs it; one question then names all of it | script, then the user | **Yes**, for a new token or export, a changed token or brand value, a changed prop or signature, a changed token build script, or a removed token or export. Not for a gallery-only change or a bug fix |
+| 5 | Check that the diff needs nothing beyond what was approved, and whether it breaks | script | No |
+| 6 | Version and changelog: the project's routine `ink-version` raises `Ink/package.json` by a patch step, or a minor step when breaking, and writes `Ink/CHANGELOG.md` | script, no model | No |
+| 7 | Sync the carriers: the project's flow `ink-carriers` ([below](#who-syncs-ink-into-the-plugins)) | each plugin's own routine | No |
+| 8 | `/atelier:design` opens one PR after the flow passes | the session | Merge follows the project's rule |
 
 **The safeguards, all required:** `npm run contrast`; the type check and the gallery build; Ink's tests; a version
 bump and a changelog entry; a PR with CI; and a review by someone other than Atelier.
 
-- **Atelier is never the only judge.** Foundry's Counsel gate (step 4) reviews every Ink change. Atelier's own
+- **Atelier is never the only judge.** Foundry's review (step 3) covers every Ink change. Atelier's own
   `ui-review` is **not** used on an Ink change: it checks UI code against Ink, so it would be grading itself. The user
-  is the third judge, at step 1, for anything that changes how every plugin looks.
+  is the third judge, at step 4: after the build, and before the version step and the carriers.
 - **CI.** `.github/workflows/ink.yml` (ticket 85) runs on a pull request that changes Ink or a vendored copy: the
   build (tokens, contrast, type check, gallery), Ink's tests and every `sync.mjs --check`.
 - **Atelier never edits a plugin's app.** The user's answer covers Ink, not the apps. Fixing drift in an app is a build
@@ -259,9 +260,10 @@ Plugins carry generated copies of Ink: `<plugin>/app/vendor/ink/` (tokens and Re
 `<plugin>/vendor/ink-mod/` and `vendor/ink-server/` (shared mod and server code). `Ink/scripts/sync.mjs` writes them
 and `--check` fails when one is out of date; each plugin's own build routine already runs it. So:
 
-1. **One branch, one PR.** The `ink-change` flow's step 6 lists the carriers (a new `sync.mjs --list`) and runs one
-   build per carrier through **that plugin's own routine**: it runs `sync.mjs`, bumps the plugin's version and
-   CHANGELOG as the repository's rule requires, and passes its own checks. Atelier writes none of the copies.
+1. **One branch, one PR.** The `ink-change` flow's step 7 runs the project's flow `ink-carriers`, which has a fixed
+   list of routines, one `ink-sync-<plugin>` per carrier. Its first step fails if `sync.mjs --list` names a plugin
+   that has none. Each routine runs `sync.mjs`, raises the plugin's version and CHANGELOG as the repository's rule
+   requires, and passes its own checks. Atelier writes none of the copies.
 2. The vendored copies are generated: nobody edits them by hand, and a hand edit fails `--check`.
 3. Atelier's PR therefore touches Ink and each carrier's `vendor/` folders and version files, as Ink changes have
    always landed (for example "ink 0.13.0 + orchestra 0.25.0").
@@ -272,15 +274,18 @@ A change is **breaking** when it removes or renames a token or a component expor
 
 - **Prefer not to break.** The pack keeps the old token as an alias to the new one, and the old export as a re-export,
   for two Ink releases, and marks it deprecated in the gallery.
-- **When it cannot be avoided,** step 1 stops and asks the user, with the carriers and the places they use the old
-  name (found by search, so the list is a fact and not a guess). Each carrier's build in step 6 then migrates its own
-  uses, since fixing an app is that plugin's job; the PR merges only when every carrier passes.
+- **A removed token or export** is asked about at step 4, with the places that use the old name (found by search, so
+  the list is a fact and not a guess).
+- **Where no alias can be kept** (a prop's meaning changes, for example), the writer is told to stop and record why in
+  the proposal; the run then fails and shows it to the user.
+- Each carrier's build in step 7 migrates its own uses, since fixing an app is that plugin's job; the PR is opened only
+  when the flow passes.
 - Ink's version rises by a minor step for a breaking change and a patch for the rest (it is 0.x).
 
-#### Is `ink-propose` still needed
+#### What `ink-propose` is for
 
-Yes, as the step where the user approves a new component or token before it is built, and for a breaking change. It is
-skipped for a gallery-only change or a bug fix. It also keeps what was asked for in `docs/design/ink-proposals/`.
+It keeps what was asked for, and how it was meant to look, in `docs/design/ink-proposals/`. The build works from it. It
+is not the approval: that comes from the real diff, at step 4.
 
 ### Verb
 
@@ -361,7 +366,7 @@ All small; none blocks Compass's first steps.
 | --- | --- | --- |
 | **Persona aliases:** `persona.json` `aliases` maps an old routine name to a new one (`charter:idea-to-spec` to `compass:idea-to-spec`), and the notice names the new one | The split's old names | S |
 | **A choice in `ask`:** an `ask` step that offers named options and gives the chosen one to later steps | Mockups, strategy bets, Ink proposals | S to M. **Not verified** whether `ask` has it today; step 1b checks first. |
-| Whether `owns` is read | A persona that writes outside its files; now matters more, since Atelier writes `Ink/**` | **Checked:** nothing reads `owns` today. Ticket 89 makes a run report, and when required fail, a change outside it; the `ink-change` flow requires enforcement. |
+| Whether `owns` is read | A persona that writes outside its files; now matters more, since Atelier writes `Ink/**` | **Built** (ticket 89, Orchestra 0.94.0): a run reports, and when required fails, a change outside it; the `ink-change` flow requires enforcement. Before that, nothing read `owns`. |
 
 The user chose live-session research, so no web tool for a pack stage is needed. Nothing else: flows, packs, gates, cost roll-up and nesting exist. `personas.enabled` gains `compass`, off until the
 user turns it on.
@@ -389,7 +394,8 @@ user turns it on.
 - That Sovereign's `docs` block resolves for Compass the way it does for the atlas.
 - That a headless `atelier:ink` stage can run `npm ci` and `npm run build` (it needs Node and the package cache); today only the `ink` build routine has done it.
 - That Foundry's Counsel gate, given a review routine `ink`, finds a missed contrast pair or a breaking change; step 12d tests it on a seeded change.
-- That `sync.mjs --list` can find every carrier, including app copies, without a plugin naming itself.
+
+(Since built: `sync.mjs --list` names every folder in `Plugins/`, app copies included, that holds a vendored copy.)
 
 ## Step plan
 
