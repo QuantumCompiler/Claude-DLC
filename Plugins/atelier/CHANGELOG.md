@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.0
+
+- **The command is `/atelier:design`.** It was `/atelier:review`, and does the same two jobs. The old name still works for two releases: a prompt hook names the new command and runs it.
+
 ## 1.1.1
 
 - Atelier declares the activity words for its jobs and routines in `persona.json`.

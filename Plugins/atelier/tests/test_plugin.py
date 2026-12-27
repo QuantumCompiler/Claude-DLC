@@ -34,7 +34,15 @@ class ManifestTests(unittest.TestCase):
             self.assertTrue((ROOT / rel).is_file(), job)
 
     def test_skills_are_the_three_commands(self):
-        self.assertEqual(sorted(p.name for p in (ROOT / 'skills').iterdir()), ['create', 'info', 'review'])
+        self.assertEqual(sorted(p.name for p in (ROOT / 'skills').iterdir()), ['create', 'design', 'info'])
+        for skill in (ROOT / 'skills').glob('*/SKILL.md'):
+            self.assertNotIn('user-invocable: false', skill.read_text(), skill.parent.name)
+
+    def test_the_verb_is_design_and_the_rest_of_the_persona_is_unchanged(self):
+        self.assertEqual(self.persona['verb'], 'design')
+        self.assertEqual(sorted(self.persona['routines']), ['ui-review', 'ui-spec'])
+        self.assertEqual(self.persona['gates'], ['ui-review'])
+        self.assertEqual(self.persona['jobs'], {'design': 'packs/design.json', 'ui-review': 'packs/ui-review.json'})
 
     def test_routines_and_skills_named_exist(self):
         for toml in (ROOT / 'routines').glob('*.toml'):
@@ -48,7 +56,7 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(load(ROOT / 'packs' / 'design.json')['max_usd'], 2)
 
     def test_the_design_steps_pass_a_cap_to_the_run(self):
-        text = (ROOT / 'skills/review/references/design.md').read_text()
+        text = (ROOT / 'skills/design/references/ticket.md').read_text()
         self.assertIn('--max-usd <dollars>', text)
 
     def test_orchestra_loads_the_design_pack_and_the_gate_pack(self):

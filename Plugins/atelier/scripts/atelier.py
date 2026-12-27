@@ -4,7 +4,7 @@
     atelier.py ui-review    as a job pack step: one JSON object on stdin ({"input": {"repo", "base", "job", "files", ...}}),
                             prints {"result": {"findings": [...], "counts": {...}}}
     atelier.py ui-review --repo <dir> [--base <rev>] [--ticket <file>]
-                            the same check from a terminal or /atelier:review; prints the result object
+                            the same check from a terminal or /atelier:design; prints the result object
     atelier.py design-check [--repo <dir>]
                             checks the design a run just wrote: changed tickets and docs/design files
 
@@ -142,10 +142,10 @@ def review(repo: str, base: str, job: str = "", ticket: str | None = None) -> di
         where = ticket or "the job"
         if problems == ["no `## Design` section"]:  # nothing to check against: a warning, not a failure of the code
             findings.append(finding("low", "no design to check against", where, 1, "The ticket or job has no `## Design` section.",
-                                    "Write the ticket's design first: /atelier:review, then the ui-spec routine."))
+                                    "Write the ticket's design first: /atelier:design, then the ui-spec routine."))
         elif problems:
             findings.append(finding("medium", "the design is incomplete", where, 1, "; ".join(problems) + ".",
-                                    "Complete the ticket's `## Design` section with /atelier:review."))
+                                    "Complete the ticket's `## Design` section with /atelier:design."))
     counts = {lv: sum(1 for f in findings if f["level"] == lv) for lv in LEVELS}
     return {"findings": findings, "counts": counts, "ui_files": sorted(lines)}
 

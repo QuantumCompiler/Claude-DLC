@@ -9,9 +9,11 @@ Orchestra plugin (0.78.0 or later; a dependency in the manifest).
 
 | Command | Does |
 | --- | --- |
-| `/atelier:review` | Design a ticket (writes its `## Design` section on Orchestra), or review a change's UI code against Ink and the ticket's design. Bare: asks which |
+| `/atelier:design` | Design a ticket (writes its `## Design` section on Orchestra), or review a change's UI code against Ink and the ticket's design. Bare: asks which |
 | `/atelier:create` | Add the UI gate to a build routine, or change the design format for this project |
 | `/atelier:info` | Prints the routines, the gate and whether Orchestra can run them, then ends |
+
+`/atelier:design` was `/atelier:review`. The old name still works for two releases.
 
 ## The design
 
@@ -40,14 +42,14 @@ review_gate = "foundry sovereign\natelier ui-review"
 ```
 
 Critical and medium findings go back to a fix round, and then every gate runs again. A gate that cannot run, or returns no
-findings, is never a pass. It runs in one-turn builds. Alone: `/atelier:review`, or
+findings, is never a pass. It runs in one-turn builds. Alone: `/atelier:design`, or
 `python3 scripts/atelier.py ui-review --repo . --base HEAD --ticket docs/queue/tickets/12.md`.
 
 ## The dollar cap
 
 A design run (`atelier:ui-spec`) stops at **$2**, or at your own limit when that is lower (`playbook.max_usd`, else the
 budget gate's `cap_usd`): no stage starts once that much is spent, though a stage already running finishes. To raise it
-for one run, give `/atelier:review` the flag, for example `/atelier:review design ticket 12 --max-usd 5` (`0` removes
+for one run, give `/atelier:design` the flag, for example `/atelier:design ticket 12 --max-usd 5` (`0` removes
 the cap). The design step inside `design-then-build` takes no flag and keeps the $2. The UI gate runs scripts only and
 costs nothing.
 
