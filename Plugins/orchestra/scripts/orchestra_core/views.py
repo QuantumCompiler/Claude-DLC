@@ -62,6 +62,19 @@ def _only(rows: list[dict], project: str | None) -> list[dict]:
     return [r for r in rows if r.get("key") == project] if project else rows
 
 
+def _persona(name) -> str:
+    """The plugin of a `<id>:<name>` routine or stage pack; '' for any other name."""
+    head, sep, _ = name.partition(":") if isinstance(name, str) else ("", "", "")
+    return head if sep else ""
+
+
+def _run_persona(state: dict) -> str:
+    """A playbook run's plugin: by its routine's name, else by its stage pack's."""
+    routine, pack = state.get("routine"), state.get("stage_pack")
+    name = routine.get("name") if isinstance(routine, dict) else None
+    return _persona(name or (pack.get("name") if isinstance(pack, dict) else None))
+
+
 def list_runs(data_dir: Path, project: str | None = None) -> list[dict]:
     """Every playbook run, newest first: each session's latest from its state, earlier ones from their report."""
     out = []
@@ -75,7 +88,7 @@ def list_runs(data_dir: Path, project: str | None = None) -> list[dict]:
                     "kind": {"build": "implementation"}.get(state.get("kind", "port"), state.get("kind", "port")), "started": state.get("started", ""),
                     "project": state.get("project", ""), "result": _result(state),
                     "key": key(state.get("project"), state.get("project_key")),
-                    "rounds": state.get("rounds", 0), "outcome": state.get("outcome")})
+                    "rounds": state.get("rounds", 0), "outcome": state.get("outcome"), "persona": _run_persona(state)})
         if state.get("flow_run"):  # an implementation a flow ran
             out[-1]["parent"] = state["flow_run"]
     for row in out:
@@ -96,7 +109,7 @@ def list_runs(data_dir: Path, project: str | None = None) -> list[dict]:
                     "kind": ("implementation" if head.group(1) == "build" else head.group(1)) if head else "", "project": where, "key": own,
                     "name": key.name(own, where),
                     "started": "{}-{}-{}T{}:{}:{}Z".format(*stamp.groups()) if stamp else "",
-                    "result": ("unreviewed" if result.group(2) and "fix" in result.group(2) else result.group(1)) if result else "unfinished", "rounds": None, "outcome": None})
+                    "result": ("unreviewed" if result.group(2) and "fix" in result.group(2) else result.group(1)) if result else "unfinished", "rounds": None, "outcome": None, "persona": ""})
         parent = (_text(report.parent / "flow_run") or "").strip()
         if parent:
             out[-1]["parent"] = parent
@@ -109,7 +122,7 @@ def list_runs(data_dir: Path, project: str | None = None) -> list[dict]:
         out.append({"session": "flows", "run": state.get("run_id") or f.parent.name, "title": state.get("routine", "?"),
                     "kind": "flow", "started": state.get("started", ""), "project": where,
                     "result": FLOW_RESULT.get(state.get("status"), "unfinished"), "key": own,
-                    "name": key.name(own, where), "rounds": None, "outcome": None})
+                    "name": key.name(own, where), "rounds": None, "outcome": None, "persona": _persona(state.get("routine"))})
     out.sort(key=lambda r: r["started"], reverse=True)
     return _only(out, project)
 

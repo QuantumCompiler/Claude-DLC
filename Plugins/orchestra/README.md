@@ -219,6 +219,11 @@ its own group in the navigation, and its page is shown in place; a **Project** p
 across them. The plugin's own server keeps its token: the browser holds only Orchestra's. On the phone, the app shows
 Orchestra's own pages only. How a plugin declares itself is in [hub-design](../../docs/hub-design.md).
 
+A plugin with no app of its own still gets a page: its `persona.json` declares only a title and an icon,
+`"app": {"title": "Atelier", "icon": "sparkle"}`, and Orchestra draws it. The page says whether the plugin is on (and
+the command that turns it on), whether Orchestra runs its routines (`personas.enabled`), and lists its commands, its
+routines and its recent runs, for the picked project. It is listed once the plugin is installed, on or off.
+
 Charter's page lists each project's atlas as a card. When Charter has built the atlas in the project (the `out` folder of
 `.claude/charter/atlas.json`), the card opens that local copy inside the hub, read only and with no claude.ai sign-in;
 a small "Open the artifact" link stays for sharing. The atlas's "← Library" link goes back to Charter's page in the hub, not to claude.ai, and the page says when the local copy is behind the published atlas. Without a local build the card opens the artifact.

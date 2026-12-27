@@ -32,6 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import orchestra  # noqa: E402
 from orchestra_core import approvals, approve, discovery, flavor, gates, hub, ledger, phone, views  # noqa: E402  (orchestra_core puts vendor/ink-server on sys.path)
+from orchestra_core import plugin_page  # noqa: E402
 from orchestra_core import project_key as pkey  # noqa: E402
 from orchestra_core import provenance  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
@@ -222,6 +223,7 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 '/api/gates/log': gate_log,
                 '/api/approvals': lambda: approvals.listing(data_dir),
                 '/api/hub': hub_view,
+                '/api/plugin': lambda: None if closed else plugin_page.describe(data_dir, one('id'), only),
                 '/api/home': lambda: {**views.home(data_dir, project, only), 'phone': None if remote else phone_card()},
                 '/api/runs': lambda: {'runs': views.list_runs(data_dir, only)},
                 '/api/run': lambda: views.run_detail(data_dir, one('session'), one('run')),
@@ -238,7 +240,7 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
             except (cfg.SettingsError, ledger.LedgerError, OSError) as exc:
                 return self._json(400, {'error': str(exc)})
             if value is None:
-                return self._json(404, {'error': 'no such run'})
+                return self._json(404, {'error': 'no such plugin page' if path == '/api/plugin' else 'no such run'})
             return self._json(200, value)
 
         def _asset(self, path: str):

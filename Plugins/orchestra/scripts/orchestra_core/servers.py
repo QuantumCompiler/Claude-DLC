@@ -67,6 +67,8 @@ def wanted(project: Path, data: Path, taken: set[int], names: set[str]) -> tuple
     found = [('Hub', script, [*own, '--plugins'], HUB_PORT), ('Orchestra', script, own, OWN_PORT)]
     notes = []
     for app in hub.apps():
+        if app.get('page'):  # Orchestra draws it: there is nothing of its own to preview
+            continue
         got = _declared(app, project)
         if isinstance(got, str):
             notes.append(f"{app['title']} {got}.")

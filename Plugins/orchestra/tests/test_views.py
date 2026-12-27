@@ -30,6 +30,20 @@ class ViewsTest(unittest.TestCase):
         rows = views.list_runs(self.data)
         self.assertEqual([(r["title"], r["result"]) for r in rows], [("Latest", "pass"), ("Earlier", "fail")])
 
+    def test_each_run_says_its_plugin(self):
+        self.assertEqual([r["persona"] for r in views.list_runs(self.data)], ["", ""])
+        state = json.loads((self.data / "playbook" / "s1.json").read_text())
+        state["stage_pack"] = {"name": "compass:write"}
+        (self.data / "playbook" / "s1.json").write_text(json.dumps(state))
+        self.assertEqual(views.list_runs(self.data)[0]["persona"], "compass")
+        state["routine"] = {"name": "atelier:ui-spec"}
+        (self.data / "playbook" / "s1.json").write_text(json.dumps(state))
+        (self.data / "flows" / "f1").mkdir(parents=True)
+        (self.data / "flows" / "f1" / "state.json").write_text(json.dumps({"tree": {}, "routine": "compass:idea-to-spec"}))
+        rows = views.list_runs(self.data)
+        self.assertEqual([(r["kind"], r["persona"]) for r in rows],
+                         [("implementation", "atelier"), ("implementation", ""), ("flow", "compass")])
+
     def test_a_budget_stopped_run_is_stopped(self):
         base = self.data / "playbook"
         (base / "s1" / "20261212-090000-bbbbbb" / "report.md").write_text(

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.87.0
+
+- **The hub draws a page for a plugin with no app of its own.** A `persona.json` whose `app` declares only a `title` and an `icon` gets a sidebar entry and a page: whether the plugin and its routines are on, its commands, its routines and its recent runs. It is listed once installed, switched on or off. The runs list now says which plugin each run belongs to. See the README, The hub.
+
 ## 0.86.0
 
 - **The Drafter gate.** A session whose first prompt is marked `[orchestra: drafter]` may read files and edit files in its job's area, and nothing else: an allow list that refuses when it cannot tell. A persona may add exact tools for an activity. `orchestra.py drafter status` and `drafter confirm --job <id>` say whether the gate is on and whether a job's session is marked. It never approves a call. See the README, Drafter sessions.
