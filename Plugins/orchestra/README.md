@@ -426,7 +426,7 @@ A line with a value that is not accepted is ignored, so the session can do less,
 
 Off by default. With `nest.enabled` on, `/orchestra:conduct` runs three levels: the conductor starts one **Lead** per plugin for each release or job, and the Lead starts **Drafter** sessions under it. A Drafter only edits files in its area ([Drafter sessions](#drafter-sessions)); the Lead runs the checks, commits, and merges where you have allowed it. The steps are in [references/nest.md](skills/conduct/references/nest.md).
 
-`orchestra.py nest <action>` keeps each plugin's jobs and handover notes in the data folder (`leads/<project>/<plugin>/`, never in the repository), prints the start parameters for a Lead and each Drafter, and records each Drafter's work: its diff, the check's result and the acceptance. It accepts work only when the diff was printed, the check passed, and nothing outside the area changed. It runs no check itself. `nest status` shows what is on.
+`orchestra.py nest <action>` keeps each plugin's jobs and handover notes in the data folder (`leads/<project>/<plugin>/`, never in the repository), prints the start parameters for a Lead and each Drafter, and records each Drafter's work: its diff, the check's result and the acceptance. `nest check` runs the command given to `nest draft`. `nest diff` also names the files git ignores in the area that are new or changed; `nest explain` records that the Lead has read them. It accepts work only when the diff was printed, `check` then passed, no such file is unexplained, and nothing outside the area changed. `nest status` shows what is on.
 
 Orchestra builds the titles: `Conductor`, `<Plugin> Lead`, `<Plugin> Drafter - <ticket or short name> <Activity>`, at most 60 characters.
 

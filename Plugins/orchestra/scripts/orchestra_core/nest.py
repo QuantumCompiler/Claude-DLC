@@ -6,7 +6,7 @@ session are in starts.py. The steps are in skills/conduct/references/nest.md.
 The files are in the data folder, never in a repository: leads/<project key>/<plugin>/handover.md and jobs.jsonl (one
 JSON object per job). A file that cannot be read or parsed makes the command fail; it is never replaced.
 
-Standard library only, Python 3.9 and later. No model calls, and no check command is run here.
+Standard library only, Python 3.9 and later. No model calls. The check command given to draft is run by `check`.
 """
 
 from __future__ import annotations
@@ -15,9 +15,11 @@ import hashlib
 import json
 import os
 import re
+import signal
 import stat
 import subprocess
 import tempfile
+from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -33,6 +35,9 @@ _PLUGIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,40}")
 _JOB = re.compile(r"[A-Za-z0-9_.-]{1,60}")
 _STATES = ("todo", "running", "done", "stopped")
 FEW_JOBS = 3  # the most jobs a Lead takes while a new app version has not been seen to start sessions
+MOST_IGNORED = 20000  # the most files git ignores that a Drafter's area may hold at draft
+OUTPUT_LINES = 100  # how many of a check's last lines of output are printed
+CHECK_TIMEOUT = 1800  # seconds
 
 SETTINGS = ("nest.enabled", "nest.conductor_family", "nest.lead_family", "nest.drafter_family", "nest.haiku_kinds",
             "nest.drafter_permission_mode", "nest.max_rounds", "nest.parallel_drafters", "nest.batch_max_jobs",
@@ -50,8 +55,8 @@ ACTIONS = {
     "started": (("plugin", "job", "session_id", "nested_under", "lead"), _NO_WORK),
     "confirm": (("plugin", "job"), _NO_WORK),
     "diff": (("plugin", "job"), _ACCEPT_NOTHING),
-    "ready": (("plugin", "job"), "Run nothing."),
-    "result": (("plugin", "job", "exit_code"), _ACCEPT_NOTHING),
+    "explain": (("plugin", "job", "files"), _NOTHING),
+    "check": (("plugin", "job"), _ACCEPT_NOTHING),
     "accept": (("plugin", "job"), _ACCEPT_NOTHING),
     "drop": (("plugin", "job"), _NOTHING),
     "note": (("plugin", "text"), _NOTHING),
@@ -65,7 +70,7 @@ ACTIONS = {
     "fallback": ((), _NOTHING),
     "stalled": (("working",), _NOTHING),
 }
-_OPTION = {"jobs_file": "--jobs", "exit_code": "--exit"}
+_OPTION = {"jobs_file": "--jobs"}
 
 
 class NestError(Exception):
@@ -253,6 +258,77 @@ def _area_changes(one: dict) -> tuple:
     changed = {p: s for p, s in _changed(one["root"]).items() if _inside(one["area"], one["root"], p)}
     content = sorted((p, _hash(os.path.join(one["root"], p))) for p in changed)
     return changed, hashlib.sha256(json.dumps(content).encode()).hexdigest()
+
+
+def _ignored_names(one: dict) -> list:
+    """The files git ignores in the area, from the work tree's root."""
+    listed = _git(one["root"], "ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--", one["area"])
+    found = []
+    for path in (os.fsdecode(raw) for raw in listed.split(b"\0") if raw):
+        # git names an ignored nested checkout as one folder.
+        found += _files_under(one["root"], path) if path.endswith("/") else [path]
+    return found
+
+
+def _files_under(tree: str, folder: str) -> list:
+    """Every file and symbolic link in a folder, from the tree's root, git's own `.git` apart."""
+    def fail(exc):
+        raise NestError(f"{exc.filename} cannot be read ({exc})")
+
+    found = []
+    for here, folders, files in os.walk(os.path.join(tree, folder), onerror=fail):
+        links = [name for name in folders if os.path.islink(os.path.join(here, name))]
+        found += [os.path.relpath(os.path.join(here, name), tree) for name in files + links if name != ".git"]
+        folders[:] = [name for name in folders if name != ".git"]
+    return found
+
+
+def _hashes(tree: str, paths: list) -> dict:
+    found = {path: _hash(os.path.join(tree, path)) for path in paths}
+    return {path: digest for path, digest in found.items() if digest != "gone"}
+
+
+def _ignored(one: dict) -> dict:
+    return _hashes(one["root"], _ignored_names(one))
+
+
+def _unexplained(one: dict) -> list:
+    """The ignored files that are new or not as recorded."""
+    known = one.get("ignored", {})
+    return sorted(path for path, digest in _ignored(one).items() if known.get(path) != digest)
+
+
+def _printable(text: str) -> str:
+    return text.encode("utf-8", "replace").decode("utf-8")
+
+
+def _require_explained(one: dict) -> None:
+    found = _unexplained(one)
+    if found:
+        raise NestError(f"files git ignores are new or changed: {_printable(', '.join(found))}: read them, then "
+                        "explain --files, or drop the Drafter")
+
+
+def _run(command: str, folder: str, timeout: int) -> tuple:
+    """(the last lines of the command's output, its exit code, or None when it ran out of time)."""
+    with tempfile.TemporaryFile() as out:
+        proc = subprocess.Popen(command, shell=True, cwd=folder, stdin=subprocess.DEVNULL, stdout=out,
+                                stderr=subprocess.STDOUT, start_new_session=True)
+        code = None
+        try:
+            code = proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            pass
+        finally:
+            if code is None:  # out of time, or interrupted: end the whole process group
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except OSError:
+                    pass
+                proc.wait()
+        out.seek(0)
+        lines = [line.decode("utf-8", "replace").rstrip("\r\n") for line in deque(out, maxlen=OUTPUT_LINES)]
+    return lines, code
 
 
 def _diff_text(one: dict, changed: dict) -> str:
@@ -503,6 +579,21 @@ class Nest:
             raise NestError("the area's path has leading or trailing spaces or control characters")
         root, main = _trees(area)
         titles.activity_word(store.plugin, activity)
+        names = _ignored_names({"root": root, "area": area})
+        if len(names) > MOST_IGNORED:
+            raise NestError(f"{area} holds more than {MOST_IGNORED} files git ignores: choose a smaller area")
+        ignored = _hashes(root, names)
+        # What an earlier Drafter of the job had in its area is as that one recorded it: the unexplained stays so.
+        earlier = [replacing] if replacing is not None else [d for d in job["drafters"] if not d.get("unused")]
+        for path in list(ignored):
+            last = next((d for d in reversed(earlier)
+                         if d["root"] == root and _inside(d["area"], root, path)), None)
+            if last is None:
+                continue
+            if path in last.get("ignored", {}):
+                ignored[path] = last["ignored"][path]
+            else:
+                del ignored[path]
         number = len(job["drafters"]) + 1
         while drafter.marks_for(self.data_dir, f"{job['id']}-d{number}"):
             number += 1
@@ -511,7 +602,7 @@ class Nest:
         tries = sum(1 for d in gone if not d.get("uncounted"))  # a move-up's two records are one try
         one = {"id": f"{job['id']}-d{number}", "state": "open", "activity": activity, "area": area, "root": root,
                "main": main, "check": check, "number": len(same) - len(gone) + 1, "attempt": tries + 1,
-               "family": family, "rounds": 0, "findings": [],
+               "family": family, "rounds": 0, "findings": [], "ignored": ignored,
                "baseline": {"work": _snapshot(root), "main": _snapshot(main) if main != root else {}}}
         if replacing is not None:
             one.update(number=replacing["number"], attempt=replacing["attempt"], replaces=replacing["id"],
@@ -594,7 +685,7 @@ class Nest:
         old.pop("move_up", None)
         old.pop("uncounted", None)
         old.update(state="open", family="sonnet", moved_up=True, rounds=0, findings=[], title=title)
-        new.update(state="dropped", uncounted=True)
+        new.update(state="dropped", uncounted=True, unused=True)
         job["failed_checks"] = 0
         store.save(jobs)
         print(json.dumps({"session_id": old["session"], "model": model, "title": title}, indent=2))
@@ -638,35 +729,69 @@ class Nest:
         one = self.checked(store, jobs, job)
         changed, digest = _area_changes(one)
         text = _diff_text(one, changed)
+        unexplained = _unexplained(one)
         one["diff"] = digest
+        one.pop("result", None)  # the check comes after the last comparison
         store.save(jobs)
         print(text)
+        if unexplained:
+            print("\nFiles git ignores, new or changed (read each, then explain --files, or drop the Drafter):")
+            print(_printable("\n".join(unexplained)))
         return 0
 
-    def ready(self) -> int:
+    def explain(self) -> int:
+        """Record the present content of the named ignored files: the Lead has read them."""
         store = self.store()
         jobs, job = store.find(self.args.job)
         one = self.checked(store, jobs, job)
-        if one.get("diff") != _area_changes(one)[1]:
-            raise NestError("the area's content is not what diff last printed: run diff and read it")
-        one["ready"] = one["diff"]
+        names = list(dict.fromkeys(n.strip() for n in self.args.files.split(",") if n.strip()))
+        if not names:
+            raise NestError("no file is named")
+        unexplained = set(_unexplained(one))
+        other = [name for name in names if name not in unexplained]
+        if other:
+            raise NestError(f"not an unexplained file: {_printable(', '.join(other))}")
+        one.setdefault("ignored", {}).update(_hashes(one["root"], names))
         store.save(jobs)
-        if one["check"]:
-            print(f"Run this check with your own shell tool, in {one['root']}:")
-            print(one["check"])
-        else:
-            print(f"No check command was given: check the work yourself, in {one['root']}.")
-        print("Then record its exit code with: result --exit <code>")
+        print(_printable(f"Explained: {', '.join(names)}"))
         return 0
 
-    def result(self) -> int:
+    def check(self) -> int:
+        """Run the command given to draft and record pass or fail for the content diff last printed."""
         store = self.store()
         jobs, job = store.find(self.args.job)
-        one = _current(job)
-        if not one.get("ready") or one["ready"] != one.get("diff"):
-            raise NestError("there is no ready for this content: run diff, then ready, then the check")
-        passed = self.args.exit_code == 0
-        one["result"] = {"digest": one.pop("ready"), "exit": self.args.exit_code}
+        one = self.checked(store, jobs, job)
+        digest = one.get("diff")
+        if digest != _area_changes(one)[1]:
+            raise NestError("the area's content is not what diff last printed: run diff and read it")
+        _require_explained(one)
+        one.pop("result", None)
+        store.save(jobs)
+        code = 0
+        if not one["check"]:
+            print("No check command was given: nothing is run, and a pass is recorded.")
+        else:
+            before = _ignored(one)
+            lines, code = _run(one["check"], one["root"], self.args.timeout)
+            if lines:
+                print(_printable("\n".join(lines)))
+            if code is None:
+                print(f"Timed out after {self.args.timeout} seconds.")
+                code = 124
+            print(f"Exit code: {code}")
+            made = {path: found for path, found in _ignored(one).items() if before.get(path) != found}
+            # Other commands may have written the jobs file while the check ran.
+            jobs, job = store.find(self.args.job)
+            ran, one = one["id"], _current(job)
+            if one["id"] != ran or one.get("diff") != digest:
+                raise NestError(f"{ran} or its diff changed while the check ran: the result is not recorded")
+            one.setdefault("ignored", {}).update(made)
+            store.save(jobs)
+            self.stop_if_outside(store, jobs, job, one)
+            if _area_changes(one)[1] != digest:
+                raise NestError("the check changed the area's content: the result is not recorded: run diff")
+        passed = code == 0
+        one["result"] = {"digest": digest, "exit": code}
         job["failed_checks"] = 0 if passed else job.get("failed_checks", 0) + 1
         store.save(jobs)
         print("Recorded: pass." if passed else f"Recorded: fail ({job['failed_checks']} failed in a row).")
@@ -676,13 +801,13 @@ class Nest:
         args = self.args
         store = self.store()
         jobs, job = store.find(args.job)
-        one = _current(job)
+        one = self.checked(store, jobs, job)
+        _require_explained(one)
         last = one.get("result")
         if not last or last["exit"] != 0:
-            raise NestError("the last recorded check is not a pass")
-        one = self.checked(store, jobs, job)
+            raise NestError("the last recorded check is not a pass: run check")
         if not (last["digest"] == one.get("diff") == _area_changes(one)[1]):
-            raise NestError("the area's content changed since diff: run diff, ready and the check again")
+            raise NestError("the area's content changed since diff: run diff and check again")
         _read(store.handover_file)
         one["state"] = "accepted"
         if not any(d["state"] == "open" for d in job["drafters"]):

@@ -15,7 +15,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import orchestra  # noqa: E402
-from orchestra_core import conduct, titles  # noqa: E402
+from orchestra_core import conduct, nest, titles  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 
 WORDS = 'Ship it.\n  "Merge nothing" yet -- café'
@@ -77,8 +77,8 @@ class NestCase(unittest.TestCase):
     def job(self, action, job="j1", *more):
         return (action, "--plugin", "foundry", "--job", job, *more)
 
-    def draft(self, job="j1"):
-        return json.loads(self.ok(*self.job("draft", job, "--area", str(self.area), "--check", "make test")))
+    def draft(self, job="j1", check="true"):
+        return json.loads(self.ok(*self.job("draft", job, "--area", str(self.area), "--check", check)))
 
     def mark(self, prompt, session="s1"):
         """Run the real Drafter gate hook on a Drafter's first prompt."""
@@ -86,25 +86,27 @@ class NestCase(unittest.TestCase):
                        input=json.dumps({"session_id": session, "prompt": prompt}), capture_output=True, text=True,
                        env={**os.environ, "CLAUDE_PLUGIN_DATA": str(self.data)})
 
-    def prepared(self, job="j1"):
-        made = self.draft(job)
+    def prepared(self, job="j1", check="true"):
+        made = self.draft(job, check)
         self.mark(made["prompt"])
         self.ok(*self.job("confirm", job))
         return made
+
+    def ignore(self):
+        (self.repo / ".git" / "info" / "exclude").write_text("*.log\nnested/\n")
 
     def jobs_file(self):
         return next(self.data.glob("leads/*/foundry/jobs.jsonl"))
 
     def passed(self, job="j1"):
         self.ok(*self.job("diff", job))
-        self.ok(*self.job("ready", job))
-        self.ok(*self.job("result", job, "--exit", "0"))
+        self.assertIn("Recorded: pass.", self.ok(*self.job("check", job)))
 
 
 class OffTest(NestCase):
     def test_every_action_refuses_and_writes_nothing(self):
-        for action in ("lead-brief", "next", "draft", "started", "confirm", "diff", "ready", "result", "accept", "drop",
-                       "note", "jobs", "retitle", "drafters", "round", "move-up", "start-result", "starts",
+        for action in ("lead-brief", "next", "draft", "started", "confirm", "diff", "explain", "check", "accept",
+                       "drop", "note", "jobs", "retitle", "drafters", "round", "move-up", "start-result", "starts",
                        "fallback", "stalled"):
             out = self.refused(action, "--plugin", "foundry", "--job", "j1", "--text", "t")
             self.assertIn("nest.enabled", out)
@@ -266,33 +268,151 @@ class DrafterTest(NestCase):
     def test_accepted_work(self):
         (self.tree / "docs" / "x.md").write_text("changed before the draft\n")
         (self.repo / "stray.txt").write_text("there before the draft\n")
-        self.prepared()
+        self.prepared(check="echo checked-here")
         (self.area / "a.py").write_text("A = 2\n")
         (self.area / "new.py").write_text("NEW = True\n")
         shown = self.ok(*self.job("diff"))
         self.assertIn("+A = 2", shown)
         self.assertIn("NEW = True", shown)
         self.assertNotIn("before the draft", shown)
-        self.assertIn("make test", self.ok(*self.job("ready")))
-        self.ok(*self.job("result", "j1", "--exit", "0"))
+        out = self.ok(*self.job("check"))
+        self.assertIn("checked-here", out)
+        self.assertIn("Exit code: 0", out)
         self.ok(*self.job("accept", "j1", "--branch", "job", "--pr", "5"))
         self.assertEqual(json.loads(self.jobs_file().read_text())["state"], "done")
         self.assertIn("PR 5", self.jobs_file().with_name("handover.md").read_text())
 
-    def test_ready_needs_the_diff_of_the_current_content(self):
+    def test_check_needs_the_diff_of_the_current_content(self):
         self.prepared()
-        self.assertIn("run diff", self.refused(*self.job("ready")))
+        self.assertIn("run diff", self.refused(*self.job("check")))
         self.ok(*self.job("diff"))
         (self.area / "a.py").write_text("A = 3\n")
-        self.assertIn("run diff", self.refused(*self.job("ready")))
+        self.assertIn("run diff", self.refused(*self.job("check")))
 
     def test_accept_needs_a_pass(self):
-        self.prepared()
+        self.prepared(check="exit 3")
         self.assertIn("Accept nothing.", self.refused(*self.job("accept")))
         self.ok(*self.job("diff"))
-        self.ok(*self.job("ready"))
-        self.ok(*self.job("result", "j1", "--exit", "1"))
+        out = self.ok(*self.job("check"))
+        self.assertIn("Exit code: 3", out)
+        self.assertIn("Recorded: fail (1 failed in a row).", out)
         self.assertIn("not a pass", self.refused(*self.job("accept")))
+
+    def test_accept_needs_a_check_after_the_last_diff_of_the_content(self):
+        self.prepared()
+        self.passed()
+        self.ok(*self.job("diff"))
+        self.assertIn("run check", self.refused(*self.job("accept")))
+        self.ok(*self.job("check"))
+        (self.area / "a.py").write_text("A = 3\n")
+        self.assertIn("changed since diff", self.refused(*self.job("accept")))
+
+    def test_check_prints_the_last_lines_of_output(self):
+        self.prepared(check="i=0; while [ $i -lt 150 ]; do echo line-$i; i=$((i+1)); done")
+        self.ok(*self.job("diff"))
+        lines = self.ok(*self.job("check")).splitlines()
+        self.assertNotIn("line-49", lines)
+        self.assertIn("line-50", lines)
+        self.assertIn("line-149", lines)
+
+    def test_a_check_that_times_out_fails(self):
+        self.prepared(check="sleep 30")
+        self.ok(*self.job("diff"))
+        out = self.ok(*self.job("check", "j1", "--timeout", "1"))
+        self.assertIn("Timed out after 1 seconds.", out)
+        self.assertIn("Recorded: fail", out)
+        self.assertIn("not a pass", self.refused(*self.job("accept")))
+
+    def test_no_check_command_records_a_pass(self):
+        self.prepared(check="")
+        self.ok(*self.job("diff"))
+        self.assertIn("nothing is run", self.ok(*self.job("check")))
+        self.ok(*self.job("accept"))
+
+    def test_a_check_that_writes_outside_the_area_stops_the_job(self):
+        self.prepared(check="echo y > docs/x.md")
+        self.ok(*self.job("diff"))
+        self.assertIn("stopped", self.refused(*self.job("check")))
+        self.assertEqual(json.loads(self.jobs_file().read_text())["state"], "stopped")
+
+    def test_a_check_that_changes_the_area_records_no_result(self):
+        self.prepared(check="echo 'A = 9' > src/a.py")
+        self.ok(*self.job("diff"))
+        self.assertIn("not recorded", self.refused(*self.job("check")))
+        self.ok(*self.job("diff"))
+        self.assertIn("not a pass", self.refused(*self.job("accept")))
+
+    def test_ignored_files(self):
+        self.ignore()
+        (self.area / "old.log").write_text("there before\n")
+        self.prepared()
+        self.passed()
+        self.assertNotIn("old.log", self.ok(*self.job("diff")))
+        self.ok(*self.job("check"))
+        (self.area / "new.log").write_text("secret-content\n")
+        self.assertIn("src/new.log", self.refused(*self.job("accept")))
+        shown = self.ok(*self.job("diff"))
+        self.assertIn("src/new.log", shown)
+        self.assertNotIn("secret-content", shown)
+        self.assertIn("src/new.log", self.refused(*self.job("check")))
+        self.assertIn("not an unexplained", self.refused(*self.job("explain", "j1", "--files", "src/old.log")))
+        self.ok(*self.job("explain", "j1", "--files", "src/new.log"))
+        self.ok(*self.job("check"))
+        (self.area / "new.log").write_text("changed after explain\n")
+        self.assertIn("src/new.log", self.refused(*self.job("accept")))
+        self.ok(*self.job("explain", "j1", "--files", "src/new.log"))
+        (self.area / "old.log").write_text("changed\n")
+        self.assertIn("src/old.log", self.refused(*self.job("accept")))
+        self.ok(*self.job("explain", "j1", "--files", "src/old.log"))
+        (self.area / "new.log").unlink()
+        self.ok(*self.job("accept"))
+
+    def test_a_retry_keeps_the_earlier_drafters_record_of_ignored_files(self):
+        self.ignore()
+        (self.area / "old.log").write_text("there before\n")
+        self.prepared()
+        (self.area / "read.log").write_text("read\n")
+        (self.area / "unread.log").write_text("unread\n")
+        self.ok(*self.job("explain", "j1", "--files", "src/read.log"))
+        self.ok(*self.job("drop"))
+        self.mark(self.draft()["prompt"], "s2")
+        shown = self.ok(*self.job("diff"))
+        self.assertIn("src/unread.log", shown)
+        self.assertNotIn("old.log", shown)
+        self.assertNotIn("src/read.log", shown)
+
+    def test_files_in_an_ignored_nested_checkout(self):
+        self.ignore()
+        nested = self.area / "nested"
+        nested.mkdir()
+        git(nested, "init", "-q")
+        (nested / "inner.txt").write_text("there before\n")
+        self.prepared()
+        self.passed()
+        (nested / "inner.txt").write_text("changed\n")
+        self.assertIn("src/nested/inner.txt", self.refused(*self.job("accept")))
+        self.ok(*self.job("explain", "j1", "--files", "src/nested/inner.txt"))
+        self.ok(*self.job("accept"))
+
+    def test_files_the_check_creates_are_explained(self):
+        self.ignore()
+        self.prepared(check="echo run >> src/check.log")
+        self.passed()
+        self.assertNotIn("check.log", self.ok(*self.job("diff")))
+        self.ok(*self.job("check"))
+        self.ok(*self.job("accept"))
+
+    def test_draft_refuses_an_area_with_too_many_ignored_files(self):
+        self.ignore()
+        for name in ("a.log", "b.log"):
+            (self.area / name).write_text("x\n")
+        with mock.patch.object(nest, "MOST_IGNORED", 1):
+            self.assertIn("smaller area", self.refused(*self.job("draft", "j1", "--area", str(self.area))))
+
+    def test_ready_and_result_are_not_actions(self):
+        for action in ("ready", "result"):
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                self.nest(*self.job(action))
 
     def outside(self, path):
         self.prepared()
@@ -332,7 +452,7 @@ class RoundTest(NestCase):
 
     def shown(self, job, session):
         """A confirmed Drafter whose diff has been printed."""
-        made = self.draft(job)
+        made = self.draft(job, "false")
         self.mark(made["prompt"], session)
         self.ok(*self.job("confirm", job))
         self.ok(*self.job("diff", job))
@@ -342,8 +462,7 @@ class RoundTest(NestCase):
         return self.ok(*self.job("round", job, *more)).strip()
 
     def fail_check(self, job):
-        self.ok(*self.job("ready", job))
-        self.ok(*self.job("result", job, "--exit", "1"))
+        self.assertIn("Recorded: fail", self.ok(*self.job("check", job)))
 
     def trigger(self, name, job):
         if name in ("cannot", "false-claim", "outside-area"):
@@ -391,7 +510,8 @@ class RoundTest(NestCase):
         (self.tree / "docs" / "x.md").write_text("outside\n")
         self.assertIn("stopped", self.refused(*self.job("round", "j1", "--findings", "a")))
 
-    def moved(self):
+    def moved(self, written=None):
+        """A Haiku Drafter moved up; `written` is a file in the area that appears just before."""
         self.settings(haiku_kinds="foundry:implement")
         self.brief("j1")
         self.shown("j1", "s1")
@@ -400,7 +520,14 @@ class RoundTest(NestCase):
         (self.area / "a.py").write_text("A = 2\n")
         self.ok(*self.job("diff"))
         self.round("j1", "--findings", "a", "--cannot")
+        if written:
+            (self.area / written).write_text("x\n")
         return json.loads(self.ok(*self.job("move-up")))
+
+    def test_move_up_keeps_unexplained_files_unexplained(self):
+        self.ignore()
+        self.mark(self.moved("new.log")["prompt"], "s2")
+        self.assertIn("src/new.log", self.ok(*self.job("diff")))
 
     def test_move_up_prepares_a_sonnet_drafter(self):
         made = self.moved()
