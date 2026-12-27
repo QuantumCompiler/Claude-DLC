@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.0
+
+- **Research declares its Drafter tools.** A Drafter session doing `compass:research` may also use `WebSearch` and `WebFetch`. The Drafter gate that reads this is in Orchestra 0.86.0.
+
 ## 1.3.1
 
 - **Agents, packs and jobs name a model family, not a version.**

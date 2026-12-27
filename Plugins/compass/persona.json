@@ -11,6 +11,12 @@
     "feedback-digest": "Digests the feedback files you supply into themes, with no names",
     "strategy": "Weighs ideas against the goals and proposes the strategy, the roadmap and the priorities"
   },
+  "activities": {
+    "research": {
+      "word": "Researching",
+      "tools": ["WebSearch", "WebFetch"]
+    }
+  },
   "owns": [
     "SPEC.md",
     "ROADMAP.md",

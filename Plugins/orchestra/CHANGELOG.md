@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.86.0
+
+- **The Drafter gate.** A session whose first prompt is marked `[orchestra: drafter]` may read files and edit files in its job's area, and nothing else: an allow list that refuses when it cannot tell. A persona may add exact tools for an activity. `orchestra.py drafter status` and `drafter confirm --job <id>` say whether the gate is on and whether a job's session is marked. It never approves a call. See the README, Drafter sessions.
+- The conductor-started mark is now also read when the app puts a Background section before the prompt.
+
 ## 0.85.1
 
 - Approving or undoing a model now follows the other approvals: it needs a yes recorded from you, your own terminal or the app's button, and the change is announced and listed under Gates.

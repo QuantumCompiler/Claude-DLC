@@ -110,10 +110,10 @@ def is_marked_nested(data_dir: Path, session: str) -> bool:
 
 
 def nested_from_prompt(prompt: str, ctx) -> bool:
-    """Mark the session when its prompt's first line is the conduct brief's sentinel. A model cannot cause this: only
-    a user message (the conductor's start_session prompt is one) reaches UserPromptSubmit."""
-    first = next((ln.strip() for ln in (prompt or "").splitlines() if ln.strip()), "")
-    if first != NESTED_SENTINEL:
+    """Mark the session when its prompt opens with the conduct brief's sentinel, as written or after the app's
+    Background section (marker.py). A model cannot cause this: only a user message (the conductor's start_session
+    prompt is one) reaches UserPromptSubmit."""
+    if _sibling("marker").header(prompt or "", NESTED_SENTINEL, broad=False) is None:
         return False
     mark_nested(ctx.data_dir, ctx.session)
     return True

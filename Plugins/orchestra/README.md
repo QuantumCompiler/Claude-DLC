@@ -10,7 +10,7 @@ checks, gates, conducting and the ledger. The agents each stage starts and the t
 
 ## Install locally
 
-Orchestra needs **Python 3.11 or later** as the `python3` on your PATH (macOS's own `/usr/bin/python3` is 3.9). On an older one its gates and other hooks are off: each session says so once, and no tool call is blocked or changed. `/orchestra:info status` shows which Python is in use.
+Orchestra needs **Python 3.11 or later** as the `python3` on your PATH (macOS's own `/usr/bin/python3` is 3.9). On an older one its gates and other hooks are off: each session says so once, and no tool call is blocked or changed. The exception is the [Drafter gate](#drafter-sessions), which runs on 3.9. `/orchestra:info status` shows which Python is in use.
 
 This folder is both the plugin and a one-plugin marketplace named `orchestra-local`. From this folder:
 
@@ -387,6 +387,35 @@ orchestra.py models undo <family>
 - **Pins do not move**: exact ids in `*_model` settings, `conductor_model` in conduct routines, `ANTHROPIC_DEFAULT_<FAMILY>_MODEL` and `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`.
 - **An agent cannot say yes for you.** From a session, `models approve` and `models undo` change nothing until you have said yes to that exact change, once per change, whatever the gate modes say and however the command is written. Your recorded yes, the app's button or your own terminal are what count; the button counts only in an app that Claude Code or your terminal started. Every change is announced and listed under **Gates**. As with other approvals, this makes a false yes harder and easier to see; it is not a wall.
 - **Orchestra off** is the exception to all of this: agents then run Claude Code's own latest model of their family without asking.
+
+## Drafter sessions
+
+A Drafter is a Claude Code session that may read files and edit files in its job's area, and nothing else. A session is one when its first prompt opens with the line `[orchestra: drafter]`, as written or after the app's Background section. The lines after it, up to the first blank line, are its header:
+
+```
+[orchestra: drafter]
+job: spec-12
+area: /path/to/project/.claude/worktrees/spec-12/docs/specs
+activity: compass:research
+
+<the job>
+```
+
+- `job`: an id of up to 80 letters, digits, `_`, `.` and `-`. Give each Drafter a new one.
+- `area`: an absolute folder the session may edit in; repeat the line for more. The home folder, the Claude configuration folder, Orchestra's own folders, and `.git` and `.claude` folders are not accepted (a worktree under `.claude/worktrees/` is).
+- `activity`: `<persona>:<name>`, for the extra tools below.
+
+A line with a value that is not accepted is ignored, so the session can do less, and it is told which.
+
+**Allowed tools.** `Read`, `Grep`, `Glob`, `Edit`, `Write`, the app's plan and wrap-up tools, the activity's extra tools, and `ToolSearch` only to load those. Everything else is refused, including shell commands, agents, messages, questions and other MCP tools.
+
+**File area.** `Edit` and `Write` work only inside the area, by the file's real path, and never on git, Claude or MCP configuration, on a protected folder or on a file with more than one hard link. With no area there are no edits. Reading is not limited to the area.
+
+**Extra tools.** A persona's `persona.json` may list them: `"activities": {"research": {"word": "Researching", "tools": ["WebSearch", "WebFetch"]}}`. Only the installed persona is read, never a project file, and tools that run commands, start or message sessions or agents, or drive the machine are not accepted. `orchestra.py routines show compass:research` lists them.
+
+**Checking it.** `orchestra.py drafter status` prints `Drafter gate: on`, or `off` with the reason (Orchestra disabled, `ORCHESTRA_GATES=off`, the hooks not registered, or a failed self-test): start no Drafter then. `orchestra.py drafter confirm --job <id>` confirms that exactly one session is marked for the job and prints its area and tools; give a Drafter no work until it does. The gate itself has no switch in settings or the environment. It runs on Python 3.9 too; these two commands need 3.11.
+
+**What it does not do.** It never approves a call: the app's own permission mode still applies to an allowed one. It is the one exception to "no gate blocks the way out": a Drafter cannot ask or send a message, so its way out is its end-of-turn note.
 
 ## Switch one part off
 
