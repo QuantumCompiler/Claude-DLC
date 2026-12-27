@@ -1,0 +1,6 @@
+description = "Draw two or three directions for a ticket's screen as standalone HTML files in `docs/design/<n>/`, after `mockup.py start` has prepared the folder."
+pack = "atelier:mockup"
+kind = "implementation"
+skills = ["mockup-format"]
+notes = "The job is a ticket. Draw its directions in `docs/design/<n>/`, the folder of the listed files, and fill its README.md. Change nothing else: not the ticket, not `vendor/ink/`."
+check = ["python3 {persona}/scripts/mockup.py check"]

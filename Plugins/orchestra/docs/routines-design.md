@@ -325,7 +325,7 @@ and `_`, unique) and exactly one of `run`, `agent`, `check`, `ask` or `pack`, an
 `for_each` (`"<earlier id>.outputs"`, which implies that id in `needs`), `input` (string values; `run`, `agent` and
 `pack` only), `tier` (`cheap` by default, or `strong`; `agent` only), `on_fail` (`stop` by default, or `continue`),
 `unless` (below), `optional` (`run` and `pack` only, below), `check_timeout` (30 to 14400 seconds, 600 by default;
-`check` only) and, on an `ask` step, `options` (below).
+`check` only) and, on an `ask` step, `options` or `options_from` (below).
 
 **A job pack as a step (0.92.0).** `pack = "<persona>:<job>"` runs a persona's job pack on the engine, as a persona's
 review gate does. Only a persona that is installed and in `personas.enabled` may be named. `input` is written as the
@@ -367,6 +367,12 @@ listed or not (the step is `skipped` with the note `declined`, the flow `stopped
 just a word that must be an option. A later step reads the choice as `{<id>.answer}`. If that step's answer is missing or is
 not one of the options (a state file that was damaged), the step fails: a missing or unreadable answer is never a choice or an
 approval. An `ask` with no `options` works as before: any answer, `no` ends it.
+
+**Options a step printed (0.93.0).** `options_from = "<id>"` goes on an `ask` step in place of `options`, never with it.
+`<id>` is an earlier `check` step without `for_each`, which this implies in `needs`. The options are the lines of that
+step's standard output, stripped, with empty ones left out and lines that differ only in case counted once. Fewer than two,
+more than 10, or a line over 40 characters fails the `ask` step, saying which. They are then kept and used as fixed
+`options` are. The lines are content: nothing runs them.
 
 **Placeholders.** In `input` values, `ask` text and `check` commands: `{name}` is an input of the flow (`--input
 name=value`), `{item}` the current item of `for_each`, `{<id>.outputs}` a step's outputs joined with spaces (with

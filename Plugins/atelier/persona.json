@@ -4,13 +4,16 @@
   "title": "Atelier",
   "verb": "design",
   "app": {"title": "Atelier", "icon": "sparkle"},
-  "routines": {"ui-spec": "Writes a ticket's design section", "ui-review": "Reviews a change's UI code against Ink and the ticket's design"},
+  "routines": {"ui-spec": "Writes a ticket's design section", "mockups": "Draws directions for a ticket's screen", "screen-design": "Designs a ticket's screen and asks which direction to take", "ui-review": "Reviews a change's UI code against Ink and the ticket's design"},
   "gates": ["ui-review"],
   "owns": ["docs/design/**"],
-  "jobs": {"design": "packs/design.json", "ui-review": "packs/ui-review.json"},
+  "jobs": {"design": "packs/design.json", "mockup": "packs/mockup.json", "ui-review": "packs/ui-review.json"},
   "activities": {
     "design": {"word": "Designing"},
     "ui-spec": {"word": "Designing"},
+    "mockup": {"word": "Designing"},
+    "mockups": {"word": "Designing"},
+    "screen-design": {"word": "Designing"},
     "ui-review": {"word": "Reviewing"},
     "design-then-build": {"word": "Coding"},
     "fix": {"word": "Fixing"}

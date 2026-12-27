@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.93.0
+
+- **An ask step can take its options from a check step** (`options_from = "<id>"`, in place of `options`): the lines the step printed, 2 to 10 of them, each at most 40 characters. `routines check` and `flow show` know the key.
+- A flow question that lists HTML files is shown in the browser pane before it is asked.
+
 ## 0.92.0
 
 - **A flow step can run a persona's job pack** (`pack = "<persona>:<job>"`), only for a persona that is installed and switched on. It is capped at the lower of its own cap and what the flow has left, its sessions are charged to the step, and `flow-stop` stops it.

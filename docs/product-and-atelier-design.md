@@ -312,6 +312,8 @@ ends with Product, so Compass owns it. `charter:idea-to-publish` stays for proje
 
 How step 8 works today: the flow runs `atelier:screen-design` for each ticket when that routine exists, else
 `atelier:ui-spec`, which writes a written UI spec and no flows or mockups. With neither, the step is reported as not run.
+`atelier:screen-design` now exists (Atelier 1.3.0): the UI spec, then mockups, then your choice of a direction. UX flows
+are not part of it yet.
 
 Step 13 happens **later**: a flow does not wait for days. The flow ends at step 12 and records the measure date in the
 spec's success measures; `/compass:run results` is the user's later command, or a scheduled session if the user sets

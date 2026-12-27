@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0
+
+- **Mockups.** The routine `atelier:mockups` (pack `atelier:mockup`, $6) draws two or three directions for a ticket's screen as standalone HTML files in `docs/design/<n>/`; `scripts/mockup.py` prepares, checks, shows and records them. The copies to open, with Ink's styles inside, are built into `docs/design/<n>/dist/`, since a local page in the browser pane loads no other file.
+- **A choose step.** The new flow `atelier:screen-design` writes the design, draws the directions and asks which to take; the choice lands in the ticket's `## Design`. `design-then-build` runs it, with a $14 budget.
+- `/atelier:design` has a row for mockups.
+- In a flow, `design-check` no longer judges tickets the design step did not change (`atelier.py design-snapshot`).
+- Needs Orchestra 0.93.0 or later.
+
 ## 1.2.0
 
 - **The command is `/atelier:design`.** It was `/atelier:review`, and does the same two jobs. The old name still works for two releases: a prompt hook names the new command and runs it.

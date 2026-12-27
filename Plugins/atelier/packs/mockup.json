@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "max_usd": 6,
+  "agents": {
+    "inventory": "inventory",
+    "draft": "mockup",
+    "step_up": "mockup",
+    "review": "review"
+  },
+  "prompts": "prompts/mockup",
+  "defaults": {
+    "inventory": "For each file: the ticket's acceptance criteria and its `## Design` section, quoted exactly; the screens the work touches and what the app's existing screens show and in what order; the real names, numbers and words the app uses; the classes kit.css offers and the structure its header comment gives; what a README of directions already says.",
+    "rules": "(none beyond the job)",
+    "review": "That each direction is a different idea of the screen (another layout, another first thing seen, another way through the task) and not a recolour or a reorder; that each answers the ticket's acceptance criteria with real, specific content and invents no requirement; that all four states say what happened and what to do; one primary action per screen; that nothing is wider than the screen at 1440x900, 1000x703, 703x1000 and 393x852; and that README.md says truly what each is for and how it differs."
+  }
+}

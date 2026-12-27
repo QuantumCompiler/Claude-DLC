@@ -1,0 +1,46 @@
+description = "A ticket's screen, designed: the `## Design` section, two directions as pages you can click through, your choice, recorded in the ticket."
+kind = "flow"
+budget_usd = 8
+
+# the tickets that already differ from HEAD are not the design step's work
+[[step]]
+id = "before"
+check = ["python3 {persona}/scripts/atelier.py design-snapshot --job {job}"]
+
+[[step]]
+id = "design"
+needs = ["before"]
+run = "atelier:ui-spec"
+input = { job = "{job}", files = "{job}" }
+
+[[step]]
+id = "start"
+needs = ["design"]
+check = ["python3 {persona}/scripts/mockup.py start --job {job} --files {files}"]
+
+[[step]]
+id = "mockups"
+needs = ["start"]
+run = "atelier:mockups"
+input = { job = "{job}", files = "{start.result}" }
+
+[[step]]
+id = "show"
+needs = ["mockups"]
+check = ["python3 {persona}/scripts/mockup.py show --job {job}"]
+
+[[step]]
+id = "choices"
+needs = ["mockups"]
+check = ["python3 {persona}/scripts/mockup.py options --job {job}"]
+
+[[step]]
+id = "choose"
+needs = ["show"]
+ask = "{show.result}"
+options_from = "choices"
+
+[[step]]
+id = "record"
+needs = ["choose"]
+check = ["python3 {persona}/scripts/mockup.py record --job {job} --answer {choose.answer}"]

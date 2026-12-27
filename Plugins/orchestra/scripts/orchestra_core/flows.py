@@ -38,6 +38,7 @@ RESULT_MAX = 20000       # characters of a check's standard output kept as its {
 RESULT_CUT = "\n[cut here: the output was longer than a flow keeps]"
 YES = ("1", "true", "yes", "on")   # values of the input named by `unless` that leave its step out
 PACK_POLL_S = 30         # one wait on a running job pack
+MAX_OPTIONS, OPTION_MAX = 10, 40  # an ask step's options_from: how many lines, and how long each may be
 
 
 class FlowError(Exception):
@@ -647,12 +648,33 @@ class _Run:
 
     def do_ask(self, step: dict, node: dict, ctx: _Ctx) -> None:
         text = self.sub(step["ask"], ctx)
-        options = list(step.get("options") or [])
+        node.pop("options", None)
+        options = (self.options_from(step["options_from"], ctx) if "options_from" in step
+                   else list(step.get("options") or []))
         node.update(status="paused", note=text)
         if options:
             node["options"] = options
         self.state["question"] = {"path": node["path"], "text": text, **({"options": options} if options else {})}
         raise _Pause()
+
+    def options_from(self, ref: str, ctx: _Ctx) -> list[str]:
+        """The options of an ask step: the lines the check step `ref` printed, stripped, without empty ones. Lines that
+        differ only in case are one, as an answer is matched without case."""
+        src = ctx.by_id.get(ref)
+        if src is None or src["status"] != "pass" or "result" not in src:
+            raise _Fail(f"options_from: there is no finished check step {ref!r} before this one")
+        lines: dict[str, str] = {}
+        for line in src["result"].splitlines():
+            if line.strip():
+                lines.setdefault(line.strip().lower(), line.strip())
+        options = list(lines.values())
+        if len(options) < 2:
+            raise _Fail(f"options_from: step {ref!r} printed fewer than two different lines, so there is nothing to choose")
+        if len(options) > MAX_OPTIONS:
+            raise _Fail(f"options_from: step {ref!r} printed {len(options)} different lines; the most is {MAX_OPTIONS}")
+        if any(len(o) > OPTION_MAX for o in options):
+            raise _Fail(f"options_from: step {ref!r} printed a line over {OPTION_MAX} characters")
+        return options
 
     def do_check(self, step: dict, node: dict, ctx: _Ctx) -> None:
         env: dict[str, str] = {}
