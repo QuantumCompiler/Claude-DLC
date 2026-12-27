@@ -23,6 +23,8 @@ npm run build          # tokens, contrast check, type check, gallery build
 
 A pull request that changes Ink or a vendored copy runs `.github/workflows/ink.yml`: the build, the server tests and
 every `sync.mjs --check`. `node Ink/scripts/sync.mjs --check` with no folder verifies every plugin's app copy.
+`node Ink/scripts/sync.mjs --list` names the folders those checks cover, one `<kind>` (`app`, `mod` or `server`), tab,
+folder line each; add `--mod` or `--server` to list one of those kinds.
 
 In a page: import `@ink/tokens/tokens.css`, then `@ink/react/base.css`, then components from `@ink/react`.
 

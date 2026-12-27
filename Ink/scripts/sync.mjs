@@ -22,6 +22,12 @@
 //   node Ink/scripts/sync.mjs --server --check <plugin folder>
 //   node Ink/scripts/sync.mjs --server --check               every plugin in Plugins/ that has a vendor/ink-server
 //
+// With --list, names the folders --check with no folder verifies, without checking them: one `<kind>\t<folder>` line
+// each, the kind app, mod or server and the folder relative to the repository root. All three kinds, in that order,
+// or one with --mod or --server.
+//
+//   node Ink/scripts/sync.mjs --list [--mod | --server]
+//
 // Node standard library only.
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -35,29 +41,47 @@ const check = args.includes('--check')
 const mod = args.includes('--mod')
 const server = args.includes('--server')
 const app = args.find(a => !a.startsWith('--'))
+const list = args.includes('--list')
+const usage = 'usage: sync.mjs [--check] <app folder> | sync.mjs --check | sync.mjs --mod [--check] <plugin folder> | sync.mjs --server [--check] <plugin folder> | sync.mjs --list [--mod | --server]'
 if (mod && server) { console.error('usage: sync.mjs takes --mod or --server, not both'); process.exit(2) }
+
+// The folder under vendor/ that holds each kind's copy.
+const VENDORED = { app: 'ink', mod: 'ink-mod', server: 'ink-server' }
+const kind = mod ? 'mod' : server ? 'server' : 'app'
+const plugins = join(ink, '..', 'Plugins')
+
+// Every folder in Plugins/ that carries a copy of one kind.
+function carriers(of) {
+  // an app copy sits in the plugin's folder or in its app/; the mod and server copies only in the plugin's
+  const inside = of === 'app' ? ['', 'app'] : ['']
+  return readdirSync(plugins).sort().flatMap(p => inside.map(sub => join(plugins, p, sub)))
+    .filter(folder => existsSync(join(folder, 'vendor', VENDORED[of])))
+}
+
+if (list) {
+  if (app || check) { console.error(usage); process.exit(2) }
+  for (const of of mod || server ? [kind] : Object.keys(VENDORED)) {
+    for (const folder of carriers(of)) console.log(`${of}\t${relative(join(ink, '..'), folder).split('\\').join('/')}`)
+  }
+  process.exit(0)
+}
 if (!app && check) {
   const flags = mod ? ['--mod'] : server ? ['--server'] : []
-  const vendored = mod ? 'ink-mod' : server ? 'ink-server' : 'ink'
-  const plugins = join(ink, '..', 'Plugins')
-  // an app copy sits in the plugin's folder or in its app/; the mod and server copies only in the plugin's
-  const inside = mod || server ? [''] : ['', 'app']
-  const carriers = readdirSync(plugins).sort().flatMap(p => inside.map(sub => join(plugins, p, sub)))
-    .filter(folder => existsSync(join(folder, 'vendor', vendored)))
+  const found = carriers(kind)
   let failed = 0
-  for (const folder of carriers) {
+  for (const folder of found) {
     try {
       execFileSync(process.execPath, [fileURLToPath(import.meta.url), ...flags, '--check', folder], { stdio: 'inherit' })
     } catch { failed += 1 }
   }
-  if (!carriers.length) console.error(`${plugins}: no plugin has a vendor/${vendored}`)
-  process.exit(failed || !carriers.length ? 1 : 0)
+  if (!found.length) console.error(`${plugins}: no plugin has a vendor/${VENDORED[kind]}`)
+  process.exit(failed || !found.length ? 1 : 0)
 }
 if (!app) {
-  console.error('usage: sync.mjs [--check] <app folder> | sync.mjs --check | sync.mjs --mod [--check] <plugin folder> | sync.mjs --server [--check] <plugin folder>')
+  console.error(usage)
   process.exit(2)
 }
-const dest = join(resolve(app), 'vendor', mod ? 'ink-mod' : server ? 'ink-server' : 'ink')
+const dest = join(resolve(app), 'vendor', VENDORED[kind])
 
 // What a plugin's app gets: the built tokens and the component library's source.
 // With --mod, a plugin gets Ink's mod folder, laid directly in vendor/ink-mod/.
