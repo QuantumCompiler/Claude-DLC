@@ -3,13 +3,13 @@
 Atelier is the design persona of Claude-DLC. It writes a ticket's `## Design` section and gates UI code against Ink. It
 is a content plugin on Orchestra: Orchestra runs its routines and job packs, and Atelier meets Foundry and Charter only
 through the project's files, routines and gates ([personas-design](../../docs/personas-design.md)). It needs the
-Orchestra plugin (0.78.0 or later; a dependency in the manifest).
+Orchestra plugin (0.93.0 or later; a dependency in the manifest).
 
 ## Commands
 
 | Command | Does |
 | --- | --- |
-| `/atelier:design` | Design a ticket (writes its `## Design` section on Orchestra), or review a change's UI code against Ink and the ticket's design. Bare: asks which |
+| `/atelier:design` | Design a ticket (writes its `## Design` section on Orchestra), draw mockups to choose between, or review a change's UI code against Ink and the ticket's design. Bare: asks which |
 | `/atelier:create` | Add the UI gate to a build routine, or change the design format for this project |
 | `/atelier:info` | Prints the routines, the gate and whether Orchestra can run them, then ends |
 
@@ -20,8 +20,23 @@ Orchestra plugin (0.78.0 or later; a dependency in the manifest).
 `atelier:ui-spec` (pack `atelier:design`, an inventory, draft, review and fix on Orchestra's stages) writes one `## Design`
 section in `<queue>/tickets/<n>.md`, or a file under `docs/design/`. The section has four labels: Screens, Ink parts,
 States and Checked at (desktop, iPhone Duo both ways, iPhone, in light and dark). `atelier.py design-check` checks it
-after each round, and that nothing else in the ticket changed. `atelier:design-then-build` is a flow: design, your
-yes, then the project's own `ticket` routine.
+after each round, and that nothing else in the ticket changed. `atelier:design-then-build` is a flow:
+`screen-design` (below), your yes, then the project's own `ticket` routine.
+
+## Mockups
+
+`atelier:mockups` (pack `atelier:mockup`) draws two directions for a ticket's screen, three on request, each a
+HTML file in `docs/design/<n>/` with Ink's styles beside it in `vendor/ink/`. Each has links for the empty, loading,
+error and filled states and a Light/Dark switch, and no script. `mockup.py check` refuses a raw colour, size or font, a
+missing state, a dead link (a link stays in its page), anything loaded from outside and a change outside `docs/design/`.
+
+The files to open are the self-contained copies `mockup.py build` writes to `docs/design/<n>/dist/`: a local page in the
+browser pane loads no other file, so the copy carries Ink's styles inside it. They are built output, made again at any
+time from the direction files.
+
+`atelier:screen-design` is a flow whose job is a ticket file: the design, the mockups, then a `choose` step. The session
+opens the directions in the browser pane and asks which to take; you may ask for a change first. The choice is written
+in the ticket's `## Design` (`**Chosen:**` and why), and the other directions stay in the folder.
 
 ## The UI gate
 
@@ -50,8 +65,8 @@ findings, is never a pass. It runs in one-turn builds. Alone: `/atelier:design`,
 A design run (`atelier:ui-spec`) stops at **$2**, or at your own limit when that is lower (`playbook.max_usd`, else the
 budget gate's `cap_usd`): no stage starts once that much is spent, though a stage already running finishes. To raise it
 for one run, give `/atelier:design` the flag, for example `/atelier:design ticket 12 --max-usd 5` (`0` removes
-the cap). The design step inside `design-then-build` takes no flag and keeps the $2. The UI gate runs scripts only and
-costs nothing.
+the cap). A mockup run (`atelier:mockups`) stops at **$6** the same way. Inside a flow no flag is taken: the steps keep
+these caps, `screen-design` has $8 in all and `design-then-build` $14. The UI gate runs scripts only and costs nothing.
 
 ## Turning it on
 

@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Direction B: Rooms</title>
+<link rel="stylesheet" href="vendor/ink/tokens.css">
+<link rel="stylesheet" href="vendor/ink/base.css">
+<link rel="stylesheet" href="vendor/ink/theme.css">
+<link rel="stylesheet" href="vendor/ink/kit.css">
+</head>
+<body>
+<nav class="mk-bar" aria-label="Mockup controls">
+  <div class="mk-links"><a href="#filled">Filled</a><a href="#empty">Empty</a><a href="#loading">Loading</a><a href="#error">Error</a></div>
+  <span class="ink-faint">Direction B · Rooms</span>
+  <fieldset><legend>Theme</legend>
+    <label><input type="radio" name="theme" id="theme-auto" checked> Auto</label>
+    <label><input type="radio" name="theme" id="theme-light"> Light</label>
+    <label><input type="radio" name="theme" id="theme-dark"> Dark</label>
+  </fieldset>
+</nav>
+<div class="mk-states">
+<section id="filled" data-state="filled">
+  <div class="ink-shell">
+    <nav class="ink-side" aria-label="Rooms"><div class="ink-group">Rooms</div><a class="ink-item" href="#filled" aria-current="page"><span>All rooms</span><span class="ink-faint">5</span></a><a class="ink-item" href="#filled"><span>Bathroom</span><span class="ink-faint">1</span></a><a class="ink-item" href="#filled"><span>Kitchen</span><span class="ink-faint">1</span></a><a class="ink-item" href="#filled"><span>Living room</span><span class="ink-faint">3</span></a></nav>
+    <div class="ink-page">
+      <header class="ink-head"><div><h1>Your rooms</h1><p class="ink-dim">3 of 5 plants are dry enough to water.</p></div>
+        <div class="ink-segmented"><a href="#filled" aria-current="true">By room</a><a href="#filled">Driest first</a></div></header>
+      <div class="ink-stack-l">
+        <section class="ink-stack"><h2>Living room</h2><div class="ink-grid">
+        <article class="ink-card ink-stack">
+          <div class="ink-row ink-between"><h3>Monstera</h3><span class="ink-badge ink-warn">Today</span></div>
+          <meter class="ink-meter ink-meter-low" min="0" max="100" value="22" aria-label="Soil moisture of Monstera">22%</meter>
+          <p class="ink-dim ink-small">22% moist · every 7 days</p>
+          <a class="ink-button" href="#filled" aria-label="Mark Monstera as watered">Watered</a>
+        </article>
+        <article class="ink-card ink-stack">
+          <div class="ink-row ink-between"><h3>Snake plant</h3><span class="ink-badge ink-ok">In 6 days</span></div>
+          <meter class="ink-meter" min="0" max="100" value="71" aria-label="Soil moisture of Snake plant">71%</meter>
+          <p class="ink-dim ink-small">71% moist · every 21 days</p>
+          <a class="ink-button" href="#filled" aria-label="Mark Snake plant as watered">Watered</a>
+        </article>
+        <article class="ink-card ink-stack">
+          <div class="ink-row ink-between"><h3>Pothos</h3><span class="ink-badge ink-ok">In 3 days</span></div>
+          <meter class="ink-meter" min="0" max="100" value="58" aria-label="Soil moisture of Pothos">58%</meter>
+          <p class="ink-dim ink-small">58% moist · every 10 days</p>
+          <a class="ink-button" href="#filled" aria-label="Mark Pothos as watered">Watered</a>
+        </article>
+        </div></section>
+        <section class="ink-stack"><h2>Bathroom</h2><div class="ink-grid">
+        <article class="ink-card ink-stack">
+          <div class="ink-row ink-between"><h3>Fern</h3><span class="ink-badge ink-bad">2 days late</span></div>
+          <meter class="ink-meter ink-meter-low" min="0" max="100" value="9" aria-label="Soil moisture of Fern">9%</meter>
+          <p class="ink-dim ink-small">9% moist · every 7 days</p>
+          <a class="ink-button" href="#filled" aria-label="Mark Fern as watered">Watered</a>
+        </article>
+        </div></section>
+        <section class="ink-stack"><h2>Kitchen</h2><div class="ink-grid">
+        <article class="ink-card ink-stack">
+          <div class="ink-row ink-between"><h3>Basil</h3><span class="ink-badge ink-warn">Today</span></div>
+          <meter class="ink-meter ink-meter-low" min="0" max="100" value="18" aria-label="Soil moisture of Basil">18%</meter>
+          <p class="ink-dim ink-small">18% moist · every 2 days</p>
+          <a class="ink-button" href="#filled" aria-label="Mark Basil as watered">Watered</a>
+        </article>
+        </div></section>
+      </div>
+    </div>
+  </div>
+</section>
+<section id="empty" data-state="empty">
+  <div class="ink-shell">
+    <nav class="ink-side" aria-label="Rooms"><div class="ink-group">Rooms</div><a class="ink-item" href="#filled" aria-current="page"><span>All rooms</span><span class="ink-faint">5</span></a><a class="ink-item" href="#filled"><span>Bathroom</span><span class="ink-faint">1</span></a><a class="ink-item" href="#filled"><span>Kitchen</span><span class="ink-faint">1</span></a><a class="ink-item" href="#filled"><span>Living room</span><span class="ink-faint">3</span></a></nav>
+    <div class="ink-page">
+      <header class="ink-head"><div><h1>Your rooms</h1><p class="ink-dim">No rooms yet.</p></div></header>
+      <div class="ink-empty">
+        <h2>Start with one room</h2>
+        <p class="ink-dim">Name a room, then add the plants in it. Each one gets a card that shows how dry it is.</p>
+        <a class="ink-button ink-primary" href="#filled">Add a room</a>
+      </div>
+    </div>
+  </div>
+</section>
+<section id="loading" data-state="loading">
+  <div class="ink-shell">
+    <nav class="ink-side" aria-label="Rooms"><div class="ink-group">Rooms</div><a class="ink-item" href="#filled" aria-current="page"><span>All rooms</span><span class="ink-faint">5</span></a><a class="ink-item" href="#filled"><span>Bathroom</span><span class="ink-faint">1</span></a><a class="ink-item" href="#filled"><span>Kitchen</span><span class="ink-faint">1</span></a><a class="ink-item" href="#filled"><span>Living room</span><span class="ink-faint">3</span></a></nav>
+    <div class="ink-page">
+      <header class="ink-head"><div><h1>Your rooms</h1><p class="ink-dim">Reading the soil sensors…</p></div></header>
+      <div class="ink-grid" aria-busy="true" aria-label="Loading your plants"><div class="ink-card ink-stack"><span class="ink-skeleton ink-skeleton-title"></span><span class="ink-skeleton"></span><span class="ink-skeleton ink-skeleton-short"></span></div><div class="ink-card ink-stack"><span class="ink-skeleton ink-skeleton-title"></span><span class="ink-skeleton"></span><span class="ink-skeleton ink-skeleton-short"></span></div><div class="ink-card ink-stack"><span class="ink-skeleton ink-skeleton-title"></span><span class="ink-skeleton"></span><span class="ink-skeleton ink-skeleton-short"></span></div><div class="ink-card ink-stack"><span class="ink-skeleton ink-skeleton-title"></span><span class="ink-skeleton"></span><span class="ink-skeleton ink-skeleton-short"></span></div><div class="ink-card ink-stack"><span class="ink-skeleton ink-skeleton-title"></span><span class="ink-skeleton"></span><span class="ink-skeleton ink-skeleton-short"></span></div><div class="ink-card ink-stack"><span class="ink-skeleton ink-skeleton-title"></span><span class="ink-skeleton"></span><span class="ink-skeleton ink-skeleton-short"></span></div></div>
+    </div>
+  </div>
+</section>
+<section id="error" data-state="error">
+  <div class="ink-shell">
+    <nav class="ink-side" aria-label="Rooms"><div class="ink-group">Rooms</div><a class="ink-item" href="#filled" aria-current="page"><span>All rooms</span><span class="ink-faint">5</span></a><a class="ink-item" href="#filled"><span>Bathroom</span><span class="ink-faint">1</span></a><a class="ink-item" href="#filled"><span>Kitchen</span><span class="ink-faint">1</span></a><a class="ink-item" href="#filled"><span>Living room</span><span class="ink-faint">3</span></a></nav>
+    <div class="ink-page">
+      <header class="ink-head"><div><h1>Your rooms</h1><p class="ink-dim">Showing what we last heard.</p></div></header>
+      <div class="ink-stack">
+        <div class="ink-notice" role="alert">
+          <span><strong>The sensors did not answer.</strong> These readings are from 2 hours ago.</span>
+          <a class="ink-button" href="#loading">Try again</a>
+        </div>
+        <div class="ink-grid">
+        <article class="ink-card ink-stack">
+          <div class="ink-row ink-between"><h3>Monstera</h3><span class="ink-badge ">2 hours old</span></div>
+          <meter class="ink-meter ink-meter-low" min="0" max="100" value="22" aria-label="Soil moisture of Monstera">22%</meter>
+          <p class="ink-dim ink-small">22% moist · every 7 days</p>
+          <a class="ink-button" href="#filled" aria-label="Mark Monstera as watered">Watered</a>
+        </article>
+        <article class="ink-card ink-stack">
+          <div class="ink-row ink-between"><h3>Fern</h3><span class="ink-badge ">2 hours old</span></div>
+          <meter class="ink-meter ink-meter-low" min="0" max="100" value="9" aria-label="Soil moisture of Fern">9%</meter>
+          <p class="ink-dim ink-small">9% moist · every 7 days</p>
+          <a class="ink-button" href="#filled" aria-label="Mark Fern as watered">Watered</a>
+        </article>
+        <article class="ink-card ink-stack">
+          <div class="ink-row ink-between"><h3>Basil</h3><span class="ink-badge ">2 hours old</span></div>
+          <meter class="ink-meter ink-meter-low" min="0" max="100" value="18" aria-label="Soil moisture of Basil">18%</meter>
+          <p class="ink-dim ink-small">18% moist · every 2 days</p>
+          <a class="ink-button" href="#filled" aria-label="Mark Basil as watered">Watered</a>
+        </article>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+</div>
+</body>
+</html>

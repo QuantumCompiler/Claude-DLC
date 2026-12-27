@@ -1,4 +1,4 @@
-import json, pathlib, re, sys, unittest
+import json, pathlib, re, shutil, subprocess, sys, unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MANIFESTS = ROOT / '.claude-plugin'
@@ -40,9 +40,39 @@ class ManifestTests(unittest.TestCase):
 
     def test_the_verb_is_design_and_the_rest_of_the_persona_is_unchanged(self):
         self.assertEqual(self.persona['verb'], 'design')
-        self.assertEqual(sorted(self.persona['routines']), ['ui-review', 'ui-spec'])
+        self.assertEqual(sorted(self.persona['routines']), ['mockups', 'screen-design', 'ui-review', 'ui-spec'])
         self.assertEqual(self.persona['gates'], ['ui-review'])
-        self.assertEqual(self.persona['jobs'], {'design': 'packs/design.json', 'ui-review': 'packs/ui-review.json'})
+        self.assertEqual(self.persona['jobs'], {'design': 'packs/design.json', 'mockup': 'packs/mockup.json',
+                                                'ui-review': 'packs/ui-review.json'})
+        self.assertEqual(self.persona['owns'], ['docs/design/**'])
+        for name in ('mockup', 'mockups', 'screen-design'):
+            self.assertEqual(self.persona['activities'][name], {'word': 'Designing'})
+
+    def test_the_version(self):
+        self.assertEqual(self.plugin['version'], '1.3.0')
+        self.assertEqual(self.plugin['dependencies'][0]['version'], '>=0.93.0')
+
+    def test_the_mockup_pack_is_a_stage_pack_capped_at_six_dollars(self):
+        from orchestra_core import stages
+        pack = stages.load('atelier:mockup')
+        self.assertEqual((pack['max_usd'], pack['agents']['draft']), ('6', 'atelier:mockup'))
+        for name in ('brief', 'changed', 'diff-file', 'diff-inline', 'draft', 'fix', 'from-check', 'from-review',
+                     'inventory', 'log', 'review', 'round'):
+            self.assertTrue((ROOT / 'prompts' / 'mockup' / f'{name}.md').is_file(), name)
+
+    def test_design_then_build_runs_screen_design(self):
+        from orchestra_core import routines
+        path = ROOT / 'routines' / 'design-then-build.toml'
+        flow = routines.parse_routine(path.read_text(), path)
+        self.assertEqual((flow['step'][0]['run'], flow['budget_usd']), ('atelier:screen-design', 14))
+
+    def test_the_vendored_ink_copy_is_current(self):
+        node, sync = shutil.which('node'), ROOT.parent.parent / 'Ink' / 'scripts' / 'sync.mjs'
+        if not node or not sync.is_file() or not (ROOT.parent.parent / 'Ink' / 'tokens' / 'dist').is_dir():
+            self.skipTest('node or a built Ink is not here')
+        done = subprocess.run([node, str(sync), '--check', 'Plugins/atelier'], cwd=ROOT.parent.parent,
+                              capture_output=True, text=True, timeout=120)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
     def test_routines_and_skills_named_exist(self):
         for toml in (ROOT / 'routines').glob('*.toml'):
@@ -50,7 +80,7 @@ class ManifestTests(unittest.TestCase):
             for name in re.findall(r'skills = \[(.*?)\]', text):
                 for s in re.findall(r'"([^"]+)"', name):
                     self.assertTrue((ROOT / 'implementation-skills' / f'{s}.md').is_file(), s)
-        self.assertEqual(sorted(self.persona['routines']), ['ui-review', 'ui-spec'])
+        self.assertEqual(sorted(self.persona['routines']), ['mockups', 'screen-design', 'ui-review', 'ui-spec'])
 
     def test_a_design_run_is_capped_at_two_dollars(self):
         self.assertEqual(load(ROOT / 'packs' / 'design.json')['max_usd'], 2)
@@ -67,10 +97,10 @@ class ManifestTests(unittest.TestCase):
     def test_orchestra_accepts_the_gate_and_reads_the_routines(self):
         from orchestra_core import playbook, routines, personas
         playbook.check_persona_gates([{'persona': 'atelier', 'routine': 'ui-review'}])
-        for name in ('ui-spec', 'design-then-build'):
+        for name in ('ui-spec', 'mockups', 'screen-design', 'design-then-build'):
             r = routines.parse_routine((ROOT / 'routines' / f'{name}.toml').read_text(), ROOT / 'routines' / f'{name}.toml')
             self.assertEqual(r['name'], name)
-        self.assertEqual(sorted(personas.skill_files('atelier')), ['design-format'])
+        self.assertEqual(sorted(personas.skill_files('atelier')), ['design-format', 'mockup-format'])
 
 
 if __name__ == '__main__':

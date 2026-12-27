@@ -51,6 +51,27 @@ Status: proposal, not decided
 '''
 
 
+DESIGN = '''
+## Design
+
+- **Screens:** today's list.
+- **Ink parts:** Card, Button.
+- **States:** empty, loading, error, filled.
+- **Checked at:** desktop, iPhone Duo both ways, iPhone, light and dark.
+'''
+
+DIRECTIONS = '''# Mockups
+
+## A: Today list
+For: A quick look in the morning.
+Differs: One list, oldest first.
+
+## B: Rooms
+For: Someone watering room by room.
+Differs: Cards grouped by room.
+'''
+
+
 def ticket(n, state='open', priority='p2', release='Product 1.0'):
     closed = '2026-12-20' if state == 'closed' else ''
     return (f'---\nnumber: {n}\ntitle: "Ticket {n}"\ntype: story\npriority: {priority}\nrelease: {release}\n'
@@ -119,7 +140,17 @@ class Flow(unittest.TestCase):
 
     def write_for(self, routine):
         """What a step's agent would write."""
-        if routine == 'compass:strategy':
+        if routine == 'atelier:ui-spec':  # a complete `## Design` in the run's ticket
+            ticket_file = next(p for p in self.area if '/tickets/' in p)
+            self.put(ticket_file, self.text(ticket_file) + DESIGN)
+        elif routine == 'atelier:mockups':  # the two sample directions and a filled README
+            readme = next(p for p in self.area if p.startswith('docs/design/') and p.endswith('README.md'))
+            folder = readme.rsplit('/', 1)[0]
+            self.put(readme, DIRECTIONS)
+            for x in 'ab':
+                self.put(f'{folder}/direction-{x}.html',
+                         (K.parent / f'atelier/tests/fixtures/mockups/direction-{x}.html').read_text(encoding='utf-8'))
+        elif routine == 'compass:strategy':
             self.put(STRATEGY_FILE, STRATEGY)
             self.put(PRIORITIES_FILE, PRIORITIES)
         elif routine == 'compass:idea-to-spec':
@@ -146,6 +177,7 @@ class Flow(unittest.TestCase):
             if mode == 'review':
                 return 'VERDICT: pass\nISSUES:\nnone', f'h{self.sessions}'
             if mode != 'inventory':
+                self.area = [*state.get('area', []), *state.get('area_new', [])]
                 self.log.append(routine)
                 self.write_for(routine)
             return 'FILES:\n- as asked\nNOTES: none', f'h{self.sessions}'
@@ -275,6 +307,32 @@ class Flow(unittest.TestCase):
                 self.assertEqual(state['status'], 'stopped')
                 for f in files:
                     self.assertTrue((self.root / f).is_file(), f)
+
+    def test_the_real_atelier_asks_which_direction_for_each_ticket(self):
+        self.switch(['compass', 'charter', 'atelier'])   # the Atelier beside Orchestra, no stand-in
+        state = self.walk(self.start(), 'design[1]/choose')
+        for i, (path, letter) in enumerate(zip(NEW_TICKETS, 'AB'), 1):
+            question = state.get('question') or {}
+            self.assertEqual(question.get('path'), f'design[{i}]/choose', self.why(state))
+            self.assertIn('which direction', question['text'].lower())
+            self.assertEqual(question['options'], ['A', 'B'])
+            state = self.answer(letter)
+            self.assertIn(f'**Chosen:** {letter}, ', self.text(path), self.why(state))
+        self.assertEqual(state['question']['path'], 'design_choice', self.why(state))
+        self.assertNotIn('instead of', flows.find(state['tree'], 'design[1]')['note'])  # screen-design, not ui-spec
+        self.assertEqual([x for x in self.log if x.startswith('atelier:')],
+                         ['atelier:ui-spec', 'atelier:mockups'] * 2)
+        self.passed(self.walk(state))
+
+    def test_stop_at_the_direction_question_ends_the_run_and_keeps_the_files(self):
+        self.switch(['compass', 'charter', 'atelier'])
+        state = self.walk(self.start(), 'design[1]/choose')
+        self.assertEqual(state['question']['path'], 'design[1]/choose', self.why(state))
+        state = self.answer('stop')
+        self.assertEqual(state['status'], 'stopped')
+        for name in ('README.md', 'direction-a.html', 'direction-b.html'):
+            self.assertTrue((self.root / 'docs/design/3' / name).is_file(), name)
+        self.assertNotIn('**Chosen:**', self.text(NEW_TICKETS[0]))
 
     def test_skip_research_skips_step_1(self):
         state = self.start(skip_research='yes')

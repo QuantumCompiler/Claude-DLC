@@ -38,8 +38,8 @@ UNIT_KEYS = {"name": True, "folder": False, "title": False, "persona": False, "b
 STANDING_KEYS = {"name": True, "covers": True}
 # A flow routine: its own keys, and the keys of one [[step]] table.
 FLOW_KEYS = ("name", "kind", "description", "budget_usd", "step")
-STEP_KEYS = ("id", "run", "else_run", "agent", "check", "ask", "options", "needs", "for_each", "input", "tier", "on_fail", "check_timeout",
-             "pack", "unless", "optional")
+STEP_KEYS = ("id", "run", "else_run", "agent", "check", "ask", "options", "options_from", "needs", "for_each", "input",
+             "tier", "on_fail", "check_timeout", "pack", "unless", "optional")
 STEP_DOES = ("run", "agent", "check", "ask", "pack")
 STEP_ID_RE = re.compile(r"[A-Za-z0-9_-]+")
 FOR_EACH_RE = re.compile(r"([A-Za-z0-9_-]+)\.outputs")
@@ -284,6 +284,11 @@ def _parse_flow(data: dict, where: str) -> None:
     seen: list[str] = []
     for i, s in enumerate(steps, 1):
         _step(s, i, seen, name, where)
+        if "options_from" in s:
+            source = steps[seen.index(s["options_from"])]
+            if "check" not in source or "for_each" in source:
+                raise RoutineError(f"'options_from' of step {s['id']!r} in flow routine {name!r}{where} must name a "
+                                   "check step without for_each.")
         seen.append(s["id"])
 
 
@@ -334,6 +339,15 @@ def _step(s: dict, i: int, earlier: list[str], flow: str, where: str) -> None:
     for n in needs:
         if n not in earlier:
             raise RoutineError(f"'needs' in {here} names {n!r}, which is not an earlier step.")
+    if "options_from" in s:
+        if "ask" not in s:
+            raise RoutineError(f"'options_from' in {here} goes only with ask.")
+        if "options" in s:
+            raise RoutineError(f"The {here} has 'options' or 'options_from', never both.")
+        if s["options_from"] not in earlier:
+            raise RoutineError(f"'options_from' in {here} must be the id of an earlier check step.")
+        if s["options_from"] not in needs:
+            needs = [*needs, s["options_from"]]
     if "for_each" in s:
         m = FOR_EACH_RE.fullmatch(s["for_each"])
         if not m or m.group(1) not in earlier:
@@ -786,6 +800,10 @@ def show(name: str, project: Path | None, data_dir: Path, files: list[str] | Non
             else:
                 what = f"ask {s['ask']}"
             lines.append(f"  {s['id']}: {what}")
+            if s.get("options"):
+                lines.append(f"      options   {', '.join(s['options'])}")
+            if s.get("options_from"):
+                lines.append(f"      options   the lines of step {s['options_from']}")
             if s.get("else_run"):
                 lines.append(f"      else_run  {s['else_run']}")
             if s.get("optional"):

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -150,21 +151,61 @@ def review(repo: str, base: str, job: str = "", ticket: str | None = None) -> di
     return {"findings": findings, "counts": counts, "ui_files": sorted(lines)}
 
 
-def design_check(repo: str) -> int:
-    """After a design run: each changed ticket still has one complete `## Design` section and nothing else of it changed."""
-    changed = [p for p in git(repo, "diff", "--name-only", "HEAD", "--").splitlines()]
+def is_ticket(path: str) -> bool:
+    return bool(re.search(r"(^|/)tickets/\d+\.md$", path))
+
+
+def changed_paths(repo: str) -> list[str]:
+    changed = git(repo, "diff", "--name-only", "HEAD", "--").splitlines()
     changed += git(repo, "ls-files", "-o", "--exclude-standard").splitlines()
+    return sorted(set(changed))
+
+
+def before_file(repo: str) -> Path:
+    return Path(repo) / git(repo, "rev-parse", "--git-path", "atelier-design-before.json").strip()
+
+
+def design_snapshot(repo: str, job: str) -> int:
+    """Before a design step of a flow: the tickets that already differ from HEAD, as they are. The tickets a flow has
+    just written or re-prioritised are not this design run's work, so design-check compares with this."""
+    tickets = {p: (Path(repo) / p).read_text(errors="replace")
+               for p in changed_paths(repo) if is_ticket(p) and (Path(repo) / p).is_file()}
+    ticket = os.path.relpath((Path(repo) / job).resolve(), Path(repo).resolve())
+    before_file(repo).write_text(json.dumps({"head": git(repo, "rev-parse", "HEAD"), "job": Path(ticket).as_posix(),
+                                             "tickets": tickets}))
+    return 0
+
+
+def read_before(repo: str) -> dict:
+    """The snapshot of design-snapshot, if it was taken at this HEAD; else {}."""
+    try:
+        given = json.loads(before_file(repo).read_text())
+        return given if given["head"] == git(repo, "rev-parse", "HEAD") else {}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def design_check(repo: str) -> int:
+    """After a design run: each changed ticket still has one complete `## Design` section and nothing else of it changed.
+    With a snapshot, a ticket other than the job's that is as it was before the run is not judged."""
+    before = read_before(repo)
+    earlier = before.get("tickets", {})
     problems = []
     seen = False
-    for path in sorted(set(changed)):
-        if re.search(r"(^|/)tickets/\d+\.md$", path):
-            seen = True
+    for path in changed_paths(repo):
+        if is_ticket(path):
             now = (Path(repo) / path).read_text(errors="replace")
+            if path != before.get("job") and earlier.get(path) == now:
+                continue
+            seen = True
             problems += [f"{path}: {p}" for p in design_problems(now)]
-            try:
-                old = git(repo, "show", f"HEAD:{path}")
-            except SystemExit:
-                continue  # a new ticket file: nothing to compare
+            if path in earlier:
+                old = earlier[path]
+            else:
+                try:
+                    old = git(repo, "show", f"HEAD:{path}")
+                except SystemExit:
+                    continue  # a new ticket file: nothing to compare
             keep = lambda t: re.sub(r"(?ms)^(> )?## Design\s*$.*?(?=^(> )?##? |\Z)", "", t).strip()
             if keep(old) != keep(now):
                 problems.append(f"{path}: something outside `## Design` changed; the ticket's other parts are not Atelier's")
@@ -189,7 +230,12 @@ def main(argv: list[str]) -> int:
     ui.add_argument("--ticket")
     dc = sub.add_parser("design-check")
     dc.add_argument("--repo", default=".")
+    ds = sub.add_parser("design-snapshot")
+    ds.add_argument("--repo", default=".")
+    ds.add_argument("--job", required=True)
     a = ap.parse_args(argv)
+    if a.cmd == "design-snapshot":
+        return design_snapshot(a.repo, a.job)
     if a.cmd == "design-check":
         return design_check(a.repo)
     if a.repo:

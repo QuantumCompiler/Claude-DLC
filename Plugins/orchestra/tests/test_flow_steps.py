@@ -155,6 +155,70 @@ class Result(Case):
         self.assertIn("unknown placeholder {nothing.result}", self.node(state, "say")["note"])
 
 
+class OptionsFrom(Case):
+    """An ask step whose options are the lines a check step printed (`options_from`)."""
+
+    def flow(self, printed, extra=()):
+        self.routine("f", flow_of(f'id = "a"\ncheck = ["printf \'{printed}\'"]',
+                                  'id = "pick"\nask = "which?"\noptions_from = "a"', *extra))
+        rid = self.make("f")
+        return rid, self.go(rid)
+
+    def resume(self, rid, answer):
+        with unittest.mock.patch.object(flows, "launch"):
+            return flows.resume(self.data, rid, answer)
+
+    def test_the_lines_are_the_options_and_one_of_them_is_taken(self):
+        rid, state = self.flow(r" A \n\n  B\na\n", ['id = "say"\nneeds = ["pick"]\nask = "{pick.answer}"'])
+        self.assertEqual(state["question"]["options"], ["A", "B"])
+        self.assertEqual(self.node(state, "pick")["options"], ["A", "B"])
+        with self.assertRaisesRegex(flows.FlowError, "not one of the options"):
+            self.resume(rid, "C")
+        self.resume(rid, "b")
+        state = self.go(rid)
+        self.assertEqual((self.node(state, "pick")["answer"], state["question"]["text"]), ("B", "B"))
+
+    def test_stop_ends_the_run(self):
+        rid, _ = self.flow(r"A\nB\n")
+        self.assertEqual(self.resume(rid, "stop")["status"], "stopped")
+
+    def test_lines_that_make_no_choice_fail_the_ask_step(self):
+        for printed, why in ((r"A\nA\n", "fewer than two"), ("", "fewer than two"),
+                             (r"\n".join(str(i) for i in range(11)), "the most is 10"),
+                             (r"A\n" + "x" * 41, "over 40 characters")):
+            with self.subTest(printed=printed):
+                _, state = self.flow(printed)
+                self.assertEqual((state["status"], self.node(state, "pick")["status"]), ("fail", "fail"))
+                self.assertIn(why, self.node(state, "pick")["note"])
+
+    def test_an_answer_that_is_not_an_option_is_never_a_choice(self):
+        for damaged in (None, "C"):
+            with self.subTest(answer=damaged):
+                rid, _ = self.flow(r"A\nB\n", ['id = "say"\nneeds = ["pick"]\nask = "{pick.answer}"'])
+                with flows.update(self.data, rid) as box:
+                    box["data"]["tree"]["children"][1].update(status="pass", answer=damaged)
+                    box["data"].update(status="running", question=None)
+                state = self.go(rid)
+                self.assertEqual(self.node(state, "say")["status"], "fail")
+                self.assertIn("missing or not one of its options", self.node(state, "say")["note"])
+
+    def test_check_and_show_know_the_key(self):
+        self.flow(r"A\nB\n")
+        self.assertIn("the lines of step a", routines.show("f", self.repo, self.data))
+        self.assertEqual(routines.check(self.repo, self.data, "f"), [])
+        first = 'id = "a"\ncheck = ["true"]'
+        for steps, why in (((first, 'id = "b"\ncheck = ["true"]\noptions_from = "a"'), "only with ask"),
+                           ((first, 'id = "b"\nask = "?"\noptions = ["x", "y"]\noptions_from = "a"'), "never both"),
+                           ((first, 'id = "b"\nask = "?"\noptions_from = "z"'), "earlier check step"),
+                           (('id = "a"\nask = "?"', 'id = "b"\nask = "?"\noptions_from = "a"'), "must name a check"),
+                           ((first, 'id = "b"\nask = "?"\noptions_from = 3'), "earlier check step")):
+            with self.subTest(steps=steps):
+                with self.assertRaisesRegex(routines.RoutineError, why):
+                    routines.parse_routine('name = "f"\n' + flow_of(*steps))
+        r = routines.parse_routine('name = "f"\n' + flow_of(first, 'id = "b"\nask = "?"\noptions_from = "a"'))
+        self.assertEqual(r["step"][1]["needs"], ["a"])
+
+
 class NotRun(Case):
     def test_unless(self):
         self.routine("f", flow_of('id = "a"\nunless = "skip"\ncheck = ["true"]',

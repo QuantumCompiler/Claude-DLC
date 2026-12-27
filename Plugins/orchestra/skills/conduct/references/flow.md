@@ -10,7 +10,7 @@ It checks the flow before anything runs (a routine that is missing, a circle of 
 
 **Wait for it.** Run the `flow-wait` command it printed with Bash, with timeout 600000. If it says the flow is still running, run the same command again; do nothing else in between.
 
-**A question.** When the flow stops to ask, `flow-wait` prints the question and the exact `flow-resume` command. Ask the user the question with `AskUserQuestion` (a session whose brief says never to ask the user directly sends the question to its conductor instead, and waits for the answer). Run the `flow-resume` command with the answer in `--answer`, then run the new `flow-wait` command it prints. An answer of `no` ends the flow.
+**A question.** When the flow stops to ask, `flow-wait` prints the question and the exact `flow-resume` command. Ask the user the question with `AskUserQuestion` (a session whose brief says never to ask the user directly sends the question to its conductor instead, and waits for the answer). Run the `flow-resume` command with the answer in `--answer`, then run the new `flow-wait` command it prints. An answer of `no` ends the flow. When a question lists HTML files to open, open them in the browser pane before asking; when the person asks for a change before answering, make it as the question says, show it and ask again; resume only with their choice.
 
 **The end.** When `flow-wait` prints the report, pass it on exactly as printed, in a code block, with no commentary. A flow that failed or stopped can be taken up again with `flow-resume --run <id>` (a step limit or a budget that stopped it stays stopped until the setting or the routine's `budget_usd` allows more). `flow-stop --run <id>` stops a running flow.
 
