@@ -7,7 +7,7 @@ import sys
 import unittest
 from unittest import mock
 
-from test_nest import ROOT, NestCase
+from test_nest import ROOT, NestCase, cfg
 
 VERSION = "CLAUDE_CODE_DESKTOP_APP_VERSION"
 STARTED = "Started session local_abc123."
@@ -80,6 +80,48 @@ class HookTest(NestCase):
 
     def test_nothing_is_written_when_nesting_is_off(self):
         self.settings(enabled="off")
+        self.assertIsNone(self.hook([BRIEF]))
+        self.assertFalse((self.data / "nest").exists())
+
+    def jobs(self, *jobs, text=None):
+        """A jobs file of another project folder than the session's, with nesting off for this one."""
+        self.settings(enabled="off")
+        path = self.data / "leads" / "elsewhere" / "foundry" / "jobs.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        made = ({"id": "j1", "state": "running", "batch": 1, "drafters": [], **job} for job in jobs)
+        path.write_text("".join(json.dumps(job) + "\n" for job in made) if text is None else text)
+
+    def test_a_lead_named_in_a_jobs_file_is_recorded(self):
+        self.jobs({"lead_cli": "lead", "state": "done"})
+        self.assertEqual(self.hook([BRIEF])["session"], "lead")
+
+    def test_a_conductor_with_an_open_job_is_recorded(self):
+        for state in ("todo", "running"):
+            self.jobs({"conductor_cli": "lead", "state": state})
+            self.assertEqual(self.hook([BRIEF])["session"], "lead", state)
+            (self.data / "nest" / "starts.jsonl").unlink()
+
+    def test_a_conductor_without_an_open_job_is_not_recorded(self):
+        self.jobs({"conductor_cli": "lead", "state": "done"}, {"id": "j2", "conductor_cli": "lead", "state": "stopped"})
+        self.assertIsNone(self.hook([BRIEF]))
+        self.jobs({"conductor_cli": "lead"}, {"id": "j2", "batch": 2})
+        self.assertIsNone(self.hook([BRIEF]))
+        self.assertFalse((self.data / "nest").exists())
+
+    def test_an_unnamed_session_is_not_recorded(self):
+        self.jobs({"lead_cli": "other", "conductor_cli": "another"})
+        self.assertIsNone(self.hook([BRIEF]))
+        self.assertFalse((self.data / "nest").exists())
+
+    def test_a_broken_jobs_file_is_not_recorded(self):
+        self.jobs(text='{"lead_cli": "lead"\n')
+        self.assertIsNone(self.hook([BRIEF]))
+        self.assertFalse((self.data / "nest").exists())
+        self.assertFalse((self.data / "hook-errors.log").exists())
+
+    def test_nothing_is_written_when_orchestra_is_off(self):
+        self.jobs({"lead_cli": "lead"})
+        cfg.save(self.data, self.repo, "user", {"enabled": "off"}, [])
         self.assertIsNone(self.hook([BRIEF]))
         self.assertFalse((self.data / "nest").exists())
 

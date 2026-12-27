@@ -545,10 +545,16 @@ class RoundTest(NestCase):
 
     def test_a_refused_move_up_keeps_the_same_session(self):
         self.moved()
+        job = json.loads(self.jobs_file().read_text())
+        job["drafters"][0]["rounds"] = 2
+        self.jobs_file().write_text(json.dumps(job) + "\n")
         kept = json.loads(self.ok(*self.job("move-up", "j1", "--refused")))
         self.assertEqual(kept["session_id"], "local_1")
         self.assertTrue(kept["model"].startswith("claude-sonnet"), kept["model"])
         self.assertEqual(kept["title"], "Foundry Drafter - 77 Coding (Sonnet)")
+        record = json.loads(self.jobs_file().read_text().splitlines()[0])["drafters"][0]
+        self.assertEqual({k: record[k] for k in ("rounds", "findings", "earlier_rounds", "earlier_findings")},
+                         {"rounds": 0, "findings": [], "earlier_rounds": 2, "earlier_findings": ["a"]})
         self.assertIn("j1-d1", self.ok(*self.job("confirm")))
         self.assertEqual(self.round("j1", "--findings", "a"), "Round 1 of 2: send it by message")
         self.assertTrue(self.round("j1", "--cannot").startswith("Stop: ask the Conductor"))

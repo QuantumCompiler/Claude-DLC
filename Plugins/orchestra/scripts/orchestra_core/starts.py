@@ -1,6 +1,7 @@
 """Every attempt to start a session while nesting is on, and what the attempts say: one JSON object per line in
-<data>/nest/starts.jsonl. `hook.py post-start` records what it sees of `start_session`; a Lead or Conductor records an
-attempt with `orchestra.py nest start-result` where the hook sees nothing.
+<data>/nest/starts.jsonl. `hook.py post-start` records what it sees of `start_session`, also where nesting is off for
+the folder if a jobs file names the session as a Lead or Conductor; a Lead or Conductor records an attempt with
+`orchestra.py nest start-result` where the hook sees nothing.
 
 Standard library only, Python 3.9 and later. No model calls, and no command is run.
 """

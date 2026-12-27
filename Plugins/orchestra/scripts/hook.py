@@ -878,9 +878,14 @@ def _concurrency_start(ctx: Ctx) -> list:
 
 
 def post_start(ctx: Ctx) -> None:
-    """Record an attempt to start a session, while nesting is on."""
-    if ctx.settings["enabled"] and ctx.settings["nest.enabled"]:
-        starts.from_hook(ctx.data_dir, ctx.payload)
+    """Record an attempt to start a session: while nesting is on, or by a session a jobs file names."""
+    if not ctx.settings["enabled"]:
+        return
+    if not ctx.settings["nest.enabled"]:
+        from orchestra_core import nest
+        if not nest.in_jobs(ctx.data_dir, ctx.session):
+            return
+    starts.from_hook(ctx.data_dir, ctx.payload)
 
 
 HANDLERS = {"post-start": post_start, "session-start": session_start, "pre-agent": pre_agent, "post-agent": post_agent, "post-read": post_read,
