@@ -21,6 +21,9 @@ npm run gallery        # the gallery at http://localhost:5199
 npm run build          # tokens, contrast check, type check, gallery build
 ```
 
+A pull request that changes Ink or a vendored copy runs `.github/workflows/ink.yml`: the build, the server tests and
+every `sync.mjs --check`. `node Ink/scripts/sync.mjs --check` with no folder verifies every plugin's app copy.
+
 In a page: import `@ink/tokens/tokens.css`, then `@ink/react/base.css`, then components from `@ink/react`.
 
 ## Rules
