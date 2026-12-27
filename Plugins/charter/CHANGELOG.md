@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.5
+
+- **Two small flows for other flows to run.** `charter:apply-priorities` shows what the priorities file would change, asks, and writes only when the answer is `apply`. `charter:atlas-check` checks the queue. Both need Orchestra 0.92.0.
+
 ## 0.6.4
 
 - Charter declares the activity words for its job and routines in `persona.json`.

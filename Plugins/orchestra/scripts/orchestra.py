@@ -480,8 +480,11 @@ def cmd_build_confirm(args) -> int:
 
 def _step_line(s: dict) -> str:
     what = (f"run {s['run']}" if "run" in s else f"agent {s['agent']} ({s['tier']})" if "agent" in s
-            else f"check {' && '.join(s['check'])}" if "check" in s else f"ask {s['ask']}")
-    return f"  - {s['id']}: {what}" + (f", for each of {s['for_each']}" if s.get("for_each") else "")
+            else f"check {' && '.join(s['check'])}" if "check" in s else f"pack {s['pack']}" if "pack" in s
+            else f"ask {s['ask']}")
+    return (f"  - {s['id']}: {what}" + (f", for each of {s['for_each']}" if s.get("for_each") else "")
+            + (" (optional)" if s.get("optional") else "")
+            + (f" (unless {s['unless']})" if s.get("unless") else ""))
 
 
 def cmd_flow_start(args) -> int:

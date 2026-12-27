@@ -1,0 +1,6 @@
+description = "Check the project's queue of ticket files. A session builds and publishes the atlas."
+kind = "flow"
+
+[[step]]
+id = "check"
+check = ["python3 {persona}/scripts/atlas.py check --config .claude/charter/atlas.json"]

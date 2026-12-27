@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.92.0
+
+- **A flow step can run a persona's job pack** (`pack = "<persona>:<job>"`), only for a persona that is installed and switched on. It is capped at the lower of its own cap and what the flow has left, its sessions are charged to the step, and `flow-stop` stops it.
+- **`{<step>.result}`** is what a finished check step printed (at most 20000 characters), or a pack step's result as JSON.
+- **A step can be left out**: `unless = "<input>"`, or `optional = true` on a `run` or `pack` step whose persona, routine or job is not there. It is `not run`, never `pass`; the report lists such steps and why.
+- A step that ran its `else_run` says so in its note.
+
 ## 0.91.1
 
 - **A headless stage starts with at most what is left of its run's cap.** This covers implementation, port and flow stages (`--max-budget-usd`). Claude Code checks it between turns against its own estimate, so a run can still end slightly over. A stage stopped there is not tried again, and a failed attempt's cost counts. A flow's implementation step is also held to what the flow has left.

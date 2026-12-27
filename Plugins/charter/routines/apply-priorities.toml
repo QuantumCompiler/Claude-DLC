@@ -1,0 +1,26 @@
+description = "Show what a priorities file would change in the open tickets, ask, and write it only when the answer is apply."
+kind = "flow"
+
+[[step]]
+id = "show"
+check = ["python3 {persona}/scripts/atlas.py queue priorities --config .claude/charter/atlas.json"]
+
+[[step]]
+id = "confirm"
+needs = ["show"]
+ask = """The priorities list is below. Its first line says whether it is a proposal or decided. Nothing has been written.
+
+{show.result}
+Write these priorities and releases into the ticket files? Answer apply, or stop."""
+options = ["apply", "stop"]
+
+# The token is taken from what was shown, never computed again. No token and no ticket changing: nothing to do.
+[[step]]
+id = "apply"
+needs = ["confirm"]
+check = ['''token=$(printf '%s\n' {show.result} | sed -n 's/^token: \([0-9a-f][0-9a-f]*\)$/\1/p' | tail -n 1); if [ -n "$token" ]; then python3 {persona}/scripts/atlas.py queue apply-priorities --config .claude/charter/atlas.json --token "$token"; elif printf '%s\n' {show.result} | grep -q '^0 of [0-9]* tickets change\.$'; then echo 'no ticket changes: nothing to apply'; else echo 'the list shown has no token line and does not say that no ticket changes: nothing is written'; exit 1; fi''']
+
+[[step]]
+id = "verify"
+needs = ["apply"]
+check = ["python3 {persona}/scripts/atlas.py check --config .claude/charter/atlas.json"]

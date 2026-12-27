@@ -24,19 +24,19 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(self.plugin['name'], 'compass')
         self.assertEqual(self.market['plugins'][0]['name'], 'compass')
         self.assertEqual(self.market['name'], 'compass-local')
-        self.assertEqual(self.plugin['version'], '1.6.1')
+        self.assertEqual(self.plugin['version'], '1.7.0')
         self.assertEqual(self.market['plugins'][0]['version'], self.plugin['version'])
         self.assertEqual(self.persona['id'], 'compass')
 
     def test_depends_on_orchestra_and_allows_its_marketplace(self):
         self.assertEqual(self.plugin['dependencies'],
-                         [{'name': 'orchestra', 'marketplace': 'orchestra-local', 'version': '>=0.91.1'}])
+                         [{'name': 'orchestra', 'marketplace': 'orchestra-local', 'version': '>=0.92.0'}])
         self.assertEqual(self.market['allowCrossMarketplaceDependenciesOn'], ['orchestra-local'])
 
     def test_persona_declares_its_routine_job_and_files(self):
         self.assertEqual(self.persona['schema'], 1)
-        self.assertEqual(sorted(self.persona['routines']), ['feedback-digest', 'idea-to-spec', 'release-notes', 'research', 'results', 'spec-fix',
-                                                            'spec-review', 'strategy'])
+        self.assertEqual(sorted(self.persona['routines']), ['feedback-digest', 'idea-to-results', 'idea-to-spec', 'release-notes', 'research',
+                                                            'results', 'spec-fix', 'spec-review', 'strategy'])
         self.assertEqual(self.persona['jobs'], JOBS)
         self.assertEqual(self.persona['owns'], ['SPEC.md', 'ROADMAP.md', 'docs/specs/**', 'docs/product/**'])
         for rel in self.persona['jobs'].values():
@@ -57,7 +57,8 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual([t.stem for t in tomls], sorted(set(self.persona['routines']) - NO_FILE))
         for toml in tomls:
             text = toml.read_text()
-            self.assertIn('pack = "compass:write"', text)
+            if 'kind = "flow"' not in text:   # a flow runs other routines and has no pack of its own
+                self.assertIn('pack = "compass:write"', text)
             for group in re.findall(r'skills = \[(.*?)\]', text):
                 for s in re.findall(r'"([^"]+)"', group):
                     self.assertTrue((ROOT / 'implementation-skills' / f'{s}.md').is_file(), s)
@@ -108,6 +109,9 @@ class OrchestraTests(unittest.TestCase):
             r = routines.parse_routine(path.read_text(), path)
             self.assertEqual((r['name'], r['pack'], r['skills']), (name, 'compass:write', [skill]))
             self.assertEqual(r['check'], [f'python3 {{persona}}/scripts/compass.py {check}'])
+        path = ROOT / 'routines' / 'idea-to-results.toml'
+        r = routines.parse_routine(path.read_text(), path)
+        self.assertEqual((r['name'], r['kind'], r['budget_usd']), ('idea-to-results', 'flow', 20))
 
     def test_no_agent_runs_commands_or_reaches_the_web(self):
         for agent in sorted((ROOT / 'agents').glob('*.md')):

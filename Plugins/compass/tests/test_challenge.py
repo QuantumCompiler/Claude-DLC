@@ -204,11 +204,11 @@ class Engine(unittest.TestCase):
 
 
 class RunSkill(unittest.TestCase):
-    def test_run_offers_seven_jobs(self):
+    def test_run_offers_eight_jobs(self):
         text = (K / 'skills/run/SKILL.md').read_text()
         rows = [l for l in text.splitlines() if l.startswith('| ') and 'references/' in l]
-        self.assertEqual(len(rows), 7)
-        for name in ('spec', 'review', 'research', 'digest', 'strategy', 'launch', 'results'):
+        self.assertEqual(len(rows), 8)
+        for name in ('spec', 'review', 'research', 'digest', 'strategy', 'launch', 'results', 'flow'):
             self.assertTrue(any(f'references/{name}.md' in r for r in rows), name)
             self.assertTrue((K / f'skills/run/references/{name}.md').is_file(), name)
         self.assertNotIn('not built yet', text)

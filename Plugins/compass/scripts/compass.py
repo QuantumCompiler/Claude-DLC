@@ -7,8 +7,12 @@
   compass.py review-start --spec FILE [--root DIR] [--model M] [--max-usd USD] [--session ID]
                                               start the spec review on Orchestra's engine; prints {"run_id"}
   compass.py review-wait --run ID [--wait S]  wait for it; prints the run's result (status, result.findings, cost_usd)
-  compass.py fix-start --spec FILE [--root DIR]
+  compass.py fix-start --spec FILE [--root DIR] [--findings JSON]
                                               before a fix round: remember the spec and the state of every other file
+  compass.py flow-inputs --name SPEC-NAME --release TITLE [--root DIR]
+                                              print the values the idea-to-results flow needs, as JSON (writes nothing)
+  compass.py tickets-only [FILE ...] [--root DIR]
+                                              fail unless every file named is a ticket file of the queue
   compass.py fix-check [--root DIR]           after a round: only the spec changed, and it still has its sections
   compass.py fix-job --result FILE --out FILE print how many findings need a fix and how many a decision; write the
                                               fix round's job file from a spec-review result
@@ -251,6 +255,12 @@ def fix_start(args):
     if snap is None or gd is None: sys.exit('fix-start: needs a git repository, to know what a round changed')
     (gd / FIX_STATE).write_text(json.dumps({'spec': spec, 'snapshot': snap}), encoding='utf-8')
     print(f'fix round starts: only {spec} may change')
+    if args.findings:
+        try:
+            found = json.loads(args.findings).get('findings')
+        except (ValueError, AttributeError):
+            found = None
+        if found == []: print('the review found nothing: there is nothing to fix')
     return 0
 
 
@@ -559,6 +569,8 @@ NOT_A_SOURCE = 'the strategy, the priorities or the roadmap (not a source)'
 FEEDBACK_SUFFIXES = ('.md', '.txt', '.csv', '.json')
 MAX_TICKETS = 80     # open ticket files in one strategy job
 MAX_FILES = 80       # existing files in one job: Orchestra's run refuses more
+MAX_TICKET_FILES = 60                        # releases.md and open tickets, as context for a flow's ticket step
+SPEC_NAME = re.compile(r'[a-z0-9]+(-[a-z0-9]+)*')
 
 
 def inside_file(root, rel):
@@ -597,7 +609,12 @@ def project_docs(root):
 
 def strategy_job(args):
     root = pathlib.Path(args.root).resolve()
-    docs = project_docs(root)
+    print(json.dumps(strategy_inputs(root, project_docs(root)), indent=2))
+    return 0
+
+
+def strategy_inputs(root, docs):
+    """What a strategy run reads and may write (`strategy-job` prints it)."""
     writes, goal, queue = strategy_writes(docs), atlas_goal(root), queue_dir(root)
     goal_files = [p for p in (docs['goals'], docs['spec']) if p and inside_file(root, p)]
     under = lambda folder: [p.relative_to(root).as_posix() for p in feedback_files(root, folder)]
@@ -617,9 +634,45 @@ def strategy_job(args):
         elif rel not in writes or os.path.lexists(root / rel): continue
         files.append(rel)
     if left: print(f'{left} files left out: a run takes at most {MAX_FILES}', file=sys.stderr)
-    print(json.dumps({'files': ','.join(files), 'goal_files': goal_files, 'goal': goal, 'writes': writes,
-                      'roadmap_write': docs['roadmap_write']}, indent=2))
+    return {'files': ','.join(files), 'goal_files': goal_files, 'goal': goal, 'writes': writes,
+            'roadmap_write': docs['roadmap_write']}
+
+
+def flow_inputs(args):
+    """The values the idea-to-results flow needs, all strings. Free: it writes nothing."""
+    root = pathlib.Path(args.root).resolve()
+    docs = project_docs(root)
+    if not SPEC_NAME.fullmatch(args.name): sys.exit(f'--name {args.name}: not lower case with hyphens (like "faster-kettle")')
+    queue = launch.queue_release(sys.modules[__name__], root, args.release)
+    releases = posixpath.join(queue, 'releases.md')
+    strategy = strategy_inputs(root, docs)
+    tickets = queue_tickets(root, queue)
+    ticket_files = [releases] + [tickets[n][0] for n in sorted(tickets) if tickets[n][1]]
+    slug = launch.slug(args.release)
+    launch_files = [posixpath.join(docs['launch'], f'{slug}.md'), posixpath.join(docs['launch'], f'{slug}-announcement.md'), releases]
+    print(json.dumps({
+        'spec_file': posixpath.join(docs['specs'], f'{args.name}.md'),
+        'release': args.release,
+        'strategy_files': strategy['files'],
+        'strategy_writes': ','.join(strategy['writes']),
+        'research_dir': docs['research'],
+        'ticket_files': ','.join([p for p in ticket_files if ',' not in p and inside_file(root, p)][:MAX_TICKET_FILES]),
+        'launch_files': ','.join(launch_files),
+        'goal_files': ','.join(p for p in strategy['goal_files'] if ',' not in p),
+    }, indent=2))
     return 0
+
+
+def tickets_only(args):
+    """Fails unless every file named is a ticket file of the queue: a flow builds each of them."""
+    root = pathlib.Path(args.root).resolve()
+    queue = queue_dir(root)
+    if not queue: sys.exit('this project has no queue of ticket files')
+    wanted = re.compile(re.escape(posixpath.normpath(f'{queue}/tickets')) + r'/[0-9]+\.md')
+    probs = [f'{f}: not a ticket file of {queue}/tickets' for f in args.files if not wanted.fullmatch(f)]
+    for p in probs: print(p)
+    print(f'{len(probs)} problems')
+    return 1 if probs else 0
 
 
 def repo_top(root):
@@ -938,6 +991,12 @@ def main(argv):
     f.add_argument('--result', required=True); f.add_argument('--root', default='.'); f.add_argument('--date')
     f = sub.add_parser('fix-start', help='before a fix round: remember the spec and the state of every other file')
     f.add_argument('--spec', required=True); f.add_argument('--root', default='.')
+    f.add_argument('--findings', help="the review's result as JSON: says when there is nothing to fix")
+    f = sub.add_parser('flow-inputs', help='print the values the idea-to-results flow needs; writes nothing')
+    f.add_argument('--name', required=True, help='the new spec\'s name, lower case with hyphens')
+    f.add_argument('--release', required=True, help='a release title in releases.md'); f.add_argument('--root', default='.')
+    f = sub.add_parser('tickets-only', help='fail unless every file named is a ticket file of the queue')
+    f.add_argument('files', nargs='*'); f.add_argument('--root', default='.')
     f = sub.add_parser('fix-check', help='after a fix round: only the spec changed, and it has its sections')
     f.add_argument('--root', default='.')
     f = sub.add_parser('fix-job', help="write a fix round's job file from a spec-review result")
@@ -958,7 +1017,8 @@ def main(argv):
                 'review-start': review_start, 'review-wait': review_wait, 'research-check': research_check,
                 'digest-start': digest_start, 'digest-wait': review_wait, 'digest-save': digest_save,
                 'strategy-job': strategy_job, 'strategy-start': strategy_start, 'strategy-check': strategy_check,
-                'strategy-show': strategy_show, 'strategy-decide': strategy_decide, **launch_handlers}
+                'strategy-show': strategy_show, 'strategy-decide': strategy_decide,
+                'flow-inputs': flow_inputs, 'tickets-only': tickets_only, **launch_handlers}
     return handlers[args.command](args)
 
 
