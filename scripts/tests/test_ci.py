@@ -5,9 +5,11 @@ import io
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -199,6 +201,36 @@ def script(name: str, code: str, *words: str, **step) -> "ci.Check":
 
 OK = script("ok", "pass")
 
+# gh: `api` calls are recorded (and fail when the file `gh.fail` exists); anything else prints gh.json
+FAKE_GH = """import json, os, subprocess, sys
+here = {here!r}
+if sys.argv[1] != "api":
+    sys.stdout.write(open(os.path.join(here, "gh.json")).read())
+    sys.exit(0)
+origin = subprocess.run(["git", "remote", "get-url", "origin"], capture_output=True, text=True).stdout.strip()
+with open(os.path.join(here, "posts"), "a") as out:
+    out.write(json.dumps({{"argv": sys.argv[1:], "cwd": os.getcwd(), "origin": origin}}) + "\\n")
+if os.path.exists(os.path.join(here, "gh.fail")):
+    sys.exit("HTTP 403: no")
+"""
+
+# ci.py in a process of its own, with fake checks and no resource gate
+DRIVER = """import importlib.util, json, signal, sys, tempfile
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location("ci", {script!r})
+ci = importlib.util.module_from_spec(spec)
+sys.modules["ci"] = ci
+spec.loader.exec_module(ci)
+signal.signal(signal.SIGINT, signal.default_int_handler)
+signal.signal(signal.SIGTERM, signal.SIG_DFL)
+signal.signal(signal.SIGHUP, signal.SIG_DFL)
+ci.CHECKS = tuple(ci.Check(n, ("Plugins/**",), (ci.Step(("python3", "-c", c, *a)),))
+                  for n, c, a in json.loads(sys.argv[1]))
+ci.slot_command = lambda *a: {{"off": True}}
+tempfile.tempdir = sys.argv[2]
+sys.exit(ci.main(sys.argv[3:]))
+"""
+
 
 class RunTest(unittest.TestCase):
     def setUp(self):
@@ -210,7 +242,9 @@ class RunTest(unittest.TestCase):
             (self.temp / folder).mkdir()
         self.answer = self.temp / "gh.json"
         gh = self.temp / "bin" / "gh"
-        gh.write_text(f"#!/bin/sh\ncat '{self.answer}'\n")
+        fake = self.temp / "gh.py"
+        fake.write_text(FAKE_GH.format(here=str(self.temp)))
+        gh.write_text(f"#!/bin/sh\nexec '{sys.executable}' '{fake}' \"$@\"\n")
         gh.chmod(0o755)
         env = {"PATH": f"{self.temp / 'bin'}{os.pathsep}{os.environ['PATH']}", "HOME": str(self.temp / "user"),
                "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
@@ -247,7 +281,7 @@ class RunTest(unittest.TestCase):
         for name, text in files.items():
             path = self.work / name
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text)
+            path.write_bytes(text if isinstance(text, bytes) else text.encode())
         self.git(self.work, "add", "-A")
         self.git(self.work, "commit", "--quiet", "-m", "c")
         return self.git(self.work, "rev-parse", "HEAD")
@@ -533,6 +567,375 @@ class RunTest(unittest.TestCase):
 
 
 PINNED_CHECKS = ci.CHECKS  # the real table, before any test patches it
+
+
+class Fixture(unittest.TestCase):
+    """RunTest's repositories and helpers, without running its tests again."""
+    setUp = RunTest.setUp
+    patch, fake_slot, git, commit, push = (RunTest.patch, RunTest.fake_slot, RunTest.git, RunTest.commit,
+                                           RunTest.push)
+    branch, advance_main, run_ci, result = RunTest.branch, RunTest.advance_main, RunTest.run_ci, RunTest.result
+    pull_request = RunTest.pull_request
+
+    def trust(self, content=None):
+        """Put a scripts/ci.py in main: by default the one that is running."""
+        return self.advance_main({"scripts/ci.py": ci.SELF if content is None else content})
+
+    def posts(self):
+        path = self.temp / "posts"
+        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+    def call(self, *words):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = ci.main([str(w) for w in words])
+        self.assertEqual(list(self.runs.iterdir()), [], "a run folder was left")
+        return code, out.getvalue(), err.getvalue()
+
+
+class MarkTest(Fixture):
+    def assert_post(self, post, head, state, count):
+        self.assertEqual(post["argv"], ["api", "--method", "POST", "repos/{owner}/{repo}/statuses/" + head,
+                                        "-f", f"state={state}", "-f", "context=local-ci",
+                                        "-f", f"description={count}"])
+        self.assertEqual(post["origin"], str(self.origin))
+        self.assertTrue(post["cwd"].startswith(str(self.runs)), post["cwd"])
+
+    def test_a_pass_posts_one_status_with_only_a_count(self):
+        self.trust()
+        head = self.branch({"Plugins/b.txt": "two\n"})
+        code, out, err = self.run_ci(head[:10])
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(len(self.posts()), 1, out + err)
+        self.assert_post(self.posts()[0], head, "success", "1/1 checks passed")
+
+    def test_no_check_applies(self):
+        self.trust()
+        head = self.branch({"README.md": "x\n"})
+        self.assertEqual(self.run_ci(head)[0], 0)
+        self.assert_post(self.posts()[0], head, "success", "0 checks apply")
+
+    def test_a_failure_and_a_conflict_are_failures(self):
+        self.trust()
+        head = self.branch({"Plugins/b.txt": "two\n"})
+        with mock.patch.object(ci, "CHECKS", (OK, script("no", "raise SystemExit(1)"))):
+            self.assertEqual(self.run_ci(head)[0], 1)
+        self.assert_post(self.posts()[0], head, "failure", "1/2 checks passed")
+        conflict = self.branch({"Plugins/a.txt": "branch\n"}, "refs/heads/other")
+        self.advance_main({"Plugins/a.txt": "main\n"})
+        self.assertEqual(self.run_ci(conflict)[0], 1)
+        self.assert_post(self.posts()[1], conflict, "failure", "0/1 checks passed")
+
+    def test_no_success_from_a_ci_py_that_differs_from_mains(self):
+        for content in (None, ci.SELF + b"# other\n"):  # missing in main, then different
+            with self.subTest(missing=content is None):
+                if content:
+                    self.trust(content)
+                head = self.branch({"Plugins/b.txt": "two\n"}, f"refs/heads/t{bool(content)}")
+                code, out, err = self.run_ci(head)
+                self.assertEqual(code, 0, out + err)
+                self.assertIn("no mark posted: this ci.py is not", out)
+                self.assertTrue(ci.passed(self.result(head)))
+                self.assertEqual(self.posts(), [])
+
+    def test_the_branchs_ci_py_does_not_count(self):
+        head = self.branch({"Plugins/b.txt": "two\n", "scripts/ci.py": ci.SELF})
+        self.assertEqual(self.run_ci(head)[0], 0)
+        self.assertEqual(self.posts(), [])
+
+    def test_no_mark_and_an_older_main(self):
+        old = self.trust()
+        head = self.branch({"Plugins/b.txt": "two\n"})
+        self.assertEqual(self.run_ci(head, "--no-mark")[0], 0)
+        self.assertEqual(self.run_ci(head, "--main", old)[0], 0)
+        self.assertEqual(self.posts(), [])
+
+    def test_a_post_that_fails(self):
+        self.trust()
+        (self.temp / "gh.fail").write_text("")
+        for code, expected, result in (("pass", 0, "pass"), ("raise SystemExit(1)", 1, "fail")):
+            with self.subTest(result=result), mock.patch.object(ci, "CHECKS", (script("c", code),)):
+                head = self.branch({"Plugins/b.txt": f"{result}\n"}, f"refs/heads/{result}")
+                got, out, err = self.run_ci(head)
+                self.assertEqual(got, expected, out + err)
+                self.assertIn(f"THERE IS NO MARK on the commit; the run's result is still {result}", err)
+
+    def test_an_interrupt_after_the_checks_leaves_no_pass(self):
+        self.trust()
+        head = self.branch({"Plugins/b.txt": "two\n"})
+        with mock.patch.object(ci, "report", side_effect=KeyboardInterrupt):
+            self.assertEqual(self.run_ci(head)[0], 2)
+        self.assertFalse(ci.passed(self.result(head)))
+        self.assertEqual(self.posts(), [])
+
+    def test_the_script_merges_pushes_and_approves_nothing(self):
+        source = ci.SELF.decode()
+        self.assertIsNone(re.search(r'"pr",\s*"(?!view")', source))  # gh pr: only `view`
+        self.assertIsNone(re.search(r'"push"|--approve|APPROVE|pulls/[^"]*/(merge|reviews)|mergePullRequest', source))
+        self.assertEqual(source.count('"--method"'), 1)
+        self.assertIn('"repos/{owner}/{repo}/statuses/"', source)
+
+
+class VerifyTest(Fixture):
+    def verify(self):
+        return self.call("verify", "7", "--repo", self.work, "--home", self.home)
+
+    def ready(self):
+        self.trust()
+        head = self.pull_request()
+        self.assertEqual(self.run_ci(7)[0], 0)
+        code, out, err = self.verify()
+        self.assertEqual(code, 0, out + err)
+        self.assertIn(f"head {head[:12]} passed, merged with main {self.main[:12]}", out)
+        return head
+
+    def test_it_fails_after_the_commit_moved(self):
+        self.ready()
+        head = self.commit({"Plugins/c.txt": "three\n"})
+        self.push("refs/pull/7/head")
+        self.answer.write_text(json.dumps({"headRefOid": head, "isCrossRepository": False, "baseRefName": "main"}))
+        code, out, err = self.verify()
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("no result", out)
+
+    def test_it_fails_after_main_moved(self):
+        self.ready()
+        posted = len(self.posts())
+        self.advance_main({"later.txt": "x\n"})
+        code, out, err = self.verify()
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("no result", out)
+        self.assertEqual(len(self.posts()), posted)
+
+    def test_a_failed_result(self):
+        self.trust()
+        self.pull_request()
+        with mock.patch.object(ci, "CHECKS", (script("no", "raise SystemExit(1)"),)):
+            self.assertEqual(self.run_ci(7)[0], 1)
+        code, out, _ = self.verify()
+        self.assertEqual(code, 1)
+        self.assertIn("not a pass", out)
+
+    def test_a_pass_made_by_another_ci_py_is_not_accepted(self):
+        self.trust()
+        self.pull_request()
+        with mock.patch.object(ci, "SELF", b"other"):
+            self.assertEqual(self.run_ci(7)[0], 0)
+        code, out, _ = self.verify()
+        self.assertEqual(code, 1)
+        self.assertIn("not made by main's ci.py", out)
+
+    def test_it_refuses_when_this_ci_py_differs_from_mains(self):
+        self.ready()
+        with mock.patch.object(ci, "SELF", b"other"):
+            code, _, err = self.verify()
+        self.assertEqual(code, 2)
+        self.assertIn("accepts no pass", err)
+
+    def test_it_refuses_like_run(self):
+        self.trust()
+        self.pull_request(isCrossRepository=True)
+        code, _, err = self.verify()
+        self.assertEqual(code, 2)
+        self.assertIn("another repository", err)
+        self.assertEqual(self.call("verify", self.main, "--repo", self.work, "--home", self.home)[0], 2)
+
+
+class InstallTest(Fixture):
+    def setUp(self):
+        super().setUp()
+        self.checkout = self.temp / "checkout"
+        self.git(self.temp, "clone", "--quiet", str(self.origin), str(self.checkout))
+        self.processes = ["/sbin/launchd", "python3 ci.py install"]
+        self.patch(mock.patch.object(ci, "process_list", lambda: self.processes))
+
+    def install(self, repo=None):
+        return self.call("install", "--repo", repo or self.checkout)
+
+    def head(self, folder=None):
+        return self.git(folder or self.checkout, "rev-parse", "HEAD")
+
+    def assert_refused(self, words):
+        before = self.head()
+        code, out, err = self.install()
+        self.assertEqual(code, 2, out + err)
+        self.assertIn(words, err)
+        self.assertEqual(self.head(), before)
+
+    def test_fast_forward_and_up_to_date(self):
+        old = self.head()
+        new = self.advance_main({"later.txt": "x\n"})
+        code, out, err = self.install()
+        self.assertEqual(code, 0, out + err)
+        self.assertIn(f"main: {old[:12]} -> {new[:12]}", out)
+        self.assertEqual(self.head(), new)
+        self.assertIn("already up to date", self.install()[1])
+
+    def test_from_a_worktree(self):
+        other = self.temp / "tree"
+        self.git(self.checkout, "worktree", "add", "--quiet", "-b", "other", str(other))
+        new = self.advance_main({"later.txt": "x\n"})
+        old = self.head(other)
+        code, out, err = self.install(other)
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual((self.head(), self.head(other)), (new, old))
+
+    def test_changes_stay_byte_identical(self):
+        sub = self.temp / "sub"
+        self.git(self.temp, "init", "--quiet", "-b", "main", str(sub))
+        (sub / "s.txt").write_text("sub\n")
+        self.git(sub, "add", "-A")
+        self.git(sub, "commit", "--quiet", "-m", "s")
+        allow = ("-c", "protocol.file.allow=always")
+        self.git(self.work, *allow, "submodule", "add", "--quiet", str(sub), "mod")
+        self.advance_main({"other.txt": "o\n"})
+        self.assertEqual(self.install()[0], 0)
+        self.git(self.checkout, *allow, "submodule", "update", "--quiet", "--init")
+        mod = self.checkout / "mod"
+        (mod / "local.txt").write_text("committed in the submodule\n")
+        self.git(mod, "add", "-A")
+        self.git(mod, "commit", "--quiet", "-m", "local")
+        kept = {"mod/s.txt": b"dirty\n", "mod/new.txt": b"new\n", "Plugins/a.txt": b"edit\n",
+                "untracked.txt": b"mine\n", "staged.txt": b"staged\n"}
+        for name, data in kept.items():
+            (self.checkout / name).write_bytes(data)
+        self.git(self.checkout, "add", "staged.txt")
+        sub_head, status = self.head(mod), self.git(mod, "status", "--porcelain")
+        (self.work / "mod/more.txt").write_text("more\n")  # main moves the submodule pointer
+        self.git(self.work / "mod", "add", "-A")
+        self.git(self.work / "mod", "commit", "--quiet", "-m", "more")
+        new = self.advance_main({"later.txt": "x\n"})
+        code, out, err = self.install()
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(self.head(), new)
+        for name, data in kept.items():
+            self.assertEqual((self.checkout / name).read_bytes(), data, name)
+        self.assertEqual((self.head(mod), self.git(mod, "status", "--porcelain")), (sub_head, status))
+        self.assertFalse((mod / "more.txt").exists())
+        self.assertEqual(self.git(self.checkout, "stash", "list"), "")
+
+    def test_refuses_when_diverged(self):
+        (self.checkout / "mine.txt").write_text("x\n")
+        self.git(self.checkout, "add", "-A")
+        self.git(self.checkout, "commit", "--quiet", "-m", "mine")
+        self.advance_main({"later.txt": "x\n"})
+        self.assert_refused("cannot be fast-forwarded")
+
+    def test_refuses_a_collision(self):
+        self.advance_main({"Plugins/a.txt": "theirs\n", "new.txt": "theirs\n", "skip.txt": "theirs\n"})
+        (self.checkout / ".git/info/exclude").write_text("skip.txt\n")
+        for name in ("Plugins/a.txt", "new.txt", "skip.txt"):  # edited, untracked, ignored
+            with self.subTest(name=name):
+                path = self.checkout / name
+                path.write_text("mine\n")
+                self.assert_refused("cannot be fast-forwarded")
+                self.assertEqual(path.read_text(), "mine\n")
+                if name == "Plugins/a.txt":
+                    self.git(self.checkout, "checkout", "--quiet", "--", name)
+                else:
+                    path.unlink()
+
+    def test_refuses_another_branch(self):
+        self.git(self.checkout, "checkout", "--quiet", "-b", "other")
+        self.assert_refused("does not have branch main")
+
+    def test_refuses_while_a_bench_runs(self):
+        self.advance_main({"later.txt": "x\n"})
+        for line in ("/bin/sh /x/bench/run.sh", "python3 bench/one/two/run.py --n 3"):
+            self.processes = [line]
+            self.assert_refused("a bench is running")
+        self.processes = None
+        self.assert_refused("cannot be read")
+
+    def test_it_says_when_a_change_differs(self):
+        with mock.patch.object(ci, "snapshot", side_effect=[{"x": "one"}, {"x": "two"}]):
+            code, _, err = self.install()
+        self.assertEqual(code, 2)
+        self.assertIn("not as they were before", err)
+
+
+class ProcessListTest(unittest.TestCase):
+    def test_it_lists_commands(self):
+        self.assertTrue(ci.process_list())
+
+    def test_the_bench_pattern(self):
+        self.assertTrue(ci.BENCH.search("sh bench/run.sh"))
+        self.assertFalse(ci.BENCH.search("sh bench/runner.sh"))
+        self.assertFalse(ci.BENCH.search("vim bench/notes run.sh"))
+
+
+class ProcessTest(Fixture):
+    """Real ci.py processes: two at once, and one that is interrupted."""
+
+    def start(self, checks, head):
+        driver = self.temp / "driver.py"
+        if not driver.exists():  # a second start must not rewrite what the first is reading
+            driver.write_text(DRIVER.format(script=str(ROOT / "scripts" / "ci.py")))
+        argv = [sys.executable, str(driver), json.dumps(checks), str(self.runs), "run", head,
+                "--repo", str(self.work), "--home", str(self.home)]
+        proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                text=True)
+
+        def stop():
+            if proc.poll() is None:
+                proc.kill()
+            proc.communicate()
+
+        self.addCleanup(stop)
+        return proc
+
+    def test_two_runs_at_once(self):
+        self.trust()
+        one = self.branch({"Plugins/b.txt": "one\n"}, "refs/heads/one")
+        two = self.branch({"Plugins/b.txt": "two\n"}, "refs/heads/two")
+        meet = self.temp / "meet"
+        meet.mkdir()
+        code = """if 1:
+            import os, sys, time, uuid
+            open(os.path.join(sys.argv[1], uuid.uuid4().hex), 'w').close()
+            end = time.time() + 60
+            while len(os.listdir(sys.argv[1])) < 2:  # passes only while the other run is in its check too
+                assert time.time() < end, 'the other run never came'
+                time.sleep(0.05)
+        """
+        procs = [self.start([["meet", code, [str(meet)]]], head) for head in (one, two)]
+        for proc in procs:
+            out, err = proc.communicate(timeout=120)
+            self.assertEqual(proc.returncode, 0, out + err)
+        saved = [self.result(one), self.result(two)]
+        self.assertTrue(all(ci.passed(s) for s in saved))
+        self.assertNotEqual(saved[0]["logs"], saved[1]["logs"])
+        self.assertTrue(all((Path(s["logs"]) / "meet.log").is_file() for s in saved))
+        self.assertEqual(sorted(p["argv"][3].rsplit("/", 1)[1] for p in self.posts()), sorted([one, two]))
+        self.assertEqual(list(self.runs.iterdir()), [])
+
+    def test_an_interrupted_run(self):
+        self.trust()
+        head = self.branch({"Plugins/b.txt": "two\n"})
+        sleep = """if 1:
+            import os, sys, time
+            open(sys.argv[1] + '.tmp', 'w').write(str(os.getpid()))
+            os.rename(sys.argv[1] + '.tmp', sys.argv[1])
+            time.sleep(120)
+        """
+        for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            with self.subTest(signal=number.name):
+                pid_file, done = self.temp / f"pid-{number.name}", self.temp / f"done-{number.name}"
+                quick = "import sys; open(sys.argv[1], 'w').close()"
+                proc = self.start([["quick", quick, [str(done)]], ["sleep", sleep, [str(pid_file)]]], head)
+                end = time.monotonic() + 60
+                while not (pid_file.exists() and done.exists()):
+                    self.assertIsNone(proc.poll(), "ci.py ended early")
+                    self.assertLess(time.monotonic(), end, "the checks did not start")
+                    time.sleep(0.05)
+                proc.send_signal(number)
+                out, err = proc.communicate(timeout=60)
+                self.assertEqual(proc.returncode, 2, out + err)
+                with self.assertRaises(ProcessLookupError):
+                    os.kill(int(pid_file.read_text()), 0)
+                self.assertEqual(list(self.runs.iterdir()), [])
+                self.assertFalse(ci.passed(self.result(head)))
+                self.assertEqual(self.posts(), [])
 
 
 if __name__ == "__main__":
