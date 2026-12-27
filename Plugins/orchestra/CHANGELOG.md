@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.96.2
+
+- **Nested Drafters work in worktrees the app makes for them.** The app refuses a session's edits to a worktree that is not its own folder, so a worktree made by the Lead could not be edited. `nest draft` now takes `--area` (a folder from the repository's root) and `--from` (a local branch), and prints a start with `use_worktree`. The Drafter has no file area until the new `nest place` records its worktree, after checking it against the folder the Drafter's session started in. The Drafter cannot set or change its area.
+- **A move up keeps the same Drafter session and worktree** and changes its model. `move-up --refused` is gone.
+- **`nest drafters` lists only sessions that are safe to delete** (dropped, or accepted and merged into the main branch) and names the others under `Keep:`, because deleting a session removes its worktree and branch.
+- A placed Drafter's hooks read the project's settings, which its worktree does not hold.
+
 ## 0.96.1
 
 - **The Drafter bench keeps its run copies inside the repository** (`.bench-runs/`, ignored by git), so a Drafter started in the repository folder edits them without asking. `next` refuses when run from a folder that does not hold them.

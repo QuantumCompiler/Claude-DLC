@@ -157,7 +157,7 @@ class SayTest(NestCase):
         for job in ("j1", "j2", "j3"):
             self.draft(job)
             self.ok(*self.job("drop", job))
-        self.assertIn("take few jobs", self.refused(*self.job("draft", "j4", "--area", str(self.area))))
+        self.assertIn("take few jobs", self.refused(*self.job("draft", "j4", "--area", "src", "--from", "main")))
         self.attempt("started")
         self.assertNotIn("take few jobs", self.ok("starts"))
         self.draft("j4")
@@ -169,7 +169,7 @@ class SayTest(NestCase):
         for job in ("j1", "j2", "j3"):
             self.draft(job)
             self.ok(*self.job("drop", job))
-        self.assertIn("take few jobs", self.refused(*self.job("draft", "j4", "--area", str(self.area))))
+        self.assertIn("take few jobs", self.refused(*self.job("draft", "j4", "--area", "src", "--from", "main")))
         self.attempt("started")
         self.assertNotIn("take few jobs", self.ok("starts"))
         self.draft("j4")

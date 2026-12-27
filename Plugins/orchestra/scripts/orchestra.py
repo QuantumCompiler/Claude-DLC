@@ -1238,13 +1238,13 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("nest", help="nested sessions: a Lead's jobs, brief and Drafters (nest.enabled)")
     p.add_argument("action", choices=list(nest.ACTIONS))
     for flag in ("--plugin", "--job", "--ticket", "--name", "--activity", "--area", "--check", "--session-id",
-                 "--nested-under", "--lead", "--branch", "--pr", "--text", "--current"):
+                 "--nested-under", "--lead", "--branch", "--pr", "--text", "--current", "--path"):
         p.add_argument(flag)
     p.add_argument("--findings", help="with round: a short key for each problem, comma-separated")
     p.add_argument("--false-claim", action="store_true", help="with round: the Drafter's note claimed what is not so")
     p.add_argument("--outside-area", action="store_true", help="with round: it says it tried to edit outside its area")
     p.add_argument("--cannot", action="store_true", help="with round: it says it cannot do the job")
-    p.add_argument("--refused", action="store_true", help="with move-up: the app refused the new start")
+    p.add_argument("--from", dest="source", help="with draft: the local branch the worktree is cut from")
     p.add_argument("--result", choices=["started", "refused"], help="with start-result")
     p.add_argument("--turn", choices=list(nest.starts.TURNS), help="with start-result: what began the turn")
     p.add_argument("--remote-control", action="store_true", help="with start-result: Remote Control was on")
