@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.93.1
+
+- **A Lead's starts are recorded wherever its folder is.** The hook also records a `start_session` attempt for a session that a jobs file names as a Lead, or as the Conductor of an open job, even when `nest.enabled` is off for the session's folder, such as a parent of the project. With Orchestra off, nothing is recorded.
+- **A refused move-up keeps the Drafter's rounds and findings.** They stay on its record as `earlier_rounds` and `earlier_findings` when the count starts again on Sonnet.
+- The Lead and Conductor rules say that a fresh session also needs `background` text, and that "done" quotes exactly what the check needs, a trailing newline included.
+
 ## 0.93.0
 
 - **An ask step can take its options from a check step** (`options_from = "<id>"`, in place of `options`): the lines the step printed, 2 to 10 of them, each at most 40 characters. `routines check` and `flow show` know the key.

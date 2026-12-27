@@ -180,6 +180,23 @@ def _batch(jobs: list) -> int:
     return max((job["batch"] for job in jobs), default=0)
 
 
+def in_jobs(data_dir, session) -> bool:
+    """Whether a jobs file names `session` as a Lead, or as the Conductor of an open job of its latest batch."""
+    if not isinstance(session, str) or session in ("", "unknown"):
+        return False
+    for path in Path(data_dir).glob("leads/*/*/jobs.jsonl"):
+        try:
+            jobs = load_jobs(path)
+        except (NestError, RecursionError):
+            continue
+        latest = _batch(jobs)
+        if any(job.get("lead_cli") == session
+               or (job.get("conductor_cli") == session and job["batch"] == latest
+                   and job["state"] in ("todo", "running")) for job in jobs):
+            return True
+    return False
+
+
 def _taken(jobs: list) -> int:
     """How many jobs this Lead batch has started on."""
     return sum(1 for job in jobs if job.get("ran") == _batch(jobs))
@@ -722,6 +739,7 @@ class Nest:
         title = titles.drafter(store.plugin, _subject(job), old["activity"], old["number"], old["attempt"], True)
         old.pop("move_up", None)
         old.pop("uncounted", None)
+        old.update(earlier_rounds=old.get("rounds", 0), earlier_findings=old.get("findings", []))
         old.update(state="open", family="sonnet", moved_up=True, rounds=0, findings=[], title=title)
         new.update(state="dropped", uncounted=True, unused=True)
         job["failed_checks"] = 0
