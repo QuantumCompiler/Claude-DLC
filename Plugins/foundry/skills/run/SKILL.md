@@ -1,6 +1,6 @@
 ---
 name: run
-description: Foundry's main job: review your branch or a PR/MR, send a finished review's report; implement one change (issue, feature, fix; rules file; "build" still works) or port (source to target, rules file); test a ticket in the running iOS app (qa). No arguments: it asks.
+description: Foundry's main job: review a branch or PR/MR, send a review's report, implement a change ("build" works) or port with a rules file, or test a ticket in the iOS app (qa). No arguments: it asks.
 argument-hint: "[self | peer <PR/MR> | implement <args> | port <source> <target> --rules <file> | qa <ticket> | send <review id> [report]]"
 allowed-tools: Skill(foundry:review *), Skill(foundry:implement *), Skill(foundry:implement *), Skill(foundry:port *), AskUserQuestion, Read(/${CLAUDE_PLUGIN_ROOT}/**), Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/qa.py" *)
 ---
