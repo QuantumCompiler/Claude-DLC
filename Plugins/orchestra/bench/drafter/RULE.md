@@ -9,7 +9,8 @@ Written 2026-12-27, before any run. It is not changed after the first run starts
   failed checks in a row, a false claim, an edit outside the area, the Drafter saying it cannot).
 - **B:** a Sonnet Drafter session alone: one work message with the same task, no check shown, no review, no round.
 
-Both get the same work text and the same cap. Runs of a task go A, B, B, A.
+Both get the same work text and the same cap. Runs of a task go A, B, B, A. The bench runs with no other Lead working on
+the machine, since seconds are judged.
 
 ## What is measured
 
