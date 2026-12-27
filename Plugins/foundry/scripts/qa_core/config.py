@@ -30,6 +30,13 @@ class Config:
     test_data: str | None = None  # what the test setup is, for an app that uses the network
     max_usd: float = 5
     max_steps: int = 25
+    sweep: bool = True  # revisit the screens on other sizes and appearances
+
+
+def _flag(key, value):
+    if not isinstance(value, bool):
+        raise QaError(f'qa.toml: `{key}` must be true or false')
+    return value
 
 
 def _text(key, value):
@@ -90,7 +97,7 @@ def _count(key, value):
 # table -> key -> (field of Config, check)
 KEYS = {
     '': {'scheme': ('scheme', _text), 'bundle_id': ('bundle_id', _text), 'project': ('project', _relative),
-         'workspace': ('workspace', _relative), 'configuration': ('configuration', _text)},
+         'workspace': ('workspace', _relative), 'configuration': ('configuration', _text), 'sweep': ('sweep', _flag)},
     'simulator': {'device': ('device', _text), 'runtime': ('runtime', _text)},
     'build': {'commands': ('commands', _commands), 'app': ('app', _app), 'env': ('build_env', _home_env)},
     'launch': {'args': ('launch_args', _strings), 'env': ('launch_env', _env), 'test_data': ('test_data', _text)},

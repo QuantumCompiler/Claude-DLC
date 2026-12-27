@@ -37,6 +37,7 @@ class SessionCase(QaCase):
         super().setUp()
         os.environ['FOUNDRY_QA_SIPS'] = '/usr/bin/false'
         self.stubs.switch(verify=True)
+        self.config('sweep = false')  # test_qa_sweep has its own: it takes a while
         self.out = self.tmp / 'out'
         self.ticket('Done')
 
