@@ -1,0 +1,7 @@
+# A change to Ink (Ink/): its rules, breaking changes for the plugins that carry a copy, and contrast.
+# The build routine of the same name is .claude/orchestra/routines/ink.toml.
+name = "ink"
+skills = ["ink-rules", "ink-breaking-changes", "ink-contrast"]
+hunter = false
+min-level = "low"
+notes = "Ink is the house style every plugin's app is built from, through a copy in its vendor/ folder. Judge only what this change adds or changes. The copies under Plugins/*/vendor/ and Plugins/*/app/vendor/ and Ink/tokens/dist/ are generated: CI checks them, so do not review them."
