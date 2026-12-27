@@ -23,3 +23,7 @@ Cache TTL: `implement-weight-notation/run.sh <off|5m|ab> [repeats]` runs one sma
 whose stages are headless `claude -p` sessions, with `playbook.cache_5m` off (task `implement-weight-notation`) or on
 (`implement-weight-notation-5m`); `ab` alternates them (default 5 each). `BENCH_MAX_USD` (a whole number) caps one run.
 The port task cannot show it: its stages are Agent calls in the main session, which this setting does not reach.
+
+`drafter/` is the bench of ticket 112: a Haiku Drafter with a Sonnet Lead against a Sonnet Drafter alone, on four tasks.
+A bench Lead session runs it with `drafter/bench.py`, which never calls a model and judges each run by the task's `check.sh`.
+`drafter/RULE.md` holds the rule, written before any run, and the $30 limit; `drafter/tasks.json` the tasks and caps.

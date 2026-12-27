@@ -1,8 +1,25 @@
 # Changelog
 
-## 0.94.0
+## 0.96.0
 
 - **`orchestra.py slot acquire|release`**: the resource gate for a job outside the hook (Foundry's QA run). It decides as the hook does, and releases only the slots it handed out.
+
+## 0.95.0
+
+- **The Drafter gate takes a bench cap.** A Drafter prompt with `bench-cap` and `bench-run` header lines is refused every tool once its run's cost is within $0.25 of the cap, or cannot be priced, and may read and search only inside its file area. Unusable lines refuse every tool. A Drafter without them is unchanged.
+- **A bench of Haiku and Sonnet Drafters** (ticket 112): `bench/drafter/bench.py` runs the sixteen runs, refuses a run whose Drafter ran on the wrong model, and reports by the rule in `bench/drafter/RULE.md`.
+
+## 0.94.1
+
+- **A Lead's starts are recorded wherever its folder is.** The hook also records a `start_session` attempt for a session that a jobs file names as a Lead, or as the Conductor of an open job, even when `nest.enabled` is off for the session's folder, such as a parent of the project. With Orchestra off, nothing is recorded.
+- **A refused move-up keeps the Drafter's rounds and findings.** They stay on its record as `earlier_rounds` and `earlier_findings` when the count starts again on Sonnet.
+- The Lead and Conductor rules say that a fresh session also needs `background` text, and that "done" quotes exactly what the check needs, a trailing newline included.
+
+## 0.94.0
+
+- **A persona's `owns` is checked.** A build or flow run of `<persona>:<routine>` reports every file it changed outside the persona's `owns` and the files you named. The setting `personas.owns_mode` is `off`, `warn` (the default) or `enforce` (the run fails, also when the check cannot run).
+- A flow with `owns = "enforce"` and a build started with `--owns enforce` require enforcement whatever the setting says.
+- `routines check` reports an `owns` entry that is not a valid glob.
 
 ## 0.93.0
 

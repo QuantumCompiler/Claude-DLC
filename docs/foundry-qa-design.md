@@ -1,6 +1,7 @@
 # Design: Foundry QA, testing a ticket in the running app
 
-Status: decided, 2026-12-26 (U20). Tickets 116 to 125 are in the queue. Built: the runner (116) and the verdicts (117).
+Status: decided, 2026-12-26 (U20). Tickets 116 to 125 are in the queue. Built: the runner (116), the verdicts (117) and the run
+with `/foundry:run qa` (118).
 
 QA builds the app, runs it in the iPhone Simulator, works through a ticket's acceptance criteria, and says for each one
 **pass**, **fail** or **could not check**, with the steps and a screenshot. The product the user pointed to is
@@ -212,13 +213,15 @@ Screenshots are halved before a model sees them (about 1,000 tokens each).
 | Looking at about 50 screenshots | $0.20 to $0.60 |
 | **Total** | **$1 to $3**, about 5 to 15 minutes plus the build |
 
+Measured since (ticket 118, below): $0.31 for 12 criteria on the sample app.
+
 Sonnet for every model stage, through the model registry. Deciding and reporting use no model, so **a run that reaches
 its cap still reports**. A replay costs nothing.
 
 **A run stops at `qa.max_usd`, default $5.** A model call starts only when what is left covers that call's own limit, and
 is started with that limit (Claude Code's `--max-budget-usd`). Calls run one at a time. The runner keeps $0.50 of the cap
-back, because a limit is checked between a call's requests and its last request can pass it. How far it can pass has not
-been measured: ticket 118 measures it. Starting limits: plan $0.30, plan check $0.20, one driving step $0.15, one batch
+back, because a limit is checked between a call's requests and its last request can pass it. A call stops after the request that
+reaches its limit, so it passes it by at most that one request (measured below). Starting limits: plan $0.30, plan check $0.20, one driving step $0.15, one batch
 of screenshots $0.30. What did not fit is reported as "could not check".
 
 Other settings: `qa.wait_seconds` 10, `qa.max_steps` 25 a criterion, `qa.fix_rounds` 2, `qa.sweep` on.
@@ -314,6 +317,43 @@ Still able to pass wrongly: a picture or custom drawing with no accessibility el
 result that goes away after more than 3 seconds. Each read decodes the screenshot in plain Python, so 19 criteria took
 12 minutes on a busy Mac.
 
+## The run (ticket 118)
+
+`/foundry:run qa <ticket>` (`scripts/qa.py run`). Where it differs from sections 1 to 8:
+
+| Rule | Why |
+| --- | --- |
+| Every model call has no tools at all: the screen goes in as text, screenshots as images | Nothing on screen can run anything or read a file |
+| A criterion about how something looks is made "picture only" by code, whatever the planner says | Text cut off or unreadable in one appearance is still in the tree |
+| What a plan taps and expects must be in the criterion's own words; a quoted text may not be left out | A planner cannot weaken a check into another one |
+| The plan check can only refuse. A refused criterion's screen is still visited and looked at | Harder to pass or fail, not less looked at |
+| The driver may not tap what the criterion's action taps | It gets to the screen; it does not do the test |
+| Screenshots in dark mode are taken of each screen reached (the rest of the sweep is ticket 120) | Unreadable text shows only there |
+| Exploration taps each button once on screens on the way, never one that looks like it buys, deletes, sends or signs out | Those may not be undone |
+| The answer of a call is capped at 8000 tokens | It bounds how far the last request can pass the limit |
+
+**Measured, 2026-12-27**, one run on the sample app with 12 criteria written with their truth beforehand
+(`sample/qa/run-ticket.md`, `run-truth.json`), iOS 27.0, Sonnet:
+
+| Measure (section 9) | Result |
+| --- | --- |
+| Wrong passes | 0. Of 12: 5 pass, 2 fail, 5 could not check, each as the truth table's best answer |
+| Planted bugs found | 9 of 10. The overlap on a closed Duo needs ticket 120 |
+| Look-alikes failed or reported as proven | 0 |
+| "Could not check" on checkable criteria | 0 of 7 |
+| Leftover simulators | 0 |
+
+| Cost and time | |
+| --- | --- |
+| Plan, plan check | $0.027, $0.019 |
+| 13 driving steps | $0.077 |
+| 4 batches of screenshots | $0.19 |
+| Total | $0.31 of a cap of $5; no call passed its limit |
+| How far a call can pass its limit | Tried with a $0.001 limit: it stopped after one request, at $0.0069 and $0.0078. A request that alone passes the limit loses its answer |
+| Time | 20 minutes, most of it relaunching the app for each explored button |
+
+One run on one small app: it does not say how often a model plans a criterion badly.
+
 ## Decisions
 
 2026-12-26.
@@ -327,7 +367,7 @@ result that goes away after more than 3 seconds. Each read decodes the screensho
 
 ## Not verified
 
-- Anything with a model: no plan, drive or screenshot reading was run, so the cost and the quality are estimates.
+- The model's parts beyond one run on the sample app: how often it plans or drives badly, and a ticket of a real app.
 - A real project: only small sample apps. UIKit, tab bars, web views, lists that scroll and system dialogs
   were not tried.
 - Two runs at once.

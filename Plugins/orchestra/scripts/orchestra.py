@@ -399,6 +399,9 @@ def cmd_build_start(args) -> int:
           f"review (this session's model), fix (at most {state['max_rounds']} rounds), report")
     print(f"  check, in {state['project']} (each command stopped after {state['check_timeout_s']} s): "
           + " && ".join(r["check_commands"]))
+    if (state.get("owns") or {}).get("mode") == "enforce":
+        print(f"  owns: enforce; a change outside what {state['owns']['persona']} owns and the files you named fails "
+              "the run")
     print()
     if one_turn:
         with playbook.update(data_dir, args.session) as box:
@@ -520,6 +523,8 @@ def cmd_flow_start(args) -> int:
     print("\n".join(_step_line(s) for s in routine["step"]))
     print(f"  budget {ledger.usd(Decimal(state['budget_usd']))}, at most {state['max_steps']} steps: "
           "a step already running is not cut off when the budget is spent; no step starts after that")
+    if routine.get("owns") == "enforce" or loaded["values"].get("personas.owns_mode") == "enforce":
+        print("  owns: enforce; a persona's step fails when it changes a file outside what it owns and you named")
     print()
     print(flows.wait_instruction(data_dir, state["run_id"]))
     return 0

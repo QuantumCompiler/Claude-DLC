@@ -293,6 +293,101 @@ class FailClosedTest(Base):
         self.assert_refused(json.loads(ran.stdout))
 
 
+class BenchTest(Base):
+    BENCH = ("bench-cap: 1.5", "bench-run: r01")
+
+    def setUp(self):
+        super().setUp()
+        (self.area / "a.py").write_text("x\n")
+
+    def spent(self, dollars: float) -> str:
+        """A transcript that costs `dollars`: Sonnet output at $10 a million."""
+        usage = {"input_tokens": 0, "output_tokens": round(dollars * 100_000), "cache_read_input_tokens": 0,
+                 "cache_creation_input_tokens": 0}
+        path = self.root / "s1.jsonl"
+        path.write_text(json.dumps({"type": "assistant", "message": {"id": "m1", "model": "claude-sonnet-5-6",
+                                                                    "usage": usage}}) + "\n")
+        return str(path)
+
+    def other(self, dollars=0) -> None:
+        folder = self.data / "bench" / "drafter" / "caps"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "r01.json").write_text(json.dumps({"other_usd": dollars}))
+
+    def use(self, tool: str, tool_input: dict, dollars: float = 0.1):
+        return self.call(tool, tool_input, transcript_path=self.spent(dollars))
+
+    def reason(self, out) -> str:
+        self.assert_refused(out)
+        return out["hookSpecificOutput"]["permissionDecisionReason"]
+
+    def read(self, dollars: float = 0.1):
+        return self.use("Read", {"file_path": str(self.area / "a.py")}, dollars)
+
+    def test_the_mark_holds_the_cap_and_run(self):
+        self.mark(*self.BENCH)
+        self.assertEqual((self.saved()["cap_usd"], self.saved()["bench_run"]), (1.5, "r01"))
+
+    def test_a_normal_drafter_is_unchanged(self):
+        self.mark("job: j1")
+        self.assertEqual(sorted(self.saved()), ["activity", "areas", "at", "job", "session", "tools"])
+        self.assertIsNone(self.call("Read", {"file_path": "/etc/hosts"}))
+
+    def test_unusable_bench_lines_refuse_everything(self):
+        cases = [("bench-cap: 1.5",), ("bench-run: r01",), ("bench-cap: 0", "bench-run: r01"),
+                 ("bench-cap: 5.01", "bench-run: r01"), ("bench-cap: 1e0", "bench-run: r01"),
+                 ("bench-cap: nan", "bench-run: r01"), ("bench-cap: 1", "bench-cap: 1", "bench-run: r01"),
+                 ("bench-cap: 1", "bench-run: ../x")]
+        self.other()
+        for number, lines in enumerate(cases):
+            session = f"n{number}"
+            self.mark(*lines, session=session)
+            self.assertEqual((self.saved(session)["cap_usd"], self.saved(session)["bench_run"]), (0, ""), lines)
+            self.assert_refused(self.call("Read", {"file_path": str(self.area / "a.py")}, session,
+                                          transcript_path=self.spent(0)), str(lines))
+
+    def test_the_cap(self):
+        self.mark(*self.BENCH)
+        self.other()
+        self.assertIsNone(self.read(1.24))
+        self.assertIn("cap is reached", self.reason(self.read(1.25)))
+        self.other(1.0)
+        self.assertIsNone(self.read(0.2))
+        self.assertIn("cap is reached", self.reason(self.use("mcp__ccd_turn__wrap_up", {}, 0.3)))
+
+    def test_what_cannot_be_priced_refuses(self):
+        self.mark(*self.BENCH)
+        self.assert_refused(self.read())  # no cap file
+        self.other(-1)
+        self.assert_refused(self.read())
+        self.other()
+        self.assertIsNone(self.read())
+        self.assert_refused(self.call("Read", {"file_path": str(self.area / "a.py")}))  # no transcript
+
+    def test_reads_stay_in_the_area(self):
+        self.mark(*self.BENCH)
+        self.other()
+        area = str(self.area)
+        for tool, tool_input in (("Read", {"file_path": str(self.area / "a.py")}),
+                                 ("Grep", {"pattern": "x", "path": area, "glob": "*.py"}),
+                                 ("Glob", {"pattern": "**/*.py", "path": area})):
+            self.assertIsNone(self.use(tool, tool_input), tool_input)
+        for tool, tool_input in (("Read", {"file_path": str(self.outside / "a.py")}),
+                                 ("Read", {"file_path": area + "-more/a.py"}),
+                                 ("Grep", {"pattern": "x"}),
+                                 ("Grep", {"pattern": "x", "path": str(self.outside)}),
+                                 ("Grep", {"pattern": "x", "path": area, "glob": "../*"}),
+                                 ("Glob", {"pattern": "*"}),
+                                 ("Glob", {"pattern": "*", "path": "."}),
+                                 ("Glob", {"pattern": "../*", "path": area}),
+                                 ("Glob", {"pattern": str(self.outside) + "/*", "path": area})):
+            self.assertIn("job's folder", self.reason(self.use(tool, tool_input)), tool_input)
+
+    def test_the_first_prompt_alone_makes_a_bench_drafter(self):
+        path = self.transcript("\n".join([SENTINEL, f"area: {self.area}", *self.BENCH]))
+        self.assert_refused(self.call("Read", {"file_path": str(self.area / "a.py")}, transcript_path=str(path)))
+
+
 class OtherSessionsTest(Base):
     def test_every_tool_passes_and_nothing_is_written(self):
         path = self.transcript("Fix the bug.", SENTINEL)

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.2
+
+- The UI gate no longer reports `var(--ink-font-ui)` or `var(--ink-font-mono)`, Ink's own font tokens, as a raw font when one is the whole value. A fallback, a list or any other name is still reported, and each font declaration on a line is now checked.
+
 ## 1.5.1
 
 - A design may list the app's `Menu:` and each table's `Columns:`; the mockup check then refuses any other menu item or column, and a direction with no app menu.

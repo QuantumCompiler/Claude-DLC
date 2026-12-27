@@ -26,7 +26,7 @@ NAME_RE = re.compile(r"[A-Za-z0-9_.-]+")
 
 BUILD_KEYS = {"name": str, "kind": str, "description": str, "skills": list, "check": list, "check_timeout": int,
               "max_rounds": int, "review_gate": str, "notes": str, "files": list, "inventory": str, "review": str,
-              "job_drop_sections": list, "pack": str}
+              "job_drop_sections": list, "pack": str, "owns": str}
 CONDUCT_KEYS = {"name": str, "kind": str, "description": str, "unit": str, "persona": str, "title_pattern": str,
                 "unit_skill": str,
                 "build_routine": str, "implementation_routine": str, "keep_finished": bool, "conductor_does_no_work": bool,
@@ -37,7 +37,7 @@ CONDUCT_KEYS = {"name": str, "kind": str, "description": str, "unit": str, "pers
 UNIT_KEYS = {"name": True, "folder": False, "title": False, "persona": False, "build_routine": False, "implementation_routine": False}
 STANDING_KEYS = {"name": True, "covers": True}
 # A flow routine: its own keys, and the keys of one [[step]] table.
-FLOW_KEYS = ("name", "kind", "description", "budget_usd", "step")
+FLOW_KEYS = ("name", "kind", "description", "budget_usd", "owns", "step")
 STEP_KEYS = ("id", "run", "else_run", "agent", "check", "ask", "options", "options_from", "needs", "for_each", "input",
              "tier", "on_fail", "check_timeout", "pack", "unless", "optional")
 STEP_DOES = ("run", "agent", "check", "ask", "pack")
@@ -237,6 +237,7 @@ def parse_routine(text: str, path: Path | None = None) -> dict:
             raise RoutineError(f"'inventory' in routine {data['name']!r} is 'run' or 'skip'{where}.")
         if data.get("review", "run") not in ("run", "skip"):
             raise RoutineError(f"'review' in routine {data['name']!r} is 'run' or 'skip'{where}.")
+        _owns_key(data, where)
         if "max_rounds" in data and not 1 <= data["max_rounds"] <= 6:
             raise RoutineError(f"'max_rounds' in routine {data['name']!r} must be between 1 and 6{where}.")
         if "check_timeout" in data and not 30 <= data["check_timeout"] <= 4 * 3600:
@@ -263,6 +264,12 @@ def parse_routine(text: str, path: Path | None = None) -> dict:
     return data
 
 
+def _owns_key(data: dict, where: str) -> None:
+    """A routine can require the owns check (orchestra_core/owns.py), never lower it."""
+    if "owns" in data and data["owns"] != "enforce":
+        raise RoutineError(f"'owns' in routine {data['name']!r} can only be \"enforce\"{where}.")
+
+
 def _parse_flow(data: dict, where: str) -> None:
     """A flow routine's keys and its [[step]] tables; fills in each step's defaults."""
     name = data["name"]
@@ -274,6 +281,7 @@ def _parse_flow(data: dict, where: str) -> None:
             raise RoutineError(f"{k!r} in routine {name!r} must be a str{where}.")
     if not NAME_RE.fullmatch(name):
         raise RoutineError(f"A routine needs a name of letters, digits, '-', '_' or '.'{where}.")
+    _owns_key(data, where)
     if "budget_usd" in data:
         b = data["budget_usd"]
         if isinstance(b, bool) or not isinstance(b, (int, float)) or not b > 0:
@@ -628,12 +636,15 @@ def check(project: Path | None, data_dir: Path, name: str | None = None) -> list
             except RoutineError as exc:
                 return [str(exc)]
         return [f"No routine {name!r}."]
+    from . import owns  # late: owns imports this module
     if not name:
         problems += alias_problems(project, data_dir)
         for pid in personas.enabled(project, data_dir):
             problems += _word_problems(pid, personas.activity_names(pid))
+            problems += owns.problems(pid)
     elif persona_of(name):
         problems += _word_problems(persona_of(name), [name.partition(":")[2]])
+        problems += owns.problems(persona_of(name))
     persona_known: dict[str, dict] = {}  # a persona's skills, read once, when one of its routines is checked
     for n in names:
         f, _ = found[n]

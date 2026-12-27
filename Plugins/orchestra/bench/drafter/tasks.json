@@ -1,0 +1,40 @@
+{
+  "pin": "b39a7bf1b038e8d1c3d58a313228dfc4f3993f5c",
+  "tasks": [
+    {
+      "name": "implement-weight-notation",
+      "cap": 1.5,
+      "work": "tasks/implement-weight-notation.md",
+      "judge": "../implement-weight-notation/check.sh",
+      "visible": [
+        "PYTHONPATH=gguf-py python3 -c \"from gguf.utility import model_weight_count_rounded_notation as f; assert [f(1000), f(10**6), f(10**9), f(10**12), f(512), f(0), f(1500), f(7241732096)] == ['1.0K', '1.0M', '1.0B', '1.0T', '512', '0', '1.5K', '7.2B'], [f(1000), f(10**6), f(10**9), f(10**12), f(512), f(0), f(1500), f(7241732096)]\""
+      ]
+    },
+    {
+      "name": "llama-size-suffix",
+      "cap": 1.5,
+      "work": "tasks/llama-size-suffix.md",
+      "judge": "../llama-size-suffix/check.sh",
+      "visible": [
+        "ninja -C build",
+        "out=$(./build/bin/test-arg-parser 2>&1); code=$?; printf '%s\\n' \"$out\" | tail -n 30; [ $code -eq 0 ] || printf '%s\\n' \"$out\" | grep -q 'test download functions'"
+      ]
+    },
+    {
+      "name": "port-regex-partial",
+      "cap": 2.5,
+      "work": "tasks/port-regex-partial.md",
+      "judge": "../port-regex-partial/check.sh",
+      "visible": [
+        "/opt/homebrew/bin/pytest -q -p no:cacheprovider port"
+      ]
+    },
+    {
+      "name": "docs-scripts",
+      "cap": 1.5,
+      "work": "tasks/docs-scripts.md",
+      "judge": "../docs-scripts/check.sh",
+      "visible": []
+    }
+  ]
+}

@@ -6,6 +6,9 @@ job's area, and nothing else: an allow list that fails closed. The gate never ap
 for every session that is not a Drafter, it prints nothing, and the app's own permission mode applies. No setting or
 environment variable switches it off. It does not load Orchestra's settings.
 
+A header with `bench-cap` or `bench-run` makes a bench Drafter, which is also refused every tool once its run nears the
+cap, and reads and searches outside its area.
+
 Standard library only, Python 3.9 and later.
 """
 
@@ -37,6 +40,12 @@ _SESSION = re.compile(r"[A-Za-z0-9_-]{1,100}")
 _JOB = re.compile(r"[A-Za-z0-9_.-]{1,80}")
 _ACTIVITY = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*:[A-Za-z0-9_.-]+")
 _FORBIDDEN_PARTS = (".git", ".claude", ".mcp.json")
+_BENCH_KEYS = ("cap_usd", "bench_run")
+_DECIMAL = re.compile(r"[0-9]+(\.[0-9]+)?")
+_MOST_CAP = 5
+_CAP_MARGIN = "0.25"
+_CAP_REACHED = "this run's spending cap is reached (or its cost cannot be read): stop and report"
+_READS_LIMITED = "reads are limited to the job's folder"
 
 
 def _data_dir() -> str:
@@ -210,6 +219,25 @@ def _header(lines: list):
     return job, areas, activity, refused
 
 
+def _bench(lines: list):
+    """The bench limits the header asks for, None when it asks for none; a cap of 0 when they are unusable."""
+    caps, runs = [], []
+    for line in lines:
+        if not line.strip():
+            break
+        key, _, value = line.strip().partition(":")
+        if key == "bench-cap":
+            caps.append(value.strip())
+        elif key == "bench-run":
+            runs.append(value.strip())
+    if not caps and not runs:
+        return None
+    if (len(caps) == 1 and len(runs) == 1 and _DECIMAL.fullmatch(caps[0]) and 0 < float(caps[0]) <= _MOST_CAP
+            and _JOB.fullmatch(runs[0])):
+        return {"cap_usd": float(caps[0]), "bench_run": runs[0]}
+    return {"cap_usd": 0, "bench_run": ""}
+
+
 def _tools(activity) -> list:
     if not activity:
         return []
@@ -312,10 +340,11 @@ def user_prompt(raw: str) -> int:
         # A session that already opened as a Drafter (resumed, or forked) keeps what its first prompt said.
         first = _first_prompt(payload.get("transcript_path"))
         earlier = marker.header(first, SENTINEL, broad=True) if first is not None else None
-        job, areas, activity, refused = _header(earlier if earlier is not None else lines)
+        header = earlier if earlier is not None else lines
+        job, areas, activity, refused = _header(header)
         tools = _tools(activity)
         if not _write_mark(session, {"session": session, "at": time.time(), "job": job, "areas": areas,
-                                     "activity": activity, "tools": tools}):
+                                     "activity": activity, "tools": tools, **(_bench(header) or {})}):
             return 0
         said = ["Orchestra's Drafter gate is on for this session.",
                 f"File area: {', '.join(areas)}." if areas else "There is no file area: no edits.",
@@ -350,7 +379,8 @@ def _refuse(reason: str) -> int:
 
 
 def _load_drafter(session: str, transcript):
-    """(areas, extra tools) when the session is a Drafter, None when it is not. Raises when its mark is unusable."""
+    """(areas, extra tools, bench limits or None) when the session is a Drafter, None when it is not. Raises when its
+    mark is unusable."""
     if marker is None:
         if _marked(session) or _head_has_marker(transcript):
             raise RuntimeError("the gate is incomplete")
@@ -361,13 +391,64 @@ def _load_drafter(session: str, transcript):
         if mark["session"] != session:
             raise ValueError("the mark is another session's")
         areas = [a for a in mark["areas"] if _area(a) == a]
-        return areas, [t for t in mark["tools"] if drafter.acceptable(t)]
+        bench = {k: mark.get(k) for k in _BENCH_KEYS} if any(k in mark for k in _BENCH_KEYS) else None
+        return areas, [t for t in mark["tools"] if drafter.acceptable(t)], bench
     first = _first_prompt(transcript)
     lines = marker.header(first, SENTINEL, broad=True) if first is not None else None
     if lines is None:
         return None
     _, areas, activity, _ = _header(lines)
-    return areas, _tools(activity)
+    return areas, _tools(activity), _bench(lines)
+
+
+def _cap_reached(bench: dict, transcript) -> bool:
+    """Whether a bench Drafter's run is within the margin of its cap; True also when its cost cannot be told."""
+    try:
+        cap, run = bench["cap_usd"], bench["bench_run"]
+        if type(cap) not in (int, float) or not float(_CAP_MARGIN) < cap <= _MOST_CAP:
+            return True
+        if not (isinstance(run, str) and _JOB.fullmatch(run) and isinstance(transcript, str) and transcript):
+            return True
+        from decimal import Decimal
+        from pathlib import Path
+        from orchestra_core import ledger
+        for left in (2, 1, 0):  # the transcript may be read while its last line is being written
+            try:
+                own = ledger.cost_of_calls(ledger.session_calls(Path(transcript)), ledger.load_rates()).total
+                break
+            except ledger.LedgerError:
+                if not left:
+                    raise
+                time.sleep(0.2)
+        with open(os.path.join(_data_dir(), "bench", "drafter", "caps", run + ".json"), encoding="utf-8") as handle:
+            other = json.load(handle)["other_usd"]
+        if type(other) not in (int, float) or not other >= 0:
+            return True
+        return own + Decimal(str(other)) >= Decimal(str(cap)) - Decimal(_CAP_MARGIN)
+    except Exception:
+        return True
+
+
+def _read_problem(tool: str, tool_input, areas: list):
+    """Why a bench Drafter may not make this read or search; None when it stays inside the file area."""
+    if not isinstance(tool_input, dict):
+        return _READS_LIMITED
+    path = tool_input.get("file_path" if tool == "Read" else "path")
+    if (not isinstance(path, str) or path != path.strip() or _control(path) or not os.path.isabs(path)
+            or ".." in path.split("/")):
+        return _READS_LIMITED
+    real = os.path.realpath(path)
+    if not any(_within(real, a) for a in areas):
+        return _READS_LIMITED
+    if tool == "Glob":
+        pattern = tool_input.get("pattern")
+        if not isinstance(pattern, str) or pattern.startswith(("/", "~")) or ".." in pattern:
+            return _READS_LIMITED
+    if tool == "Grep":
+        glob = tool_input.get("glob")
+        if glob is not None and (not isinstance(glob, str) or ".." in glob):
+            return _READS_LIMITED
+    return None
 
 
 def _judge(tool, tool_input, areas: list, tools: list):
@@ -398,7 +479,13 @@ def pre_tool(raw: str) -> int:
         if found is None:
             return 0
         known = True
-        reason = _judge(payload.get("tool_name"), payload.get("tool_input"), *found)
+        areas, tools, bench = found
+        tool, tool_input = payload.get("tool_name"), payload.get("tool_input")
+        if bench is not None and _cap_reached(bench, transcript):
+            return _refuse(_CAP_REACHED)
+        reason = _judge(tool, tool_input, areas, tools)
+        if reason is None and bench is not None and tool in ("Read", "Grep", "Glob"):
+            reason = _read_problem(tool, tool_input, areas)
         return 0 if reason is None else _refuse(reason)
     except BaseException:
         if (known or _marked(session) or _marked(os.environ.get("CLAUDE_CODE_SESSION_ID"))

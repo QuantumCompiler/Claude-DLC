@@ -31,6 +31,10 @@ LEVELS = ("critical", "medium", "low")
 HEX = re.compile(r"(?<![\w&/])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b(?!\s*[{,]\s*$)")
 FUNC_COLOR = re.compile(r"\b(?:rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch)\(")
 FONT = re.compile(r"""font-family\s*:\s*([^;}\n]+)|fontFamily\s*:\s*([^,}\n]+)""")
+# Ink's two font tokens (Ink/tokens/tokens.json), taken only as the whole value of a declaration: no fallback, no list.
+INK_FONT = r"var\(--ink-font-(?:ui|mono)\)(?:[ \t]*!important)?"
+INK_FONT_VALUE = re.compile(rf"""(?:{INK_FONT}|(["'`]){INK_FONT}\1)[ \t]*""")
+STYLE_ATTR = re.compile(r"""\bstyle\s*=\s*(["'])(?:(?!\1).)*$""")
 REMOTE = re.compile(r"""(?:@import\s+(?:url\()?\s*["']?|url\(\s*["']?|\b(?:src|href)\s*=\s*["'])(https?:)?//""")
 RAW_SIZE = re.compile(r"""(?:font-size|fontSize)\s*:\s*["']?\d+(?:\.\d+)?(?:px|rem|em)\b""")
 RAW_SPACE = re.compile(r"""(?<![\w-])(?:padding|margin|gap)(?:-[a-z]+)?\s*:\s*[^;}\n]*\b\d+(?:\.\d+)?px\b""")
@@ -82,6 +86,21 @@ def finding(level, title, file, line, blurb, fix) -> dict:
     return {"level": level, "title": title, "file": file, "start_line": line, "end_line": line, "blurb": blurb, "fix": fix}
 
 
+def ink_font(text: str, m: re.Match) -> bool:
+    """Whether a font declaration's value is one of Ink's font tokens and ends there, on this line."""
+    g = 1 if m.group(1) is not None else 2
+    value, after = m.group(g), text[m.end(g):m.end(g) + 1]
+    attr = STYLE_ATTR.search(text, 0, m.start())
+    if g == 1 and attr:  # in an inline style the value also ends where the attribute does
+        value, quote, rest = value.partition(attr.group(1))
+        after = quote or after
+    return bool(after) and INK_FONT_VALUE.fullmatch(value) is not None
+
+
+def raw_font_family(text: str) -> bool:
+    return any("var(--font" not in (m.group(1) or m.group(2) or "") and not ink_font(text, m) for m in FONT.finditer(text))
+
+
 def scan_line(path: str, n: int, text: str) -> list[dict]:
     found = []
     if REMOTE.search(text):
@@ -91,8 +110,7 @@ def scan_line(path: str, n: int, text: str) -> list[dict]:
     if HEX.search(text) or FUNC_COLOR.search(text):
         found.append(finding("medium", "raw colour", path, n, "A colour is written as a value, not as an Ink token.",
                              "Use a token: --surface-*, --text*, --accent, --ok, --warn, --bad or a --level-* colour."))
-    m = FONT.search(text)
-    if m and "var(--font" not in (m.group(1) or m.group(2) or ""):
+    if raw_font_family(text):
         found.append(finding("medium", "raw font", path, n, "A font family is written as a value, not as an Ink token.",
                              "Use var(--font-ui) for text and var(--font-mono) for code."))
     if RAW_SIZE.search(text):
