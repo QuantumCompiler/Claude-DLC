@@ -1,0 +1,6 @@
+description = "Write the journeys, the screen map and each screen's states to `docs/design/flows/<name>.md`, after `docs.py start` has named it."
+pack = "atelier:design"
+kind = "implementation"
+skills = ["flow-format"]
+notes = "Write only the listed document under `docs/design/flows/`. Find the spec the ticket names and the existing screens' code, and list what you read under Sources. Change nothing else: not the ticket, not the code."
+check = ["python3 {persona}/scripts/docs.py check --kind flows"]

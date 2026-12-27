@@ -1,6 +1,6 @@
 description = "A ticket's design, then its build: Atelier writes the `## Design` section and draws directions, you choose one and say yes, and the project's own `ticket` routine builds it (name `atelier ui-review` in that routine's `review_gate` for the UI gate)."
 kind = "flow"
-budget_usd = 14
+budget_usd = 16
 
 [[step]]
 id = "design"

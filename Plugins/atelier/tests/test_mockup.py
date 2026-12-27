@@ -77,6 +77,11 @@ class Start(Case):
         self.assertNotIn('## C:', readme)
         self.assertTrue((self.root / '.git' / 'atelier-mockups.json').is_file())
 
+    def test_it_prints_the_flows_of_the_ticket_when_they_exist(self):
+        flows = 'docs/design/flows/ticket-12.md'
+        self.put(flows, '# Flows: ticket-12\n')
+        self.assertEqual(self.ok('start', '--job', TICKET), ','.join([FILES[0], flows, *FILES[1:]]))
+
     def test_three_directions_later_add_the_c_section(self):
         self.ok('start', '--job', TICKET)
         for args in (['--three'], ['--files', f'x.md,{FOLDER}/direction-c.html']):

@@ -40,16 +40,20 @@ class ManifestTests(unittest.TestCase):
 
     def test_the_verb_is_design_and_the_rest_of_the_persona_is_unchanged(self):
         self.assertEqual(self.persona['verb'], 'design')
-        self.assertEqual(sorted(self.persona['routines']), ['mockups', 'screen-design', 'ui-review', 'ui-spec'])
+        self.assertEqual(sorted(self.persona['routines']),
+                         ['copy', 'flows', 'mockups', 'screen-design', 'ui-review', 'ui-spec', 'usability-review'])
         self.assertEqual(self.persona['gates'], ['ui-review'])
         self.assertEqual(self.persona['jobs'], {'design': 'packs/design.json', 'mockup': 'packs/mockup.json',
-                                                'ui-review': 'packs/ui-review.json'})
+                                                'ui-review': 'packs/ui-review.json',
+                                                'usability-review': 'packs/usability-review.json'})
         self.assertEqual(self.persona['owns'], ['docs/design/**'])
-        for name in ('mockup', 'mockups', 'screen-design'):
+        for name in ('mockup', 'mockups', 'screen-design', 'flows'):
             self.assertEqual(self.persona['activities'][name], {'word': 'Designing'})
+        self.assertEqual(self.persona['activities']['copy'], {'word': 'Writing'})
+        self.assertEqual(self.persona['activities']['usability-review'], {'word': 'Reviewing'})
 
     def test_the_version(self):
-        self.assertEqual(self.plugin['version'], '1.3.0')
+        self.assertEqual(self.plugin['version'], '1.4.0')
         self.assertEqual(self.plugin['dependencies'][0]['version'], '>=0.93.0')
 
     def test_the_mockup_pack_is_a_stage_pack_capped_at_six_dollars(self):
@@ -64,7 +68,7 @@ class ManifestTests(unittest.TestCase):
         from orchestra_core import routines
         path = ROOT / 'routines' / 'design-then-build.toml'
         flow = routines.parse_routine(path.read_text(), path)
-        self.assertEqual((flow['step'][0]['run'], flow['budget_usd']), ('atelier:screen-design', 14))
+        self.assertEqual((flow['step'][0]['run'], flow['budget_usd']), ('atelier:screen-design', 16))
 
     def test_the_vendored_ink_copy_is_current(self):
         node, sync = shutil.which('node'), ROOT.parent.parent / 'Ink' / 'scripts' / 'sync.mjs'
@@ -80,7 +84,6 @@ class ManifestTests(unittest.TestCase):
             for name in re.findall(r'skills = \[(.*?)\]', text):
                 for s in re.findall(r'"([^"]+)"', name):
                     self.assertTrue((ROOT / 'implementation-skills' / f'{s}.md').is_file(), s)
-        self.assertEqual(sorted(self.persona['routines']), ['mockups', 'screen-design', 'ui-review', 'ui-spec'])
 
     def test_a_design_run_is_capped_at_two_dollars(self):
         self.assertEqual(load(ROOT / 'packs' / 'design.json')['max_usd'], 2)
@@ -97,10 +100,11 @@ class ManifestTests(unittest.TestCase):
     def test_orchestra_accepts_the_gate_and_reads_the_routines(self):
         from orchestra_core import playbook, routines, personas
         playbook.check_persona_gates([{'persona': 'atelier', 'routine': 'ui-review'}])
-        for name in ('ui-spec', 'mockups', 'screen-design', 'design-then-build'):
+        for name in ('ui-spec', 'mockups', 'screen-design', 'design-then-build', 'flows', 'copy'):
             r = routines.parse_routine((ROOT / 'routines' / f'{name}.toml').read_text(), ROOT / 'routines' / f'{name}.toml')
             self.assertEqual(r['name'], name)
-        self.assertEqual(sorted(personas.skill_files('atelier')), ['design-format', 'mockup-format'])
+        self.assertEqual(sorted(personas.skill_files('atelier')),
+                         ['copy-format', 'design-format', 'flow-format', 'mockup-format'])
 
 
 if __name__ == '__main__':

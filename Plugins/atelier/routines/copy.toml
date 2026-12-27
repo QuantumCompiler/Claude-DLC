@@ -1,0 +1,6 @@
+description = "List each user-facing string of a screen's code with the proposed wording and why, in `docs/design/copy/<name>.md`, after `docs.py start` has named it."
+pack = "atelier:design"
+kind = "implementation"
+skills = ["copy-format"]
+notes = "Write only the listed document under `docs/design/copy/`. The listed code is read for its strings and never edited."
+check = ["python3 {persona}/scripts/docs.py check --kind copy"]
