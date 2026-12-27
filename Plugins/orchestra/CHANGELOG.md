@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.90.1
+
+- **The Config gate reads shell commands more strictly.** A few unusual ways of writing a command are no longer treated as understood, so the gate stops them.
+
 ## 0.90.0
 
 - **Cost of nested sessions.** The Costs page has a new "Nested sessions" section: Conductor, Lead, job and Drafter with dollars, tokens and time, and totals per level. Orchestra keeps each session's figures, so a deleted session still counts. A figure it cannot work out shows as unknown.

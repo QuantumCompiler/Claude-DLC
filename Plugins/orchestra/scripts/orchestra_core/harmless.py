@@ -109,10 +109,52 @@ def python_only_edits_documents(source: str, cwd: str) -> bool:
     return all(id(n) in called for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id == "open")
 
 
+_OPERATORS = frozenset("();<>|&\n")
+
+
+def _quote_after(text: str, quote: str) -> str:
+    """The quote still open after this text, given the one open before it ('' for none)."""
+    i = 0
+    while i < len(text):
+        c = text[i]
+        if c == "\\" and quote != "'":
+            i += 1
+        elif c == quote:
+            quote = ""
+        elif not quote and c in "'\"":
+            quote = c
+        i += 1
+    return quote
+
+
+def _words_are_plain(text: str) -> bool:
+    """False when quoting makes a word that would be taken for an operator or for a here-document's place."""
+    quote, word, quoted, escaped = "", "", False, False
+    for c in text + " ":
+        if escaped:
+            word, escaped = word + c, False
+        elif c == "\\" and quote != "'":
+            escaped, quoted = True, True
+        elif quote:
+            if c == quote:
+                quote = ""
+            else:
+                word += c
+        elif c in "'\"":
+            quote, quoted = c, True
+        elif c in " \t" or c in _OPERATORS:
+            if quoted and word and (set(word) <= _OPERATORS or "__HEREDOC" in word):
+                return False
+            word, quoted = "", False
+        else:
+            word += c
+    return not quote
+
+
 def _split_heredocs(command: str) -> tuple[str, list[str]] | None:
     """(the command with each quoted here-document as the word __HEREDOCn__, their bodies), or None."""
     lines = command.split("\n")
-    out, bodies, i = [], [], 0
+    out, bodies, i, quote = [], [], 0, ""
     while i < len(lines):
         line = lines[i]
         i += 1
@@ -123,6 +165,10 @@ def _split_heredocs(command: str) -> tuple[str, list[str]] | None:
             m = found[0]
             if m.group(0).startswith("<<-"):
                 return None
+            # only a start the shell reads the same way: outside quotes, ended plainly, the line closing its quotes
+            if _quote_after(line[:m.start()], quote) or _quote_after(line, quote) \
+                    or line[:m.start()].endswith("<") or line[m.end():m.end() + 1] not in ("", *" \t;&|<>)"):
+                return None
             body = []
             while i < len(lines) and lines[i] != m.group(2):
                 body.append(lines[i])
@@ -132,6 +178,7 @@ def _split_heredocs(command: str) -> tuple[str, list[str]] | None:
             i += 1
             line = f"{line[:m.start()]} __HEREDOC{len(bodies)}__ {line[m.end():]}"
             bodies.append("\n".join(body) + "\n")
+        quote = _quote_after(line, quote)
         out.append(line)
     text = "\n".join(out)
     return None if "<<" in text else (text, bodies)
@@ -179,6 +226,8 @@ def only_reads_or_writes_documents(command: str, cwd: str) -> bool:
     text, bodies = split
     # anything the word splitter below would read differently from the shell
     if any(t in text for t in ("\\\n", "`", "$(", "<(", ">(", "$'", '$"')) or re.search(r"(?:^|[\s;&|()<>])#", text):
+        return False
+    if "\r" in text or not _words_are_plain(text):
         return False
     words = _words(text)
     if words is None:
