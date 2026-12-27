@@ -150,6 +150,29 @@ class SkillAndRoutineTest(Base):
         with self.assertRaisesRegex(routines.RoutineError, "between 1 and 6"):
             routines.parse_routine('name = "x"\ncheck = ["a"]\nmax_rounds = 9\n')
 
+    def test_gate_fix_levels(self):
+        build = 'name = "x"\ncheck = ["a"]\n'
+        flow = 'name = "x"\nkind = "flow"\n'
+        step = '[[step]]\nid = "a"\ncheck = ["true"]\n'
+        self.assertEqual(routines.parse_routine(build + 'gate_fix_levels = ["medium"]\n')["gate_fix_levels"], ["medium"])
+        self.assertEqual(routines.parse_routine(flow + 'gate_fix_levels = ["low"]\n' + step)["gate_fix_levels"], ["low"])
+        for bad in ('"medium"', '["high"]', '[""]', '["Medium"]', "[1]"):
+            for text in (build + f"gate_fix_levels = {bad}\n", flow + f"gate_fix_levels = {bad}\n" + step):
+                with self.subTest(text=text), self.assertRaisesRegex(routines.RoutineError, "gate_fix_levels"):
+                    routines.parse_routine(text)
+
+    def test_gate_fix_levels_in_show_and_check(self):
+        d = self.repo / ".claude" / "orchestra" / "routines"
+        (d / "item.toml").write_text(ROUTINE + 'gate_fix_levels = ["medium"]\n')
+        (d / "ship.toml").write_text('name = "ship"\nkind = "flow"\ngate_fix_levels = ["low"]\n'
+                                     '[[step]]\nid = "a"\ncheck = ["true"]\n')
+        self.assertIn("gate adds      medium", self.cli("routines", "show", "item")[1])
+        self.assertIn("gate adds      low", self.cli("routines", "show", "ship")[1])
+        (d / "item.toml").write_text(ROUTINE + 'gate_fix_levels = ["high"]\n')
+        code, out = self.cli("routines", "check")
+        self.assertEqual(code, 1)
+        self.assertIn("gate_fix_levels", out)
+
     def test_project_wins_over_yours(self):
         (self.data / "routines").mkdir()
         (self.data / "routines" / "item.toml").write_text('name = "item"\ncheck = ["mine"]\n')

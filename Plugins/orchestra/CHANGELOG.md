@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.97.0
+
+- **A routine or flow key that also sends Foundry's medium findings back to a fix round.** `gate_fix_levels = ["medium"]` in an implementation or flow routine, or `--fix-levels medium` on the build start, adds levels to those of `playbook.counsel_fix_levels` for the review gate. A flow's key applies to every implementation step below it, nested flows included.
+- **It only adds.** The setting, the routine, the flows and the flag add up, and none removes a level another gives. With nothing added, the setting is used as it is. A value that is not a list of `critical`, `medium` and `low` is reported by `routines check`; a bad `--fix-levels` stops the start.
+
 ## 0.96.2
 
 - **Nested Drafters work in worktrees the app makes for them.** The app refuses a session's edits to a worktree that is not its own folder, so a worktree made by the Lead could not be edited. `nest draft` now takes `--area` (a folder from the repository's root) and `--from` (a local branch), and prints a start with `use_worktree`. The Drafter has no file area until the new `nest place` records its worktree, after checking it against the folder the Drafter's session started in. The Drafter cannot set or change its area.

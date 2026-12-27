@@ -585,6 +585,59 @@ class BuildStepTest(FlowCase):
         self.assertEqual((detail["brief"], detail["diff"], detail["checks"], detail["reviews"]), (None, None, [], []))
         self.assertFalse(any(r["running"] for r in appdata.runs(self.data)["runs"]))
 
+    def gated_build(self, name: str) -> tuple[dict, list[str]]:
+        """Run flow `name`, whose implementation step has a gate that finds one medium issue, then nothing.
+        Returns the flow's state and the stages its build ran."""
+        modes: list[str] = []
+        results = [[{"level": "medium", "title": "not documented", "file": "Sources/Sampler.swift", "start_line": 1,
+                     "end_line": 1, "blurb": "Say what clamp does."}], []]
+
+        def agent(agent, prompt, cwd, model, log_path):
+            modes.append(log_path.stem.split("-", 2)[2])  # agent-<n>-<mode>.err
+            (Path(cwd) / "Sources" / "Sampler.swift").write_text("struct Sampler { var clamp = false }\n")
+            return "FILES:\n- Sources/Sampler.swift: added clamp", f"h{len(modes)}"
+
+        def gate(state, data_dir, model):
+            found = results.pop(0)
+            n = 2 - len(results)
+            return {"run_id": f"run{n}", "sessions": [f"gate{n}"], "counts": {}, "findings": found}
+
+        state = self.run_flow(name, drive_fn=functools.partial(runner.drive, agent_fn=agent, gate_fn=gate,
+                                                               spent_fn=lambda st: Decimal(0)))
+        self.assertEqual(state["status"], "pass", flows.report_text(state))
+        return state, modes
+
+    def gated_routines(self) -> None:
+        self.routine("clamp", 'check = ["grep -q clamp Sources/Sampler.swift"]\ninventory = "skip"\n'
+                              'review_gate = "foundry sovereign"\n')
+        self.routine("inner", flow_of('id = "build"\nrun = "clamp"\n'
+                                      'input = { job = "j.md", files = "Sources/Sampler.swift" }'))
+        (self.repo / "j.md").write_text("# Job\n\nAdd clamp.\n")
+
+    def levels(self, state: dict, path: str) -> list[str]:
+        return pb.load(self.data, self.node(state, path)["child"]["session"])["gate"]["fix_levels"]
+
+    def test_a_flows_fix_levels_reach_its_implementation_steps(self):
+        self.gated_routines()
+        inner = (self.data / "routines" / "inner.toml").read_text()
+        self.routine("strict", inner.replace(HEAD, HEAD + 'gate_fix_levels = ["medium"]\n'))
+        state, modes = self.gated_build("strict")
+        self.assertEqual(modes, ["draft", "fix"])
+        self.assertEqual(self.levels(state, "build"), ["critical", "medium"])
+
+    def test_a_flows_fix_levels_reach_through_a_nested_flow(self):
+        self.gated_routines()
+        self.routine("outer", HEAD + 'gate_fix_levels = ["medium"]\n[[step]]\nid = "sub"\nrun = "inner"\n')
+        state, modes = self.gated_build("outer")
+        self.assertEqual(modes, ["draft", "fix"])
+        self.assertEqual(self.levels(state, "sub/build"), ["critical", "medium"])
+
+    def test_without_the_key_a_flows_build_does_as_the_setting_says(self):
+        self.gated_routines()
+        state, modes = self.gated_build("inner")
+        self.assertEqual(modes, ["draft"])
+        self.assertEqual(self.levels(state, "build"), ["critical"])
+
     def test_a_build_that_does_not_pass_fails_the_step(self):
         self.routine("clamp", 'check = ["false"]\ninventory = "skip"\nreview = "skip"\n')
         self.routine("ship", flow_of('id = "build"\nrun = "clamp"\ninput = { job = "j.md", files = "Sources/Sampler.swift" }'))

@@ -88,6 +88,7 @@ job_drop_sections = ["Comments"]
 | `check`, `check_timeout` | the check commands and their time limit |
 | `max_rounds` | fix rounds |
 | `review_gate` | the Foundry routine that reviews the change (see the gate design), then a persona's gates, one per line or `;`-separated (`foundry sovereign` then `atelier ui-review`): the persona lists the routine under `gates` and ships a job pack of that name whose script steps print `result: {"findings": [...]}`. After the review passes each gate runs in order; critical and medium findings go to a fix round and every gate runs again; no verdict is never a pass |
+| `gate_fix_levels` | levels (`critical`, `medium`, `low`) of Foundry findings that also go back to a fix round. These add up rather than override: see below |
 | `notes` | a short paragraph put at the top of the brief |
 | `files` | paths every build of this routine includes (optional) |
 | `inventory` | `run` (default) or `skip`, for routines whose builds are small, such as docs-only ones |
@@ -119,6 +120,10 @@ One order, for every value:
 4. the project's settings (`.claude/orchestra.json`);
 5. the user's settings (`<data>/settings.json`);
 6. Orchestra's defaults.
+
+**The gate's fix levels are the exception: they add up.** A review gate sends back the levels in
+`playbook.counsel_fix_levels`, plus those in the routine's `gate_fix_levels`, plus those of `--fix-levels
+<level,level>` (0.97.0). None of the three removes a level another gives.
 
 ## Where the files live
 
@@ -328,7 +333,9 @@ run = "ticket-build"
 input = { job = "{item}", files = "src" }
 ```
 
-**Keys.** A flow has `name`, `kind`, `description`, `budget_usd` and `step`. A step has an `id` (letters, digits, `-`
+**Keys.** A flow has `name`, `kind`, `description`, `budget_usd`, `owns`, `gate_fix_levels` and `step`. A flow's
+`gate_fix_levels` (0.97.0) applies to every implementation step below it, in nested flows too; the levels of the flows
+around a step, its routine's and the setting's add up. A step has an `id` (letters, digits, `-`
 and `_`, unique) and exactly one of `run`, `agent`, `check`, `ask` or `pack`, and may have `needs` (ids of earlier steps),
 `for_each` (`"<earlier id>.outputs"`, which implies that id in `needs`), `input` (string values; `run`, `agent` and
 `pack` only), `tier` (`cheap` by default, or `strong`; `agent` only), `on_fail` (`stop` by default, or `continue`),

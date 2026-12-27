@@ -317,14 +317,16 @@ def start(data_dir: Path, session_id: str, project: Path, argv: list[str], setti
 
 BUILD_USAGE = ("Usage: /foundry:implement --rules <file> | --routine <name> [--job <file>] [--files a,b] [--rules <file>]; "
                "options [--root <dir>] [--max-rounds <n>] [--max-usd <dollars>] [--confirm-step-up] "
-               "[--check-timeout <seconds>] [--counsel <routine>] [--owns enforce]")
+               "[--check-timeout <seconds>] [--counsel <routine>] [--owns enforce] [--fix-levels <level,level>]")
 
 
 def parse_build_args(argv: list[str]) -> dict:
     opts = {"rules": None, "root": None, "max_rounds": None, "check_timeout": None, "counsel": None,
-             "routine": None, "job": None, "files": None, "max_usd": None, "confirm_step_up": False, "owns": None}
+             "routine": None, "job": None, "files": None, "max_usd": None, "confirm_step_up": False, "owns": None,
+             "fix_levels": None}
     names = {"--max-usd": "max_usd", "--rules": "rules", "--root": "root", "--max-rounds": "max_rounds", "--check-timeout": "check_timeout",
-             "--counsel": "counsel", "--routine": "routine", "--job": "job", "--files": "files", "--owns": "owns"}
+             "--counsel": "counsel", "--routine": "routine", "--job": "job", "--files": "files", "--owns": "owns",
+             "--fix-levels": "fix_levels"}
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -350,6 +352,10 @@ def parse_build_args(argv: list[str]) -> dict:
     if opts["owns"] not in (None, owns.ENFORCE):
         raise PlaybookError(f"--owns takes only 'enforce' (a run can require the check, never lower it), "
                             f"not {opts['owns']!r}.")
+    levels = [] if opts["fix_levels"] is None else [x.strip() for x in opts["fix_levels"].split(",")]
+    if any(x not in LEVELS for x in levels):
+        raise PlaybookError(f"--fix-levels takes {', '.join(LEVELS)}, separated by commas, not {opts['fix_levels']!r}.")
+    opts["fix_levels"] = levels
     opts["files"] = [f.strip() for f in (opts["files"] or "").split(",") if f.strip()]
     if opts["max_usd"] is not None:
         try:
@@ -483,7 +489,8 @@ def start_build(data_dir: Path, session_id: str, cwd: Path, argv: list[str], set
         if not re.fullmatch(r"[A-Za-z0-9_.-]+", counsel):
             raise PlaybookError(f"--counsel needs a Foundry routine name, not {counsel!r}.")
         # the review stage becomes a Foundry gate (orchestra_core/runner.py runs it)
-        state["gate"] = {"routine": counsel, "fix_levels": list(settings.get("playbook.counsel_fix_levels", ["critical"])),
+        state["gate"] = {"routine": counsel,
+                         "fix_levels": gate_fix_levels(settings, routine.get("gate_fix_levels", []), opts["fix_levels"]),
                          "runs": [], "fell_back": None}
         # a fix the gate asked for is reviewed again by the gate, so the gate may run more than once
         state["max_reviews"] = max(state["max_reviews"], settings.get("playbook.counsel_max_reviews", 3))
@@ -1227,6 +1234,16 @@ def report(state: dict, data_dir: Path, costs: dict | None, cost_error: str | No
 
 
 LEVELS = ("critical", "medium", "low")
+
+
+def gate_fix_levels(settings: dict, *more: list[str]) -> list[str]:
+    """The levels that send a change back from the Foundry gate: the setting's, with those a routine or the run's
+    `--fix-levels` adds, in LEVELS' order. They only add. With nothing to add, the setting is used as it is."""
+    have = list(settings.get("playbook.counsel_fix_levels", ["critical"]))
+    added = {level for levels in more for level in levels}
+    if added <= set(have):
+        return have
+    return [lv for lv in LEVELS if lv in added or lv in have] + [x for x in have if x not in LEVELS]
 
 
 def gate_verdict(state: dict, result: dict) -> tuple[str, str]:

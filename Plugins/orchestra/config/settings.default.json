@@ -134,7 +134,7 @@
     },
     "playbook.counsel_fix_levels": {
       "default": ["critical"],
-      "comment": "Playbook, review gate (an implementation whose rules file has '## Review gate: foundry <routine>', or --counsel): Foundry findings at these levels (critical, medium, low) send the change back to a fix round; the others are listed in the report for the caller to fix or file."
+      "comment": "Playbook, review gate (an implementation whose rules file has '## Review gate: foundry <routine>', or --counsel): Foundry findings at these levels (critical, medium, low) send the change back to a fix round; the others are listed in the report for the caller to fix or file. A routine's gate_fix_levels, a flow's, and --fix-levels add levels to these for their runs; they never remove one."
     },
     "playbook.counsel_max_reviews": {
       "default": 3,

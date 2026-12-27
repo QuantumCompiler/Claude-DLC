@@ -473,6 +473,8 @@ class _Run:
         """Run a flow's steps in order. Returns pass or fail."""
         if routine.get("owns") == owns.ENFORCE:
             node["require_owns"] = True  # for every step below this flow too
+        if routine.get("gate_fix_levels"):
+            node["gate_fix_levels"] = list(routine["gate_fix_levels"])  # for every step below this flow too
         kids = self.kids(node, routine)
         by_id = {k["id"]: k for k in kids}
         ctx = _Ctx(routine, inputs, by_id, chain)
@@ -896,6 +898,9 @@ class _Run:
             argv += ["--files", files]
         if self.required(ctx) and routines.persona_of(target["name"]):
             argv += ["--owns", owns.ENFORCE]
+        levels = [lv for lv in pb.LEVELS if any(lv in flow.get("gate_fix_levels", ()) for flow in ctx.chain)]
+        if levels:
+            argv += ["--fix-levels", ",".join(levels)]
         try:
             st = pb.start_build(self.data_dir, session, self.project, argv, self.settings)
         except pb.PlaybookError as exc:
