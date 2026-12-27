@@ -2,9 +2,11 @@ import { useState } from 'react'
 import { AppShell, Select, SideNav, TabBar, useTheme, type NavItem, type Theme } from '@ink/react'
 import { EMBEDDED, keep, useProject } from './project'
 import { go, useRoute } from './router'
-import { NotBuilt } from './views/NotBuilt'
+import { Feedback } from './views/Feedback'
+import { Launch } from './views/Launch'
 import { Research } from './views/Research'
 import { Specs } from './views/Specs'
+import { Strategy } from './views/Strategy'
 
 const NAV: NavItem[] = [
   { id: 'specs', label: 'Specs', icon: 'doc' },
@@ -48,9 +50,9 @@ export function App() {
       {!EMBEDDED && <div className="narrow-pickers">{pickers}</div>}
       {view === 'specs' && <Specs key={at} project={project} selected={route.id} />}
       {view === 'research' && <Research key={at} project={project} selected={route.id} />}
-      {view === 'feedback' && <NotBuilt title="Feedback" subtitle="Digests of your feedback files." />}
-      {view === 'strategy' && <NotBuilt title="Strategy" subtitle="Goals, priorities and roadmap." />}
-      {view === 'launch' && <NotBuilt title="Launch" subtitle="Release notes, announcement and results." />}
+      {view === 'feedback' && <Feedback key={at} project={project} selected={route.id} />}
+      {view === 'strategy' && <Strategy key={at} project={project} selected={route.id} />}
+      {view === 'launch' && <Launch key={at} project={project} />}
     </AppShell>
   )
 }

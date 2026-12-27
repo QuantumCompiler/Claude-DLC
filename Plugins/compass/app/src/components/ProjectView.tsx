@@ -6,13 +6,15 @@ import type { Listing, ListingAnswer } from '../types'
 import { Failed, Loaded, Reading } from './Loaded'
 
 /** A view of one project: its header, which stays in every state, and `children` once the listing is read. */
-export function ProjectView({ title, subtitle, project, children }: {
-  title: string; subtitle: string; project: Project; children: (listing: Listing) => ReactNode
+export function ProjectView({ title, subtitle, actions, project, children }: {
+  title: string; subtitle: string; actions?: ReactNode; project: Project
+  /** `retry` reads the listing again. */
+  children: (listing: Listing, retry: () => void) => ReactNode
 }) {
   const load = useLoad<ListingAnswer>(project.key === null ? null : apiPath('listing', project.key))
   return (
     <>
-      <PageHeader title={title} subtitle={subtitle} />
+      <PageHeader title={title} subtitle={subtitle} actions={actions} />
       {project.key === null
         ? project.error !== undefined
           ? <Failed onRetry={project.retry}>Could not read the projects: {project.error}</Failed>
@@ -33,7 +35,7 @@ export function ProjectView({ title, subtitle, project, children }: {
                       {answer.problems.map(p => <div key={p} className="wrap">{p}</div>)}
                     </Banner>
                   )}
-                  {readable && children(answer)}
+                  {readable && children(answer, load.retry)}
                 </Stack>
               )
             }}
