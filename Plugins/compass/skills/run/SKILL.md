@@ -23,6 +23,6 @@ Seven jobs work in this version:
 
 With arguments, match them to the row and do it, asking only for what is missing. **Bare:** ask with the question tool which of the seven jobs; it allows four options, so offer the four most likely and name the rest in the question.
 
-A spec, a review, a strategy, a digest, a launch or a results run is capped at $2. When the user asks for a higher cap for one run ("cap it at $5"), add `--max-usd <dollars>` as that job's steps say; never raise it unasked.
+A spec, a review, a strategy, a digest, a launch or a results run is capped at $2; a stage can end slightly over. When the user asks for a higher cap for one run ("cap it at $5"), add `--max-usd <dollars>` as that job's steps say; never raise it unasked.
 
 Compass's files (`SPEC.md`, `ROADMAP.md`, `docs/specs/`, `docs/product/`) are its by convention; nothing enforces it yet.

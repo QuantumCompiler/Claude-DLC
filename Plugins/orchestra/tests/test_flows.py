@@ -554,7 +554,9 @@ class BuildStepTest(FlowCase):
                 return "VERDICT: pass\nISSUES:\nnone", f"h{len(sessions)}"
             return "FILES:\n- Sources/Sampler.swift: added clamp\nNOTES: none", f"h{len(sessions)}"
 
-        state = self.go(rid, drive_fn=functools.partial(runner.drive, agent_fn=build_agent))
+        # the flow's budget caps the build, and the fake's sessions have no record to price
+        state = self.go(rid, drive_fn=functools.partial(runner.drive, agent_fn=build_agent,
+                                                        spent_fn=lambda st: Decimal(0)))
         self.assertEqual(state["status"], "pass", flows.report_text(state))
         node = self.node(state, "build")
         self.assertEqual((node["kind"], node["status"], node["outputs"]), ("build", "pass", ["Sources/Sampler.swift"]))
@@ -590,7 +592,8 @@ class BuildStepTest(FlowCase):
 
         def agent(agent, prompt, cwd, model, log_path):
             return "FILES:\n- Sources/Sampler.swift: changed", "h"
-        state = self.run_flow("ship", drive_fn=functools.partial(runner.drive, agent_fn=agent))
+        state = self.run_flow("ship", drive_fn=functools.partial(runner.drive, agent_fn=agent,
+                                                                 spent_fn=lambda st: Decimal(0)))
         self.assertEqual(state["status"], "fail")
         node = self.node(state, "build")
         self.assertEqual(node["status"], "fail")

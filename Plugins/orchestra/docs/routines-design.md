@@ -366,12 +366,17 @@ uses when no `--input` gives it.
 **Limits.** `flows.max_steps` (50) counts every run, agent and check step at any depth; one more ends the run
 `stopped`. The budget is the flow's `budget_usd`, else `flows.budget_usd` (15). A child flow's budget is the smaller of
 its own and what its parent has left, so a child never raises a parent's limit. Before the next step starts, if any
-enclosing flow has spent its budget or more, the run ends `stopped` with the note `budget`. **A step already running
-is not cut off**: the budget is kept between steps, so one step can take a flow past it. After each step its sessions
+enclosing flow has spent its budget or more, the run ends `stopped` with the note `budget`. **Each headless stage
+starts with at most what is left** (`--max-budget-usd`, the least any enclosing flow has left), which Claude Code checks
+between turns against its own estimate, so a call can end slightly over its limit and the run can end slightly over its
+cap. A stage stopped there is not tried again, and the flow ends `stopped` with a `budget:` note. Stages run inside the
+calling session (`playbook.one_turn` off, or no `claude` on PATH) cannot be cut off: there the cap is checked only
+between stages. A failed attempt's cost counts. After each step its sessions
 are priced with the ledger (`runner.price_sessions`, shared with builds and pack runs): a model with no price counts at
 an estimate (the dearest model's rates), and a session that cannot be read ends the run `stopped` with the "could not be
-read" note, never a raw ledger error, because an unknown cost is never counted as free. A build step is capped by
-`playbook.max_usd` as a build is; its persona gates get the build's remaining budget as their pack's cap.
+read" note, never a raw ledger error, because an unknown cost is never counted as free. A build step is capped at the
+lower of what it would get as a build (pack and user limits) and what the flow has left; its persona gates get the
+build's remaining budget as their pack's cap.
 One flow runs at a time per repository.
 
 **Pausing.** An `ask` step pauses the whole tree: the run is `paused`, its question is in the state and the process

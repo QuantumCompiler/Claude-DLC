@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.1
+
+- **The $2 cap, said plainly.** A headless stage now starts with at most what is left of the cap, and a run can still end slightly over it. Needs Orchestra 0.91.1.
+
 ## 1.6.0
 
 - **Release notes and an announcement draft.** `compass:release-notes` writes them from a release's closed tickets. They are drafts: nothing is sent. `compass.py notes-check` rejects any other ticket named in them.

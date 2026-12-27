@@ -471,13 +471,21 @@ class _Run:
     def values(self, step: dict, ctx: _Ctx) -> dict:
         return {k: self.sub(v, ctx, files=(k == "files")) for k, v in step.get("input", {}).items()}
 
-    def begin(self, ctx: _Ctx) -> None:
-        """Before a run, agent or check step: its flows' budgets and the step limit."""
+    def left(self, ctx: _Ctx) -> Decimal:
+        """What is left for a step: the least any flow around it has left of its budget."""
+        return min(Decimal(flow["budget_usd"]) - tree_cost(flow) for flow in ctx.chain)
+
+    def check_budgets(self, ctx: _Ctx) -> None:
+        """Stop the run when a flow around the step has spent its budget."""
         for flow in ctx.chain:
             spent, budget = tree_cost(flow), Decimal(flow["budget_usd"])
             if spent >= budget:
                 raise _Stop(f"budget: {'the flow' if flow['path'] == '' else 'flow ' + flow['path']} has spent "
                             f"{ledger.usd(spent)} of its {ledger.usd(budget)}; no step was started after that")
+
+    def begin(self, ctx: _Ctx) -> None:
+        """Before a run, agent or check step: its flows' budgets and the step limit."""
+        self.check_budgets(ctx)
         if self.state["steps_run"] >= self.state["max_steps"]:
             raise _Stop(f"the step limit of {self.state['max_steps']} was reached (setting flows.max_steps)")
         self.state["steps_run"] += 1
@@ -540,22 +548,35 @@ class _Run:
         self.begin(ctx)
         log = self.folder / f"agent-{self.next_n()}.err"
         headless, failure = [], None
-        for _ in range(runner.AGENT_ATTEMPTS):  # one failed attempt is tried once more
-            try:
-                _, sid = self.agent_fn(agent, "\n\n".join(parts), str(self.project), self.state.get("model"), log)
-            except runner.RunnerError as exc:
-                failure = exc
-                continue
-            headless, failure = [{"session": sid, "stage": "draft", "mode": "draft"}], None
-            break
         try:
-            after = pb._dirty(self.project)
-            node["outputs"] = sorted(p for p in {*before, *after}
-                                     if (p in before) != (p in after) or before.get(p) != after.get(p))
-        except pb.PlaybookError:
-            pass
+            for _ in range(runner.AGENT_ATTEMPTS):  # one failed attempt is tried once more
+                if failure:
+                    self.check_budgets(ctx)
+                # passed only to run_agent, so that a stand-in takes the five arguments alone
+                budget = ({"max_budget_usd": runner.budget_arg(self.left(ctx))}
+                          if self.agent_fn is runner.run_agent else {})
+                try:
+                    _, sid = self.agent_fn(agent, "\n\n".join(parts), str(self.project), self.state.get("model"), log,
+                                           **budget)
+                except runner.RunnerError as exc:
+                    failure = exc
+                    self.charge(node, [{"session": s, "stage": "draft", "mode": "draft"} for s in exc.sessions])
+                    if exc.budget_stopped:
+                        break
+                    continue
+                headless, failure = [{"session": sid, "stage": "draft", "mode": "draft"}], None
+                break
+        finally:
+            try:
+                after = pb._dirty(self.project)
+                node["outputs"] = sorted(p for p in {*before, *after}
+                                         if (p in before) != (p in after) or before.get(p) != after.get(p))
+            except pb.PlaybookError:
+                pass
         node["status"], node["note"] = ("fail", str(failure)) if failure else ("pass", "")
         self.charge(node, headless)
+        if failure and failure.budget_stopped:
+            raise _Stop(f"budget: step {node['path']} was stopped at what its flow had left; it was not tried again")
 
     def do_flow(self, step: dict, node: dict, ctx: _Ctx, target: dict) -> None:
         values = self.values(step, ctx)
@@ -599,7 +620,12 @@ class _Run:
             node["status"], node["note"] = "fail", str(exc)
             return
         review_model = self.state.get("model")
+        # the build's cap is the lower of its own (pack and user limits) and what the flow has left
+        left = self.left(ctx)
+        flow_capped = st.get("max_usd") is None or left <= Decimal(st["max_usd"])
         with pb.update(self.data_dir, session) as box:
+            if flow_capped:
+                box["data"]["max_usd"] = str(left)
             box["data"].update(caller_session=self.state["session"], flow_run=self.state["run_id"], one_turn=True,
                                review_model=review_model)
             if box["data"].get("gate"):
@@ -622,11 +648,15 @@ class _Run:
             node["outputs"] = pb.changed_files(final)
         except pb.PlaybookError:
             pass
-        if error is None and pb.passed(final):
+        # a run the budget stopped is never a pass, even after a passed check: its review did not finish
+        if error is None and pb.passed(final) and not pb.budget_stopped(final):
             node["status"], node["note"] = "pass", ""
         else:
             node["status"], node["note"] = "fail", error or final.get("outcome") or "the implementation did not pass"
         self.charge(node, final.get("headless", []))
+        if flow_capped and pb.budget_stopped(final):
+            raise _Stop(f"budget: the implementation of step {node['path']} was stopped at what its flow had left "
+                        f"({ledger.usd(left)})")
 
     def build_report(self, final: dict) -> None:
         """The implementation's own report.md, as `implement-wait` writes it; the calling session's cost belongs to no flow child."""

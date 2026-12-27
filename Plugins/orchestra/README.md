@@ -89,11 +89,11 @@ Arguments:
 | `--rules <file>` | Required without a routine. With one, its sections are added to the routine's, and its `## Check` replaces the routine's. The rules file, absolute or relative to the repository root (or the current folder). Keep it outside the repository, or it is simply never counted as a change |
 | `--root <dir>` | The repository, or any folder in it. Default: the git repository of the current folder (a worktree is its own repository) |
 | `--max-rounds <n>` | Fix rounds after the first draft, 1 to 6, the step-up included. Default: `playbook.max_fix_rounds` (2) |
-| `--max-usd <dollars>` | A hard budget for this run's stages. No stage starts once the run has spent that much: the run ends with the outcome `budget` and its report (a stage already running is not cut off). Default: `playbook.max_usd` (0, no limit). A run whose cost is unknown (a stage session with no readable record, or prices that cannot be read) is stopped too, as `stopped (budget)`: an unknown cost is never counted as nothing |
+| `--max-usd <dollars>` | A hard budget for this run's stages. No stage starts once the run has spent that much, and each headless stage starts with at most what is left: the run ends with the outcome `budget` and its report (it can end slightly over; see Run limits). Default: `playbook.max_usd` (0, no limit). A run whose cost is unknown (a stage session with no readable record, or prices that cannot be read) is stopped too, as `stopped (budget)`: an unknown cost is never counted as nothing |
 | `--confirm-step-up` | Pause before the step-up to the session's model and ask. Default: `playbook.confirm_step_up` (off) |
 | `--check-timeout <seconds>` | Each check command is stopped after this long and counts as failed. Default: `playbook.check_timeout_s` (1800) |
 
-**Run limits.** `playbook.max_usd` (or `--max-usd`) is the dollar budget: before each stage the runner prices the run's headless stages so far, and a stage that would start at or after the budget is not started; the run ends cleanly, the report says `Why: budget: ...` and shows the spend. `playbook.confirm_step_up` (or `--confirm-step-up`) makes the run pause before the step-up: `implement-wait` prints `PAUSED` and the question, the caller asks the user (a conductor asks the person it works for), then runs `implement-confirm --session <id> --yes` (the run goes on) or `--no` (it ends before the step-up). `--max-rounds` is the per-run fix-round limit; `drive()` also takes `max_usd`, `max_fix_rounds` and `confirm_step_up`. A project file can tighten `playbook.max_usd` and `playbook.confirm_step_up`, but loosening them waits for your yes, as for a gate. `playbook.limits(state)` returns every limit and its use (budget, spend, fix rounds left, step-up and pause) for gates and status views to read.
+**Run limits.** `playbook.max_usd` (or `--max-usd`) is the dollar budget: before each stage the runner prices the run's headless stages so far, and a stage that would start at or after the budget is not started; the run ends cleanly, the report says `Why: budget: ...` and shows the spend. Each headless stage starts with at most what is left (`--max-budget-usd`), which Claude Code checks between turns against its own estimate, so a call can end slightly over its limit and the run can end slightly over its cap. A stage stopped at it is not tried again, and a failed attempt's cost counts. Stages run inside the calling session (`playbook.one_turn` off, or no `claude` on PATH) cannot be cut off: there the cap is checked only between stages. `playbook.confirm_step_up` (or `--confirm-step-up`) makes the run pause before the step-up: `implement-wait` prints `PAUSED` and the question, the caller asks the user (a conductor asks the person it works for), then runs `implement-confirm --session <id> --yes` (the run goes on) or `--no` (it ends before the step-up). `--max-rounds` is the per-run fix-round limit; `drive()` also takes `max_usd`, `max_fix_rounds` and `confirm_step_up`. A project file can tighten `playbook.max_usd` and `playbook.confirm_step_up`, but loosening them waits for your yes, as for a gate. `playbook.limits(state)` returns every limit and its use (budget, spend, fix rounds left, step-up and pause) for gates and status views to read.
 
 **A pack's default never raises your limit (0.78.1).** The cap of a build, port or job pack run is:
 
@@ -101,7 +101,7 @@ Arguments:
 2. Otherwise the **lower** of the pack's `max_usd` and your limit. Your limit is `playbook.max_usd`, else `gates.budget.cap_usd` (modes ask and enforce). The gate's cap counts only when `playbook.max_usd` is 0: it is not a second limit beside it.
 3. With `--max-usd 0`, `gates.budget.cap_usd` still applies.
 
-A flow also stops between steps at its own `budget_usd`.
+A flow also has its own `budget_usd`: no step starts once it is spent, and a headless stage of a step starts with at most what the flow has left (for an implementation step, the lower of that and the cap above).
 
 **Job pack runs have a cap too (0.77.0).** `pack-start --max-usd <dollars>` caps a job pack run; without it, the lower of the pack file's `max_usd` and your limit caps it (see the order below); with none of them the run behaves as before. The engine prices the finished agent attempts before each attempt starts and after each one ends: at or above the cap, or with a cost it cannot read, no agent starts and the run ends `stopped` with a note starting `budget:` (the result object says `result: "stopped (budget)"`). Each agent gets `--max-budget-usd` (what is left, divided by the agents of its step that run at once). **A run can still overshoot** by what the agents already running spend: they are not cut off, and `--max-budget-usd` is a client-side estimate that has not been tested on a paid run. The result object adds `cost_usd`, `cost_estimated_usd` (the part priced as an estimate), `cost_unknown` (session ids with no readable transcript) and `cost_note`; a model with no entry in `config/rates.json` is priced at the dearest model's rates and marked as an estimate. A build's persona gate gets the build's remaining budget as its cap, and its cost counts in the build's total.
 
@@ -139,7 +139,7 @@ Cost of this run: $<total> (inventory $..., draft $..., check $..., review $...,
 Report saved: <path>
 ```
 
-`RESULT: pass` means the run finished, its last check passed, and no reviewer issue was left without a fix round. `RESULT: stopped (budget)` means the budget stop ended the run before its next stage, so the reviewer never saw the work; it is reported so whatever the check says, and the Why and Check lines keep the details. Nothing is committed: that is the caller's decision.
+`RESULT: pass` means the run finished, its last check passed, and no reviewer issue was left without a fix round. `RESULT: stopped (budget)` means the budget stop ended the run, before its next stage or during one, so the work was not fully reviewed; it is reported so whatever the check says, and the Why and Check lines keep the details. Nothing is committed: that is the caller's decision.
 
 ### Routines and implementation skills
 
@@ -203,8 +203,10 @@ or flow routine (`run`), one headless agent following an implementation skill (`
 routine it reaches are checked before anything runs (`routines check`), except that a persona's flow may run a bare routine name that
 no file gives: the project writes that one itself, and starting the flow refuses it until it does. Run one with `/orchestra:conduct flow <routine>
 [key=value ...]` (`flow-start`, `flow-wait`, `flow-resume`, `flow-stop`, `flow-report` in `scripts/orchestra.py`); the
-report shows what each step cost, and a flow with a `budget_usd` of its own stops before a step that would start past
-it (a step already running is not cut off). Three settings, in `/orchestra:create settings`:
+report shows what each step cost. A flow stops at its `budget_usd`: no step starts once it is spent, and each headless
+stage starts with at most what is left (`--max-budget-usd`), which Claude Code checks between turns against its own
+estimate, so a call can end slightly over its limit and the run can end slightly over its cap. Three settings, in
+`/orchestra:create settings`:
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
