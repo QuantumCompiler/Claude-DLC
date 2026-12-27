@@ -343,11 +343,14 @@ def user_prompt(raw: str) -> int:
         header = earlier if earlier is not None else lines
         job, areas, activity, refused = _header(header)
         tools = _tools(activity)
+        cwd = payload.get("cwd")  # the session's own folder, which `nest place` checks a worktree against
+        folder = {"cwd": os.path.realpath(cwd)} if isinstance(cwd, str) and os.path.isabs(cwd) else {}
         if not _write_mark(session, {"session": session, "at": time.time(), "job": job, "areas": areas,
-                                     "activity": activity, "tools": tools, **(_bench(header) or {})}):
+                                     "activity": activity, "tools": tools, **folder, **(_bench(header) or {})}):
             return 0
         said = ["Orchestra's Drafter gate is on for this session.",
-                f"File area: {', '.join(areas)}." if areas else "There is no file area: no edits.",
+                f"File area: {', '.join(areas)}." if areas else "There is no file area: no edits."
+                if refused else "There is no file area yet: no edits unless your Lead's work message names one.",
                 f"Extra tools: {', '.join(tools)}." if tools else "Extra tools: none."]
         if refused:
             said.append(f"Refused header lines: {'; '.join(line[:200] for line in refused)}.")

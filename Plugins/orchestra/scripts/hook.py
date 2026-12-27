@@ -70,7 +70,13 @@ class Ctx:
         self.payload = payload
         self.data_dir = cfg.resolve_data_dir()
         self.project = Path(os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or os.getcwd())
-        loaded = cfg.load(self.data_dir, self.project)
+        session = payload.get("session_id")
+        own = self.data_dir / "drafters" / f"{session}.json"
+        folder = None
+        if isinstance(session, str) and own.is_file():  # a Drafter in a worktree: the project's settings still hold
+            from orchestra_core import drafter
+            folder = drafter.placed_project(self.data_dir, session)
+        loaded = cfg.load(self.data_dir, folder or self.project)
         self.problems = loaded["problems"]  # settings that could not be used
         self.settings = loaded["values"]
         self.sources = loaded["sources"]  # where each setting came from (the MR gate's alias reads it)

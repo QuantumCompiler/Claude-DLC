@@ -1,5 +1,6 @@
 """`orchestra.py nest <action>`: what a Conductor and a Lead keep and check when sessions are nested (the
-`nest.enabled` setting): the jobs and handover files, a Lead's brief, each Drafter from its first prompt through its
+`nest.enabled` setting): the jobs and handover files, a Lead's brief, each Drafter from its first prompt, through
+being placed in the worktree the app made for it, its
 rounds of fixes to its accepted work, moving a job up to Sonnet, and the Leads that have stalled. Attempts to start a
 session are in starts.py. The steps are in skills/conduct/references/nest.md.
 
@@ -52,8 +53,9 @@ ACTIONS = {
     "title": (("role",), _NOTHING),
     "lead-brief": (("plugin", "jobs_file"), "Start no Lead."),
     "next": (("plugin",), _NO_DRAFTER),
-    "draft": (("plugin", "job", "area"), _NO_DRAFTER),
+    "draft": (("plugin", "job", "area", "source"), _NO_DRAFTER),
     "started": (("plugin", "job", "session_id", "nested_under", "lead"), _NO_WORK),
+    "place": (("plugin", "job", "path", "branch"), _NO_WORK),
     "confirm": (("plugin", "job"), _NO_WORK),
     "diff": (("plugin", "job"), _ACCEPT_NOTHING),
     "explain": (("plugin", "job", "files"), _NOTHING),
@@ -71,7 +73,7 @@ ACTIONS = {
     "fallback": ((), _NOTHING),
     "stalled": (("working",), _NOTHING),
 }
-_OPTION = {"jobs_file": "--jobs"}
+_OPTION = {"jobs_file": "--jobs", "source": "--from"}
 
 
 class NestError(Exception):
@@ -174,6 +176,11 @@ def _current(job: dict) -> dict:
         if found["state"] == "open":
             return found
     raise NestError(f"job {job['id']} has no open Drafter")
+
+
+def _all_drafters(folder: Path) -> list:
+    """Every Drafter record of one project's jobs files, of every plugin; NestError when a file cannot be read."""
+    return [d for path in sorted(folder.glob("*/jobs.jsonl")) for job in load_jobs(path) for d in job["drafters"]]
 
 
 def _batch(jobs: list) -> int:
@@ -335,6 +342,53 @@ def _unexplained(one: dict) -> list:
     return sorted(path for path, digest in _ignored(one).items() if known.get(path) != digest)
 
 
+def _rev(tree: str, name: str) -> str:
+    """The commit `name` means in `tree`."""
+    return _git(tree, "rev-parse", "--verify", "--end-of-options", name + "^{commit}").decode().strip()
+
+
+def _branch_of(tree: str) -> str:
+    return os.fsdecode(_git(tree, "rev-parse", "--abbrev-ref", "HEAD")).strip()
+
+
+def _worktrees(main: str) -> list:
+    """The real paths of the repository's work trees, as git lists them."""
+    listed = _git(main, "worktree", "list", "--porcelain", "-z").split(b"\0")
+    return [os.path.realpath(os.fsdecode(f[len(b"worktree "):])) for f in listed if f.startswith(b"worktree ")]
+
+
+def _is_ancestor(tree: str, commit: str, of: str) -> bool:
+    try:
+        _git(tree, "merge-base", "--is-ancestor", commit, of)
+    except NestError:
+        return False
+    return True
+
+
+def _merged(one: dict) -> bool:
+    """Whether deleting an accepted Drafter's session loses nothing: its worktree holds no uncommitted change and its
+    branch is gone, or holds commits of its own that the main branch already has. False whenever that cannot be seen."""
+    try:
+        main, root, branch = one["main"], one["root"], one["branch"]
+        if os.path.isdir(root) and _changed(root):
+            return False
+        try:
+            tip = _rev(main, "refs/heads/" + branch)
+        except NestError:
+            return not os.path.isdir(root)
+        if tip == one["start"]:
+            return False
+        for name in ("refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/heads/main", "refs/heads/master"):
+            try:
+                target = _rev(main, name)
+            except NestError:
+                continue
+            return _is_ancestor(main, tip, target)
+        return False
+    except (NestError, KeyError, OSError):
+        return False
+
+
 def _printable(text: str) -> str:
     return text.encode("utf-8", "replace").decode("utf-8")
 
@@ -416,6 +470,8 @@ class Nest:
     def confirmed(self, store: Store, jobs: list, job: dict) -> tuple:
         """(the current Drafter, its mark). Once confirmed, anything but that one mark closes it to more work."""
         one = _current(job)
+        if not one.get("area"):  # nothing is closed: it has had no work
+            raise NestError(f"Not confirmed: {one['id']} has no worktree yet: run place first")
         reason, marks = self.gate_reason(), []
         if one.get("closed"):
             why = "this Drafter is closed to more work"
@@ -446,6 +502,9 @@ class Nest:
         if job["state"] == "stopped":
             raise NestError(f"job {job['id']} is stopped: a file outside its area changed")
         one, _ = self.confirmed(store, jobs, job)
+        if one.get("start") and _rev(one["root"], "HEAD") != one["start"]:
+            raise NestError(f"the worktree {one['root']} is no longer at the commit the Drafter started from "
+                            f"({one['start']}): nothing is committed there before accept")
         self.stop_if_outside(store, jobs, job, one)
         return one
 
@@ -605,6 +664,7 @@ class Nest:
         return 0
 
     def draft(self) -> int:
+        """Add a Drafter to the job and print how to start it. It has no file area until `place`."""
         args = self.args
         self.require_gate()
         store = self.store()
@@ -612,69 +672,130 @@ class Nest:
         activity = args.activity or job["activity"]
         family = ("haiku" if f"{store.plugin}:{activity}" in self.values["nest.haiku_kinds"]
                   else self.values["nest.drafter_family"])
-        print(json.dumps(self._prepare(store, jobs, job, activity, args.area, args.check or "", family), indent=2))
-        return 0
-
-    def _prepare(self, store: Store, jobs: list, job: dict, activity: str, folder: str, check: str, family: str,
-                 replacing: dict = None) -> dict:
-        """Add a Drafter to the job, in place of `replacing` when one is given; returns how to start it."""
         if job["state"] in ("done", "stopped"):
             raise NestError(f"job {job['id']} is {job['state']}")
         limit, why = self.job_limit()
         if _full(jobs, job, limit):
             raise NestError(f"this Lead has taken {_taken(jobs)} jobs ({why})")
-        opened = [d["id"] for j in jobs for d in j["drafters"] if d["state"] == "open" and d is not replacing]
+        opened = [d["id"] for j in jobs for d in j["drafters"] if d["state"] == "open"]
         if len(opened) >= self.values["nest.parallel_drafters"]:
             raise NestError(f"{', '.join(opened)} is still open (nest.parallel_drafters "
                             f"{self.values['nest.parallel_drafters']}): accept or drop it first")
-        if not os.path.isdir(folder):
-            raise NestError(f"{folder} is not an existing folder")
-        area = os.path.realpath(folder)
-        if area != area.strip() or any(ord(c) < 32 for c in area):
-            raise NestError("the area's path has leading or trailing spaces or control characters")
-        root, main = _trees(area)
+        folder = args.area.strip("/") if not os.path.isabs(args.area) else args.area
+        if (os.path.isabs(folder) or folder != folder.strip() or ".." in folder.split("/")
+                or any(ord(c) < 32 for c in folder)):
+            raise NestError("--area is a folder inside the repository, from its root ('.' for all of it)")
+        folder = os.path.normpath(folder or ".")
+        _, main = _trees(str(self.project))
+        try:
+            start = _rev(main, "refs/heads/" + args.source)
+        except NestError:
+            raise NestError(f"{args.source!r} is not a local branch of {main}") from None
+        spec = f"{start}^{{tree}}" if folder == "." else f"{start}:{folder}"
+        try:
+            kind = _git(main, "cat-file", "-t", spec).decode().strip()
+        except NestError:
+            kind = ""
+        if kind != "tree":
+            raise NestError(f"{folder} is not a folder in {args.source}")
         titles.activity_word(store.plugin, activity)
-        names = _ignored_names({"root": root, "area": area})
-        if len(names) > MOST_IGNORED:
-            raise NestError(f"{area} holds more than {MOST_IGNORED} files git ignores: choose a smaller area")
-        ignored = _hashes(root, names)
-        # What an earlier Drafter of the job had in its area is as that one recorded it: the unexplained stays so.
-        earlier = [replacing] if replacing is not None else [d for d in job["drafters"] if not d.get("unused")]
-        for path in list(ignored):
-            last = next((d for d in reversed(earlier)
-                         if d["root"] == root and _inside(d["area"], root, path)), None)
-            if last is None:
-                continue
-            if path in last.get("ignored", {}):
-                ignored[path] = last["ignored"][path]
-            else:
-                del ignored[path]
         number = len(job["drafters"]) + 1
         while drafter.marks_for(self.data_dir, f"{job['id']}-d{number}"):
             number += 1
         same = [d for d in job["drafters"] if d["activity"] == activity]
         gone = [d for d in same if d["state"] == "dropped"]
-        tries = sum(1 for d in gone if not d.get("uncounted"))  # a move-up's two records are one try
-        one = {"id": f"{job['id']}-d{number}", "state": "open", "activity": activity, "area": area, "root": root,
-               "main": main, "check": check, "number": len(same) - len(gone) + 1, "attempt": tries + 1,
-               "family": family, "rounds": 0, "findings": [], "ignored": ignored,
-               "baseline": {"work": _snapshot(root), "main": _snapshot(main) if main != root else {}}}
-        if replacing is not None:
-            one.update(number=replacing["number"], attempt=replacing["attempt"], replaces=replacing["id"],
-                       moved_up=True)
-        one["title"] = titles.drafter(store.plugin, _subject(job), activity, one["number"], one["attempt"],
-                                      one.get("moved_up", False))
+        tries = sum(1 for d in gone if not d.get("uncounted"))  # an older move-up's two records are one try
+        one = {"id": f"{job['id']}-d{number}", "state": "open", "activity": activity, "area": None, "root": None,
+               "folder": folder, "start": start, "from": args.source, "main": main, "check": args.check or "",
+               "number": len(same) - len(gone) + 1, "attempt": tries + 1, "family": family, "rounds": 0,
+               "findings": [], "ignored": {}, "baseline": {"work": {}, "main": _snapshot(main)}}
+        one["title"] = titles.drafter(store.plugin, _subject(job), activity, one["number"], one["attempt"])
         model = models.approved(self.data_dir)[family]
         prompt = "\n".join([
-            drafter.SENTINEL, f"job: {one['id']}", f"area: {area}", f"activity: {store.plugin}:{activity}", "",
+            drafter.SENTINEL, f"job: {one['id']}", f"activity: {store.plugin}:{activity}", "",
+            "Your file area is set after you start, and the work message names it.",
             'There is no work yet: call no tool. Reply "ready" and end your turn; the work comes in a message.'])
-        if replacing is not None:
-            replacing.update(state="dropped", uncounted=True)
         job["drafters"].append(one)
         job["state"], job["ran"] = "running", _batch(jobs)
         store.save(jobs)
-        return {"title": one["title"], "model": model, "permission_mode": self.values["nest.drafter_permission_mode"],
-                "prompt": prompt}
+        slug = re.sub(r"[^a-z0-9]+", "-", f"{store.plugin}-{one['id']}".lower()).strip("-")
+        print(json.dumps({"title": one["title"], "model": model,
+                          "permission_mode": self.values["nest.drafter_permission_mode"], "use_worktree": True,
+                          "source_branch": args.source, "branch_name": slug, "prompt": prompt}, indent=2))
+        return 0
+
+    def place(self) -> int:
+        """Record the worktree the app made for the current Drafter, and only then give its mark a file area. Every
+        check comes before anything is written; an area, once set, is never changed."""
+        args = self.args
+        self.require_gate()
+        store = self.store()
+        jobs, job = store.find(args.job)
+        if job["state"] == "stopped":
+            raise NestError(f"job {job['id']} is stopped")
+        one = _current(job)
+        if one.get("area"):
+            raise NestError(f"{one['id']} already has its area ({one['area']})")
+        if not one.get("session"):
+            raise NestError(f"no session is recorded for {one['id']}: run started first")
+        marks = drafter.marks_for(self.data_dir, one["id"])
+        if len(marks) != 1:
+            raise NestError(f"{len(marks) or 'no'} sessions are marked for {one['id']}")
+        mark = marks[0]
+        if mark["areas"] or mark.get("bench_run") is not None or mark.get("cap_usd") is not None:
+            raise NestError(f"the mark of {one['id']} already has a file area or is not a nested Drafter's")
+        given = args.path
+        if not os.path.isabs(given) or any(ord(c) < 32 for c in given) or not os.path.isdir(given):
+            raise NestError("--path is the worktree's absolute path, as the app names it")
+        path = os.path.realpath(given)
+        if not isinstance(mark.get("cwd"), str) or os.path.realpath(mark["cwd"]) != path:
+            raise NestError(f"the Drafter's session started in {mark.get('cwd') or 'an unrecorded folder'}, not in "
+                            f"{path}")
+        self._match_app(one["session"], mark["session"], path)
+        top, main = _trees(path)
+        if top != path or main != one["main"] or path == main or path not in _worktrees(main):
+            raise NestError(f"{path} is not a worktree of {one['main']} apart from its main checkout")
+        others = _all_drafters(store.jobs_file.parent.parent)
+        if any(d.get("root") and os.path.realpath(d["root"]) == path for d in others):
+            raise NestError(f"{path} is already another Drafter's worktree")
+        head, branch = _rev(path, "HEAD"), _branch_of(path)
+        if head != one["start"]:
+            raise NestError(f"{path} is at {head}, not at {one['start']} of {one['from']}")
+        if branch != args.branch or branch == "HEAD":
+            raise NestError(f"{path} is on the branch {branch}, not {args.branch}")
+        if _changed(path):
+            raise NestError(f"{path} already holds changes")
+        area = os.path.realpath(os.path.join(path, one["folder"]))
+        import drafter_gate  # scripts/ is on the path
+        if not (os.path.isdir(area) and drafter_gate._within(area, path) and drafter_gate._area(area) == area):
+            raise NestError(f"{area} cannot be a file area")
+        names = _ignored_names({"root": path, "area": area})
+        if len(names) > MOST_IGNORED:
+            raise NestError(f"{area} holds more than {MOST_IGNORED} files git ignores: choose a smaller area")
+        one.update(area=area, root=path, branch=branch, ignored=_hashes(path, names))
+        one["baseline"]["work"] = _snapshot(path)
+        store.save(jobs)
+        _write(drafter.mark_folder(self.data_dir) / os.path.basename(drafter_gate._mark_path(mark["session"])),
+               json.dumps({**mark, "areas": [area], "project": str(self.project)}))
+        print(f"Placed: {one['id']} may edit {area} (branch {branch}).")
+        return 0
+
+    def _match_app(self, app_id: str, session: str, path: str) -> None:
+        """Where the app keeps a file for the session `started` recorded, it must name this mark's session and this
+        folder."""
+        from . import nest_tree  # it imports this module
+        if not nest_tree._APP_ID.fullmatch(app_id):
+            return
+        base = Path(nest_tree.APP_SUPPORT) / "claude-code-sessions"
+        for found in sorted(base.glob(f"*/*/{app_id}.json")):
+            try:
+                held = json.loads(found.read_text(encoding="utf-8"))
+                cli, cwd = held["cliSessionId"], held["cwd"]
+                same = cli == session and os.path.realpath(cwd) == path
+            except (OSError, ValueError, KeyError, TypeError):
+                raise NestError(f"the app's record of {app_id} cannot be read") from None
+            if not same:
+                raise NestError(f"the app has {app_id} as another session or folder")
 
     def round(self) -> int:
         args = self.args
@@ -713,38 +834,25 @@ class Nest:
         return 0
 
     def move_up(self) -> int:
+        """The job's Drafter goes on in its own session and worktree, on the Lead's model."""
         store = self.store()
         jobs, job = store.find(self.args.job)
-        if self.args.refused:
-            return self._keep_session(store, jobs, job)
         self.require_gate()
-        old = _current(job)
-        if not old.get("move_up"):
-            raise NestError(f"no move-up was called for {old['id']}")
-        self.stop_if_outside(store, jobs, job, old)
-        job["failed_checks"] = 0
-        made = self._prepare(store, jobs, job, old["activity"], old["area"], old["check"], "sonnet", replacing=old)
-        print(json.dumps({**made, "findings": old.get("findings", [])}, indent=2))
-        return 0
-
-    def _keep_session(self, store: Store, jobs: list, job: dict) -> int:
-        """The new start was refused: the replaced Drafter's session goes on, on Sonnet."""
-        new = _current(job)
-        old = next((d for d in job["drafters"] if d["id"] == new.get("replaces")), None)
-        if old is None or new.get("session"):
-            raise NestError(f"{new['id']} is not a move-up Drafter that is still to be started")
-        if not old.get("session"):
-            raise NestError(f"no session is recorded for {old['id']}")
+        one = _current(job)
+        if not one.get("move_up"):
+            raise NestError(f"no move-up was called for {one['id']}")
+        if not one.get("session"):
+            raise NestError(f"no session is recorded for {one['id']}")
+        self.stop_if_outside(store, jobs, job, one)
         model = models.approved(self.data_dir)[self.values["nest.lead_family"]]
-        title = titles.drafter(store.plugin, _subject(job), old["activity"], old["number"], old["attempt"], True)
-        old.pop("move_up", None)
-        old.pop("uncounted", None)
-        old.update(earlier_rounds=old.get("rounds", 0), earlier_findings=old.get("findings", []))
-        old.update(state="open", family="sonnet", moved_up=True, rounds=0, findings=[], title=title)
-        new.update(state="dropped", uncounted=True, unused=True)
+        title = titles.drafter(store.plugin, _subject(job), one["activity"], one["number"], one["attempt"], True)
+        sent = one.get("findings", [])
+        one.pop("move_up")
+        one.update(earlier_rounds=one.get("rounds", 0), earlier_findings=sent)
+        one.update(family="sonnet", moved_up=True, rounds=0, findings=[], title=title)
         job["failed_checks"] = 0
         store.save(jobs)
-        print(json.dumps({"session_id": old["session"], "model": model, "title": title}, indent=2))
+        print(json.dumps({"session_id": one["session"], "model": model, "title": title, "findings": sent}, indent=2))
         return 0
 
     def _drop(self, job: dict, one: dict) -> None:
@@ -759,6 +867,9 @@ class Nest:
         one = _current(job)
         if one.get("session") and one["session"] != args.session_id:
             raise NestError(f"{one['id']} already has the session {one['session']}")
+        if not one.get("session") and any(d.get("session") == args.session_id
+                                          for d in _all_drafters(store.jobs_file.parent.parent)):
+            raise NestError(f"{args.session_id} is another Drafter's session")
         one["session"], job["lead"] = args.session_id, args.lead
         _record_lead(job)
         if args.nested_under != args.lead:
@@ -931,11 +1042,24 @@ class Nest:
         return 0
 
     def drafters(self) -> int:
+        """The sessions that are safe to delete, then the ones to keep: deleting a Drafter's session deletes its
+        worktree and branch."""
         jobs = self.store().load()
         batch = _batch(jobs)
-        self.take_figures([job for job in jobs if job.get("ran") == batch])  # before the Lead deletes them
-        print(json.dumps([d["session"] for job in jobs if job.get("ran") == batch for d in job["drafters"]
-                          if d.get("session")]))
+        ran = [job for job in jobs if job.get("ran") == batch]
+        self.take_figures(ran)  # before the Lead deletes them
+        delete, keep = [], []
+        for job in ran:
+            for one in job["drafters"]:
+                if not one.get("session"):
+                    continue
+                safe = job["state"] != "stopped" and (
+                    one["state"] == "dropped" or (one["state"] == "accepted" and _merged(one)))
+                (delete if safe else keep).append(one)
+        print(json.dumps(list(dict.fromkeys(d["session"] for d in delete))))
+        for one in keep:
+            print(f"Keep: {one['id']} {one['session']} (branch {one.get('branch', 'unknown')}): its work is not seen "
+                  "merged into the main branch, or it is not finished")
         return 0
 
     def start_result(self) -> int:

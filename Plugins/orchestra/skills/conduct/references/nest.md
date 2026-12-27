@@ -20,34 +20,39 @@ Read your part. The command is `python3 "<root>/scripts/orchestra.py" --data "<d
 
 **Start.** Run `status`, then `starts`. Start no Drafter unless it says both `Nesting: on` and `Drafter gate: on`. Read the handover and jobs files. Run `jobs`, and `drop` any open Drafter an earlier Lead left.
 
+**Worktrees.** The app makes one for each Drafter when you start it, on a branch of its own (`claude/...`), and only a session whose own folder it is may edit it. Never make a worktree for a Drafter yourself, never use `EnterWorktree`, and never put one elsewhere. A Drafter has no file area until `place` records the worktree the app made.
+
+**A new Lead's first work message** asks for one small edit inside the area and no more. Check it with `diff`. Send the rest only when it worked, and stop at the first refused edit: `drop`, and report the refusal in full.
+
 **For each job** (every action below takes `--plugin <plugin>`, and one about a job takes `--job <job>`):
 
 1. `next --plugin <plugin> --context-percent <n>` (your own context use). Without a next job, report what is left.
-2. Make a worktree for the job off the up-to-date main branch.
-3. `draft --plugin <plugin> --job <job> --area <folder in the worktree> --check "<command>"`.
-4. Call `start_session` with exactly the title, model, permission mode and prompt it printed, and `background` text of a line or two: the app requires it for a fresh session. Start it on your first turn or on the turn a Drafter's note wakes you: one at a time, never ahead of need, and never send a message only to get a turn.
+2. Choose the local branch the worktree is cut from. For the main branch, make one that is up to date without touching the main checkout: `git fetch origin`, then `git branch <plugin>/chore/base-<job> origin/main`. For work that builds on an unmerged job, use that job's branch.
+3. `draft --plugin <plugin> --job <job> --area <folder, from the repository's root> --from <that branch> --check "<command>"`.
+4. Call `start_session` with exactly the title, model, permission mode, prompt, `use_worktree`, `source_branch` and `branch_name` it printed, and `background` text of a line or two: the app requires it for a fresh session. Start it on your first turn or on the turn a Drafter's note wakes you: one at a time, never ahead of need, and never send a message only to get a turn.
 5. Check the new session's `nestedUnder` (`list_sessions`) and run `started --job <job> --session-id <its id> --nested-under <that value> --lead <your id>`.
-6. When its note says it is ready: `confirm`. **No confirm, no work**: `drop` it.
-7. Send the work with `SendMessage`: the task, what done looks like (quoting exactly what the check needs, a required trailing newline included, so the Drafter does not guess), the area (absolute path), the user's words block, quoted unchanged, and the text under "Drafter" below, as it stands (the Drafter has only what you send).
-8. After its note: `confirm`, `diff` (read all of it), then `check --job <job> [--timeout <seconds>]` (default 1800). The check is run only with `check`: give your shell call at least as long, or run it in the background. `diff` also names files git ignores that are new or changed: read each, then `explain --job <job> --files <a,b>` with the names as printed, or `drop` the Drafter. A `diff` after a check means running `check` again.
+6. When its note says it is ready: read its `worktreePath` and `branch` (`get_session`), then `place --job <job> --path <worktreePath> --branch <branch>`, then `confirm`. A refusal of either: **no work**, `drop` it. Never write a Drafter's mark or area any other way.
+7. Send the work with `SendMessage`: the task, what done looks like (quoting exactly what the check needs, a required trailing newline included, so the Drafter does not guess), the area (the absolute path `place` printed), the user's words block, quoted unchanged, and the text under "Drafter" below, as it stands (the Drafter has only what you send).
+8. After its note: `confirm`, `diff` (read all of it), then `check --job <job> [--timeout <seconds>]` (default 1800). The check runs in the Drafter's worktree and is run only with `check`: give your shell call at least as long, or run it in the background. `diff` also names files git ignores that are new or changed: read each, then `explain --job <job> --files <a,b>` with the names as printed, or `drop` the Drafter. A `diff` after a check means running `check` again.
 9. Judge only the diff and the check output, never the explanation alone. Ask a question only where diff, check, criteria and explanation disagree; number each, naming a criterion, a hunk or a test line. No questions means no round. Otherwise `round --job <job> --findings <a short key per problem, the same problem the same key>`, adding `--false-claim`, `--outside-area` (it says it tried to edit outside its area) or `--cannot`. When it says send, message the same Drafter, then do step 8 again.
-10. Agreement needs a passing check, each criterion shown by a hunk or check line, no open critical or medium finding, and nothing outside the area: then `accept`. Do not also run Orchestra's review stage. To give up on a Drafter, `drop` it; a retry is a new `draft`.
-11. On "Move up": `move-up --job <job>`, then steps 4 to 10 with the Drafter it prints, sending its findings with the work. If that start is refused: `move-up --job <job> --refused`, call `set_session_model` and `set_session_title` with what it prints, and send the findings to that session. On "Stop": ask the Conductor.
-12. Commit only after `accept`. Merge only with a permission quoted in your brief, naming the PR number. Then record them: `note --text "<job>: PR <n>, <what was decided>"`.
+10. Agreement needs a passing check, each criterion shown by a hunk or check line, no open critical or medium finding, and nothing outside the area: then `accept`. Do not also run Orchestra's review stage. To give up on a Drafter, `drop` it; a retry is a new `draft`, with a new session and worktree.
+11. On "Move up": `move-up --job <job>`. The same Drafter goes on in its session and worktree: call `set_session_model` and `set_session_title` with what it prints, send it the findings, then do step 8 again. On "Stop": ask the Conductor.
+12. Commit only after `accept`, with git alone, editing no file in the worktree: `git -C "<worktree>" add -A -- "<area>"`, then `git -C "<worktree>" commit -m "<message>"`. Push it under the project's branch name (`CLAUDE.md`), not the app's: `git -C "<worktree>" push origin HEAD:refs/heads/<plugin>/<kind>/<short-name>`, and open the PR from that branch. Merge only with a permission quoted in your brief, naming the PR number, and confirm that it merged. Then record them: `note --text "<job>: PR <n>, <what was decided>"`, and remove the branch of step 2 with `git branch -d`.
 
 **Always:**
 
 - Approvals never carry to another job, or down to a Drafter.
 - Never clear or replace a Drafter's session.
-- A question goes to the Conductor by `SendMessage`, with the options, your recommendation and the job id. Send it as soon as you see it, and carry on with what does not depend on it. Never ask the user.
-- A refused start: `note` it, tell the Conductor, finish what needs no start (step 11 covers a refused move-up), and report.
+- A question goes to the Conductor by `SendMessage`, with the options, your recommendation and the job id. Send it as soon as you see it, and carry on with what does not depend on it. Never ask the user. A message can fail to arrive: put every question and gate stop in full in your last reply too.
+- Keep your shell out of Drafters' worktrees: use `git -C`, or a subshell `( cd ... && ... )` for tests.
+- A refused start: `note` it, tell the Conductor, finish what needs no start, and report.
 - Record a start with `start-result` only when `starts` shows the hook recorded nothing for it.
 - Write the handover (`note`) after every job.
 - A title you change: `retitle --job <job> --current "<title now>" --activity <activity>`, and set only what it prints. A title it refuses stays.
 - Past the context percent or the batch limit, take no new job and report what is left.
 
-**End.** Run `drafters` and delete those sessions in one `delete_session` call. Report each job, its branch, PR and check result, and what is left.
+**End.** Deleting a Drafter's session also removes its worktree and branch, which is how they are removed. So first confirm each merge (`gh pr view <n> --json state`), run `git fetch origin`, then `drafters`. Delete only the sessions in the list it prints, in one `delete_session` call. A session under `Keep:` stays: name it in your report. Report each job, its branch, PR and check result, and what is left.
 
 ## Drafter
 
-You only edit files in your area. Send no message. Report in your end-of-turn note: for each criterion, the files you changed; what you did not do; what you are unsure of.
+You only edit files in your area, which the work message names, in your own worktree. Send no message. Report in your end-of-turn note: for each criterion, the files you changed; what you did not do; what you are unsure of.

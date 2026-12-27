@@ -542,8 +542,12 @@ another Lead is busy. The Conductor can read a Lead's state with `list_sessions`
 
 ### Worktrees and shared files
 
-- The Lead makes one worktree per job off the up-to-date main branch and names it in the work message. Drafters are
-  started in the project folder, so a worktree made after they start is still current. It is removed after merge.
+- The app makes each Drafter's worktree when the Lead starts it (`use_worktree`), cut from a local branch the Lead
+  names. A session may edit only a worktree that is its own folder, so a worktree the Lead made is refused to its
+  Drafters. The Drafter starts with no file area; `nest place` records the real worktree and sets the area once, after
+  checking it against the folder the Drafter's session started in. The Lead commits and pushes with `git -C`, under the
+  project's branch name. Deleting the Drafter's session removes the worktree, so that comes after the merge.
+- A move up keeps the same Drafter session and worktree and changes its model.
 - Every work message names the job's file area. Two Drafters work at once only when their areas do not overlap. A
   testing and a coding Drafter of one job work in turn.
 - Across Leads, the Conductor holds back a job whose area overlaps one in flight. Orchestra's one-writer-per-file gate

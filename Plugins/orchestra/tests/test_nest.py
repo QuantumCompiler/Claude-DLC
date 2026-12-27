@@ -15,7 +15,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import orchestra  # noqa: E402
-from orchestra_core import conduct, nest, titles  # noqa: E402
+from orchestra_core import conduct, nest, nest_tree, titles  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 
 WORDS = 'Ship it.\n  "Merge nothing" yet -- café'
@@ -32,18 +32,20 @@ class NestCase(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         base = Path(os.path.realpath(self.tmp.name))
-        self.data, self.repo, self.tree = base / "data", base / "repo", base / "tree"
+        self.data, self.repo = base / "data", base / "repo"
+        self.tree = self.area = None  # the latest worktree the stand-in for the app made, and its src
         self.base = base
         self.data.mkdir()
         (self.repo / "src").mkdir(parents=True)
         (self.repo / "docs").mkdir()
         (self.repo / "src" / "a.py").write_text("A = 1\n")
         (self.repo / "docs" / "x.md").write_text("x\n")
-        git(self.repo, "init", "-q")
+        git(self.repo, "init", "-q", "-b", "main")
         git(self.repo, "add", "-A")
         git(self.repo, "commit", "-qm", "start")
-        git(self.repo, "worktree", "add", "-q", "-b", "job", str(self.tree))
-        self.area = self.tree / "src"
+        app = mock.patch.object(nest_tree, "APP_SUPPORT", base / "app")
+        app.start()
+        self.addCleanup(app.stop)
         patch = mock.patch.dict(os.environ, {"ORCHESTRA": "", "ORCHESTRA_GATES": "", "CLAUDE_HUB_DIR": ""})
         patch.start()
         self.addCleanup(patch.stop)
@@ -77,18 +79,40 @@ class NestCase(unittest.TestCase):
     def job(self, action, job="j1", *more):
         return (action, "--plugin", "foundry", "--job", job, *more)
 
-    def draft(self, job="j1", check="true"):
-        return json.loads(self.ok(*self.job("draft", job, "--area", str(self.area), "--check", check)))
+    def draft(self, job="j1", check="true", area="src"):
+        return json.loads(self.ok(*self.job("draft", job, "--area", area, "--from", "main", "--check", check)))
 
-    def mark(self, prompt, session="s1"):
-        """Run the real Drafter gate hook on a Drafter's first prompt."""
+    def mark(self, prompt, session="s1", cwd=None):
+        """Run the real Drafter gate hook on a Drafter's first prompt, in a session whose folder is `cwd`."""
+        payload = {"session_id": session, "prompt": prompt, "cwd": str(cwd or self.tree or self.repo)}
         subprocess.run([sys.executable, str(ROOT / "scripts" / "drafter_gate.py"), "user-prompt"], check=True,
-                       input=json.dumps({"session_id": session, "prompt": prompt}), capture_output=True, text=True,
+                       input=json.dumps(payload), capture_output=True, text=True,
                        env={**os.environ, "CLAUDE_PLUGIN_DATA": str(self.data)})
 
-    def prepared(self, job="j1", check="true"):
+    def add_tree(self, made, session="s1", start="main"):
+        """What the app does for start_session with use_worktree: a worktree on a branch of its own."""
+        name = f"{made['branch_name']}-{session}"
+        tree = self.repo / ".claude" / "worktrees" / name
+        git(self.repo, "worktree", "add", "-q", "-b", f"claude/{name}", str(tree), start)
+        self.tree, self.area, self.branch = tree, tree / "src", f"claude/{name}"
+        return tree
+
+    def opened(self, made, job="j1", session="s1", before=None):
+        """A started Drafter session in its own worktree, not yet placed."""
+        self.add_tree(made, session)
+        if before:
+            before()
+        self.mark(made["prompt"], session)
+        self.ok(*self.job("started", job, "--session-id", f"local_{session}", "--nested-under", "lead",
+                          "--lead", "lead"))
+
+    def place(self, job="j1", path=None, branch=None):
+        return self.job("place", job, "--path", str(path or self.tree), "--branch", branch or self.branch)
+
+    def prepared(self, job="j1", check="true", session="s1", before=None):
         made = self.draft(job, check)
-        self.mark(made["prompt"])
+        self.opened(made, job, session, before)
+        self.ok(*self.place(job))
         self.ok(*self.job("confirm", job))
         return made
 
@@ -182,14 +206,14 @@ class LeadTest(NestCase):
         self.passed()
         self.ok(*self.job("accept"))
         self.assertIn("batch_max_jobs", self.refused("next", "--plugin", "foundry"))
-        self.assertIn("Start no Drafter.", self.refused(*self.job("draft", "j2", "--area", str(self.area))))
+        self.assertIn("Start no Drafter.", self.refused(*self.job("draft", "j2", "--area", "src", "--from", "main")))
         self.brief("j2")  # a new Lead
         self.assertIn('"j2"', self.ok("next", "--plugin", "foundry"))
 
     def test_parallel_limit(self):
         self.brief("j1", "j2")
         self.draft()
-        self.assertIn("parallel_drafters", self.refused(*self.job("draft", "j2", "--area", str(self.area))))
+        self.assertIn("parallel_drafters", self.refused(*self.job("draft", "j2", "--area", "src", "--from", "main")))
         self.ok(*self.job("drop"))
         self.draft("j2")
 
@@ -197,7 +221,7 @@ class LeadTest(NestCase):
         self.brief("j1")
         path = self.jobs_file()
         path.write_text("{oops\n")
-        for args in (("jobs", "--plugin", "foundry"), self.job("draft", "j1", "--area", str(self.area))):
+        for args in (("jobs", "--plugin", "foundry"), self.job("draft", "j1", "--area", "src", "--from", "main")):
             self.assertIn("cannot be parsed", self.refused(*args))
         jobs = self.base / "jobs.json"
         self.refused("lead-brief", "--plugin", "foundry", "--jobs", str(jobs))
@@ -212,34 +236,44 @@ class DrafterTest(NestCase):
 
     def test_the_first_prompt_has_the_header_and_no_work(self):
         made = self.draft()
-        self.assertEqual(made["prompt"].splitlines()[:5], [
-            "[orchestra: drafter]", "job: j1-d1", f"area: {self.area}", "activity: foundry:implement", ""])
+        self.assertEqual(made["prompt"].splitlines()[:4], [
+            "[orchestra: drafter]", "job: j1-d1", "activity: foundry:implement", ""])
+        self.assertNotIn("area:", made["prompt"])
         self.assertNotIn(TASK, made["prompt"])
         self.assertEqual(made["permission_mode"], "acceptEdits")
         self.assertEqual(made["title"], "Foundry Drafter - 77 Coding")
-        self.mark(made["prompt"])
-        self.assertIn("Confirmed", self.ok(*self.job("confirm")))
+        self.assertEqual({k: made[k] for k in ("use_worktree", "source_branch", "branch_name")},
+                         {"use_worktree": True, "source_branch": "main", "branch_name": "foundry-j1-d1"})
 
     def test_haiku_kinds(self):
         self.settings(haiku_kinds="foundry:implement")
         self.assertTrue(self.draft()["model"].startswith("claude-haiku"))
 
-    def test_confirm_without_a_mark(self):
-        made = self.draft()
-        self.assertIn("Give this Drafter no work.", self.refused(*self.job("confirm")))
-        self.mark(made["prompt"])
-        self.assertIn("Confirmed", self.ok(*self.job("confirm")))  # it had had no work
+    def test_draft_takes_a_folder_of_a_local_branch(self):
+        for area, why in ((str(self.repo / "src"), "inside the repository"), ("../x", "inside the repository"),
+                          ("nope", "is not a folder in main"), ("src/a.py", "is not a folder in main")):
+            self.assertIn(why, self.refused(*self.job("draft", "j1", "--area", area, "--from", "main")))
+        for source in ("nope", "HEAD"):
+            self.assertIn("not a local branch",
+                          self.refused(*self.job("draft", "j1", "--area", "src", "--from", source)))
+        self.draft(area=".")
 
-    def test_a_confirmed_drafter_whose_mark_goes_is_closed(self):
+    def test_confirm_before_place_closes_nothing(self):
+        made = self.draft()
+        self.opened(made)
+        self.assertIn("run place first", self.refused(*self.job("confirm")))
+        self.ok(*self.place())
+        self.assertIn("Confirmed", self.ok(*self.job("confirm")))
+
+    def test_confirm_without_a_mark(self):
         made = self.prepared()
         (self.data / "drafters" / "s1.json").unlink()
-        self.refused(*self.job("confirm"))
+        self.assertIn("Give this Drafter no work.", self.refused(*self.job("confirm")))
         self.mark(made["prompt"], "s1")
         self.assertIn("closed to more work", self.refused(*self.job("confirm")))
 
     def test_confirm_with_two_marks(self):
-        made = self.draft()
-        self.mark(made["prompt"], "s1")
+        made = self.prepared()
         self.mark(made["prompt"], "s2")
         self.assertIn("2 sessions", self.refused(*self.job("confirm")))
 
@@ -259,14 +293,34 @@ class DrafterTest(NestCase):
     def test_started_records_and_checks_the_nesting(self):
         self.draft()
         self.ok(*self.job("started", "j1", "--session-id", "local_1", "--nested-under", "lead", "--lead", "lead"))
-        self.assertEqual(json.loads(self.ok("drafters", "--plugin", "foundry")), ["local_1"])
         self.ok(*self.job("drop"))
+        self.assertEqual(json.loads(self.ok("drafters", "--plugin", "foundry")), ["local_1"])
         self.draft()
+        self.assertIn("another Drafter's session", self.refused(*self.job(
+            "started", "j1", "--session-id", "local_1", "--nested-under", "lead", "--lead", "lead")))
         self.refused(*self.job("started", "j1", "--session-id", "local_2", "--nested-under", "x", "--lead", "lead"))
         self.assertIn("no open Drafter", self.refused(*self.job("confirm")))
 
+    def test_drafters_keeps_a_worktree_whose_work_is_not_merged(self):
+        self.prepared()
+        (self.area / "a.py").write_text("A = 2\n")
+        self.passed()
+        self.ok(*self.job("accept"))
+
+        def listed():
+            out = self.ok("drafters", "--plugin", "foundry").splitlines()
+            return json.loads(out[0]), out[1:]
+
+        self.assertEqual(listed()[0], [])
+        self.assertIn("Keep: j1-d1 local_s1", listed()[1][0])
+        git(self.tree, "commit", "-qam", "work")
+        self.assertEqual(listed()[0], [])  # committed, not merged
+        git(self.repo, "merge", "-q", "--no-ff", "-m", "merge", self.branch)
+        self.assertEqual(listed(), (["local_s1"], []))
+        (self.tree / "src" / "a.py").write_text("A = 3\n")
+        self.assertEqual(listed()[0], [])
+
     def test_accepted_work(self):
-        (self.tree / "docs" / "x.md").write_text("changed before the draft\n")
         (self.repo / "stray.txt").write_text("there before the draft\n")
         self.prepared(check="echo checked-here")
         (self.area / "a.py").write_text("A = 2\n")
@@ -278,7 +332,7 @@ class DrafterTest(NestCase):
         out = self.ok(*self.job("check"))
         self.assertIn("checked-here", out)
         self.assertIn("Exit code: 0", out)
-        self.ok(*self.job("accept", "j1", "--branch", "job", "--pr", "5"))
+        self.ok(*self.job("accept", "j1", "--pr", "5"))
         self.assertEqual(json.loads(self.jobs_file().read_text())["state"], "done")
         self.assertIn("PR 5", self.jobs_file().with_name("handover.md").read_text())
 
@@ -344,8 +398,7 @@ class DrafterTest(NestCase):
 
     def test_ignored_files(self):
         self.ignore()
-        (self.area / "old.log").write_text("there before\n")
-        self.prepared()
+        self.prepared(before=lambda: (self.area / "old.log").write_text("there before\n"))
         self.passed()
         self.assertNotIn("old.log", self.ok(*self.job("diff")))
         self.ok(*self.job("check"))
@@ -367,27 +420,16 @@ class DrafterTest(NestCase):
         (self.area / "new.log").unlink()
         self.ok(*self.job("accept"))
 
-    def test_a_retry_keeps_the_earlier_drafters_record_of_ignored_files(self):
-        self.ignore()
-        (self.area / "old.log").write_text("there before\n")
-        self.prepared()
-        (self.area / "read.log").write_text("read\n")
-        (self.area / "unread.log").write_text("unread\n")
-        self.ok(*self.job("explain", "j1", "--files", "src/read.log"))
-        self.ok(*self.job("drop"))
-        self.mark(self.draft()["prompt"], "s2")
-        shown = self.ok(*self.job("diff"))
-        self.assertIn("src/unread.log", shown)
-        self.assertNotIn("old.log", shown)
-        self.assertNotIn("src/read.log", shown)
-
     def test_files_in_an_ignored_nested_checkout(self):
         self.ignore()
+
+        def make():
+            (self.area / "nested").mkdir()
+            git(self.area / "nested", "init", "-q")
+            (self.area / "nested" / "inner.txt").write_text("there before\n")
+
+        self.prepared(before=make)
         nested = self.area / "nested"
-        nested.mkdir()
-        git(nested, "init", "-q")
-        (nested / "inner.txt").write_text("there before\n")
-        self.prepared()
         self.passed()
         (nested / "inner.txt").write_text("changed\n")
         self.assertIn("src/nested/inner.txt", self.refused(*self.job("accept")))
@@ -402,37 +444,49 @@ class DrafterTest(NestCase):
         self.ok(*self.job("check"))
         self.ok(*self.job("accept"))
 
-    def test_draft_refuses_an_area_with_too_many_ignored_files(self):
+    def test_place_refuses_an_area_with_too_many_ignored_files(self):
         self.ignore()
-        for name in ("a.log", "b.log"):
-            (self.area / name).write_text("x\n")
+
+        def make():
+            for name in ("a.log", "b.log"):
+                (self.area / name).write_text("x\n")
+
+        self.opened(self.draft(), before=make)
         with mock.patch.object(nest, "MOST_IGNORED", 1):
-            self.assertIn("smaller area", self.refused(*self.job("draft", "j1", "--area", str(self.area))))
+            self.assertIn("smaller area", self.refused(*self.place()))
 
     def test_ready_and_result_are_not_actions(self):
         for action in ("ready", "result"):
             with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
                 self.nest(*self.job(action))
 
-    def outside(self, path):
+    def outside(self, where):
         self.prepared()
         self.passed()
+        path = where()
         path.write_text("outside the area\n")
         self.assertIn(str(path), self.refused(*self.job("accept")))
         self.assertIn("stopped", self.refused(*self.job("diff")))
         self.assertEqual(json.loads(self.jobs_file().read_text())["state"], "stopped")
 
     def test_a_change_outside_the_area_in_the_worktree(self):
-        self.outside(self.tree / "docs" / "x.md")
+        self.outside(lambda: self.tree / "docs" / "x.md")
 
     def test_a_change_outside_the_area_in_the_main_checkout(self):
-        self.outside(self.repo / "stray.txt")
+        self.outside(lambda: self.repo / "stray.txt")
 
     def test_diff_refuses_a_change_outside_the_area(self):
         self.prepared()
         (self.repo / "docs" / "x.md").write_text("outside\n")
         out = self.refused(*self.job("diff"))
         self.assertIn(str(self.repo / "docs" / "x.md"), out)
+
+    def test_a_commit_in_the_worktree_before_accept_is_refused(self):
+        self.prepared()
+        (self.area / "a.py").write_text("A = 2\n")
+        self.passed()
+        git(self.tree, "commit", "-qam", "early")
+        self.assertIn("no longer at the commit", self.refused(*self.job("accept")))
 
     def test_retitle_leaves_a_title_the_user_changed(self):
         self.draft()
@@ -452,9 +506,7 @@ class RoundTest(NestCase):
 
     def shown(self, job, session):
         """A confirmed Drafter whose diff has been printed."""
-        made = self.draft(job, "false")
-        self.mark(made["prompt"], session)
-        self.ok(*self.job("confirm", job))
+        made = self.prepared(job, "false", session)
         self.ok(*self.job("diff", job))
         return made
 
@@ -500,8 +552,7 @@ class RoundTest(NestCase):
 
     def test_a_round_needs_a_finding_a_current_diff_and_a_clean_outside(self):
         self.brief("j1")
-        made = self.draft()
-        self.mark(made["prompt"])
+        self.prepared()
         self.assertIn("run diff", self.refused(*self.job("round", "j1", "--findings", "a")))
         self.ok(*self.job("diff"))
         self.assertIn("needs a finding", self.refused(*self.job("round")))
@@ -515,7 +566,6 @@ class RoundTest(NestCase):
         self.settings(haiku_kinds="foundry:implement")
         self.brief("j1")
         self.shown("j1", "s1")
-        self.ok(*self.job("started", "j1", "--session-id", "local_1", "--nested-under", "lead", "--lead", "lead"))
         self.assertIn("no move-up", self.refused(*self.job("move-up")))
         (self.area / "a.py").write_text("A = 2\n")
         self.ok(*self.job("diff"))
@@ -526,49 +576,191 @@ class RoundTest(NestCase):
 
     def test_move_up_keeps_unexplained_files_unexplained(self):
         self.ignore()
-        self.mark(self.moved("new.log")["prompt"], "s2")
+        self.moved("new.log")
         self.assertIn("src/new.log", self.ok(*self.job("diff")))
 
-    def test_move_up_prepares_a_sonnet_drafter(self):
+    def test_move_up_keeps_the_session_and_worktree_on_sonnet(self):
         made = self.moved()
+        self.assertEqual(made["session_id"], "local_s1")
         self.assertTrue(made["model"].startswith("claude-sonnet"), made["model"])
         self.assertEqual(made["title"], "Foundry Drafter - 77 Coding (Sonnet)")
-        self.assertIn("job: j1-d2", made["prompt"])
         self.assertEqual(made["findings"], ["a"])
-        self.mark(made["prompt"], "s2")
-        self.ok(*self.job("confirm"))
-        self.assertIn("+A = 2", self.ok(*self.job("diff")))
-        self.ok(*self.job("started", "j1", "--session-id", "local_2", "--nested-under", "lead", "--lead", "lead"))
-        self.assertEqual(json.loads(self.ok("drafters", "--plugin", "foundry")), ["local_1", "local_2"])
-        new = self.ok(*self.job("retitle", "j1", "--current", made["title"], "--activity", "fix"))
-        self.assertEqual(new.strip(), "Foundry Drafter - 77 Fixing (Sonnet)")
-
-    def test_a_refused_move_up_keeps_the_same_session(self):
-        self.moved()
-        job = json.loads(self.jobs_file().read_text())
-        job["drafters"][0]["rounds"] = 2
-        self.jobs_file().write_text(json.dumps(job) + "\n")
-        kept = json.loads(self.ok(*self.job("move-up", "j1", "--refused")))
-        self.assertEqual(kept["session_id"], "local_1")
-        self.assertTrue(kept["model"].startswith("claude-sonnet"), kept["model"])
-        self.assertEqual(kept["title"], "Foundry Drafter - 77 Coding (Sonnet)")
-        record = json.loads(self.jobs_file().read_text().splitlines()[0])["drafters"][0]
-        self.assertEqual({k: record[k] for k in ("rounds", "findings", "earlier_rounds", "earlier_findings")},
-                         {"rounds": 0, "findings": [], "earlier_rounds": 2, "earlier_findings": ["a"]})
+        record = json.loads(self.jobs_file().read_text())["drafters"]
+        self.assertEqual(len(record), 1)
+        self.assertEqual({k: record[0][k] for k in ("rounds", "findings", "earlier_rounds", "earlier_findings", "root")},
+                         {"rounds": 0, "findings": [], "earlier_rounds": 0, "earlier_findings": ["a"],
+                          "root": str(self.tree)})
         self.assertIn("j1-d1", self.ok(*self.job("confirm")))
+        self.assertIn("+A = 2", self.ok(*self.job("diff")))
         self.assertEqual(self.round("j1", "--findings", "a"), "Round 1 of 2: send it by message")
         self.assertTrue(self.round("j1", "--cannot").startswith("Stop: ask the Conductor"))
+        new = self.ok(*self.job("retitle", "j1", "--current", made["title"], "--activity", "fix"))
+        self.assertEqual(new.strip(), "Foundry Drafter - 77 Fixing (Sonnet)")
 
     def test_a_retry_after_a_move_up_is_the_second_try(self):
         self.moved()
         self.ok(*self.job("drop"))
         self.assertEqual(self.draft()["title"], "Foundry Drafter - 77 Coding (try 2)")
 
-    def test_a_retry_after_a_refused_move_up_is_the_second_try(self):
-        self.moved()
-        self.ok(*self.job("move-up", "j1", "--refused"))
+
+class PlaceTest(NestCase):
+    """What `place` refuses, and that a refusal leaves the mark with no area."""
+
+    def setUp(self):
+        super().setUp()
+        self.settings(enabled="on")
+        self.brief("j1", "j2")
+
+    def marks(self):
+        return {p.stem: json.loads(p.read_text()) for p in (self.data / "drafters").glob("*.json")}
+
+    def no(self, why, *args):
+        before = self.jobs_file().read_text(), self.marks()
+        self.assertIn(why, self.refused(*(args or self.place())))
+        self.assertEqual((self.jobs_file().read_text(), self.marks()), before)
+
+    def test_place_gives_the_area_once(self):
+        self.opened(self.draft())
+        self.assertEqual(self.marks()["s1"]["areas"], [])
+        self.assertEqual(self.marks()["s1"]["cwd"], str(self.tree))
+        self.assertIn(f"may edit {self.tree / 'src'}", self.ok(*self.place()))
+        mark = self.marks()["s1"]
+        self.assertEqual((mark["areas"], mark["project"]), ([str(self.tree / "src")], str(self.repo)))
+        self.no("already has its area")
+
+    def test_no_session_recorded_or_no_single_mark(self):
+        made = self.draft()
+        self.add_tree(made)
+        self.no("run started first")
+        self.ok(*self.job("started", "j1", "--session-id", "local_s1", "--nested-under", "lead", "--lead", "lead"))
+        self.no("no sessions are marked")
+        self.mark(made["prompt"], "s1")
+        self.mark(made["prompt"], "s2")
+        self.no("2 sessions are marked")
+
+    def test_a_mark_that_already_has_an_area(self):
+        made = self.draft()
+        self.add_tree(made)
+        made["prompt"] = made["prompt"].replace("job: j1-d1", f"job: j1-d1\narea: {self.repo / 'docs'}")
+        self.mark(made["prompt"])
+        self.ok(*self.job("started", "j1", "--session-id", "local_s1", "--nested-under", "lead", "--lead", "lead"))
+        self.no("already has a file area")
+
+    def test_a_folder_that_is_not_the_drafter_sessions(self):
+        self.opened(self.draft())
+        mine, branch = self.tree, self.branch
+        other = self.add_tree({"branch_name": "other"}, "x")
+        self.no("the Drafter's session started in", *self.place(path=other, branch=self.branch))
+        self.no("the Drafter's session started in", *self.place(path=self.repo, branch="main"))
+        self.no("absolute path", *self.place(path="tree", branch=branch))
+        self.tree = mine
+        path = self.data / "drafters" / "s1.json"
+        held = json.loads(path.read_text())
+        del held["cwd"]
+        path.write_text(json.dumps(held))
+        self.no("an unrecorded folder", *self.place(branch=branch))
+
+    def test_a_link_to_the_worktree_is_resolved(self):
+        self.opened(self.draft())
+        link = self.base / "link"
+        link.symlink_to(self.tree)
+        self.ok(*self.place(path=link))
+        self.assertEqual(self.marks()["s1"]["areas"], [str(self.tree / "src")])
+
+    def test_the_main_checkout_or_another_repository(self):
+        made = self.draft()
+        self.mark(made["prompt"], cwd=self.repo)
+        self.ok(*self.job("started", "j1", "--session-id", "local_s1", "--nested-under", "lead", "--lead", "lead"))
+        self.no("is not a worktree of", *self.place(path=self.repo, branch="main"))
         self.ok(*self.job("drop"))
-        self.assertEqual(self.draft()["title"], "Foundry Drafter - 77 Coding (try 2)")
+        clone = self.base / "clone"
+        git(self.base, "clone", "-q", str(self.repo), str(clone))
+        made = self.draft()
+        self.mark(made["prompt"], "s2", cwd=clone)
+        self.ok(*self.job("started", "j1", "--session-id", "local_s2", "--nested-under", "lead", "--lead", "lead"))
+        self.no("is not a worktree of", *self.place(path=clone, branch="main"))
+
+    def test_another_drafters_worktree(self):
+        self.prepared()
+        self.ok(*self.job("drop"))
+        self.mark(self.draft("j2")["prompt"], "s2")
+        self.ok(*self.job("started", "j2", "--session-id", "local_s2", "--nested-under", "lead", "--lead", "lead"))
+        self.no("already another Drafter's worktree", *self.place("j2"))
+
+    def test_the_wrong_commit_branch_or_a_change(self):
+        self.opened(self.draft())
+        self.no("is on the branch", *self.place(branch="claude/else"))
+        (self.tree / "docs" / "x.md").write_text("changed\n")
+        self.no("already holds changes")
+        git(self.tree, "commit", "-qam", "moved")
+        self.no("not at")
+
+    def test_a_folder_that_is_a_link_out_of_the_worktree(self):
+        self.opened(self.draft())
+        (self.tree / "src").rename(self.base / "moved")
+        (self.tree / "src").symlink_to(self.repo / "src")
+        self.no("")
+
+    def test_the_apps_own_record_must_agree(self):
+        self.opened(self.draft(), session="s1")
+        app_id = "local_00000000-0000-0000-0000-000000000000"
+        job = json.loads(self.jobs_file().read_text().splitlines()[0])
+        job["drafters"][0]["session"] = app_id
+        lines = self.jobs_file().read_text().splitlines()
+        self.jobs_file().write_text("\n".join([json.dumps(job)] + lines[1:]) + "\n")
+        folder = self.base / "app" / "claude-code-sessions" / "a" / "b"
+        folder.mkdir(parents=True)
+        for held in ({"cliSessionId": "other", "cwd": str(self.tree)}, {"cliSessionId": "s1", "cwd": str(self.repo)}):
+            (folder / f"{app_id}.json").write_text(json.dumps(held))
+            self.no("another session or folder")
+        (folder / f"{app_id}.json").write_text("{")
+        self.no("cannot be read")
+        (folder / f"{app_id}.json").write_text(json.dumps({"cliSessionId": "s1", "cwd": str(self.tree)}))
+        self.ok(*self.place())
+
+    def test_the_gate_off_or_a_stopped_job(self):
+        self.opened(self.draft())
+        with mock.patch.dict(os.environ, {"ORCHESTRA_GATES": "off"}):
+            self.no("Drafter gate is off")
+
+    def gate(self, tool, path, session="s1"):
+        """The real gate hook, run as in a session whose folder is the worktree, which has no .claude/orchestra.json."""
+        self.assertFalse((self.tree / ".claude").exists())
+        done = subprocess.run([sys.executable, str(ROOT / "scripts" / "drafter_gate.py"), "pre-tool"], check=True,
+                              input=json.dumps({"session_id": session, "tool_name": tool, "cwd": str(self.tree),
+                                                "tool_input": {"file_path": str(path)}}),
+                              capture_output=True, text=True, cwd=self.tree,
+                              env={**os.environ, "CLAUDE_PLUGIN_DATA": str(self.data)})
+        return "deny" if '"deny"' in done.stdout else "pass"
+
+    def test_the_gate_in_the_worktree_before_and_after_place(self):
+        self.opened(self.draft())
+        for path in (self.tree / "src" / "a.py", self.repo / "src" / "a.py"):
+            self.assertEqual(self.gate("Edit", path), "deny")
+        self.ok(*self.place())
+        self.assertEqual(self.gate("Edit", self.tree / "src" / "a.py"), "pass")
+        self.assertEqual(self.gate("Write", self.tree / "src" / "new.py"), "pass")
+        for path in (self.tree / "docs" / "x.md", self.repo / "src" / "a.py", self.tree / "src" / ".claude" / "s.json",
+                     self.data / "drafters" / "s1.json"):
+            self.assertEqual(self.gate("Edit", path), "deny")
+        self.assertEqual(self.gate("Bash", self.tree / "src" / "a.py"), "deny")
+
+    def test_a_placed_drafters_hooks_read_the_projects_settings(self):
+        from orchestra_core import drafter
+        self.opened(self.draft())
+        self.assertIsNone(drafter.placed_project(self.data, "s1"))
+        self.ok(*self.place())
+        self.assertEqual(drafter.placed_project(self.data, "s1"), self.repo)
+        self.assertIsNone(drafter.placed_project(self.data, "s2"))
+        self.assertIsNone(drafter.placed_project(self.data, "../s1"))
+        import hook
+        cfg.save(self.data, self.repo, "project", {"nest.max_rounds": "4"}, [])
+        with mock.patch.object(cfg, "resolve_data_dir", lambda *a: self.data), mock.patch.dict(os.environ):
+            os.environ.pop("CLAUDE_PROJECT_DIR", None)
+            for session, rounds in (("s1", 4), ("s2", 2)):
+                ctx = hook.Ctx({"session_id": session, "cwd": str(self.tree)})
+                self.assertEqual(ctx.settings["nest.max_rounds"], rounds)
+                self.assertEqual(ctx.project, self.tree)
 
 
 class StalledTest(NestCase):

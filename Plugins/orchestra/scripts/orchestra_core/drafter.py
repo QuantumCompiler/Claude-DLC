@@ -82,6 +82,19 @@ def read_mark(path) -> dict:
     return mark
 
 
+def placed_project(data_dir, session) -> Path | None:
+    """The project folder of a placed nested Drafter, else None. Its own folder is a worktree, which has none of the
+    project's untracked settings, so its hooks read them from here. Never raises."""
+    try:
+        if not (isinstance(session, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,100}", session)):
+            return None
+        mark = read_mark(mark_folder(data_dir) / f"{session}.json")
+        folder = mark.get("project")
+        return Path(folder) if mark["session"] == session and isinstance(folder, str) and os.path.isdir(folder) else None
+    except (OSError, ValueError):
+        return None
+
+
 def marks_for(data_dir, job: str) -> list[dict]:
     """Every readable mark of `job`."""
     found = []
