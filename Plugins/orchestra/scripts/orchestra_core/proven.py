@@ -202,9 +202,6 @@ def _can_make(path: str, files: list) -> bool:
 
 def _written(command: str, cwd: str) -> list[str]:
     _need("__HEREDOC" not in command)
-    # only a plainly ended here-document start is read
-    _need(all(command[m.end():m.end() + 1] in ("", " ", "\t", "\n", ";", "&", ">")
-              for m in harmless._HEREDOC.finditer(command)))
     split = harmless._split_heredocs(command)
     _need(split is not None)
     text, bodies = split
