@@ -11,8 +11,8 @@ import time
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-from . import (QaError, Stopped, axe, config, drive, findings, gate, model, network, observe, plan, record, report,
-               sim, smoke, source, verdict)
+from . import (QaError, Stopped, axe, config, drive, findings, gate, model, network, observe, plan, record, replay,
+               report, sim, smoke, source, verdict)
 from .run import Run
 
 RUN_LINE = 'QA builds {} and runs its app on this Mac as you: the build and the app can read your files.'
@@ -54,8 +54,8 @@ def qa(project, ticket, commit: str = 'HEAD', config_file=None, out=None, max_us
     started = time.monotonic()
     result = {'run': None, 'commit': None, 'ticket': str(ticket), 'status': verdict.UNSURE, 'ask': None, 'line': None,
               'reason': None, 'criteria': [], 'findings': [], 'unnamed': [], 'cost': None, 'problems': [],
-              'seconds': 0, 'report': None, 'gate': None}
-    state = {'out': Path(out).absolute() if out else None, 'budget': None}
+              'seconds': 0, 'report': None, 'gate': None, 'replay': None}
+    state = {'out': Path(out).absolute() if out else None, 'budget': None, 'replay': None}
     try:
         _qa(result, state, project, ticket, commit, config_file, max_usd, allow_network, asked)
     except Stopped:
@@ -75,6 +75,11 @@ def qa(project, ticket, commit: str = 'HEAD', config_file=None, out=None, max_us
     if state['budget']:
         result['cost'] = state['budget'].summary()
     result['seconds'] = round(time.monotonic() - started, 1)
+    if state['replay']:
+        try:
+            result['replay'] = replay.save(result, **state['replay'])
+        except Exception as e:  # the verdicts stand without it
+            result['problems'].append(f'the replay file could not be written: {e}')
     try:
         report.write(result, _folder(state))
     except OSError as e:
@@ -102,7 +107,8 @@ def _qa(result, state, project, ticket, commit, config_file, max_usd, allow_netw
     cfg = config.load(root, config_file)
     cap = _cap(cfg.max_usd if max_usd is None else max_usd)
     result['commit'] = source.resolve(root, commit)
-    words = plan.ticket_criteria(plan.ticket_path(root, ticket))
+    ticket_file = plan.ticket_path(root, ticket)
+    words = plan.ticket_criteria(ticket_file)
     result['criteria'] = [{'id': f'c{n:02d}', 'text': text, 'verdict': verdict.UNSURE, 'reason': None,
                            'evidence': [], 'screenshot': None, 'steps': [], 'observed': None, 'opinion': None}
                           for n, text in enumerate(words, 1)]
@@ -128,6 +134,8 @@ def _qa(result, state, project, ticket, commit, config_file, max_usd, allow_netw
     smoke.write_json(out / 'plan.json', {'criteria': [e | {'reason': reasons.get(e['id'])} for e in entries]})
     for entry in result['criteria']:
         entry['reason'] = reasons.get(entry['id'])
+    saving = state['replay'] = {'root': root, 'ticket': ticket_file, 'words': words, 'bundle': None,
+                                'planned': {e['id']: e for e in entries}, 'ran': {}}
 
     seen = findings.Visits(findings.Findings(), out)
     driver = drive.Driver(budget, ask, cfg.max_steps)
@@ -140,11 +148,12 @@ def _qa(result, state, project, ticket, commit, config_file, max_usd, allow_netw
         with one:
             result['run'] = one.id
             built = smoke.prepare(one, True)
+            saving['bundle'] = built['bundle']
             if drivable:
                 with gate.slot(f'foundry-qa-{one.id}', os.getpid(), cfg.load_wait_seconds, project=root) as held:
                     result['gate'] = held
                     try:
-                        _on_simulator(one, built, drivable, reasons, driver, seen, result)
+                        _on_simulator(one, built, drivable, reasons, driver, seen, result, saving['ran'])
                     finally:
                         one.release_simulator()
     except (Stopped, KeyboardInterrupt):
@@ -156,7 +165,7 @@ def _qa(result, state, project, ticket, commit, config_file, max_usd, allow_netw
             _conclude(result, entries, reasons, driver, seen, budget, ask)
 
 
-def _on_simulator(one, built, drivable, reasons, driver, seen, result) -> None:
+def _on_simulator(one, built, drivable, reasons, driver, seen, result, ran) -> None:
     one.make_simulator()
     if not smoke.check_tap(one, built['check']):
         raise QaError(smoke.NO_EFFECT)
@@ -175,6 +184,7 @@ def _on_simulator(one, built, drivable, reasons, driver, seen, result) -> None:
                     out['reason'] = why or 'the first screen has no heading or no button to know it by'
                     continue
                 out['observed'] = {k: run_plan[k] for k in ('start', 'screen', 'expect') if k in run_plan}
+            ran[entry['id']] = run_plan  # the driver writes the way it took into it, as `go`
             _criterion(one, bundle, entry, run_plan, action, why, driver, seen, out, paths, result['unnamed'])
         except Stopped:
             raise

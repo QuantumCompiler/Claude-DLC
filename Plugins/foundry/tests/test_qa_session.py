@@ -30,7 +30,9 @@ def answers(expected='Done', ok=True):
             'You look': json.dumps({'findings': [], 'notes': []})}
 
 
-class SessionTest(QaCase):
+class SessionCase(QaCase):
+    """The stand-ins set up for a run; it has no tests of its own, so others can build on it."""
+
     def setUp(self):
         super().setUp()
         os.environ['FOUNDRY_QA_SIPS'] = '/usr/bin/false'
@@ -51,6 +53,8 @@ class SessionTest(QaCase):
     def run_qa(self, **more):
         return session.qa(self.project, '001', out=self.out, **{'asked': True, **more})
 
+
+class SessionTest(SessionCase):
     def test_consent_is_asked_first(self):
         fake = self.claude()
         result = self.run_qa(asked=False)

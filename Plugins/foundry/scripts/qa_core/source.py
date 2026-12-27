@@ -42,6 +42,11 @@ def toplevel(project) -> Path:
     return Path(_git('-C', str(project), 'rev-parse', '--show-toplevel'))
 
 
+def common_dir(project) -> Path:
+    """The repository's git folder, the same for all its worktrees."""
+    return (Path(project) / _git('-C', str(project), 'rev-parse', '--git-common-dir')).resolve()
+
+
 def resolve(project, rev: str) -> str:
     return _git('-C', str(project), 'rev-parse', '--verify', '--end-of-options', f'{rev}^{{commit}}')
 

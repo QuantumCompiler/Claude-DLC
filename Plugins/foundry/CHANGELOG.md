@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.0
+
+- **A good QA run saves a replay file** of its ticket in Foundry's data folder: the steps and expected observations of each criterion that passed, never a step by position. A good run went to its end with no failed criterion and at least one to save; any other run leaves the earlier file. The report says what was saved and left out. Replaying it comes later.
+
 ## 0.29.1
 
 - **A free rehearsal of a QA run** on the sample app: set `FOUNDRY_QA_CLAUDE_BIN` to the full path of `sample/qa/stand_in.py` and `qa.py run` with `sample/qa/run-ticket.md` costs nothing. The stand-in knows that ticket only and does not look at pictures.
