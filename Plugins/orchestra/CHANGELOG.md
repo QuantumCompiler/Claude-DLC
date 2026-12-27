@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.99.1
+
+- **`nest place` accepts a folder the app reused.** The app keeps the worktree of a deleted session and may give it to a new one, on a new branch; `place` refused every folder any Drafter had had, which stopped a Lead. It now accepts one only when every Drafter recorded there is accepted or dropped, the app shows its session deleted (its `deleted_<id>` file, and no record of the session), the folder is on another branch than each of them had, the app has the new session on record with this folder, and `git status` shows nothing, nested checkouts included. The other checks are unchanged. A record without a session or a branch still refuses, and so does anything that cannot be told.
+- **The earlier Drafter's mark loses the file areas in that folder.** What it had is kept in the mark, so the session's cost is still found.
+- **`nest drafters` leaves out sessions the app has deleted**, which have nothing left to delete and whose old folder may now be another's.
+
 ## 0.99.0
 
 - **A check step can list items, so a flow asks only when it needs to.** `items = true` on a flow's `check` step makes its outputs the JSON array of non-empty strings on the last line of its standard output. A `for_each` step over them can run a flow with an `ask`; with `[]` there is no question and the flow goes on. The items also appear among the flow's outputs.

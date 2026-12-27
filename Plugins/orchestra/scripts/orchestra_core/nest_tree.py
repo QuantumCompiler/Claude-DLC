@@ -54,7 +54,9 @@ def from_marks(data_dir, one: dict):
     if found or not isinstance(one.get("id"), str):
         return found
     areas = [one["area"]] if one.get("area") else []  # none before it is placed in its worktree
-    sessions = {mark["session"] for mark in drafter.marks_for(data_dir, one["id"]) if mark["areas"] == areas}
+    # A mark whose folder went to a later Drafter is known by the areas it had (`released`).
+    sessions = {mark["session"] for mark in drafter.marks_for(data_dir, one["id"])
+                if mark.get("released", mark["areas"]) == areas}
     return cli_id(sessions.pop()) if len(sessions) == 1 else None
 
 

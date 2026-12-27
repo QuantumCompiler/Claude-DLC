@@ -183,6 +183,64 @@ def _all_drafters(folder: Path) -> list:
     return [d for path in sorted(folder.glob("*/jobs.jsonl")) for job in load_jobs(path) for d in job["drafters"]]
 
 
+def _app_gone(app_id) -> bool:
+    """Whether the app has deleted the session: True only when its `deleted_<id>` file is there, no folder holds its
+    record, and every folder of the app's sessions could be listed. False whenever that cannot be told."""
+    from . import nest_tree  # it imports this module
+    if not (isinstance(app_id, str) and nest_tree._APP_ID.fullmatch(app_id)):
+        return False
+
+    def folders(path) -> list:
+        with os.scandir(path) as entries:
+            return [entry.path for entry in entries if entry.is_dir()]
+
+    marked = False
+    try:
+        for account in folders(Path(nest_tree.APP_SUPPORT) / "claude-code-sessions"):
+            for folder in folders(account):
+                names = set(os.listdir(folder))
+                if f"{app_id}.json" in names:
+                    return False
+                marked = marked or "deleted_" + app_id[len("local_"):] in names
+    except OSError:
+        return False
+    return marked
+
+
+def _same_folder(one: str, other: str) -> bool:
+    """Whether two paths are one folder, however each is spelled."""
+    if os.path.realpath(one) == os.path.realpath(other):
+        return True
+    try:
+        return os.path.samefile(one, other)
+    except (OSError, ValueError):
+        return False
+
+
+def _require_free(held: list, path: str, branch: str, matched: bool) -> None:
+    """Refuse a folder that Drafter records name, unless every one of them is finished, its session is deleted and
+    the folder is on another branch than it had; and then only for a session the app has on record, with nothing at
+    all in `git status`."""
+    for one in held:
+        if one.get("state") not in ("accepted", "dropped"):
+            why = "that Drafter is not finished"
+        elif not _app_gone(one.get("session")):
+            why = "its session is not seen deleted in the app"
+        elif not (isinstance(one.get("branch"), str) and one["branch"]):
+            why = "the branch it had there is not recorded"
+        elif one["branch"].casefold() == branch.casefold():
+            why = "the folder is still on the branch it had there"
+        else:
+            continue
+        raise NestError(f"{path} is already another Drafter's worktree ({one.get('id')}, session "
+                        f"{one.get('session') or 'not recorded'}): {why}")
+    if not matched:
+        raise NestError(f"{path} was another Drafter's worktree, and the app's record of the new session is not found")
+    # _changed leaves nested checkouts out: in a folder that was used before, one may be what was left there.
+    if _git(path, "status", "--porcelain", "-z", "--untracked-files=all"):
+        raise NestError(f"{path} already holds changes")
+
+
 def _batch(jobs: list) -> int:
     return max((job["batch"] for job in jobs), default=0)
 
@@ -751,13 +809,14 @@ class Nest:
         if not isinstance(mark.get("cwd"), str) or os.path.realpath(mark["cwd"]) != path:
             raise NestError(f"the Drafter's session started in {mark.get('cwd') or 'an unrecorded folder'}, not in "
                             f"{path}")
-        self._match_app(one["session"], mark["session"], path)
+        matched = self._match_app(one["session"], mark["session"], path)
         top, main = _trees(path)
         if top != path or main != one["main"] or path == main or path not in _worktrees(main):
             raise NestError(f"{path} is not a worktree of {one['main']} apart from its main checkout")
         others = _all_drafters(store.jobs_file.parent.parent)
-        if any(d.get("root") and os.path.realpath(d["root"]) == path for d in others):
-            raise NestError(f"{path} is already another Drafter's worktree")
+        held = [d for d in others if isinstance(d.get("root"), str) and d["root"] and _same_folder(d["root"], path)]
+        if held:
+            _require_free(held, path, _branch_of(path), matched)
         head, branch = _rev(path, "HEAD"), _branch_of(path)
         if head != one["start"]:
             raise NestError(f"{path} is at {head}, not at {one['start']} of {one['from']}")
@@ -774,18 +833,33 @@ class Nest:
             raise NestError(f"{area} holds more than {MOST_IGNORED} files git ignores: choose a smaller area")
         one.update(area=area, root=path, branch=branch, ignored=_hashes(path, names))
         one["baseline"]["work"] = _snapshot(path)
+        self._release(path, mark["session"])  # before the folder is recorded as this Drafter's
         store.save(jobs)
         _write(drafter.mark_folder(self.data_dir) / os.path.basename(drafter_gate._mark_path(mark["session"])),
                json.dumps({**mark, "areas": [area], "project": str(self.project)}))
         print(f"Placed: {one['id']} may edit {area} (branch {branch}).")
         return 0
 
-    def _match_app(self, app_id: str, session: str, path: str) -> None:
+    def _release(self, path: str, session: str) -> None:
+        """Take from every other session's mark the file areas inside `path`, which this session's Drafter now has.
+        What they were is kept as `released`, by which the session's cost is still found."""
+        import drafter_gate  # scripts/ is on the path
+        for file in sorted(drafter.mark_folder(self.data_dir).glob("*.json")):
+            try:
+                mark = drafter.read_mark(file)
+            except (OSError, ValueError):
+                continue  # the gate refuses a session whose mark cannot be read
+            kept = [area for area in mark["areas"] if not drafter_gate._covers(path, area)]
+            if mark["session"] != session and kept != mark["areas"]:
+                _write(file, json.dumps({**mark, "areas": kept, "released": mark["areas"]}))
+
+    def _match_app(self, app_id: str, session: str, path: str) -> bool:
         """Where the app keeps a file for the session `started` recorded, it must name this mark's session and this
-        folder."""
+        folder. Whether there was such a file."""
         from . import nest_tree  # it imports this module
         if not nest_tree._APP_ID.fullmatch(app_id):
-            return
+            return False
+        matched = False
         base = Path(nest_tree.APP_SUPPORT) / "claude-code-sessions"
         for found in sorted(base.glob(f"*/*/{app_id}.json")):
             try:
@@ -796,6 +870,8 @@ class Nest:
                 raise NestError(f"the app's record of {app_id} cannot be read") from None
             if not same:
                 raise NestError(f"the app has {app_id} as another session or folder")
+            matched = True
+        return matched
 
     def round(self) -> int:
         args = self.args
@@ -1042,8 +1118,8 @@ class Nest:
         return 0
 
     def drafters(self) -> int:
-        """The sessions that are safe to delete, then the ones to keep: deleting a Drafter's session deletes its
-        worktree and branch."""
+        """The sessions that are safe to delete, then the ones to keep: deleting a Drafter's session may delete its
+        worktree and branch. A session the app has deleted is in neither: its folder may be another's now."""
         jobs = self.store().load()
         batch = _batch(jobs)
         ran = [job for job in jobs if job.get("ran") == batch]
@@ -1051,7 +1127,7 @@ class Nest:
         delete, keep = [], []
         for job in ran:
             for one in job["drafters"]:
-                if not one.get("session"):
+                if not one.get("session") or _app_gone(one["session"]):
                     continue
                 safe = job["state"] != "stopped" and (
                     one["state"] == "dropped" or (one["state"] == "accepted" and _merged(one)))
