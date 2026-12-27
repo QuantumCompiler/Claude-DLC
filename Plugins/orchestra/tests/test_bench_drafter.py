@@ -62,11 +62,12 @@ class Base(unittest.TestCase):
                    HOME=str(self.root / "home"), CLAUDE_CODE_SESSION_ID=session)
         return env
 
-    def bench(self, *args: str, code: int = 0, session="lead") -> str:
+    def bench(self, *args: str, code: int = 0, session="lead", cwd=None) -> str:
         ran = subprocess.run([sys.executable, "-B", str(BENCH), "--data", str(self.data), "--source",
                               str(self.source), "--runs-dir", str(self.runs), "--tasks",
                               str(self.files / "drafter" / "tasks.json"), *args],
-                             capture_output=True, text=True, timeout=60, env=self.env(session))
+                             capture_output=True, text=True, timeout=60, env=self.env(session),
+                             cwd=str(cwd or self.root))
         self.assertEqual(ran.returncode, code, ran.stdout + ran.stderr)
         self.assertNotIn("HIDDEN-OUTPUT", ran.stdout + ran.stderr)
         return ran.stdout
@@ -227,6 +228,36 @@ class RunTest(Base):
         self.bench("check")
         self.bench("check")
         self.assertIn("two failed checks in a row", self.bench("round", "--findings", "a"))
+
+
+class FixedTest(Base):
+    def test_next_is_refused_from_a_folder_that_does_not_hold_the_copies(self):
+        self.bench("init")
+        self.assertIn("outside this folder", self.bench("next", code=1, cwd=self.source))
+        self.assertFalse(self.runs.exists())
+
+    def test_the_copies_hide_themselves_from_git(self):
+        self.bench("init")
+        self.bench("next")
+        self.assertEqual((self.runs / ".gitignore").read_text(), "*\n")
+
+    def test_copies_inside_a_repository_are_not_picked_up_by_git(self):
+        self.git("init", "-q", folder=self.root / "files")
+        self.runs = self.files / ".bench-runs"
+        self.bench("init")
+        self.bench("next")
+        self.assertTrue((self.runs / "r01" / "llama.cpp" / "code.txt").is_file())
+        seen = self.git("add", "--dry-run", "--all", folder=self.files)
+        self.assertNotIn(".bench-runs", seen)
+        self.assertIn("drafter/tasks.json", seen)
+
+    def test_a_changed_bench_file_stops_the_bench(self):
+        self.bench("init")
+        with (self.files / "llama-size-suffix" / "check.sh").open("a") as out:
+            out.write("true\n")
+        self.assertIn("changed since init", self.bench("next", code=1))
+        self.assertIn("changed since init", self.bench("init", code=1))
+        self.bench("status")
 
 
 class ReportTest(Base):

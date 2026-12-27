@@ -10,6 +10,7 @@ Standard library only, Python 3.9 and later.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -30,7 +31,11 @@ from orchestra_core import drafter, ledger, models  # noqa: E402
 
 DATA = "~/.claude/plugins/data/orchestra-orchestra-local"
 SOURCE = "~/Data/Development/Projects/Orchestra-bench/llama.cpp"
-RUNS_DIR = "~/Data/Development/Projects/Orchestra-bench/drafter-runs"
+# Inside the repository: a Drafter started there edits its copy without asking the user.
+RUNS_DIR = str(HERE.parents[3] / ".bench-runs")
+# What a run is measured by. It may not change between init and the last run.
+FIXED = ("scripts", "config", "hooks")
+FIXED_FOR = ("init", "next", "work", "check", "round", "move-up", "finish")
 BUDGET = Decimal(30)
 ARMS = "ABBA"
 MAX_ROUNDS = 2
@@ -127,6 +132,22 @@ class Bench:
 
     def log(self, name: str, text: str) -> None:
         write_atomic(self.folder / "logs" / name, text)
+
+    def fingerprint(self) -> str:
+        """Of the bench's tasks and checks, and Orchestra's runner, gate and prices."""
+        roots = [self.tasks_file.parent.parent, HERE] + [HERE.parents[1] / name for name in FIXED]
+        found = hashlib.sha256()
+        for root in roots:
+            for path in sorted(root.rglob("*")):
+                name = path.relative_to(root)
+                if "__pycache__" in name.parts or path.suffix == ".pyc" or not path.is_file():
+                    continue
+                found.update(f"{name.as_posix()}\0".encode() + hashlib.sha256(path.read_bytes()).digest())
+        return found.hexdigest()
+
+    def require_unchanged(self) -> None:
+        if self.state.get("files") != self.fingerprint():
+            raise Refused("the bench's files or Orchestra's scripts changed since init: stop and report")
 
     def open_run(self) -> dict:
         run = next((r for r in self.state["runs"] if r["status"] == "open"), None)
@@ -232,6 +253,13 @@ class Bench:
         return ran.returncode == 0
 
     def make_copy(self, copy: Path) -> None:
+        here = os.path.realpath(os.getcwd())
+        if not str(copy).startswith(here + os.sep):
+            raise Refused(f"{copy} is outside this folder, so a Drafter started here would have to ask to edit it: "
+                          "run this from the repository folder")
+        self.runs_dir.mkdir(parents=True, exist_ok=True)
+        if not (self.runs_dir / ".gitignore").exists():
+            (self.runs_dir / ".gitignore").write_text("*\n")
         if os.path.lexists(copy.parent):
             raise Refused(f"{copy.parent} already exists and is from no earlier run of this bench")
         copy.parent.mkdir(parents=True)
@@ -323,13 +351,14 @@ class Bench:
             raise Refused(f"{self.source} is missing or does not hold the pin {self.pin}")
         if (self.folder / "state.json").exists():
             self.load()
+            self.require_unchanged()
         else:
             runs = []
             for task in self.tasks:
                 for arm in ARMS:
                     runs.append({"id": f"r{len(runs) + 1:02d}", "task": task, "arm": arm, "status": "pending",
                                  "drops": 0, "tries": []})
-            self.state = {"leads": [], "figures": {}, "runs": runs}
+            self.state = {"leads": [], "figures": {}, "runs": runs, "files": self.fingerprint()}
         if self.me not in self.state["leads"]:
             self.state["leads"].append(self.me)
         self.save()
@@ -629,6 +658,8 @@ def main(argv: list) -> int:
             bench.load()
             if bench.me not in bench.state["leads"]:
                 raise Refused("this session is not a bench Lead: run init")
+            if args.action in FIXED_FOR:
+                bench.require_unchanged()
         getattr(bench, args.action.replace("-", "_"))()
         return 0
     except Refused as exc:

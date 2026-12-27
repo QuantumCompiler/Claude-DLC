@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.96.1
+
+- **The Drafter bench keeps its run copies inside the repository** (`.bench-runs/`, ignored by git), so a Drafter started in the repository folder edits them without asking. `next` refuses when run from a folder that does not hold them.
+- **The bench stops if it changes under itself:** a task, a check or Orchestra's scripts, config or hooks that differ from what `init` saw refuse every further step.
+
 ## 0.96.0
 
 - **`orchestra.py slot acquire|release`**: the resource gate for a job outside the hook (Foundry's QA run). It decides as the hook does, and releases only the slots it handed out.
