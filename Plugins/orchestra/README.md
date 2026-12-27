@@ -202,8 +202,10 @@ lists each routine's runs, passes, fix rounds and cost. The design is [docs/rout
 
 A **flow routine** (`kind = "flow"`) lists `[[step]]` tables that a detached process runs one after another: an implementation
 or flow routine (`run`), one headless agent following an implementation skill (`agent`, `tier` cheap or strong), a shell command
-(`check`), a question for you (`ask`) or a persona's job pack (`pack = "<persona>:<job>"`). A step can `need` earlier steps, repeat over the files an earlier step made
-(`for_each = "<step>.outputs"`) and carry on after a failure (`on_fail = "continue"`); `{name}`, `{item}`,
+(`check`), a question for you (`ask`) or a persona's job pack (`pack = "<persona>:<job>"`). A step can `need` earlier steps, repeat over an earlier step's outputs, such as the files it made
+(`for_each = "<step>.outputs"`; a `check` step has outputs only with `items = true`, when the last line it prints is a JSON
+array of strings, so a flow can ask you something only when a script lists a reason; the step fails when that line cannot
+be read) and carry on after a failure (`on_fail = "continue"`); `{name}`, `{item}`,
 `{<step>.outputs}`, `{<step>.answer}` and `{<step>.result}` (what a check printed, or a pack's result) fill its `input`, `ask` and `check` (passed as environment variables there).
 `unless = "<input>"` leaves a step out when that input is yes, and `optional = true` leaves a `run` or `pack` step out when
 its persona or routine is not there; such a step is `not run`, never `pass`. A flow's `gate_fix_levels` adds its

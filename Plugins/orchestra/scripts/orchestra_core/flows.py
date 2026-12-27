@@ -380,6 +380,26 @@ def _inside_outputs(project: Path, listed) -> list[str]:
     return out
 
 
+def _listed(printed: str) -> tuple[list[str], str]:
+    """The outputs a check step with `items` states: the last non-empty line of its standard output, a JSON array of
+    non-empty strings, in order and without repeats. Returns (outputs, "") or ([], why it cannot be read)."""
+    last = next((ln.strip() for ln in reversed(printed.split("\n")) if ln.strip()), "")
+    if not last:
+        return [], "items: the step printed nothing on standard output; its last line must be a JSON array"
+    try:
+        listed = json.loads(last)
+    except (ValueError, RecursionError):
+        listed = None
+    if not isinstance(listed, list):
+        return [], "items: the last line of standard output is not a JSON array"
+    for item in listed:
+        # a NUL or a lone surrogate could not be handed on to a command
+        if not (isinstance(item, str) and item.strip() and "\0" not in item
+                and not any("\ud800" <= c <= "\udfff" for c in item)):
+            return [], "items: every entry of the JSON array must be a non-empty string"
+    return list(dict.fromkeys(listed)), ""
+
+
 def price_sessions(headless: list[dict]) -> tuple[Decimal, list[str]]:
     """(what these sessions cost, the ones that could not be priced); `headless` is a playbook state's list. A model
     with no price counts at the estimate (the shared `runner.price_sessions`); an unreadable session is listed, never
@@ -526,7 +546,7 @@ class _Run:
             node["note"] = "\n".join(x for x in (said, node["note"]) if x)
 
     def each(self, step: dict, node: dict, ctx: _Ctx) -> None:
-        """A step over each file another step made: one child per item."""
+        """A step over each output of another step: one child per item."""
         source = ctx.by_id[step["for_each"].rsplit(".", 1)[0]]
         items = sorted(source["outputs"], key=lambda p: [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", p)])
         node.update(status="running", note="", outputs=[])
@@ -548,7 +568,7 @@ class _Run:
                 failed = True
                 if step["on_fail"] != "continue":
                     break
-        node["outputs"] = _union(node["children"])
+        node["outputs"] = [] if failed and step.get("items") else _union(node["children"])
         node["status"] = "fail" if failed else "pass"
         self.say_fallback(step, node)
 
@@ -577,6 +597,8 @@ class _Run:
             if self.record:
                 record, self.record = self.record, None
                 self.judge(node, owns.end(self.project, record), record)
+                if step.get("items") and node["status"] != "pass":
+                    node["outputs"] = []  # a failed step lists nothing
                 self.save()
                 self.pending(node).unlink(missing_ok=True)
         self.say_fallback(step, node)
@@ -771,6 +793,13 @@ class _Run:
         node["note"] = "\n".join(lines[-TAIL_LINES:])
         node["result"] = (printed if len(printed) <= RESULT_MAX
                           else printed[:RESULT_MAX - len(RESULT_CUT)] + RESULT_CUT)
+        if step.get("items") and code == 0:
+            # read from all that was printed: the result above may be cut
+            listed, why = _listed(printed)
+            if why:
+                node["status"], node["note"] = "fail", "\n".join([*lines[-TAIL_LINES:], why])
+            else:
+                node["outputs"] = listed
 
     def do_pack(self, step: dict, node: dict, ctx: _Ctx) -> None:
         values = self.values(step, ctx)
