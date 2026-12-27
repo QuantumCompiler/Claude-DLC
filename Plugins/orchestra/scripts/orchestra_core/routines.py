@@ -626,9 +626,11 @@ def build_rules(routine: dict, used: list[dict], job: str, job_title: str, files
     rules["files"] = "\n".join(f"- `{e}`" for e in entries)
     rules["check_commands"] = list(rf.get("check_commands") or routine["check"])
     gate, extra = rf.get("counsel_routine"), list(rf.get("persona_gates") or [])
-    if not (gate or extra) and routine.get("review_gate"):
+    qa = bool(rf.get("qa"))
+    if not (gate or extra or qa) and routine.get("review_gate"):
         gate, extra = playbook.parse_review_gates(routine["review_gate"])
-    rules["counsel_routine"], rules["persona_gates"] = gate, extra
+        qa = playbook.wants_qa(routine["review_gate"])
+    rules["counsel_routine"], rules["persona_gates"], rules["qa"] = gate, extra, qa
     return rules
 
 

@@ -22,7 +22,7 @@ import uuid
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-from . import cost_gates, ledger, owns, plan_limit, routines, scope, stages
+from . import cost_gates, ledger, owns, plan_limit, qagate, routines, scope, stages
 from .digest import key_of, locked_json, touch_registry
 
 STAGES = ["inventory", "brief", "draft", "check", "review", "fix"]  # "fix" includes the final report
@@ -119,6 +119,7 @@ def parse_rules(text: str, kind: str = "port", require: bool = True) -> dict:
         rules.setdefault(k, "")
     if kind == "build":
         rules["counsel_routine"], rules["persona_gates"] = parse_review_gates(rules["review_gate"])
+        rules["qa"] = wants_qa(rules["review_gate"])
         rules["file_entries"] = file_entries(rules["files"])
         if not rules["file_entries"] and (require or rules["files"]):
             raise PlaybookError("The '## Files' section names no files.")
@@ -129,11 +130,30 @@ GATE_LINE = re.compile(r"([A-Za-z0-9][A-Za-z0-9_-]*)\s+([A-Za-z0-9_.-]+)")
 PERSONA_BLOCKS = ("critical", "medium")  # the levels that stop a persona's gate; low only warns
 
 
+QA_LINES = (("foundry", "qa"), ("counsel-review", "qa"))
+
+
+def _gate_lines(text: str) -> list[str]:
+    return [re.sub(r"^[-*+]\s+", "", ln.strip()).strip("`").strip() for ln in text.replace(";", "\n").splitlines()
+            if ln.strip() and not ln.strip().startswith(("```", "#"))]
+
+
+def wants_qa(text: str) -> bool:
+    """Whether a review gate lists QA: the line 'foundry qa', which comes last."""
+    lines = _gate_lines(text)
+    found = [i for i, ln in enumerate(lines) if tuple(ln.split()) in QA_LINES]
+    if found and found != [len(lines) - 1]:
+        raise PlaybookError("'## Review gate': 'foundry qa' is one line and comes last.")
+    return bool(found)
+
+
 def parse_review_gates(text: str) -> tuple[str | None, list[dict]]:
     """'## Review gate' -> (the Foundry routine or None, the persona gates in order). Foundry's line, when there is
-    one, comes first: 'foundry sovereign' then 'atelier ui-review'. A persona gate is {'persona', 'routine'}."""
-    lines = [re.sub(r"^[-*+]\s+", "", ln.strip()).strip("`").strip() for ln in text.replace(";", "\n").splitlines()
-             if ln.strip() and not ln.strip().startswith(("```", "#"))]
+    one, comes first: 'foundry sovereign' then 'atelier ui-review'. A persona gate is {'persona', 'routine'}. A last
+    line 'foundry qa' is QA (`wants_qa`), never a review routine."""
+    lines = _gate_lines(text)
+    if wants_qa(text):
+        lines = lines[:-1]
     counsel, extra = None, []
     for i, line in enumerate(lines):
         m = GATE_LINE.fullmatch(line)
@@ -318,14 +338,14 @@ def start(data_dir: Path, session_id: str, project: Path, argv: list[str], setti
 BUILD_USAGE = ("Usage: /foundry:implement --rules <file> | --routine <name> [--job <file>] [--files a,b] [--rules <file>]; "
                "options [--root <dir>] [--max-rounds <n>] [--max-usd <dollars>] [--confirm-step-up] "
                "[--check-timeout <seconds>] [--counsel <routine>] [--owns enforce] [--fix-levels <level,level>] "
-               "[--require-review]")
+               "[--require-review] [--ticket <number or file>]")
 
 
 def parse_build_args(argv: list[str]) -> dict:
     opts = {"rules": None, "root": None, "max_rounds": None, "check_timeout": None, "counsel": None,
              "routine": None, "job": None, "files": None, "max_usd": None, "confirm_step_up": False, "owns": None,
-             "fix_levels": None, "require_review": False}
-    names ={"--max-usd": "max_usd", "--rules": "rules", "--root": "root", "--max-rounds": "max_rounds", "--check-timeout": "check_timeout",
+             "fix_levels": None, "require_review": False, "ticket": None}
+    names ={"--ticket": "ticket", "--max-usd": "max_usd","--rules": "rules", "--root": "root", "--max-rounds": "max_rounds", "--check-timeout": "check_timeout",
              "--counsel": "counsel", "--routine": "routine", "--job": "job", "--files": "files", "--owns": "owns",
              "--fix-levels": "fix_levels"}
     i = 0
@@ -496,6 +516,8 @@ def start_build(data_dir: Path, session_id: str, cwd: Path, argv: list[str], set
                             "'foundry <routine>' under the rules file's '## Review gate' or as the routine's "
                             "review_gate, or give --counsel <routine>.")
     if counsel:
+        if counsel == "qa":
+            raise PlaybookError("--counsel qa is not a review: QA is the line 'foundry qa' in the review gate.")
         if not re.fullmatch(r"[A-Za-z0-9_.-]+", counsel):
             raise PlaybookError(f"--counsel needs a Foundry routine name, not {counsel!r}.")
         # the review stage becomes a Foundry gate (orchestra_core/runner.py runs it)
@@ -514,6 +536,20 @@ def start_build(data_dir: Path, session_id: str, cwd: Path, argv: list[str], set
         # each runs, in order, once the review before it passes; low findings only warn
         state["pgates"] = [{**g, "blocks": list(PERSONA_BLOCKS), "runs": [], "verdict": None} for g in extra]
         state["max_reviews"] = max(state["max_reviews"], settings.get("playbook.counsel_max_reviews", 3)) + len(extra)
+    if rules.get("qa"):
+        if not opts["ticket"]:
+            raise PlaybookError("The run could not start: its review gate lists 'foundry qa', which tests a ticket. "
+                                "Give --ticket <number or file>.")
+        try:
+            ticket, file = qagate.ticket_file(root, opts["ticket"], cwd)
+        except qagate.QaGateError as exc:
+            raise PlaybookError(f"The run could not start: {exc}.") from None
+        state["qa"] = {"ticket": ticket, "file": str(file), "sha256": qagate.digest(file), "runs": [], "verdict": None}
+        if state["max_reviews"]:  # every fix QA asks for is reviewed again before QA sees it
+            state["max_reviews"] += max_rounds
+    elif opts["ticket"]:
+        raise PlaybookError("--ticket goes only with a build whose review gate lists 'foundry qa': this one does not, "
+                            "so no QA would run.")
     cost_gates.start_limits(state, settings, data_dir)
     _stamp_project(state, data_dir)
     rules_rel = _rules_rel(state)
@@ -834,6 +870,8 @@ def after_draft(state: dict, mode: str) -> None:
     state["changed_since_review"] = True
     for g in state.get("pgates") or []:
         g["verdict"] = None  # changed code goes past every persona gate again
+    if state.get("qa"):
+        state["qa"]["verdict"] = None  # and past QA
     state["next"] = {"check": True}
 
 
@@ -843,6 +881,8 @@ def after_check(state: dict, ok: bool, code: int, summary: str, log: str) -> Non
         state["fails_in_row"] = 0
         if state["changed_since_review"] and state["reviews"] < state.get("max_reviews", 1):
             state["next"] = {"agent": agent_for(state, "review"), "mode": "review"}
+        elif state.get("qa") and not state.get("max_reviews"):  # the routine skips the review: QA still runs
+            _to_qa(state)
         else:
             _finish(state, "check passed; review limit reached" if state["reviews"] else "check passed")
         return
@@ -865,6 +905,8 @@ def after_review(state: dict, verdict: str, issues: str) -> None:
         else:  # only Orchestra's runner runs a persona's gate: no run ends as passed without it
             state["aborted"] = True
             _finish(state, "the persona review gate runs only in one-turn builds, so it did not run")
+    elif verdict == "pass" and state.get("qa"):
+        _to_qa(state)
     elif verdict == "pass":
         _finish(state, "check passed and the reviewer accepted the draft")
     elif state["rounds"] < state["max_rounds"]:
@@ -881,6 +923,8 @@ def after_persona_gate(state: dict, i: int, verdict: str, issues: str) -> None:
     if verdict == "pass":
         if i + 1 < len(state["pgates"]):
             state["next"] = {"persona_gate": i + 1, "mode": "review"}
+        elif state.get("qa"):
+            _to_qa(state)
         else:
             _finish(state, "check passed and the reviewer and the persona gates accepted the draft")
         return
@@ -891,6 +935,36 @@ def after_persona_gate(state: dict, i: int, verdict: str, issues: str) -> None:
         state["next"] = {"agent": agent_for(state, "draft"), "mode": "fix", "from": "review"}
     else:
         _finish(state, f"the {g['persona']} gate asked for changes but no fix rounds are left" + cost_gates.ask_rounds_text(state))
+
+
+def _to_qa(state: dict) -> None:
+    if state.get("one_turn"):
+        state["next"] = {"qa": True, "mode": "review"}
+    else:  # only Orchestra's runner runs QA: no run ends as passed without it
+        state["aborted"] = True
+        _finish(state, "QA runs only in one-turn builds, so it did not run")
+
+
+def after_qa(state: dict, result: dict) -> None:
+    """QA's verdict (qagate.check): the end of the run, or a fix round that goes back through the check, every review
+    and QA. Could not check ends the run: neither a pass nor a failure."""
+    state["qa"]["runs"].append(result)
+    state["qa"]["verdict"] = result["verdict"]
+    state["qa_usd"] = str(Decimal(state.get("qa_usd") or "0") + Decimal(result["cost"]))
+    if result["verdict"] == "pass":
+        _finish(state, "check passed, the reviews accepted the draft and QA passed"
+                if state.get("review_history") else "check passed and QA passed")
+    elif result["verdict"] == "unchecked":
+        _finish(state, f"QA could not check: {result['reason']}"
+                + (f" (report: {result['report']})" if result["report"] else ""))
+    else:
+        state["changed_since_review"] = False
+        state["review_history"].append({"verdict": "fix", "issues": f"[foundry qa]\n{qagate.issues(result['failures'])}"[:6000],
+                                        "t": _now()})
+        if state["rounds"] < state["max_rounds"]:
+            state["next"] = {"agent": agent_for(state, "draft"), "mode": "fix", "from": "review"}
+        else:
+            _finish(state, "QA failed but no fix rounds are left" + cost_gates.ask_rounds_text(state))
 
 
 def persona_gate_verdict(g: dict, result: dict) -> tuple[str, str]:
@@ -1184,6 +1258,8 @@ def passed(state: dict) -> bool:
         return False  # the gate's last word was blocking findings: fixed or not, no review has passed them
     if any(g.get("verdict") != "pass" for g in state.get("pgates") or []):
         return False  # a persona's gate asked for changes, or never ran: no one has passed the change
+    if state.get("qa") and state["qa"].get("verdict") != "pass":
+        return False  # QA failed, could not check or never ran
     return "no fix rounds are left" not in (state.get("outcome") or "")
 
 
@@ -1204,6 +1280,8 @@ def report(state: dict, data_dir: Path, costs: dict | None, cost_error: str | No
     kind = state.get("kind", "port")
     if budget_stopped(state):
         result = "stopped (budget)"  # the reviewer never saw the work, whatever the check says
+    elif (state.get("qa") or {}).get("verdict") == "unchecked":
+        result = "stopped (QA could not check)"  # neither a pass nor a failure
     else:
         result = f"{'pass' if ok else 'fail'}{' (last fix not reviewed)' if ok and unreviewed(state) else ''}"
     lines = [f"Orchestra {'implementation' if kind == 'build' else kind} report: {r['title']}",
@@ -1253,6 +1331,7 @@ def report(state: dict, data_dir: Path, costs: dict | None, cost_error: str | No
         lines.append(scope_line)
     lines += gate_report_lines(state)
     lines += persona_gate_lines(state)
+    lines += qagate.report_lines(state.get("qa"))
     if costs is not None:
         run = {k: Decimal(v) for k, v in costs.items() if k != "before"}
         total = sum(run.values(), Decimal(0))

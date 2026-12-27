@@ -29,7 +29,7 @@ import uuid
 from decimal import ROUND_DOWN, Decimal
 from pathlib import Path
 
-from . import cost_gates, ledger, models
+from . import cost_gates, ledger, models, qagate
 from . import playbook as pb
 from .digest import log_event
 
@@ -239,7 +239,7 @@ def spent_usd(state: dict) -> Decimal | None:
     state["unpriced"] = priced["unknown"]
     if priced["unknown"]:
         return None
-    return priced["usd"]
+    return priced["usd"] + Decimal(state.get("qa_usd") or "0")  # QA reports its own cost
 
 
 def _remaining_usd(state: dict) -> str | None:
@@ -256,8 +256,9 @@ def _remaining_usd(state: dict) -> str | None:
 def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = None,
           agent_fn=run_agent, check_fn=None, gate_fn=None, spent_fn=None,
           max_usd=None, max_fix_rounds: int | None = None, confirm_step_up: bool | None = None,
-          pgate_fn=None) -> dict:
-    """Carry the run to its end. `agent_fn`, `check_fn`, `gate_fn` and `spent_fn` are seams for tests.
+          pgate_fn=None, qa_fn=None) -> dict:
+    """Carry the run to its end. `agent_fn`, `check_fn`, `gate_fn`, `spent_fn` and `qa_fn` (what starts `qa.py run`,
+    as qagate.call) are seams for tests.
 
     The run's limits (read them with `playbook.limits(state)`):
     - `max_usd` (else the run's own, from `playbook.max_usd` or `--max-usd`; 0 or None is no limit): when a stage
@@ -359,6 +360,26 @@ def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = 
         if nxt.get("agent") and nxt["mode"] in ("fix", "step_up"):  # the Fix-round and Escalation notices
             with pb.update(data_dir, session) as box:
                 cost_gates.before_stage(box["data"], _settings(data_dir, box["data"]), data_dir, nxt["mode"])
+        if nxt.get("qa"):  # QA, after the review and the persona gates passed
+            with pb.update(data_dir, session) as box:
+                box["data"]["runner_stage"] = {"mode": "QA", "since": pb._now()}
+            _log(data_dir, session, action="stage", stage="review", mode="qa", agent="foundry qa")
+            left = None
+            if state.get("max_usd"):  # an unknown cost leaves nothing: it is never free
+                spent = spent_fn(copy.deepcopy(state))
+                left = Decimal(state["max_usd"]) - spent if spent is not None else Decimal(0)
+            try:
+                result = qagate.check(state["project"], state["project"], state["qa"], left, qa_fn)
+            except Exception as exc:  # whatever went wrong, it was not checked
+                result = qagate._outcome("unchecked", f"QA could not be run: {type(exc).__name__}: {exc}",
+                                         state["qa"]["ticket"])
+            with pb.update(data_dir, session) as box:
+                st = box["data"]
+                pb.after_qa(st, result)
+                if st["done"]:
+                    _log(data_dir, session, action="finished", outcome=st["outcome"])
+            _log(data_dir, session, action="gate", verdict=result["verdict"], gate="foundry qa")
+            continue
         if nxt.get("persona_gate") is not None:  # a persona's gate, after the review that passed
             i = nxt["persona_gate"]
             pg = state["pgates"][i]
@@ -898,6 +919,7 @@ def run_costs(state: dict, rates: dict, projects: Path | None = None) -> tuple[d
     stages, missing = headless_costs(state, rates, projects, estimate=True)
     for k, v in stages.items():
         costs[k] += v
+    costs["review"] += Decimal(state.get("qa_usd") or "0")
     err = None
     try:
         costs["dispatch"] = dispatch_cost(state["session"], state["started"], rates, projects)

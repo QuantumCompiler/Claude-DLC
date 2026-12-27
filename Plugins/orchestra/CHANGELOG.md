@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.100.0
+
+- **QA can be a build step.** A last line `foundry qa` in a review gate runs Foundry's `qa.py run` on a throwaway commit of the working tree once the check, the review and any persona gates have passed. A one-turn implementation whose gate lists it needs `--ticket <number or file>`. A failed criterion or a proven Critical or Medium finding goes to a fix round and QA runs again; could not check (including a question QA would ask you) ends the run as `stopped (QA could not check)`, neither a pass nor a failure. It is not run when the branch has someone else's commits or nothing is left of the budget, and never with `--asked` or `--allow-network`.
+- **Under nested sessions the Lead runs it.** `nest draft --routine <name>` and the new `nest qa`; `accept` waits for a pass on exactly the current diff.
+- A gate that does not list `foundry qa` is unchanged.
+
 ## 0.99.3
 
 - **`typecheck/README.md` names the local check** (`scripts/ci.py`); the GitHub workflow it named is removed.
