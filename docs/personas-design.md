@@ -61,7 +61,7 @@ throwaway config folder): **it works when that list is there and both marketplac
 | Engineering Manager | `orchestra` (engine and EM) | Assigns work, runs routines and conductors, checks claims | Tickets, routines | Nothing of its own: the sessions it starts write | `/orchestra:conduct` | ships |
 | Engineer, Staff and Principal reviewer | `foundry` (today `counsel-review`) | Builds, ports and reviews code; its reviewers stay **Counsel** | Tickets, the code, the diff, routines | Code, `MILESTONES.md`, ticket comments, findings, reports, PR comments | `/foundry:run` | steps A and B |
 | Product Manager | `compass` (`Plugins/compass`) | What to build and why: research, strategy and roadmap, specs, launch and results | Ideas, feedback, research, the queue, releases, git | `SPEC.md`, `ROADMAP.md`, `docs/specs/**`, `docs/product/**` | `/compass:run` | built in `Plugins/compass` ([design](product-and-atelier-design.md)), with the [idea-to-results flow](product-and-atelier-design.md#the-company-flow-idea-to-results) |
-| Program Manager | `charter` (`Plugins/charter`, was `project-atlas`) | Tickets, priorities and releases; builds and publishes the atlas, the Library and cross-project status | SPEC, ROADMAP, the queue, releases, MILESTONES, git, `docs/product/priorities.md` | Tickets (header, body, priority), `releases.md`, the atlas, the Library | `/charter:run` | renamed; atlas commands and Library built; button, Sovereign and the narrowing to Program to come |
+| Program Manager | `charter` (`Plugins/charter`, was `project-atlas`) | Tickets, priorities and releases; builds and publishes the atlas, the Library and cross-project status | SPEC, ROADMAP, the queue, releases, MILESTONES, git, `docs/product/priorities.md` | Tickets (header, body, priority), `releases.md`, the atlas, the Library | `/charter:run` | renamed; atlas commands and Library built; narrowed to Program (0.7.0); button and Sovereign to come |
 | Design | `atelier` (`Plugins/atelier`) | Design specs, mockups, UX flows and reviews; the UI gate; owns Ink's design layers | Tickets, specs, Ink, the apps | A ticket's `## Design` section, `docs/design/**`, Ink's tokens, components and gallery | `/atelier:design` (was `review`) | ships; growth [designed](product-and-atelier-design.md) |
 
 **Foundry is the engineering team:** the engineer and Counsel, the reviewers, in one plugin on Orchestra.
@@ -95,16 +95,14 @@ Every arrow is a file in the repository or a routine step. No arrow is one plugi
 ## Charter: the Program Manager and the atlas
 
 **Revised 2026-12-26:** Charter was both the Product Manager and the Program Manager. Product now belongs to **Compass**
-([design](product-and-atelier-design.md)), which takes the spec work. The rest of this section describes Charter as it
-is today; as Compass lands, the rows that say "specs" and "talks about the product" move there, and Charter keeps the
-queue, the releases, the atlas and the Library.
+([design](product-and-atelier-design.md)), which takes the spec work. **2026-12-27, Charter 0.7.0:** Charter's copies of
+that work are removed; `charter:idea-to-spec` is an alias for `compass:idea-to-spec` and needs Compass on.
 
-One plugin holds both the conversation about the product and the record of it.
+Charter keeps the record of the product: the queue, the releases, the atlas and the Library.
 
 | Charter does | With |
 | --- | --- |
-| Talks about the product: ideas, scope, what matters next | The session, reading the queue, SPEC, ROADMAP and MILESTONES |
-| Writes specs and tickets with acceptance criteria | A job pack on Orchestra; a flow stops and asks before tickets are built |
+| Writes tickets with acceptance criteria | A job pack on Orchestra; a flow stops and asks before tickets are built |
 | Sets priorities and releases | A ticket's `priority` and `release`; `releases.md` |
 | Builds the atlas and publishes it behind its gate | Today's builder and gate, moved as they are |
 | Keeps the Library and cross-project status | Today's design, unchanged |

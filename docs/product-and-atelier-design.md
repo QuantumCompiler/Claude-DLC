@@ -163,13 +163,18 @@ travels as a file.
 
 ### Existing projects and flows keep working
 
-- **Nothing breaks the day Compass ships.** Charter keeps `idea-to-spec` and its copy of the spec format for two
-  releases, marked deprecated in its `description`. A project that never installs Compass loses nothing.
-- **Old names.** Once Compass is enabled, a persona alias table in Orchestra maps `charter:idea-to-spec` to
+*2026-12-27, Charter 0.7.0: the two-release window described here and in [the split](#the-split) is over. Charter's
+copies are removed: the `idea-to-spec` routine, the `spec-format` skill, `atlas.py draft-check specs`, the spec path of
+`/charter:run` and `idea-to-publish`'s fallback. `charter:idea-to-spec` is now an alias, declared in Charter's
+`persona.json`, for `compass:idea-to-spec`. It needs `compass` in `personas.enabled`; with Compass off, the old name and
+the flow stop and say to turn it on. Tickets stay with Charter.*
+
+- **Nothing was to break the day Compass shipped.** For two releases Charter kept `idea-to-spec` and its copy of the
+  spec format, marked deprecated in its `description`, so a project that never installed Compass lost nothing then.
+- **Old names.** A persona alias maps `charter:idea-to-spec` to
   `compass:idea-to-spec` and says so ([what Orchestra needs](#what-orchestra-itself-needs)). It is the same pattern as
   the `counsel-review` and `orchestra:build` old names.
-- **`charter:idea-to-publish`** is unchanged for the user. Its first step runs `compass:idea-to-spec` when Compass is
-  enabled, else Charter's own copy. Its `ask` steps stay.
+- **`charter:idea-to-publish`** keeps its name and its `ask` steps. Its first step runs `compass:idea-to-spec`.
 - **Sovereign.** Its `.claude/charter/atlas.json` and its `ROADMAP.md` path do not move. Compass reads the `docs` block
   from it, so `SPEC.md` and `ROADMAP.md` resolve to the same files. Sovereign's `/charter:run` publishing and its
   upkeep rule are untouched. Using Compass there is the user's own step: enable the persona. This plan edits nothing in
