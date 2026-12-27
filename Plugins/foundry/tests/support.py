@@ -74,10 +74,14 @@ class DataDirCase(unittest.TestCase):
         self.data = self.tmp / 'data'
         self._old = os.environ.get('CLAUDE_PLUGIN_DATA')
         os.environ['CLAUDE_PLUGIN_DATA'] = str(self.data)
+        # not inside this repository: its own .claude/foundry routines would join the ones a test makes
+        self._cwd = os.getcwd()
+        os.chdir(self.tmp)
         if self.STARTER:
             install_starter(self.data)
 
     def tearDown(self):
+        os.chdir(self._cwd)
         if self._old is None:
             os.environ.pop('CLAUDE_PLUGIN_DATA', None)
         else:
