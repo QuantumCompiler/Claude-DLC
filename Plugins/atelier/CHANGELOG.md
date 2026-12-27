@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.0
+
+- **Atelier can change Ink.** The flow `atelier:ink-change` writes a proposal (`atelier:ink-propose`), builds it with `atelier:ink`, asks you to approve it when the diff needs that, raises Ink's version and CHANGELOG with the project's `ink-version`, and syncs every carrier with `ink-carriers`. `/atelier:design` offers it and opens one PR.
+- A script decides from the diff against the merge base with `origin/main`: a new component, export or token, a changed token value, or a breaking change stops for your yes; a gallery-only change or a bug fix does not. When it cannot tell, the run fails.
+- The flow requires the owns check. `persona.json` `owns` now lists Ink's design layers.
+
 ## 1.6.0
 
 - **Ink changes.** The routine `atelier:ink` (pack `atelier:ink`) builds a change to Ink's design layers: tokens, React components, gallery, brands, `Ink/README.md` and `docs/ink-design.md`. Its check builds Ink and runs Ink's server tests; Foundry's review routine `ink` is required, and its medium findings go back to a fix round. Atelier's `ui-review` is not a gate on it.
