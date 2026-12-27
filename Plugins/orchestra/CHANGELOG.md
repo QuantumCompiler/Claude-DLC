@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.96.0
+
+- **`orchestra.py slot acquire|release`**: the resource gate for a job outside the hook (Foundry's QA run). It decides as the hook does, and releases only the slots it handed out.
+
 ## 0.95.0
 
 - **The Drafter gate takes a bench cap.** A Drafter prompt with `bench-cap` and `bench-run` header lines is refused every tool once its run's cost is within $0.25 of the cap, or cannot be priced, and may read and search only inside its file area. Unusable lines refuse every tool. A Drafter without them is unchanged.

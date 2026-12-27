@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import time
+from collections import deque
 from pathlib import Path
 
 from . import QaError, Stopped, axe, config, pixels, sim, smoke, source, verdict
@@ -54,9 +55,10 @@ def _hit(driver, element: dict, screen: dict) -> bool:
             and all(abs(first['frame'][k] - v) <= 1 for k, v in element['frame'].items()))
 
 
-def read(driver, plan: dict, running: bool, t: float, shot) -> dict:
+def read(driver, plan: dict, running: bool, t: float, shot, keep=None) -> dict:
     """One look: the tree, a screenshot to `shot`, and for each element the plan names whether it can be hit and
-    whether anything is drawn there."""
+    whether anything is drawn there. With `keep`, `unexplained` is left True (which can only block a fail) and what
+    is needed to work it out later is appended to it."""
     shot = Path(shot)
     elements = axe.elements(driver.describe())
     shot.unlink(missing_ok=True)  # an older picture must not stand in for this one
@@ -72,8 +74,12 @@ def read(driver, plan: dict, running: bool, t: float, shot) -> dict:
                 f = e['frame']
                 box = tuple(f[k] * scale for k in ('x', 'y', 'width', 'height'))
                 seen[str(i)] = {'hit': _hit(driver, e, screen), 'drawn': pixels.drawn(image, box, scale)}
-        unexplained = pixels.unexplained(image, elements, scale)
-    return {'t': t, 'running': running, 'elements': elements, 'seen': seen, 'unexplained': unexplained}
+        if keep is None:
+            unexplained = pixels.unexplained(image, elements, scale)
+    found = {'t': t, 'running': running, 'elements': elements, 'seen': seen, 'unexplained': unexplained}
+    if keep is not None and screen and screen['width'] > 0:
+        keep.append((found, image, elements, scale))
+    return found
 
 
 def perform(driver, step: dict, read: dict) -> str | None:
@@ -96,6 +102,8 @@ def perform(driver, step: dict, read: dict) -> str | None:
     state, index = verdict.match(read, sel)
     if state != 'yes':
         return f'{json.dumps(sel, ensure_ascii=False)} is {state}'
+    if 'type' in step and 'Secure' in str(read['elements'][index].get('type')):
+        return 'QA does not type into a password field'
     x, y = _centre(read['elements'][index]['frame'])
     driver.tap(x=x, y=y)
     if 'type' in step:
@@ -107,14 +115,41 @@ class _Ended(Exception):
     """The attempt goes no further; the trace says why."""
 
 
-def attempt(run, bundle: str, cfg, plan: dict, folder) -> dict:
-    """One attempt at one criterion, from a fresh launch: its trace."""
+def settled(device, cfg) -> list:
+    """The elements once two reads agree, or as they are when the wait is over."""
+    deadline, previous = time.monotonic() + cfg.wait_seconds, None
+    while True:
+        elements = axe.elements(device.describe())
+        if (elements and elements == previous) or time.monotonic() >= deadline:
+            return elements
+        previous = elements
+        time.sleep(INTERVAL)
+
+
+def _fresh(run, bundle: str, cfg) -> None:
+    try:
+        run.on_device(sim.terminate, bundle)
+    except QaError:
+        pass  # it was not running
+    run.on_device(sim.launch, bundle, cfg.launch_args, cfg.launch_env)
+
+
+def first_screen(run, bundle: str, cfg) -> list:
+    """The elements of the first screen of a fresh launch."""
+    _fresh(run, bundle, cfg)
+    return settled(run.axe(), cfg)
+
+
+def attempt(run, bundle: str, cfg, plan: dict, folder, driver=None, shoot=None) -> dict:
+    """One attempt at one criterion, from a fresh launch: its trace. With `driver`, the way to the screen is chosen
+    step by step and recorded in `plan['go']`; else `plan['go']` is replayed. `shoot(read)` is called at the end,
+    while the screen is still up."""
     trace = {'problem': None, 'before': [], 'peek': [], 'steps': [], 'after': [], 'crashed': False,
              'wait_seconds': cfg.wait_seconds}
     shot = Path(folder) / f'{plan["id"]}.png'
     rebooted = getattr(run, '_rebooted', False)
     try:
-        _attempt(run, bundle, cfg, plan, shot, trace)
+        _attempt(run, bundle, cfg, plan, shot, trace, driver)
     except _Ended:
         pass
     except Stopped:
@@ -124,28 +159,41 @@ def attempt(run, bundle: str, cfg, plan: dict, folder) -> dict:
     # a simulator that went down takes the app with it, which says nothing about the app
     if getattr(run, '_rebooted', False) and not rebooted:
         trace['problem'] = 'the simulator went away'
+    reads = trace['after'] or trace['before'] or [s['read'] for s in trace['steps']]
+    if shoot and reads and not trace['crashed']:
+        try:
+            shoot(reads[-1])
+        except (QaError, OSError, subprocess.SubprocessError):
+            pass  # a picture that cannot be taken changes no verdict
     return trace
 
 
-def _attempt(run, bundle: str, cfg, plan: dict, shot: Path, trace: dict) -> None:
-    try:
-        run.on_device(sim.terminate, bundle)
-    except QaError:
-        pass  # it was not running
-    run.on_device(sim.launch, bundle, cfg.launch_args, cfg.launch_env)
-    driver = run.axe()
+def _attempt(run, bundle: str, cfg, plan: dict, shot: Path, trace: dict, driver=None) -> None:
+    _fresh(run, bundle, cfg)
+    device = run.axe()
     launch = plan.get('action') == 'launch'
     acted = time.monotonic() if launch else None
+    app = None  # the root element's label once the app is up
+    kept = deque(maxlen=2)  # of the last reads, to work out `unexplained`
 
     def alive():
         if not run.on_device(sim.alive, bundle):
             trace['crashed'] = True
             raise _Ended
 
-    def look():
+    def look(keep=None):
+        nonlocal app
         running = run.on_device(sim.alive, bundle)
         t = 0 if acted is None else time.monotonic() - acted
-        return read(driver, plan, running, t, shot)
+        seen = read(device, plan, running, t, shot, [] if keep is None else keep)
+        if running and seen['elements']:
+            label = seen['elements'][0].get('label')
+            if app is not None and label != app:
+                trace['problem'] = 'another app came to the front'
+                raise _Ended
+            if launch:
+                app = label
+        return seen
 
     def running_look():
         seen = look()
@@ -157,7 +205,7 @@ def _attempt(run, bundle: str, cfg, plan: dict, shot: Path, trace: dict) -> None
     def step(what, phase):
         nonlocal acted
         seen = running_look()
-        problem = perform(driver, what, seen)
+        problem = perform(device, what, seen)
         if phase == 'action':
             acted = time.monotonic()
         trace['steps'].append({'step': what, 'phase': phase, 'read': seen, 'done': problem is None,
@@ -180,8 +228,26 @@ def _attempt(run, bundle: str, cfg, plan: dict, shot: Path, trace: dict) -> None
                     return
                 break  # it never holds still; the starting state still has to be confirmed
             time.sleep(INTERVAL)
-        for what in plan.get('go') or []:
-            step(what, 'go')
+        app = previous[0].get('label') if previous else None
+        if driver is None:
+            for what in plan.get('go') or []:
+                step(what, 'go')
+        else:
+            plan['go'] = []
+            while True:
+                what = driver.next(plan, running_look())
+                if what == 'done':
+                    break
+                if what is None:
+                    trace['problem'] = driver.why or 'the driver gave up'
+                    return
+                plan['go'].append(what)  # named before the read, so that its target is hit-tested
+                taken = len(trace['steps'])
+                try:
+                    step(what, 'go')
+                finally:
+                    if len(trace['steps']) == taken or not trace['steps'][-1]['done']:
+                        plan['go'].pop()
         trace['before'].append(running_look())
         time.sleep(INTERVAL)
         trace['before'].append(running_look())
@@ -190,18 +256,18 @@ def _attempt(run, bundle: str, cfg, plan: dict, shot: Path, trace: dict) -> None
         swipes = verdict.peek_swipes(plan)
         if swipes:  # scroll as the action will, look, and scroll back
             for what in swipes:
-                perform(driver, what, running_look())
+                perform(device, what, running_look())
                 time.sleep(SETTLE)
             trace['peek'].append(running_look())
             for what in reversed(swipes):
-                perform(driver, {'swipe': BACK[what['swipe']]}, running_look())
+                perform(device, {'swipe': BACK[what['swipe']]}, running_look())
                 time.sleep(SETTLE)
         for what in plan['action']:
             step(what, 'action')
 
     since = None
     while True:
-        seen = look()
+        seen = look(kept)
         trace['after'].append(seen)
         if not seen['running']:
             trace['crashed'] = True
@@ -209,12 +275,14 @@ def _attempt(run, bundle: str, cfg, plan: dict, shot: Path, trace: dict) -> None
         if verdict.holding(plan, seen):
             since = seen['t'] if since is None else since
             if seen['t'] - since >= verdict.HOLD:
-                return
+                break
         else:
             since = None
             if seen['t'] >= cfg.wait_seconds and len(trace['after']) >= 2:
-                return
+                break
         time.sleep(INTERVAL)
+    for found, image, elements, scale in kept:
+        found['unexplained'] = pixels.unexplained(image, elements, scale)
 
 
 def load_plan(file) -> list:
@@ -279,11 +347,13 @@ def _check(one: Run, criteria: list, entries: list) -> None:
         raise QaError(smoke.NO_EFFECT)
     one.on_device(sim.install, built['app'])
     for plan, entry in zip(criteria, entries):
-        entry.update(_criterion(one, built['bundle'], plan))
+        entry.update(criterion(one, built['bundle'], plan))
     one.release_simulator()
 
 
-def _criterion(one: Run, bundle: str, plan: dict) -> dict:
+def criterion(one: Run, bundle: str, plan: dict, driver=None, shoot=None, traces=None) -> dict:
+    """The verdict on one criterion. `driver` chooses the way of the first attempt; a second one replays it. Each
+    attempt's trace is appended to `traces`."""
     wrong = verdict.problems(plan)
     shot = one.out / f'{plan["id"]}.png'
     shot.unlink(missing_ok=True)
@@ -291,8 +361,10 @@ def _criterion(one: Run, bundle: str, plan: dict) -> dict:
     answer = None
     for n in (1, 2):
         if not wrong:
-            trace = attempt(one, bundle, one.cfg, plan, one.out)
+            trace = attempt(one, bundle, one.cfg, plan, one.out, driver if n == 1 else None, shoot)
             smoke.write_json(one.out / f'trace-{plan["id"]}-{n}.json', trace)
+            if traces is not None:
+                traces.append(trace)
         results.append(verdict.judge(plan, trace))
         answer = verdict.combine(results)
         if not answer.pop('again'):

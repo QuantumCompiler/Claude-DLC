@@ -1,0 +1,234 @@
+"""The QA run: plan, plan check, set up, drive, decide, findings, report, clean up. Whatever is unclear is
+`could not check`."""
+from __future__ import annotations
+
+import functools
+import json
+import os
+import secrets
+import tempfile
+import time
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+
+from . import (QaError, Stopped, axe, config, drive, findings, gate, model, network, observe, plan, record, report,
+               sim, smoke, source, verdict)
+from .run import Run
+
+RUN_LINE = 'QA builds {} and runs its app on this Mac as you: the build and the app can read your files.'
+NETWORK_LINE = "{} uses the network and declares no test setup: QA's taps could change real data."
+
+
+def _consent_file() -> Path:
+    return record.qa_dir() / 'consent.json'
+
+
+def _allowed() -> list:
+    try:
+        data = json.loads(_consent_file().read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return []
+    return [p for p in data if isinstance(p, str)] if isinstance(data, list) else []
+
+
+def allow(project) -> str:
+    """Records the user's yes to building and running this project."""
+    root = str(source.toplevel(Path(project).resolve()))
+    smoke.write_json(_consent_file(), sorted({*_allowed(), root}))
+    return root
+
+
+def _cap(value) -> Decimal:
+    try:
+        cap = Decimal(str(value))
+    except InvalidOperation:
+        raise QaError('the cap must be a number above 0') from None
+    if not cap.is_finite() or cap <= 0:
+        raise QaError('the cap must be a number above 0')
+    return cap
+
+
+def qa(project, ticket, commit: str = 'HEAD', config_file=None, out=None, max_usd=None, allow_network: bool = False,
+       asked: bool = False) -> dict:
+    """One run. Every error becomes `could not check` with a reason; only Stopped is raised."""
+    started = time.monotonic()
+    result = {'run': None, 'commit': None, 'ticket': str(ticket), 'status': verdict.UNSURE, 'ask': None, 'line': None,
+              'reason': None, 'criteria': [], 'findings': [], 'unnamed': [], 'cost': None, 'problems': [],
+              'seconds': 0, 'report': None, 'gate': None}
+    state = {'out': Path(out).absolute() if out else None, 'budget': None}
+    try:
+        _qa(result, state, project, ticket, commit, config_file, max_usd, allow_network, asked)
+    except Stopped:
+        raise
+    except Exception as e:  # whatever went wrong, what has no verdict yet was not checked
+        result['reason'] = str(e) or type(e).__name__
+    if result['ask']:
+        result['status'] = 'ask'
+        return result
+    for entry in result['criteria']:
+        entry['reason'] = entry['reason'] or result['reason'] or 'it was not reached'
+    verdicts = [entry['verdict'] for entry in result['criteria']]
+    if verdict.FAIL in verdicts:
+        result['status'] = verdict.FAIL
+    elif verdicts and all(v == verdict.PASS for v in verdicts) and not result['reason']:
+        result['status'] = verdict.PASS
+    if state['budget']:
+        result['cost'] = state['budget'].summary()
+    result['seconds'] = round(time.monotonic() - started, 1)
+    try:
+        report.write(result, _folder(state))
+    except OSError as e:
+        result['problems'].append(f'the report could not be written: {e}')
+    return result
+
+
+def _folder(state: dict) -> Path:
+    if state['out'] is None:
+        record.private_dir(record.qa_dir() / 'reports')
+        state['out'] = record.qa_dir() / 'reports' / secrets.token_hex(8)
+    if not state['out'].exists():
+        record.private_dir(state['out'])
+    return state['out']
+
+
+def _qa(result, state, project, ticket, commit, config_file, max_usd, allow_network, asked) -> None:
+    why = smoke.why_not(axe.state())
+    if why:
+        raise QaError(why)
+    root = source.toplevel(Path(project).resolve())
+    if not asked and str(root) not in _allowed():
+        result.update(ask='run', line=RUN_LINE.format(root))
+        return
+    cfg = config.load(root, config_file)
+    cap = _cap(cfg.max_usd if max_usd is None else max_usd)
+    result['commit'] = source.resolve(root, commit)
+    words = plan.ticket_criteria(plan.ticket_path(root, ticket))
+    result['criteria'] = [{'id': f'c{n:02d}', 'text': text, 'verdict': verdict.UNSURE, 'reason': None,
+                           'evidence': [], 'screenshot': None, 'steps': [], 'observed': None, 'opinion': None}
+                          for n, text in enumerate(words, 1)]
+    app = cfg.scheme or root.name
+    with tempfile.TemporaryDirectory() as temporary:  # the commit is looked at before anything of it runs
+        src = Path(temporary) / 'src'
+        source.clone(root, result['commit'], src)
+        found = network.uses(src)
+    if found and not cfg.test_data and not allow_network:
+        result.update(ask='network', app=app, found=found, line=NETWORK_LINE.format(app))
+        return
+
+    out = _folder(state)
+    budget = state['budget'] = model.Budget(cap)
+    ask = functools.partial(model.call, model=gate.model_id(root))
+    entries, failed = plan.make_plan(budget, ask, words, app)
+    reasons = {}
+    for entry in entries:
+        why = failed or (plan.guard(entry) if plan.planned(entry) else 'there is no plan for it')
+        if why:
+            reasons[entry['id']] = why
+    reasons |= plan.check_plan(budget, ask, [e for e in entries if e['id'] not in reasons and not e.get('picture')])
+    smoke.write_json(out / 'plan.json', {'criteria': [e | {'reason': reasons.get(e['id'])} for e in entries]})
+    for entry in result['criteria']:
+        entry['reason'] = reasons.get(entry['id'])
+
+    seen = findings.Visits(findings.Findings(), out)
+    driver = drive.Driver(budget, ask, cfg.max_steps)
+    # one with a reason is only visited, and only when there is somewhere to go
+    drivable = [(e, r) for e, r in zip(entries, result['criteria'])
+                if e['id'] not in reasons or (isinstance(e.get('goal'), str) and e['goal'])]
+    one = Run(root, result['commit'], cfg, out)
+    stopped = False
+    try:
+        with one:
+            result['run'] = one.id
+            built = smoke.prepare(one, True)
+            if drivable:
+                with gate.slot(f'foundry-qa-{one.id}', os.getpid(), cfg.load_wait_seconds, project=root) as held:
+                    result['gate'] = held
+                    try:
+                        _on_simulator(one, built, drivable, reasons, driver, seen, result)
+                    finally:
+                        one.release_simulator()
+    except (Stopped, KeyboardInterrupt):
+        stopped = True
+        raise
+    finally:
+        result['problems'] += one.problems
+        if not stopped:  # a stop ends the run at once: no more calls to the model
+            _conclude(result, entries, reasons, driver, seen, budget, ask)
+
+
+def _on_simulator(one, built, drivable, reasons, driver, seen, result) -> None:
+    one.make_simulator()
+    if not smoke.check_tap(one, built['check']):
+        raise QaError(smoke.NO_EFFECT)
+    one.on_device(sim.install, built['app'])
+    bundle, first, paths = built['bundle'], None, []
+    for entry, out in drivable:
+        why = reasons.get(entry['id'])
+        try:
+            run_plan = plan.look_only(entry) if why else plan.run_plan(entry)
+            action = entry.get('action')
+            if plan.uses_first_screen(run_plan):
+                if first is None:
+                    first = observe.first_screen(one, bundle, one.cfg)
+                run_plan = plan.first_screen(run_plan, first)
+                if run_plan is None:
+                    out['reason'] = why or 'the first screen has no heading or no button to know it by'
+                    continue
+                out['observed'] = {k: run_plan[k] for k in ('start', 'screen', 'expect') if k in run_plan}
+            _criterion(one, bundle, entry, run_plan, action, why, driver, seen, out, paths, result['unnamed'])
+        except Stopped:
+            raise
+        except Exception as e:  # one that fails leaves the others
+            out['verdict'], out['reason'] = verdict.UNSURE, why or str(e) or type(e).__name__
+    findings.explore(one, bundle, one.cfg, paths, one.out, seen)
+
+
+def _criterion(one, bundle, entry, run_plan, action, why, driver, seen, out, paths, unnamed) -> None:
+    driver.begin(entry.get('goal') or '', action)
+    told, traces = len(driver.instructions), []
+    answer = observe.criterion(one, bundle, run_plan, driver=driver, traces=traces,
+                               shoot=lambda read: seen.visit(one, read['elements']))
+    if why:
+        problem = next((t['problem'] for t in traces if t['problem']), None)
+        answer = {'verdict': verdict.UNSURE, 'evidence': [], 'screenshot': answer['screenshot'],
+                  'reason': why + (f'; its screen was not reached: {problem}' if problem else '')}
+    out.update(answer)
+    shot = out['screenshot']
+    for trace in traces:
+        seen.findings.trace(trace, run_plan, shot)
+    for screen, text in driver.instructions[told:]:
+        seen.findings.instruction(screen, text, shot)
+    if not traces:
+        return
+    out['steps'] = [{'phase': s['phase'], 'step': s['step'], 'done': s['done']} for s in traces[0]['steps']]
+    for s in traces[0]['steps']:
+        sel = verdict.target(s['step'])
+        if sel:
+            state, index = verdict.match(s['read'], sel)
+            element = s['read']['elements'][index] if index is not None else None
+            if element and not element.get('id'):
+                name = (f'{element.get("type")} {element.get("label")!r} on '
+                        f'{findings.screen_name(s["read"]["elements"])!r}')
+                if name not in unnamed:
+                    unnamed.append(name)
+    # every screen on the way is explored, whether or not the starting state was confirmed
+    done = [s['step'] for s in traces[0]['steps'] if s['phase'] == 'go' and s['done']]
+    for n in range(1, len(done) + 1):
+        if done[:n] not in paths:
+            paths.append(done[:n])
+
+
+def _conclude(result, entries, reasons, driver, seen, budget, ask) -> None:
+    """Looking at the screenshots needs no simulator."""
+    pictures = [e for e in entries if e.get('picture') is True and e['id'] not in reasons]
+    if seen.shots:
+        looked = findings.look(budget, ask, seen.shots, pictures)
+        for f in looked['findings']:
+            seen.findings.add(**f)
+        for screen, text in looked['instructions']:
+            seen.findings.instruction(screen, text)
+        for out in result['criteria']:
+            out['opinion'] = looked['notes'].get(out['id'])
+        result['problems'] += [f'not looked at: {s}' for s in looked['not_looked']]
+    result['findings'] = seen.findings.listed()
+    result['problems'] += seen.skipped

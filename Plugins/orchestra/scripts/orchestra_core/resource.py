@@ -362,6 +362,14 @@ def _lease_path(machine_dir: Path, lease_id: str) -> Path | None:
     return _slot_dir(machine_dir, found.group(1)) / f"{lease_id}.json" if found else None
 
 
+def lease_owner(machine_dir: Path, lease_id: str) -> str | None:
+    """Who holds a lease; None when there is no such lease. SlotError on an id that is not one."""
+    path = _lease_path(machine_dir, lease_id)
+    if path is None:
+        raise SlotError(f"not a lease id: {lease_id!r}")
+    return (_read_lease(path) or {}).get("owner")
+
+
 def release(machine_dir: Path, lease_id: str) -> bool:
     """Give a slot back. False when there was nothing to release."""
     path = _lease_path(machine_dir, lease_id)
@@ -417,7 +425,8 @@ def renew_owner(machine_dir: Path, owner: str, lease_s: int = 1800, now: float |
 
 
 def wait_for_slot(machine_dir: Path, cls: str, owner: str, cap: int, lease_s: int, wait_s: float, check=None,
-                  poll: float = POLL_S, sleep=time.sleep, clock=time.monotonic) -> tuple[str | None, str, float]:
+                  poll: float = POLL_S, sleep=time.sleep, clock=time.monotonic,
+                  pid: int | None = None) -> tuple[str | None, str, float]:
     """Poll for a slot every `poll` seconds up to `wait_s`. Returns (lease id or None, why not, seconds waited).
     `check` is a function returning load reasons (empty = fine). May raise SlotError."""
     started = clock()
@@ -425,7 +434,7 @@ def wait_for_slot(machine_dir: Path, cls: str, owner: str, cap: int, lease_s: in
         reasons = list(check()) if check else []
         reason = "; ".join(reasons)
         if not reasons:
-            lease = acquire(machine_dir, cls, owner, cap, lease_s)
+            lease = acquire(machine_dir, cls, owner, cap, lease_s, pid)
             if lease:
                 return lease, "", round(clock() - started, 1)
             n = active_count(machine_dir, cls)

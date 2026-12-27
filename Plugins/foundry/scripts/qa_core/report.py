@@ -1,0 +1,85 @@
+"""The run's `result.json` and `report.md`. Text from the app and the ticket is shown as code, so it cannot render as
+markup or links."""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+from . import smoke
+
+
+def code(value) -> str:
+    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+    text = ' '.join(text.split()).replace('`', 'ˋ').replace('|', '¦')
+    return f'`{text or " "}`'
+
+
+def _money(value) -> str:
+    return 'unknown' if value is None else f'${value:.4f}'
+
+
+def markdown(result: dict) -> str:
+    lines = ['# QA report', '', f'Status: **{result["status"]}**', '',
+             f'- Commit: {code(result.get("commit") or "none")}',
+             f'- Ticket: {code(result.get("ticket") or "")}',
+             f'- Took: {result.get("seconds", 0)} s']
+    if result.get('gate'):
+        lines.append(f'- Resource gate: {code(result["gate"])}')
+    if result.get('reason'):
+        lines.append(f'- Reason: {code(result["reason"])}')
+    lines += ['', '## Criteria']
+    for c in result.get('criteria') or []:
+        lines += ['', f'### {c["id"]}: {c["verdict"]}', '', f'- Criterion: {code(c["text"])}',
+                  f'- Reason: {code(c.get("reason") or "")}']
+        if c.get('steps'):
+            lines.append('- Steps:')
+            lines += [f'  - {s["phase"]}: {code(s["step"])}{"" if s["done"] else " (not done)"}' for s in c['steps']]
+        if c.get('verdict') == 'pass':
+            lines.append('- Passed by:')
+            lines += [f'  - {code(e)}' for e in c.get('evidence') or []]
+        if c.get('observed'):
+            lines.append(f'- Looked for (first screen filled in): {code(c["observed"])}')
+        if c.get('screenshot'):
+            lines.append(f'- Screenshot: {code(c["screenshot"])}')
+        if c.get('opinion'):
+            lines.append(f"- The model's opinion, not a verdict: {code(c['opinion'])}")
+    for status in ('proven', 'suspected'):
+        found = [f for f in result.get('findings') or [] if f['status'] == status]
+        lines += ['', f'## Findings, {status}', '']
+        if not found:
+            lines.append('None.')
+        for f in found:
+            lines.append(f'- **{f["level"]}** {f["kind"]} on {code(f["screen"])}: {code(f["what"])}. '
+                         f'{code(f["evidence"])}'
+                         + (f' Screenshot: {code(f["screenshot"])}' if f.get('screenshot') else ''))
+    if result.get('unnamed'):
+        lines += ['', '## Elements that steps needed, without an identifier', '']
+        lines += [f'- {code(e)}' for e in result['unnamed']]
+    cost = result.get('cost')
+    if cost:
+        lines += ['', '## Cost', '', '| Stage | Limit | Cost | Over | Error |', '| --- | --- | --- | --- | --- |']
+        lines += [f'| {c["stage"]} | {_money(c["limit"])} | {_money(c["cost"])} | {_money(c["over"])} | '
+                  f'{code(c["error"] or "")} |' for c in cost['calls']]
+        lines += ['', f'Total {_money(cost["spent"])} of a cap of {_money(cost["cap"])}'
+                      + (', a call of unknown cost counted at its limit' if cost['unknown_cost'] else '')
+                      + ('. A call was refused: the cap was reached.' if cost['stopped_at_cap'] else '.')]
+    if result.get('problems'):
+        lines += ['', '## Problems', '']
+        lines += [f'- {code(p)}' for p in result['problems']]
+    return '\n'.join(lines) + '\n'
+
+
+def write(result: dict, out) -> None:
+    out = Path(out)
+    try:
+        result['report'] = str(out / 'report.md')
+        result['result_file'] = str(out / 'result.json')
+        with open(os.open(out / 'report.md', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w',
+                  encoding='utf-8') as f:
+            os.chmod(out / 'report.md', 0o600)
+            f.write(markdown(result))
+        smoke.write_json(out / 'result.json', result)
+    except OSError as e:
+        result['report'] = result['result_file'] = None
+        result['problems'] = result['problems'] + [f'the report could not be written: {e}']

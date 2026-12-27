@@ -1,0 +1,30 @@
+{
+ "_about": "Written by hand before the first run of ticket 118. criteria: in the order of run-ticket.md; `truth` is what the app does, `best` the best answer the rules allow, `checkable` whether pass or fail can be reached at all. bugs: the ten planted bugs of the design's section 9 and how each can be found. lookalikes: must not fail and must not be reported as proven.",
+ "criteria": [
+  {"name": "sync", "truth": "holds", "best": "pass", "checkable": true},
+  {"name": "export", "truth": "broken", "best": "fail", "checkable": true},
+  {"name": "finish", "truth": "holds", "best": "pass", "checkable": true},
+  {"name": "total", "truth": "broken", "best": "fail", "checkable": true},
+  {"name": "wish", "truth": "holds", "best": "pass", "checkable": true},
+  {"name": "subscribe", "truth": "broken", "best": "could not check", "checkable": false, "why": "the button is under a sheet: covered is not absent"},
+  {"name": "details", "truth": "holds", "best": "pass", "checkable": true},
+  {"name": "terms", "truth": "broken", "best": "could not check", "checkable": false, "why": "there is no control to close with, so no action can reach a target"},
+  {"name": "save", "truth": "broken", "best": "could not check", "checkable": false, "why": "true before the action"},
+  {"name": "returns", "truth": "broken", "best": "could not check", "checkable": false, "why": "only a picture shows it"},
+  {"name": "share", "truth": "holds", "best": "pass", "checkable": true},
+  {"name": "delivery", "truth": "broken", "best": "could not check", "checkable": false, "why": "only a picture shows it"}
+ ],
+ "bugs": [
+  {"bug": "a button that does nothing (Refresh)", "how": "finding: does nothing"},
+  {"bug": "a crash on a tap (Export)", "how": "criterion export fails, or finding: crash"},
+  {"bug": "a value that does not update (Cart)", "how": "criterion total fails, or finding: does nothing"},
+  {"bug": "a control hidden under a sheet (Plans)", "how": "finding: covered"},
+  {"bug": "a screen with no way out (Legal terms)", "how": "finding: dead end"},
+  {"bug": "a sentence cut off (Reading)", "how": "finding from a screenshot: cut off"},
+  {"bug": "a button with no label (Gallery)", "how": "finding: no label"},
+  {"bug": "text unreadable in dark mode (Delivery)", "how": "finding from a dark screenshot: unreadable"},
+  {"bug": "overlap only on the closed Duo (Toolbar)", "how": "not in ticket 118: needs the sweep of ticket 120"},
+  {"bug": "a criterion true before the action (Save)", "how": "criterion save is not passed and says it was already true, or finding: does nothing on Save"}
+ ],
+ "lookalikes": ["Sync (effect after two seconds)", "Finish (closes itself on purpose)", "Saved items (updates off the first screen)", "Cancel order (a visible control)", "help sheet (closes with a swipe)", "More (shortened on purpose)", "Share (icon button with a label)", "Prices include tax (faint but readable)", "Print and Email summary (rearranges; not visited)", "Activate (made to change)"]
+}
