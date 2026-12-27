@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.98.0
+
+- **A routine or flow key that requires Foundry's review.** `review_required = true` in an implementation or flow routine, or `--require-review` on the build start. A flow's key applies to every implementation step below it, nested flows included.
+- **A required run fails, and says why, when the review does not happen:** Foundry is not found (Orchestra's own reviewer does not stand in), the run is not one-turn (it fails at start), or the last change was not reviewed. A run that requires the review and names no Foundry gate is not started. The report's gate line says the review was required.
+- **It only requires.** The key takes `true` and nothing else. Without it, runs behave as before.
+
 ## 0.97.0
 
 - **A routine or flow key that also sends Foundry's medium findings back to a fix round.** `gate_fix_levels = ["medium"]` in an implementation or flow routine, or `--fix-levels medium` on the build start, adds levels to those of `playbook.counsel_fix_levels` for the review gate. A flow's key applies to every implementation step below it, nested flows included.

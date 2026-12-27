@@ -317,14 +317,15 @@ def start(data_dir: Path, session_id: str, project: Path, argv: list[str], setti
 
 BUILD_USAGE = ("Usage: /foundry:implement --rules <file> | --routine <name> [--job <file>] [--files a,b] [--rules <file>]; "
                "options [--root <dir>] [--max-rounds <n>] [--max-usd <dollars>] [--confirm-step-up] "
-               "[--check-timeout <seconds>] [--counsel <routine>] [--owns enforce] [--fix-levels <level,level>]")
+               "[--check-timeout <seconds>] [--counsel <routine>] [--owns enforce] [--fix-levels <level,level>] "
+               "[--require-review]")
 
 
 def parse_build_args(argv: list[str]) -> dict:
     opts = {"rules": None, "root": None, "max_rounds": None, "check_timeout": None, "counsel": None,
              "routine": None, "job": None, "files": None, "max_usd": None, "confirm_step_up": False, "owns": None,
-             "fix_levels": None}
-    names = {"--max-usd": "max_usd", "--rules": "rules", "--root": "root", "--max-rounds": "max_rounds", "--check-timeout": "check_timeout",
+             "fix_levels": None, "require_review": False}
+    names ={"--max-usd": "max_usd", "--rules": "rules", "--root": "root", "--max-rounds": "max_rounds", "--check-timeout": "check_timeout",
              "--counsel": "counsel", "--routine": "routine", "--job": "job", "--files": "files", "--owns": "owns",
              "--fix-levels": "fix_levels"}
     i = 0
@@ -333,6 +334,10 @@ def parse_build_args(argv: list[str]) -> dict:
         key, value = None, None
         if a == "--confirm-step-up":
             opts["confirm_step_up"] = True
+            i += 1
+            continue
+        if a == "--require-review":
+            opts["require_review"] = True
             i += 1
             continue
         if a in names and i + 1 < len(argv):
@@ -485,6 +490,11 @@ def start_build(data_dir: Path, session_id: str, cwd: Path, argv: list[str], set
     if routine_info:
         state["routine"] = routine_info
     counsel = opts["counsel"] or rules.get("counsel_routine")
+    review_required = opts["require_review"] or routine.get("review_required", False)
+    if review_required and not counsel:
+        raise PlaybookError("The run could not start: it requires Foundry's review and names no Foundry gate. Add "
+                            "'foundry <routine>' under the rules file's '## Review gate' or as the routine's "
+                            "review_gate, or give --counsel <routine>.")
     if counsel:
         if not re.fullmatch(r"[A-Za-z0-9_.-]+", counsel):
             raise PlaybookError(f"--counsel needs a Foundry routine name, not {counsel!r}.")
@@ -492,6 +502,8 @@ def start_build(data_dir: Path, session_id: str, cwd: Path, argv: list[str], set
         state["gate"] = {"routine": counsel,
                          "fix_levels": gate_fix_levels(settings, routine.get("gate_fix_levels", []), opts["fix_levels"]),
                          "runs": [], "fell_back": None}
+        if review_required:
+            state["gate"]["required"] = True
         # a fix the gate asked for is reviewed again by the gate, so the gate may run more than once
         state["max_reviews"] = max(state["max_reviews"], settings.get("playbook.counsel_max_reviews", 3))
     elif routine.get("review") == "skip":
@@ -935,6 +947,10 @@ def _finish(state: dict, outcome: str) -> None:
                    else f"changed files outside what {result['persona']} owns")
             if f"; failed: {why}" not in outcome:
                 outcome += f"; failed: {why}"
+    missing = review_missing(state)
+    checks = state.get("checks")
+    if missing and checks and checks[-1]["ok"] and REQUIRED_REVIEW not in outcome:
+        outcome += f"; failed: {REQUIRED_REVIEW} {missing}"  # appended, for the same reason
     state["done"] = True
     state["outcome"] = outcome
     state["finished"] = _now()
@@ -1136,6 +1152,23 @@ def change_review_prompt(state: dict, data_dir: Path | None) -> str:
 # ------------------------------------------------------------------ final report
 
 
+REQUIRED_REVIEW = "the Foundry review this run requires"
+
+
+def review_missing(state: dict) -> str | None:
+    """For a run that requires Foundry's review: what is missing of it, said after REQUIRED_REVIEW; else None."""
+    g = state.get("gate")
+    if not g or not g.get("required"):
+        return None
+    if g.get("fell_back"):
+        return f"did not run ({g['fell_back']})"
+    if not g["runs"]:
+        return "never ran"
+    if state.get("changed_since_review"):
+        return "did not cover the last change"
+    return None
+
+
 def passed(state: dict) -> bool:
     """The run finished, its last check passed and no reviewer issue was left without a fix round."""
     if not state.get("done") or not state.get("checks") or not state["checks"][-1]["ok"]:
@@ -1143,6 +1176,8 @@ def passed(state: dict) -> bool:
     if state.get("aborted"):
         return False  # an agent, the gate or the runner failed: a stage the run needed never finished
     if state.get("owns_result", {}).get("failed"):
+        return False
+    if review_missing(state):
         return False
     g = state.get("gate")
     if g and not g.get("fell_back") and g["runs"] and g["runs"][-1].get("blocking"):
@@ -1282,18 +1317,23 @@ def gate_report_lines(state: dict) -> list[str]:
     g = state.get("gate")
     if not g:
         return []
+    required = " (required)" if g.get("required") else ""
     if g.get("fell_back"):
+        if required:
+            return [f"Review gate: Foundry {g['routine']}{required} did not run ({g['fell_back']}); the run fails."]
         return [f"Review gate: Foundry {g['routine']} did not run ({g['fell_back']}); Orchestra's own reviewer "
                 "reviewed the change instead."]
     if not g["runs"]:
-        return [f"Review gate: Foundry {g['routine']}: never ran"]
+        return [f"Review gate: Foundry {g['routine']}{required}: never ran"]
     last = g["runs"][-1]
     counts = last.get("counts") or {}
     fixed = sum(len(r.get("blocking", [])) for r in g["runs"][:-1])
-    lines = [f"Review gate: Foundry {g['routine']}, {len(g['runs'])} review(s), last {last['run_id']}: "
+    lines = [f"Review gate: Foundry {g['routine']}{required}, {len(g['runs'])} review(s), last {last['run_id']}: "
              + ("passed" if not last.get("blocking") else "still blocked")
              + (f" after fixing {fixed} finding(s)" if fixed else ""),
              "  Left in the last review: " + ", ".join(f"{lv} {counts.get(lv, 0)}" for lv in LEVELS)]
+    if required and state.get("changed_since_review"):
+        lines.append("  The last change was not reviewed, and this run requires the review.")
     for lv in LEVELS:
         if lv in g["fix_levels"] and not last.get("blocking"):
             continue

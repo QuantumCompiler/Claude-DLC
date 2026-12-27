@@ -638,6 +638,47 @@ class BuildStepTest(FlowCase):
         self.assertEqual(modes, ["draft"])
         self.assertEqual(self.levels(state, "build"), ["critical"])
 
+    def build_without_foundry(self, name: str) -> tuple[dict, list[str]]:
+        """Run flow `name` with Foundry not installed. Returns the flow's state and the stages its build ran."""
+        modes: list[str] = []
+
+        def agent(agent, prompt, cwd, model, log_path):
+            modes.append(log_path.stem.split("-", 2)[2])  # agent-<n>-<mode>.err
+            if modes[-1] == "review":
+                return "VERDICT: pass\nISSUES:\nnone", f"h{len(modes)}"
+            (Path(cwd) / "Sources" / "Sampler.swift").write_text("struct Sampler { var clamp = false }\n")
+            return "FILES:\n- Sources/Sampler.swift: added clamp", f"h{len(modes)}"
+
+        with unittest.mock.patch.object(runner, "gate_available", return_value=False):
+            state = self.run_flow(name, drive_fn=functools.partial(runner.drive, agent_fn=agent,
+                                                                   spent_fn=lambda st: Decimal(0)))
+        return state, modes
+
+    def test_a_flows_required_review_reaches_through_a_nested_flow(self):
+        self.gated_routines()
+        self.routine("outer", HEAD + 'review_required = true\n[[step]]\nid = "sub"\nrun = "inner"\n')
+        state, modes = self.build_without_foundry("outer")
+        self.assertEqual(state["status"], "fail")
+        self.assertEqual(modes, ["draft"])  # Orchestra's own reviewer never runs
+        node = self.node(state, "sub/build")
+        self.assertEqual(node["status"], "fail")
+        self.assertIn("the Foundry review this run requires did not run", node["note"])
+
+    def test_without_the_key_a_flows_build_falls_back_as_before(self):
+        self.gated_routines()
+        state, modes = self.build_without_foundry("inner")
+        self.assertEqual(state["status"], "pass", flows.report_text(state))
+        self.assertEqual(modes, ["draft", "review"])
+
+    def test_a_flows_required_review_fails_a_step_with_no_gate(self):
+        self.gated_routines()
+        self.routine("clamp", 'check = ["true"]\ninventory = "skip"\n')
+        inner = (self.data / "routines" / "inner.toml").read_text()
+        self.routine("strict", inner.replace(HEAD, HEAD + "review_required = true\n"))
+        state, modes = self.build_without_foundry("strict")
+        self.assertEqual(modes, [])
+        self.assertIn("names no Foundry gate", self.node(state, "build")["note"])
+
     def test_a_build_that_does_not_pass_fails_the_step(self):
         self.routine("clamp", 'check = ["false"]\ninventory = "skip"\nreview = "skip"\n')
         self.routine("ship", flow_of('id = "build"\nrun = "clamp"\ninput = { job = "j.md", files = "Sources/Sampler.swift" }'))
