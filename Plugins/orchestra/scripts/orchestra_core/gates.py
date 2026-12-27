@@ -562,8 +562,12 @@ def _written(event: dict, cwd) -> list[str]:
         return [_real(str(path), cwd)] if path else []
     if event["tool"] != "Bash":
         return []
+    command = str(data.get("command", ""))
+    certain = _sibling("proven").written(command, str(cwd))
+    if certain is not None:
+        return certain  # the whole command is understood, quoting and variables included
     found, here = [], str(cwd)
-    for step in _SEGMENTS.split(scrub_text(str(data.get("command", "")))):
+    for step in _SEGMENTS.split(scrub_text(command)):
         words = _tokens(step)
         if len(words) == 2 and words[0] == "cd":
             here = _real(words[1], here)
