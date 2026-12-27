@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.10.0
+
+- **The page's other three views.** Feedback shows the digests, newest first, with any text that read as an instruction marked as not followed. Strategy shows the strategy beside its priorities, and the roadmap. Launch shows each release, led by its results, with its drafts marked "draft, not sent". The hub still shows the simple page.
+- Dates in the Research list stay on one line.
+
 ## 1.9.0
 
 - **The page's first two views.** Compass's own page shows specs with their last review and research with sources, with the list beside the open document. Feedback, Strategy and Launch say they are not built yet. The hub still shows the simple page.
