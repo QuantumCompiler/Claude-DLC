@@ -2,16 +2,32 @@
 """Run this repository's checks on this computer, on a clean copy of one commit merged with the current main.
 
     ci.py run <pull request number | commit sha> [--main SHA] [--jobs N] [--home DIR] [--repo DIR]
-              [--orchestra-data DIR]
+              [--orchestra-data DIR] [--no-mark]
+    ci.py verify <pull request number> [--repo DIR] [--home DIR]
+    ci.py install [--repo DIR]
 
-Exit codes: 0 pass, 1 some check is not a pass, 2 refused or could not run at all.
-Everything happens in a run folder of its own: the working files of --repo are never read or written, nothing is
-merged into anything real, nothing is pushed or approved. A pull request from another repository is refused.
+Exit codes: 0 pass, 1 not a pass, 2 refused, interrupted or could not run at all.
+
+run: everything happens in a run folder of its own. The working files of --repo are never read or written. A pull
+request from another repository is refused. After a finished run it posts ONE commit status on the checked head
+commit, with the user's own gh: context `local-ci`, state success or failure, and a count such as `6/6 checks passed`
+(nothing else). Nothing is posted with --main, with --no-mark or after an interrupt, and a success is posted only by a
+ci.py that equals scripts/ci.py of the main that was checked.
+
+verify: passes only if a saved result of the pull request's newest head, merged with the current origin/main, passed.
+It reads no commit status and posts nothing.
+
+install: fast-forwards the main checkout's branch main to origin's, and leaves uncommitted, untracked and submodule
+changes as they are.
+
+This script never merges a pull request, never pushes and never approves.
 """
 from __future__ import annotations
 
 import argparse
+import contextlib
 import getpass
+import hashlib
 import itertools
 import json
 import os
@@ -33,6 +49,10 @@ GATE_RETRY = 30     # seconds between two requests for a resource slot
 GATE_LIMIT = 1200   # seconds a step waits for a slot before its check is an error
 ORCHESTRA = Path(__file__).resolve().parents[1] / "Plugins/orchestra/scripts/orchestra.py"
 GITHUB_USED = "GitHub used Linux, Python 3.12 and Node 22"
+SELF = Path(__file__).read_bytes()  # the code that is running, read once, before anything can change the file
+MARK = "local-ci"   # the context of the commit status
+BENCH = re.compile(r"bench/([^ ]*/)?run\.(sh|py)")
+SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 
 
 # ---------------------------------------------------------------------------------------------- the checks
@@ -231,6 +251,30 @@ def resolve_commit(clone: Path, sha: str) -> str:
     if not any(line.strip().startswith("origin/") for line in branches):
         raise Refused(f"commit {sha} is on no branch of origin (a commit from a fork is not run)")
     return head
+
+
+def is_mains_script(clone: Path, main: str) -> bool:
+    """Whether the running ci.py is, byte for byte, scripts/ci.py of that main commit. Missing there: no."""
+    argv = ["git", "-c", "core.hooksPath=/dev/null", "--no-replace-objects", "-C", str(clone),
+            "cat-file", "blob", f"{main}:scripts/ci.py"]
+    try:
+        done = subprocess.run(argv, env=_own_env(), stdin=subprocess.DEVNULL, capture_output=True, timeout=900)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return done.returncode == 0 and done.stdout == SELF
+
+
+def post_mark(clone: Path, head: str, state: str, description: str) -> str | None:
+    """Put the one commit status on `head`. gh fills {owner}/{repo} from the clone's remote. The error, or None."""
+    argv = ["gh", "api", "--method", "POST", "repos/{owner}/{repo}/statuses/" + head,
+            "-f", f"state={state}", "-f", f"context={MARK}", "-f", f"description={description}"]
+    try:
+        done = _command(argv, cwd=clone)
+    except Refused as exc:
+        return str(exc)
+    if done.returncode:
+        return done.stderr.strip() or f"gh exit code {done.returncode}"
+    return None
 
 
 # -------------------------------------------------------------------------------------- the checks' processes
@@ -519,8 +563,10 @@ def run_checks(selected: list, ctx: Context, jobs: int) -> dict:
             _, pending = wait(pending, timeout=0.2)
     except KeyboardInterrupt:
         _ignore_signals()
-        print("interrupted: stopping the checks", file=sys.stderr)
         ctx.procs.kill_all()
+        with contextlib.suppress(OSError):  # after a hangup there may be no terminal to write to
+            print("interrupted: stopping the checks", file=sys.stderr)
+        raise  # an interrupted run has no result, whatever its finished checks said
     finally:
         pool.shutdown(wait=True, cancel_futures=True)
     return {name: f.result() for f, name in futures.items() if f.done() and not f.cancelled() and not f.exception()}
@@ -529,13 +575,14 @@ def run_checks(selected: list, ctx: Context, jobs: int) -> dict:
 # ------------------------------------------------------------------------------------------------ one run
 
 def _interrupt(signum, frame):
+    _ignore_signals()  # a second signal must not stop the cleanup
     raise KeyboardInterrupt
 
 
 def _ignore_signals() -> None:
     if threading.current_thread() is threading.main_thread():
-        signal.signal(signal.SIGINT, signal.SIG_IGN)
-        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        for number in SIGNALS:
+            signal.signal(number, signal.SIG_IGN)
 
 
 def remove_run_folder(folder: Path) -> None:
@@ -556,6 +603,28 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def _places(args) -> tuple:
+    """(repo, home) of `run` and `verify`."""
+    repo = Path(args.repo).resolve() if args.repo else Path(__file__).resolve().parents[1]
+    home = Path(args.home or os.environ.get("CLAUDE_DLC_CI_HOME") or "~/.cache/claude-dlc-ci").expanduser().resolve()
+    if home.is_relative_to(repo):
+        raise Refused("--home is inside the repository, and nothing is written there")
+    return repo, home
+
+
+@contextlib.contextmanager
+def temporary_clone(url: str):
+    """(run folder, a clone of `url` in it). The folder is removed afterwards, whatever happens."""
+    run = Path(os.path.realpath(tempfile.mkdtemp(prefix="ci-")))
+    try:
+        clone = run / "r"
+        git_out(run, "clone", "--quiet", "--", url, str(clone))
+        yield run, clone
+    finally:
+        _ignore_signals()
+        remove_run_folder(run)
+
+
 def cmd_run(args) -> int:
     is_number = re.fullmatch(r"[0-9]{1,6}", args.target)
     if not is_number and not re.fullmatch(r"[0-9a-fA-F]{7,40}", args.target):
@@ -564,19 +633,12 @@ def cmd_run(args) -> int:
         raise Refused(f"--main {args.main!r} is not a commit sha")
     if args.jobs < 1:
         raise Refused("--jobs must be 1 or more")
-    repo = Path(args.repo).resolve() if args.repo else Path(__file__).resolve().parents[1]
-    home = Path(args.home or os.environ.get("CLAUDE_DLC_CI_HOME") or "~/.cache/claude-dlc-ci").expanduser().resolve()
-    if home.is_relative_to(repo):
-        raise Refused("--home is inside the repository, and nothing is written there")
+    repo, home = _places(args)
     installed = Path.home() / ".claude/plugins/data/orchestra-orchestra-local"
     data = (Path(args.orchestra_data).expanduser().resolve() if args.orchestra_data
             else installed if installed.is_dir() else home / "orchestra-data")
-    url = origin_url(repo)
 
-    run = Path(os.path.realpath(tempfile.mkdtemp(prefix="ci-")))
-    try:
-        clone = run / "r"
-        git_out(run, "clone", "--quiet", "--", url, str(clone))
+    with temporary_clone(origin_url(repo)) as (run, clone):
         number = int(args.target) if is_number else None
         head = resolve_pull_request(clone, number) if is_number else resolve_commit(clone, args.target)
         tip = commit_of(clone, "refs/remotes/origin/main")
@@ -586,20 +648,29 @@ def cmd_run(args) -> int:
         if git(clone, "merge-base", "--is-ancestor", head, main).returncode == 0:
             raise Refused(f"{head[:12]} is already in main {main[:12]}: there is nothing to check")
         return check_merge(args, repo, data, home, run, clone, number, head, main)
-    finally:
-        _ignore_signals()
-        remove_run_folder(run)
 
 
 def check_merge(args, repo, data, home, run, clone, number, head, main) -> int:
-    logs = home / "logs" / f"{head[:12]}-{main[:12]}-{os.getpid()}"
-    logs.mkdir(parents=True, exist_ok=True)
+    (home / "logs").mkdir(parents=True, exist_ok=True)
+    logs = Path(tempfile.mkdtemp(prefix=f"{head[:12]}-{main[:12]}-", dir=home / "logs"))  # never another run's
     (home / "npm-cache").mkdir(exist_ok=True)
     record = {"state": "running", "result": "incomplete", "head": head, "main": main, "pr": number,
               "selected": [], "checks": [], "changed": 0, "versions": {}, "started": _now(), "finished": None,
-              "logs": str(logs)}
-    save_result(home, record)  # over any older result: a run that dies leaves no old pass
+              "logs": str(logs), "by_mains_script": False}
+    try:
+        save_result(home, record)  # over any older result: a run that dies leaves no old pass
+        return _check(args, repo, data, home, run, clone, record, logs)
+    except KeyboardInterrupt:
+        _ignore_signals()
+        current = load_result(home, head, main)
+        if current is None or current.get("logs") == record["logs"]:  # another run's result is its own
+            save_result(home, {**record, "state": "interrupted", "result": "incomplete", "finished": _now()})
+        raise
 
+
+def _check(args, repo, data, home, run, clone, record, logs) -> int:
+    head, main = record["head"], record["main"]
+    record["by_mains_script"] = is_mains_script(clone, main)  # asked before any check's code has run
     changed = [f for f in git_out(clone, "diff", "--name-only", "--no-renames", "-z",
                                   f"{main}...{head}").split("\0") if f]
     record["changed"] = len(changed)
@@ -634,7 +705,146 @@ def check_merge(args, repo, data, home, run, clone, number, head, main) -> int:
     record.update(state="done", result=result, selected=selected, checks=checks, finished=_now())
     save_result(home, record)
     report(selected, checks, logs, head, main, result)
+    mark(args, clone, record)
     return 0 if result == "pass" else 1
+
+
+def mark(args, clone: Path, record: dict) -> None:
+    """Post the finished run's status, or say why not. The result and the exit code are not changed."""
+    result = record["result"]
+    if args.no_mark:
+        print("no mark posted: --no-mark")
+    elif args.main:
+        print("no mark posted: --main was given")
+    elif result == "pass" and not record["by_mains_script"]:
+        print(f"no mark posted: this ci.py is not scripts/ci.py of main {record['main'][:12]}, "
+              "so it may not post a success")
+    else:
+        good = sum(c["status"] == "pass" for c in record["checks"])
+        count = f"{good}/{len(record['selected'])} checks passed" if record["selected"] else "0 checks apply"
+        state = "success" if result == "pass" else "failure"
+        error = post_mark(clone, record["head"], state, count)
+        if error:
+            print(f"warning: THERE IS NO MARK on the commit; the run's result is still {result}: {error}",
+                  file=sys.stderr)
+        else:
+            print(f"mark posted: {MARK} {state}, {count}")
+
+
+# ------------------------------------------------------------------------------------------------- verify
+
+def cmd_verify(args) -> int:
+    if not re.fullmatch(r"[0-9]{1,6}", args.number):
+        raise Refused(f"{args.number!r} is not a pull request number")
+    repo, home = _places(args)
+    with temporary_clone(origin_url(repo)) as (_, clone):
+        head = resolve_pull_request(clone, int(args.number))
+        main = commit_of(clone, "refs/remotes/origin/main")
+        if not is_mains_script(clone, main):
+            raise Refused(f"this ci.py is not scripts/ci.py of main {main[:12]}, so it accepts no pass")
+    saved = load_result(home, head, main)
+    if saved is None:
+        why = "there is no result for this head with this main"
+    elif not passed(saved):
+        why = "the saved result is not a pass"
+    elif saved.get("by_mains_script") is not True:
+        why = "the saved result was not made by main's ci.py"
+    else:
+        print(f"verified: head {head[:12]} passed, merged with main {main[:12]}")
+        return 0
+    print(f"not verified: head {head[:12]}, main {main[:12]}: {why}")
+    return 1
+
+
+# ------------------------------------------------------------------------------------------------ install
+
+def process_list() -> list | None:
+    """The command line of every process, or None when it cannot be read."""
+    try:
+        done = subprocess.run(["ps", "-axww", "-o", "command="], stdin=subprocess.DEVNULL, capture_output=True,
+                              text=True, errors="replace", timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    lines = done.stdout.splitlines()
+    return lines if done.returncode == 0 and lines else None
+
+
+def main_checkout(repo: Path) -> Path:
+    first = git_out(repo, "worktree", "list", "--porcelain").split("\n\n")[0].splitlines()
+    if not first or not first[0].startswith("worktree ") or "bare" in first:
+        raise Refused(f"{repo} has no main checkout")
+    top = Path(first[0][len("worktree "):])
+    if git(top, "symbolic-ref", "--quiet", "HEAD").stdout.strip() != "refs/heads/main":
+        raise Refused(f"the main checkout {top} does not have branch main checked out")
+    return top
+
+
+def _digest(path: Path) -> str:
+    """What is at `path` now. A repository inside (a submodule): its HEAD and its own changes."""
+    if path.is_symlink():
+        return f"link {os.readlink(path)}"
+    if path.is_file():
+        found = hashlib.sha256()
+        with open(path, "rb") as back:
+            for block in iter(lambda: back.read(1 << 20), b""):
+                found.update(block)
+        return f"file {path.stat().st_mode:o} {found.hexdigest()}"
+    if not path.is_dir():
+        return "missing"
+    if not (path / ".git").exists():
+        return "folder"
+    head = git(path, "rev-parse", "--verify", "--quiet", "HEAD").stdout.strip()
+    return f"repository {head} {json.dumps(snapshot(path), sort_keys=True)}"
+
+
+def snapshot(top: Path) -> dict:
+    """path -> state, of every uncommitted, untracked and submodule change."""
+    status = git_out(top, "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all",
+                     "--ignore-submodules=none")
+    index = {}
+    for entry in git_out(top, "ls-files", "--stage", "-z").split("\0"):
+        if entry:
+            staged, name = entry.split("\t", 1)
+            index.setdefault(name, []).append(staged)
+    found = {}
+    for entry in status.split("\0"):
+        if not entry:
+            continue
+        code, name = entry[:2], entry[3:]
+        state = _digest(top / name)
+        if not state.startswith("repository "):  # a fast-forward may move a submodule's pointer, not its folder
+            state = f"{code} {index.get(name)} {state}"
+        found[name] = state
+    return found
+
+
+def cmd_install(args) -> int:
+    repo = Path(args.repo).resolve() if args.repo else Path(__file__).resolve().parents[1]
+    top = main_checkout(repo)
+    running = process_list()
+    if running is None:
+        raise Refused("the running processes cannot be read, so a bench may be running")
+    if any(BENCH.search(line) for line in running):
+        raise Refused("a bench is running")
+    before = snapshot(top)
+    old = git_out(top, "rev-parse", "HEAD").strip()
+    git_out(top, "fetch", "--quiet", "--no-recurse-submodules", "origin", "refs/heads/main")
+    tip = git_out(top, "rev-parse", "--verify", "FETCH_HEAD^{commit}").strip()
+    done = git(top, "-c", "submodule.recurse=false", "merge", "--quiet", "--ff-only", "--no-autostash",
+               "--no-overwrite-ignore", tip)
+    new = git_out(top, "rev-parse", "HEAD").strip()
+    after = snapshot(top)
+    # a submodule whose HEAD main now points at no longer shows in status, so it is looked up on disk
+    differs = sorted(name for name, state in before.items()
+                     if after.get(name) != state and not (name not in after and _digest(top / name) == state))
+    if differs:
+        print(f"install: these changes are not as they were before ({old[:12]} -> {new[:12]}): "
+              + ", ".join(differs), file=sys.stderr)
+        return 2
+    if done.returncode:
+        raise Refused(f"main cannot be fast-forwarded, nothing was changed: {done.stderr.strip()}")
+    print(f"already up to date at {new[:12]}" if new == old else f"main: {old[:12]} -> {new[:12]}")
+    return 0
 
 
 def report(selected: list, checks: list, logs: Path, head: str, main: str, result: str) -> None:
@@ -668,7 +878,16 @@ def parser() -> argparse.ArgumentParser:
     run.add_argument("--home", help="results, logs and caches (default $CLAUDE_DLC_CI_HOME)")
     run.add_argument("--repo", help="a checkout whose origin URL is cloned")
     run.add_argument("--orchestra-data", help="Orchestra's data folder, for the resource gate")
+    run.add_argument("--no-mark", action="store_true", help="post no commit status")
     run.set_defaults(handler=cmd_run)
+    verify = sub.add_parser("verify", help="has the pull request's newest head passed against the current main?")
+    verify.add_argument("number", help="a pull request number")
+    verify.add_argument("--repo", help="a checkout whose origin URL is cloned")
+    verify.add_argument("--home", help="results (default $CLAUDE_DLC_CI_HOME)")
+    verify.set_defaults(handler=cmd_verify)
+    install = sub.add_parser("install", help="fast-forward the main checkout to origin's main")
+    install.add_argument("--repo", help="a checkout or worktree of the repository")
+    install.set_defaults(handler=cmd_install)
     return ap
 
 
@@ -676,14 +895,17 @@ def main(argv: list | None = None) -> int:
     args = parser().parse_args(argv)
     previous = {}
     if threading.current_thread() is threading.main_thread():
-        previous = {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM)}
-        signal.signal(signal.SIGTERM, _interrupt)
+        previous = {s: signal.getsignal(s) for s in SIGNALS}
+        for number, handler in previous.items():
+            if number == signal.SIGTERM or handler != signal.SIG_IGN:  # nohup and background jobs stay so
+                signal.signal(number, _interrupt)
     try:
         return args.handler(args)
     except Refused as exc:
         print(f"REFUSED: {exc}", file=sys.stderr)
     except KeyboardInterrupt:
-        print("interrupted before the checks ran", file=sys.stderr)
+        with contextlib.suppress(OSError):
+            print("interrupted: this does not count as a pass", file=sys.stderr)
     except Exception as exc:
         print(f"could not run: {type(exc).__name__}: {exc}", file=sys.stderr)
     finally:
