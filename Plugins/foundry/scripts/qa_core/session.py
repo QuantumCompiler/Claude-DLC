@@ -1,5 +1,5 @@
-"""The QA run: plan, plan check, set up, drive, decide, findings, report, clean up. Whatever is unclear is
-`could not check`."""
+"""The QA run: plan, plan check, set up, drive, decide, findings, report, clean up; and the replay of a saved one,
+with no model. Whatever is unclear is `could not check`."""
 from __future__ import annotations
 
 import functools
@@ -51,13 +51,29 @@ def _cap(value) -> Decimal:
 def qa(project, ticket, commit: str = 'HEAD', config_file=None, out=None, max_usd=None, allow_network: bool = False,
        asked: bool = False) -> dict:
     """One run. Every error becomes `could not check` with a reason; only Stopped is raised."""
+    def body(result, state):
+        _qa(result, state, project, ticket, commit, config_file, max_usd, allow_network, asked)
+
+    return _outcome(body, ticket, out)
+
+
+def rerun(project, ticket, commit: str = 'HEAD', config_file=None, out=None, allow_network: bool = False,
+          asked: bool = False) -> dict:
+    """Runs the ticket's replay file again. No model is called. Errors and results are as for `qa`."""
+    def body(result, state):
+        _rerun(result, state, project, ticket, commit, config_file, allow_network, asked)
+
+    return _outcome(body, ticket, out)
+
+
+def _outcome(body, ticket, out) -> dict:
     started = time.monotonic()
     result = {'run': None, 'commit': None, 'ticket': str(ticket), 'status': verdict.UNSURE, 'ask': None, 'line': None,
               'reason': None, 'criteria': [], 'findings': [], 'unnamed': [], 'cost': None, 'problems': [],
-              'seconds': 0, 'report': None, 'gate': None, 'replay': None}
+              'seconds': 0, 'report': None, 'gate': None, 'replay': None, 'replayed': None}
     state = {'out': Path(out).absolute() if out else None, 'budget': None, 'replay': None}
     try:
-        _qa(result, state, project, ticket, commit, config_file, max_usd, allow_network, asked)
+        body(result, state)
     except Stopped:
         raise
     except Exception as e:  # whatever went wrong, what has no verdict yet was not checked
@@ -96,22 +112,28 @@ def _folder(state: dict) -> Path:
     return state['out']
 
 
-def _qa(result, state, project, ticket, commit, config_file, max_usd, allow_network, asked) -> None:
+def _ready(result, project, ticket, commit, config_file, asked) -> tuple | None:
+    """What a run and a replay need before anything is built: `(root, cfg, ticket file, criteria's words)`, with the
+    result's criteria filled in; None when the user has to be asked first."""
     why = smoke.why_not(axe.state())
     if why:
         raise QaError(why)
     root = source.toplevel(Path(project).resolve())
     if not asked and str(root) not in _allowed():
         result.update(ask='run', line=RUN_LINE.format(root))
-        return
+        return None
     cfg = config.load(root, config_file)
-    cap = _cap(cfg.max_usd if max_usd is None else max_usd)
     result['commit'] = source.resolve(root, commit)
     ticket_file = plan.ticket_path(root, ticket)
     words = plan.ticket_criteria(ticket_file)
     result['criteria'] = [{'id': f'c{n:02d}', 'text': text, 'verdict': verdict.UNSURE, 'reason': None,
                            'evidence': [], 'screenshot': None, 'steps': [], 'observed': None, 'opinion': None}
                           for n, text in enumerate(words, 1)]
+    return root, cfg, ticket_file, words
+
+
+def _network_asked(result, root, cfg, allow_network) -> bool:
+    """Whether the user has to be asked about an app that uses the network."""
     app = cfg.scheme or root.name
     with tempfile.TemporaryDirectory() as temporary:  # the commit is looked at before anything of it runs
         src = Path(temporary) / 'src'
@@ -119,6 +141,37 @@ def _qa(result, state, project, ticket, commit, config_file, max_usd, allow_netw
         found = network.uses(src)
     if found and not cfg.test_data and not allow_network:
         result.update(ask='network', app=app, found=found, line=NETWORK_LINE.format(app))
+        return True
+    return False
+
+
+def _on_slot(one, root, result, work) -> None:
+    """`work()` while the run holds a slot; its simulator is gone before the slot is."""
+    with gate.slot(f'foundry-qa-{one.id}', os.getpid(), one.cfg.load_wait_seconds, project=root) as held:
+        result['gate'] = held
+        try:
+            work()
+        finally:
+            one.release_simulator()
+
+
+def _simulator(one, built) -> str:
+    """The run's simulator, with a tap tried on it and the app installed. Returns the app's bundle id."""
+    one.make_simulator()
+    if not smoke.check_tap(one, built['check']):
+        raise QaError(smoke.NO_EFFECT)
+    one.on_device(sim.install, built['app'])
+    return built['bundle']
+
+
+def _qa(result, state, project, ticket, commit, config_file, max_usd, allow_network, asked) -> None:
+    ready = _ready(result, project, ticket, commit, config_file, asked)
+    if not ready:
+        return
+    root, cfg, ticket_file, words = ready
+    cap = _cap(cfg.max_usd if max_usd is None else max_usd)
+    app = cfg.scheme or root.name
+    if _network_asked(result, root, cfg, allow_network):
         return
 
     out = _folder(state)
@@ -150,12 +203,8 @@ def _qa(result, state, project, ticket, commit, config_file, max_usd, allow_netw
             built = smoke.prepare(one, True)
             saving['bundle'] = built['bundle']
             if drivable:
-                with gate.slot(f'foundry-qa-{one.id}', os.getpid(), cfg.load_wait_seconds, project=root) as held:
-                    result['gate'] = held
-                    try:
-                        _on_simulator(one, built, drivable, reasons, driver, seen, result, saving['ran'])
-                    finally:
-                        one.release_simulator()
+                _on_slot(one, root, result, lambda: _on_simulator(
+                    one, built, drivable, reasons, driver, seen, result, saving['ran']))
     except (Stopped, KeyboardInterrupt):
         stopped = True
         raise
@@ -166,11 +215,7 @@ def _qa(result, state, project, ticket, commit, config_file, max_usd, allow_netw
 
 
 def _on_simulator(one, built, drivable, reasons, driver, seen, result, ran) -> None:
-    one.make_simulator()
-    if not smoke.check_tap(one, built['check']):
-        raise QaError(smoke.NO_EFFECT)
-    one.on_device(sim.install, built['app'])
-    bundle, first, paths = built['bundle'], None, []
+    bundle, first, paths = _simulator(one, built), None, []
     for entry, out in drivable:
         why = reasons.get(entry['id'])
         try:
@@ -193,9 +238,59 @@ def _on_simulator(one, built, drivable, reasons, driver, seen, result, ran) -> N
     findings.explore(one, bundle, one.cfg, paths, one.out, seen)
 
 
+def _rerun(result, state, project, ticket, commit, config_file, allow_network, asked) -> None:
+    ready = _ready(result, project, ticket, commit, config_file, asked)
+    if not ready:
+        return
+    root, cfg, ticket_file, words = ready
+    data = replay.load(root, ticket_file, words)
+    result['replayed'] = {'file': data['file'], 'commit': data['commit']}
+    runnable = []
+    for out in result['criteria']:
+        saved = data['saved'].get(out['id'])
+        if saved is None:
+            out['reason'] = f'not in the replay file: {data["left_out"][out["id"]]}'
+            continue
+        why = replay.refused(saved, cfg.max_steps)
+        if why:
+            out['reason'] = f'not run: {why}'
+        else:
+            runnable.append((saved, out))
+    if _network_asked(result, root, cfg, allow_network):
+        return
+
+    seen = findings.Visits(findings.Findings(), _folder(state))
+    one = Run(root, result['commit'], cfg, state['out'])
+    try:
+        with one:
+            result['run'] = one.id
+            built = smoke.prepare(one, True)
+            if built['bundle'] != data['bundle_id']:
+                raise QaError(f'the replay file is of the app {data["bundle_id"]}, and this one is {built["bundle"]}')
+            if runnable:
+                _on_slot(one, root, result, lambda: _again(one, built, runnable, seen, result))
+    finally:
+        result['problems'] += one.problems + seen.skipped
+        result['findings'] = seen.findings.listed()
+
+
+def _again(one, built, runnable, seen, result) -> None:
+    """The saved criteria, each on its saved way. Nothing else is explored."""
+    bundle = _simulator(one, built)
+    for saved, out in runnable:
+        try:
+            _criterion(one, bundle, saved, replay.run_plan(saved), None, None, None, seen, out, [], result['unnamed'])
+        except Stopped:
+            raise
+        except Exception as e:  # one that fails leaves the others
+            out['verdict'], out['reason'] = verdict.UNSURE, str(e) or type(e).__name__
+
+
 def _criterion(one, bundle, entry, run_plan, action, why, driver, seen, out, paths, unnamed) -> None:
-    driver.begin(entry.get('goal') or '', action)
-    told, traces = len(driver.instructions), []
+    """One criterion. With no `driver`, the way in `run_plan['go']` is taken again."""
+    if driver:
+        driver.begin(entry.get('goal') or '', action)
+    told, traces = len(driver.instructions) if driver else 0, []
     answer = observe.criterion(one, bundle, run_plan, driver=driver, traces=traces,
                                shoot=lambda read: seen.visit(one, read['elements']))
     if why:
@@ -206,7 +301,7 @@ def _criterion(one, bundle, entry, run_plan, action, why, driver, seen, out, pat
     shot = out['screenshot']
     for trace in traces:
         seen.findings.trace(trace, run_plan, shot)
-    for screen, text in driver.instructions[told:]:
+    for screen, text in driver.instructions[told:] if driver else []:
         seen.findings.instruction(screen, text, shot)
     if not traces:
         return

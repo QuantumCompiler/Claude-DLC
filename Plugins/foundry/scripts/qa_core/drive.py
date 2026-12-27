@@ -40,6 +40,26 @@ def outline(read: dict) -> str:
     return '\n'.join(lines)
 
 
+def is_action(element: dict, action) -> bool:
+    """Whether the element is the one the criterion's action acts on."""
+    first = action[0] if isinstance(action, list) and action and isinstance(action[0], dict) else {}
+    into = first.get('type') if isinstance(first.get('type'), dict) else {}
+    target = first.get('tap') or into.get('into')
+    return isinstance(target, dict) and bool(target) and all(element.get(k) == v for k, v in target.items())
+
+
+def may_take(step, action) -> bool:
+    """Whether the driver could have chosen this step: a swipe, or a tap on a labelled element that is not the
+    action's. For a step that is read back from a file."""
+    if not isinstance(step, dict) or len(step) != 1:
+        return False
+    if 'swipe' in step:
+        return step['swipe'] in DIRECTIONS
+    sel = step.get('tap')
+    return (isinstance(sel, dict) and set(sel) == {'label', 'type'} and isinstance(sel['label'], str)
+            and bool(sel['label']) and isinstance(sel['type'], str) and not is_action(sel, action))
+
+
 class Driver:
     def __init__(self, budget, ask, max_steps: int):
         self.budget, self.ask, self.max_steps = budget, ask, max_steps
@@ -109,10 +129,6 @@ class Driver:
             return self._give_up('the driver gave up' if kind == 'give_up' else 'the driver gave no usable step')
         if not element.get('label'):
             return self._give_up('an element with no label cannot be tapped')
-        action = entry.get('action')
-        first = action[0] if isinstance(action, list) and action and isinstance(action[0], dict) else {}
-        into = first.get('type') if isinstance(first.get('type'), dict) else {}
-        target = first.get('tap') or into.get('into')
-        if isinstance(target, dict) and target and all(element.get(k) == v for k, v in target.items()):
+        if is_action(element, entry.get('action')):
             return self._give_up('the driver tried to do the action itself')
         return {'tap': {'label': element['label'], 'type': element['type']}}

@@ -201,7 +201,7 @@ def verify_tree(tapped):
     """The app under `qa.py verify`: a tap brings up `Done`."""
     inside = [node('Heading', 'Home', (20, 100, 200, 30)), node('Button', 'Go', (20, 150, 80, 40))]
     if tapped:
-        inside.append(node('StaticText', 'Done', (20, 220, 100, 30)))
+        inside.append(node('StaticText', switch('done_label', 'Done'), (20, 220, 100, 30)))  # another: a changed app
     return node('Application', 'App', (0, 0, 400, 800), inside)
 
 

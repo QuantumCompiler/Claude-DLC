@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""The QA command line: `run` (a ticket's criteria, with a model to plan, drive and look), `allow`, `check`, `smoke`,
-`verify` and `cleanup`. Only `run` calls a model; verdicts are always plain code."""
+"""The QA command line: `run` (a ticket's criteria, with a model to plan, drive and look), `replay` (what a good run
+saved, again), `allow`, `check`, `smoke`, `verify` and `cleanup`. Only `run` calls a model; verdicts are always plain
+code."""
 from __future__ import annotations
 
 import argparse
@@ -17,16 +18,18 @@ EXIT = {'ok': 0, 'pass': 0, 'crashed': 1, 'failed': 1, 'fail': 1, 'could not che
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog='qa.py', description='Build an iOS app and try it in a simulator of its own.')
-    sub = parser.add_subparsers(dest='command', required=True, metavar='{run,allow,check,smoke,verify,cleanup}')
+    sub = parser.add_subparsers(dest='command', required=True, metavar='{run,replay,allow,check,smoke,verify,cleanup}')
     r = sub.add_parser('run', help="test a ticket's acceptance criteria in the app")
-    r.add_argument('--project', required=True)
-    r.add_argument('--ticket', required=True, help='a ticket number or a file')
-    r.add_argument('--commit', default='HEAD')
-    r.add_argument('--config', help='a qa.toml other than the project\'s')
-    r.add_argument('--out', help='where the report, plan, traces and screenshots go')
+    again = sub.add_parser('replay', help="run a ticket's replay file again, with no model")
+    for p in (r, again):
+        p.add_argument('--project', required=True)
+        p.add_argument('--ticket', required=True, help='a ticket number or a file')
+        p.add_argument('--commit', default='HEAD')
+        p.add_argument('--config', help='a qa.toml other than the project\'s')
+        p.add_argument('--out', help='where the report, traces and screenshots go')
+        p.add_argument('--allow-network', action='store_true', help='the user said yes to an app that uses the network')
+        p.add_argument('--asked', action='store_true', help='the user said yes to building and running this project')
     r.add_argument('--max-usd', type=float, help='the run\'s cap for model calls')
-    r.add_argument('--allow-network', action='store_true', help='the user said yes to an app that uses the network')
-    r.add_argument('--asked', action='store_true', help='the user said yes to building and running this project')
     sub.add_parser('allow', help='record the user\'s yes to building and running a project').add_argument(
         '--project', required=True)
     sub.add_parser('check', help="print AXe's state")
@@ -67,6 +70,9 @@ def main(argv=None) -> int:
         if args.command == 'run':
             result = session.qa(args.project, args.ticket, args.commit, args.config, args.out, args.max_usd,
                                 args.allow_network, args.asked)
+        elif args.command == 'replay':
+            result = session.rerun(args.project, args.ticket, args.commit, args.config, args.out,
+                                   args.allow_network, args.asked)
         elif args.command == 'verify':
             result = observe.check(args.project, args.plan, args.commit, args.config, args.out)
         else:
