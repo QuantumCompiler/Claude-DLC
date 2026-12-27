@@ -56,6 +56,38 @@ class GateTests(Repo):
         self.assertEqual(self.levels(r), [("medium", "raw colour"), ("medium", "raw colour"), ("medium", "raw font")])
         self.assertEqual(r["findings"][0]["start_line"], 2)
 
+    def test_ink_font_tokens_pass_in_css_jsx_and_inline_style(self):
+        for name in ("ui", "mono"):
+            v = f"var(--ink-font-{name})"
+            for line in (f"a {{ font-family: {v}; }}", f"a {{ font-family:{v}}}", f"  font-family: {v} !important;",
+                         f"const s = {{ fontFamily: '{v}' }};", f'  fontFamily: "{v}",', f"  fontFamily: `{v}`,",
+                         f'<p style="font-family: {v}">x</p>', f"<p style='font-family: {v}; color: var(--text)'>x</p>"):
+                self.assertFalse(atelier.raw_font_family(line), line)
+
+    def test_anything_but_an_exact_ink_font_token_is_still_a_raw_font(self):
+        v = "var(--ink-font-mono)"
+        values = ["var(--ink-font-mono, Arial)", "var(--ink-font-mono,)", "var(--ink-font-ui, var(--ink-font-mono))",
+                  "var(--ink-font-serif)", "var(--ink-font-mono-x)", "var(--ink-font-)", "var(--ink-font-MONO)",
+                  "var(--Ink-font-mono)", "VAR(--ink-font-mono)", "var(--ink-fontmono)", "var(--xink-font-mono)",
+                  "var(--ink-font-mono )x", f"{v}, Arial", f"Arial, {v}", f"{v} Arial", f"{v},", f"x{v}",
+                  "'var(--ink-font-mono)\"", "Arial", "--ink-font-mono"]
+        lines = [f"a {{ font-family: {x}; }}" for x in values]
+        lines += [f"a {{ font-family: {v}", f"a {{ font-family: {v},", f"a {{ font-family: {v}\"Arial\"; }}",
+                  "const s = { fontFamily: 'var(--ink-font-mono, Arial)' };", f"const s = {{ fontFamily: '{v}' + x }};",
+                  f"const s = {{ fontFamily: '{v}, Arial' }};", '<p style="font-family: var(--ink-font-mono), Arial">x</p>',
+                  f"a {{ font-family: {v}; }} b {{ font-family: Arial; }}"]
+        for line in lines:
+            self.assertTrue(atelier.raw_font_family(line), line)
+
+    def test_the_accepted_font_tokens_are_the_ones_ink_defines(self):
+        tokens = ROOT.parent.parent / "Ink" / "tokens" / "tokens.json"
+        if not tokens.is_file():
+            self.skipTest("Ink is not beside this plugin")
+        names = {k for k in json.loads(tokens.read_text())["base"] if k.startswith("font-")}
+        for name in names:
+            self.assertFalse(atelier.raw_font_family(f"a {{ font-family: var(--ink-{name}); }}"), name)
+        self.assertEqual(names, {"font-ui", "font-mono"})
+
     def test_remote_asset_is_critical(self):
         (self.repo / "app" / "a.css").write_text("@import url('https://fonts.example.com/x.css');\n")
         self.assertEqual(self.levels(self.run_review(DESIGN)), [("critical", "remote asset")])
