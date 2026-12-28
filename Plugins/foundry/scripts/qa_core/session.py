@@ -15,27 +15,77 @@ from . import (QaError, Stopped, axe, config, drive, findings, gate, model, netw
                report, sim, smoke, source, sweep, verdict)
 from .run import Run
 
-RUN_LINE = 'QA builds {} and runs its app on this Mac as you: the build and the app can read your files.'
+_ASK_RUN = 'QA builds {} and runs its app on this Mac as you: the build and the app can read your files. '
+RUN_LINE = _ASK_RUN + 'A yes covers every working copy of this repository on this Mac.'
+# for a folder its repository does not vouch for (a submodule, a `.git` that points elsewhere)
+FOLDER_LINE = _ASK_RUN + 'A yes covers this folder only.'
 NETWORK_LINE = "{} uses the network and declares no test setup: QA's taps could change real data."
 
 
 def _consent_file() -> Path:
+    """The folders a yes was given for, each for itself alone."""
     return record.qa_dir() / 'consent.json'
 
 
-def _allowed() -> list:
+def _repos_file() -> Path:
+    """The repositories a yes was given for, by their shared git folder."""
+    return record.qa_dir() / 'consent-repos.json'
+
+
+def _allowed(file: Path) -> list:
     try:
-        data = json.loads(_consent_file().read_text(encoding='utf-8'))
+        data = json.loads(file.read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return []
     return [p for p in data if isinstance(p, str)] if isinstance(data, list) else []
 
 
+def _named(file: Path, base: Path, prefix: str = '') -> Path:
+    """The path a git link file names, relative to `base`. OSError or ValueError when it names none."""
+    text = file.read_text(encoding='utf-8').rstrip('\r\n')
+    if not text.startswith(prefix) or not text[len(prefix):]:
+        raise ValueError(f'{file.name} names no path')
+    return (base / text[len(prefix):]).resolve()
+
+
+def _repository(root: Path) -> str | None:
+    """The shared git folder of the repository `root` is a working copy of, when the repository itself vouches for it:
+    it is `root/.git`, or it has a worktree entry that points back to `root/.git`. Else None: a `.git` can name any
+    folder, so what only the project says is not enough."""
+    dot = root / '.git'
+    try:
+        if dot.is_symlink():
+            return None
+        if dot.is_dir():
+            if os.path.lexists(dot / 'commondir'):
+                return None
+            shared = dot.resolve()
+        else:
+            own = _named(dot, root, 'gitdir: ')
+            shared = _named(own / 'commondir', own)
+            if own.parent != shared / 'worktrees' or _named(own / 'gitdir', own) != dot.resolve():
+                return None
+        # and git, which does the cloning, has to mean the same repository
+        return str(shared) if source.common_dir(root) == shared else None
+    except (OSError, ValueError):
+        return None
+
+
+def _consented(root: Path) -> bool:
+    if str(root) in _allowed(_consent_file()):
+        return True
+    shared = _repository(root)
+    return shared is not None and shared in _allowed(_repos_file())
+
+
 def allow(project) -> str:
-    """Records the user's yes to building and running this project."""
-    root = str(source.toplevel(Path(project).resolve()))
-    smoke.write_json(_consent_file(), sorted({*_allowed(), root}))
-    return root
+    """Records the user's yes to building and running this project: for every working copy of its repository, or
+    for the folder alone when the repository does not vouch for it."""
+    root = source.toplevel(Path(project).resolve())
+    shared = _repository(root)
+    file = _repos_file() if shared else _consent_file()
+    smoke.write_json(file, sorted({*_allowed(file), shared or str(root)}))
+    return str(root)
 
 
 def _cap(value) -> Decimal:
@@ -120,8 +170,8 @@ def _ready(result, project, ticket, commit, config_file, asked) -> tuple | None:
         raise QaError(why)
     root = source.toplevel(Path(project).resolve())
     result['project'] = root.name  # the repository's folder, when a folder inside it was given
-    if not asked and str(root) not in _allowed():
-        result.update(ask='run', line=RUN_LINE.format(root))
+    if not asked and not _consented(root):
+        result.update(ask='run', line=(RUN_LINE if _repository(root) else FOLDER_LINE).format(root))
         return None
     cfg = config.load(root, config_file)
     result['commit'] = source.resolve(root, commit)

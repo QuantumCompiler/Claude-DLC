@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.36.0
+
+- **A yes to QA covers every working copy of the same repository on this Mac**, so a new worktree does not ask again. Another repository still asks, and so do a clone elsewhere, a submodule and a `.git` that only points at an approved repository. A yes given before stays good for its one folder. The network question and the cost cap are unchanged.
+
 ## 0.35.0
 
 - **The app has a QA page under Implement** that shows the runs: each criterion's verdict with what was observed, the steps and the screenshot, the findings, and what was not checked. It is read only.
