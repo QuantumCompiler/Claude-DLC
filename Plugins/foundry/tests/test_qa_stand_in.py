@@ -115,8 +115,12 @@ class StandInTest(unittest.TestCase):
 
     def test_the_run_is_taken_to_the_toolbar(self):
         entry = self.planned()[-1]
-        self.assertEqual(entry['action'], [{'tap': {'label': 'Toolbar'}}])
         self.assertEqual(entry['screen'], {'visible': {'label': 'Toolbar', 'type': 'Heading'}})
+
+    def test_the_toolbar_tap_names_the_button(self):
+        # iOS has a system group labelled "Toolbar" too, so the label alone is ambiguous
+        entry = {e['text']: e for e in self.planned()}['The Toolbar screen has a Print summary button.']
+        self.assertEqual(entry['action'], [{'tap': {'label': 'Toolbar', 'type': 'Button'}}])
 
     def test_an_unknown_call_fails(self):
         for system, text, said in (('You are something else.', 'hello', 'system prompt'),
