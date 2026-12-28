@@ -67,16 +67,21 @@ class PhoneTest(unittest.TestCase):
         return headers['Set-Cookie'].split(';')[0]
 
     def test_the_page_asks_for_the_code_then_serves_the_app_without_the_token(self):
-        status, _, body = self.call('GET', '/counsel-review')
+        status, _, body = self.call('GET', '/foundry')
         self.assertEqual(status, 200)
         self.assertIn('Type the code shown on your Mac', body)
         self.assertNotIn(self.token, body)
-        status, _, body = self.call('GET', '/counsel-review', cookie=self.cookie())
+        status, _, body = self.call('GET', '/foundry', cookie=self.cookie())
         self.assertEqual(status, 200)
         self.assertIn('<meta name="phone" content="1">', body)
         self.assertIn('<meta name="token" content="">', body)
         self.assertNotIn(self.token, body)
         self.assertNotIn(phone.page_key(), body)
+
+    def test_the_old_address_leads_to_the_new_one_signed_in_or_not(self):
+        status, headers, body = self.call('GET', '/counsel-review?x=1')
+        self.assertEqual((status, headers['Location'], body), (302, 'foundry?x=1', ''))
+        self.assertNotIn('Set-Cookie', headers)
 
     def test_the_cookie_alone_opens_nothing(self):
         c = self.cookie()
@@ -90,6 +95,7 @@ class PhoneTest(unittest.TestCase):
     def test_the_token_opens_nothing_and_another_host_name_is_refused(self):
         self.assertEqual(self.call('GET', '/api/reviews', token=self.token)[0], 403)
         self.assertIn('Type the code', self.call('GET', f'/?t={self.token}')[2])
+        self.assertEqual(self.call('GET', '/foundry', host='evil.example')[0], 403)
         self.assertEqual(self.call('GET', '/counsel-review', host='evil.example')[0], 403)
         self.assertEqual(self.call('GET', '/api/reviews', host='evil.example', cookie=self.cookie())[0], 403)
         self.assertEqual(self.call('GET', '/api/reviews', cookie='counsel_review_phone=wrong')[0], 403)
@@ -122,7 +128,7 @@ class PhoneTest(unittest.TestCase):
     def test_look_and_change_lets_it_change_things_but_never_secrets_or_its_own_access(self):
         settings.save({'phone_writes': 'on'}, [])
         c = self.cookie()
-        self.assertIn('<meta name="phone" content="2">', self.call('GET', '/counsel-review', cookie=c)[2])
+        self.assertIn('<meta name="phone" content="2">', self.call('GET', '/foundry', cookie=c)[2])
         status, _, body = self.call('POST', '/api/settings', {'set': {'signature': 'From my phone'}, 'reset': []}, cookie=c)
         self.assertEqual(status, 200, body)
         self.assertEqual(settings.load()['signature'], 'From my phone')
@@ -143,7 +149,7 @@ class PhoneTest(unittest.TestCase):
         status, headers, _ = self.call('GET', f'/join?k={key}')
         self.assertEqual(status, 200)
         c = headers['Set-Cookie'].split(';')[0]
-        self.assertIn('content="1"', self.call('GET', '/counsel-review', cookie=c)[2])
+        self.assertIn('content="1"', self.call('GET', '/foundry', cookie=c)[2])
         status, _, body = self.call('GET', f'/join?k={key}')  # once only
         self.assertEqual(status, 403)
         self.assertIn('has been used or has run out', body)

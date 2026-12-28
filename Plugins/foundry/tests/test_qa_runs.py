@@ -198,6 +198,10 @@ class SeededQaRunsTest(QaRunsCase):
                     status, data = self.get(f'/api/qa/shot?id={r["id"]}&file={entry["screenshot"]}')
                     self.assertEqual((status, data[:4]), (200, b'\x89PNG'))
                     shots += 1
+        shown = [e for r in runs for c in self.get(f'/api/qa/run?id={r["id"]}')[1]['criteria'] for e in c['evidence']
+                 if r['ticket'] != 'mine']
+        self.assertTrue(shown)  # the demo's evidence is in the form a run writes, so the page has words for it
+        self.assertTrue(all(e.startswith('Looked for a visible element') for e in shown), shown)
         self.assertEqual(verdicts, {'pass', 'fail', 'could not check'})
         self.assertEqual(statuses, {'proven', 'suspected'})
         self.assertTrue(steps and observed and shots)

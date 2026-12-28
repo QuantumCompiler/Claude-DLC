@@ -104,7 +104,7 @@ class AppServerTest(unittest.TestCase):
     def test_a_link_hands_the_page_its_token_once_and_leaves_no_cookie(self):
         self.assertTrue(self.url.startswith(f'http://127.0.0.1:{self.port}/?k='))
         self.assertNotIn(self.token, self.url)  # the token is never in an address
-        self.assertEqual(self.home, f'http://127.0.0.1:{self.port}/counsel-review')
+        self.assertEqual(self.home, f'http://127.0.0.1:{self.port}/foundry')
         link = self.url[len(f'http://127.0.0.1:{self.port}'):]
         status, _, cookie, page = self.raw(link)
         self.assertEqual((status, cookie), (200, None))
@@ -114,22 +114,41 @@ class AppServerTest(unittest.TestCase):
         self.assertIn('<div id="root">', page)  # the React app; its views come from files under /assets/
         self.assertIn('<title>Foundry</title>', page)
         # Used once, made up, missing, or an old token in the address: the page, with nothing in it.
-        self.assertEqual(self.raw(link)[:3], (302, '/counsel-review', None))
-        for path in ('/counsel-review', '/counsel-review?k=1.x.y', '/counsel-review?t=' + self.token):
+        self.assertEqual(self.raw(link)[:3], (302, '/foundry', None))
+        for path in ('/foundry', '/foundry?k=1.x.y', '/foundry?t=' + self.token):
             status, _, set_cookie, body = self.raw(path)
             self.assertEqual((status, set_cookie), (200, None), path)
             self.assertNotIn(self.token, body)
-        self.assertEqual(self.raw('/')[:2], (302, '/counsel-review'))
-        self.assertEqual(self.raw('/counsel-review', host='evil.example:80')[0], 403)
+        self.assertEqual(self.raw('/')[:2], (302, '/foundry'))
+        self.assertEqual(self.raw('/foundry', host='evil.example:80')[0], 403)
         # A running page or the mod asks for the next link.
         fresh = self.call('GET', '/api/link')[1]['url']
         self.assertIn(f'content="{self.token}"', self.raw(fresh[len(f'http://127.0.0.1:{self.port}'):])[3])
         self.assertEqual(self.call('GET', '/api/link', token=False)[0], 403)
         self.assertEqual(self.call('GET', '/api/overview', host='evil.example:80')[0], 403)
 
+    def test_the_old_address_leads_to_the_page_and_spends_nothing(self):
+        # A relative Location: the same origin, so the page's kept key is there, and with no # of its own the
+        # browser keeps the one it had.
+        self.assertEqual(self.raw('/counsel-review')[:3], (302, 'foundry', None))
+        link = self.url[len(f'http://127.0.0.1:{self.port}'):]
+        query = link[link.index('?'):]
+        status, where, _, body = self.raw('/counsel-review' + query)
+        self.assertEqual((status, where, body), (302, 'foundry' + query, ''))
+        page = self.raw('/' + where)[3]  # the pass still works, once
+        self.assertIn(f'content="{self.token}"', page)
+        self.assertIn('<meta name="keep" content="1">', page)
+        self.assertNotIn(self.token, self.raw('/' + where)[3])
+        status, where, _, body = self.raw('/counsel-review' + query, host='evil.example:80')
+        self.assertEqual((status, where), (403, None))
+        status, _, _, page = self.raw('/foundry')
+        self.assertEqual(status, 200)
+        self.assertIn('<div id="root">', page)
+        self.assertNotIn(self.token, page)
+
     def test_the_cookie_an_older_version_left_is_taken_away(self):
-        status, where, cookie, body = self.raw('/counsel-review', cookie=f'counsel_review={self.token}')
-        self.assertEqual((status, where), (302, '/counsel-review'))
+        status, where, cookie, body = self.raw('/foundry', cookie=f'counsel_review={self.token}')
+        self.assertEqual((status, where), (302, '/foundry'))
         self.assertEqual(cookie, 'counsel_review=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict')
         self.assertNotIn(self.token, body)
 
@@ -150,7 +169,7 @@ class AppServerTest(unittest.TestCase):
         return r.getheader('Content-Security-Policy')
 
     def test_the_page_runs_no_inline_script(self):
-        policy = self.policy('/counsel-review', 'other=1')
+        policy = self.policy('/foundry', 'other=1')
         script = [d for d in policy.split(';') if d.strip().startswith('script-src')][0]
         self.assertEqual(script.strip(), "script-src 'self'")
         self.assertNotIn("'unsafe-inline'", script)
@@ -374,7 +393,7 @@ class AddressTest(unittest.TestCase):
         self.start('--preview', str(port))
         host = f'127.0.0.1:{port}'
         c = http.client.HTTPConnection('127.0.0.1', port, timeout=10)
-        c.request('GET', '/counsel-review', headers={'Host': host})
+        c.request('GET', '/foundry', headers={'Host': host})
         page = c.getresponse().read().decode()
         token = re.search(r'name="token" content="([^"]+)"', page).group(1)
         c.request('POST', '/api/event', body=json.dumps({'kind': 'start_review', 'mode': 'self'}),
