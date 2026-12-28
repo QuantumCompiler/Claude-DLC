@@ -1,5 +1,6 @@
 """The cost of nested sessions as a tree, Conductor → Lead → job → Drafter, with dollars, tokens and time (the app's
-Costs page, `/api/nest`).
+Costs page, `/api/nest`), and the jobs being worked on now (`live`, Charter's page, `/api/nest/live`). For `live`,
+only the times of the transcripts are read, never what is in them.
 
 The jobs files are read and never written. Each session is priced from its transcript by the ledger, and the figure is
 kept in <data>/nest/costs.json, so a deleted session still counts. A part that cannot be known is None, never 0.
@@ -10,7 +11,9 @@ Standard library only, Python 3.9 and later. No model calls.
 from __future__ import annotations
 
 import json
+import os
 import re
+import time
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -24,6 +27,9 @@ _APP_ID = re.compile(r"local_[0-9a-f-]{36}")
 _CLI_ID = re.compile(r"[A-Za-z0-9_-]{1,100}")
 _FIGURES = ("usd", "tokens", "seconds")
 _cache: dict = {}
+ACTIVE_SECONDS = 180  # a transcript written this recently is a session at work
+QUIET_SECONDS = 45 * 60  # quiet for longer, the job is no longer listed: more than a check's 30 minutes
+NAME_MOST = 80
 
 
 def cli_id(value):
@@ -332,6 +338,132 @@ class _Tree:
                 "model": (_text(one.get("family")) or "").capitalize(), "state": str(one.get("state", "")),
                 "moved_up": bool(one.get("moved_up")), "started": started, "kept_from": kept, **_shown(total)}
         return node, total
+
+
+def _quiet(session, now: float):
+    """Seconds since the session's transcript, its sub-agents' included, was last written: file times only. None when
+    there is no transcript to be found."""
+    if session is None:
+        return None
+    try:
+        transcript = ledger.find_transcript(session)
+        newest = transcript.stat().st_mtime
+    except (ledger.LedgerError, OSError):
+        return None
+    for path in (transcript.with_suffix("") / "subagents").glob("agent-*.jsonl"):
+        try:
+            newest = max(newest, path.stat().st_mtime)
+        except OSError:
+            continue
+    return max(0.0, now - newest)
+
+
+def _doing(lead, drafter_session, has_drafter: bool, file_age: float, now: float):
+    """What a running job's sessions are doing: "writing", "checking", "waiting" or "unknown"; None once the job no
+    longer counts as running: every transcript there is has been quiet too long, or there is none and the jobs file
+    (`file_age` seconds old) has been too."""
+    by_lead, by_drafter = _quiet(lead, now), _quiet(drafter_session, now)
+    if by_drafter is not None and by_drafter <= ACTIVE_SECONDS:
+        return "writing"
+    if by_lead is not None and by_lead <= ACTIVE_SECONDS:
+        return "checking"
+    known = [quiet for quiet in (by_lead, by_drafter) if quiet is not None]
+    if min(known, default=file_age) > QUIET_SECONDS:
+        return None
+    if by_lead is None or (has_drafter and by_drafter is None):
+        return "unknown"
+    return "waiting"
+
+
+def _since(one: dict):
+    """When `nest` recorded the Drafter's start, else None."""
+    value = one.get("since")
+    try:
+        datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+    return value
+
+
+def _latest_since(job: dict):
+    return max(filter(None, map(_since, job["drafters"])), default=None)
+
+
+def _words(value) -> str:
+    return " ".join(str(value or "").split())
+
+
+def _row(plugin: str, job: dict, doing: str, since) -> dict:
+    """One job as the page shows it: never its task, a title, a path or a session."""
+    ticket = _words(job.get("ticket")).lstrip("#")[:NAME_MOST] or None
+    name = _words(job.get("name")) or (f"ticket {ticket}" if ticket else _words(re.sub(r"[-_.]+", " ", job["id"])))
+    return {"plugin": plugin, "name": name[:NAME_MOST], "ticket": ticket, "doing": doing, "since": since}
+
+
+def _live_rows(data_dir, plugin: str, jobs: list, file_age: float, now: float) -> list:
+    """The rows of one plugin's jobs file: its latest batch's running jobs, and for a Lead at work with none of them
+    (it is testing or merging), the job it last worked on."""
+    batch = nest._batch(jobs)
+    latest = [job for job in jobs if job["batch"] == batch]
+    of_batch = next((job for job in latest if _has_lead(job)), {})  # a job drafted before its Lead was recorded
+    rows, busy, leads = [], set(), {}
+    for job in latest:
+        record = job if _has_lead(job) else of_batch
+        app = _text(record.get("lead"))
+        if nest._app_gone(app):
+            continue
+        lead = cli_id(record.get("lead_cli")) or from_app(app)
+        who = lead or app
+        if _has_lead(job):
+            leads.setdefault(who, (lead, []))[1].append(job)
+        if job["state"] != "running":
+            continue
+        busy.add(who)
+        one = next((d for d in reversed(job["drafters"]) if d.get("state") == "open"), None)
+        session = (from_marks(data_dir, one) or from_app(one.get("session"))) if one else None
+        doing = _doing(lead, session, bool(one and (one.get("session") or one.get("cli"))), file_age, now)
+        if doing:
+            rows.append(_row(plugin, job, doing, _since(one) if one else _latest_since(job)))
+    for who, (lead, members) in leads.items():
+        if who in busy:
+            continue
+        quiet = _quiet(lead, now)
+        if quiet is None or quiet > ACTIVE_SECONDS:
+            continue
+        worked = [job for job in members if job["drafters"]] or members
+        # the latest start recorded; among jobs with none, the last in the file
+        last = max(enumerate(worked), key=lambda found: (_latest_since(found[1]) or "", found[0]))[1]
+        if last["state"] != "stopped":
+            rows.append(_row(plugin, last, "checking", _latest_since(last)))
+    return rows
+
+
+def live(data_dir, project_key: str, now: float | None = None) -> dict:
+    """The jobs of one project being worked on now, over leads/<key>/*/jobs.jsonl: {"state", "leads", "jobs"}. A jobs
+    file that cannot be read or parsed makes the state "unreadable", so no empty list reads as nobody working."""
+    now = time.time() if now is None else now
+    out = {"state": "ok", "leads": False, "jobs": []}
+    folder = Path(data_dir) / "leads" / project_key
+    try:
+        with os.scandir(folder) as entries:
+            plugins = sorted(e.name for e in entries if e.is_dir() and nest._PLUGIN.fullmatch(e.name))
+    except FileNotFoundError:
+        return out
+    except OSError:
+        return {**out, "state": "unreadable"}
+    for plugin in plugins:
+        path = folder / plugin / "jobs.jsonl"
+        try:
+            jobs = nest.load_jobs(path)
+            if not jobs:  # none, or no jobs file
+                continue
+            file_age = now - path.stat().st_mtime
+        except (nest.NestError, OSError, RecursionError):
+            out["state"] = "unreadable"
+            continue
+        out["leads"] = out["leads"] or any(_has_lead(job) or bool(job["drafters"]) for job in jobs)
+        out["jobs"] += _live_rows(data_dir, plugin, jobs, file_age, now)
+    return out
 
 
 def tree(data_dir, only: str | None = None, app_dir: Path | None = None, project: Path | None = None) -> dict:

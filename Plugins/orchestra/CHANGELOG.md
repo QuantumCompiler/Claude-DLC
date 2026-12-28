@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.103.0
+
+- **"Being worked on now" on Charter's page.** Each Lead's running jobs, of every plugin: the job's name, its ticket, whether it is being written, checked or waiting (or that it can't be told), and since when. A job quiet for 45 minutes is no longer listed. It updates by itself, and shows the project's tickets the atlas has in progress. It is read from the jobs files and the transcripts' file times only, on this Mac, and is not served to the phone.
+- **`nest` records when a Drafter starts**, at `started` and at `hand-over`.
+
 ## 0.102.0
 
 - **One Drafter per Lead.** The new `nest hand-over` gives an accepted Drafter the Lead's next job in its own folder, on a new branch the Lead makes there, so a new start is only the fallback. It needs the last job committed, a clean folder, this Lead's accepted Drafter and the session still in the app, and it starts rounds, checks and approvals at zero. A long history (`nest.lead_refresh_percent`, or 3 jobs when the context is not given) needs a new Drafter, and a moved-up model goes back to the default.

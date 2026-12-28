@@ -89,6 +89,18 @@ def open_artifact(art_id: str) -> bool:
     return done.returncode == 0
 
 
+def live_work(data_dir: Path, only: str | None) -> dict:
+    """What is being worked on now, and the tickets the atlas shows in progress: the picked project's, else one entry
+    per project that is not hidden. No folder of a project is in the answer."""
+    out = []
+    for row in hub.projects(pkey.hub_root(data_dir), only=None):
+        if (row['key'] != only) if only else row['hidden']:
+            continue
+        out.append({'key': row['key'], 'name': row['name'], 'atlas': hub.local_atlas(row['paths']) is not None,
+                    'flagged': hub.atlas_flagged(row['paths']), **nest_tree.live(data_dir, row['key'])})
+    return {'projects': out}
+
+
 def unquote_path(path: str) -> str:
     """The forwarded path stays as the browser encoded it; only what would leave /api/ is refused."""
     if '..' in unquote(path).split('/') or any(c in path for c in '\r\n '):
@@ -217,6 +229,8 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
 
             if path == '/api/approvals' and remote:
                 return self._json(403, {'error': 'approvals are only shown on the Mac'})
+            if path == '/api/nest/live' and remote:
+                return self._json(403, {'error': 'work in progress is only shown on the Mac'})
             if path == '/api/gates/log' and remote:
                 return self._json(403, {'error': 'decisions are only shown on the Mac'})
             only = one('project') or None
@@ -230,6 +244,7 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 '/api/run': lambda: views.run_detail(data_dir, one('session'), one('run')),
                 '/api/costs': lambda: views.costs(data_dir, only),
                 '/api/nest': lambda: nest_tree.tree(data_dir, only, project=project),
+                '/api/nest/live': lambda: live_work(data_dir, only),
                 '/api/plan-limits': plan_limits_view,
                 '/api/measurements': lambda: views.measurements(data_dir),
                 '/api/activity': lambda: {'events': views.activity(data_dir, describe, only)},
