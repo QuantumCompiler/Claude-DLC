@@ -4,6 +4,7 @@ import json
 import os
 import re
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -86,6 +87,10 @@ class HubServerTest(unittest.TestCase):
         args = [sys.executable, str(SERVER), '--data', str(data), '--idle', '5']
         if self.PREVIEW:
             args += ['--preview', '0', *self.EXTRA]
+        else:
+            with socket.socket() as s:  # a free port, never the app's own
+                s.bind(('127.0.0.1', 0))
+                args += ['--port', str(s.getsockname()[1])]
         self.proc = subprocess.Popen(args, stdout=subprocess.PIPE, text=True, env=env)
         info = json.loads(self.proc.stdout.readline())
         self.port, self.token = info['port'], info['token']
@@ -119,11 +124,16 @@ class HubTest(HubServerTest):
         self.assertEqual(demo, {'id': 'demo', 'title': 'Demo', 'icon': 'bolt', 'embed': True, 'ink': None, 'note': None,
                                 'page': False, 'nav': [{'route': 'reviews', 'label': 'Reviews', 'icon': 'list'}]})
 
-    def test_page_carries_the_hubs_token_and_the_hubs_rules(self):
+    def test_a_framed_page_carries_a_key_of_its_own_and_the_hubs_rules(self):
         self.assertEqual(self.get('/p/demo/')[0], 403)
-        status, headers, page = self.get(f'/p/demo/?t={self.token}')
+        frame = json.loads(self.get('/api/hub', token=True)[2])['frame']
+        self.assertNotEqual(frame, self.token)
+        status, headers, page = self.get(f'/p/demo/?t={frame}')
         self.assertEqual(status, 200)
-        self.assertIn(f'name="token" content="{self.token}"', page)
+        self.assertIn(f'name="token" content="{frame}"', page)
+        self.assertNotIn(self.token, page)
+        self.assertEqual(self.get(f'/p/demo/api/x?t={frame}')[0], 200)
+        self.assertEqual(self.get(f'/api/hub?t={frame}')[0], 403)  # it opens the plugin pages only
         self.assertIn('name="phone" content=""', page)
         self.assertEqual(headers['content-security-policy'], hub.POLICY)
 

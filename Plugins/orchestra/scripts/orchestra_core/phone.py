@@ -65,6 +65,8 @@ def info(data_dir: Path, desktop: str | None) -> str:
     """What /orchestra:info says: where to open the app on this computer and on a phone."""
     lines = ["Orchestra app", ""]
     lines.append(f"This computer: {desktop}" if desktop else "This computer: run /orchestra:info open (the app's mod did not answer)")
+    if desktop:
+        lines.append("  The first time in a browser, open it with /orchestra:info open.")
     on, port = wanted(data_dir)
     if not on:
         lines.append("Phone: off. Turn on 'Open on your phone' in /orchestra:create settings.")

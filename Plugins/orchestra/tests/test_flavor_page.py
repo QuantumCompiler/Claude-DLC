@@ -1,6 +1,7 @@
 import http.client
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -25,8 +26,12 @@ class FlavorPageTest(unittest.TestCase):
         site = Path(self.tmp.name) / 'site'
         site.mkdir()
         (site / 'index.html').write_text('<html><meta name="token" content="__TOKEN__"></html>')
+        with socket.socket() as s:  # a free port, never the app's own
+            s.bind(('127.0.0.1', 0))
+            port = str(s.getsockname()[1])
         self.proc = subprocess.Popen([sys.executable, str(SERVER), '--data', str(self.data), '--project', str(project),
-                                      '--page', str(site / 'index.html'), '--idle', '3'], stdout=subprocess.PIPE, text=True)
+                                      '--page', str(site / 'index.html'), '--idle', '3', '--port', port],
+                                     stdout=subprocess.PIPE, text=True)
         info = json.loads(self.proc.stdout.readline())
         self.port, self.token = info['port'], info['token']
 

@@ -1,6 +1,7 @@
 import http.client
 import json
 import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -10,6 +11,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SERVER = ROOT / 'scripts' / 'page_server.py'
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        return s.getsockname()[1]
 
 
 class SettingsPageServerTest(unittest.TestCase):
@@ -24,10 +31,12 @@ class SettingsPageServerTest(unittest.TestCase):
                                          '<script type="module" src="./assets/x.js"></script></head><body></body>')
         (site / 'assets' / 'x.js').write_text('export {}')
         (site / 'x').write_text('outside the assets folder')
+        self.lasting = free_port()  # never the app's own port
         self.proc = subprocess.Popen([sys.executable, str(SERVER), '--data', str(self.data), '--project', str(self.project),
-                                      '--page', str(site / 'index.html'), '--idle', '3'], stdout=subprocess.PIPE, text=True)
+                                      '--page', str(site / 'index.html'), '--idle', '3', '--port', str(self.lasting)],
+                                     stdout=subprocess.PIPE, text=True)
         info = json.loads(self.proc.stdout.readline())
-        self.port, self.token, self.url = info['port'], info['token'], info['url']
+        self.port, self.token = info['port'], info['token']
 
     def tearDown(self):
         if self.proc.poll() is None:
@@ -59,6 +68,11 @@ class SettingsPageServerTest(unittest.TestCase):
         out = (r.status, {k.lower(): v for k, v in r.getheaders()}, data.decode())
         c.close()
         return out
+
+    def linked(self) -> str:
+        """The path of a fresh link that opens the page once."""
+        url = self.call('GET', '/api/link')[1]['url']
+        return url[url.index('/?k='):]
 
     def row(self, described, key):
         return next(r for r in described['settings'] if r['key'] == key)
@@ -98,14 +112,15 @@ class SettingsPageServerTest(unittest.TestCase):
         self.proc.stdout.close()
         site = Path(self.tmp.name) / 'site'
         self.proc = subprocess.Popen([sys.executable, str(SERVER), '--data', str(self.data),
-                                      '--page', str(site / 'index.html'), '--idle', '3'], stdout=subprocess.PIPE, text=True)
+                                      '--page', str(site / 'index.html'), '--idle', '3', '--port', str(self.lasting)],
+                                     stdout=subprocess.PIPE, text=True)
         info = json.loads(self.proc.stdout.readline())
         self.port, self.token = info['port'], info['token']
         status, body = self.call('POST', '/api/gates/accept', {'keys': ['gates.destructive.mode']})
         self.assertEqual((status, body['error']), (400, 'no project'))
 
     def test_page_needs_the_token_and_a_local_host(self):
-        status, page = self.call('GET', f'/?t={self.token}', token=False)
+        status, page = self.call('GET', self.linked(), token=False)
         self.assertEqual(status, 200)
         self.assertIn('<title>Orchestra</title>', page)
         self.assertIn(f'content="{self.token}"', page)
@@ -113,7 +128,7 @@ class SettingsPageServerTest(unittest.TestCase):
         self.assertEqual(self.call('GET', '/api/settings', host='evil.example:80')[0], 403)
 
     def test_page_policy_allows_no_inline_script(self):
-        status, headers, page = self.fetch(f'/?t={self.token}')
+        status, headers, page = self.fetch(self.linked())
         self.assertEqual(status, 200)
         self.assertIn(f'content="{self.token}"', page)
         policy = headers['content-security-policy']
@@ -138,7 +153,7 @@ class SettingsPageServerTest(unittest.TestCase):
 
     def test_custom_css_is_linked_only_when_it_exists(self):
         self.assertEqual(self.fetch('/custom.css')[0], 404)
-        self.assertNotIn('custom.css', self.fetch(f'/?t={self.token}')[2])
+        self.assertNotIn('custom.css', self.fetch('/orchestra')[2])
         (self.data / 'ui').mkdir(parents=True)
         (self.data / 'ui' / 'custom.css').write_text(':root { --ink-accent: red }')
         (self.data / 'ui' / 'secret.txt').write_text('not for the page')
@@ -147,7 +162,7 @@ class SettingsPageServerTest(unittest.TestCase):
         self.assertTrue(headers['content-type'].startswith('text/css'))
         self.assertEqual(headers['cache-control'], 'no-store')
         self.assertEqual(body, ':root { --ink-accent: red }')
-        page = self.fetch(f'/?t={self.token}')[2]
+        page = self.fetch('/orchestra')[2]
         self.assertIn('<link rel="stylesheet" href="custom.css"></head>', page)
         self.assertLess(page.index('<script'), page.index('custom.css'))
         for path in ('/ui/custom.css', '/ui/secret.txt', '/secret.txt', '/custom.css/../ui/secret.txt'):
@@ -463,7 +478,8 @@ class AtlasRouteTest(unittest.TestCase):
         (site / 'index.html').write_text('<html><meta name="token" content="__TOKEN__"></html>')
         env = {**__import__('os').environ, 'CLAUDE_HUB_DIR': str(self.hub)}
         self.proc = subprocess.Popen([sys.executable, str(SERVER), '--data', str(base / 'data'), '--project', str(self.project),
-                                      '--page', str(site / 'index.html'), '--idle', '3'], stdout=subprocess.PIPE, text=True, env=env)
+                                      '--page', str(site / 'index.html'), '--idle', '3', '--port', str(free_port())],
+                                     stdout=subprocess.PIPE, text=True, env=env)
         self.port = json.loads(self.proc.stdout.readline())['port']
 
     def tearDown(self):

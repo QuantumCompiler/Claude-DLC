@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.108.0
+
+- **The app has a short, lasting address, `/orchestra`.** The first open in each browser goes through a one-time link that hands the page its key; after that the address works there, after a reload and in later sessions. The port (47830 by default) and key are kept in `app.json` in the data folder, readable by you only, and the key is in no address. A new session's server takes the port from a server that proves it holds the key and is not being looked at; otherwise it runs at another port and says so. `--preview` servers keep their own random key and port, and the phone's address and sign-in are unchanged.
+- **The kept key is stored as `orchestra-key`**, no longer under a name a framed plugin page also uses.
+- **A framed plugin page is loaded with a key of its own**, which opens only the plugin pages and lasts as long as the server.
+
 ## 0.107.0
 
 - **The Conductor can add jobs to a Lead at work.** The new `nest add-jobs --plugin <p> --jobs <file>` adds them to the current Lead's batch and prints the message to send that Lead. Until now a job from a later `lead-brief` could not be handed to the Lead's Drafter, and the second brief left the Lead unknown. It refuses an id already in the jobs file, a plugin with no briefed Lead, and a caller other than the batch's Conductor. The context and job limits are unchanged.
