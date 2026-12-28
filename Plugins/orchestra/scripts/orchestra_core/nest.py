@@ -67,6 +67,7 @@ ACTIONS = {
     "hand-over": (("plugin", "job", "session_id", "area", "source", "branch"),
                   "Nothing was handed over: put that right, or use draft for a new Drafter"),
     "drop": (("plugin", "job"), _NOTHING),
+    "done-elsewhere": (("plugin", "job", "text"), _NOTHING),
     "note": (("plugin", "text"), _NOTHING),
     "jobs": (("plugin",), _NOTHING),
     "retitle": (("plugin", "job", "current", "activity"), "Leave the title as it is."),
@@ -283,6 +284,16 @@ def _full(jobs: list, job: dict, limit: int) -> bool:
 
 def _subject(job: dict) -> str:
     return job.get("ticket") or job.get("name") or job["id"]
+
+
+def _elsewhere(job: dict) -> bool:
+    """Whether the job was marked as done outside this nest (`done-elsewhere`). Its state is `done`, so that older
+    versions read it."""
+    return job["state"] == "done" and bool(job.get("elsewhere"))
+
+
+def _state_words(job: dict) -> str:
+    return f"done elsewhere: {job['elsewhere']}" if _elsewhere(job) else job["state"]
 
 
 # ------------------------------------------------------------------ the work trees
@@ -698,7 +709,7 @@ class Nest:
         ]
         for job in jobs:
             label = f"ticket {job['ticket']}, " if job.get("ticket") else f"{job['name']}, " if job.get("name") else ""
-            state = "" if job["state"] == "todo" else f" [{job['state']}]"
+            state = "" if job["state"] == "todo" else f" [{_state_words(job)}]"
             lines += [f"- {job['id']} ({label}{job['activity']}){state}: {job['task']}", f"  Done when: {job['done']}"]
         lines += ["", "The user's words, quoted exactly:", "<user_words>", words, "</user_words>", "", "Permissions:"]
         lines += [f"- {p}" for p in permissions] or ["None: merge nothing."]
@@ -738,7 +749,7 @@ class Nest:
         family = ("haiku" if f"{store.plugin}:{activity}" in self.values["nest.haiku_kinds"]
                   else self.values["nest.drafter_family"])
         if job["state"] in ("done", "stopped"):
-            raise NestError(f"job {job['id']} is {job['state']}")
+            raise NestError(f"job {job['id']} is {_state_words(job)}")
         limit, why = self.job_limit()
         if _full(jobs, job, limit):
             raise NestError(f"this Lead has taken {_taken(jobs)} jobs ({why})")
@@ -1290,6 +1301,22 @@ class Nest:
         print(f"Dropped: {one['id']}. Job {job['id']} is {job['state']}.")
         return 0
 
+    def done_elsewhere(self) -> int:
+        """Mark a waiting job whose work was merged outside this nest. It adds no Drafter and records no check."""
+        text = _printable(" ".join(self.args.text.split()))
+        if not text:
+            raise NestError("the reason is empty")
+        store = self.store()
+        jobs, job = store.find(self.args.job)
+        if job["state"] != "todo":
+            raise NestError(f"only a todo job can be marked, and job {job['id']} is {_state_words(job)}")
+        _read(store.handover_file)
+        job.update(state="done", elsewhere=text)
+        store.save(jobs)
+        store.note(f"{datetime.now(timezone.utc):%Y-%m-%d} {job['id']}: done elsewhere: {text}")
+        print(_printable(f"Marked: job {job['id']} is done elsewhere: {text}"))
+        return 0
+
     def note(self) -> int:
         text = " ".join(self.args.text.split())
         if not text:
@@ -1311,7 +1338,7 @@ class Nest:
         for job in jobs:
             made = ", ".join(f"{d['id']} {d['state']}" + (f" {d['session']}" if d.get("session") else "")
                              for d in job["drafters"])
-            print(f"{job['id']}  {job['state']}  {job.get('activity', '')}  Drafters: {made or 'none'}")
+            print(f"{job['id']}  {_state_words(job)}  {job.get('activity', '')}  Drafters: {made or 'none'}")
         return 0
 
     def retitle(self) -> int:

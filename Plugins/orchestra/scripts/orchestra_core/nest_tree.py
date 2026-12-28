@@ -414,7 +414,7 @@ def _live_rows(data_dir, plugin: str, jobs: list, file_age: float, now: float) -
             continue
         lead = cli_id(record.get("lead_cli")) or from_app(app)
         who = lead or app
-        if _has_lead(job):
+        if _has_lead(job) and not nest._elsewhere(job):  # never listed as the job a Lead is checking
             leads.setdefault(who, (lead, []))[1].append(job)
         if job["state"] != "running":
             continue
