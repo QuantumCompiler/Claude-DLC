@@ -14,7 +14,7 @@ import stat
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import paths
+from . import paths, qa_words
 
 RUN_ID = re.compile(r'[A-Za-z0-9_-]{1,64}')
 SHOT = re.compile(r'[A-Za-z0-9_-][A-Za-z0-9_.-]{0,120}\.png')
@@ -168,12 +168,14 @@ def _criterion(c: dict, run_id: str) -> dict:
             'opinion': _maybe(c.get('opinion'), 'an opinion'),
             'steps': [{'phase': _text(s.get('phase'), 'a phase'), 'step': _step(s.get('step')),
                        'done': bool(_flag(s.get('done'), 'done'))} for s in _objects(c.get('steps'), 'steps')],
-            'evidence': _texts(c.get('evidence'), 'evidence'),
+            'evidence': [qa_words.criterion(e) for e in _texts(c.get('evidence'), 'evidence')],
             'screenshot': _shot_name(c.get('screenshot'), run_id)}
 
 
 def _finding(f: dict, run_id: str) -> dict:
-    return {k: _text(f.get(k), f'a finding\'s {k}') for k in ('status', 'level', 'kind', 'screen', 'what', 'evidence')} | {
+    said = {k: _text(f.get(k), f'a finding\'s {k}') for k in ('status', 'level', 'kind', 'screen', 'what', 'evidence')}
+    return said | {
+        'evidence': qa_words.finding(said['evidence']),
         'variants': _texts(f.get('variants'), 'variants'), 'also': _texts(f.get('also'), 'also'),
         'screenshot': _shot_name(f.get('screenshot'), run_id)}
 

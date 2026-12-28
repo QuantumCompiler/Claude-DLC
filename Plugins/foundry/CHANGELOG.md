@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.37.0
+
+- **The QA page shows evidence in plain words**, for each criterion and each finding. Evidence of a kind the page does not know is shown exactly as written, and `result.json` and `report.md` are unchanged.
+- **A run's page shows the short commit id**, as the list of runs does.
+
 ## 0.36.0
 
 - **A yes to QA covers every working copy of the same repository on this Mac**, so a new worktree does not ask again. Another repository still asks, and so do a clone elsewhere, a submodule and a `.git` that only points at an approved repository. A yes given before stays good for its one folder. The network question and the cost cap are unchanged.
