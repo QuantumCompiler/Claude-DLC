@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.104.0
+
+- **A job can be marked as done elsewhere.** The new `nest done-elsewhere --plugin <p> --job <id> --text "<reason>"` is for a `todo` job whose work was merged outside this nest. `nest jobs` and a Lead's brief show it with its reason, it is never offered or drafted, and the reason goes into the handover file. It is not an accept and passes no check.
+
 ## 0.103.0
 
 - **"Being worked on now" on Charter's page.** Each Lead's running jobs, of every plugin: the job's name, its ticket, whether it is being written, checked or waiting (or that it can't be told), and since when. A job quiet for 45 minutes is no longer listed. It updates by itself, and shows the project's tickets the atlas has in progress. It is read from the jobs files and the transcripts' file times only, on this Mac, and is not served to the phone.

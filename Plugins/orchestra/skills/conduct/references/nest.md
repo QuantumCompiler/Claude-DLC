@@ -59,6 +59,7 @@ The message of step 7 is for the new job only: approvals, rounds and checks star
 - A refused start: `note` it, tell the Conductor, finish what needs no start, and report.
 - Record a start with `start-result` only when `starts` shows the hook recorded nothing for it.
 - Write the handover (`note`) after every job.
+- A `todo` job whose work was merged elsewhere: `done-elsewhere --plugin <plugin> --job <job> --text "<where it was merged>"`. It is not an `accept` and passes no check.
 - A title you change: `retitle --job <job> --current "<title now>" --activity <activity>`, and set only what it prints. A title it refuses stays.
 - Past the context percent or the batch limit, take no new job and report what is left.
 
