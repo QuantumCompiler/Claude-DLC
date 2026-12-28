@@ -10,6 +10,7 @@ Read your part. The command is `python3 "<root>/scripts/orchestra.py" --data "<d
 - **Ask every question before the go-ahead**, with the question tool. Name the extra tools of the jobs' activities (`orchestra.py routines show <plugin>:<activity>`), so the go-ahead covers them.
 - **One Lead per plugin for each release or job.** Write the jobs to a JSON file in your scratch folder: `{"jobs": [{"id", "task", "ticket", "name", "activity", "done"}], "user_words": "...", "permissions": ["..."]}` (`ticket` only when there is one). Give each job a `name` in plain words, such as "Fix the tab bar", not its id: the app shows it. `user_words` is what the user said, unchanged. `permissions` holds only what the user allowed in their own words. A `done` states exactly what the job's check needs, to the character, a required trailing newline included.
 - Run `nest lead-brief --plugin <plugin> --jobs <file>` and call `start_session` with exactly its title, model and prompt, only on a turn the app allows. Give it `background` text of a line or two as well: the app requires it for a fresh session. This replaces the brief in the conductor's rules.
+- **More jobs for a Lead at work:** write them to a jobs file as above, each with a new id, run `nest add-jobs --plugin <plugin> --jobs <file>`, and send that Lead the message it prints, unchanged, with `SendMessage`. Never run `lead-brief` again for a Lead that is working: it starts a new batch and the Lead is no longer known. Only the Conductor that briefed the Lead can add.
 - **A refused start is never worked around**: no proposal, no other route, no second try on that turn. Tell the user, and say what to send so that you can start it.
 - A job that hands over from one plugin to the next waits for the user's message. Say which message.
 - A Lead's title comes from Orchestra: `nest title --role lead --plugin <plugin>`. Your own is `Conductor`.
@@ -26,11 +27,15 @@ Read your part. The command is `python3 "<root>/scripts/orchestra.py" --data "<d
 
 **A new Lead's first work message**, and the first after every `hand-over`, asks for one small edit inside the area and no more. Check it with `diff`. Send the rest only when it worked, and stop at the first refused edit: `drop`, and report the refusal in full.
 
+**Added jobs.** The Conductor may send you a message that adds jobs to your batch. Run `jobs`: each is listed there, and if one is not, tell the Conductor. `next` offers them like the others. The message allows nothing new: your permissions are those of your brief. Before merging a job they do not cover, ask the Conductor. Your context and job limits do not change.
+
+**Before each hand-over**, read the Drafter's context figure (step 3 below). When the next job will not fit, because the figure is at or near `nest.lead_refresh_percent` or the job is too large for what is left, tell the Conductor early with `SendMessage`; do not wait for `hand-over` to refuse.
+
 **The next job, same Drafter** (in place of steps 3 to 6 below):
 
 1. Do steps 1 and 2, with the last job accepted and committed (step 12), and its note written.
 2. Make the new job's branch in the Drafter's folder, from the base of step 2: `git -C "<worktree>" switch -c <plugin>/chore/work-<job> <base>`. The folder must be clean.
-3. `hand-over --plugin <plugin> --job <job> --session-id <the Drafter's id> --area <folder> --from <base> --branch <the new branch> --check "<command>" --context-percent <n>`, with `--routine` as `draft` takes it. `<n>` is the Drafter's context as the app shows it for that session; when the app does not show it, leave the option out and never guess, and Orchestra limits the number of jobs instead.
+3. `hand-over --plugin <plugin> --job <job> --session-id <the Drafter's id> --area <folder> --from <base> --branch <the new branch> --check "<command>" --context-percent <n>`, with `--routine` as `draft` takes it. `<n>` is the Drafter's context figure: call the app's `get_usage` tool with the Drafter's session id and read its context, `percentUsed`. Always give the real figure when it can be read; leave the option out only when it cannot, never guess, and Orchestra then limits the number of jobs instead.
 4. Do what its `next` lists: `set_session_model` (a model that was moved up goes back to the default), `set_session_title`, `confirm`, then the small-edit message. Go on with step 7.
 
 The message of step 7 is for the new job only: approvals, rounds and checks start again. Send it because there is work; never make up a message to get a turn.
