@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.105.0
+
+- **The Costs page splits a reused Drafter's cost by job.** Since `nest hand-over`, one session does several jobs, and its whole cost showed under the first. Each job now has its Drafter row with its share, cut at the hand-over times. A share that cannot be told shows as unknown. The totals per Lead, Conductor, level and overall are unchanged. The split is kept in `nest/costs.json`, so a deleted session still splits.
+
 ## 0.104.0
 
 - **A job can be marked as done elsewhere.** The new `nest done-elsewhere --plugin <p> --job <id> --text "<reason>"` is for a `todo` job whose work was merged outside this nest. `nest jobs` and a Lead's brief show it with its reason, it is never offered or drafted, and the reason goes into the handover file. It is not an accept and passes no check.
