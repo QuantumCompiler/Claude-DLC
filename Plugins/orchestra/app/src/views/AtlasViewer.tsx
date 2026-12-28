@@ -6,9 +6,15 @@ import { ArtifactLink } from '../ArtifactLink'
 // The atlas is a project's own files: it runs without the app's origin (the server's response says the same).
 const SANDBOX = 'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-downloads'
 
+// The only fragment put on the frame's address: a ticket's anchor. It comes from the hub's own address, which anyone
+// can type, so anything else opens the atlas at its start.
+const ANCHOR = /^issue-[a-z0-9-]+$/
+
 /** The atlas Charter built on this computer, shown inside the hub. The page is served by the page server's
- * read-only /atlas/<project key>/ route; the address is relative to the hub page so it also works on the phone. */
-export function AtlasViewer({ hub, projectKey }: { hub: HubData; projectKey: string }) {
+ * read-only /atlas/<project key>/ route; the address is relative to the hub page so it also works on the phone.
+ * With a ticket's `anchor` it opens at that ticket. */
+export function AtlasViewer({ hub, projectKey, anchor }: { hub: HubData; projectKey: string; anchor?: string }) {
+  const at = anchor && ANCHOR.test(anchor) ? `#${anchor}` : ''
   const row = hub.projects.find(p => p.key === projectKey)
   const entry = row?.plugins.find(u => u.plugin === 'charter')
   const name = row?.name ?? projectKey
@@ -50,7 +56,7 @@ export function AtlasViewer({ hub, projectKey }: { hub: HubData; projectKey: str
       <PageHeader title={`${name} atlas`} subtitle={subtitle}
         actions={<><Button onClick={back}>Back</Button>{link}</>} />
       {entry?.local ? (
-        <iframe ref={frame} title={`${name} atlas`} sandbox={SANDBOX} src={`atlas/${encodeURIComponent(projectKey)}/index.html`}
+        <iframe ref={frame} title={`${name} atlas`} sandbox={SANDBOX} src={`atlas/${encodeURIComponent(projectKey)}/index.html${at}`}
           style={{
             display: 'block', width: '100%', height: 'calc(100dvh - 12rem)', minHeight: '24rem',
             border: '1px solid var(--ink-border)', borderRadius: 'var(--ink-radius-l)',

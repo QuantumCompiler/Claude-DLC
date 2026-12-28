@@ -325,9 +325,9 @@ def atlas_tickets(paths: list[str]) -> dict:
     return out
 
 
-def atlas_flagged(paths: list[str]) -> list[dict] | None:
-    """[{'key', 'title'}] of the tickets the built atlas shows in progress, from its search list (one file, or the
-    shards it names); None when there is no atlas or the list cannot be read."""
+def _atlas_search(paths: list[str]) -> list[dict] | None:
+    """The entries of the built atlas's search list (one file, or the shards it names); None when there is no atlas
+    or the list cannot be read."""
     found = atlas_file(paths, 'tickets/search.json')
     if found is None:
         return None
@@ -336,9 +336,35 @@ def atlas_flagged(paths: list[str]) -> list[dict] | None:
         if isinstance(entries, dict):
             shards = [atlas_file(paths, f'tickets/{name}') for name in entries['shards']]
             entries = [entry for shard in shards for entry in json.loads(shard[0])]
-        return [{'key': str(e['k']), 'title': str(e['t'])} for e in entries if e.get('s') == 'prog']
-    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+    except (ValueError, KeyError, TypeError, RecursionError):
         return None
+    return entries if isinstance(entries, list) and all(isinstance(e, dict) for e in entries) else None
+
+
+def _anchor(entry: dict) -> str | None:
+    """Where the atlas's page opens at this ticket (index.html#<anchor>), None when the entry does not say."""
+    anchor = entry.get('a')
+    return anchor if isinstance(anchor, str) and anchor else None
+
+
+def atlas_flagged(paths: list[str]) -> list[dict] | None:
+    """[{'key', 'title', 'anchor'}] of the tickets the built atlas shows in progress, from its search list; None when
+    there is no atlas or the list cannot be read. `anchor` is None when an entry has none."""
+    entries = _atlas_search(paths)
+    if entries is None:
+        return None
+    try:
+        return [{'key': str(e['k']), 'title': str(e['t']), 'anchor': _anchor(e)}
+                for e in entries if e.get('s') == 'prog']
+    except (KeyError, RecursionError):
+        return None
+
+
+def atlas_anchors(paths: list[str]) -> dict[str, str]:
+    """{ticket key without its '#': anchor} of every ticket, in any state, of the built atlas's search list; empty
+    when there is no atlas or the list cannot be read."""
+    return {str(e['k']).lstrip('#'): _anchor(e) for e in _atlas_search(paths) or []
+            if isinstance(e.get('k'), (str, int)) and _anchor(e)}
 
 
 def atlas_file(paths: list[str], rel: str = '') -> tuple[bytes, str] | None:
