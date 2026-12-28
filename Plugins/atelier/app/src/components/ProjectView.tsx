@@ -6,10 +6,12 @@ import type { Listing, ListingAnswer } from '../types'
 import { Failed, Loaded, Reading } from './Loaded'
 
 /** A view of one project: its header, which stays in every state, and `children` once the listing is read. */
-export function ProjectView({ title, subtitle, what, project, children }: {
+export function ProjectView({ title, subtitle, what, things, project, children }: {
   title: string; subtitle: string
   /** What the spinner and the error say is read. */
   what: string
+  /** What the view lists, for the text shown when no project is picked. */
+  things: string
   project: Project
   /** `retry` reads the listing again. */
   children: (listing: Listing, retry: () => void) => ReactNode
@@ -27,7 +29,7 @@ export function ProjectView({ title, subtitle, what, project, children }: {
           <Loaded load={load} what={what}>
             {answer => {
               if (!answer.picked) {
-                return <EmptyState title="No project picked">Pick a project in the Project list to see its designs.</EmptyState>
+                return <EmptyState title="No project picked">Pick a project in the Project list to see its {things}.</EmptyState>
               }
               return (
                 <Stack gap={4}>

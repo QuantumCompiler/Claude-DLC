@@ -3,7 +3,19 @@
   "id": "atelier",
   "title": "Atelier",
   "verb": "design",
-  "app": {"title": "Atelier", "icon": "sparkle"},
+  "app": {
+    "preview": {"run": ["scripts/page_server.py", "--preview", "{port}"], "port": 47828},
+    "title": "Atelier",
+    "icon": "sparkle",
+    "dist": "app/dist",
+    "server": ["scripts/page_server.py", "--hub"],
+    "nav": [
+      {"route": "designs", "label": "Designs", "icon": "doc"},
+      {"route": "flows", "label": "Flows", "icon": "list"},
+      {"route": "reviews", "label": "Reviews", "icon": "check"},
+      {"route": "drift", "label": "Ink drift", "icon": "alert"}
+    ]
+  },
   "routines": {"ui-spec": "Writes a ticket's design section", "mockups": "Draws directions for a ticket's screen", "screen-design": "Designs a ticket's screen and asks which direction to take", "ui-review": "Reviews a change's UI code against Ink and the ticket's design", "flows": "Writes a screen's journeys, map and states", "usability-review": "Reviews whether a person can finish the task", "copy": "Proposes a screen's interface wording", "ink-drift": "Reports where apps drift from Ink", "gallery-check": "Reports Ink parts and tokens the gallery does not show", "ink": "Builds a change to Ink's design layers, reviewed by Foundry", "ink-propose": "Writes the proposal for an Ink change", "ink-change": "Changes Ink: proposal, build, your approval, version and carriers"},
   "gates": ["ui-review"],
   "owns": ["docs/design/**", "Ink/tokens/**", "Ink/react/**", "Ink/gallery/**", "Ink/brands/**", "Ink/README.md", "docs/ink-design.md"],

@@ -28,6 +28,9 @@
   display: block; width: 100%; height: calc(var(--ink-row-height) * 12);
   border: var(--ink-border) solid var(--ink-line); border-radius: var(--ink-radius-m);
 }
+/* one direction over the whole row, taller, so a desktop mockup has room for its wide layout */
+.side.full { grid-column: 1 / -1; }
+.side.full .mockup { height: calc(var(--ink-row-height) * 20); }
 
 /* words and files as text wrap, so the page never scrolls sideways */
 .words pre, .plain pre { white-space: pre-wrap; overflow-wrap: anywhere; }

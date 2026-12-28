@@ -24,6 +24,7 @@ function ChoiceBadge({ choice }: { choice: Choice }) {
 /** The mockups side by side, and the words for the one picked. The page records nothing. */
 function Directions({ design, projectName }: { design: DesignItem; projectName: string }) {
   const [pick, setPick] = useState('')
+  const [full, setFull] = useState('')  // the letter of the direction that has the whole row
   const { choice } = design
   const waiting = choice.state === 'waiting'
   const chosen = choice.state === 'chosen'
@@ -65,12 +66,19 @@ function Directions({ design, projectName }: { design: DesignItem; projectName: 
       {design.directions.length > 0 && (
         <div className="sides">
           {design.directions.map(d => (
-            <Card key={d.letter} className={d.letter === picked ? 'side picked' : 'side'}>
+            <Card key={d.letter}
+              className={['side', d.letter === picked && 'picked', d.letter === full && 'full'].filter(Boolean).join(' ')}>
               <Stack gap={2}>
                 <Stack row wrap align="center" gap={2}>
                   <strong>{d.letter}{d.name ? ` · ${d.name}` : ''}</strong>
                   {d.letter === choice.letter && <Badge tone="ok">Chosen</Badge>}
                   {!d.named && <Badge>Not named in the README</Badge>}
+                  {d.exists && d.html !== null && (
+                    <Button aria-label={`${d.letter === full ? 'Shrink' : 'Enlarge'}: direction ${d.letter}`}
+                      onClick={() => setFull(d.letter === full ? '' : d.letter)}>
+                      {d.letter === full ? 'Shrink' : 'Enlarge'}
+                    </Button>
+                  )}
                 </Stack>
                 {!d.exists
                   ? <Banner tone="warn"><span className="wrap">{d.error ?? `There is no file ${d.path}.`}</span></Banner>
@@ -154,7 +162,7 @@ function Design({ project, projectName, id }: { project: string; projectName: st
 export function Designs({ project, selected }: { project: Project; selected: string }) {
   return (
     <ProjectView title="Designs" subtitle="Each ticket’s design and mockups." what="tickets, mockups and waiting flows"
-      project={project}>
+      things="designs" project={project}>
       {(listing, retry) => (
         <>
           {!listing.records.complete && (

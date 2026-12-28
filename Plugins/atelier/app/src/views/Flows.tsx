@@ -37,7 +37,8 @@ function Flow({ project, id }: { project: string; id: string }) {
 
 export function Flows({ project, selected }: { project: Project; selected: string }) {
   return (
-    <ProjectView title="Flows" subtitle="Journeys, screen map and states, as written." what="the flows" project={project}>
+    <ProjectView title="Flows" subtitle="Journeys, screen map and states, as written." what="the flows" things="flows"
+      project={project}>
       {listing => listing.flows.length === 0
         ? (
           <NoRows unsure={listing.problems.length > 0} title="No flows yet">

@@ -80,7 +80,7 @@ function Report({ project, id }: { project: string; id: string }) {
 export function Drift({ project, selected }: { project: Project; selected: string }) {
   return (
     <ProjectView title="Ink drift" subtitle="Where apps drift from Ink, newest report first." what="the drift reports"
-      project={project}>
+      things="drift reports" project={project}>
       {listing => listing.drift.length === 0
         ? (
           <NoRows unsure={listing.problems.length > 0} title="No drift report yet">
