@@ -1,0 +1,3 @@
+.qr { display: block; width: 100%; max-width: calc(var(--ink-space-8) * 5); height: auto; border-radius: var(--ink-radius-s); }
+.paper { fill: var(--ink-qr-paper); }
+.ink { fill: var(--ink-qr-ink); }
