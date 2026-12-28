@@ -17,6 +17,7 @@ and do not start a `run` unasked.
 ToolSearch if it is deferred). Only on a yes:
 
 - `ask: run`: `CLAUDE_PLUGIN_DATA="<data>" python3 "<root>/scripts/qa.py" allow --project <folder>`, then run again.
+  The yes covers every working copy of that repository on this Mac, or the folder alone where `line` says so.
 - `ask: network`: run again with `--allow-network`.
 
 A session that may not ask the user sends the question to its conductor and waits. Never add `--allow-network` or

@@ -399,8 +399,10 @@ Findings whose file or lines don't exist are dropped before you see them, and ov
 checks it; in the simulator a model picks each step to the screen from a closed list; plain code decides **pass**,
 **fail** or **could not check**. It also lists what else it finds (crashes, buttons with no label or that do nothing,
 dead ends, overlapping or cut off content) and writes `report.md`. It stops at `[limits] max_usd` (default 5) or
-`--max-usd`. It asks before first building a project, and each time when an app uses the network and `qa.toml` names no
-test setup (`[launch] test_data = "..."`).
+`--max-usd`. It asks before first building a project, and your yes covers every working copy of the same repository on
+this Mac (a submodule, or a `.git` its repository does not point back to, is asked about and remembered for that folder
+alone). It also asks each time when an app uses the network and `qa.toml` names no test setup
+(`[launch] test_data = "..."`).
 
 `scripts/qa.py` builds a commit in a clone outside the project, makes a simulator of its own, installs and launches the
 app, and deletes both afterwards. Only `run` calls a model.

@@ -30,7 +30,8 @@ def main(argv=None) -> int:
         p.add_argument('--allow-network', action='store_true', help='the user said yes to an app that uses the network')
         p.add_argument('--asked', action='store_true', help='the user said yes to building and running this project')
     r.add_argument('--max-usd', type=float, help='the run\'s cap for model calls')
-    sub.add_parser('allow', help='record the user\'s yes to building and running a project').add_argument(
+    sub.add_parser('allow', help='record the user\'s yes to building and running a project, in every working '
+                   'copy of its repository on this Mac').add_argument(
         '--project', required=True)
     sub.add_parser('check', help="print AXe's state")
     s = sub.add_parser('smoke', help='build a commit, launch it and look at it')
