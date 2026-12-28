@@ -133,6 +133,128 @@ class TreeTest(TreeCase):
         self.assertEqual(path.read_text(), "not json\n")
 
 
+class HandedTest(TreeCase):
+    """One Drafter session that did several jobs."""
+
+    def setUp(self):
+        super().setUp()
+        self.transcript("boss")
+        self.transcript("lead")
+
+    def calls(self, *seconds, timed=True):
+        """The session d1's transcript: a call at each of these seconds."""
+        path = self.config / "projects" / "p" / "d1.jsonl"
+        lines = []
+        for n, second in enumerate(seconds):
+            usage = {"input_tokens": 1000, "output_tokens": 1000 + n, "cache_read_input_tokens": 0,
+                     "cache_creation_input_tokens": 0}
+            record = {"type": "assistant", "message": {"id": f"d1-{n}", "model": MODEL, "usage": usage}}
+            if timed:
+                record["timestamp"] = f"2026-01-01T00:{second // 60:02}:{second % 60:02}.125Z"
+            lines.append(json.dumps(record))
+        path.write_text("\n".join(lines) + "\n")
+        return path
+
+    def jobs(self, *sinces):
+        """j1, then one job handed to the same session for each of `sinces` (seconds, or None for no record of it)."""
+        jobs = [self.record("j1")]
+        for number, since in enumerate(sinces, 1):
+            job = self.record(f"j{number + 1}")
+            job["drafters"][0]["handed"] = number
+            if since is not None:
+                job["drafters"][0]["since"] = f"2026-01-01T00:{since // 60:02}:{since % 60:02}+00:00"
+            jobs.append(job)
+        return jobs
+
+    def rows(self, found):
+        jobs = found["conductors"][0]["leads"][0]["jobs"]
+        self.assertEqual([len(job["drafters"]) for job in jobs], [1] * len(jobs))
+        return [job["drafters"][0] for job in jobs]
+
+    def figures(self, node):
+        return {key: node[key] for key in ("usd", "tokens", "seconds", "partial", "unknown")}
+
+    def totals(self, found):
+        conductor = found["conductors"][0]
+        return (found["total"], found["levels"], self.figures(conductor), self.figures(conductor["leads"][0]))
+
+    def unknown(self, row):
+        self.assertEqual(self.figures(row), {"usd": None, "tokens": None, "seconds": None, "partial": True,
+                                             "unknown": ["usd", "tokens", "seconds"]})
+
+    def test_two_jobs_are_split_at_the_hand_over_and_the_totals_stay(self):
+        path = self.calls(0, 60, 200, 300)
+        unsplit = self.jobs(100)
+        del unsplit[1]["drafters"][0]["handed"]  # read as one job's session, as before
+        self.records(*unsplit)
+        before = self.found_tree()
+        self.records(*self.jobs(100))
+        found = self.found_tree()
+        one, two = self.rows(found)
+        self.assertEqual((one["tokens"], two["tokens"]), (4001, 4005))
+        self.assertAlmostEqual(one["seconds"], 99.875)
+        self.assertAlmostEqual(two["seconds"], 200.25 - 0.125)
+        self.assertEqual(one["seconds"] + two["seconds"], 300)
+        self.assertEqual(Decimal(one["usd"]) + Decimal(two["usd"]), self.cost(path))
+        self.assertEqual(found["conductors"][0]["leads"][0]["jobs"][1]["usd"], two["usd"])
+        self.assertEqual(self.totals(found), self.totals(before))
+
+    def test_a_record_with_no_time_is_unknown_and_the_totals_are_whole(self):
+        self.calls(0, 60, 200, 300)
+        self.records(*self.jobs(100, None))
+        found = self.found_tree()
+        one, two, three = self.rows(found)
+        self.assertEqual(one["tokens"], 4001)
+        self.unknown(two)
+        self.unknown(three)
+        self.assertEqual(found["total"]["tokens"], 2 * 4000 + 8006)
+        self.assertFalse(found["total"]["partial"])
+
+    def test_a_call_with_no_time_leaves_every_share_unknown(self):
+        self.calls(0, 60, timed=False)
+        self.records(*self.jobs(30))
+        found = self.found_tree()
+        for row in self.rows(found):
+            self.unknown(row)
+        self.assertEqual(found["total"]["tokens"], 2 * 4000 + 4001)
+        self.assertFalse(found["total"]["partial"])
+
+    def test_a_deleted_session_keeps_the_split_taken_from_one_job(self):
+        path = self.calls(0, 60, 200, 300)
+        jobs = self.jobs(100)
+        self.records(*jobs)
+        nest_tree.take(self.data, jobs[:1], self.app)  # the cuts come from the whole file
+        first = self.found_tree()
+        path.unlink()
+        second = self.found_tree()
+        self.assertEqual([self.figures(row) for row in self.rows(second)],
+                         [self.figures(row) for row in self.rows(first)])
+        self.assertTrue(all(row["kept_from"] for row in self.rows(second)))
+        self.assertEqual(second["total"], first["total"])
+
+    def test_a_kept_split_is_not_lost_to_a_poorer_one(self):
+        path = self.calls(0, 60, 200, 300)
+        self.records(*self.jobs(100))
+        first = [self.figures(row) for row in self.rows(self.found_tree())]
+        self.records(*self.jobs(None))
+        nest_tree.take(self.data, self.jobs(None), self.app)
+        self.records(*self.jobs(100))
+        path.unlink()
+        self.assertEqual([self.figures(row) for row in self.rows(self.found_tree())], first)
+
+    def test_a_kept_figure_with_no_split_is_unknown_for_each_job(self):
+        path = self.calls(0, 60, 200, 300)
+        self.records(self.record("j1"))
+        total = self.found_tree()["total"]
+        self.assertNotIn("split", json.loads(nest_tree.costs_file(self.data).read_text())["d1"])
+        path.unlink()
+        self.records(*self.jobs(100))
+        found = self.found_tree()
+        for row in self.rows(found):
+            self.unknown(row)
+        self.assertEqual(found["total"], total)
+
+
 class RecordTest(TreeCase):
     def test_new_id_fields_and_commands_survive_a_failure_to_take_figures(self):
         with mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "boss", "CLAUDE_CODE_HOST_SESSION_ID": APP_ID}):

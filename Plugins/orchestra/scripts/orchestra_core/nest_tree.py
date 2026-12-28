@@ -4,6 +4,7 @@ only the times of the transcripts are read, never what is in them.
 
 The jobs files are read and never written. Each session is priced from its transcript by the ledger, and the figure is
 kept in <data>/nest/costs.json, so a deleted session still counts. A part that cannot be known is None, never 0.
+A Drafter session that was handed several jobs is split between them at the hand-over times; the totals count it whole.
 
 Standard library only, Python 3.9 and later. No model calls.
 """
@@ -74,14 +75,17 @@ def _earlier(job: dict) -> list:
 
 # ------------------------------------------------------------------ pricing and the kept figures
 
+def _when(call) -> float | None:
+    """The call's time, None when it has no readable one."""
+    try:
+        return datetime.fromisoformat(call.timestamp.replace("Z", "+00:00")).timestamp()
+    except (AttributeError, ValueError):
+        return None
+
+
 def _seconds(calls: list) -> float:
     """From the first call to the last."""
-    times = []
-    for call in calls:
-        try:
-            times.append(datetime.fromisoformat(call.timestamp.replace("Z", "+00:00")).timestamp())
-        except (AttributeError, ValueError):
-            continue
+    times = [when for when in map(_when, calls) if when is not None]
     return max(times) - min(times) if times else 0
 
 
@@ -93,30 +97,124 @@ def _there(session: str) -> bool:
         return False
 
 
-def price(session: str, rates: dict | None):
+def _priced(calls: list, rates: dict | None) -> tuple:
+    """(the calls' dollars as text, None when the ledger cannot price them; whether that is an estimate)."""
+    if rates is not None:
+        try:
+            priced = ledger.cost_of_calls(calls, rates)
+            return str(priced.total), bool(priced.estimated_calls)
+        except ledger.LedgerError:
+            pass
+    return None, False
+
+
+def _tokens(calls: list) -> dict:
+    return {kind: sum(call.tokens[kind] for call in calls) for kind in ledger.KINDS}
+
+
+def _parts(calls: list, rates: dict | None, bounds: dict) -> dict:
+    """{handed number: figure} of the calls cut at the hand-over times in `bounds`; {} when a call has no readable time,
+    for then no part is known. Tokens, dollars (Decimal) and seconds of the parts add up exactly to the whole: the times
+    are floats close together, whose differences and their sums are exact."""
+    times = [_when(call) for call in calls]
+    if None in times:
+        return {}
+    first, last = min(times, default=0), max(times, default=0)
+    out = {}
+    for number, (start, end) in bounds.items():
+        mine = [call for call, when in zip(calls, times)
+                if (start is None or when >= start) and (end is None or when < end)]
+        low = first if start is None else min(max(start, first), last)
+        high = last if end is None else min(max(end, first), last)
+        usd, estimated = _priced(mine, rates)
+        out[str(number)] = {"from": start, "to": end, "usd": usd, "tokens": _tokens(mine), "seconds": high - low,
+                            "estimated": estimated}
+    return out
+
+
+def price(session: str, rates: dict | None, bounds: dict | None = None):
     """{usd, tokens, seconds, estimated} of a session's transcript, subagents included; `usd` is None when the ledger
-    cannot price it. None when there is no transcript that can be read."""
+    cannot price it. None when there is no transcript that can be read. With `bounds` (see `_bounds`), `parts` too."""
     try:
         transcript = ledger.find_transcript(session)
         files = [transcript, *sorted((transcript.with_suffix("") / "subagents").glob("agent-*.jsonl"))]
-        stamp = (str(rates), tuple((str(f), f.stat().st_mtime_ns, f.stat().st_size) for f in files))
+        stamp = (str(rates), tuple((str(f), f.stat().st_mtime_ns, f.stat().st_size) for f in files),
+                 tuple(sorted((bounds or {}).items())))
         hit = _cache.get(session)
         if hit and hit[0] == stamp:
             return hit[1]
         calls = ledger.session_calls(transcript)
     except (ledger.LedgerError, OSError, ValueError):
         return None
-    usd, estimated = None, False
-    if rates is not None:
-        try:
-            priced = ledger.cost_of_calls(calls, rates)
-            usd, estimated = str(priced.total), bool(priced.estimated_calls)
-        except ledger.LedgerError:
-            pass
-    out = {"usd": usd, "tokens": {kind: sum(call.tokens[kind] for call in calls) for kind in ledger.KINDS},
-           "seconds": _seconds(calls), "estimated": estimated}
+    usd, estimated = _priced(calls, rates)
+    out = {"usd": usd, "tokens": _tokens(calls), "seconds": _seconds(calls), "estimated": estimated}
+    if bounds:
+        out["parts"] = _parts(calls, rates, bounds)
     _cache[session] = (stamp, out)
     return out
+
+
+# ------------------------------------------------------------------ one session, several jobs (`nest hand-over`)
+
+def _number(one: dict) -> int:
+    """How many hand-overs came before the record's job in its session."""
+    value = one.get("handed")
+    return value if isinstance(value, int) and value > 0 else 0
+
+
+def _moment(value) -> float | None:
+    """A recorded time, None when it cannot be used."""
+    try:
+        at = datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+    return at.timestamp() if at.tzinfo else None
+
+
+def _handed(jobs: list) -> dict:
+    """{session: {handed number: when that job's share begins, or None}} of the sessions that were handed another job.
+    A handed record and those before it name their session themselves, so no mark is read."""
+    found: dict = {}
+    for job in jobs:
+        for one in job["drafters"]:
+            session = cli_id(one.get("cli")) or cli_id(one.get("marked"))
+            if session:
+                numbers = found.setdefault(session, {})
+                numbers[_number(one)] = numbers.get(_number(one)) or _moment(one.get("since"))
+    return {session: numbers for session, numbers in found.items() if max(numbers) > 0}
+
+
+def _bounds(numbers: dict) -> dict:
+    """{handed number: (start, end)} of the shares whose two ends are known; None is the session's own start or end."""
+    order = sorted(numbers)
+    cuts = [numbers[n] for n in order if n and numbers[n] is not None]
+    if cuts != sorted(cuts):
+        return {}
+    out = {}
+    for number in order:
+        start = numbers[number] if number else None
+        end = None if number == order[-1] else numbers.get(number + 1)
+        if (number and start is None) or (number != order[-1] and end is None):
+            continue
+        out[number] = (start, end)
+    return out
+
+
+def _of(figure: dict) -> dict:
+    """What a split was cut from: it holds only while the session's figure is this."""
+    return {key: figure[key] for key in _FIGURES}
+
+
+def _share(figure, number: int, bounds: dict):
+    """The figure of one job's part of a session, None when it is not known."""
+    try:
+        split = figure["split"]
+        part = split["parts"][str(number)]
+        if split["of"] != _of(figure) or [part["from"], part["to"]] != list(bounds[number]):
+            return None
+        return part if _entry({**part, "at": ""}) else None
+    except (KeyError, TypeError):
+        return None
 
 
 def costs_file(data_dir) -> Path:
@@ -158,9 +256,10 @@ class Figures:
         except ledger.LedgerError:
             self.rates = None
 
-    def of(self, session: str) -> tuple:
-        """(the figure or None, the date it was kept from when the session is gone, else None)."""
-        found = price(session, self.rates)
+    def of(self, session: str, bounds: dict | None = None) -> tuple:
+        """(the figure or None, the date it was kept from when the session is gone, else None). Its `split`, kept with
+        it, holds the parts `bounds` asks for; a kept split is never dropped for having none."""
+        found = price(session, self.rates, bounds)
         held = _entry((self.kept or {}).get(session))
         if found is None:
             if not held:
@@ -168,8 +267,19 @@ class Figures:
             # A transcript that cannot be read just now is not a session that is gone.
             return held, None if _there(session) else held["at"][:10]
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        found = dict(found)
+        parts = found.pop("parts", None)
         entry = {**found, "at": now}
-        if not held or held["at"][:10] != now[:10] or any(held.get(key) != found[key] for key in found):
+        before = held.get("split") if held else None
+        if parts:
+            of = _of(found)
+            if isinstance(before, dict) and before.get("of") == of and isinstance(before.get("parts"), dict):
+                parts = {**before["parts"], **parts}
+            entry["split"] = {"of": of, "parts": parts}
+        elif before is not None:
+            entry["split"] = before
+        if (not held or held["at"][:10] != now[:10] or any(held.get(key) != found[key] for key in found)
+                or entry.get("split") != before):
             self.new[session] = entry
         return entry, None
 
@@ -195,9 +305,11 @@ def take(data_dir, jobs: list, app_dir: Path | None = None) -> None:
             sessions += [cli_id(record.get("lead_cli")) or from_app(record.get("lead"), app_dir),
                          cli_id(record.get("conductor_cli")) or from_app(record.get("conductor"), app_dir)]
         sessions += [from_marks(data_dir, one) for one in job["drafters"]]
+    # the cuts come from every job on file, not only the ones passed
+    handed = _handed([*jobs, *(job for _, _, held in _read_jobs(Path(data_dir), None, []) for job in held)])
     figures = Figures(data_dir)
     for session in dict.fromkeys(filter(None, sessions)):
-        figures.of(session)
+        figures.of(session, _bounds(handed[session]) if session in handed else None)
     figures.save()
 
 
@@ -279,6 +391,8 @@ class _Tree:
         self.conductors: dict = {}
         self.leads: dict = {}
         self.claimed: set = set()  # sessions that already have their place in the totals
+        self.handed: dict = {}  # see _handed
+        self.drafted: dict = {}  # a handed session's numbers that already have their row
 
     def identity(self, records: list, cli_key: str, app_key: str) -> tuple:
         """(Claude Code's id or None, the app's id or None) of the session these job records name."""
@@ -324,20 +438,34 @@ class _Tree:
         return _own(figure), kept
 
     def drafter(self, one: dict):
-        """(the Drafter's node, its sum), or None when its session already has its place."""
+        """(the Drafter's node, the sum its job shows, the sum the totals count), or None when its session already has
+        its place. A session handed several jobs has a row for each, with that job's share; the totals count the whole
+        session once, where its first row is."""
         session = from_marks(self.data_dir, one)
-        if session in self.claimed or (session is None and one.get("unused")):
+        numbers, number = self.handed.get(session), _number(one)
+        if numbers is None:
+            if session in self.claimed or (session is None and one.get("unused")):
+                return None
+        elif number in self.drafted.get(session, ()) or (session in self.claimed and session not in self.drafted):
             return None
         started = bool(session or one.get("session"))
+        bounds = None if numbers is None else _bounds(numbers)
         figure, kept = None, None
         if session:
+            figure, kept = self.figures.of(session, bounds)
+        counted = _nothing()
+        if started and session not in self.claimed:
+            counted = _own(figure)
+        if session:
             self.claimed.add(session)
-            figure, kept = self.figures.of(session)
-        total = _own(figure) if started else _nothing()
+        total = counted
+        if numbers is not None:
+            self.drafted.setdefault(session, set()).add(number)
+            total = _own(_share(figure, number, bounds))
         node = {"id": str(one.get("id", "")), "title": _text(one.get("title")) or _text(one.get("activity")) or "",
                 "model": (_text(one.get("family")) or "").capitalize(), "state": str(one.get("state", "")),
                 "moved_up": bool(one.get("moved_up")), "started": started, "kept_from": kept, **_shown(total)}
-        return node, total
+        return node, total, counted
 
 
 def _quiet(session, now: float):
@@ -472,7 +600,9 @@ def tree(data_dir, only: str | None = None, app_dir: Path | None = None, project
     data_dir = Path(data_dir)
     unread: list = []
     made = _Tree(data_dir, app_dir)
-    for key, plugin, jobs in _read_jobs(data_dir, only, unread):
+    read = _read_jobs(data_dir, only, unread)
+    made.handed = _handed([job for _, _, jobs in read for job in jobs])
+    for key, plugin, jobs in read:
         made.add(key, plugin, jobs)
     if made.figures.kept is None:
         unread.append(str(costs_file(data_dir)))
@@ -487,11 +617,11 @@ def tree(data_dir, only: str | None = None, app_dir: Path | None = None, project
             jobs, sums = [], []
             for job in lead["jobs"]:
                 drafters = [d for d in (made.drafter(one) for one in job["drafters"]) if d]
-                total = _add(*(s for _, s in drafters))
-                levels["drafter"] += [s for _, s in drafters]
-                sums.append(total)
+                total = _add(*(share for _, share, _ in drafters))
+                levels["drafter"] += [counted for _, _, counted in drafters]
+                sums.append(_add(*(counted for _, _, counted in drafters)))  # not the rows: a share may be unknown
                 jobs.append({"id": job["id"], "state": job["state"], "title": _text(job.get("task")) or job["id"],
-                             "drafters": [node for node, _ in drafters], **_shown(total)})
+                             "drafters": [node for node, _, _ in drafters], **_shown(total)})
             total = _add(lead_own, *sums)
             levels["lead"].append(lead_own)
             under.append(total)
