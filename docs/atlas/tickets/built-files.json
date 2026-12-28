@@ -1,9 +1,9 @@
 {
  "plugin": "0.7.0",
- "commit": "cf35d5bc8e74193b0ddbe2d1bbaca0d488f62fc1",
- "sources": "d1cf1ddba5ad51411dd55d45470466a9ee582ff19f2f85bc01355de8327d2ef4",
+ "commit": "d6770a2d8218452aaf2be3da992109b7d2d40f2f",
+ "sources": "3a65d7df8307f685e41aedcc4227696bdb48851c057fb648de61c4e54d54a609",
  "summary": {
-  "closed": 104,
+  "closed": 105,
   "total": 127,
   "building": "Plugin pages 1.0, Foundry QA 1.0",
   "needs_you": 0
