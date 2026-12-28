@@ -86,7 +86,7 @@ Compass, the Product persona, and Orchestra's small changes it needs. Charter be
 
 ## Product 1.1
 
-state: open
+state: shipped
 
 Remove Charter's deprecated spec copies (81), two releases after the deprecation (74) shipped, so projects that still name the old routines have had time to move.
 
