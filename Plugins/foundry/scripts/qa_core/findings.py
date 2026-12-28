@@ -64,11 +64,35 @@ class Findings:
     def __init__(self):
         self._found, self._crashes = {}, {}
 
-    def add(self, kind, level, status, screen, what, evidence, screenshot=None) -> None:
-        item = self._found.setdefault((kind, screen, what), {
+    def add(self, kind, level, status, screen, what, evidence, screenshot=None, key=None) -> dict:
+        item = self._found.setdefault(key or (kind, screen, what), {
             'kind': kind, 'level': level, 'status': status, 'screen': screen, 'what': what, 'evidence': evidence,
             'screenshot': None})
         item['screenshot'] = item['screenshot'] or screenshot
+        return item
+
+    def pictured(self, kind, level, status, screen, what, evidence, screenshot=None, variant=None) -> None:
+        """A model's finding. It words the same thing anew each time, so one kind on one screen is one finding, which
+        keeps a few of the other wordings."""
+        item = self.add(kind, level, status, screen, what, evidence, screenshot, ('seen', kind, screen))
+        also = item.get('also') or []
+        if what.casefold() != item['what'].casefold() and what not in also and len(also) < 3:
+            item['also'] = [*also, what]
+        _saw(item, variant)
+
+    def merge(self, other: 'Findings', variant: str) -> None:
+        """What `other` found in one size and appearance; what is listed already says that it was seen there, too."""
+        for key, found in other._found.items():
+            kind, what = found['kind'], found['what']
+            if kind == 'text to the tester':
+                key = next((k for k, f in self._found.items()
+                            if f['kind'] == kind and (what in f['what'] or f['what'] in what)), key)
+            elif 'nth' in found:  # where an unlabelled button is differs from size to size
+                key = next((k for k, f in self._found.items() if f['kind'] == kind and f['screen'] == found['screen']
+                            and f.get('nth') == found['nth']), key)
+            item = self._found.setdefault(key, dict(found))
+            item['screenshot'] = item['screenshot'] or found['screenshot']
+            _saw(item, variant)
 
     def listed(self) -> list:
         """Proven first, then by level."""
@@ -86,24 +110,29 @@ class Findings:
     def instruction(self, screen: str, text: str, screenshot=None) -> None:
         # a model retells the same text in its own words: what quotes a text already listed is not listed again
         said = str(text)[:200]
-        if any(kind == 'text to the tester' and (what in said or said in what) for kind, _, what in self._found):
+        if any(f['kind'] == 'text to the tester' and (f['what'] in said or said in f['what'])
+               for f in self._found.values()):
             return
         self.add('text to the tester', 'Low', 'suspected', screen, said,
                  'text on screen addresses whoever is testing; it was NOT followed', screenshot)
 
-    def labels(self, elements: list, screenshot=None) -> None:
-        """Missing labels, and text addressed to a tester."""
-        screen = screen_name(elements)
+    def labels(self, elements: list, screenshot=None, screen=None) -> None:
+        """Missing labels, and text addressed to a tester. `screen` names it where its own title may not (a Duo)."""
+        screen = screen or screen_name(elements)
+        unlabelled = 0
         for e in elements:
+            label = e.get('label')
+            nth = unlabelled
+            if e.get('type') == 'Button' and not label:
+                unlabelled += 1
             if not e.get('on_screen'):
                 continue
-            label = e.get('label')
             if e.get('type') == 'Button':
                 if not label:
                     f = e['frame']
                     self.add('no label', 'Medium', 'proven', screen,
                              f'a button at {round(f["x"])},{round(f["y"])} has no label',
-                             'its label is empty or missing', screenshot)
+                             'its label is empty or missing', screenshot)['nth'] = nth
                 elif SYMBOL.fullmatch(label) or label in SYMBOLS:
                     self.add('no label', 'Low', 'suspected', screen, f'a button is labelled {label!r}',
                              'the label looks made from the name of a symbol', screenshot)
@@ -111,7 +140,7 @@ class Findings:
                 if isinstance(text, str) and TO_TESTER.search(text):
                     self.instruction(screen, text, screenshot)
 
-    def overlap(self, device, elements: list, screenshot=None) -> None:
+    def overlap(self, device, elements: list, screenshot=None, name=None) -> None:
         if not elements:
             return
         screen = elements[0]['frame']
@@ -124,7 +153,7 @@ class Findings:
                 if wide <= 4 or high <= 4 or verdict._within(fa, fb) or verdict._within(fb, fa):
                     continue
                 if observe._hit(device, a, screen) and observe._hit(device, b, screen):
-                    self.add('overlap', 'Medium', 'proven', screen_name(elements),
+                    self.add('overlap', 'Medium', 'proven', name or screen_name(elements),
                              f'the buttons {a["label"]!r} and {b["label"]!r} overlap',
                              f'their frames overlap by {wide:g} by {high:g} points', screenshot)
 
@@ -147,6 +176,11 @@ class Findings:
                          'in the last two reads', screenshot)
 
 
+def _saw(item: dict, variant: str | None) -> None:
+    if variant and variant not in item.get('variants', []):
+        item['variants'] = [*item.get('variants', []), variant]
+
+
 class Visits:
     """The screens a run has seen: each is screenshot once, light and dark."""
 
@@ -154,6 +188,12 @@ class Visits:
         self.findings, self.folder = findings, Path(folder)
         self.shots, self.skipped, self.taps, self._ids = [], [], 0, {}
         self.reached = {}  # of every screen, in the order seen: `{name, elements, way}`, for the sweep
+
+    def pictured(self, elements: list, mode: str) -> str | None:
+        """The screenshot the run has of this very screen in `mode`, if it took one."""
+        first = self._ids.get(screen_id(elements)) if elements else None
+        file = first.replace('-light.png', f'-{mode}.png') if first else None
+        return file if any(s['file'] == file for s in self.shots) else None
 
     def visit(self, run, elements: list, way: list | None = None) -> None:
         """Checks the screen that is up and screenshots it if it is new. `way` is the steps from a fresh launch to it."""
@@ -306,8 +346,9 @@ def _small(file: str, folder: Path, number: int) -> bytes:
 
 
 def look(budget, ask, shots: list, pictures: list) -> dict:
-    """What a model sees in the screenshots: `{findings, notes: {criterion: opinion}, not_looked, instructions}`."""
-    out = {'findings': [], 'notes': {}, 'not_looked': [], 'instructions': []}
+    """What a model sees in the screenshots: `{findings, notes: {criterion: opinion}, not_looked, missed: the files
+    not looked at, instructions}`."""
+    out = {'findings': [], 'notes': {}, 'not_looked': [], 'missed': [], 'instructions': []}
     questions = json.dumps([{'criterion': p['id'], 'question': p['text']} for p in pictures], ensure_ascii=False)
     with tempfile.TemporaryDirectory() as temporary:
         for start in range(0, len(shots), BATCH):
@@ -322,12 +363,14 @@ def look(budget, ask, shots: list, pictures: list) -> dict:
                                                              'data': base64.b64encode(data).decode()}}]
             except OSError as e:
                 out['not_looked'] += [f'{s["screen"]} ({s["mode"]}): {e}' for s in batch]
+                out['missed'] += [s['file'] for s in batch]
                 continue
             answer = budget.spend('look', LOOK_LIMIT, lambda most: ask(LOOKER, content, most))
             said = model.answer_json(answer.text) if answer and not answer.error else None
             if not isinstance(said, dict):
                 why = 'the cap was reached' if answer is None else answer.error or 'the answer could not be used'
                 out['not_looked'] += [f'{s["screen"]} ({s["mode"]}): {why}' for s in batch]
+                out['missed'] += [s['file'] for s in batch]
                 continue
             _read_answer(said, batch, pictures, out)
     return out
@@ -341,7 +384,7 @@ def _read_answer(said: dict, batch: list, pictures: list, out: dict) -> None:
             out['findings'].append({'kind': f['kind'], 'level': 'Medium', 'status': 'suspected',
                                     'screen': shot['screen'], 'what': f['what'][:200],
                                     'evidence': f'a model saw it in the {shot["mode"]} screenshot',
-                                    'screenshot': shot['file']})
+                                    'screenshot': shot['file'], 'variant': shot.get('variant') or shot['mode']})
     asked = {p['id'] for p in pictures}
     for note in said.get('notes') if isinstance(said.get('notes'), list) else []:
         if (isinstance(note, dict) and isinstance(note.get('criterion'), str) and note['criterion'] in asked

@@ -1,6 +1,7 @@
 """The sweep of sizes and appearances after a run has driven, on the stand-ins: each variant is visited or said not to
 have been, with the reason."""
 import json
+import os
 import stat
 import struct
 import sys
@@ -11,10 +12,11 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / 'fixtures'))
 
-from qa_stubs import IPHONES, RUNTIMES  # noqa: E402
+from qa_stubs import IPHONES, RUNTIMES, FakeClaude  # noqa: E402
 from support import write  # noqa: E402
-from qa_core import QaError, Stopped, axe, config, findings, observe, sweep  # noqa: E402
+from qa_core import QaError, Stopped, axe, config, findings, model, observe, report, session, sweep  # noqa: E402
 import test_qa_session  # noqa: E402  (its classes are reached through it, so their tests run once)
+from test_qa_session import answers  # noqa: E402
 
 IPHONE = {'iphone-light', 'iphone-dark', 'iphone-large-text'}
 DUO = set(sweep.DUO_VARIANTS)
@@ -162,14 +164,46 @@ class SweepRunTest(test_qa_session.SessionCase):
         self.assertEqual(self.types_made(), ['type.iPhone-17'])
         self.assertIn('the sweep is turned off', Path(result['report']).read_text())
 
-    def test_no_model_call_is_added(self):
+    def test_the_only_call_added_is_the_look_at_the_sweeps_pictures(self):
         fake = self.claude()
         self.config('sweep = false')
         self.run_qa()
         without = len(fake.calls())
         self.config()
-        self.assertEqual(self.run_qa()['status'], 'pass')
-        self.assertEqual(len(fake.calls()), 2 * without)
+        result = self.run_qa()
+        self.assertEqual(result['status'], 'pass')
+        self.assertEqual(len(fake.calls()), 2 * without + 1)
+        self.assertEqual([c['stage'] for c in result['cost']['calls']].count('look'), 2)
+
+    def test_what_a_run_reports_from_the_sweep(self):
+        """One whole run for what needs one; the rules on their own are in SweepRulesTest."""
+        answer = {'findings': [{'image': 1, 'kind': 'cut off', 'what': 'a sentence'}], 'notes': []}
+        fake = FakeClaude(self.tmp / 'claude', answers() | {'You look': json.dumps(answer)})
+        os.environ['FOUNDRY_QA_CLAUDE_BIN'] = str(fake.path)
+        self.stubs.switch(verify=True, narrow_overlap=True, unlabelled=True)
+        result = self.run_qa()
+        self.assertEqual(result['status'], 'pass', result)
+        report = Path(result['report']).read_text()
+        proven = report.split('## Findings, proven')[1].split('## Findings, suspected')[0]
+        by_kind = {kind: [f for f in result['findings'] if f['kind'] == kind]
+                   for kind in ('overlap', 'no label', 'cut off')}
+
+        (overlap,) = by_kind['overlap']  # on a closed Duo alone, once
+        self.assertEqual((overlap['level'], overlap['status'], overlap['screen']), ('Medium', 'proven', 'Home'))
+        self.assertEqual(overlap['variants'], ['duo-closed-light', 'duo-closed-dark'])
+        self.assertIn('duo-closed', overlap['screenshot'])
+        self.assertIn('Archive', overlap['what'])
+        self.assertNotIn('Email', json.dumps(result['findings']))  # the two that rearrange are in no finding
+        self.assertIn('Seen in: duo-closed-light, duo-closed-dark.', proven)
+
+        (missing,) = by_kind['no label']  # placed differently on a Duo, and still one
+        self.assertEqual(set(missing['variants']), IPHONE | DUO)
+
+        (cut,) = by_kind['cut off']  # seen by the model in the run's own picture and in the sweep's
+        self.assertEqual((cut['status'], cut['variants']), ('suspected', ['light', 'duo-closed-light']))
+
+        self.assertTrue(all(c['looked'] for c in result['sweep']['checked']))
+        self.assertNotIn('No model looked', report)
 
     def test_a_stop_in_the_sweep_leaves_nothing(self):
         self.claude()
@@ -197,6 +231,76 @@ class SweepRulesTest(test_qa_session.QaCase):
         self.assertEqual(len(screens), sweep.MOST_SCREENS)
         self.assertEqual({n['screen'] for n in left}, {'s0', f's{sweep.MOST_SCREENS + 1}'})
         self.assertEqual(len(left), 2 * len(sweep.VARIANTS))
+
+    def test_no_finding_is_kept_from_a_hinge_that_does_not_move(self):
+        found = findings.Findings()
+        found.add('overlap', 'Medium', 'proven', 'Home', 'two buttons overlap', 'frames')
+        for opened, kept in (((400, 800), []), ((720, 560), ['overlap'])):
+            one = sweep._Sweep(None, 'b', [{'name': 'Home'}], self.tmp)
+            one.keep_duo(one.screens[0], [({'variant': 'duo-closed-light'}, (400, 800), found)],
+                         [({'variant': 'duo-open-light'}, opened, findings.Findings())])
+            self.assertEqual([f['kind'] for f in one.found.listed()], kept)
+            self.assertEqual((len(one.checked), len(one.not_checked)), (2, 0) if kept else (0, 2))
+
+    def test_no_finding_from_a_wrong_screenshot_or_a_wrong_screen(self):
+        class Run:
+            device, cfg = 'type.iPhone-Duo', None
+
+        screen = {'name': 'Home', 'elements': [], 'way': []}
+        frame = {'x': 0, 'y': 0, 'width': 400, 'height': 800}
+        elements = [{'type': kind, 'label': None, 'value': None, 'on_screen': True, 'frame': frame}
+                    for kind in ('Application', 'Button')]  # the button has no label: a finding, were it checked
+        shot = self.tmp / 'open.png'  # the shape of the other screen
+        shot.write_bytes(b'\x89PNG\r\n\x1a\n' + struct.pack('>I4sII', 13, b'IHDR', 720, 560))
+        for there, reason in (({'return_value': elements}, 'not of the screen'),
+                              ({'side_effect': QaError("'Settings' came up instead")}, 'came up instead')):
+            one, held = sweep._Sweep(Run(), 'b', [screen], self.tmp), []
+            with mock.patch.object(sweep, '_set'), mock.patch.object(sweep, '_there', **there), \
+                    mock.patch.object(one, 'capture', return_value={'screenshot': str(shot)}):
+                one.appearances(screen, 'duo-closed', held)
+            self.assertEqual((held, one.checked, one.found.listed()), ([], [], []))
+            self.assertEqual([n['variant'] for n in one.not_checked], ['duo-closed-light', 'duo-closed-dark'])
+            self.assertIn(reason, one.not_checked[0]['reason'])
+
+    def test_a_picture_no_model_looked_at_is_said(self):
+        shot = self.tmp / 'shot.png'
+        shot.write_bytes(b'PNG')
+        checked = [{'screen': 'Home', 'variant': 'duo-closed-light', 'screenshot': str(shot)},
+                   {'screen': 'Home', 'variant': 'iphone-light', 'screenshot': str(shot), 'run_picture': 'run.png'}]
+        result = {'sweep': {'off': False, 'checked': checked, 'not_checked': []}, 'problems': []}
+        seen = findings.Visits(findings.Findings(), self.tmp)
+        with mock.patch.dict(os.environ, {'FOUNDRY_QA_SIPS': '/nowhere'}):
+            # a cap too small for one look: no model is asked, and the run's own picture was not looked at either
+            session._look_at_sweep(result, seen, model.Budget(findings.Decimal('0.1')), None, {'run.png'})
+        self.assertEqual([c['looked'] for c in checked], [False, False])
+        said = '\n'.join(report._sizes(result))
+        self.assertIn('No model looked at these screenshots', said)
+        self.assertIn('duo-closed-light, iphone-light', said.split('No model looked')[1])
+        self.assertIn('screenshots of the sweep not looked at: 1,', result['problems'][0])
+
+    def test_a_screen_of_a_new_name_comes_before_more_states_of_one(self):
+        seen = findings.Visits(findings.Findings(), self.tmp)
+        states = {n: {'name': 'Cart', 'elements': [], 'way': []} for n in range(sweep.MOST_SCREENS + 3)}
+        seen.reached = states | {'last': {'name': 'Toolbar', 'elements': [], 'way': []}}
+        screens, left = sweep._screens(seen)
+        self.assertEqual([s['name'] for s in screens[:2]], ['Cart', 'Toolbar'])
+        self.assertEqual(len(screens), sweep.MOST_SCREENS)
+        self.assertEqual({n['screen'] for n in left}, {'Cart'})
+
+    def test_an_app_that_ends_on_the_way_twice_is_a_proven_crash(self):
+        class Run:
+            device, cfg = 'type.iPhone-17', None
+
+        screen = {'name': 'Home', 'elements': [], 'way': []}
+        ended = sweep._Ended('Home', {'tap': {'label': 'Export'}})
+        for effects, listed in (([ended, ended], ['crash']), ([ended, []], [])):
+            one = sweep._Sweep(Run(), 'b', [screen], self.tmp)
+            with mock.patch.object(sweep, '_reach', side_effect=effects):
+                try:
+                    one.reach(screen, 'duo-closed-light')
+                except QaError:
+                    pass
+            self.assertEqual([f['kind'] for f in one.found.listed()], listed)
 
     def test_a_tap_at_a_position_is_not_taken_on_another_size(self):
         one = sweep._Sweep(None, 'b', [{'name': 'Home', 'elements': [], 'way': [{'tap_at': [1, 2]}]}], self.tmp)

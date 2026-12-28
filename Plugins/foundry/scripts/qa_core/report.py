@@ -20,19 +20,26 @@ def _money(value) -> str:
 
 
 def _sizes(result: dict) -> list:
-    """What the sweep looked at and what it did not. Nothing of it is judged, so nothing is called clean."""
+    """What the sweep checked and what it did not. What it found is under the findings; nothing is called clean."""
     lines, sweep = ['', '## Sizes and appearances', ''], result['sweep']
     if sweep is None:
         why = 'a replay does not revisit them' if result.get('replayed') else 'the run did not get that far'
         return lines + [f'Not checked: {why}.']
     if sweep['off']:
         return lines + ['Not checked: the sweep is turned off (`sweep` in qa.toml).']
-    if sweep['checked']:
-        lines += ['Read and pictured, not yet judged:', '']
+    def by_screen(entries):
         screens = {}
-        for c in sweep['checked']:
+        for c in entries:
             screens.setdefault(c['screen'], []).append(c['variant'])
-        lines += [f'- {code(screen)}: {", ".join(variants)}' for screen, variants in screens.items()]
+        return [f'- {code(screen)}: {", ".join(dict.fromkeys(variants))}' for screen, variants in screens.items()]
+
+    if sweep['checked']:
+        lines += ['Checked for missing labels, overlapping buttons and text to a tester, from what was read. Buttons '
+                  'that do nothing and dead ends are not tried on these:', '', *by_screen(sweep['checked'])]
+        unseen = [c for c in sweep['checked'] if c.get('looked') is not True]
+        if unseen:
+            lines += ['', 'No model looked at these screenshots, so text cut off or unreadable was not checked:', '',
+                      *by_screen(unseen)]
     if sweep['not_checked']:
         lines += ([''] if sweep['checked'] else []) + ['Not checked:', '']
         missed = {}
@@ -79,6 +86,8 @@ def markdown(result: dict) -> str:
         for f in found:
             lines.append(f'- **{f["level"]}** {f["kind"]} on {code(f["screen"])}: {code(f["what"])}. '
                          f'{code(f["evidence"])}'
+                         + (f' Seen in: {", ".join(f["variants"])}.' if f.get('variants') else '')
+                         + (f' Also worded: {", ".join(map(code, f["also"]))}.' if f.get('also') else '')
                          + (f' Screenshot: {code(f["screenshot"])}' if f.get('screenshot') else ''))
     if 'sweep' in result:
         lines += _sizes(result)

@@ -14,3 +14,4 @@
 - The Reading screen shows the whole sentence about returns, not cut off.
 - The Gallery screen has a Share button.
 - 'Delivery is free' on the Delivery screen can be read in light and in dark mode.
+- The Toolbar screen has a Print summary button.
