@@ -15,7 +15,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import orchestra  # noqa: E402
-from orchestra_core import conduct, nest, nest_tree, titles  # noqa: E402
+from orchestra_core import conduct, nest, nest_tree, personas, titles  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 
 WORDS = 'Ship it.\n  "Merge nothing" yet -- café'
@@ -180,6 +180,69 @@ class TitleTest(NestCase):
     def test_unknown_activity_names_the_known_ones(self):
         out = self.refused("title", "--role", "drafter", "--plugin", "foundry", "--ticket", "1", "--activity", "juggle")
         self.assertIn("foundry:implement", out)
+
+
+class CommonWordTest(NestCase):
+    def test_every_plugin_takes_the_common_words_and_keeps_its_own(self):
+        self.assertEqual(set(titles.COMMON), {"implement", "fix", "write", "docs"})
+        for plugin in {*titles.WORDS, *personas.installed()}:
+            own = personas.words(plugin) or titles.WORDS.get(plugin, {})
+            for activity, word in {**titles.COMMON, **own}.items():
+                with self.subTest(f"{plugin}:{activity}"):
+                    self.assertEqual(titles.activity_word(plugin, activity), own.get(activity, word))
+
+    def test_a_personas_own_word_wins(self):
+        with mock.patch.object(personas, "words", return_value={"implement": "Building", "dig": "Digging"}):
+            self.assertEqual([titles.activity_word("foundry", a) for a in ("implement", "dig", "docs")],
+                             ["Building", "Digging", "Documenting"])
+
+    def test_an_unknown_word_is_refused_with_the_common_ones_listed(self):
+        out = self.refused("title", "--role", "drafter", "--plugin", "compass", "--ticket", "1", "--activity", "juggle")
+        for activity in titles.COMMON:
+            self.assertIn(f"compass:{activity}", out)
+
+    def jobs_to_give(self):
+        jobs = self.base / "jobs.json"
+        jobs.write_text(json.dumps({"jobs": [{"id": "j1", "task": TASK, "ticket": "77", "activity": "implement",
+                                              "done": "tests pass"}], "user_words": WORDS}))
+        return str(jobs)
+
+    def test_a_name_that_is_no_plugin_is_still_refused(self):
+        self.settings(enabled="on")
+        for activity in titles.COMMON:
+            with self.subTest(activity), self.assertRaises(titles.TitleError):
+                titles.activity_word("nosuch", activity)
+        out = self.refused("lead-brief", "--plugin", "nosuch", "--jobs", self.jobs_to_give())
+        self.assertIn("nosuch:implement is not a known activity", out)
+        self.assertFalse((self.data / "leads").exists())
+
+    def test_a_word_the_plugin_does_not_list_works_all_the_way_with_no_extra_tools(self):
+        self.settings(enabled="on")
+        # A made-up persona that is only installed; the gate's own process finds it through the same folder.
+        plugin, config = self.base / "gardener", self.base / "config"
+        plugin.mkdir()
+        (plugin / "persona.json").write_text(json.dumps(
+            {"title": "Gardener", "activities": {"prune": {"word": "Pruning", "tools": ["WebSearch"]}}}))
+        (config / "plugins").mkdir(parents=True)
+        (config / "plugins" / "installed_plugins.json").write_text(json.dumps(
+            {"version": 2, "plugins": {"gardener@market": [{"installPath": str(plugin)}]}}))
+        patch = mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(config)})
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.ok("lead-brief", "--plugin", "gardener", "--jobs", self.jobs_to_give())
+
+        def job(action, *more):
+            return (action, "--plugin", "gardener", "--job", "j1", *more)
+
+        made = json.loads(self.ok(*job("draft", "--area", "src", "--from", "main", "--check", "true")))
+        self.assertEqual(made["title"], "Gardener Drafter - 77 Coding")
+        self.add_tree(made)
+        self.mark(made["prompt"])
+        self.ok(*job("started", "--session-id", "local_s1", "--nested-under", "lead", "--lead", "lead"))
+        self.ok(*job("place", "--path", str(self.tree), "--branch", self.branch))
+        self.assertIn("no extra tools", self.ok(*job("confirm")))
+        new = self.ok(*job("retitle", "--current", made["title"], "--activity", "docs"))
+        self.assertEqual(new.strip(), "Gardener Drafter - 77 Documenting")
 
 
 class LeadTest(NestCase):

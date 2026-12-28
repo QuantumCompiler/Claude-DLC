@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.101.1
+
+- **Every plugin takes the common activity words** `implement`, `fix`, `write` and `docs`, so `nest` no longer refuses one a plugin does not list. This covers installed plugins and those Orchestra has built-in words for; any other name is refused as before. A plugin's own word for one of them still wins, and a word it does not list adds no tools. Any other unknown word is still refused.
+
 ## 0.101.0
 
 - **A persona can name another plugin as optional.** With `optional_personas` in its `persona.json`, `routines check` no longer reports what its aliases, flows and conduct routines need from that plugin while it is off or not installed.
