@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.0
+
+- **The hub shows Atelier's own page**, in place of the simple one: Designs, Flows, Reviews and Ink drift, read only. The version and routines are in `/atelier:info`.
+- A ticket's mockups are side by side, and **Enlarge** gives one the whole row and a taller frame (**Shrink** puts it back). To choose a direction you copy the words the page shows into a session; the page records nothing.
+
 ## 1.7.0
 
 - **Atelier can change Ink.** The flow `atelier:ink-change` writes a proposal (`atelier:ink-propose`), builds it with `atelier:ink`, asks you to approve it when the diff needs that, raises Ink's version and CHANGELOG with the project's `ink-version`, and syncs every carrier with `ink-carriers`. `/atelier:design` offers it and opens one PR.

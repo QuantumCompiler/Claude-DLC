@@ -5,6 +5,26 @@ is a content plugin on Orchestra: Orchestra runs its routines and job packs, and
 through the project's files, routines and gates ([personas-design](../../docs/personas-design.md)). It needs the
 Orchestra plugin (0.99.0 or later; a dependency in the manifest).
 
+## The page
+
+Atelier has its own page in the hub, with four views of the project picked there: **Designs** (each ticket's design
+section, its choice and its mockups), **Flows** (the flow documents, as written), **Reviews** (usability reviews, and
+design reviews from Orchestra's run records) and **Ink drift** (the reports, newest first). A review that did not finish
+is never shown as a pass, and a review run as a gate inside a build may not be listed. The page only reads: it starts no
+job, records nothing and writes nothing in a project. The version and the routines are not on it; `/atelier:info` prints
+them.
+
+A design's mockups are shown side by side, with no script allowed; **Enlarge** gives one direction the whole row and a taller frame, and **Shrink** puts it back. To
+choose a direction, pick its letter, press **Copy words** and paste the words into a session (the one that is asking,
+when a flow is waiting). The session records the choice; refresh the page to see it.
+
+To preview it outside the hub, run this from the repository's root and open the address it prints (until you stop it, any
+program on this computer can read what the page shows):
+
+```bash
+python3 Plugins/atelier/scripts/page_server.py --preview 47828
+```
+
 ## Commands
 
 | Command | Does |

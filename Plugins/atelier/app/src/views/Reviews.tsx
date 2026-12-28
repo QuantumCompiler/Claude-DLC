@@ -13,10 +13,12 @@ type Row =
   | { id: string; kind: 'usability'; review: UsabilityRow }
   | { id: string; kind: 'ui'; review: UiReviewRow }
 
+/** A design review's name carries when it ran, so two runs of one ticket read differently. */
 function title(row: Row): string {
   if (row.kind === 'usability') return `Usability: ${row.review.id}`
-  const { ticket, base } = row.review
-  return ticket ? `Design: change for ticket ${ticket}` : `Design: change${base ? ` against ${base}` : ''}`
+  const { id, ticket, base, result } = row.review
+  const what = ticket ? `Design: change for ticket ${ticket}` : `Design: change${base ? ` against ${base}` : ''}`
+  return `${what} · ${result.started ? result.started.slice(0, 16).replace('T', ' ') : `run ${id}`}`
 }
 
 /** Why a review that is not a finished one says nothing. */
@@ -85,7 +87,7 @@ function Ui({ review }: { review: UiReviewRow }) {
     <>
       <h2 className="wrap">{title({ id: '', kind: 'ui', review })}</h2>
       <p className="path">
-        {result.started && `${result.started.slice(0, 10)} · `}run {review.id}{review.base && ` · against ${review.base}`}
+        run {review.id}{review.base && ` · against ${review.base}`}
       </p>
       <div><ResultBadge result={result} /></div>
       {result.state !== 'reviewed' && <NotAPass result={result} />}
@@ -97,7 +99,8 @@ function Ui({ review }: { review: UiReviewRow }) {
 
 export function Reviews({ project, selected }: { project: Project; selected: string }) {
   return (
-    <ProjectView title="Reviews" subtitle="Usability and design reviews." what="the reviews and their runs" project={project}>
+    <ProjectView title="Reviews" subtitle="Usability and design reviews." what="the reviews and their runs" things="reviews"
+      project={project}>
       {(listing, retry) => {
         const rows: Row[] = [
           ...listing.usability.map(review => ({ id: `u:${review.id}`, kind: 'usability' as const, review })),

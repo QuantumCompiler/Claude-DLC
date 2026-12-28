@@ -280,9 +280,14 @@ class Modes(Base):
 
 
 class Persona(unittest.TestCase):
-    def test_the_app_is_unchanged(self):
-        persona = json.loads((PLUGIN / 'persona.json').read_text(encoding='utf-8'))
-        self.assertEqual(persona['app'], {'title': 'Atelier', 'icon': 'sparkle'})
+    def test_the_app_is_the_page(self):
+        app = json.loads((PLUGIN / 'persona.json').read_text(encoding='utf-8'))['app']
+        self.assertEqual((app['title'], app['icon'], app['dist']), ('Atelier', 'sparkle', 'app/dist'))
+        self.assertEqual(app['server'], ['scripts/page_server.py', '--hub'])
+        self.assertEqual(app['preview'], {'run': ['scripts/page_server.py', '--preview', '{port}'], 'port': 47828})
+        self.assertEqual([(n['route'], n['label'], n['icon']) for n in app['nav']],
+                         [('designs', 'Designs', 'doc'), ('flows', 'Flows', 'list'), ('reviews', 'Reviews', 'check'),
+                          ('drift', 'Ink drift', 'alert')])
 
 
 if __name__ == '__main__':
