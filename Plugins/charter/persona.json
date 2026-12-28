@@ -3,6 +3,7 @@
   "id": "charter",
   "title": "Charter",
   "jobs": {"write": "packs/write.json"},
+  "optional_personas": ["compass"],
   "aliases": {"charter:idea-to-spec": "compass:idea-to-spec"},
   "activities": {
     "write": {"word": "Writing"},
