@@ -54,6 +54,7 @@ ACTIONS = {
     "status": ((), _NOTHING),
     "title": (("role",), _NOTHING),
     "lead-brief": (("plugin", "jobs_file"), "Start no Lead."),
+    "add-jobs": (("plugin", "jobs_file"), _NOTHING),
     "next": (("plugin",), _NO_DRAFTER),
     "draft": (("plugin", "job", "area", "source"), _NO_DRAFTER),
     "started": (("plugin", "job", "session_id", "nested_under", "lead"), _NO_WORK),
@@ -637,9 +638,8 @@ class Nest:
                              args.moved_up))
         return 0
 
-    def lead_brief(self) -> int:
-        store = self.store()
-        plugin = store.plugin
+    def _given(self, plugin: str) -> tuple:
+        """(the jobs, the user's words, the permissions) of the --jobs file."""
         try:
             given = json.loads(Path(self.args.jobs_file).read_text(encoding="utf-8"))
             entries, words = given["jobs"], given["user_words"]
@@ -656,6 +656,12 @@ class Nest:
             raise NestError(f"the jobs file {self.args.jobs_file} cannot be read ({exc})") from None
         if len({entry["id"] for entry in new}) != len(new):
             raise NestError("a job id is listed twice")
+        return new, words, permissions
+
+    def lead_brief(self) -> int:
+        store = self.store()
+        plugin = store.plugin
+        new, words, permissions = self._given(plugin)
         jobs = store.load()
         _read(store.handover_file)
         batch = _batch(jobs) + 1
@@ -679,12 +685,84 @@ class Nest:
         prompt = self._brief(store, listed, words, permissions)
         store.save(jobs)
         made = {"title": titles.lead(plugin), "model": model, "prompt": prompt}
-        unnamed = [job["id"] for job in listed if job.get("name") == job["id"]]
-        if unnamed:  # said, not refused; a key, so that the output stays one JSON object
-            made["note"] = (f"The name of {', '.join(unnamed)} is its id: give each job a name in plain words, which "
-                            "is what the app shows.")
+        note = self._unnamed_note(listed)
+        if note:  # said, not refused; a key, so that the output stays one JSON object
+            made["note"] = note
         print(json.dumps(made, indent=2))
         return 0
+
+    def add_jobs(self) -> int:
+        """Add jobs to the batch of the Lead at work. The batch is not raised and no job's Lead is touched."""
+        store = self.store()
+        jobs = store.load()
+        batch = _batch(jobs)
+        if not batch:
+            raise NestError(f"no Lead of {store.plugin} has been briefed here: use lead-brief")
+        latest = [job for job in jobs if job["batch"] == batch]
+        self._require_conductor(store, latest)
+        new, words, _ = self._given(store.plugin)  # a message grants nothing: the file's permissions are not sent
+        known = {job["id"] for job in jobs}
+        taken = [entry["id"] for entry in new if entry["id"] in known]
+        if taken:
+            raise NestError(f"already in the jobs file: {', '.join(taken)}: a job there is never moved to this Lead, "
+                            "so give a new job a new id")
+        # who the batch's Conductor and Lead are, as far as its jobs record it
+        known_by = {key: job[key] for job in latest for key in ("conductor_cli", "conductor", "lead_cli", "lead")
+                    if job.get(key)}
+        lead = known_by.get("lead")
+        added = [{"id": entry["id"], "state": "todo", "drafters": [], **entry, **known_by, "batch": batch}
+                 for entry in new]
+        store.save(jobs + added)
+        note = self._unnamed_note(added)
+        if note:
+            print(f"Note: {note}")
+        print(f"Added to the Lead's batch: {', '.join(job['id'] for job in added)}.")
+        print(f"Send the message below to the running Lead{f' ({lead})' if lead else ''} with SendMessage, as it "
+              "stands.")
+        print()
+        print("\n".join([
+            "The Conductor added these jobs to your batch. Run `jobs`: each is listed there. Take them with `next`, "
+            "like the jobs of your brief.", "",
+            "Jobs:", *self._job_lines(added), "", *self._words_lines(words), "",
+            "Permissions: those of your brief; this message allows nothing new. Before merging a job they do not "
+            "cover, ask the Conductor."]))
+        return 0
+
+    @staticmethod
+    def _require_conductor(store: Store, latest: list) -> None:
+        """Refuse a caller that is not the batch's Conductor. Where none was recorded, refuse a Lead or a Drafter."""
+        own, app = _own_session(), os.environ.get("CLAUDE_CODE_HOST_SESSION_ID") or None
+        clis = {job["conductor_cli"] for job in latest if job.get("conductor_cli")}
+        apps = {job["conductor"] for job in latest if job.get("conductor")}
+        if clis or apps:
+            if own not in clis and app not in apps:
+                raise NestError("only the Conductor of this batch adds jobs to it")
+            return
+        others = {job.get("lead_cli") for job in latest}
+        others |= {one.get("cli") for one in _all_drafters(store.jobs_file.parent.parent)}
+        if own and own in others:
+            raise NestError("a Lead or a Drafter does not add jobs: the Conductor does")
+
+    @staticmethod
+    def _unnamed_note(jobs: list) -> str:
+        unnamed = [job["id"] for job in jobs if job.get("name") == job["id"]]
+        if not unnamed:
+            return ""
+        return (f"The name of {', '.join(unnamed)} is its id: give each job a name in plain words, which is what the "
+                "app shows.")
+
+    @staticmethod
+    def _job_lines(jobs: list) -> list:
+        lines = []
+        for job in jobs:
+            label = f"ticket {job['ticket']}, " if job.get("ticket") else f"{job['name']}, " if job.get("name") else ""
+            state = "" if job["state"] == "todo" else f" [{_state_words(job)}]"
+            lines += [f"- {job['id']} ({label}{job['activity']}){state}: {job['task']}", f"  Done when: {job['done']}"]
+        return lines
+
+    @staticmethod
+    def _words_lines(words: str) -> list:
+        return ["The user's words, quoted exactly:", "<user_words>", words, "</user_words>"]
 
     @staticmethod
     def _entry(plugin: str, entry: dict) -> dict:
@@ -712,11 +790,7 @@ class Nest:
             "",
             "Jobs:",
         ]
-        for job in jobs:
-            label = f"ticket {job['ticket']}, " if job.get("ticket") else f"{job['name']}, " if job.get("name") else ""
-            state = "" if job["state"] == "todo" else f" [{_state_words(job)}]"
-            lines += [f"- {job['id']} ({label}{job['activity']}){state}: {job['task']}", f"  Done when: {job['done']}"]
-        lines += ["", "The user's words, quoted exactly:", "<user_words>", words, "</user_words>", "", "Permissions:"]
+        lines += [*self._job_lines(jobs), "", *self._words_lines(words), "", "Permissions:"]
         lines += [f"- {p}" for p in permissions] or ["None: merge nothing."]
         command = f'python3 "{COMMAND}" --data "{self.data_dir}" --project "{self.project}" nest'
         lines += ["", f"Handover file: {store.handover_file}", f"Jobs file: {store.jobs_file}",

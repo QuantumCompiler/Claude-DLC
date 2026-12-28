@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.107.0
+
+- **The Conductor can add jobs to a Lead at work.** The new `nest add-jobs --plugin <p> --jobs <file>` adds them to the current Lead's batch and prints the message to send that Lead. Until now a job from a later `lead-brief` could not be handed to the Lead's Drafter, and the second brief left the Lead unknown. It refuses an id already in the jobs file, a plugin with no briefed Lead, and a caller other than the batch's Conductor. The context and job limits are unchanged.
+- **A Lead reads its Drafter's context figure before each hand-over** (the app's `get_usage`), and tells the Conductor early when the next job will not fit.
+
 ## 0.106.0
 
 - **A ticket link on Charter's page opens the atlas at that ticket**, for a running job's ticket and for each ticket flagged in progress. A ticket the built atlas does not have opens the atlas at its start.

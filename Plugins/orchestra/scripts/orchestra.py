@@ -1269,7 +1269,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--remote-control", action="store_true", help="with start-result: Remote Control was on")
     p.add_argument("--working", help="with stalled: the working sessions' ids, comma-separated, or none")
     p.add_argument("--role", choices=["conductor", "lead", "drafter"], help="with title")
-    p.add_argument("--jobs", dest="jobs_file", help="with lead-brief: the jobs, a JSON file")
+    p.add_argument("--jobs", dest="jobs_file", help="with lead-brief and add-jobs: the jobs, a JSON file")
     p.add_argument("--number", type=int, default=1, help="with title: which Drafter with this activity")
     p.add_argument("--try", dest="attempt", type=int, default=1, help="with title: which try")
     p.add_argument("--moved-up", action="store_true", help="with title: moved up to Sonnet")
