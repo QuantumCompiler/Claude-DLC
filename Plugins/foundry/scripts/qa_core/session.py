@@ -54,7 +54,7 @@ def qa(project, ticket, commit: str = 'HEAD', config_file=None, out=None, max_us
     def body(result, state):
         _qa(result, state, project, ticket, commit, config_file, max_usd, allow_network, asked)
 
-    return _outcome(body, ticket, out)
+    return _outcome(body, project, ticket, out)
 
 
 def rerun(project, ticket, commit: str = 'HEAD', config_file=None, out=None, allow_network: bool = False,
@@ -63,12 +63,12 @@ def rerun(project, ticket, commit: str = 'HEAD', config_file=None, out=None, all
     def body(result, state):
         _rerun(result, state, project, ticket, commit, config_file, allow_network, asked)
 
-    return _outcome(body, ticket, out)
+    return _outcome(body, project, ticket, out)
 
 
-def _outcome(body, ticket, out) -> dict:
+def _outcome(body, project, ticket, out) -> dict:
     started = time.monotonic()
-    result = {'run': None, 'commit': None, 'ticket': str(ticket), 'status': verdict.UNSURE, 'ask': None, 'line': None,
+    result = {'run': None, 'commit': None, 'project': Path(project).resolve().name, 'ticket': str(ticket),'status': verdict.UNSURE, 'ask': None, 'line': None,
               'reason': None, 'criteria': [], 'findings': [], 'unnamed': [], 'cost': None, 'problems': [],
               'seconds': 0, 'report': None, 'gate': None, 'replay': None, 'replayed': None, 'sweep': None}
     state = {'out': Path(out).absolute() if out else None, 'budget': None, 'replay': None}
@@ -119,6 +119,7 @@ def _ready(result, project, ticket, commit, config_file, asked) -> tuple | None:
     if why:
         raise QaError(why)
     root = source.toplevel(Path(project).resolve())
+    result['project'] = root.name  # the repository's folder, when a folder inside it was given
     if not asked and str(root) not in _allowed():
         result.update(ask='run', line=RUN_LINE.format(root))
         return None
