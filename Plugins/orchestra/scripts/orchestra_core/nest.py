@@ -678,7 +678,12 @@ class Nest:
         model = models.approved(self.data_dir)[self.values["nest.lead_family"]]
         prompt = self._brief(store, listed, words, permissions)
         store.save(jobs)
-        print(json.dumps({"title": titles.lead(plugin), "model": model, "prompt": prompt}, indent=2))
+        made = {"title": titles.lead(plugin), "model": model, "prompt": prompt}
+        unnamed = [job["id"] for job in listed if job.get("name") == job["id"]]
+        if unnamed:  # said, not refused; a key, so that the output stays one JSON object
+            made["note"] = (f"The name of {', '.join(unnamed)} is its id: give each job a name in plain words, which "
+                            "is what the app shows.")
+        print(json.dumps(made, indent=2))
         return 0
 
     @staticmethod

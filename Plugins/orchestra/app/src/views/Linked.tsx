@@ -9,9 +9,12 @@ import { AtlasViewer } from './AtlasViewer'
 import { dateOf, newest, newestFirst } from './dayList'
 
 type Doing = 'writing' | 'checking' | 'waiting' | 'unknown'
-type LiveJob = { plugin: string; name: string; ticket: string | null; doing: Doing; since: string | null }
+// `anchor`: where the built atlas opens at the ticket, null when it cannot
+type LiveJob = {
+  plugin: string; name: string; ticket: string | null; anchor: string | null; doing: Doing; since: string | null
+}
 type LiveProject = {
-  key: string; name: string; atlas: boolean; flagged: { key: string; title: string }[] | null
+  key: string; name: string; atlas: boolean; flagged: { key: string; title: string; anchor: string | null }[] | null
   state: 'ok' | 'unreadable'; leads: boolean; jobs: LiveJob[]
 }
 
@@ -27,6 +30,7 @@ const wraps = { overflowWrap: 'anywhere', minWidth: 0 } as const
 
 function WorkOf({ hub, work }: { hub: HubData; work: LiveProject }) {
   const atlas = `#/charter/atlas/${encodeURIComponent(work.key)}`
+  const atlasAt = (anchor: string | null) => (anchor ? `${atlas}/${encodeURIComponent(anchor)}` : atlas)
   const titleOf = (id: string) => hub.plugins.find(p => p.id === id)?.title ?? id.charAt(0).toUpperCase() + id.slice(1)
   const ticket = (t: string) => (/^\d+$/.test(t) ? `#${t}` : t)
   return (
@@ -41,7 +45,7 @@ function WorkOf({ hub, work }: { hub: HubData; work: LiveProject }) {
               aside={<Badge tone={DOING[job.doing].tone} dot>{DOING[job.doing].label}</Badge>}>
               <Stack gap={1}>
                 {job.ticket && (
-                  <span>Ticket {work.atlas ? <a href={atlas}>{ticket(job.ticket)}</a> : ticket(job.ticket)}</span>
+                  <span>Ticket {work.atlas ? <a href={atlasAt(job.anchor)}>{ticket(job.ticket)}</a> : ticket(job.ticket)}</span>
                 )}
                 {when(job.since) && <span style={dim}>Since {when(job.since)}</span>}
               </Stack>
@@ -57,7 +61,7 @@ function WorkOf({ hub, work }: { hub: HubData; work: LiveProject }) {
         <Card title="Flagged in progress" subtitle="As of the atlas’s last build">
           <Stack gap={2}>
             {work.flagged.map(t => (
-              <span key={t.key} style={wraps}><a href={atlas}><Mono>{t.key}</Mono></a> {t.title}</span>
+              <span key={t.key} style={wraps}><a href={atlasAt(t.anchor)}><Mono>{t.key}</Mono></a> {t.title}</span>
             ))}
           </Stack>
         </Card>
@@ -107,9 +111,11 @@ export function Linked({ hub, plugin, project, route = '' }: { hub: HubData; plu
   )
   const last = newest(rows, ({ u }) => dateOf(u.last_used))
   if (plugin.id === 'charter' && route.startsWith('atlas/')) {
-    let key = route.slice('atlas/'.length)
-    try { key = decodeURIComponent(key) } catch { /* shown as written: no such project */ }
-    return <AtlasViewer hub={hub} projectKey={key} />
+    // atlas/<project key>[/<ticket anchor>]
+    const [key, anchor] = route.slice('atlas/'.length).split('/').map(part => {
+      try { return decodeURIComponent(part) } catch { return part } // as written: no such project or ticket
+    })
+    return <AtlasViewer hub={hub} projectKey={key} anchor={anchor} />
   }
   return (
     <>

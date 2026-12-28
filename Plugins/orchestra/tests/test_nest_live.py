@@ -73,6 +73,10 @@ class LiveTest(LiveCase):
         self.assertEqual([(r["name"], r["ticket"]) for r in rows[1:]], [("fix tab bar", None), ("Tidy the docs", None)])
         self.assertNotIn("secret", json.dumps(rows))
 
+    def test_a_name_that_is_the_jobs_id_reads_as_no_name(self):
+        self.records(self.record("fix-tab-bar", name="fix-tab-bar"), self.record("j2", name="j2", ticket="127"))
+        self.assertEqual([row["name"] for row in self.live()["jobs"]], ["fix tab bar", "ticket 127"])
+
     def test_with_no_transcript_it_is_unknown_only_while_the_jobs_file_is_fresh(self):
         path = self.records(self.record())
         self.assertEqual(self.doing(), [("j1", "unknown")])
@@ -170,7 +174,10 @@ class LiveRouteTest(LiveCase):
         (self.repo / "atlas" / "tickets").mkdir(parents=True)
         (self.repo / "atlas" / "index.html").write_text("<html></html>")
         (self.repo / "atlas" / "tickets" / "search.json").write_text(json.dumps(
-            [{"k": "#127", "t": "Live list", "s": "prog"}, {"k": "#1", "t": "Done", "s": "done"}]))
+            [{"a": "issue-127", "k": "#127", "t": "Live list", "s": "prog"},
+             {"k": "#5", "t": "No anchor", "s": "prog"},
+             {"a": 6, "k": "#6", "t": "Odd anchor", "s": "prog"},
+             {"a": "issue-1", "k": "#1", "t": "Done", "s": "done"}]))
         patches = [mock.patch.dict(os.environ, {"CLAUDE_HUB_DIR": str(self.hub)}),
                    mock.patch("orchestra_core.project_key.throwaway", return_value=False)]
         for patch in patches:
@@ -204,8 +211,19 @@ class LiveRouteTest(LiveCase):
             status, body = self.get(path)
             self.assertEqual(status, 200)
             self.assertEqual(body, {"projects": [{
-                "key": self.key, "name": "Demo", "atlas": True, "flagged": [{"key": "#127", "title": "Live list"}],
+                "key": self.key, "name": "Demo", "atlas": True,
+                "flagged": [{"key": "#127", "title": "Live list", "anchor": "issue-127"},
+                            {"key": "#5", "title": "No anchor", "anchor": None},
+                            {"key": "#6", "title": "Odd anchor", "anchor": None}],
                 "state": "ok", "leads": False, "jobs": []}]})
+
+    def test_a_jobs_ticket_has_the_atlass_anchor_when_the_atlas_has_it(self):
+        self.records(self.record("j1", ticket="127"), self.record("j2", ticket="#1"), self.record("j3", ticket="999"),
+                     self.record("j4", ticket="5"), self.record("j5"))
+        status, body = self.get("/api/nest/live")
+        self.assertEqual(status, 200)
+        self.assertEqual([(job["ticket"], job["anchor"]) for job in body["projects"][0]["jobs"]],
+                         [("127", "issue-127"), ("1", "issue-1"), ("999", None), ("5", None), (None, None)])
 
     def test_it_is_not_served_on_the_phone_address(self):
         status, body = self.get("/api/nest/live", ["127.0.0.1"], phone.Attempts(), cookie=True)

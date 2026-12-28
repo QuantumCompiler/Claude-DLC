@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.106.0
+
+- **A ticket link on Charter's page opens the atlas at that ticket**, for a running job's ticket and for each ticket flagged in progress. A ticket the built atlas does not have opens the atlas at its start.
+- **A job name that is only the job's id reads plainly**, as for a job with no name (`ticket <n>`, else the id with spaces). The conductor is asked to name each job in plain words, and `nest lead-brief` notes a name that is the id.
+
 ## 0.105.0
 
 - **The Costs page splits a reused Drafter's cost by job.** Since `nest hand-over`, one session does several jobs, and its whole cost showed under the first. Each job now has its Drafter row with its share, cut at the hand-over times. A share that cannot be told shows as unknown. The totals per Lead, Conductor, level and overall are unchanged. The split is kept in `nest/costs.json`, so a deleted session still splits.

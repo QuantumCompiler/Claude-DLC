@@ -91,13 +91,18 @@ def open_artifact(art_id: str) -> bool:
 
 def live_work(data_dir: Path, only: str | None) -> dict:
     """What is being worked on now, and the tickets the atlas shows in progress: the picked project's, else one entry
-    per project that is not hidden. No folder of a project is in the answer."""
+    per project that is not hidden. A job's `anchor` is where the built atlas opens at its ticket, None when it has
+    no ticket or the atlas does not have it. No folder of a project is in the answer."""
     out = []
     for row in hub.projects(pkey.hub_root(data_dir), only=None):
         if (row['key'] != only) if only else row['hidden']:
             continue
+        work = nest_tree.live(data_dir, row['key'])
+        anchors = hub.atlas_anchors(row['paths']) if any(job['ticket'] for job in work['jobs']) else {}
+        for job in work['jobs']:
+            job['anchor'] = anchors.get((job['ticket'] or '').lstrip('#'))
         out.append({'key': row['key'], 'name': row['name'], 'atlas': hub.local_atlas(row['paths']) is not None,
-                    'flagged': hub.atlas_flagged(row['paths']), **nest_tree.live(data_dir, row['key'])})
+                    'flagged': hub.atlas_flagged(row['paths']), **work})
     return {'projects': out}
 
 

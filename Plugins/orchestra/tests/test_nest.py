@@ -260,6 +260,20 @@ class LeadTest(NestCase):
         self.assertIn(str(ROOT / "skills" / "conduct" / "references" / "nest.md"), made["prompt"])
         self.assertEqual(json.loads(self.jobs_file().read_text())["state"], "todo")
 
+    def test_the_brief_says_when_a_jobs_name_is_its_id(self):
+        path = self.base / "jobs.json"
+
+        def briefed(name):
+            path.write_text(json.dumps({"jobs": [{"id": "fix-tab-bar", "name": name, "task": TASK,
+                                                  "activity": "implement", "done": "tests pass"}],
+                                        "user_words": WORDS}))
+            return json.loads(self.ok("lead-brief", "--plugin", "foundry", "--jobs", str(path)))
+
+        made = briefed("fix-tab-bar")
+        self.assertIn("fix-tab-bar is its id", made["note"])
+        self.assertEqual(made["title"], "Foundry Lead")  # said, not refused
+        self.assertNotIn("note", briefed("Fix the tab bar"))
+
     def test_batch_limit_and_context_percent(self):
         self.settings(batch_max_jobs=1)
         self.brief("j1", "j2")

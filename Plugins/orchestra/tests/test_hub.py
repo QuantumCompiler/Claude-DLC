@@ -2,6 +2,7 @@
 import http.client
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -261,6 +262,23 @@ class LocalAtlasTest(unittest.TestCase):
             for rel in ('a.py', '../secret.txt', '/etc/hosts', 'missing.json', 'tickets'):
                 self.assertIsNone(hub.atlas_file(paths, rel), rel)
 
+    def test_the_search_lists_anchors_over_shards_and_every_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            p = self.project(base / 'p', {'out': 'docs/atlas'})
+            tickets = p / 'docs' / 'atlas' / 'tickets'
+            tickets.mkdir()
+            (tickets / 'search.json').write_text(json.dumps({'shards': ['search.1.json', 'search.2.json']}))
+            (tickets / 'search.1.json').write_text(json.dumps([{'a': 'issue-1', 'k': '#1', 't': 'One', 's': 'done'}]))
+            (tickets / 'search.2.json').write_text(json.dumps(
+                [{'a': 'issue-2', 'k': '#2', 't': 'Two', 's': 'prog'}, {'k': '#3', 't': 'Three', 's': 'prog'}]))
+            paths = [str(p)]
+            self.assertEqual(hub.atlas_anchors(paths), {'1': 'issue-1', '2': 'issue-2'})
+            self.assertEqual(hub.atlas_flagged(paths), [{'key': '#2', 'title': 'Two', 'anchor': 'issue-2'},
+                                                        {'key': '#3', 'title': 'Three', 'anchor': None}])
+            (tickets / 'search.2.json').write_text('{not json')
+            self.assertEqual((hub.atlas_anchors(paths), hub.atlas_flagged(paths)), ({}, None))
+
     def test_projects_mark_local_for_charter_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp).resolve()
@@ -309,6 +327,43 @@ class PollutionTest(unittest.TestCase):
             self.assertFalse(hub.projects(base / 'hub', only={'orchestra'})[0]['hidden'])
             with self.assertRaises(hub.HubError):
                 hub.hide(base / 'hub', '../x', True)
+
+
+class AtlasAnchorSourceTest(unittest.TestCase):
+    """The app's check of a ticket's anchor, read from its source: Python cannot run the view. The pattern is tried
+    with Python's `re`, which reads it as the browser does when the whole string must match."""
+
+    def test_only_a_tickets_anchor_reaches_the_frames_address(self):
+        source = (ROOT / 'app' / 'src' / 'views' / 'AtlasViewer.tsx').read_text()
+        pattern = re.search(r'^const ANCHOR = /\^(.+)\$/$', source, re.M).group(1)
+        self.assertEqual(pattern, 'issue-[a-z0-9-]+')
+        for good in ('issue-127', 'issue-fix-2'):
+            self.assertTrue(re.fullmatch(pattern, good), good)
+        for bad in ('', 'issue-', 'ticket-1', 'Issue-1', 'issue-1\n', 'issue-1#x', 'issue-1/..', 'issue-1?t=x',
+                    'x issue-1', '"><script>'):
+            self.assertIsNone(re.fullmatch(pattern, bad), repr(bad))
+        self.assertIn("const at = anchor && ANCHOR.test(anchor) ? `#${anchor}` : ''", source)
+        self.assertIn('index.html${at}`', source)
+
+
+class TicketLinkSourceTest(unittest.TestCase):
+    """The links of Charter's page and the route that reads them, from the view's source: Python cannot run it."""
+
+    def setUp(self):
+        self.source = (ROOT / 'app' / 'src' / 'views' / 'Linked.tsx').read_text()
+
+    def test_a_link_opens_the_atlas_at_the_ticket_or_at_its_start(self):
+        self.assertIn('const atlas = `#/charter/atlas/${encodeURIComponent(work.key)}`', self.source)
+        self.assertIn('const atlasAt = (anchor: string | null) => '
+                      '(anchor ? `${atlas}/${encodeURIComponent(anchor)}` : atlas)', self.source)
+        self.assertIn('<a href={atlasAt(job.anchor)}>{ticket(job.ticket)}</a>', self.source)
+        self.assertIn('<a href={atlasAt(t.anchor)}><Mono>{t.key}</Mono></a>', self.source)
+        self.assertNotIn('href={atlas}', self.source)  # no link left that drops the ticket
+
+    def test_the_route_gives_the_viewer_the_project_and_the_anchor(self):
+        self.assertIn("const [key, anchor] = route.slice('atlas/'.length).split('/').map(part => {", self.source)
+        self.assertIn('try { return decodeURIComponent(part) } catch { return part }', self.source)
+        self.assertIn('return <AtlasViewer hub={hub} projectKey={key} anchor={anchor} />', self.source)
 
 
 class PhoneHubTest(unittest.TestCase):

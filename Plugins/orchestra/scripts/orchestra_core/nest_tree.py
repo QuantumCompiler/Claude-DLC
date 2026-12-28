@@ -524,7 +524,10 @@ def _words(value) -> str:
 def _row(plugin: str, job: dict, doing: str, since) -> dict:
     """One job as the page shows it: never its task, a title, a path or a session."""
     ticket = _words(job.get("ticket")).lstrip("#")[:NAME_MOST] or None
-    name = _words(job.get("name")) or (f"ticket {ticket}" if ticket else _words(re.sub(r"[-_.]+", " ", job["id"])))
+    given = _words(job.get("name"))
+    if given == job["id"]:  # an id is not a name in plain words
+        given = ""
+    name = given or (f"ticket {ticket}" if ticket else _words(re.sub(r"[-_.]+", " ", job["id"])))
     return {"plugin": plugin, "name": name[:NAME_MOST], "ticket": ticket, "doing": doing, "since": since}
 
 
