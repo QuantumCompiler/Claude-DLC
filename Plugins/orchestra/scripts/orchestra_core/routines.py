@@ -475,13 +475,16 @@ def _persona_missing(name: str, pid: str, rest: str, project: Path | None, data_
     return RoutineError(f"No routine {name!r} (looked for {rest}.toml in {root / 'routines'}).")
 
 
-def _conduct_persona_problems(r: dict, project: Path | None, data_dir: Path) -> list[str]:
-    """What is wrong with the personas a conduct routine and its units name: not installed, or switched off."""
+def _conduct_persona_problems(r: dict, project: Path | None, data_dir: Path, owner: str | None = None) -> list[str]:
+    """What is wrong with the personas a conduct routine and its units name: not installed, or switched off. `owner`
+    is the persona whose routine it is, given only by `check`: what it names optional is not reported."""
     named = [(f"Conduct routine {r['name']!r}", r["persona"])] if r.get("persona") else []
     named += [(f"Conduct routine {r['name']!r}: unit {u['name']!r}", u["persona"])
               for u in r.get("units", []) if u.get("persona")]
     out = []
     for who, pid in named:
+        if personas.does_without(owner, pid, project, data_dir):
+            continue
         if personas.find(pid) is None:
             out.append(f"{who} names persona {pid!r}, and no plugin {pid} with a persona.json is beside Orchestra "
                        "or installed.")
@@ -626,9 +629,11 @@ def build_rules(routine: dict, used: list[dict], job: str, job_title: str, files
     rules["files"] = "\n".join(f"- `{e}`" for e in entries)
     rules["check_commands"] = list(rf.get("check_commands") or routine["check"])
     gate, extra = rf.get("counsel_routine"), list(rf.get("persona_gates") or [])
-    if not (gate or extra) and routine.get("review_gate"):
+    qa = bool(rf.get("qa"))
+    if not (gate or extra or qa) and routine.get("review_gate"):
         gate, extra = playbook.parse_review_gates(routine["review_gate"])
-    rules["counsel_routine"], rules["persona_gates"] = gate, extra
+        qa = playbook.wants_qa(routine["review_gate"])
+    rules["counsel_routine"], rules["persona_gates"], rules["qa"] = gate, extra, qa
     return rules
 
 
@@ -703,13 +708,15 @@ def check(project: Path | None, data_dir: Path, name: str | None = None) -> list
         elif r["kind"] == "flow":
             problems += _flow_problems(n, project, data_dir)
         else:
-            problems += _conduct_persona_problems({**r, "name": n}, project, data_dir)
+            owner = persona_of(n)
+            problems += _conduct_persona_problems({**r, "name": n}, project, data_dir, owner)
+            quiet = lambda other: personas.does_without(owner, persona_of(other), project, data_dir)
             b = r.get("build_routine")
-            if b and not _is_build(b, found):
+            if b and not _is_build(b, found) and not quiet(b):
                 problems.append(f"Conduct routine {n!r} names implementation routine {b!r}, which does not exist.")
             for u in r.get("units", []):
                 ub = u.get("build_routine")
-                if ub and not _is_build(ub, found):
+                if ub and not _is_build(ub, found) and not quiet(ub):
                     problems.append(f"Conduct routine {n!r}: unit {u['name']!r} names implementation routine {ub!r}, "
                                     "which does not exist (or is not an implementation routine).")
     return problems
@@ -725,7 +732,8 @@ def _word_problems(pid: str, names: list[str]) -> list[str]:
 def alias_problems(project: Path | None, data_dir: Path, only: str | None = None) -> list[str]:
     """What is wrong with the personas' aliases (all, or the one for old name `only`): a bad name, a loop, a chain, an
     old name two personas claim, a target persona that is not installed or switched on, or a target that has no
-    routine. The target's persona is only checked for an alias that an enabled persona declares."""
+    routine. The target's persona is only checked for an alias that an enabled persona declares. In the list of all, a
+    target the declaring persona names in `optional_personas`, not installed or off, is not reported."""
     table, problems = personas.aliases()
     if only:
         problems = [p for p in problems if f"{only!r}" in p]
@@ -733,6 +741,8 @@ def alias_problems(project: Path | None, data_dir: Path, only: str | None = None
     on = personas.enabled(project, data_dir)
     for old, (new, pid) in sorted(table.items()):
         if (only and old != only) or pid not in on or new in found:
+            continue
+        if not only and personas.does_without(pid, persona_of(new), project, data_dir):
             continue
         try:
             raise _persona_missing(new, persona_of(new), new.partition(":")[2], project, data_dir)

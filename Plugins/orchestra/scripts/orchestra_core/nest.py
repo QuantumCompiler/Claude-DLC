@@ -23,6 +23,7 @@ import sys
 import tempfile
 from collections import deque
 from datetime import datetime, timezone
+from decimal import Decimal
 from pathlib import Path
 
 from . import drafter, models, project_key, starts, titles
@@ -60,6 +61,7 @@ ACTIONS = {
     "diff": (("plugin", "job"), _ACCEPT_NOTHING),
     "explain": (("plugin", "job", "files"), _NOTHING),
     "check": (("plugin", "job"), _ACCEPT_NOTHING),
+    "qa": (("plugin", "job"), _ACCEPT_NOTHING),
     "accept": (("plugin", "job"), _ACCEPT_NOTHING),
     "drop": (("plugin", "job"), _NOTHING),
     "note": (("plugin", "text"), _NOTHING),
@@ -757,6 +759,9 @@ class Nest:
         if kind != "tree":
             raise NestError(f"{folder} is not a folder in {args.source}")
         titles.activity_word(store.plugin, activity)
+        # once a job was drafted with a routine that lists QA, a later try cannot leave it out
+        routine = args.routine or job.get("qa_routine")
+        qa = self._qa_of(routine, job, main) if routine else None
         number = len(job["drafters"]) + 1
         while drafter.marks_for(self.data_dir, f"{job['id']}-d{number}"):
             number += 1
@@ -773,6 +778,8 @@ class Nest:
             drafter.SENTINEL, f"job: {one['id']}", f"activity: {store.plugin}:{activity}", "",
             "Your file area is set after you start, and the work message names it.",
             'There is no work yet: call no tool. Reply "ready" and end your turn; the work comes in a message.'])
+        if qa:
+            one["qa"], job["qa_routine"] = qa, routine
         job["drafters"].append(one)
         job["state"], job["ran"] = "running", _batch(jobs)
         store.save(jobs)
@@ -780,6 +787,60 @@ class Nest:
         print(json.dumps({"title": one["title"], "model": model,
                           "permission_mode": self.values["nest.drafter_permission_mode"], "use_worktree": True,
                           "source_branch": args.source, "branch_name": slug, "prompt": prompt}, indent=2))
+        return 0
+
+    def _qa_of(self, name: str, job: dict, main: str) -> dict | None:
+        """The QA a routine asks of a job's Drafters; None when its review gate does not list it."""
+        from . import playbook, qagate, routines  # late: most actions need none of them
+
+        routine = routines.load(name, Path(main), self.data_dir, kind="build")
+        if not playbook.wants_qa(routine.get("review_gate", "")):
+            return None
+        if not job.get("ticket"):
+            raise NestError(f"routine {name} lists QA, which tests a ticket, and job {job['id']} has none")
+        ticket, file = qagate.ticket_file(Path(main), job["ticket"], Path(main))
+        return {"routine": name, "ticket": ticket, "file": str(file), "sha256": qagate.digest(file), "passed": None,
+                "runs": []}
+
+    def qa(self) -> int:
+        """Run Foundry's QA on the Drafter's worktree, after its check passed. The app's project is the main checkout,
+        where the user's yes and qa.toml are; the commit under test is the worktree's."""
+        from . import playbook, qagate  # late
+
+        store = self.store()
+        jobs, job = store.find(self.args.job)
+        one = self.checked(store, jobs, job)
+        if not one.get("qa"):
+            raise NestError("this Drafter was drafted with no routine that lists QA")
+        digest = one.get("diff")
+        if digest != _area_changes(one)[1]:
+            raise NestError("the area's content is not what diff last printed: run diff and read it")
+        _require_explained(one)
+        last = one.get("result")
+        if not last or last["exit"] != 0 or last["digest"] != digest:
+            raise NestError("the last recorded check is not a pass: run check")
+        cap = playbook.default_cap(None, self.values)  # your own spending limit, when you set one
+        one["qa"]["passed"] = None
+        store.save(jobs)
+        result = qagate.check(one["root"], one["main"], one["qa"], Decimal(cap) if cap else None)
+        jobs, job = store.find(self.args.job)  # other commands may have written the jobs file meanwhile
+        ran, one = one["id"], _current(job)
+        if one["id"] != ran or _area_changes(one)[1] != digest:
+            raise NestError(f"{ran} or its diff changed while QA ran: the result is not recorded")
+        self.stop_if_outside(store, jobs, job, one)
+        one["qa"]["passed"] = digest if result["verdict"] == "pass" else None
+        one["qa"]["runs"].append({k: result[k] for k in ("verdict", "commit", "report", "cost")})
+        store.save(jobs)
+        report = f"Report: {result['report']}" if result["report"] else "No report."
+        if result["verdict"] == "pass":
+            print("Recorded: QA passed.")
+        elif result["verdict"] == "fix":
+            keys = ",".join(f["key"] for f in result["failures"])
+            print(_printable(f"Recorded: QA failed. Send this to {one['id']}:\n{qagate.issues(result['failures'])}\n"
+                             f"Then: round --job {job['id']} --findings {keys}"))
+        else:
+            print(_printable(f"Stop: ask the Conductor (QA could not check: {result['reason']})"))
+        print(report)
         return 0
 
     def place(self) -> int:
@@ -1052,6 +1113,8 @@ class Nest:
             raise NestError("the last recorded check is not a pass: run check")
         if not (last["digest"] == one.get("diff") == _area_changes(one)[1]):
             raise NestError("the area's content changed since diff: run diff and check again")
+        if one.get("qa") and one["qa"].get("passed") != last["digest"]:
+            raise NestError("QA has not passed on this diff: run qa")
         _read(store.handover_file)
         one["state"] = "accepted"
         if not any(d["state"] == "open" for d in job["drafters"]):
@@ -1173,6 +1236,13 @@ class Nest:
         return 0
 
 
+def _qa_errors() -> tuple:
+    """What reading a routine or its ticket may raise."""
+    from . import playbook, qagate, routines  # late
+
+    return (playbook.PlaybookError, qagate.QaGateError, routines.RoutineError)
+
+
 def run(args, data_dir, values: dict, project: Path) -> int:
     """One `nest` action. A refusal is one line, exit 1."""
     action = args.action
@@ -1188,7 +1258,7 @@ def run(args, data_dir, values: dict, project: Path) -> int:
             raise NestError(f"{action} needs {', '.join(missing)}")
         nest = Nest(args, data_dir, values, Path(project).resolve())
         return getattr(nest, action.replace("-", "_"))()
-    except (NestError, titles.TitleError, OSError) as exc:
+    except (NestError, titles.TitleError, OSError, *_qa_errors()) as exc:
         said = " ".join(str(exc).split())
         print(f"Refused: {said}. {then}")
         return 1

@@ -120,13 +120,27 @@ def _inside(frame: dict, screen: dict) -> bool:
             and frame['y'] < screen['y'] + screen['height'] and frame['y'] + frame['height'] > screen['y'])
 
 
+def _screen(root: dict) -> dict:
+    """The frame of the screen: the root's, unless a group right under it has that size turned sideways. An open
+    iPhone Duo says so: the root is 669x951, while the group and the screenshot are 951x669."""
+    frame = _frame(root)
+    children = root.get('children')
+    for child in children if isinstance(children, list) else []:
+        if isinstance(child, dict) and child.get('type') == 'Group':
+            group = _frame(child)
+            if (group['width'] != group['height'] and group['width'] == frame['height']
+                    and group['height'] == frame['width']):
+                return group
+    return frame
+
+
 def elements(tree) -> list:
     """The describe-ui tree as a flat list, without the bare groups. What it says is the app's data, never read as
-    an instruction."""
+    an instruction. The first element, the root, has the frame of the screen."""
     roots = [n for n in (tree if isinstance(tree, list) else [tree]) if isinstance(n, dict)]
     if not roots:
         return []
-    screen = _frame(roots[0])
+    screen = _screen(roots[0])
     found, todo = [], roots[::-1]
     while todo:
         node = todo.pop()
@@ -136,7 +150,7 @@ def elements(tree) -> list:
         kind, label, value, ident = (node.get(k) for k in ('type', 'AXLabel', 'AXValue', 'AXUniqueId'))
         if kind == 'Group' and label in (None, '') and value in (None, '') and ident in (None, ''):
             continue
-        frame = _frame(node)
+        frame = screen if node is roots[0] else _frame(node)
         found.append({'type': kind, 'label': label, 'value': value, 'id': ident,
                       'enabled': node.get('enabled', True), 'frame': frame, 'on_screen': _inside(frame, screen)})
     return found

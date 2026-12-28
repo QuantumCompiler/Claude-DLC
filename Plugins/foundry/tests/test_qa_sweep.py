@@ -13,7 +13,7 @@ sys.path.insert(0, str(HERE / 'fixtures'))
 
 from qa_stubs import IPHONES, RUNTIMES  # noqa: E402
 from support import write  # noqa: E402
-from qa_core import QaError, Stopped, config, findings, observe, sweep  # noqa: E402
+from qa_core import QaError, Stopped, axe, config, findings, observe, sweep  # noqa: E402
 import test_qa_session  # noqa: E402  (its classes are reached through it, so their tests run once)
 
 IPHONE = {'iphone-light', 'iphone-dark', 'iphone-large-text'}
@@ -65,6 +65,28 @@ class SweepRunTest(test_qa_session.SessionCase):
         self.assertIn('## Sizes and appearances', report)
         self.assertIn('duo-open-dark', report)
         self.assertNotIn('Not checked', report)
+
+    def test_an_open_duo_is_read_in_the_shape_of_its_screen(self):
+        result = self.swept()
+        entry = next(c for c in result['sweep']['checked'] if c['variant'] == 'duo-open-light')
+        elements = json.loads(Path(entry['elements']).read_text())
+        self.assertEqual((elements[0]['frame']['width'], elements[0]['frame']['height']), (720, 560))
+        self.assertTrue(next(e for e in elements if e['label'] == 'Help')['on_screen'])
+        self.assertIn(('StaticText', 'Home'), [(e['type'], e['label']) for e in elements])  # the title, as plain text
+
+    def test_another_screen_on_the_duo_is_not_taken(self):
+        result = self.swept(other_duo=True)
+        self.assertEqual(self.checked(result), IPHONE)
+        self.assertEqual(set(self.missed(result)), DUO)
+        for reason in self.missed(result).values():
+            self.assertIn('came up instead', reason)
+
+    def test_a_screenshot_of_another_shape_is_not_taken(self):
+        result = self.swept(sideways_picture=True)
+        opened = {'duo-open-light', 'duo-open-dark'}
+        self.assertFalse(self.checked(result) & opened)
+        for variant in opened:
+            self.assertIn('not of the screen', self.missed(result)[variant])
 
     def test_the_screen_is_read_again_after_a_hinge_move(self):
         self.swept()
@@ -189,6 +211,37 @@ class SweepRulesTest(test_qa_session.QaCase):
         a, b, c = (self.element('Button', x) for x in 'abc')
         self.assertTrue(sweep._same([app, a, b], [app, a]))
         self.assertFalse(sweep._same([app, a, b], [app, c]))
+
+    def text(self, kind, label, y):
+        return self.element(kind, label) | {'frame': {'x': 0, 'y': y, 'width': 100, 'height': 20}}
+
+    def test_the_same_screen_with_its_title_as_plain_text(self):
+        app, go = self.element('Application', 'App'), self.element('Button', 'Go')
+        before = [app, self.text('Heading', 'Home', 100), go]
+        title = self.text('StaticText', 'Home', 90)
+        self.assertTrue(sweep._same(before, [app, title, go]))
+        # another screen with the old title as a row or a caption, under a title of its own
+        other = self.text('StaticText', 'Settings', 90)
+        self.assertFalse(sweep._same(before, [app, other, go, self.text('StaticText', 'Home', 300)]))
+        # another screen with a heading of its own, wherever it is
+        self.assertFalse(sweep._same(before, [app, title, go, self.text('Heading', 'Settings', 300)]))
+        # the same title over other contents
+        self.assertFalse(sweep._same(before, [app, title, self.element('Button', 'Delete')]))
+        self.assertFalse(sweep._same(before, [app, title]))
+        # a section heading the screen already had is not another screen's
+        section = self.text('Heading', 'Recent', 200)
+        self.assertTrue(sweep._same([*before, section], [app, title, go, section]))
+
+    def test_the_screen_has_the_size_of_the_group_turned_sideways(self):
+        def node(kind, width, height, children=()):
+            return {'type': kind, 'AXLabel': 'x' if kind != 'Group' else None,
+                    'frame': {'x': 0, 'y': 0, 'width': width, 'height': height}, 'children': list(children)}
+        button = node('Button', 80, 40)
+        button['frame']['x'] = 800
+        turned = axe.elements([node('Application', 669, 951, [node('Group', 951, 669, [button])])])
+        self.assertEqual([(e['frame']['width'], e['on_screen']) for e in turned], [(951, True), (80, True)])
+        plain = axe.elements([node('Application', 669, 951, [node('Group', 600, 400, [button])])])
+        self.assertEqual([(e['frame']['width'], e['on_screen']) for e in plain], [(669, True), (80, False)])
 
     def test_the_setting_is_true_or_false(self):
         self.assertTrue(config.load(self.project).sweep)

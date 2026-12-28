@@ -56,14 +56,30 @@ def _hinge(run, state: str) -> None:
     time.sleep(WAIT_AFTER_HINGE)  # what the move answers may still name the screen before it
 
 
+def _plain_title(before: list, now: list, name: str) -> bool:
+    """Whether `now` has the title `name` as plain text, as a Duo may give it after a hinge move or an appearance
+    change: the highest text on screen says it, and there is no heading that `before` did not have."""
+    headings = {e.get('label') for e in before if e.get('type') == 'Heading'}
+    if any(e.get('type') == 'Heading' and e.get('label') not in headings for e in now):
+        return False
+    texts = [e for e in now[1:] if e.get('type') in ('Heading', 'StaticText') and e.get('on_screen') and e.get('label')]
+    return bool(texts) and str(min(texts, key=lambda e: e['frame']['y'])['label']) == name
+
+
 def _same(before: list, now: list) -> bool:
     """Whether `now` is the screen `before` was, allowing that another size shows more or less of it."""
     name = findings.screen_name(before)
-    if any(e.get('type') == 'Heading' and e.get('label') == name for e in before):
-        return any(e.get('type') == 'Heading' and e.get('label') == name for e in now)
+    titled = any(e.get('type') == 'Heading' and e.get('label') == name for e in before)
+    if titled:
+        if any(e.get('type') == 'Heading' and e.get('label') == name for e in now):
+            return True
+        if not _plain_title(before, now, name):
+            return False
     was, is_ = ({str(e.get('label')) for e in read[1:] if e.get('label')} for read in (before, now))
+    if titled:  # the title is settled: what else is there has to agree, too
+        was, is_ = was - {name}, is_ - {name}
     if not was or not is_:
-        return was == is_ and findings.screen_name(now) == name
+        return was == is_ and (titled or findings.screen_name(now) == name)
     return len(was & is_) * 2 >= min(len(was), len(is_))
 
 

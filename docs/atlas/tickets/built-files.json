@@ -1,11 +1,11 @@
 {
  "plugin": "0.6.5",
- "commit": "9f6600c4c038c43dd7d3cf6b79cd686554039976",
- "sources": "686d0874b038c1873bdbcfd9b9a0bcef98f1152b9fd6fc38fbf94a14a5d12624",
+ "commit": "4c76885be85475bfc1d3b8f83c2fb36805df9a08",
+ "sources": "e5a50785bb4072379a3e07d1e9985ae81d446e36ff54df9a02bc938a4a9cb64f",
  "summary": {
   "closed": 103,
-  "total": 126,
-  "building": "Plugin pages 1.0",
+  "total": 127,
+  "building": "Plugin pages 1.0, Foundry QA 1.0, Product 1.1",
   "needs_you": 0
  },
  "files": [

@@ -63,6 +63,7 @@ class Step:
     cwd: str = "."
     node: bool = False    # holds a "node" slot of Orchestra's resource gate while it runs
     store: bool = False   # the counsel-review store check: its own workspace, and its JSON is read
+    parts: int = 0        # a unittest step: each test file in a process of its own, this many at once (0: one process)
 
 
 @dataclass(frozen=True)
@@ -84,12 +85,13 @@ _PLUGIN_PATHS = ("Plugins/**", ".github/workflows/plugin-tests.yml")
 
 def _plugin(name: str) -> Check:
     folder = f"Plugins/{name}"
-    steps = [_py(*_UNIT, "tests", cwd=folder)]
+    steps = [Step(("python3", *_UNIT, "tests"), folder, parts=6 if name == "foundry" else 0)]
     if name == "charter":
         steps.append(_py("tests/run.py", cwd=folder))
     return Check(f"plugin tests ({name})", _PLUGIN_PATHS, tuple(steps))
 
 
+# A plugin with many tests runs them in parts, side by side.
 CHECKS = (
     Check("context budget",
           ("Plugins/**", "Skills/**", ".claude/orchestra/checks/check_context_budget.py",
@@ -456,10 +458,128 @@ def _store_answer(code: int, text: str, log: Path) -> tuple:
     return "fail", f"exit code {code}, ok is {answer.get('ok')!r}", notes
 
 
+# What discovery finds in the folder argv[1]: [file name, number of tests] of each test file, as the last line.
+_DISCOVER = """import json, os, sys, unittest
+loader, found = unittest.defaultTestLoader, []
+load = loader.loadTestsFromModule
+def record(module, *args, **kwargs):
+    suite = load(module, *args, **kwargs)
+    found.append([os.path.basename(module.__file__), suite.countTestCases()])
+    return suite
+def skipped(suite):  # a file that skips itself while it is imported counts as one test
+    for test in suite:
+        if isinstance(test, unittest.TestSuite):
+            skipped(test)
+        elif type(test).__name__ == "ModuleSkipped":
+            found.append([test._testMethodName.rsplit(".", 1)[-1] + ".py", 1])
+loader.loadTestsFromModule = record
+suite = loader.discover(sys.argv[1])
+skipped(suite)
+if loader.errors:
+    sys.exit("\\n".join(loader.errors))
+if sum(count for _, count in found) != suite.countTestCases():
+    sys.exit("the tests cannot be told apart by file")
+print(json.dumps(found))
+"""
+
+
+def _finish(procs: Processes, argv: list, deadline: float, **kwargs) -> int | None:
+    """The exit code, or None when the time is up (the process is then killed, or was never started)."""
+    left = deadline - time.monotonic()
+    if left <= 0:
+        return None
+    proc = procs.start(argv, stdin=subprocess.DEVNULL, **kwargs)
+    try:
+        return proc.wait(timeout=left)
+    except subprocess.TimeoutExpired:
+        return None
+    finally:
+        procs.end(proc)
+
+
+def run_parts(step: Step, work: Path, env: dict, log: Path, budget: float, procs: Processes) -> tuple:
+    """(status, detail, notes) of a step whose test files run side by side, all within `budget` seconds."""
+    deadline = time.monotonic() + budget
+    cwd = work / step.cwd
+    answer = log.with_suffix(".stdout")
+    with open(log, "ab") as out, open(answer, "wb") as apart:
+        out.write(f"$ list the test files of {step.argv[-1]}  (in {step.cwd})\n".encode())
+        out.flush()
+        code = _finish(procs, [step.argv[0], "-c", _DISCOVER, step.argv[-1]], deadline, cwd=cwd, env=env,
+                       stdout=apart, stderr=out)
+    if procs.stopped.is_set():
+        return "error", "interrupted", []
+    if code is None:
+        return "timeout", f"over {TIMEOUT} seconds", []
+    if code == 127:
+        return "error", "a tool it needs was not found (exit code 127)", []
+    if code:
+        return "fail", f"the test files could not be listed (exit code {code})", []
+    try:
+        listed = json.loads(answer.read_text(encoding="utf-8", errors="replace").splitlines()[-1])
+        modules = [(str(name), int(count)) for name, count in listed if count]
+    except (ValueError, TypeError, IndexError):
+        return "fail", "the list of test files cannot be read", []
+    if not modules:
+        return "fail", "Ran 0 tests", []
+    names = [name for name, _ in modules]
+    twice = sorted({name for name in names if names.count(name) > 1})
+    if twice:
+        return "fail", f"two test files are named {', '.join(twice)}", []
+
+    def part(number: int, name: str) -> tuple:
+        """(exit code or None, the number of tests it says it ran or None, its output)."""
+        own = dict(env)
+        for key in ("HOME", "TMPDIR"):  # short names: a socket's path is limited
+            folder = Path(env[key]) / f"p{number}"
+            folder.mkdir()
+            own[key] = str(folder)
+        said = Path(env["TMPDIR"]) / f"p{number}.out"
+        with open(said, "wb") as out:
+            code = _finish(procs, [*step.argv, "-p", name], deadline, cwd=cwd, env=own, stdout=out, stderr=out)
+        text = said.read_bytes()
+        ran = re.findall(rb"^Ran (\d+) tests? in ", text, re.M)
+        return code, int(ran[-1]) if ran else None, text
+
+    with ThreadPoolExecutor(max_workers=step.parts) as pool:
+        done = list(pool.map(part, range(1, len(names) + 1), names))
+    passed_parts, bad_parts, problems = [], [], []
+    for (name, count), (code, ran, text) in zip(modules, done):
+        if code is None:
+            problem = ("timeout", f"over {TIMEOUT} seconds")
+        elif code == 127:
+            problem = ("error", "a tool it needs was not found (exit code 127)")
+        elif code:
+            problem = ("fail", f"exit code {code}")
+        elif ran is None:
+            problem = ("fail", "unittest did not say how many tests it ran")
+        elif ran != count:
+            problem = ("fail", f"ran {ran} of {count} tests")
+        else:
+            problem = None
+        head = f"$ {' '.join([*step.argv, '-p', name])}  (in {step.cwd})\n".encode()
+        (bad_parts if problem else passed_parts).append(head + text + (b"" if text.endswith(b"\n") else b"\n"))
+        if problem:
+            problems.append((problem[0], f"{name}: {problem[1]}"))
+    said_all = [ran for _, ran, _ in done if ran is not None]
+    total = (f"parts: {len(said_all)} of {len(modules)} files, "
+             f"{sum(said_all)} of {sum(count for _, count in modules)} tests\n")
+    with open(log, "ab") as out:  # the failures last: the report shows the end of the log
+        out.write(b"".join(passed_parts + bad_parts) + total.encode())
+    if procs.stopped.is_set():
+        return "error", "interrupted", []
+    if not problems:
+        return "pass", "", []
+    worst = next(s for s in ("timeout", "error", "fail") if any(status == s for status, _ in problems))
+    return worst, "; ".join(why for _, why in problems), []
+
+
 def run_step(step: Step, work: Path, env: dict, log: Path, budget: float, procs: Processes) -> tuple:
     """(status, detail, notes) of one step, which may take `budget` seconds."""
     if budget <= 0:
         return "timeout", "no time left", []
+    if step.parts:
+        return run_parts(step, work, env, log, budget, procs)
     argv = list(step.argv)
     if step.store:
         scripts = "base/Plugins/foundry/scripts"

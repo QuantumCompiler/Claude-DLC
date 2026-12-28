@@ -208,32 +208,47 @@ def node(kind, label, frame, children=()):
             'frame': dict(zip(('x', 'y', 'width', 'height'), frame)), 'children': list(children)}
 
 
-def verify_tree(tapped, width=400, large=False):
+def verify_tree(tapped, mine, large=False):
     """The app under `qa.py verify`: a tap brings up `Done`. With the `no_go_large` switch, larger text pushes the
-    button away."""
-    inside = [node('Heading', 'Home', (20, 100, 200, 30))]
+    button away. `(tree, screen size, elements)`.
+
+    As a real iPhone Duo does: open, the root's frame is turned sideways and a group under it has the size of the
+    screen; after a hinge move, the title is plain text. With the `other_duo` switch a Duo shows another screen, which
+    has `Home` as a row."""
+    duo = 'Duo' in mine.get('type', '')
+    opened = duo and mine.get('hinge') == 'open'
+    width, height = (720, 560) if opened else (400, 800)
+    title = 'StaticText' if duo and 'hinge' in mine else 'Heading'
+    if duo and switch('other_duo'):
+        inside = [node(title, 'Settings', (20, 100, 200, 30)), node('StaticText', 'Home', (20, 300, 200, 30))]
+    else:
+        inside = [node(title, 'Home', (20, 100, 200, 30))]
     if not (large and switch('no_go_large')):
         inside.append(node('Button', 'Go', (20, 150, 80, 40)))
     if tapped:
         inside.append(node('StaticText', switch('done_label', 'Done'), (20, 220, 100, 30)))  # another: a changed app
-    return node('Application', 'App', (0, 0, width, 800), inside)
+    if not opened:
+        return node('Application', 'App', (0, 0, width, height), inside), (width, height), inside
+    inside.append(node('Button', 'Help', (600, 150, 80, 40)))  # further right than the root's frame reaches
+    group = node('Group', None, (0, 0, width, height), inside)
+    return node('Application', 'App', (0, 0, height, width), [group]), (width, height), inside
 
 
-def verify_png(path, tree):
+def verify_png(path, size, inside):
     """A white screen with a black mark in the middle of each element."""
-    width = tree['frame']['width']
-    rows = [bytearray(b'\xff' * width * 3) for _ in range(800)]
-    for e in tree['children']:
+    width, height = size
+    rows = [bytearray(b'\xff' * width * 3) for _ in range(height)]
+    for e in inside:
         f = e['frame']
         x, y = f['x'] + f['width'] // 2, f['y'] + f['height'] // 2
-        for row in rows[y - 3:y + 3]:
+        for row in rows[y - 3:y + 3] if x + 5 <= width else []:
             row[(x - 5) * 3:(x + 5) * 3] = bytes(30)
 
     def chunk(kind, data):
         return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
 
     with open(path, 'wb') as f:
-        f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, 800, 8, 2, 0, 0, 0))
+        f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0))
                 + chunk(b'IDAT', zlib.compress(b''.join(b'\0' + bytes(r) for r in rows))) + chunk(b'IEND', b''))
 
 
@@ -251,8 +266,6 @@ def axe():
         front, tapped = s['front'], s['tapped']
         large = s['ui'].get(udid, {}).get('content_size', 'large') != 'large'
     verify = front != CHECK and switch('verify')
-    # a Duo that is open has a wider screen
-    width = 720 if 'Duo' in mine.get('type', '') and mine.get('hinge') == 'open' else 400
     if command in switch('axe_lacks', []):
         die('Error: Unknown subcommand ' + command, 64)
     # the forms of AXe 2.3.0, and no other
@@ -271,19 +284,23 @@ def axe():
     elif command == 'doctor':
         fail('doctor')
     elif command == 'describe-ui' and verify:
-        tree = verify_tree(tapped, width, large)
+        tree, _, inside = verify_tree(tapped, mine, large)
         if '--point' not in ARGS:
             print(json.dumps([tree]))
             return
         x, y = (float(v) for v in arg_after('--point').split(','))
-        for e in tree['children']:
+        for e in inside:
             f = e['frame']
             if f['x'] <= x <= f['x'] + f['width'] and f['y'] <= y <= f['y'] + f['height']:
                 print(json.dumps(e))
                 return
         die('stub: nothing there')
     elif command == 'screenshot' and verify:
-        verify_png(arg_after('--output'), verify_tree(tapped, width, large))
+        tree, size, inside = verify_tree(tapped, mine, large)
+        # the sweep's own pictures in the shape of the root's frame, which an open Duo's screen does not have
+        if switch('sideways_picture') and os.path.basename(arg_after('--output')).startswith('sweep-0'):
+            size = tree['frame']['width'], tree['frame']['height']
+        verify_png(arg_after('--output'), size, inside)
     elif command == 'describe-ui':
         if front == CHECK:
             inside = [node('StaticText', 'QA check tapped' if tapped else 'QA check ready', (10, 10, 100, 20)),
