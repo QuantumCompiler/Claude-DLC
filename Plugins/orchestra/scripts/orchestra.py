@@ -1273,7 +1273,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--number", type=int, default=1, help="with title: which Drafter with this activity")
     p.add_argument("--try", dest="attempt", type=int, default=1, help="with title: which try")
     p.add_argument("--moved-up", action="store_true", help="with title: moved up to Sonnet")
-    p.add_argument("--context-percent", type=float, help="with next: how full the Lead's context is")
+    p.add_argument("--context-percent", type=float, help="with next: how full the Lead's context is; with hand-over: the Drafter's")
     p.add_argument("--files", help="with explain: ignored files that were read, comma-separated")
     p.add_argument("--timeout", type=int, default=nest.CHECK_TIMEOUT, help="with check: seconds for the command")
     p = sub.add_parser("verify", help="run a conduct routine's checks in one call")

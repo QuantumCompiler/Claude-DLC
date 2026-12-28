@@ -901,7 +901,7 @@ class ReusedFolderTest(NestCase):
         self.first()
         area = str(self.tree / "src")
         self.second()
-        self.assertEqual(self.gate("s1"), "pass")  # until the folder changes hands
+        self.assertEqual(self.gate("s1"), "deny")  # accepted: no area from then on
         self.assertIn(f"may edit {area}", self.ok(*self.place("j2")))
         marks = self.marks()
         self.assertEqual((marks["s1"]["areas"], marks["s1"]["released"]), ([], [area]))
