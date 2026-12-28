@@ -42,6 +42,24 @@ export async function api<T>(path: string, opts: RequestInit = {}): Promise<T> {
   return body
 }
 
+/** A PNG from the page server, as a `data:` URL: an `<img>` cannot send the token, and the page's security policy
+    allows no other kind of address. */
+export async function apiImage(path: string): Promise<string> {
+  const r = await fetch(path, { headers: { 'X-Token': TOKEN } })
+  if (!r.ok) {
+    const body = (await r.json()) as { error?: string }
+    if (r.status === 403 && body.error === 'forbidden' && TOKEN) forget()
+    throw new Error(body.error || 'status ' + r.status)
+  }
+  const blob = await r.blob()
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(new Error('the image could not be read'))
+    reader.readAsDataURL(blob)
+  })
+}
+
 export function apiPost<T>(path: string, body: unknown): Promise<T> {
   return api<T>(path, { method: 'POST', body: JSON.stringify(body) })
 }

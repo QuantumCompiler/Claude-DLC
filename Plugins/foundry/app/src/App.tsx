@@ -11,6 +11,7 @@ import { Create } from './views/Create'
 import type { ModState } from './views/create/types'
 import { Home } from './views/Home'
 import { Projects, type ProjectsAnswer } from './views/Projects'
+import { Qa } from './views/Qa'
 import { Reviews } from './views/Reviews'
 import { Routines } from './views/Routines'
 import { Settings } from './views/Settings'
@@ -35,7 +36,7 @@ const NAV: NavDef[] = [
 ]
 /** The sections with pages of their own, by the route's first part after the section; '' is the section's first page. */
 const PAGES: Record<string, { id: string; label: string }[]> = {
-  implement: [{ id: '', label: 'Runs' }, { id: 'routines', label: 'Routines & Rules' }],
+  implement: [{ id: '', label: 'Runs' }, { id: 'routines', label: 'Routines & Rules' }, { id: 'qa', label: 'QA' }],
   reviews: [{ id: '', label: 'Reviews' }, { id: 'automation', label: 'Automation' }, { id: 'routines', label: 'Routines & Skills' }],
   settings: [{ id: '', label: 'General' }, { id: 'projects', label: 'Projects' }],
 }
@@ -180,9 +181,9 @@ export function App() {
       {pages && <SubNav label={`${NAV.find(n => n.id === view)!.label} pages`} items={pages} current={page}
         onSelect={id => go(`${hashOf(view)}${id ? `/${id}` : ''}`)} />}
       {view === 'home' && <Home key={shown.current.n} onInbox={setWaiting} />}
-      {view === 'implement' && (page === 'routines'
-        ? <BuildLibrary key={shown.current.n} />
-        : <Builds key={shown.current.n} rest={route.rest} />)}
+      {view === 'implement' && page === '' && <Builds key={shown.current.n} rest={route.rest} />}
+      {view === 'implement' && page === 'routines' && <BuildLibrary key={shown.current.n} />}
+      {view === 'implement' && page === 'qa' && <Qa key={shown.current.n} rest={route.rest.slice(1)} />}
       {view === 'reviews' && page === '' && <Reviews key={shown.current.n} rest={route.rest} onInbox={setWaiting} />}
       {view === 'reviews' && page === 'automation' && <Automation key={shown.current.n} />}
       {view === 'reviews' && page === 'routines' && <Routines key={shown.current.n} rest={route.rest.slice(1)} />}

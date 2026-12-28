@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.35.0
+
+- **The app has a QA page under Implement** that shows the runs: each criterion's verdict with what was observed, the steps and the screenshot, the findings, and what was not checked. It is read only.
+
 ## 0.34.0
 
 - **The page server serves QA runs**, read only: the list of runs, one run with its criteria and findings, and its screenshots, for an app page that comes later. A damaged run is listed as damaged, and a request can reach no file outside its run's folder. A run now records the project folder's name. The demo seed adds three made-up QA runs.
