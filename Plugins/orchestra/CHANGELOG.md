@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.102.0
+
+- **One Drafter per Lead.** The new `nest hand-over` gives an accepted Drafter the Lead's next job in its own folder, on a new branch the Lead makes there, so a new start is only the fallback. It needs the last job committed, a clean folder, this Lead's accepted Drafter and the session still in the app, and it starts rounds, checks and approvals at zero. A long history (`nest.lead_refresh_percent`, or 3 jobs when the context is not given) needs a new Drafter, and a moved-up model goes back to the default.
+- **`accept` and `drop` take the Drafter's file area and extra tools away**, so it can edit nothing between jobs. The gate itself is unchanged.
+- **`nest drafters` lists a session once**, and not for deletion while any job it held is open or unmerged.
+
 ## 0.101.1
 
 - **Every plugin takes the common activity words** `implement`, `fix`, `write` and `docs`, so `nest` no longer refuses one a plugin does not list. This covers installed plugins and those Orchestra has built-in words for; any other name is refused as before. A plugin's own word for one of them still wins, and a word it does not list adds no tools. Any other unknown word is still refused.
