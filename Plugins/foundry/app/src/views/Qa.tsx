@@ -51,6 +51,7 @@ const fileName = (p: string): string => p.split('/').filter(Boolean).pop() ?? p
 const ticketName = (t: string): string => t.startsWith('/') || t.startsWith('~') || (t.includes('/') && t.endsWith('.md')) ? fileName(t) : t
 const joined = (...parts: (string | false | null | undefined)[]): string => parts.filter(Boolean).join(' · ')
 const count = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`
+const shortCommit = (c: string): string => c.slice(0, 12)
 
 const toList = () => go('#/implement/qa')
 const toRun = (id: string) => go('#/implement/qa/' + encodeURIComponent(id))
@@ -83,7 +84,7 @@ function RunCard({ run }: { run: RunRow }) {
   const name = run.damaged ? run.id : ticketName(run.ticket) || run.id
   return (
     <Card title={name} style={WRAP}
-      subtitle={joined(run.project, when(run.at), run.commit && 'commit ' + run.commit.slice(0, 12))}
+      subtitle={joined(run.project, when(run.at), run.commit && 'commit ' + shortCommit(run.commit))}
       aside={run.damaged ? <Badge tone="bad">Damaged</Badge> : undefined}>
       <Stack gap={2}>
         {run.damaged
@@ -127,14 +128,14 @@ function QaRun({ id }: { id: string }) {
   return (
     <Stack gap={5} style={WRAP}>
       <PageHeader title={ticketName(run.ticket) || 'QA run'}
-        subtitle={joined(run.project, when(run.at), run.commit && 'commit ' + run.commit)} actions={back} />
+        subtitle={joined(run.project, when(run.at), run.commit && 'commit ' + shortCommit(run.commit))} actions={back} />
       <Stack gap={2}>
         <span style={DIM}>Run <Mono>{run.id}</Mono>{' · Status: ' + (run.status || 'not recorded')}</span>
         {run.reason && <Banner tone="warn">{run.reason}</Banner>}
         {run.cost?.stopped_at_cap && <Banner tone="warn">This run stopped at its spending cap, so part of it may not have been checked.</Banner>}
         {run.replayed && (
           <span style={DIM}>{`Replayed from the saved file ${fileName(run.replayed.file)}`
-            + (run.replayed.commit ? `, saved at commit ${run.replayed.commit}.` : '.')}</span>
+            + (run.replayed.commit ? `, saved at commit ${shortCommit(run.replayed.commit)}.` : '.')}</span>
         )}
       </Stack>
 
