@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.0
+
+- **The page server serves QA runs**, read only: the list of runs, one run with its criteria and findings, and its screenshots, for an app page that comes later. A damaged run is listed as damaged, and a request can reach no file outside its run's folder. A run now records the project folder's name. The demo seed adds three made-up QA runs.
+
 ## 0.33.0
 
 - **The QA sweep reports what it finds** on each size and appearance: missing labels, overlapping buttons, text to a tester and a crash on the way, and, from a model that now looks at its screenshots within the run's cap, text that is cut off or unreadable, listed as suspected. A finding seen in several is listed once, with where it was seen. Buttons that do nothing and dead ends are not tried on the other sizes; a screenshot no model looked at is said not to have been checked for cut off or unreadable text. One screen of each name is revisited before more states of the same one. The sample ticket has a thirteenth criterion that takes a run to the screen with the planted closed-Duo overlap.

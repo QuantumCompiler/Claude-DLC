@@ -10,6 +10,7 @@ this one) still holds the port, the new one asks it to step aside; when another 
 it, the new one takes a free port and says so ("fixed": false). It:
   - answers the read-only views itself through counsel_core (every saved review, across repositories;
     the routines and review skills; the settings), so they work without the mod;
+  - serves the QA runs in the data folder and their screenshots, read only (counsel_core.qa_runs);
   - keeps your verdict, note and "added" on each finding of a review (counsel_core.triage);
   - deletes a saved review when the page asks (the page confirms first; a running one is refused);
   - saves the settings through counsel_core.settings, which checks every value and writes all or nothing;
@@ -757,6 +758,20 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             except Exception as exc:  # a missing routine, a broken settings file: the page says so
                 return self._json(400, {'error': str(exc)})
 
+        def _qa(self, path: str, q: dict) -> None:
+            from counsel_core import qa_runs
+            run_id = (q.get('id') or [''])[0]
+            try:
+                if path == '/api/qa/runs':
+                    return self._json(200, qa_runs.listing())
+                if path == '/api/qa/run':
+                    return self._json(200, qa_runs.detail(run_id))
+                return self._send(200, qa_runs.shot(run_id, (q.get('file') or [''])[0]), 'image/png')
+            except qa_runs.QaRunError as exc:  # no such run, a damaged one, or a name that is refused
+                return self._json(exc.status, {'error': str(exc)})
+            except OSError as exc:
+                return self._json(400, {'error': str(exc)})
+
         def _body(self):
             n = int(self.headers.get('Content-Length') or 0)
             if n > MAX_BODY:
@@ -813,6 +828,8 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             if u.path == '/api/library':
                 from counsel_core import builds
                 return self._answer(builds.library, cwd, (q.get('project') or [''])[0])
+            if u.path in ('/api/qa/runs', '/api/qa/run', '/api/qa/shot'):  # QA runs, read only
+                return self._qa(u.path, q)
             if u.path == '/api/reviews':
                 from counsel_core import archive
                 return self._answer(archive.listing, cwd, (q.get('project') or [''])[0])
