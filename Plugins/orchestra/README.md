@@ -452,7 +452,7 @@ Off by default. With `nest.enabled` on, `/orchestra:conduct` runs three levels: 
 
 Orchestra builds the titles: `Conductor`, `<Plugin> Lead`, `<Plugin> Drafter - <ticket or short name> <Activity>`, at most 60 characters.
 
-**Activity words.** Each plugin declares its own in `persona.json`: `"activities": {"<job or routine>": {"word": "Researching"}}`, with `tools` if it needs extra ones. A word is one to 20 letters, hyphens allowed. `routines check` names every job and routine of a switched-on persona that has no word. A plugin that declares no words gets Orchestra's built-in ones where it has them.
+**Activity words.** Each plugin declares its own in `persona.json`: `"activities": {"<job or routine>": {"word": "Researching"}}`, with `tools` if it needs extra ones. A word is one to 20 letters, hyphens allowed. `routines check` names every job and routine of a switched-on persona that has no word. A plugin that declares no words gets Orchestra's built-in ones where it has them. Every installed plugin, and every one Orchestra has built-in words for, also takes `implement` (Coding), `fix` (Fixing), `write` (Writing) and `docs` (Documenting), listed or not. A plugin's own word for one of them wins, and they add no extra tools.
 
 **Rounds.** The Lead judges the diff and the check's output, not the Drafter's explanation alone. Where they disagree, it records the problems with `nest round` and sends its questions to the same Drafter by message, at most `nest.max_rounds` times.
 

@@ -59,8 +59,15 @@ class Installed(unittest.TestCase):
         self.assertIn("gardener:prune", titles.known())
 
     def test_a_plugin_that_declares_words_gets_no_built_in_one(self):
-        with self.assertRaisesRegex(titles.TitleError, "gardener:prune"):
-            titles.activity_word("gardener", "fix")
+        with mock.patch.dict(titles.WORDS, {"gardener": {"test": "Testing"}}):
+            with self.assertRaisesRegex(titles.TitleError, "gardener:prune"):
+                titles.activity_word("gardener", "test")
+
+    def test_an_installed_plugin_takes_a_common_word_it_does_not_list(self):
+        self.assertEqual(titles.activity_word("gardener", "fix"), "Fixing")
+        self.assertEqual(drafter.activity_tools("gardener:fix"), [])
+        with self.assertRaises(titles.TitleError):
+            titles.activity_word("gardner", "fix")  # a typo names no plugin
 
     def test_the_built_in_words_serve_a_plugin_that_declares_none(self):
         with mock.patch.dict(titles.WORDS, {"gardener": {"fix": "Fixing"}}):
