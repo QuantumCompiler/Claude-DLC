@@ -27,6 +27,12 @@ test('the tab already on the app is found by its origin', () => {
   expect(tabFor('not json', 'http://127.0.0.1:4317/')).toBeUndefined()
 })
 
+test('a new one-time link reuses the tab on the app', () => {
+  expect(tabFor(TABS, 'http://127.0.0.1:4317/?k=1.a.b#/settings')).toBe('t2')
+  expect(tabFor(TABS, 'http://127.0.0.1:4317/?k=2.c.d')).toBe('t2')
+  expect(tabFor(TABS, 'http://127.0.0.1:4317/orchestra')).toBe('t2')
+})
+
 test('origins and answers', () => {
   expect(originOf('HTTP://127.0.0.1:4317/x?y#z')).toBe('http://127.0.0.1:4317')
   expect(originOf('file:///tmp/a')).toBeUndefined()

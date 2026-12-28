@@ -62,7 +62,7 @@ class PhoneServerTest(unittest.TestCase):
         self.port = free_port()
         (self.data / "settings.json").write_text(json.dumps({"app.phone_access": True, "app.phone_port": self.port}))
         self.proc = subprocess.Popen([sys.executable, str(ROOT / "scripts" / "page_server.py"), "--data", str(self.data),
-                                      "--idle", "1"], stdout=subprocess.PIPE, text=True)
+                                      "--idle", "1", "--port", str(free_port())], stdout=subprocess.PIPE, text=True)
         self.proc.stdout.readline()
         self.host = f"{phone.names()[0]}:{self.port}"
         for _ in range(100):

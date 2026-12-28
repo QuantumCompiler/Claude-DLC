@@ -1,19 +1,26 @@
 #!/usr/bin/env python3
 """The Orchestra app's local server (/orchestra:info open and /orchestra:create settings).
 
-Serves app/dist/index.html (the built React app, with its files under app/dist/assets/) on 127.0.0.1, at a
-random port, behind a random token, reads what its pages show
-through orchestra_core.views, and reads and saves the
-settings through orchestra_core.settings, which checks every value and writes a scope's file all or nothing.
+Serves app/dist/index.html (the built React app, with its files under app/dist/assets/) on 127.0.0.1, reads what
+its pages show through orchestra_core.views, and reads and saves the settings through orchestra_core.settings, which
+checks every value and writes a scope's file all or nothing.
 
-It prints one JSON line, {"port", "token", "url"}, once it listens. It answers only requests that carry the
-token and name 127.0.0.1 or localhost as their host, and it exits by itself once the page has not checked in
-for IDLE_SECONDS (the tab was closed). If <data>/ui/custom.css exists, the page links it after its own styles
-(served at /custom.css, no token; no other file of ui/ is served). Standard library only.
+The app has a short, lasting address, http://127.0.0.1:<port>/orchestra, whose port and key are kept in app.json in
+the data folder (orchestra_core.address). Each session starts its own server: it takes that port when free, or from
+a server that proves it holds the key and is the same session's or has had no page for 30 seconds; else it takes a
+free port and says so ("fixed": false).
+
+It prints one JSON line, {"port", "token", "url", "home", "fixed"}, once it listens. url opens the page once and
+hands it the key, which the page keeps; home is the short address. It answers API calls only with the key, only
+requests that name 127.0.0.1 or localhost as their host, and it exits by itself once the page has not checked in
+for IDLE_SECONDS (the tab was closed), unless a session started it (--owner) and it holds the lasting port. If
+<data>/ui/custom.css exists, the page links it after its own styles (served at /custom.css, no token; no other file
+of ui/ is served). Standard library only.
 """
 from __future__ import annotations
 
 import argparse
+import hmac
 import json
 import os
 import re
@@ -23,6 +30,7 @@ import sys
 import threading
 import time
 import traceback
+from collections import deque
 from datetime import datetime, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -32,6 +40,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import orchestra  # noqa: E402
 from orchestra_core import approvals, approve, discovery, flavor, gates, hub, ledger, phone, views  # noqa: E402  (orchestra_core puts vendor/ink-server on sys.path)
+from orchestra_core import address  # noqa: E402
 from orchestra_core import nest_tree  # noqa: E402
 from orchestra_core import plugin_page  # noqa: E402
 from orchestra_core import project_key as pkey  # noqa: E402
@@ -126,12 +135,18 @@ def log_failure(data_dir: Path) -> None:
 
 def make_handler(token: str, page: str, port_box: list, data_dir: Path, project: Path | None, seen: list,
                  hosts: list | None = None, attempts=None, assets: Path | None = None, preview: bool = False,
-                 plugins: bool = False, app_refusal: str = ''):
+                 plugins: bool = False, app_refusal: str = '', owner: str = '', stop=None):
     """With `hosts`, the handler is the phone's: it answers to those names, signs in by code, and only reads.
     `assets` is the folder /assets/<name> files are read from (the page's own assets/ folder). `plugins`: a preview
-    that shows the other plugins' apps too, forwarding reads only."""
+    that shows the other plugins' apps too, forwarding reads only. `owner` is the session the server is for, and
+    `stop` ends it when a newer server takes its address."""
     remote = hosts is not None
     closed = remote or (preview and not plugins)
+    nonces: deque = deque(maxlen=64)  # given out by /srv/hello, each good for one call
+    used_links: set = set()
+    # A framed plugin page is loaded by its address, which must not carry the lasting key: it gets this one, which
+    # opens only /p/ and lasts as long as this server.
+    frame_key = secrets.token_urlsafe(24)
 
     class Handler(ink_http.Handler):
         page_policy = PAGE_POLICY
@@ -162,7 +177,7 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._sign_in_page('That code is not right.', 403)
             # The cookie alone opens nothing: the page's key is handed over here, once, and kept by the page.
             self.set_cookie = f"orchestra={secret['cookie']}; Max-Age=2592000; Path=/; HttpOnly; SameSite=Strict"
-            self._send(200, self._page(phone.page_key(data_dir)), 'text/html; charset=utf-8')
+            self._send(200, self._page(phone.page_key(data_dir), keep=True), 'text/html; charset=utf-8')
 
         def end_headers(self):
             if getattr(self, 'set_cookie', None):
@@ -170,7 +185,7 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 self.set_cookie = None
             super().end_headers()
 
-        def _allowed(self, need_token: bool = True) -> bool:
+        def _allowed(self, need_token: bool = True, framed: bool = False) -> bool:
             if remote:
                 if not (self._local_name() and self._signed_in()):
                     return False
@@ -179,7 +194,46 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return False
             if not need_token:
                 return True
-            return secrets.compare_digest(self.token_given(), token)
+            given = self.token_given().encode()
+            return (secrets.compare_digest(given, token.encode())
+                    or framed and secrets.compare_digest(given, frame_key.encode()))
+
+        def _proven(self) -> bool:
+            """A /srv call carrying a proof for a nonce given out here, which is then spent."""
+            nonce, given = self.headers.get('X-Nonce') or '', self.headers.get('X-Proof') or ''
+            if nonce not in nonces:
+                return False
+            nonces.remove(nonce)
+            want = address.proof(token, 'client', nonce, port_box[0], urlparse(self.path).path)
+            return hmac.compare_digest(given.encode(), want.encode())
+
+        def _srv(self, path: str):
+            """What a newer server at this address asks: /srv/hello, then /srv/whoami."""
+            if not self.local_host(port_box[0]):
+                return self._json(403, {'error': 'forbidden'})
+            if path == '/srv/hello':
+                theirs = (parse_qs(urlparse(self.path).query).get('n') or [''])[0][:64]
+                mine = secrets.token_hex(16)
+                nonces.append(mine)
+                return self._json(200, {'proof': address.proof(token, 'server', theirs, port_box[0]), 'nonce': mine})
+            if path == '/srv/whoami' and self._proven():
+                return self._json(200, {'owner': owner, 'page_idle': time.monotonic() - seen[0]})
+            return self._json(403, {'error': 'forbidden'})
+
+        def _home(self, path: str):
+            """The page, at /orchestra. A link from address.link_url (/?k=…) gets it with the key, which the page
+            keeps; without one it comes with none and uses the kept key. / without a link goes to /orchestra."""
+            if not self.local_host(port_box[0]):
+                return self._json(403, {'error': 'forbidden'})
+            given = (parse_qs(urlparse(self.path).query).get('k') or [''])[0]
+            linked = bool(given) and address.link_ok(given, port_box[0], token, used_links)
+            if path == '/' and not linked:
+                return self.redirect(302, address.HOME, no_store=True)
+            if linked or preview:
+                seen[0] = time.monotonic()
+            # A preview server (--preview) hands its page, its own key included, to anything on this computer.
+            body = self._page(token if linked or preview else '', keep=linked)
+            return self._send(200, body, 'text/html; charset=utf-8')
 
         def _describe(self):
             try:
@@ -207,7 +261,8 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 folder = pkey.hub_root(data_dir)
                 here = pkey.identify(project).get('key') if project else None
                 return {'plugins': [] if closed else hub.listing(APP), 'here': here,
-                        'projects': hub.projects(folder, only={'orchestra'} if closed else None)}
+                        'projects': hub.projects(folder, only={'orchestra'} if closed else None),
+                        'frame': '' if closed else frame_key}
 
             def gate_log():
                 try:
@@ -308,9 +363,10 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
             except OSError:
                 return None
 
-        def _page(self, key: str = '') -> bytes:
-            """The built page, with the token, and a link to custom.css after the built-in styles when the file exists."""
-            text = page.replace('__TOKEN__', key if remote else token).replace('__KEEP__', '1' if key else '')
+        def _page(self, key: str = '', keep: bool = False) -> bytes:
+            """The built page, with `key` for it to use (and keep, with `keep`), and a link to custom.css after the
+            built-in styles when the file exists."""
+            text = page.replace('__TOKEN__', key).replace('__KEEP__', '1' if keep else '')
             return ink_http.with_custom_css(text, self._custom_css() is not None, CUSTOM_CSS).encode()
 
         def _plugin(self, method: str):
@@ -324,7 +380,7 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._json(403, {'error': 'a preview of the hub only reads: open the app with '
                                                  '/orchestra:info open'})
             api = rest.startswith('api/')
-            if not self._allowed(need_token=api or rest == ''):
+            if not self._allowed(need_token=api or rest == '', framed=True):
                 return self._json(403, {'error': 'forbidden'})
             seen[0] = time.monotonic()
             try:
@@ -344,7 +400,7 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 if rest == '':
                     if not app['embed']:
                         return self._json(404, {'error': 'this app uses inline script, so it is not shown here'})
-                    return self._send(200, hub.page(app, token, hub.custom_css(app) is not None),
+                    return self._send(200, hub.page(app, frame_key, hub.custom_css(app) is not None),
                                       'text/html; charset=utf-8', hub.POLICY)
                 if rest == CUSTOM_CSS:
                     found = hub.custom_css(app)
@@ -397,17 +453,21 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                     return self._json(403, {'error': 'forbidden'})
                 seen[0] = time.monotonic()
                 return self._atlas(urlparse(self.path).path)
-            # A preview server (--preview) hands its page, token included, to anything on this computer.
-            open_page = preview and urlparse(self.path).path == '/'
+            path = urlparse(self.path).path
+            if not remote and path.startswith('/srv/'):
+                return self._srv(path)
+            if not remote and path in ('/', address.HOME):
+                return self._home(path)
             # The phone's page itself holds no key, so its cookie is enough; its API calls need both.
-            if not self._allowed(need_token=not (open_page or remote and urlparse(self.path).path == '/')):
+            if not self._allowed(need_token=not (remote and path == '/')):
                 return self._json(403, {'error': 'forbidden'})
             seen[0] = time.monotonic()
-            path = urlparse(self.path).path
-            if path == '/':
+            if path == '/':  # the phone's
                 return self._send(200, self._page(), 'text/html; charset=utf-8')
-            if path == '/api/ping':
-                return self._json(200, {'ok': True})
+            if path == '/api/link' and not remote:  # a fresh address that opens the page once
+                return self._json(200, {'url': address.link_url(port_box[0], token)})
+            if path == '/api/ping':  # pid: which server this is, as another may take its address with the same key
+                return self._json(200, {'ok': True} if remote else {'ok': True, 'pid': os.getpid()})
             if path == '/api/settings':
                 return self._describe()
             if path == '/api/flavor':
@@ -614,6 +674,13 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._sign_in()
             if urlparse(self.path).path.startswith('/p/'):
                 return self._plugin('POST')
+            if not remote and urlparse(self.path).path == '/srv/handover':  # a newer server takes this address
+                if not (self.local_host(port_box[0]) and self._proven()):
+                    return self._json(403, {'error': 'forbidden'})
+                self._json(200, {'stopping': True})
+                if stop is not None:
+                    threading.Thread(target=stop, daemon=True).start()
+                return None
             if not self._allowed():
                 return self._json(403, {'error': 'forbidden'})
             seen[0] = time.monotonic()
@@ -663,6 +730,10 @@ def main(argv=None) -> int:
     p.add_argument('--project', help='the project whose .claude/orchestra.json is "This project"')
     p.add_argument('--page', default=str(Path(__file__).resolve().parent.parent / 'app' / 'dist' / 'index.html'))
     p.add_argument('--idle', type=float, default=IDLE_SECONDS)
+    p.add_argument('--owner', default='', help='the session this server is for: a newer server of the same session '
+                   'takes its address at once, and it does not stop for idleness while it holds the lasting port')
+    p.add_argument('--port', type=int, help='use this port from now on (saved in app.json)')
+    p.add_argument('--gone', type=float, default=address.GONE_SECONDS, help=argparse.SUPPRESS)
     p.add_argument('--preview', type=int, metavar='PORT', help='serve on this port until stopped, the page needing no '
                    'token: any program on this computer can then read and change what the app can')
     p.add_argument('--plugins', action='store_true', help='with --preview: show the other plugins\' apps too; '
@@ -677,16 +748,34 @@ def main(argv=None) -> int:
         os.environ['CLAUDE_PLUGIN_DATA'] = str(data_dir)
     page = Path(a.page).read_text()
     assets = Path(a.page).resolve().parent / 'assets'
-    token = secrets.token_urlsafe(24)
+    lasting = None
+    if a.preview is None:
+        try:
+            lasting = address.app_address(data_dir, a.port)
+        except (OSError, ValueError) as exc:
+            print(json.dumps({'error': f'the app’s address cannot be kept: {exc}'}), flush=True)
+            return 1
+    elif a.preview == address.DEFAULT_PORT:
+        print(json.dumps({'error': f'port {a.preview} is the app’s own: preview on another'}), flush=True)
+        return 1
+    # A preview server gives its key away, so never the lasting one.
+    token = lasting['token'] if lasting else secrets.token_urlsafe(24)
     port_box, seen = [0], [time.monotonic()]
-    server = ThreadingHTTPServer(('127.0.0.1', a.preview or 0), make_handler(
+    box: list = []
+    handler = make_handler(
         token, page, port_box, data_dir, Path(a.project) if a.project else None, seen, assets=assets,
         preview=a.preview is not None, plugins=a.plugins,
-        app_refusal=provenance.app_refusal() or ''))
+        app_refusal=provenance.app_refusal() or '', owner=a.owner, stop=lambda: box[0].shutdown())
+    if lasting:
+        server, fixed = address.bind(lasting['port'], token, a.owner, handler, gone=a.gone)
+    else:
+        server, fixed = ThreadingHTTPServer(('127.0.0.1', a.preview), handler), False
+    box.append(server)
     server.daemon_threads = True
     port_box[0] = server.server_address[1]
-    print(json.dumps({'port': port_box[0], 'token': token,
-                      'url': f'http://127.0.0.1:{port_box[0]}/?t={token}'}), flush=True)
+    home = f'http://127.0.0.1:{port_box[0]}{address.HOME}'
+    print(json.dumps({'port': port_box[0], 'token': token, 'fixed': fixed, 'home': home, 'pid': os.getpid(),
+                      'url': address.link_url(port_box[0], token) if lasting else home}), flush=True)
 
     project = Path(a.project) if a.project else None
     attempts = phone.Attempts()
@@ -702,6 +791,8 @@ def main(argv=None) -> int:
         while True:
             keep = phone_listener()
             time.sleep(min(5.0, a.idle))
+            if a.owner and fixed:  # the session's server at the short address: a bookmark keeps working
+                continue
             if not keep and time.monotonic() - seen[0] > a.idle:
                 server.shutdown()
                 return
@@ -711,6 +802,8 @@ def main(argv=None) -> int:
         server.serve_forever(poll_interval=0.5)
     finally:
         server.server_close()
+        if lan.server is not None:
+            lan.server.server_close()
     return 0
 
 

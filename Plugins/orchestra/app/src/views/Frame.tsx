@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { TOKEN } from '../api'
 import type { Plugin } from '../hub'
 
 /** What follows "#/" in a frame's address, without the project the hub appends. */
@@ -7,11 +6,11 @@ const routeOf = (hash: string): string => hash.replace(/^#\/?/, '').replace(/\?p
 
 /** A plugin's app, framed under the hub's navigation. The hub's address and the frame's follow each other, so a page
  *  of a plugin can be bookmarked. `route` is the frame's part of the address, still encoded. */
-export function Frame({ plugin, route, project }: { plugin: Plugin; route: string; project: string }) {
+export function Frame({ plugin, frameKey, route, project }: { plugin: Plugin; frameKey: string; route: string; project: string }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const inner = (r: string) => `#/${r}${project ? `?project=${encodeURIComponent(project)}` : ''}`
   // the address of the first load only: later changes move the framed page, without loading it again
-  const [src] = useState(() => `p/${plugin.id}/?t=${encodeURIComponent(TOKEN)}${inner(route)}`)
+  const [src] = useState(() => `p/${plugin.id}/?t=${encodeURIComponent(frameKey)}${inner(route)}`)
   const seen = useRef(route)
 
   useEffect(() => {

@@ -1,15 +1,30 @@
 /** Where the page keeps the key it was handed: storage only this address's own pages can read. A cookie would be
     sent to every port of this computer. */
-const STORE = 'page-key'
+const STORE = 'orchestra-key' // not 'page-key': a framed plugin page on this origin uses that name
+const OLD_STORE = 'page-key' // where the key was kept before; read once, to stay signed in
 const meta = (name: string): string => document.querySelector<HTMLMetaElement>(`meta[name=${name}]`)?.content ?? ''
+
+/** The kept key, moved from the old name when it is still there. */
+function kept(): string {
+  const now = localStorage.getItem(STORE)
+  if (now !== null) return now
+  const old = localStorage.getItem(OLD_STORE)
+  if (old === null) return ''
+  try {
+    localStorage.setItem(STORE, old)
+    localStorage.removeItem(OLD_STORE)
+  } catch { /* storage refused: it stays under the old name */ }
+  return old
+}
 
 function key(): string {
   const given = meta('token')
   try {
-    if (!given) return localStorage.getItem(STORE) ?? ''
+    if (!given) return kept()
     if (meta('keep') === '1') {
       localStorage.setItem(STORE, given)
-      history.replaceState(null, '', '/' + location.hash)
+      // the phone signs in at /signin and stays at /; on this computer the page lives at the short address
+      history.replaceState(null, '', (location.pathname === '/signin' ? '/' : '/orchestra') + location.hash)
     }
   } catch { /* storage refused: the page works until it is reloaded */ }
   return given
@@ -17,13 +32,18 @@ function key(): string {
 
 export const TOKEN = key()
 
-/** The kept key no longer works: drop it and load again, which shows the sign-in page. Only a kept key: a page
-    served with its token on this computer has none. */
+/** Whether the page is open on the computer the server runs on, not on a phone. */
+export const LOCAL = location.hostname === '127.0.0.1' || location.hostname === 'localhost'
+
+/** The kept key no longer works: drop it and load again, which says how to get a new one (the phone's sign-in
+    page, or here how to open the app). Only a kept key: a preview's page or a framed one has none. */
 function forget(): void {
   try {
-    if (localStorage.getItem(STORE) !== TOKEN) return
-    localStorage.removeItem(STORE)
-    location.replace('signin')
+    const at = [STORE, OLD_STORE].find(name => localStorage.getItem(name) === TOKEN)
+    if (!at) return
+    localStorage.removeItem(at)
+    if (LOCAL) location.reload()
+    else location.replace('signin')
   } catch { /* storage refused */ }
 }
 

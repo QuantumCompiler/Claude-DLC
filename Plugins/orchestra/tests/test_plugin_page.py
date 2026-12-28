@@ -2,6 +2,7 @@
 import http.client
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -166,8 +167,11 @@ class EndpointTest(unittest.TestCase):
               {'plugins': {'sketch@market': [{'installPath': str(root)}]}})
         (base / 'data').mkdir()
         env = {**os.environ, 'CLAUDE_CONFIG_DIR': str(config), 'CLAUDE_HUB_DIR': str(base / 'hub')}
-        proc = subprocess.Popen([sys.executable, str(SERVER), '--data', str(base / 'data'), '--idle', '5', *extra],
-                                stdout=subprocess.PIPE, text=True, env=env)
+        with socket.socket() as s:  # a free port, never the app's own (a preview ignores it)
+            s.bind(('127.0.0.1', 0))
+            port = str(s.getsockname()[1])
+        proc = subprocess.Popen([sys.executable, str(SERVER), '--data', str(base / 'data'), '--idle', '5', '--port', port,
+                                 *extra], stdout=subprocess.PIPE, text=True, env=env)
         self.addCleanup(proc.stdout.close)
         self.addCleanup(proc.wait)
         self.addCleanup(proc.kill)

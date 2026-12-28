@@ -55,7 +55,7 @@ function useKeepAlive(): boolean {
   useEffect(() => {
     const timer = setInterval(() => {
       get('api/ping').then(() => setDown(false), () => setDown(true))
-    }, 30000)
+    }, 20000) // under the 30 s after which a newer server may take this one's address
     return () => clearInterval(timer)
   }, [])
   return down
@@ -67,7 +67,7 @@ const THEMES: { value: Theme; label: string }[] = [
   { value: 'dark', label: 'Dark' },
 ]
 
-const NO_HUB: HubData = { plugins: [], projects: [], here: null }
+const NO_HUB: HubData = { plugins: [], projects: [], here: null, frame: '' }
 
 /** The picked project, kept between visits. */
 function usePicked(): [string, (k: string) => void] {
@@ -102,7 +102,8 @@ export function App() {
   if (plugin?.page) view = <PluginPage key={plugin.id} hub={hub} plugin={plugin} project={project} />
   else if (plugin?.note) view = <Linked hub={hub} plugin={plugin} project={project} route={route} />
   else if (plugin && !plugin.embed) view = <Banner tone="warn">{plugin.title} uses inline script, so it is not shown here. Open it on its own.</Banner>
-  else if (plugin) view = <Frame key={plugin.id} plugin={plugin} route={route} project={project} />
+  // a new server has a new frame key: the frame is loaded again with it
+  else if (plugin) view = <Frame key={`${plugin.id} ${hub.frame}`} plugin={plugin} frameKey={hub.frame} route={route} project={project} />
   else if (current === 'runs' && p.length === 3) view = <Run key={p[1] + '/' + p[2]} session={p[1]} run={p[2]} />
   else if (current === 'runs') view = <Runs />
   else if (current === 'costs') view = <Costs />

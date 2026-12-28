@@ -47,7 +47,7 @@ let mobileFailure: string | undefined
 let mobileReadAt: number | undefined
 let mobileReading = false
 /** The settings page's server, while it runs. */
-type PageServer = { base: string; url: string; token: string; proc: AsyncGenerator<unknown, unknown> }
+type PageServer = { base: string; url: string; home: string; fixed: boolean; pid: number | undefined; token: string; proc: AsyncGenerator<unknown, unknown> }
 let settingsPage: PageServer | undefined
 
 /**
@@ -80,8 +80,24 @@ async function openInPane($: EngineInterface, url: string, reload: boolean): Pro
 /** Opens the app at one of its views in the browser pane; undefined where there is none (the caller falls back). */
 async function openApp($: EngineInterface, hash: string): Promise<{ text: string; isTextDisplayOnly: true } | undefined> {
   const p = await startSettingsPage($)
-  if (await openInPane($, `${p.url}${hash}`, true)) return { text: 'Orchestra: opened the app', isTextDisplayOnly: true }
-  return undefined
+  if (!(await openInPane($, `${await freshLink($, p)}${hash}`, true))) return undefined
+  const where = p.fixed ? '' : ' (at another port: its short address is in use)'
+  return { text: `Orchestra: opened the app${where}`, isTextDisplayOnly: true }
+}
+
+/** A link that opens the page once, made for this open (a used one no longer works); the server's first link where
+ *  it cannot make another. */
+async function freshLink($: EngineInterface, p: PageServer): Promise<string> {
+  try {
+    const answer = await $.http.fetch(`${p.base}/api/link`, { headers: { 'X-Token': p.token }, timeoutMs: 5000 })
+    if (answer.ok) {
+      const url = (JSON.parse(answer.text) as { url?: unknown }).url
+      if (typeof url === 'string') return url
+    }
+  } catch {
+    // the first link is all there is
+  }
+  return p.url
 }
 
 async function locatePython($: EngineInterface): Promise<{ path: string; root: string; env: Record<string, string> }> {
@@ -159,7 +175,9 @@ async function startSettingsPage($: EngineInterface): Promise<PageServer> {
   const p = settingsPage
   if (p !== undefined) {
     try {
-      if ((await $.http.fetch(`${p.base}/api/ping`, { headers: { 'X-Token': p.token }, timeoutMs: 5000 })).ok) return p
+      const answer = await $.http.fetch(`${p.base}/api/ping`, { headers: { 'X-Token': p.token }, timeoutMs: 5000 })
+      // a newer server at this address holds the same key: it shows its own session's project, so it is not ours
+      if (answer.ok && (JSON.parse(answer.text) as { pid?: number }).pid === p.pid) return p
     } catch {
       // gone: start another
     }
@@ -168,19 +186,21 @@ async function startSettingsPage($: EngineInterface): Promise<PageServer> {
   }
   const py = await locatePython($)
   const project = cwd === undefined ? [] : ['--project', cwd]
-  const proc = $.process.spawn({ argv: [py.path, `${py.root}/scripts/page_server.py`, ...project], env: py.env })
+  const owner = session === undefined || session === '' ? [] : ['--owner', session]
+  const proc = $.process.spawn({ argv: [py.path, `${py.root}/scripts/page_server.py`, ...project, ...owner], env: py.env })
   let out = ''
   while (!out.includes('\n')) {
     const piece = await proc.next()
     if (piece.done === true) throw new Error("the settings page's server stopped before it started")
     if (piece.value.stream === 'stdout') out += piece.value.text
   }
-  const info = JSON.parse(out.slice(0, out.indexOf('\n'))) as { port?: number; token?: string; url?: string; error?: string }
+  const info = JSON.parse(out.slice(0, out.indexOf('\n'))) as { port?: number; token?: string; url?: string; home?: string; fixed?: boolean; pid?: number; error?: string }
   if (info.error !== undefined || info.port === undefined || info.token === undefined || info.url === undefined) {
     void (proc as AsyncGenerator<unknown, unknown>).return(undefined)
     throw new Error(info.error ?? 'the settings page server printed no address')
   }
-  const started: PageServer = { base: `http://127.0.0.1:${info.port}`, url: info.url, token: info.token, proc }
+  const base = `http://127.0.0.1:${info.port}`
+  const started: PageServer = { base, url: info.url, home: info.home ?? `${base}/orchestra`, fixed: info.fixed !== false, pid: info.pid, token: info.token, proc }
   settingsPage = started
   // The child lives as long as this loop: it ends when the server exits on its own (idle) or the module unloads.
   void (async () => {
@@ -349,7 +369,7 @@ export const register: Register = on => {
       const shown = await openApp($, '#/settings')
       if (shown !== undefined) return shown
       const p = await startSettingsPage($)
-      return next({ ...e, args: `settings --open ${p.url}#/settings` })
+      return next({ ...e, args: `settings --open ${await freshLink($, p)}#/settings` })
     } catch (error) {
       $.ui.log(failed('orchestra app', error), { to: 'debug' })
       return next(e)
@@ -365,7 +385,7 @@ export const register: Register = on => {
         const shown = await openApp($, '')
         if (shown !== undefined) return shown
         const p = await startSettingsPage($)
-        return next({ ...e, args: `open --open ${p.url}` })
+        return next({ ...e, args: `open --open ${await freshLink($, p)}` })
       } catch (error) {
         $.ui.log(failed('orchestra app', error), { to: 'debug' })
         return next(e)
@@ -376,7 +396,7 @@ export const register: Register = on => {
       const p = await startSettingsPage($)
       const py = await locatePython($)
       const ran = await $.process.run(
-        [py.path, `${py.root}/scripts/orchestra.py`, 'info', '--desktop', p.url],
+        [py.path, `${py.root}/scripts/orchestra.py`, 'info', '--desktop', p.home],
         { env: py.env, timeoutMs: 15_000 },
       )
       if (ran.exitCode !== 0) return next(e)
@@ -451,7 +471,7 @@ async function runOld($: EngineInterface, old: OldName, args: string): Promise<v
   if (old.own !== undefined && args.trim() === '') {
     if ((await openApp($, old.own.hash)) !== undefined) return
     const p = await startSettingsPage($)
-    line = `--open ${p.url}${old.own.hash}`
+    line = `--open ${await freshLink($, p)}${old.own.hash}`
   }
   const now = renamed(old, line)
   await $.command.run({ command: now.command, args: now.args })
@@ -463,7 +483,7 @@ async function pressed($: EngineInterface): Promise<void> {
     if ((await openApp($, '')) !== undefined) return
     const p = await startSettingsPage($)
     void $.command
-      .run({ command: 'orchestra:info', args: `open --open ${p.url}` })
+      .run({ command: 'orchestra:info', args: `open --open ${await freshLink($, p)}` })
       .catch(error => $.ui.toast(failed('Could not open Orchestra', error)))
   } catch (error) {
     $.ui.toast(failed('Could not open Orchestra', error))
