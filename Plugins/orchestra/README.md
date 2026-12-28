@@ -203,6 +203,12 @@ can take a name with `:`. For each value, the implementation's arguments win, th
 output and the report name the routine, the skills used and the skills their `when` left out, and `/orchestra:create tune`
 lists each routine's runs, passes, fix rounds and cost. The design is [docs/routines-design.md](docs/routines-design.md).
 
+**Optional personas.** A persona's `persona.json` may list plugin ids in `optional_personas`, such as
+`"optional_personas": ["charter"]`. While a listed plugin is off or not installed, `routines check` does not report
+what that persona's aliases, flows and conduct routines need from it. Only the report changes: running the alias or
+the flow still fails and says what to turn on, and checking an old name by name still reports it. A routine's review
+gate is never optional. A value that is not a list is ignored.
+
 A **flow routine** (`kind = "flow"`) lists `[[step]]` tables that a detached process runs one after another: an implementation
 or flow routine (`run`), one headless agent following an implementation skill (`agent`, `tier` cheap or strong), a shell command
 (`check`), a question for you (`ask`) or a persona's job pack (`pack = "<persona>:<job>"`). A step can `need` earlier steps, repeat over an earlier step's outputs, such as the files it made
