@@ -27,6 +27,7 @@ sys.path.insert(0, str(HERE.parent / 'scripts'))
 from counsel_core import comments, generated, paths, triage  # noqa: E402
 from qa_core import record as qa_record  # noqa: E402
 from qa_core import report as qa_report  # noqa: E402
+from qa_core import verdict as qa_verdict  # noqa: E402
 
 PLACEHOLDER = '@SAMPLE_REPOS@'   # sample/runs name the sample repositories by this; seeding writes the real path
 HISTORY_RUN = '20261211-160300-d4c3'
@@ -152,9 +153,10 @@ def qa_runs(data: Path) -> list:
     cost = {'cap': 5.0, 'reserve': 0.5, 'spent': 0.19, 'unknown_cost': False, 'stopped_at_cap': False,
             'calls': [{'stage': 'plan', 'limit': 0.5, 'cost': 0.12, 'over': 0.0, 'error': None},
                       {'stage': 'look', 'limit': 0.3, 'cost': 0.07, 'over': 0.0, 'error': None}]}
+    oats = {'type': 'StaticText', 'label': 'Oats', 'value': None, 'on_screen': True}
+    seen = qa_verdict._evidence({'elements': [oats]}, {'visible': {'label': 'Oats'}})  # as a run writes it
     listed = criterion(1, 'Saving a new item shows it in the Pantry list.', 'pass', held,
-                       steps=[add, save], evidence=['{"visible": {"label": "Oats"}}: StaticText with label \'Oats\''],
-                       shot='c01.png')
+                       steps=[add, save], evidence=[seen], shot='c01.png')
     made = [
         ('de30000000000001', 26, '012', 'fail', None, [
             listed,

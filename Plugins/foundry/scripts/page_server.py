@@ -22,8 +22,8 @@ it, the new one takes a free port and says so ("fixed": false). It:
     them (GET /mod/events).
 
 It prints one JSON line, {"port", "token", "url", "home", "fixed"}, once it listens. url is the token link: it
-leaves the token in a cookie and moves to home, http://127.0.0.1:<port>/counsel-review, which then works by
-itself in that browser. It answers only requests that carry
+gives the page its token, which the page keeps; home, http://127.0.0.1:<port>/foundry, then works by
+itself in that browser. The address before it, /counsel-review, leads there. It answers only requests that carry
 the token and name 127.0.0.1 or localhost as their host, and it exits by itself once the mod has not
 asked for anything for IDLE_SECONDS (its session ended or reloaded). Standard library only.
 """
@@ -56,7 +56,8 @@ DEFAULT_PORT = 47823
 # session that ended: a new server may take its port.
 GONE_SECONDS = 30
 HUB_IDLE_SECONDS = 600  # a server the hub started stops after this long without a request
-HOME = '/counsel-review'
+HOME = '/foundry'
+OLD_HOME = '/counsel-review'  # bookmarks and links from before: they lead to HOME
 COOKIE = 'counsel_review'
 COOKIE_AGE = 400 * 24 * 3600  # the longest browsers keep one
 ASSET_TYPES = ink_http.ASSET_TYPES
@@ -656,6 +657,8 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 else:
                     self._signed_in()
                 return True
+            if u.path == OLD_HOME:
+                return self._moved(u.query)
             if u.path not in ('/', HOME, '/signin'):
                 return False
             if not self._host_ok():
@@ -726,12 +729,24 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             nonces.remove(nonce)
             return hmac.compare_digest(proof.encode(), _proof(token, 'client', nonce, port_box[0], path).encode())
 
+        def _moved(self, query: str) -> bool:
+            """Leads the old address to HOME. Nothing is read or spent here: the query goes along as it is, so a
+            one-time pass still works, and the browser keeps the part after #. The Location is relative, so it stays
+            under whatever prefix the request came through. Always True."""
+            if not self._host_ok():
+                self._json(403, {'error': 'forbidden'})
+            else:
+                self.redirect(302, HOME[1:] + (f'?{query}' if query else ''), no_store=True)
+            return True
+
         def _home(self) -> bool:
-            """The page itself, at /counsel-review. A link from link_url (/?k=…) gets the page with the token, which
+            """The page itself, at /foundry. A link from link_url (/?k=…) gets the page with the token, which
             the page keeps in storage that only this address's own page can read: no cookie, which every port on
             127.0.0.1 would be sent. Without a link the page comes with no token and uses the one it kept. True when
             this request was for the page."""
             u = urlparse(self.path)
+            if u.path == OLD_HOME:
+                return self._moved(u.query)
             if u.path not in ('/', HOME):
                 return False
             if not self._host_ok():

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.38.0
+
+- **The app is at `/foundry`.** `/counsel-review` still works and leads there, so old bookmarks and links keep working; the browser's kept key, the query and the part after `#` come along.
+- **The demo's QA run shows its evidence in words**, as a real run's does.
+
 ## 0.37.0
 
 - **The QA page shows evidence in plain words**, for each criterion and each finding. Evidence of a kind the page does not know is shown exactly as written, and `result.json` and `report.md` are unchanged.

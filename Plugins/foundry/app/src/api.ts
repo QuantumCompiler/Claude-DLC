@@ -9,7 +9,7 @@ function key(): string {
     if (!given) return localStorage.getItem(STORE) ?? ''
     if (meta('keep') === '1') {
       localStorage.setItem(STORE, given)
-      history.replaceState(null, '', '/counsel-review' + location.hash)
+      history.replaceState(null, '', 'foundry' + location.hash)
     }
   } catch { /* storage refused: the page works until it is reloaded */ }
   return given
