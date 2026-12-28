@@ -325,6 +325,22 @@ def atlas_tickets(paths: list[str]) -> dict:
     return out
 
 
+def atlas_flagged(paths: list[str]) -> list[dict] | None:
+    """[{'key', 'title'}] of the tickets the built atlas shows in progress, from its search list (one file, or the
+    shards it names); None when there is no atlas or the list cannot be read."""
+    found = atlas_file(paths, 'tickets/search.json')
+    if found is None:
+        return None
+    try:
+        entries = json.loads(found[0])
+        if isinstance(entries, dict):
+            shards = [atlas_file(paths, f'tickets/{name}') for name in entries['shards']]
+            entries = [entry for shard in shards for entry in json.loads(shard[0])]
+        return [{'key': str(e['k']), 'title': str(e['t'])} for e in entries if e.get('s') == 'prog']
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        return None
+
+
 def atlas_file(paths: list[str], rel: str = '') -> tuple[bytes, str] | None:
     """One file of that atlas folder (index.html by default) and its type; None for anything outside the folder
     or of another kind than the atlas's own."""

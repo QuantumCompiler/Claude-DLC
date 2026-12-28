@@ -129,6 +129,11 @@ def load_jobs(path: Path) -> list:
     return jobs
 
 
+def _now() -> str:
+    """The time a start is recorded with."""
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
 def _own_session() -> str | None:
     """Claude Code's id of the session running this command, when the environment names it."""
     return os.environ.get("CLAUDE_CODE_SESSION_ID") or None
@@ -1006,7 +1011,7 @@ class Nest:
             raise NestError(f"{area} holds more than {MOST_IGNORED} files git ignores: choose a smaller area")
 
         one.update(session=session, area=area, root=path, branch=branch, ignored=_hashes(path, names), cli=cli,
-                   marked=cli, areas=[area], handed=last.get("handed", 0) + 1)
+                   marked=cli, areas=[area], handed=last.get("handed", 0) + 1, since=_now())
         one["baseline"]["work"] = _snapshot(path)
         if before.get("lead"):
             job["lead"] = before["lead"]
@@ -1149,6 +1154,7 @@ class Nest:
                                           for d in _all_drafters(store.jobs_file.parent.parent)):
             raise NestError(f"{args.session_id} is another Drafter's session")
         one["session"], job["lead"] = args.session_id, args.lead
+        one.setdefault("since", _now())
         _record_lead(job)
         if args.nested_under != args.lead:
             self._drop(job, one)
