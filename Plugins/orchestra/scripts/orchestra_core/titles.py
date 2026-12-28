@@ -18,15 +18,21 @@ WORDS = {
     "orchestra": {"implement": "Coding", "review": "Reviewing", "fix": "Fixing", "test": "Testing"},
 }
 
+# The words every real plugin takes, listed or not: one installed, or one in WORDS. A plugin's own word for one of
+# these wins. They add no tools.
+COMMON = {"implement": "Coding", "fix": "Fixing", "write": "Writing", "docs": "Documenting"}
+
 
 class TitleError(ValueError):
     """A title cannot be built from what was given."""
 
 
 def words(plugin: str) -> dict[str, str]:
-    """A plugin's activity words: its persona's, or the built-in ones when it declares none."""
+    """A plugin's activity words: its persona's, or the built-in ones when it declares none, and for a real plugin
+    the common ones it has no word of its own for."""
     from . import personas
-    return personas.words(plugin) or WORDS.get(plugin, {})
+    own = personas.words(plugin) or WORDS.get(plugin, {})
+    return {**COMMON, **own} if plugin in WORDS or plugin in personas.installed() else own
 
 
 def known() -> str:

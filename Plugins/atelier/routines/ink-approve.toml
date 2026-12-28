@@ -1,0 +1,12 @@
+description = "Ask the user to approve what an Ink change does; run by ink-change."
+kind = "flow"
+
+[[step]]
+id = "ask"
+ask = "Approve this change to Ink? Answer yes or no.\n{change}"
+
+# any answer but yes stops the change here; `no` ends the run at the question itself
+[[step]]
+id = "yes"
+needs = ["ask"]
+check = ["python3 {persona}/scripts/ink_change.py approved --answer {ask.answer}"]

@@ -65,7 +65,8 @@ def graph(name: str, project: Path | None, data_dir: Path, settings: dict, check
     """Every routine a flow reaches through `run`, by name, the flow itself first. Raises FlowError for a routine
     that is missing or switched off, a conduct routine, an unknown implementation skill, a cycle or flows nested too deep.
     When `checking`, a persona's flow may run a bare routine that no project, superproject or user file gives: the
-    project writes that one itself, so it is left out of the table."""
+    project writes that one itself, so it is left out of the table. Also only when `checking`, a `run` or `pack` step
+    of a persona's flow that needs a persona it names in `optional_personas`, one not installed or off, is passed over."""
     table: dict[str, dict] = {}
     limit = settings["flows.max_depth"]
     skill_sets: dict[str | None, dict] = {}
@@ -117,11 +118,17 @@ def graph(name: str, project: Path | None, data_dir: Path, settings: dict, check
                 if (checking and routines.persona_of(n) and ":" not in s["run"]
                         and s["run"] not in routines._files("routines", ".toml", project, data_dir)):
                     continue  # the project's own routine, not written yet
+                if checking and personas.does_without(routines.persona_of(n), routines.persona_of(s["run"]),
+                                                      project, data_dir):
+                    continue
                 visit(s["run"], stack, where)
             elif "pack" in s:
                 why = _pack_absent(s["pack"], project, data_dir)
                 if why and s.get("optional"):
                     s["absent"] = why
+                    continue
+                if why and checking and personas.does_without(routines.persona_of(n), s["pack"].partition(":")[0],
+                                                              project, data_dir):
                     continue
                 if why:
                     raise FlowError(where + why)

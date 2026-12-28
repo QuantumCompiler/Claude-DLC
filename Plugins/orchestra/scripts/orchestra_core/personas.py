@@ -131,6 +131,18 @@ def _meta(pid: str) -> dict:
     return given if isinstance(given, dict) else {}
 
 
+def does_without(pid: str | None, other: str | None, project: Path | None, data_dir: Path) -> bool:
+    """Whether `routines check` keeps quiet about what persona `pid` needs from `other`: `pid`'s `persona.json` lists
+    `other` in `optional_personas`, and `other` is not installed or is switched off. For reporting only, never for
+    what runs. A value that is not a list, or an item that is not `other`, names nothing."""
+    if not (pid and other):
+        return False
+    named = _meta(pid).get("optional_personas")
+    if not isinstance(named, list) or other not in named:
+        return False
+    return find(other) is None or other not in enabled(project, data_dir)
+
+
 def words(pid: str) -> dict[str, str]:
     """The activity words a persona declares (`"activities": {"<name>": {"word": "..."}}`), by activity. An entry
     without a usable word is left out."""

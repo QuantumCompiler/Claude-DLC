@@ -5,11 +5,31 @@ is a content plugin on Orchestra: Orchestra runs its routines and job packs, and
 through the project's files, routines and gates ([personas-design](../../docs/personas-design.md)). It needs the
 Orchestra plugin (0.99.0 or later; a dependency in the manifest).
 
+## The page
+
+Atelier has its own page in the hub, with four views of the project picked there: **Designs** (each ticket's design
+section, its choice and its mockups), **Flows** (the flow documents, as written), **Reviews** (usability reviews, and
+design reviews from Orchestra's run records) and **Ink drift** (the reports, newest first). A review that did not finish
+is never shown as a pass, and a review run as a gate inside a build may not be listed. The page only reads: it starts no
+job, records nothing and writes nothing in a project. The version and the routines are not on it; `/atelier:info` prints
+them.
+
+A design's mockups are shown side by side, with no script allowed; **Enlarge** gives one direction the whole row and a taller frame, and **Shrink** puts it back. To
+choose a direction, pick its letter, press **Copy words** and paste the words into a session (the one that is asking,
+when a flow is waiting). The session records the choice; refresh the page to see it.
+
+To preview it outside the hub, run this from the repository's root and open the address it prints (until you stop it, any
+program on this computer can read what the page shows):
+
+```bash
+python3 Plugins/atelier/scripts/page_server.py --preview 47828
+```
+
 ## Commands
 
 | Command | Does |
 | --- | --- |
-| `/atelier:design` | Design a ticket (writes its `## Design` section on Orchestra), draw mockups to choose between, write flows or interface wording, review usability, review a change's UI code against Ink and the ticket's design, or report Ink drift and gaps in Ink's gallery. Bare: asks which |
+| `/atelier:design` | Design a ticket (writes its `## Design` section on Orchestra), draw mockups to choose between, write flows or interface wording, review usability, review a change's UI code against Ink and the ticket's design, report Ink drift and gaps in Ink's gallery, or change Ink. Bare: asks which |
 | `/atelier:create` | Add the UI gate to a build routine, or change the design format for this project |
 | `/atelier:info` | Prints the routines, the gate and whether Orchestra can run them, then ends |
 
@@ -100,8 +120,28 @@ work.
 The check is `npm ci` and `npm run build` in `Ink/`, then Ink's server tests. The project's Foundry review routine
 `ink` reviews the change: it is required, so the run fails when it did not happen (Foundry must be installed, and the
 project must have that routine), and its medium findings go back to a fix round with the critical ones. `ui-review`
-is not used here. `persona.json` `owns` does not list Ink yet, so a run reports the Ink files as outside it, and fails
-when `personas.owns_mode` is `enforce`.
+is not used here. `persona.json` `owns` lists Ink's design layers.
+
+### The whole change
+
+`atelier:ink-change` is the flow for an Ink change, started from `/atelier:design`. Its inputs are `name`, `job` (a file
+saying what is asked), `files` (files of the design layers) and `summary`; `proposed=1` keeps a proposal already written.
+
+1. `atelier:ink-propose` writes `docs/design/ink-proposals/<name>.md`.
+2. `atelier:ink` builds it.
+3. `scripts/ink_change.py` reads the diff against the merge base with `origin/main`. A new token, component or export, a
+   changed token value (tokens or brands), a changed prop, or a removed or renamed name stops for your yes, in one
+   question that names every change and, for a removed name, the places that use it. A gallery-only change or a bug fix
+   asks nothing. When the script cannot tell, the run fails; so it does when the writer stopped, when a package file in
+   the layers changed, or when nothing in the layers changed.
+4. The project's `ink-version` raises Ink's version and CHANGELOG (a minor step when the change breaks), and its
+   `ink-carriers` syncs every plugin that carries Ink.
+5. The session opens one pull request with all of it. A flow step opens none: no routine commits or pushes.
+
+The flow requires the owns check, so Atelier's own steps fail on a change outside `owns` and the files you named (the
+flow's `start` step refuses a named file outside the design layers and `docs/design/`). The script reads declarations,
+not behaviour: a prop whose meaning changes inside a component, with the same declaration, is for the writer's rules and
+Foundry's review to catch.
 
 ## The dollar cap
 
@@ -110,7 +150,8 @@ budget gate's `cap_usd`): no stage starts once that much is spent, though a stag
 for one run, give `/atelier:design` the flag, for example `/atelier:design ticket 12 --max-usd 5` (`0` removes
 the cap). Flows, copy and usability review runs stop at $2 too, and a mockup run (`atelier:mockups`) at **$6**,
 the same way. Inside a flow no flag is taken: the steps keep these caps, `screen-design` has $10 in all and
-`design-then-build` $16. An Ink change (`atelier:ink`) stops at **$8**, Foundry's review included. The UI gate and the
+`design-then-build` $16. An Ink build (`atelier:ink`) stops at **$8**, Foundry's review included, and the whole
+`ink-change` flow has $20. The UI gate and the
 two reports run scripts only and cost nothing.
 
 ## Turning it on

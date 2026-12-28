@@ -2,7 +2,8 @@
 
 Step 6 of Ink's plan (`docs/ink-design.md`). These are the conventions for the servers under `MCP/`. They are written
 down, not applied: each server adopts them the next time it is changed, one at a time. Start from the runnable
-template, `Ink/templates/mcp-server/` (CI runs its test).
+template, `Ink/templates/mcp-server/` (the [local checks](local-checks.md) run its
+test).
 
 ## Layout
 

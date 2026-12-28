@@ -1,4 +1,4 @@
-# The counsel-review store (Store/counsel-review/): the same checks as .github/workflows/counsel-review-store.yml,
+# The counsel-review store (Store/counsel-review/): the same checks as the store check in scripts/ci.py,
 # run against origin/main's copy of the store (fetch first for a fresh comparison).
 name = "store"
 description = "One change to the counsel-review store: shared review skills and routines, and the generated index"

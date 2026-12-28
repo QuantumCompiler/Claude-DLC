@@ -2,8 +2,12 @@
 
 Orchestra runs the flow `charter:idea-to-publish`: it writes a spec from the idea, writes tickets from the spec, builds each ticket, and checks the queue with `atlas.py check`. A flow cannot call the artifact tools, so this skill publishes afterwards.
 
-0. **Which spec writer runs** is the flow's choice, not yours: with `compass` in `personas.enabled` step 1 runs `compass:idea-to-spec`, else Charter's own copy. When Compass is on and the project sets its own docs paths (`python3 <compass>/scripts/compass.py paths`), add the resolved spec path to `files` below so the writer may create it; later steps find the spec from the step's outputs.
-1. **Talk the idea through first**, as in [Write a spec from an idea](spec.md): who it is for, what is in and out, what must be true when it is done. Do not decide these for the user.
+0. **The spec is Compass's to write:** step 1 of the flow runs `compass:idea-to-spec`. With `compass` not in `personas.enabled`, say this one sentence and stop, before asking the user anything; never skip the spec:
+
+   > Writing a spec needs Compass: turn it on by adding `compass` to the setting `personas.enabled`.
+
+   When the project sets its own docs paths (`python3 <compass>/scripts/compass.py paths`), add the resolved spec path to `files` below so the writer may create it; later steps find the spec from the step's outputs.
+1. **Talk the idea through first.** Ask with the question tool what only the user can decide: who it is for, what is in and out, what must be true when it is done. Do not decide these for the user; whatever stays unknown goes into the spec as an open question.
    Then **pick the spec's short name** (the file is `docs/specs/<name>.md`) and **ask the user for the release** the tickets belong to. The release must already be a section in `<queue>/releases.md` (the config's `source.dir`); when it is not, offer to add it and do so only with the user's yes, before starting.
 2. **The project needs a `ticket` implementation routine**, `.claude/orchestra/routines/ticket.toml`: Charter cannot know how a project builds and checks. It must build the one ticket file given as the job, run the project's tests as its check, and set the ticket's `state: closed` and its `closed:` date. It need not list `files`: the flow gives them (step 3). When it is missing, say so and offer `/orchestra:create` to make it; do not start the flow without it. Its notes should say that a ticket flagged `needs-decision` is not built. Orchestra off or not installed: say so and stop.
 3. **Pick the files**: the smallest list of files and folders that holds the code, the tests and the docs the idea touches (under 80 files in all, since a build covers at most 80). Say the list to the user.

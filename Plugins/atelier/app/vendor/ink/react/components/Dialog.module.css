@@ -1,0 +1,5 @@
+.dialog { padding: 0; margin: auto; background: var(--ink-surface-1); color: var(--ink-text); border: var(--ink-border) solid var(--ink-line); border-radius: var(--ink-radius-l); box-shadow: var(--ink-shadow-popover); width: min(48rem, calc(100% - 2 * var(--ink-space-4))); max-height: 90vh; overflow: auto; }
+.dialog::backdrop { background: var(--ink-scrim); }
+.box { display: flex; flex-direction: column; gap: var(--ink-space-3); padding: var(--ink-space-4); }
+.head { display: flex; align-items: center; justify-content: space-between; gap: var(--ink-space-3); }
+.title { margin: 0; font-size: var(--ink-text-l); font-weight: var(--ink-weight-strong); }

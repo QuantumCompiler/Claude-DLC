@@ -1,0 +1,60 @@
+/* Layout only: the look is Ink's. */
+
+/* the reading desk */
+.desk { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ink-space-4); align-items: start; }
+.desk.wide { grid-template-columns: minmax(12rem, 1fr) minmax(0, 3fr); }
+.desk > *, .reader > *, .reader > * > * { min-width: 0; }
+
+/* the list */
+.desk .index table td { white-space: normal; vertical-align: top; }
+.desk .index table tr:has(button[aria-current]) td { background: var(--ink-accent-soft); }
+.title-cell { overflow-wrap: anywhere; }
+/* no side padding, so the title starts where its column header does; the title is text, not dimmed */
+.desk .index button.row-title {
+  display: flex; height: auto; min-height: var(--ink-control-height); max-width: 100%; padding: var(--ink-space-1) 0; border: 0;
+  justify-content: flex-start; text-align: left; white-space: normal; color: var(--ink-text);
+}
+.two-lines { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.cannot { color: var(--ink-bad); font-size: var(--ink-text-s); }
+.badges { display: inline-flex; flex-wrap: wrap; gap: var(--ink-space-1); }
+.between { justify-content: space-between; }
+
+/* the mockups: side by side, one under another where there is no room */
+.sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: var(--ink-space-3); }
+.sides > * { min-width: 0; overflow-wrap: anywhere; }
+/* two classes, to win over Card's own border colour */
+.side.picked { border-color: var(--ink-accent); }
+.mockup {
+  display: block; width: 100%; height: calc(var(--ink-row-height) * 12);
+  border: var(--ink-border) solid var(--ink-line); border-radius: var(--ink-radius-m);
+}
+/* one direction over the whole row, taller, so a desktop mockup has room for its wide layout */
+.side.full { grid-column: 1 / -1; }
+.side.full .mockup { height: calc(var(--ink-row-height) * 20); }
+
+/* words and files as text wrap, so the page never scrolls sideways */
+.words pre, .plain pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* tables of text: cells wrap; where the Where column is hidden, the place goes under the finding */
+.wraps table td { white-space: normal; vertical-align: top; }
+.text-cell { min-width: 6rem; overflow-wrap: anywhere; }
+.under { display: none; }
+@container (max-width: 35rem) {
+  .under { display: block; }
+}
+
+/* a page header's actions go under its title where both do not fit */
+header { flex-wrap: wrap; }
+
+/* documents: a wide table scrolls inside its card, never the page */
+.document { min-width: 0; overflow-x: auto; overflow-wrap: break-word; }
+.path { font-family: var(--ink-font-mono); font-size: var(--ink-text-s); color: var(--ink-text-dim); overflow-wrap: anywhere; }
+.wrap { overflow-wrap: anywhere; }
+.dim { color: var(--ink-text-dim); }
+.small { font-size: var(--ink-text-s); }
+
+/* the width at which AppShell hides its side navigation */
+.narrow-pickers { display: none; }
+@media (max-width: 720px) {
+  .narrow-pickers { display: flex; flex-wrap: wrap; gap: var(--ink-space-3); margin-bottom: var(--ink-space-4); }
+}

@@ -11,8 +11,7 @@ conductor_does_no_work = true
 merge_without_asking = false
 start_next_without_asking = false
 branch_rule = "<plugin>/<kind>/<summary-with-hyphens>. <plugin> is orchestra, foundry (counsel-review), charter or ink, else repo (docs, scripts, install.sh, work across plugins); <kind> is feature, bug, docs or chore (builds, vendoring, version bumps, tooling). Example: orchestra/feature/project-identity."
-# Claude-DLC's CI covers only Store/counsel-review, so most branches have no checks: that is not a failure.
-verify_no_checks = "pass"
+# The checks run on the user's Mac (scripts/ci.py), which puts its mark on the pull request: no mark is a failure.
 verify = [
   "git fetch -q origin && git log -1 --format='%h %s' origin/{branch}",
   "git diff --stat origin/main...origin/{branch} | tail -25",

@@ -181,8 +181,9 @@ six chips; any other body is split by its headings. `releases.md` has one `## <t
 release: `state:`, optional `pr:` and `pr-status:`, then the story. Maintenance is a release whose title starts with
 the configured prefix. `atlas.py check` validates all of it, as `backlog.py check` does, and a build stops when it
 fails. A ticket's `## Design` section (or `> ## Design`) must have text under it and appear once, and the page shows it
-as a Design panel in the Description chip, after the description. `atlas.py draft-check specs|tickets` checks the specs
-and tickets that Charter's write routines leave (new or changed against git HEAD) before anyone builds from them.
+as a Design panel in the Description chip, after the description. `atlas.py draft-check tickets` checks the tickets
+that Charter's write routines leave (new or changed against git HEAD) before anyone builds from them. Specs are
+Compass's, checked by its own `compass.py draft-check`.
 
 `atlas.py queue next` lists the tickets ready to build (priority, then number), `queue init` writes an empty queue
 (`releases.md` with no release, and `tickets/`) and refuses where one exists, and `queue new` writes the next-numbered

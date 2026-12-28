@@ -1,0 +1,9 @@
+.code {
+  margin: 0; overflow-x: auto; white-space: pre;
+  font-family: var(--ink-font-mono); font-size: var(--ink-text-s);
+  background: var(--ink-surface-2); border: var(--ink-border) solid var(--ink-line); border-radius: var(--ink-radius-m);
+  padding: var(--ink-space-2) 0;
+}
+.line { display: block; padding: 0 var(--ink-space-3); color: var(--ink-text-dim); }
+.hit { background: var(--ink-warn-soft); color: var(--ink-text); }
+.ln { color: var(--ink-text-faint); user-select: none; }

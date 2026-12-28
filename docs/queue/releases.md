@@ -86,7 +86,7 @@ Compass, the Product persona, and Orchestra's small changes it needs. Charter be
 
 ## Product 1.1
 
-state: open
+state: shipped
 
 Remove Charter's deprecated spec copies (81), two releases after the deprecation (74) shipped, so projects that still name the old routines have had time to move.
 
@@ -100,7 +100,7 @@ A bigger Atelier, after Compass. Build order: the `design` verb (82), mockups (8
 
 state: open
 
-Fuller hub pages, after Product 1.0 and Atelier 1.1: Compass's specs, research and roadmap (92), and Atelier's designs and mockups to choose between (93).
+Fuller hub pages, after Product 1.0 and Atelier 1.1: Compass's specs, research and roadmap (92), and Atelier's designs and mockups to choose between (93). Charter's page shows what is being worked on now (127).
 
 ## Models 1.0
 
@@ -139,3 +139,9 @@ Kept for later, with 1.0. After 1.0: prompt injection, hooks and gates and built
 state: open
 
 Three levels of sessions: the Conductor, a Lead per plugin for each release or job, and Drafter sessions under each Lead (docs/nested-roles-design.md). Build order: the Drafter gate (109), the Lead rules (110) and rounds (111), then the bench (112), then the hub tree (113) and the plugins' activity words (114). Ticket 115, a gate bug, is done. Until 109 to 111 ship, sessions work as they do today.
+
+## Local checks 1.0
+
+state: shipped
+
+The repository's checks run on the user's Mac with `scripts/ci.py`, and the GitHub workflows are removed (126).
