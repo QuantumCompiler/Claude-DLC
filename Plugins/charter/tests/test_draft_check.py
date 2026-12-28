@@ -15,21 +15,6 @@ from test_ticket_sections import BODY, names, ticket as view_ticket
 FOUNDRY = K.parent / 'foundry'
 ORCHESTRA = K.parent / 'orchestra'
 
-SPEC = '''# Kettle
-
-## Goal
-Boil water on request.
-
-## Scope
-In: boiling. Out: tea.
-
-## Acceptance criteria
-- It boils in a minute.
-- It refuses when empty.
-
-## Open questions
-None.
-'''
 GOOD_TICKET = 'What and why.\n\n## Acceptance criteria\n\n- It works.\n\nSource: `docs/specs/kettle.md`\n'
 
 
@@ -55,42 +40,6 @@ class Repo(unittest.TestCase):
     def commit(self):
         git(self.root, 'add', '-A')
         subprocess.run(['git', '-C', str(self.root), 'commit', '-q', '-m', 'x'], check=True, capture_output=True, env=GIT_ENV)
-
-
-class SpecChecks(Repo):
-    def test_a_sound_new_spec_has_no_problems(self):
-        self.put('docs/specs/kettle.md', SPEC)
-        code, out, _ = draft_check(self.root, 'specs')
-        self.assertEqual((code, out), (0, '0 problems\n'))
-
-    def test_no_changed_spec_is_a_problem(self):
-        self.put('docs/specs/kettle.md', SPEC)
-        self.commit()
-        code, out, _ = draft_check(self.root, 'specs')
-        self.assertEqual(code, 1)
-        self.assertIn('no spec is new or changed', out)
-        self.assertTrue(out.endswith('1 problems\n'))
-
-    def test_a_modified_spec_is_checked(self):
-        self.put('docs/specs/kettle.md', SPEC)
-        self.commit()
-        self.put('docs/specs/kettle.md', SPEC.replace('## Scope\nIn: boiling. Out: tea.\n\n', ''))
-        code, out, _ = draft_check(self.root, 'specs')
-        self.assertEqual(code, 1)
-        self.assertIn('docs/specs/kettle.md: no "## Scope" heading', out)
-
-    def test_headings_text_and_list_items(self):
-        self.put('docs/specs/kettle.md', SPEC.replace('Boil water on request.\n', '').replace('None.\n', '')
-                 .replace('- It boils in a minute.\n- It refuses when empty.', 'It boils.'))
-        code, out, _ = draft_check(self.root, 'specs')
-        self.assertEqual(code, 1)
-        for line in ('no text under "## Goal"', 'no text under "## Open questions"', '"## Acceptance criteria" has no list item'):
-            self.assertIn(line, out)
-        self.assertTrue(out.endswith('3 problems\n'))
-
-    def test_specs_need_no_config(self):
-        self.put('docs/specs/kettle.md', SPEC)
-        self.assertEqual(draft_check(self.root, 'specs')[0], 0)
 
 
 class TicketChecks(Repo):
@@ -205,7 +154,7 @@ class Pack(unittest.TestCase):
 
     def test_the_manifests_depend_on_orchestra(self):
         plugin = json.loads((K / '.claude-plugin/plugin.json').read_text())
-        self.assertEqual(plugin['dependencies'], [{'name': 'orchestra', 'marketplace': 'orchestra-local', 'version': '>=0.92.0'}])
+        self.assertEqual(plugin['dependencies'], [{'name': 'orchestra', 'marketplace': 'orchestra-local', 'version': '>=0.101.0'}])
         market = json.loads((K / '.claude-plugin/marketplace.json').read_text())
         self.assertEqual(market['allowCrossMarketplaceDependenciesOn'], ['orchestra-local'])
 
@@ -236,14 +185,15 @@ class Pack(unittest.TestCase):
             self.assertEqual(s['name'], f.stem)
             self.assertTrue(s['draft'] and s['review'], f.name)
             skills[s['name']] = s
-        self.assertEqual(sorted(skills), ['spec-format', 'ticket-format'])
-        for name, skill, what in (('idea-to-spec', 'spec-format', 'specs'), ('spec-to-tickets', 'ticket-format', 'tickets')):
-            r = routines.parse_routine((K / 'routines' / f'{name}.toml').read_text(), K / 'routines' / f'{name}.toml')
-            self.assertEqual((r['pack'], r['kind'], r['skills']), ('charter:write', 'build', [skill]))
-            self.assertTrue(r['description'] and r['notes'])
-            self.assertEqual(r['check'], [f'python3 {{persona}}/scripts/atlas.py draft-check {what} --config .claude/charter/atlas.json'])
+        self.assertEqual(sorted(skills), ['ticket-format'])
+        path = K / 'routines' / 'spec-to-tickets.toml'
+        r = routines.parse_routine(path.read_text(), path)
+        self.assertEqual((r['pack'], r['kind'], r['skills']), ('charter:write', 'build', ['ticket-format']))
+        self.assertTrue(r['description'] and r['notes'])
+        self.assertEqual(r['check'], ['python3 {persona}/scripts/atlas.py draft-check tickets --config .claude/charter/atlas.json'])
 
-    @unittest.skipUnless((ORCHESTRA / 'scripts/orchestra_core/flows.py').is_file(), 'Orchestra is not beside Charter')
+    @unittest.skipUnless((ORCHESTRA / 'scripts/orchestra_core/flows.py').is_file() and (K.parent / 'compass/persona.json').is_file(),
+                         'Orchestra or Compass is not beside Charter')
     def test_the_idea_to_publish_flow_parses_and_needs_the_projects_ticket_routine(self):
         sys.path.insert(0, str(ORCHESTRA / 'scripts'))
         from orchestra_core import flows, routines
@@ -255,7 +205,7 @@ class Pack(unittest.TestCase):
         spec, ask1, tickets, ask2, implement, atlas = r['step']
         self.assertEqual((spec['run'], spec['input']),
                          ('compass:idea-to-spec', {'idea': '{idea}', 'files': 'docs/specs/{name}.md,.claude/charter/atlas.json,{files}'}))
-        self.assertEqual(spec['else_run'], 'charter:idea-to-spec')
+        self.assertNotIn('else_run', spec)
         # {persona} in the atlas check is filled in by Orchestra, not given by the user.
         self.assertEqual([m for m in flows.missing_inputs(r, {}) if m != 'persona'], ['files', 'idea', 'latest', 'name', 'release'])
         given = dict(idea='i', name='n', latest='q/tickets/1.md', release='r', files='a,b')
@@ -283,9 +233,10 @@ class Pack(unittest.TestCase):
                 d.mkdir()
             (with_ticket / '.claude/orchestra/routines').mkdir(parents=True)
             (with_ticket / '.claude/orchestra/routines/ticket.toml').write_text('check = ["true"]\n')
+            (data / 'settings.json').write_text(json.dumps({'personas.enabled': ['charter', 'compass']}))
             settings = cfg.load_defaults()
             table = flows.graph('charter:idea-to-publish', with_ticket, data, settings)
-            self.assertEqual(sorted(table), ['charter:idea-to-publish', 'charter:idea-to-spec', 'charter:spec-to-tickets', 'ticket'])
+            self.assertEqual(sorted(table), ['charter:idea-to-publish', 'charter:spec-to-tickets', 'compass:idea-to-spec', 'ticket'])
             with self.assertRaises(flows.FlowError) as ctx:
                 flows.graph('charter:idea-to-publish', without, data, settings)
             self.assertIn('ticket', str(ctx.exception))

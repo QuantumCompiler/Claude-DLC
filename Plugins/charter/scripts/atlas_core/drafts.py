@@ -1,12 +1,11 @@
-"""The check of a draft: the specs and the tickets that Charter's write routines (`charter:idea-to-spec`,
-`charter:spec-to-tickets`) leave in a repository, before anyone builds from them.
+"""The check of a draft: the tickets that Charter's write routine (`charter:spec-to-tickets`) leaves in a repository,
+before anyone builds from them.
 
-"Changed" means new or modified against git HEAD, untracked files included, under the root. Every function here
-returns a list of problems (empty when the draft is sound); it never writes a file.
+"Changed" means new or modified against git HEAD, untracked files included, under the root. `tickets` returns a list
+of problems (empty when the draft is sound); nothing here writes a file.
 """
 import os, re, subprocess
 
-SPEC_HEADINGS = ['Goal', 'Scope', 'Acceptance criteria', 'Open questions']
 LIST_ITEM = re.compile(r'^\s*(?:[-*+]|\d+[.)])\s+\S')
 
 
@@ -49,7 +48,6 @@ def section(text, name):
     return lines if found else None
 
 
-def has_text(lines): return any(l.strip() for l in lines)
 def has_item(lines): return any(LIST_ITEM.match(l) for l in lines)
 
 
@@ -58,24 +56,6 @@ def read(root, path):
         with open(os.path.join(str(root), path), encoding='utf-8') as f: return f.read(), None
     except (OSError, UnicodeDecodeError) as e:
         return None, f'{path}: cannot be read: {e}'
-
-
-def specs(root):
-    """Problems of the specs under docs/specs: at least one is changed, and each changed one has the four sections."""
-    ch = changed(root, 'docs/specs')
-    if ch is None: return ['docs/specs: cannot ask git what changed']
-    files = sorted(f for f in ch[0] | ch[1] if f.endswith('.md') and f.count('/') == 2)
-    if not files: return ['docs/specs: no spec is new or changed (a spec is docs/specs/<name>.md)']
-    probs = []
-    for f in files:
-        text, err = read(root, f)
-        if err: probs.append(err); continue
-        for h in SPEC_HEADINGS:
-            body = section(text, h)
-            if body is None: probs.append(f'{f}: no "## {h}" heading')
-            elif not has_text(body): probs.append(f'{f}: no text under "## {h}"')
-            elif h == 'Acceptance criteria' and not has_item(body): probs.append(f'{f}: "## {h}" has no list item')
-    return probs
 
 
 def tickets(root, qdir, check):

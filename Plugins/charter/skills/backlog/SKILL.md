@@ -17,7 +17,7 @@ For a project whose `.claude/charter/atlas.json` has `"source": {"kind": "files"
 1. Ask for what is missing: a title and a type (`story`, `task`, `bug`). Release defaults to the first one not shipped; priority to `p2` (`p1`, `p2`, `p3`).
 2. Write the body to a scratch file and run `atlas.py queue new --title "<title>" --type <type> [--release <title>] [--priority p1|p2|p3] --body-file <file>`. It writes the next-numbered `tickets/<n>.md`, prints its path, and writes nothing when a value is invalid or the queue would then have a problem.
 
-For the tickets of a whole spec, see [Turn a spec into tickets](../run/references/tickets.md) (and [Write a spec from an idea](../run/references/spec.md)).
+For the tickets of a whole spec, see [Turn a spec into tickets](../run/references/tickets.md) (writing the spec itself is Compass's job: [Writing a spec](../run/SKILL.md#writing-a-spec)).
 
 ## Changing a ticket or a release
 
