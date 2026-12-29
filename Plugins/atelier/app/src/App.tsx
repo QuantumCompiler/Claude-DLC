@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AppShell, Select, SideNav, TabBar, useTheme, type NavItem, type Theme } from '@ink/react'
+import { api } from './api'
 import { EMBEDDED, keep, useProject } from './project'
 import { go, useRoute } from './router'
 import { Designs } from './views/Designs'
@@ -14,7 +15,20 @@ const NAV: NavItem[] = [
   { id: 'drift', label: 'Ink drift', icon: 'alert' },
 ]
 
+/** A page open on its own keeps its address: without a sign of it, another session's server may take the port.
+    Framed, the hub's server is not the page's to keep. */
+function useKeepAlive() {
+  useEffect(() => {
+    if (EMBEDDED) return
+    const timer = setInterval(() => {
+      api('api/ping').catch(() => { /* the server is gone: the views say so when they next read */ })
+    }, 20000) // under the 30 s after which a newer server may take this one's address
+    return () => clearInterval(timer)
+  }, [])
+}
+
 export function App() {
+  useKeepAlive()
   const route = useRoute()
   const [theme, setTheme] = useTheme()
   const [chosen, setChosen] = useState<string | null>(null)

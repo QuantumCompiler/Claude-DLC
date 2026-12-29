@@ -18,6 +18,14 @@ A design's mockups are shown side by side, with no script allowed; **Enlarge** g
 choose a direction, pick its letter, press **Copy words** and paste the words into a session (the one that is asking,
 when a flow is waiting). The session records the choice; refresh the page to see it.
 
+### On its own
+
+`/atelier:info open` starts the page's server and gives you a link that works once, for ten minutes. It hands that
+browser the key, which the page keeps; from then on `http://127.0.0.1:47831/atelier` works there, after a reload and
+after a new server. The port and key are in `app.json` in the plugin data folder (`plugins/data/atelier-atelier-local`
+under your Claude folder), readable by you only. When another program or another session's page holds the port, the
+server takes a free one and says so. It runs until stopped.
+
 To preview it outside the hub, run this from the repository's root and open the address it prints (until you stop it, any
 program on this computer can read what the page shows):
 
@@ -25,13 +33,15 @@ program on this computer can read what the page shows):
 python3 Plugins/atelier/scripts/page_server.py --preview 47828
 ```
 
+A preview has its own key, is not kept by the browser, and cannot use the app's port.
+
 ## Commands
 
 | Command | Does |
 | --- | --- |
 | `/atelier:design` | Design a ticket (writes its `## Design` section on Orchestra), draw mockups to choose between, write flows or interface wording, review usability, review a change's UI code against Ink and the ticket's design, report Ink drift and gaps in Ink's gallery, or change Ink. Bare: asks which |
 | `/atelier:create` | Add the UI gate to a build routine, or change the design format for this project |
-| `/atelier:info` | Prints the routines, the gate and whether Orchestra can run them, then ends |
+| `/atelier:info` | Prints the routines, the gate and whether Orchestra can run them, then ends. `open`: opens Atelier's page |
 
 `/atelier:design` was `/atelier:review`. The old name still works for two releases.
 
