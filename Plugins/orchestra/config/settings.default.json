@@ -177,8 +177,8 @@
       "comment": "Conductor, standing permission: start the next unit's session when one is done. Off: the conductor asks you first."
     },
     "nest.enabled": {
-      "default": false,
-      "comment": "Leads and Drafters: the conductor starts one Lead per plugin for each release or job, and the Lead directs Drafter sessions that only edit files. Off: conducting is one session per unit."
+      "default": true,
+      "comment": "Leads and Drafters, on by default: the conductor hands every piece of work, one-off jobs too, to a Lead (one per plugin for each release or job), and the Lead directs Drafter sessions that only edit files. Off: conducting is one session per unit. A project file can turn it off."
     },
     "nest.conductor_family": {
       "default": "opus",
@@ -205,8 +205,8 @@
       "comment": "Leads and Drafters: how many rounds of fixes a Lead sends one Drafter. After them a Haiku Drafter's job moves up to Sonnet, and any other asks the conductor."
     },
     "nest.parallel_drafters": {
-      "default": 1,
-      "comment": "Leads and Drafters: how many Drafters a Lead may have open (prepared, not yet accepted or dropped) at once."
+      "default": 3,
+      "comment": "Leads and Drafters: how many Drafters a Lead may have open (prepared, not yet accepted or dropped) at once. Only one works at a time; the others wait."
     },
     "nest.batch_max_jobs": {
       "default": 8,

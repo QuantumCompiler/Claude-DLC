@@ -1,8 +1,12 @@
 # Changelog
 
-## 0.39.1
+## 0.40.1
 
 - The app's copy of Ink is 0.16.0 (a `Segmented` option can take a color); the pages look as before.
+
+## 0.40.0
+
+- **A passed QA run can be exported as an XCUITest** (ticket 125). `/foundry:run qa export <ticket>` (`qa.py export`) writes the ticket's replay file as one Swift test file, with no model and no simulator, one test a saved criterion; what it leaves out is named in a comment with why. Where XCUITest cannot say what QA says, the test is stricter. It is written outside the project: adding it to the UI test target is a build's job. The proof on the sample app is `sample/qa/xcui/prove.py`.
 
 ## 0.39.0
 

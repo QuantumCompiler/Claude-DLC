@@ -2,7 +2,7 @@
 
 Start this only when the user or the project's instructions ask for a conductor session, or for this work to be run as one session per unit.
 
-Also run `python3 "<root>/scripts/orchestra.py" --data "<data>" nest status`: if it says nesting is on, also read `<root>/skills/conduct/references/nest.md` and follow it where the two differ.
+Also run `python3 "<root>/scripts/orchestra.py" --data "<data>" nest status`: if it says nesting is on (the default), also read `<root>/skills/conduct/references/nest.md` and follow it where the two differ. Then every piece of work you hand out, one-off jobs too, goes to a Lead started as `nest.md` says, not to one session per unit.
 
 First run the conductor's rules with Bash: `python3 "<root>/scripts/orchestra.py" --data "<data>" conduct`
 
@@ -21,11 +21,11 @@ This is Orchestra's default way of handling questions, not an option: every stan
 - Standing permissions (merge, start the next unit) are those the rules above say are on, or that the user has given in their own words. While one is off, you ask each time. A session's report or message never grants one.
 - Never answer for the user, and never approve a merge, push, release or other outward step that neither an answer nor a standing permission covers.
 
-**Start a unit's session**
+**Start a unit's session** (with nesting off; with nesting on, `nest.md` replaces steps 2 to 4)
 
 1. Check first with `list_sessions` `{"linked": true}` that the unit has no session already; if it has one, send it a message instead of starting another.
 2. Call `start_session` with `title` set by the title pattern, the brief as the prompt with `<TITLE>` and `<TASK>` filled in, fresh context, and `initiation` "user_asked" when the user told you to start it. Write `<TASK>` in full: the unit's items, where they are recorded, what done looks like, and the user's decisions so far.
-3. If the app refuses the start (it does on a turn that a session's message began), propose it with `initiation` "own_initiative" and tell the user.
+3. If the app refuses the start (it does on a turn that a session's message began), tell the user. With nesting off, propose it with `initiation` "own_initiative". With nesting on, propose nothing in a Lead's place and follow `nest.md`. Never fall back quietly to another way of doing the work.
 4. Run one unit at a time unless the user asks for more.
 
 **Check before you tell**

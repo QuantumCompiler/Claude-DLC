@@ -134,8 +134,8 @@ def _turn(records: list, cut: bool) -> str:
     return UNKNOWN
 
 
-def from_hook(data_dir, payload: dict) -> None:
-    """Record the `start_session` call a PostToolUse or PostToolUseFailure hook was told of."""
+def from_hook(data_dir, payload: dict) -> str:
+    """Record the `start_session` call a PostToolUse or PostToolUseFailure hook was told of; its result."""
     failed = payload.get("hook_event_name") == "PostToolUseFailure"
     text = _answer(payload.get("tool_response"))
     if failed:
@@ -151,6 +151,7 @@ def from_hook(data_dir, payload: dict) -> None:
     record(data_dir, str(payload.get("session_id") or UNKNOWN), result, text, "hook", turn=_turn(records, cut),
            code=code, remote_control="on" if any(e.get("type") == "bridge-session" for e in records) else "not seen",
            initiation=str(given.get("initiation") or ""), title=str(given.get("title") or ""))
+    return result
 
 
 # ------------------------------------------------------------------ what the attempts say
@@ -202,9 +203,11 @@ def fallback(data_dir) -> str:
     first = [a for a in refused if a["turn"] == FIRST]
     if any(a.get("remote_control") == "on" for a in first):
         return ("Fallback: stop and tell the user: a start on a first turn was refused with Remote Control on. The user "
-                "decides.")
+                "decides. Start no plain session in its place.")
     if first:
-        return "Fallback: the Lead proposes each Drafter and the user clicks the card."
+        return ("Fallback: tell the user; then the Lead proposes each Drafter and the user clicks the card. Start no "
+                "plain session in its place.")
     if any(a["turn"] == NOTE for a in refused):
-        return "Fallback: one Lead per job, its Drafter started on the Lead's first turn."
+        return ("Fallback: tell the user; then one Lead per job, its Drafter started on the Lead's first turn. Start "
+                "no plain session in its place.")
     return "no fallback needed"

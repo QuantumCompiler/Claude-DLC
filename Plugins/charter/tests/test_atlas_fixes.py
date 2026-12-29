@@ -55,6 +55,67 @@ class EpicDescription(Temp):
         model = sources.jira({}, [str(self.tmp / 'jira.json')])
         self.assertEqual(model['groups']['v0.1.0']['description'], MARKDOWN)
 
+SITE = 'https://acme.atlassian.net/browse/'
+ON1 = '<a class="ref" href="#issue-acm-1">ACM-1</a>'                  # ACM-1 and ACM-4 are on the page
+ON4 = '<a class="ref" href="#issue-acm-4">ACM-4</a>'
+OFF9 = f'<a href="{SITE}ACM-9">ACM-9</a>'                            # ACM-9 is not; ACM-100 is the epic
+OFF100 = f'<a href="{SITE}ACM-100">ACM-100</a>'
+def a(url, words=None): return f'<a href="{url}">{words or url}</a>'
+
+# (markdown written, paragraph drawn)
+LINKS = [
+    (f'Bare {SITE}ACM-1.', f'Bare {ON1}.'),
+    (f'Self [{SITE}ACM-1]({SITE}ACM-1) and [{SITE}ACM-9]({SITE}ACM-9).', f'Self {ON1} and {OFF9}.'),
+    (f'Angle <{SITE}ACM-1> <{SITE}ACM-9>', f'Angle {ON1} {OFF9}'),
+    (f'Epic {SITE}ACM-100, (see {SITE}ACM-9)?', f'Epic {OFF100}, (see {OFF9})?'),
+    (f"The {SITE}ACM-1's and {SITE}ACM-9’s notes", f"The {ON1}'s and {OFF9}’s notes"),
+    (f'**{SITE}ACM-1** and **{SITE}ACM-9**', f'<strong>{ON1}</strong> and <strong>{OFF9}</strong>'),
+    (f'Range {SITE}ACM-1–{SITE}ACM-4 and {SITE}ACM-1—done', f'Range {ON1}–{ON4} and {ON1}—done'),
+    (f'Asked: {SITE}ACM-1? Yes.', f'Asked: {ON1}? Yes.'),
+]
+# URLs that go on past the key, links with words of their own, and other URLs: all drawn as ordinary links
+PLAIN = [(u, a(u)) for u in (f'{SITE}ACM-1?focus=2', f'{SITE}ACM-1#part', f'{SITE}ACM-1/more', f'{SITE}ACM-1a',
+                             f'{SITE}ACM-9.json', 'https://example.test/browse/ACM-1')] + [
+    (f'[The plan](https://example.test/plan)', a('https://example.test/plan', 'The plan')),
+    (f'[this one]({SITE}ACM-1)', a(f'{SITE}ACM-1', 'this one')),
+    (f'[{SITE}ACM-1?a=1]({SITE}ACM-1?a=1)', a(f'{SITE}ACM-1?a=1')),
+]
+TEXT = '\n\n'.join(written for written, _ in LINKS + PLAIN)
+INLINE = f'See <a href="{SITE}ACM-1">{SITE}ACM-1</a>, <a href="https://example.test/x">the plan</a>,<br><strong>bold</strong> <b>b</b> <em>em</em> <i>i</i> <code>a &lt; b</code>.'
+INLINE_DRAWN = (f'<p>See {ON1}, {a("https://example.test/x", "the plan")}, <strong>bold</strong> <strong>b</strong> '
+                '<em>em</em> <em>i</em> <code>a &lt; b</code>.</p>')
+
+class TicketLinks(Temp):
+    def drawn(self, epic, body):
+        """The release's description, and the ticket bodies of its page."""
+        nodes = [issue('ACM-100', 'v0.1.0', 'Epic', epic), issue('ACM-1', 'Build the index', 'Story', body, 'ACM-100'),
+                 issue('ACM-4', 'Search it', 'Story', 'What it is.', 'ACM-100')]
+        r, page = build(self.tmp, {'issues': nodes})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        lead = re.search(r'<div class="gdesc">.*?</div>', section(page, 'release-v0-1-0'), re.S).group(0)
+        tickets = json.loads((self.tmp / 'out/tickets/v0-1-0.json').read_text(encoding='utf-8'))['tickets']
+        return lead, ''.join(t['main'] for t in tickets.values())
+
+    def test_a_ticket_url_shows_as_its_key_and_other_links_are_unchanged(self):
+        lead, body = self.drawn(TEXT, TEXT)
+        for written, html in LINKS + PLAIN:
+            with self.subTest(written=written):
+                self.assertIn(f'<p>{html}</p>', lead)
+                self.assertIn(f'<p>{html}</p>', body)
+
+    def test_inline_only_html_is_converted(self):
+        lead, body = self.drawn(INLINE, INLINE)
+        self.assertIn(INLINE_DRAWN, lead)
+        self.assertIn(INLINE_DRAWN, body)
+
+    def test_markdown_that_mentions_a_tag_is_unchanged(self):
+        for text in ('Write `<b>x</b>` for bold.', '```\n<a href="https://example.test">x</a>\n```', 'A lone <b> in prose &amp; more.',
+                     'The `<p>` tag.', 'One <b>\n\nand </b> another.', 'See <https://example.test/x>.'):
+            with self.subTest(text=text): self.assertEqual(sources.html_to_markdown(text), text)
+
+    def test_only_the_paired_tag_is_converted(self):
+        self.assertEqual(sources.html_to_markdown('A lone <b> then <b>bold</b>, and `<i>y</i>`.'), 'A lone <b> then **bold**, and `<i>y</i>`.')
+
 class SavedResult(Temp):
     def test_every_shape_is_read(self):
         nodes = issues('About.')
