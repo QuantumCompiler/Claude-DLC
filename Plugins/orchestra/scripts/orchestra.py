@@ -41,6 +41,7 @@ if __name__ == "__main__" and pycheck.too_old():  # before any import that needs
 
 from orchestra_core import appdata, conduct, controller, events, flows, ledger, packs, playbook, routines, runner, runs, servers, statusbar  # noqa: E402
 from orchestra_core import approve  # noqa: E402
+from orchestra_core import autonomous  # noqa: E402
 from orchestra_core import automation  # noqa: E402
 from orchestra_core import digest as dg  # noqa: E402
 from orchestra_core import discovery  # noqa: E402
@@ -790,6 +791,14 @@ def cmd_settings(args) -> int:
     return 0
 
 
+def cmd_autonomous(args) -> int:
+    """Autonomous Mode of one project (orchestra_core/autonomous.py)."""
+    code, text = autonomous.run(cfg.resolve_data_dir(args.data), _project(args), args.action, args.value,
+                                args.stops, args.limit)
+    print(text)
+    return code
+
+
 def cmd_conduct(args) -> int:
     """The conductor's rules and brief, for /orchestra:conduct."""
     if args.action == "units":
@@ -1380,6 +1389,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--project", dest="here", action="store_true", help="this project's flavor, not the global one")
     p.add_argument("--json", action="store_true", help="with list and preview: JSON instead of text")
 
+    p = sub.add_parser("autonomous", help="Autonomous Mode of this project: status, plan, on, off, tick, untick, limit")
+    p.add_argument("action", choices=autonomous.ACTIONS)
+    p.add_argument("value", nargs="?", help=f"tick and untick: a stop ({', '.join(autonomous.STOPS)}); limit: dollars")
+    p.add_argument("--stops", help="with on and plan: the ticked stops, comma separated, or none (default: all four)")
+    p.add_argument("--limit", help="with on and plan: whole dollars a release (default 50)")
+
     p = sub.add_parser("app-data", help="runs, routines and rules files as JSON, for a persona's app")
     p.add_argument("what", choices=("runs", "run", "library", "default", "check", "save"))
     p.add_argument("--project-key", help="runs of one project only")
@@ -1410,7 +1425,7 @@ def main(argv: list[str] | None = None) -> int:
                 "playbook-next": cmd_playbook_next, "tune": cmd_tune, "why": cmd_why,
                 "app-data": cmd_app_data, "statusbar": cmd_statusbar, "mobile": cmd_mobile, "probe": cmd_probe, "conduct": cmd_conduct, "routines": cmd_routines, "verify": cmd_verify, "info": cmd_info, "settings": cmd_settings, "servers": cmd_servers,
                 "flavor": cmd_flavor, "model-for": cmd_model_for, "models": cmd_models, "slot": cmd_slot,
-                "drafter": cmd_drafter, "nest": cmd_nest}
+                "drafter": cmd_drafter, "nest": cmd_nest, "autonomous": cmd_autonomous}
     try:
         return handlers[args.command](args)
     except (cfg.SettingsError, ledger.LedgerError, models.ModelError) as exc:

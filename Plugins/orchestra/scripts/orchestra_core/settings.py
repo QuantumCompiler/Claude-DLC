@@ -396,8 +396,12 @@ def _pending(settings: dict, project_dir: Path, key: str, value) -> bool:
     return _loosens(key, settings[key], value)
 
 
-def load(data_dir: Path, project_dir: Path | None = None, environ=None) -> dict:
-    """Return the effective settings, where each came from, and the project overrides waiting for a yes."""
+def load(data_dir: Path, project_dir: Path | None = None, environ=None, overlaid: bool = True) -> dict:
+    """Return the effective settings, where each came from, and the project overrides waiting for a yes.
+
+    With a project folder, the values are those in effect: the project's Autonomous Mode lies over the saved gates
+    (autonomous.py). `overlaid=False` gives the saved values, for showing and for anything that compares them. Nothing
+    loaded with the overlay is ever written back to a settings file."""
     environ = os.environ if environ is None else environ
     defaults = load_defaults()
     user, problems = _read_overrides(data_dir / USER_SETTINGS_NAME, defaults)
@@ -428,6 +432,12 @@ def load(data_dir: Path, project_dir: Path | None = None, environ=None) -> dict:
             problem["using"] = settings[key]
             problem["from"] = "your own setting" if source.startswith("user") else (
                 "the default" if source == "default" else "the other file")
+
+    if overlaid and project_dir is not None:
+        from . import autonomous  # late: it reads this module
+
+        settings, changed = autonomous.apply(data_dir, project_dir, settings)
+        sources.update({key: autonomous.SOURCE for key in changed})
 
     return {"values": settings, "sources": sources, "pending": pending, "problems": problems}
 
@@ -477,9 +487,10 @@ def _with_value(options: list[dict], value: str) -> list[dict]:
 
 
 def describe(data_dir: Path, project_dir: Path | None = None, environ=None) -> dict:
-    """Every setting with its value in force, default, source, each scope's override and its comment."""
+    """Every setting with its saved value in force, default, source, each scope's override and its comment. What
+    Autonomous Mode changes while it is on is not shown here: these are the values the user saved."""
     environ = os.environ if environ is None else environ
-    loaded = load(data_dir, project_dir, environ)
+    loaded = load(data_dir, project_dir, environ, overlaid=False)
     spec = json.loads(DEFAULTS_FILE.read_text())["settings"]
     defaults = load_defaults()
     user = _read_overrides(data_dir / USER_SETTINGS_NAME, defaults)[0]
