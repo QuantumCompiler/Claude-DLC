@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.118.0
+
+- **Agents decide clear choices and list them.** While Autonomous Mode is on, an agent takes the recommended option of a choice whose others have no lasting cost, and records it with `autonomous choice add`: what, the other options, why and the ticket. `autonomous choice list` shows them.
+- A Lead's brief, the Conductor's rules and a conducted session's brief carry the rule while the mode is on. A choice with no clear best answer, or one that changes people's saved data, still comes to you, and a choice is never a yes to a gate. With the mode off, briefs are as before.
+
 ## 0.117.1
 
 - **The app is built with Ink 0.17.1,** which changes links drawn by Markdown. Orchestra's pages do not use Markdown, so nothing you see changes.
