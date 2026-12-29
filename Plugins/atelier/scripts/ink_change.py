@@ -12,7 +12,8 @@ Standard library only, no model. Run inside the repository.
 
 The diff is the working tree (committed, uncommitted and untracked) against the merge base of HEAD and origin/main.
 Listed: a new token, a changed token value (tokens and brands), a removed token or export, a new export, a changed
-prop or signature in react/src, a changed token build script. Breaking: a removed token or export, or a changed or
+prop or signature of what react/src/index.ts exports (and of the declarations those signatures name), a changed token
+build script. A type used only inside a module is not listed. Breaking: a removed token or export, or a changed or
 removed signature. A removed name is listed with the places that use it. A change to what a prop means that leaves
 every declaration as it was cannot be seen here.
 
@@ -23,6 +24,7 @@ from __future__ import annotations
 import argparse
 import difflib
 import json
+import posixpath
 import re
 import subprocess
 import sys
@@ -370,6 +372,112 @@ def is_source(path: str) -> bool:
             and not re.search(r"\.(test|spec)\.tsx?$", path))
 
 
+# ------------------------------------------------------------------ what Ink's exports name
+
+
+NAMED = re.compile(r"(?:^|;)[ \t]*(?:import|export)\s+(?:type\s+)?(?:[A-Za-z_$][\w$]*\s*,\s*)?\{([^{}]*)\}", re.M)
+DEFAULT_IMPORT = re.compile(r"(?:^|;)[ \t]*import\s+(?:type\s+)?([A-Za-z_$][\w$]*)\s*(?:,|from(?![\w$]))", re.M)
+DEFAULT_EXPORT = re.compile(r"(?:^|;)[ \t]*export\s+default\s+([A-Za-z_$][\w$]*)[ \t]*;?[ \t]*$", re.M)
+ANY_NAME = re.compile(r"(?<![\w$.])import\s+(?:type\s+)?(?:[A-Za-z_$][\w$]*\s*,\s*)?\*\s*as(?![\w$])"
+                      r"|(?<![\w$.])import\s*\(")  # `* as ns` or `import('./x').T`: any name may come from elsewhere
+IDENTIFIER = re.compile(r"(?<![\w$])[A-Za-z_$][\w$]*")
+TYPE_KINDS = ("type ", "interface ", "declare ", "enum ", "class ", "const enum ")
+
+
+def imported(code: str, path: str, aliases: dict[str, set[str]]) -> set[str]:
+    """The names a file imports or lists; adds to `aliases` what each renamed one stands for."""
+    here: set[str] = set()
+    for m in NAMED.finditer(code):
+        for part in m.group(1).split(","):
+            words = part.split()
+            if len(words) > 1 and words[0] == "type" and words[1] != "as":
+                words = words[1:]
+            if not words:
+                continue
+            if len(words) == 3 and words[1] == "as":
+                aliases.setdefault(words[2], set()).add(words[0])
+                here.update((words[0], words[2]))
+            elif len(words) == 1:
+                here.add(words[0])
+            else:
+                raise Unreadable(f"{path}: the name {part.strip()!r} is not understood")
+    for m in DEFAULT_IMPORT.finditer(code):
+        aliases.setdefault(m.group(1), set()).add("default")
+        here.add(m.group(1))
+    for m in DEFAULT_EXPORT.finditer(code):
+        aliases.setdefault("default", set()).add(m.group(1))
+    return here
+
+
+def module(source: str, sources: dict[str, str]) -> str | None:
+    """The file an import path in the index means, when it is one of `sources`."""
+    if source == ".":
+        return INDEX
+    stem = posixpath.normpath(posixpath.join(SOURCE, source))
+    return next((stem + end for end in (".tsx", ".ts", ".d.ts", "/index.tsx", "/index.ts") if stem + end in sources),
+                None)
+
+
+def reachable(sources: dict[str, str], index: dict[str, str]) -> tuple[dict, set[tuple[str, str]]]:
+    """({path: {name: public part}}, the (path, name) of every declaration that the index exports or that such a
+    declaration names). Where it cannot be told which declaration a name means, every one of that name counts."""
+    codes = {path: strip_ts(text, path) for path, text in sources.items()}
+    aliases: dict[str, set[str]] = {}
+    here = {path: imported(code, path, aliases) for path, code in codes.items()}
+    origins = {}
+    for name, origin in index.items():
+        local, listed, source = origin.partition(" from ")
+        origins[name] = (local, source) if listed else (name, ".")
+    public = set(index) | {local for local, _ in origins.values()} | {n for names in aliases.values() for n in names}
+    decls = {path: declarations(text, path, public) for path, text in sources.items()}
+    ambient = {name for path, found in decls.items() if path.endswith(".d.ts") for name in found}
+
+    def anywhere(name: str) -> list[tuple[str, str]]:
+        names, todo = set(), [name]
+        while todo:
+            n = todo.pop()
+            if n not in names:
+                names.add(n)
+                todo.extend(aliases.get(n, ()))
+        return [(path, n) for path in decls for n in sorted(names) if n in decls[path]]
+
+    todo = []
+    for local, source in origins.values():
+        path = module(source, sources)
+        todo += [(path, local)] if local in decls.get(path, {}) else anywhere(local)
+    found: set[tuple[str, str]] = set()
+    while todo:
+        node = todo.pop()
+        if node in found:
+            continue
+        found.add(node)
+        path, name = node
+        part = decls[path][name]
+        words = set(IDENTIFIER.findall(part))
+        # a function or value with no written return type (not a component): what it returns cannot be told from
+        # its signature, so every type its file declares or imports counts
+        if not name[0].isupper() and part.startswith(("function ", "async function ", "const ", "let ")) \
+                and part.rstrip().endswith(")"):
+            words |= {n for n, p in decls[path].items() if p.startswith(TYPE_KINDS)} | here[path]
+        for word in words:
+            if word in decls[path]:
+                todo.append((path, word))
+            elif word in here[path] or word in ambient or ANY_NAME.search(codes[path]):
+                todo += anywhere(word)
+    return decls, found
+
+
+def source_texts(root: Path, base: str) -> tuple[dict[str, str], dict[str, str]]:
+    """Every source file of Ink's React package and its index, at the merge base and now."""
+    def wanted(listed: str) -> list[str]:
+        return sorted({p for p in listed.split("\0") if p and (p == INDEX or is_source(p))})
+
+    old = {p: before(root, base, p) for p in wanted(git(root, "ls-tree", "-r", "-z", "--name-only", base, "--", SOURCE))}
+    listed = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", SOURCE)
+    new = {p: now(root, p) for p in wanted(listed)}
+    return ({p: t for p, t in old.items() if t is not None}, {p: t for p, t in new.items() if t is not None})
+
+
 def react_changes(root: Path, base: str, paths: list[str]) -> tuple[list[str], list[str], list[str]]:
     """(lines to approve, breaking reasons, names of removed exports)."""
     lines, breaking = [], []
@@ -384,14 +492,21 @@ def react_changes(root: Path, base: str, paths: list[str]) -> tuple[list[str], l
         if old_index[name] != new_index[name]:
             lines.append(f"export {name} now is {new_index[name]} (was {old_index[name]})")
 
-    # by name over all changed files, so that a declaration moved to another file as it was is no change
+    # only what the index exports and what those signatures name, before or now; by name over all changed files, so
+    # that a declaration moved to another file as it was is no change
     public = set(old_index) | set(new_index)
     old_all: dict[str, list[str]] = {}
     new_all: dict[str, list[str]] = {}
-    for path in filter(is_source, paths):
-        for text, into in ((before(root, base, path), old_all), (now(root, path), new_all)):
-            if text is not None:
-                for name, part in declarations(text, path, public).items():
+    if any(map(is_source, paths)):
+        old_texts, new_texts = source_texts(root, base)
+        old_decls, old_found = reachable(old_texts, old_index)
+        new_decls, new_found = reachable(new_texts, new_index)
+        for path, name in sorted(old_found | new_found):
+            if path not in paths:
+                continue
+            for decls, into in ((old_decls, old_all), (new_decls, new_all)):
+                part = decls.get(path, {}).get(name)
+                if part is not None:
                     into.setdefault(name, []).append(part)
     for name in sorted(old_all):
         if name in gone:

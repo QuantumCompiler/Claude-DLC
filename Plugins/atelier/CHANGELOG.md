@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.10.4
+
+- The Ink change flow asks and marks a change breaking only for what Ink exports: a change to an internal type no longer counts.
+- The project's `ink-sync-atelier` routine now builds Atelier's app, so the pages Atelier ships carry the Ink change.
+
 ## 1.10.3
 
 - The app's copy of Ink is 0.17.1: links in the text the pages show can be read, and are underlined.

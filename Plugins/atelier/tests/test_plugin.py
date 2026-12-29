@@ -62,7 +62,7 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(self.persona['activities']['usability-review'], {'word': 'Reviewing'})
 
     def test_the_version(self):
-        self.assertEqual(self.plugin['version'], '1.10.3')
+        self.assertEqual(self.plugin['version'], '1.10.4')
         self.assertEqual(self.plugin['dependencies'][0]['version'], '>=0.99.0')
 
     def test_the_mockup_pack_is_a_stage_pack_capped_at_six_dollars(self):
