@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The QA command line: `run` (a ticket's criteria, with a model to plan, drive and look), `replay` (what a good run
-saved, again), `allow`, `check`, `smoke`, `verify` and `cleanup`. Only `run` calls a model; verdicts are always plain
-code."""
+saved, again), `export` (the same as an XCUITest file), `allow`, `check`, `smoke`, `verify` and `cleanup`. Only `run`
+calls a model; verdicts are always plain code."""
 from __future__ import annotations
 
 import argparse
@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from qa_core import QaError, Stopped, axe, observe, record, session, smoke  # noqa: E402
+from qa_core import QaError, Stopped, axe, observe, record, session, smoke, xcuitest  # noqa: E402
 
 EXIT = {'ok': 0, 'pass': 0, 'crashed': 1, 'failed': 1, 'fail': 1, 'could not check': 2, 'ask': 3}
 
@@ -22,7 +22,12 @@ def main(argv=None) -> int:
         from qa_core import web
         return web.main(argv[1:])
     parser = argparse.ArgumentParser(prog='qa.py', description='Build an iOS app and try it in a simulator of its own.')
-    sub = parser.add_subparsers(dest='command', required=True, metavar='{run,replay,allow,check,smoke,verify,cleanup}')
+    sub = parser.add_subparsers(dest='command', required=True, metavar='{run,replay,export,allow,check,smoke,verify,cleanup}')
+    x = sub.add_parser('export', help="write a ticket's replay file as an XCUITest, with no model and no simulator")
+    x.add_argument('--project', required=True)
+    x.add_argument('--ticket', required=True, help='a ticket number or a file')
+    x.add_argument('--config', help='a qa.toml other than the project\'s')
+    x.add_argument('--out', help='the Swift file, outside the project; default: in Foundry\'s data folder')
     r = sub.add_parser('run', help="test a ticket's acceptance criteria in the app")
     again = sub.add_parser('replay', help="run a ticket's replay file again, with no model")
     for p in (r, again):
@@ -71,6 +76,13 @@ def main(argv=None) -> int:
             print(f'qa: {e}', file=sys.stderr)
             return 2
         return 0
+    if args.command == 'export':
+        try:
+            result = xcuitest.export(args.project, args.ticket, args.out, args.config)
+        except (QaError, OSError) as e:
+            result = {'status': 'could not check', 'reason': str(e)}
+        print(json.dumps(result, indent=2))
+        return EXIT[result['status']]
     try:
         if args.command == 'run':
             result = session.qa(args.project, args.ticket, args.commit, args.config, args.out, args.max_usd,

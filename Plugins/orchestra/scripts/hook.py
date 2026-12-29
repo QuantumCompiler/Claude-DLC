@@ -884,14 +884,18 @@ def _concurrency_start(ctx: Ctx) -> list:
 
 
 def post_start(ctx: Ctx) -> None:
-    """Record an attempt to start a session: while nesting is on, or by a session a jobs file names."""
+    """Record an attempt to start a session: while nesting is on, or by a session a jobs file names. With nesting on,
+    a Conductor that started something other than a Lead or a Drafter is told so: context only, nothing is refused."""
     if not ctx.settings["enabled"]:
         return
-    if not ctx.settings["nest.enabled"]:
-        from orchestra_core import nest
-        if not nest.in_jobs(ctx.data_dir, ctx.session):
-            return
-    starts.from_hook(ctx.data_dir, ctx.payload)
+    from orchestra_core import nest
+    if not ctx.settings["nest.enabled"] and not nest.in_jobs(ctx.data_dir, ctx.session):
+        return
+    result = starts.from_hook(ctx.data_dir, ctx.payload)
+    if ctx.settings["nest.enabled"] and result != "refused":
+        note = nest.conductor_note(ctx.data_dir, ctx.payload)
+        if note:
+            emit("PostToolUse", additionalContext=note)
 
 
 HANDLERS = {"post-start": post_start, "session-start": session_start, "pre-agent": pre_agent, "post-agent": post_agent, "post-read": post_read,
@@ -953,7 +957,8 @@ def main() -> int:
                              "Details are in hook-errors.log in Orchestra's data folder.")
         except Exception:
             pass
-    if kind == "post-start":  # it only records: nothing is said to the user or the model
+    if kind == "post-start":  # it records, and says only what the handler itself emitted
+        sys.stdout.write(buffer.getvalue())
         return 0
     for part, what in _failed:
         try:

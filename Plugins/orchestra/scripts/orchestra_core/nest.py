@@ -274,6 +274,61 @@ def in_jobs(data_dir, session) -> bool:
     return False
 
 
+_RULES_SAID = b"Conductor settings in force:"  # how the output of `orchestra.py conduct` begins
+
+
+def _ran_conduct(path) -> bool:
+    """Whether a session's transcript holds, as a tool's result, the conductor's rules `orchestra.py conduct` prints."""
+    try:
+        with open(path, "rb") as handle:
+            for line in handle:
+                if _RULES_SAID not in line:
+                    continue
+                try:
+                    content = json.loads(line.decode("utf-8", "replace"))["message"]["content"]
+                    results = [b.get("content") for b in content
+                               if isinstance(b, dict) and b.get("type") == "tool_result"]
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    continue
+                for said in results:
+                    if isinstance(said, list):
+                        said = "\n".join(str(b.get("text", "")) for b in said if isinstance(b, dict))
+                    if isinstance(said, str) and "Conductor settings in force:\n  unit" in said:
+                        return True
+    except (OSError, TypeError, ValueError):
+        return False
+    return False
+
+
+def _briefed_as_conductor(data_dir, session: str) -> bool:
+    """Whether any jobs file names `session` as a Conductor."""
+    for path in Path(data_dir).glob("leads/*/*/jobs.jsonl"):
+        try:
+            jobs = load_jobs(path)
+        except (NestError, RecursionError):
+            continue
+        if any(job.get("conductor_cli") == session for job in jobs):
+            return True
+    return False
+
+
+def conductor_note(data_dir, payload: dict) -> str | None:
+    """What to tell a Conductor that started something other than a Lead or a Drafter while nesting is on; None for
+    every other session and start. It only informs. A session is a Conductor when a jobs file names it as one or its
+    transcript holds the rules `conduct` printed."""
+    given, session = payload.get("tool_input"), payload.get("session_id")
+    if not isinstance(given, dict) or not isinstance(session, str) or given.get("initiation") == "offer":
+        return None
+    prompt = str(given.get("prompt") or "")
+    if prompt.startswith(drafter.SENTINEL) or (prompt.startswith(CONDUCTOR_MARK) and "follow its Lead part." in prompt):
+        return None
+    if not (_briefed_as_conductor(data_dir, session) or _ran_conduct(payload.get("transcript_path"))):
+        return None
+    return (f"Orchestra: nesting is on (nest.enabled), and what you just started is neither a Lead nor a Drafter. A "
+            f"Conductor hands out every piece of work through Leads, one-off jobs too. Read {RULES_FILE} and use "
+            "`nest lead-brief` for the work you hand out from now on. Tell the user what you started.")
+
+
 def _taken(jobs: list) -> int:
     """How many jobs this Lead batch has started on."""
     return sum(1 for job in jobs if job.get("ran") == _batch(jobs))

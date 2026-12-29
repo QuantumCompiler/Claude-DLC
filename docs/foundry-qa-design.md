@@ -1,7 +1,8 @@
 # Design: Foundry QA, testing a ticket in the running app
 
 Status: decided, 2026-12-26 (U20). Tickets 116 to 125 are in the queue. Built: the runner (116), the verdicts (117), the run
-with `/foundry:run qa` (118), replay (119), the sweep (120), QA as a build step (121) and the QA page (122).
+with `/foundry:run qa` (118), replay (119), the sweep (120), QA as a build step (121) and the QA page (122). One ticket of
+a real app has been tried once (123): all 7 criteria were "could not check".
 
 QA builds the app, runs it in the iPhone Simulator, works through a ticket's acceptance criteria, and says for each one
 **pass**, **fail** or **could not check**, with the steps and a screenshot. The product the user pointed to is
@@ -355,6 +356,65 @@ result that goes away after more than 3 seconds. Each read decodes the screensho
 
 One run on one small app: it does not say how often a model plans a criterion badly.
 
+## The first run on a real app (ticket 123)
+
+Run on 2026-12-28 on one of the user's iOS apps, a SwiftUI app for iPhone, iPhone Duo and iPad. The user was asked which
+app and what it may cost, and capped it at $5. The app uses the network (StoreKit), so the user was asked for that too
+and said yes. Both yeses covered that run only (`--asked`, `--allow-network`); no lasting consent was stored.
+
+The ticket was one of the app's own, already built, with 7 criteria taken word for word. It was written for a developer,
+not for QA.
+
+| Setting | Value |
+| --- | --- |
+| `qa.toml` | Kept outside the app, passed with `--config` |
+| Set in it | `project`, `scheme`, `bundle_id`, `[limits] max_usd = 5` |
+| Everything else | Default: sweep on, wait 10 s, 25 steps |
+| Launch arguments | None |
+
+| Measured | |
+| --- | --- |
+| Plan | $0.03 |
+| 11 driving calls | $0.08 |
+| 6 screenshot batches | $0.30 |
+| Total | $0.41 of a cap of $5 |
+| Time | 24 minutes, build included |
+
+**Verdicts:** 0 pass, 0 fail, 7 could not check. No wrong pass or fail.
+
+| Criteria | Why they could not be checked |
+| --- | --- |
+| 4 | About code, tests or a particular random outcome: the planner said no tap can show them |
+| 2 | Only a picture can settle them: the model's opinion was recorded, not a verdict |
+| 1 | Leaned on the first screen's heading, and the app's first screen has none |
+
+**Sweep:** 3 suspected findings of Medium level at the accessibility text size: text cut off twice, a tab bar over content
+once. The Lead looked afterwards: the pictures show them. One was also on the open Duo.
+
+**Missed:** a row label broken over three lines at the large text size was not reported.
+
+| Unclear or weak | What happened |
+| --- | --- |
+| Ruled-out criteria | The driver still spent calls on the 4 the planner had ruled out |
+| A second tab | A second tab of one screen was never opened, so part of a criterion was not looked at |
+| States with one title | Screens are named by title only, so two states with one title show the same variant as checked and as not checked |
+| Sweep views | 10 were not reached again, where the app's content is random or the hinge's move could not be confirmed |
+| A ticket read alone | It can be out of date: the model flagged a value that a later ticket had changed on purpose |
+| Random content | The app's own test launch arguments, set in `qa.toml`, would likely help. Not tried |
+
+**Safety:** the app's own process opened no internet connection while watched. A system service does the StoreKit lookup,
+which the watch does not see. No purchase or sign-in sheet was seen, no simulator or clone was left, and the app's folder
+was unchanged.
+
+The full report, settings and screenshots are kept outside the repository.
+
+**What to fix next** (the user: improve it before another paid run; tickets 137 to 142):
+
+- Do not drive for criteria the planner ruled out.
+- Tell states with one title apart.
+- Let a plan work where the first screen has no heading.
+- Also: open every tab, use an app's fixed test data, find a broken label, know whether the hinge moved.
+
 ## Decisions
 
 2026-12-26.
@@ -368,9 +428,9 @@ One run on one small app: it does not say how often a model plans a criterion ba
 
 ## Not verified
 
-- The model's parts beyond one run on the sample app: how often it plans or drives badly, and a ticket of a real app.
-- A real project: only small sample apps. UIKit, tab bars, web views, lists that scroll and system dialogs
-  were not tried.
+- The model's parts beyond one run on the sample app and one on a real app: how often it plans or drives badly.
+- Real projects beyond one ticket of one SwiftUI app, run once, where nothing passed or failed. UIKit, tab bars, web
+  views, lists that scroll and system dialogs are still unverified.
 - Two runs at once.
 - AXe's claim to send nothing: a source search by name found no telemetry; no traffic was captured.
 - AXe's behaviour on other Xcode versions.

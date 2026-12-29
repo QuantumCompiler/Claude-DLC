@@ -20,15 +20,16 @@ import { Project, usePoll } from './lib'
 import { UnitProvider } from './unit'
 import type { HubData } from './hub'
 
+// Home first, the rest by label
 const NAV: NavItem[] = [
   { id: 'home', label: 'Home', icon: 'home' },
-  { id: 'runs', label: 'Runs', icon: 'list' },
-  { id: 'costs', label: 'Costs', icon: 'chart' },
-  { id: 'measurements', label: 'Measurements', icon: 'chart' },
   { id: 'activity', label: 'Activity', icon: 'list' },
-  { id: 'projects', label: 'Projects', icon: 'bag' },
+  { id: 'costs', label: 'Costs', icon: 'chart' },
   { id: 'flavor', label: 'Flavor', icon: 'sparkle' },
   { id: 'gates', label: 'Gates', icon: 'alert' },
+  { id: 'measurements', label: 'Measurements', icon: 'chart' },
+  { id: 'projects', label: 'Projects', icon: 'bag' },
+  { id: 'runs', label: 'Runs', icon: 'list' },
   { id: 'settings', label: 'Settings', icon: 'gear' },
 ]
 const IDS = NAV.map(n => n.id)
@@ -88,7 +89,8 @@ export function App() {
   const route = plugin ? location.hash.replace(/^#\/?[^/]*\/?/, '') : ''
   const current = IDS.includes(p[0]) ? p[0] : 'home'
 
-  // one entry per plugin, Orchestra first; a plugin's own pages are tabs above its page
+  // one entry per plugin, Orchestra first, the rest in the hub's order (by title); a plugin's own pages are tabs
+  // above its page
   const items: NavItem[] = [
     { id: 'orchestra', label: 'Orchestra', icon: 'home' },
     ...hub.plugins.map(x => ({ id: x.id, label: x.title, icon: x.icon as IconName })),

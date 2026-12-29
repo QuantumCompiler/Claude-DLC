@@ -13,6 +13,17 @@ prints a result as JSON. It costs model calls, up to `--max-usd` (default 5).
 (no `--max-usd`). What the file left out is `could not check`. A missing or changed file is an error: give the reason,
 and do not start a `run` unasked.
 
+**`qa export <ticket>`**: writes the replay file as one XCUITest file, with no model, no build and no simulator:
+
+```bash
+CLAUDE_PLUGIN_DATA="<data>" python3 "<root>/scripts/qa.py" export --project <folder> --ticket <number or file>
+```
+
+The file goes to Foundry's data folder, or to `--out` outside the project (a place in the project is refused). It prints
+`file`, `tests` and `left_out`: show the path and each criterion left out with its reason. Exit 2 gives the `reason`, as
+`replay` does. Adding the file to the project's UI test target is a normal build the user asks for
+(`foundry:implement`), never part of QA: do not copy it there.
+
 **On `status: ask`** (exit 3), show the user exactly `line` (and `found`), and ask with `AskUserQuestion` (load it with
 ToolSearch if it is deferred). Only on a yes:
 

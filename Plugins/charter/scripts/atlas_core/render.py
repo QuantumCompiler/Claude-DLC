@@ -29,23 +29,41 @@ def ref(key, cls='ref'):
     if key in KNOWN: return f'<a class="{cls}" href="#{KNOWN[key]}">{html.escape(key)}</a>'
     return html.escape(key)
 
+URL = re.compile(r'https?://[^\s<>\x00]+')
+# What may follow a ticket's key and still be the same URL: a path, query, fragment or longer word. A full stop, an
+# apostrophe, '**' or a dash '–' ends it.
+GOES_ON = re.compile(r'[\w/&=%]|[-.?#]+[\w/&=%]')
+
+def browse(url):
+    """The match, group 1 the key, when `url` starts with a tracker URL of one ticket and that URL ends at the key."""
+    m = re.match(BROWSE.pattern.removesuffix('$'), url) if BROWSE else None
+    return m if m and not GOES_ON.match(url, m.end()) else None
+
+def ticket_link(url, key):
+    """A tracker URL of a ticket, shown as its key: to the ticket when it is on the page, else to the tracker."""
+    if key in KNOWN: return ref(key)
+    return f'<a href="{html.escape(url)}">{html.escape(key)}</a>'
+
 def inline(t):
     """One line of markdown: code, bold, italic, links, bare URLs and ticket references."""
     kept = []
     def keep(s): kept.append(s); return f'\x00{len(kept)-1}\x00'
     t = re.sub(r'`([^`]+)`', lambda m: keep('<code>' + html.escape(m.group(1), quote=False) + '</code>'), t)
     def mdlink(m):
+        k = browse(m.group(2)) if m.group(1) == m.group(2) else None      # a link whose text is its own ticket URL
+        if k and k.end() == len(m.group(2)): return keep(ticket_link(k.group(0), k.group(1)))
         url = safe_url(LINK(m.group(2))); text = inline_plain(m.group(1))
         return keep(f'<a href="{html.escape(url)}">{text}</a>' if url else text)
     t = re.sub(r'\[([^\]]+)\]\(([^)\s]+)\)', mdlink, t)
     def bare(m):
+        k = browse(m.group(0))
+        if k:   # what follows the key is read again: the second URL of a range is a link too
+            return keep(ticket_link(k.group(0), k.group(1))) + URL.sub(bare, m.group(0)[k.end():])
         url = m.group(0).rstrip('.,;:)')
         tail = m.group(0)[len(url):]
-        k = BROWSE.match(url) if BROWSE else None
-        if k and k.group(1) in KNOWN: return keep(ref(k.group(1))) + tail
         return keep(f'<a href="{html.escape(url)}">{html.escape(url)}</a>') + tail
     t = re.sub(r'<(https?://[^>\s]+)>', lambda m: bare(re.match(r'.*', m.group(1))), t)
-    t = re.sub(r'https?://[^\s<>\x00]+', bare, t)
+    t = URL.sub(bare, t)
     t = html.escape(t, quote=False)
     t = re.sub(r'\*\*([^*]+)\*\*', r'<strong>\1</strong>', t)
     t = re.sub(r'(?<![\w*])\*([^*\s][^*]*)\*(?!\w)', r'<em>\1</em>', t)

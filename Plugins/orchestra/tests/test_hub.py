@@ -117,6 +117,15 @@ class HubServerTest(unittest.TestCase):
         return out
 
 
+class PluginOrderTest(unittest.TestCase):
+    def test_plugins_are_listed_by_title_ignoring_case(self):
+        titles = {'a': 'Foundry', 'b': 'compass', 'c': 'Charter', 'd': 'Atelier'}
+        with unittest.mock.patch.object(hub, '_names', lambda: set(titles)), \
+                unittest.mock.patch.object(hub, '_installed_names', lambda: set(titles)), \
+                unittest.mock.patch.object(hub, 'app_of', lambda name: {'id': name, 'title': titles[name]}):
+            self.assertEqual([a['title'] for a in hub.apps()], ['Atelier', 'Charter', 'compass', 'Foundry'])
+
+
 class HubTest(HubServerTest):
     def test_lists_the_app_without_paths_or_tokens(self):
         status, _, body = self.get('/api/hub', token=True)

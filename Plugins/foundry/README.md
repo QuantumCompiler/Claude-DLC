@@ -409,11 +409,19 @@ app, and deletes both afterwards. Only `run` calls a model.
 
 ```bash
 python3 scripts/qa.py run --project <folder> --ticket <number or file>
+python3 scripts/qa.py export --project <folder> --ticket <number or file>   # the replay file as an XCUITest
 python3 scripts/qa.py check                      # is AXe usable?
 python3 scripts/qa.py smoke --project <folder>   # build HEAD, launch it, read the screen
 python3 scripts/qa.py verify --project <folder> --plan plan.json   # judge a plan's criteria
 python3 scripts/qa.py cleanup                    # remove what a dead run left
 ```
+
+**XCUITest export.** `/foundry:run qa export <ticket>` writes what a good run saved as one Swift test file, with no
+model and no simulator: one test a criterion, launched as `qa.toml` says (`[launch]` arguments and environment are
+written into the file), stricter than QA where XCUITest cannot say the same. What is left out is named in a comment with
+why. The file goes to Foundry's data folder or `--out` outside the project; adding it to the UI test target is a build
+you ask for. `python3 sample/qa/xcui/prove.py <empty folder>` shows it pass on the sample app and fail on a planted
+break (needs XcodeGen).
 
 **Verdicts.** `verify` takes each criterion from a fresh launch: the way to its screen, the state to confirm, the steps,
 and what must then be seen (`sample/qa/plan.json` is an example). A **pass** needs the starting state confirmed, the
