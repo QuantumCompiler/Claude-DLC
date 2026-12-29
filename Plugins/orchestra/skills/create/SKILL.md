@@ -1,7 +1,7 @@
 ---
 name: create
 description: Make or change anything Orchestra holds: implementation or conduct routines, implementation skills, rules files, settings, thresholds (tune), the app's look; list or check them. No arguments: it asks.
-argument-hint: "[routine | conduct routine | skill | rules | settings [key=value] | tune [--apply | --undo] | look <change> | servers | models | list | show <name> | check [<name>]]"
+argument-hint: "[routine | conduct routine | skill | rules | settings [key=value] | autonomous | tune [--apply | --undo] | look <change> | servers | models | list | show <name> | check [<name>]]"
 allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/orchestra.py" *), Bash(open http://127.0.0.1:*), Bash(xdg-open http://127.0.0.1:*), mcp__Claude_Browser__preview_start, mcp__ccd_view__show_pane, AskUserQuestion, Read, Write, Edit, Glob, Read(/${CLAUDE_PLUGIN_ROOT}/**)
 ---
 
@@ -14,6 +14,7 @@ This skill is a router. Match the arguments to one row, read the file its last c
 | Make an implementation routine, a conduct routine, an implementation skill or a rules file | `routine`, `conduct routine`, `skill`, `rules`, "make a routine", "new implementation skill", "rules file" | `references/routines.md` |
 | List, show or check what exists: routines, implementation skills, rules files | `list`, `show <name>`, `check`, "what routines do I have" | `references/routines.md` |
 | Change a setting, or open the settings page | `settings`, "turn on", "turn off", "set", a setting's name, "open the phone", a threshold or model | `references/settings.md` |
+| Turn Autonomous Mode on or off for a project, tick or untick a stop, its release limit | `autonomous`, "autonomous mode", "stops" | `references/autonomous.md` |
 | Tune thresholds from what the ledger measured: propose, `--apply`, `--undo` | `tune`, "tune thresholds", "apply the proposals", "undo the tuning" | `references/tune.md` |
 | Write or refresh the desktop app's servers list, `.claude/launch.json` | `servers`, "servers list", "launch.json", "preview entries" | `references/servers.md` |
 | Change the app's look: colors, spacing, fonts, or reset it | `look`, "make the app darker", "change the accent", "reset the look" | `references/look.md` |

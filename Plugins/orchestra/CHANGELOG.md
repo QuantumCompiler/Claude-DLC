@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.115.0
+
+- **Autonomous Mode, per project** (`orchestra.py autonomous`, or ask through `/orchestra:create`). Four stops, all ticked at first: spending over a limit, can't be undone, leaves your control, merging and releasing. A ticked stop holds its gate at Ask at least; an unticked one lowers Ask to Warn. Saved gate settings are never changed. It is off until you turn it on; turning it on, unticking a stop, raising the limit, and turning it off where that lets more through need your yes, and each change is kept in the record of your yeses.
+- **The release limit** ($50 suggested) is stored and shown; nothing totals a release's cost yet.
+
 ## 0.114.0
 
 - **A change in the main checkout pauses a nested job instead of stopping it.** The refusal names the files, and the job goes on only after your yes, given like any other and then `nest resume --job`. The files as they are then become the new starting point; if one changes again, you are asked again. A change outside the area in the Drafter's own worktree still stops the job.
