@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.12.4
+
+- The copy of Ink is 0.18.0: it adds `ProjectName`, a project's name with its mark, which Compass does not use yet, so nothing behaves differently.
+
 ## 1.12.3
 
 - The app's copy of Ink is 0.17.1: links in the text the pages show can be read, and are underlined.

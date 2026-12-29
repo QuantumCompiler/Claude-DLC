@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.121.1
+
+- The copy of Ink is 0.18.0: it adds `ProjectName`, a project's name with its mark, which Orchestra does not use yet, so nothing behaves differently.
+
 ## 0.121.0
 
 - Autonomous Mode: a ticket that waits for you or is stuck is set aside with its reason, and the run goes on to the end
