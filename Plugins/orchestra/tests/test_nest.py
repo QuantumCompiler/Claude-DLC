@@ -128,6 +128,11 @@ class NestCase(unittest.TestCase):
 
 
 class OffTest(NestCase):
+    def setUp(self):
+        super().setUp()
+        (self.repo / ".claude").mkdir()  # a project turns nesting off; nothing of it is in the data folder
+        (self.repo / ".claude" / "orchestra.json").write_text('{"nest.enabled": false}')
+
     def test_every_action_refuses_and_writes_nothing(self):
         for action in ("lead-brief", "add-jobs", "next", "draft", "started", "confirm", "diff", "explain", "check",
                        "accept", "drop", "note", "jobs", "retitle", "drafters", "round", "move-up", "start-result", "starts",
@@ -145,15 +150,13 @@ class OffTest(NestCase):
         self.assertFalse((self.data / "leads").exists())
 
     def test_conductor_rules_are_unchanged_when_off(self):
-        values = cfg.load_defaults()
+        values = {**cfg.load_defaults(), "nest.enabled": False}
         without = {k: v for k, v in values.items() if not k.startswith("nest.")}
         off = conduct.rules(values)
         self.assertEqual(off, conduct.rules(without))
-        on = conduct.rules({**values, "nest.enabled": True}).split("\n")
-        added = [line for line in on if "nest.md" in line]
-        self.assertEqual(len(added), 1)
-        on.remove(added[0])
-        self.assertEqual("\n".join(on), off)
+        self.assertNotIn("nest.md", off)
+        self.assertIn("One nested session per release", off)
+        self.assertIn("Brief for each nested session", off)
 
 
 class PermissionModeTest(NestCase):
@@ -335,7 +338,15 @@ class LeadTest(NestCase):
         self.brief("j2")  # a new Lead
         self.assertIn('"j2"', self.ok("next", "--plugin", "foundry"))
 
+    def test_three_drafters_may_be_open_by_default(self):
+        self.assertEqual(cfg.load_defaults()["nest.parallel_drafters"], 3)
+        self.brief("j1", "j2", "j3", "j4")
+        for job in ("j1", "j2", "j3"):
+            self.draft(job)
+        self.assertIn("parallel_drafters", self.refused(*self.job("draft", "j4", "--area", "src", "--from", "main")))
+
     def test_parallel_limit(self):
+        self.settings(parallel_drafters=1)
         self.brief("j1", "j2")
         self.draft()
         self.assertIn("parallel_drafters", self.refused(*self.job("draft", "j2", "--area", "src", "--from", "main")))

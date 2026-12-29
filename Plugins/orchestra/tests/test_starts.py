@@ -125,6 +125,43 @@ class HookTest(NestCase):
         self.assertIsNone(self.hook([BRIEF]))
         self.assertFalse((self.data / "nest").exists())
 
+    def told(self, records, tool_input, session="lead", response=STARTED):
+        transcript = self.base / "transcript.jsonl"
+        transcript.write_text("".join(json.dumps(r) + "\n" for r in records))
+        payload = {"session_id": session, "hook_event_name": "PostToolUse", "transcript_path": str(transcript),
+                   "tool_input": tool_input, "tool_response": response}
+        ran = subprocess.run([sys.executable, str(ROOT / "scripts" / "hook.py"), "post-start"], capture_output=True,
+                             text=True, input=json.dumps(payload),
+                             env={**os.environ, "CLAUDE_PLUGIN_DATA": str(self.data),
+                                  "CLAUDE_PROJECT_DIR": str(self.repo), VERSION: "9.1"})
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        if not ran.stdout:
+            return ""
+        out = json.loads(ran.stdout)["hookSpecificOutput"]
+        self.assertEqual(sorted(out), ["additionalContext", "hookEventName"])  # no decision of any kind
+        return out["additionalContext"]
+
+    def test_a_conductor_that_starts_a_plain_session_is_told_to_use_leads(self):
+        rules = {"type": "user", "message": {"content": [
+            {"type": "tool_result", "content": "Conductor settings in force:\n  unit           release"}]}}
+        plain = {"title": "v1.0.0", "prompt": "[orchestra: conductor-started session]\nYou are the session."}
+        lead = {"title": "Foundry Lead",
+                "prompt": "[orchestra: conductor-started session]\nFirst read x and follow its Lead part."}
+        drafter = {"title": "Foundry Drafter - 1 Coding", "prompt": "[orchestra: drafter]\njob: j1-d1"}
+        self.assertIn("nest.md", self.told([BRIEF, rules], plain))
+        for started in (lead, drafter, {**plain, "initiation": "offer"}):
+            self.assertEqual(self.told([BRIEF, rules], started), "", started)
+        self.assertEqual(self.told([BRIEF, rules], plain, response=REFUSED), "")
+        self.assertEqual(self.told([BRIEF, said("Conductor settings in force:")], plain), "")  # not a tool's result
+        self.assertEqual(self.told([BRIEF], plain), "")
+        self.settings(enabled="off")
+        self.assertEqual(self.told([BRIEF, rules], plain), "")
+
+    def test_a_conductor_named_in_a_jobs_file_is_told_too(self):
+        self.jobs({"conductor_cli": "lead", "state": "done"})
+        self.settings(enabled="on")
+        self.assertIn("nest.md", self.told([BRIEF], {"title": "v1.0.0", "prompt": "do it"}))
+
     def test_the_hook_is_registered(self):
         hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text())["hooks"]
         for event in ("PostToolUse", "PostToolUseFailure"):

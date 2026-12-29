@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.2
+
+- **A ticket's Jira address shows as its key.** In a release's description and in a ticket's body, a `/browse/ACM-12` address links to the ticket on the page, or to Jira when the ticket is not on it. A link with words of its own, and an address that goes on past the key (`?query`, `#fragment`, `/more`), are as before.
+- **What follows an address is no longer swallowed by it**: an apostrophe, `**` or a dash, so both ends of a range are links.
+- **A description holding only inline HTML is converted** (links, bold, italic, code), not shown as tags. A tag mentioned in backticks or a code block stays as written.
+
 ## 0.7.1
 
 - **A Jira epic's HTML description is read.** It is converted as a ticket's body is, so the release's page shows text and working links, not tags. Markdown comes through unchanged.

@@ -5,6 +5,13 @@
 - **The app's tabs are in alphabetical order, Home first:** Activity, Costs, Flavor, Gates, Measurements, Projects, Runs, Settings. Their addresses are unchanged. In the side menu Orchestra stays first and the other plugins follow by title, ignoring case.
 - **The desktop app's servers list never takes ports 47831 and 47832,** the lasting addresses of Atelier and Compass.
 
+## 0.111.0
+
+- **Leads and Drafters are on by default.** `nest.enabled` is now `true`; a project's `.claude/orchestra.json` can turn it off. `nest.parallel_drafters` is now `3`: a Lead may start that many Drafters, one per job, and only one works at a time.
+- **A conductor uses Leads for every piece of work**, one-off jobs too. Its rules no longer print the plain session brief when nesting is on, and with a conduct routine that has a `unit_skill`, the release's session is its Lead.
+- **A conductor is told when it starts something else.** With nesting on, a start by a conductor of anything but a Lead or a Drafter adds a note to use Leads. It only informs: nothing is stopped or asked.
+- A refused start or a host without session tools is said to you, never quietly replaced by a plain session.
+
 ## 0.110.0
 
 - **A Drafter can be started in bypass.** `nest.drafter_permission_mode` also takes `bypassPermissions`; the default stays `acceptEdits`. With it the Drafter is not asked before any action, so the app's permission prompts no longer stop it; Orchestra's Drafter gate still limits it to its allowed tools, and its edits to its file area. A project file that sets `bypassPermissions` is ignored until you add `<project folder>:nest.drafter_permission_mode` to `gates.accepted_project_overrides` in your own settings file.

@@ -24,6 +24,8 @@ class ConductTest(unittest.TestCase):
         self.project = Path(self.tmp.name) / "project"
         self.data.mkdir()
         self.project.mkdir()
+        # most tests here are about the rules with nesting off; NestedTest covers the default
+        cfg.save(self.data, self.project, "user", {"nest.enabled": "off"}, [])
 
     def run_cli(self, environ=None):
         out = io.StringIO()
@@ -109,8 +111,10 @@ class ConductTest(unittest.TestCase):
                       "pushed under that name). Branches already open keep their names.\n- Report what was done", text)
         routine = {"name": "r", "unit": "release", "branch_rule": "Use <plugin>/<kind>/<name>."}
         self.assertIn("Each brief tells its session how to name the branch", "\n".join(conduct.routine_lines(routine, "", None)))
-        self.assertIn("Name the branch you push", conduct.rules(cfg.load_defaults(), routine))
-        self.assertNotIn("Name the branch", conduct.rules(cfg.load_defaults(), {"name": "r", "unit": "release"}))
+        off = {**cfg.load_defaults(), "nest.enabled": False}
+        self.assertIn("Name the branch you push", conduct.rules(off, routine))
+        self.assertNotIn("Name the branch", conduct.rules(off, {"name": "r", "unit": "release"}))
+        self.assertIn("how to name the branch its Lead pushes: Use", conduct.rules(cfg.load_defaults(), routine))
 
     def test_off(self):
         self.assertIn("Orchestra is off", self.run_cli({"ORCHESTRA": "off"}))
@@ -119,6 +123,36 @@ class ConductTest(unittest.TestCase):
         front = (ROOT / "skills" / "conduct" / "SKILL.md").read_text().split("\n---\n", 1)[0]
         self.assertIn("name: conduct", front)
         self.assertNotIn("disable-model-invocation", front)
+
+
+class NestedTest(unittest.TestCase):
+    def test_nesting_is_the_default_and_a_project_can_turn_it_off_without_a_yes(self):
+        self.assertIs(cfg.load_defaults()["nest.enabled"], True)
+        with tempfile.TemporaryDirectory() as tmp:
+            data, project = Path(tmp) / "data", Path(tmp) / "project"
+            data.mkdir()
+            (project / ".claude").mkdir(parents=True)
+            (project / ".claude" / "orchestra.json").write_text('{"nest.enabled": false}')
+            loaded = cfg.load(data, project, environ={})
+            self.assertIs(loaded["values"]["nest.enabled"], False)
+            self.assertNotIn("nest.enabled", loaded["pending"])
+
+    def test_the_rules_send_all_work_to_leads(self):
+        text = conduct.rules(cfg.load_defaults())
+        for needed in ("Every piece of work you hand out goes to a Lead", "one-off jobs too", "nest lead-brief",
+                       "nest.md"):
+            self.assertIn(needed, text)
+        for gone in ("One nested session per", "Brief for each nested session", "[orchestra: conductor-started",
+                     "by the pattern"):
+            self.assertNotIn(gone, text)
+
+    def test_a_unit_skill_runs_in_the_lead(self):
+        routine = {"name": "r", "unit": "release", "unit_skill": "/ship", "build_routine": "main"}
+        text = conduct.rules(cfg.load_defaults(), routine)
+        for needed in ("Each release's session is its Lead", "review gate", "Drafters only edit files (they have no shell)",
+                       "Each release's Lead runs /ship first"):
+            self.assertIn(needed, text)
+        self.assertNotIn("<TASK>", text)
 
 
 if __name__ == "__main__":
