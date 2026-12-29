@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AppShell, Select, SideNav, TabBar, useTheme, type NavItem, type Theme } from '@ink/react'
+import { api } from './api'
 import { EMBEDDED, keep, useProject } from './project'
 import { go, useRoute } from './router'
 import { Feedback } from './views/Feedback'
@@ -21,6 +22,14 @@ export function App() {
   const [theme, setTheme] = useTheme()
   const [chosen, setChosen] = useState<string | null>(null)
   const project = useProject(chosen)
+  // Open on its own, the page keeps asking: a server no page has asked for 30 seconds may lose its address to another
+  // session's. Never framed: the hub's server would not stop for idleness. (App is drawn only with a key.)
+  useEffect(() => {
+    if (EMBEDDED) return
+    const ctl = new AbortController()
+    const timer = setInterval(() => { api('api/projects', ctl.signal).catch(() => {}) }, 10_000)
+    return () => { clearInterval(timer); ctl.abort() }
+  }, [])
   const view = NAV.some(n => n.id === route.view) ? route.view : 'specs'
   const select = (id: string) => go(id)
 

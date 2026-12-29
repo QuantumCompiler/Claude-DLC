@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.12.0
+
+- **A short, lasting address for the app opened on its own:** `http://127.0.0.1:47832/compass`. Run `/compass:info open`: the first open in each browser goes through a one-time link, and after that the short address works there, also in later sessions. The key is no longer in the address.
+- A bare `page_server.py` now needs a data folder (`--data` or `CLAUDE_PLUGIN_DATA`) and no longer prints the key.
+- A preview is at `/compass`. The page in the hub works as before.
+
 ## 1.11.0
 
 - **The hub shows Compass's own page**, in place of the simple one: Specs, Research, Feedback, Strategy and Launch, read only. The version, commands and routines are in `/compass:info`.

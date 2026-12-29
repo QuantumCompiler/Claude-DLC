@@ -1,5 +1,5 @@
 """page_server.py: the server of Compass's own page."""
-import http.client, json, os, pathlib, stat, subprocess, sys, tempfile, unittest
+import http.client, json, os, pathlib, socket, stat, subprocess, sys, tempfile, unittest
 from urllib.parse import quote
 
 PLUGIN = pathlib.Path(__file__).resolve().parents[1]
@@ -43,7 +43,7 @@ class Base(unittest.TestCase):
                                      stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         self.addCleanup(self.stop)
         line = json.loads(self.proc.stdout.readline())
-        self.port, self.token, self.url = line['port'], line['token'], line['url']
+        self.port, self.token, self.url = line['port'], line.get('token', ''), line['url']  # no key at the lasting address
 
     def stop(self):
         if self.proc.poll() is None:
@@ -134,7 +134,7 @@ class Requests(Base):
         self.assertEqual(self.get('/api/nothing')[0], 404)
 
     def test_page_and_its_rules(self):
-        status, headers, body = self.ask('/', token='')
+        status, headers, body = self.ask('/compass', token='')
         self.assertEqual(status, 200)
         self.assertIn(f'content="{self.token}"', body.decode())
         self.assertNotIn('__BUILD__', body.decode())
@@ -152,16 +152,22 @@ class Requests(Base):
 
     def test_a_missing_page_is_a_404(self):
         (self.tmp / 'dist/index.html').unlink()
-        self.assertEqual(self.ask('/')[0], 404)
+        self.assertEqual(self.ask('/compass')[0], 404)
 
 
 class Modes(Base):
     def test_without_a_mode_the_page_needs_the_link(self):
-        self.start([])
-        self.assertIn(f'?t={self.token}', self.url)
-        self.assertNotIn(self.token, self.ask('/', token='')[2].decode())
-        self.assertNotIn(self.token, self.ask('/?t=wrong', token='')[2].decode())
-        self.assertIn(self.token, self.ask(f'/?t={self.token}', token='')[2].decode())
+        with socket.socket() as s:
+            s.bind(('127.0.0.1', 0))
+            port = s.getsockname()[1]
+        self.start(['--data', str(self.tmp / 'data'), '--port', str(port)])
+        token = json.loads((self.tmp / 'data/app.json').read_text())['token']
+        self.assertNotIn(token, self.url)
+        for path in ('/compass', f'/compass?t={token}'):
+            self.assertNotIn(token, self.ask(path, token='')[2].decode())
+        self.assertEqual(self.ask(f'/?t={token}', token='')[0], 302)
+        link = self.url[self.url.index('/?k='):]
+        self.assertIn(token, self.ask(link, token='')[2].decode())
 
     def test_here_is_the_given_folder(self):
         self.start(['--preview', '0', '--cwd', str(self.root)])

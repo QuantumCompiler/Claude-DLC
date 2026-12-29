@@ -10,7 +10,9 @@ import { App } from './App'
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>
     {TOKEN ? <App /> : (
-      <EmptyState title="This page has no key">Open it from the hub, or with the link its server prints.</EmptyState>
+      <EmptyState title="This page has no key">
+        Run "/compass:info open" in Claude Code. After that, this address works in this browser.
+      </EmptyState>
     )}
   </StrictMode>,
 )

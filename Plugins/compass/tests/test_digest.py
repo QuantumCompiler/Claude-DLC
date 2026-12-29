@@ -310,11 +310,16 @@ SERVING = ('from http.server import ThreadingHTTPServer', 'from urllib.parse imp
            'from ink_server import http as ink_http')
 
 
+# What address.py needs: the same listener, and one call to the server already at the app's port on 127.0.0.1.
+ADDRESS = ('import http.client', 'import urllib.request', 'from http.server import ThreadingHTTPServer')
+ALLOWED = {'page_server.py': SERVING, 'address.py': ADDRESS}
+
+
 def network_imports(script, text):
     """The import lines of a script (its path inside scripts/) that name a network module and are not allowed it."""
     found = [line for line in text.split('\n')
              if re.match(r'\s*(import|from)\s+.*\b(urllib|http|socket|requests|ssl|ftplib|smtplib)\b', line)]
-    return [line for line in found if not (script == 'page_server.py' and line.split('#')[0].rstrip() in SERVING)]
+    return [line for line in found if line.split('#')[0].rstrip() not in ALLOWED.get(script, ())]
 
 
 class NoWeb(unittest.TestCase):
@@ -339,6 +344,13 @@ class NoWeb(unittest.TestCase):
             self.assertEqual(network_imports('page_server.py', line + '\n'), [line], line)
         for line in SERVING:
             self.assertEqual(network_imports('compass.py', line + '\n'), [line], line)
+
+    def test_the_address_may_import_only_what_it_asks_and_listens_with(self):
+        for line in ('import socket', 'import ssl', 'from urllib.parse import urlparse', 'import requests'):
+            self.assertEqual(network_imports('address.py', line + '\n'), [line], line)
+        for line in ('import http.client', 'import urllib.request'):
+            for script in ('page_server.py', 'compass.py'):
+                self.assertEqual(network_imports(script, line + '\n'), [line], (script, line))
 
     def test_research_says_what_it_needs_and_keeps_queries_general(self):
         text = (K / 'skills/run/references/research.md').read_text()
