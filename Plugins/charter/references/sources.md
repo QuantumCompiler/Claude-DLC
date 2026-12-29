@@ -40,7 +40,7 @@ Results from Jira's own REST search have the same fields and are accepted too (`
 | Needs a decision, split first | Labels |
 | Type and priority | The issue type; the priority's name unless it is a quiet one |
 | Build order | Rank: the order of the search results |
-| Body | The description. Jira answers in markdown with each coloured panel flattened to a `## ` heading; `panels` draws those sections as panels again. A body that comes back as HTML is converted first |
+| Body | The description. Jira answers in markdown with each coloured panel flattened to a `## ` heading; `panels` draws those sections as panels again. A body that comes back as HTML, even only inline tags, is converted first. A `/browse/ACM-12` address, here or in an epic's description, shows as its key |
 | Which branch shipped it | As for GitHub: a merged pull request whose commit subject names the key in brackets, `(ACM-12)` |
 
 In the roadmap and the record of finished work, a Jira project names tickets by key: `[ACM-12](https://acme.atlassian.net/browse/ACM-12)` and a heading ending `(ACM-12)`.
