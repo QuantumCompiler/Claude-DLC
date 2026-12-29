@@ -8,6 +8,9 @@ starts.py. The steps are in skills/conduct/references/nest.md.
 The files are in the data folder, never in a repository: leads/<project key>/<plugin>/handover.md and jobs.jsonl (one
 JSON object per job). A file that cannot be read or parsed makes the command fail; it is never replaced.
 
+A spare is a Drafter started before it has a job, so that a job added later needs no start. Spares are kept beside the
+jobs, in spares.jsonl, until `hand-over` gives one its first job; until then it has no file area.
+
 Standard library only, Python 3.9 and later. No model calls. The check command given to draft is run by `check`.
 """
 
@@ -47,7 +50,7 @@ CHECK_TIMEOUT = 1800  # seconds
 
 SETTINGS = ("nest.enabled", "nest.conductor_family", "nest.lead_family", "nest.drafter_family", "nest.haiku_kinds",
             "nest.drafter_permission_mode", "nest.max_rounds", "nest.parallel_drafters", "nest.batch_max_jobs",
-            "nest.lead_refresh_percent", "nest.keep_drafters")
+            "nest.lead_refresh_percent", "nest.keep_drafters", "nest.standing_drafters")
 
 # Each action's required options (as argparse names them), and what a refusal of it says to do.
 _NO_DRAFTER, _NO_WORK, _ACCEPT_NOTHING = "Start no Drafter.", "Give this Drafter no work.", "Accept nothing."
@@ -59,6 +62,7 @@ ACTIONS = {
     "add-jobs": (("plugin", "jobs_file"), _NOTHING),
     "next": (("plugin",), _NO_DRAFTER),
     "draft": (("plugin", "job", "area", "source"), _NO_DRAFTER),
+    "spare": (("plugin", "source"), _NO_DRAFTER),
     "started": (("plugin", "job", "session_id", "nested_under", "lead"), _NO_WORK),
     "place": (("plugin", "job", "path", "branch"), _NO_WORK),
     "confirm": (("plugin", "job"), _NO_WORK),
@@ -134,6 +138,46 @@ def load_jobs(path: Path) -> list:
     return jobs
 
 
+def load_spares(path: Path) -> list:
+    """The spares of a spares file, [] when there is none; NestError when it cannot be read or parsed."""
+    spares = []
+    for number, line in enumerate(_read(path).split("\n"), 1):
+        if not line.strip():
+            continue
+        try:
+            one = json.loads(line)
+            if not (isinstance(one["id"], str) and one["state"] in ("open", "used", "dropped")
+                    and isinstance(one["batch"], int)):
+                raise ValueError("not a spare")
+        except (ValueError, KeyError, TypeError) as exc:
+            raise NestError(f"{path} cannot be parsed (line {number}: {exc})") from None
+        spares.append(one)
+    return spares
+
+
+def unused_spares(data_dir, path: Path) -> list:
+    """The spares of one spares file that never got a job, waiting or dropped, each with the folder and Claude Code id
+    its mark names. A spare that was given a job is that job's Drafter and is left out."""
+    found = []
+    for one in load_spares(path):
+        if one["state"] == "used":
+            continue
+        marks = drafter.marks_for(data_dir, one["id"])
+        if len(marks) == 1:
+            one = {**one, "cli": marks[0]["session"]}
+            if isinstance(marks[0].get("cwd"), str):
+                one["root"] = marks[0]["cwd"]
+        found.append(one)
+    return found
+
+
+def spare_entries(data_dir, path: Path) -> list:
+    """The started spares with no job, each in the shape of a job, for the cost of their sessions only."""
+    return [{"id": one["id"], "state": "todo", "batch": one["batch"], "task": "A spare Drafter with no job",
+             "drafters": [one], **{key: one[key] for key in ("lead", "lead_cli") if key in one}}
+            for one in unused_spares(data_dir, path) if one.get("session")]
+
+
 def _now() -> str:
     """The time a start is recorded with."""
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -163,6 +207,13 @@ class Store:
         folder = Path(data_dir) / "leads" / project_key.identify(project)["key"] / plugin
         self.jobs_file = folder / "jobs.jsonl"
         self.handover_file = folder / "handover.md"
+        self.spares_file = folder / "spares.jsonl"
+
+    def spares(self) -> list:
+        return load_spares(self.spares_file)
+
+    def save_spares(self, spares: list) -> None:
+        _write(self.spares_file, "".join(json.dumps(one) + "\n" for one in spares))
 
     def load(self) -> list:
         return load_jobs(self.jobs_file)
@@ -194,8 +245,11 @@ def _current(job: dict) -> dict:
 
 
 def _all_drafters(folder: Path) -> list:
-    """Every Drafter record of one project's jobs files, of every plugin; NestError when a file cannot be read."""
-    return [d for path in sorted(folder.glob("*/jobs.jsonl")) for job in load_jobs(path) for d in job["drafters"]]
+    """Every Drafter record of one project's jobs files, of every plugin, and every spare that has no job; NestError
+    when a file cannot be read."""
+    held = [d for path in sorted(folder.glob("*/jobs.jsonl")) for job in load_jobs(path) for d in job["drafters"]]
+    data_dir = folder.parent.parent  # <data>/leads/<project key>
+    return held + [one for path in sorted(folder.glob("*/spares.jsonl")) for one in unused_spares(data_dir, path)]
 
 
 def _app_state(app_id) -> str | None:
@@ -829,7 +883,10 @@ class Nest:
             given = json.loads(Path(self.args.jobs_file).read_text(encoding="utf-8"))
             entries, words = given["jobs"], given["user_words"]
             permissions = given.get("permissions") or []
-            if not (isinstance(entries, list) and entries and isinstance(words, str)
+            if entries == []:
+                raise ValueError("no job is listed: a Lead is briefed with at least one, so that its first turn opens "
+                                 "a Drafter")
+            if not (isinstance(entries, list) and isinstance(words, str)
                     and isinstance(permissions, list) and all(isinstance(p, str) for p in permissions)):
                 raise ValueError("jobs, user_words or permissions has the wrong shape")
             new = [self._entry(plugin, entry) for entry in entries]
@@ -913,8 +970,9 @@ class Nest:
               "stands.")
         print()
         print("\n".join([
-            "The Conductor added these jobs to your batch. Run `jobs`: each is listed there. Take them with `next`, "
-            "like the jobs of your brief.", "",
+            "The Conductor added these jobs to your batch. Run `jobs`: each is listed there, and so is a spare "
+            "Drafter. Take them with `next`, like the jobs of your brief, and give each to a free Drafter, a spare or "
+            "an accepted one, with `hand-over`, on a new branch from the current base: no start is needed.", "",
             "Jobs:", *self._job_lines(added), "", *self._words_lines(words), "",
             "Permissions: those of your brief; this message allows nothing new. Before merging a job they do not "
             "cover, ask the Conductor."]))
@@ -984,10 +1042,26 @@ class Nest:
         ]
         lines += [*self._job_lines(jobs), "", *self._words_lines(words), "", "Permissions:"]
         lines += [f"- {p}" for p in permissions] or ["None: merge nothing."]
+        lines += ["", self._drafters_line(jobs)]
         command = f'python3 "{COMMAND}" --data "{self.data_dir}" --project "{self.project}" nest'
         lines += ["", f"Handover file: {store.handover_file}", f"Jobs file: {store.jobs_file}",
                   f"Command prefix: {command}"]
         return "\n".join(lines)
+
+    def _drafters_line(self, jobs: list) -> str:
+        """The Drafters a briefed Lead opens on its first turn; NestError when that would be none. With
+        nest.keep_drafters no accepted Drafter takes a later job, so the spares are opened besides the jobs' own."""
+        waiting = [job for job in jobs if job["state"] in ("todo", "running")]
+        own = min(len(waiting), self.values["nest.parallel_drafters"], self.job_limit()[0])
+        standing = self.values["nest.standing_drafters"]
+        spares = standing if self.values["nest.keep_drafters"] else max(0, standing - own)
+        if not own + spares:
+            raise NestError("this brief would start a Lead without a Drafter: none of its jobs is waiting, and "
+                            "nest.standing_drafters is 0")
+        parts = [f"one for each of {own} of the jobs above (`draft`)"] if own else []
+        if spares:
+            parts.append(f"{spares} spare with no job yet (`spare --from <base branch>`)")
+        return f"Drafters: open these on your first turn, as the rules file says: {' and '.join(parts)}."
 
     def next(self) -> int:
         store = self.store()
@@ -1097,6 +1171,51 @@ class Nest:
                           "permission_mode": self.values["nest.drafter_permission_mode"], "use_worktree": True,
                           "source_branch": args.source, "branch_name": slug, "prompt": prompt}, indent=2))
         return 0
+
+    def spare(self) -> int:
+        """Add a Drafter that has no job and print how to start it. It has no file area until `hand-over`."""
+        self.require_gate()
+        store = self.store()
+        jobs = store.load()
+        batch = _batch(jobs)
+        if not batch:
+            raise NestError(f"no Lead of {store.plugin} has been briefed here")
+        spares = store.spares()
+        waiting = [one["id"] for one in spares if one["state"] == "open" and one["batch"] == batch]
+        most = self.values["nest.standing_drafters"]
+        if len(waiting) >= most:
+            raise NestError(f"{', '.join(waiting) or 'no spare'} is waiting (nest.standing_drafters {most})")
+        _, main = _trees(str(self.project))
+        source = self.args.source
+        try:
+            _rev(main, "refs/heads/" + source)
+        except NestError:
+            raise NestError(f"{source!r} is not a local branch of {main}") from None
+        number = len(spares) + 1
+        while drafter.marks_for(self.data_dir, f"spare-{store.plugin}-{number}"):
+            number += 1
+        one = {"id": f"spare-{store.plugin}-{number}", "state": "open", "batch": batch, "from": source, "main": main,
+               "title": titles.spare(store.plugin, number)}
+        _record_lead(one)
+        model = models.approved(self.data_dir)[self.values["nest.drafter_family"]]
+        prompt = "\n".join([
+            drafter.SENTINEL, f"job: {one['id']}", "",
+            "Your file area is set after you start, and the work message names it.",
+            'There is no work yet: call no tool. Reply "ready" and end your turn; the work comes in a message.'])
+        store.save_spares([*spares, one])
+        slug = re.sub(r"[^a-z0-9]+", "-", f"{store.plugin}-{one['id']}".lower()).strip("-")
+        print(json.dumps({"title": one["title"], "model": model,
+                          "permission_mode": self.values["nest.drafter_permission_mode"], "use_worktree": True,
+                          "source_branch": source, "branch_name": slug, "prompt": prompt}, indent=2))
+        return 0
+
+    def _spare_named(self, store: Store, jobs: list) -> tuple:
+        """(every spare, the one --job names) when it names no job; (None, None) otherwise."""
+        if any(job["id"] == self.args.job for job in jobs):
+            return None, None
+        spares = store.spares()
+        one = next((s for s in spares if s["id"] == self.args.job and s["state"] != "used"), None)
+        return (spares, one) if one else (None, None)
 
     def _qa_of(self, name: str, job: dict, main: str) -> dict | None:
         """The QA a routine asks of a job's Drafters; None when its review gate does not list it."""
@@ -1226,28 +1345,37 @@ class Nest:
                 self._write_mark({**mark, "areas": [], "tools": [], **had})
 
     def hand_over(self) -> int:
-        """Give an accepted Drafter's session the Lead's next job, in the folder it has, on the new branch the Lead
-        made there. Every check comes before anything is written."""
+        """Give a free Drafter's session the Lead's next job, in the folder it has, on the new branch the Lead made
+        there: an accepted Drafter, or a spare, which is checked as `place` checks one. Every check comes before
+        anything is written."""
         args = self.args
         self.require_gate()
-        if self.values["nest.keep_drafters"]:
-            raise NestError("nest.keep_drafters is on: a new job gets a new Drafter")
         store = self.store()
         jobs, job = store.find(args.job)
         session = args.session_id
+        spares = store.spares()
+        spare = next((s for s in spares if s.get("session") == session and s["state"] != "used"), None)
+        if spare is None and self.values["nest.keep_drafters"]:
+            raise NestError("nest.keep_drafters is on: a new job gets a new Drafter, or a spare that has had none")
         planned = self._planned(store, jobs, job)
         one = planned["record"]
 
         mine = [(j, d) for j in jobs for d in j["drafters"] if d.get("session") == session]
-        if not mine:
+        if not (mine or spare):
             raise NestError(f"{session} is not a Drafter of {store.plugin} here")
-        if sum(1 for d in _all_drafters(store.jobs_file.parent.parent) if d.get("session") == session) != len(mine):
+        known = sum(1 for d in _all_drafters(store.jobs_file.parent.parent) if d.get("session") == session)
+        if known != len(mine) + (1 if spare else 0):
             raise NestError(f"{session} is also another plugin's Drafter")
-        unfit = [d for _, d in mine if d["state"] != "accepted" or d.get("closed")]
-        if unfit:
-            raise NestError(f"only an accepted Drafter takes another job, and {unfit[0]['id']} is "
-                            f"{'closed to more work' if unfit[0].get('closed') else unfit[0]['state']}")
-        before, last = max(mine, key=lambda found: found[1].get("handed", 0))
+        if spare:
+            if spare["state"] != "open":
+                raise NestError(f"{spare['id']} is {spare['state']}")
+            before, last = spare, spare
+        else:
+            unfit = [d for _, d in mine if d["state"] != "accepted" or d.get("closed")]
+            if unfit:
+                raise NestError(f"only an accepted Drafter takes another job, and {unfit[0]['id']} is "
+                                f"{'closed to more work' if unfit[0].get('closed') else unfit[0]['state']}")
+            before, last = max(mine, key=lambda found: found[1].get("handed", 0))
         own = _own_session()
         if before["batch"] != _batch(jobs) or job["batch"] != _batch(jobs) or (
                 own and before.get("lead_cli") and before["lead_cli"] != own):
@@ -1261,22 +1389,36 @@ class Nest:
         if percent is None and limit < 100 and len(mine) >= FEW_JOBS:
             raise NestError(f"the Drafter has had {len(mine)} jobs and its context was not given: start a new Drafter")
 
-        path, cli = last.get("root"), last.get("cli")
-        if not (isinstance(path, str) and os.path.isdir(path) and isinstance(cli, str) and cli):
-            raise NestError(f"the worktree or the session of {last['id']} is not there")
+        if spare:  # it has no record of its folder: its one mark names it, as in place
+            marks = drafter.marks_for(self.data_dir, spare["id"])
+            if len(marks) != 1:
+                raise NestError(f"{len(marks) or 'no'} sessions are marked for {spare['id']}")
+            mark = marks[0]
+            if mark["areas"]:
+                raise NestError(f"the mark of {spare['id']} already has a file area")
+            cwd = mark.get("cwd")
+            if not (isinstance(cwd, str) and os.path.isabs(cwd) and os.path.isdir(cwd)):
+                raise NestError(f"the worktree of {spare['id']} is not there")
+            path, cli = os.path.realpath(cwd), mark["session"]
+        else:
+            path, cli = last.get("root"), last.get("cli")
+            if not (isinstance(path, str) and os.path.isdir(path) and isinstance(cli, str) and cli):
+                raise NestError(f"the worktree or the session of {last['id']} is not there")
         if _app_gone(session) or not self._match_app(session, cli, path):
             raise NestError(f"the app is not seen to still have the session {session}")
-        try:
-            mark = drafter.read_mark(self._mark_file(cli))
-        except (OSError, ValueError):
-            raise NestError(f"the mark of {last['id']}'s session cannot be read") from None
+        if not spare:
+            try:
+                mark = drafter.read_mark(self._mark_file(cli))
+            except (OSError, ValueError):
+                raise NestError(f"the mark of {last['id']}'s session cannot be read") from None
         if mark["session"] != cli or mark.get("bench_run") is not None or mark.get("cap_usd") is not None:
             raise NestError(f"the mark of {last['id']}'s session is not a nested Drafter's")
 
         top, main = _trees(path)
         if top != path or main != one["main"] or path == main or path not in _worktrees(main):
             raise NestError(f"{path} is not a worktree of {one['main']} apart from its main checkout")
-        self._require_committed(main, last)
+        if not spare:  # a spare has changed nothing
+            self._require_committed(main, last)
         branch = _branch_of(path)
         if branch != args.branch or branch == "HEAD":
             raise NestError(f"{path} is on the branch {branch}, not {args.branch}")
@@ -1301,8 +1443,10 @@ class Nest:
         if len(names) > MOST_IGNORED:
             raise NestError(f"{area} holds more than {MOST_IGNORED} files git ignores: choose a smaller area")
 
+        # a spare's first job counts its session from the start
         one.update(session=session, area=area, root=path, branch=branch, ignored=_hashes(path, names), cli=cli,
-                   marked=cli, areas=[area], handed=last.get("handed", 0) + 1, since=_now())
+                   marked=cli, areas=[area], handed=0 if spare else last.get("handed", 0) + 1,
+                   since=(spare.get("since") if spare else None) or _now())
         one["baseline"]["work"] = _snapshot(path)
         if before.get("lead"):
             job["lead"] = before["lead"]
@@ -1310,6 +1454,9 @@ class Nest:
         job["failed_checks"] = 0
         self._add_record(jobs, job, planned)
         self._release(path, cli)
+        if spare:  # first, so that a failure between the two leaves a spare that takes no job
+            spare.update(state="used", job=one["id"])
+            store.save_spares(spares)
         store.save(jobs)
         kept = {key: value for key, value in mark.items() if key != "released"}
         activity = f"{store.plugin}:{one['activity']}"
@@ -1434,9 +1581,40 @@ class Nest:
         if job["state"] == "running" and not any(d["state"] == "open" for d in job["drafters"]):
             job["state"] = "todo"
 
+    def _started_spare(self, store: Store, jobs: list, spares: list, one: dict) -> int:
+        """Record a spare's session. Jobs of the batch with no Lead on record learn who the Lead is."""
+        args = self.args
+        if one["state"] != "open":
+            raise NestError(f"{one['id']} is {one['state']}")
+        if one.get("session") and one["session"] != args.session_id:
+            raise NestError(f"{one['id']} already has the session {one['session']}")
+        if not one.get("session") and any(d.get("session") == args.session_id
+                                          for d in _all_drafters(store.jobs_file.parent.parent)):
+            raise NestError(f"{args.session_id} is another Drafter's session")
+        one["session"], one["lead"] = args.session_id, args.lead
+        one.setdefault("since", _now())
+        _record_lead(one)
+        if args.nested_under != args.lead:
+            one["state"] = "dropped"
+            store.save_spares(spares)
+            raise NestError(f"the session is nested under {args.nested_under}, not under this Lead: {one['id']} is "
+                            "dropped")
+        store.save_spares(spares)
+        for job in jobs:
+            if job["batch"] == one["batch"] and not job.get("lead"):
+                job["lead"] = args.lead
+                if not job.get("lead_cli"):
+                    _record_lead(job)
+        store.save(jobs)
+        print(f"Recorded: {one['id']} is session {args.session_id}, a spare with no job yet.")
+        return 0
+
     def started(self) -> int:
         args = self.args
         store = self.store()
+        spares, spare = self._spare_named(store, store.load())
+        if spare:
+            return self._started_spare(store, store.load(), spares, spare)
         jobs, job = store.find(args.job)
         one = _current(job)
         if one.get("session") and one["session"] != args.session_id:
@@ -1575,11 +1753,20 @@ class Nest:
         print(f"Accepted: {one['id']}. Job {job['id']} is {job['state']}.")
         if self.values["nest.keep_drafters"]:
             print("Its session is left open (nest.keep_drafters): do not archive or hand it over. A new job gets a new "
-                  "Drafter.")
+                  "Drafter, or a spare that has had none.")
         return 0
 
     def drop(self) -> int:
         store = self.store()
+        spares, spare = self._spare_named(store, store.load())
+        if spare:
+            if spare["state"] != "open":
+                raise NestError(f"{spare['id']} is {spare['state']}")
+            spare["state"] = "dropped"
+            store.save_spares(spares)
+            self.take_figures(spare_entries(self.data_dir, store.spares_file))
+            print(f"Dropped: {spare['id']}, a spare with no job.")
+            return 0
         jobs, job = store.find(self.args.job)
         one = _current(job)
         self._close_mark(one)
@@ -1621,13 +1808,18 @@ class Nest:
         return 0
 
     def jobs(self) -> int:
-        jobs = self.store().load()
+        store = self.store()
+        jobs = store.load()
         if not jobs:
             print("No jobs.")
         for job in jobs:
             made = ", ".join(f"{d['id']} {d['state']}" + (f" {d['session']}" if d.get("session") else "")
                              for d in job["drafters"])
             print(f"{job['id']}  {_state_words(job)}  {job.get('activity', '')}  Drafters: {made or 'none'}")
+        for one in unused_spares(self.data_dir, store.spares_file):
+            if one["state"] == "open" and one["batch"] == _batch(jobs):
+                where = f" in {one['root']}" if one.get("root") else ""
+                print(f"Spare: {one['id']} {one.get('session') or 'not started'}{where}: no job yet")
         return 0
 
     def retitle(self) -> int:
@@ -1650,11 +1842,14 @@ class Nest:
         """The sessions that may be archived, then the ones to keep: archiving a Drafter's session may give up its
         worktree and branch. A session the app shows as archived or deleted is in neither: its folder may be another's
         now. The sessions that can take the next job are kept, as many as may work at once. With nest.keep_drafters
-        none is offered."""
-        jobs = self.store().load()
+        none is offered. A spare with no job is kept while its batch is the latest, and offered once it is dropped or a
+        later Lead was briefed."""
+        store = self.store()
+        jobs = store.load()
         batch = _batch(jobs)
         ran = [job for job in jobs if job.get("ran") == batch]
-        self.take_figures(ran)  # before the Lead archives them
+        # before the Lead archives them
+        self.take_figures(ran + spare_entries(self.data_dir, store.spares_file))
         # One session may hold several jobs: it is archived only when every one of them is safe, and listed once.
         sessions = dict.fromkeys(d["session"] for job in ran for d in job["drafters"] if d.get("session"))
         archive, keep, free = [], [], []
@@ -1681,6 +1876,16 @@ class Nest:
         for _, last in free[:max(1, self.values["nest.parallel_drafters"])]:
             archive.remove(last["session"])
             keep.append((last, "it takes the next job (hand-over)"))
+        for one in unused_spares(self.data_dir, store.spares_file):
+            session = one.get("session")
+            if not session or _app_state(session) in ("archived", "gone"):
+                continue
+            if self.values["nest.keep_drafters"] and (one["state"] == "dropped" or one["batch"] != batch):
+                keep.append((one, "nest.keep_drafters is on: Drafter sessions are left open"))
+            elif one["state"] == "open" and one["batch"] == batch:
+                keep.append((one, "a spare with no job yet: it takes a later one (hand-over)"))
+            else:
+                archive.append(session)
         print(json.dumps(archive))
         for one, why in keep:
             print(f"Keep: {one['id']} {one['session']} (branch {one.get('branch', 'unknown')}): {why}")
