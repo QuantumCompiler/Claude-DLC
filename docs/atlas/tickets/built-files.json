@@ -1,9 +1,9 @@
 {
- "plugin": "0.7.2",
- "commit": "539fe1b35a791c86aff62187ef73625872e31e0f",
- "sources": "fd75a2c13dee19d94293f86f74f46ec43fa5609429eaa8c3284274520bf2a218",
+ "plugin": "0.7.3",
+ "commit": "2e21abc03af207382027dbca577ca8865f465949",
+ "sources": "4b25ee9dd70f77de4f52ce026dbed643e50711c684d2e2be62102e862e16c33a",
  "summary": {
-  "closed": 113,
+  "closed": 114,
   "total": 142,
   "building": "Foundry Pentest 1.0",
   "needs_you": 0
