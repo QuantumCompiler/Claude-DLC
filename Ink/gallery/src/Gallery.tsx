@@ -265,6 +265,9 @@ const MARKDOWN_SAMPLE = `# A review skill
 ## Investigate
 
 - Read **every** changed file, and the \`tests\` beside it
+  - Start with the diff
+  - Then the callers
+    - Across layers too
 - Follow *each* call across layers; see [the docs](https://example.com/docs)
 - A link like [this](javascript:alert) stays text
 

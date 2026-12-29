@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.115.1
+
+- **The app is built with Ink 0.17.0,** where Markdown draws nested bullets nested instead of flat. Orchestra's pages do not use Markdown, so nothing you see changes.
+
 ## 0.115.0
 
 - **Autonomous Mode, per project** (`orchestra.py autonomous`, or ask through `/orchestra:create`). Four stops, all ticked at first: spending over a limit, can't be undone, leaves your control, merging and releasing. A ticked stop holds its gate at Ask at least; an unticked one lowers Ask to Warn. Saved gate settings are never changed. It is off until you turn it on; turning it on, unticking a stop, raising the limit, and turning it off where that lets more through need your yes, and each change is kept in the record of your yeses.
