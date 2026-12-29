@@ -723,6 +723,12 @@ class Nest:
         if reason is not None:
             raise NestError(f"the Drafter gate is off ({reason})")
 
+    def release_stop(self) -> str:
+        """Why no new ticket is taken (Autonomous Mode's release limit), or "" to go on."""
+        from . import gates  # late: only taking a ticket needs it
+
+        return gates.release_stop(self.data_dir, self.project, self.values, "a new ticket", _own_session() or "")
+
     def confirmed(self, store: Store, jobs: list, job: dict) -> tuple:
         """(the current Drafter, its mark). Once confirmed, anything but that one mark closes it to more work."""
         one = _current(job)
@@ -1093,6 +1099,10 @@ class Nest:
         if _full(jobs, job, limit):
             print(f"No next job: this Lead has taken {_taken(jobs)} jobs ({why}). Report what is left: {left}.")
             return 1
+        stopped = self.release_stop()
+        if stopped:
+            print(f"No next job: {stopped}. Waiting: {left}.")
+            return 1
         if _record_lead(job):
             store.save(jobs)
         print(json.dumps({key: job[key] for key in ("id", "task", "ticket", "name", "activity", "done") if key in job}))
@@ -1450,6 +1460,9 @@ class Nest:
         if len(names) > MOST_IGNORED:
             raise NestError(f"{area} holds more than {MOST_IGNORED} files git ignores: choose a smaller area")
 
+        stopped = self.release_stop()  # last, so a yes is used up only by a hand-over that is made
+        if stopped:
+            raise NestError(stopped)
         # a spare's first job counts its session from the start
         one.update(session=session, area=area, root=path, branch=branch, ignored=_hashes(path, names), cli=cli,
                    marked=cli, areas=[area], handed=0 if spare else last.get("handed", 0) + 1,

@@ -14,8 +14,12 @@ user's yes: from their own terminal, or recorded from their message or answer li
 While the mode is on, an agent decides a clear choice itself and records it (`choice_rule` says which). The choices are
 entries of the same record, added to and never changed; `choices` reads them.
 
+The limit is for one release's cost over all of its sessions (release_budget.py); starting a new release starts the
+count again, so it takes the user's yes too.
+
 `orchestra.py autonomous status | plan | on | off | tick <stop> | untick <stop> | limit <dollars>`,
-`orchestra.py autonomous choice add --file <json> | choice list`.
+`orchestra.py autonomous choice add --file <json> | choice list`,
+`orchestra.py autonomous release [show] | release start --name <name>`.
 
 Standard library only. No model calls.
 """
@@ -39,7 +43,7 @@ STOP_GATES = {"spending": ("budget",), "irreversible": ("destructive",), "outwar
 _GATE_NAMES = {"budget": "Budget", "destructive": "Destructive", "outward": "Outward", "mr": "Merging"}
 DEFAULT_LIMIT = 50  # whole dollars a release
 SOURCE = "autonomous mode"
-ACTIONS = ("status", "plan", "on", "off", "tick", "untick", "limit", "choice")
+ACTIONS = ("status", "plan", "on", "off", "tick", "untick", "limit", "choice", "release")
 COMMAND = Path(__file__).resolve().parents[1] / "orchestra.py"
 CHOICE_KEYS = ("t", "project", "ticket", "chosen", "others", "why", "session", "app_session")
 
@@ -202,8 +206,10 @@ def summary(loaded: dict, mode: State) -> str:
     values = overlay(loaded["values"], mode)[0]
     ticked = [STOP_NAMES[s] for s in mode.stops]
     lines = [f"Autonomous Mode on. Stops ticked: {', '.join(ticked) or 'none'}.",
-             f"Release limit ${mode.limit_usd}: kept and shown; Orchestra does not yet total a release's cost or "
-             "stop at it."]
+             f"Release limit ${mode.limit_usd}{' (the suggested amount)' if mode.limit_usd == DEFAULT_LIMIT else ''}, "
+             "over all of a release's sessions: at the limit, or when the cost cannot be read, "
+             + ("no new session, stage or ticket starts until you say; work already running finishes."
+                if "spending" in mode.stops else "it is logged and work goes on (spending is unticked).")]
     if not ticked:
         lines.append("No stop is ticked: spending, actions that can't be undone, things that leave your control, "
                      "and merging and releasing are no longer stops. Only a gate you set to Block, a `deny` choice "
@@ -417,8 +423,47 @@ def _choice(data_dir, project, value, file, environ) -> tuple[int, str]:
     return 0, f"Recorded the choice: {entry['chosen']} (ticket {entry['ticket']})."
 
 
+def _release(data_dir, project, value, name, environ) -> tuple[int, str]:
+    """`release`: the current release's cost, or `release start`, which starts the count again and takes a yes."""
+    from . import gates, release_budget
+
+    if value in (None, "show"):
+        return 0, release_budget.listing(release_budget.figures(data_dir, project))
+    if value != "start":
+        raise Refused("use release, or release start --name <name>")
+    name = " ".join(str(name or "").split())
+    if not name:
+        raise Refused("release start takes --name, what the release is called")
+    current = state(data_dir, project)
+    if not current.on:
+        raise Refused("Autonomous Mode is off for this project: turn it on first")
+    key, common = _who(project)
+    session = environ.get("CLAUDE_CODE_SESSION_ID", "")
+    how = "terminal" if _from_users_terminal(environ) else "session"
+    if how == "session":
+        before = release_budget.current(data_dir, project)
+        ident = gates._ident("autonomous", json.dumps([key, common, "release", name, list(before)]))
+        ctx = SimpleNamespace(settings=_saved(data_dir, project)["values"], data_dir=data_dir, project=project,
+                              session=session, nested=False)
+        how = _take_yes(ctx, ident)
+        if how is None:
+            decision = gates.Decision("ask", f"it starts a new release, {name!r}, and the count again", "conductor",
+                                      ["Approve once", "Leave it as it is"], "autonomous", ident)
+            gates.record(decision, {"tool": "Bash", "input": {"command": "autonomous release start"}}, ctx)
+            shown = release_budget.words(release_budget.figures(data_dir, project))
+            return 1, (f"Starting release {name!r} starts the count again from zero, with the ${current.limit_usd} "
+                       f"limit. Now {shown}.\n\nNothing was changed: this needs the user's yes. Show them the words "
+                       f"above and ask with 'gate call {ident}' in the question (options: Approve once, Leave it as it "
+                       f"is), or they send: approve {ident}. Then run this command again.")
+    with approvals.locked(data_dir) as (_, add):
+        entry = add({"kind": "release", "key": key, "common": common, "project": str(Path(project).resolve()),
+                     "name": name, "how": how, "session": session})
+    notices.add(f"release:{entry['n']}", f"Orchestra: release {name!r} started; its cost is counted from now.")
+    return 0, f"Release {name!r} started: its cost is counted from now, with a limit of ${current.limit_usd}."
+
+
 def run(data_dir, project, action: str, value=None, stops=None, limit=None, environ=None,
-        file=None) -> tuple[int, str]:
+        file=None, name=None) -> tuple[int, str]:
     """One `autonomous` command: (exit code, what to print)."""
     from . import gates
 
@@ -427,6 +472,8 @@ def run(data_dir, project, action: str, value=None, stops=None, limit=None, envi
     try:
         if action == "choice":
             return _choice(data_dir, project, value, file, environ)
+        if action == "release":
+            return _release(data_dir, project, value, name, environ)
         loaded = _saved(data_dir, project)
         current = state(data_dir, project)
         if action == "status":
