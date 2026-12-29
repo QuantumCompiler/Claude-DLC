@@ -55,6 +55,8 @@ pb = _Lazy("playbook")
 resource = _Lazy("resource")
 stages = _Lazy("stages")
 starts = _Lazy("starts")
+stop_all = _Lazy("stop_all")
+stops = _Lazy("stops")
 
 
 def emit(event: str, **fields) -> None:
@@ -406,6 +408,12 @@ def pre_playbook_agent(ctx: Ctx, ti: dict) -> None:
 
 def _finish_stage(ctx: Ctx, st: dict, text: str, how: str) -> dict:
     """End the pending stage with the agent's final text (inside a pb.update block)."""
+    if (stop_all.marked(ctx.data_dir) or stops.on(ctx.settings)) and stop_all.holds(ctx.data_dir, st.get("project")):
+        # its calls were refused, so what it gave back is not the stage's result: it runs again after Resume
+        mode = st["pending_agent"]["mode"]
+        pb.give_back_pending(st)
+        ctx.log(part="playbook", action="stopped", mode=mode, via=how)
+        return {"mode": mode, "bytes": len(text), "replaced": None, "broken": None}
     out = pb.complete_agent(st, text, ctx.data_dir, ctx.settings["playbook.test_break_draft"], ctx.settings)
     if out["broken"] is not None:
         ctx.log(part="playbook", action="test_broke_draft", files=len(out["broken"]))
@@ -635,6 +643,9 @@ def _touch_session(ctx: Ctx) -> None:
 def pre_automation(ctx: Ctx) -> None:
     """PreToolUse on Agent: the Automation gate (a stage agent outside its windows) and the Concurrency gate's session
     count. The strongest decision wins; a warn is logged and queued for the conductor, and prints nothing."""
+    held = gates.stop_decision(gates.event_of(ctx.payload), ctx)  # Stop everything holds whatever is switched off
+    if held:
+        return deny(gates.deny_reason(held, ctx))
     if gates.switched_off(ctx.settings):
         return
     ctx.nested = gates.is_nested() or gates.is_marked_nested(ctx.data_dir, ctx.session)
@@ -747,6 +758,11 @@ def pre_resource(ctx: Ctx) -> None:
         except Exception:
             _log_error("pre-resource log")
 
+    held = gates.stop_decision(event, ctx) if waited else None  # the stop may have come while it waited
+    if held:
+        if lease:
+            resource.release(mdir, lease)
+        return deny(gates.deny_reason(held, ctx))
     if approved or lease:
         if approved or waited >= 1:
             why = f"waited {waited:g} s for a {cls} slot" if lease else reason
@@ -793,9 +809,12 @@ def release_session(ctx: Ctx) -> None:
 
 def post_question(ctx: Ctx) -> None:
     """The user's real answer to an AskUserQuestion naming `gate call <id>` records a yes."""
-    if gates.switched_off(ctx.settings):
+    if gates.switched_off(ctx.settings) and not stop_all.marked(ctx.data_dir):
         return
     ident = gates.approval_from_question(ctx.payload.get("tool_input") or {}, ctx.payload.get("tool_response"), ctx)
+    if ident and stop_all.resume_by_yes(ctx.data_dir, ident, ctx.project, ctx.session):
+        emit("PostToolUse", additionalContext="Orchestra resumed all autonomous work on the user's yes. Go on.")
+        return
     if ident:
         emit("PostToolUse", additionalContext=f"Orchestra recorded the user's yes to gate call {ident}.")
         return
@@ -808,13 +827,32 @@ def post_question(ctx: Ctx) -> None:
             "reason": ("response: " + repr(ctx.payload.get("tool_response")))[:600]})
 
 
+def _stop_holds(ctx: Ctx) -> bool:
+    """Whether Stop everything holds the folder this session works in."""
+    if not (stop_all.marked(ctx.data_dir) or stops.on(ctx.settings)):
+        return False
+    return stop_all.holds(ctx.data_dir, ctx.project, ctx.payload.get("cwd"))
+
+
 def user_prompt(ctx: Ctx) -> None:
-    """The user's own message `approve <id>` records a yes to a call a gate stopped."""
-    if gates.switched_off(ctx.settings):
+    """The user's own message `approve <id>` records a yes to a call a gate stopped. While Stop everything holds this
+    project, the session is told so and how to resume; the message is never blocked."""
+    stopped = _stop_holds(ctx)
+    off = gates.switched_off(ctx.settings)
+    if off and not stop_all.marked(ctx.data_dir):
         return
-    gates.nested_from_prompt(str(ctx.payload.get("prompt") or ""), ctx)
+    if not off:
+        gates.nested_from_prompt(str(ctx.payload.get("prompt") or ""), ctx)
     ident = gates.approval_from_prompt(str(ctx.payload.get("prompt") or ""), ctx)
     parts = [f"Orchestra recorded your yes to gate call {ident}."] if ident else []
+    if ident and stop_all.resume_by_yes(ctx.data_dir, ident, ctx.project, ctx.session):
+        parts = ["Orchestra resumed all autonomous work on the user's yes."]
+    elif stopped:
+        parts.append(stop_all.words(ctx.data_dir) + " Tell the user this, and take no other step.")
+    if off:
+        if parts:
+            emit("UserPromptSubmit", additionalContext="\n".join(parts))
+        return
     try:  # a plan-limit level newly crossed is told once, to the first session that is prompted
         plan_limit.observe(ctx)
         notice = plan_limit.take_pending(ctx.data_dir)
@@ -861,6 +899,11 @@ def session_start(ctx: Ctx) -> None:
     except Exception:  # flavor is a nicety: it never fails the session
         _log_error("session-start flavor")
     parts.extend(_concurrency_start(ctx))
+    try:
+        if _stop_holds(ctx):
+            parts.append(stop_all.words(ctx.data_dir) + " Tell the user this, and take no other step.")
+    except Exception:
+        _log_error("session-start stop")
     if parts:
         emit("SessionStart", additionalContext="\n\n".join(parts))
 

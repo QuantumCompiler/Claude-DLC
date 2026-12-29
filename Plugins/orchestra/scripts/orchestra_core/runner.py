@@ -29,7 +29,7 @@ import uuid
 from decimal import ROUND_DOWN, Decimal
 from pathlib import Path
 
-from . import cost_gates, ledger, models, qagate
+from . import cost_gates, ledger, models, qagate, stop_all
 from . import playbook as pb
 from .digest import log_event
 
@@ -300,6 +300,9 @@ def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = 
                 with pb.update(data_dir, session) as box:
                     cost_gates.rounds_used_up(box["data"], _settings(data_dir, state), data_dir)
             return state
+        if stop_all.wait(data_dir, state["project"]):  # Stop everything: nothing new starts until Resume
+            continue
+        stops_before = stop_all.count(data_dir)
         nxt = state["next"]
         gate = state.get("gate")
         cap_left = None  # with a cap, what the next headless stage may spend at most
@@ -380,6 +383,8 @@ def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = 
             except Exception as exc:  # whatever went wrong, it was not checked
                 result = qagate._outcome("unchecked", f"QA could not be run: {type(exc).__name__}: {exc}",
                                          state["qa"]["ticket"])
+            if stop_all.cut_short(data_dir, state["project"], stops_before):
+                continue  # not a verdict: QA runs again after Resume
             with pb.update(data_dir, session) as box:
                 st = box["data"]
                 pb.after_qa(st, result)
@@ -394,11 +399,19 @@ def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = 
             with pb.update(data_dir, session) as box:
                 box["data"]["runner_stage"] = {"mode": f"review gate ({who})", "since": pb._now()}
             _log(data_dir, session, action="stage", stage="review", mode="persona gate", agent=who)
+            result, failed = None, None
             try:
                 result = pgate_fn(state, i, data_dir, review_model)
                 with pb.update(data_dir, session) as box:
                     verdict, issues = pb.persona_gate_verdict(box["data"]["pgates"][i], result)
             except (RunnerError, pb.PlaybookError) as exc:
+                failed = exc
+            if stop_all.cut_short(data_dir, state["project"], stops_before):  # neither a verdict nor a failure
+                with pb.update(data_dir, session) as box:
+                    _gate_sessions(box["data"], getattr(failed, "sessions", []) if failed else result.get("sessions"))
+                continue
+            if failed:
+                exc = failed
                 failures += 1
                 with pb.update(data_dir, session) as box:
                     st = box["data"]
@@ -439,9 +452,19 @@ def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = 
                 st["pending_agent"] = {"mode": "review", "headless": True, "gate": True}
                 st["runner_stage"] = {"mode": "review gate", "since": pb._now()}
             _log(data_dir, session, action="stage", stage="review", mode="gate", agent="counsel-review")
+            result, failed = None, None
             try:
                 result = gate_fn(state, data_dir, gate.get("model") or review_model)
             except RunnerError as exc:
+                failed = exc
+            if stop_all.cut_short(data_dir, state["project"], stops_before):  # neither a verdict nor a failure
+                with pb.update(data_dir, session) as box:
+                    st = box["data"]
+                    pb.give_back_pending(st)
+                    _gate_sessions(st, getattr(failed, "sessions", []) if failed else result.get("sessions"))
+                continue
+            if failed:
+                exc = failed
                 failures += 1
                 with pb.update(data_dir, session) as box:
                     st = box["data"]
@@ -489,9 +512,23 @@ def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = 
             log_path = pb.state_run_dir(state, data_dir) / f"agent-{n}-{mode}.err"
             # passed only to run_agent, so that a stand-in takes the five arguments alone
             budget = {"max_budget_usd": cap_left} if cap_left is not None and agent_fn is run_agent else {}
+            text, sid, failed = None, None, None
             try:
                 text, sid = agent_fn(nxt["agent"], prompt, state["project"], review_model, log_path, **budget)
             except RunnerError as exc:
+                failed = exc
+            if stop_all.cut_short(data_dir, state["project"], stops_before):
+                # its calls were refused while stopped: not a result and not a failure, so the stage runs again
+                with pb.update(data_dir, session) as box:
+                    st = box["data"]
+                    pb.give_back_pending(st)
+                    st.setdefault("headless", []).extend(
+                        {"session": s, "stage": STAGE_OF[mode], "mode": mode}
+                        for s in (failed.sessions if failed else [sid]))
+                _log(data_dir, session, action="stopped", mode=mode)
+                continue
+            if failed:
+                exc = failed
                 failures += 1
                 with pb.update(data_dir, session) as box:
                     st = box["data"]

@@ -19,7 +19,8 @@ count again, so it takes the user's yes too.
 
 `orchestra.py autonomous status | plan | on | off | tick <stop> | untick <stop> | limit <dollars>`,
 `orchestra.py autonomous choice add --file <json> | choice list`,
-`orchestra.py autonomous release [show] | release start --name <name>`.
+`orchestra.py autonomous release [show] | release start --name <name>`,
+`orchestra.py autonomous stop | resume | stopped` (Stop everything, every project at once: stop_all.py).
 
 Standard library only. No model calls.
 """
@@ -43,7 +44,7 @@ STOP_GATES = {"spending": ("budget",), "irreversible": ("destructive",), "outwar
 _GATE_NAMES = {"budget": "Budget", "destructive": "Destructive", "outward": "Outward", "mr": "Merging"}
 DEFAULT_LIMIT = 50  # whole dollars a release
 SOURCE = "autonomous mode"
-ACTIONS = ("status", "plan", "on", "off", "tick", "untick", "limit", "choice", "release")
+ACTIONS = ("status", "plan", "on", "off", "tick", "untick", "limit", "choice", "release", "stop", "resume", "stopped")
 COMMAND = Path(__file__).resolve().parents[1] / "orchestra.py"
 CHOICE_KEYS = ("t", "project", "ticket", "chosen", "others", "why", "session", "app_session")
 
@@ -462,6 +463,20 @@ def _release(data_dir, project, value, name, environ) -> tuple[int, str]:
     return 0, f"Release {name!r} started: its cost is counted from now, with a limit of ${current.limit_usd}."
 
 
+def _stop_command(data_dir, project, action: str, environ) -> tuple[int, str]:
+    """`stop` (anyone's), `resume` (the user's) and `stopped`, which shows the stop."""
+    from . import stop_all
+
+    if action == "resume":
+        return stop_all.request_resume(data_dir, project, environ)
+    if action == "stop":
+        how = "terminal" if _from_users_terminal(environ) else "session"
+        stop_all.stop(data_dir, how, environ.get("CLAUDE_CODE_SESSION_ID", ""))
+        return 0, ("Stopped everything: no agent in a project in Autonomous Mode takes a new step; a command already "
+                   f"running finishes. {stop_all.words(data_dir)}")
+    return 0, stop_all.words(data_dir) if stop_all.state(data_dir)["stopped"] else "Nothing is stopped."
+
+
 def run(data_dir, project, action: str, value=None, stops=None, limit=None, environ=None,
         file=None, name=None) -> tuple[int, str]:
     """One `autonomous` command: (exit code, what to print)."""
@@ -470,6 +485,8 @@ def run(data_dir, project, action: str, value=None, stops=None, limit=None, envi
     environ = os.environ if environ is None else environ
     data_dir, project = Path(data_dir), Path(project)
     try:
+        if action in ("stop", "resume", "stopped"):
+            return _stop_command(data_dir, project, action, environ)
         if action == "choice":
             return _choice(data_dir, project, value, file, environ)
         if action == "release":
@@ -481,6 +498,10 @@ def run(data_dir, project, action: str, value=None, stops=None, limit=None, envi
                 "The record of your yeses cannot be trusted for this project, so every stop is held. Turn the mode on "
                 "or off again to record it anew.\n")
             rule = choice_rule(data_dir, project)
+            from . import stop_all
+
+            if stop_all.holds(data_dir, project):
+                lost = stop_all.words(data_dir) + "\n" + lost
             return 0, lost + summary(loaded, current) + (f"\n\n{rule}" if rule else "")
         target = _target(action, current, value, stops, limit)
         if action == "plan":
