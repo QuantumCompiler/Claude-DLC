@@ -13,6 +13,8 @@ For: the person who asks "what can stop me right now?".
 Differs: four columns by effect (Blocks, Asks you, Only warns, Off); a card moves when its mode changes; settings open
 in a side sheet; yeses and decisions are tabs.
 
+**Chosen: A, Switchboard** (the user, 2026-12-28). Orchestra builds it; B is kept for the record.
+
 **Recommended: A.** Rows stay put while you change them, the phone and desktop layouts are the same, and there is room
 for what turning a gate off opens up.
 
