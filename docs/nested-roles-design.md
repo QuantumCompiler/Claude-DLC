@@ -1,6 +1,6 @@
 # Design: three levels (Conductor, Lead, Drafter)
 
-Status: study and design, 2026-12-26 (U19). Tickets 110 and 111 are built, off by default
+Status: study and design, 2026-12-26 (U19). Tickets 110 and 111 are built, on by default
 (`nest.enabled`). The tickets are in the queue, release "Nested roles 1.0" (109 to 115).
 
 ## Verdict: works with changes
@@ -166,7 +166,7 @@ that there is something to message. Both exist only to get round the rule.
 The Lead is woken only when **both** are done (seen: a note was held until the other Drafter finished). So the quicker
 one's check, rounds and merge wait, and a Drafter that hangs keeps the Lead asleep.
 
-- **Default: one at a time** (`nest.parallel_drafters` 1).
+- **Default: up to three Drafters open** (`nest.parallel_drafters` 3), **one working at a time**.
 - Two only for independent jobs of similar size with separate file areas.
 - By the app's own words, a note also waits if the Drafter's turn **failed or was stopped, or the user typed into that
   Drafter**. The Lead then does not wake (not tested). On the user's next message the Conductor compares each Lead's job
@@ -640,13 +640,13 @@ testing with AXe is [foundry-qa-design.md](foundry-qa-design.md): there the Draf
 
 | Setting | Default |
 | --- | --- |
-| `nest.enabled` | off |
+| `nest.enabled` | on |
 | `nest.conductor_family` | `opus` |
 | `nest.lead_family` | `sonnet` |
 | `nest.drafter_family` | `sonnet`, with `nest.haiku_kinds` (empty until the bench) |
 | `nest.drafter_permission_mode` | `acceptEdits` |
 | `nest.max_rounds` | 2 |
-| `nest.parallel_drafters` | 1 |
+| `nest.parallel_drafters` | 3, one working at a time |
 | `nest.batch_max_jobs` | 8 |
 | `nest.lead_refresh_percent` | 60 |
 

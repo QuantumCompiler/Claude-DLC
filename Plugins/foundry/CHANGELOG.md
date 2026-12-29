@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.39.1
+
+- The app's copy of Ink is 0.16.0 (a `Segmented` option can take a color); the pages look as before.
+
 ## 0.39.0
 
 - **Tabs are in alphabetical order, after Home**: in the side menu, the phone's tab bar, Orchestra's hub and the pages under Implement and Reviews. Each section still opens on the same page, and no address changes.

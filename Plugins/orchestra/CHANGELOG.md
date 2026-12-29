@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.113.0
+
+- **The Gates page is new.** One row a gate in four groups, with a switch for Off, Warn, Ask and Block and a line saying what that mode does; counts on top; a project's asks to loosen above the list; each gate's settings open under its row, rare ones under "Rarely used"; the save bar shows only when something changed; "Your yeses" and "Recent decisions" are folded below. A gate that can stop a call says what runs while it is off or only warns. No gate, default, stored setting or server behaviour changes.
+- **Names on the page:** `enforce` is shown as Block, the MR gate as Merging, Resource as Heavy work and Question as Questions. Setting names and stored values are the same.
+
 ## 0.110.0
 
 - **A Drafter can be started in bypass.** `nest.drafter_permission_mode` also takes `bypassPermissions`; the default stays `acceptEdits`. With it the Drafter is not asked before any action, so the app's permission prompts no longer stop it; Orchestra's Drafter gate still limits it to its allowed tools, and its edits to its file area. A project file that sets `bypassPermissions` is ignored until you add `<project folder>:nest.drafter_permission_mode` to `gates.accepted_project_overrides` in your own settings file.

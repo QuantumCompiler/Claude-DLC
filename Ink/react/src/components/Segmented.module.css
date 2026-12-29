@@ -7,5 +7,8 @@
 }
 .option:hover:not(:disabled) { color: var(--ink-text); }
 .option[aria-checked='true'] { background: var(--ink-surface-1); color: var(--ink-text); font-weight: var(--ink-weight-strong); box-shadow: 0 0 0 var(--ink-border) var(--ink-line-strong); }
+.option[aria-checked='true'].warn { background: var(--ink-warn-soft); color: var(--ink-warn); }
+.option[aria-checked='true'].accent { background: var(--ink-accent-soft); color: var(--ink-accent-ink); }
+.option[aria-checked='true'].bad { background: var(--ink-bad-soft); color: var(--ink-bad); }
 .option:focus-visible { outline: calc(var(--ink-border) * 2) solid var(--ink-focus); outline-offset: 1px; }
 .option:disabled { opacity: 0.5; cursor: not-allowed; }
