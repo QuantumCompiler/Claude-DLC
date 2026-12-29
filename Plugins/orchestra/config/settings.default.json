@@ -178,7 +178,7 @@
     },
     "nest.enabled": {
       "default": true,
-      "comment": "Leads and Drafters, on by default: the conductor hands every piece of work, one-off jobs too, to a Lead (one per plugin for each release or job), and the Lead directs Drafter sessions that only edit files. Off: conducting is one session per unit. A project file can turn it off."
+      "comment": "Leads and Drafters, on by default: the conductor hands every piece of work, one-off jobs too, to a Lead (one lasting Lead per plugin), and the Lead directs Drafter sessions that only edit files. Off: conducting is one session per unit. A project file can turn it off."
     },
     "nest.conductor_family": {
       "default": "opus",
@@ -209,12 +209,16 @@
       "comment": "Leads and Drafters: how many Drafters a Lead may have open (prepared, not yet accepted or dropped) at once. Only one works at a time; the others wait."
     },
     "nest.batch_max_jobs": {
-      "default": 8,
-      "comment": "Leads and Drafters: the most jobs one Lead takes."
+      "default": 50,
+      "comment": "Leads and Drafters: the most jobs one Lead takes, counting those added to it with add-jobs."
     },
     "nest.lead_refresh_percent": {
-      "default": 60,
-      "comment": "Leads and Drafters: once a Lead's context is this full (percent, 1 to 100), it takes no new job and reports what is left."
+      "default": 100,
+      "comment": "Leads and Drafters: once a Lead's or Drafter's context is this full (percent, 1 to 100), it takes no new job and what is left is reported. At 100 no context figure stops one: the app compacts a session by itself and it goes on. Set it lower to stop earlier."
+    },
+    "nest.keep_drafters": {
+      "default": false,
+      "comment": "Leads and Drafters: leave finished Drafter sessions open. Off: a Lead archives the sessions whose work is merged or that were dropped, keeps those that can take its next job, and may hand an accepted Drafter that job. On: no Drafter session is offered for archiving, and an accepted Drafter is not handed another job, so each new job gets a new Drafter. Nothing is deleted unless you ask. A project file can turn it on."
     },
     "flows.max_depth": {
       "default": 3,

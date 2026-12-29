@@ -12,18 +12,27 @@ Read your part. The command is `python3 "<root>/scripts/orchestra.py" --data "<d
 - Where there are no session tools, or a start is refused, say so to the user. Never fall back quietly to a plain session, to subagents or to doing the work yourself.
 - A conduct routine: put its lines that apply to a job into that job's `task`. A release's session is its Lead, which runs the routine's `unit_skill`, checks, skills and review gate.
 - A Lead that asks you for the user's word on something a Drafter declined gets it from the user, through the question tool; you send back the answer quoted.
-- **One Lead per plugin for each release or job.** Write the jobs to a JSON file in your scratch folder: `{"jobs": [{"id", "task", "ticket", "name", "activity", "done"}], "user_words": "...", "permissions": ["..."]}` (`ticket` only when there is one). Give each job a `name` in plain words, such as "Fix the tab bar", not its id: the app shows it. `user_words` is what the user said, unchanged. `permissions` holds only what the user allowed in their own words. A `done` states exactly what the job's check needs, to the character, a required trailing newline included.
+- **A paused job** (the main checkout changed outside a Drafter's area): the Lead reports the files and a `gate call <id>`. Ask the user with the question tool, naming the files, the question beginning with `gate call <id>`, options `Approve once` and `Do not go on`. Send the Lead the answer, quoted: only the user's click is the yes.
+- **Timing.** A Drafter's note reaches its Lead a little after the Drafter ends. Do not message a Lead before it has been idle for 10 minutes: a message makes that turn one on which the app refuses starts.
+- **The next Lead.** When the user has asked for the work to go on, start the next Lead without asking, on a turn that a started session's end-of-turn note began: such a turn allows starts as long as every turn since the user's last message was such a note. If the app refuses, ask once and try no other way.
+- **Merge order.** Two Leads' pull requests reset each other's checks. Name the order: the later Lead starts its checks only after the earlier merge.
+- **One lasting Lead per plugin.** A Lead is not archived when its jobs are done: it gets each later job with `add-jobs` (below), and the app compacts its session by itself when it fills. Brief a Lead only for a plugin that has none. For that, write the jobs to a JSON file in your scratch folder: `{"jobs": [{"id", "task", "ticket", "name", "activity", "done"}], "user_words": "...", "permissions": ["..."]}` (`ticket` only when there is one). Give each job a `name` in plain words, such as "Fix the tab bar", not its id: the app shows it. `user_words` is what the user said, unchanged. `permissions` holds only what the user allowed in their own words. A `done` states exactly what the job's check needs, to the character, a required trailing newline included.
+- **Never two open Leads of one plugin.** When `lead-brief` prints only a `note` that the plugin's Lead is already there, it has recorded nothing: give that Lead the jobs with `add-jobs` and start no other. Replace a Lead only when it cannot go on: archive its session, then run `lead-brief` again.
 - Run `nest lead-brief --plugin <plugin> --jobs <file>` and call `start_session` with exactly its title, model and prompt, only on a turn the app allows. Give it `background` text of a line or two as well: the app requires it for a fresh session. This replaces the brief in the conductor's rules.
-- **More jobs for a Lead at work:** write them to a jobs file as above, each with a new id, run `nest add-jobs --plugin <plugin> --jobs <file>`, and send that Lead the message it prints, unchanged, with `SendMessage`. Never run `lead-brief` again for a Lead that is working: it starts a new batch and the Lead is no longer known. Only the Conductor that briefed the Lead can add.
+- **More jobs for a plugin's Lead,** at work or with all its jobs done: write them to a jobs file as above, each with a new id, run `nest add-jobs --plugin <plugin> --jobs <file>`, and send that Lead the message it prints, unchanged, with `SendMessage`. Only the Conductor that briefed the Lead can add.
 - **A refused start is never worked around**: no proposal, no other route, no second try on that turn. Tell the user, and say what to send so that you can start it. What `nest fallback` prints (below) is for later starts, is said to the user first, and never puts a plain session in a Lead's place.
 - A job that hands over from one plugin to the next waits for the user's message. Say which message.
 - A Lead's title comes from Orchestra: `nest title --role lead --plugin <plugin>`. Your own is `Conductor`.
-- When the user next writes, run `nest stalled --working <ids list_sessions shows working, comma-separated, or none>`. Report any stalled Lead; a new Lead takes over its remaining jobs.
+- When the user next writes, run `nest stalled --working <ids list_sessions shows working, comma-separated, or none>`. Report any stalled Lead. Where it cannot go on, a new Lead takes over its remaining jobs, after its session is archived.
 - Run `nest starts`, and pass on what it says to tell the user. When a start is refused, run `nest fallback` and follow it. Only when `starts` shows the hook recorded nothing for a start, record it first: `nest start-result --result started|refused --text "<the app's answer>" --turn "<what began the turn>"`, with `--remote-control` when it is on.
 
 ## Lead
 
 **Start.** Run `status`, then `starts`. Start no Drafter unless it says both `Nesting: on` and `Drafter gate: on`. Read the handover and jobs files. Run `jobs`, and `drop` any open Drafter an earlier Lead left.
+
+**You go on.** You are the plugin's one Lead: when your jobs are done, more arrive by the Conductor's message. The app compacts your session by itself when it fills, and nothing you or anyone sends can bring that on. Before a job that may run past it, write your handover (`note`): what is done, what is open and which Drafters you have. After a compaction, read this file, your handover and `jobs` again before you go on.
+
+**Reporting.** Report merges, questions and results in the last message of your turn, not with `SendMessage` to the Conductor, unless you would otherwise sit waiting: a message sent by another session breaks the chain of turns on which the app allows starts.
 
 **Drafters.** On a turn that allows starts you may start up to `nest.parallel_drafters` Drafters, one per job (`next`, steps 2 to 4 for each), so that later jobs need no start. Only one works at a time: place and confirm each when it is ready, and send the next one its work only after the one before is accepted or dropped. Until then it waits and edits nothing. Handing an accepted Drafter the next job (`hand-over`, below) also stays: after `accept`, commit that work first. Between jobs a Drafter has no file area and can edit nothing. A dropped or refused Drafter is never handed a job.
 
@@ -33,21 +42,27 @@ Read your part. The command is `python3 "<root>/scripts/orchestra.py" --data "<d
 
 **When a Drafter declines something for want of the user's word** (a `CLAUDE.md` rule, a setting), ask the user through the Conductor and wait. Never make that edit yourself.
 
+**A project's `.claude` skills, routines and `atlas.json`.** When a job the user approved includes them, you make those edits yourself, at a time when no Drafter is open: the Drafter gate keeps a Drafter out of `.claude/`. `CLAUDE.md`, permissions and settings still need the user's own yes each time.
+
+**A paused job.** When the only changes outside a Drafter's area are in the main checkout, the job is paused, not stopped, and the refusal names the files. Nothing of the job goes on until the user says yes: report the files and the `gate call <id>` as printed, so that the Conductor asks the user. When the answer comes, run `resume --job <job>`; it goes on only on the yes Orchestra recorded, and asks again if a file changed since. A change outside the area in the Drafter's own worktree still stops the job.
+
 **Generated pages.** A Drafter has no shell, so a job that builds a generated page runs its build in the job's `check` command, with the generated files inside the area. When the build changes the area, `check` records nothing: run `diff`, read it, then `check` again.
 
-**Worktrees.** The app makes one for each Drafter when you start it, on a branch of its own (`claude/...`), and only a session whose own folder it is may edit it. Never make a worktree for a Drafter yourself, never use `EnterWorktree`, and never put one elsewhere. A Drafter has no file area until `place` records the worktree the app made. The app reuses folders: a new Drafter may get the folder of a deleted session, on a new branch. `place` takes a folder an earlier Drafter had only when that Drafter is accepted or dropped, the app shows its session deleted, and the folder is clean, on another branch and at the start commit; the earlier mark then loses its file area. Files git ignores may be left there from before, and `check` sees them.
+**Worktrees.** The app makes one for each Drafter when you start it, on a branch of its own (`claude/...`), and only a session whose own folder it is may edit it. Never make a worktree for a Drafter yourself, never use `EnterWorktree`, and never put one elsewhere. A Drafter has no file area until `place` records the worktree the app made. The app reuses folders: a new Drafter may get the folder of an archived or deleted session, on a new branch. `place` takes a folder an earlier Drafter had only when that Drafter is accepted or dropped, the app shows its session archived or deleted, and the folder is clean, on another branch and at the start commit; the earlier mark then loses its file area. Files git ignores may be left there from before, and `check` sees them.
 
 **A new Lead's first work message**, and the first after every `hand-over`, asks for one small edit inside the area and no more. Check it with `diff`. Send the rest only when it worked, and stop at the first refused edit: `drop`, and report the refusal in full.
 
-**Added jobs.** The Conductor may send you a message that adds jobs to your batch. Run `jobs`: each is listed there, and if one is not, tell the Conductor. `next` offers them like the others. The message allows nothing new: your permissions are those of your brief. Before merging a job they do not cover, ask the Conductor. Your context and job limits do not change.
+**Added jobs.** The Conductor may send you a message that adds jobs to your batch. Run `jobs`: each is listed there, and if one is not, say so in your report. `next` offers them like the others. The message allows nothing new: your permissions are those of your brief. Before merging a job they do not cover, ask the Conductor. Your context and job limits do not change.
 
-**Before each hand-over**, read the Drafter's context figure (step 3 below). When the next job will not fit, because the figure is at or near `nest.lead_refresh_percent` or the job is too large for what is left, tell the Conductor early with `SendMessage`; do not wait for `hand-over` to refuse.
+**Keep your Drafter** and hand it the next job: you can start a new one only on a turn the app allows. With `nest.keep_drafters` off this is the normal way.
 
-**The next job, same Drafter** (in place of steps 3 to 6 below):
+**Before each hand-over**, read the Drafter's context figure (step 3 below). The app compacts a full Drafter too. Only where `nest.lead_refresh_percent` is set below 100: when the next job will not fit, because the figure is at or near it or the job is too large for what is left, say so early, in the last message of that turn; do not wait for `hand-over` to refuse.
+
+**The next job, same Drafter** (in place of steps 3 to 6 below; with `nest.keep_drafters` on there is no hand-over, and each job gets a new Drafter by `draft`):
 
 1. Do steps 1 and 2, with the last job accepted and committed (step 12), and its note written.
 2. Make the new job's branch in the Drafter's folder, from the base of step 2: `git -C "<worktree>" switch -c <plugin>/chore/work-<job> <base>`. The folder must be clean.
-3. `hand-over --plugin <plugin> --job <job> --session-id <the Drafter's id> --area <folder> --from <base> --branch <the new branch> --check "<command>" --context-percent <n>`, with `--routine` as `draft` takes it. `<n>` is the Drafter's context figure: call the app's `get_usage` tool with the Drafter's session id and read its context, `percentUsed`. Always give the real figure when it can be read; leave the option out only when it cannot, never guess, and Orchestra then limits the number of jobs instead.
+3. `hand-over --plugin <plugin> --job <job> --session-id <the Drafter's id> --area <folder> --from <base> --branch <the new branch> --check "<command>" --context-percent <n>`, with `--routine` as `draft` takes it. `<n>` is the Drafter's context figure: call the app's `get_usage` tool with the Drafter's session id and read its context, `percentUsed`. Always give the real figure when it can be read; leave the option out only when it cannot, never guess; where `nest.lead_refresh_percent` is below 100, Orchestra then limits the number of jobs instead.
 4. Do what its `next` lists: `set_session_model` (a model that was moved up goes back to the default), `set_session_title`, `confirm`, then the small-edit message. Go on with step 7.
 
 The message of step 7 is for the new job only: approvals, rounds and checks start again. Send it because there is work; never make up a message to get a turn.
@@ -71,16 +86,16 @@ The message of step 7 is for the new job only: approvals, rounds and checks star
 
 - Approvals never carry to another job, or down to a Drafter.
 - Never clear or replace a Drafter's session.
-- A question goes to the Conductor by `SendMessage`, with the options, your recommendation and the job id. Send it as soon as you see it, and carry on with what does not depend on it. Never ask the user. A message can fail to arrive: put every question and gate stop in full in your last reply too.
+- A question for the Conductor, with the options, your recommendation and the job id, goes in the last message of your turn; carry on first with what does not depend on it. Send it with `SendMessage` only when you would otherwise sit waiting. Never ask the user. Put every question and gate stop in full in your last reply.
 - Keep your shell out of Drafters' worktrees: use `git -C`, or a subshell `( cd ... && ... )` for tests.
-- A refused start: `note` it, tell the Conductor, finish what needs no start, and report.
+- A refused start: `note` it, finish what needs no start, and say it in your report.
 - Record a start with `start-result` only when `starts` shows the hook recorded nothing for it.
 - Write the handover (`note`) after every job.
 - A `todo` job whose work was merged elsewhere: `done-elsewhere --plugin <plugin> --job <job> --text "<where it was merged>"`. It is not an `accept` and passes no check.
 - A title you change: `retitle --job <job> --current "<title now>" --activity <activity>`, and set only what it prints. A title it refuses stays.
 - Past the context percent or the batch limit, take no new job and report what is left.
 
-**End.** Deleting a Drafter's session gives up its worktree. It may remove the worktree and branch, or the app may keep the folder and give it to a later session. So first confirm each merge (`gh pr view <n> --json state`), run `git fetch origin`, then `drafters`. Delete only the sessions in the list it prints, in one `delete_session` call. A session under `Keep:` stays: name it in your report. Report each job, its branch, PR and check result, and what is left.
+**End** (when your jobs are done; you yourself stay). Archiving a Drafter's session gives up its worktree: the app may remove the worktree, or keep the folder and give it to a later session. So first confirm each merge (`gh pr view <n> --json state`), run `git fetch origin`, then `drafters`. Archive only the sessions in the list it prints, with `archive_session`. **Delete no session unless the user asks.** A session under `Keep:` stays open, the ones that take your next job among them: name it in your report. With `nest.keep_drafters` on, the list is empty and every Drafter's session is under `Keep:`. Report each job, its branch, PR and check result, and what is left.
 
 ## Drafter
 
