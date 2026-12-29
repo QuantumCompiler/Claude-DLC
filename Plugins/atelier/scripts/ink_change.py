@@ -13,9 +13,10 @@ Standard library only, no model. Run inside the repository.
 The diff is the working tree (committed, uncommitted and untracked) against the merge base of HEAD and origin/main.
 Listed: a new token, a changed token value (tokens and brands), a removed token or export, a new export, a changed
 prop or signature of what react/src/index.ts exports (and of the declarations those signatures name), a changed token
-build script. A type used only inside a module is not listed. Breaking: a removed token or export, or a changed or
-removed signature. A removed name is listed with the places that use it. A change to what a prop means that leaves
-every declaration as it was cannot be seen here.
+build script. A type used only inside a module is not listed. Where an exported type is `keyof typeof` an object (the
+icon names), each key added or removed is listed and the values are not. Breaking: a removed token, export or key, or a
+changed or removed signature. A removed token or export is listed with the places that use it. A change to what a prop
+means that leaves every declaration as it was cannot be seen here.
 
 Anything this cannot read or understand is an error (non-zero exit), never an empty list. So are a proposal with a
 `## Stopped` section, a change to a package file inside Ink's design layers, and no change in the layers at all."""
@@ -418,6 +419,89 @@ def module(source: str, sources: dict[str, str]) -> str | None:
                 None)
 
 
+# `keyof typeof X`: only the names of X's members are part of the type (group 2 marks a form that reads further)
+KEYOF = re.compile(r"(?<![\w$])keyof\s+typeof\s+([A-Za-z_$][\w$]*)([ \t]*[.\[])?"
+                   r"|(?<![\w$])keyof\s*\(\s*typeof\s+([A-Za-z_$][\w$]*)\s*\)")
+SPACE = re.compile(r"\s*")
+KEY = re.compile(r"'([^'\\\n]*)'|\"([^\"\\\n]*)\"|([A-Za-z_$][\w$]*|\d+)")
+OBJECT_END = re.compile(r"[ \t]*(?:as[ \t]+const(?![\w$]))?[ \t]*(?:satisfies[ \t][^\n;]*)?[ \t]*(?:;|\r?\n|$)")
+
+
+def object_keys(code: str, name: str) -> set[str] | None:
+    """The keys of `const <name> = { ... }`; None when they cannot be told for certain (no plain object literal, a
+    spread, a computed key, an accessor)."""
+    start = re.search(rf"^(?:export\s+)?const\s+{re.escape(name)}\s*=\s*\{{", code, re.M)
+    if not start:
+        return None
+    i, n, keys = start.end(), len(code), set()
+    while True:
+        i = SPACE.match(code, i).end()
+        if code.startswith("}", i):
+            break
+        key = KEY.match(code, i)
+        if not key:
+            return None
+        keys.add(next(g for g in key.groups() if g is not None))
+        i = SPACE.match(code, key.end()).end()
+        if i >= n or code[i] not in ":,(}":
+            return None
+        depth = 0
+        while i < n:  # over the value, to the next `,` or the closing brace
+            c = code[i]
+            if depth == 0 and c in ",}":
+                break
+            if c in "\"'`":
+                j = code.find(c, i + 1)
+                if j >= 0 and (c == "`" or "\n" not in code[i:j]):
+                    i = j + 1
+                    continue
+            elif c == "/" and (m := REGEX.match(code, i)) and BEFORE_REGEX.search(code[max(0, i - 40):i]):
+                i = m.end()
+                continue
+            if c in "({[":
+                depth += 1
+            elif c in ")}]":
+                depth -= 1
+                if depth < 0:
+                    return None
+            i += 1
+        if i >= n:
+            return None
+        if code[i] == ",":
+            i += 1
+    return keys if OBJECT_END.match(code, i + 1) else None
+
+
+def key_names(sources: dict[str, str], decls: dict, found: set[tuple[str, str]]) -> dict[str, set[str]]:
+    """{declaration name: the keys it takes with `keyof typeof`} of what `reachable` found."""
+    targets = [(path, name, m) for path, name in sorted(found) for m in KEYOF.finditer(decls[path][name])]
+    names: dict[str, set[str]] = {}
+    if not targets:
+        return names
+    codes = {path: strip_ts(text, path) for path, text in sources.items()}
+    aliases: dict[str, set[str]] = {}
+    here = {path: imported(code, path, aliases) for path, code in codes.items()}
+
+    def declares(path: str, value: str) -> bool:
+        return bool(re.search(rf"^(?:export\s+)?(?:declare\s+)?(?:const|let)\s+{re.escape(value)}(?![\w$])",
+                              codes[path], re.M))
+
+    for path, name, m in targets:
+        target = m.group(1) or m.group(3)
+        if declares(path, target):
+            holders = [(path, target)]
+        elif target in here[path]:
+            holders = [(p, v) for p in codes for v in sorted({target} | aliases.get(target, set())) if declares(p, v)]
+        else:
+            holders = []
+        keys = object_keys(codes[holders[0][0]], holders[0][1]) if len(holders) == 1 and not m.group(2) else None
+        if keys is None:
+            raise Unreadable(f"{path}: {name}: the names it takes from `keyof typeof {target}` cannot be read for "
+                             "certain (write the object out as `const NAME = { key: value }`)")
+        names.setdefault(name, set()).update(keys)
+    return names
+
+
 def reachable(sources: dict[str, str], index: dict[str, str]) -> tuple[dict, set[tuple[str, str]]]:
     """({path: {name: public part}}, the (path, name) of every declaration that the index exports or that such a
     declaration names). Where it cannot be told which declaration a name means, every one of that name counts."""
@@ -453,7 +537,7 @@ def reachable(sources: dict[str, str], index: dict[str, str]) -> tuple[dict, set
         found.add(node)
         path, name = node
         part = decls[path][name]
-        words = set(IDENTIFIER.findall(part))
+        words = set(IDENTIFIER.findall(KEYOF.sub(" ", part)))  # `keyof typeof X`: key_names reads X's keys alone
         # a function or value with no written return type (not a component): what it returns cannot be told from
         # its signature, so every type its file declares or imports counts
         if not name[0].isupper() and part.startswith(("function ", "async function ", "const ", "let ")) \
@@ -501,6 +585,16 @@ def react_changes(root: Path, base: str, paths: list[str]) -> tuple[list[str], l
         old_texts, new_texts = source_texts(root, base)
         old_decls, old_found = reachable(old_texts, old_index)
         new_decls, new_found = reachable(new_texts, new_index)
+        old_keys = key_names(old_texts, old_decls, old_found)
+        new_keys = key_names(new_texts, new_decls, new_found)
+        for name in sorted(set(old_keys) & set(new_keys)):  # an icon added or removed is one of these
+            if name in gone:
+                continue
+            for key in sorted(new_keys[name] - old_keys[name]):
+                lines.append(f"new value '{key}' of {name}")
+            for key in sorted(old_keys[name] - new_keys[name]):
+                lines.append(f"removed value '{key}' of {name}, with no alias")
+                breaking.append(f"{key} ({name})")
         for path, name in sorted(old_found | new_found):
             if path not in paths:
                 continue

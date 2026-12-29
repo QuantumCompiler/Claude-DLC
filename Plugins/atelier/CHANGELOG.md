@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.5
+
+- Adding or removing an Ink icon asks for your approval, as a new component does.
+
 ## 1.10.4
 
 - The Ink change flow asks and marks a change breaking only for what Ink exports: a change to an internal type no longer counts.

@@ -140,9 +140,9 @@ saying what is asked), `files` (files of the design layers) and `summary`; `prop
 1. `atelier:ink-propose` writes `docs/design/ink-proposals/<name>.md`.
 2. `atelier:ink` builds it.
 3. `scripts/ink_change.py` reads the diff against the merge base with `origin/main`. A new token, component or export, a
-   changed token value (tokens or brands), a changed prop, or a removed or renamed name stops for your yes, in one
-   question that names every change and, for a removed name, the places that use it. A gallery-only change or a bug fix
-   asks nothing. When the script cannot tell, the run fails; so it does when the writer stopped, when a package file in
+   changed token value (tokens or brands), a changed prop, an added or removed icon, or a removed or renamed name stops
+   for your yes, in one question that names every change and, for a removed token or export, the places that use it. A
+   gallery-only change, a redrawn icon or a bug fix asks nothing. When the script cannot tell, the run fails; so it does when the writer stopped, when a package file in
    the layers changed, or when nothing in the layers changed.
 4. The project's `ink-version` raises Ink's version and CHANGELOG (a minor step when the change breaks), and its
    `ink-carriers` syncs every plugin that carries Ink.
