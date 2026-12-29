@@ -87,6 +87,27 @@ def write(repo, path, text):
     target.write_text(text)
 
 
+# the shape of Ink's Icon: the exported names are the keys of an object the module does not export
+ICON_PATH = 'Ink/react/src/components/Icon.tsx'
+ICON = """const PATHS = {
+  search: 'M11 11l3.5 3.5M12.5 7a5.5 5.5 0 11-11 0z',
+  close: 'M4 4l8 8M12 4l-8 8',
+} as const
+
+export type IconName = keyof typeof PATHS
+
+export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
+  return (
+    <svg width={size}>
+      <path d={PATHS[name]} />
+    </svg>
+  )
+}
+"""
+ICON_FILES = {ICON_PATH: ICON,
+              'Ink/react/src/index.ts': INDEX + "export { Icon, type IconName } from './components/Icon'\n"}
+
+
 class InkRepo(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -250,6 +271,39 @@ class ScriptTests(InkRepo):
         self.assertIn('new export PushButton', self.items())
         self.assertEqual(self.breaking(), 'no')
 
+    def icons(self, old, new):
+        self.on_main(ICON_FILES)
+        self.assertIn(old, ICON)
+        write(self.repo, ICON_PATH, ICON.replace(old, new))
+
+    def test_an_added_icon_asks_and_is_not_breaking(self):
+        self.icons("} as const", "  plus: 'M8 3v10M3 8h10',\n} as const")
+        self.assertEqual(self.items(), "Ink changes:\n- new value 'plus' of IconName")
+        self.assertEqual(self.breaking(), 'no')
+
+    def test_a_removed_icon_asks_and_is_breaking(self):
+        self.icons("  close: 'M4 4l8 8M12 4l-8 8',\n", '')
+        self.assertEqual(self.items(), "Ink changes:\n- removed value 'close' of IconName, with no alias")
+        self.assertEqual(self.breaking(), 'yes')
+
+    def test_a_renamed_icon_is_one_removed_and_one_new(self):
+        self.icons('close:', 'dismiss:')
+        item = self.items()
+        self.assertIn("new value 'dismiss' of IconName", item)
+        self.assertIn("removed value 'close' of IconName", item)
+        self.assertEqual(self.breaking(), 'yes')
+
+    def test_a_redrawn_icon_asks_nothing(self):
+        self.icons('M4 4l8 8M12 4l-8 8', 'M3 3l10 10')
+        self.assertEqual(self.items(), '')
+        self.assertEqual(self.breaking(), 'no')
+
+    def test_icon_names_that_cannot_be_read_fail(self):
+        self.on_main(ICON_FILES)
+        for member in ('...MORE,', "[EXTRA]: 'M0 0',"):
+            write(self.repo, ICON_PATH, ICON.replace("} as const", f"  {member}\n}} as const"))
+            self.fails('cannot be read for certain')
+
     def test_what_cannot_be_told_fails(self):
         write(self.repo, 'Ink/tokens/tokens.json', '{"base": ')
         self.fails('is not valid JSON')
@@ -304,6 +358,13 @@ class RealInkTests(unittest.TestCase):
         for path in sorted((REPO / 'Ink' / 'react' / 'src').rglob('*.ts*')):
             seen |= set(ink_change.declarations(path.read_text(), str(path), public))
         self.assertLessEqual({'Button', 'ButtonProps', 'DataTable', 'DataColumn', 'formatUsd', 'useTheme'}, seen)
+
+    def test_the_names_of_inks_icons_are_read(self):
+        sources = {p.relative_to(REPO).as_posix(): p.read_text() for p in (REPO / 'Ink' / 'react' / 'src').rglob('*.ts*')}
+        sources = {p: t for p, t in sources.items() if p == ink_change.INDEX or ink_change.is_source(p)}
+        decls, found = ink_change.reachable(sources, ink_change.exports(sources[ink_change.INDEX]))
+        names = ink_change.key_names(sources, decls, found)
+        self.assertLessEqual({'search', 'close', 'check', 'clip'}, names['IconName'])
 
     def test_markdowns_internal_types_are_not_part_of_what_ink_exports(self):
         sources = {p.relative_to(REPO).as_posix(): p.read_text() for p in (REPO / 'Ink' / 'react' / 'src').rglob('*.ts*')}
