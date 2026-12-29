@@ -1247,6 +1247,84 @@ def approval_from_question(tool_input: dict, tool_response, ctx) -> str | None:
     return None
 
 
+# ------------------------------------------------------------------ the release limit (Autonomous Mode)
+
+# Tools that start a session. A new stage is an Agent call for a stage agent; a new ticket is checked where it is
+# taken (`nest next`, `nest hand-over`), and the engine checks before each of its own stages.
+_SESSION_STARTS = ("start_session", "hand_off_to_session", "spawn_task")
+
+
+def _starts(event: dict) -> str:
+    """What a call starts that the release limit holds, or ""."""
+    tool = event["tool"]
+    if tool.startswith("mcp__") and tool.split("__")[-1] in _SESSION_STARTS:
+        return "a new session"
+    if tool == "Agent" and is_stage(event["input"].get("subagent_type")):
+        return "a new stage"
+    return ""
+
+
+_STAGE_PLUGINS = ("foundry:", "charter:", "orchestra:", "compass:", "atelier:")
+
+
+def is_stage(agent) -> bool:
+    """Whether an Agent call starts a stage of one of these plugins; a Digest reader is not one."""
+    name = str(agent or "")
+    return name.startswith(_STAGE_PLUGINS) and not name.startswith("foundry:digest")
+
+
+def release_check(what: str, ctx) -> Decision:
+    """The release's cost against Autonomous Mode's limit, before `what` starts. At the limit, or with a cost that
+    cannot be read: the spending stop ticked asks (a Budget gate at Block blocks), unticked logs and goes on. With the
+    mode off nothing is read."""
+    stops = _sibling("stops")
+    if not stops.on(ctx.settings):
+        return Decision(gate="budget")
+    ticked = stops.ticked(ctx.settings, "spending")
+    try:
+        mod = _sibling("release_budget")
+        found = mod.figures(ctx.data_dir, ctx.project)
+        if not found["at_limit"]:
+            return Decision(gate="budget")
+        said, start, limit = mod.words(found), found["since"], found["limit_usd"]
+    except Exception as exc:  # what cannot be read asks
+        said, start, limit = (f"the release's cost cannot be read ({type(exc).__name__}: {str(exc)[:200]}), which "
+                              "counts as at the limit"), "", ""
+    action = ("deny" if _mode(ctx, "budget") == "enforce" else "ask") if ticked else "warn"
+    ident = _ident("release", f"{ctx.project}\0{start}\0{limit}")
+    command = f'python3 "{Path(__file__).resolve().parents[1] / "orchestra.py"}" --data "{ctx.data_dir}" ' \
+              f'--project "{ctx.project}" autonomous'
+    reason = (f"release limit: {said}, so {what} does not start by itself; work already running finishes. The user "
+              f"can raise the limit (`{command} limit <dollars>`), start a new release (`{command} release start "
+              f"--name <name>`) or leave it")
+    if action == "warn":
+        reason = f"release limit: {said}; the spending stop is unticked, so {what} starts"
+    elif action == "ask" and _take_approval(ctx, ident):
+        return Decision("allow", f"{reason} (approved)", _notify(ctx, "budget"), [], "budget", ident)
+    return Decision(action, reason, _notify(ctx, "budget"), ["start it anyway", "raise the limit", "do not start it"],
+                    "budget", ident)
+
+
+def release_stop(data_dir, project, settings: dict, what: str, session: str = "") -> str:
+    """For what starts outside a tool call (a ticket, an engine stage): why `what` does not start, or "" to go on.
+    What it decides is logged like any gate's decision."""
+    if switched_off(settings) or not _sibling("stops").on(settings):
+        return ""
+    ctx = argparse.Namespace(settings=settings, data_dir=Path(data_dir), project=Path(project),
+                             session=session or "unknown", nested=False)
+    decision = release_check(what, ctx)
+    try:
+        record(decision, {"tool": "start", "input": {"command": what}}, ctx)
+    except Exception:
+        _sibling("notices").add("failed:release-log", "Orchestra could not log a release limit decision.")
+    if decision.action not in ("ask", "deny"):
+        return ""
+    if decision.action == "deny":
+        return f"{decision.reason}. The Budget gate is at Block, so no yes lifts it"
+    return (f"{decision.reason}. Ask the user, with `gate call {decision.id}` in the question (options: Approve once, "
+            f"Approve for this run, Do not run it), or they send: approve {decision.id}")
+
+
 def check(event: dict, ctx) -> Decision:
     """Run every built gate on one tool call, record what they decided, and return the strongest decision."""
     if event["tool"] == "AskUserQuestion" and _prefilled(event.get("input")):
@@ -1276,6 +1354,12 @@ def check(event: dict, ctx) -> Decision:
         record(decision, event, ctx)
         if STRENGTH[decision.action] > STRENGTH[strongest.action]:
             strongest = decision
+    if _starts(event):  # last: a yes to it is used up only when the call may run
+        if strongest.action not in ("ask", "deny"):
+            decision = release_check(_starts(event), ctx)
+            record(decision, event, ctx)
+            if STRENGTH[decision.action] > STRENGTH[strongest.action]:
+                strongest = decision
     return strongest
 
 

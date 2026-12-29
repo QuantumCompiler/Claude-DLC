@@ -350,6 +350,13 @@ def drive(data_dir: Path, session: str, run_id: str, review_model: str | None = 
             if waiting:
                 _log(data_dir, session, action="paused", why="step_up", rounds=state["rounds"])
                 return pb.load(data_dir, session)
+        if nxt.get("agent") or nxt.get("qa") or nxt.get("persona_gate") is not None:  # Autonomous Mode's limit
+            with pb.update(data_dir, session) as box:
+                stopped = pb.release_limit_stop(box["data"], _settings(data_dir, box["data"]), data_dir)
+                outcome = box["data"].get("outcome")
+            if stopped:
+                _log(data_dir, session, action="finished", outcome=outcome)
+                continue
         if nxt.get("agent"):  # the Plan-limit gate: the stage that ran has finished, the next one is not started
             with pb.update(data_dir, session) as box:
                 stopped = pb.plan_limit_stop(box["data"], _settings(data_dir, box["data"]), data_dir)

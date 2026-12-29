@@ -124,6 +124,7 @@ class Call:
     timestamp: str
     where: str  # file:line, for error messages and audits
     tool_use_ids: list = field(default_factory=list)  # tool calls this message made (for stage attribution)
+    msg_id: str = ""  # the message's own id: the same request copied into another transcript keeps it
 
 
 def _req_int(usage: dict, key: str, where: str) -> int:
@@ -200,19 +201,22 @@ def call_from_record(record: dict, agent: str, where: str) -> Call:
     )
 
 
-def read_calls(path: Path, agent: str) -> list[Call]:
-    """Every billed call in one transcript file, once per message id."""
+def read_calls(path: Path, agent: str, open_tail: bool = False) -> list[Call]:
+    """Every billed call in one transcript file, once per message id. `open_tail`: a last line with no line break is
+    one still being written, and is left for the next read instead of being an error."""
     by_id: dict[str, Call] = {}
     order: list[str] = []
     with path.open() as fh:
-        for n, line in enumerate(fh, 1):
-            line = line.strip()
+        for n, raw in enumerate(fh, 1):
+            line = raw.strip()
             if not line:
                 continue
             where = f"{path.name}:{n}"
             try:
                 record = json.loads(line)
             except json.JSONDecodeError as exc:
+                if open_tail and not raw.endswith("\n"):
+                    break
                 raise LedgerError(f"{where}: not valid JSON ({exc})") from exc
             if record.get("type") != "assistant":
                 continue
@@ -225,6 +229,7 @@ def read_calls(path: Path, agent: str) -> list[Call]:
                 call.tool_use_ids = [b.get("id") for b in content
                                      if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("id")]
             msg_id = msg.get("id") or f"{path.name}:{n}"
+            call.msg_id = str(msg.get("id") or "")
             if msg_id in by_id:
                 # While a reply streams, Claude Code may write a provisional record (output so far)
                 # and then the final one under the same id. The prompt side must agree; output may

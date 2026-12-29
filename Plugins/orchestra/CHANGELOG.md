@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.119.0
+
+- **A spending limit for a whole release.** While Autonomous Mode is on, Orchestra adds up what every session of the project has cost since the current release began, sub-agents and nested sessions included, each model call counted once. A session's cost stays counted after its transcript is gone.
+- Before a new session, stage or ticket starts, the total is compared with the limit ($50 suggested). At the limit nothing new starts and you are asked; work already running finishes. A cost that cannot be read counts as at the limit. With "spending over a limit" unticked, it is logged and work goes on.
+- `autonomous release` shows the total, the limit and the sessions counted. `autonomous release start --name <name>` starts the count again; it takes your yes, as raising the limit does. Turning the mode off and on does not.
+
 ## 0.118.0
 
 - **Agents decide clear choices and list them.** While Autonomous Mode is on, an agent takes the recommended option of a choice whose others have no lasting cost, and records it with `autonomous choice add`: what, the other options, why and the ticket. `autonomous choice list` shows them.
