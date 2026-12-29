@@ -18,7 +18,7 @@ import { Settings } from './views/Settings'
 import { Store } from './views/Store'
 
 /** The views this app draws, one for each entry of the navigation. An unknown view shows Home. */
-const VIEWS = ['home', 'implement', 'reviews', 'create', 'store', 'settings']
+const VIEWS = ['home', 'create', 'implement', 'reviews', 'settings', 'store']
 
 interface InboxCount { on: boolean; items: unknown[] }
 interface PingAnswer { build?: string; session?: boolean }
@@ -26,18 +26,20 @@ interface StateAnswer { version: number; state?: ModState }
 
 interface NavDef { id: string; label: string; hash: string; icon: NavItem['icon'] }
 
+/** Home first, then by label. */
 const NAV: NavDef[] = [
   { id: 'home', label: 'Home', hash: '#/', icon: 'home' },
+  { id: 'create', label: 'Create', hash: '#/create', icon: 'sparkle' },
   { id: 'implement', label: 'Implement', hash: '#/implement', icon: 'bolt' },
   { id: 'reviews', label: 'Reviews', hash: '#/reviews', icon: 'doc' },
-  { id: 'create', label: 'Create', hash: '#/create', icon: 'sparkle' },
-  { id: 'store', label: 'Store', hash: '#/store', icon: 'bag' },
   { id: 'settings', label: 'Settings', hash: '#/settings', icon: 'sliders' },
+  { id: 'store', label: 'Store', hash: '#/store', icon: 'bag' },
 ]
-/** The sections with pages of their own, by the route's first part after the section; '' is the section's first page. */
+/** The sections with pages of their own, by label, by the route's first part after the section; '' is the page the
+ *  section opens on, wherever it is in the list. */
 const PAGES: Record<string, { id: string; label: string }[]> = {
-  implement: [{ id: '', label: 'Runs' }, { id: 'routines', label: 'Routines & Rules' }, { id: 'qa', label: 'QA' }],
-  reviews: [{ id: '', label: 'Reviews' }, { id: 'automation', label: 'Automation' }, { id: 'routines', label: 'Routines & Skills' }],
+  implement: [{ id: 'qa', label: 'QA' }, { id: 'routines', label: 'Routines & Rules' }, { id: '', label: 'Runs' }],
+  reviews: [{ id: 'automation', label: 'Automation' }, { id: '', label: 'Reviews' }, { id: 'routines', label: 'Routines & Skills' }],
   settings: [{ id: '', label: 'General' }, { id: 'projects', label: 'Projects' }],
 }
 const PHONE_NOTE = PHONE_RO
