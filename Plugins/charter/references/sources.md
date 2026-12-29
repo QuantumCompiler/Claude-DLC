@@ -28,12 +28,12 @@ The builder cannot call the Atlassian connector, so the session saves the search
 3. Read `issues.pageInfo.hasNextPage` and `issues.pageInfo.endCursor` from the saved file with a one-line script (the tickets are under `issues.nodes`), and repeat with `nextPageToken` until the last page.
 4. Build with `--tickets jira-1.json jira-2.json ...`. Epics and their children must both be in the files.
 
-Results from Jira's own REST search have the same fields and are accepted too (`{"issues": [...]}`).
+Results from Jira's own REST search have the same fields and are accepted too (`{"issues": [...]}`). So is either shape wrapped in `"data"` (`{"data": {"issues": [...]}}` or `{"data": {"issues": {"nodes": [...]}}}`), as some connector results are saved; read the `pageInfo` of such a file under `data.issues`.
 
 | On the page | Comes from |
 |---|---|
 | A ticket | Every issue that is not an epic; its key is `ACM-12` |
-| Its release or standing group | The epic above it, by the epic's summary (`v0.2.0`, `Maintenance: Backend`); a subtask takes its parent's. The epic's description is the group's description |
+| Its release or standing group | The epic above it, by the epic's summary (`v0.2.0`, `Maintenance: Backend`); a subtask takes its parent's. The epic's description is the group's description (one that comes back as HTML is converted first) |
 | Blocked by / Blocks | Issue links of type `Blocks` |
 | In progress | The status category "in progress" |
 | Closed | The status category "done"; cancelled when labelled so |

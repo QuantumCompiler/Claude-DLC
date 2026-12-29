@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.1
+
+- **A Jira epic's HTML description is read.** It is converted as a ticket's body is, so the release's page shows text and working links, not tags. Markdown comes through unchanged.
+- **A connector result wrapped in `"data"` is read**, not stopped with "no issues found".
+- **A roadmap line's bold label is no longer its title.** In `**Gate:** a round is playable.` the title is "A round is playable", and the card shows "Gate" beside it. A label has its colon inside the bold and no feature code; `**Title**: rest` and `**F1 — Title:** rest` are as before.
+- **A long address wraps on a phone** in a release's description and on roadmap cards, instead of running past the edge.
+
 ## 0.7.0
 
 - **Charter's own spec writer is removed.** The routine `charter:idea-to-spec`, the skill `spec-format`, `atlas.py draft-check specs` and the spec path of `/charter:run` are gone. Writing a spec is Compass's (`/compass:run`). Tickets stay with Charter.

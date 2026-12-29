@@ -172,6 +172,8 @@ def jira(cfg, files):
     lab = cfg.get('labels', {}); raw = {}
     for f in files:
         data = json.load(open(f))
+        inner = data.get('data') if isinstance(data, dict) else None      # a connector result wrapped in "data"
+        if isinstance(inner, dict) and 'issues' in inner and 'issues' not in data: data = inner
         if isinstance(data, dict) and 'issues' in data: data = data['issues']
         nodes = data.get('nodes') if isinstance(data, dict) else data
         if nodes is None: sys.exit(f'{f}: no issues found. Expected a Jira search result ("issues": {{"nodes": [...]}} or "issues": [...]).')
@@ -196,7 +198,7 @@ def jira(cfg, files):
     for k, n in raw.items():
         f = n['fields']
         if is_epic(n):
-            groups[f['summary']] = {'description': f.get('description') or '', 'url': f'{site}/browse/{k}', 'key': k,
+            groups[f['summary']] = {'description': html_to_markdown(f.get('description') or ''), 'url': f'{site}/browse/{k}', 'key': k,
                                     'open': not done(f), 'cancelled': lab.get('cancelled', 'cancelled') in (f.get('labels') or [])}
             continue
         rank += 1; labels = f.get('labels') or []; e = epic_of(n)

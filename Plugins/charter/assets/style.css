@@ -161,6 +161,11 @@ a.chip{color:var(--accent);font-weight:600}
 .kgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:10px}
 .kgrid .kc{margin:0}
 .gdesc p{margin:0 0 8px}
+/* a long address in a description or a roadmap item wraps instead of running past a phone's edge; a table keeps
+   its columns and scrolls sideways (.tw), and a code block (pre) never wraps */
+.order,.gblurb,.gdesc,.goal p,.ts,.fc{overflow-wrap:anywhere}
+.gdesc .tw{overflow-wrap:normal}
+.flab{min-width:0;max-width:100%;font-size:13px;font-weight:600;color:var(--muted);overflow-wrap:anywhere}
 
 /* Future Work: investigations as cards */
 .cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,440px),1fr));gap:14px}
