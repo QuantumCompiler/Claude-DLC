@@ -404,6 +404,15 @@ this Mac (a submodule, or a `.git` its repository does not point back to, is ask
 alone). It also asks each time when an app uses the network and `qa.toml` names no test setup
 (`[launch] test_data = "..."`).
 
+Once the plan is checked, the run says how many of the ticket's criteria it can check at all: on stderr before anything
+is built, as `checkable` in the result and first in `report.md`. A criterion the plan ruled out gets no driving and no
+time on a screen, so its screen is not looked at either. One only a look can settle is still taken to its screen, for
+the screenshot and the model's opinion, and is not counted as checkable.
+
+Before the screens are revisited on other sizes and appearances, each tab and segment of them is opened (never one that
+looks like it buys, deletes, sends or signs out) and what it shows is revisited too, up to 12 more states. States with
+one title are named apart, by what is selected or by a number.
+
 `scripts/qa.py` builds a commit in a clone outside the project, makes a simulator of its own, installs and launches the
 app, and deletes both afterwards. Only `run` calls a model.
 

@@ -103,6 +103,66 @@ class SessionTest(SessionCase):
         self.assertEqual(result['status'], 'could not check', result)
         self.assertIn('plan check', result['criteria'][0]['reason'])
 
+    def two_criteria(self, **more):
+        """c01 holds on the first screen; c02's plan is refused, and its screen would take the driver to find."""
+        second = "Tapping Go on the Settings screen shows the 'Go' button."
+        write(self.project, 'docs/queue/tickets/001.md',
+              f"# T\n\n## Acceptance criteria\n\n- Tapping Go on the Home screen shows 'Done'.\n- {second}\n")
+        fake = self.claude(**more)
+        said = answers()
+        entry = json.loads(said['You plan'])['criteria'][0]
+        away = [{'visible': {'label': 'Settings', 'type': 'Heading'}}]
+        other = entry | {'id': 'c02', 'goal': 'the Settings screen', 'start': away, 'screen': away[0],
+                         'expect': [{'visible': {'label': 'Go', 'type': 'Button'}}]}
+        said['You plan'] = json.dumps({'criteria': [entry, other]})
+        said['You check'] = json.dumps({'criteria': [{'id': 'c01', 'ok': True},
+                                                     {'id': 'c02', 'ok': False, 'reason': 'no tap shows it'}]})
+        FakeClaude(fake.path.parent, said, cost=more.get('cost', 0.01))
+        return fake
+
+    def calls_of(self, fake, kind):
+        return [c for c in fake.calls() if any(a.startswith(kind) for a in c['argv'])]
+
+    def test_nothing_is_spent_on_a_ruled_out_criterion(self):
+        fake = self.two_criteria()
+        result = self.run_qa()
+        self.assertEqual([c['verdict'] for c in result['criteria']], ['pass', 'could not check'], result)
+        self.assertEqual(self.calls_of(fake, 'You drive'), [])
+        self.assertFalse((self.out / 'trace-c02-1.json').exists())
+        self.assertEqual((result['criteria'][1]['steps'], result['criteria'][1]['screenshot']), ([], None))
+        self.assertIn('no tap shows it', result['criteria'][1]['reason'])
+
+    def test_with_every_criterion_ruled_out_no_simulator_is_made(self):
+        fake = self.claude(ok=False)
+        result = self.run_qa()
+        self.assertEqual(result['checkable']['criteria'], 0)
+        self.assertEqual(self.calls_of(fake, 'You drive') + self.calls_of(fake, 'You look'), [])
+        self.assertEqual([line for line in self.stubs.log('xcrun') if line[1:3] == ['simctl', 'create']], [])
+
+    def test_the_count_is_said_before_the_rest_and_first_in_the_report(self):
+        fake = self.two_criteria()
+        err, then = io.StringIO(), []
+        prepare = session.smoke.prepare
+
+        def preparing(*args):
+            then.append((err.getvalue(), len(fake.calls())))
+            return prepare(*args)
+
+        with mock.patch.object(session.smoke, 'prepare', preparing), contextlib.redirect_stderr(err):
+            result = self.run_qa()
+        line = 'QA can check 1 of 2 criteria; 1 ruled out by the plan'
+        ((said, calls),) = then
+        self.assertIn(f'qa: {line}\n', said)
+        self.assertEqual(calls, 2)  # the plan and its check alone
+        self.assertEqual(result['checkable'], {'criteria': 1, 'of': 2, 'picture': 0, 'ruled_out': 1, 'line': line})
+        self.assertEqual(Path(result['report']).read_text().splitlines()[2], f'{line}.')
+
+    def test_shown_with_a_stand_in_at_no_cost(self):
+        self.two_criteria(cost=0)
+        result = self.run_qa()
+        self.assertEqual(float(result['cost']['spent']), 0)
+        self.assertEqual(result['checkable']['criteria'], 1)
+
     def test_the_plan_is_written_before_the_build(self):
         self.claude()
         self.stubs.switch(verify=True, fail=['build'])

@@ -1,7 +1,8 @@
 """After a run has driven: the screens it reached, again, on other sizes and appearances. No criterion is judged here.
 Of each screen and variant the elements read and a screenshot are kept, and plain code looks for missing labels,
-overlapping buttons, text to a tester and a crash on the way; a model looks at the screenshots later. Nothing is tapped
-but the way there, so buttons that do nothing and dead ends are not tried here. What could not be shown is listed as not
+overlapping buttons, text to a tester and a crash on the way; a model looks at the screenshots later. Each tab and
+segment of those screens is opened first, never one that looks risky, and what comes up is revisited too. Nothing else
+is tapped but the way there, so buttons that do nothing and dead ends are not tried here. What could not be shown is listed as not
 checked, with the reason, and gives no finding. No model is called here. The simulators are the run's own, one at a
 time, and are deleted, so no setting is restored.
 
@@ -23,6 +24,7 @@ from . import QaError, Stopped, axe, findings, observe, sim, smoke
 
 WAIT_AFTER_MODE, WAIT_AFTER_HINGE = 1.0, 2.0
 MOST_SCREENS = 20
+MOST_OPENED = 12  # states that tabs and segments add to the screens revisited
 LARGE_TEXT = 'accessibility-extra-large'
 NORMAL_VARIANTS = ('iphone-light', 'iphone-dark')
 LARGE_VARIANTS = ('iphone-large-text',)
@@ -80,6 +82,10 @@ def _plain_title(before: list, now: list, name: str) -> bool:
 
 def _same(before: list, now: list) -> bool:
     """Whether `now` is the screen `before` was, allowing that another size shows more or less of it."""
+    was_on, is_on = ({str(e.get('label')): findings.chosen(e) for e in read if e.get('type') == findings.TAB}
+                     for read in (before, now))
+    if any(was_on[label] != is_on[label] for label in was_on.keys() & is_on.keys()):
+        return False  # another tab or segment is selected: another state
     name = findings.screen_name(before)
     titled = any(e.get('type') == 'Heading' and e.get('label') == name for e in before)
     if titled:
@@ -114,7 +120,8 @@ def _there(run, bundle: str, cfg, screen: dict) -> list:
     elements = observe.settled(run.axe(), cfg)
     if not run.on_device(sim.alive, bundle):
         raise QaError('the screen could not be reached again: the app ended')
-    if not elements or not _same(screen['elements'], elements):
+    # `elements` is None for a tab or segment that is being opened: there is nothing to compare with yet
+    if not elements or (screen['elements'] is not None and not _same(screen['elements'], elements)):
         raise QaError(f'the screen could not be reached again: {findings.screen_name(elements)!r} came up instead')
     return elements
 
@@ -135,12 +142,31 @@ def _wrong_screen(file: Path, elements: list) -> None:
         raise QaError('the screenshot is not of the screen that was read')
 
 
+def _tabs(elements: list) -> list:
+    return [e for e in elements if e.get('type') == findings.TAB and e.get('on_screen') and e.get('label')
+            and e.get('enabled', True)]
+
+
+def _tab_key(screen: dict, tab: dict) -> tuple:
+    """What opening it leads to, so that it is opened once: a tab of the tab bar is the same from every screen; a
+    segment belongs to the screen of its title, at its place."""
+    frame = tab['frame']
+    x, y = frame['x'] + frame['width'] / 2, frame['y'] + frame['height'] / 2
+    for e in screen['elements']:
+        if e.get('type') == 'Group' and e.get('label') == 'Tab Bar':
+            bar = e['frame']
+            if bar['x'] <= x <= bar['x'] + bar['width'] and bar['y'] <= y <= bar['y'] + bar['height']:
+                return 'tab bar', tab['label']
+    return findings.screen_name(screen['elements']), tab['label'], round(frame['x']), round(frame['y'])
+
+
 class _Sweep:
     def __init__(self, run, bundle: str, screens: list, folder: Path, seen=None):
         self.run, self.bundle, self.screens, self.folder = run, bundle, screens, folder
         self.checked, self.not_checked = [], []
         self.shot = folder / 'sweep-way.png'
         self.found = seen.findings if seen else findings.Findings()
+        self.names = seen or findings.Visits(self.found, folder)  # names the states, and takes what was left
         # the run's own screenshots serve for the iPhone's, unless its simulator is a Duo by the project's settings
         self.seen = seen if seen and 'Duo' not in str(run.device) else None
 
@@ -150,7 +176,7 @@ class _Sweep:
             self.not_checked += [{'screen': one['name'], 'variant': v, 'reason': str(reason)} for v in variants]
 
     def capture(self, screen: dict, variant: str, elements: list) -> dict:
-        number = self.screens.index(screen) + 1
+        number = next(n for n, one in enumerate(self.screens, 1) if one is screen)
         file = self.folder / f'sweep-{number:02d}-{variant}.png'
         file.unlink(missing_ok=True)
         self.run.axe().screenshot(file)
@@ -205,6 +231,44 @@ class _Sweep:
                 held.append((entry, _size(elements), found))
             except ERRORS as e:
                 self.missed([variant], e, screen)
+
+    def open_tabs(self) -> None:
+        """Opens each tab and segment of the screens, and of the screens that opens, and adds every new state to the
+        screens to revisit. What is not opened is said in the run's problems."""
+        known = {findings.screen_id(s['elements']) for s in self.screens}
+        tried = {_tab_key(s, e) for s in self.screens for e in _tabs(s['elements']) if findings.chosen(e)}
+        queue, opened = list(self.screens), 0
+        for screen in queue:  # it grows
+            for tab in _tabs(screen['elements']):
+                key = _tab_key(screen, tab)
+                if key in tried:
+                    continue
+                tried.add(key)
+                said = f'the tab or segment {tab["label"]!r} on {screen["name"]!r}'
+                if findings.RISKY.search(tab['label']) or findings.RISKY.search(str(tab.get('id') or '')):
+                    self.names.skipped.append(f'left untapped: {said}')
+                    continue
+                if opened >= MOST_OPENED:
+                    self.names.skipped.append(f'not opened: {said}: only {MOST_OPENED} are')
+                    continue
+                step = {'tap': {'label': tab['label'], 'type': findings.TAB}}
+                new = {'name': screen['name'], 'elements': None, 'way': [*screen['way'], step]}
+                try:
+                    elements = self.reach(new, NORMAL_VARIANTS[0])
+                except Stopped:
+                    raise
+                except Exception as e:  # one that fails leaves the others
+                    self.names.skipped.append(f'not opened: {said}: {e}')
+                    continue
+                tried.update(_tab_key({'elements': elements}, e) for e in _tabs(elements) if findings.chosen(e))
+                if findings.screen_id(elements) in known:
+                    continue
+                known.add(findings.screen_id(elements))
+                new.update(elements=elements, name=self.names.name_of(elements),
+                           title=findings.screen_name(elements))
+                self.screens.append(new)
+                queue.append(new)
+                opened += 1
 
     def normal(self) -> None:
         for screen in self.screens:
@@ -296,8 +360,9 @@ def _screens(seen) -> tuple:
         if found['way'] is None:
             not_revisited(found, 'the way to the screen is not known')
         else:  # one screen of each name comes first: the states of a few screens must not use up the number
-            (more if found['name'] in names else first).append(found)
-            names.add(found['name'])
+            title = found.get('title', found['name'])
+            (more if title in names else first).append(found)
+            names.add(title)
     screens = first + more
     for found in screens[MOST_SCREENS:]:
         not_revisited(found, f'only {MOST_SCREENS} screens are revisited')
@@ -338,6 +403,7 @@ def run(one, built: dict, bundle: str, seen) -> dict:
         if 'Duo' in str(one.device):  # the project's settings name a Duo: the iPhone variants need another
             device, runtime = sim.pick(None, one.cfg.runtime)
             _on_new(one, built['check'], device, runtime, built['app'])
+        sweep.open_tabs()
         sweep.normal()
         sweep.large()
 
@@ -349,5 +415,8 @@ def run(one, built: dict, bundle: str, seen) -> dict:
     part(NORMAL_VARIANTS + LARGE_VARIANTS, iphone)
     part(DUO_VARIANTS, duo)
     sweep.shot.unlink(missing_ok=True)
-    out['checked'], out['not_checked'] = sweep.checked, sweep.not_checked
+    # what was checked is never also listed as not checked, as a state reached by a second way could be
+    done = {(c['screen'], c['variant']) for c in sweep.checked}
+    out['checked'] = sweep.checked
+    out['not_checked'] = [n for n in sweep.not_checked if (n['screen'], n['variant']) not in done]
     return out

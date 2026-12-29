@@ -23,7 +23,13 @@ def _sizes(result: dict) -> list:
     """What the sweep checked and what it did not. What it found is under the findings; nothing is called clean."""
     lines, sweep = ['', '## Sizes and appearances', ''], result['sweep']
     if sweep is None:
-        why = 'a replay does not revisit them' if result.get('replayed') else 'the run did not get that far'
+        checkable = result.get('checkable')
+        if result.get('replayed'):
+            why = 'a replay does not revisit them'
+        elif checkable and checkable['ruled_out'] == checkable['of'] and not result.get('reason'):
+            why = 'the plan ruled out every criterion, so no screen was visited'
+        else:
+            why = 'the run did not get that far'
         return lines + [f'Not checked: {why}.']
     if sweep['off']:
         return lines + ['Not checked: the sweep is turned off (`sweep` in qa.toml).']
@@ -51,7 +57,9 @@ def _sizes(result: dict) -> list:
 
 
 def markdown(result: dict) -> str:
-    lines = ['# QA report', '', f'Status: **{result["status"]}**', '',
+    checkable = result.get('checkable')
+    lines = ['# QA report', '', *([f'{checkable["line"]}.', ''] if checkable else []),
+             f'Status: **{result["status"]}**', '',
              f'- Commit: {code(result.get("commit") or "none")}',
              f'- Ticket: {code(result.get("ticket") or "")}',
              f'- Took: {result.get("seconds", 0)} s']

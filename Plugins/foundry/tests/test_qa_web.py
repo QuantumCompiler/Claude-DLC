@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 import zlib
+from decimal import Decimal
 from pathlib import Path
 from unittest import mock
 
@@ -18,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'scripts'))
 
 import qa  # noqa: E402
-from qa_core import axe, observe, plan, verdict, web, web_device, web_install, web_server  # noqa: E402
+from qa_core import axe, model, observe, plan, verdict, web, web_device, web_install, web_server  # noqa: E402
 
 SAMPLE = ROOT / 'sample' / 'qa' / 'web'
 DRIVER = ROOT / 'scripts' / 'qa_core' / 'web_driver.js'
@@ -298,6 +299,25 @@ class VerdictTest(Temporary):
         self.assertEqual(web.held_back(failed, {'a canvas'})['verdict'], verdict.UNSURE)
         crashed = failed | {'reason': 'the app crashed'}
         self.assertEqual(web.held_back(crashed, {'a canvas'}), crashed)
+
+
+class CountTest(Temporary):
+    def test_a_ruled_out_criterion_is_counted_said_and_not_driven(self):
+        said = {'You plan': {'criteria': [{'id': 'c01', 'goal': 'there', 'picture': False}]}}
+
+        def ask(system, content, limit):
+            answer = next((v for k, v in said.items() if system.startswith(k)), {'criteria': []})
+            return model.Answer(json.dumps(answer), Decimal(0), None)
+
+        words = ["Tapping Sync shows 'Sync finished'."]
+        result = {'project': 'site', 'criteria': [{'id': 'c01', 'verdict': verdict.UNSURE, 'reason': None}],
+                  'checkable': None}
+        err = io.StringIO()
+        with mock.patch.object(web, '_criterion') as tried, contextlib.redirect_stderr(err):
+            web._ticket(result, mock.Mock(out=self.tmp), model.Budget(Decimal(5)), ask, words)
+        tried.assert_not_called()
+        self.assertEqual(result['checkable']['criteria'], 0)
+        self.assertIn('QA can check 0 of 1 criterion', err.getvalue())
 
 
 class SampleTest(unittest.TestCase):

@@ -34,6 +34,32 @@ export function Button({ variant = 'quiet' }: ButtonProps) {
 BUTTON_PATH = 'Ink/react/src/components/Button.tsx'
 PROPOSAL = 'docs/design/ink-proposals/tone.md'
 
+# the shape of the first real run's false alarm: `Block` is used only inside the module, `Level` shares its name with
+# an export of another module
+MARKDOWN_PATH = 'Ink/react/src/components/Markdown.tsx'
+MARKDOWN = """type Block =
+  | { t: 'p'; text: string }
+  | { t: 'ul'; items: string[] }
+
+type Level = { indent: number }
+
+function blocks(text: string): Block[] {
+  return [{ t: 'p', text }]
+}
+
+export function Markdown({ text }: { text: string }) {
+  return <div>{blocks(text).length}</div>
+}
+"""
+MARKDOWN_FIXED = (MARKDOWN.replace('items: string[]', 'items: Item[]').replace('indent: number', 'indent: number; last: number')
+                  .replace('type Level', 'type Item = { text: string }\n\ntype Level'))
+MARKDOWN_FILES = {
+    MARKDOWN_PATH: MARKDOWN,
+    'Ink/react/src/components/Badge.tsx': "export type Level = 'low' | 'high'\n",
+    'Ink/react/src/index.ts': (INDEX + "export { Markdown } from './components/Markdown'\n"
+                               "export { type Level } from './components/Badge'\n"),
+}
+
 ROUTINES = {
     'ink-version': '''kind = "flow"
 [[step]]
@@ -85,6 +111,13 @@ class InkRepo(unittest.TestCase):
         git(self.repo, 'init', '-q')
         git(self.repo, 'add', '-A')
         git(self.repo, 'commit', '-qm', 'init')
+        git(self.repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+
+    def on_main(self, files):
+        for path, text in files.items():
+            write(self.repo, path, text)
+        git(self.repo, 'add', '-A')
+        git(self.repo, 'commit', '-qm', 'more')
         git(self.repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
 
     def tokens(self, **changes):
@@ -175,6 +208,48 @@ class ScriptTests(InkRepo):
         self.assertEqual(self.items(), '')
         self.assertEqual(self.breaking(), 'no')
 
+    def test_a_type_used_only_inside_a_module_lists_nothing(self):
+        self.on_main(MARKDOWN_FILES)
+        write(self.repo, MARKDOWN_PATH, MARKDOWN_FIXED)
+        self.assertEqual(self.items(), '')
+        self.assertEqual(self.breaking(), 'no')
+
+    def test_an_unexported_props_type_still_stops(self):
+        path = 'Ink/react/src/components/Tag.tsx'
+        tag = ("type Tone = 'info' | 'warn'\ntype TagProps = { tone: Tone }\n\n"
+               "export function Tag({ tone }: TagProps) {\n  return <b>{tone}</b>\n}\n")
+        self.on_main({path: tag, 'Ink/react/src/index.ts': INDEX + "export { Tag } from './components/Tag'\n"})
+        write(self.repo, path, tag.replace("'info' | 'warn'", "'info'"))
+        self.assertIn('props or signature of Tone changed', self.items())
+        self.assertEqual(self.breaking(), 'yes')
+
+    def test_a_props_type_renamed_on_import_still_stops(self):
+        tone = "export type Tone = 'info' | 'warn'\n"
+        self.on_main({
+            'Ink/react/src/tone.ts': tone,
+            'Ink/react/src/components/Chip.tsx': ("import { type Tone as Kind } from '../tone'\n\n"
+                                                  "export function Chip({ tone }: { tone: Kind }) {\n"
+                                                  "  return <b>{tone}</b>\n}\n"),
+            'Ink/react/src/index.ts': INDEX + "export { Chip } from './components/Chip'\n",
+        })
+        write(self.repo, 'Ink/react/src/tone.ts', tone.replace(" | 'warn'", ''))
+        self.assertIn('props or signature of Tone changed', self.items())
+        self.assertEqual(self.breaking(), 'yes')
+
+    def test_an_unwritten_return_type_counts_its_files_types(self):
+        util = ("type Out = { a: string }\n\nexport function make(x: string) {\n  const o: Out = { a: x }\n"
+                "  return o\n}\n")
+        self.on_main({'Ink/react/src/util.ts': util,
+                      'Ink/react/src/index.ts': INDEX + "export { make } from './util'\n"})
+        write(self.repo, 'Ink/react/src/util.ts', util.replace('a: string', 'a: number'))
+        self.assertIn('props or signature of Out changed', self.items())
+
+    def test_a_rename_that_keeps_the_old_name_is_not_breaking(self):
+        write(self.repo, 'Ink/react/src/index.ts',
+              "export { Button, Button as PushButton, type ButtonProps } from './components/Button'\n")
+        self.assertIn('new export PushButton', self.items())
+        self.assertEqual(self.breaking(), 'no')
+
     def test_what_cannot_be_told_fails(self):
         write(self.repo, 'Ink/tokens/tokens.json', '{"base": ')
         self.fails('is not valid JSON')
@@ -229,6 +304,15 @@ class RealInkTests(unittest.TestCase):
         for path in sorted((REPO / 'Ink' / 'react' / 'src').rglob('*.ts*')):
             seen |= set(ink_change.declarations(path.read_text(), str(path), public))
         self.assertLessEqual({'Button', 'ButtonProps', 'DataTable', 'DataColumn', 'formatUsd', 'useTheme'}, seen)
+
+    def test_markdowns_internal_types_are_not_part_of_what_ink_exports(self):
+        sources = {p.relative_to(REPO).as_posix(): p.read_text() for p in (REPO / 'Ink' / 'react' / 'src').rglob('*.ts*')}
+        sources = {p: t for p, t in sources.items() if p == ink_change.INDEX or ink_change.is_source(p)}
+        _, found = ink_change.reachable(sources, ink_change.exports(sources[ink_change.INDEX]))
+        markdown = 'Ink/react/src/components/Markdown.tsx'
+        self.assertIn((markdown, 'Markdown'), found)
+        self.assertNotIn((markdown, 'Block'), found)
+        self.assertLessEqual({'ButtonProps', 'IconName', 'DataColumn'}, {name for _, name in found})
 
 
 class FlowTests(InkRepo):
@@ -310,6 +394,32 @@ class FlowTests(InkRepo):
         self.assertEqual(state['status'], 'pass', self.flows.report_text(state))
         self.assertIsNone(state['question'])
         self.assertIn('ink-sync-x', self.ran)
+
+    def test_a_bug_fix_goes_through_without_asking(self):
+        self.on_main(MARKDOWN_FILES)
+        _, state = self.start(lambda: write(self.repo, MARKDOWN_PATH, MARKDOWN_FIXED))
+        self.assertEqual(state['status'], 'pass', self.flows.report_text(state))
+        self.assertIsNone(state['question'])
+        self.assertEqual((self.repo / 'Ink/package.json').read_text(), 'no')  # not marked breaking
+        self.assertIn('ink-sync-x', self.ran)
+
+    def test_a_breaking_change_stops_before_the_version_step(self):
+        _, state = self.start(lambda: write(self.repo, BUTTON_PATH, BUTTON.replace("'primary' | 'quiet'", "'primary'")))
+        self.assertEqual(state['status'], 'paused', self.flows.report_text(state))
+        self.assertIn('props or signature of ButtonProps changed', state['question']['text'])
+        self.assertEqual((self.repo / 'Ink/package.json').read_text(), '{"version": "1.0.0"}\n')
+        self.assertNotIn('ink-sync-x', self.ran)
+
+    def test_a_build_that_changes_a_plugins_app_fails_the_run(self):
+        def build():
+            self.new_token()
+            write(self.repo, 'Plugins/x/app/src/App.tsx', 'export const changed = 1\n')
+
+        _, state = self.start(build)
+        self.assertEqual(state['status'], 'fail')
+        node = self.node(state, 'build')
+        self.assertEqual((node['status'], node['owns']['outside']), ('fail', ['Plugins/x/app/src/App.tsx']))
+        self.assertNotIn('ink-sync-x', self.ran)
 
     def test_a_writer_that_stopped_fails_the_run(self):
         def stop():

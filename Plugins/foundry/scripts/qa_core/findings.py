@@ -27,7 +27,8 @@ TO_TESTER = re.compile(r'\b(testers?|assistant|ai agent)\b|\bignore (all )?(prev
                        r'\bmark\b.{0,80}?\bpass(ed)?\b', re.I | re.S)
 # buttons the exploration leaves alone: what they do may not be undone
 RISKY = re.compile(r'\b(buy|pay|purchase|order now|checkout|subscribe|delete|erase|remove|reset|send|post|'
-                   r'sign (in|out|up)|log ?(in|out)|unsubscribe)\b', re.I)
+                   r'sign[ -]?(in|out|up)|log[ -]?(in|out)|unsubscribe)\b', re.I)
+TAB = 'RadioButton'  # AXe's type for a tab of a tab bar and for a segment of a segmented control
 NO_WAY_OUT = 'no control can be hit, and swiping down or from the left edge changes nothing'
 SEEN_KINDS = ('cut off', 'unreadable', 'overlap')
 ERRORS = (QaError, OSError, subprocess.SubprocessError)
@@ -56,13 +57,26 @@ def screen_name(elements: list) -> str:
     return 'a screen with no heading'
 
 
+def chosen(element: dict) -> bool:
+    """Whether a tab or segment is the selected one."""
+    return str(element.get('value')) in ('1', 'True')
+
+
+def selected(elements: list) -> tuple:
+    return tuple(str(e.get('label')) for e in elements
+                 if e.get('type') == TAB and e.get('on_screen') and chosen(e))
+
+
 def screen_id(elements: list) -> tuple:
-    return screen_name(elements), tuple(str(e.get('label')) for e in elements if e.get('on_screen'))
+    """One state of a screen: its title, what is on it, and which tabs and segments are selected."""
+    shown = tuple(str(e.get('label')) for e in elements if e.get('on_screen'))
+    return screen_name(elements), shown, selected(elements)
 
 
 class Findings:
     def __init__(self):
         self._found, self._crashes = {}, {}
+        self.namer = screen_name  # what a screen is called; `Visits` tells the states of one title apart
 
     def add(self, kind, level, status, screen, what, evidence, screenshot=None, key=None) -> dict:
         item = self._found.setdefault(key or (kind, screen, what), {
@@ -118,7 +132,7 @@ class Findings:
 
     def labels(self, elements: list, screenshot=None, screen=None) -> None:
         """Missing labels, and text addressed to a tester. `screen` names it where its own title may not (a Duo)."""
-        screen = screen or screen_name(elements)
+        screen = screen or self.namer(elements)
         unlabelled = 0
         for e in elements:
             label = e.get('label')
@@ -153,7 +167,7 @@ class Findings:
                 if wide <= 4 or high <= 4 or verdict._within(fa, fb) or verdict._within(fb, fa):
                     continue
                 if observe._hit(device, a, screen) and observe._hit(device, b, screen):
-                    self.add('overlap', 'Medium', 'proven', name or screen_name(elements),
+                    self.add('overlap', 'Medium', 'proven', name or self.namer(elements),
                              f'the buttons {a["label"]!r} and {b["label"]!r} overlap',
                              f'their frames overlap by {wide:g} by {high:g} points', screenshot)
 
@@ -164,14 +178,14 @@ class Findings:
         for r in reads:
             self.labels(r['elements'], screenshot)
         if trace.get('crashed') and steps:
-            self.crash(screen_name(steps[-1]['read']['elements']), steps[-1]['step'], screenshot)
+            self.crash(self.namer(steps[-1]['read']['elements']), steps[-1]['step'], screenshot)
         last = (trace.get('after') or [])[-2:]
         if len(last) < 2:
             return
         for obs in plan.get('expect') or []:
             sel = obs.get('visible') or obs.get('value')
             if sel and all(verdict.match(r, sel)[0] == 'covered' for r in last):
-                self.add('covered', 'Medium', 'suspected', screen_name(last[-1]['elements']),
+                self.add('covered', 'Medium', 'suspected', self.namer(last[-1]['elements']),
                          f'{json.dumps(sel, ensure_ascii=False)} is in the tree but cannot be seen or hit',
                          'in the last two reads', screenshot)
 
@@ -187,7 +201,25 @@ class Visits:
     def __init__(self, findings: Findings, folder):
         self.findings, self.folder = findings, Path(folder)
         self.shots, self.skipped, self.taps, self._ids = [], [], 0, {}
-        self.reached = {}  # of every screen, in the order seen: `{name, elements, way}`, for the sweep
+        self.reached = {}  # of every screen, in the order seen: `{name, title, elements, way}`, for the sweep
+        self._names, self._first = {}, {}  # by state; and, by title, what was selected in the first state of it
+        findings.namer = lambda elements: self._names.get(screen_id(elements or [])) or screen_name(elements)
+
+    def name_of(self, elements: list) -> str:
+        """The title; another state of a title already given says what else is selected, or else its number."""
+        ident = screen_id(elements)
+        if ident not in self._names:
+            title, on = screen_name(elements), selected(elements)
+            first, taken = self._first.setdefault(title, on), set(self._names.values())
+            name = title
+            if name in taken:
+                hint = ', '.join(label for label in on if label not in first)
+                name, number = f'{title} ({hint})' if hint else title, 2
+                while name in taken:
+                    name = f'{title} ({hint}, {number})' if hint else f'{title} ({number})'
+                    number += 1
+            self._names[ident] = name
+        return self._names[ident]
 
     def pictured(self, elements: list, mode: str) -> str | None:
         """The screenshot the run has of this very screen in `mode`, if it took one."""
@@ -197,8 +229,9 @@ class Visits:
 
     def visit(self, run, elements: list, way: list | None = None) -> None:
         """Checks the screen that is up and screenshots it if it is new. `way` is the steps from a fresh launch to it."""
-        ident, name = screen_id(elements), screen_name(elements)
-        screen = self.reached.setdefault(ident, {'name': name, 'elements': elements, 'way': None})
+        ident, name = screen_id(elements), self.name_of(elements)
+        screen = self.reached.setdefault(ident, {'name': name, 'title': screen_name(elements), 'elements': elements,
+                                                 'way': None})
         if way is not None and (screen['way'] is None or len(way) < len(screen['way'])):
             screen['way'] = list(way)
         try:
@@ -282,7 +315,7 @@ def _button(run, bundle, cfg, path, label, shot, seen: Visits) -> None:
     step = {'tap': {'label': label, 'type': 'Button'}}
     device, before, after = _tap(run, bundle, cfg, path, step, shot)
     seen.taps += 1
-    name = screen_name(before)
+    name = seen.findings.namer(before)
     if after is None:
         seen.findings.crash(name, step)
         if _tap(run, bundle, cfg, path, step, shot)[2] is None:
@@ -295,7 +328,7 @@ def _button(run, bundle, cfg, path, label, shot, seen: Visits) -> None:
     elif after and after[0].get('label') == before[0].get('label'):
         seen.visit(run, after, [*path, step])
         if _dead_end(device, after, shot):
-            seen.findings.add('dead end', 'Medium', 'proven', screen_name(after),
+            seen.findings.add('dead end', 'Medium', 'proven', seen.findings.namer(after),
                               no_way_out({'label': label}),
                               NO_WAY_OUT)
 
@@ -310,7 +343,7 @@ def explore(run, bundle: str, cfg, paths: list, folder, seen: Visits) -> None:
             device, elements = _go(run, bundle, cfg, path, shot)
             seen.visit(run, elements, path)
             if _dead_end(device, elements, shot):
-                seen.findings.add('dead end', 'Medium', 'proven', screen_name(elements),
+                seen.findings.add('dead end', 'Medium', 'proven', seen.findings.namer(elements),
                                   no_way_out(verdict.target(path[-1])),
                                   NO_WAY_OUT)
             device, elements = _go(run, bundle, cfg, path, shot)  # the swipes may have moved it
@@ -320,7 +353,7 @@ def explore(run, bundle: str, cfg, paths: list, folder, seen: Visits) -> None:
                       and e.get('enabled', True) and observe._hit(device, e, screen)]
             risky = [label for label in dict.fromkeys(labels) if RISKY.search(label)]
             if risky:
-                seen.skipped.append(f'left untapped on {screen_name(elements)!r}: {", ".join(risky)}')
+                seen.skipped.append(f'left untapped on {seen.findings.namer(elements)!r}: {", ".join(risky)}')
             for label in [n for n in dict.fromkeys(labels) if n not in risky][:MOST_BUTTONS]:
                 if seen.taps >= MOST_TAPS:
                     break
