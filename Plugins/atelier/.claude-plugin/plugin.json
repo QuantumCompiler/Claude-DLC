@@ -1,6 +1,6 @@
 {
   "name": "atelier",
-  "version": "1.10.2",
+  "version": "1.10.3",
   "description": "Atelier is the design persona: it writes a ticket's design section on Orchestra and gates UI changes against Ink.",
   "author": {
     "name": "Taylor"
