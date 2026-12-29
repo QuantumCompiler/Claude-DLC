@@ -90,8 +90,9 @@ needs, and whether VoiceOver reads a screen in a sensible order.
 | A saved `axe batch` file | Readable | No assertions; its default reuses the first screen read (below) |
 | An XCUITest | Real assertions, runs in Xcode and CI | Must be written, compiled and added to the project |
 
-**Decided:** the replay file, in Foundry's data folder, run by `/foundry:run qa replay <ticket>`. An XCUITest export
-comes later, as a normal build that adds it to the project, since QA itself changes no file there.
+**Decided:** the replay file, in Foundry's data folder, run by `/foundry:run qa replay <ticket>`. `/foundry:run qa export
+<ticket>` also writes a replay as an XCUITest file outside the project (ticket 125); adding it to the project is a normal
+build's job, since QA itself changes no file there.
 
 **`axe batch` is not used to check anything.** By default it reuses the accessibility tree across its steps. In the
 trial, a batch that typed a name and then tapped "Greet" tapped where the button had been before the keyboard moved it,
@@ -137,8 +138,10 @@ may not have them.
 | Claude in Chrome | Your real browser and sign-ins, in a visible window; not documented for `claude -p` |
 | **Playwright** (Apache-2.0, Node, plus a browser download of a few hundred MB) | Headless, scriptable from plain code |
 
-**Proposed:** Playwright, with its own empty browser profile, first on the plugins' own pages served by a throwaway
-server with sample data. The same verdict rules apply. It needs your yes to install. None of the three was tried.
+**Built (ticket 124):** Playwright, pinned, with its own empty browser profile, on a folder served by a throwaway server
+with sample data. The verdict rules are the app's, and a fail is held back where the page draws what the element list
+does not have. It needs your yes to install. It was tried on the sample pages only, not the plugins' own, and without a
+paid run. Web has no replay or sweep. The other two were not tried.
 
 ## 6. Where it fits
 
@@ -424,7 +427,7 @@ The full report, settings and screenshots are kept outside the repository.
 | A criterion only a picture can settle | "Could not check", with the screenshot. Nothing is passed by guesswork | The user |
 | When QA runs | Any time you ask, and as a step in the build routines you choose | The user |
 | An app that uses the network and declares no test setup | Ask first, naming the app, each time: QA's taps could change real data | The user |
-| Repeatable tests | The replay file now, XCUITest later. It changes nothing in a project | The conductor |
+| Repeatable tests | The replay file, with an XCUITest export (ticket 125). QA changes nothing in a project | The conductor |
 
 ## Not verified
 
@@ -434,4 +437,5 @@ The full report, settings and screenshots are kept outside the repository.
 - Two runs at once.
 - AXe's claim to send nothing: a source search by name found no telemetry; no traffic was captured.
 - AXe's behaviour on other Xcode versions.
-- Playwright, Chrome and the Browser pane for web pages.
+- Web QA beyond the sample pages, and with a paid model. Chrome and the Browser pane.
+- The XCUITest export on a project other than the sample app.
