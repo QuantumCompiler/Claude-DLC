@@ -24,6 +24,26 @@ The file goes to Foundry's data folder, or to `--out` outside the project (a pla
 `replay` does. Adding the file to the project's UI test target is a normal build the user asks for
 (`foundry:implement`), never part of QA: do not copy it there.
 
+**Fixed test data.** Where an app's content is random, QA cannot reach the same screens again. Before a `run`, if
+`<project>/.claude/foundry/qa.toml` sets no `launch.args` or `launch.env`, look in the project's code for a switch of
+the app's own that fixes its data: what it reads from the launch arguments, the environment or `UserDefaults` at start.
+
+- **Found:** show the file and line, what it does and the lines you would add, and ask with `AskUserQuestion`. Write them
+  only on a yes:
+
+  ```toml
+  [launch]
+  args = ["<the argument>"]      # or: env = { NAME = "<value>" }
+  ```
+
+- **Not found, and the content looks random** (the code draws it at random, or a report says a screen could not be
+  reached again): ask the user whether the app has such a switch. With none, change nothing.
+
+Never guess an argument or a value, never add a switch to the app, and never copy a secret from the project into
+`qa.toml`. A session that may not ask the user sends the question to its conductor and waits. The report says which
+launch arguments were used, and the names of the environment variables, never their values. A switch does not show that
+the app stays off the network: it is no reason to set `launch.test_data`.
+
 **On `status: ask`** (exit 3), show the user exactly `line` (and `found`), and ask with `AskUserQuestion` (load it with
 ToolSearch if it is deferred). Only on a yes:
 
