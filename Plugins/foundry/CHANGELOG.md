@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.42.1
+
+- The copy of Ink is 0.18.0: it adds `ProjectName`, a project's name with its mark, which Foundry does not use yet, so nothing behaves differently.
+
 ## 0.42.0
 
 - QA says first how many criteria it can check (ticket 137): on stderr after the plan, as `checkable` in the result and at the top of `report.md`. A criterion the plan has ruled out is no longer driven to or visited, so no model call or screen time goes on it, and its screen is no longer looked at for other findings unless another criterion leads there.
