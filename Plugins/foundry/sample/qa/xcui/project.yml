@@ -1,0 +1,39 @@
+# The sample app with a UI test target, for XcodeGen. prove.py generates the project from a copy of this folder and
+# ../app, after putting the exported test in UITests/.
+name: QAProof
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    GENERATE_INFOPLIST_FILE: YES
+targets:
+  QASample:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: ../app/QASample.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.foundry.qasample
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        TARGETED_DEVICE_FAMILY: "1"
+  QASampleUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: UITests
+    dependencies:
+      - target: QASample
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.foundry.qasample.uitests
+        TEST_TARGET_NAME: QASample
+schemes:
+  QASample:
+    build:
+      targets:
+        QASample: all
+        QASampleUITests: [test]
+    test:
+      targets: [QASampleUITests]

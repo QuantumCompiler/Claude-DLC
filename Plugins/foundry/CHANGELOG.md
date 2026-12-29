@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.40.0
+
+- **A passed QA run can be exported as an XCUITest** (ticket 125). `/foundry:run qa export <ticket>` (`qa.py export`) writes the ticket's replay file as one Swift test file, with no model and no simulator, one test a saved criterion; what it leaves out is named in a comment with why. Where XCUITest cannot say what QA says, the test is stricter. It is written outside the project: adding it to the UI test target is a build's job. The proof on the sample app is `sample/qa/xcui/prove.py`.
+
 ## 0.39.0
 
 - **Tabs are in alphabetical order, after Home**: in the side menu, the phone's tab bar, Orchestra's hub and the pages under Implement and Reviews. Each section still opens on the same page, and no address changes.
