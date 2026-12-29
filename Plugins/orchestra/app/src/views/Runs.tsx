@@ -4,6 +4,8 @@ import { runHref, usePoll, useScoped, type Loaded } from '../lib'
 import { UnitToggle, useUnit } from '../unit'
 import { estMark } from './costsView'
 import { dateOf } from './dayList'
+import { useProjectWords } from '../marked'
+import m from '../marked.module.css'
 
 type Row = RunRow & { parent?: string }
 export type RunsAnswer = { runs: Row[] }
@@ -38,6 +40,7 @@ export function Runs({ embedded = false, loaded }: { embedded?: boolean; loaded?
   const state = loaded ?? own
   const costs = usePoll<{ sessions: Cost[] }>(useScoped('api/costs'))
   const { unit } = useUnit()
+  const words = useProjectWords()
   return (
     <>
       {!embedded && <PageHeader title="Runs" actions={<UnitToggle />} />}
@@ -45,6 +48,7 @@ export function Runs({ embedded = false, loaded }: { embedded?: boolean; loaded?
         {d => {
           if (d.runs.length === 0) return <EmptyState title={<>No playbook runs yet. <Mono>/foundry:run</Mono> starts one.</>} />
           const projectSeries = topSeries(d.runs, projectOf)
+          const listed = d.runs.map(forList).map(r => (r.name ? { ...r, name: words(r.name) } : r))
           return (
             <Stack gap={4}>
               <Grid min="150px">
@@ -61,13 +65,13 @@ export function Runs({ embedded = false, loaded }: { embedded?: boolean; loaded?
                     series={RESULT_SERIES}
                     format={n => String(n)}
                   />
-                  <BarList title="Runs by project" rows={barRows({ items: d.runs, key: projectOf, series: projectSeries })} format={n => String(n)} />
+                  <div className={m.bars}><BarList title="Runs by project" rows={barRows({ items: d.runs, key: projectOf, series: projectSeries, label: name => words(name) })} format={n => String(n)} /></div>
                 </Grid>
               </Card>
               {/* the shared list formats its own day totals, so an estimate is marked above it */}
               {estMark(costs.data?.sessions ?? [], unit) ? <Banner tone="info">Some day totals are estimates (est.): fast calls on a model with no fast price.</Banner> : null}
               {/* the list's day totals are dollars: in Usage mode they are left out (null = not in) */}
-              <RunsList rows={d.runs.map(forList)} costs={unit === 'usage' ? null : costs.data?.sessions ?? null} onOpen={openRun}
+              <RunsList rows={listed} costs={unit === 'usage' ? null : costs.data?.sessions ?? null} onOpen={openRun}
                 storageKey="orchestra-runs" previousOpen={false} empty="No playbook runs yet." />
             </Stack>
           )

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.122.0
+
+- The app has an Autonomous page: Stop everything on top, what waits for you, the choices agents made (mark one read,
+  and see the words that reverse it), and every project's switch, four stops and spending limit. The page turns no
+  mode on and records no yes: it shows the confirmation and the words to send. When stopped, Resume shows the words to
+  send or the command.
+- The Gates page shows, for a project in the mode, which stop covers which gate and what each gate does now.
+- A project in Autonomous Mode is marked wherever the app lists projects.
+- On a phone the page only looks.
+
 ## 0.121.1
 
 - The copy of Ink is 0.18.0: it adds `ProjectName`, a project's name with its mark, which Orchestra does not use yet, so nothing behaves differently.

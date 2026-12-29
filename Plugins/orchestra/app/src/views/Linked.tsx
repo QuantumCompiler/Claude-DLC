@@ -1,4 +1,4 @@
-import { Badge, Banner, Button, Card, EmptyState, Grid, Mono, PageHeader, Section, Stack, StatCard } from '@ink/react'
+import { Badge, Banner, Button, Card, EmptyState, Grid, Mono, PageHeader, ProjectName, Section, Stack, StatCard } from '@ink/react'
 import type { Tone } from '@ink/react'
 import type { HubData, Plugin } from '../hub'
 import { usePoll, useScoped, when } from '../lib'
@@ -6,6 +6,7 @@ import { errorText } from '../errorText'
 import { Loader } from '../Loader'
 import { AtlasCard } from '../AtlasCard'
 import { AtlasViewer } from './AtlasViewer'
+import { useMark, useProjectWords } from '../marked'
 import { dateOf, newest, newestFirst } from './dayList'
 
 type Doing = 'writing' | 'checking' | 'waiting' | 'unknown'
@@ -73,6 +74,7 @@ function WorkOf({ hub, work }: { hub: HubData; work: LiveProject }) {
 /** The jobs being worked on now, read again every few seconds. */
 function WorkingNow({ hub, project }: { hub: HubData; project: string }) {
   const state = usePoll<{ projects: LiveProject[] }>(useScoped('api/nest/live'), EVERY)
+  const mark = useMark()
   return (
     <Section title="Being worked on now">
       <Loader state={state}>
@@ -90,7 +92,7 @@ function WorkingNow({ hub, project }: { hub: HubData; project: string }) {
               {shown.length === 0 && <EmptyState title="No Lead is at work." />}
               {shown.map(work => (
                 <Stack key={work.key} gap={2}>
-                  {!project && <h3 style={wraps}>{work.name}</h3>}
+                  {!project && <h3 style={wraps}><ProjectName name={work.name} mark={mark(work.name, { key: work.key })} /></h3>}
                   <WorkOf hub={hub} work={work} />
                 </Stack>
               ))}
@@ -110,6 +112,7 @@ export function Linked({ hub, plugin, project, route = '' }: { hub: HubData; plu
     ({ u }) => dateOf(u.last_used),
   )
   const last = newest(rows, ({ u }) => dateOf(u.last_used))
+  const words = useProjectWords()
   if (plugin.id === 'charter' && route.startsWith('atlas/')) {
     // atlas/<project key>[/<ticket anchor>]
     const [key, anchor] = route.slice('atlas/'.length).split('/').map(part => {
@@ -131,7 +134,7 @@ export function Linked({ hub, plugin, project, route = '' }: { hub: HubData; plu
           <Section title="Atlases">
             <Grid min="200px">
               {rows.map(({ p, u }) => (
-                <AtlasCard key={p.key} title={p.name} subtitle={<>Last used {when(u.last_used)}</>} url={u.url} project={p.key} local={!!u.local}>
+                <AtlasCard key={p.key} title={words(p.name, { key: p.key })} subtitle={<>Last used {when(u.last_used)}</>} url={u.url} project={p.key} local={!!u.local}>
                   <Mono>{u.summary.map(x => `${x.value} ${x.label}`).join(' · ')}</Mono>
                 </AtlasCard>
               ))}

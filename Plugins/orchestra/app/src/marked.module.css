@@ -1,0 +1,4 @@
+/* A project's name and its mark in a list: a long name wraps, so the mark is never cut off */
+.name { display: inline-block; min-width: 8rem; white-space: normal; overflow-wrap: anywhere; }
+/* the same in a BarList, whose first part of a row is the label */
+.bars li > span:first-child { white-space: normal; overflow-wrap: anywhere; }
