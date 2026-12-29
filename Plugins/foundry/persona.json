@@ -19,11 +19,11 @@
     "server": ["scripts/page_server.py", "--hub"],
     "nav": [
       {"route": "home", "label": "Home", "icon": "home"},
+      {"route": "create", "label": "Create", "icon": "sparkle"},
       {"route": "implement", "label": "Implement", "icon": "bolt"},
       {"route": "reviews", "label": "Reviews", "icon": "doc"},
-      {"route": "create", "label": "Create", "icon": "sparkle"},
-      {"route": "store", "label": "Store", "icon": "bag"},
-      {"route": "settings", "label": "Settings", "icon": "sliders"}
+      {"route": "settings", "label": "Settings", "icon": "sliders"},
+      {"route": "store", "label": "Store", "icon": "bag"}
     ]
   }
 }
