@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.41.0
+
+- **QA can check web pages** (ticket 124). `qa.py web verify` (a written plan, no model) and `qa.py web run` (a ticket) serve a copy of a folder on 127.0.0.1 and try it in Playwright's headless browser, with an empty profile and nothing but that server reachable. The verdict rules are the app's. Playwright 1.66.1 is installed into Foundry's data folder only by `qa.py web install --yes`, after your yes.
+
 ## 0.40.1
 
 - The app's copy of Ink is 0.16.0 (a `Segmented` option can take a color); the pages look as before.

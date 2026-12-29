@@ -17,6 +17,10 @@ EXIT = {'ok': 0, 'pass': 0, 'crashed': 1, 'failed': 1, 'fail': 1, 'could not che
 
 
 def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ['web']:  # web pages have commands of their own, with a parser of their own
+        from qa_core import web
+        return web.main(argv[1:])
     parser = argparse.ArgumentParser(prog='qa.py', description='Build an iOS app and try it in a simulator of its own.')
     sub = parser.add_subparsers(dest='command', required=True, metavar='{run,replay,export,allow,check,smoke,verify,cleanup}')
     x = sub.add_parser('export', help="write a ticket's replay file as an XCUITest, with no model and no simulator")

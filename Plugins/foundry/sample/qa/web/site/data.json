@@ -1,0 +1,11 @@
+{
+  "sync": "Sync finished",
+  "kept": "Order kept",
+  "receipt": "Receipt 1042",
+  "note": "Note ready",
+  "code": "Code sent",
+  "ticket": "Ticket printed",
+  "badge": "Badge earned",
+  "message": "Message sent",
+  "saved": "Profile saved"
+}
