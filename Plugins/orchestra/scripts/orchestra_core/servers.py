@@ -21,7 +21,7 @@ from . import hub, packs
 
 OWNER = 'orchestra'
 HUB_PORT, OWN_PORT = 47820, 47821
-RESERVED = {47823, 47830}  # Foundry's own app, and Orchestra's lasting address
+RESERVED = {47823, 47830, 47831, 47832}  # Foundry's own app; the lasting addresses: Orchestra, Atelier, Compass
 
 
 class ServersError(Exception):
