@@ -155,10 +155,20 @@ struct Reading: View {
 }
 
 struct Gallery: View {
+    @State private var part = "Mine"
     var body: some View {
         Form {
-            Button {} label: { Circle().frame(width: 28, height: 28) }  // planted: no label
-            Button {} label: { Label("Share", systemImage: "square.and.arrow.up").labelStyle(.iconOnly) }
+            // QA's sweep opens "Albums", and never "Delete"
+            Picker("Part", selection: $part) { ForEach(["Mine", "Albums", "Delete"], id: \.self) { Text($0) } }
+                .pickerStyle(.segmented)
+            if part == "Mine" {
+                Button {} label: { Circle().frame(width: 28, height: 28) }  // planted: no label
+                Button {} label: { Label("Share", systemImage: "square.and.arrow.up").labelStyle(.iconOnly) }
+            }
+            if part == "Albums" {
+                Button {} label: { Rectangle().frame(width: 28, height: 28) }  // planted: no label, seen only here
+            }
+            if part == "Delete" { Text("Nothing was deleted") }
         }
         .navigationTitle("Gallery")
     }

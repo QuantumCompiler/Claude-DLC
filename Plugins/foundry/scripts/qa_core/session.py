@@ -6,6 +6,7 @@ import functools
 import json
 import os
 import secrets
+import sys
 import tempfile
 import time
 from decimal import Decimal, InvalidOperation
@@ -120,7 +121,8 @@ def _outcome(body, project, ticket, out) -> dict:
     started = time.monotonic()
     result = {'run': None, 'commit': None, 'project': Path(project).resolve().name, 'ticket': str(ticket),'status': verdict.UNSURE, 'ask': None, 'line': None,
               'reason': None, 'criteria': [], 'findings': [], 'unnamed': [], 'cost': None, 'problems': [],
-              'seconds': 0, 'report': None, 'gate': None, 'replay': None, 'replayed': None, 'sweep': None}
+              'seconds': 0, 'report': None, 'gate': None, 'replay': None, 'replayed': None, 'sweep': None,
+              'checkable': None}
     state = {'out': Path(out).absolute() if out else None, 'budget': None, 'replay': None}
     try:
         body(result, state)
@@ -238,14 +240,15 @@ def _qa(result, state, project, ticket, commit, config_file, max_usd, allow_netw
     smoke.write_json(out / 'plan.json', {'criteria': [e | {'reason': reasons.get(e['id'])} for e in entries]})
     for entry in result['criteria']:
         entry['reason'] = reasons.get(entry['id'])
+    result['checkable'] = plan.checkable(entries, reasons)  # said before anything is built or driven
+    print(f'qa: {result["checkable"]["line"]}', file=sys.stderr, flush=True)
     saving = state['replay'] = {'root': root, 'ticket': ticket_file, 'words': words, 'bundle': None,
                                 'planned': {e['id']: e for e in entries}, 'ran': {}}
 
     seen = findings.Visits(findings.Findings(), out)
     driver = drive.Driver(budget, ask, cfg.max_steps)
-    # one with a reason is only visited, and only when there is somewhere to go
-    drivable = [(e, r) for e, r in zip(entries, result['criteria'])
-                if e['id'] not in reasons or (isinstance(e.get('goal'), str) and e['goal'])]
+    # one the plan ruled out gets no driving call and no time on a screen
+    drivable = [(e, r) for e, r in zip(entries, result['criteria']) if e['id'] not in reasons]
     one = Run(root, result['commit'], cfg, out)
     stopped = False
     try:
@@ -255,7 +258,7 @@ def _qa(result, state, project, ticket, commit, config_file, max_usd, allow_netw
             saving['bundle'] = built['bundle']
             if drivable:
                 _on_slot(one, root, result, lambda: _on_simulator(
-                    one, built, drivable, reasons, driver, seen, result, saving['ran']))
+                    one, built, drivable, driver, seen, result, saving['ran']))
     except (Stopped, KeyboardInterrupt):
         stopped = True
         raise
@@ -265,27 +268,26 @@ def _qa(result, state, project, ticket, commit, config_file, max_usd, allow_netw
             _conclude(result, entries, reasons, driver, seen, budget, ask)
 
 
-def _on_simulator(one, built, drivable, reasons, driver, seen, result, ran) -> None:
+def _on_simulator(one, built, drivable, driver, seen, result, ran) -> None:
     bundle, first, paths = _simulator(one, built), None, []
     for entry, out in drivable:
-        why = reasons.get(entry['id'])
         try:
-            run_plan = plan.look_only(entry) if why else plan.run_plan(entry)
+            run_plan = plan.run_plan(entry)
             action = entry.get('action')
             if plan.uses_first_screen(run_plan):
                 if first is None:
                     first = observe.first_screen(one, bundle, one.cfg)
                 run_plan = plan.first_screen(run_plan, first)
                 if run_plan is None:
-                    out['reason'] = why or 'the first screen has no heading or no button to know it by'
+                    out['reason'] = 'the first screen has no heading or no button to know it by'
                     continue
                 out['observed'] = {k: run_plan[k] for k in ('start', 'screen', 'expect') if k in run_plan}
             ran[entry['id']] = run_plan  # the driver writes the way it took into it, as `go`
-            _criterion(one, bundle, entry, run_plan, action, why, driver, seen, out, paths, result['unnamed'])
+            _criterion(one, bundle, entry, run_plan, action, driver, seen, out, paths, result['unnamed'])
         except Stopped:
             raise
         except Exception as e:  # one that fails leaves the others
-            out['verdict'], out['reason'] = verdict.UNSURE, why or str(e) or type(e).__name__
+            out['verdict'], out['reason'] = verdict.UNSURE, str(e) or type(e).__name__
     findings.explore(one, bundle, one.cfg, paths, one.out, seen)
     result['sweep'] = sweep.run(one, built, bundle, seen)
 
@@ -331,24 +333,20 @@ def _again(one, built, runnable, seen, result) -> None:
     bundle = _simulator(one, built)
     for saved, out in runnable:
         try:
-            _criterion(one, bundle, saved, replay.run_plan(saved), None, None, None, seen, out, [], result['unnamed'])
+            _criterion(one, bundle, saved, replay.run_plan(saved), None, None, seen, out, [], result['unnamed'])
         except Stopped:
             raise
         except Exception as e:  # one that fails leaves the others
             out['verdict'], out['reason'] = verdict.UNSURE, str(e) or type(e).__name__
 
 
-def _criterion(one, bundle, entry, run_plan, action, why, driver, seen, out, paths, unnamed) -> None:
+def _criterion(one, bundle, entry, run_plan, action, driver, seen, out, paths, unnamed) -> None:
     """One criterion. With no `driver`, the way in `run_plan['go']` is taken again."""
     if driver:
         driver.begin(entry.get('goal') or '', action)
     told, traces = len(driver.instructions) if driver else 0, []
     answer = observe.criterion(one, bundle, run_plan, driver=driver, traces=traces,
                                shoot=lambda read, way: seen.visit(one, read['elements'], way))
-    if why:
-        problem = next((t['problem'] for t in traces if t['problem']), None)
-        answer = {'verdict': verdict.UNSURE, 'evidence': [], 'screenshot': answer['screenshot'],
-                  'reason': why + (f'; its screen was not reached: {problem}' if problem else '')}
     out.update(answer)
     shot = out['screenshot']
     for trace in traces:

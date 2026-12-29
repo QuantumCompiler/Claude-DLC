@@ -279,8 +279,16 @@ def run_plan(entry: dict) -> dict:
     return copy.deepcopy({k: entry[k] for k in keys if k in entry})
 
 
-def look_only(entry: dict) -> dict:
-    """A plan that only goes to the criterion's screen, for one that may not be decided."""
-    start = entry.get('start') if isinstance(entry.get('start'), list) else []
-    return {'id': entry['id'], 'text': entry['text'], 'picture': True,
-            'start': copy.deepcopy([o for o in start if _observation_ok(o)])}
+def checkable(entries: list, reasons: dict) -> dict:
+    """How many criteria can get a pass or a fail: not ruled out (no reason against it), and not one that only looking
+    settles, which is tried for its screenshot and gets no verdict. `line` says it in words."""
+    total = len(entries)
+    ruled = sum(e['id'] in reasons for e in entries)
+    looked = sum(e['id'] not in reasons and e.get('picture') is True for e in entries)
+    count = total - ruled - looked
+    line = f'QA can check {count} of {total} {"criterion" if total == 1 else "criteria"}'
+    if looked:
+        line += f'; {looked} only a look can settle, with no verdict'
+    if ruled:
+        line += f'; {ruled} ruled out by the plan'
+    return {'criteria': count, 'of': total, 'picture': looked, 'ruled_out': ruled, 'line': line}

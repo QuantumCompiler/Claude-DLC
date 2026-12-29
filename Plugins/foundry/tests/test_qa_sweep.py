@@ -7,6 +7,7 @@ import struct
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 HERE = Path(__file__).resolve().parent
@@ -17,6 +18,7 @@ from support import write  # noqa: E402
 from qa_core import QaError, Stopped, axe, config, findings, model, observe, report, session, sweep  # noqa: E402
 import test_qa_session  # noqa: E402  (its classes are reached through it, so their tests run once)
 from test_qa_session import answers  # noqa: E402
+from counsel_core import qa_runs  # noqa: E402
 
 IPHONE = {'iphone-light', 'iphone-dark', 'iphone-large-text'}
 DUO = set(sweep.DUO_VARIANTS)
@@ -352,6 +354,81 @@ class SweepRulesTest(test_qa_session.QaCase):
         write(self.project, 'other.toml', 'sweep = "no"')
         with self.assertRaisesRegex(QaError, 'sweep'):
             config.load(self.project, self.project / 'other.toml')
+
+
+def part(kind, label, y=0, value=None):
+    return {'type': kind, 'label': label, 'value': value, 'id': None, 'enabled': True, 'on_screen': True,
+            'frame': {'x': 0, 'y': y, 'width': 100, 'height': 20}}
+
+
+def segmented(on, names=('Hard', 'Soft', 'Delete', 'Sign out')):
+    """One title over segments, with `on` selected."""
+    return [part('Application', 'App'), part('Heading', 'Chart', 20),
+            *[part('RadioButton', name, 40 + 30 * n, int(name == on)) for n, name in enumerate(names)],
+            part('StaticText', f'{on} rows', 200)]
+
+
+class StatesTest(test_qa_session.QaCase):
+    class Run:
+        device, cfg = 'type.iPhone-17', None
+
+    def visited(self):
+        seen = findings.Visits(findings.Findings(), self.tmp)
+        elements = segmented('Hard')
+        screen = {'name': seen.name_of(elements), 'title': 'Chart', 'elements': elements, 'way': []}
+        return seen, screen
+
+    def test_each_segment_is_opened_and_a_risky_one_never(self):
+        seen, screen = self.visited()
+        tapped = []
+
+        def reach(run, bundle, cfg, new, shot):
+            tapped.append(new['way'][-1]['tap']['label'])
+            return segmented(tapped[-1])
+
+        one = sweep._Sweep(self.Run(), 'b', [screen], self.tmp, seen)
+        with mock.patch.object(sweep, '_reach', reach):
+            one.open_tabs()
+        self.assertEqual(tapped, ['Soft'])  # once, and not the one that was selected
+        self.assertEqual([s['name'] for s in one.screens], ['Chart', 'Chart (Soft)'])
+        self.assertEqual(one.screens[1]['way'], [{'tap': {'label': 'Soft', 'type': 'RadioButton'}}])
+        self.assertEqual(len([s for s in seen.skipped if 'left untapped' in s]), 2)
+        for label in ('Buy', 'Delete all', 'Send', 'Sign out', 'Log out', 'Logout', 'Sign-out'):
+            self.assertTrue(findings.RISKY.search(label), label)
+
+    def test_states_of_one_title_are_named_apart_in_the_report_and_on_the_page(self):
+        seen = findings.Visits(findings.Findings(), self.tmp)
+        names = [seen.name_of(segmented(on)) for on in ('Hard', 'Soft', 'Hard')]
+        names.append(seen.name_of(segmented('Hard') + [part('StaticText', 'More', 220)]))
+        self.assertEqual(names, ['Chart', 'Chart (Soft)', 'Chart', 'Chart (2)'])
+        swept = {'off': False, 'not_checked': [],
+                 'checked': [{'screen': n, 'variant': 'iphone-light', 'looked': True} for n in names[:2]]}
+        said = '\n'.join(report._sizes({'sweep': swept}))
+        self.assertIn('- `Chart`: iphone-light', said)
+        self.assertIn('- `Chart (Soft)`: iphone-light', said)
+        self.assertEqual([c['screen'] for c in qa_runs._sweep(swept, 'run')['checked']], names[:2])
+
+    def test_another_selected_segment_is_another_screen(self):
+        self.assertFalse(sweep._same(segmented('Hard'), segmented('Soft')))
+        self.assertTrue(sweep._same(segmented('Hard'), segmented('Hard')))
+
+    def test_no_variant_is_both_checked_and_not_checked(self):
+        seen, screen = self.visited()
+        seen.reached = {'a': screen}
+
+        def twice(one):
+            one.checked.append({'screen': 'Chart', 'variant': 'iphone-light'})
+            one.missed(['iphone-light', 'iphone-dark'], 'why', screen)
+
+        run = SimpleNamespace(cfg=SimpleNamespace(sweep=True, runtime=None), device='type.iPhone-17', out=self.tmp)
+        with mock.patch.object(sweep._Sweep, 'open_tabs'), mock.patch.object(sweep._Sweep, 'large'), \
+                mock.patch.object(sweep._Sweep, 'normal', twice), \
+                mock.patch.object(sweep.sim, 'pick_duo', side_effect=QaError('no Duo')):
+            out = sweep.run(run, {}, 'b', seen)
+        checked = {(c['screen'], c['variant']) for c in out['checked']}
+        missed = {(n['screen'], n['variant']) for n in out['not_checked']}
+        self.assertEqual(checked & missed, set())
+        self.assertIn(('Chart', 'iphone-dark'), missed)
 
 
 if __name__ == '__main__':

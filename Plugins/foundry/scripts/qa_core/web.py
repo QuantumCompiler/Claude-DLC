@@ -98,7 +98,7 @@ def run(folder, ticket, max_usd=None, out=None) -> dict:
     started = time.monotonic()
     result = {'run': secrets.token_hex(8), 'commit': None, 'project': Path(folder).resolve().name,
               'ticket': str(ticket), 'status': verdict.UNSURE, 'reason': None, 'criteria': [], 'findings': [],
-              'unnamed': [], 'cost': None, 'problems': [], 'seconds': 0, 'report': None}
+              'unnamed': [], 'cost': None, 'problems': [], 'seconds': 0, 'report': None, 'checkable': None}
     budget = None
     try:
         out = _folder(out)
@@ -134,6 +134,8 @@ def _ticket(result, one, budget, ask, words: list) -> None:
             reasons[entry['id']] = why
     reasons |= plan.check_plan(budget, ask, [e for e in entries if e['id'] not in reasons and not e.get('picture')])
     smoke.write_json(one.out / 'plan.json', {'criteria': [e | {'reason': reasons.get(e['id'])} for e in entries]})
+    result['checkable'] = plan.checkable(entries, reasons)  # said before anything is driven
+    print(f'qa: {result["checkable"]["line"]}', file=sys.stderr, flush=True)
     driver, first = drive.Driver(budget, ask, STEPS), None
     for entry, found in zip(entries, result['criteria']):
         found['reason'] = reasons.get(entry['id'])
