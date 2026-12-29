@@ -140,6 +140,11 @@ def listing(data_dir, limit: int = 100) -> dict:
             out[e["grant"]]["withdrawn"] = e["t"]
         elif e.get("kind") == "setting":
             events.append({"t": e["t"], "text": f"{e['key']} set to {e['value']} ({e['scope']})"})
+        elif e.get("kind") == "autonomous":
+            said = (f"on, stops: {', '.join(map(str, e.get('stops') or [])) or 'none'}, limit ${e.get('limit')}"
+                    if e.get("on") else "off")
+            events.append({"t": e["t"], "text": f"Autonomous Mode {said} ({e.get('project')}), by "
+                                                f"{HOW.get(e.get('how'), 'a session')}"})
         elif e.get("kind") == "break":
             events.append({"t": e["t"], "text": "The record was changed outside Orchestra; every open yes lapsed."})
     return {"approvals": list(out.values())[::-1][:limit], "events": events[::-1][:limit]}

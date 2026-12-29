@@ -715,6 +715,8 @@ def outward(event: dict, ctx) -> Decision:
     if setting == "allow":
         return Decision(gate="outward")
     action = _stop(_mode(ctx, "outward"), setting)
+    if setting == "deny" and ctx.settings.get("autonomous.outward_lowered"):
+        action = "deny"  # Autonomous Mode lowers Ask to Warn; a category the user set to deny stays blocked
     names = {"publish": "publishes something", "post": "posts to an outside service",
              "message": "sends a message", "other_repos": "reaches a repository other than this one"}
     return Decision(action, f"the call {names[category]}", _notify(ctx, "outward"),
@@ -852,6 +854,9 @@ def _mr(event: dict, ctx) -> Decision:
                          getattr(ctx, "foundry_dirs", None))
     ident = _ident("mr", mod.action_key(info, workdir, mod.git_branch(workdir, run)))
     if verdict["action"] == "allow":
+        if verdict.get("lifted"):  # Autonomous Mode, merging unticked: who may merge is a warning, and logged
+            return Decision("warn", f"{verdict['reason']}; Autonomous Mode does not ask who may merge",
+                            _notify(ctx, "mr"), [], "mr", ident)
         return Decision("allow", verdict["reason"], _notify(ctx, "mr"), [], "mr", ident)
     return Decision(_stop(_mode(ctx, "mr"), "ask"), verdict["reason"], _notify(ctx, "mr"), verdict["options"], "mr",
                     ident)
