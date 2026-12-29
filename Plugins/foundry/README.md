@@ -443,6 +443,24 @@ code you would build yourself.
 can only be seen in a screenshot. A Flutter project needs its build commands in `qa.toml`; the run prints them when
 they are missing. Flutter 3.13.9's own `flutter build ios --simulator` fails with Xcode 27.3, hence `xcodebuild`.
 
+### Web pages
+
+`scripts/qa.py web` tries a page served from a folder (an `index.html` and its sample data) with the same verdict
+rules. It needs Node 20 or later and Playwright 1.66.1, which only `web install --yes` installs, into Foundry's data
+folder; without `--yes` it prints what it would do.
+
+```bash
+python3 scripts/qa.py web install                      # what would be installed; --yes installs it
+python3 scripts/qa.py web verify --dir <folder> --plan plan.json
+python3 scripts/qa.py web run --dir <folder> --ticket <file> [--max-usd 5]
+python3 sample/qa/web/prove.py <empty folder>          # the sample page's planted bugs, with no model
+```
+
+A copy of the folder is served on 127.0.0.1 (GET and HEAD only) and is gone after the run. Every attempt has a new
+browser with an empty profile, service workers blocked, and reaches nothing but that server. A fail is held back as
+**could not check** when the page draws content its element list does not have (a canvas, a frame, a picture without a
+name, CSS-made content) or opens a dialog. `web run` has no findings, sweep or replay file.
+
 ## Tests
 
 ```bash

@@ -1,0 +1,18 @@
+{
+ "criteria": {
+  "inbox-refresh": "fail",
+  "inbox-sync": "pass",
+  "cart-total": "fail",
+  "basket-count": "pass",
+  "receipt-covered": "could not check",
+  "note-shown": "pass",
+  "cancel-covered": "could not check",
+  "keep-order": "pass",
+  "profile-already": "could not check",
+  "code-transparent": "could not check",
+  "ticket-offscreen": "could not check",
+  "badge-no-size": "could not check",
+  "message-vanishes": "could not check",
+  "report-crash": "fail"
+ }
+}
