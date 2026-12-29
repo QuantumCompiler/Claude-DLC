@@ -3,6 +3,7 @@
 ## 0.43.0
 
 - QA uses an app's own switch for fixed test data (ticket 139). Where `qa.toml` sets no launch argument or environment variable, the run skill looks in the project's code for such a switch, shows where it is and asks before writing it under `[launch]`; the runner sets nothing on its own. `report.md` and the result (`launch`) say which arguments were used, and the names of the environment variables, never their values. The sample app has a random part that `-fixed-data` fixes.
+- Two review runs started in the same second can no longer get the same id.
 
 ## 0.42.0
 

@@ -92,6 +92,37 @@ def context_items(paths) -> list:
     return out
 
 
+def _claim() -> tuple:
+    """A new run's id with its folder, which is made exclusively, so that no two runs share one: `(id, runs/<id>,
+    the folder the run writes in)`. The last two differ for a headless run, where the first is a link to the second."""
+    work = paths.work_dir()  # a headless run: its agents write in a folder outside ~/.claude
+    for _ in range(100):
+        run_id = time.strftime('%Y%m%d-%H%M%S') + '-' + secrets.token_hex(2)
+        d = runs_dir() / run_id
+        real = d if work is None else work / run_id
+        try:
+            real.mkdir()
+        except FileExistsError:
+            continue
+        if real != d:
+            try:
+                d.symlink_to(real, target_is_directory=True)
+            except FileExistsError:  # a finished run has the id
+                real.rmdir()
+                continue
+        (real / 'findings').mkdir()
+        return run_id, d, real
+    raise ValueError('no free id for a new review: try again')
+
+
+def _release(d: Path, real: Path) -> None:
+    """Removes what `_claim` made."""
+    import shutil
+    if d.is_symlink():
+        d.unlink()
+    shutil.rmtree(real, ignore_errors=True)
+
+
 def start(repo, mode, target, routine, base, clone=False, diff_only=False, context=None, keep_clone=False,
           skills=None, previous=None, carry=False, others=None, runner=None) -> dict:
     """Starts a review run. repo: the local repository (for peer mode, a local copy of the PR's repository);
@@ -152,43 +183,35 @@ def start(repo, mode, target, routine, base, clone=False, diff_only=False, conte
         raise ValueError('only a peer review can be done without a local copy')
     if keep_clone and not clone:
         raise ValueError('keeping the clone goes with --clone')
-    run_id = time.strftime('%Y%m%d-%H%M%S') + '-' + secrets.token_hex(2)
-    if clone:
-        try:
+    run_id, d, real = _claim()  # before anything uses the id
+    try:
+        if clone:
             repo = change.clone_for(target, run_id)
-        except Exception:
+        if diff_only:
+            if not forge.parse_target(target)['repo']:
+                raise ValueError('reviewing the diff only needs the PR/MR link, not just its number')
+            root = None
+        else:
+            root = gitx.root(repo)
+            from . import repos
+            repos.remember(root)
+        proj = project.of_review(repo if clone else root, target, clone=bool(clone), diff_only=diff_only)
+        inputs = {'mode': mode, 'target': target, 'routine': r['name'], 'forge': None, 'context': attached,
+                  'skills': [s['name'] for s in pool] if skills else None, 'previous': previous, 'carry': bool(carry),
+                  'others': others, 'store_skills': [s['name'] for s in pool if s.get('source') == 'store'],
+                  'order': [s['name'] for s in pool],  # the routine's order: reviewers start in it, and findings of a level list in it
+                  'context_missing': missing,
+                  'clone': {'keep': bool(keep_clone)} if clone else None,
+                  'gate_id': os.environ.get('COUNSEL_GATE_ID') or None}  # set by `counsel.py gate`, to find this run
+        state = {'run_id': run_id, 'repo_root': str(root) if root else None, 'inputs': inputs, 'phase': 'collecting',
+                 'reviewers': {'done': 0, 'total': 0}, 'counts': None, 'started_at': time.time(), 'report': None,
+                 'project_key': proj['key'] if proj else None, 'project': proj}
+        _save_state(run_id, state)
+    except BaseException:  # there is no run yet: its folder and clone go
+        _release(d, real)
+        if clone:
             change.drop_clone(run_id)
-            raise
-    if diff_only:
-        if not forge.parse_target(target)['repo']:
-            raise ValueError('reviewing the diff only needs the PR/MR link, not just its number')
-        root = None
-    else:
-        root = gitx.root(repo)
-        from . import repos
-        repos.remember(root)
-    proj = project.of_review(repo if clone else root, target, clone=bool(clone), diff_only=diff_only)
-
-    d = runs_dir() / run_id
-    work = paths.work_dir()
-    if work is not None:  # a headless run: its agents write in a folder outside ~/.claude (see paths.work_dir)
-        real = work / run_id
-        (real / 'findings').mkdir(parents=True)
-        d.symlink_to(real, target_is_directory=True)
-    else:
-        real = d
-        (d / 'findings').mkdir(parents=True)
-    inputs = {'mode': mode, 'target': target, 'routine': r['name'], 'forge': None, 'context': attached,
-              'skills': [s['name'] for s in pool] if skills else None, 'previous': previous, 'carry': bool(carry),
-              'others': others, 'store_skills': [s['name'] for s in pool if s.get('source') == 'store'],
-              'order': [s['name'] for s in pool],  # the routine's order: reviewers start in it, and findings of a level list in it
-              'context_missing': missing,
-              'clone': {'keep': bool(keep_clone)} if clone else None,
-              'gate_id': os.environ.get('COUNSEL_GATE_ID') or None}  # set by `counsel.py gate`, to find this run
-    state = {'run_id': run_id, 'repo_root': str(root) if root else None, 'inputs': inputs, 'phase': 'collecting',
-             'reviewers': {'done': 0, 'total': 0}, 'counts': None, 'started_at': time.time(), 'report': None,
-             'project_key': proj['key'] if proj else None, 'project': proj}
-    _save_state(run_id, state)
+        raise
     try:
         if mode == 'self':
             c = change.collect_self(root, base)
