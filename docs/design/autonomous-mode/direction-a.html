@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orchestra Autonomous Mode · A: One page</title>
+<link rel="stylesheet" href="vendor/ink/tokens.css">
+<link rel="stylesheet" href="vendor/ink/base.css">
+<link rel="stylesheet" href="vendor/ink/theme.css">
+<link rel="stylesheet" href="vendor/ink/kit.css">
+<style>
+  .screen { display: flex; flex-direction: column; gap: var(--ink-space-4); min-width: 0; }
+  .screen h2 { font-size: var(--ink-text-m); color: var(--ink-text-dim); margin-bottom: var(--ink-space-2); }
+  .vh { position: absolute; clip-path: inset(50%); }
+  label:has(> .vh:focus-visible) { outline: var(--ink-focus-width) solid var(--ink-focus); outline-offset: var(--ink-focus-offset); }
+  .screen, .screen * { min-width: 0; overflow-wrap: break-word; }
+  .seg { display: inline-flex; gap: var(--ink-space-1); padding: var(--ink-space-1); border-radius: var(--ink-radius-s); background: var(--ink-surface-2); border: var(--ink-border) solid var(--ink-line); }
+  .seg label { display: inline-flex; align-items: center; justify-content: center; min-height: var(--ink-control-height-s); min-width: var(--ink-space-8); padding: 0 var(--ink-space-3); border-radius: var(--ink-radius-xs); color: var(--ink-text-dim); cursor: pointer; }
+  .seg label:has(input:checked) { background: var(--ink-surface-1); color: var(--ink-text); font-weight: var(--ink-weight-strong); box-shadow: 0 0 0 var(--ink-border) var(--ink-line-strong); }
+  .seg label:has(.is-on:checked) { background: var(--ink-accent-soft); color: var(--ink-accent-ink); }
+  .list { border: var(--ink-border) solid var(--ink-line); border-radius: var(--ink-radius-l); background: var(--ink-surface-1); }
+  .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--ink-space-2) var(--ink-space-4); align-items: center; padding: var(--ink-space-3) var(--ink-space-4); border-left: var(--ink-space-1) solid var(--tone, var(--ink-line-strong)); border-bottom: var(--ink-border) solid var(--ink-line); }
+  .row:last-child { border-bottom: 0; }
+  .wide { grid-column: 1 / -1; }
+  summary { cursor: pointer; min-height: var(--ink-control-height); align-content: center; color: var(--ink-text-dim); }
+  .proj:has(.is-on:checked) { --tone: var(--ink-accent); }
+  .when-on, .confirm, .done { display: none; }
+  .proj:has(.is-on:checked) .when-on { display: block; }
+  .proj:has(.is-on:checked) .ink-badge.when-on { display: inline-flex; }
+  .screen .ink-badge { width: fit-content; max-width: 100%; justify-self: start; }
+  .ink-side .on-gates, body:has(#gates:target) .ink-side .off-gates { display: none; }
+  body:has(#gates:target) .ink-side .on-gates { display: flex; }
+  .proj:has(.is-on:checked) .when-off { display: none; }
+  .proj:has(.is-on:checked) .confirm { display: block; }
+  .proj:has(.go:checked) .confirm { display: none; }
+  .proj:has(.go:checked):has(.is-on:checked) .done { display: block; }
+
+  .stop { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--ink-space-1) var(--ink-space-3); padding: var(--ink-space-3) 0; border-top: var(--ink-border) solid var(--ink-line); }
+  .stop > div { min-width: 0; }
+  .stop p { margin: 0; }
+  .stop input[type="checkbox"] { min-width: var(--ink-space-4); min-height: var(--ink-space-4); margin-top: var(--ink-space-1); }
+  .stop:has(.tick:checked) .runs, .stop:not(:has(.tick:checked)) .asks { display: none; }
+  .runs { color: var(--ink-warn); }
+  .amount { display: inline-flex; align-items: center; gap: var(--ink-space-2); }
+  .amount input { width: calc(var(--ink-space-8) * 2); }
+  .zero { display: none; padding: var(--ink-space-3); border-radius: var(--ink-radius-m); background: var(--ink-bad-soft); }
+  .stops:not(:has(.tick:checked)) + .zero { display: block; }
+
+  .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ink-space-3); padding: var(--ink-space-3) var(--ink-space-4); border-radius: var(--ink-radius-m); background: var(--ink-accent-soft); }
+  .stopper:not(:has(:checked)) { background: var(--ink-bad); border-color: var(--ink-bad); color: var(--ink-accent-text); }
+  .halted, .resume { display: none; }
+  .screen:has(.halt-box:checked) .halted, .screen:has(.halt-box:checked) .resume { display: inline; }
+  .screen:has(.halt-box:checked) .running, .screen:has(.halt-box:checked) .halt-label { display: none; }
+  .screen:has(.halt-box:checked) .top { background: var(--ink-bad-soft); }
+
+  .sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ink-space-2); }
+  .tile { padding: var(--ink-space-3); border: var(--ink-border) solid var(--ink-line); border-radius: var(--ink-radius-m); background: var(--ink-surface-1); }
+  .tile b { display: block; font-size: var(--ink-text-2xl); }
+  .choice dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--ink-space-1) var(--ink-space-3); margin: 0; }
+  .choice dt { color: var(--ink-text-dim); font-size: var(--ink-text-s); }
+  .choice dd { margin: 0; }
+  .how { display: none; }
+  .choice:has(.rev:checked) .how { display: block; }
+  code { overflow-wrap: anywhere; }
+  .phone-note { display: none; }
+  body:has(#phone:checked) .phone-note { display: flex; }
+  body:has(#phone:checked) :is(.act, .confirm) { display: none; }
+  body:has(#phone:checked) :is(.seg, .stop input) { pointer-events: none; opacity: 0.55; }
+
+  .mk-bar:has(a) a { white-space: nowrap; }
+  body:has(#turnon:target) .mk-bar a[href="#turnon"], body:has(#none:target) .mk-bar a[href="#none"], body:has(#everywhere:target) .mk-bar a[href="#everywhere"], body:has(#gates:target) .mk-bar a[href="#gates"] { background: var(--ink-surface-1); color: var(--ink-text); font-weight: var(--ink-weight-strong); }
+  @media (max-width: 820px) { .ink-side { flex-wrap: wrap; overflow: visible; } }
+  @media (max-width: 600px) {
+    .row { grid-template-columns: minmax(0, 1fr); padding: var(--ink-space-3); }
+    .sum { grid-template-columns: minmax(0, 1fr); }
+    .choice dl { grid-template-columns: minmax(0, 1fr); }
+    .amount { flex-wrap: wrap; }
+  }
+</style>
+</head>
+<body>
+<nav class="mk-bar">
+  <span>A · One page · made-up data</span>
+  <div class="mk-links"><a href="#filled">Running</a><a href="#turnon">Turning on</a><a href="#none">No stops</a><a href="#everywhere">Project marks</a><a href="#gates">Gates page</a><a href="#empty">Empty</a><a href="#loading">Loading</a><a href="#error">Error</a></div>
+  <label><input type="checkbox" id="phone"> Phone view (look only)</label>
+  <fieldset><legend>Theme</legend>
+    <label><input type="radio" name="theme" id="theme-auto" checked> Auto</label>
+    <label><input type="radio" name="theme" id="theme-light"> Light</label>
+    <label><input type="radio" name="theme" id="theme-dark"> Dark</label>
+  </fieldset>
+</nav>
+<div class="ink-shell">
+<aside class="ink-side">
+  <span class="ink-group">Orchestra</span>
+  <span class="ink-item">Home</span><span class="ink-item">Activity</span><span class="ink-item off-gates" aria-current="page">Autonomous</span><span class="ink-item on-gates">Autonomous</span><span class="ink-item">Costs</span><span class="ink-item">Flavor</span><span class="ink-item off-gates">Gates</span><span class="ink-item on-gates" aria-current="page">Gates</span><span class="ink-item">Measurements</span><span class="ink-item">Projects</span><span class="ink-item">Runs</span><span class="ink-item">Settings</span>
+</aside>
+<div class="mk-states">
+
+<section id="filled" data-state="filled"><main class="ink-page screen">
+  <header><h1>Autonomous</h1><p class="ink-dim">Projects whose agents work on their own and stop only where you said. Made-up data.</p></header>
+  <p class="ink-panel phone-note">Look only on a phone. Turn modes on or off, and stop work, on your Mac.</p>
+
+  <div class="top">
+    <span><span class="running"><strong>sample-app is working on release v2.4.</strong> 3 of 7 tickets done.</span><span class="halted"><strong>Stopped.</strong> No agent takes a new step in any autonomous project. A command already running finishes.</span></span>
+    <label class="ink-button stopper act"><input type="checkbox" class="vh halt-box"><span class="halt-label">Stop everything</span><span class="resume">Resume</span></label>
+  </div>
+  <p class="ink-faint">Stopping needs building: today Orchestra can stop a flow run, not every session.</p>
+
+  <div class="sum">
+    <div class="tile"><b>2</b><span class="ink-dim">Waiting for you</span></div>
+    <div class="tile"><b>3</b><span class="ink-dim">Choices you have not read</span></div>
+    <div class="tile"><b>$12.60</b><span class="ink-dim">of $25 spent on v2.4</span><meter class="ink-meter" min="0" max="25" value="12.6">$12.60 of $25</meter></div>
+  </div>
+
+  <section><h2>Waiting for you</h2><div class="list">
+    <article class="row" style="--tone: var(--ink-bad)">
+      <div><strong>Merge the pull request for ticket 104?</strong><p class="ink-dim ink-small">Stop: merging and releasing. CI passed, review found nothing Critical. Ticket 106 waits for this one; 105 and 107 carry on.</p></div>
+      <span class="ink-badge">session "sample-app: v2.4"</span>
+      <p class="wide ink-small">Answer in that session, or send it <code>approve a1b2c3d4e5 once</code>. This page cannot record a yes.</p>
+    </article>
+    <article class="row" style="--tone: var(--ink-info)">
+      <div><strong>Ticket 105: keep old export files, or convert them?</strong><p class="ink-dim ink-small">No clear best answer, so it asks. Keep: no risk, two formats to support. Convert: one format, cannot be reversed for a user.</p></div>
+      <span class="ink-badge">session "sample-app: v2.4"</span>
+      <p class="wide ink-small">Answer in that session. 105 is set aside until you do.</p>
+    </article>
+  </div></section>
+
+  <section><h2>Choices agents made</h2><div class="list">
+    <article class="row choice"><div class="wide">
+      <div class="ink-row"><strong>Store settings in one JSON file</strong><span class="ink-badge ink-accent">not read</span><span class="ink-faint">Ticket 101 · Jan 5, 09:40</span></div>
+      <dl><dt>Other options</dt><dd>A small database; one file per setting</dd><dt>Why</dt><dd>Twelve settings, one writer: the simplest thing that works.</dd><dt>Merged</dt><dd>Yes, with your yes</dd></dl>
+      <label class="ink-button act"><input type="checkbox" class="vh rev">Reverse</label>
+      <div class="how ink-panel"><p>Paste into the session: <code>Reverse choice 1 (ticket 101): use a small database instead.</code></p><p class="ink-small ink-dim">This is new work, not an undo. The ticket is already merged, so it becomes a new pull request and costs money.</p></div>
+    </div></article>
+    <article class="row choice"><div class="wide">
+      <div class="ink-row"><strong>Sort the list newest first</strong><span class="ink-badge ink-accent">not read</span><span class="ink-faint">Ticket 102 · Jan 5, 10:15</span></div>
+      <dl><dt>Other options</dt><dd>Oldest first; by name</dd><dt>Why</dt><dd>The ticket says people look for recent items.</dd><dt>Merged</dt><dd>Not yet</dd></dl>
+      <label class="ink-button act"><input type="checkbox" class="vh rev">Reverse</label>
+      <div class="how ink-panel"><p>Paste into the session: <code>Reverse choice 2 (ticket 102): sort by name instead.</code></p><p class="ink-small ink-dim">Not merged yet, so the change joins the same pull request.</p></div>
+    </div></article>
+    <article class="row choice"><div class="wide">
+      <div class="ink-row"><strong>Retry a failed upload twice, then show an error</strong><span class="ink-badge ink-accent">not read</span><span class="ink-faint">Ticket 103 · Jan 5, 11:02</span></div>
+      <dl><dt>Other options</dt><dd>No retry; retry until it works</dd><dt>Why</dt><dd>Matches how the rest of the app retries.</dd><dt>Merged</dt><dd>Not yet</dd></dl>
+      <label class="ink-button act"><input type="checkbox" class="vh rev">Reverse</label>
+      <div class="how ink-panel"><p>Paste into the session: <code>Reverse choice 3 (ticket 103): do not retry.</code></p></div>
+    </div></article>
+  </div>
+  <p class="ink-faint">The list is what agents wrote down. Orchestra cannot check that every choice made it in.</p>
+  </section>
+
+  <section><h2>Projects</h2><div class="list">
+    <article class="row proj">
+      <div><h3>sample-app <span class="ink-badge ink-accent when-on">Autonomous</span></h3><p class="ink-dim ink-small">Running to the end of release v2.4, then it reports and stops.</p></div>
+      <span class="seg" role="radiogroup" aria-label="Autonomous mode for sample-app"><label><input type="radio" class="vh" name="pa">Off</label><label><input type="radio" class="vh is-on" name="pa" checked>On</label></span>
+      <details class="wide"><summary>Stops for sample-app (4 ticked)</summary>
+        <div class="stops">
+          <div class="stop"><input type="checkbox" class="tick" aria-label="Stop: spending over a limit" checked><div><strong>Spending over a limit</strong><p class="ink-small asks">Stops starting new work at the limit and asks.</p><p class="ink-small runs">No limit: it spends what the release needs.</p><span class="amount">Limit for the release, $<input class="ink-input" type="number" min="1" value="25" aria-label="Limit in dollars"></span></div></div>
+          <div class="stop"><input type="checkbox" class="tick" aria-label="Stop: can't be undone" checked><div><strong>Can't be undone</strong><p class="ink-small asks">Asks before permanent deletes, force pushes, and overwriting work saved nowhere else.</p><p class="ink-small runs">Deletes and force pushes run without asking. They are logged.</p></div></div>
+          <div class="stop"><input type="checkbox" class="tick" aria-label="Stop: leaves your control" checked><div><strong>Leaves your control</strong><p class="ink-small asks">Asks before publishing publicly, sending to the App Store or TestFlight, and posting or messaging as you.</p><p class="ink-small runs">It can publish, post and message as you without asking.</p></div></div>
+          <div class="stop"><input type="checkbox" class="tick" aria-label="Stop: merging and releasing" checked><div><strong>Merging and releasing</strong><p class="ink-small asks">Asks before every merge and release.</p><p class="ink-small runs">Merges once the Merging gate's checks pass and no Critical finding is open. Releases without asking.</p></div></div>
+        </div>
+        <div class="zero"><strong>No stops.</strong> Nothing above waits for you. Gates you set to Block on the Gates page still block, and other gates still ask.</div>
+        <p class="ink-faint">Some of what these stops promise Orchestra cannot do yet: see the README.</p>
+        <label class="ink-button act"><input type="checkbox" class="vh">Save stops</label>
+      </details>
+    </article>
+    <article class="row proj">
+      <div><h3>sample-site <span class="ink-badge ink-accent when-on">Autonomous</span></h3><p class="ink-dim ink-small when-off">Off. Agents ask as your Gates say.</p><p class="ink-small done">Turned on. It starts when you start a release in a session.</p></div>
+      <span class="seg" role="radiogroup" aria-label="Autonomous mode for sample-site"><label><input type="radio" class="vh" name="ps" checked>Off</label><label><input type="radio" class="vh is-on" name="ps">On</label></span>
+      <div class="wide confirm ink-panel">
+        <strong>Turn on Autonomous Mode for sample-site?</strong>
+        <p class="ink-small">Without asking: picking the recommended option, editing, testing, pushing branches, moving on to the next ticket. It still asks for: the four stops (change them after), a choice with no clear best answer, and any other gate set to Ask. It runs to the end of the release you start, then reports and stops.</p>
+        <div class="ink-row"><span class="amount">Spending limit $<input class="ink-input" type="number" min="1" value="25" aria-label="Spending limit in dollars"></span><label class="ink-button ink-primary"><input type="checkbox" class="vh go">Turn on for sample-site</label></div>
+        <p class="ink-faint">Only you can turn this on or change it.</p>
+      </div>
+    </article>
+    <article class="row proj">
+      <div><h3>sample-cli</h3><p class="ink-dim ink-small">Off. Agents ask as your Gates say.</p></div>
+      <span class="seg"><label><input type="radio" class="vh" name="pc" checked>Off</label><label><input type="radio" class="vh is-on" name="pc">On</label></span>
+      <p class="wide confirm ink-panel">Turning on shows the same confirmation as sample-site.</p>
+    </article>
+  </div></section>
+</main></section>
+
+<section id="turnon" data-state="turnon"><main class="ink-page screen">
+  <header><h1>Turn on for sample-site</h1><p class="ink-dim">What you see before anything changes. All four stops start ticked. Untick to see the other side. Made-up data.</p></header>
+  <p class="ink-panel phone-note">Look only on a phone. Turn it on from your Mac.</p>
+  <div class="ink-card ink-stack">
+    <div class="stops">
+      <div class="stop"><input type="checkbox" class="tick" aria-label="Stop: spending over a limit" checked><div><strong>Spending over a limit</strong><p class="ink-small asks">Will ask: before starting work past the limit. A step already running finishes, so it can go a little over.</p><p class="ink-small runs">Will run without asking: any amount.</p><span class="amount">$<input class="ink-input" type="number" min="1" value="25" aria-label="Limit in dollars"> for one release</span></div></div>
+      <div class="stop"><input type="checkbox" class="tick" aria-label="Stop: can't be undone" checked><div><strong>Can't be undone</strong><p class="ink-small asks">Will ask: permanent deletes, force pushes, overwriting work saved nowhere else.</p><p class="ink-small runs">Will run without asking: deletes and force pushes.</p></div></div>
+      <div class="stop"><input type="checkbox" class="tick" aria-label="Stop: leaves your control" checked><div><strong>Leaves your control</strong><p class="ink-small asks">Will ask: publishing publicly, App Store or TestFlight, posting or messaging as you.</p><p class="ink-small runs">Will run without asking: publishing, posting, messaging as you.</p></div></div>
+      <div class="stop"><input type="checkbox" class="tick" aria-label="Stop: merging and releasing" checked><div><strong>Merging and releasing</strong><p class="ink-small asks">Will ask: every merge and release.</p><p class="ink-small runs">Will run without asking: merges that pass the Merging gate's checks, and releases.</p></div></div>
+    </div>
+    <div class="zero"><strong>You unticked every stop.</strong> sample-site can delete, publish, post as you and merge with nobody asked, and spend without limit. Gates set to Block still block.</div>
+    <div class="ink-panel"><strong>Also without asking</strong><p class="ink-small">Choosing the recommended option (listed for you to reverse), and starting the next ready ticket.</p><strong>Still asks, whatever you tick</strong><p class="ink-small">A choice with no clear best answer. Gates no stop covers that you set to Ask. The app's own permission prompts.</p></div>
+    <div class="ink-row act"><label class="ink-button ink-primary"><input type="checkbox" class="vh">Turn on for sample-site</label><a class="ink-button" href="#filled">Cancel</a></div>
+  </div>
+</main></section>
+
+<section id="none" data-state="none"><main class="ink-page screen">
+  <header><h1>sample-app · no stops</h1><p class="ink-dim">After unticking all four. Made-up data.</p></header>
+  <p class="ink-panel phone-note">Look only on a phone. Turn modes on or off, and stop work, on your Mac.</p>
+  <div class="zero" style="display: block"><strong>sample-app has no stops.</strong> Agents delete, force push, publish, post as you, merge and release without asking, with no spending limit. What still holds: gates you set to Block, other gates you set to Ask, Orchestra's protection of its own files, and choices with no clear best answer. Only you can tick a stop back or turn the mode off.</div>
+  <div class="list"><div class="row"><div><strong>Spending over a limit</strong></div><span class="ink-badge ink-warn">not a stop</span></div><div class="row"><div><strong>Can't be undone</strong></div><span class="ink-badge ink-warn">not a stop</span></div><div class="row"><div><strong>Leaves your control</strong></div><span class="ink-badge ink-warn">not a stop</span></div><div class="row"><div><strong>Merging and releasing</strong></div><span class="ink-badge ink-warn">not a stop</span></div></div>
+  <div class="ink-row act"><a class="ink-button ink-primary" href="#filled">Tick the four again</a></div>
+</main></section>
+
+<section id="everywhere" data-state="everywhere"><main class="ink-page screen">
+  <header><h1>Every place a project is listed</h1><p class="ink-dim">sample-app is autonomous. Where a name can hold a badge it gets one; in pickers, charts and legends the words are added to the name. Made-up data.</p></header>
+  <div class="ink-card"><strong>Top of every Orchestra page</strong><div class="top"><span><strong>sample-app runs on its own.</strong> 2 waiting.</span><a class="ink-button act" href="#filled">Open</a></div></div>
+  <div class="ink-card ink-stack"><strong>Project picker (side bar)</strong><select class="ink-input" aria-label="Project"><option>All projects</option><option>This project (sample-app · Autonomous)</option><option>sample-site</option></select></div>
+  <div class="ink-card ink-stack"><strong>Projects: recent, previous and hidden tables</strong><ul class="ink-list"><li><span class="ink-grow">sample-app <span class="ink-badge ink-accent">Autonomous</span></span><span class="ink-faint">10:40</span></li><li><span class="ink-grow">sample-site</span><span class="ink-faint">09:12</span></li><li><span class="ink-grow">old-sample <span class="ink-badge ink-accent">Autonomous</span> (hidden)</span><button type="button" class="ink-button act">Show again</button></li></ul></div>
+  <div class="ink-card ink-stack"><strong>One project's page</strong><div class="ink-row"><h2>sample-app</h2><span class="ink-badge ink-accent">Autonomous · 4 stops</span></div></div>
+  <div class="ink-card ink-stack"><strong>Home: latest runs. Runs: the list and "Runs by project"</strong><ul class="ink-list"><li><span class="ink-grow">Ticket 103, upload retry</span><span>sample-app <span class="ink-badge ink-accent">Autonomous</span></span></li><li><span class="ink-grow">Runs by project: sample-app (Autonomous)</span><b>9</b></li></ul></div>
+  <div class="ink-card ink-stack"><strong>Costs: sessions table, "Cost by project", "Stack by Project" legend</strong><ul class="ink-list"><li><span class="ink-grow">sample-app <span class="ink-badge ink-accent">Autonomous</span></span><span>$12.60</span></li><li><span class="ink-grow">Legend: sample-app (Autonomous), sample-site</span></li></ul></div>
+  <div class="ink-card ink-stack"><strong>Activity: decisions table and "Decisions by project"</strong><ul class="ink-list"><li><span class="ink-grow">sample-app <span class="ink-badge ink-accent">Autonomous</span> · chose newest-first order</span></li></ul></div>
+  <div class="ink-card ink-stack"><strong>Flavor: scope picker</strong><select class="ink-input" aria-label="Scope"><option>sample-app · Autonomous</option><option>Global (all projects)</option></select></div>
+  <div class="ink-card ink-stack"><strong>Gates and Settings "This project"; a plugin's page "for sample-app"</strong><p>This project (sample-app) <span class="ink-badge ink-accent">Autonomous</span></p></div>
+  <p class="ink-faint">Plugins with their own framed page (their pickers) are not Orchestra's to mark: the top strip stays above them.</p>
+</main></section>
+
+<section id="gates" data-state="gates"><main class="ink-page screen">
+  <header><h1>Gates</h1><p class="ink-dim">What the Gates page shows with sample-app picked. Made-up data.</p></header>
+  <div class="top"><span><strong>sample-app is autonomous.</strong> Its stops decide the marked gates for this project. Your saved values are kept and come back when you turn it off.</span><a class="ink-button act" href="#filled">Change stops</a></div>
+  <div class="list">
+    <article class="row" style="--tone: var(--ink-accent)"><div><h3>Destructive</h3><p class="ink-small">Stop "Can't be undone": asks. <span class="ink-faint">Saved: Ask</span></p></div><span class="ink-badge ink-accent">Ask, held by a stop</span></article>
+    <article class="row" style="--tone: var(--ink-accent)"><div><h3>Outward</h3><p class="ink-small">Stop "Leaves your control": publishing, posting, messages, pushes elsewhere ask. <span class="ink-faint">Saved: Ask</span></p></div><span class="ink-badge ink-accent">Ask, held by a stop</span></article>
+    <article class="row" style="--tone: var(--ink-bad)"><div><h3>Merging</h3><p class="ink-small">Stop "Merging and releasing". You saved Block, which is stricter and stays. <span class="ink-faint">Saved: Block</span></p></div><span class="ink-badge ink-bad">Block</span></article>
+    <article class="row" style="--tone: var(--ink-accent)"><div><h3>Budget</h3><p class="ink-small">Stop "Spending over a limit": $25 for the release. <span class="ink-faint">Saved: Warn</span></p></div><span class="ink-badge ink-accent">Ask, held by a stop</span></article>
+    <article class="row"><div><h3>Config</h3><p class="ink-small">No stop covers it: your setting holds and it can still stop a session.</p></div><span class="ink-badge">Ask, as saved</span></article>
+    <article class="row"><div><h3>Questions</h3><p class="ink-small">Recommended options are taken and listed; the rest still reach you.</p></div><span class="ink-badge">as saved</span></article>
+    <article class="row"><div><h3>Scope, Plan limit, Escalation, Fix rounds, Heavy work, Automation, Concurrency</h3><p class="ink-small">Unchanged. An Ask from any of them waits for you.</p></div><span class="ink-badge">as saved</span></article>
+  </div>
+</main></section>
+
+<section id="empty" data-state="empty"><main class="ink-page ink-stack">
+  <h1>Autonomous</h1>
+  <p class="ink-panel phone-note">Look only on a phone. Turn modes on or off, and stop work, on your Mac.</p>
+  <div class="ink-empty"><strong>No project runs on its own.</strong><span class="ink-dim">Pick a project to turn it on. You see what will run and what still asks before anything changes.</span><a class="ink-button ink-primary act" href="#turnon">Turn on for a project</a></div>
+  <div class="ink-empty"><strong>Nothing waiting, no choices yet.</strong></div>
+</main></section>
+
+<section id="loading" data-state="loading"><main class="ink-page ink-stack">
+  <h1>Autonomous</h1><p class="ink-dim" role="status">Loading…</p>
+  <span class="ink-skeleton ink-skeleton-block"></span><span class="ink-skeleton ink-skeleton-title"></span><span class="ink-skeleton"></span><span class="ink-skeleton ink-skeleton-short"></span>
+</main></section>
+
+<section id="error" data-state="error"><main class="ink-page ink-stack">
+  <h1>Autonomous</h1>
+  <div class="ink-notice" role="alert"><span><strong>Could not read which projects are autonomous.</strong> Do not assume it is off: check in your session.</span><a class="ink-button" href="#filled">Try again</a></div>
+  <div class="ink-notice"><span>Not turned on: status 500. Nothing changed.</span></div>
+  <div class="ink-notice"><span>Not stopped: status 500. Stop the sessions in the app.</span></div>
+</main></section>
+
+</div>
+</div>
+</body>
+</html>
