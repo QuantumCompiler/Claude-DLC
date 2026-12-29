@@ -63,6 +63,10 @@ def markdown(result: dict) -> str:
              f'- Commit: {code(result.get("commit") or "none")}',
              f'- Ticket: {code(result.get("ticket") or "")}',
              f'- Took: {result.get("seconds", 0)} s']
+    launch = result.get('launch')
+    if launch:
+        args, env = (', '.join(map(code, launch[k])) or 'none' for k in ('args', 'env'))
+        lines.append(f'- Launch arguments: {args}; environment variables set (names only): {env}')
     if result.get('replayed'):
         lines.append(f'- Replay of {code(result["replayed"]["file"])}, saved at commit '
                      f'{code(result["replayed"]["commit"])}: no model was called and nothing else was explored')

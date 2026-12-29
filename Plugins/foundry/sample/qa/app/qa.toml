@@ -10,3 +10,6 @@ commands = [
   ["codesign", "--force", "--sign", "-", "{derived}/QASample.app"],
 ]
 app = "{derived}/QASample.app"
+
+[launch]
+args = ["-fixed-data"]  # the app's own switch for fixed test data (QASample.swift)

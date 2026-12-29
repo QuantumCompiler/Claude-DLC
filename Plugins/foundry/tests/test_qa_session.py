@@ -91,6 +91,33 @@ class SessionTest(SessionCase):
         self.assertEqual(self.left_over(), [])
         self.assert_users_untouched()
 
+    def launched(self) -> list:
+        return [line for line in self.stubs.log('xcrun') if line[1:3] == ['simctl', 'launch']]
+
+    def test_the_launch_settings_are_used_and_said_without_values(self):
+        self.config('sweep = false\n[launch]\nargs = ["-fixed-data"]\nenv = { SEED = "hush-7" }')
+        self.claude()
+        result = self.run_qa()
+        self.assertEqual(result['status'], 'pass', result)
+        self.assertTrue(any('-fixed-data' in line for line in self.launched()))
+        self.assertEqual(result['launch'], {'args': ['-fixed-data'], 'env': ['SEED']})
+        report = Path(result['report']).read_text()
+        self.assertIn('- Launch arguments: `-fixed-data`; environment variables set (names only): `SEED`', report)
+        self.assertNotIn('hush-7', report + (self.out / 'result.json').read_text())
+
+    def test_nothing_is_set_on_its_own(self):
+        self.claude()
+        result = self.run_qa()
+        self.assertEqual(result['launch'], {'args': [], 'env': []})
+        self.assertFalse(any('-fixed-data' in line for line in self.launched()))
+        self.assertIn('Launch arguments: none', Path(result['report']).read_text())
+
+    def test_the_skill_asks_before_it_writes_a_switch(self):
+        text = ' '.join((HERE.parent / 'skills' / 'run' / 'references' / 'qa.md').read_text().split())
+        for said in ('look in the project\'s code for a switch', 'show the file and line', 'Write them only on a yes',
+                     'Never guess an argument or a value'):
+            self.assertIn(said, text)
+
     def test_what_is_not_seen_does_not_pass(self):
         self.ticket('Finished')
         self.claude(expected='Finished')

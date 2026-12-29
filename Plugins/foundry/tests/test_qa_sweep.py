@@ -431,5 +431,40 @@ class StatesTest(test_qa_session.QaCase):
         self.assertIn(('Chart', 'iphone-dark'), missed)
 
 
+class FixedDataTest(test_qa_session.QaCase):
+    """The sample app's random part, stood in for: the label it has to be reached by changes with each launch, unless
+    the sample's own settings fix it."""
+    SAMPLE = HERE.parent / 'sample' / 'qa' / 'app'
+
+    def reached(self, cfg):
+        launches = iter(range(2, 99))
+        shown = []
+
+        def first_screen(run, bundle, cfg):
+            number = 1 if '-fixed-data' in cfg.launch_args else next(launches)
+            shown[:] = [part('Button', f'Offer {number}')]
+
+        def perform(device, step, read):
+            return None if step['tap']['label'] == shown[0]['label'] else 'it is absent'
+
+        run = SimpleNamespace(axe=lambda: None, on_device=lambda *a: True)
+        screen = {'elements': [part('Heading', 'Offer')], 'way': [{'tap': {'label': 'Offer 1', 'type': 'Button'}}]}
+        with mock.patch.object(sweep.observe, 'first_screen', first_screen), \
+                mock.patch.object(sweep.observe, 'read', lambda *a: {}), \
+                mock.patch.object(sweep.observe, 'perform', perform), \
+                mock.patch.object(sweep.observe, 'settled', lambda *a: [part('Heading', 'Offer')]), \
+                mock.patch.object(sweep.observe, 'SETTLE', 0):
+            return sweep._reach(run, 'b', cfg, screen, self.tmp / 'shot.png')
+
+    def test_the_samples_switch_brings_the_same_screen_again(self):
+        cfg = config.load(None, self.SAMPLE / 'qa.toml')
+        self.assertEqual(cfg.launch_args, ['-fixed-data'])
+        self.assertIn('contains("-fixed-data")', (self.SAMPLE / 'QASample.swift').read_text())
+        for _ in range(2):
+            self.assertTrue(self.reached(cfg))
+        with self.assertRaisesRegex(QaError, 'could not be reached again'):
+            self.reached(config.Config())
+
+
 if __name__ == '__main__':
     unittest.main()
