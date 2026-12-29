@@ -78,6 +78,7 @@ function StopBar({ page, busy, onStop }: { page: Page; busy: boolean; onStop: ()
     )
   }
   const first = on[0]
+  if (!projects.length) return null // nothing to stop
   return (
     <Card>
       <div className={s.bar}>
@@ -264,7 +265,7 @@ export function AutonomousPage() {
                   </>} />
               ))}
             </Grid>
-            {!on.length && (
+            {!on.length && page.projects.length > 0 && (
               <EmptyState title="No project runs on its own.">Pick a project to turn it on. You see what will run and what still asks before anything changes.</EmptyState>
             )}
             <section>

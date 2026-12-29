@@ -1,5 +1,6 @@
 import '@ink/tokens/tokens.css'
 import '@ink/react/base.css'
+import './shell.css'
 import { createRoot } from 'react-dom/client'
 import { Banner } from '@ink/react'
 import { App } from './App'
