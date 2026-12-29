@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.42.0
+
+- QA says first how many criteria it can check (ticket 137): on stderr after the plan, as `checkable` in the result and at the top of `report.md`. A criterion the plan has ruled out is no longer driven to or visited, so no model call or screen time goes on it, and its screen is no longer looked at for other findings unless another criterion leads there.
+
 ## 0.41.1
 
 - The app's copy of Ink is 0.17.0: **nested bullets are drawn nested** instead of flat wherever the app renders Markdown, such as review comments, reports and skill text. In the Create chat, only a message with a code block shows the nesting.

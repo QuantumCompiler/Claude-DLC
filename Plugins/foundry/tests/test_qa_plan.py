@@ -87,6 +87,15 @@ class GuardTest(unittest.TestCase):
 
 
 class CheckTest(unittest.TestCase):
+    def test_what_can_be_checked_is_counted(self):
+        entries = [GOOD, GOOD | {'id': 'c02', 'picture': True}, GOOD | {'id': 'c03'},
+                   GOOD | {'id': 'c04', 'picture': True}]
+        said = plan.checkable(entries, {'c03': 'no', 'c04': 'no'})
+        self.assertEqual((said['criteria'], said['of'], said['picture'], said['ruled_out']), (1, 4, 1, 2))
+        self.assertEqual(said['line'], 'QA can check 1 of 4 criteria; 1 only a look can settle, with no verdict; '
+                                       '2 ruled out by the plan')
+        self.assertEqual(plan.checkable([GOOD], {})['line'], 'QA can check 1 of 1 criterion')
+
     def test_it_can_only_veto(self):
         budget = model.Budget(Decimal(5))
         entries = [GOOD, GOOD | {'id': 'c02'}, GOOD | {'id': 'c03'}]
