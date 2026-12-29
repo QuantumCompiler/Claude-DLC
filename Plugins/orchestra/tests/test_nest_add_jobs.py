@@ -106,7 +106,19 @@ class AddJobsTest(HandOverCase):
         self.not_added("a Lead or a Drafter", "j9", env={**LEAD, "CLAUDE_CODE_SESSION_ID": "s1"})
         self.added("j9")
 
+    def test_a_lead_whose_jobs_are_all_done_takes_more(self):
+        self.first()
+        for job in ("j2", "j3", "j4"):
+            self.ok(*self.job("done-elsewhere", job, "--text", "merged"))
+        self.added("j9")
+        self.assertEqual(json.loads(self.ok("next", "--plugin", "foundry"))["id"], "j9")
+        self.branch_off()
+        self.ok(*self.hand("j9"))
+        self.passed("j9")
+        self.ok(*self.job("accept", "j9"))
+
     def test_the_context_limit_is_unchanged(self):
+        self.settings(lead_refresh_percent=60)
         self.first()
         self.branch_off()
         self.added("j9")

@@ -22,10 +22,12 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 from collections import deque
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 
 from . import drafter, models, project_key, starts, titles
 from .model_names import model_name
@@ -45,7 +47,7 @@ CHECK_TIMEOUT = 1800  # seconds
 
 SETTINGS = ("nest.enabled", "nest.conductor_family", "nest.lead_family", "nest.drafter_family", "nest.haiku_kinds",
             "nest.drafter_permission_mode", "nest.max_rounds", "nest.parallel_drafters", "nest.batch_max_jobs",
-            "nest.lead_refresh_percent")
+            "nest.lead_refresh_percent", "nest.keep_drafters")
 
 # Each action's required options (as argparse names them), and what a refusal of it says to do.
 _NO_DRAFTER, _NO_WORK, _ACCEPT_NOTHING = "Start no Drafter.", "Give this Drafter no work.", "Accept nothing."
@@ -65,6 +67,7 @@ ACTIONS = {
     "check": (("plugin", "job"), _ACCEPT_NOTHING),
     "qa": (("plugin", "job"), _ACCEPT_NOTHING),
     "accept": (("plugin", "job"), _ACCEPT_NOTHING),
+    "resume": (("plugin", "job"), "The job stays paused."),
     "hand-over": (("plugin", "job", "session_id", "area", "source", "branch"),
                   "Nothing was handed over: put that right, or use draft for a new Drafter"),
     "drop": (("plugin", "job"), _NOTHING),
@@ -195,28 +198,57 @@ def _all_drafters(folder: Path) -> list:
     return [d for path in sorted(folder.glob("*/jobs.jsonl")) for job in load_jobs(path) for d in job["drafters"]]
 
 
-def _app_gone(app_id) -> bool:
-    """Whether the app has deleted the session: True only when its `deleted_<id>` file is there, no folder holds its
-    record, and every folder of the app's sessions could be listed. False whenever that cannot be told."""
+def _app_state(app_id) -> str | None:
+    """What the app shows of a session: "open" (it has a record), "archived" (every record of it says isArchived),
+    "gone" (its `deleted_<id>` file is there and no folder holds its record). None whenever that cannot be told: every
+    folder of the app's sessions must be listed, and every record of the session read."""
     from . import nest_tree  # it imports this module
     if not (isinstance(app_id, str) and nest_tree._APP_ID.fullmatch(app_id)):
-        return False
+        return None
 
     def folders(path) -> list:
         with os.scandir(path) as entries:
             return [entry.path for entry in entries if entry.is_dir()]
 
-    marked = False
+    records, marked = [], False
     try:
         for account in folders(Path(nest_tree.APP_SUPPORT) / "claude-code-sessions"):
             for folder in folders(account):
                 names = set(os.listdir(folder))
                 if f"{app_id}.json" in names:
-                    return False
+                    records.append(Path(folder) / f"{app_id}.json")
                 marked = marked or "deleted_" + app_id[len("local_"):] in names
-    except OSError:
-        return False
-    return marked
+        archived = [json.loads(record.read_text(encoding="utf-8")).get("isArchived") is True for record in records]
+    except (OSError, ValueError, AttributeError):
+        return None
+    if records:
+        return "archived" if all(archived) else "open"
+    return "gone" if marked else None
+
+
+def _app_gone(app_id) -> bool:
+    """Whether the app has deleted the session. False whenever that cannot be told."""
+    return _app_state(app_id) == "gone"
+
+
+def _open_leads(jobs: list) -> list:
+    """The app ids of the Leads these jobs record whose session the app still has and does not show as archived. A Lead
+    is known by its app id (`lead`) or by Claude Code's id (`lead_cli`)."""
+    from . import nest_tree  # it imports this module
+    held = [job for one in jobs for job in (one, *nest_tree._earlier(one))]
+    apps = {job["lead"] for job in held if isinstance(job.get("lead"), str)}
+    clis = {job["lead_cli"] for job in held if isinstance(job.get("lead_cli"), str)}
+    if not apps and not clis:
+        return []
+    found = set()
+    for path in (Path(nest_tree.APP_SUPPORT) / "claude-code-sessions").glob("*/*/local_*.json"):
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+            if (path.stem in apps or record.get("cliSessionId") in clis) and record.get("isArchived") is not True:
+                found.add(path.stem)
+        except (OSError, ValueError, AttributeError, TypeError):
+            continue  # only a warning rests on this
+    return sorted(found)
 
 
 def _same_folder(one: str, other: str) -> bool:
@@ -230,14 +262,14 @@ def _same_folder(one: str, other: str) -> bool:
 
 
 def _require_free(held: list, path: str, branch: str, matched: bool) -> None:
-    """Refuse a folder that Drafter records name, unless every one of them is finished, its session is deleted and
-    the folder is on another branch than it had; and then only for a session the app has on record, with nothing at
-    all in `git status`."""
+    """Refuse a folder that Drafter records name, unless every one of them is finished, its session is deleted or
+    archived and the folder is on another branch than it had; and then only for a session the app has on record, with
+    nothing at all in `git status`."""
     for one in held:
         if one.get("state") not in ("accepted", "dropped"):
             why = "that Drafter is not finished"
-        elif not _app_gone(one.get("session")):
-            why = "its session is not seen deleted in the app"
+        elif _app_state(one.get("session")) not in ("gone", "archived"):
+            why = "its session is not seen deleted or archived in the app"
         elif not (isinstance(one.get("branch"), str) and one["branch"]):
             why = "the branch it had there is not recorded"
         elif one["branch"].casefold() == branch.casefold():
@@ -349,7 +381,16 @@ def _elsewhere(job: dict) -> bool:
 
 
 def _state_words(job: dict) -> str:
-    return f"done elsewhere: {job['elsewhere']}" if _elsewhere(job) else job["state"]
+    if _elsewhere(job):
+        return f"done elsewhere: {job['elsewhere']}"
+    # A pause is a key and not a state, so that older versions read the jobs file.
+    return "paused" if job.get("paused") else job["state"]
+
+
+def _require_unpaused(job: dict) -> None:
+    if job.get("paused"):
+        raise NestError(f"job {job['id']} is paused: the main checkout changed outside its area. It goes on only after "
+                        f"the user's yes: run resume --job {job['id']}, which says how to ask")
 
 
 # ------------------------------------------------------------------ the work trees
@@ -419,17 +460,18 @@ def _inside(area: str, tree: str, path: str) -> bool:
     return real == area or real.startswith(area.rstrip(os.sep) + os.sep)
 
 
-def _outside(one: dict) -> list:
-    """Files outside the area that are not as they were when the Drafter was prepared."""
+def _outside(one: dict) -> tuple:
+    """(the files of the Drafter's work tree, those of the main checkout) outside the area that are not as they were
+    when the Drafter was prepared, each from its tree's root."""
     trees = [(one["root"], one["baseline"]["work"])]
     if one["main"] != one["root"]:
         trees.append((one["main"], one["baseline"]["main"]))
-    found = []
-    for tree, before in trees:
+    found = [[], []]
+    for number, (tree, before) in enumerate(trees):
         for path in sorted(set(_changed(tree)) | set(before)):
             if not _inside(one["area"], tree, path) and _hash(os.path.join(tree, path)) != before.get(path):
-                found.append(os.path.join(tree, path))
-    return found
+                found[number].append(path)
+    return found[0], found[1]
 
 
 def _area_changes(one: dict) -> tuple:
@@ -669,11 +711,74 @@ class Nest:
         return one
 
     def stop_if_outside(self, store: Store, jobs: list, job: dict, one: dict) -> None:
-        outside = _outside(one)
-        if outside:
+        """Stop the job for a change outside the area in the Drafter's work tree. Pause it, or keep it paused, when the
+        outside changes are all in the main checkout."""
+        work, main = _outside(one)
+        if work:
             job["state"] = "stopped"
+            job.pop("paused", None)
             store.save(jobs)
+            outside = [os.path.join(one["root"], p) for p in work] + [os.path.join(one["main"], p) for p in main]
             raise NestError(f"job {job['id']} is stopped; changed outside its area: {', '.join(outside)}")
+        if main or job.get("paused"):
+            paused = job.setdefault("paused", {"drafter": one["id"], "files": []})
+            paused["files"] = sorted(set(paused["files"]) | set(main))
+            self._ask_to_go_on(store, jobs, job, one)
+
+    def _pause_call(self, job: dict, one: dict) -> tuple:
+        """(the call id a yes is given to, {file of the main checkout: its content's hash now}). The id is made from the
+        job, its Drafter, the files' names and their present content, so a later change asks again."""
+        now = {path: _hash(os.path.join(one["main"], path)) for path in job["paused"]["files"]}
+        from . import gates  # late: only a pause needs it
+        subject = [project_key.identify(self.project)["key"], self.args.plugin, job["id"], one["id"], sorted(now.items())]
+        return gates._ident("nest", json.dumps(subject)), now
+
+    def _gate_context(self):
+        return SimpleNamespace(data_dir=self.data_dir, project=self.project, session=_own_session() or "unknown")
+
+    def _ask_to_go_on(self, store: Store, jobs: list, job: dict, one: dict) -> None:
+        """Save the pause and refuse, naming the files and how the user says yes."""
+        from . import gates  # late
+
+        ident, _ = self._pause_call(job, one)
+        names = _printable(", ".join(os.path.join(one["main"], p) for p in job["paused"]["files"]))
+        if job["paused"].get("call") != ident:  # logged once: the yes is scoped to who asked
+            reason = f"job {job['id']}: the main checkout changed outside the area: {names}"
+            gates.record(gates.Decision("ask", reason, "conductor", ["go on", "do not go on"], "nest", ident),
+                         {"tool": "nest", "input": {}}, self._gate_context())
+            job["paused"]["call"] = ident
+        store.save(jobs)
+        raise NestError(f"job {job['id']} is paused; the main checkout changed outside its area: {names}. It goes on "
+                        f"only after the user's yes: ask them, through the Conductor, with the question tool, naming "
+                        f"these files, the question beginning `gate call {ident}`, options `Approve once` and `Do not "
+                        f"go on`; then run resume --job {job['id']}")
+
+    def resume(self) -> int:
+        """Lift a pause on the user's recorded yes, and take the files as they are now as the new starting point."""
+        store = self.store()
+        jobs, job = store.find(self.args.job)
+        if job["state"] == "stopped":
+            raise NestError(f"job {job['id']} is stopped")
+        if not job.get("paused"):
+            raise NestError(f"job {job['id']} is not paused")
+        one = next((d for d in job["drafters"] if d["id"] == job["paused"]["drafter"]), None)
+        if one is None:
+            raise NestError(f"the Drafter of the pause, {job['paused']['drafter']}, is not on record")
+        if one["state"] == "open":
+            work, main = _outside(one)
+            if work:
+                self.stop_if_outside(store, jobs, job, one)
+            job["paused"]["files"] = sorted(set(job["paused"]["files"]) | set(main))
+        from . import gates  # late
+
+        ident, now = self._pause_call(job, one)
+        if not gates.take_approval(self._gate_context(), ident):
+            self._ask_to_go_on(store, jobs, job, one)
+        one["baseline"]["main"].update(now)
+        del job["paused"]
+        store.save(jobs)
+        print(_printable(f"Resumed: job {job['id']} goes on. Taken as they are now: {', '.join(now)}."))
+        return 0
 
     def job_limit(self) -> tuple:
         """(the most jobs this Lead batch takes, why)."""
@@ -745,6 +850,13 @@ class Nest:
         jobs = store.load()
         _read(store.handover_file)
         batch = _batch(jobs) + 1
+        still_open = _open_leads(jobs)  # read before the new batch takes the jobs from their Leads
+        if still_open:  # nothing is written: a new batch would take that Lead's jobs from it, and add-jobs adds to it
+            print(json.dumps({"note": (
+                f"A {titles.lead(plugin)} is already there ({', '.join(still_open)}): give it the new jobs with "
+                "add-jobs and start no other. Nothing was recorded. To replace it, archive that session and run "
+                "lead-brief again.")}, indent=2))
+            return 0
         by_id = {job["id"]: job for job in jobs}
         listed = []
         for entry in new:
@@ -836,7 +948,7 @@ class Nest:
         lines = []
         for job in jobs:
             label = f"ticket {job['ticket']}, " if job.get("ticket") else f"{job['name']}, " if job.get("name") else ""
-            state = "" if job["state"] == "todo" else f" [{_state_words(job)}]"
+            state = "" if _state_words(job) == "todo" else f" [{_state_words(job)}]"
             lines += [f"- {job['id']} ({label}{job['activity']}){state}: {job['task']}", f"  Done when: {job['done']}"]
         return lines
 
@@ -881,15 +993,19 @@ class Nest:
         store = self.store()
         jobs = store.load()
         batch = _batch(jobs)
-        todo = [job for job in jobs if job["state"] == "todo" and job["batch"] == batch]
+        todo = [job for job in jobs if job["state"] == "todo" and job["batch"] == batch and not job.get("paused")]
+        paused = [job["id"] for job in jobs if job.get("paused") and job["batch"] == batch]
         left = ", ".join(job["id"] for job in todo) or "none"
+        if paused:
+            left += f" (paused until the user's yes: {', '.join(paused)})"
         percent, limit = self.args.context_percent, self.values["nest.lead_refresh_percent"]
         if percent is not None and percent >= limit:
             print(f"No next job: the context is at {percent:g} percent (nest.lead_refresh_percent {limit}). Report "
                   f"what is left: {left}.")
             return 1
         if not todo:
-            print("No next job: none is waiting.")
+            print("No next job: none is waiting." +
+                  (f" Paused until the user's yes: {', '.join(paused)}." if paused else ""))
             return 1
         job = next((j for j in todo if j.get("ran") == batch), todo[0])
         limit, why = self.job_limit()
@@ -909,6 +1025,7 @@ class Nest:
                   else self.values["nest.drafter_family"])
         if job["state"] in ("done", "stopped"):
             raise NestError(f"job {job['id']} is {_state_words(job)}")
+        _require_unpaused(job)
         limit, why = self.job_limit()
         if _full(jobs, job, limit):
             raise NestError(f"this Lead has taken {_taken(jobs)} jobs ({why})")
@@ -1044,6 +1161,7 @@ class Nest:
         jobs, job = store.find(args.job)
         if job["state"] == "stopped":
             raise NestError(f"job {job['id']} is stopped")
+        _require_unpaused(job)
         one = _current(job)
         if one.get("area"):
             raise NestError(f"{one['id']} already has its area ({one['area']})")
@@ -1112,6 +1230,8 @@ class Nest:
         made there. Every check comes before anything is written."""
         args = self.args
         self.require_gate()
+        if self.values["nest.keep_drafters"]:
+            raise NestError("nest.keep_drafters is on: a new job gets a new Drafter")
         store = self.store()
         jobs, job = store.find(args.job)
         session = args.session_id
@@ -1137,7 +1257,8 @@ class Nest:
         if percent is not None and percent >= limit:
             raise NestError(f"the Drafter's context is at {percent:g} percent (nest.lead_refresh_percent {limit}): "
                             "start a new Drafter")
-        if percent is None and len(mine) >= FEW_JOBS:
+        # at 100 no context figure stops a Drafter, so an unknown one does not either
+        if percent is None and limit < 100 and len(mine) >= FEW_JOBS:
             raise NestError(f"the Drafter has had {len(mine)} jobs and its context was not given: start a new Drafter")
 
         path, cli = last.get("root"), last.get("cli")
@@ -1338,6 +1459,7 @@ class Nest:
     def confirm(self) -> int:
         store = self.store()
         jobs, job = store.find(self.args.job)
+        _require_unpaused(job)
         one, mark = self.confirmed(store, jobs, job)
         print(f"Confirmed: {one['id']} is a Drafter.")
         print(f"session: {mark['session']}")
@@ -1439,6 +1561,7 @@ class Nest:
         one["changed"] = sorted(_area_changes(one)[0])  # what hand-over looks for in the commit
         self._close_mark(one)  # before the record says accepted: from then on it edits nothing
         one["state"] = "accepted"
+        one["accepted_at"] = time.time()  # `drafters` keeps the latest one for the next job
         if not any(d["state"] == "open" for d in job["drafters"]):
             job["state"] = "done"
         for key in ("branch", "pr"):
@@ -1450,6 +1573,9 @@ class Nest:
         store.note(line)
         self.take_figures([job])
         print(f"Accepted: {one['id']}. Job {job['id']} is {job['state']}.")
+        if self.values["nest.keep_drafters"]:
+            print("Its session is left open (nest.keep_drafters): do not archive or hand it over. A new job gets a new "
+                  "Drafter.")
         return 0
 
     def drop(self) -> int:
@@ -1470,6 +1596,7 @@ class Nest:
             raise NestError("the reason is empty")
         store = self.store()
         jobs, job = store.find(self.args.job)
+        _require_unpaused(job)
         if job["state"] != "todo":
             raise NestError(f"only a todo job can be marked, and job {job['id']} is {_state_words(job)}")
         _read(store.handover_file)
@@ -1520,29 +1647,43 @@ class Nest:
         return 0
 
     def drafters(self) -> int:
-        """The sessions that are safe to delete, then the ones to keep: deleting a Drafter's session may delete its
-        worktree and branch. A session the app has deleted is in neither: its folder may be another's now."""
+        """The sessions that may be archived, then the ones to keep: archiving a Drafter's session may give up its
+        worktree and branch. A session the app shows as archived or deleted is in neither: its folder may be another's
+        now. The sessions that can take the next job are kept, as many as may work at once. With nest.keep_drafters
+        none is offered."""
         jobs = self.store().load()
         batch = _batch(jobs)
         ran = [job for job in jobs if job.get("ran") == batch]
-        self.take_figures(ran)  # before the Lead deletes them
-        # One session may hold several jobs: it is deleted only when every one of them is safe, and listed once.
+        self.take_figures(ran)  # before the Lead archives them
+        # One session may hold several jobs: it is archived only when every one of them is safe, and listed once.
         sessions = dict.fromkeys(d["session"] for job in ran for d in job["drafters"] if d.get("session"))
-        delete, keep = [], []
+        archive, keep, free = [], [], []
         for session in sessions:
-            if _app_gone(session):
+            if _app_state(session) in ("archived", "gone"):
                 continue
             unsafe = [one for job in jobs for one in job["drafters"] if one.get("session") == session and not (
                 job["state"] != "stopped" and (
                     one["state"] == "dropped" or (one["state"] == "accepted" and _merged(one))))]
             if unsafe:
-                keep.append(max(unsafe, key=lambda d: (d["state"] == "open", d.get("handed", 0))))
+                keep.append((max(unsafe, key=lambda d: (d["state"] == "open", d.get("handed", 0))),
+                             "its work is not seen merged into the main branch, or it is not finished"))
             else:
-                delete.append(session)
-        print(json.dumps(delete))
-        for one in keep:
-            print(f"Keep: {one['id']} {one['session']} (branch {one.get('branch', 'unknown')}): its work is not seen "
-                  "merged into the main branch, or it is not finished")
+                mine = [one for job in jobs for one in job["drafters"] if one.get("session") == session]
+                last = max(mine, key=lambda d: d.get("handed", 0))
+                if self.values["nest.keep_drafters"]:
+                    keep.append((last, "nest.keep_drafters is on: Drafter sessions are left open"))
+                    continue
+                archive.append(session)
+                root = last.get("root")  # as hand-over asks: all accepted, none closed, the worktree there
+                if all(d["state"] == "accepted" and not d.get("closed") for d in mine) and root and os.path.isdir(root):
+                    free.append((max(d.get("accepted_at", 0) for d in mine), last))
+        free.sort(key=lambda found: found[0], reverse=True)
+        for _, last in free[:max(1, self.values["nest.parallel_drafters"])]:
+            archive.remove(last["session"])
+            keep.append((last, "it takes the next job (hand-over)"))
+        print(json.dumps(archive))
+        for one, why in keep:
+            print(f"Keep: {one['id']} {one['session']} (branch {one.get('branch', 'unknown')}): {why}")
         return 0
 
     def start_result(self) -> int:
@@ -1575,7 +1716,7 @@ class Nest:
                     continue
                 lead = job.get("lead") or batch_lead
                 if not working & {lead, *(d.get("session") for d in job["drafters"])}:
-                    lines.append(f"{plugin}  {job['id']}  {job['state']}  Lead: {lead or 'not recorded'}")
+                    lines.append(f"{plugin}  {job['id']}  {_state_words(job)}  Lead: {lead or 'not recorded'}")
         print("\n".join(lines) or "No stalled Lead.")
         return 0
 
