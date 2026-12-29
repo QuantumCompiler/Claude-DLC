@@ -83,12 +83,12 @@
     <label class="ink-button stopper act"><input type="checkbox" class="vh halt-box"><span class="halt-label">Stop everything</span><span class="resume">Resume</span></label>
   </div>
   <header class="ink-row"><h1>sample-app</h1><span class="ink-badge ink-accent">Autonomous</span></header>
-  <p class="ink-panel phone-note">Look only on a phone. Change the mode, and stop work, on your Mac.</p>
+  <p class="ink-panel phone-note">Look only on a phone. Change the mode on your Mac. Stop everything may be allowed here later, after a security review and your yes.</p>
 
   <div class="ink-card ink-stack mode">
     <div class="ink-row ink-between"><h2>Autonomous mode</h2><label class="switch"><input type="checkbox" class="sw" role="switch" checked><span></span></label></div>
-    <p class="on-only">Release v2.4: 3 of 7 tickets done. <strong>$12.60</strong> of $25. It reports and stops when the release is done.</p>
-    <meter class="ink-meter on-only" min="0" max="25" value="12.6">$12.60 of $25</meter>
+    <p class="on-only">Release v2.4: 3 of 7 tickets done. <strong>$12.60</strong> of $50. It reports and stops when the release is done.</p>
+    <meter class="ink-meter on-only" min="0" max="50" value="12.6">$12.60 of $50</meter>
     <p class="off-only">Off. Your Gates decide again, from the next action.</p>
   </div>
 
@@ -112,7 +112,7 @@
 
   <div class="pane p-stops">
     <div class="stops">
-      <div class="stop"><input type="checkbox" class="tick" aria-label="Stop: spending over a limit" checked><div><strong>Spending over a limit</strong><p class="ink-small asks">Stops starting new work at the limit and asks.</p><p class="ink-small runs">No limit.</p><span class="amount">$<input class="ink-input" type="number" min="1" value="25" aria-label="Limit in dollars"> for the release</span></div></div>
+      <div class="stop"><input type="checkbox" class="tick" aria-label="Stop: spending over a limit" checked><div><strong>Spending over a limit</strong><p class="ink-small asks">Stops starting new work at the limit and asks.</p><p class="ink-small runs">No limit.</p><span class="amount">$<input class="ink-input" type="number" min="1" value="50" aria-label="Limit in dollars"> for the release</span></div></div>
       <div class="stop"><input type="checkbox" class="tick" aria-label="Stop: can't be undone" checked><div><strong>Can't be undone</strong><p class="ink-small asks">Asks before permanent deletes, force pushes, and overwriting work saved nowhere else.</p><p class="ink-small runs">Runs without asking. Logged.</p></div></div>
       <div class="stop"><input type="checkbox" class="tick" aria-label="Stop: leaves your control" checked><div><strong>Leaves your control</strong><p class="ink-small asks">Asks before publishing publicly, App Store or TestFlight, posting or messaging as you.</p><p class="ink-small runs">Publishes, posts and messages as you without asking.</p></div></div>
       <div class="stop"><input type="checkbox" class="tick" aria-label="Stop: merging and releasing" checked><div><strong>Merging and releasing</strong><p class="ink-small asks">Asks before every merge and release.</p><p class="ink-small runs">Merges once the Merging gate's checks pass, and releases, without asking.</p></div></div>
@@ -125,12 +125,12 @@
 
 <section id="turnon" data-state="turnon"><main class="ink-page screen">
   <header><h1>sample-site</h1><p class="ink-dim">Flipping the switch opens this before anything changes. Made-up data.</p></header>
-  <p class="ink-panel phone-note">Look only on a phone. Change the mode, and stop work, on your Mac.</p>
+  <p class="ink-panel phone-note">Look only on a phone. Change the mode on your Mac. Stop everything may be allowed here later, after a security review and your yes.</p>
   <div class="ink-card ink-stack" role="dialog" aria-label="Turn on Autonomous Mode">
     <h2>Turn on Autonomous Mode?</h2>
     <p>It runs to the end of the release you start, then reports and stops.</p>
     <div class="stops">
-      <div class="stop"><input type="checkbox" class="tick" aria-label="Stop: spending over a limit" checked><div><strong>Spending over a limit</strong><p class="ink-small asks">Will ask before starting work past the limit. A step already running finishes.</p><p class="ink-small runs">Will run without asking: any amount.</p><span class="amount">$<input class="ink-input" type="number" min="1" value="25" aria-label="Limit in dollars"></span></div></div>
+      <div class="stop"><input type="checkbox" class="tick" aria-label="Stop: spending over a limit" checked><div><strong>Spending over a limit</strong><p class="ink-small asks">Will ask before starting work past the limit. A step already running finishes.</p><p class="ink-small runs">Will run without asking: any amount.</p><span class="amount">$<input class="ink-input" type="number" min="1" value="50" aria-label="Limit in dollars"></span></div></div>
       <div class="stop"><input type="checkbox" class="tick" aria-label="Stop: can't be undone" checked><div><strong>Can't be undone</strong><p class="ink-small asks">Will ask: permanent deletes, force pushes, overwriting unsaved work.</p><p class="ink-small runs">Will run without asking: deletes and force pushes.</p></div></div>
       <div class="stop"><input type="checkbox" class="tick" aria-label="Stop: leaves your control" checked><div><strong>Leaves your control</strong><p class="ink-small asks">Will ask: publishing publicly, App Store or TestFlight, posting or messaging as you.</p><p class="ink-small runs">Will run without asking: publishing, posting, messaging as you.</p></div></div>
       <div class="stop"><input type="checkbox" class="tick" aria-label="Stop: merging and releasing" checked><div><strong>Merging and releasing</strong><p class="ink-small asks">Will ask: every merge and release.</p><p class="ink-small runs">Will run without asking: merges and releases.</p></div></div>
@@ -144,7 +144,7 @@
 
 <section id="none" data-state="none"><main class="ink-page screen">
   <header class="ink-row"><h1>sample-app</h1><span class="ink-badge ink-bad">Autonomous · no stops</span></header>
-  <p class="ink-panel phone-note">Look only on a phone. Change the mode, and stop work, on your Mac.</p>
+  <p class="ink-panel phone-note">Look only on a phone. Change the mode on your Mac. Stop everything may be allowed here later, after a security review and your yes.</p>
   <div class="zero" style="display: block"><strong>No stops.</strong> Agents delete, force push, publish, post as you, merge and release without asking, with no spending limit. Gates set to Block, other gates set to Ask, Orchestra's protection of its own files and choices with no clear best answer still hold.</div>
   <div class="ink-row act"><a class="ink-button ink-primary" href="#filled">Tick them again</a></div>
 </main></section>
@@ -152,14 +152,14 @@
 <section id="home" data-state="home"><main class="ink-page screen">
   <div class="top"><span><strong>1 project runs on its own.</strong> 2 waiting for you.</span><a class="ink-button act" href="#filled">Stop everything on the project page</a></div>
   <header><h1>Home</h1></header>
-  <p class="ink-panel phone-note">Look only on a phone. Change the mode, and stop work, on your Mac.</p>
+  <p class="ink-panel phone-note">Look only on a phone. Change the mode on your Mac. Stop everything may be allowed here later, after a security review and your yes.</p>
   <div class="ink-card ink-stack"><h2>Waiting for you, all projects</h2><ul class="ink-list"><li><span class="ink-grow">sample-app <span class="ink-badge ink-accent">Autonomous</span> · merge ticket 104?</span><a class="ink-button" href="#filled">See</a></li><li><span class="ink-grow">sample-app · ticket 105: export files</span><a class="ink-button" href="#filled">See</a></li></ul></div>
   <p class="ink-faint">The rest of Home is as today.</p>
 </main></section>
 
 <section id="everywhere" data-state="everywhere"><main class="ink-page screen">
   <header><h1>Every place a project is listed</h1><p class="ink-dim">A badge where a name can hold one; the word added to the name in pickers, charts and legends.</p></header>
-  <p class="ink-panel phone-note">Look only on a phone. Change the mode, and stop work, on your Mac.</p>
+  <p class="ink-panel phone-note">Look only on a phone. Change the mode on your Mac. Stop everything may be allowed here later, after a security review and your yes.</p>
   <div class="ink-card ink-stack"><strong>Project picker</strong><select class="ink-input" aria-label="Project"><option>All projects</option><option>This project (sample-app · Autonomous)</option><option>sample-site</option></select></div>
   <div class="ink-card ink-stack"><strong>Projects: recent, previous, hidden</strong><ul class="ink-list"><li><span class="ink-grow">sample-app <span class="ink-badge ink-accent">Autonomous</span></span></li><li><span class="ink-grow">old-sample <span class="ink-badge ink-accent">Autonomous</span> (hidden)</span></li></ul></div>
   <div class="ink-card ink-stack"><strong>Project page header · Home latest runs · Runs list and chart · Costs sessions, chart and legend · Activity table and chart</strong><ul class="ink-list"><li><span class="ink-grow">sample-app <span class="ink-badge ink-accent">Autonomous</span></span><span>$12.60</span></li><li><span class="ink-grow">Chart label: sample-app (Autonomous)</span><b>9</b></li></ul></div>
@@ -173,14 +173,14 @@
     <li><span class="ink-grow"><strong>Destructive</strong> · Can't be undone</span><span class="ink-badge ink-accent">Ask, held by a stop</span></li>
     <li><span class="ink-grow"><strong>Outward</strong> · Leaves your control</span><span class="ink-badge ink-accent">Ask, held by a stop</span></li>
     <li><span class="ink-grow"><strong>Merging</strong> · you saved Block, which stays</span><span class="ink-badge ink-bad">Block</span></li>
-    <li><span class="ink-grow"><strong>Budget</strong> · $25 for the release</span><span class="ink-badge ink-accent">Ask, held by a stop</span></li>
+    <li><span class="ink-grow"><strong>Budget</strong> · $50 for the release</span><span class="ink-badge ink-accent">Ask, held by a stop</span></li>
     <li><span class="ink-grow"><strong>Config, Questions, Scope, Plan limit, Escalation, Fix rounds, Heavy work, Automation, Concurrency</strong> · no stop covers them</span><span class="ink-badge">as saved</span></li>
   </ul>
 </main></section>
 
 <section id="empty" data-state="empty"><main class="ink-page ink-stack">
   <h1>sample-cli</h1>
-  <p class="ink-panel phone-note">Look only on a phone. Change the mode, and stop work, on your Mac.</p>
+  <p class="ink-panel phone-note">Look only on a phone. Change the mode on your Mac. Stop everything may be allowed here later, after a security review and your yes.</p>
   <div class="ink-empty"><strong>Autonomous mode is off.</strong><span class="ink-dim">No choices yet and nothing waiting.</span><a class="ink-button ink-primary act" href="#turnon">Turn on</a></div>
 </main></section>
 
@@ -191,7 +191,7 @@
 
 <section id="error" data-state="error"><main class="ink-page ink-stack">
   <h1>sample-app</h1>
-  <p class="ink-panel phone-note">Look only on a phone. Change the mode, and stop work, on your Mac.</p>
+  <p class="ink-panel phone-note">Look only on a phone. Change the mode on your Mac. Stop everything may be allowed here later, after a security review and your yes.</p>
   <div class="ink-notice" role="alert"><span><strong>Could not read the mode.</strong> Do not assume it is off.</span><a class="ink-button" href="#filled">Try again</a></div>
   <div class="ink-notice"><span>Not turned on: status 500. Nothing changed.</span></div>
   <div class="ink-notice"><span>Not stopped: status 500. Stop the sessions in the app.</span></div>

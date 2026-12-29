@@ -13,6 +13,8 @@ For: the person who works on one project at a time.
 Differs: no new page. The mode is a card on the project's page, with tabs for Needs you, Choices and Stops; Home lists
 what waits across projects.
 
+**Chosen: A, One page** (the user, 2026-12-28). B is kept for the record.
+
 **Recommended: A.** One place answers "what is running, and what wants me?" for every project, and Stop everything is
 always there. B reads well with one autonomous project and gets worse with two.
 
@@ -106,11 +108,13 @@ File paths are under `Plugins/orchestra/`.
 - "Phone view" is a switch, not a real phone.
 - Nothing was opened in a browser at 1440, 1000, 703 or 390 wide, in light or dark.
 
-## Open questions, with the answer I would take
+## Open questions
 
-1. **Should Stop everything work from the phone?** Yes, as the one thing the phone may do, since it only holds work
-   back. It needs a deliberate change to the read-only rule, and a security look first.
-2. **A starting amount for the limit?** $25, shown in the confirmation so you see it before saying yes.
+The user decided 1 and 2. For the others, the answer proposed here is taken.
+
+1. **Should Stop everything work from the phone?** Decided by the user: yes, as the phone page's only button. It stays
+   off until a security review is done and the user says yes.
+2. **A suggested amount for a release's limit?** Decided by the user: $50, shown in the confirmation before the yes.
 3. **Is opening a pull request in your own repository "posting as you"?** No. Comments and issues elsewhere are. The
    build would need to tell the two apart.
 4. **Is a release under "Leaves your control" or "Merging and releasing"?** A tag or repository release: Merging and
