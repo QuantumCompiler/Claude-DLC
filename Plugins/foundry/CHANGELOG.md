@@ -3,6 +3,7 @@
 ## 0.42.0
 
 - QA says first how many criteria it can check (ticket 137): on stderr after the plan, as `checkable` in the result and at the top of `report.md`. A criterion the plan has ruled out is no longer driven to or visited, so no model call or screen time goes on it, and its screen is no longer looked at for other findings unless another criterion leads there.
+- The sweep opens tabs and segments and tells states apart (ticket 138). Each tab and segment of a screen it reached is opened, never one that looks like it buys, deletes, sends or signs out, and up to 12 states they lead to are revisited on every size, which takes more time and more screenshots for the model. Two states with one title are named apart, such as `Chart` and `Chart (Soft)`, and nothing is listed as both checked and not checked.
 
 ## 0.41.1
 

@@ -409,6 +409,10 @@ is built, as `checkable` in the result and first in `report.md`. A criterion the
 time on a screen, so its screen is not looked at either. One only a look can settle is still taken to its screen, for
 the screenshot and the model's opinion, and is not counted as checkable.
 
+Before the screens are revisited on other sizes and appearances, each tab and segment of them is opened (never one that
+looks like it buys, deletes, sends or signs out) and what it shows is revisited too, up to 12 more states. States with
+one title are named apart, by what is selected or by a number.
+
 `scripts/qa.py` builds a commit in a clone outside the project, makes a simulator of its own, installs and launches the
 app, and deletes both afterwards. Only `run` calls a model.
 
