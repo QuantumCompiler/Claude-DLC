@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.116.0
+
+- **Drafters that are always ready, for every plugin and project.** The app lets a new Lead start sessions on its first turn and not on a turn another session's message began, so a Lead now opens its Drafters on that first turn: one per job in its brief, up to `nest.parallel_drafters`, and a spare with no job when that gives fewer than `nest.standing_drafters` (new, 1 by default). The brief says how many to open, and a brief with no job is refused.
+- **Spares** (`nest spare`). A spare has no file area and can edit nothing until `nest hand-over` gives it a job, after the checks a new Drafter's worktree and a hand-over pass. A job added later goes to a free Drafter, spare or accepted, with no start. With `nest.keep_drafters` on, spares are opened besides the jobs' own Drafters and take one job each. No context figure or number of jobs retires a spare by default.
+- **A Lead with no Drafter left** that is refused a start says so to the conductor, which asks you one question with a button, and may replace a Lead that never had a Drafter.
+
 ## 0.115.0
 
 - **Autonomous Mode, per project** (`orchestra.py autonomous`, or ask through `/orchestra:create`). Four stops, all ticked at first: spending over a limit, can't be undone, leaves your control, merging and releasing. A ticked stop holds its gate at Ask at least; an unticked one lowers Ask to Warn. Saved gate settings are never changed. It is off until you turn it on; turning it on, unticking a stop, raising the limit, and turning it off where that lets more through need your yes, and each change is kept in the record of your yeses.
