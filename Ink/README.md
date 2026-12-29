@@ -50,6 +50,9 @@ Added in 0.13.0: chart data helpers (pure TypeScript, no React), generalised fro
 `StackedColumn` per local calendar day, 14 at most and 7 at least, counting items or summing a `value`) and `barRows`
 (`BarList` rows, `color` = the series position).
 
+0.16.0: a `Segmented` option takes a `tone` (`warn`, `accent` or `bad`), which colors it while it is on. An option
+without one looks as before.
+
 0.14.0: `Ink/templates/mcp-server/`, a runnable template for an MCP server (layout, layered settings loader, README and
 changelog skeletons); the conventions are in `docs/mcp-conventions.md`. No component changed.
 

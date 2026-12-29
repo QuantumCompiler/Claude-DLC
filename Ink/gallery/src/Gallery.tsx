@@ -373,6 +373,7 @@ function Cards() {
 
 function More() {
   const [mode, setMode] = useState('self')
+  const [tone, setTone] = useState('ask')
   return (
     <Section id="more" title="Segmented, QR code, footer bar">
       <Grid min="300px">
@@ -380,6 +381,9 @@ function More() {
           <Stack gap={3}>
             <Segmented label="Mode" value={mode} onChange={setMode}
               options={[{ value: 'self', label: 'Self: my branch' }, { value: 'peer', label: 'Peer: someone’s PR/MR' }]} />
+            <Segmented label="With tones" value={tone} onChange={setTone}
+              options={[{ value: 'off', label: 'Off' }, { value: 'warn', label: 'Warn', tone: 'warn' },
+                { value: 'ask', label: 'Ask', tone: 'accent' }, { value: 'block', label: 'Block', tone: 'bad' }]} />
             <Segmented label="Disabled" value="off" onChange={() => {}} disabled
               options={[{ value: 'off', label: 'Look only' }, { value: 'on', label: 'Look and change' }]} />
           </Stack>

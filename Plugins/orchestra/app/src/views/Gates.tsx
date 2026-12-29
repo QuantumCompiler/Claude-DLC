@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ActionBar, Badge, Banner, Button, Card, CollapsibleSection, Grid, Mono, PageHeader, Progress, Select, Stack, StatCard, TextField, Toggle } from '@ink/react'
+import { ActionBar, Badge, Banner, Button, Card, CollapsibleSection, Mono, PageHeader, Progress, Segmented, TextField, Toggle } from '@ink/react'
+import type { SegmentedOption } from '@ink/react'
 import { get, post } from '../api'
+import s from './Gates.module.css'
 
 type Row = {
   key: string
@@ -29,23 +31,133 @@ type Yes = { n: number; call: string; scope: string; session: string; how: strin
 type Yeses = { approvals: Yes[]; events: { t: string; text: string }[] }
 type Status = { text: string; kind: 'ok' | 'bad' } | null
 
-const GATES: { id: string; name: string; built: boolean; decides: string }[] = [
-  { id: 'question', name: 'Question', built: true, decides: "Where a session's questions go." },
-  { id: 'destructive', name: 'Destructive', built: true, decides: 'Resets, deletes, force pushes and migrations.' },
-  { id: 'config', name: 'Config', built: true, decides: 'Edits to CLAUDE.md, settings and memory.' },
-  { id: 'outward', name: 'Outward', built: true, decides: 'Anything that leaves the machine.' },
-  { id: 'resource', name: 'Resource', built: true, decides: 'How much heavy work the machine takes at once, across every session.' },
-  { id: 'mr', name: 'MR', built: true, decides: 'Who may merge, and what must be true first.' },
-  { id: 'budget', name: 'Budget', built: true, decides: 'Spend per run.' },
-  { id: 'plan_limit', name: 'Plan-limit', built: true, decides: 'The 5-hour and weekly percent of your plan.' },
-  { id: 'automation', name: 'Automation', built: true, decides: 'When an automated agent may run.' },
-  { id: 'concurrency', name: 'Concurrency', built: true, decides: 'Sessions at once, and cleanup.' },
-  { id: 'escalation', name: 'Escalation', built: true, decides: "When a run may step up to the session's model." },
-  { id: 'fix_round', name: 'Fix-round', built: true, decides: 'How many fix rounds.' },
-  { id: 'scope', name: 'Scope', built: true, decides: 'Growth past declared files or a size limit.' },
+/** A setting of a gate as the page shows it: what is in force, or the edit not saved yet. */
+type Read = (key: string) => string
+
+type Gate = {
+  id: string
+  name: string
+  /** The name the settings and the records use, shown faint beside a different shown name. */
+  also?: string
+  built: boolean
+  decides: string
+  /** One line for off, warn, ask and enforce: what the gate's code does in that mode. */
+  now: (read: Read) => [string, string, string, string]
+  /** For a gate that can stop a call: what runs while it is off or only warns. */
+  opens?: string
+}
+
+const NOT_CHECKED = 'Off: not checked.'
+
+const GATES: Gate[] = [
+  {
+    id: 'destructive', name: 'Destructive', built: true, decides: 'Resets, deletes, force pushes and migrations.',
+    now: read => {
+      const skips = read('gates.destructive.allow_in_worktree') === 'on' ? ' Allowed in a git worktree.' : ''
+      return [NOT_CHECKED, 'Warn: runs, and is logged.' + skips, 'Stops and asks you first.' + skips, 'Blocked, without asking.' + skips]
+    },
+    opens: 'Without Ask or Block, the commands this gate lists (by default resets, recursive deletes, force pushes and migrations) run with no stop from Orchestra.',
+  },
+  {
+    id: 'config', name: 'Config', built: true, decides: 'Edits to CLAUDE.md, settings and memory.',
+    now: () => [NOT_CHECKED, 'Warn: allowed, and logged.', 'Stops and asks you first.', 'Blocked, without asking.'],
+    opens: 'Without Ask or Block, a session can change the guarded files (by default CLAUDE.md, Claude Code settings and memory) with no stop from Orchestra.',
+  },
+  {
+    id: 'scope', name: 'Scope', built: true, decides: 'An implementation run growing past its files or a size limit.',
+    now: read => {
+      const stops = read('gates.scope.at_limit') === 'ask' ? 'Stops the run and asks.' : 'Stops the run.'
+      return [NOT_CHECKED, "Warn: noted in the run's report.", stops, stops]
+    },
+  },
+  {
+    id: 'outward', name: 'Outward', built: true, decides: 'Publishing, posting, messages and pushes elsewhere.',
+    now: () => [NOT_CHECKED, 'Warn: goes ahead, and is logged unless a choice below says Allow.', 'Asks or refuses, as each choice below says.', 'Blocks, except where a choice below says Allow.'],
+    opens: 'Without Ask or Block, publishing, posting, messages, pushes elsewhere and edits in other repositories go ahead with no stop from Orchestra.',
+  },
+  {
+    id: 'mr', name: 'Merging', also: 'MR', built: true, decides: 'Who may merge, and what must be true first.',
+    now: () => [NOT_CHECKED, 'Warn: merges, and is logged.', 'Stops and asks, unless your settings let the session merge and the checks pass.', 'Blocked, unless your settings let the session merge and the checks pass.'],
+    opens: 'Without Ask or Block, merges and pushes to a default branch go ahead with no stop from Orchestra, whether or not CI and the review passed.',
+  },
+  {
+    id: 'budget', name: 'Budget', built: true, decides: 'Spend per run.',
+    now: read => {
+      const at = read('gates.budget.warn_at').split(',').map(p => p.trim()).filter(Boolean).map(p => `${p}%`).join(', ')
+      const applies = read('gates.budget.at_cap') === 'ask'
+        ? 'Applies your cap; when it is spent, the run ends and asks you.'
+        : 'Applies your cap; when it is spent, the run ends.'
+      return ['Off: no notices.', `Warn: a notice at ${at} and when spent.`, applies, applies]
+    },
+  },
+  {
+    id: 'plan_limit', name: 'Plan limit', built: true, decides: 'The 5-hour and weekly percent of your plan.',
+    now: () => ['Off: not watched.', 'Warn: a notice; nothing stops.', 'Stops stage agents at the limit and asks. A run ends before its next stage.', 'Stops every agent at the limit and asks. A run ends before its next stage.'],
+  },
+  {
+    id: 'escalation', name: 'Escalation', built: true, decides: "When a run may step up to the session's model.",
+    now: () => ['Off: the gate adds nothing.', 'Warn: a notice when a run steps up.', 'Applies the rules below.', 'Applies the rules below.'],
+  },
+  {
+    id: 'fix_round', name: 'Fix rounds', built: true, decides: 'How many tries to fix a draft.',
+    now: () => ["Off: only the playbook's limit.", 'Warn: a notice at the last round and when the rounds are used up.', 'Applies the limit below.', 'Applies the limit below.'],
+  },
+  {
+    id: 'resource', name: 'Heavy work', also: 'Resource', built: true, decides: 'Builds and tests at once, across every session.',
+    now: read => {
+      const at = read('gates.resource.at_cap')
+      const refuses = 'Stops at once when no slot is free.'
+      const stops = 'Waits for a free slot, else stops.'
+      return [
+        'Off: no limit.',
+        'Warn: runs, and is recorded when no slot was free.',
+        at === 'refuse' ? refuses : at === 'wait' ? stops : 'Waits for a free slot, then asks you.',
+        at === 'refuse' ? refuses : stops,
+      ]
+    },
+    opens: 'Without Ask or Block, any number of heavy jobs (builds, tests, simulators, containers, installs) can start at once, however busy this machine is, and it may slow to a crawl.',
+  },
+  {
+    id: 'automation', name: 'Automation', built: true, decides: 'When an automated agent may run.',
+    now: () => ['Off: any time.', 'Warn: runs outside your times are logged.', 'Asks outside your times.', 'Only runs inside your times.'],
+  },
+  {
+    id: 'concurrency', name: 'Concurrency', built: true, decides: 'Sessions at once, two editing one file, cleanup.',
+    now: () => ['Off: not watched.', 'Warn: noted, nothing stops.', 'Stops and asks you.', 'Blocked.'],
+  },
+  {
+    id: 'question', name: 'Questions', also: 'Question', built: true, decides: "Where a session's questions go.",
+    now: () => [NOT_CHECKED, 'Warn: never stops a tool. Ask and Block do the same.', 'The same as Warn: never stops a tool.', 'The same as Warn: never stops a tool.'],
+  },
 ]
 
-const MODE_LABELS: Record<string, string> = { off: 'Off', warn: 'Warn (log only)', ask: 'Ask (stop and ask)', enforce: 'Enforce (block)' }
+const GROUPS: { title: string; gates: string[] }[] = [
+  { title: 'Your work', gates: ['destructive', 'config', 'scope'] },
+  { title: 'Leaving your machine, and merging', gates: ['outward', 'mr'] },
+  { title: 'Cost and limits', gates: ['budget', 'plan_limit', 'escalation', 'fix_round'] },
+  { title: 'This machine, sessions and questions', gates: ['resource', 'automation', 'concurrency', 'question'] },
+]
+
+// Each gate's settings in the page's order, by the last part of the key. `rare` sit under "Rarely used". A setting
+// that is in neither list is still shown, after the common ones.
+const SETTINGS: Record<string, { common: string[]; rare: string[] }> = {
+  destructive: { common: ['allow_in_worktree', 'notify'], rare: ['patterns', 'script_patterns'] },
+  config: { common: ['require_backup', 'notify'], rare: ['paths'] },
+  scope: { common: ['max_extra_files', 'max_changed_lines', 'at_limit'], rare: [] },
+  outward: { common: ['publish', 'post', 'message', 'other_repos', 'notify'], rare: ['allow_repos'] },
+  mr: { common: ['who', 'require_ci_green', 'block_on_critical', 'require_review'], rare: ['device_checks_required', 'default_branches'] },
+  budget: { common: ['cap_usd', 'at_cap', 'warn_at'], rare: [] },
+  plan_limit: { common: ['five_hour_warn', 'five_hour_stop', 'weekly_warn', 'weekly_stop', 'at_stop'], rare: ['stale_minutes'] },
+  escalation: { common: ['allow_step_up', 'ask_above'], rare: ['max_step_ups'] },
+  fix_round: { common: ['max_rounds', 'at_limit'], rare: [] },
+  resource: { common: ['at_cap', 'wait_seconds'], rare: ['min_free_ram_pct', 'max_load_x100', 'min_free_disk_gb', 'classes', 'machine_dir'] },
+  automation: { common: ['windows', 'quiet_hours', 'weekdays_only'], rare: ['applies_to'] },
+  concurrency: { common: ['max_sessions', 'max_writers_per_file', 'cleanup'], rare: ['active_minutes'] },
+  question: { common: ['route', 'notify'], rare: ['digest_minutes', 'interrupt_on'] },
+}
+
+const MODE_LABELS: Record<string, string> = { off: 'Off', warn: 'Warn', ask: 'Ask', enforce: 'Block' }
+const MODE_TONES: Record<string, SegmentedOption['tone']> = { warn: 'warn', ask: 'accent', enforce: 'bad' }
 
 const LABELS: Record<string, string> = {
   'gates.question.route': 'Questions go to', 'gates.question.digest_minutes': 'Batch questions for (minutes)',
@@ -92,17 +204,43 @@ const CHOICE_LABELS: Record<string, string> = {
 
 const ACTION_TONES: Record<string, 'neutral' | 'warn' | 'accent' | 'bad'> = { allow: 'neutral', warn: 'warn', ask: 'accent', deny: 'bad' }
 
+function gateOf(key: string): Gate | undefined {
+  const id = key.split('.')[1]
+  return GATES.find(g => g.id === id)
+}
+
 // A setting's plain name: the table above, else "<Gate> gate: mode" for a mode key, else the key itself.
 function labelOf(key: string): string {
   if (LABELS[key]) return LABELS[key]
-  const m = /^gates\.([a-z_]+)\.mode$/.exec(key)
-  const gate = m && GATES.find(g => g.id === m[1])
-  return gate ? `${gate.name} gate: mode` : key
+  const g = gateOf(key)
+  return g && key.endsWith('.mode') ? `${g.name} gate: mode` : key
 }
 
-// A value in words: a gate mode as its choice label ("Ask (stop and ask)"), anything else as it is.
-function valueText(key: string, text: string): string {
-  return key.endsWith('.mode') && MODE_LABELS[text] ? MODE_LABELS[text] : text
+/** How a project's ask names its setting: the gate, and the setting when it is not the mode. */
+function askName(key: string): string {
+  const g = gateOf(key)
+  if (!g) return labelOf(key)
+  if (key.endsWith('.mode')) return g.name
+  const label = LABELS[key] ?? key
+  return `${g.name}, ${label.charAt(0).toLowerCase()}${label.slice(1)}`
+}
+
+// A value in words: a mode or a choice as its label, an empty list as "none", anything else as it is.
+function valueText(row: Row, text: string): string {
+  if (row.key.endsWith('.mode')) return MODE_LABELS[text] ?? text
+  if (row.choices) return CHOICE_LABELS[text] ?? text
+  return text === '' ? 'none' : text
+}
+
+/** A setting's help for this page: without the "Gate X:" lead, and with the mode called what the page calls it. */
+function plainHelp(comment: string): string {
+  const text = comment.replace(/^Gate [\w-]+: /, '').replace(/off, warn, ask or enforce/, 'Off, Warn, Ask or Block').replace(/\benforce\b/g, 'Block')
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+/** The first sentence: the line shown; the rest is behind "More". */
+function firstSentence(text: string): string {
+  return /^.*?\.(?=\s|$)/.exec(text)?.[0] ?? text
 }
 
 function asText(kind: Row['kind'], v: unknown): string {
@@ -112,11 +250,11 @@ function asText(kind: Row['kind'], v: unknown): string {
 }
 
 function sourceText(row: Row): string {
-  const s = row.source
+  const from = row.source
   if (row.pending) return 'waiting for your yes'
-  if (s.startsWith('user')) return 'set for all projects'
-  if (s.startsWith('project')) return 'set for this project'
-  if (s.startsWith('environment')) return 'set by ' + s.slice(s.indexOf('(') + 1, -1)
+  if (from.startsWith('user')) return 'set for all projects'
+  if (from.startsWith('project')) return 'set for this project'
+  if (from.startsWith('environment')) return 'set by ' + from.slice(from.indexOf('(') + 1, -1)
   return 'default'
 }
 
@@ -152,6 +290,7 @@ export function Gates() {
   const [planFresh, setPlanFresh] = useState<boolean | null>(null)
   const [accepting, setAccepting] = useState(false)
   const [accepted, setAccepted] = useState<{ text: string; kind: 'ok' | 'bad'; undo?: string[] } | null>(null)
+  const [names, setNames] = useState(false)
 
   useEffect(() => {
     let live = true
@@ -203,6 +342,12 @@ export function Gates() {
 
   const count = Object.keys(edits).length + resets.length
   const shown = (row: Row) => (row.key in edits ? edits[row.key] : asText(row.kind, row.value))
+  const rows = (described?.settings ?? []).filter(r => r.key.startsWith('gates.'))
+  const byKey = new Map(rows.map(r => [r.key, r]))
+  const read: Read = key => {
+    const row = byKey.get(key)
+    return row ? shown(row) : ''
+  }
 
   /** Records an edit; back to the value in force is no edit. */
   function setEdit(row: Row, text: string) {
@@ -215,14 +360,21 @@ export function Gates() {
     setStatus(null)
   }
 
+  function removeValue(row: Row) {
+    setEdits(prev => { const next = { ...prev }; delete next[row.key]; return next })
+    setResets(prev => (prev.includes(row.key) ? prev : [...prev, row.key]))
+    setStatus(null)
+    setFresh(prev => ({ ...prev, [row.key]: (prev[row.key] ?? 0) + 1 }))
+  }
+
   function decide(keys: string[], revoke: boolean) {
-    const names = keys.map(labelOf).join(', ')
+    const what = keys.map(labelOf).join(', ')
     setAccepting(true)
     post<Described>('api/gates/accept', { keys, revoke }).then(d => {
       setDescribed(d)
       setAccepted(revoke
-        ? { text: `Took back ${names} for this project`, kind: 'ok' }
-        : { text: `Accepted ${names} for this project`, kind: 'ok', undo: keys })
+        ? { text: `Took back ${what} for this project`, kind: 'ok' }
+        : { text: `Accepted ${what} for this project`, kind: 'ok', undo: keys })
     }, (e: Error) => {
       setAccepted({ text: 'Not accepted: ' + e.message, kind: 'bad' })
     }).finally(() => setAccepting(false))
@@ -244,205 +396,270 @@ export function Gates() {
     }).finally(() => setSaving(false))
   }
 
+  /** Where a value is set, what is not saved, and "Remove the value". */
+  function source(row: Row): ReactNode {
+    const ro = row.readonly || remote
+    const resetting = resets.includes(row.key)
+    const overridden = (scope === 'user' ? row.user : row.project) !== null
+    return (
+      <div className={s.src}>
+        {resetting
+          ? <Badge tone="warn">override removed on save</Badge>
+          : row.pending ? <Badge tone="warn">{sourceText(row)}</Badge> : <span>{sourceText(row)}</span>}
+        {row.key in edits && <Badge tone="accent">changed, not saved</Badge>}
+        {!ro && overridden && !resetting && <Button variant="quiet" size="s" onClick={() => removeValue(row)}>Remove the value</Button>}
+      </div>
+    )
+  }
+
   function control(row: Row, ro: boolean, label: string): ReactNode {
     const value = shown(row)
     if (row.kind === 'bool') {
       return ro
-        ? <span>{label}: <Badge tone={value === 'on' ? 'ok' : 'neutral'}>{value}</Badge></span>
-        : <Toggle checked={value === 'on'} onChange={on => setEdit(row, on ? 'on' : 'off')} label={label} />
+        ? <Badge tone={value === 'on' ? 'ok' : 'neutral'}>{value}</Badge>
+        : <Toggle checked={value === 'on'} onChange={on => setEdit(row, on ? 'on' : 'off')} label={<><span className={s.vh}>{label}: </span>{value === 'on' ? 'On' : 'Off'}</>} />
     }
     if (row.choices) {
-      const labels = row.key.endsWith('.mode') ? MODE_LABELS : CHOICE_LABELS
-      return <Select label={label} value={value} disabled={ro} options={row.choices.map(c => ({ value: c, label: labels[c] ?? c }))} onChange={e => setEdit(row, e.target.value)} />
+      return <Segmented label={label} value={value} disabled={ro} options={row.choices.map(c => ({ value: c, label: CHOICE_LABELS[c] ?? c }))} onChange={v => setEdit(row, v)} />
     }
     return (
-      <TextField
-        key={`${row.key}:${epoch}:${fresh[row.key] ?? 0}`}
-        label={label}
-        mono={row.kind === 'int' || row.kind === 'list'}
-        type={row.kind === 'int' ? 'number' : 'text'}
-        min={row.kind === 'int' ? 0 : undefined}
-        step={row.kind === 'int' ? 1 : undefined}
-        placeholder={row.kind === 'list' ? 'none (comma-separated)' : undefined}
-        defaultValue={value}
-        disabled={ro}
-        onChange={e => setEdit(row, e.target.value.trim())}
-        onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }}
-      />
+      <div className={s.wide}>
+        <TextField
+          key={`${row.key}:${epoch}:${fresh[row.key] ?? 0}`}
+          aria-label={label}
+          mono={row.kind === 'int' || row.kind === 'list'}
+          type={row.kind === 'int' ? 'number' : 'text'}
+          min={row.kind === 'int' ? 0 : undefined}
+          step={row.kind === 'int' ? 1 : undefined}
+          placeholder={row.kind === 'list' ? 'none (comma-separated)' : undefined}
+          defaultValue={value}
+          disabled={ro}
+          onChange={e => setEdit(row, e.target.value.trim())}
+          onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }}
+        />
+      </div>
     )
   }
 
-  function line(row: Row, label: string) {
-    const ro = row.readonly || remote
-    const resetting = resets.includes(row.key)
-    const changed = row.key in edits
-    const overridden = (scope === 'user' ? row.user : row.project) !== null
-    let badge: ReactNode
-    if (changed) badge = <Badge tone="accent">changed, not saved</Badge>
-    else if (resetting) badge = <Badge tone="warn">override removed on save</Badge>
-    else badge = <Badge tone={row.pending ? 'warn' : 'neutral'}>{sourceText(row)}</Badge>
+  function setting(row: Row): ReactNode {
+    const label = LABELS[row.key] || row.key
+    const full = row.comment ? plainHelp(row.comment) : ''
+    const short = firstSentence(full)
     return (
-      <Stack key={row.key} gap={2}>
-        {control(row, ro, label)}
-        <Stack row gap={2} align="center" wrap>
-          <Mono>{row.key}</Mono>
-          {badge}
-          {!ro && overridden && !resetting && (
-            <Button
-              variant="quiet"
-              size="s"
-              onClick={() => {
-                setEdits(prev => { const next = { ...prev }; delete next[row.key]; return next })
-                setResets(prev => (prev.includes(row.key) ? prev : [...prev, row.key]))
-                setStatus(null)
-                setFresh(prev => ({ ...prev, [row.key]: (prev[row.key] ?? 0) + 1 }))
-              }}
-            >
-              Remove the value
-            </Button>
-          )}
-        </Stack>
-        {row.comment && <span style={{ color: 'var(--ink-text-dim)', fontSize: 'var(--ink-text-s)' }}>{row.comment}</span>}
-      </Stack>
+      <div key={row.key} className={s.set}>
+        <div>
+          <div>{label}</div>
+          {short && <p className={s.dim}>{short}</p>}
+          {full !== short && <details><summary>More</summary><p className={s.dim}>{full}</p></details>}
+          {row.pending && <p className={s.dim}>This project asks for {valueText(row, row.pending_value ?? '')}. Waiting for your yes.</p>}
+          {names && <code className={s.key}>{row.key}</code>}
+        </div>
+        <div className={s.ctl}>
+          {control(row, row.readonly || remote, label)}
+          {source(row)}
+        </div>
+      </div>
     )
   }
 
-  const barStatus: { text: string; kind: 'neutral' | 'ok' | 'bad' } | null =
-    status ?? (count ? { text: `${plural(count)}, not saved`, kind: 'neutral' } : null)
+  function settingsOf(g: Gate): ReactNode {
+    const prefix = `gates.${g.id}.`
+    const own = rows.filter(r => r.key.startsWith(prefix) && r.key !== `${prefix}mode`)
+    if (!own.length) return null
+    const lists = SETTINGS[g.id] ?? { common: [], rare: [] }
+    const listed = (keys: string[]) => keys.map(k => byKey.get(prefix + k)).filter((r): r is Row => !!r)
+    const caps = own.filter(r => r.key.startsWith(`${prefix}cap.`))
+    const rare = listed(lists.rare)
+    const common = [...listed(lists.common), ...own.filter(r => !caps.includes(r) && !lists.common.some(k => prefix + k === r.key) && !lists.rare.some(k => prefix + k === r.key))]
+    return (
+      <div className={s.fold}>
+        <CollapsibleSection title={`${own.length} setting${own.length === 1 ? '' : 's'}`} defaultOpen={false} storageKey={`orchestra-gates:${g.id}`}>
+          <div>
+            {common.map(setting)}
+            {caps.length > 0 && (
+              <CollapsibleSection title={`Most jobs of each kind, 0 = automatic (${caps.length})`} defaultOpen={false} storageKey={`orchestra-gates:${g.id}:caps`}>
+                <div>{caps.map(setting)}</div>
+              </CollapsibleSection>
+            )}
+            {rare.length > 0 && (
+              <CollapsibleSection title={`Rarely used (${rare.length})`} defaultOpen={false} storageKey={`orchestra-gates:${g.id}:rare`}>
+                <div>{rare.map(setting)}</div>
+              </CollapsibleSection>
+            )}
+          </div>
+        </CollapsibleSection>
+      </div>
+    )
+  }
+
+  function gateRow(g: Gate): ReactNode {
+    const prefix = `gates.${g.id}.`
+    const mode = byKey.get(`${prefix}mode`)
+    const value = mode ? shown(mode) : ''
+    const at = ['off', 'warn', 'ask', 'enforce'].indexOf(value)
+    const changed = [...Object.keys(edits), ...resets].some(k => k.startsWith(prefix))
+    const noTimes = g.id === 'automation' && !read(`${prefix}windows`) && !read(`${prefix}quiet_hours`) && read(`${prefix}weekdays_only`) !== 'on'
+    return (
+      <article key={g.id} className={s.gate} data-mode={value}>
+        <div className={s.head}>
+          <h3>{g.name}{g.also && <span className={s.faint}> ({g.also})</span>}</h3>
+          <p className={s.dim}>{g.decides}</p>
+          {!g.built && <Badge>not built yet</Badge>}
+          {at >= 0 && <p className={s.now} data-mode={value}>{g.now(read)[at]}</p>}
+          {noTimes && <p className={s.dim}>No times are set, so it does nothing yet.</p>}
+          {g.id === 'plan_limit' && planFresh === false && <Badge tone="warn">no fresh reading</Badge>}
+          {mode && source(mode)}
+          {changed && mode && !(mode.key in edits) && <Badge tone="accent">changed, not saved</Badge>}
+          {names && mode && <code className={s.key}>{mode.key}</code>}
+        </div>
+        {mode && (
+          <div className={s.mode}>
+            <Segmented
+              label={`${g.name} mode`}
+              value={value}
+              disabled={mode.readonly || remote}
+              options={(mode.choices ?? ['off', 'warn', 'ask', 'enforce']).map(c => ({ value: c, label: MODE_LABELS[c] ?? c, tone: MODE_TONES[c] }))}
+              onChange={v => setEdit(mode, v)}
+            />
+          </div>
+        )}
+        {g.opens && (value === 'off' || value === 'warn') && <p className={s.opens}>{g.opens}</p>}
+        {settingsOf(g)}
+      </article>
+    )
+  }
+
+  const barStatus: { text: string; kind: 'neutral' | 'ok' | 'bad' } = status ?? { text: `${plural(count)}, not saved`, kind: 'neutral' }
   const scopeOptions = [{ value: 'user', label: 'All projects' }, ...(described?.scopes.project ? [{ value: 'project', label: 'This project' }] : [])]
-  const rows = (described?.settings ?? []).filter(r => r.key.startsWith('gates.'))
-  const modes = rows.filter(r => r.key.endsWith('.mode'))
-  const on = modes.filter(r => r.value !== 'off').length
-  const stops = modes.filter(r => r.value === 'ask' || r.value === 'enforce').length
+  const modes = GATES.map(g => byKey.get(`gates.${g.id}.mode`)).filter((r): r is Row => !!r).map(shown)
+  const inMode = (m: string) => modes.filter(v => v === m).length
   const pending = rows.filter(r => r.pending)
+  const open = yeses?.approvals.filter(y => y.open).length ?? 0
+  const tiles = [
+    { label: 'Block', n: inMode('enforce'), tone: s.block },
+    { label: 'Stop and ask', n: inMode('ask'), tone: s.ask },
+    { label: 'Only warn', n: inMode('warn'), tone: s.warn },
+    { label: 'Off', n: inMode('off'), tone: '' },
+    { label: 'Waiting for your yes', n: pending.length, tone: s.waiting },
+  ]
 
   return (
     <>
       <PageHeader title="Gates" />
-      <Stack gap={4}>
+      <div className={s.screen}>
+        <p className={s.dim}>What Orchestra stops, asks about or only notes.</p>
         {loadError && <Banner tone="bad">{loadError}</Banner>}
         {!described && !loadError && <Progress label="Loading…" />}
         {described && (
           <>
-            <Grid min="150px">
-              <StatCard label="Gates on" value={<Mono>{on}</Mono>} />
-              <StatCard label="Gates that stop and ask" value={<Mono>{stops}</Mono>} />
-              <StatCard label="Waiting for your yes" value={<Mono>{pending.length}</Mono>} />
-            </Grid>
-            {pending.length > 0 && (
-              <Banner tone="warn">
-                <Stack gap={2}>
-                  <span>A project file tried to loosen these gates. They stay as they are until you accept them.</span>
-                  {pending.map(r => (
-                    <Stack key={r.key} row gap={2} align="center" wrap>
-                      <span><strong>{labelOf(r.key)}</strong>: this project asks for <Mono>{valueText(r.key, r.pending_value ?? '')}</Mono>, now <Mono>{valueText(r.key, asText(r.kind, r.value))}</Mono></span>
-                      {!remote && <Button variant="quiet" size="s" disabled={accepting} onClick={() => decide([r.key], false)}>Accept for this project</Button>}
-                    </Stack>
-                  ))}
-                  {!remote && pending.length >= 2 && (
-                    <Stack row gap={2}>
-                      <Button size="s" disabled={accepting} onClick={() => decide(pending.map(r => r.key), false)}>Accept all</Button>
-                    </Stack>
-                  )}
-                </Stack>
-              </Banner>
+            {remote && <Banner tone="warn">Read only here. Change gates on your Mac.</Banner>}
+            {(pending.length > 0 || accepted) && (
+              <Card className={s.pend}>
+                {pending.length > 0 && (
+                  <strong>This project asks to loosen {pending.length} setting{pending.length === 1 ? '' : 's'}. Nothing changes until you say yes.</strong>
+                )}
+                {pending.map(r => (
+                  <div key={r.key} className={s.askRow}>
+                    <span><strong>{askName(r.key)}</strong>: {valueText(r, asText(r.kind, r.value))} → {valueText(r, r.pending_value ?? '')}</span>
+                    {!remote && <Button size="s" disabled={accepting} onClick={() => decide([r.key], false)}>Accept for this project</Button>}
+                  </div>
+                ))}
+                {!remote && pending.length >= 2 && (
+                  <div className={s.row}>
+                    <Button variant="quiet" size="s" disabled={accepting} onClick={() => decide(pending.map(r => r.key), false)}>Accept all</Button>
+                  </div>
+                )}
+                {accepted && (
+                  <div className={s.row} role="status">
+                    <Badge tone={accepted.kind === 'ok' ? 'ok' : 'bad'}>{accepted.text}</Badge>
+                    {accepted.undo && !remote && <Button variant="quiet" size="s" disabled={accepting} onClick={() => decide(accepted.undo!, true)}>Undo</Button>}
+                  </div>
+                )}
+              </Card>
             )}
-            {accepted && (
-              <Stack row gap={2} align="center" wrap>
-                <Badge tone={accepted.kind === 'ok' ? 'ok' : 'bad'}>{accepted.text}</Badge>
-                {accepted.undo && !remote && <Button variant="quiet" size="s" disabled={accepting} onClick={() => decide(accepted.undo!, true)}>Undo</Button>}
-              </Stack>
-            )}
-            {!remote && (
-              <Select
-                label="Save to"
-                value={scope}
-                options={scopeOptions}
-                onChange={e => { setScope(e.target.value as Scope); setResets([]); setStatus(null) }}
-                hint={<>Saving to <Mono>{scope === 'user' ? described.scopes.user : described.scopes.project}</Mono>{scope === 'project' ? ' (wins over all projects)' : ''}</>}
-              />
-            )}
-            {remote && <span>Read only here. Change gates on your Mac.</span>}
-            {GATES.map(g => {
-              const mode = rows.find(r => r.key === `gates.${g.id}.mode`)
-              const others = g.built ? rows.filter(r => r.key.startsWith(`gates.${g.id}.`) && r !== mode) : []
-              return (
-                <Card key={g.id}>
-                  <Stack gap={3}>
-                    <Stack row gap={2} align="center" wrap>
-                      <strong>{g.name}</strong>
-                      <Badge tone={g.built ? 'ok' : 'neutral'}>{g.built ? 'built' : 'not built yet'}</Badge>
-                    </Stack>
-                    <span style={{ color: 'var(--ink-text-dim)', fontSize: 'var(--ink-text-s)' }}>{g.decides}</span>
-                    {g.id === 'plan_limit' && planFresh === false && <Badge tone="warn">no fresh reading</Badge>}
-                    {mode && line(mode, 'Mode')}
-                    {others.length > 0 && (
-                      <CollapsibleSection title="Details" count={others.length} defaultOpen={false} storageKey={`orchestra-gates:${g.id}`}>
-                        <Stack gap={5}>{others.map(r => line(r, LABELS[r.key] || r.key))}</Stack>
-                      </CollapsibleSection>
-                    )}
-                  </Stack>
-                </Card>
-              )
-            })}
-            <Card>
-              <Stack gap={3}>
-                <h2 style={{ margin: 0, fontSize: 'var(--ink-text-m)' }}>Your yeses</h2>
+            <div className={s.sum}>
+              {tiles.map(t => (
+                <div key={t.label} className={`${s.tile} ${t.tone}`}><b>{t.n}</b><span>{t.label}</span></div>
+              ))}
+            </div>
+            <div className={s.body}>
+              <div className={s.tools}>
+                {!remote ? (
+                  <div className={s.row}>
+                    <span>Save to</span>
+                    <Segmented label="Save to" value={scope} options={scopeOptions} onChange={v => { setScope(v as Scope); setResets([]); setStatus(null) }} />
+                  </div>
+                ) : <span />}
+                <Toggle checked={names} onChange={setNames} label="Show setting names and file" />
+              </div>
+              {names && !remote && (
+                <p className={s.key}>Saving to {scope === 'user' ? described.scopes.user : described.scopes.project}{scope === 'project' ? ' (wins over all projects)' : ''}</p>
+              )}
+              {GROUPS.map(group => (
+                <section key={group.title} className={s.group}>
+                  <h2>{group.title}</h2>
+                  <div className={s.list}>{GATES.filter(g => group.gates.includes(g.id)).map(gateRow)}</div>
+                </section>
+              ))}
+              {!remote && (count > 0 || saving) && (
+                <ActionBar status={barStatus.text} tone={barStatus.kind}>
+                  <Button disabled={count === 0 || saving} onClick={discard}>Discard changes</Button>
+                  <Button variant="primary" busy={saving} disabled={count === 0 || saving} onClick={save}>
+                    {count ? `Save ${plural(count)}` : 'Save'}
+                  </Button>
+                </ActionBar>
+              )}
+              {!remote && count === 0 && !saving && status && (
+                <div role="status"><Badge tone={status.kind}>{status.text}</Badge></div>
+              )}
+            </div>
+            <Card className={s.record}>
+              <CollapsibleSection title={`Your yeses${open ? ` · ${open} open` : ''}`} defaultOpen={false} storageKey="orchestra-gates:yeses">
                 {remote && <span>Approvals are only shown on the Mac.</span>}
+                {!remote && <p className={s.dim}>Approvals you gave to single gate calls.</p>}
                 {!remote && yesError && <Banner tone="bad">{yesError}</Banner>}
                 {!remote && !yesError && yeses === null && <Progress label="Loading…" />}
                 {!remote && yeses !== null && yeses.approvals.length === 0 && <span>No yes recorded yet.</span>}
                 {!remote && yeses?.approvals.map(y => (
-                  <Stack key={y.n} gap={1}>
-                    <Stack row gap={2} align="center" wrap>
-                      <span style={{ color: 'var(--ink-text-dim)', fontSize: 'var(--ink-text-s)' }}>{shortTime(y.t)}</span>
-                      <span>Gate call <Mono>{y.call}</Mono></span>
-                      <Badge tone={y.open ? 'accent' : 'neutral'}>{y.open ? `open, ${y.scope}` : y.withdrawn ? 'withdrawn' : 'used up'}</Badge>
-                      {y.open && <Button variant="quiet" size="s" onClick={() => withdraw(y.n)}>Withdraw</Button>}
-                    </Stack>
-                    <span style={{ color: 'var(--ink-text-dim)', fontSize: 'var(--ink-text-s)' }}>
+                  <div key={y.n} className={s.log}>
+                    <span className={s.dim}>{shortTime(y.t)}</span>
+                    <span>Gate call <Mono>{y.call}</Mono></span>
+                    <Badge tone={y.open ? 'accent' : 'neutral'}>{y.open ? `open, ${y.scope}` : y.withdrawn ? 'withdrawn' : 'used up'}</Badge>
+                    {y.open && <Button variant="quiet" size="s" onClick={() => withdraw(y.n)}>Withdraw</Button>}
+                    <span className={s.dim}>
                       From {y.how}, session <Mono>{y.session.slice(0, 8) || 'unknown'}</Mono>.{' '}
                       {y.used.length ? `Used ${y.used.length} time${y.used.length === 1 ? '' : 's'}, last ${shortTime(y.used[y.used.length - 1].t)}.` : 'Not used.'}
                     </span>
-                  </Stack>
+                  </div>
                 ))}
                 {!remote && yeses?.events.map((e, i) => (
-                  <Stack key={`${e.t}:${i}`} row gap={2} align="center" wrap>
-                    <span style={{ color: 'var(--ink-text-dim)', fontSize: 'var(--ink-text-s)' }}>{shortTime(e.t)}</span>
+                  <div key={`${e.t}:${i}`} className={s.log}>
+                    <span className={s.dim}>{shortTime(e.t)}</span>
                     <span>{e.text}</span>
-                  </Stack>
+                  </div>
                 ))}
-              </Stack>
+              </CollapsibleSection>
             </Card>
-            <Card>
-              <Stack gap={3}>
-                <h2 style={{ margin: 0, fontSize: 'var(--ink-text-m)' }}>Recent decisions</h2>
+            <Card className={s.record}>
+              <CollapsibleSection title="Recent decisions · last 50" defaultOpen={false} storageKey="orchestra-gates:decisions">
                 {remote && <span>Decisions are only shown on the Mac.</span>}
                 {!remote && logError && <Banner tone="bad">{logError}</Banner>}
                 {!remote && !logError && entries === null && <Progress label="Loading…" />}
                 {!remote && entries !== null && entries.length === 0 && <span>No decisions yet.</span>}
                 {!remote && entries !== null && entries.map((e, i) => (
-                  <Stack key={`${e.t}:${i}`} row gap={2} align="center" wrap>
-                    <span style={{ color: 'var(--ink-text-dim)', fontSize: 'var(--ink-text-s)' }}>{shortTime(e.t)}</span>
-                    <span>{e.gate}</span>
+                  <div key={`${e.t}:${i}`} className={s.log}>
+                    <span className={s.dim}>{shortTime(e.t)}</span>
+                    <span>{GATES.find(g => g.id === e.gate)?.name ?? e.gate}</span>
                     <Badge tone={ACTION_TONES[e.action] ?? 'neutral'}>{e.action}</Badge>
                     <span title={e.subject}><Mono>{cut(e.subject, 60)}</Mono></span>
-                    <span>{e.reason}</span>
-                  </Stack>
+                    <span className={s.dim}>{e.reason}</span>
+                  </div>
                 ))}
-              </Stack>
+              </CollapsibleSection>
             </Card>
           </>
         )}
-      </Stack>
-      {described && !remote && (
-        <ActionBar status={barStatus?.text} tone={barStatus?.kind ?? 'neutral'}>
-          <Button disabled={count === 0 || saving} onClick={discard}>Discard changes</Button>
-          <Button variant="primary" busy={saving} disabled={count === 0 || saving} onClick={save}>
-            {count ? `Save ${plural(count)}` : 'Save'}
-          </Button>
-        </ActionBar>
-      )}
+      </div>
     </>
   )
 }

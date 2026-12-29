@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.12.1
+
+- The app's copy of Ink is 0.16.0 (a `Segmented` option can take a color); the pages look as before.
+
 ## 1.12.0
 
 - **A short, lasting address for the app opened on its own:** `http://127.0.0.1:47832/compass`. Run `/compass:info open`: the first open in each browser goes through a one-time link, and after that the short address works there, also in later sessions. The key is no longer in the address.

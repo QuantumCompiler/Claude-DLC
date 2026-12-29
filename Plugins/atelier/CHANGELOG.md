@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.1
+
+- The app's copy of Ink is 0.16.0 (a `Segmented` option can take a color); the pages look as before.
+
 ## 1.10.0
 
 - **The tabs are in alphabetical order**, here and in the hub: Designs, Flows, Ink drift, Reviews. The page still opens on Designs.
