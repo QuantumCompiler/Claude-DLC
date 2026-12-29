@@ -481,11 +481,17 @@ A Drafter session handed several jobs has a row under each, with that job's shar
 | `nest.lead_family` | `sonnet` | The model family of a Lead |
 | `nest.drafter_family` | `sonnet` | The model family of a Drafter |
 | `nest.haiku_kinds` | none | Kinds of work, such as `foundry:implement`, whose Drafters run on Haiku |
-| `nest.drafter_permission_mode` | `acceptEdits` | `acceptEdits` or `default` |
+| `nest.drafter_permission_mode` | `acceptEdits` | `acceptEdits`, `default` or `bypassPermissions` ([below](#drafter-permission-mode)) |
 | `nest.max_rounds` | `2` | Rounds of fixes a Lead sends one Drafter |
 | `nest.parallel_drafters` | `1` | Drafters a Lead may have open at once |
 | `nest.batch_max_jobs` | `8` | The most jobs one Lead takes |
 | `nest.lead_refresh_percent` | `60` | Past this much of its context, a Lead takes no new job |
+
+### Drafter permission mode
+
+Choosing `bypassPermissions` means a Drafter is not asked before any action, so the app's permission prompts no longer stop it. Orchestra's [Drafter gate](#drafter-sessions) still limits it to its allowed tools, and its edits to its file area (reading is not limited to the area).
+
+A project's `.claude/orchestra.json` cannot turn this on by itself: its `bypassPermissions` is ignored until you say yes. To say yes, add `<project folder>:nest.drafter_permission_mode` (the folder's full, resolved path) to the list `gates.accepted_project_overrides` in your own `settings.json` in the data folder. The Settings and Gates pages show no button for it.
 
 ## Switch one part off
 

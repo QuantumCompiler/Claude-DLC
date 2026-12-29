@@ -80,8 +80,8 @@ class Base(unittest.TestCase):
         self.assertTrue(output["permissionDecisionReason"].startswith("Orchestra Drafter gate: "), about)
         self.assertIn("end-of-turn note", output["permissionDecisionReason"], about)
 
-    def edit(self, path, tool: str = "Edit", session: str = "s1"):
-        return self.call(tool, {"file_path": str(path)}, session)
+    def edit(self, path, tool: str = "Edit", session: str = "s1", mode: str = "default"):
+        return self.call(tool, {"file_path": str(path)}, session, mode)
 
     def saved(self, session: str = "s1") -> dict:
         return json.loads((self.data / "drafters" / f"{session}.json").read_text())
@@ -162,15 +162,18 @@ class AllowListTest(Base):
     def test_file_commands_are_refused(self):
         self.mark()
         for command in ("mkdir", "touch", "rm", "rmdir", "mv", "cp", "sed"):
-            self.assert_refused(self.call("Bash", {"command": f"{command} {self.area}/a"}), command)
+            for mode in MODES:
+                self.assert_refused(self.call("Bash", {"command": f"{command} {self.area}/a"}, mode=mode),
+                                    f"{command} {mode}")
 
 
 class PathTest(Base):
     def test_inside_passes(self):
         self.mark()
-        self.assertIsNone(self.edit(self.area / "new" / "deep.txt", "Write"))
         (self.area / "a.txt").write_text("a")
-        self.assertIsNone(self.edit(self.area / "a.txt"))
+        for mode in MODES:
+            self.assertIsNone(self.edit(self.area / "new" / "deep.txt", "Write", mode=mode), mode)
+            self.assertIsNone(self.edit(self.area / "a.txt", mode=mode), mode)
 
     def test_refused_paths(self):
         (self.area / "out_file").symlink_to(self.outside / "f.txt")
@@ -186,14 +189,17 @@ class PathTest(Base):
                      f" {self.area}/a", f"{self.area}/a ", f"{self.area}/a\n", f"{self.area}/a\0b",
                      self.area / ".git" / "config", self.area / ".GIT" / "config", self.area / ".claude" / "x.json",
                      self.area / "sub" / ".mcp.json", sibling / "a", ""):
-            self.assert_refused(self.edit(path), repr(str(path)))
-        self.assert_refused(self.call("Write", {"file_path": 7}))
-        self.assert_refused(self.call("Write", {}))
+            for mode in MODES:
+                self.assert_refused(self.edit(path, mode=mode), f"{str(path)!r} {mode}")
+        for mode in MODES:
+            self.assert_refused(self.call("Write", {"file_path": 7}, mode=mode), mode)
+            self.assert_refused(self.call("Write", {}, mode=mode), mode)
 
     def test_no_area_means_no_edits(self):
         out = self.mark(areas=[])
         self.assertIn("no file area", out["hookSpecificOutput"]["additionalContext"])
-        self.assert_refused(self.edit(self.area / "a"))
+        for mode in MODES:
+            self.assert_refused(self.edit(self.area / "a", mode=mode), mode)
 
     def test_areas_that_are_too_broad_or_protected_are_dropped(self):
         project = self.root / "work" / "project"
@@ -208,9 +214,10 @@ class PathTest(Base):
         tree = self.root / "work" / "project" / ".claude" / "worktrees" / "x"
         tree.mkdir(parents=True)
         self.mark(areas=[tree])
-        self.assertIsNone(self.edit(tree / "a.txt"))
-        self.assert_refused(self.edit(tree / ".claude" / "settings.json"))
-        self.assert_refused(self.edit(tree.parent / "y" / "a.txt"))
+        for mode in MODES:
+            self.assertIsNone(self.edit(tree / "a.txt", mode=mode), mode)
+            self.assert_refused(self.edit(tree / ".claude" / "settings.json", mode=mode), mode)
+            self.assert_refused(self.edit(tree.parent / "y" / "a.txt", mode=mode), mode)
 
 
 class FailClosedTest(Base):
@@ -422,13 +429,14 @@ class ExtraToolsTest(Base):
     def test_research_adds_web_search_and_fetch(self):
         self.mark("activity: compass:research")
         self.assertEqual(self.saved()["tools"], ["WebSearch", "WebFetch"])
-        self.assertIsNone(self.call("WebSearch"))
-        self.assertIsNone(self.call("WebFetch"))
-        for query in ("select:WebSearch", "select:WebSearch,WebFetch"):
-            self.assertIsNone(self.call("ToolSearch", {"query": query}), query)
-        for query in ("select:Bash", "select:WebSearch,Bash", "select:", "web search"):
-            self.assert_refused(self.call("ToolSearch", {"query": query}), query)
-        self.assert_refused(self.call("Bash"))
+        for mode in MODES:
+            self.assertIsNone(self.call("WebSearch", mode=mode), mode)
+            self.assertIsNone(self.call("WebFetch", mode=mode), mode)
+            for query in ("select:WebSearch", "select:WebSearch,WebFetch"):
+                self.assertIsNone(self.call("ToolSearch", {"query": query}, mode=mode), f"{query} {mode}")
+            for query in ("select:Bash", "select:WebSearch,Bash", "select:", "web search"):
+                self.assert_refused(self.call("ToolSearch", {"query": query}, mode=mode), f"{query} {mode}")
+            self.assert_refused(self.call("Bash", mode=mode), mode)
 
     def test_a_project_file_cannot_add_a_tool(self):
         project = self.root / "work" / "project"

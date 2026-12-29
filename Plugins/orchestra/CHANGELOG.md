@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.110.0
+
+- **A Drafter can be started in bypass.** `nest.drafter_permission_mode` also takes `bypassPermissions`; the default stays `acceptEdits`. With it the Drafter is not asked before any action, so the app's permission prompts no longer stop it; Orchestra's Drafter gate still limits it to its allowed tools, and its edits to its file area. A project file that sets `bypassPermissions` is ignored until you add `<project folder>:nest.drafter_permission_mode` to `gates.accepted_project_overrides` in your own settings file.
+
 ## 0.109.0
 
 - **Printing an unchanged diff again keeps a Lead's check.** `nest diff` now drops the recorded result only when something in the area changed since the check ran: a tracked, untracked or ignored file, by content, presence or executable bit. A result recorded by an earlier version is dropped, and so is one where the area holds a submodule or a nested checkout git does not ignore, whose changes cannot be told. `accept` asks what it asked before.
