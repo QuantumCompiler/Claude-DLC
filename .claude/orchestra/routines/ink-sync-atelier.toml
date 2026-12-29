@@ -5,6 +5,7 @@ description = "Sync Ink into Atelier and raise its version and CHANGELOG"
 check = [
   "python3 .claude/orchestra/checks/ink_release.py sync Plugins/atelier",
   "python3 .claude/orchestra/checks/ink_release.py plugin Plugins/atelier",
+  "(cd Plugins/atelier/app && npm ci --no-audit --no-fund --loglevel=error && npm run build)",
   "(cd Plugins/atelier && python3 -m unittest discover -s tests)",
   "claude plugin validate Plugins/atelier",
 ]
