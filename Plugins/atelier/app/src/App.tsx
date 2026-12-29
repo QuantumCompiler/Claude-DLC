@@ -11,8 +11,8 @@ import { Reviews } from './views/Reviews'
 const NAV: NavItem[] = [
   { id: 'designs', label: 'Designs', icon: 'doc' },
   { id: 'flows', label: 'Flows', icon: 'list' },
-  { id: 'reviews', label: 'Reviews', icon: 'check' },
   { id: 'drift', label: 'Ink drift', icon: 'alert' },
+  { id: 'reviews', label: 'Reviews', icon: 'check' },
 ]
 
 /** A page open on its own keeps its address: without a sign of it, another session's server may take the port.

@@ -1,5 +1,5 @@
 """page_server.py: the server of Atelier's own page, and what it does with a project's mockups (safe_mockup.py)."""
-import http.client, json, os, pathlib, stat, subprocess, sys, tempfile, unittest
+import http.client, json, os, pathlib, re, stat, subprocess, sys, tempfile, unittest
 from html.parser import HTMLParser
 from urllib.parse import quote
 
@@ -279,8 +279,20 @@ class Persona(unittest.TestCase):
         self.assertEqual(app['server'], ['scripts/page_server.py', '--hub'])
         self.assertEqual(app['preview'], {'run': ['scripts/page_server.py', '--preview', '{port}'], 'port': 47828})
         self.assertEqual([(n['route'], n['label'], n['icon']) for n in app['nav']],
-                         [('designs', 'Designs', 'doc'), ('flows', 'Flows', 'list'), ('reviews', 'Reviews', 'check'),
-                          ('drift', 'Ink drift', 'alert')])
+                         [('designs', 'Designs', 'doc'), ('flows', 'Flows', 'list'), ('drift', 'Ink drift', 'alert'),
+                          ('reviews', 'Reviews', 'check')])
+
+    def test_the_tabs_are_in_alphabetical_order(self):
+        app = json.loads((PLUGIN / 'persona.json').read_text(encoding='utf-8'))['app']
+        hub = [(n['route'], n['label']) for n in app['nav']]
+        source = (PLUGIN / 'app/src/App.tsx').read_text(encoding='utf-8')
+        block = re.search(r'^const NAV\b[^=]*=\s*\[(.*?)^\]', source, re.M | re.S).group(1)
+        page = re.findall(r"\{\s*id:\s*'([^']*)',\s*label:\s*'([^']*)'", block)
+        self.assertEqual(len(page), block.count('{'), 'an entry of NAV was not read')
+        for nav in (hub, page):
+            labels = [label for _, label in nav]
+            self.assertEqual(labels, sorted(labels, key=str.casefold))
+        self.assertEqual(hub, page)
 
 
 if __name__ == '__main__':
