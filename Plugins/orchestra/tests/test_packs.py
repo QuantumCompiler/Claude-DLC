@@ -908,7 +908,14 @@ class TestCost(PackCase):
         self.run_pack(inp=self.two(), agent=agent, max_usd="20")  # one at a time: $20, then $12 left
         self.assertEqual([flag(c) for c in cmds], ["20.0000", "12.0000"])
         cmds.clear()
-        self.run_pack(pack={**base_pack(), "parallel": 2}, inp=self.two(), agent=agent, max_usd="20")
+        # Both agents are running before either ends: else the first may be priced before the second's share is worked
+        # out, and the second then rightly gets a share of what is left.
+        both = threading.Barrier(2, timeout=30)
+
+        def together(*args):
+            both.wait()
+            return agent(*args)
+        self.run_pack(pack={**base_pack(), "parallel": 2}, inp=self.two(), agent=together, max_usd="20")
         self.assertEqual([flag(c) for c in cmds], ["10.0000", "10.0000"])  # two at once share the $20
 
     def test_agent_command_adds_the_flag_only_with_a_budget(self):

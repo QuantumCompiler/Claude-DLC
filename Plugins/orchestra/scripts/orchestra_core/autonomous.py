@@ -1,0 +1,372 @@
+"""Autonomous Mode: one project's four stops and its release limit, laid over that project's gates.
+
+A stop is one of STOPS. A ticked stop holds its gate at Ask at least (a gate at Block stays Block); an unticked stop
+lowers Ask to Warn (Off and Block stay as saved). The saved gate settings are never written: `overlay` changes only the
+values a caller has just loaded, and settings.load applies it for every caller that decides something.
+
+The mode is kept in the record of yeses (approvals.py), in the user's data folder: each change is one entry holding the
+whole resulting state, and the state in force is the latest one for the project. Where the record cannot be read or
+trusted for a project that the mode was used on, every stop is held and none is lowered.
+
+Turning the mode on, unticking a stop, raising the limit and turning it off where that lets more through need the
+user's yes: from their own terminal, or recorded from their message or answer like any gate's yes, once.
+
+`orchestra.py autonomous status | plan | on | off | tick <stop> | untick <stop> | limit <dollars>`.
+
+Standard library only. No model calls.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from dataclasses import dataclass, replace
+from pathlib import Path
+from types import SimpleNamespace
+
+from . import approvals, notices, project_key, provenance
+
+STOPS = ("spending", "irreversible", "outward", "merging")
+STOP_NAMES = {"spending": "spending over a limit", "irreversible": "can't be undone",
+              "outward": "leaves your control", "merging": "merging and releasing"}
+STOP_GATES = {"spending": ("budget",), "irreversible": ("destructive",), "outward": ("outward",), "merging": ("mr",)}
+_GATE_NAMES = {"budget": "Budget", "destructive": "Destructive", "outward": "Outward", "mr": "Merging"}
+DEFAULT_LIMIT = 50  # whole dollars a release
+SOURCE = "autonomous mode"
+ACTIONS = ("status", "plan", "on", "off", "tick", "untick", "limit")
+
+# Keys `overlay` adds to the values in effect, for what a gate's mode alone cannot say. They are not settings.
+MERGE_LIFTED = "autonomous.merge_lifted"  # merging unticked: who may merge is not asked; the merge checks still are
+MERGE_WAITS = "autonomous.merge_waits"  # merging ticked: a session does not merge by itself
+OUTWARD_LOWERED = "autonomous.outward_lowered"  # outward lowered to Warn: a `deny` category still blocks
+
+_CATEGORIES = tuple(f"gates.outward.{name}" for name in ("publish", "post", "message", "other_repos"))
+_PATTERNS = ("gates.destructive.patterns", "gates.destructive.script_patterns")
+
+
+class Refused(Exception):
+    """A change that is not made; the message says why."""
+
+
+@dataclass(frozen=True)
+class State:
+    on: bool = False
+    stops: tuple = ()  # the ticked ones, in the order of STOPS
+    limit_usd: int = DEFAULT_LIMIT
+    lower: bool = True  # whether unticked stops lower their gates
+    trusted: bool = True
+    seq: int = -1  # the number of the record's entry this comes from
+
+
+_HELD = State(on=True, stops=STOPS, lower=False, trusted=False)
+
+
+def _who(project) -> tuple[str, str]:
+    """(project key, the repository's git folder). Worktrees of one repository share both."""
+    info = project_key.identify(str(project))
+    return info["key"], os.path.realpath(info.get("common_dir") or info.get("path") or str(project))
+
+
+def _text(path: Path) -> str:
+    try:
+        return path.read_text()
+    except FileNotFoundError:
+        return ""
+
+
+def _mentions(texts: list, key: str, common: str) -> bool:
+    names = (json.dumps(key), json.dumps(common))
+    return any('"autonomous"' in line and any(name in line for name in names)
+               for text in texts for line in text.splitlines())
+
+
+def _of(entry: dict) -> State:
+    """The state an entry holds, or the held state when the entry is not as Orchestra writes it."""
+    on, stops, limit = entry.get("on"), entry.get("stops"), entry.get("limit")
+    if not (isinstance(on, bool) and isinstance(stops, list) and all(s in STOPS for s in stops)
+            and type(limit) is int and limit >= 1 and type(entry.get("n")) is int):
+        return _HELD
+    return State(on=on, stops=tuple(s for s in STOPS if s in stops), limit_usd=limit, seq=entry["n"])
+
+
+def state(data_dir, project) -> State:
+    """The mode in force for the project holding `project`. Reads only; never raises."""
+    try:
+        folder = approvals.folder(data_dir)
+        log = folder / "log.jsonl"
+        asides = sorted(folder.glob("log.broken-*.jsonl"))
+        if not asides and not log.exists():
+            return State()
+        texts = [_text(log), *[_text(path) for path in asides]]
+        if not any('"autonomous"' in text for text in texts):
+            return State()
+        key, common = _who(project)
+        entries, broken = approvals._read(log)
+        if not broken:
+            mine = [e for e in entries if e.get("kind") == "autonomous"
+                    and (e.get("common") == common or e.get("key") == key)]
+            here = [e for e in mine if e.get("common") == common]
+            if here:
+                return _of(here[-1])
+            if mine:  # the same project key in another repository folder: stops are held, none is lowered
+                return replace(_of(mine[-1]), lower=False)
+        return _HELD if _mentions(texts, key, common) else State()
+    except Exception:  # what cannot be read never lets more through
+        return _HELD
+
+
+def overlay(values: dict, mode: State) -> tuple[dict, list]:
+    """(the settings values in effect under `mode`, the settings that differ). `values` is not changed."""
+    if not mode.on:
+        return values, []
+    from . import settings as cfg  # late: settings reads this module
+
+    out, changed = dict(values), []
+
+    def put(key, value):
+        if out.get(key) != value:
+            out[key] = value
+            changed.append(key)
+
+    def hold(gate):
+        key = f"gates.{gate}.mode"
+        if cfg.MODES.index(out[key]) < cfg.MODES.index("ask"):
+            put(key, "ask")
+
+    def lower(gate):
+        key = f"gates.{gate}.mode"
+        if mode.lower and out[key] == "ask":
+            put(key, "warn")
+            return True
+        return False
+
+    ticked = set(mode.stops)
+    for stop in ("spending", "irreversible"):
+        for gate in STOP_GATES[stop]:
+            hold(gate) if stop in ticked else lower(gate)
+    if "irreversible" in ticked:
+        put("gates.destructive.allow_in_worktree", False)
+        defaults = cfg.load_defaults()
+        for key in _PATTERNS:
+            put(key, [*out[key], *[p for p in defaults[key] if p not in out[key]]])
+    if "outward" in ticked:
+        hold("outward")
+        for key in _CATEGORIES:
+            if out[key] == "allow":
+                put(key, "ask")
+    elif "merging" not in ticked and lower("outward"):  # releases pass this gate too
+        out[OUTWARD_LOWERED] = True
+    if "merging" in ticked:
+        hold("mr")
+        out[MERGE_WAITS] = True
+    elif mode.lower and out["gates.mr.mode"] == "ask":
+        out[MERGE_LIFTED] = True
+    return out, changed
+
+
+def apply(data_dir, project, values: dict) -> tuple[dict, list]:
+    """`overlay` with the mode in force for `project`."""
+    return overlay(values, state(data_dir, project))
+
+
+def _saved(data_dir, project) -> dict:
+    from . import settings as cfg
+
+    return cfg.load(Path(data_dir), Path(project), overlaid=False)
+
+
+def _loosens_off(loaded: dict, mode: State) -> bool:
+    """Whether turning the mode off would let anything through that is now held."""
+    from . import mr, settings as cfg
+
+    saved = loaded["values"]
+    effective, changed = overlay(saved, mode)
+    for key in changed:
+        if not key.endswith(".mode"):
+            return True  # only a ticked stop holds another setting, and only more strictly
+        if cfg.MODES.index(effective[key]) > cfg.MODES.index(saved[key]):
+            return True
+    return bool(effective.get(MERGE_WAITS)) and mr.effective_who(saved, loaded["sources"]) == mr.SESSION
+
+
+def _says(values: dict, gate: str) -> str:
+    return {"off": "runs, not logged (Off)", "warn": "runs and is logged", "ask": "asks",
+            "enforce": "is blocked (Block)"}[values[f"gates.{gate}.mode"]]
+
+
+def summary(loaded: dict, mode: State) -> str:
+    """In plain words: what runs without asking and what still asks under `mode`, over the saved settings."""
+    from . import mr
+
+    if not mode.on:
+        return "Autonomous Mode is off: your saved gates decide."
+    values = overlay(loaded["values"], mode)[0]
+    ticked = [STOP_NAMES[s] for s in mode.stops]
+    lines = [f"Autonomous Mode on. Stops ticked: {', '.join(ticked) or 'none'}.",
+             f"Release limit ${mode.limit_usd}: kept and shown; Orchestra does not yet total a release's cost or "
+             "stop at it."]
+    if not ticked:
+        lines.append("No stop is ticked: spending, actions that can't be undone, things that leave your control, "
+                     "and merging and releasing are no longer stops. Only a gate you set to Block, a `deny` choice "
+                     "and the merge checks still hold them.")
+    runs, asks = [], []
+    for stop in STOPS:
+        for gate in STOP_GATES[stop]:
+            what = f"{STOP_NAMES[stop]} ({_GATE_NAMES[gate]} gate): "
+            if gate == "mr" and values.get(MERGE_LIFTED):
+                runs.append(what + "a merge runs, and is logged, once its checks pass")
+                asks.append(what + "a merge whose checks are not met, or that needs a check only you can do")
+                continue
+            effective = values[f"gates.{gate}.mode"]
+            said = what + _says(values, gate)
+            if gate == "mr" and effective == "ask" and stop not in mode.stops and \
+                    mr.effective_who(values, loaded["sources"]) == mr.SESSION:
+                said = what + "follows the Merging gate's own rules"
+            (runs if effective in ("off", "warn") else asks).append(said)
+        if stop == "outward":
+            held = [key.rsplit(".", 1)[1] for key in _CATEGORIES if values[key] == "deny"]
+            if held:
+                asks.append(f"{STOP_NAMES[stop]}: {', '.join(held)} stay blocked (your `deny`)")
+    lines += ["Runs without asking:"] + [f"  - {line}" for line in runs or ["nothing in the four stops"]]
+    lines += ["Still asks, or is blocked:"] + [f"  - {line}" for line in asks or ["nothing in the four stops"]]
+    lines.append("Each gate recognises particular actions only. Gates no stop covers decide as saved. Orchestra's "
+                 "protection of its own files and your record of yeses stay.")
+    return "\n".join(lines)
+
+
+def _stops(text: str) -> tuple:
+    named = [] if text.strip().lower() == "none" else [w.strip() for w in text.split(",") if w.strip()]
+    unknown = [w for w in named if w not in STOPS]
+    if unknown:
+        raise Refused(f"{', '.join(unknown)} is not a stop: {', '.join(STOPS)}, or none")
+    return tuple(s for s in STOPS if s in named)
+
+
+def _limit(text) -> int:
+    raw = str(text or "").strip().lstrip("$")
+    if not raw.isdigit() or int(raw) < 1:
+        raise Refused(f"the limit is a whole number of dollars, 1 or more, not {text!r}")
+    return int(raw)
+
+
+def _target(action: str, current: State, value, stops, limit) -> State:
+    """The state the command asks for."""
+    if action in ("plan", "on"):
+        had = current.on or current.seq >= 0  # the choice made before, else all four stops
+        chosen = _stops(stops) if stops is not None else (current.stops if had else STOPS)
+        return State(on=True, stops=chosen, limit_usd=_limit(limit) if limit is not None else current.limit_usd)
+    if action == "off":
+        return State(on=False, stops=current.stops, limit_usd=current.limit_usd)
+    if not current.on:
+        raise Refused("Autonomous Mode is off for this project: turn it on first")
+    if action == "limit":
+        return State(on=True, stops=current.stops, limit_usd=_limit(value))
+    if value not in STOPS:
+        raise Refused(f"name a stop: {', '.join(STOPS)}")
+    ticked = set(current.stops) | {value} if action == "tick" else set(current.stops) - {value}
+    return State(on=True, stops=tuple(s for s in STOPS if s in ticked), limit_usd=current.limit_usd)
+
+
+def _needs_yes(loaded: dict, current: State, target: State) -> bool:
+    if not target.on:
+        return _loosens_off(loaded, current)
+    return (not current.on or not current.trusted  # a lost record says nothing about the choices made before
+            or not current.lower  # recording it for this folder is what lets unticked stops lower their gates
+            or bool(set(current.stops) - set(target.stops)) or target.limit_usd > current.limit_usd)
+
+
+def _has_tty() -> bool:
+    """Whether the command has a terminal to type in: its input and output are both a tty."""
+    try:
+        return sys.stdin.isatty() and sys.stdout.isatty()
+    except (AttributeError, OSError, ValueError):
+        return False
+
+
+def _from_users_terminal(environ) -> bool:
+    """The user's terminal: no session variables, not run from inside a Claude session, and a tty to type in."""
+    return not (environ.get("CLAUDECODE") or environ.get("CLAUDE_CODE_SESSION_ID")) \
+        and provenance.refusal("terminal") is None and _has_tty()
+
+
+def _take_yes(ctx, ident: str) -> str | None:
+    """How the user said yes to this exact change, using the yes up; None without one."""
+    from . import gates
+
+    with approvals.locked(ctx.data_dir) as (entries, _):
+        how = next((g.get("how") for g in approvals.open_grants(entries) if g.get("id") == ident), None)
+    if how is None or not gates.take_approval(ctx, ident):
+        return None
+    with approvals.locked(ctx.data_dir) as (entries, add):  # one use: a wider yes is not kept
+        for grant in approvals.open_grants(entries):
+            if grant.get("id") == ident:
+                add({"kind": "withdraw", "grant": grant["n"], "id": ident})
+    return how
+
+
+def _words(mode: State) -> str:
+    if not mode.on:
+        return "off"
+    return f"on, stops: {', '.join(STOP_NAMES[s] for s in mode.stops) or 'none'}, limit ${mode.limit_usd} a release"
+
+
+def _write(data_dir, project, target: State, how: str, session: str) -> None:
+    key, common = _who(project)
+    with approvals.locked(data_dir) as (_, add):
+        entry = add({"kind": "autonomous", "key": key, "common": common, "project": str(Path(project).resolve()),
+                     "on": target.on, "stops": list(target.stops), "limit": target.limit_usd, "how": how,
+                     "session": session})
+    notices.add(f"autonomous:{entry['n']}", f"Orchestra: Autonomous Mode is now {_words(target)}.")
+
+
+def run(data_dir, project, action: str, value=None, stops=None, limit=None, environ=None) -> tuple[int, str]:
+    """One `autonomous` command: (exit code, what to print)."""
+    from . import gates
+
+    environ = os.environ if environ is None else environ
+    data_dir, project = Path(data_dir), Path(project)
+    try:
+        loaded = _saved(data_dir, project)
+        current = state(data_dir, project)
+        if action == "status":
+            lost = "" if current.trusted else (
+                "The record of your yeses cannot be trusted for this project, so every stop is held. Turn the mode on "
+                "or off again to record it anew.\n")
+            return 0, lost + summary(loaded, current)
+        target = _target(action, current, value, stops, limit)
+        if action == "plan":
+            return 0, "If turned on:\n" + summary(loaded, target) + "\nNothing was changed."
+        if current.trusted and (current.on, target.on) == (False, False):
+            return 0, "Autonomous Mode is already off for this project."
+        if current.trusted and current.on and target.on and \
+                (current.stops, current.limit_usd) == (target.stops, target.limit_usd):
+            return 0, "Nothing to change.\n" + summary(loaded, current)
+        session = environ.get("CLAUDE_CODE_SESSION_ID", "")
+        how = "terminal" if _from_users_terminal(environ) else "session"
+        if how == "session" and _needs_yes(loaded, current, target):
+            key, common = _who(project)
+            shown = summary(loaded, target) if target.on else (
+                "Autonomous Mode off: your saved gates decide again from the next action, and some let more through "
+                "than the mode does. Nothing new starts by itself.")
+            effective = overlay(loaded["values"], target)[0]
+            subject = [key, common, current.seq, target.on, list(target.stops), target.limit_usd,
+                       [effective[f"gates.{g}.mode"] for gates_of in STOP_GATES.values() for g in gates_of]]
+            ident = gates._ident("autonomous", json.dumps(subject))
+            ctx = SimpleNamespace(settings=loaded["values"], data_dir=data_dir, project=project, session=session,
+                                  nested=False)
+            how = _take_yes(ctx, ident)
+            if how is None:
+                decision = gates.Decision("ask", f"it changes Autonomous Mode to {_words(target)}", "conductor",
+                                          ["Approve once", "Leave it as it is"], "autonomous", ident)
+                gates.record(decision, {"tool": "Bash", "input": {"command": f"autonomous {action}"}}, ctx)
+                return 1, (f"{shown}\n\nNothing was changed: this needs the user's yes. Show them the words above and "
+                           f"ask with 'gate call {ident}' in the question (options: Approve once, Leave it as it is), "
+                           f"or they send: approve {ident}. Then run this command again.")
+        _write(data_dir, project, target, how, session)
+        done = summary(loaded, target) if target.on else (
+            "Autonomous Mode is off: your saved gates decide again from the next action. Nothing new starts by "
+            "itself.")
+        return 0, done
+    except Refused as exc:
+        return 1, f"Autonomous Mode: {exc}. Nothing was changed."

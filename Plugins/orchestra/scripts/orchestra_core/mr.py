@@ -570,6 +570,12 @@ def decide(info: dict, settings: dict, project, sources: dict | None = None, run
            foundry_dirs: list | None = None, sleep=None) -> dict:
     """{action: allow | ask, reason, options} for a merge command. Never raises."""
     who = effective_who(settings, sources)
+    # What Autonomous Mode says about who merges (autonomous.overlay); both keys are absent while it is off.
+    if settings.get("autonomous.merge_waits") and who == SESSION:
+        who = "user"
+    lifted = bool(settings.get("autonomous.merge_lifted")) and who != SESSION
+    if lifted:
+        who = SESSION
     device = list(settings.get("gates.mr.device_checks_required") or [])
     head = f"{info['what']} ({info['target']})"
     options = ["merge it", "do not merge it"]
@@ -614,7 +620,8 @@ def decide(info: dict, settings: dict, project, sources: dict | None = None, run
     except Exception:  # facts are best effort: what could not be read is unmet or noted, never a crash
         unmet.append("the facts could not be gathered")
     if not unmet and not device:
-        return {"action": "allow", "options": [], "reason": f"{head}: the session may merge ({'; '.join(facts) or 'no checks required'})"}
+        return {"action": "allow", "options": [], "lifted": lifted,
+                "reason": f"{head}: the session may merge ({'; '.join(facts) or 'no checks required'})"}
     parts = [f"{head}: not allowed to merge yet"] if unmet else [f"{head}: needs the user's word"]
     parts += [f"unmet: {u}" for u in unmet] + notes
     if facts:

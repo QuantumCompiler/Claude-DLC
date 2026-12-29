@@ -190,7 +190,19 @@ class HandOverTest(HandOverCase):
         with mock.patch.dict(os.environ, {"ORCHESTRA_GATES": "off"}):
             self.no("Drafter gate is off")
 
+    def test_by_default_no_context_figure_or_number_of_jobs_stops_a_hand_over(self):
+        self.first()
+        self.branch_off()
+        for job, more in (("j2", ("--context-percent", "99")), ("j3", ()), ("j4", ())):
+            if job != "j2":
+                git(self.tree, "switch", "-q", "-c", f"foundry/{job}", "main")
+                self.branch = f"foundry/{job}"
+            self.ok(*self.hand(job, "docs", *more))
+            self.passed(job)
+            self.ok(*self.job("accept", job))
+
     def test_a_long_history_needs_a_new_drafter(self):
+        self.settings(lead_refresh_percent=60)
         self.first()
         self.branch_off()
         self.no("start a new Drafter", *self.hand("j2", "docs", "--context-percent", "60"))
@@ -240,6 +252,15 @@ class HandOverTest(HandOverCase):
         self.ok(*self.job("accept", "j2"))
         git(self.tree, "commit", "-qam", "more")
         git(self.repo, "merge", "-q", "--no-ff", "-m", "merge", self.branch)
+        delete, keep = listed()
+        self.assertEqual((delete, len(keep)), ([], 1))  # kept for the next job
+        self.assertIn("it takes the next job", keep[0])
+        record = self.app / f"{APP_ID}.json"
+        held = record.read_text()
+        record.write_text(json.dumps({**json.loads(held), "isArchived": True}))
+        self.assertEqual(listed(), ([], []))  # archived already: in neither
+        record.write_text(held)
+        git(self.repo, "worktree", "remove", "--force", str(self.tree))
         self.assertEqual(listed(), ([APP_ID], []))
 
 

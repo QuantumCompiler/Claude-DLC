@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.3
+
+- Carries Ink 0.17.0. Ink's Markdown now draws nested bullets nested; Charter does not use it, so nothing behaves differently.
+
 ## 0.7.2
 
 - **A ticket's Jira address shows as its key.** In a release's description and in a ticket's body, a `/browse/ACM-12` address links to the ticket on the page, or to Jira when the ticket is not on it. A link with words of its own, and an address that goes on past the key (`?query`, `#fragment`, `/more`), are as before.

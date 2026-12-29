@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.12.2
+
+- The app's copy of Ink is 0.17.0: nested bullets in the text the pages show (such as a spec, a research file or the roadmap) are drawn nested instead of flat. The detail lines under a Strategy entry still show as before.
+
 ## 1.12.1
 
 - The app's copy of Ink is 0.16.0 (a `Segmented` option can take a color); the pages look as before.
