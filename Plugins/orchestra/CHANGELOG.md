@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.116.1
+
+- **The app is built with Ink 0.17.1,** which changes links drawn by Markdown. Orchestra's pages do not use Markdown, so nothing you see changes.
+
 ## 0.116.0
 
 - **Drafters that are always ready, for every plugin and project.** The app lets a new Lead start sessions on its first turn and not on a turn another session's message began, so a Lead now opens its Drafters on that first turn: one per job in its brief, up to `nest.parallel_drafters`, and a spare with no job when that gives fewer than `nest.standing_drafters` (new, 1 by default). The brief says how many to open, and a brief with no job is refused.
