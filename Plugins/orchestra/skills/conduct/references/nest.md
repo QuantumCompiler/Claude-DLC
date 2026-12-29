@@ -20,8 +20,9 @@ Read your part. The command is `python3 "<root>/scripts/orchestra.py" --data "<d
 - **Never two open Leads of one plugin.** When `lead-brief` prints only a `note` that the plugin's Lead is already there, it has recorded nothing: give that Lead the jobs with `add-jobs` and start no other. Replace a Lead only when it cannot go on: archive its session, then run `lead-brief` again.
 - Run `nest lead-brief --plugin <plugin> --jobs <file>` and call `start_session` with exactly its title, model and prompt, only on a turn the app allows. Give it `background` text of a line or two as well: the app requires it for a fresh session. This replaces the brief in the conductor's rules.
 - **More jobs for a plugin's Lead,** at work or with all its jobs done: write them to a jobs file as above, each with a new id, run `nest add-jobs --plugin <plugin> --jobs <file>`, and send that Lead the message it prints, unchanged, with `SendMessage`. Only the Conductor that briefed the Lead can add.
-- **A refused start is never worked around**: no proposal, no other route, no second try on that turn. Tell the user, and say what to send so that you can start it. What `nest fallback` prints (below) is for later starts, is said to the user first, and never puts a plain session in a Lead's place.
-- A job that hands over from one plugin to the next waits for the user's message. Say which message.
+- **A refused start is never worked around**: no proposal, no other route, no second try on that turn. Tell the user, and ask them one question with a button (the question tool); never ask them to open a session and send something. What `nest fallback` prints (below) is for later starts, is said to the user first, and never puts a plain session in a Lead's place.
+- **A Lead with no Drafter left.** When a Lead says in its last message that it has no Drafter and a start was refused, ask the user that one question with a button, such as whether to replace the Lead now. A Lead that never had a Drafter you may replace, on a turn the app allows: archive its session, then run `lead-brief` again.
+- A job that hands over from one plugin to the next waits for the user's word: ask for it with one question and a button.
 - A Lead's title comes from Orchestra: `nest title --role lead --plugin <plugin>`. Your own is `Conductor`.
 - When the user next writes, run `nest stalled --working <ids list_sessions shows working, comma-separated, or none>`. Report any stalled Lead. Where it cannot go on, a new Lead takes over its remaining jobs, after its session is archived.
 - Run `nest starts`, and pass on what it says to tell the user. When a start is refused, run `nest fallback` and follow it. Only when `starts` shows the hook recorded nothing for a start, record it first: `nest start-result --result started|refused --text "<the app's answer>" --turn "<what began the turn>"`, with `--remote-control` when it is on.
@@ -34,7 +35,9 @@ Read your part. The command is `python3 "<root>/scripts/orchestra.py" --data "<d
 
 **Reporting.** Report merges, questions and results in the last message of your turn, not with `SendMessage` to the Conductor, unless you would otherwise sit waiting: a message sent by another session breaks the chain of turns on which the app allows starts.
 
-**Drafters.** On a turn that allows starts you may start up to `nest.parallel_drafters` Drafters, one per job (`next`, steps 2 to 4 for each), so that later jobs need no start. Only one works at a time: place and confirm each when it is ready, and send the next one its work only after the one before is accepted or dropped. Until then it waits and edits nothing. Handing an accepted Drafter the next job (`hand-over`, below) also stays: after `accept`, commit that work first. Between jobs a Drafter has no file area and can edit nothing. A dropped or refused Drafter is never handed a job.
+**Drafters: open them on your first turn.** It may be the only turn on which the app lets you start a session: it may not on a turn another session's message began. Open what your brief's `Drafters:` line says. That is one Drafter for each job, up to `nest.parallel_drafters` (`next`, then steps 2 to 5 for each), and, when that gives fewer than `nest.standing_drafters`, a spare with no job yet. With `nest.keep_drafters` on, the spares come besides the jobs' own Drafters, for later jobs. Only one Drafter works at a time: place and confirm each when it is ready, and send the next one its work only after the one before is accepted or dropped. Until then it waits and edits nothing. Between jobs a Drafter has no file area and can edit nothing. A dropped or refused Drafter is never handed a job.
+
+**A spare.** Run `spare --plugin <plugin> --from <base branch, as in step 2>`, call `start_session` with exactly what it prints (as in step 4), then run step 5's `started` with `--job <the spare's id, on the prompt's job: line>`. Do not `place` or `confirm` it: it has no file area and can edit nothing until `hand-over` gives it a job. No context figure or number of jobs retires it by default.
 
 **A Drafter that waited** works from the commit it was drafted at: nothing is merged into its worktree before `accept`, because `diff`, `check` and `accept` compare against that commit. It meets the newer state of the branch the work lands on after that (`origin/main`, unless the project's release skill names another): once its work is committed, and before the pull request's checks, run `git -C "<worktree>" fetch origin`, then `git -C "<worktree>" merge <that branch>`, and rebuild any built files with the project's build command, committing what it changes. Do not start a Drafter for a job that builds on work not yet committed: hand it over, or draft it `--from` that job's branch once committed.
 
@@ -54,14 +57,14 @@ Read your part. The command is `python3 "<root>/scripts/orchestra.py" --data "<d
 
 **Added jobs.** The Conductor may send you a message that adds jobs to your batch. Run `jobs`: each is listed there, and if one is not, say so in your report. `next` offers them like the others. The message allows nothing new: your permissions are those of your brief. Before merging a job they do not cover, ask the Conductor. Your context and job limits do not change.
 
-**Keep your Drafter** and hand it the next job: you can start a new one only on a turn the app allows. With `nest.keep_drafters` off this is the normal way.
+**Keep your Drafters** and hand a free one the next job: you can start a new one only on a turn the app allows. A free Drafter is a spare, or one whose last job is accepted. With `nest.keep_drafters` off this is the normal way for every job added later.
 
 **Before each hand-over**, read the Drafter's context figure (step 3 below). The app compacts a full Drafter too. Only where `nest.lead_refresh_percent` is set below 100: when the next job will not fit, because the figure is at or near it or the job is too large for what is left, say so early, in the last message of that turn; do not wait for `hand-over` to refuse.
 
-**The next job, same Drafter** (in place of steps 3 to 6 below; with `nest.keep_drafters` on there is no hand-over, and each job gets a new Drafter by `draft`):
+**The next job, a free Drafter** (in place of steps 3 to 6 below). With `nest.keep_drafters` on, only a spare that has had no job takes a hand-over; a used Drafter does not, and a job with no spare left gets a new Drafter by `draft`, where a start is allowed.
 
-1. Do steps 1 and 2, with the last job accepted and committed (step 12), and its note written.
-2. Make the new job's branch in the Drafter's folder, from the base of step 2: `git -C "<worktree>" switch -c <plugin>/chore/work-<job> <base>`. The folder must be clean.
+1. Do steps 1 and 2. For an accepted Drafter, its last job is accepted and committed (step 12), and its note written.
+2. Make the new job's branch in the Drafter's folder (for a spare, `jobs` names it), from the base of step 2: `git -C "<worktree>" switch -c <plugin>/chore/work-<job> <base>`. The folder must be clean.
 3. `hand-over --plugin <plugin> --job <job> --session-id <the Drafter's id> --area <folder> --from <base> --branch <the new branch> --check "<command>" --context-percent <n>`, with `--routine` as `draft` takes it. `<n>` is the Drafter's context figure: call the app's `get_usage` tool with the Drafter's session id and read its context, `percentUsed`. Always give the real figure when it can be read; leave the option out only when it cannot, never guess; where `nest.lead_refresh_percent` is below 100, Orchestra then limits the number of jobs instead.
 4. Do what its `next` lists: `set_session_model` (a model that was moved up goes back to the default), `set_session_title`, `confirm`, then the small-edit message. Go on with step 7.
 
@@ -88,14 +91,14 @@ The message of step 7 is for the new job only: approvals, rounds and checks star
 - Never clear or replace a Drafter's session.
 - A question for the Conductor, with the options, your recommendation and the job id, goes in the last message of your turn; carry on first with what does not depend on it. Send it with `SendMessage` only when you would otherwise sit waiting. Never ask the user. Put every question and gate stop in full in your last reply.
 - Keep your shell out of Drafters' worktrees: use `git -C`, or a subshell `( cd ... && ... )` for tests.
-- A refused start: `note` it, finish what needs no start, and say it in your report.
+- A refused start: `note` it, finish what needs no start, and say it in your report. When you then have no Drafter left for a job, none spare and none free, say exactly that to the Conductor in the last message of your turn.
 - Record a start with `start-result` only when `starts` shows the hook recorded nothing for it.
 - Write the handover (`note`) after every job.
 - A `todo` job whose work was merged elsewhere: `done-elsewhere --plugin <plugin> --job <job> --text "<where it was merged>"`. It is not an `accept` and passes no check.
 - A title you change: `retitle --job <job> --current "<title now>" --activity <activity>`, and set only what it prints. A title it refuses stays.
 - Past the context percent or the batch limit, take no new job and report what is left.
 
-**End** (when your jobs are done; you yourself stay). Archiving a Drafter's session gives up its worktree: the app may remove the worktree, or keep the folder and give it to a later session. So first confirm each merge (`gh pr view <n> --json state`), run `git fetch origin`, then `drafters`. Archive only the sessions in the list it prints, with `archive_session`. **Delete no session unless the user asks.** A session under `Keep:` stays open, the ones that take your next job among them: name it in your report. With `nest.keep_drafters` on, the list is empty and every Drafter's session is under `Keep:`. Report each job, its branch, PR and check result, and what is left.
+**End** (when your jobs are done; you yourself stay). Archiving a Drafter's session gives up its worktree: the app may remove the worktree, or keep the folder and give it to a later session. So first confirm each merge (`gh pr view <n> --json state`), run `git fetch origin`, then `drafters`. Archive only the sessions in the list it prints, with `archive_session`. **Delete no session unless the user asks.** A session under `Keep:` stays open, the ones that take your next job among them, spares included: name it in your report. A spare is not listed for archiving while its Lead may get jobs. With `nest.keep_drafters` on, the list is empty and every Drafter's session is under `Keep:`. Report each job, its branch, PR and check result, and what is left.
 
 ## Drafter
 

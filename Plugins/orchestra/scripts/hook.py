@@ -653,6 +653,12 @@ def pre_automation(ctx: Ctx) -> None:
         gates.record(decision, event, ctx)
         if gates.STRENGTH[decision.action] > gates.STRENGTH[strongest.action]:
             strongest = decision
+    agent = event["input"].get("subagent_type")
+    if strongest.action not in ("ask", "deny") and gates.is_stage(agent):  # the release limit
+        decision = gates.release_check("a new stage", ctx)
+        gates.record(decision, event, ctx)
+        if gates.STRENGTH[decision.action] > gates.STRENGTH[strongest.action]:
+            strongest = decision
     for problem in automation.new_problems(ctx.automation_problems):
         _log_error(f"settings: {problem}")
     if strongest.action in ("ask", "deny"):

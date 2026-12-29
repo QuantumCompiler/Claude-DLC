@@ -25,12 +25,13 @@ BRANCH_RULE = ("- Name the branch you push or open a pull request from by this r
                "Branches already open keep their names.\n")
 
 
-def brief(unit: str, merge_without_asking: bool = False, branch_rule: str | None = None) -> str:
+def brief(unit: str, merge_without_asking: bool = False, branch_rule: str | None = None,
+          choice_rule: str = "") -> str:
     """The brief for a nested session; <TITLE> and <TASK> are left for the conductor to fill."""
     merge = MERGE_FREE if merge_without_asking else MERGE_ASK
     branch = BRANCH_RULE.format(rule=branch_rule.strip()) if branch_rule else ""
     return (BRIEF_FILE.read_text().replace("{branch}", branch).replace("{merge}", merge)
-            .replace("{unit}", unit).rstrip("\n"))
+            .replace("{unit}", unit).rstrip("\n")) + (f"\n\n{choice_rule}" if choice_rule else "")
 
 
 ROUTINE_KEYS = ("unit", "title_pattern", "keep_finished", "conductor_does_no_work", "merge_without_asking",
@@ -185,7 +186,8 @@ def units_text(routine: dict) -> str:
 
 
 def rules(values: dict, routine: dict | None = None, verify_cmd: str = "", session_model: str | None = None,
-          data_dir=None) -> str:
+          data_dir=None, choice_rule: str = "") -> str:
+    """`choice_rule`: what to say about choices while Autonomous Mode is on (autonomous.choice_rule), else ""."""
     values = with_routine(values, routine)
     unit = values["conduct.unit"].strip()
     lines = [
@@ -241,10 +243,13 @@ def rules(values: dict, routine: dict | None = None, verify_cmd: str = "", sessi
         lines.append(f"- No standing permission to start the next {unit}: ask the user first.")
     if routine:
         lines += routine_lines(routine, verify_cmd, session_model, data_dir, nested)
+    if choice_rule:
+        lines += ["", choice_rule]
     if nested:
         lines += ["", "For every piece of work, write its jobs file and use `nest lead-brief` (nest.md, Conductor): "
                       "never write a brief yourself. Standing permissions the user gave go in the file's permissions."]
     else:
         lines += ["", "Brief for each nested session (send it as the prompt, with <TITLE> and <TASK> filled in):",
-                  "---", brief(unit, values["conduct.merge_without_asking"], (routine or {}).get("branch_rule")), "---"]
+                  "---", brief(unit, values["conduct.merge_without_asking"], (routine or {}).get("branch_rule"),
+                               choice_rule), "---"]
     return "\n".join(lines)

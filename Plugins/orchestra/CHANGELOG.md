@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.119.0
+
+- **A spending limit for a whole release.** While Autonomous Mode is on, Orchestra adds up what every session of the project has cost since the current release began, sub-agents and nested sessions included, each model call counted once. A session's cost stays counted after its transcript is gone.
+- Before a new session, stage or ticket starts, the total is compared with the limit ($50 suggested). At the limit nothing new starts and you are asked; work already running finishes. A cost that cannot be read counts as at the limit. With "spending over a limit" unticked, it is logged and work goes on.
+- `autonomous release` shows the total, the limit and the sessions counted. `autonomous release start --name <name>` starts the count again; it takes your yes, as raising the limit does. Turning the mode off and on does not.
+
+## 0.118.0
+
+- **Agents decide clear choices and list them.** While Autonomous Mode is on, an agent takes the recommended option of a choice whose others have no lasting cost, and records it with `autonomous choice add`: what, the other options, why and the ticket. `autonomous choice list` shows them.
+- A Lead's brief, the Conductor's rules and a conducted session's brief carry the rule while the mode is on. A choice with no clear best answer, or one that changes people's saved data, still comes to you, and a choice is never a yes to a gate. With the mode off, briefs are as before.
+
+## 0.117.1
+
+- **The app is built with Ink 0.17.1,** which changes links drawn by Markdown. Orchestra's pages do not use Markdown, so nothing you see changes.
+
+## 0.117.0
+
+- **The four stops of Autonomous Mode.** While the mode is on, the gates recognise what each stop names: permanent deletes, force pushes and writing over work saved nowhere else; publishing publicly, to a registry or to the App Store or TestFlight, posting or messaging as you, and other repositories; merges, tags and repository releases. A ticked stop asks; an unticked one lets the action run and logs it, and unticked merging keeps the Merging gate's own rules.
+- A store or package registry asks with either "leaves your control" or "merging and releasing" ticked. Opening a pull request in your own repository is not posting. The two stops now work separately.
+- Turning the mode off takes your yes. While it is on, the gates recognise each step of a command, and everything they recognise without it. With the mode off, every gate decides as before.
+
+## 0.116.0
+
+- **Drafters that are always ready, for every plugin and project.** The app lets a new Lead start sessions on its first turn and not on a turn another session's message began, so a Lead now opens its Drafters on that first turn: one per job in its brief, up to `nest.parallel_drafters`, and a spare with no job when that gives fewer than `nest.standing_drafters` (new, 1 by default). The brief says how many to open, and a brief with no job is refused.
+- **Spares** (`nest spare`). A spare has no file area and can edit nothing until `nest hand-over` gives it a job, after the checks a new Drafter's worktree and a hand-over pass. A job added later goes to a free Drafter, spare or accepted, with no start. With `nest.keep_drafters` on, spares are opened besides the jobs' own Drafters and take one job each. No context figure or number of jobs retires a spare by default.
+- **A Lead with no Drafter left** that is refused a start says so to the conductor, which asks you one question with a button, and may replace a Lead that never had a Drafter.
+
 ## 0.115.1
 
 - **The app is built with Ink 0.17.0,** where Markdown draws nested bullets nested instead of flat. Orchestra's pages do not use Markdown, so nothing you see changes.

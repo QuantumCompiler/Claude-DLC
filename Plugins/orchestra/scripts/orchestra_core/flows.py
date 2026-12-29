@@ -733,6 +733,16 @@ class _Run:
             raise _Stop(f"the step limit of {self.state['max_steps']} was reached (setting flows.max_steps)")
         self.state["steps_run"] += 1
 
+    def release_limit(self) -> None:
+        """Before an agent or pack step: Autonomous Mode's release limit. An implementation step's runner checks it
+        before each of its own stages."""
+        from . import gates  # late: only the mode needs it
+
+        why = gates.release_stop(self.data_dir, self.project, self.settings, "a new stage",
+                                 self.state.get("session") or "")
+        if why:
+            raise _Stop(why)
+
     def charge(self, node: dict, headless: list[dict]) -> None:
         """Price a step's sessions into its own cost. A session that cannot be priced ends the run."""
         if not headless:
@@ -819,6 +829,7 @@ class _Run:
             raise _Fail(str(exc)) from None
         if refusal:
             raise _Fail(f"The run could not start: {refusal}")
+        self.release_limit()
         self.begin(ctx)
         self.watch(node, ctx, step["pack"].partition(":")[0])
         left = self.left(ctx)
@@ -863,6 +874,7 @@ class _Run:
         agent = pack["agents"]["step_up" if step["tier"] == "strong" else "draft"]
         parts = [f"## {head}\n{skill[key]}" for key, head in (("draft", "Rules"), ("inventory", "Inventory")) if skill[key]]
         parts += [f"## {k}\n{v}" for k, v in values.items()] + ["Change only what these ask."]
+        self.release_limit()
         self.begin(ctx)
         self.watch(node, ctx, routines.persona_of(ctx.routine["name"]))
         log = self.folder / f"agent-{self.next_n()}.err"
@@ -995,6 +1007,8 @@ class _Run:
             self.save()
             self.pending(node).unlink(missing_ok=True)
         self.charge(node, final.get("headless", []))
+        if str(final.get("outcome") or "").startswith("release-limit:"):
+            raise _Stop(final["outcome"])
         if flow_capped and pb.budget_stopped(final):
             raise _Stop(f"budget: the implementation of step {node['path']} was stopped at what its flow had left "
                         f"({ledger.usd(left)})")

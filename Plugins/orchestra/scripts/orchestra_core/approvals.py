@@ -145,6 +145,9 @@ def listing(data_dir, limit: int = 100) -> dict:
                     if e.get("on") else "off")
             events.append({"t": e["t"], "text": f"Autonomous Mode {said} ({e.get('project')}), by "
                                                 f"{HOW.get(e.get('how'), 'a session')}"})
+        elif e.get("kind") == "release":
+            events.append({"t": e["t"], "text": f"Release {e.get('name')!r} started ({e.get('project')}), by "
+                                                f"{HOW.get(e.get('how'), 'a session')}"})
         elif e.get("kind") == "break":
             events.append({"t": e["t"], "text": "The record was changed outside Orchestra; every open yes lapsed."})
     return {"approvals": list(out.values())[::-1][:limit], "events": events[::-1][:limit]}

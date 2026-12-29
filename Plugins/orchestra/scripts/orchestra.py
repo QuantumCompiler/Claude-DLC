@@ -646,6 +646,10 @@ def cmd_pack_start(args) -> int:
         if not ok:
             print(json.dumps({"error": "--max-usd must be 0 (no limit) or more."}))
             return 1
+    held = gates.release_stop(data_dir, _project(args), loaded["values"], "a new stage", args.session or "")
+    if held:
+        print(json.dumps({"error": held}))
+        return 1
     try:
         run_id = packs.start(data_dir, args.pack, Path(args.input), args.session, args.model,
                               _project(args), max_usd=max_usd)
@@ -794,7 +798,7 @@ def cmd_settings(args) -> int:
 def cmd_autonomous(args) -> int:
     """Autonomous Mode of one project (orchestra_core/autonomous.py)."""
     code, text = autonomous.run(cfg.resolve_data_dir(args.data), _project(args), args.action, args.value,
-                                args.stops, args.limit)
+                                args.stops, args.limit, file=args.file, name=args.name)
     print(text)
     return code
 
@@ -825,7 +829,8 @@ def cmd_conduct(args) -> int:
         model = runner.caller_model(args.session) if args.session else None
     verify = (f'python3 "{Path(__file__).resolve()}" --data "{data_dir_of(args)}" --project "{_project(args)}" '
               f"verify --routine {args.routine}") if args.routine else ""
-    print(conduct.rules(loaded["values"], routine, verify, model, data_dir_of(args)))
+    print(conduct.rules(loaded["values"], routine, verify, model, data_dir_of(args),
+                        autonomous.choice_rule(data_dir_of(args), _project(args))))
     return 0
 
 
@@ -1389,9 +1394,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--project", dest="here", action="store_true", help="this project's flavor, not the global one")
     p.add_argument("--json", action="store_true", help="with list and preview: JSON instead of text")
 
-    p = sub.add_parser("autonomous", help="Autonomous Mode of this project: status, plan, on, off, tick, untick, limit")
+    p = sub.add_parser("autonomous", help="Autonomous Mode of this project: status, plan, on, off, tick, untick, limit, "
+                                          "choice add|list, release [show|start]")
     p.add_argument("action", choices=autonomous.ACTIONS)
-    p.add_argument("value", nargs="?", help=f"tick and untick: a stop ({', '.join(autonomous.STOPS)}); limit: dollars")
+    p.add_argument("value", nargs="?", help=f"tick and untick: a stop ({', '.join(autonomous.STOPS)}); limit: dollars; "
+                                            "choice: add or list; release: show (the default) or start")
+    p.add_argument("--name", help="with release start: what the release is called")
+    p.add_argument("--file", help="with choice add: a JSON file with chosen, others, why and ticket")
     p.add_argument("--stops", help="with on and plan: the ticked stops, comma separated, or none (default: all four)")
     p.add_argument("--limit", help="with on and plan: whole dollars a release (default 50)")
 

@@ -458,25 +458,55 @@ def _destructive_steps(command: str, view: str, ctx) -> list[tuple[str, str]]:
     return steps
 
 
-def destructive(event: dict, ctx) -> Decision:
+def _cwd(ctx) -> str:
+    return str((getattr(ctx, "payload", None) or {}).get("cwd") or ctx.project)
+
+
+def _wider_destructive(event: dict, ctx, raw: str, steps: list) -> list:
+    """What Autonomous Mode's "can't be undone" stop names beyond the gate's patterns, as (step text, why)."""
+    mod = _sibling("stops")
+    if mod.destroys_mcp(event["tool"]):
+        return [(event["tool"], "deletes permanently")]
     if event["tool"] != "Bash":
+        return []
+    try:
+        found = mod.destroys(scrub_text(raw), _cwd(ctx))
+    except Exception:  # what cannot be read asks
+        return [(" ".join(raw.split()), "Orchestra could not read the command")]
+    # only adds: a step the patterns already found is not listed a second time
+    seen = [_flat(step) for step, _ in steps]
+    return [(step, why) for step, why in found if not any(_flat(step) in known for known in seen)]
+
+
+def destructive(event: dict, ctx) -> Decision:
+    auto = _sibling("stops").on(ctx.settings)
+    if event["tool"] != "Bash" and not auto:
         return Decision(gate="destructive")
-    raw = str(event["input"].get("command", ""))
-    steps = _destructive_steps(scrub_text(raw), _script_view(raw), ctx)
+    raw = str(event["input"].get("command", "")) if event["tool"] == "Bash" else ""
+    known = _destructive_steps(scrub_text(raw), _script_view(raw), ctx) if raw else []
+    steps = known + (_wider_destructive(event, ctx, raw, known) if auto else [])
     if not steps:
-        return Decision(gate="destructive")
-    if ctx.settings.get("gates.destructive.allow_in_worktree") and _in_worktree(ctx.project):
         return Decision(gate="destructive")
     mode, notify = _mode(ctx, "destructive"), _notify(ctx, "destructive")
     options = ["run it as written", "run a safer form", "do not run it"]
+    if ctx.settings.get("gates.destructive.allow_in_worktree") and _in_worktree(ctx.project):
+        if not auto:
+            return Decision(gate="destructive")
+        return Decision("warn", f"the command does something that cannot be undone ({steps[0][1]}), allowed in a "
+                        "worktree", notify, [], "destructive", _ident("destructive", steps[0][0]))
+    action = _stop(mode, "ask")
+    # with the stop unticked, what only the mode recognises is logged and never held
+    if auto and not known and not _sibling("stops").ticked(ctx.settings, "irreversible") \
+            and STRENGTH[action] > STRENGTH["warn"]:
+        action = "warn"
     if len(steps) == 1:
         step, matched = steps[0]
-        return Decision(_stop(mode, "ask"), f"the command does something that cannot be undone ({matched})", notify,
+        return Decision(action, f"the command does something that cannot be undone ({matched})", notify,
                         options, "destructive", _ident("destructive", step))
     own = [_ident("destructive", step) for step, _ in steps]
     combined = _ident("destructive", "\0".join(sorted(step for step, _ in steps)))
     listed = "; ".join(f"{step} ({matched})" for step, matched in steps)
-    return Decision(_stop(mode, "ask"), f"the command does {len(steps)} things that cannot be undone: {listed}",
+    return Decision(action, f"the command does {len(steps)} things that cannot be undone: {listed}",
                     notify, options, "destructive", combined, [combined, *own])
 
 
@@ -706,7 +736,113 @@ def _outward_category(event: dict, ctx) -> tuple[str, str] | None:
     return None
 
 
+_OUTWARD_NAMES = {"publish": "publishes something", "post": "posts to an outside service",
+                  "message": "sends a message", "other_repos": "reaches a repository other than this one"}
+
+
+def _outward_action(ctx, mod, category: str, kind: str, new: bool) -> str:
+    """Autonomous Mode's decision for one thing a call sends out. A repository release belongs to "merging and
+    releasing"; everything else here to "leaves your control". `new`: only the mode recognises it."""
+    settings = ctx.settings
+    if kind == "release":
+        mode, setting = settings[mod.OUTWARD_SAVED], settings[mod.PUBLISH_SAVED]
+        if setting == "allow":
+            return "allow"
+        action = _stop(mode, setting)
+        if mod.ticked(settings, "merging"):
+            return "allow" if action == "ask" else action  # the Merging gate asks, so it is asked once
+        if settings[mod.LOWER_KEY] and mode == "ask":
+            return "deny" if setting == "deny" else "warn"
+        return action
+    setting = settings.get(f"gates.outward.{category}", "ask")
+    if setting == "allow":
+        return "allow"
+    mode = _mode(ctx, "outward")
+    action = _stop(mode, setting)
+    if setting == "deny" and settings.get("autonomous.outward_lowered"):
+        return "deny"
+    # with the stop unticked, what only the mode recognises is logged and never held
+    if new and setting != "deny" and not mod.ticked(settings, "outward") and STRENGTH[action] > STRENGTH["warn"]:
+        return "warn"
+    return action
+
+
+_OWN_PR = re.compile(r"\bgh\s+pr\s+create\b")
+_REPO_RELEASE = re.compile(r"\bgh\s+release\s+create\b")
+
+
+def _flat(text: str) -> str:
+    """A step's words without quotes or spare white space, to compare two readings of one step."""
+    return " ".join(re.sub(r"[\"']", " ", text).split())
+
+
+def _recognised_before(event: dict, ctx, own: list, releases: list) -> list:
+    """Everything the gate recognises with no mode, as (category, step): each step of a command judged on its own, and
+    the command as a whole. Left out: an own-repository pull request (`own`), and a repository release the mode's
+    reader placed with the Merging stop (`releases`)."""
+    if event["tool"] != "Bash":
+        found = _outward_category(event, ctx)
+        return [found] if found and not own else []
+    command = scrub_text(str(event["input"].get("command", "")))
+    for rx, placed in ((_OWN_PR, own), (_REPO_RELEASE, releases)):
+        # only when every mention is a step the reader placed: otherwise it stays recognised
+        if len(rx.findall(command)) == sum(1 for text in placed if rx.search(text)):
+            command = rx.sub("gh-placed", command)
+    allowed = ["origin", *ctx.settings.get("gates.outward.allow_repos", [])]
+    found = []
+    for step in _STEPS.split(command):
+        text = " ".join(step.split())
+        for category, rx in _OUTWARD_BASH:
+            if rx.search(step) and not (category == "post" and _only_loopback(step)):
+                found.append((category, text))
+        remote = _push_remote(step)
+        if remote is not None and not any(a and (remote == a or a in remote) for a in allowed):
+            found.append(("other_repos", text))
+    whole = _outward_category({"tool": "Bash", "input": {"command": command}}, ctx)
+    return found + ([whole] if whole else [])
+
+
+def _outward_stops(event: dict, ctx) -> Decision:
+    """The Outward gate while Autonomous Mode is on: every step of a call is read, and the strictest decides."""
+    mod = _sibling("stops")
+    before = _outward_category(event, ctx)
+    raw = str(event["input"].get("command", "")) if event["tool"] == "Bash" else ""
+    try:
+        found, own = mod.leaves(event, scrub_text(raw), _cwd(ctx), str(ctx.project),
+                                ctx.settings.get("gates.outward.allow_repos", []))
+    except Exception:  # what cannot be read asks
+        found, own = [("post", "other", " ".join(raw.split()) or event["tool"])], []
+    releases = [step for _, kind, step in found if kind == "release"]
+    for category, step in _recognised_before(event, ctx, own, releases):
+        if not any(c == category and _flat(s) == _flat(step) for c, _, s in found):
+            found.append((category, "before", step))
+
+    def new(step: str) -> bool:
+        if event["tool"] != "Bash":
+            return before is None
+        return _outward_category({"tool": "Bash", "input": {"command": step}}, ctx) is None
+
+    hits = []
+    for category, kind, step in found:
+        action = _outward_action(ctx, mod, category, kind, kind != "before" and new(step))
+        if action != "allow":
+            hits.append((action, category, step))
+    if not hits:
+        return Decision(gate="outward")
+    action, category, step = max(hits, key=lambda hit: STRENGTH[hit[0]])
+    notify, options = _notify(ctx, "outward"), ["go ahead", "change it", "do not do it"]
+    reason = f"the call {_OUTWARD_NAMES[category]}"
+    parts = list(dict.fromkeys(hit[2] for hit in hits))
+    if len(parts) == 1:
+        return Decision(action, reason, notify, options, "outward", _ident("outward", step))
+    combined = _ident("outward", "\0".join(sorted(parts)))
+    return Decision(action, f"{reason}, among {len(parts)} things it sends out", notify, options, "outward", combined,
+                    [combined, *[_ident("outward", part) for part in parts]])
+
+
 def outward(event: dict, ctx) -> Decision:
+    if _sibling("stops").on(ctx.settings):
+        return _outward_stops(event, ctx)
     found = _outward_category(event, ctx)
     if not found:
         return Decision(gate="outward")
@@ -810,11 +946,17 @@ def _over_limit(mod, mdir, minutes, mode: str, notify: str, ctx) -> Decision:
 
 def mr(event: dict, ctx) -> Decision:
     """Who may merge, and what must be true first. Only a Bash command that merges is looked at (`mr.classify`
-    reads the text before anything runs); a check that cannot run never breaks a call."""
-    if event["tool"] != "Bash":
+    reads the text before anything runs); a check that cannot run never breaks a call.
+
+    While Autonomous Mode is on the gate also looks at tags, releases and publishing to a store or registry."""
+    auto = _sibling("stops").on(ctx.settings)
+    if event["tool"] != "Bash" and not auto:
         return Decision(gate="mr")
     try:
-        return _mr(event, ctx)
+        if not auto:
+            return _mr(event, ctx)
+        merged = _mr(event, ctx) if event["tool"] == "Bash" else Decision(gate="mr")
+        return _with_releases(merged, _releases(event, ctx), ctx)
     except Exception as exc:
         what = f"{type(exc).__name__}: {str(exc)[:200]}"
         try:
@@ -860,6 +1002,50 @@ def _mr(event: dict, ctx) -> Decision:
         return Decision("allow", verdict["reason"], _notify(ctx, "mr"), [], "mr", ident)
     return Decision(_stop(_mode(ctx, "mr"), "ask"), verdict["reason"], _notify(ctx, "mr"), verdict["options"], "mr",
                     ident)
+
+
+def _releases(event: dict, ctx) -> list:
+    """What a call releases that this gate is to stop or log, as (kind, step text). What another gate already asks
+    about is left to it, so that one yes is enough."""
+    mod = _sibling("stops")
+    raw = str(event["input"].get("command", "")) if event["tool"] == "Bash" else ""
+    try:
+        found = mod.releases(event, scrub_text(raw), _cwd(ctx))
+    except Exception:  # what cannot be read asks
+        found = [("merge", " ".join(raw.split()))]
+    stopping = ("ask", "enforce")
+    out = []
+    for kind, step in found:
+        if kind == "release_delete" and _mode(ctx, "destructive") in stopping \
+                and not (ctx.settings.get("gates.destructive.allow_in_worktree") and _in_worktree(ctx.project)):
+            continue
+        if kind == "registry" and _mode(ctx, "outward") in stopping \
+                and ctx.settings.get("gates.outward.publish") != "allow":
+            continue
+        out.append((kind, step))
+    return out
+
+
+def _with_releases(merged: Decision, found: list, ctx) -> Decision:
+    """The merge decision, with what the call also releases."""
+    if not found:
+        return merged
+    mod = _sibling("stops")
+    action = _stop(_mode(ctx, "mr"), "ask")
+    # with the stop unticked a release is logged; a merge whose checks cannot be read still asks
+    if not mod.ticked(ctx.settings, "merging") and not any(kind == "merge" for kind, _ in found) \
+            and STRENGTH[action] > STRENGTH["warn"]:
+        action = "warn"
+    what = "merges with checks that cannot be read" if any(k == "merge" for k, _ in found) else "releases something"
+    parts = sorted({step for _, step in found})
+    key = "\0".join(parts)
+    reason = f"the call {what} ({'; '.join(parts)})"
+    if STRENGTH[action] < STRENGTH[merged.action]:  # the merge decides; the release only adds to what it says
+        return Decision(merged.action, f"{merged.reason}; and {reason}", merged.notify, merged.options, "mr",
+                        merged.id, merged.covers)
+    if merged.action != "allow":  # one yes for the merge and the release together
+        key, reason = f"{merged.id}\0{key}", f"{merged.reason}; and {reason}"
+    return Decision(action, reason, _notify(ctx, "mr"), ["go ahead", "do not do it"], "mr", _ident("mr", key))
 
 
 def scope(event: dict, ctx) -> Decision:
@@ -1061,6 +1247,84 @@ def approval_from_question(tool_input: dict, tool_response, ctx) -> str | None:
     return None
 
 
+# ------------------------------------------------------------------ the release limit (Autonomous Mode)
+
+# Tools that start a session. A new stage is an Agent call for a stage agent; a new ticket is checked where it is
+# taken (`nest next`, `nest hand-over`), and the engine checks before each of its own stages.
+_SESSION_STARTS = ("start_session", "hand_off_to_session", "spawn_task")
+
+
+def _starts(event: dict) -> str:
+    """What a call starts that the release limit holds, or ""."""
+    tool = event["tool"]
+    if tool.startswith("mcp__") and tool.split("__")[-1] in _SESSION_STARTS:
+        return "a new session"
+    if tool == "Agent" and is_stage(event["input"].get("subagent_type")):
+        return "a new stage"
+    return ""
+
+
+_STAGE_PLUGINS = ("foundry:", "charter:", "orchestra:", "compass:", "atelier:")
+
+
+def is_stage(agent) -> bool:
+    """Whether an Agent call starts a stage of one of these plugins; a Digest reader is not one."""
+    name = str(agent or "")
+    return name.startswith(_STAGE_PLUGINS) and not name.startswith("foundry:digest")
+
+
+def release_check(what: str, ctx) -> Decision:
+    """The release's cost against Autonomous Mode's limit, before `what` starts. At the limit, or with a cost that
+    cannot be read: the spending stop ticked asks (a Budget gate at Block blocks), unticked logs and goes on. With the
+    mode off nothing is read."""
+    stops = _sibling("stops")
+    if not stops.on(ctx.settings):
+        return Decision(gate="budget")
+    ticked = stops.ticked(ctx.settings, "spending")
+    try:
+        mod = _sibling("release_budget")
+        found = mod.figures(ctx.data_dir, ctx.project)
+        if not found["at_limit"]:
+            return Decision(gate="budget")
+        said, start, limit = mod.words(found), found["since"], found["limit_usd"]
+    except Exception as exc:  # what cannot be read asks
+        said, start, limit = (f"the release's cost cannot be read ({type(exc).__name__}: {str(exc)[:200]}), which "
+                              "counts as at the limit"), "", ""
+    action = ("deny" if _mode(ctx, "budget") == "enforce" else "ask") if ticked else "warn"
+    ident = _ident("release", f"{ctx.project}\0{start}\0{limit}")
+    command = f'python3 "{Path(__file__).resolve().parents[1] / "orchestra.py"}" --data "{ctx.data_dir}" ' \
+              f'--project "{ctx.project}" autonomous'
+    reason = (f"release limit: {said}, so {what} does not start by itself; work already running finishes. The user "
+              f"can raise the limit (`{command} limit <dollars>`), start a new release (`{command} release start "
+              f"--name <name>`) or leave it")
+    if action == "warn":
+        reason = f"release limit: {said}; the spending stop is unticked, so {what} starts"
+    elif action == "ask" and _take_approval(ctx, ident):
+        return Decision("allow", f"{reason} (approved)", _notify(ctx, "budget"), [], "budget", ident)
+    return Decision(action, reason, _notify(ctx, "budget"), ["start it anyway", "raise the limit", "do not start it"],
+                    "budget", ident)
+
+
+def release_stop(data_dir, project, settings: dict, what: str, session: str = "") -> str:
+    """For what starts outside a tool call (a ticket, an engine stage): why `what` does not start, or "" to go on.
+    What it decides is logged like any gate's decision."""
+    if switched_off(settings) or not _sibling("stops").on(settings):
+        return ""
+    ctx = argparse.Namespace(settings=settings, data_dir=Path(data_dir), project=Path(project),
+                             session=session or "unknown", nested=False)
+    decision = release_check(what, ctx)
+    try:
+        record(decision, {"tool": "start", "input": {"command": what}}, ctx)
+    except Exception:
+        _sibling("notices").add("failed:release-log", "Orchestra could not log a release limit decision.")
+    if decision.action not in ("ask", "deny"):
+        return ""
+    if decision.action == "deny":
+        return f"{decision.reason}. The Budget gate is at Block, so no yes lifts it"
+    return (f"{decision.reason}. Ask the user, with `gate call {decision.id}` in the question (options: Approve once, "
+            f"Approve for this run, Do not run it), or they send: approve {decision.id}")
+
+
 def check(event: dict, ctx) -> Decision:
     """Run every built gate on one tool call, record what they decided, and return the strongest decision."""
     if event["tool"] == "AskUserQuestion" and _prefilled(event.get("input")):
@@ -1090,6 +1354,12 @@ def check(event: dict, ctx) -> Decision:
         record(decision, event, ctx)
         if STRENGTH[decision.action] > STRENGTH[strongest.action]:
             strongest = decision
+    if _starts(event):  # last: a yes to it is used up only when the call may run
+        if strongest.action not in ("ask", "deny"):
+            decision = release_check(_starts(event), ctx)
+            record(decision, event, ctx)
+            if STRENGTH[decision.action] > STRENGTH[strongest.action]:
+                strongest = decision
     return strongest
 
 

@@ -62,6 +62,11 @@ def lead(plugin: str) -> str:
     return f"{plugin_title(plugin)} Lead"
 
 
+def spare(plugin: str, number: int = 1) -> str:
+    """The title of a Drafter that has no job yet."""
+    return f"{plugin_title(plugin)} Drafter - spare" + (f" {number}" if number > 1 else "")
+
+
 def drafter(plugin: str, subject, activity: str, number: int = 1, attempt: int = 1, moved_up: bool = False) -> str:
     """A Drafter's title. `subject` is the ticket or short name: the only part cut to keep within MAX_TITLE."""
     word = activity_word(plugin, activity)

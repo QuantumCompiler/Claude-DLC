@@ -830,6 +830,25 @@ def plan_limit_stop(state: dict, settings: dict | None, data_dir: Path) -> bool:
         return False
 
 
+def release_limit_stop(state: dict, settings: dict | None, data_dir: Path) -> bool:
+    """For Orchestra's own runner: end the run before its next stage when Autonomous Mode's release limit holds it
+    (the stage that just ran has finished). A run the session relays is held at its Agent call instead, so a yes is
+    asked for once. The outcome starts with `release-limit:`. True when the run was ended."""
+    nxt = state.get("next") or {}
+    if settings is None or state.get("done") or not (nxt.get("agent") or nxt.get("qa")
+                                                     or nxt.get("persona_gate") is not None):
+        return False
+    from . import gates  # late: only the mode needs it
+
+    why = gates.release_stop(data_dir, state.get("project") or ".", settings, "a new stage", state.get("session", ""))
+    if not why:
+        return False
+    if state.get("pending_agent"):
+        give_back_pending(state)
+    _finish(state, f"release-limit: {why}")
+    return True
+
+
 def escalation_stop(state: dict, settings: dict | None, data_dir: Path) -> bool:
     """The Escalation gate, before the step-up to the session's model: end the run when the gate does not allow the
     step-up (outcome starts `escalation:`), or turn on this run's confirm_step_up (`ask_above`). Never raises;

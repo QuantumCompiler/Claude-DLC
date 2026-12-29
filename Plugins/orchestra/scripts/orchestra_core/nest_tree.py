@@ -380,6 +380,16 @@ def _read_jobs(data_dir: Path, only, unread: list) -> list:
     return found
 
 
+def _spares(data_dir: Path, key: str, plugin: str, unread: list) -> list:
+    """The spares with no job beside one jobs file, as job entries; a file that cannot be read is named in `unread`."""
+    path = data_dir / "leads" / key / plugin / "spares.jsonl"
+    try:
+        return nest.spare_entries(data_dir, path)
+    except (nest.NestError, OSError):
+        unread.append(str(path))
+        return []
+
+
 def _has_lead(record: dict) -> bool:
     return bool(record.get("lead") or record.get("lead_cli"))
 
@@ -603,7 +613,8 @@ def tree(data_dir, only: str | None = None, app_dir: Path | None = None, project
     data_dir = Path(data_dir)
     unread: list = []
     made = _Tree(data_dir, app_dir)
-    read = _read_jobs(data_dir, only, unread)
+    read = [(key, plugin, jobs + _spares(data_dir, key, plugin, unread))
+            for key, plugin, jobs in _read_jobs(data_dir, only, unread)]
     made.handed = _handed([job for _, _, jobs in read for job in jobs])
     for key, plugin, jobs in read:
         made.add(key, plugin, jobs)
