@@ -975,7 +975,7 @@ class Nest:
             "an accepted one, with `hand-over`, on a new branch from the current base: no start is needed.", "",
             "Jobs:", *self._job_lines(added), "", *self._words_lines(words), "",
             "Permissions: those of your brief; this message allows nothing new. Before merging a job they do not "
-            "cover, ask the Conductor."]))
+            "cover, ask the Conductor.", *self._choice_lines()]))
         return 0
 
     @staticmethod
@@ -1042,11 +1042,18 @@ class Nest:
         ]
         lines += [*self._job_lines(jobs), "", *self._words_lines(words), "", "Permissions:"]
         lines += [f"- {p}" for p in permissions] or ["None: merge nothing."]
-        lines += ["", self._drafters_line(jobs)]
+        lines += ["", self._drafters_line(jobs), *self._choice_lines()]
         command = f'python3 "{COMMAND}" --data "{self.data_dir}" --project "{self.project}" nest'
         lines += ["", f"Handover file: {store.handover_file}", f"Jobs file: {store.jobs_file}",
                   f"Command prefix: {command}"]
         return "\n".join(lines)
+
+    def _choice_lines(self) -> list:
+        """What a Lead is told about choices: nothing unless Autonomous Mode is on for the project."""
+        from . import autonomous  # late: only a brief and added jobs need it
+
+        rule = autonomous.choice_rule(self.data_dir, self.project)
+        return ["", rule] if rule else []
 
     def _drafters_line(self, jobs: list) -> str:
         """The Drafters a briefed Lead opens on its first turn; NestError when that would be none. With

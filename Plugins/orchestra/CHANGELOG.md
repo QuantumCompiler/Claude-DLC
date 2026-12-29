@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.118.0
+
+- **Agents decide clear choices and list them.** While Autonomous Mode is on, an agent takes the recommended option of a choice whose others have no lasting cost, and records it with `autonomous choice add`: what, the other options, why and the ticket. `autonomous choice list` shows them.
+- A Lead's brief, the Conductor's rules and a conducted session's brief carry the rule while the mode is on. A choice with no clear best answer, or one that changes people's saved data, still comes to you, and a choice is never a yes to a gate. With the mode off, briefs are as before.
+
 ## 0.117.0
 
 - **The four stops of Autonomous Mode.** While the mode is on, the gates recognise what each stop names: permanent deletes, force pushes and writing over work saved nowhere else; publishing publicly, to a registry or to the App Store or TestFlight, posting or messaging as you, and other repositories; merges, tags and repository releases. A ticked stop asks; an unticked one lets the action run and logs it, and unticked merging keeps the Merging gate's own rules.

@@ -11,7 +11,11 @@ trusted for a project that the mode was used on, every stop is held and none is 
 Turning the mode on, unticking a stop, raising the limit and turning it off where that lets more through need the
 user's yes: from their own terminal, or recorded from their message or answer like any gate's yes, once.
 
-`orchestra.py autonomous status | plan | on | off | tick <stop> | untick <stop> | limit <dollars>`.
+While the mode is on, an agent decides a clear choice itself and records it (`choice_rule` says which). The choices are
+entries of the same record, added to and never changed; `choices` reads them.
+
+`orchestra.py autonomous status | plan | on | off | tick <stop> | untick <stop> | limit <dollars>`,
+`orchestra.py autonomous choice add --file <json> | choice list`.
 
 Standard library only. No model calls.
 """
@@ -35,7 +39,9 @@ STOP_GATES = {"spending": ("budget",), "irreversible": ("destructive",), "outwar
 _GATE_NAMES = {"budget": "Budget", "destructive": "Destructive", "outward": "Outward", "mr": "Merging"}
 DEFAULT_LIMIT = 50  # whole dollars a release
 SOURCE = "autonomous mode"
-ACTIONS = ("status", "plan", "on", "off", "tick", "untick", "limit")
+ACTIONS = ("status", "plan", "on", "off", "tick", "untick", "limit", "choice")
+COMMAND = Path(__file__).resolve().parents[1] / "orchestra.py"
+CHOICE_KEYS = ("t", "project", "ticket", "chosen", "others", "why", "session", "app_session")
 
 # Keys `overlay` adds to the values in effect, for what a gate's mode alone cannot say. They are not settings.
 MERGE_LIFTED = "autonomous.merge_lifted"  # merging unticked: who may merge is not asked; the merge checks still are
@@ -313,20 +319,122 @@ def _write(data_dir, project, target: State, how: str, session: str) -> None:
     notices.add(f"autonomous:{entry['n']}", f"Orchestra: Autonomous Mode is now {_words(target)}.")
 
 
-def run(data_dir, project, action: str, value=None, stops=None, limit=None, environ=None) -> tuple[int, str]:
+def _on_for(data_dir, project) -> bool:
+    mode = state(data_dir, project)
+    return mode.on and mode.trusted
+
+
+def choice_rule(data_dir, project) -> str:
+    """What a Lead, a Conductor and a conducted session are told about choices while the mode is on; "" otherwise."""
+    if not _on_for(data_dir, project):
+        return ""
+    command = f'python3 "{COMMAND}" --data "{data_dir}" --project "{project}" autonomous'
+    return "\n".join([
+        "Autonomous Mode is on for this project. Choices:",
+        "- Decide one yourself only where you would have marked one option recommended and the others have no lasting "
+        "cost: take that option, carry on and record it. This replaces asking about that choice.",
+        "- A choice with no clear best answer, or one that changes people's saved data, goes to the user, the way your "
+        "other questions do.",
+        "- A gate that stops a call still asks. A choice is never a yes to a gate, and recording one records no yes.",
+        f"- Record: `{command} choice add --file <a JSON file in your scratch folder>`, holding "
+        '{"chosen": "...", "others": ["..."], "why": "...", "ticket": "<ticket or job id>"}. List: '
+        f"`{command} choice list`.",
+        "- The user reverses a choice by sending you the words. That is new work (a new pull request if the first was "
+        "merged), not an undo.",
+        f"- This holds only while `{command} status` says the mode is on.",
+    ])
+
+
+def _text_of(given: dict, key: str) -> str:
+    value = given.get(key)
+    if type(value) is int:
+        value = str(value)
+    if not isinstance(value, str) or not value.strip():
+        raise Refused(f"a choice needs {key!r}, as text")
+    return value.strip()
+
+
+def add_choice(data_dir, project, given: dict, environ) -> dict:
+    """Add one choice to the record. Only while the mode is on; it is never a yes to anything."""
+    if not _on_for(data_dir, project):
+        raise Refused("Autonomous Mode is not on for this project, so no choice is decided for the user: ask them")
+    if not isinstance(given, dict):
+        raise Refused("a choice is a JSON object with chosen, others, why and ticket")
+    others = given.get("others")
+    if not (isinstance(others, list) and others and all(isinstance(o, str) and o.strip() for o in others)):
+        raise Refused("a choice needs 'others', the other options, as a list of text")
+    chosen, why, ticket = (_text_of(given, key) for key in ("chosen", "why", "ticket"))
+    key, common = _who(project)
+    with approvals.locked(data_dir) as (_, add):
+        return add({"kind": "choice", "key": key, "common": common, "project": str(Path(project).resolve()),
+                    "ticket": ticket, "chosen": chosen, "others": [o.strip() for o in others], "why": why,
+                    "session": environ.get("CLAUDE_CODE_SESSION_ID", ""),
+                    "app_session": environ.get("CLAUDE_CODE_HOST_SESSION_ID", "")})
+
+
+def choices(data_dir, project=None) -> list[dict]:
+    """The recorded choices, oldest first, of one project or of all (`project` None), each a plain dict with the keys of
+    CHOICE_KEYS. Reads only, the records set aside included; a line that is not as Orchestra wrote it is left out."""
+    folder = approvals.folder(data_dir)
+    key, common = _who(project) if project is not None else (None, None)
+    found, seen = [], set()
+    for path in [*sorted(folder.glob("log.broken-*.jsonl")), folder / "log.jsonl"]:
+        try:
+            lines = _text(path).splitlines()
+        except (OSError, ValueError):
+            continue
+        for line in lines:
+            try:
+                entry = json.loads(line)
+                if entry.get("kind") != "choice" or entry["hash"] != approvals._hash(entry) or entry["hash"] in seen:
+                    continue
+                if project is not None and entry.get("common") != common and entry.get("key") != key:
+                    continue
+                one = {name: entry[name] for name in CHOICE_KEYS}
+            except (ValueError, KeyError, TypeError, AttributeError):
+                continue
+            seen.add(entry["hash"])
+            found.append(one)
+    return found
+
+
+def _choice(data_dir, project, value, file, environ) -> tuple[int, str]:
+    if value == "list":
+        lines = []
+        for one in choices(data_dir, project):
+            lines.append(f"- {one['t']} ticket {one['ticket']}: {one['chosen']} (other options: "
+                         f"{'; '.join(one['others'])}). Why: {one['why']}")
+        return 0, "\n".join(lines) or "No choices are recorded for this project."
+    if value != "add":
+        raise Refused("use choice add --file <json>, or choice list")
+    if not file:
+        raise Refused("choice add takes --file, a JSON file with chosen, others, why and ticket")
+    try:
+        given = json.loads(Path(file).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise Refused(f"{file} cannot be read ({exc})") from None
+    entry = add_choice(data_dir, project, given, environ)
+    return 0, f"Recorded the choice: {entry['chosen']} (ticket {entry['ticket']})."
+
+
+def run(data_dir, project, action: str, value=None, stops=None, limit=None, environ=None,
+        file=None) -> tuple[int, str]:
     """One `autonomous` command: (exit code, what to print)."""
     from . import gates
 
     environ = os.environ if environ is None else environ
     data_dir, project = Path(data_dir), Path(project)
     try:
+        if action == "choice":
+            return _choice(data_dir, project, value, file, environ)
         loaded = _saved(data_dir, project)
         current = state(data_dir, project)
         if action == "status":
             lost = "" if current.trusted else (
                 "The record of your yeses cannot be trusted for this project, so every stop is held. Turn the mode on "
                 "or off again to record it anew.\n")
-            return 0, lost + summary(loaded, current)
+            rule = choice_rule(data_dir, project)
+            return 0, lost + summary(loaded, current) + (f"\n\n{rule}" if rule else "")
         target = _target(action, current, value, stops, limit)
         if action == "plan":
             return 0, "If turned on:\n" + summary(loaded, target) + "\nNothing was changed."
@@ -360,6 +468,7 @@ def run(data_dir, project, action: str, value=None, stops=None, limit=None, envi
         done = summary(loaded, target) if target.on else (
             "Autonomous Mode is off: your saved gates decide again from the next action. Nothing new starts by "
             "itself.")
-        return 0, done
+        rule = choice_rule(data_dir, project)
+        return 0, done + (f"\n\n{rule}" if rule else "")
     except Refused as exc:
         return 1, f"Autonomous Mode: {exc}. Nothing was changed."
