@@ -1,8 +1,14 @@
 # Changelog
 
-## 0.116.1
+## 0.117.1
 
 - **The app is built with Ink 0.17.1,** which changes links drawn by Markdown. Orchestra's pages do not use Markdown, so nothing you see changes.
+
+## 0.117.0
+
+- **The four stops of Autonomous Mode.** While the mode is on, the gates recognise what each stop names: permanent deletes, force pushes and writing over work saved nowhere else; publishing publicly, to a registry or to the App Store or TestFlight, posting or messaging as you, and other repositories; merges, tags and repository releases. A ticked stop asks; an unticked one lets the action run and logs it, and unticked merging keeps the Merging gate's own rules.
+- A store or package registry asks with either "leaves your control" or "merging and releasing" ticked. Opening a pull request in your own repository is not posting. The two stops now work separately.
+- Turning the mode off takes your yes. While it is on, the gates recognise each step of a command, and everything they recognise without it. With the mode off, every gate decides as before.
 
 ## 0.116.0
 

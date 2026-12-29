@@ -517,11 +517,21 @@ A switch for one project, so agents wait for you only at the stops you choose. I
 | Leaves your control | `outward` | Outward |
 | Merging and releasing | `merging` | Merging |
 
-A ticked stop holds its gate at Ask at least, and a gate at Block stays Block. An unticked stop lowers Ask to Warn (the action runs and is logged); Off and Block stay as you saved them. Unticked merging keeps the Merging gate's own rules: only the question of who may merge is dropped, and a merge whose checks are not met still asks. A release also passes the Outward gate, so that gate is lowered only when both "leaves your control" and "merging and releasing" are unticked. Other gates act as saved. Your saved gate settings are never changed, and the Settings and Gates pages keep showing them.
+A ticked stop holds its gate at Ask at least, and a gate at Block stays Block. An unticked stop lowers Ask to Warn (the action runs and is logged); Off and Block stay as you saved them. Unticked merging keeps the Merging gate's own rules: only the question of who may merge is dropped, and a merge whose checks are not met still asks. Other gates act as saved, and an Ask from one of them waits for you. Your saved gate settings are never changed, and the Settings and Gates pages keep showing them.
+
+**What each stop names.** While the mode is on, the gates recognise more than they do otherwise, and where a gate cannot tell which kind an action is, it asks.
+
+| Stop | What waits when it is ticked |
+| --- | --- |
+| Can't be undone | Permanent deletes, force pushes and remote deletes, and writing over work saved nowhere else (uncommitted, untracked or ignored) |
+| Leaves your control | Publishing to a public place, a package registry, the App Store or TestFlight; posting or messaging as you; other repositories and machines |
+| Merging and releasing | Merges, tags, repository releases, and publishing to a store or package registry |
+
+A store or package registry falls under two stops, and either one asks. Opening a pull request in your own repository (its only remote is `origin`) is not posting; comments and issues are. With a stop unticked, such an action runs and is logged, and unticked merging still follows the Merging gate's own rules. While the mode is on, everything the gates recognise without it is still recognised, except that opening a pull request in your own repository is not posting.
 
 **The release limit** ($50 a release unless you say otherwise) is kept and shown. Orchestra does not yet total a release's cost or stop at it.
 
-**Only you can loosen it.** Turning it on, unticking a stop and raising the limit need your yes: your message, your answer to a session's question, or your own terminal (the command typed there, with its input and output not redirected). Turning it off can need a yes too, when your saved gates would let more through than the mode does (for example, with the default settings, the worktree allowance of the Destructive gate comes back). Before the yes you are shown what runs without asking and what still asks. Every change is listed with your yeses on the Gates page.
+**Only you can loosen it.** Turning it on, unticking a stop and raising the limit need your yes: your message, your answer to a session's question, or your own terminal (the command typed there, with its input and output not redirected). Turning it off needs your yes too, given the same way. Before the yes you are shown what runs without asking and what still asks. Every change is listed with your yeses on the Gates page.
 
 `autonomous status | plan | on [--stops spending,merging|none] [--limit 50] | off | tick <stop> | untick <stop> | limit <dollars>`. The mode is kept in Orchestra's record of your yeses in the data folder, not in the project. Worktrees of one repository share it; a separate clone of it is only ever held more tightly until you turn it on there. If that record cannot be trusted, every stop is held until you turn the mode on or off again.
 
