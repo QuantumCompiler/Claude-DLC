@@ -98,7 +98,7 @@ A bigger Atelier, after Compass. Build order: the `design` verb (82), mockups (8
 
 ## Plugin pages 1.0
 
-state: open
+state: shipped
 
 Fuller hub pages, after Product 1.0 and Atelier 1.1: Compass's specs, research and roadmap (92), and Atelier's designs and mockups to choose between (93). Charter's page shows what is being worked on now (127).
 

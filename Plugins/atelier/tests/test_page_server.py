@@ -242,14 +242,7 @@ class Requests(Base):
         self.assertIn('not built', out['error'])
 
 
-class Modes(Base):
-    def test_without_a_mode_the_page_needs_the_link(self):
-        self.start([])
-        self.assertIn(f'?t={self.token}', self.url)
-        self.assertNotIn(self.token, self.ask('/', token='')[2].decode())
-        self.assertNotIn(self.token, self.ask('/?t=wrong', token='')[2].decode())
-        self.assertIn(self.token, self.ask(f'/?t={self.token}', token='')[2].decode())
-
+class Modes(Base):  # the mode without a flag, the app on its own: test_address.py
     def test_here_is_the_given_folder(self):
         self.start(['--preview', '0', '--cwd', str(self.root)])
         self.assertEqual(self.get('/api/projects')[1]['projects'][0]['key'], 'here')

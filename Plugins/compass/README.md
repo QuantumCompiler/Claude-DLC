@@ -7,19 +7,25 @@ manifest).
 
 ## Status
 
-Version 1.11.0 has eight jobs: **write a spec from an idea**, **review a spec**, **research a topic**, **digest feedback
+Version 1.12.0 has eight jobs: **write a spec from an idea**, **review a spec**, **research a topic**, **digest feedback
 files**, **strategy and roadmap**, **launch** (release notes and an announcement draft), **results** and **idea to
 results**, the flow that runs them in turn.
 
 ## The page
 
-Compass has its own page in the hub, with five views of the project picked there: **Specs** (each with its last review),
-**Research** (with its sources), **Feedback** (the digests), **Strategy** (with the priorities and the roadmap) and
-**Launch** (release notes, announcements and results). It only reads: it starts no job and writes nothing in a project.
+Compass has its own page in the hub, with five views of the project picked there: **Feedback** (the digests), **Launch**
+(release notes, announcements and results), **Research** (with its sources), **Specs** (each with its last review) and
+**Strategy** (with the priorities and the roadmap). It only reads: it starts no job and writes nothing in a project.
 The version, the commands and the routines are not on it; `/compass:info` prints them.
 
-To preview it outside the hub, run this from the repository's root and open the address it prints (until you stop it, any
-program on this computer can read what the page shows):
+To open it on its own, run `/compass:info open`. The first open in each browser goes through a one-time link that hands
+the page its key; after that the short address, `http://127.0.0.1:47832/compass`, works in that browser, also in later
+sessions. The port and key are kept in `app.json` in the plugin data folder, readable by you only. If something else
+holds the port, the app takes a free one and says so.
+
+To preview it outside the hub, run this from the repository's root and open the address it prints, `/compass` on that
+port (until you stop it, any program on this computer can read what the page shows; its key is its own, not the lasting
+one, and it cannot use the app's port):
 
 ```bash
 python3 Plugins/compass/scripts/page_server.py --preview 47826
@@ -33,7 +39,7 @@ Add `--sample` for a made-up project instead of your own.
 | --- | --- |
 | `/compass:run` | Write or review a spec, research a topic, digest feedback files, weigh ideas against the goals, draft release notes or report results, or take an idea to results. Bare: asks which of the eight |
 | `/compass:create` | Change Compass's routines, the spec format or the docs paths for this project |
-| `/compass:info` | Prints the version, commands and routines, the specs Compass wrote and whether Orchestra can run it, then ends |
+| `/compass:info` | Prints the version, commands and routines, the specs Compass wrote and whether Orchestra can run it, then ends. `open`: opens the app |
 
 ## The spec
 

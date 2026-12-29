@@ -1,11 +1,11 @@
 {
  "plugin": "0.7.0",
- "commit": "8cb78375cebff27d369dd31211b00de83e819ca6",
- "sources": "cbcf260c623969440bf0df53540586f79c866d31a3db72026e929e19b49ec945",
+ "commit": "baca207e9e87b84008b8d2ea1939df9f20225f47",
+ "sources": "7328df8881b55d33bfc003fcb5439b7826b9f9a055a71bb98a1fa3c1da652d9e",
  "summary": {
-  "closed": 109,
+  "closed": 110,
   "total": 127,
-  "building": "Plugin pages 1.0",
+  "building": "Foundry QA 1.0",
   "needs_you": 0
  },
  "files": [

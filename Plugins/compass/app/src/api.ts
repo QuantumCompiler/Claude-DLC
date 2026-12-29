@@ -1,6 +1,36 @@
 import { useEffect, useState } from 'react'
 
-export const TOKEN = document.querySelector<HTMLMetaElement>('meta[name=token]')?.content ?? ''
+/** Where the page keeps the key it was handed: storage only this address's own pages can read. A cookie would be
+    sent to every port of this computer. Not 'page-key' or 'orchestra-key': a framed page shares the hub's storage. */
+const STORE = 'compass-key'
+const meta = (name: string): string => document.querySelector<HTMLMetaElement>(`meta[name=${name}]`)?.content ?? ''
+
+/** Whether this load was opened by a link that hands over the key. */
+export const LINKED = meta('keep') === '1'
+
+/** The key this load was given, else the kept one. A framed page or a preview's is given one and stores nothing. */
+function key(): string {
+  const given = meta('token')
+  try {
+    if (!given) return localStorage.getItem(STORE) ?? ''
+    if (LINKED) {
+      localStorage.setItem(STORE, given)
+      history.replaceState(null, '', '/compass' + location.hash)
+    }
+  } catch { /* storage refused: the page works until it is reloaded */ }
+  return given
+}
+
+export const TOKEN = key()
+
+/** The kept key no longer works: drop it and load again, which says how to get a new one. */
+function forget(): void {
+  try {
+    if (localStorage.getItem(STORE) !== TOKEN) return
+    localStorage.removeItem(STORE)
+    location.reload()
+  } catch { /* storage refused */ }
+}
 
 /** A call to the page server: the token on every call, a JSON `{error}` as the message. */
 export async function api<T>(path: string, signal?: AbortSignal): Promise<T> {
@@ -11,6 +41,7 @@ export async function api<T>(path: string, signal?: AbortSignal): Promise<T> {
   } catch {
     throw new Error('status ' + r.status)
   }
+  if (r.status === 403 && body.error === 'forbidden' && TOKEN) forget()
   if (!r.ok) throw new Error(body.error || 'status ' + r.status)
   return body
 }

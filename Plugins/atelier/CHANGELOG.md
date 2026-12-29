@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.0
+
+- **The page has a short, lasting address**, `http://127.0.0.1:47831/atelier`, when opened on its own with `/atelier:info open`. The first open in a browser uses a one-time link that sets the key; no address carries the key. In the hub, nothing changes.
+
 ## 1.8.0
 
 - **The hub shows Atelier's own page**, in place of the simple one: Designs, Flows, Reviews and Ink drift, read only. The version and routines are in `/atelier:info`.
