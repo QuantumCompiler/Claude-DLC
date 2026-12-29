@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { BarList, Card, CollapsibleSection, DataTable, EmptyState, Grid, Mono, PageHeader, plural, Segmented, Stack, StackedColumns, StatCard, Table, formatDay, formatTokens as tokens } from '@ink/react'
+import { BarList, Card, CollapsibleSection, DataTable, EmptyState, Grid, Mono, PageHeader, ProjectName, Segmented, Stack, StackedColumns, StatCard, Table, formatDay, formatTokens as tokens, plural } from '@ink/react'
 import type { Column, DataColumn, DataSort } from '@ink/react'
 import { Loader } from '../Loader'
 import { usePoll, useScoped } from '../lib'
@@ -12,7 +12,6 @@ import {
   modelCount, modelName, projectName, seriesFor, splitRecent, startOf, startedAt, totalTokens, usageTokens, estMark,
 } from './costsView'
 import type { Session, Unit } from './costsView'
-import { ProjectName } from '../ProjectName'
 import { useMark, useProjectWords } from '../marked'
 import m from '../marked.module.css'
 

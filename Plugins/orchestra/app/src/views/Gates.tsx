@@ -1,10 +1,9 @@
 import { useContext, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ActionBar, Badge, Banner, Button, Card, CollapsibleSection, Mono, PageHeader, Progress, Segmented, TextField, Toggle } from '@ink/react'
+import { ActionBar, Badge, Banner, Button, Card, CollapsibleSection, Mono, PageHeader, Progress, ProjectName, Segmented, TextField, Toggle } from '@ink/react'
 import type { SegmentedOption } from '@ink/react'
 import { get, post } from '../api'
 import { Project, usePoll } from '../lib'
-import { ProjectName } from '../ProjectName'
 import { Autonomous, MARK } from '../marked'
 import s from './Gates.module.css'
 

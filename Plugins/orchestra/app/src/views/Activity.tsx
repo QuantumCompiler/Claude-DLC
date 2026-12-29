@@ -1,10 +1,9 @@
 import { useMemo, useState } from 'react'
-import { Badge, BarList, Card, CollapsibleSection, DataTable, EmptyState, Grid, Mono, PageHeader, Stack, StackedColumns, StatCard, barRows, dayColumns, formatDay, plural, topSeries } from '@ink/react'
+import { Badge, BarList, Card, CollapsibleSection, DataTable, EmptyState, Grid, Mono, PageHeader, ProjectName, Stack, StackedColumns, StatCard, barRows, dayColumns, formatDay, plural, topSeries } from '@ink/react'
 import type { DataColumn, DataSort } from '@ink/react'
 import { Loader } from '../Loader'
 import { usePoll, useScoped } from '../lib'
 import { dateOf, dayKey, splitToday } from './dayList'
-import { ProjectName } from '../ProjectName'
 import { useMark, useProjectWords } from '../marked'
 import m from '../marked.module.css'
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.5
+
+- The copy of Ink is 0.18.0: it adds `ProjectName`, a project's name with its mark, which Charter does not use yet, so nothing behaves differently.
+
 ## 0.7.4
 
 - Carries Ink 0.17.1. It changes links drawn by Ink's Markdown, which Charter does not use, so nothing behaves differently.

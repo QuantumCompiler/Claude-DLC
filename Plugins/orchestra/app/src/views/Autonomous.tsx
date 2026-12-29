@@ -1,9 +1,8 @@
 import { useState } from 'react'
-import { Badge, Banner, Button, Card, CollapsibleSection, EmptyState, Grid, PageHeader, Progress, StatCard, Toggle } from '@ink/react'
+import { Badge, Banner, Button, Card, CollapsibleSection, EmptyState, Grid, PageHeader, Progress, ProjectName, StatCard, Toggle } from '@ink/react'
 import { post } from '../api'
 import { usePoll, when } from '../lib'
 import { errorText } from '../errorText'
-import { ProjectName } from '../ProjectName'
 import { MARK, useMark } from '../marked'
 import s from './Autonomous.module.css'
 

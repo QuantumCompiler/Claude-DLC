@@ -1,4 +1,4 @@
-import { Badge, Banner, Button, Card, EmptyState, Grid, Mono, PageHeader, Section, Stack, StatCard } from '@ink/react'
+import { Badge, Banner, Button, Card, EmptyState, Grid, Mono, PageHeader, ProjectName, Section, Stack, StatCard } from '@ink/react'
 import type { Tone } from '@ink/react'
 import type { HubData, Plugin } from '../hub'
 import { usePoll, useScoped, when } from '../lib'
@@ -6,7 +6,6 @@ import { errorText } from '../errorText'
 import { Loader } from '../Loader'
 import { AtlasCard } from '../AtlasCard'
 import { AtlasViewer } from './AtlasViewer'
-import { ProjectName } from '../ProjectName'
 import { useMark, useProjectWords } from '../marked'
 import { dateOf, newest, newestFirst } from './dayList'
 
