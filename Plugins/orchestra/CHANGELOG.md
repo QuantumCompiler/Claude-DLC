@@ -6,6 +6,10 @@
 - **Spares** (`nest spare`). A spare has no file area and can edit nothing until `nest hand-over` gives it a job, after the checks a new Drafter's worktree and a hand-over pass. A job added later goes to a free Drafter, spare or accepted, with no start. With `nest.keep_drafters` on, spares are opened besides the jobs' own Drafters and take one job each. No context figure or number of jobs retires a spare by default.
 - **A Lead with no Drafter left** that is refused a start says so to the conductor, which asks you one question with a button, and may replace a Lead that never had a Drafter.
 
+## 0.115.1
+
+- **The app is built with Ink 0.17.0,** where Markdown draws nested bullets nested instead of flat. Orchestra's pages do not use Markdown, so nothing you see changes.
+
 ## 0.115.0
 
 - **Autonomous Mode, per project** (`orchestra.py autonomous`, or ask through `/orchestra:create`). Four stops, all ticked at first: spending over a limit, can't be undone, leaves your control, merging and releasing. A ticked stop holds its gate at Ask at least; an unticked one lowers Ask to Warn. Saved gate settings are never changed. It is off until you turn it on; turning it on, unticking a stop, raising the limit, and turning it off where that lets more through need your yes, and each change is kept in the record of your yeses.
