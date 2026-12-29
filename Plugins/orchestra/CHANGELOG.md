@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.114.0
+
+- **A change in the main checkout pauses a nested job instead of stopping it.** The refusal names the files, and the job goes on only after your yes, given like any other and then `nest resume --job`. The files as they are then become the new starting point; if one changes again, you are asked again. A change outside the area in the Drafter's own worktree still stops the job.
+- **Finished Drafters are archived, not deleted.** `nest drafters` lists the sessions to archive, and keeps those that can take the next job; nothing is deleted unless you ask. A Drafter's folder the app reuses is now taken when the earlier session is archived, as well as when it is deleted. With `nest.keep_drafters` (off by default; a project can turn it on) finished Drafters are left open, and each new job gets a new Drafter instead of a hand-over.
+- **One lasting Lead per plugin.** A Lead is not archived when its jobs are done; new work reaches it with `add-jobs`, and it reads its handover again after the app compacts its session. While the Lead is there, `lead-brief` records nothing and says to use `add-jobs`.
+- **New defaults:** `nest.lead_refresh_percent` is 100 (was 60) and `nest.batch_max_jobs` is 50 (was 8), so no context figure stops a Lead or a Drafter and a Lead takes many more jobs. Both can be lowered.
+- **Leads and the Conductor:** a Lead reports in the last message of its turn; the Conductor leaves a Lead idle for 10 minutes before messaging it, starts the next Lead without asking where the app allows it and you asked for the work to go on, and names the order in which two Leads' pull requests merge. A Lead edits a project's `.claude` skills, routines and `atlas.json` itself when a job you approved includes them.
+
 ## 0.113.0
 
 - **The Gates page is new.** One row a gate in four groups, with a switch for Off, Warn, Ask and Block and a line saying what that mode does; counts on top; a project's asks to loosen above the list; each gate's settings open under its row, rare ones under "Rarely used"; the save bar shows only when something changed; "Your yeses" and "Recent decisions" are folded below. A gate that can stop a call says what runs while it is off or only warns. No gate, default, stored setting or server behaviour changes.
