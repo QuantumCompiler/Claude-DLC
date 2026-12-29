@@ -5,6 +5,7 @@
 - **A short, lasting address for the app opened on its own:** `http://127.0.0.1:47832/compass`. Run `/compass:info open`: the first open in each browser goes through a one-time link, and after that the short address works there, also in later sessions. The key is no longer in the address.
 - A bare `page_server.py` now needs a data folder (`--data` or `CLAUDE_PLUGIN_DATA`) and no longer prints the key.
 - A preview is at `/compass`. The page in the hub works as before.
+- The tabs are in alphabetical order, here and in the hub: Feedback, Launch, Research, Specs, Strategy. Compass still opens on Specs.
 
 ## 1.11.0
 

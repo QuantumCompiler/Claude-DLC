@@ -13,9 +13,9 @@ results**, the flow that runs them in turn.
 
 ## The page
 
-Compass has its own page in the hub, with five views of the project picked there: **Specs** (each with its last review),
-**Research** (with its sources), **Feedback** (the digests), **Strategy** (with the priorities and the roadmap) and
-**Launch** (release notes, announcements and results). It only reads: it starts no job and writes nothing in a project.
+Compass has its own page in the hub, with five views of the project picked there: **Feedback** (the digests), **Launch**
+(release notes, announcements and results), **Research** (with its sources), **Specs** (each with its last review) and
+**Strategy** (with the priorities and the roadmap). It only reads: it starts no job and writes nothing in a project.
 The version, the commands and the routines are not on it; `/compass:info` prints them.
 
 To open it on its own, run `/compass:info open`. The first open in each browser goes through a one-time link that hands

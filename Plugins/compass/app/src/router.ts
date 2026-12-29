@@ -3,6 +3,19 @@ import { EMBEDDED, inHash } from './project'
 
 export interface Route { view: string; id: string }
 
+/** Framed, an address that names no view is made to say `specs`, keeping `?project=` and adding no history entry: the
+ *  hub follows the frame's address, and with no view it would mark the first tab. */
+function nameView(): void {
+  const m = location.hash.match(/^#?\/?(\?.*)?$/)
+  if (m) location.replace(`#/specs${m[1] ?? ''}`)
+}
+
+// on import, so it runs ahead of the listeners below: what they read already names the view
+if (EMBEDDED) {
+  nameView()
+  window.addEventListener('hashchange', nameView)
+}
+
 /** The hash route: `#/<view>` or `#/<view>/<id>` for an opened row. */
 export function route(): Route {
   const [view, id] = location.hash.replace(/^#\/?/, '').replace(/\?.*$/, '').split('/').map(p => {

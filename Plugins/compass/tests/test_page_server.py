@@ -1,5 +1,5 @@
 """page_server.py: the server of Compass's own page."""
-import http.client, json, os, pathlib, socket, stat, subprocess, sys, tempfile, unittest
+import http.client, json, os, pathlib, re, socket, stat, subprocess, sys, tempfile, unittest
 from urllib.parse import quote
 
 PLUGIN = pathlib.Path(__file__).resolve().parents[1]
@@ -215,6 +215,17 @@ class Modes(Base):
 
 
 class Persona(unittest.TestCase):
+    def test_the_pages_are_in_alphabetical_order_everywhere(self):
+        """persona.json's nav (the hub) and App.tsx's NAV (side menu and tab bar): the same pages, sorted by label."""
+        hub = [(n['route'], n['label']) for n in json.loads((PLUGIN / 'persona.json').read_text())['app']['nav']]
+        text = (PLUGIN / 'app/src/App.tsx').read_text(encoding='utf-8')
+        block = re.search(r'const NAV\b[^=]*=\s*\[(.*?)\n\]', text, re.S).group(1)
+        own = re.findall(r"\{\s*id: '([^']+)', label: '([^']+)'", block)
+        self.assertEqual(len(own), block.count('{'), 'a page of NAV was not read')
+        for pages in (hub, own):
+            self.assertEqual(pages, sorted(pages, key=lambda page: page[1].casefold()))
+        self.assertEqual(own, hub)
+
     def test_orchestra_still_accepts_the_persona(self):
         from orchestra_core import hub, personas
         app = hub.app_of('compass')   # its own page, with its built files and its server
@@ -222,9 +233,9 @@ class Persona(unittest.TestCase):
         self.assertEqual(app['dist'], PLUGIN / 'app' / 'dist')
         self.assertEqual(app['server'], [str(SERVER), '--hub'])
         self.assertEqual([(n['route'], n['label'], n['icon']) for n in app['nav']],
-                         [('specs', 'Specs', 'doc'), ('research', 'Research', 'search'),
-                          ('feedback', 'Feedback', 'list'), ('strategy', 'Strategy', 'chart'),
-                          ('launch', 'Launch', 'bolt')])
+                         [('feedback', 'Feedback', 'list'), ('launch', 'Launch', 'bolt'),
+                          ('research', 'Research', 'search'), ('specs', 'Specs', 'doc'),
+                          ('strategy', 'Strategy', 'chart')])
         self.assertEqual(app['preview'], {'run': ['scripts/page_server.py', '--preview', '{port}'], 'port': 47826})
         self.assertTrue(app['embed'])
         for name in personas.activity_names('compass'):

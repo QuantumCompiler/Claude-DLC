@@ -10,11 +10,11 @@ import { Specs } from './views/Specs'
 import { Strategy } from './views/Strategy'
 
 const NAV: NavItem[] = [
-  { id: 'specs', label: 'Specs', icon: 'doc' },
-  { id: 'research', label: 'Research', icon: 'search' },
   { id: 'feedback', label: 'Feedback', icon: 'list' },
-  { id: 'strategy', label: 'Strategy', icon: 'chart' },
   { id: 'launch', label: 'Launch', icon: 'bolt' },
+  { id: 'research', label: 'Research', icon: 'search' },
+  { id: 'specs', label: 'Specs', icon: 'doc' },
+  { id: 'strategy', label: 'Strategy', icon: 'chart' },
 ]
 
 export function App() {

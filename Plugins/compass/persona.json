@@ -10,11 +10,11 @@
     "dist": "app/dist",
     "server": ["scripts/page_server.py", "--hub"],
     "nav": [
-      {"route": "specs", "label": "Specs", "icon": "doc"},
-      {"route": "research", "label": "Research", "icon": "search"},
       {"route": "feedback", "label": "Feedback", "icon": "list"},
-      {"route": "strategy", "label": "Strategy", "icon": "chart"},
-      {"route": "launch", "label": "Launch", "icon": "bolt"}
+      {"route": "launch", "label": "Launch", "icon": "bolt"},
+      {"route": "research", "label": "Research", "icon": "search"},
+      {"route": "specs", "label": "Specs", "icon": "doc"},
+      {"route": "strategy", "label": "Strategy", "icon": "chart"}
     ]
   },
   "routines": {
