@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.113.0
+
+- **The Gates page is new.** One row a gate in four groups, with a switch for Off, Warn, Ask and Block and a line saying what that mode does; counts on top; a project's asks to loosen above the list; each gate's settings open under its row, rare ones under "Rarely used"; the save bar shows only when something changed; "Your yeses" and "Recent decisions" are folded below. A gate that can stop a call says what runs while it is off or only warns. No gate, default, stored setting or server behaviour changes.
+- **Names on the page:** `enforce` is shown as Block, the MR gate as Merging, Resource as Heavy work and Question as Questions. Setting names and stored values are the same.
+
 ## 0.112.0
 
 - **The app's tabs are in alphabetical order, Home first:** Activity, Costs, Flavor, Gates, Measurements, Projects, Runs, Settings. Their addresses are unchanged. In the side menu Orchestra stays first and the other plugins follow by title, ignoring case.
