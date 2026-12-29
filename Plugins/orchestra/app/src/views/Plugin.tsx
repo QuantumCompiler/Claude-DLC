@@ -5,6 +5,7 @@ import { usePoll, useScoped } from '../lib'
 import { UnitToggle, useUnit } from '../unit'
 import { estMark } from './costsView'
 import { forList, openRun } from './Runs'
+import { useProjectWords } from '../marked'
 
 type PluginData = {
   id: string
@@ -45,7 +46,9 @@ export function PluginPage({ hub, plugin, project }: { hub: HubData; plugin: Plu
   const state = usePoll<PluginData>(useScoped(`api/plugin?id=${encodeURIComponent(plugin.id)}`), 30000)
   const costs = usePoll<{ sessions: Cost[] }>(useScoped('api/costs'))
   const { unit } = useUnit()
-  const where = project ? hub.projects.find(p => p.key === project)?.name ?? '' : ''
+  const words = useProjectWords()
+  const found = project ? hub.projects.find(p => p.key === project) : undefined
+  const where = found ? words(found.name, { key: found.key }) : ''
   return (
     <>
       <PageHeader title={plugin.title} actions={<UnitToggle />} />
@@ -83,7 +86,7 @@ export function PluginPage({ hub, plugin, project }: { hub: HubData; plugin: Plu
                   <Stack gap={4}>
                     {estMark(costs.data?.sessions ?? [], unit) ? <Banner tone="info">Some day totals are estimates (est.): fast calls on a model with no fast price.</Banner> : null}
                     {/* the list's day totals are dollars: in Usage mode they are left out (null = not in) */}
-                    <RunsList rows={d.runs.map(forList)} costs={unit === 'usage' ? null : costs.data?.sessions ?? null} onOpen={openRun}
+                    <RunsList rows={d.runs.map(forList).map(r => (r.name ? { ...r, name: words(r.name) } : r))} costs={unit === 'usage' ? null : costs.data?.sessions ?? null} onOpen={openRun}
                       storageKey={`orchestra-plugin-${d.id}`} previousOpen={false} empty={`There are no ${d.title} runs yet.`} />
                   </Stack>
                 )}

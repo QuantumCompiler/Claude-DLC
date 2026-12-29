@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { AppShell, Banner, Select, SideNav, Stack, SubNav, useTheme } from '@ink/react'
+import { AppShell, Badge, Banner, Button, Select, SideNav, Stack, SubNav, useTheme } from '@ink/react'
 import type { IconName, NavItem, Theme } from '@ink/react'
 import { get } from './api'
 import { Home } from './views/Home'
@@ -16,6 +16,8 @@ import { Frame } from './views/Frame'
 import { Linked } from './views/Linked'
 import { PluginPage } from './views/Plugin'
 import { ProjectPage, Projects } from './views/Projects'
+import { AutonomousPage } from './views/Autonomous'
+import { Autonomous, markedProjects } from './marked'
 import { Project, usePoll } from './lib'
 import { UnitProvider } from './unit'
 import type { HubData } from './hub'
@@ -24,6 +26,7 @@ import type { HubData } from './hub'
 const NAV: NavItem[] = [
   { id: 'home', label: 'Home', icon: 'home' },
   { id: 'activity', label: 'Activity', icon: 'list' },
+  { id: 'autonomous', label: 'Autonomous', icon: 'bolt' },
   { id: 'costs', label: 'Costs', icon: 'chart' },
   { id: 'flavor', label: 'Flavor', icon: 'sparkle' },
   { id: 'gates', label: 'Gates', icon: 'alert' },
@@ -111,6 +114,7 @@ export function App() {
   else if (current === 'costs') view = <Costs />
   else if (current === 'measurements') view = <Measurements />
   else if (current === 'activity') view = <Activity />
+  else if (current === 'autonomous') view = <AutonomousPage />
   else if (current === 'projects' && p[1]) view = <Project.Provider value={p[1]}><ProjectPage hub={hub} id={p[1]} /></Project.Provider>
   else if (current === 'projects') view = <Projects hub={hub} />
   else if (current === 'flavor') view = <Flavor />
@@ -118,11 +122,21 @@ export function App() {
   else if (current === 'settings') view = <Settings />
   else view = <Home />
 
+  const marked = markedProjects(hub.projects, hub.here)
+  const running = hub.projects.filter(x => x.autonomous && (!project || x.key === project))
+  const nameIn = (x: { name: string; autonomous?: string[] }) => (x.autonomous ? `${x.name} · Autonomous` : x.name)
   const picker = [
     { value: '', label: 'All projects' },
-    ...listed.filter(x => x.key === hub.here).map(x => ({ value: x.key, label: `This project (${x.name})` })),
-    ...listed.filter(x => x.key !== hub.here).map(x => ({ value: x.key, label: x.name })),
+    ...listed.filter(x => x.key === hub.here).map(x => ({ value: x.key, label: `This project (${nameIn(x)})` })),
+    ...listed.filter(x => x.key !== hub.here).map(x => ({ value: x.key, label: nameIn(x) })),
   ]
+  const strip = current !== 'autonomous' && !plugin && running.length > 0 && (
+    <Banner tone="info" action={<Button size="s" onClick={() => { location.hash = '#/autonomous' }}>Open</Button>}>
+      {running.length === 1
+        ? `${running[0].name} runs on its own. ${running[0].waiting ?? 0} waiting.`
+        : `${running.length} projects run on their own. ${running.reduce((n, x) => n + (x.waiting ?? 0), 0)} waiting.`}
+    </Banner>
+  )
   const framed = !!plugin && plugin.embed
   const bar = tabs.length > 0 && (
     <div style={{ padding: framed ? '0 var(--ink-space-4)' : 0 }}>
@@ -137,17 +151,21 @@ export function App() {
       bare={framed}
       nav={<>
         {listed.length > 0 && <Select label="Project" value={project} onChange={e => pick(e.target.value)} options={picker} />}
+        {/* a closed picker cuts a long name short, so the picked project's mark is shown under it */}
+        {listed.some(x => x.key === project && x.autonomous) && <div><Badge tone="accent">Autonomous</Badge></div>}
         <SideNav items={items} current={plugin ? plugin.id : 'orchestra'} onSelect={go} />
       </>}
       footer={<Select label="Theme" value={theme} onChange={e => setTheme(e.target.value as Theme)} options={THEMES} />}
     >
-      <Project.Provider value={project}>
-        <UnitProvider>
-          {down && <Banner tone="bad">The settings server is not answering. Run /orchestra:info open again.</Banner>}
-          {framed ? <div style={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>{bar}{view}</div>
-            : <Stack gap={4}>{plugin?.note ? null : bar}{view}</Stack>}
-        </UnitProvider>
-      </Project.Provider>
+      <Autonomous.Provider value={marked}>
+        <Project.Provider value={project}>
+          <UnitProvider>
+            {down && <Banner tone="bad">The settings server is not answering. Run /orchestra:info open again.</Banner>}
+            {framed ? <div style={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>{bar}{view}</div>
+              : <Stack gap={4}>{plugin?.note ? null : bar}{strip}{view}</Stack>}
+          </UnitProvider>
+        </Project.Provider>
+      </Autonomous.Provider>
     </AppShell>
   )
 }

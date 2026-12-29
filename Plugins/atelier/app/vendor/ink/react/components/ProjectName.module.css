@@ -1,0 +1,2 @@
+/* wraps even in a Table cell, which keeps its text on one line; the badge then moves below the name */
+.project { white-space: normal; overflow-wrap: anywhere; }

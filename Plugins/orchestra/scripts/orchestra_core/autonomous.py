@@ -19,7 +19,10 @@ count again, so it takes the user's yes too.
 
 `orchestra.py autonomous status | plan | on | off | tick <stop> | untick <stop> | limit <dollars>`,
 `orchestra.py autonomous choice add --file <json> | choice list`,
-`orchestra.py autonomous release [show] | release start --name <name>`.
+`orchestra.py autonomous release [show] | release start --name <name>`,
+`orchestra.py autonomous stop | resume | stopped` (Stop everything, every project at once: stop_all.py),
+`orchestra.py autonomous aside add --file <json> | aside list | aside clear --name <ticket>`, `waiting`, `report`
+(aside.py), and `choice read`.
 
 Standard library only. No model calls.
 """
@@ -43,7 +46,8 @@ STOP_GATES = {"spending": ("budget",), "irreversible": ("destructive",), "outwar
 _GATE_NAMES = {"budget": "Budget", "destructive": "Destructive", "outward": "Outward", "mr": "Merging"}
 DEFAULT_LIMIT = 50  # whole dollars a release
 SOURCE = "autonomous mode"
-ACTIONS = ("status", "plan", "on", "off", "tick", "untick", "limit", "choice", "release")
+ACTIONS = ("status", "plan", "on", "off", "tick", "untick", "limit", "choice", "release", "stop", "resume", "stopped",
+           "aside", "waiting", "report")
 COMMAND = Path(__file__).resolve().parents[1] / "orchestra.py"
 CHOICE_KEYS = ("t", "project", "ticket", "chosen", "others", "why", "session", "app_session")
 
@@ -348,7 +352,15 @@ def choice_rule(data_dir, project) -> str:
         "- The user reverses a choice by sending you the words. That is new work (a new pull request if the first was "
         "merged), not an undo.",
         f"- This holds only while `{command} status` says the mode is on.",
+        "",
+        _run_rules(data_dir, project),
     ])
+
+
+def _run_rules(data_dir, project) -> str:
+    from . import aside  # late: it reads this module
+
+    return aside.rules(data_dir, project)
 
 
 def _text_of(given: dict, key: str) -> str:
@@ -404,6 +416,61 @@ def choices(data_dir, project=None) -> list[dict]:
     return found
 
 
+def tracked_choices(data_dir, project) -> list[tuple]:
+    """[(id, unread, choice)] of the project's choices, oldest first."""
+    from . import release_budget  # its reader takes every record file, in order
+
+    key, common = _who(project)
+    found: dict = {}
+    for entry in release_budget._entries(data_dir, key, common):
+        if entry.get("kind") == "choices-read":
+            for one in found.values():
+                one[0] = False
+        elif entry.get("kind") == "choice-read" and entry.get("choice") in found:
+            found[entry["choice"]][0] = False
+        elif entry.get("kind") == "choice" and all(name in entry for name in CHOICE_KEYS):
+            found[entry["hash"]] = [True, {name: entry[name] for name in CHOICE_KEYS}]
+    return [(ident, unread, one) for ident, (unread, one) in found.items()]
+
+
+def unread_choices(data_dir, project) -> list[dict]:
+    """The project's choices the user has not marked read, oldest first."""
+    return [one for _, unread, one in tracked_choices(data_dir, project) if unread]
+
+
+def mark_choices_read(data_dir, project, how: str = "app", choice: str | None = None) -> None:
+    """The user has read the choices so far, or the one with the id `choice`. For the user's terminal and the app, not
+    for a session."""
+    key, common = _who(project)
+    entry = {"kind": "choices-read", "key": key, "common": common, "how": how}
+    if choice is not None:
+        entry.update(kind="choice-read", choice=choice)
+    with approvals.locked(data_dir) as (_, add):
+        add(entry)
+
+
+def _aside(data_dir, project, value, file, name, environ) -> tuple[int, str]:
+    from . import aside
+
+    if value in (None, "list"):
+        return 0, aside.listing(aside.listed(data_dir, project))
+    if value == "clear":
+        if not name:
+            raise Refused("aside clear takes --name, the ticket")
+        if not aside.clear(data_dir, project, name):
+            raise Refused(f"ticket {name} is not set aside")
+        return 0, f"Ticket {name} is taken up again."
+    if value != "add":
+        raise Refused("use aside add --file <json>, aside list, or aside clear --name <ticket>")
+    if not file:
+        raise Refused("aside add takes --file, a JSON file with ticket, reason, needs, and branch or pr")
+    try:
+        entry = aside.add(data_dir, project, json.loads(Path(file).read_text(encoding="utf-8")), environ)
+    except (OSError, ValueError) as exc:
+        raise Refused(str(exc)) from None
+    return 0, f"Set aside: ticket {entry['ticket']}, {aside.REASONS[entry['reason']]}."
+
+
 def _choice(data_dir, project, value, file, environ) -> tuple[int, str]:
     if value == "list":
         lines = []
@@ -411,8 +478,13 @@ def _choice(data_dir, project, value, file, environ) -> tuple[int, str]:
             lines.append(f"- {one['t']} ticket {one['ticket']}: {one['chosen']} (other options: "
                          f"{'; '.join(one['others'])}). Why: {one['why']}")
         return 0, "\n".join(lines) or "No choices are recorded for this project."
+    if value == "read":
+        if not _from_users_terminal(environ):
+            raise Refused("only you mark your choices read, from your own terminal")
+        mark_choices_read(data_dir, project, "terminal")
+        return 0, "Marked: the choices recorded so far are read."
     if value != "add":
-        raise Refused("use choice add --file <json>, or choice list")
+        raise Refused("use choice add --file <json>, choice list, or choice read")
     if not file:
         raise Refused("choice add takes --file, a JSON file with chosen, others, why and ticket")
     try:
@@ -462,6 +534,20 @@ def _release(data_dir, project, value, name, environ) -> tuple[int, str]:
     return 0, f"Release {name!r} started: its cost is counted from now, with a limit of ${current.limit_usd}."
 
 
+def _stop_command(data_dir, project, action: str, environ) -> tuple[int, str]:
+    """`stop` (anyone's), `resume` (the user's) and `stopped`, which shows the stop."""
+    from . import stop_all
+
+    if action == "resume":
+        return stop_all.request_resume(data_dir, project, environ)
+    if action == "stop":
+        how = "terminal" if _from_users_terminal(environ) else "session"
+        stop_all.stop(data_dir, how, environ.get("CLAUDE_CODE_SESSION_ID", ""))
+        return 0, ("Stopped everything: no agent in a project in Autonomous Mode takes a new step; a command already "
+                   f"running finishes. {stop_all.words(data_dir)}")
+    return 0, stop_all.words(data_dir) if stop_all.state(data_dir)["stopped"] else "Nothing is stopped."
+
+
 def run(data_dir, project, action: str, value=None, stops=None, limit=None, environ=None,
         file=None, name=None) -> tuple[int, str]:
     """One `autonomous` command: (exit code, what to print)."""
@@ -470,6 +556,16 @@ def run(data_dir, project, action: str, value=None, stops=None, limit=None, envi
     environ = os.environ if environ is None else environ
     data_dir, project = Path(data_dir), Path(project)
     try:
+        if action in ("stop", "resume", "stopped"):
+            return _stop_command(data_dir, project, action, environ)
+        if action == "aside":
+            return _aside(data_dir, project, value, file, name, environ)
+        if action in ("waiting", "report"):
+            from . import aside
+
+            if action == "waiting":
+                return 0, aside.listing(aside.waiting(data_dir), projects=True)
+            return 0, aside.report(data_dir, project)
         if action == "choice":
             return _choice(data_dir, project, value, file, environ)
         if action == "release":
@@ -481,6 +577,10 @@ def run(data_dir, project, action: str, value=None, stops=None, limit=None, envi
                 "The record of your yeses cannot be trusted for this project, so every stop is held. Turn the mode on "
                 "or off again to record it anew.\n")
             rule = choice_rule(data_dir, project)
+            from . import stop_all
+
+            if stop_all.holds(data_dir, project):
+                lost = stop_all.words(data_dir) + "\n" + lost
             return 0, lost + summary(loaded, current) + (f"\n\n{rule}" if rule else "")
         target = _target(action, current, value, stops, limit)
         if action == "plan":

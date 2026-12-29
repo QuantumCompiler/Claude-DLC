@@ -1,10 +1,12 @@
 import { useState } from 'react'
-import { BarList, Button, Card, CollapsibleSection, DataTable, EmptyState, Grid, Mono, PageHeader, Section, Stack, StatCard, barRows, formatDay, plural, topSeries } from '@ink/react'
+import { BarList, Button, Card, CollapsibleSection, DataTable, EmptyState, Grid, Mono, PageHeader, ProjectName, Section, Stack, StatCard, barRows, formatDay, plural, topSeries } from '@ink/react'
 import type { DataColumn, DataSort } from '@ink/react'
 import type { HubData, ProjectRow } from '../hub'
 import { usePoll, useScoped, when } from '../lib'
 import { post } from '../api'
 import { ArtifactLink } from '../ArtifactLink'
+import { MARK, useMark } from '../marked'
+import m from '../marked.module.css'
 import { AtlasCard } from '../AtlasCard'
 import { UnitToggle } from '../unit'
 import { Runs, type RunsAnswer } from './Runs'
@@ -24,6 +26,7 @@ const timeOf = (d: Date | undefined) => (d ? d.toLocaleTimeString('en-US', { hou
 const hrefOf = (p: ProjectRow) => `#/projects/${encodeURIComponent(p.key)}`
 
 function ProjectsTable({ hub, projects, sort, onSort }: { hub: HubData; projects: ProjectRow[]; sort: DataSort; onSort: (s: DataSort) => void }) {
+  const mark = useMark()
   const grouped = sort.key === DEFAULT_SORT.key && sort.dir === DEFAULT_SORT.dir
   const days: Record<string, { label: string; count: number }> = {}
   const dayOf = (p: ProjectRow) => { const d = lastOf(p); return d ? dayKey(d) : 'unknown' }
@@ -34,7 +37,7 @@ function ProjectsTable({ hub, projects, sort, onSort }: { hub: HubData; projects
     day.count += 1
   }
   const columns: DataColumn<ProjectRow>[] = [
-    { key: 'name', header: 'Project', ellipsis: true, sortBy: p => p.name.toLowerCase(), cell: p => <a href={hrefOf(p)}>{p.name}</a> },
+    { key: 'name', header: 'Project', sortBy: p => p.name.toLowerCase(), cell: p => <a className={m.name} href={hrefOf(p)}><ProjectName name={p.name} mark={mark(p.name, { key: p.key })} /></a> },
     { key: 'uses', header: 'Used by', cell: p => p.plugins.map(u => title(hub, u.plugin)).join(', ') },
     {
       key: 'summary', header: 'Summary', ellipsis: true, narrowHide: true,
@@ -62,13 +65,14 @@ function ProjectsTable({ hub, projects, sort, onSort }: { hub: HubData; projects
 
 export function Projects({ hub }: { hub: HubData }) {
   const [sort, setSort] = useState<DataSort>(DEFAULT_SORT)
+  const mark = useMark()
   const visible = hub.projects.filter(p => !p.hidden)
   const hidden = hub.projects.filter(p => p.hidden)
   const { recent, previous } = splitToday(visible, lastOf)
   const perPlugin = visible.flatMap(p => [...new Set(p.plugins.map(u => u.plugin))].map(id => ({ id })))
   const pluginSeries = topSeries(perPlugin, x => title(hub, x.id))
   const hiddenColumns: DataColumn<ProjectRow>[] = [
-    { key: 'name', header: 'Project', sortBy: p => p.name.toLowerCase(), cell: p => <Mono>{p.name}</Mono> },
+    { key: 'name', header: 'Project', sortBy: p => p.name.toLowerCase(), cell: p => <span className={m.name}><Mono><ProjectName name={p.name} mark={mark(p.name, { key: p.key })} /></Mono></span> },
     { key: 'show', header: 'Action', cell: p => <Button onClick={() => hide(p.key, false)}>Show again</Button> },
   ]
   return (
@@ -117,7 +121,7 @@ export function ProjectPage({ hub, id }: { hub: HubData; id: string }) {
   const lastUsed = newest(project.plugins.map(u => u.last_used).concat(project.last_used), dateOf)
   return (
     <>
-      <PageHeader title={project.name} subtitle={<span style={{ overflowWrap: 'anywhere' }}><Mono>{project.paths[0] ?? project.key}</Mono></span>}
+      <PageHeader title={<ProjectName name={project.name} mark={project.autonomous ? `${MARK} · ${project.autonomous.length} stop${project.autonomous.length === 1 ? '' : 's'}` : null} />} subtitle={<span style={{ overflowWrap: 'anywhere' }}><Mono>{project.paths[0] ?? project.key}</Mono></span>}
         actions={<><UnitToggle /><Button onClick={() => hide(project.key, !project.hidden)}>{project.hidden ? 'Show in the list' : 'Hide from the list'}</Button></>} />
       <Stack gap={4}>
         <Grid min="150px">

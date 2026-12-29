@@ -24,7 +24,7 @@ import time
 from decimal import Decimal
 from pathlib import Path
 
-from . import ledger, owns, packs, personas, routines, runner, stages
+from . import ledger, owns, packs, personas, routines, runner, stages, stop_all
 from . import playbook as pb
 from . import settings as cfg
 from .digest import key_of, locked_json, touch_registry
@@ -579,7 +579,12 @@ class _Run:
         node["status"] = "fail" if failed else "pass"
         self.say_fallback(step, node)
 
+    def hold(self) -> None:
+        """Stop everything: the flow waits here until Resume."""
+        stop_all.wait(self.data_dir, self.project)
+
     def one(self, step: dict, node: dict, ctx: _Ctx) -> None:
+        self.hold()
         node.update(status="running", note="", outputs=[], answer=None)
         for key in ("child", "result", "pack_run", "ran"):
             node.pop(key, None)
@@ -800,7 +805,8 @@ class _Run:
         printed = ""
         code: int | None = 0
         for cmd in cmds:
-            code, out = self.check_fn(cmd, self.project, step["check_timeout"], env)
+            self.hold()  # the command that was running has finished; the next is a new step
+            code, out =self.check_fn(cmd, self.project, step["check_timeout"], env)
             printed += getattr(out, "stdout", out)
             lines += out.strip().splitlines()
             if code != 0:
@@ -880,7 +886,10 @@ class _Run:
         log = self.folder / f"agent-{self.next_n()}.err"
         headless, failure = [], None
         try:
-            for _ in range(runner.AGENT_ATTEMPTS):  # one failed attempt is tried once more
+            tries = 0
+            while tries < runner.AGENT_ATTEMPTS:  # one failed attempt is tried once more
+                self.hold()
+                stops_before = stop_all.count(self.data_dir)
                 if failure:
                     self.check_budgets(ctx)
                 # passed only to run_agent, so that a stand-in takes the five arguments alone
@@ -890,10 +899,16 @@ class _Run:
                     _, sid = self.agent_fn(agent, "\n\n".join(parts), str(self.project), self.state.get("model"), log,
                                            **budget)
                 except runner.RunnerError as exc:
-                    failure = exc
                     self.charge(node, [{"session": s, "stage": "draft", "mode": "draft"} for s in exc.sessions])
+                    if stop_all.cut_short(self.data_dir, self.project, stops_before):
+                        continue  # not a failure: it runs again after Resume
+                    failure = exc
+                    tries += 1
                     if exc.budget_stopped:
                         break
+                    continue
+                if stop_all.cut_short(self.data_dir, self.project, stops_before):
+                    self.charge(node, [{"session": sid, "stage": "draft", "mode": "draft"}])
                     continue
                 headless, failure = [{"session": sid, "stage": "draft", "mode": "draft"}], None
                 break

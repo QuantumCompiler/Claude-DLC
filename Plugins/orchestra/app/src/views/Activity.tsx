@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react'
-import { Badge, BarList, Card, CollapsibleSection, DataTable, EmptyState, Grid, Mono, PageHeader, Stack, StackedColumns, StatCard, barRows, dayColumns, formatDay, plural, topSeries } from '@ink/react'
+import { Badge, BarList, Card, CollapsibleSection, DataTable, EmptyState, Grid, Mono, PageHeader, ProjectName, Stack, StackedColumns, StatCard, barRows, dayColumns, formatDay, plural, topSeries } from '@ink/react'
 import type { DataColumn, DataSort } from '@ink/react'
 import { Loader } from '../Loader'
 import { usePoll, useScoped } from '../lib'
 import { dateOf, dayKey, splitToday } from './dayList'
+import { useMark, useProjectWords } from '../marked'
+import m from '../marked.module.css'
 
 type Event = { t: string; session: string; project: string; name: string; part: string; text: string }
 
@@ -15,6 +17,7 @@ const timeOf = (d: Date | undefined) => (d ? d.toLocaleTimeString('en-US', { hou
 const dayOf = (e: Event) => { const d = whenOf(e); return d ? dayKey(d) : 'unknown' }
 
 function DecisionsTable({ events, sort, onSort, caption }: { events: Event[]; sort: DataSort; onSort: (s: DataSort) => void; caption: string }) {
+  const mark = useMark()
   const days = useMemo(() => {
     const out: Record<string, { label: string; count: number }> = {}
     for (const e of events) {
@@ -28,7 +31,7 @@ function DecisionsTable({ events, sort, onSort, caption }: { events: Event[]; so
   const columns: DataColumn<Event>[] = [
     { key: 'part', header: 'Part', sortBy: e => e.part.toLowerCase(), cell: e => <Badge>{e.part}</Badge> },
     { key: 'text', header: 'Decision', ellipsis: true, cell: e => <span title={e.text}>{e.text}</span> },
-    { key: 'project', header: 'Project', ellipsis: true, narrowHide: true, sortBy: e => projectOf(e).toLowerCase(), cell: e => projectOf(e) },
+    { key: 'project', header: 'Project', narrowHide: true, sortBy: e => projectOf(e).toLowerCase(), cell: e => <span className={m.name}><ProjectName name={projectOf(e)} mark={mark(projectOf(e), { path: e.project })} /></span> },
     { key: 'when', header: 'When', firstDir: 'desc', sortBy: e => whenOf(e)?.getTime() ?? 0, cell: e => timeOf(whenOf(e)) },
   ]
   return (
@@ -59,6 +62,7 @@ function DecisionsTable({ events, sort, onSort, caption }: { events: Event[]; so
 export function Activity() {
   const state = usePoll<{ events: Event[] }>(useScoped('api/activity'))
   const [sort, setSort] = useState<DataSort>(DEFAULT_SORT)
+  const words = useProjectWords()
   return (
     <>
       <PageHeader title="Activity" />
@@ -88,7 +92,7 @@ export function Activity() {
                     series={partSeries}
                     format={n => String(n)}
                   />
-                  <BarList title="Decisions by project" rows={barRows({ items: d.events, key: projectOf, series: projectSeries })} format={n => String(n)} />
+                  <div className={m.bars}><BarList title="Decisions by project" rows={barRows({ items: d.events, key: projectOf, series: projectSeries, label: name => words(name) })} format={n => String(n)} /></div>
                 </Grid>
               </Card>
               <CollapsibleSection title="Recent decisions" count={recent.length} storageKey="orchestra-activity:recent">

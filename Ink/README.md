@@ -40,10 +40,16 @@ In a page: import `@ink/tokens/tokens.css`, then `@ink/react/base.css`, then com
 ## Components (0.13.0)
 
 `AppShell`, `SideNav`, `Tabs`, `PageHeader`; `Button`, `IconButton`; `TextField`, `SearchBar` (press `/` to
-focus it), `Select`, `Toggle`; `Card`, `Panel`, `StatCard`, `LinkCard` (a card that is one link); `Badge`, `LevelBadge`; `Table` (sortable);
+focus it), `Select`, `Toggle`; `Card`, `Panel`, `StatCard`, `LinkCard` (a card that is one link); `Badge`, `LevelBadge`, `ProjectName`; `Table` (sortable);
 `ActionBar` (sticks to the bottom of the viewport), `Banner`, `EmptyState`, `Progress`, `Spinner`, `Toast`; `Stack`, `Grid`, `Section`,
 `CollapsibleSection`, `Mono`; `RunsList`; `StackedColumns`, `BarList`; `DataTable` (slim, sortable, day-grouped, expandable rows); `Icon`. Format helpers: `formatUsd`,
 `formatTokens`, `formatDay`, `plural`.
+
+Added in 0.18.0: `ProjectName` (`name`, and `mark` when the project has one), a project's name with its mark as an accent
+badge, for tables, headings and list rows: `<ProjectName name="sample-app" mark="Autonomous" />`. It is inline text, so
+it takes the size and weight around it, and a long name wraps with the badge below. The mark is words, so it does not
+rest on color; without one only the name is drawn. Pickers (`Select`), charts and legends take plain text: write the
+same words into the name as `sample-app · Autonomous`.
 
 Added in 0.13.0: chart data helpers (pure TypeScript, no React), generalised from Orchestra's Costs page: `topSeries`
 (the top 3 keys by total, then one "Other"), `seriesKeyOf` (a key's folded series key), `dayColumns` (one

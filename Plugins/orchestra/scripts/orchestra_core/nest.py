@@ -32,7 +32,7 @@ from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import drafter, models, project_key, starts, titles
+from . import aside, drafter, models, project_key, starts, titles
 from .model_names import model_name
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
@@ -578,6 +578,16 @@ def _ignored_digest(found: dict) -> str:
     return hashlib.sha256(json.dumps(sorted(found.items())).encode()).hexdigest()
 
 
+_NOT_RUN_CODE = 75  # a check command's "could not run, try again later"
+_NO_SLOT = re.compile(r"^(?:(?:error|refused|GateError): )*no resource slot\b", re.I)
+
+
+def _never_ran(lines: list, code: int) -> bool:
+    """Whether the check says it did not run at all: exit code 75, or a last line saying no resource slot was free."""
+    last = next((line.strip() for line in reversed(lines) if line.strip()), "")
+    return code == _NOT_RUN_CODE or (code != 0 and bool(_NO_SLOT.match(last)))
+
+
 def _unseen(one: dict) -> bool:
     """Whether the area holds content that neither `_area_changes` nor `_ignored` reads: a submodule, a nested checkout
     git does not ignore, or a changed path that is neither a file nor a link. A change there cannot be told, so no
@@ -707,6 +717,10 @@ class Nest:
     def store(self) -> Store:
         return Store(self.data_dir, self.project, self.args.plugin)
 
+    def _aside_note(self, reason: str) -> str:
+        """What Autonomous Mode wants where an action refuses to go on; "" while it is off."""
+        return aside.note(self.data_dir, self.project, reason)
+
     def take_figures(self, jobs: list) -> None:
         """Keep the cost of these jobs' sessions. It never makes the command fail."""
         try:
@@ -724,9 +738,11 @@ class Nest:
             raise NestError(f"the Drafter gate is off ({reason})")
 
     def release_stop(self) -> str:
-        """Why no new ticket is taken (Autonomous Mode's release limit), or "" to go on."""
-        from . import gates  # late: only taking a ticket needs it
+        """Why no new ticket is taken (Stop everything, or Autonomous Mode's release limit), or "" to go on."""
+        from . import gates, stop_all  # late: only taking a ticket needs them
 
+        if stop_all.holds(self.data_dir, self.project):
+            return stop_all.words(self.data_dir)
         return gates.release_stop(self.data_dir, self.project, self.values, "a new ticket", _own_session() or "")
 
     def confirmed(self, store: Store, jobs: list, job: dict) -> tuple:
@@ -779,7 +795,9 @@ class Nest:
             job.pop("paused", None)
             store.save(jobs)
             outside = [os.path.join(one["root"], p) for p in work] + [os.path.join(one["main"], p) for p in main]
-            raise NestError(f"job {job['id']} is stopped; changed outside its area: {', '.join(outside)}")
+            said = self._aside_note("over-scope")
+            raise NestError(f"job {job['id']} is stopped; changed outside its area: {', '.join(outside)}"
+                            + (f". {said}" if said else ""))
         if main or job.get("paused"):
             paused = job.setdefault("paused", {"drafter": one["id"], "files": []})
             paused["files"] = sorted(set(paused["files"]) | set(main))
@@ -1082,6 +1100,12 @@ class Nest:
         batch = _batch(jobs)
         todo = [job for job in jobs if job["state"] == "todo" and job["batch"] == batch and not job.get("paused")]
         paused = [job["id"] for job in jobs if job.get("paused") and job["batch"] == batch]
+        mode = aside.on(self.data_dir, self.project)
+        held = {}
+        if mode:  # set aside, or depending on a set-aside ticket: the others go on
+            held = {job["id"]: why for job in todo
+                    if (why := aside.held(self.data_dir, self.project, job.get("ticket") or job["id"]))}
+            todo = [job for job in todo if job["id"] not in held]
         left = ", ".join(job["id"] for job in todo) or "none"
         if paused:
             left += f" (paused until the user's yes: {', '.join(paused)})"
@@ -1093,6 +1117,11 @@ class Nest:
         if not todo:
             print("No next job: none is waiting." +
                   (f" Paused until the user's yes: {', '.join(paused)}." if paused else ""))
+            for job_id, why in held.items():
+                print(f"Not taken: {job_id}, {why}.")
+            if mode:
+                print("Autonomous Mode: when no Drafter is at work either, give the one report (`autonomous report`) "
+                      "and stop until the user starts another release.")
             return 1
         job = next((j for j in todo if j.get("ran") == batch), todo[0])
         limit, why = self.job_limit()
@@ -1285,6 +1314,8 @@ class Nest:
                              f"Then: round --job {job['id']} --findings {keys}"))
         else:
             print(_printable(f"Stop: ask the Conductor (QA could not check: {result['reason']})"))
+            if self._aside_note("waits"):
+                print(self._aside_note("waits"))
         print(report)
         return 0
 
@@ -1570,6 +1601,10 @@ class Nest:
         else:
             one["ask"] = reason
             said = f"Stop: ask the Conductor ({reason})"
+            note = self._aside_note("check-failing" if job.get("failed_checks", 0) >= 2
+                                    else "no-rounds" if sent >= most or again else "waits")
+            if note:
+                said += f"\n{note}"
         store.save(jobs)
         print(said)
         return 0
@@ -1735,11 +1770,17 @@ class Nest:
             self.stop_if_outside(store, jobs, job, one)
             if _area_changes(one)[1] != digest:
                 raise NestError("the check changed the area's content: the result is not recorded: run diff")
+            if _never_ran(lines, code):  # after the area's checks: what it wrote is still looked at
+                print(f"Not recorded: the check did not run (exit code {code}), so it counts neither as a pass nor as a "
+                      "failed check. Run check again when it can run.")
+                return 1
         passed = code == 0
         one["result"] = {"digest": digest, "exit": code, "ignored": _ignored_digest(after)}
         job["failed_checks"] = 0 if passed else job.get("failed_checks", 0) + 1
         store.save(jobs)
         print("Recorded: pass." if passed else f"Recorded: fail ({job['failed_checks']} failed in a row).")
+        if job["failed_checks"] >= 2 and self._aside_note("check-failing"):
+            print(self._aside_note("check-failing"))
         return 0
 
     def accept(self) -> int:
@@ -1765,7 +1806,13 @@ class Nest:
         for key in ("branch", "pr"):
             if getattr(args, key):
                 job[key] = getattr(args, key)
+        mode = aside.on(self.data_dir, self.project)
+        if mode and job["state"] == "done":
+            job["done_at"] = time.time()  # the release report lists it
         store.save(jobs)
+        if mode and "merging" in autonomous_stops(self.data_dir, self.project):
+            print("Autonomous Mode, merging stop: open the pull request and get it ready, then set the ticket aside "
+                  "(reason merge-waits) and go on with the others.")
         line = f"{datetime.now(timezone.utc):%Y-%m-%d} {job['id']}: accepted {one['id']} ({one['activity']})"
         line += (f", branch {args.branch}" if args.branch else "") + (f", PR {args.pr}" if args.pr else "")
         store.note(line)
@@ -1808,6 +1855,8 @@ class Nest:
             raise NestError(f"only a todo job can be marked, and job {job['id']} is {_state_words(job)}")
         _read(store.handover_file)
         job.update(state="done", elsewhere=text)
+        if aside.on(self.data_dir, self.project):
+            job["done_at"] = time.time()
         store.save(jobs)
         store.note(f"{datetime.now(timezone.utc):%Y-%m-%d} {job['id']}: done elsewhere: {text}")
         print(_printable(f"Marked: job {job['id']} is done elsewhere: {text}"))
@@ -1876,6 +1925,12 @@ class Nest:
         for session in sessions:
             if _app_state(session) in ("archived", "gone"):
                 continue
+            aside_now = {one["ticket"] for one in aside.listed(self.data_dir, self.project)}
+            of_aside = [one for job in jobs if aside._name(job.get("ticket") or job["id"]) in aside_now
+                        for one in job["drafters"] if one.get("session") == session]
+            if of_aside:
+                keep.append((of_aside[-1], "its ticket is set aside: its worktree holds the work"))
+                continue
             unsafe = [one for job in jobs for one in job["drafters"] if one.get("session") == session and not (
                 job["state"] != "stopped" and (
                     one["state"] == "dropped" or (one["state"] == "accepted" and _merged(one))))]
@@ -1924,6 +1979,10 @@ class Nest:
         return 0
 
     def fallback(self) -> int:
+        if aside.on(self.data_dir, self.project):
+            print("Autonomous Mode: do not switch to another way of working. Ask the user for that one session start, "
+                  "once, and go on with the work that does not need it.")
+            return 0
         print(starts.fallback(self.data_dir))
         return 0
 
@@ -1944,6 +2003,12 @@ class Nest:
                     lines.append(f"{plugin}  {job['id']}  {_state_words(job)}  Lead: {lead or 'not recorded'}")
         print("\n".join(lines) or "No stalled Lead.")
         return 0
+
+
+def autonomous_stops(data_dir, project) -> tuple:
+    from . import autonomous  # late
+
+    return autonomous.state(data_dir, project).stops
 
 
 def _qa_errors() -> tuple:

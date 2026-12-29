@@ -3,7 +3,7 @@ import {
   ActionBar, AppShell, Badge, Banner, Button, Card, Code, CollapsibleSection, RunsList, type RunRow, Dialog, Diff, EmptyState, Grid, Icon, IconButton, LevelBadge, LinkCard, Markdown, Mono, PageHeader, Panel,
   BarList, StackedColumns, type ChartSeries, DataTable, formatDay, formatUsd, plural, type DataColumn,
   Progress, QrCode, SearchBar, Section, Segmented, Select, SideNav, Spinner, Stack, StatCard, TabBar, Table, Tabs, TextArea, TextField, Toast, Toggle,
-  modelName, useTheme, type Column, type IconName, type Level, type Theme,
+  modelName, ProjectName, useTheme, type Column, type IconName, type Level, type Theme,
 } from '@ink/react'
 import { tokens } from '@ink/tokens'
 
@@ -332,6 +332,12 @@ function Fields() {
   )
 }
 
+const PROJECTS: { name: string; mark?: string | null; open: number }[] = [
+  { name: 'sample-app', mark: 'Autonomous', open: 4 },
+  { name: 'paper-kite', open: 2 },
+  { name: 'harbor-lights-quarterly-inventory-reconciliation-for-the-northern-warehouses', mark: 'Autonomous · 4 stops', open: 11 },
+]
+
 function Cards() {
   return (
     <Section id="cards" title="Cards and badges">
@@ -368,6 +374,18 @@ function Cards() {
           <Badge>Neutral</Badge><Badge tone="accent">Accent</Badge><Badge tone="ok" dot>Passed</Badge>
           <Badge tone="warn" dot>Waiting</Badge><Badge tone="bad" dot>Failed</Badge><Badge tone="info">Info</Badge>
           <LevelBadge level="critical" count={1} /><LevelBadge level="medium" count={3} /><LevelBadge level="low" count={7} />
+        </Stack>
+      </Card>
+      <Card title="ProjectName" subtitle="A project's name with its mark in words; it takes the size of the text around it.">
+        <Stack gap={4}>
+          <h2 style={{ margin: 0 }}><ProjectName name="sample-app" mark="Autonomous · 4 stops" /></h2>
+          <Table rows={PROJECTS} rowKey={p => p.name} columns={[
+            { key: 'name', header: 'Project', cell: p => <ProjectName name={p.name} mark={p.mark} /> },
+            { key: 'open', header: 'Open tickets', cell: p => <Mono>{p.open}</Mono>, numeric: true },
+          ]} />
+          <ul style={{ margin: 0, paddingLeft: 'var(--ink-space-5)' }}>
+            {PROJECTS.map(p => <li key={p.name}><ProjectName name={p.name} mark={p.mark} /></li>)}
+          </ul>
         </Stack>
       </Card>
     </Section>
