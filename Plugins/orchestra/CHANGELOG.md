@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.113.1
+
+- **The app is built with Ink 0.17.0,** where Markdown draws nested bullets nested instead of flat. Orchestra's pages do not use Markdown, so nothing you see changes.
+
 ## 0.113.0
 
 - **The Gates page is new.** One row a gate in four groups, with a switch for Off, Warn, Ask and Block and a line saying what that mode does; counts on top; a project's asks to loosen above the list; each gate's settings open under its row, rare ones under "Rarely used"; the save bar shows only when something changed; "Your yeses" and "Recent decisions" are folded below. A gate that can stop a call says what runs while it is off or only warns. No gate, default, stored setting or server behaviour changes.
