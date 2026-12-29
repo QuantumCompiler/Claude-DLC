@@ -422,6 +422,31 @@ def _unexplained(one: dict) -> list:
     return sorted(path for path, digest in _ignored(one).items() if known.get(path) != digest)
 
 
+def _ignored_digest(found: dict) -> str:
+    """One digest of the ignored files' names and contents, as `_ignored` gives them."""
+    return hashlib.sha256(json.dumps(sorted(found.items())).encode()).hexdigest()
+
+
+def _unseen(one: dict) -> bool:
+    """Whether the area holds content that neither `_area_changes` nor `_ignored` reads: a submodule, a nested checkout
+    git does not ignore, or a changed path that is neither a file nor a link. A change there cannot be told, so no
+    check result is kept."""
+    root, area = one["root"], one["area"]
+    staged = _git(root, "ls-files", "--stage", "-z", "--", area).split(b"\0")
+    others = _git(root, "ls-files", "--others", "--exclude-standard", "-z", "--", area).split(b"\0")
+    return (any(entry.startswith(b"160000 ") for entry in staged)
+            or any(path.endswith(b"/") for path in others)
+            or any(_hash(os.path.join(root, path)) == "other" for path in _area_changes(one)[0]))
+
+
+def _still_holds(one: dict, digest: str) -> bool:
+    """Whether the recorded check result is for exactly what is in the area now: the changes `digest` names, and the
+    ignored files as they were right after the check ran."""
+    last = one.get("result")
+    return bool(last and last.get("digest") == digest and last.get("ignored") == _ignored_digest(_ignored(one))
+                and not _unseen(one))
+
+
 def _rev(tree: str, name: str) -> str:
     """The commit `name` means in `tree`."""
     return _git(tree, "rev-parse", "--verify", "--end-of-options", name + "^{commit}").decode().strip()
@@ -1273,7 +1298,8 @@ class Nest:
         text = _diff_text(one, changed)
         unexplained = _unexplained(one)
         one["diff"] = digest
-        one.pop("result", None)  # the check comes after the last comparison
+        if not _still_holds(one, digest):
+            one.pop("result", None)  # the check comes after the last change
         store.save(jobs)
         print(text)
         if unexplained:
@@ -1309,9 +1335,10 @@ class Nest:
         _require_explained(one)
         one.pop("result", None)
         store.save(jobs)
-        code = 0
+        code, after = 0, None
         if not one["check"]:
             print("No check command was given: nothing is run, and a pass is recorded.")
+            after = _ignored(one)
         else:
             before = _ignored(one)
             lines, code = _run(one["check"], one["root"], self.args.timeout)
@@ -1321,7 +1348,8 @@ class Nest:
                 print(f"Timed out after {self.args.timeout} seconds.")
                 code = 124
             print(f"Exit code: {code}")
-            made = {path: found for path, found in _ignored(one).items() if before.get(path) != found}
+            after = _ignored(one)
+            made = {path: found for path, found in after.items() if before.get(path) != found}
             # Other commands may have written the jobs file while the check ran.
             jobs, job = store.find(self.args.job)
             ran, one = one["id"], _current(job)
@@ -1333,7 +1361,7 @@ class Nest:
             if _area_changes(one)[1] != digest:
                 raise NestError("the check changed the area's content: the result is not recorded: run diff")
         passed = code == 0
-        one["result"] = {"digest": digest, "exit": code}
+        one["result"] = {"digest": digest, "exit": code, "ignored": _ignored_digest(after)}
         job["failed_checks"] = 0 if passed else job.get("failed_checks", 0) + 1
         store.save(jobs)
         print("Recorded: pass." if passed else f"Recorded: fail ({job['failed_checks']} failed in a row).")
