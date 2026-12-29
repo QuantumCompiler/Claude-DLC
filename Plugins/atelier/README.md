@@ -8,8 +8,8 @@ Orchestra plugin (0.99.0 or later; a dependency in the manifest).
 ## The page
 
 Atelier has its own page in the hub, with four views of the project picked there: **Designs** (each ticket's design
-section, its choice and its mockups), **Flows** (the flow documents, as written), **Reviews** (usability reviews, and
-design reviews from Orchestra's run records) and **Ink drift** (the reports, newest first). A review that did not finish
+section, its choice and its mockups), **Flows** (the flow documents, as written), **Ink drift** (the reports, newest
+first) and **Reviews** (usability reviews, and design reviews from Orchestra's run records). A review that did not finish
 is never shown as a pass, and a review run as a gate inside a build may not be listed. The page only reads: it starts no
 job, records nothing and writes nothing in a project. The version and the routines are not on it; `/atelier:info` prints
 them.

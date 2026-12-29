@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.0
+
+- **The tabs are in alphabetical order**, here and in the hub: Designs, Flows, Ink drift, Reviews. The page still opens on Designs.
+
 ## 1.9.0
 
 - **The page has a short, lasting address**, `http://127.0.0.1:47831/atelier`, when opened on its own with `/atelier:info open`. The first open in a browser uses a one-time link that sets the key; no address carries the key. In the hub, nothing changes.
