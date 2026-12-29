@@ -217,10 +217,36 @@ def jira(cfg, files):
             'created_at': f.get('created') or '', 'updated_at': f.get('updated') or ''})
     return {'source': {'kind': 'jira', 'name': cfg.get('name', 'Jira'), 'site': site}, 'tickets': tickets, 'groups': groups}
 
+# Markdown's own code: a fenced block, or a span in backticks. A tag written there is a mention, not HTML.
+MD_CODE = re.compile(r'^[ \t]*(```|~~~).*?(?:^[ \t]*\1[^\n]*|\Z)|(?<!`)(`+)(?!`)(?:(?!\n[ \t\r]*\n).)+?(?<!`)\2(?!`)', re.M | re.S)
+
+def link_to_markdown(m):
+    """An HTML link (href, words) as markdown; a link whose words are its own address is the address."""
+    words = re.sub(r'<[^>]+>', '', m.group(2))
+    return m.group(1) if words.strip() == m.group(1) else f'[{words}]({m.group(1)})'
+
+def inline_html_to_markdown(text):
+    """A description with no paragraph, list or table: its paired a, strong/b, em/i and code tags, outside the
+    markdown's own code, become markdown. With none of them the text comes back as it was."""
+    import html as H
+    kept = []
+    def keep(s): kept.append(s); return f'\x00{len(kept)-1}\x00'
+    def pair(tag, attrs=r'[^<>]*'):     # one opening tag and its closing tag, within a paragraph
+        return re.compile(rf'<{tag}\b{attrs}>((?:(?!<(?:{tag})\b|\n[ \t\r]*\n).)*?)</(?:{tag})>', re.S)
+    t = MD_CODE.sub(lambda m: keep(m.group(0)), text)
+    t, found = pair('code').subn(lambda m: keep('`' + H.unescape(m.group(1)) + '`'), t)
+    for tag, mark in (('strong', '**'), ('b', '**'), ('em', '*'), ('i', '*')):
+        t, n = pair(tag).subn(lambda m: mark + m.group(1) + mark, t); found += n
+    t, n = re.subn(r'<a\b[^<>]*href="([^"]+)"[^<>]*>((?:(?!<a\b|\n[ \t\r]*\n).)*?)</a>', link_to_markdown, t, flags=re.S); found += n
+    if not found: return text
+    t = H.unescape(re.sub(r'<br\s*/?>', '\n', t))
+    while '\x00' in t: t = re.sub('\x00(\\d+)\x00', lambda m: kept[int(m.group(1))], t)
+    return t
+
 def html_to_markdown(text):
     """Jira answers in markdown unless a body holds something markdown cannot carry; then it answers
     in HTML. This turns the common HTML back into the markdown the renderer reads. Markdown passes through."""
-    if not re.search(r'<(p|div|h[1-6]|ul|ol|table)\b', text): return text
+    if not re.search(r'<(p|div|h[1-6]|ul|ol|table)\b', MD_CODE.sub('', text)): return inline_html_to_markdown(text)
     import html as H
     t = re.sub(r'\r\n?', '\n', text)
     t = re.sub(r'<br\s*/?>', '\n', t)
@@ -228,7 +254,7 @@ def html_to_markdown(text):
     t = re.sub(r'<(em|i)\b[^>]*>(.*?)</\1>', r'*\2*', t, flags=re.S)
     t = re.sub(r'<pre\b[^>]*>(.*?)</pre>', lambda m: '\n```\n' + re.sub(r'<[^>]+>', '', m.group(1)) + '\n```\n', t, flags=re.S)
     t = re.sub(r'<code\b[^>]*>(.*?)</code>', r'`\1`', t, flags=re.S)
-    t = re.sub(r'<a\b[^>]*href="([^"]+)"[^>]*>(.*?)</a>', lambda m: m.group(1) if re.sub(r'<[^>]+>', '', m.group(2)).strip() == m.group(1) else f'[{re.sub(r"<[^>]+>", "", m.group(2))}]({m.group(1)})', t, flags=re.S)
+    t = re.sub(r'<a\b[^>]*href="([^"]+)"[^>]*>(.*?)</a>', link_to_markdown, t, flags=re.S)
     t = re.sub(r'<h([1-6])\b[^>]*>(.*?)</h\1>', lambda m: '\n' + '#' * int(m.group(1)) + ' ' + m.group(2).strip() + '\n', t, flags=re.S)
     def table(m):
         rows = re.findall(r'<tr\b[^>]*>(.*?)</tr>', m.group(1), flags=re.S); out = []
