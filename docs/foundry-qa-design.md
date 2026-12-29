@@ -1,7 +1,7 @@
 # Design: Foundry QA, testing a ticket in the running app
 
-Status: decided, 2026-12-26 (U20). Tickets 116 to 125 are in the queue. Built: the runner (116), the verdicts (117) and the run
-with `/foundry:run qa` (118).
+Status: decided, 2026-12-26 (U20). Tickets 116 to 125 are in the queue. Built: the runner (116), the verdicts (117), the run
+with `/foundry:run qa` (118), replay (119), the sweep (120), QA as a build step (121) and the QA page (122).
 
 QA builds the app, runs it in the iPhone Simulator, works through a ticket's acceptance criteria, and says for each one
 **pass**, **fail** or **could not check**, with the steps and a screenshot. The product the user pointed to is
@@ -72,7 +72,8 @@ Findings beside the criteria. **Proven** ones have a level (Critical, Medium, Lo
 | Text cut off, clipped or unreadable | A model reads the screenshot. The tree holds the full string even when the screen shows "renew…" | Suspected |
 | Missing VoiceOver label | A button with no label, or one made up from a symbol's name | Proven when empty, else suspected |
 
-**Sizes and appearances.** Every screen the run reached is revisited on: iPhone, light and dark, and at an
+**Sizes and appearances.** Up to 20 of the screens the run reached are revisited, and what cannot be shown is listed as
+not checked, on: iPhone, light and dark, and at an
 accessibility text size; iPhone Duo closed and open, light and dark. Appearance and text size are set with
 `axe settings`, the hinge with `axe hinge`. The criteria themselves run once, on iPhone, unless the ticket names a size.
 After a hinge move the active screen is read again: in the trial, AXe's reply to the move still named the old screen.
@@ -150,8 +151,7 @@ build if not plain `xcodebuild`. A ticket supplies the criteria.
 
 **In a build,** QA runs as a gate after the review, when the build's routine lists it (you choose which), the way other gates do: a failed
 criterion or a proven Critical or Medium finding goes to a fix round, then QA runs again. "Could not check" is not a
-pass and is not a failure: the build stops and shows you. Orchestra's gates know only findings today, so that third
-outcome is a change there.
+pass and is not a failure: the build stops and shows you.
 
 ### Who runs what (under the nested-roles design)
 
@@ -159,16 +159,16 @@ A Drafter may only edit files. QA must build, launch and drive an app.
 
 | Who | Does |
 | --- | --- |
-| `Foundry Drafter - 77 Testing` | Writes the plan file: goals and expected observations for ticket 77, from the criteria, without seeing the coding Drafter's change |
-| Foundry Lead | Runs one command, `qa.py run`, allowed by name. It is the only thing that builds or drives |
-| Headless stages inside the runner | Check the plan, choose actions, look at screenshots. They write files and have no shell |
+| Foundry Lead | Runs `nest qa`, which runs `qa.py run`. That run is the only thing that builds or drives |
+| Model calls inside the runner | Write the plan from the ticket's criteria, check it, choose actions, look at screenshots. They have no tools |
 | Coding Drafter | Receives the failures |
 
 So the Drafter keeps its file-only limit, and the one who writes the expectations is not the one who wrote the code.
 
 **A failure goes back** as the Lead's message to the same coding Drafter, renamed `77 Fixing`: each failed criterion,
-the steps, what was expected and seen, and screenshot paths. After the fix the failed criteria are replayed. Two rounds,
-then the Lead asks the Conductor. Without nested roles, the session you ask in does the Lead's part.
+the steps, what was expected and seen, and screenshot paths. After the fix QA runs again, on all the criteria. Rounds are
+capped by `nest.max_rounds`, then the Lead asks the Conductor. Without nested roles, Orchestra's runner runs QA in a
+one-turn build.
 
 ## 7. Safety
 
@@ -218,13 +218,14 @@ Measured since (ticket 118, below): $0.31 for 12 criteria on the sample app.
 Sonnet for every model stage, through the model registry. Deciding and reporting use no model, so **a run that reaches
 its cap still reports**. A replay costs nothing.
 
-**A run stops at `qa.max_usd`, default $5.** A model call starts only when what is left covers that call's own limit, and
+**A run stops at `limits.max_usd` in `qa.toml`, default $5.** A model call starts only when what is left covers that call's own limit, and
 is started with that limit (Claude Code's `--max-budget-usd`). Calls run one at a time. The runner keeps $0.50 of the cap
 back, because a limit is checked between a call's requests and its last request can pass it. A call stops after the request that
 reaches its limit, so it passes it by at most that one request (measured below). Starting limits: plan $0.30, plan check $0.20, one driving step $0.15, one batch
 of screenshots $0.30. What did not fit is reported as "could not check".
 
-Other settings: `qa.wait_seconds` 10, `qa.max_steps` 25 a criterion, `qa.fix_rounds` 2, `qa.sweep` on.
+Other settings in `qa.toml`: `limits.wait_seconds` 10, `limits.max_steps` 25 a criterion, `sweep` on. Fix rounds are the
+build's, not QA's.
 
 ## 9. Proof
 
