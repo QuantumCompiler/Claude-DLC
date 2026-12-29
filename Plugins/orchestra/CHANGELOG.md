@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.112.0
+
+- **The app's tabs are in alphabetical order, Home first:** Activity, Costs, Flavor, Gates, Measurements, Projects, Runs, Settings. Their addresses are unchanged. In the side menu Orchestra stays first and the other plugins follow by title, ignoring case.
+- **The desktop app's servers list never takes ports 47831 and 47832,** the lasting addresses of Atelier and Compass.
+
 ## 0.111.0
 
 - **Leads and Drafters are on by default.** `nest.enabled` is now `true`; a project's `.claude/orchestra.json` can turn it off. `nest.parallel_drafters` is now `3`: a Lead may start that many Drafters, one per job, and only one works at a time.

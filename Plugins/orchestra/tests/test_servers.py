@@ -55,6 +55,13 @@ class ServersTest(unittest.TestCase):
         self.assertEqual(demo['runtimeArgs'][0], str(self.app['root'] / 'scripts' / 'serve.py'))
         self.assertFalse(servers.write(self.project, self.data)['changed'])
 
+    def test_reserved_ports_are_never_given_to_an_entry(self):
+        for port in (47823, 47830, 47831, 47832):
+            self.app['preview']['port'] = port
+            servers.write(self.project, self.data)
+            given = next(e['port'] for e in self.read() if e['name'] == 'Demo')
+            self.assertNotIn(given, (47823, 47830, 47831, 47832), port)
+
     def test_own_entries_are_kept_and_adopted_only_when_asked(self):
         mine = {'name': 'gallery', 'port': 47821}
         demo = {'name': 'Demo', 'port': 1234}
