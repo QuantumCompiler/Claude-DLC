@@ -139,8 +139,24 @@ def strip_ref(text):
     text = re.sub(r'\s*\(\[' + LTEXT + r'\]\(' + LTARGET + r'\)\)', '', text)
     return re.sub(r'^\[' + LTEXT + r'\]\(' + LTARGET + r'\)\s*—\s*', '', text)
 FEATCODE = re.compile(opt('roadmap.feature_code', r'^([A-Z]{1,3}\d+[a-z]?)\s—\s(.*)$'))
+def unlabel(text):
+    """('Gate', 'A round is…') for '**Gate:** a round is…': a bold lead whose colon is inside the bold and which
+    carries no feature code is a label, not a title, so the line is read as one with no bold lead: the words after
+    the label, the first capitalised when it is all lower-case letters. A label with nothing after it is the line, without its colon: ('', 'Gate').
+    Any other line comes back as ('', text)."""
+    m = re.match(r'^\*\*([^*]+?):\s*\*\*\s*(.*)$', text)
+    if not m or FEATCODE.match(m.group(1).strip()): return '', text
+    label, words = m.group(1).strip(), m.group(2).strip()
+    if not words: return '', label
+    first = words.split()[0]
+    if first.isalpha() and first.islower(): words = words[0].upper() + words[1:]      # 'iOS', 'v1' and `code` stay as written
+    return label, words
 def split_feature(text):
-    """'**F1 — Title**: rest' -> (code, title, rest). An item with no bold lead is all title."""
+    """'**F1 — Title**: rest' -> (code, title, rest). An item with no bold lead is all title; a labelled one
+    (unlabel) takes its title from the words after the label."""
+    line = unlabel(text)[1]
+    if line != text and not line.startswith('**'): return ('', *clause(line))
+    text = line
     m = re.match(r'^\*\*(.+?)\*\*(?::|\s—|\s\()?\s*(.*)$', text)
     title, rest = (m.group(1), text[m.end(1) + 2:].lstrip(': ').strip()) if m else (text, '')
     code = ''; tm = FEATCODE.match(title)
@@ -153,7 +169,7 @@ def clause(text):
 def short_name(text):
     """The short name of a roadmap item, the one rule for every Future Work row: a bold lead's title (its code removed), else the
     text with a leading *status:* removed, cut at a bracket, ';' or ': ', then at its first clause."""
-    text = strip_ref(text)
+    text = unlabel(strip_ref(text))[1]
     if text.startswith('**'): name = split_feature(text)[1]
     else: name = re.split(r'\s[(\[]|;|:\s', re.sub(r'\*\*', '', re.sub(r'^\*[^*]+?:?\*:?\s*', '', text)), maxsplit=1)[0]
     return clause(name.strip())[0]
@@ -212,7 +228,7 @@ for lvl, title, blks in secs:
 FEATOF = {}
 for r in releases:
     for f in r['feats']:
-        code, title, _ = split_feature(f[1]); label = (code + ' — ' if code else '') + title
+        code, title, _ = split_feature(strip_ref(f[1])); label = (code + ' — ' if code else '') + title
         for k in keys(f[1]): FEATOF[k] = label
         for kid in f[2]:
             for k in keys(kid[1]): FEATOF[k] = label
@@ -424,9 +440,10 @@ def fcard(node, label=None):
     if label:
         st = ('idea', label); sm = STATUS.match(text)
         if sm: text = sm.group(2); st = ('ready' if sm.group(1).strip().lower().startswith('built') else 'decide', sm.group(1).strip().rstrip(':'))
-    code, title_, rest = split_feature(text)
-    if not text.lstrip().startswith('**'):                                    # no bold lead: the first clause is the title
-        title_, rest = idea_title(text) if label else clause(title_)
+    flab, line = unlabel(text)                                                # a label keeps its place in the header
+    code, title_, rest = split_feature(line)
+    if not line.lstrip().startswith('**'):                                    # no bold lead: the first clause is the title
+        title_, rest = idea_title(line) if label else clause(title_)
     tks = [k for k in ks if k in BY]; tks = [k for k in tks if BY[k]['open']] + [k for k in tks if not BY[k]['open']]
     nopn = sum(1 for k in tks if BY[k]['open'])
     st = st or (('done', 'Shipped') if checked else ('prog', f'{nopn} open') if nopn else ('idea', 'Not yet designed'))
@@ -437,6 +454,7 @@ def fcard(node, label=None):
     parts = ''.join(''.join(g) for _, g in gs) if len(gs) < 2 else ''.join(
         f'<div class="ipgroup"><h5 class="ipgh">{n}<span class="cnt">{len(g)}</span></h5>{"".join(g)}</div>' for n, g in gs)
     codepill = '<span class="pill-code">' + esc(code) + '</span>' if code else ''
+    if flab: codepill += f'<span class="flab">{inline(flab)}</span>'
     return (f'<article class="fc {st[0]}"><header>{codepill}<h4>{inline(title_)}</h4>{pill(*st)}</header>'
             + (clamp(f'<p>{vlinks(inline(rest))}</p>') if rest else '') + landing(text)
             + (render.panel('Parts', parts, len(kids)) if parts else '')
