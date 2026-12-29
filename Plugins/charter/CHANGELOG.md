@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.4
+
+- Carries Ink 0.17.1. It changes links drawn by Ink's Markdown, which Charter does not use, so nothing behaves differently.
+
 ## 0.7.3
 
 - Carries Ink 0.17.0. Ink's Markdown now draws nested bullets nested; Charter does not use it, so nothing behaves differently.

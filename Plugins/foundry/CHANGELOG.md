@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.41.2
+
+- The app's copy of Ink is 0.17.1: links in Markdown text (review comments, reports, skill text) can be read, and are underlined.
+
 ## 0.41.1
 
 - The app's copy of Ink is 0.17.0: **nested bullets are drawn nested** instead of flat wherever the app renders Markdown, such as review comments, reports and skill text. In the Create chat, only a message with a code block shows the nesting.

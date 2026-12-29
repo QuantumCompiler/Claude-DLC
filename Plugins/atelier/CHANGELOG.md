@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.3
+
+- The app's copy of Ink is 0.17.1: links in the text the pages show can be read, and are underlined.
+
 ## 1.10.2
 
 - The app's copy of Ink is 0.17.0: nested bullets in the text the pages show are drawn nested instead of flat.

@@ -5,7 +5,7 @@
 .doc h3 { font-size: var(--ink-text-m); }
 .doc ul { padding-left: var(--ink-space-5); display: flex; flex-direction: column; gap: var(--ink-space-1); }
 .doc li > ul { margin-top: var(--ink-space-1); }
-.doc a { color: var(--ink-accent-text); }
+.doc a { color: var(--ink-accent-ink); text-decoration: underline; }
 .doc code { font-family: var(--ink-font-mono); font-size: var(--ink-text-s); }
 .doc pre {
   font-family: var(--ink-font-mono); font-size: var(--ink-text-s); overflow-x: auto; white-space: pre;
