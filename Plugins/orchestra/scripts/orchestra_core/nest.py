@@ -26,6 +26,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import warnings
 from collections import deque
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -686,6 +687,57 @@ def _run(command: str, folder: str, timeout: int) -> tuple:
         out.seek(0)
         lines = [line.decode("utf-8", "replace").rstrip("\r\n") for line in deque(out, maxlen=OUTPUT_LINES)]
     return lines, code
+
+
+def _syntax_errors(one: dict) -> list:
+    """One line for each changed or new .py file of the area that does not compile: the file, the line and its text.
+    compile() writes nothing."""
+    found = []
+    for path in sorted(_area_changes(one)[0]):
+        full = os.path.join(one["root"], path)
+        if not path.endswith(".py") or os.path.islink(full) or not os.path.isfile(full):
+            continue
+        try:
+            source = Path(full).read_bytes()
+        except OSError as exc:
+            raise NestError(f"{full} cannot be read ({exc})") from None
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                compile(source, full, "exec", dont_inherit=True)
+        except (SyntaxError, ValueError) as exc:
+            number = getattr(exc, "lineno", None)
+            lines = source.decode("utf-8", "replace").split("\n")
+            text = lines[number - 1].strip() if number and 0 < number <= len(lines) else ""
+            said = getattr(exc, "msg", None) or str(exc)
+            found.append(f"{path}, line {number or 'unknown'}: {text} ({said})")
+    return found
+
+
+def _committed_as(tree: str, commit: str, path: str) -> set:
+    """What `path` holds in `commit`, in the form `_hash` gives: as git stores it, and as git would check it out."""
+    entry = _git(tree, "ls-tree", "-z", commit, "--", path).split(b"\0")[0]
+    if not entry:
+        return {"gone"}
+    mode, kind, ident = entry.split(b"\t")[0].split()
+    if kind != b"blob":
+        return {"other"}
+    stored = _git(tree, "cat-file", "blob", ident.decode())
+    if mode == b"120000":
+        return {"link:" + os.fsdecode(stored)}
+    prefix = "x:" if mode == b"100755" else ""
+    checked_out = _git(tree, "cat-file", "--filters", f"{commit}:{path}")
+    return {prefix + hashlib.sha256(content).hexdigest() for content in (stored, checked_out)}
+
+
+def _was_committed(tree: str, start: str, tip: str, path: str, content) -> bool:
+    """Whether a commit after `start` in the history of `tip` changed `path` and holds `content` there; with no content
+    on record, whether such a commit changed `path` at all. A later commit may have moved or removed the file."""
+    listed = _git(tree, "log", "--full-history", "--format=%H", f"{start}..{tip}", "--", path)
+    commits = listed.decode().split()
+    if content is None:
+        return bool(commits)
+    return any(content in _committed_as(tree, commit, path) for commit in commits)
 
 
 def _diff_text(one: dict, changed: dict) -> str:
@@ -1524,14 +1576,15 @@ class Nest:
         return 0
 
     def _require_committed(self, main: str, last: dict) -> None:
-        """Refuse unless every file the accepted Drafter changed is in a commit of the branch it had."""
+        """Refuse unless every file the accepted Drafter changed is committed in the history of the branch it had, with
+        the content it was accepted with (`contents`, which `accept` records; a record without it is checked by path)."""
         changed = last.get("changed")
         if not (isinstance(changed, list) and last.get("branch") and last.get("start")):
             raise NestError(f"what {last['id']} changed is not recorded, so its commit cannot be checked")
         tip = _rev(main, "refs/heads/" + last["branch"])
-        listed = _git(main, "diff", "--name-only", "--no-renames", "-z", last["start"], tip, "--")
-        committed = {os.fsdecode(raw) for raw in listed.split(b"\0") if raw}
-        missing = [path for path in changed if path not in committed]
+        contents = last.get("contents") if isinstance(last.get("contents"), dict) else {}
+        missing = [path for path in changed
+                   if not _was_committed(main, last["start"], tip, path, contents.get(path))]
         if missing:
             raise NestError(f"the work of {last['id']} is not committed on {last['branch']}: "
                             f"{_printable(', '.join(missing))}")
@@ -1745,6 +1798,12 @@ class Nest:
         _require_explained(one)
         one.pop("result", None)
         store.save(jobs)
+        broken = _syntax_errors(one)
+        if broken:
+            print(_printable("Syntax error, so the check was not run:\n" + "\n".join(broken)))
+            print(f"Send {one['id']} that line. Nothing is recorded: this counts neither as a pass nor as a failed "
+                  "check.")
+            return 1
         code, after = 0, None
         if not one["check"]:
             print("No check command was given: nothing is run, and a pass is recorded.")
@@ -1798,6 +1857,7 @@ class Nest:
             raise NestError("QA has not passed on this diff: run qa")
         _read(store.handover_file)
         one["changed"] = sorted(_area_changes(one)[0])  # what hand-over looks for in the commit
+        one["contents"] = {path: _hash(os.path.join(one["root"], path)) for path in one["changed"]}
         self._close_mark(one)  # before the record says accepted: from then on it edits nothing
         one["state"] = "accepted"
         one["accepted_at"] = time.time()  # `drafters` keeps the latest one for the next job

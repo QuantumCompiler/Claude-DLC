@@ -52,6 +52,17 @@ class PageCase(Case):
 
 
 class Data(PageCase):
+    def test_with_no_project_recorded_the_list_is_empty_and_a_stop_still_shows(self):
+        (autonomous_page.pkey.hub_root(self.data) / "projects" / self.key / "orchestra.json").unlink()
+        page = self.page()
+        self.assertEqual(page["projects"], [])
+        self.assertFalse(page["stopped"]["stopped"])
+        stop_all.stop(self.data, how="app")
+        page = self.page()
+        self.assertEqual(page["projects"], [])
+        self.assertTrue(page["stopped"]["stopped"])
+        self.assertTrue(page["stopped"]["resume"]["send"])
+
     def test_empty_lists_the_project_off_with_the_confirmation_and_the_words(self):
         page = self.page()
         self.assertEqual((page["waiting"], page["choices"], page["stopped"]["stopped"]), ([], [], False))

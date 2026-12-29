@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.123.0
+
+- The Autonomous page with no projects recorded says so and shows no Stop button; a stop in force still shows, with
+  Resume.
+- At a phone's width the side menu keeps its own height while a page is loading or shows an error.
+- `nest check` first compiles the area's changed and new `.py` files. A syntax error is reported with its file, line
+  and text, and counts neither as a pass nor as a failed check.
+- `nest hand-over` accepts work committed on the Drafter's branch when a later commit there moved or removed the file.
+  It looks for the accepted content in the commits of that branch.
+- The Lead's rules: a Lead's own edit under `.claude/` is its own small pull request, from `main`, in its own
+  worktree.
+
 ## 0.122.0
 
 - The app has an Autonomous page: Stop everything on top, what waits for you, the choices agents made (mark one read,
