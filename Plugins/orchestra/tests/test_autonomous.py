@@ -225,21 +225,20 @@ class OnlyTheUser(Case):  # criterion 4
             code, out = self.command(*args, agent=True)
             self.assertEqual(code, 0, out)
 
-    def test_turning_off_needs_a_yes_only_where_it_loosens(self):
-        self.terminal("on")
-        ident, _ = self.asked("off")  # the worktree allowance would return
-        self.say_yes(ident)
-        self.assertEqual(self.command("off", agent=True)[0], 0)
+    def test_turning_off_always_needs_a_yes(self):
         self.save(**{"gates.destructive.allow_in_worktree": "false", "gates.budget.mode": "ask"})
-        self.terminal("on")
+        for stops in ("spending,irreversible,outward,merging", "spending", "none"):
+            with self.subTest(stops):
+                self.terminal("on", "--stops", stops)
+                ident, _ = self.asked("off")
+                self.say_yes(ident)
+                code, out = self.command("off", agent=True)
+                self.assertEqual(code, 0, out)
+                self.assertFalse(self.state().on)
+
+    def test_turning_off_what_is_already_off_asks_nothing(self):
         code, out = self.command("off", agent=True)
         self.assertEqual(code, 0, out)
-        self.assertFalse(self.state().on)
-
-    def test_turning_off_over_a_saved_warn_asks(self):
-        self.save(**{"gates.destructive.allow_in_worktree": "false"})
-        self.terminal("on", "--stops", "spending")  # the saved budget gate is at Warn
-        self.asked("off")
 
 
 class Summary(Case):  # criterion 5
@@ -297,9 +296,9 @@ class OverTheGates(Case):  # criterion 7
         self.assertEqual([values[MODES[s]] for s in autonomous.STOPS], ["enforce", "enforce", "warn", "ask"])
         self.assertEqual(self.gate("outward", "npm publish"), "warn")
 
-    def test_outward_is_lowered_only_with_both_its_stops_unticked(self):
+    def test_outward_follows_its_own_stop_alone(self):
         self.save(**{"gates.outward.mode": "ask"})
-        for stops, mode in (("merging", "ask"), ("outward", "ask"), ("none", "warn")):
+        for stops, mode in (("merging", "warn"), ("outward", "ask"), ("none", "warn")):
             self.terminal("on", "--stops", "none")
             if stops != "none":
                 self.terminal("tick", stops)

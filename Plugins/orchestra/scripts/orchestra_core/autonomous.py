@@ -26,6 +26,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from . import approvals, notices, project_key, provenance
+from . import stops as recognise
 
 STOPS = ("spending", "irreversible", "outward", "merging")
 STOP_NAMES = {"spending": "spending over a limit", "irreversible": "can't be undone",
@@ -155,13 +156,18 @@ def overlay(values: dict, mode: State) -> tuple[dict, list]:
         for key in _CATEGORIES:
             if out[key] == "allow":
                 put(key, "ask")
-    elif "merging" not in ticked and lower("outward"):  # releases pass this gate too
+    elif lower("outward"):
         out[OUTWARD_LOWERED] = True
     if "merging" in ticked:
         hold("mr")
         out[MERGE_WAITS] = True
     elif mode.lower and out["gates.mr.mode"] == "ask":
         out[MERGE_LIFTED] = True
+    # what each gate needs to tell the stops apart (stops.py); not settings, so not listed as changed
+    out[recognise.STOPS_KEY] = list(mode.stops)
+    out[recognise.LOWER_KEY] = mode.lower
+    out[recognise.OUTWARD_SAVED] = values["gates.outward.mode"]
+    out[recognise.PUBLISH_SAVED] = values["gates.outward.publish"]
     return out, changed
 
 
@@ -174,20 +180,6 @@ def _saved(data_dir, project) -> dict:
     from . import settings as cfg
 
     return cfg.load(Path(data_dir), Path(project), overlaid=False)
-
-
-def _loosens_off(loaded: dict, mode: State) -> bool:
-    """Whether turning the mode off would let anything through that is now held."""
-    from . import mr, settings as cfg
-
-    saved = loaded["values"]
-    effective, changed = overlay(saved, mode)
-    for key in changed:
-        if not key.endswith(".mode"):
-            return True  # only a ticked stop holds another setting, and only more strictly
-        if cfg.MODES.index(effective[key]) > cfg.MODES.index(saved[key]):
-            return True
-    return bool(effective.get(MERGE_WAITS)) and mr.effective_who(saved, loaded["sources"]) == mr.SESSION
 
 
 def _says(values: dict, gate: str) -> str:
@@ -216,6 +208,7 @@ def summary(loaded: dict, mode: State) -> str:
             what = f"{STOP_NAMES[stop]} ({_GATE_NAMES[gate]} gate): "
             if gate == "mr" and values.get(MERGE_LIFTED):
                 runs.append(what + "a merge runs, and is logged, once its checks pass")
+                runs.append(what + "a tag or a release runs and is logged")
                 asks.append(what + "a merge whose checks are not met, or that needs a check only you can do")
                 continue
             effective = values[f"gates.{gate}.mode"]
@@ -268,9 +261,9 @@ def _target(action: str, current: State, value, stops, limit) -> State:
     return State(on=True, stops=tuple(s for s in STOPS if s in ticked), limit_usd=current.limit_usd)
 
 
-def _needs_yes(loaded: dict, current: State, target: State) -> bool:
+def _needs_yes(current: State, target: State) -> bool:
     if not target.on:
-        return _loosens_off(loaded, current)
+        return current.on  # turning it off always takes the user's yes
     return (not current.on or not current.trusted  # a lost record says nothing about the choices made before
             or not current.lower  # recording it for this folder is what lets unticked stops lower their gates
             or bool(set(current.stops) - set(target.stops)) or target.limit_usd > current.limit_usd)
@@ -344,11 +337,11 @@ def run(data_dir, project, action: str, value=None, stops=None, limit=None, envi
             return 0, "Nothing to change.\n" + summary(loaded, current)
         session = environ.get("CLAUDE_CODE_SESSION_ID", "")
         how = "terminal" if _from_users_terminal(environ) else "session"
-        if how == "session" and _needs_yes(loaded, current, target):
+        if how == "session" and _needs_yes(current, target):
             key, common = _who(project)
             shown = summary(loaded, target) if target.on else (
-                "Autonomous Mode off: your saved gates decide again from the next action, and some let more through "
-                "than the mode does. Nothing new starts by itself.")
+                "Autonomous Mode off: your saved gates decide again from the next action. Nothing new starts by "
+                "itself.")
             effective = overlay(loaded["values"], target)[0]
             subject = [key, common, current.seq, target.on, list(target.stops), target.limit_usd,
                        [effective[f"gates.{g}.mode"] for gates_of in STOP_GATES.values() for g in gates_of]]
