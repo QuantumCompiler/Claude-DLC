@@ -408,11 +408,12 @@ was unchanged.
 
 The full report, settings and screenshots are kept outside the repository.
 
-**What to fix next** (suggestions, not decided):
+**What to fix next** (the user: improve it before another paid run; tickets 137 to 142):
 
 - Do not drive for criteria the planner ruled out.
 - Tell states with one title apart.
 - Let a plan work where the first screen has no heading.
+- Also: open every tab, use an app's fixed test data, find a broken label, know whether the hinge moved.
 
 ## Decisions
 
