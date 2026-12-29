@@ -724,9 +724,11 @@ class Nest:
             raise NestError(f"the Drafter gate is off ({reason})")
 
     def release_stop(self) -> str:
-        """Why no new ticket is taken (Autonomous Mode's release limit), or "" to go on."""
-        from . import gates  # late: only taking a ticket needs it
+        """Why no new ticket is taken (Stop everything, or Autonomous Mode's release limit), or "" to go on."""
+        from . import gates, stop_all  # late: only taking a ticket needs them
 
+        if stop_all.holds(self.data_dir, self.project):
+            return stop_all.words(self.data_dir)
         return gates.release_stop(self.data_dir, self.project, self.values, "a new ticket", _own_session() or "")
 
     def confirmed(self, store: Store, jobs: list, job: dict) -> tuple:

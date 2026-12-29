@@ -471,10 +471,30 @@ def _judge(tool, tool_input, areas: list, tools: list):
     return None
 
 
+def _stop_reason(payload: dict):
+    """Why Stop everything (orchestra_core/stop_all.py) refuses this call, of any session; None when it does not.
+    This hook runs on every tool, so it is where the stop reaches them all. With no stop it looks for two files."""
+    data = _data_dir()
+    if not data or not any(os.path.lexists(os.path.join(data, *mark))
+                           for mark in (("approvals", "stopped"), ("gates", "stopped"))):
+        return None
+    try:
+        from orchestra_core import stop_all
+        return stop_all.refusal(payload.get("tool_name"), payload.get("tool_input"), data,
+                                [os.environ.get("CLAUDE_PROJECT_DIR"), payload.get("cwd")])
+    except Exception:
+        return "Orchestra: Stop everything is on and this call could not be checked, so it is refused"
+
+
 def pre_tool(raw: str) -> int:
     session, transcript, known = None, None, False
     try:
         payload = json.loads(raw)
+        stopped = _stop_reason(payload)
+        if stopped:
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                                     "permissionDecisionReason": stopped}}))
+            return 0
         session, transcript = payload.get("session_id"), payload.get("transcript_path")
         if not (isinstance(session, str) and session):
             raise ValueError("the call names no session")

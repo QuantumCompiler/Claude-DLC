@@ -145,6 +145,10 @@ def listing(data_dir, limit: int = 100) -> dict:
                     if e.get("on") else "off")
             events.append({"t": e["t"], "text": f"Autonomous Mode {said} ({e.get('project')}), by "
                                                 f"{HOW.get(e.get('how'), 'a session')}"})
+        elif e.get("kind") == "stop":
+            what = "Stop everything" if e.get("stopped") else "Resume"
+            by = {**HOW, "app": "the app", "phone": "the phone"}.get(e.get("how"), "a session")
+            events.append({"t": e["t"], "text": f"{what}, by {by}"})
         elif e.get("kind") == "release":
             events.append({"t": e["t"], "text": f"Release {e.get('name')!r} started ({e.get('project')}), by "
                                                 f"{HOW.get(e.get('how'), 'a session')}"})

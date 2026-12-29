@@ -1395,7 +1395,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--json", action="store_true", help="with list and preview: JSON instead of text")
 
     p = sub.add_parser("autonomous", help="Autonomous Mode of this project: status, plan, on, off, tick, untick, limit, "
-                                          "choice add|list, release [show|start]")
+                                          "choice add|list, release [show|start], stop|resume|stopped")
     p.add_argument("action", choices=autonomous.ACTIONS)
     p.add_argument("value", nargs="?", help=f"tick and untick: a stop ({', '.join(autonomous.STOPS)}); limit: dollars; "
                                             "choice: add or list; release: show (the default) or start")

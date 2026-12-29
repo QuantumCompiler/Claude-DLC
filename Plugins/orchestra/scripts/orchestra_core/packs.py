@@ -30,7 +30,7 @@ from pathlib import Path
 from . import ledger, models
 from . import playbook as pb
 from . import project_key as pkey  # a copy: Shared/projects/sync.py writes it
-from . import runner
+from . import runner, stop_all
 from .digest import locked_json
 from .model_names import model_with_id  # a copy: Shared/models/sync.py writes it
 
@@ -565,6 +565,7 @@ class Run:
         self.data_dir = data_dir
         self.folder = run_dir(data_dir, self.run_id)
         self.session = state.get("session")
+        self.project = state.get("project")
         self.model = state.get("model")
         self.pack = pack
         self.agent_fn = agent_fn
@@ -728,6 +729,7 @@ class Run:
     def _steps(self) -> None:
         listed: dict[str, list] = {}
         for index, step in enumerate(self.pack["steps"]):
+            self._hold()
             self._check_time()
             if "run" in step:
                 self._progress(step["id"], 0, 1)
@@ -742,6 +744,13 @@ class Run:
     def _check_stop(self) -> None:
         if (self.stop_requested or self.halted) and not self.finishing:
             raise _Stopped()
+
+    def _hold(self) -> None:
+        """Stop everything: the run waits until Resume, and the wait does not count against its time limit. pack-stop
+        still ends it."""
+        left = self.deadline - time.monotonic()
+        if stop_all.wait(self.data_dir, self.project, check=self._check_stop):
+            self.deadline = max(self.deadline, time.monotonic() + left)
 
     def _check_time(self) -> None:
         self._check_stop()
@@ -898,6 +907,8 @@ class Run:
                     thread.start()
                     running += 1
                 while True:
+                    if stop_all.marked(self.data_dir):
+                        self._hold()
                     self._check_time()
                     try:
                         index, res = results.get(timeout=0.05)
@@ -961,7 +972,11 @@ class Run:
         model = models.resolve(self._model(entry, spec), self.data_dir, self._environment(True))
         log = self.folder / "logs" / f"agent-{entry['id']}.log"
         error = None
-        for attempt in range(1, AGENT_ATTEMPTS + 1):
+        attempt = 0
+        while attempt < AGENT_ATTEMPTS:
+            attempt += 1
+            self._hold()
+            stops_before = stop_all.count(self.data_dir)
             self._check_time()
             self._check_budget()  # no agent starts once the cap is spent or the cost is unknown
             attempt_session = str(uuid.uuid4())
@@ -983,6 +998,9 @@ class Run:
             finally:
                 self.live.discard(attempt_session)
             self._check_budget()  # the attempt has ended: what it cost counts now
+            if stop_all.cut_short(self.data_dir, self.project, stops_before):
+                attempt -= 1  # its calls were refused while stopped: neither a result nor a failed try
+                continue
             if outcome:
                 return outcome
         return False, None, error

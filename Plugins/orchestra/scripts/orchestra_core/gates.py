@@ -1325,6 +1325,16 @@ def release_stop(data_dir, project, settings: dict, what: str, session: str = ""
             f"Approve for this run, Do not run it), or they send: approve {decision.id}")
 
 
+def stop_decision(event: dict, ctx) -> Decision | None:
+    """Stop everything's refusal of a call, or None. A project not in Autonomous Mode reads no record."""
+    stop = _sibling("stop_all")
+    if not (stop.marked(ctx.data_dir) or _sibling("stops").on(ctx.settings)):
+        return None
+    cwd = (getattr(ctx, "payload", None) or {}).get("cwd")
+    why = stop.refusal(event["tool"], event["input"], ctx.data_dir, [ctx.project, cwd])
+    return Decision("deny", why, "conductor", [], "stop", "") if why else None
+
+
 def check(event: dict, ctx) -> Decision:
     """Run every built gate on one tool call, record what they decided, and return the strongest decision."""
     if event["tool"] == "AskUserQuestion" and _prefilled(event.get("input")):
@@ -1333,6 +1343,10 @@ def check(event: dict, ctx) -> Decision:
                             _ident("prefilled", _subject(event)))
         record(decision, event, ctx)
         return decision
+    held = stop_decision(event, ctx)
+    if held:
+        record(held, event, ctx)
+        return held
     if event["tool"] in NEVER_BLOCK:
         return Decision()
     cwd = str((getattr(ctx, "payload", None) or {}).get("cwd") or ctx.project)
