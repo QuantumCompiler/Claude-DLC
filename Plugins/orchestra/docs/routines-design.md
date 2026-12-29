@@ -206,10 +206,11 @@ This is how Sovereign's **Implementation** session works today, and routines sho
 - **It starts one session per unit** (a release, ticket, epic or milestone) with the Claude desktop app's
   `start_session`. The app shows each one **indented under the conductor** in the sidebar, because the conductor
   started it. Implementation's are titled `v0.0.2` to `v0.4.0`, by `conduct.title_pattern` (`v{major}.{minor}.{patch}`).
-- **How deep sessions go.** With `nest.enabled` on there are three levels: the Conductor, a Lead per plugin, and the
-  Lead's Drafters, which only edit files and start nothing ([nested-roles-design](../../../docs/nested-roles-design.md)).
-  With it off there is one level, as before: a unit's session starts no sessions of its own; subagents are fine. Flows
-  nest by script recursion either way.
+- **How deep sessions go.** `nest.enabled` is on by default, and then there are three levels: the Conductor, a Lead
+  per plugin for each release or job (one-off jobs too), and the Lead's Drafters, which only edit files and start
+  nothing ([nested-roles-design](../../../docs/nested-roles-design.md)). A release's session is its Lead, which runs the
+  unit skill, checks, skills and review gate. With nesting off there is one level: a unit's session starts no sessions
+  of its own; subagents are fine. Flows nest by script recursion either way.
 - **Every question goes through the conductor.** A unit's session sends its question with `SendMessage`; the
   conductor asks you with the question tool and sends your answer back, quoting you.
 - **The conductor checks before it tells you.** A unit's report is a claim, so the conductor checks it with

@@ -387,8 +387,15 @@ class CommandsTest(Base):
         self.assertIn("item: 1 run(s), 0 passed", routines.stats_lines(self.data)[1])
 
 
+def nesting_off(case):
+    """Leads and Drafters are on by default; some tests are about the rules without them."""
+    from orchestra_core import settings as cfg
+    cfg.save(case.data, case.repo, "user", {"nest.enabled": "off"}, [])
+
+
 class ConductRoutineTest(Base):
     def test_conduct_by_routine(self):
+        nesting_off(self)
         with mock.patch.object(orchestra.runner, "caller_model", return_value="claude-opus-5-5"):
             code, out = self.cli("conduct", "--routine", "releases", "--session", "abc")
         self.assertIn("Standing permission to merge", out)
@@ -480,7 +487,16 @@ class UnitsTest(Base):
         self.assertEqual(code, 1)
         self.assertIn("not a conduct routine", out)
 
+    def test_conduct_rules_carry_the_units_to_the_leads(self):
+        code, out = self.cli("conduct", "--routine", "projects")
+        self.assertEqual(code, 0)
+        self.assertIn("implementation routine item: say so in the job's task", out)
+        self.assertIn("Project 'Orchestra': folder Plugins/orchestra; implementation routine docs.", out)
+        self.assertIn("Standing work 'Thinking Room' is not a project", out)
+        self.assertNotIn("<TASK>", out)
+
     def test_conduct_rules_carry_the_units(self):
+        nesting_off(self)
         code, out = self.cli("conduct", "--routine", "projects")
         self.assertEqual(code, 0)
         self.assertIn("foundry:implement --routine item", out)

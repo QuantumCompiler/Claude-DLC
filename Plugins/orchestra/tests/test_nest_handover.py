@@ -171,6 +171,7 @@ class HandOverTest(HandOverCase):
     def test_only_this_leads_accepted_drafter(self):
         self.first(None)
         self.ok(*self.job("note", "j1", "--text", "t"))
+        self.settings(parallel_drafters=1)
         self.no("parallel_drafters", *self.hand(branch=self.branch))
         self.settings(parallel_drafters=2)
         self.no("is open", *self.hand(branch=self.branch))
