@@ -1,0 +1,21 @@
+.screen { display: flex; flex-direction: column; gap: var(--ink-space-4); min-width: 0; }
+.screen p { margin: 0; }
+.screen h2 { margin: 0 0 var(--ink-space-2); font-size: var(--ink-text-m); color: var(--ink-text-dim); }
+.dim { color: var(--ink-text-dim); font-size: var(--ink-text-s); }
+.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ink-space-3); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ink-space-2); }
+.list { display: flex; flex-direction: column; gap: var(--ink-space-3); }
+.item { display: flex; flex-direction: column; gap: var(--ink-space-2); min-width: 0; overflow-wrap: anywhere; }
+.words { display: block; padding: var(--ink-space-2) var(--ink-space-3); border-radius: var(--ink-radius-s); background: var(--ink-surface-2); font-family: var(--ink-font-mono); font-size: var(--ink-text-s); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+.summary { white-space: pre-wrap; overflow-wrap: anywhere; }
+.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--ink-space-1) var(--ink-space-3); margin: 0; }
+.facts dt { color: var(--ink-text-dim); }
+.facts dd { margin: 0; min-width: 0; }
+/* Ink's section keeps a page's gap under itself; at the foot of a card that is an empty band */
+.fold > section { margin-bottom: 0; }
+.stops { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: var(--ink-space-3); }
+.stop { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ink-space-1); padding: var(--ink-space-3); border: var(--ink-border) solid var(--ink-line); border-radius: var(--ink-radius-m); }
+
+@media (max-width: 600px) {
+  .facts { grid-template-columns: minmax(0, 1fr); }
+}

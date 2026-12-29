@@ -41,6 +41,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import orchestra  # noqa: E402
 from orchestra_core import approvals, approve, discovery, flavor, gates, hub, ledger, phone, views  # noqa: E402  (orchestra_core puts vendor/ink-server on sys.path)
 from orchestra_core import address  # noqa: E402
+from orchestra_core import autonomous_page, stop_all  # noqa: E402
 from orchestra_core import nest_tree  # noqa: E402
 from orchestra_core import plugin_page  # noqa: E402
 from orchestra_core import project_key as pkey  # noqa: E402
@@ -261,8 +262,14 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 folder = pkey.hub_root(data_dir)
                 here = pkey.identify(project).get('key') if project else None
                 return {'plugins': [] if closed else hub.listing(APP), 'here': here,
-                        'projects': hub.projects(folder, only={'orchestra'} if closed else None),
+                        'projects': autonomous_page.marked(
+                            data_dir, hub.projects(folder, only={'orchestra'} if closed else None)),
                         'frame': '' if closed else frame_key}
+
+            def autonomous_gates():
+                key = one('project')
+                folder = autonomous_page.folder_of(data_dir, key) if key else project
+                return autonomous_page.gates(data_dir, folder or None)
 
             def gate_log():
                 try:
@@ -298,6 +305,8 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 '/api/gates/log': gate_log,
                 '/api/approvals': lambda: approvals.listing(data_dir),
                 '/api/hub': hub_view,
+                '/api/autonomous': lambda: autonomous_page.page(data_dir, remote),
+                '/api/autonomous/gates': autonomous_gates,
                 '/api/plugin': lambda: None if closed else plugin_page.describe(data_dir, one('id'), only),
                 '/api/home': lambda: {**views.home(data_dir, project, only), 'phone': None if remote else phone_card()},
                 '/api/runs': lambda: {'runs': views.list_runs(data_dir, only)},
@@ -588,6 +597,37 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._json(400, {'error': str(exc)})
             return self._json(200, {'ok': True})
 
+        def _stop_everything(self):
+            """Stop everything, from the Mac's page. There is no way here to resume."""
+            n = int(self.headers.get('Content-Length') or 0)
+            if n > MAX_BODY:
+                return self._json(400, {'error': 'body too large'})
+            self.rfile.read(n)  # nothing in it is used
+            try:
+                stop_all.stop(data_dir, how='app')
+            except OSError as exc:
+                return self._json(400, {'error': str(exc)})
+            return self._json(200, autonomous_page.page(data_dir))
+
+        def _choice_read(self):
+            """{"key", "choice"}: the user has read one choice."""
+            if preview:
+                return self._json(403, {'error': 'a preview does not mark choices read'})
+            n = int(self.headers.get('Content-Length') or 0)
+            try:
+                body = json.loads(self.rfile.read(n) if 0 < n <= 1000 else b'null')
+                key, choice = body['key'], body['choice']
+            except (ValueError, KeyError, TypeError):
+                key = choice = None
+            if not (isinstance(key, str) and isinstance(choice, str)):
+                return self._json(400, {'error': 'expected {"key", "choice"}'})
+            try:
+                if not autonomous_page.mark_read(data_dir, key, choice):
+                    return self._json(400, {'error': 'no such choice'})
+            except OSError as exc:
+                return self._json(400, {'error': str(exc)})
+            return self._json(200, autonomous_page.page(data_dir))
+
         def _open_artifact(self):
             """{"url"}: an atlas artifact, opened in the default browser (the desktop app stays as it is). Nothing else is ever run."""
             n = int(self.headers.get('Content-Length') or 0)
@@ -688,6 +728,10 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._json(403, {'error': 'settings can only be changed on the Mac'})
             if urlparse(self.path).path == '/api/hide':
                 return self._hide()
+            if urlparse(self.path).path == '/api/autonomous/stop':
+                return self._stop_everything()
+            if urlparse(self.path).path == '/api/autonomous/read':
+                return self._choice_read()
             if urlparse(self.path).path == '/api/open-artifact':
                 return self._open_artifact()
             if urlparse(self.path).path.startswith('/api/flavor/'):

@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ActionBar, Badge, Banner, Button, Card, CollapsibleSection, Mono, PageHeader, Progress, Segmented, TextField, Toggle } from '@ink/react'
 import type { SegmentedOption } from '@ink/react'
 import { get, post } from '../api'
+import { Project, usePoll } from '../lib'
+import { ProjectName } from '../ProjectName'
+import { Autonomous, MARK } from '../marked'
 import s from './Gates.module.css'
 
 type Row = {
@@ -273,7 +276,39 @@ function cut(text: string, n: number): string {
   return text.length > n ? text.slice(0, n) + '…' : text
 }
 
+type Covered = { gate: string; stop: string; ticked: boolean; saved: string; now: string; note: string }
+type Mode = { on: boolean; name?: string; gates?: Covered[] }
+
+/** For a project in Autonomous Mode: which stop covers which gate, and what each gate does now. */
+function AutonomousGates() {
+  const picked = useContext(Project)
+  const mode = usePoll<Mode>(picked ? `api/autonomous/gates?project=${encodeURIComponent(picked)}` : 'api/autonomous/gates', 30000)
+  if (mode.error && !mode.data) {
+    return <Banner tone="bad">Could not read whether this project is autonomous. Do not assume it is off: check in your session.</Banner>
+  }
+  if (!mode.data?.on) return null
+  const name = mode.data.name ?? 'This project'
+  return (
+    <Card className={s.record}>
+      <strong><ProjectName name={name} mark={MARK} /></strong>
+      <p className={s.dim}>{name} is autonomous. Its stops decide the marked gates for this project. Your saved values are kept and come back when you turn it off.</p>
+      {(mode.data.gates ?? []).map(row => (
+        <div key={row.gate} className={s.log}>
+          <strong>{GATES.find(g => g.id === row.gate)?.name ?? row.gate}</strong>
+          {row.stop && <Badge tone="accent">stop</Badge>}
+          <Badge tone={row.now === 'enforce' ? 'bad' : row.now === 'ask' ? 'accent' : row.now === 'warn' ? 'warn' : 'neutral'}>
+            {MODE_LABELS[row.now] ?? row.now}
+            {!row.stop ? ', as saved' : row.ticked && row.now === 'ask' ? ', held by a stop' : ''}
+          </Badge>
+          <span className={s.dim}>{row.note} Saved: {MODE_LABELS[row.saved] ?? row.saved}.</span>
+        </div>
+      ))}
+    </Card>
+  )
+}
+
 export function Gates() {
+  const thisProject = useContext(Autonomous).here ? 'This project · Autonomous' : 'This project'
   const [described, setDescribed] = useState<Described | null>(null)
   const [scope, setScope] = useState<Scope>('user')
   const [edits, setEdits] = useState<Record<string, string>>({})
@@ -530,7 +565,7 @@ export function Gates() {
   }
 
   const barStatus: { text: string; kind: 'neutral' | 'ok' | 'bad' } = status ?? { text: `${plural(count)}, not saved`, kind: 'neutral' }
-  const scopeOptions = [{ value: 'user', label: 'All projects' }, ...(described?.scopes.project ? [{ value: 'project', label: 'This project' }] : [])]
+  const scopeOptions = [{ value: 'user', label: 'All projects' }, ...(described?.scopes.project ? [{ value: 'project', label: thisProject }] : [])]
   const modes = GATES.map(g => byKey.get(`gates.${g.id}.mode`)).filter((r): r is Row => !!r).map(shown)
   const inMode = (m: string) => modes.filter(v => v === m).length
   const pending = rows.filter(r => r.pending)
@@ -553,6 +588,7 @@ export function Gates() {
         {described && (
           <>
             {remote && <Banner tone="warn">Read only here. Change gates on your Mac.</Banner>}
+            <AutonomousGates />
             {(pending.length > 0 || accepted) && (
               <Card className={s.pend}>
                 {pending.length > 0 && (

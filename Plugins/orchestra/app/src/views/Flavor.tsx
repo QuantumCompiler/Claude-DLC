@@ -3,6 +3,7 @@ import { Badge, Banner, Button, Card, CollapsibleSection, EmptyState, Mono, Page
 import { post } from '../api'
 import { Loader } from '../Loader'
 import { Project, usePoll } from '../lib'
+import { useProjectWords } from '../marked'
 import s from './Flavor.module.css'
 
 type Entry = {
@@ -59,6 +60,7 @@ function EntryForm({ initial, saveLabel, onSave, onCancel }: {
 export function Flavor() {
   const picked = useContext(Project)
   const [scope, setScope] = useState(picked || 'global')
+  const words = useProjectWords()
   const state = usePoll<State>(`api/flavor?scope=${encodeURIComponent(scope)}`)
   const [problem, setProblem] = useState<string | null>(null)
   // what is open for typing: 'add:<category>' (empty category: a new one), 'edit:<id>', 'override:<id>', 'accept:<id>'
@@ -116,7 +118,7 @@ export function Flavor() {
           return (
             <Stack gap={4}>
               <Select label="Scope" value={scope} onChange={e => switchScope(e.target.value)}
-                options={[{ value: 'global', label: 'Global (all projects)' }, ...projects.map(p => ({ value: p.key, label: p.name }))]}
+                options={[{ value: 'global', label: 'Global (all projects)' }, ...projects.map(p => ({ value: p.key, label: words(p.name, { key: p.key }) }))]}
                 hint={scope === 'global' ? 'Applies to every project.' : 'Global entries apply here too; override or switch off any of them for this project.'} />
               {ro && <Banner tone="info">Read only here. Change the flavor on your Mac.</Banner>}
               {problem && <Banner tone="bad">{problem}</Banner>}

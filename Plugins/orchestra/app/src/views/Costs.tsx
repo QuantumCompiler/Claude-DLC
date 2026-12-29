@@ -12,6 +12,9 @@ import {
   modelCount, modelName, projectName, seriesFor, splitRecent, startOf, startedAt, totalTokens, usageTokens, estMark,
 } from './costsView'
 import type { Session, Unit } from './costsView'
+import { ProjectName } from '../ProjectName'
+import { useMark, useProjectWords } from '../marked'
+import m from '../marked.module.css'
 
 type Line = { name: string; usd: number; tokens?: number }
 
@@ -105,6 +108,7 @@ const kindOf = (x: Session, kind: string): number => {
 }
 
 function SessionsTable({ sessions, sort, onSort, caption, unit }: { sessions: Session[]; sort: DataSort; onSort: (s: DataSort) => void; caption: string; unit: Unit }) {
+  const mark = useMark()
   const flat = !(sort.key === DEFAULT_SORT.key && sort.dir === DEFAULT_SORT.dir)
   const days = useMemo(() => {
     const out: Record<string, Day> = {}
@@ -124,7 +128,7 @@ function SessionsTable({ sessions, sort, onSort, caption, unit }: { sessions: Se
       key: 'cost', header: usage ? 'Tokens' : 'Cost', numeric: true, firstDir: 'desc', sortBy: x => costIn(x, unit),
       cell: x => { const v = figureIn(x, unit); return <Mono>{v === undefined ? '—' : formatCost(v, unit) + estMark([x], unit)}</Mono> },
     },
-    { key: 'project', header: 'Project', ellipsis: true, sortBy: x => projectName(x).toLowerCase(), cell: x => <span title={projectName(x)}>{projectName(x)}</span> },
+    { key: 'project', header: 'Project', sortBy: x => projectName(x).toLowerCase(), cell: x => <span className={m.name} title={projectName(x)}><ProjectName name={projectName(x)} mark={mark(projectName(x), { path: x.project })} /></span> },
     { key: 'started', header: 'Started', firstDir: 'desc', sortBy: time, cell: x => startedAt(startOf(x), flat) },
     {
       key: 'model', header: 'Main model', narrowHide: true, sortBy: x => modelName(mainModelIn(x, unit) ?? '').toLowerCase(),
@@ -187,8 +191,10 @@ function PeriodControl() {
 export function CostPerDay({ sessions, by = 'model', control = true }: { sessions: Session[]; by?: 'model' | 'project'; control?: boolean }) {
   const { unit } = useUnit()
   const { period } = usePeriod()
-  const series = seriesFor(sessions, by, unit)
-  const columns = foldColumns(periodColumns(sessions, by, period, unit), series)
+  const words = useProjectWords()
+  const plain = seriesFor(sessions, by, unit)
+  const columns = foldColumns(periodColumns(sessions, by, period, unit), plain)
+  const series = by === 'project' ? plain.map(x => ({ ...x, label: words(x.label) })) : plain
   return (
     <Stack gap={3}>
       {control ? <div className={s.stackRow}><PeriodControl /></div> : null}
@@ -201,9 +207,10 @@ export function CostPerDay({ sessions, by = 'model', control = true }: { session
 function Charts({ sessions, unit }: { sessions: Session[]; unit: Unit }) {
   const [by, setBy] = useState<'model' | 'project'>('model')
   const { period } = usePeriod()
+  const words = useProjectWords()
   if (!hasMoney(sessions, unit)) return null
   const word = unit === 'usage' ? 'Tokens' : 'Cost'
-  const projects = byProject(sessions, unit)
+  const projects = byProject(sessions, unit).map(row => ({ ...row, label: words(row.label) }))
   const models = byModel(sessions, unit)
   const fmt = (v: unknown) => formatCost(v, unit)
   return (
@@ -222,7 +229,7 @@ function Charts({ sessions, unit }: { sessions: Session[]; unit: Unit }) {
           </div>
           <CostPerDay sessions={sessions} by={by} control={false} />
         </div>
-        <BarList title={`${word} by project${estMark(sessions, unit)}`} rows={projects} format={fmt} />
+        <div className={m.bars}><BarList title={`${word} by project${estMark(sessions, unit)}`} rows={projects} format={fmt} /></div>
         <BarList title={`${word} by model${estMark(sessions, unit)}`} rows={models} format={fmt} />
       </Grid>
     </Card>

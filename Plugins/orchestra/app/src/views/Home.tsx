@@ -7,6 +7,7 @@ import { estMark, figureIn } from './costsView'
 import type { Session } from './costsView'
 import { openRun } from './Runs'
 import type { RunRow } from './Runs'
+import { useProjectWords } from '../marked'
 
 type HomeData = {
   version: string
@@ -23,6 +24,7 @@ export function Home() {
   const costs = usePoll<{ sessions: Session[] }>(useScoped('api/costs'))
   const sessions = costs.data?.sessions ?? []
   const { unit } = useUnit()
+  const words = useProjectWords()
   return (
     <>
       <PageHeader title="Home" actions={<UnitToggle />} />
@@ -57,7 +59,7 @@ export function Home() {
                 </Card>
               )}
               <Section title="Latest runs">
-                <RunsList rows={d.runs} onOpen={openRun} storageKey="orchestra-home" tabs={false} empty="No playbook runs yet." />
+                <RunsList rows={d.runs.map(r => (r.name ? { ...r, name: words(r.name) } : r))} onOpen={openRun} storageKey="orchestra-home" tabs={false} empty="No playbook runs yet." />
               </Section>
             </Stack>
           )

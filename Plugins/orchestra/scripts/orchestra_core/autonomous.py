@@ -416,25 +416,37 @@ def choices(data_dir, project=None) -> list[dict]:
     return found
 
 
-def unread_choices(data_dir, project) -> list[dict]:
-    """The project's choices recorded since the user last marked them read, oldest first."""
+def tracked_choices(data_dir, project) -> list[tuple]:
+    """[(id, unread, choice)] of the project's choices, oldest first."""
     from . import release_budget  # its reader takes every record file, in order
 
     key, common = _who(project)
-    found: list = []
+    found: dict = {}
     for entry in release_budget._entries(data_dir, key, common):
         if entry.get("kind") == "choices-read":
-            found = []
+            for one in found.values():
+                one[0] = False
+        elif entry.get("kind") == "choice-read" and entry.get("choice") in found:
+            found[entry["choice"]][0] = False
         elif entry.get("kind") == "choice" and all(name in entry for name in CHOICE_KEYS):
-            found.append({name: entry[name] for name in CHOICE_KEYS})
-    return found
+            found[entry["hash"]] = [True, {name: entry[name] for name in CHOICE_KEYS}]
+    return [(ident, unread, one) for ident, (unread, one) in found.items()]
 
 
-def mark_choices_read(data_dir, project, how: str = "app") -> None:
-    """The user has read the choices so far. For the user's terminal and the app, not for a session."""
+def unread_choices(data_dir, project) -> list[dict]:
+    """The project's choices the user has not marked read, oldest first."""
+    return [one for _, unread, one in tracked_choices(data_dir, project) if unread]
+
+
+def mark_choices_read(data_dir, project, how: str = "app", choice: str | None = None) -> None:
+    """The user has read the choices so far, or the one with the id `choice`. For the user's terminal and the app, not
+    for a session."""
     key, common = _who(project)
+    entry = {"kind": "choices-read", "key": key, "common": common, "how": how}
+    if choice is not None:
+        entry.update(kind="choice-read", choice=choice)
     with approvals.locked(data_dir) as (_, add):
-        add({"kind": "choices-read", "key": key, "common": common, "how": how})
+        add(entry)
 
 
 def _aside(data_dir, project, value, file, name, environ) -> tuple[int, str]:

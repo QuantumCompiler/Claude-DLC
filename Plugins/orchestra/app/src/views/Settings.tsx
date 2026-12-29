@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ActionBar, Badge, Banner, Button, Card, CollapsibleSection, Grid, modelName, Mono, PageHeader, Progress, Select, Stack, StatCard, TextField, Toggle } from '@ink/react'
 import { get, post } from '../api'
+import { Autonomous } from '../marked'
 import { useUnit } from '../unit'
 
 type Row = {
@@ -213,6 +214,7 @@ function ModelCheck({ remote }: { remote: boolean }) {
 
 export function Settings() {
   const { adopt } = useUnit()
+  const thisProject = useContext(Autonomous).here ? 'This project · Autonomous' : 'This project'
   const [described, setDescribed] = useState<Described | null>(null)
   const [scope, setScope] = useState<Scope>('user')
   const [edits, setEdits] = useState<Record<string, string>>({})
@@ -337,7 +339,7 @@ export function Settings() {
 
   const barStatus: { text: string; kind: 'neutral' | 'ok' | 'bad' } | null =
     status ?? (count ? { text: `${plural(count)}, not saved`, kind: 'neutral' } : null)
-  const scopeOptions = [{ value: 'user', label: 'All projects' }, ...(described?.scopes.project ? [{ value: 'project', label: 'This project' }] : [])]
+  const scopeOptions = [{ value: 'user', label: 'All projects' }, ...(described?.scopes.project ? [{ value: 'project', label: thisProject }] : [])]
   const buckets = GROUPS.map(() => [] as Row[])
   described?.settings.forEach(r => { buckets[GROUPS.findIndex(g => g.test(r.key))].push(r) })
 
