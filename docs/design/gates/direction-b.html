@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orchestra Gates · B: Board</title>
+<link rel="stylesheet" href="vendor/ink/tokens.css">
+<link rel="stylesheet" href="vendor/ink/base.css">
+<link rel="stylesheet" href="vendor/ink/theme.css">
+<link rel="stylesheet" href="vendor/ink/kit.css">
+<style>
+  .all-states { margin: 0; min-width: 0; }
+  .screen { display: flex; flex-direction: column; gap: var(--ink-space-4); counter-reset: c0 c1 c2 c3; }
+  .vh { position: absolute; clip-path: inset(50%); }
+  /* the switches' radios sit outside the cards; fixed, so a click does not scroll to them */
+  .radios input { position: fixed; top: 0; left: 0; clip-path: inset(50%); }
+  label:has(> .vh:focus-visible) { outline: var(--ink-focus-width) solid var(--ink-focus); outline-offset: var(--ink-focus-offset); }
+  input.v0:checked { counter-increment: c0; } input.v1:checked { counter-increment: c1; }
+  input.v2:checked { counter-increment: c2; } input.v3:checked { counter-increment: c3; }
+
+  .tabs { align-self: flex-start; }
+  .tabs label { cursor: pointer; }
+  .tabs label:has(input:checked) { background: var(--ink-surface-1); color: var(--ink-text); font-weight: var(--ink-weight-strong); box-shadow: 0 0 0 var(--ink-border) var(--ink-line-strong); }
+  .pane-y, .pane-d { display: none; }
+  .screen:has(.tab-y:checked) .pane-y, .screen:has(.tab-d:checked) .pane-d { display: flex; }
+  .screen:has(.tab-y:checked, .tab-d:checked) .pane-g { display: none; }
+  .pane-g { display: flex; flex-direction: column; gap: var(--ink-space-4); }
+
+  .tools { display: flex; flex-wrap: wrap; gap: var(--ink-space-3); align-items: center; justify-content: space-between; }
+  .seg { display: flex; gap: var(--ink-space-1); padding: var(--ink-space-1); border-radius: var(--ink-radius-s); background: var(--ink-surface-2); }
+  .seg label { flex: 1; display: inline-flex; align-items: center; justify-content: center; min-height: var(--ink-control-height-s); padding: 0 var(--ink-space-2); border-radius: var(--ink-radius-xs); color: var(--ink-text-dim); cursor: pointer; white-space: nowrap; }
+  .seg label.on, .seg label:has(input:checked) { background: var(--ink-surface-1); color: var(--ink-text); font-weight: var(--ink-weight-strong); box-shadow: 0 0 0 var(--ink-border) var(--ink-line-strong); }
+  .scope-p, .screen:has(.sc-p:checked) .scope-u { display: none; }
+  .screen:has(.sc-p:checked) .scope-p { display: inline; }
+  .key { display: none; color: var(--ink-text-faint); overflow-wrap: anywhere; }
+  body:has(.names:checked) .key { display: block; }
+  .tog { display: inline-flex; align-items: center; gap: var(--ink-space-2); min-height: var(--ink-control-height); cursor: pointer; }
+
+  /* four lanes, each stacking on its own; a gate has a card in every lane and shows the one that matches its switch */
+  .lanes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ink-space-3); align-items: start; }
+  .lane { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ink-space-3); align-content: start; min-width: 0; }
+  .l3 { --tone: var(--ink-bad); --soft: var(--ink-bad-soft); } .l2 { --tone: var(--ink-accent); --soft: var(--ink-accent-soft); }
+  .l1 { --tone: var(--ink-warn); --soft: var(--ink-warn-soft); } .l0 { --tone: var(--ink-line-strong); --soft: var(--ink-surface-2); }
+  .col { grid-column: 1 / -1; padding: var(--ink-space-2) var(--ink-space-3); border-radius: var(--ink-radius-m); background: var(--soft); border-bottom: var(--ink-space-1) solid var(--tone); }
+  .col h2 { font-size: var(--ink-text-l); display: flex; justify-content: space-between; }
+  .col h2::after { color: var(--tone); }
+  .col p { font-size: var(--ink-text-s); color: var(--ink-text-dim); }
+  .l3 h2::after { content: counter(c3); } .l2 h2::after { content: counter(c2); } .l1 h2::after { content: counter(c1); }
+  .l0 h2::after { content: counter(c0); color: var(--ink-text-dim); }
+  /* the unsaved picture draws two cards only, so it gives no counts */
+  #unsaved .col h2::after { content: none; }
+  .g { display: none; flex-direction: column; gap: var(--ink-space-2); min-width: 0; padding: var(--ink-space-3); background: var(--ink-surface-1); border: var(--ink-border) solid var(--ink-line); border-left: var(--ink-space-1) solid var(--tone); border-radius: var(--ink-radius-m); }
+  .g.fixed { display: flex; }
+  .g h3 { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--ink-space-2); }
+  .g > p { color: var(--ink-text-dim); font-size: var(--ink-text-s); }
+  .g > .opens { padding: var(--ink-space-2); border-radius: var(--ink-radius-s); background: var(--ink-bad-soft); color: var(--ink-text); }
+
+  /* which card shows: k = the gate, a = the lane */
+  .f:has(#m1-0:checked) .k1.a0, .f:has(#m1-1:checked) .k1.a1, .f:has(#m1-2:checked) .k1.a2, .f:has(#m1-3:checked) .k1.a3,
+  .f:has(#m2-0:checked) .k2.a0, .f:has(#m2-1:checked) .k2.a1, .f:has(#m2-2:checked) .k2.a2, .f:has(#m2-3:checked) .k2.a3,
+  .f:has(#m3-0:checked) .k3.a0, .f:has(#m3-1:checked) .k3.a1, .f:has(#m3-2:checked) .k3.a2, .f:has(#m3-3:checked) .k3.a3,
+  .f:has(#m4-0:checked) .k4.a0, .f:has(#m4-1:checked) .k4.a1, .f:has(#m4-2:checked) .k4.a2, .f:has(#m4-3:checked) .k4.a3,
+  .f:has(#m5-0:checked) .k5.a0, .f:has(#m5-1:checked) .k5.a1, .f:has(#m5-2:checked) .k5.a2, .f:has(#m5-3:checked) .k5.a3,
+  .f:has(#m6-0:checked) .k6.a0, .f:has(#m6-1:checked) .k6.a1, .f:has(#m6-2:checked) .k6.a2, .f:has(#m6-3:checked) .k6.a3,
+  .f:has(#m7-0:checked) .k7.a0, .f:has(#m7-1:checked) .k7.a1, .f:has(#m7-2:checked) .k7.a2, .f:has(#m7-3:checked) .k7.a3,
+  .f:has(#m8-0:checked) .k8.a0, .f:has(#m8-1:checked) .k8.a1, .f:has(#m8-2:checked) .k8.a2, .f:has(#m8-3:checked) .k8.a3,
+  .f:has(#m9-0:checked) .k9.a0, .f:has(#m9-1:checked) .k9.a1, .f:has(#m9-2:checked) .k9.a2, .f:has(#m9-3:checked) .k9.a3,
+  .f:has(#m10-0:checked) .k10.a0, .f:has(#m10-1:checked) .k10.a1, .f:has(#m10-2:checked) .k10.a2, .f:has(#m10-3:checked) .k10.a3,
+  .f:has(#m11-0:checked) .k11.a0, .f:has(#m11-1:checked) .k11.a1, .f:has(#m11-2:checked) .k11.a2, .f:has(#m11-3:checked) .k11.a3,
+  .f:has(#m12-0:checked) .k12.a0, .f:has(#m12-1:checked) .k12.a1, .f:has(#m12-2:checked) .k12.a2, .f:has(#m12-3:checked) .k12.a3,
+  .f:has(#m13-0:checked) .k13.a0, .f:has(#m13-1:checked) .k13.a1, .f:has(#m13-2:checked) .k13.a2, .f:has(#m13-3:checked) .k13.a3 { display: flex; }
+  .o:has(#h1-0:checked) .k1.a0, .o:has(#h1-1:checked) .k1.a1, .o:has(#h1-2:checked) .k1.a2, .o:has(#h1-3:checked) .k1.a3,
+  .o:has(#h2-0:checked) .k2.a0, .o:has(#h2-1:checked) .k2.a1, .o:has(#h2-2:checked) .k2.a2, .o:has(#h2-3:checked) .k2.a3,
+  .o:has(#h3-0:checked) .k3.a0, .o:has(#h3-1:checked) .k3.a1, .o:has(#h3-2:checked) .k3.a2, .o:has(#h3-3:checked) .k3.a3,
+  .o:has(#h4-0:checked) .k4.a0, .o:has(#h4-1:checked) .k4.a1, .o:has(#h4-2:checked) .k4.a2, .o:has(#h4-3:checked) .k4.a3,
+  .o:has(#h5-0:checked) .k5.a0, .o:has(#h5-1:checked) .k5.a1, .o:has(#h5-2:checked) .k5.a2, .o:has(#h5-3:checked) .k5.a3,
+  .o:has(#h6-0:checked) .k6.a0, .o:has(#h6-1:checked) .k6.a1, .o:has(#h6-2:checked) .k6.a2, .o:has(#h6-3:checked) .k6.a3,
+  .o:has(#h7-0:checked) .k7.a0, .o:has(#h7-1:checked) .k7.a1, .o:has(#h7-2:checked) .k7.a2, .o:has(#h7-3:checked) .k7.a3,
+  .o:has(#h8-0:checked) .k8.a0, .o:has(#h8-1:checked) .k8.a1, .o:has(#h8-2:checked) .k8.a2, .o:has(#h8-3:checked) .k8.a3,
+  .o:has(#h9-0:checked) .k9.a0, .o:has(#h9-1:checked) .k9.a1, .o:has(#h9-2:checked) .k9.a2, .o:has(#h9-3:checked) .k9.a3,
+  .o:has(#h10-0:checked) .k10.a0, .o:has(#h10-1:checked) .k10.a1, .o:has(#h10-2:checked) .k10.a2, .o:has(#h10-3:checked) .k10.a3,
+  .o:has(#h11-0:checked) .k11.a0, .o:has(#h11-1:checked) .k11.a1, .o:has(#h11-2:checked) .k11.a2, .o:has(#h11-3:checked) .k11.a3,
+  .o:has(#h12-0:checked) .k12.a0, .o:has(#h12-1:checked) .k12.a1, .o:has(#h12-2:checked) .k12.a2, .o:has(#h12-3:checked) .k12.a3,
+  .o:has(#h13-0:checked) .k13.a0, .o:has(#h13-1:checked) .k13.a1, .o:has(#h13-2:checked) .k13.a2, .o:has(#h13-3:checked) .k13.a3 { display: flex; }
+
+  .yesbox { display: flex; flex-direction: column; gap: var(--ink-space-2); padding: var(--ink-space-2); border: var(--ink-border) dashed var(--ink-info); border-radius: var(--ink-radius-s); background: var(--ink-info-soft); font-size: var(--ink-text-s); }
+  .yesbox .undo { display: none; }
+  .screen:has(#acc-out:checked) .y-out .undo, .screen:has(#acc-mr:checked) .y-mr .undo, .screen:has(#acc-all:checked) .yesbox .undo { display: inline; }
+  .screen:has(#acc-out:checked) .y-out .do, .screen:has(#acc-mr:checked) .y-mr .do, .screen:has(#acc-all:checked) .yesbox .do { display: none; }
+  .screen:has(#acc-out:checked) .y-out, .screen:has(#acc-mr:checked) .y-mr, .screen:has(#acc-all:checked) .yesbox { border-color: var(--ink-ok); background: var(--ink-ok-soft); }
+  .rm { display: inline-flex; align-items: center; min-height: var(--ink-control-height); cursor: pointer; }
+  .rm .gone, .screen:has(#rm2:checked) .r2 .do, .screen:has(#rm4:checked) .r4 .do, .screen:has(#rm5:checked) .r5 .do, .screen:has(#rm8:checked) .r8 .do, .screen:has(#rm11:checked) .r11 .do { display: none; }
+  .screen:has(#rm2:checked) .r2 .gone, .screen:has(#rm4:checked) .r4 .gone, .screen:has(#rm5:checked) .r5 .gone, .screen:has(#rm8:checked) .r8 .gone, .screen:has(#rm11:checked) .r11 .gone { display: inline; color: var(--ink-warn); }
+
+  [popover] { position: fixed; inset: 0 0 0 auto; width: min(100%, calc(var(--ink-nav-width) * 2)); height: 100%; max-height: 100%; margin: 0; padding: var(--ink-space-4); overflow: auto; color: var(--ink-text); background: var(--ink-surface-1); border: 0; border-left: var(--ink-border) solid var(--ink-line-strong); box-shadow: var(--ink-shadow-popover); }
+  [popover]:popover-open { display: flex; flex-direction: column; gap: var(--ink-space-3); }
+  [popover]::backdrop { background: var(--ink-scrim); }
+  [popover] > * { flex: none; }
+  .fl { display: flex; flex-direction: column; gap: var(--ink-space-1); padding-top: var(--ink-space-2); border-top: var(--ink-border) solid var(--ink-line); }
+  summary { cursor: pointer; min-height: var(--ink-control-height); color: var(--ink-text-dim); }
+  details > .fl { margin-bottom: var(--ink-space-2); }
+
+  /* the save bar is there only when something changed; once saved it stops floating */
+  .bar { display: none; position: sticky; bottom: 0; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--ink-space-2); padding: var(--ink-space-3); background: var(--ink-surface-1); border: var(--ink-border) solid var(--ink-line); border-radius: var(--ink-radius-l); box-shadow: var(--ink-shadow-popover); }
+  .screen:has(input.chg:checked, input.chgu:not(:checked)) .bar, body:has([popover] :is(input.chg:checked, input.chgu:not(:checked))) .bar { display: flex; }
+  .bar .msg { margin-right: auto; }
+  .saved { display: none; }
+  .screen:has(.sv:checked) .bar { position: static; box-shadow: none; }
+  .screen:has(.sv:checked) .dirty { display: none; }
+  .screen:has(.sv:checked) .saved { display: inline; }
+  .log { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ink-space-2); padding: var(--ink-space-3) var(--ink-space-4); border-bottom: var(--ink-border) solid var(--ink-line); overflow-wrap: anywhere; }
+  .done, .log:has(input:checked) .open { display: none; }
+  .log:has(input:checked) .done { display: inline-flex; }
+  .phone-note { display: none; }
+  body:has(#phone:checked) .phone-note { display: block; }
+  body:has(#phone:checked) :is(.bar, .scope, .yesbox label, .rm, .private, .all-l) { display: none; }
+  body:has(#phone:checked) :is(.g .seg, [popover] input, [popover] select) { pointer-events: none; opacity: 0.6; }
+
+  @media (max-width: 1099px) {
+    .lanes { grid-template-columns: minmax(0, 1fr); gap: var(--ink-space-5); }
+    .lane { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  }
+  @media (max-width: 820px) { .ink-side { flex-wrap: wrap; overflow: visible; } }
+  @media (max-width: 600px) {
+    .lane { grid-template-columns: minmax(0, 1fr); }
+    .seg label { min-height: var(--ink-space-8); }
+    .bar .msg { flex-basis: 100%; }
+  }
+</style>
+</head>
+<body>
+<nav class="mk-bar">
+  <span>B · Board · made-up data</span>
+  <div class="mk-links"><a href="#filled">Mixed</a><a href="#one">All but one off</a><a href="#unsaved">Unsaved changes</a><a href="#empty">Empty</a><a href="#loading">Loading</a><a href="#error">Error</a></div>
+  <label><input type="checkbox" id="phone"> Phone view (read only)</label>
+  <fieldset><legend>Theme</legend>
+    <label><input type="radio" name="theme" id="theme-auto" checked> Auto</label>
+    <label><input type="radio" name="theme" id="theme-light"> Light</label>
+    <label><input type="radio" name="theme" id="theme-dark"> Dark</label>
+  </fieldset>
+</nav>
+<div class="ink-shell">
+<aside class="ink-side">
+  <span class="ink-group">Orchestra</span>
+  <span class="ink-item">Home</span><span class="ink-item">Activity</span><span class="ink-item">Costs</span><span class="ink-item">Flavor</span><span class="ink-item" aria-current="page">Gates</span><span class="ink-item">Measurements</span><span class="ink-item">Projects</span><span class="ink-item">Runs</span><span class="ink-item">Settings</span>
+</aside>
+<form class="all-states">
+<div class="mk-states">
+
+<section id="filled" data-state="filled"><main class="ink-page screen f">
+  <div class="radios">
+    <input type="radio" name="m1" id="m1-0" class="v0 chg"><input type="radio" name="m1" id="m1-1" class="v1 chg"><input type="radio" name="m1" id="m1-2" class="v2" checked><input type="radio" name="m1" id="m1-3" class="v3 chg">
+    <input type="radio" name="m2" id="m2-0" class="v0 chg"><input type="radio" name="m2" id="m2-1" class="v1 chg"><input type="radio" name="m2" id="m2-2" class="v2" checked><input type="radio" name="m2" id="m2-3" class="v3 chg">
+    <input type="radio" name="m3" id="m3-0" class="v0 chg"><input type="radio" name="m3" id="m3-1" class="v1" checked><input type="radio" name="m3" id="m3-2" class="v2 chg"><input type="radio" name="m3" id="m3-3" class="v3 chg">
+    <input type="radio" name="m4" id="m4-0" class="v0 chg"><input type="radio" name="m4" id="m4-1" class="v1 chg"><input type="radio" name="m4" id="m4-2" class="v2" checked><input type="radio" name="m4" id="m4-3" class="v3 chg">
+    <input type="radio" name="m5" id="m5-0" class="v0 chg"><input type="radio" name="m5" id="m5-1" class="v1 chg"><input type="radio" name="m5" id="m5-2" class="v2 chg"><input type="radio" name="m5" id="m5-3" class="v3" checked>
+    <input type="radio" name="m6" id="m6-0" class="v0 chg"><input type="radio" name="m6" id="m6-1" class="v1" checked><input type="radio" name="m6" id="m6-2" class="v2 chg"><input type="radio" name="m6" id="m6-3" class="v3 chg">
+    <input type="radio" name="m7" id="m7-0" class="v0 chg"><input type="radio" name="m7" id="m7-1" class="v1" checked><input type="radio" name="m7" id="m7-2" class="v2 chg"><input type="radio" name="m7" id="m7-3" class="v3 chg">
+    <input type="radio" name="m8" id="m8-0" class="v0" checked><input type="radio" name="m8" id="m8-1" class="v1 chg"><input type="radio" name="m8" id="m8-2" class="v2 chg"><input type="radio" name="m8" id="m8-3" class="v3 chg">
+    <input type="radio" name="m9" id="m9-0" class="v0" checked><input type="radio" name="m9" id="m9-1" class="v1 chg"><input type="radio" name="m9" id="m9-2" class="v2 chg"><input type="radio" name="m9" id="m9-3" class="v3 chg">
+    <input type="radio" name="m10" id="m10-0" class="v0 chg"><input type="radio" name="m10" id="m10-1" class="v1 chg"><input type="radio" name="m10" id="m10-2" class="v2" checked><input type="radio" name="m10" id="m10-3" class="v3 chg">
+    <input type="radio" name="m11" id="m11-0" class="v0" checked><input type="radio" name="m11" id="m11-1" class="v1 chg"><input type="radio" name="m11" id="m11-2" class="v2 chg"><input type="radio" name="m11" id="m11-3" class="v3 chg">
+    <input type="radio" name="m12" id="m12-0" class="v0 chg"><input type="radio" name="m12" id="m12-1" class="v1" checked><input type="radio" name="m12" id="m12-2" class="v2 chg"><input type="radio" name="m12" id="m12-3" class="v3 chg">
+    <input type="radio" name="m13" id="m13-0" class="v0 chg"><input type="radio" name="m13" id="m13-1" class="v1" checked><input type="radio" name="m13" id="m13-2" class="v2 chg"><input type="radio" name="m13" id="m13-3" class="v3 chg">
+    <input type="checkbox" id="acc-out"><input type="checkbox" id="acc-mr"><input type="checkbox" id="acc-all">
+    <input type="checkbox" id="rm2" class="chg"><input type="checkbox" id="rm4" class="chg"><input type="checkbox" id="rm5" class="chg"><input type="checkbox" id="rm8" class="chg"><input type="checkbox" id="rm11" class="chg">
+  </div>
+  <header><h1>Gates</h1><p class="ink-dim">Every gate, sorted by how hard it stops you. Sample project, made-up data.</p></header>
+  <p class="ink-panel phone-note">Read only here. Change gates on your Mac.</p>
+  <div class="ink-segmented tabs" role="radiogroup" aria-label="Show"><label><input type="radio" class="vh" name="tab" checked>Gates</label><label><input type="radio" class="vh tab-y" name="tab">Your yeses (1 open)</label><label><input type="radio" class="vh tab-d" name="tab">Recent decisions</label></div>
+
+  <div class="pane-g">
+    <div class="ink-panel ink-row ink-between"><span><strong>2 changes from this project wait for your yes</strong> (marked on Merging and Outward). Nothing changes until then.</span><label class="ink-button all-l" for="acc-all">Accept all</label></div>
+    <div class="tools">
+      <span class="ink-row scope"><span>Save to</span><span class="seg" role="radiogroup" aria-label="Save to"><label><input type="radio" class="vh sc-u" name="sc" checked>All projects</label><label><input type="radio" class="vh sc-p" name="sc">This project</label></span></span>
+      <label class="tog"><input type="checkbox" class="names"> Show setting names and file</label>
+    </div>
+    <p class="key"><span class="scope-u">Saving to &lt;data folder&gt;/settings.json</span><span class="scope-p">Saving to sample-app/.claude/orchestra.json (wins over all projects)</span></p>
+
+    <div class="lanes">
+    <div class="lane l3"><div class="col"><h2>Blocks</h2><p>Stopped. No question.</p></div>
+      <article class="g k1 a3"><h3>Destructive <span class="ink-badge ink-accent">not saved</span></h3><p>Resets, deletes, force pushes, migrations.</p><div class="seg"><label for="m1-0">Off</label><label for="m1-1">Warn</label><label for="m1-2">Ask</label><label for="m1-3" class="on">Block</label></div><code class="key">gates.destructive.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s1">4 settings</button></article>
+      <article class="g k2 a3"><h3>Config <span class="ink-badge ink-accent">not saved</span></h3><p>Edits to CLAUDE.md, settings and memory.</p><div class="seg"><label for="m2-0">Off</label><label for="m2-1">Warn</label><label for="m2-2">Ask</label><label for="m2-3" class="on">Block</label></div><code class="key">gates.config.mode · set for all projects</code><label class="rm r2" for="rm2"><span class="do ink-dim">Set for all projects · Remove</span><span class="gone">Removed on save</span></label><button type="button" class="ink-button ink-quiet" popovertarget="s2">3 settings</button></article>
+      <article class="g k3 a3"><h3>Scope <span class="ink-badge ink-accent">not saved</span></h3><p>A run growing past its files or size.</p><div class="seg"><label for="m3-0">Off</label><label for="m3-1">Warn</label><label for="m3-2">Ask</label><label for="m3-3" class="on">Block</label></div><code class="key">gates.scope.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s3">3 settings</button></article>
+      <article class="g k4 a3"><h3>Outward <span class="ink-badge ink-accent">not saved</span></h3><p>Anything that leaves your machine.</p><div class="seg"><label for="m4-0">Off</label><label for="m4-1">Warn</label><label for="m4-2">Ask</label><label for="m4-3" class="on">Block</label></div><code class="key">gates.outward.mode · set for all projects</code><div class="yesbox y-out"><span>This project asks: <strong>posting → Allow</strong> (now Ask).</span><label class="ink-button" for="acc-out"><span class="do">Accept for this project</span><span class="undo">Accepted · Undo</span></label></div><label class="rm r4" for="rm4"><span class="do ink-dim">Set for all projects · Remove</span><span class="gone">Removed on save</span></label><button type="button" class="ink-button ink-quiet" popovertarget="s4">6 settings</button></article>
+      <article class="g k5 a3"><h3>Merging</h3><p>Who may merge, and what must be true first.</p><div class="seg"><label for="m5-0">Off</label><label for="m5-1">Warn</label><label for="m5-2">Ask</label><label for="m5-3" class="on">Block</label></div><code class="key">gates.mr.mode · set for this project</code><div class="yesbox y-mr"><span>This project asks: <strong>Warn</strong> (now Block).</span><label class="ink-button" for="acc-mr"><span class="do">Accept for this project</span><span class="undo">Accepted · Undo</span></label></div><label class="rm r5" for="rm5"><span class="do ink-dim">Set for this project · Remove</span><span class="gone">Removed on save</span></label><button type="button" class="ink-button ink-quiet" popovertarget="s5">6 settings</button></article>
+      <article class="g k6 a3"><h3>Budget <span class="ink-badge ink-accent">not saved</span></h3><p>Spend per run.</p><div class="seg"><label for="m6-0">Off</label><label for="m6-1">Warn</label><label for="m6-2">Ask</label><label for="m6-3" class="on">Block</label></div><code class="key">gates.budget.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s6">3 settings</button></article>
+      <article class="g k7 a3"><h3>Plan limit <span class="ink-badge ink-accent">not saved</span></h3><p>Your 5-hour and weekly use.</p><span class="ink-badge ink-warn">no fresh reading</span><div class="seg"><label for="m7-0">Off</label><label for="m7-1">Warn</label><label for="m7-2">Ask</label><label for="m7-3" class="on">Block</label></div><code class="key">gates.plan_limit.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s7">6 settings</button></article>
+      <article class="g k8 a3"><h3>Escalation <span class="ink-badge ink-accent">not saved</span></h3><p>Stepping up to the session's model.</p><div class="seg"><label for="m8-0">Off</label><label for="m8-1">Warn</label><label for="m8-2">Ask</label><label for="m8-3" class="on">Block</label></div><code class="key">gates.escalation.mode · set for all projects</code><label class="rm r8" for="rm8"><span class="do ink-dim">Set for all projects · Remove</span><span class="gone">Removed on save</span></label><button type="button" class="ink-button ink-quiet" popovertarget="s8">3 settings</button></article>
+      <article class="g k9 a3"><h3>Fix rounds <span class="ink-badge ink-accent">not saved</span></h3><p>Tries to fix a draft.</p><div class="seg"><label for="m9-0">Off</label><label for="m9-1">Warn</label><label for="m9-2">Ask</label><label for="m9-3" class="on">Block</label></div><code class="key">gates.fix_round.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s9">2 settings</button></article>
+      <article class="g k10 a3"><h3>Heavy work <span class="ink-badge ink-accent">not saved</span></h3><p>Builds and tests at once, on this machine.</p><div class="seg"><label for="m10-0">Off</label><label for="m10-1">Warn</label><label for="m10-2">Ask</label><label for="m10-3" class="on">Block</label></div><code class="key">gates.resource.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s10">13 settings</button></article>
+      <article class="g k11 a3"><h3>Automation <span class="ink-badge ink-accent">not saved</span></h3><p>When automated agents may run. No times are set yet.</p><div class="seg"><label for="m11-0">Off</label><label for="m11-1">Warn</label><label for="m11-2">Ask</label><label for="m11-3" class="on">Block</label></div><code class="key">gates.automation.mode · set for all projects</code><label class="rm r11" for="rm11"><span class="do ink-dim">Set for all projects · Remove</span><span class="gone">Removed on save</span></label><button type="button" class="ink-button ink-quiet" popovertarget="s11">4 settings</button></article>
+      <article class="g k12 a3"><h3>Concurrency <span class="ink-badge ink-accent">not saved</span></h3><p>Sessions at once, two editing one file, cleanup.</p><div class="seg"><label for="m12-0">Off</label><label for="m12-1">Warn</label><label for="m12-2">Ask</label><label for="m12-3" class="on">Block</label></div><code class="key">gates.concurrency.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s12">4 settings</button></article>
+      <article class="g k13 a3"><h3>Questions <span class="ink-badge ink-accent">not saved</span></h3><p>Where questions go. Never blocks a tool.</p><div class="seg"><label for="m13-0">Off</label><label for="m13-1">Warn</label><label for="m13-2">Ask</label><label for="m13-3" class="on">Block</label></div><code class="key">gates.question.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s13">4 settings</button></article>
+    </div>
+    <div class="lane l2"><div class="col"><h2>Asks you</h2><p>Stops until you say yes.</p></div>
+      <article class="g k1 a2"><h3>Destructive</h3><p>Resets, deletes, force pushes, migrations.</p><div class="seg"><label for="m1-0">Off</label><label for="m1-1">Warn</label><label for="m1-2" class="on">Ask</label><label for="m1-3">Block</label></div><code class="key">gates.destructive.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s1">4 settings</button></article>
+      <article class="g k2 a2"><h3>Config</h3><p>Edits to CLAUDE.md, settings and memory.</p><div class="seg"><label for="m2-0">Off</label><label for="m2-1">Warn</label><label for="m2-2" class="on">Ask</label><label for="m2-3">Block</label></div><code class="key">gates.config.mode · set for all projects</code><label class="rm r2" for="rm2"><span class="do ink-dim">Set for all projects · Remove</span><span class="gone">Removed on save</span></label><button type="button" class="ink-button ink-quiet" popovertarget="s2">3 settings</button></article>
+      <article class="g k3 a2"><h3>Scope <span class="ink-badge ink-accent">not saved</span></h3><p>A run growing past its files or size.</p><div class="seg"><label for="m3-0">Off</label><label for="m3-1">Warn</label><label for="m3-2" class="on">Ask</label><label for="m3-3">Block</label></div><code class="key">gates.scope.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s3">3 settings</button></article>
+      <article class="g k4 a2"><h3>Outward</h3><p>Anything that leaves your machine.</p><div class="seg"><label for="m4-0">Off</label><label for="m4-1">Warn</label><label for="m4-2" class="on">Ask</label><label for="m4-3">Block</label></div><code class="key">gates.outward.mode · set for all projects</code><div class="yesbox y-out"><span>This project asks: <strong>posting → Allow</strong> (now Ask).</span><label class="ink-button" for="acc-out"><span class="do">Accept for this project</span><span class="undo">Accepted · Undo</span></label></div><label class="rm r4" for="rm4"><span class="do ink-dim">Set for all projects · Remove</span><span class="gone">Removed on save</span></label><button type="button" class="ink-button ink-quiet" popovertarget="s4">6 settings</button></article>
+      <article class="g k5 a2"><h3>Merging <span class="ink-badge ink-accent">not saved</span></h3><p>Who may merge, and what must be true first.</p><div class="seg"><label for="m5-0">Off</label><label for="m5-1">Warn</label><label for="m5-2" class="on">Ask</label><label for="m5-3">Block</label></div><code class="key">gates.mr.mode · set for this project</code><div class="yesbox y-mr"><span>This project asks: <strong>Warn</strong> (now Block).</span><label class="ink-button" for="acc-mr"><span class="do">Accept for this project</span><span class="undo">Accepted · Undo</span></label></div><label class="rm r5" for="rm5"><span class="do ink-dim">Set for this project · Remove</span><span class="gone">Removed on save</span></label><button type="button" class="ink-button ink-quiet" popovertarget="s5">6 settings</button></article>
+      <article class="g k6 a2"><h3>Budget <span class="ink-badge ink-accent">not saved</span></h3><p>Spend per run.</p><div class="seg"><label for="m6-0">Off</label><label for="m6-1">Warn</label><label for="m6-2" class="on">Ask</label><label for="m6-3">Block</label></div><code class="key">gates.budget.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s6">3 settings</button></article>
+      <article class="g k7 a2"><h3>Plan limit <span class="ink-badge ink-accent">not saved</span></h3><p>Your 5-hour and weekly use.</p><span class="ink-badge ink-warn">no fresh reading</span><div class="seg"><label for="m7-0">Off</label><label for="m7-1">Warn</label><label for="m7-2" class="on">Ask</label><label for="m7-3">Block</label></div><code class="key">gates.plan_limit.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s7">6 settings</button></article>
+      <article class="g k8 a2"><h3>Escalation <span class="ink-badge ink-accent">not saved</span></h3><p>Stepping up to the session's model.</p><div class="seg"><label for="m8-0">Off</label><label for="m8-1">Warn</label><label for="m8-2" class="on">Ask</label><label for="m8-3">Block</label></div><code class="key">gates.escalation.mode · set for all projects</code><label class="rm r8" for="rm8"><span class="do ink-dim">Set for all projects · Remove</span><span class="gone">Removed on save</span></label><button type="button" class="ink-button ink-quiet" popovertarget="s8">3 settings</button></article>
+      <article class="g k9 a2"><h3>Fix rounds <span class="ink-badge ink-accent">not saved</span></h3><p>Tries to fix a draft.</p><div class="seg"><label for="m9-0">Off</label><label for="m9-1">Warn</label><label for="m9-2" class="on">Ask</label><label for="m9-3">Block</label></div><code class="key">gates.fix_round.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s9">2 settings</button></article>
+      <article class="g k10 a2"><h3>Heavy work</h3><p>Builds and tests at once, on this machine.</p><div class="seg"><label for="m10-0">Off</label><label for="m10-1">Warn</label><label for="m10-2" class="on">Ask</label><label for="m10-3">Block</label></div><code class="key">gates.resource.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s10">13 settings</button></article>
+      <article class="g k11 a2"><h3>Automation <span class="ink-badge ink-accent">not saved</span></h3><p>When automated agents may run. No times are set yet.</p><div class="seg"><label for="m11-0">Off</label><label for="m11-1">Warn</label><label for="m11-2" class="on">Ask</label><label for="m11-3">Block</label></div><code class="key">gates.automation.mode · set for all projects</code><label class="rm r11" for="rm11"><span class="do ink-dim">Set for all projects · Remove</span><span class="gone">Removed on save</span></label><button type="button" class="ink-button ink-quiet" popovertarget="s11">4 settings</button></article>
+      <article class="g k12 a2"><h3>Concurrency <span class="ink-badge ink-accent">not saved</span></h3><p>Sessions at once, two editing one file, cleanup.</p><div class="seg"><label for="m12-0">Off</label><label for="m12-1">Warn</label><label for="m12-2" class="on">Ask</label><label for="m12-3">Block</label></div><code class="key">gates.concurrency.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s12">4 settings</button></article>
+      <article class="g k13 a2"><h3>Questions <span class="ink-badge ink-accent">not saved</span></h3><p>Where questions go. Never blocks a tool.</p><div class="seg"><label for="m13-0">Off</label><label for="m13-1">Warn</label><label for="m13-2" class="on">Ask</label><label for="m13-3">Block</label></div><code class="key">gates.question.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s13">4 settings</button></article>
+    </div>
+    <div class="lane l1"><div class="col"><h2>Only warns</h2><p>Runs. Noted.</p></div>
+      <article class="g k1 a1"><h3>Destructive <span class="ink-badge ink-accent">not saved</span></h3><p>Resets, deletes, force pushes, migrations.</p><div class="seg"><label for="m1-0">Off</label><label for="m1-1" class="on">Warn</label><label for="m1-2">Ask</label><label for="m1-3">Block</label></div><p class="opens">These would run with no stop from Orchestra.</p><code class="key">gates.destructive.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s1">4 settings</button></article>
+      <article class="g k2 a1"><h3>Config <span class="ink-badge ink-accent">not saved</span></h3><p>Edits to CLAUDE.md, settings and memory.</p><div class="seg"><label for="m2-0">Off</label><label for="m2-1" class="on">Warn</label><label for="m2-2">Ask</label><label for="m2-3">Block</label></div><p class="opens">A session could change these with no stop from Orchestra.</p><code class="key">gates.config.mode · set for all projects</code><label class="rm r2" for="rm2"><span class="do ink-dim">Set for all projects · Remove</span><span class="gone">Removed on save</span></label><button type="button" class="ink-button ink-quiet" popovertarget="s2">3 settings</button></article>
+      <article class="g k3 a1"><h3>Scope</h3><p>A run growing past its files or size.</p><div class="seg"><label for="m3-0">Off</label><label for="m3-1" class="on">Warn</label><label for="m3-2">Ask</label><label for="m3-3">Block</label></div><code class="key">gates.scope.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s3">3 settings</button></article>
+      <article class="g k4 a1"><h3>Outward <span class="ink-badge ink-accent">not saved</span></h3><p>Anything that leaves your machine.</p><div class="seg"><label for="m4-0">Off</label><label for="m4-1" class="on">Warn</label><label for="m4-2">Ask</label><label for="m4-3">Block</label></div><p class="opens">Publishing, posting, messages and pushes elsewhere would happen with no stop from Orchestra.</p><code class="key">gates.outward.mode · set for all projects</code><div class="yesbox y-out"><span>This project asks: <strong>posting → Allow</strong> (now Ask).</span><label class="ink-button" for="acc-out"><span class="do">Accept for this project</span><span class="undo">Accepted · Undo</span></label></div><label class="rm r4" for="rm4"><span class="do ink-dim">Set for all projects · Remove</span><span class="gone">Removed on save</span></label><button type="button" class="ink-button ink-quiet" popovertarget="s4">6 settings</button></article>
+      <article class="g k5 a1"><h3>Merging <span class="ink-badge ink-accent">not saved</span></h3><p>Who may merge, and what must be true first.</p><div class="seg"><label for="m5-0">Off</label><label for="m5-1" class="on">Warn</label><label for="m5-2">Ask</label><label for="m5-3">Block</label></div><p class="opens">Orchestra would no longer check who merges, or CI and the review first.</p><code class="key">gates.mr.mode · set for this project</code><div class="yesbox y-mr"><span>This project asks: <strong>Warn</strong> (now Block).</span><label class="ink-button" for="acc-mr"><span class="do">Accept for this project</span><span class="undo">Accepted · Undo</span></label></div><label class="rm r5" for="rm5"><span class="do ink-dim">Set for this project · Remove</span><span class="gone">Removed on save</span></label><button type="button" class="ink-button ink-quiet" popovertarget="s5">6 settings</button></article>
+      <article class="g k6 a1"><h3>Budget</h3><p>Spend per run. Notices at 70%, 90%, spent.</p><div class="seg"><label for="m6-0">Off</label><label for="m6-1" class="on">Warn</label><label for="m6-2">Ask</label><label for="m6-3">Block</label></div><code class="key">gates.budget.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s6">3 settings</button></article>
+      <article class="g k7 a1"><h3>Plan limit</h3><p>Your 5-hour and weekly use.</p><span class="ink-badge ink-warn">no fresh reading</span><div class="seg"><label for="m7-0">Off</label><label for="m7-1" class="on">Warn</label><label for="m7-2">Ask</label><label for="m7-3">Block</label></div><code class="key">gates.plan_limit.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s7">6 settings</button></article>
+      <article class="g k8 a1"><h3>Escalation <span class="ink-badge ink-accent">not saved</span></h3><p>Stepping up to the session's model.</p><div class="seg"><label for="m8-0">Off</label><label for="m8-1" class="on">Warn</label><label for="m8-2">Ask</label><label for="m8-3">Block</label></div><code class="key">gates.escalation.mode · set for all projects</code><label class="rm r8" for="rm8"><span class="do ink-dim">Set for all projects · Remove</span><span class="gone">Removed on save</span></label><button type="button" class="ink-button ink-quiet" popovertarget="s8">3 settings</button></article>
+      <article class="g k9 a1"><h3>Fix rounds <span class="ink-badge ink-accent">not saved</span></h3><p>Tries to fix a draft.</p><div class="seg"><label for="m9-0">Off</label><label for="m9-1" class="on">Warn</label><label for="m9-2">Ask</label><label for="m9-3">Block</label></div><code class="key">gates.fix_round.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s9">2 settings</button></article>
+      <article class="g k10 a1"><h3>Heavy work <span class="ink-badge ink-accent">not saved</span></h3><p>Builds and tests at once, on this machine.</p><div class="seg"><label for="m10-0">Off</label><label for="m10-1" class="on">Warn</label><label for="m10-2">Ask</label><label for="m10-3">Block</label></div><p class="opens">Any number of heavy builds and test runs could start at once.</p><code class="key">gates.resource.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s10">13 settings</button></article>
+      <article class="g k11 a1"><h3>Automation <span class="ink-badge ink-accent">not saved</span></h3><p>When automated agents may run. No times are set yet.</p><div class="seg"><label for="m11-0">Off</label><label for="m11-1" class="on">Warn</label><label for="m11-2">Ask</label><label for="m11-3">Block</label></div><code class="key">gates.automation.mode · set for all projects</code><label class="rm r11" for="rm11"><span class="do ink-dim">Set for all projects · Remove</span><span class="gone">Removed on save</span></label><button type="button" class="ink-button ink-quiet" popovertarget="s11">4 settings</button></article>
+      <article class="g k12 a1"><h3>Concurrency</h3><p>Sessions at once, two editing one file, cleanup.</p><div class="seg"><label for="m12-0">Off</label><label for="m12-1" class="on">Warn</label><label for="m12-2">Ask</label><label for="m12-3">Block</label></div><code class="key">gates.concurrency.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s12">4 settings</button></article>
+      <article class="g k13 a1"><h3>Questions</h3><p>Where questions go. Never blocks a tool.</p><div class="seg"><label for="m13-0">Off</label><label for="m13-1" class="on">Warn</label><label for="m13-2">Ask</label><label for="m13-3">Block</label></div><code class="key">gates.question.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s13">4 settings</button></article>
+    </div>
+    <div class="lane l0"><div class="col"><h2>Off</h2><p>Not checked.</p></div>
+      <article class="g k1 a0"><h3>Destructive <span class="ink-badge ink-accent">not saved</span></h3><p>Resets, deletes, force pushes, migrations.</p><div class="seg"><label for="m1-0" class="on">Off</label><label for="m1-1">Warn</label><label for="m1-2">Ask</label><label for="m1-3">Block</label></div><p class="opens">These would run with no stop from Orchestra.</p><code class="key">gates.destructive.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s1">4 settings</button></article>
+      <article class="g k2 a0"><h3>Config <span class="ink-badge ink-accent">not saved</span></h3><p>Edits to CLAUDE.md, settings and memory.</p><div class="seg"><label for="m2-0" class="on">Off</label><label for="m2-1">Warn</label><label for="m2-2">Ask</label><label for="m2-3">Block</label></div><p class="opens">A session could change these with no stop from Orchestra.</p><code class="key">gates.config.mode · set for all projects</code><label class="rm r2" for="rm2"><span class="do ink-dim">Set for all projects · Remove</span><span class="gone">Removed on save</span></label><button type="button" class="ink-button ink-quiet" popovertarget="s2">3 settings</button></article>
+      <article class="g k3 a0"><h3>Scope <span class="ink-badge ink-accent">not saved</span></h3><p>A run growing past its files or size.</p><div class="seg"><label for="m3-0" class="on">Off</label><label for="m3-1">Warn</label><label for="m3-2">Ask</label><label for="m3-3">Block</label></div><code class="key">gates.scope.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s3">3 settings</button></article>
+      <article class="g k4 a0"><h3>Outward <span class="ink-badge ink-accent">not saved</span></h3><p>Anything that leaves your machine.</p><div class="seg"><label for="m4-0" class="on">Off</label><label for="m4-1">Warn</label><label for="m4-2">Ask</label><label for="m4-3">Block</label></div><p class="opens">Publishing, posting, messages and pushes elsewhere would happen with no stop from Orchestra.</p><code class="key">gates.outward.mode · set for all projects</code><div class="yesbox y-out"><span>This project asks: <strong>posting → Allow</strong> (now Ask).</span><label class="ink-button" for="acc-out"><span class="do">Accept for this project</span><span class="undo">Accepted · Undo</span></label></div><label class="rm r4" for="rm4"><span class="do ink-dim">Set for all projects · Remove</span><span class="gone">Removed on save</span></label><button type="button" class="ink-button ink-quiet" popovertarget="s4">6 settings</button></article>
+      <article class="g k5 a0"><h3>Merging <span class="ink-badge ink-accent">not saved</span></h3><p>Who may merge, and what must be true first.</p><div class="seg"><label for="m5-0" class="on">Off</label><label for="m5-1">Warn</label><label for="m5-2">Ask</label><label for="m5-3">Block</label></div><p class="opens">Orchestra would no longer check who merges, or CI and the review first.</p><code class="key">gates.mr.mode · set for this project</code><div class="yesbox y-mr"><span>This project asks: <strong>Warn</strong> (now Block).</span><label class="ink-button" for="acc-mr"><span class="do">Accept for this project</span><span class="undo">Accepted · Undo</span></label></div><label class="rm r5" for="rm5"><span class="do ink-dim">Set for this project · Remove</span><span class="gone">Removed on save</span></label><button type="button" class="ink-button ink-quiet" popovertarget="s5">6 settings</button></article>
+      <article class="g k6 a0"><h3>Budget <span class="ink-badge ink-accent">not saved</span></h3><p>Spend per run.</p><div class="seg"><label for="m6-0" class="on">Off</label><label for="m6-1">Warn</label><label for="m6-2">Ask</label><label for="m6-3">Block</label></div><code class="key">gates.budget.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s6">3 settings</button></article>
+      <article class="g k7 a0"><h3>Plan limit <span class="ink-badge ink-accent">not saved</span></h3><p>Your 5-hour and weekly use.</p><span class="ink-badge ink-warn">no fresh reading</span><div class="seg"><label for="m7-0" class="on">Off</label><label for="m7-1">Warn</label><label for="m7-2">Ask</label><label for="m7-3">Block</label></div><code class="key">gates.plan_limit.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s7">6 settings</button></article>
+      <article class="g k8 a0"><h3>Escalation</h3><p>Stepping up to the session's model.</p><div class="seg"><label for="m8-0" class="on">Off</label><label for="m8-1">Warn</label><label for="m8-2">Ask</label><label for="m8-3">Block</label></div><code class="key">gates.escalation.mode · set for all projects</code><label class="rm r8" for="rm8"><span class="do ink-dim">Set for all projects · Remove</span><span class="gone">Removed on save</span></label><button type="button" class="ink-button ink-quiet" popovertarget="s8">3 settings</button></article>
+      <article class="g k9 a0"><h3>Fix rounds</h3><p>Tries to fix a draft.</p><div class="seg"><label for="m9-0" class="on">Off</label><label for="m9-1">Warn</label><label for="m9-2">Ask</label><label for="m9-3">Block</label></div><code class="key">gates.fix_round.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s9">2 settings</button></article>
+      <article class="g k10 a0"><h3>Heavy work <span class="ink-badge ink-accent">not saved</span></h3><p>Builds and tests at once, on this machine.</p><div class="seg"><label for="m10-0" class="on">Off</label><label for="m10-1">Warn</label><label for="m10-2">Ask</label><label for="m10-3">Block</label></div><p class="opens">Any number of heavy builds and test runs could start at once.</p><code class="key">gates.resource.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s10">13 settings</button></article>
+      <article class="g k11 a0"><h3>Automation</h3><p>When automated agents may run. No times are set yet.</p><div class="seg"><label for="m11-0" class="on">Off</label><label for="m11-1">Warn</label><label for="m11-2">Ask</label><label for="m11-3">Block</label></div><code class="key">gates.automation.mode · set for all projects</code><label class="rm r11" for="rm11"><span class="do ink-dim">Set for all projects · Remove</span><span class="gone">Removed on save</span></label><button type="button" class="ink-button ink-quiet" popovertarget="s11">4 settings</button></article>
+      <article class="g k12 a0"><h3>Concurrency <span class="ink-badge ink-accent">not saved</span></h3><p>Sessions at once, two editing one file, cleanup.</p><div class="seg"><label for="m12-0" class="on">Off</label><label for="m12-1">Warn</label><label for="m12-2">Ask</label><label for="m12-3">Block</label></div><code class="key">gates.concurrency.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s12">4 settings</button></article>
+      <article class="g k13 a0"><h3>Questions <span class="ink-badge ink-accent">not saved</span></h3><p>Where questions go. Never blocks a tool.</p><div class="seg"><label for="m13-0" class="on">Off</label><label for="m13-1">Warn</label><label for="m13-2">Ask</label><label for="m13-3">Block</label></div><code class="key">gates.question.mode · default</code><button type="button" class="ink-button ink-quiet" popovertarget="s13">4 settings</button></article>
+    </div>
+    </div>
+
+    <div class="bar"><span class="msg"><span class="dirty ink-strong">Changes not saved</span><span class="saved ink-badge ink-ok">Saved <span class="scope-u">for all projects</span><span class="scope-p">for this project</span></span></span><button type="reset" class="ink-button">Discard changes</button><label class="ink-button ink-primary"><input type="checkbox" class="vh sv">Save</label></div>
+  </div>
+
+  <div class="pane-y ink-stack">
+    <p class="ink-panel phone-note">Approvals are only shown on the Mac.</p>
+    <div class="ink-card ink-flush private">
+      <div class="log"><span class="ink-faint">Jan 5, 10:12</span><span>Gate call <code>a1b2c3</code></span><span class="ink-badge ink-accent open">open, this session</span><span class="ink-badge done">withdrawn</span><label class="ink-button ink-quiet open"><input type="checkbox" class="vh">Withdraw</label><span class="ink-small ink-dim">From a chat answer, session <code>sample01</code>. Used 2 times, last Jan 5, 10:30.</span></div>
+      <div class="log"><span class="ink-faint">Jan 4, 16:02</span><span>Gate call <code>d4e5f6</code></span><span class="ink-badge">used up</span><span class="ink-small ink-dim">From a dialog, session <code>sample02</code>. Used 1 time, last Jan 4, 16:03.</span></div>
+      <div class="log"><span class="ink-faint">Jan 4, 09:00</span><span>Setting gates.config.mode saved as "ask" for all projects</span></div>
+    </div>
+  </div>
+  <div class="pane-d ink-stack">
+    <p class="ink-panel phone-note">Decisions are only shown on the Mac.</p>
+    <div class="ink-card ink-flush private">
+      <div class="log"><span class="ink-faint">Jan 5, 10:30</span><span>destructive</span><span class="ink-badge ink-accent">ask</span><code title="git push --force origin sample-branch">git push --force origin sample-branch</code><span class="ink-dim">force push</span></div>
+      <div class="log"><span class="ink-faint">Jan 5, 10:02</span><span>scope</span><span class="ink-badge ink-warn">warn</span><code>4 files outside the area</code><span class="ink-dim">limit is 3</span></div>
+      <div class="log"><span class="ink-faint">Jan 5, 09:41</span><span>mr</span><span class="ink-badge ink-bad">deny</span><code>gh pr merge 12</code><span class="ink-dim">CI not green</span></div>
+      <div class="log"><span class="ink-faint">Jan 5, 09:10</span><span>question</span><span class="ink-badge">allow</span><code>question routed</code><span class="ink-dim">to the conductor</span></div>
+    </div>
+  </div>
+</main></section>
+
+<section id="one" data-state="one"><main class="ink-page screen o">
+  <div class="radios">
+    <input type="radio" name="h1" id="h1-0" class="v0 chg"><input type="radio" name="h1" id="h1-1" class="v1 chg"><input type="radio" name="h1" id="h1-2" class="v2" checked><input type="radio" name="h1" id="h1-3" class="v3 chg">
+    <input type="radio" name="h2" id="h2-0" class="v0" checked><input type="radio" name="h2" id="h2-1" class="v1 chg"><input type="radio" name="h2" id="h2-2" class="v2 chg"><input type="radio" name="h2" id="h2-3" class="v3 chg">
+    <input type="radio" name="h3" id="h3-0" class="v0" checked><input type="radio" name="h3" id="h3-1" class="v1 chg"><input type="radio" name="h3" id="h3-2" class="v2 chg"><input type="radio" name="h3" id="h3-3" class="v3 chg">
+    <input type="radio" name="h4" id="h4-0" class="v0" checked><input type="radio" name="h4" id="h4-1" class="v1 chg"><input type="radio" name="h4" id="h4-2" class="v2 chg"><input type="radio" name="h4" id="h4-3" class="v3 chg">
+    <input type="radio" name="h5" id="h5-0" class="v0" checked><input type="radio" name="h5" id="h5-1" class="v1 chg"><input type="radio" name="h5" id="h5-2" class="v2 chg"><input type="radio" name="h5" id="h5-3" class="v3 chg">
+    <input type="radio" name="h6" id="h6-0" class="v0" checked><input type="radio" name="h6" id="h6-1" class="v1 chg"><input type="radio" name="h6" id="h6-2" class="v2 chg"><input type="radio" name="h6" id="h6-3" class="v3 chg">
+    <input type="radio" name="h7" id="h7-0" class="v0" checked><input type="radio" name="h7" id="h7-1" class="v1 chg"><input type="radio" name="h7" id="h7-2" class="v2 chg"><input type="radio" name="h7" id="h7-3" class="v3 chg">
+    <input type="radio" name="h8" id="h8-0" class="v0" checked><input type="radio" name="h8" id="h8-1" class="v1 chg"><input type="radio" name="h8" id="h8-2" class="v2 chg"><input type="radio" name="h8" id="h8-3" class="v3 chg">
+    <input type="radio" name="h9" id="h9-0" class="v0" checked><input type="radio" name="h9" id="h9-1" class="v1 chg"><input type="radio" name="h9" id="h9-2" class="v2 chg"><input type="radio" name="h9" id="h9-3" class="v3 chg">
+    <input type="radio" name="h10" id="h10-0" class="v0" checked><input type="radio" name="h10" id="h10-1" class="v1 chg"><input type="radio" name="h10" id="h10-2" class="v2 chg"><input type="radio" name="h10" id="h10-3" class="v3 chg">
+    <input type="radio" name="h11" id="h11-0" class="v0" checked><input type="radio" name="h11" id="h11-1" class="v1 chg"><input type="radio" name="h11" id="h11-2" class="v2 chg"><input type="radio" name="h11" id="h11-3" class="v3 chg">
+    <input type="radio" name="h12" id="h12-0" class="v0" checked><input type="radio" name="h12" id="h12-1" class="v1 chg"><input type="radio" name="h12" id="h12-2" class="v2 chg"><input type="radio" name="h12" id="h12-3" class="v3 chg">
+    <input type="radio" name="h13" id="h13-0" class="v0" checked><input type="radio" name="h13" id="h13-1" class="v1 chg"><input type="radio" name="h13" id="h13-2" class="v2 chg"><input type="radio" name="h13" id="h13-3" class="v3 chg">
+  </div>
+  <header><h1>Gates</h1><p class="ink-dim">12 of 13 gates are off. Made-up data.</p></header>
+  <div class="lanes">
+    <div class="lane l3"><div class="col"><h2>Blocks</h2></div>
+      <article class="g k1 a3"><h3>Destructive <span class="ink-badge ink-accent">not saved</span></h3><p>Resets, deletes, force pushes, migrations.</p><div class="seg"><label for="h1-0">Off</label><label for="h1-1">Warn</label><label for="h1-2">Ask</label><label for="h1-3" class="on">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s1">4 settings</button></article>
+      <article class="g k2 a3"><h3>Config <span class="ink-badge ink-accent">not saved</span></h3><p>Edits to CLAUDE.md, settings and memory.</p><div class="seg"><label for="h2-0">Off</label><label for="h2-1">Warn</label><label for="h2-2">Ask</label><label for="h2-3" class="on">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s2">3 settings</button></article>
+      <article class="g k3 a3"><h3>Scope <span class="ink-badge ink-accent">not saved</span></h3><p>A run growing past its files or size.</p><div class="seg"><label for="h3-0">Off</label><label for="h3-1">Warn</label><label for="h3-2">Ask</label><label for="h3-3" class="on">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s3">3 settings</button></article>
+      <article class="g k4 a3"><h3>Outward <span class="ink-badge ink-accent">not saved</span></h3><p>Anything that leaves your machine.</p><div class="seg"><label for="h4-0">Off</label><label for="h4-1">Warn</label><label for="h4-2">Ask</label><label for="h4-3" class="on">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s4">6 settings</button></article>
+      <article class="g k5 a3"><h3>Merging <span class="ink-badge ink-accent">not saved</span></h3><p>Who may merge, and what must be true first.</p><div class="seg"><label for="h5-0">Off</label><label for="h5-1">Warn</label><label for="h5-2">Ask</label><label for="h5-3" class="on">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s5">6 settings</button></article>
+      <article class="g k6 a3"><h3>Budget <span class="ink-badge ink-accent">not saved</span></h3><p>Spend per run.</p><div class="seg"><label for="h6-0">Off</label><label for="h6-1">Warn</label><label for="h6-2">Ask</label><label for="h6-3" class="on">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s6">3 settings</button></article>
+      <article class="g k7 a3"><h3>Plan limit <span class="ink-badge ink-accent">not saved</span></h3><p>Your 5-hour and weekly use.</p><div class="seg"><label for="h7-0">Off</label><label for="h7-1">Warn</label><label for="h7-2">Ask</label><label for="h7-3" class="on">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s7">6 settings</button></article>
+      <article class="g k8 a3"><h3>Escalation <span class="ink-badge ink-accent">not saved</span></h3><p>Stepping up to the session's model.</p><div class="seg"><label for="h8-0">Off</label><label for="h8-1">Warn</label><label for="h8-2">Ask</label><label for="h8-3" class="on">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s8">3 settings</button></article>
+      <article class="g k9 a3"><h3>Fix rounds <span class="ink-badge ink-accent">not saved</span></h3><p>Tries to fix a draft.</p><div class="seg"><label for="h9-0">Off</label><label for="h9-1">Warn</label><label for="h9-2">Ask</label><label for="h9-3" class="on">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s9">2 settings</button></article>
+      <article class="g k10 a3"><h3>Heavy work <span class="ink-badge ink-accent">not saved</span></h3><p>Builds and tests at once, on this machine.</p><div class="seg"><label for="h10-0">Off</label><label for="h10-1">Warn</label><label for="h10-2">Ask</label><label for="h10-3" class="on">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s10">13 settings</button></article>
+      <article class="g k11 a3"><h3>Automation <span class="ink-badge ink-accent">not saved</span></h3><p>When automated agents may run.</p><div class="seg"><label for="h11-0">Off</label><label for="h11-1">Warn</label><label for="h11-2">Ask</label><label for="h11-3" class="on">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s11">4 settings</button></article>
+      <article class="g k12 a3"><h3>Concurrency <span class="ink-badge ink-accent">not saved</span></h3><p>Sessions at once, two editing one file, cleanup.</p><div class="seg"><label for="h12-0">Off</label><label for="h12-1">Warn</label><label for="h12-2">Ask</label><label for="h12-3" class="on">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s12">4 settings</button></article>
+      <article class="g k13 a3"><h3>Questions <span class="ink-badge ink-accent">not saved</span></h3><p>Where questions go. Never blocks a tool.</p><div class="seg"><label for="h13-0">Off</label><label for="h13-1">Warn</label><label for="h13-2">Ask</label><label for="h13-3" class="on">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s13">4 settings</button></article>
+    </div>
+    <div class="lane l2"><div class="col"><h2>Asks you</h2></div>
+      <article class="g k1 a2"><h3>Destructive</h3><p>Resets, deletes, force pushes, migrations.</p><div class="seg"><label for="h1-0">Off</label><label for="h1-1">Warn</label><label for="h1-2" class="on">Ask</label><label for="h1-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s1">4 settings</button></article>
+      <article class="g k2 a2"><h3>Config <span class="ink-badge ink-accent">not saved</span></h3><p>Edits to CLAUDE.md, settings and memory.</p><div class="seg"><label for="h2-0">Off</label><label for="h2-1">Warn</label><label for="h2-2" class="on">Ask</label><label for="h2-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s2">3 settings</button></article>
+      <article class="g k3 a2"><h3>Scope <span class="ink-badge ink-accent">not saved</span></h3><p>A run growing past its files or size.</p><div class="seg"><label for="h3-0">Off</label><label for="h3-1">Warn</label><label for="h3-2" class="on">Ask</label><label for="h3-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s3">3 settings</button></article>
+      <article class="g k4 a2"><h3>Outward <span class="ink-badge ink-accent">not saved</span></h3><p>Anything that leaves your machine.</p><div class="seg"><label for="h4-0">Off</label><label for="h4-1">Warn</label><label for="h4-2" class="on">Ask</label><label for="h4-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s4">6 settings</button></article>
+      <article class="g k5 a2"><h3>Merging <span class="ink-badge ink-accent">not saved</span></h3><p>Who may merge, and what must be true first.</p><div class="seg"><label for="h5-0">Off</label><label for="h5-1">Warn</label><label for="h5-2" class="on">Ask</label><label for="h5-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s5">6 settings</button></article>
+      <article class="g k6 a2"><h3>Budget <span class="ink-badge ink-accent">not saved</span></h3><p>Spend per run.</p><div class="seg"><label for="h6-0">Off</label><label for="h6-1">Warn</label><label for="h6-2" class="on">Ask</label><label for="h6-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s6">3 settings</button></article>
+      <article class="g k7 a2"><h3>Plan limit <span class="ink-badge ink-accent">not saved</span></h3><p>Your 5-hour and weekly use.</p><div class="seg"><label for="h7-0">Off</label><label for="h7-1">Warn</label><label for="h7-2" class="on">Ask</label><label for="h7-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s7">6 settings</button></article>
+      <article class="g k8 a2"><h3>Escalation <span class="ink-badge ink-accent">not saved</span></h3><p>Stepping up to the session's model.</p><div class="seg"><label for="h8-0">Off</label><label for="h8-1">Warn</label><label for="h8-2" class="on">Ask</label><label for="h8-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s8">3 settings</button></article>
+      <article class="g k9 a2"><h3>Fix rounds <span class="ink-badge ink-accent">not saved</span></h3><p>Tries to fix a draft.</p><div class="seg"><label for="h9-0">Off</label><label for="h9-1">Warn</label><label for="h9-2" class="on">Ask</label><label for="h9-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s9">2 settings</button></article>
+      <article class="g k10 a2"><h3>Heavy work <span class="ink-badge ink-accent">not saved</span></h3><p>Builds and tests at once, on this machine.</p><div class="seg"><label for="h10-0">Off</label><label for="h10-1">Warn</label><label for="h10-2" class="on">Ask</label><label for="h10-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s10">13 settings</button></article>
+      <article class="g k11 a2"><h3>Automation <span class="ink-badge ink-accent">not saved</span></h3><p>When automated agents may run.</p><div class="seg"><label for="h11-0">Off</label><label for="h11-1">Warn</label><label for="h11-2" class="on">Ask</label><label for="h11-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s11">4 settings</button></article>
+      <article class="g k12 a2"><h3>Concurrency <span class="ink-badge ink-accent">not saved</span></h3><p>Sessions at once, two editing one file, cleanup.</p><div class="seg"><label for="h12-0">Off</label><label for="h12-1">Warn</label><label for="h12-2" class="on">Ask</label><label for="h12-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s12">4 settings</button></article>
+      <article class="g k13 a2"><h3>Questions <span class="ink-badge ink-accent">not saved</span></h3><p>Where questions go. Never blocks a tool.</p><div class="seg"><label for="h13-0">Off</label><label for="h13-1">Warn</label><label for="h13-2" class="on">Ask</label><label for="h13-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s13">4 settings</button></article>
+    </div>
+    <div class="lane l1"><div class="col"><h2>Only warns</h2></div>
+      <article class="g k1 a1"><h3>Destructive <span class="ink-badge ink-accent">not saved</span></h3><p>Resets, deletes, force pushes, migrations.</p><div class="seg"><label for="h1-0">Off</label><label for="h1-1" class="on">Warn</label><label for="h1-2">Ask</label><label for="h1-3">Block</label></div><p class="opens">These would run with no stop from Orchestra.</p><button type="button" class="ink-button ink-quiet" popovertarget="s1">4 settings</button></article>
+      <article class="g k2 a1"><h3>Config <span class="ink-badge ink-accent">not saved</span></h3><p>Edits to CLAUDE.md, settings and memory.</p><div class="seg"><label for="h2-0">Off</label><label for="h2-1" class="on">Warn</label><label for="h2-2">Ask</label><label for="h2-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s2">3 settings</button></article>
+      <article class="g k3 a1"><h3>Scope <span class="ink-badge ink-accent">not saved</span></h3><p>A run growing past its files or size.</p><div class="seg"><label for="h3-0">Off</label><label for="h3-1" class="on">Warn</label><label for="h3-2">Ask</label><label for="h3-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s3">3 settings</button></article>
+      <article class="g k4 a1"><h3>Outward <span class="ink-badge ink-accent">not saved</span></h3><p>Anything that leaves your machine.</p><div class="seg"><label for="h4-0">Off</label><label for="h4-1" class="on">Warn</label><label for="h4-2">Ask</label><label for="h4-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s4">6 settings</button></article>
+      <article class="g k5 a1"><h3>Merging <span class="ink-badge ink-accent">not saved</span></h3><p>Who may merge, and what must be true first.</p><div class="seg"><label for="h5-0">Off</label><label for="h5-1" class="on">Warn</label><label for="h5-2">Ask</label><label for="h5-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s5">6 settings</button></article>
+      <article class="g k6 a1"><h3>Budget <span class="ink-badge ink-accent">not saved</span></h3><p>Spend per run.</p><div class="seg"><label for="h6-0">Off</label><label for="h6-1" class="on">Warn</label><label for="h6-2">Ask</label><label for="h6-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s6">3 settings</button></article>
+      <article class="g k7 a1"><h3>Plan limit <span class="ink-badge ink-accent">not saved</span></h3><p>Your 5-hour and weekly use.</p><div class="seg"><label for="h7-0">Off</label><label for="h7-1" class="on">Warn</label><label for="h7-2">Ask</label><label for="h7-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s7">6 settings</button></article>
+      <article class="g k8 a1"><h3>Escalation <span class="ink-badge ink-accent">not saved</span></h3><p>Stepping up to the session's model.</p><div class="seg"><label for="h8-0">Off</label><label for="h8-1" class="on">Warn</label><label for="h8-2">Ask</label><label for="h8-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s8">3 settings</button></article>
+      <article class="g k9 a1"><h3>Fix rounds <span class="ink-badge ink-accent">not saved</span></h3><p>Tries to fix a draft.</p><div class="seg"><label for="h9-0">Off</label><label for="h9-1" class="on">Warn</label><label for="h9-2">Ask</label><label for="h9-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s9">2 settings</button></article>
+      <article class="g k10 a1"><h3>Heavy work <span class="ink-badge ink-accent">not saved</span></h3><p>Builds and tests at once, on this machine.</p><div class="seg"><label for="h10-0">Off</label><label for="h10-1" class="on">Warn</label><label for="h10-2">Ask</label><label for="h10-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s10">13 settings</button></article>
+      <article class="g k11 a1"><h3>Automation <span class="ink-badge ink-accent">not saved</span></h3><p>When automated agents may run.</p><div class="seg"><label for="h11-0">Off</label><label for="h11-1" class="on">Warn</label><label for="h11-2">Ask</label><label for="h11-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s11">4 settings</button></article>
+      <article class="g k12 a1"><h3>Concurrency <span class="ink-badge ink-accent">not saved</span></h3><p>Sessions at once, two editing one file, cleanup.</p><div class="seg"><label for="h12-0">Off</label><label for="h12-1" class="on">Warn</label><label for="h12-2">Ask</label><label for="h12-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s12">4 settings</button></article>
+      <article class="g k13 a1"><h3>Questions <span class="ink-badge ink-accent">not saved</span></h3><p>Where questions go. Never blocks a tool.</p><div class="seg"><label for="h13-0">Off</label><label for="h13-1" class="on">Warn</label><label for="h13-2">Ask</label><label for="h13-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s13">4 settings</button></article>
+    </div>
+    <div class="lane l0"><div class="col"><h2>Off</h2></div>
+      <article class="g k1 a0"><h3>Destructive <span class="ink-badge ink-accent">not saved</span></h3><p>Resets, deletes, force pushes, migrations.</p><div class="seg"><label for="h1-0" class="on">Off</label><label for="h1-1">Warn</label><label for="h1-2">Ask</label><label for="h1-3">Block</label></div><p class="opens">These would run with no stop from Orchestra.</p><button type="button" class="ink-button ink-quiet" popovertarget="s1">4 settings</button></article>
+      <article class="g k2 a0"><h3>Config</h3><p>Edits to CLAUDE.md, settings and memory.</p><div class="seg"><label for="h2-0" class="on">Off</label><label for="h2-1">Warn</label><label for="h2-2">Ask</label><label for="h2-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s2">3 settings</button></article>
+      <article class="g k3 a0"><h3>Scope</h3><p>A run growing past its files or size.</p><div class="seg"><label for="h3-0" class="on">Off</label><label for="h3-1">Warn</label><label for="h3-2">Ask</label><label for="h3-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s3">3 settings</button></article>
+      <article class="g k4 a0"><h3>Outward</h3><p>Anything that leaves your machine.</p><div class="seg"><label for="h4-0" class="on">Off</label><label for="h4-1">Warn</label><label for="h4-2">Ask</label><label for="h4-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s4">6 settings</button></article>
+      <article class="g k5 a0"><h3>Merging</h3><p>Who may merge, and what must be true first.</p><div class="seg"><label for="h5-0" class="on">Off</label><label for="h5-1">Warn</label><label for="h5-2">Ask</label><label for="h5-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s5">6 settings</button></article>
+      <article class="g k6 a0"><h3>Budget</h3><p>Spend per run.</p><div class="seg"><label for="h6-0" class="on">Off</label><label for="h6-1">Warn</label><label for="h6-2">Ask</label><label for="h6-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s6">3 settings</button></article>
+      <article class="g k7 a0"><h3>Plan limit</h3><p>Your 5-hour and weekly use.</p><div class="seg"><label for="h7-0" class="on">Off</label><label for="h7-1">Warn</label><label for="h7-2">Ask</label><label for="h7-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s7">6 settings</button></article>
+      <article class="g k8 a0"><h3>Escalation</h3><p>Stepping up to the session's model.</p><div class="seg"><label for="h8-0" class="on">Off</label><label for="h8-1">Warn</label><label for="h8-2">Ask</label><label for="h8-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s8">3 settings</button></article>
+      <article class="g k9 a0"><h3>Fix rounds</h3><p>Tries to fix a draft.</p><div class="seg"><label for="h9-0" class="on">Off</label><label for="h9-1">Warn</label><label for="h9-2">Ask</label><label for="h9-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s9">2 settings</button></article>
+      <article class="g k10 a0"><h3>Heavy work</h3><p>Builds and tests at once, on this machine.</p><div class="seg"><label for="h10-0" class="on">Off</label><label for="h10-1">Warn</label><label for="h10-2">Ask</label><label for="h10-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s10">13 settings</button></article>
+      <article class="g k11 a0"><h3>Automation</h3><p>When automated agents may run.</p><div class="seg"><label for="h11-0" class="on">Off</label><label for="h11-1">Warn</label><label for="h11-2">Ask</label><label for="h11-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s11">4 settings</button></article>
+      <article class="g k12 a0"><h3>Concurrency</h3><p>Sessions at once, two editing one file, cleanup.</p><div class="seg"><label for="h12-0" class="on">Off</label><label for="h12-1">Warn</label><label for="h12-2">Ask</label><label for="h12-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s12">4 settings</button></article>
+      <article class="g k13 a0"><h3>Questions</h3><p>Where questions go. Never blocks a tool.</p><div class="seg"><label for="h13-0" class="on">Off</label><label for="h13-1">Warn</label><label for="h13-2">Ask</label><label for="h13-3">Block</label></div><button type="button" class="ink-button ink-quiet" popovertarget="s13">4 settings</button></article>
+    </div>
+  </div>
+  <div class="bar"><span class="msg"><span class="dirty ink-strong">Changes not saved</span><span class="saved ink-badge ink-ok">Saved for all projects</span></span><button type="reset" class="ink-button">Discard changes</button><label class="ink-button ink-primary"><input type="checkbox" class="vh sv">Save</label></div>
+  <p class="ink-faint">Yeses and decisions are as in Mixed.</p>
+</main></section>
+
+<section id="unsaved" data-state="unsaved"><main class="ink-page screen">
+  <header><h1>Gates</h1><p class="ink-dim">Two cards moved and not yet saved. Made-up data.</p></header>
+  <div class="radios"><input type="checkbox" class="chg" checked></div>
+  <div class="lanes">
+    <div class="lane l3"><div class="col"><h2>Blocks</h2></div></div>
+    <div class="lane l2"><div class="col"><h2>Asks you</h2></div>
+      <article class="g fixed"><h3>Scope <span class="ink-badge ink-accent">not saved</span></h3><p>A run growing past its files or size.</p></article>
+    </div>
+    <div class="lane l1"><div class="col"><h2>Only warns</h2></div></div>
+    <div class="lane l0"><div class="col"><h2>Off</h2></div>
+      <article class="g fixed"><h3>Destructive <span class="ink-badge ink-accent">not saved</span></h3><p>Resets, deletes, force pushes, migrations.</p><p class="opens">These would run with no stop from Orchestra.</p></article>
+    </div>
+  </div>
+  <p class="ink-faint">The other gates are as in Mixed.</p>
+  <div class="bar"><span class="msg"><span class="dirty ink-strong">2 changes not saved</span><span class="saved ink-badge ink-ok">Saved for all projects</span></span><a class="ink-button" href="#filled">Discard changes</a><label class="ink-button ink-primary"><input type="checkbox" class="vh sv">Save</label></div>
+</main></section>
+
+<section id="empty" data-state="empty"><main class="ink-page ink-stack">
+  <h1>Gates</h1>
+  <p class="ink-dim">Before anything has happened: the board shows as in Mixed, at its defaults. The two other tabs are empty.</p>
+  <div class="ink-empty"><strong>Your yeses</strong><span class="ink-dim">No yes recorded yet.</span></div>
+  <div class="ink-empty"><strong>Recent decisions</strong><span class="ink-dim">No decisions yet.</span></div>
+</main></section>
+
+<section id="loading" data-state="loading"><main class="ink-page ink-stack">
+  <h1>Gates</h1><p class="ink-dim" role="status">Loading…</p>
+  <div class="ink-grid"><span class="ink-skeleton ink-skeleton-block"></span><span class="ink-skeleton ink-skeleton-block"></span><span class="ink-skeleton ink-skeleton-block"></span><span class="ink-skeleton ink-skeleton-block"></span></div>
+</main></section>
+
+<section id="error" data-state="error"><main class="ink-page ink-stack">
+  <h1>Gates</h1>
+  <div class="ink-notice" role="alert"><span><strong>Could not read the settings:</strong> status 500</span><a class="ink-button" href="#filled">Try again</a></div>
+  <p class="ink-dim">Other errors show in place, like this:</p>
+  <div class="ink-notice"><span>Not saved: gates.budget.warn_at must be whole percents from 1 to 99, ascending</span></div>
+  <div class="ink-notice"><span>Not accepted: gates.mr.mode is not waiting for your yes in this project</span></div>
+  <div class="ink-notice"><span>Not withdrawn: status 500</span></div>
+  <div class="ink-notice"><span>Could not read your yeses: status 500</span></div>
+  <div class="ink-notice"><span>Could not read the decisions: status 500</span></div>
+</main></section>
+
+</div>
+
+<div id="s1" popover><div class="ink-row ink-between"><h2>Destructive</h2><button type="button" class="ink-button" popovertarget="s1" popovertargetaction="hide">Close</button></div>
+  <label class="tog"><input type="checkbox" class="chgu" checked> Allow in a worktree</label><code class="key">gates.destructive.allow_in_worktree</code>
+  <label class="fl">Who is told<select class="ink-input"><option>Conductor</option><option>The session</option><option>Digest</option><option>No one</option></select><code class="key">gates.destructive.notify</code></label>
+  <details><summary>Rarely used (2)</summary>
+    <label class="fl">Commands that count (patterns)<input class="ink-input" value="git\s+reset\s+--hard, git\s+clean\s+-\w*f"><code class="key">gates.destructive.patterns</code></label>
+    <label class="fl">Script calls that count (patterns)<input class="ink-input" value="\bshutil\.rmtree\s*\("><code class="key">gates.destructive.script_patterns</code></label></details></div>
+<div id="s2" popover><div class="ink-row ink-between"><h2>Config</h2><button type="button" class="ink-button" popovertarget="s2" popovertargetaction="hide">Close</button></div>
+  <label class="tog"><input type="checkbox" class="chgu" checked> Require a backup first</label><code class="key">gates.config.require_backup</code>
+  <label class="fl">Who is told<select class="ink-input"><option>Conductor</option><option>The session</option><option>Digest</option><option>No one</option></select><code class="key">gates.config.notify</code></label>
+  <details><summary>Rarely used (1)</summary><label class="fl">Guarded files<input class="ink-input" value="CLAUDE.md, ~/.claude/settings*.json, ~/.claude/projects/*/memory/**"><code class="key">gates.config.paths</code></label></details></div>
+<div id="s3" popover><div class="ink-row ink-between"><h2>Scope</h2><button type="button" class="ink-button" popovertarget="s3" popovertargetaction="hide">Close</button></div>
+  <label class="fl">Most files outside the declared area<input class="ink-input" type="number" value="3"><code class="key">gates.scope.max_extra_files</code></label>
+  <label class="fl">Most changed lines (0 = no limit)<input class="ink-input" type="number" value="0"><code class="key">gates.scope.max_changed_lines</code></label>
+  <label class="fl">At the limit<select class="ink-input"><option>Ask</option><option>Stop the run</option></select><code class="key">gates.scope.at_limit</code></label></div>
+<div id="s4" popover><div class="ink-row ink-between"><h2>Outward</h2><button type="button" class="ink-button" popovertarget="s4" popovertargetaction="hide">Close</button></div>
+  <label class="fl">Publishing<select class="ink-input"><option>Ask</option><option>Allow</option><option>Deny</option></select><code class="key">gates.outward.publish</code></label>
+  <label class="fl">Posting<select class="ink-input"><option>Ask</option><option>Allow</option><option>Deny</option></select><code class="key">gates.outward.post</code></label>
+  <label class="fl">Sending messages<select class="ink-input"><option>Ask</option><option>Allow</option><option>Deny</option></select><code class="key">gates.outward.message</code></label>
+  <label class="fl">Pushing to other repositories<select class="ink-input"><option>Ask</option><option>Allow</option><option>Deny</option></select><code class="key">gates.outward.other_repos</code></label>
+  <label class="fl">Who is told<select class="ink-input"><option>Conductor</option><option>The session</option><option>Digest</option><option>No one</option></select><code class="key">gates.outward.notify</code></label>
+  <details><summary>Rarely used (1)</summary><label class="fl">Repositories a push may go to<input class="ink-input" placeholder="none (comma-separated)"><code class="key">gates.outward.allow_repos</code></label></details></div>
+<div id="s5" popover><div class="ink-row ink-between"><h2>Merging</h2><button type="button" class="ink-button" popovertarget="s5" popovertargetaction="hide">Close</button></div>
+  <label class="fl">Who may merge<select class="ink-input"><option>Only me</option><option>Conductor</option><option>The session, once CI is green</option></select><code class="key">gates.mr.who</code></label>
+  <label class="tog"><input type="checkbox" class="chgu" checked> Require CI to be green</label><code class="key">gates.mr.require_ci_green</code>
+  <label class="tog"><input type="checkbox" class="chgu" checked> Block on open Critical findings</label><code class="key">gates.mr.block_on_critical</code>
+  <label class="tog"><input type="checkbox" class="chg"> Require a Foundry review</label><code class="key">gates.mr.require_review</code>
+  <details><summary>Rarely used (2)</summary>
+    <label class="fl">Device checks you must have done<input class="ink-input" placeholder="none (comma-separated)"><code class="key">gates.mr.device_checks_required</code></label>
+    <label class="fl">Branches that count as default<input class="ink-input" value="main, master"><code class="key">gates.mr.default_branches</code></label></details></div>
+<div id="s6" popover><div class="ink-row ink-between"><h2>Budget</h2><button type="button" class="ink-button" popovertarget="s6" popovertargetaction="hide">Close</button></div>
+  <label class="fl">Budget when a run has none (dollars, 0 = none)<input class="ink-input" type="number" value="0"><code class="key">gates.budget.cap_usd</code></label>
+  <label class="fl">When the budget is spent<select class="ink-input"><option>Ask</option><option>Finish the stage, then stop</option><option>Stop the run</option></select><code class="key">gates.budget.at_cap</code></label>
+  <label class="fl">Warn at these percents<input class="ink-input" value="70, 90"><code class="key">gates.budget.warn_at</code></label></div>
+<div id="s7" popover><div class="ink-row ink-between"><h2>Plan limit</h2><button type="button" class="ink-button" popovertarget="s7" popovertargetaction="hide">Close</button></div>
+  <label class="fl">Warn at this 5-hour percent<input class="ink-input" type="number" value="80"><code class="key">gates.plan_limit.five_hour_warn</code></label>
+  <label class="fl">Stop at this 5-hour percent<input class="ink-input" type="number" value="95"><code class="key">gates.plan_limit.five_hour_stop</code></label>
+  <label class="fl">Warn at this weekly percent<input class="ink-input" type="number" value="80"><code class="key">gates.plan_limit.weekly_warn</code></label>
+  <label class="fl">Stop at this weekly percent<input class="ink-input" type="number" value="95"><code class="key">gates.plan_limit.weekly_stop</code></label>
+  <label class="fl">At the stop percent<select class="ink-input"><option>Ask</option><option>Finish the stage, then stop</option><option>Stop the run</option></select><code class="key">gates.plan_limit.at_stop</code></label>
+  <details><summary>Rarely used (1)</summary><label class="fl">Ignore a reading older than (minutes)<input class="ink-input" type="number" value="15"><code class="key">gates.plan_limit.stale_minutes</code></label></details></div>
+<div id="s8" popover><div class="ink-row ink-between"><h2>Escalation</h2><button type="button" class="ink-button" popovertarget="s8" popovertargetaction="hide">Close</button></div>
+  <label class="tog"><input type="checkbox" class="chgu" checked> Allow the step-up to the session's model</label><code class="key">gates.escalation.allow_step_up</code>
+  <label class="fl">Ask first before<select class="ink-input"><option>Never</option><option>Step up to the stronger model</option></select><code class="key">gates.escalation.ask_above</code></label>
+  <details><summary>Rarely used (1)</summary><label class="fl">Most step-ups (0 or 1)<input class="ink-input" type="number" value="1"><code class="key">gates.escalation.max_step_ups</code></label></details></div>
+<div id="s9" popover><div class="ink-row ink-between"><h2>Fix rounds</h2><button type="button" class="ink-button" popovertarget="s9" popovertargetaction="hide">Close</button></div>
+  <label class="fl">Most fix rounds (0 = the playbook limit)<input class="ink-input" type="number" value="0"><code class="key">gates.fix_round.max_rounds</code></label>
+  <label class="fl">When the rounds are used up<select class="ink-input"><option>Step up</option><option>Ask</option><option>Stop the run</option></select><code class="key">gates.fix_round.at_limit</code></label></div>
+<div id="s10" popover><div class="ink-row ink-between"><h2>Heavy work</h2><button type="button" class="ink-button" popovertarget="s10" popovertargetaction="hide">Close</button></div>
+  <label class="fl">When no slot opens<select class="ink-input"><option>Ask</option><option>Refuse</option><option>Wait</option></select><code class="key">gates.resource.at_cap</code></label>
+  <label class="fl">Wait for a free slot (seconds)<input class="ink-input" type="number" value="120"><code class="key">gates.resource.wait_seconds</code></label>
+  <details><summary>Most jobs of each kind, 0 = automatic (6)</summary>
+    <label class="fl">xcodebuild<input class="ink-input" type="number" value="0"><code class="key">gates.resource.cap.xcodebuild</code></label>
+    <label class="fl">Simulator<input class="ink-input" type="number" value="0"><code class="key">gates.resource.cap.simulator</code></label>
+    <label class="fl">Docker<input class="ink-input" type="number" value="0"><code class="key">gates.resource.cap.docker</code></label>
+    <label class="fl">Node<input class="ink-input" type="number" value="0"><code class="key">gates.resource.cap.node</code></label>
+    <label class="fl">Test runs<input class="ink-input" type="number" value="0"><code class="key">gates.resource.cap.tests</code></label>
+    <label class="fl">Compile<input class="ink-input" type="number" value="0"><code class="key">gates.resource.cap.compile</code></label></details>
+  <details><summary>Rarely used (5)</summary>
+    <label class="fl">Wait below this free memory (%)<input class="ink-input" type="number" value="15"><code class="key">gates.resource.min_free_ram_pct</code></label>
+    <label class="fl">Wait above this load per core (x100)<input class="ink-input" type="number" value="150"><code class="key">gates.resource.max_load_x100</code></label>
+    <label class="fl">Wait below this free disk (GB)<input class="ink-input" type="number" value="15"><code class="key">gates.resource.min_free_disk_gb</code></label>
+    <label class="fl">Heavy commands (class:pattern)<input class="ink-input" value="compile:^(?:make|ninja)\b"><code class="key">gates.resource.classes</code></label>
+    <label class="fl">Shared folder<input class="ink-input" placeholder="default folder"><code class="key">gates.resource.machine_dir</code></label></details></div>
+<div id="s11" popover><div class="ink-row ink-between"><h2>Automation</h2><button type="button" class="ink-button" popovertarget="s11" popovertargetaction="hide">Close</button></div>
+  <label class="fl">Allowed windows (e.g. Mon-Fri 08:00-22:00)<input class="ink-input" placeholder="none (comma-separated)"><code class="key">gates.automation.windows</code></label>
+  <label class="fl">Quiet hours (e.g. 22:00-07:00)<input class="ink-input" placeholder="none (comma-separated)"><code class="key">gates.automation.quiet_hours</code></label>
+  <label class="tog"><input type="checkbox" class="chg"> Weekdays only</label><code class="key">gates.automation.weekdays_only</code>
+  <details><summary>Rarely used (1)</summary><label class="fl">Applies to (engine, agent)<input class="ink-input" value="engine, agent"><code class="key">gates.automation.applies_to</code></label></details></div>
+<div id="s12" popover><div class="ink-row ink-between"><h2>Concurrency</h2><button type="button" class="ink-button" popovertarget="s12" popovertargetaction="hide">Close</button></div>
+  <label class="fl">Most sessions at once (0 = no limit)<input class="ink-input" type="number" value="0"><code class="key">gates.concurrency.max_sessions</code></label>
+  <label class="fl">Most sessions editing one file (0 = no check)<input class="ink-input" type="number" value="1"><code class="key">gates.concurrency.max_writers_per_file</code></label>
+  <label class="fl">Finished worktrees<select class="ink-input"><option>Report them</option><option>Off</option></select><code class="key">gates.concurrency.cleanup</code></label>
+  <details><summary>Rarely used (1)</summary><label class="fl">A session counts as active for (minutes)<input class="ink-input" type="number" value="15"><code class="key">gates.concurrency.active_minutes</code></label></details></div>
+<div id="s13" popover><div class="ink-row ink-between"><h2>Questions</h2><button type="button" class="ink-button" popovertarget="s13" popovertargetaction="hide">Close</button></div>
+  <label class="fl">Questions go to<select class="ink-input"><option>Conductor</option><option>The session</option><option>Digest</option></select><code class="key">gates.question.route</code></label>
+  <label class="fl">Who is told<select class="ink-input"><option>Conductor</option><option>The session</option><option>Digest</option><option>No one</option></select><code class="key">gates.question.notify</code></label>
+  <details><summary>Rarely used (2)</summary>
+    <label class="fl">Batch questions for (minutes)<input class="ink-input" type="number" value="10"><code class="key">gates.question.digest_minutes</code></label>
+    <label class="tog"><input type="checkbox" class="chgu" checked> A hard stop interrupts at once</label><code class="key">gates.question.interrupt_on</code></details></div>
+</form>
+</div>
+</body>
+</html>

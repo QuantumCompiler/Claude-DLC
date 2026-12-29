@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gates: two directions</title>
+<link rel="stylesheet" href="vendor/ink/tokens.css">
+<link rel="stylesheet" href="vendor/ink/base.css">
+<link rel="stylesheet" href="vendor/ink/theme.css">
+<link rel="stylesheet" href="vendor/ink/kit.css">
+<style>
+  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ink-space-3); }
+  .pair figure { display: flex; flex-direction: column; gap: var(--ink-space-2); margin: 0; min-width: 0; }
+  iframe { width: 100%; height: 80vh; border: var(--ink-border) solid var(--ink-line-strong); border-radius: var(--ink-radius-m); background: var(--ink-surface-0); }
+  @media (max-width: 1000px) { .pair { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<main class="ink-page ink-stack">
+  <header><h1>A more modern Gates page</h1><p class="ink-dim">Two directions, made-up data. Open one full width for the real layout: the frames below are narrow.</p></header>
+  <div class="ink-card ink-stack">
+    <div class="ink-row"><a class="ink-button ink-primary" href="direction-a.html">Open A: Switchboard</a><span class="ink-badge ink-ok">Recommended</span></div>
+    <p>One list of all 13 gates with a four-way switch on each and counts on top, so you can see and change anything without moving around.</p>
+    <div class="ink-row"><a class="ink-button" href="direction-b.html">Open B: Board</a></div>
+    <p>Gates sit in columns by what they do (Blocks, Asks you, Only warns, Off), so a card moves when you change its mode.</p>
+    <p class="ink-dim">Why A: it looks the same at every width, rows stay where they are while you change them, and each gate has room to say what turning it off opens up. B reads faster at a glance on a wide screen, but cards jump as you click them.</p>
+  </div>
+  <div class="pair">
+    <figure><figcaption class="ink-strong">A: Switchboard</figcaption><iframe src="direction-a.html" title="Direction A"></iframe></figure>
+    <figure><figcaption class="ink-strong">B: Board</figcaption><iframe src="direction-b.html" title="Direction B"></iframe></figure>
+  </div>
+</main>
+</body>
+</html>
