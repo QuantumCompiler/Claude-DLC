@@ -1395,6 +1395,8 @@ def deny_reason(decision: Decision, ctx) -> str:
         how = (f"Ask the user now, with the gate ({decision.gate}), the facts above, your options ({options}) and "
                "the one you recommend. If a conductor session started you, send it all that with SendMessage "
                "instead of asking the user. ")
+    if _sibling("stops").on(ctx.settings):
+        how += _sibling("aside").GATE_NOTE + " "
     return (f"{head} {how}The user gives a yes by answering the AskUserQuestion you ask (put the words `gate call "
             f"{decision.id}` in the question; options: `Approve once`, `Approve for this run`, `Do not run it`), or by "
             f"sending a line `approve {decision.id}` (add `run` or `project` to widen it); you cannot record it "

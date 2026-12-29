@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.121.0
+
+- Autonomous Mode: a ticket that waits for you or is stuck is set aside with its reason, and the run goes on to the end
+  of the release (`autonomous aside add | list | clear`, `autonomous waiting` for every project). `nest next` passes
+  over a set-aside ticket and those that depend on it; a set-aside ticket's Drafter session is kept.
+- While the mode is on, Leads, Conductors and conducted sessions are told the rules of a run, and the places where Nest
+  stops say to set the ticket aside. No round count, scope or check limit changes, and setting aside records no yes.
+- `autonomous report` gives the one report of a release: done, set aside, cost and choices not yet read. You mark
+  choices read with `autonomous choice read` from your own terminal.
+- `nest check` no longer records a check that did not run (exit code 75, or a last line "no resource slot") as a failed
+  check.
+
 ## 0.120.0
 
 - **Stop everything and Resume.** One stop for every project in Autonomous Mode. While it is on, no agent of those projects takes a new step: tool calls are refused, except telling you and ending the turn; Orchestra's own runs wait before their next stage; no job is taken. A command already running finishes, nothing is deleted or undone, and other projects are unaffected.

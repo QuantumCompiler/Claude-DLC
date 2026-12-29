@@ -20,7 +20,9 @@ count again, so it takes the user's yes too.
 `orchestra.py autonomous status | plan | on | off | tick <stop> | untick <stop> | limit <dollars>`,
 `orchestra.py autonomous choice add --file <json> | choice list`,
 `orchestra.py autonomous release [show] | release start --name <name>`,
-`orchestra.py autonomous stop | resume | stopped` (Stop everything, every project at once: stop_all.py).
+`orchestra.py autonomous stop | resume | stopped` (Stop everything, every project at once: stop_all.py),
+`orchestra.py autonomous aside add --file <json> | aside list | aside clear --name <ticket>`, `waiting`, `report`
+(aside.py), and `choice read`.
 
 Standard library only. No model calls.
 """
@@ -44,7 +46,8 @@ STOP_GATES = {"spending": ("budget",), "irreversible": ("destructive",), "outwar
 _GATE_NAMES = {"budget": "Budget", "destructive": "Destructive", "outward": "Outward", "mr": "Merging"}
 DEFAULT_LIMIT = 50  # whole dollars a release
 SOURCE = "autonomous mode"
-ACTIONS = ("status", "plan", "on", "off", "tick", "untick", "limit", "choice", "release", "stop", "resume", "stopped")
+ACTIONS = ("status", "plan", "on", "off", "tick", "untick", "limit", "choice", "release", "stop", "resume", "stopped",
+           "aside", "waiting", "report")
 COMMAND = Path(__file__).resolve().parents[1] / "orchestra.py"
 CHOICE_KEYS = ("t", "project", "ticket", "chosen", "others", "why", "session", "app_session")
 
@@ -349,7 +352,15 @@ def choice_rule(data_dir, project) -> str:
         "- The user reverses a choice by sending you the words. That is new work (a new pull request if the first was "
         "merged), not an undo.",
         f"- This holds only while `{command} status` says the mode is on.",
+        "",
+        _run_rules(data_dir, project),
     ])
+
+
+def _run_rules(data_dir, project) -> str:
+    from . import aside  # late: it reads this module
+
+    return aside.rules(data_dir, project)
 
 
 def _text_of(given: dict, key: str) -> str:
@@ -405,6 +416,49 @@ def choices(data_dir, project=None) -> list[dict]:
     return found
 
 
+def unread_choices(data_dir, project) -> list[dict]:
+    """The project's choices recorded since the user last marked them read, oldest first."""
+    from . import release_budget  # its reader takes every record file, in order
+
+    key, common = _who(project)
+    found: list = []
+    for entry in release_budget._entries(data_dir, key, common):
+        if entry.get("kind") == "choices-read":
+            found = []
+        elif entry.get("kind") == "choice" and all(name in entry for name in CHOICE_KEYS):
+            found.append({name: entry[name] for name in CHOICE_KEYS})
+    return found
+
+
+def mark_choices_read(data_dir, project, how: str = "app") -> None:
+    """The user has read the choices so far. For the user's terminal and the app, not for a session."""
+    key, common = _who(project)
+    with approvals.locked(data_dir) as (_, add):
+        add({"kind": "choices-read", "key": key, "common": common, "how": how})
+
+
+def _aside(data_dir, project, value, file, name, environ) -> tuple[int, str]:
+    from . import aside
+
+    if value in (None, "list"):
+        return 0, aside.listing(aside.listed(data_dir, project))
+    if value == "clear":
+        if not name:
+            raise Refused("aside clear takes --name, the ticket")
+        if not aside.clear(data_dir, project, name):
+            raise Refused(f"ticket {name} is not set aside")
+        return 0, f"Ticket {name} is taken up again."
+    if value != "add":
+        raise Refused("use aside add --file <json>, aside list, or aside clear --name <ticket>")
+    if not file:
+        raise Refused("aside add takes --file, a JSON file with ticket, reason, needs, and branch or pr")
+    try:
+        entry = aside.add(data_dir, project, json.loads(Path(file).read_text(encoding="utf-8")), environ)
+    except (OSError, ValueError) as exc:
+        raise Refused(str(exc)) from None
+    return 0, f"Set aside: ticket {entry['ticket']}, {aside.REASONS[entry['reason']]}."
+
+
 def _choice(data_dir, project, value, file, environ) -> tuple[int, str]:
     if value == "list":
         lines = []
@@ -412,8 +466,13 @@ def _choice(data_dir, project, value, file, environ) -> tuple[int, str]:
             lines.append(f"- {one['t']} ticket {one['ticket']}: {one['chosen']} (other options: "
                          f"{'; '.join(one['others'])}). Why: {one['why']}")
         return 0, "\n".join(lines) or "No choices are recorded for this project."
+    if value == "read":
+        if not _from_users_terminal(environ):
+            raise Refused("only you mark your choices read, from your own terminal")
+        mark_choices_read(data_dir, project, "terminal")
+        return 0, "Marked: the choices recorded so far are read."
     if value != "add":
-        raise Refused("use choice add --file <json>, or choice list")
+        raise Refused("use choice add --file <json>, choice list, or choice read")
     if not file:
         raise Refused("choice add takes --file, a JSON file with chosen, others, why and ticket")
     try:
@@ -487,6 +546,14 @@ def run(data_dir, project, action: str, value=None, stops=None, limit=None, envi
     try:
         if action in ("stop", "resume", "stopped"):
             return _stop_command(data_dir, project, action, environ)
+        if action == "aside":
+            return _aside(data_dir, project, value, file, name, environ)
+        if action in ("waiting", "report"):
+            from . import aside
+
+            if action == "waiting":
+                return 0, aside.listing(aside.waiting(data_dir), projects=True)
+            return 0, aside.report(data_dir, project)
         if action == "choice":
             return _choice(data_dir, project, value, file, environ)
         if action == "release":
