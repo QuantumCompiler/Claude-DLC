@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.39.0
+
+- **Tabs are in alphabetical order, after Home**: in the side menu, the phone's tab bar, Orchestra's hub and the pages under Implement and Reviews. Each section still opens on the same page, and no address changes.
+
 ## 0.38.0
 
 - **The app is at `/foundry`.** `/counsel-review` still works and leads there, so old bookmarks and links keep working; the browser's kept key, the query and the part after `#` come along.
