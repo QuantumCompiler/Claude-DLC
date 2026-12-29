@@ -1,10 +1,10 @@
 {
- "plugin": "0.7.0",
- "commit": "baca207e9e87b84008b8d2ea1939df9f20225f47",
- "sources": "7328df8881b55d33bfc003fcb5439b7826b9f9a055a71bb98a1fa3c1da652d9e",
+ "plugin": "0.7.1",
+ "commit": "3174caea54cb5176261a0f2a3ece244f0cc4d88b",
+ "sources": "64aa8a2db67e446605a5570728ce4cb5086f2a0a6e43b98b571fd0e5fc5ce001",
  "summary": {
   "closed": 110,
-  "total": 127,
+  "total": 136,
   "building": "Foundry QA 1.0",
   "needs_you": 0
  },
@@ -12,6 +12,7 @@
   "index.html",
   "tickets/atelier-1-0.json",
   "tickets/atelier-1-1.json",
+  "tickets/autonomous-1-0.json",
   "tickets/built-files.json",
   "tickets/charter-0-2-1.json",
   "tickets/charter-0-3.json",

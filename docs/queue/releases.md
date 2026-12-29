@@ -145,3 +145,11 @@ Three levels of sessions: the Conductor, a Lead per plugin for each release or j
 state: shipped
 
 The repository's checks run on the user's Mac with `scripts/ci.py`, and the GitHub workflows are removed (126).
+
+## Autonomous 1.0
+
+state: open
+
+Agents work to the end of a release and ask only when they must. This is Autonomous Mode: it is for one project, off until the user turns it on, and only the user can change it. The user ticks which of four things still stop and ask: spending over a limit, anything that can't be undone, anything that leaves the user's control, and merging and releasing. Choices with a clear best answer are taken and listed; a ticket that has to wait is set aside while the others go on. Orchestra builds it, with a small Ink part (design: `docs/design/autonomous-mode/`). Build order: the mode (128), the four stops (129), spending for a whole release (130), the record of choices (131), set aside and carry on (132), Stop everything (133), the Autonomous page (134), Stop everything from the phone (135), then a paid trial (136).
+
+One limit comes from the app: it may refuse to start a session on a turn the user did not begin. A release can run on one Lead, which needs one start, but it cannot replace a full Lead by itself. Then it asks the user for that one click and carries on with what it can (132).
