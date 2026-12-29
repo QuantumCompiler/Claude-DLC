@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.120.0
+
+- **Stop everything and Resume.** One stop for every project in Autonomous Mode. While it is on, no agent of those projects takes a new step: tool calls are refused, except telling you and ending the turn; Orchestra's own runs wait before their next stage; no job is taken. A command already running finishes, nothing is deleted or undone, and other projects are unaffected.
+- `autonomous stop` may be run by anyone, an agent included. Only you resume: `autonomous resume` in your own terminal, or your yes in a session. Turning the mode off and on does not resume, and every stop and resume is listed with your yeses.
+
 ## 0.119.0
 
 - **A spending limit for a whole release.** While Autonomous Mode is on, Orchestra adds up what every session of the project has cost since the current release began, sub-agents and nested sessions included, each model call counted once. A session's cost stays counted after its transcript is gone.
