@@ -82,7 +82,7 @@ CHOICES = {
     "gates.fix_round.at_limit": ("step_up", "ask", "stop"),
     "gates.escalation.ask_above": ("never", "step_up"),
     **{f"nest.{role}_family": ("haiku", "sonnet", "opus", "fable") for role in ("conductor", "lead", "drafter")},
-    "nest.drafter_permission_mode": ("acceptEdits", "default"),
+    "nest.drafter_permission_mode": ("acceptEdits", "default", "bypassPermissions"),
     "personas.owns_mode": ("off", "warn", "enforce"),  # loosest first
 }
 # The cost gates' choices, strictest first: a project that moves toward no asking lets more through.
@@ -124,6 +124,8 @@ def _loosens(key: str, base, value) -> bool:
     """Whether a project's value lets more through than the value it would replace."""
     if key == "enabled":
         return value is False and base is True
+    if key == DRAFTER_MODE:
+        return value == "bypassPermissions" and base != value
     if key.endswith(".notify") and key in CHOICES:
         return value == "none" and base != "none"
     if key.endswith(".mode") and key in CHOICES:
@@ -378,6 +380,8 @@ def resolve_data_dir(explicit: str | None = None) -> Path:
 
 # Settings outside gates.* that a project file may tighten but not loosen, like a gate.
 RUN_LIMITS = ("playbook.max_usd", "playbook.confirm_step_up", "personas.owns_mode")
+# Likewise outside gates.*: a project file that turns bypass on for Drafters waits for the user's yes.
+DRAFTER_MODE = "nest.drafter_permission_mode"
 
 
 # Whether a project file's value is ignored for now: it loosens a gate and the user has not said yes.
@@ -385,7 +389,7 @@ RUN_LIMITS = ("playbook.max_usd", "playbook.confirm_step_up", "personas.owns_mod
 def _pending(settings: dict, project_dir: Path, key: str, value) -> bool:
     if key == ACCEPTED_KEY:
         return True
-    if key != "enabled" and not key.startswith("gates.") and key not in RUN_LIMITS:
+    if key not in ("enabled", DRAFTER_MODE, *RUN_LIMITS) and not key.startswith("gates."):
         return False
     if f"{project_key(project_dir)}:{key}" in settings.get(ACCEPTED_KEY, []):
         return False
@@ -512,7 +516,7 @@ def accept_project_override(data_dir: Path, project_dir: Path, key: str) -> Path
     """Record the user's yes to one project override, in the user's own file."""
     path = data_dir / USER_SETTINGS_NAME
     defaults = load_defaults()
-    gate = key in ("enabled", "personas.owns_mode") or key.startswith("gates.")
+    gate = key in ("enabled", "personas.owns_mode", DRAFTER_MODE) or key.startswith("gates.")
     if not gate or key not in defaults or key == ACCEPTED_KEY:
         raise SettingsError(f"{key} is not a gate setting a project can override")
     current = _load_overrides(path, defaults)

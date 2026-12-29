@@ -155,9 +155,57 @@ class OffTest(NestCase):
         on.remove(added[0])
         self.assertEqual("\n".join(on), off)
 
-    def test_drafter_permission_mode_takes_two_words(self):
+
+class PermissionModeTest(NestCase):
+    KEY = "nest.drafter_permission_mode"
+
+    def project(self, mode):
+        (self.repo / ".claude").mkdir(exist_ok=True)
+        (self.repo / ".claude" / "orchestra.json").write_text(json.dumps({self.KEY: mode}))
+
+    def loaded(self):
+        loaded = cfg.load(self.data, self.repo)
+        return loaded["values"][self.KEY], self.KEY in loaded["pending"]
+
+    def test_the_default_and_the_users_own_file(self):
+        self.assertEqual(cfg.load_defaults()[self.KEY], "acceptEdits")
+        for mode in ("default", "bypassPermissions", "acceptEdits"):
+            self.settings(drafter_permission_mode=mode)
+            self.assertEqual(self.loaded(), (mode, False))
         with self.assertRaises(cfg.SettingsError):
-            self.settings(drafter_permission_mode="bypassPermissions")
+            self.settings(drafter_permission_mode="plan")
+
+    def test_a_projects_bypass_waits_for_the_users_yes(self):
+        self.project("bypassPermissions")
+        for own, accept in (("acceptEdits", lambda: cfg.accept_project_override(self.data, self.repo, self.KEY)),
+                            ("default", lambda: cfg.accept_overrides(self.data, self.repo, [self.KEY]))):
+            with self.subTest(own):
+                self.settings(drafter_permission_mode=own)
+                self.assertEqual(self.loaded(), (own, True))
+                row = next(r for r in cfg.describe(self.data, self.repo)["settings"] if r["key"] == self.KEY)
+                self.assertEqual((row["value"], row["pending"], row["pending_value"]), (own, True, "bypassPermissions"))
+                accept()
+                self.assertEqual(self.loaded(), ("bypassPermissions", False))
+                cfg.revoke_overrides(self.data, self.repo, [self.KEY])
+                self.assertEqual(self.loaded(), (own, True))
+
+    def test_other_project_values_need_no_yes(self):
+        for own, theirs in (("acceptEdits", "default"), ("default", "acceptEdits"),
+                            ("bypassPermissions", "acceptEdits"), ("bypassPermissions", "default"),
+                            ("bypassPermissions", "bypassPermissions")):
+            with self.subTest(f"{own} then {theirs}"):
+                self.settings(drafter_permission_mode=own)
+                self.project(theirs)
+                self.assertEqual(self.loaded(), (theirs, False))
+
+    def test_a_drafter_is_started_in_the_mode_in_force(self):
+        self.settings(enabled="on")
+        self.brief("j1")
+        self.project("bypassPermissions")
+        self.assertEqual(self.draft()["permission_mode"], "acceptEdits")
+        self.ok(*self.job("drop"))
+        cfg.accept_project_override(self.data, self.repo, self.KEY)
+        self.assertEqual(self.draft()["permission_mode"], "bypassPermissions")
 
 
 class TitleTest(NestCase):
@@ -334,6 +382,23 @@ class DrafterTest(NestCase):
             self.assertIn("not a local branch",
                           self.refused(*self.job("draft", "j1", "--area", "src", "--from", source)))
         self.draft(area=".")
+
+    def edit_decision(self, mode):
+        payload = {"session_id": "s1", "tool_name": "Edit", "tool_input": {"file_path": str(self.area / "a.py")},
+                   "permission_mode": mode}
+        ran = subprocess.run([sys.executable, str(ROOT / "scripts" / "drafter_gate.py"), "pre-tool"], check=True,
+                             input=json.dumps(payload), capture_output=True, text=True,
+                             env={**os.environ, "CLAUDE_PLUGIN_DATA": str(self.data)})
+        return json.loads(ran.stdout)["hookSpecificOutput"]["permissionDecision"] if ran.stdout.strip() else None
+
+    def test_an_unplaced_or_dropped_drafter_edits_nothing_in_any_mode(self):
+        modes = ("default", "acceptEdits", "bypassPermissions", "plan")
+        self.opened(self.draft())
+        self.assertEqual([self.edit_decision(m) for m in modes], ["deny"] * len(modes))
+        self.ok(*self.place())
+        self.assertEqual([self.edit_decision(m) for m in modes], [None] * len(modes))
+        self.ok(*self.job("drop"))
+        self.assertEqual([self.edit_decision(m) for m in modes], ["deny"] * len(modes))
 
     def test_confirm_before_place_closes_nothing(self):
         made = self.draft()
