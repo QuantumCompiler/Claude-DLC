@@ -429,12 +429,68 @@ class DrafterTest(NestCase):
         self.assertIn("Recorded: fail (1 failed in a row).", out)
         self.assertIn("not a pass", self.refused(*self.job("accept")))
 
-    def test_accept_needs_a_check_after_the_last_diff_of_the_content(self):
+    def test_an_unchanged_diff_printed_again_keeps_the_check(self):
         self.prepared()
         self.passed()
         self.ok(*self.job("diff"))
-        self.assertIn("run check", self.refused(*self.job("accept")))
-        self.ok(*self.job("check"))
+        self.ok(*self.job("accept"))
+
+    def test_any_change_since_the_check_voids_it(self):
+        self.ignore()
+
+        def make():
+            (self.area / "old.log").write_text("there before\n")
+
+        self.prepared(before=make)
+        a, new, old = self.area / "a.py", self.area / "new.py", self.area / "old.log"
+        changes = {
+            "tracked edit": (lambda: a.write_text("A = 3\n"), lambda: a.write_text("A = 1\n")),
+            "new file": (lambda: new.write_text("N = 1\n"), new.unlink),
+            "deletion": (a.unlink, lambda: a.write_text("A = 1\n")),
+            "mode": (lambda: a.chmod(0o755), lambda: a.chmod(0o644)),
+            "changed ignored file": (lambda: old.write_text("changed\n"), lambda: old.write_text("there before\n")),
+            "new ignored file": (lambda: (self.area / "n.log").write_text("n\n"), (self.area / "n.log").unlink),
+            "deleted ignored file": (old.unlink, lambda: old.write_text("there before\n")),
+        }
+        for name, (change, undo) in changes.items():
+            with self.subTest(name):
+                self.passed()
+                change()
+                self.ok(*self.job("diff"))
+                undo()
+                self.ok(*self.job("diff"))  # back as it was, but the result was dropped when the change was seen
+                # an ignored file that was changed and put back is as recorded, so nothing else stands in the way
+                self.assertIn("not a pass", self.refused(*self.job("accept")))
+
+    def test_a_change_put_back_before_the_next_diff_keeps_the_check(self):
+        self.prepared()
+        self.passed()
+        (self.area / "a.py").write_text("A = 3\n")
+        (self.area / "a.py").write_text("A = 1\n")
+        self.ok(*self.job("diff"))
+        self.ok(*self.job("accept"))
+
+    def test_a_result_with_no_record_of_the_ignored_files_is_dropped(self):
+        self.prepared()
+        self.passed()
+        path = self.jobs_file()
+        job = json.loads(path.read_text())
+        del job["drafters"][0]["result"]["ignored"]
+        path.write_text(json.dumps(job) + "\n")
+        self.ok(*self.job("diff"))
+        self.assertIn("not a pass", self.refused(*self.job("accept")))
+
+    def test_a_nested_checkout_keeps_no_result(self):
+        self.prepared()
+        git(self.tree, "init", "-q", "src/inner")
+        (self.area / "inner" / "f").write_text("f\n")
+        self.passed()
+        self.ok(*self.job("diff"))
+        self.assertIn("not a pass", self.refused(*self.job("accept")))
+
+    def test_accept_needs_the_diff_that_was_printed(self):
+        self.prepared()
+        self.passed()
         (self.area / "a.py").write_text("A = 3\n")
         self.assertIn("changed since diff", self.refused(*self.job("accept")))
 

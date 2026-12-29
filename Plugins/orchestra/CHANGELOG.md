@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.109.0
+
+- **Printing an unchanged diff again keeps a Lead's check.** `nest diff` now drops the recorded result only when something in the area changed since the check ran: a tracked, untracked or ignored file, by content, presence or executable bit. A result recorded by an earlier version is dropped, and so is one where the area holds a submodule or a nested checkout git does not ignore, whose changes cannot be told. `accept` asks what it asked before.
+- **A unittest folder can run its files side by side.** `scripts/testparts.py <folder>`, given as a `--check` command, runs each test file in a process of its own with its own HOME and TMPDIR, six at once at most (never more than the cores), and passes only when every file ran as many tests as discovery found. It holds the machine's `tests` slot of the resource gate itself, and leaves no test process behind when it is interrupted, times out or is killed.
+
 ## 0.108.0
 
 - **The app has a short, lasting address, `/orchestra`.** The first open in each browser goes through a one-time link that hands the page its key; after that the address works there, after a reload and in later sessions. The port (47830 by default) and key are kept in `app.json` in the data folder, readable by you only, and the key is in no address. A new session's server takes the port from a server that proves it holds the key and is not being looked at; otherwise it runs at another port and says so. `--preview` servers keep their own random key and port, and the phone's address and sign-in are unchanged.
