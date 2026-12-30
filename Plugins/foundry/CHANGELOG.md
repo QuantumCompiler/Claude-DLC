@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.49.0
+
+- `qa tests run all` runs every saved test on one build and one simulator. Each starts clean (the app reinstalled, the keychain and privacy answers reset) and has a time limit (`[limits] test_seconds`, default 180); one that hangs or breaks does not stop the others. Consent is asked once, before anything is built.
+- One report for the set, `report.md` and `result.json`, says what broke since each test last passed.
+- In a saved test, a button, field or screen that is not found by name is `could not check` with "test out of date?". A screen test now fails only when the app ends.
+- The sample app's maker takes `--plant <folder>`: a break, a changed screen and a hang. The hang does not reach the time limit: its test comes out `could not check: another app came to the front` after about 45 s, as the blocked app is not kept in front.
+
 ## 0.48.0
 
 - The saved QA tests of a project in one list: `qa tests` shows each ticket's criteria saved and left out, the commit and the last results; files saved by earlier versions are in it. `qa tests run <ticket>|all` runs them again with no model, `qa tests remove` asks first and moves them aside, and `qa tests back` returns to the version before the last good run or restores what was removed.

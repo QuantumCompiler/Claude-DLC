@@ -101,6 +101,18 @@ def install(udid: str, app) -> None:
     _ctl('install', udid, str(app), timeout=300)
 
 
+def uninstall(udid: str, bundle: str) -> None:
+    _ctl('uninstall', udid, bundle, timeout=300)
+
+
+def reset_keychain(udid: str) -> None:
+    _ctl('keychain', udid, 'reset')
+
+
+def reset_privacy(udid: str, bundle: str) -> None:
+    _ctl('privacy', udid, 'reset', 'all', bundle)
+
+
 def launch(udid: str, bundle: str, args=(), env: dict | None = None) -> int:
     """Launches the app and returns its pid. `env` reaches the app only as SIMCTL_CHILD_ variables."""
     mine = proc.tool_env() | {f'SIMCTL_CHILD_{k}': v for k, v in (env or {}).items()}

@@ -165,7 +165,43 @@ def markdown(result: dict) -> str:
     return '\n'.join(lines) + '\n'
 
 
-def write(result: dict, out) -> None:
+def _passed(entry) -> str:
+    return f'last passed {entry["when"]} at {code(entry["commit"])}' if entry else 'no pass on record'
+
+
+def set_markdown(result: dict) -> str:
+    """The one report of `tests run all`."""
+    lines = ['# QA report: every saved test', '', f'Status: **{result["status"]}**', '',
+             f'- Commit: {code(result["commit"])}', f'- Took: {result["seconds"]} s']
+    if result['reason']:
+        lines.append(f'- Reason: {code(result["reason"])}')
+    lines += ['', '## What broke since it last passed']
+    for key, title in (('newly_failing', 'Newly failing'), ('not_checked', 'Passed before, could not be checked now')):
+        lines += ['', f'### {title}', '']
+        lines += [f'- Ticket {code(b["ticket"])}, {b["kind"]} {code(b["name"])}: {code(b["reason"] or "")}; '
+                  f'{_passed(b["last_pass"])}' for b in result['broke'][key]] or ['None.']
+    for t in result['tickets']:
+        lines += ['', f'## Ticket {code(t["ticket"])}: {t["status"]}', '', f'- As a whole: {_passed(t["last_pass"])}']
+        if t['reason']:
+            lines.append(f'- Reason: {code(t["reason"])}')
+        lines += [f'- {e["id"]} {e["verdict"]}: {code(e["text"])}. {code(e["reason"] or "")}; '
+                  f'{_passed(e["last_pass"])}' for e in t['tests']]
+        if t['screen_tests']:
+            lines += ['', 'Screen tests, none of them a criterion:', '']
+            lines += [f'- {e["verdict"]}: {code(e["screen"])}. {code(e["reason"] or "")}; {_passed(e["last_pass"])}'
+                      for e in t['screen_tests']]
+    lines += _taps(result.get('taps'))
+    if result['problems']:
+        lines += ['', '## Problems', '']
+        lines += [f'- {code(p)}' for p in result['problems']]
+    return '\n'.join(lines) + '\n'
+
+
+def write_set(result: dict, out) -> None:
+    write(result, out, set_markdown)
+
+
+def write(result: dict, out, render=None) -> None:
     out = Path(out)
     try:
         result['report'] = str(out / 'report.md')
@@ -173,7 +209,7 @@ def write(result: dict, out) -> None:
         with open(os.open(out / 'report.md', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w',
                   encoding='utf-8') as f:
             os.chmod(out / 'report.md', 0o600)
-            f.write(markdown(result))
+            f.write((render or markdown)(result))
         smoke.write_json(out / 'result.json', result)
     except OSError as e:
         result['report'] = result['result_file'] = None

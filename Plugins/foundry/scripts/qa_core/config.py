@@ -59,6 +59,7 @@ class Config:
     build_seconds: float = 1800
     load_wait_seconds: float = 900
     wait_seconds: float = 10
+    test_seconds: float = 180  # for each saved test of `tests run all`
     test_data: str | None = None  # what the test setup is, for an app that uses the network
     max_usd: float = 5
     max_steps: int = 25
@@ -135,7 +136,8 @@ KEYS = {
     'build': {'commands': ('commands', _commands), 'app': ('app', _app), 'env': ('build_env', _home_env)},
     'launch': {'args': ('launch_args', _strings), 'env': ('launch_env', _env), 'test_data': ('test_data', _text)},
     'taps': {'allow': ('allow_taps', _strings)},
-    'limits': {k: (k, _number) for k in ('build_seconds', 'load_wait_seconds', 'wait_seconds', 'max_usd')}
+    'limits': {k: (k, _number) for k in ('build_seconds', 'load_wait_seconds', 'wait_seconds', 'test_seconds',
+                                        'max_usd')}
               | {'max_steps': ('max_steps', _count)},
 }
 
