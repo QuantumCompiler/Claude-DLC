@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.129.0
+
+- A Lead can set a Drafter's job aside without losing the Drafter: `nest park` and `nest restore`. `restore` refuses a Drafter whose
+  session was started by an earlier version, since no record says whether an edit of it was refused.
+
 ## 0.128.0
 
 - `nest hand-over` takes a Drafter whose committed work was rebased or squashed onto another change to the same file,

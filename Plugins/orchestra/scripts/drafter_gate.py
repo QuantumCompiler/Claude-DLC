@@ -60,6 +60,20 @@ def _mark_path(session: str) -> str:
     return os.path.join(_data_dir(), "drafters", name + ".json")
 
 
+def _note_refused_edit(session: str) -> None:
+    """Add the mark's job to the session's record of refused edits, beside the mark, which `nest park` and
+    `nest restore` read. A failure here leaves the refusal as it is."""
+    try:
+        if not _marked(session):
+            return
+        from orchestra_core import drafter
+        job = drafter.read_mark(_mark_path(session)).get("job")
+        with open(_mark_path(session)[:-len(".json")] + ".refused", "a", encoding="utf-8") as out:
+            out.write(f"{job}\n")
+    except Exception:
+        pass
+
+
 def _marked(session) -> bool:
     """Whether a mark file exists for the session, readable or not."""
     if not (isinstance(session, str) and session and _data_dir()):
@@ -346,7 +360,8 @@ def user_prompt(raw: str) -> int:
         cwd = payload.get("cwd")  # the session's own folder, which `nest place` checks a worktree against
         folder = {"cwd": os.path.realpath(cwd)} if isinstance(cwd, str) and os.path.isabs(cwd) else {}
         if not _write_mark(session, {"session": session, "at": time.time(), "job": job, "areas": areas,
-                                     "activity": activity, "tools": tools, **folder, **(_bench(header) or {})}):
+                                     "activity": activity, "tools": tools, "refusals_kept": True, **folder,
+                                     **(_bench(header) or {})}):
             return 0
         said = ["Orchestra's Drafter gate is on for this session.",
                 f"File area: {', '.join(areas)}." if areas else "There is no file area: no edits."
@@ -511,6 +526,8 @@ def pre_tool(raw: str) -> int:
         reason = _judge(tool, tool_input, areas, tools)
         if reason is None and bench is not None and tool in ("Read", "Grep", "Glob"):
             reason = _read_problem(tool, tool_input, areas)
+        if reason is not None and tool in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
+            _note_refused_edit(session)
         return 0 if reason is None else _refuse(reason)
     except BaseException:
         if (known or _marked(session) or _marked(os.environ.get("CLAUDE_CODE_SESSION_ID"))

@@ -138,7 +138,7 @@ class OffTest(NestCase):
 
     def test_every_action_refuses_and_writes_nothing(self):
         for action in ("lead-brief", "add-jobs", "next", "draft", "spare", "started", "confirm", "diff", "explain", "check",
-                       "accept", "resume", "drop", "note", "jobs", "retitle", "drafters", "round", "move-up", "start-result", "starts",
+                       "accept", "resume", "drop", "park", "restore", "note", "jobs", "retitle", "drafters", "round", "move-up", "start-result", "starts",
                        "fallback", "stalled"):
             out = self.refused(action, "--plugin", "foundry", "--job", "j1", "--text", "t")
             self.assertIn("nest.enabled", out)
