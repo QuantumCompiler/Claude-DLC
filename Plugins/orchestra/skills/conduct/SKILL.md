@@ -27,3 +27,5 @@ The files the table names are read as they are, so no variables are filled in th
 A session whose brief says never to ask the user directly sends this question to its conductor instead, and waits for the answer.
 
 With arguments that match no row, say in one line what this command can do and ask the same question.
+
+**Progress box, by default.** A Conductor and every Lead, of any plugin, keep the app's task list as "The progress box" in `references/nest.md` says: one line per ticket or job, the session under it named in `session`, at most 12 lines, one `in_progress`. A Lead ends each turn with one status line per ticket in work: ticket, Drafter, stage.

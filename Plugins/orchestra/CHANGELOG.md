@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.126.0
+
+- The progress box is standard: a Conductor and every plugin's Lead keep the app's task list, one line per ticket or
+  job with the session under it named. A Lead's brief says so, and a Lead ends each turn with one status line per
+  ticket in work.
+- `nest progress --plugin <p>` prints the list's items. `lead-brief`, `draft` and `spare` print a short `name` for the
+  start, which the items use.
+- In the desktop app, a Conductor or Lead whose list is behind its jobs is reminded once when a turn begins. The
+  reminder stops nothing.
+
 ## 0.125.0
 
 - With `nest.keep_drafters` on, a job with no unused spare left can be handed to a finished Drafter, so it need not

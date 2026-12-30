@@ -33,7 +33,7 @@ from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import aside, drafter, models, project_key, starts, titles
+from . import aside, drafter, models, progress, project_key, starts, titles
 from .model_names import model_name
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
@@ -79,6 +79,7 @@ ACTIONS = {
     "done-elsewhere": (("plugin", "job", "text"), _NOTHING),
     "note": (("plugin", "text"), _NOTHING),
     "jobs": (("plugin",), _NOTHING),
+    "progress": (("plugin",), _NOTHING),
     "retitle": (("plugin", "job", "current", "activity"), "Leave the title as it is."),
     "drafters": (("plugin",), _NOTHING),
     "round": (("plugin", "job"), "Send nothing."),
@@ -1026,7 +1027,7 @@ class Nest:
             before = {key: job.pop(key) for key in ("lead", "lead_cli", "conductor", "conductor_cli") if key in job}
             if "lead" in before or "lead_cli" in before:
                 job.setdefault("earlier", []).append({**before, "batch": job["batch"]})
-            job.update(entry, batch=batch)
+            job.update(entry, batch=batch, lead_short=progress.short(plugin, "lead"))
             for key, name in (("conductor_cli", "CLAUDE_CODE_SESSION_ID"), ("conductor", "CLAUDE_CODE_HOST_SESSION_ID")):
                 if os.environ.get(name):
                     job[key] = os.environ[name]
@@ -1034,7 +1035,7 @@ class Nest:
         model = models.approved(self.data_dir)[self.values["nest.lead_family"]]
         prompt = self._brief(store, listed, words, permissions)
         store.save(jobs)
-        made = {"title": titles.lead(plugin), "model": model, "prompt": prompt}
+        made = {"title": titles.lead(plugin), "name": progress.short(plugin, "lead"), "model": model, "prompt": prompt}
         note = self._unnamed_note(listed)
         if note:  # said, not refused; a key, so that the output stays one JSON object
             made["note"] = note
@@ -1057,8 +1058,8 @@ class Nest:
             raise NestError(f"already in the jobs file: {', '.join(taken)}: a job there is never moved to this Lead, "
                             "so give a new job a new id")
         # who the batch's Conductor and Lead are, as far as its jobs record it
-        known_by = {key: job[key] for job in latest for key in ("conductor_cli", "conductor", "lead_cli", "lead")
-                    if job.get(key)}
+        known_by = {key: job[key] for job in latest for key in ("conductor_cli", "conductor", "lead_cli", "lead",
+                                                           "lead_short") if job.get(key)}
         lead = known_by.get("lead")
         added = [{"id": entry["id"], "state": "todo", "drafters": [], **entry, **known_by, "batch": batch}
                  for entry in new]
@@ -1146,7 +1147,7 @@ class Nest:
         ]
         lines += [*self._job_lines(jobs), "", *self._words_lines(words), "", "Permissions:"]
         lines += [f"- {p}" for p in permissions] or ["None: merge nothing."]
-        lines += ["", self._drafters_line(jobs), *self._choice_lines()]
+        lines += ["", self._drafters_line(jobs), "", progress.BRIEF, *self._choice_lines()]
         command = f'python3 "{COMMAND}" --data "{self.data_dir}" --project "{self.project}" nest'
         lines += ["", f"Handover file: {store.handover_file}", f"Jobs file: {store.jobs_file}",
                   f"Command prefix: {command}"]
@@ -1293,10 +1294,11 @@ class Nest:
             drafter.SENTINEL, f"job: {one['id']}", f"activity: {store.plugin}:{activity}", "",
             "Your file area is set after you start, and the work message names it.",
             'There is no work yet: call no tool. Reply "ready" and end your turn; the work comes in a message.'])
+        one["short"] = progress.short(store.plugin, one["id"])
         self._add_record(jobs, job, planned)
         store.save(jobs)
-        slug = re.sub(r"[^a-z0-9]+", "-", f"{store.plugin}-{one['id']}".lower()).strip("-")
-        print(json.dumps({"title": one["title"], "model": model,
+        slug =one["short"]
+        print(json.dumps({"title": one["title"], "name": slug, "model": model,
                           "permission_mode": self.values["nest.drafter_permission_mode"], "use_worktree": True,
                           "source_branch": args.source, "branch_name": slug, "prompt": prompt}, indent=2))
         return 0
@@ -1331,9 +1333,9 @@ class Nest:
             drafter.SENTINEL, f"job: {one['id']}", "",
             "Your file area is set after you start, and the work message names it.",
             'There is no work yet: call no tool. Reply "ready" and end your turn; the work comes in a message.'])
+        slug = one["short"] = progress.short(store.plugin, one["id"])
         store.save_spares([*spares, one])
-        slug = re.sub(r"[^a-z0-9]+", "-", f"{store.plugin}-{one['id']}".lower()).strip("-")
-        print(json.dumps({"title": one["title"], "model": model,
+        print(json.dumps({"title": one["title"], "name": slug, "model": model,
                           "permission_mode": self.values["nest.drafter_permission_mode"], "use_worktree": True,
                           "source_branch": source, "branch_name": slug, "prompt": prompt}, indent=2))
         return 0
@@ -1582,6 +1584,9 @@ class Nest:
         stopped = self.release_stop()  # last, so a yes is used up only by a hand-over that is made
         if stopped:
             raise NestError(stopped)
+        named = (spare or last).get("short")  # the session keeps the name it was started with
+        if named:
+            one["short"] = named
         # a spare's first job counts its session from the start
         one.update(session=session, area=area, root=path, branch=branch, ignored=_hashes(path, names), cli=cli,
                    marked=cli, areas=[area], handed=0 if spare else last.get("handed", 0) + 1,
@@ -2009,6 +2014,13 @@ class Nest:
             if one["state"] == "open" and one["batch"] == _batch(jobs):
                 where = f" in {one['root']}" if one.get("root") else ""
                 print(f"Spare: {one['id']} {one.get('session') or 'not started'}{where}: no job yet")
+        return 0
+
+    def progress(self) -> int:
+        """The items of the caller's progress box, to pass on as update_plan's `items`."""
+        store = self.store()
+        _, found = progress.for_session(self.data_dir, self.project, store.plugin, _own_session())
+        print(json.dumps(found, ensure_ascii=False))
         return 0
 
     def retitle(self) -> int:

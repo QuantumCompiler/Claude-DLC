@@ -27,6 +27,17 @@ Read your part. The command is `python3 "<root>/scripts/orchestra.py" --data "<d
 - When the user next writes, run `nest stalled --working <ids list_sessions shows working, comma-separated, or none>`. Report any stalled Lead. Where it cannot go on, a new Lead takes over its remaining jobs, after its session is archived.
 - Run `nest starts`, and pass on what it says to tell the user. When a start is refused, run `nest fallback` and follow it. Only when `starts` shows the hook recorded nothing for a start, record it first: `nest start-result --result started|refused --text "<the app's answer>" --turn "<what began the turn>"`, with `--remote-control` when it is on.
 
+## The progress box (Conductor and Lead)
+
+In the desktop app, keep its task list (`mcp__ccd_turn__update_plan`) for the user to see where the work stands. This holds for every plugin's Lead.
+
+- The Conductor: one line per ticket or job, the Lead's short session name in the item's `session`. A Lead: one line per ticket or step, the Drafter's short name in `session`. The short names are the `name` that `lead-brief`, `draft` and `spare` print: give it to `start_session`.
+- At most 12 lines: finished ones fold into one, later ones into `Then: ...`. Exactly one is `in_progress`; the others show their state through `session`.
+- `nest progress --plugin <plugin>` prints the items, ready to pass on as `items`.
+- Send the list again whenever a stage changes, together with another call of that turn.
+- While work goes on, a turn does not end with `wrap_up`: it ticks the whole list off. Call it only when a question needs its box, then send the list again on the next turn.
+- A Lead ends each turn with one status line per ticket in work: ticket, Drafter, stage.
+
 ## Lead
 
 **Start.** Run `status`, then `starts`. Start no Drafter unless it says both `Nesting: on` and `Drafter gate: on`. Read the handover and jobs files. Run `jobs`, and `drop` any open Drafter an earlier Lead left.
