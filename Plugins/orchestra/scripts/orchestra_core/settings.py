@@ -15,7 +15,7 @@ import json
 import os
 from pathlib import Path
 
-from . import layers as layers_mod
+from . import compact, layers as layers_mod
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 DEFAULTS_FILE = PLUGIN_ROOT / "config" / "settings.default.json"
@@ -242,6 +242,9 @@ def _check_type(key: str, value, default, where: str) -> None:
     if ok and want == "int" and key in AT_MOST and value > AT_MOST[key]:
         raise SettingsError(f"{where}: {key} must be a whole number from {least} to {AT_MOST[key]}, "
                             f"not {json.dumps(value)}")
+    if ok and key in compact.KEYS.values() and not compact.allowed(value):
+        raise SettingsError(f"{where}: {key} must be {compact.OWN} (Claude's own) or {compact.LEAST} or more, "
+                            f"not {json.dumps(value)}")
     if ok and key == "gates.budget.warn_at" and not _percents(value):
         raise SettingsError(f"{where}: {key} must be whole percents from 1 to 99, ascending, not {json.dumps(value)}")
     if ok and key in CHOICES and value not in CHOICES[key]:
@@ -271,6 +274,8 @@ def parse_value(key: str, text: str):
             raise SettingsError(f"{key} must be a whole number, {least} or more, not {text!r}")
         if key in AT_MOST and int(raw) > AT_MOST[key]:
             raise SettingsError(f"{key} must be a whole number from {least} to {AT_MOST[key]}, not {text!r}")
+        if key in compact.KEYS.values() and not compact.allowed(int(raw)):
+            raise SettingsError(f"{key} must be {compact.OWN} (Claude's own) or {compact.LEAST} or more, not {text!r}")
         return int(raw)
     if want == "list":
         parts = [part.strip() for part in raw.split(",") if part.strip()]

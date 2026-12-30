@@ -43,6 +43,7 @@ from orchestra_core import appdata, conduct, controller, events, flows, ledger, 
 from orchestra_core import approve  # noqa: E402
 from orchestra_core import autonomous  # noqa: E402
 from orchestra_core import automation  # noqa: E402
+from orchestra_core import compact  # noqa: E402
 from orchestra_core import digest as dg  # noqa: E402
 from orchestra_core import discovery  # noqa: E402
 from orchestra_core import drafter  # noqa: E402
@@ -771,6 +772,10 @@ def cmd_settings(args) -> int:
                 if not sep:
                     raise cfg.SettingsError(f"--set needs key=value, not {pair!r}")
                 values[key.strip()] = value
+            if os.environ.get("CLAUDE_CODE_SESSION_ID"):
+                refused = compact.session_refusal(cfg.load(data_dir, project)["values"], values, args.reset)
+                if refused:
+                    raise cfg.SettingsError(refused)
             cfg.save(data_dir, project, args.scope, values, args.reset)
         described = cfg.describe(data_dir, project)
     except cfg.SettingsError as exc:
@@ -827,7 +832,8 @@ def cmd_conduct(args) -> int:
             print(f"Orchestra could not conduct by routine: {exc}")
             return 0
         model = runner.caller_model(args.session) if args.session else None
-    verify = (f'python3 "{Path(__file__).resolve()}" --data "{data_dir_of(args)}" --project "{_project(args)}" '
+    compact.note_conductor(data_dir_of(args), os.environ.get("CLAUDE_CODE_SESSION_ID"))
+    verify =(f'python3 "{Path(__file__).resolve()}" --data "{data_dir_of(args)}" --project "{_project(args)}" '
               f"verify --routine {args.routine}") if args.routine else ""
     print(conduct.rules(loaded["values"], routine, verify, model, data_dir_of(args),
                         autonomous.choice_rule(data_dir_of(args), _project(args))))
@@ -1288,6 +1294,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--try", dest="attempt", type=int, default=1, help="with title: which try")
     p.add_argument("--moved-up", action="store_true", help="with title: moved up to Sonnet")
     p.add_argument("--context-percent", type=float, help="with next: how full the Lead's context is; with hand-over: the Drafter's")
+    p.add_argument("--context-window", type=int,
+                   help="with --context-percent: the model's context window in tokens, to count against the role's "
+                        "auto-compact number")
     p.add_argument("--files", help="with explain: ignored files that were read, comma-separated")
     p.add_argument("--timeout", type=int, default=nest.CHECK_TIMEOUT, help="with check: seconds for the command")
     p = sub.add_parser("verify", help="run a conduct routine's checks in one call")

@@ -55,6 +55,7 @@ const GROUPS: { title: string; test: (k: string) => boolean }[] = [
   { title: 'Output filter', test: k => k.startsWith('filter.') },
   { title: 'Playbook', test: k => k.startsWith('playbook.') },
   { title: 'Conductor', test: k => k.startsWith('conduct.') },
+  { title: 'Compact at', test: k => k.startsWith('nest.compact_tokens.') },
   { title: 'Phone', test: k => k.startsWith('app.') },
   { title: 'Status line names', test: k => k.startsWith('roles.') },
   { title: 'Display', test: k => k.startsWith('display.') },
@@ -81,6 +82,9 @@ const LABELS: Record<string, string> = {
   'roles.draft': 'Draft', 'roles.strong_draft': 'Stepped-up draft', 'roles.review': 'Review',
   'display.unit': 'Show costs as', 'display.period': 'Time unit of the charts',
   'models.check_weekly': 'Look for new models each week',
+  'nest.compact_tokens.conductor': "Conductor (tokens, 0 = Claude's own)",
+  'nest.compact_tokens.lead': "Lead (tokens, 0 = Claude's own)",
+  'nest.compact_tokens.drafter': "Drafter (tokens, 0 = Claude's own)",
 }
 
 const CHOICE_LABELS: Record<string, string> = {
@@ -383,6 +387,14 @@ export function Settings() {
                   </Banner>
                 ) : (
                   <Stack gap={3}>
+                    {g.title === 'Compact at' && (
+                      <Banner tone="info">
+                        Each role's session compacts a little before its number. Every session has its own, so two roles can
+                        differ even in one folder on one model. A change reaches running sessions within seconds. A
+                        CLAUDE_CODE_AUTO_COMPACT_WINDOW you set in the environment wins: these numbers then do nothing.
+                        Otherwise they stand over your auto-compact setting in these sessions. Needs Orchestra's mod.
+                      </Banner>
+                    )}
                     <Card>
                       <Stack gap={5}>{buckets[i].map(line)}</Stack>
                     </Card>

@@ -7,6 +7,14 @@
   pause work: you resume on your Mac. The stop is recorded as the phone's.
 - Changing that setting asks first.
 
+## 0.131.0
+
+- Auto-compact for each role: conductor, lead and drafter, 400,000 tokens by default (`nest.compact_tokens.*`,
+  Settings page group **Compact at**; 0 leaves a role to Claude's own). The mod sets the number in each session's own
+  `CLAUDE_CODE_AUTO_COMPACT_WINDOW`; no settings file is written, and a value you set in the environment wins. A
+  session's own `settings` command cannot raise it. `nest.lead_refresh_percent` counts against it when
+  `next` or `hand-over` is given `--context-window`.
+
 ## 0.130.0
 
 - A budget per release counts from when the cap was first set, not from everything the project ever cost. A cap
