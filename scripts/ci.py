@@ -6,7 +6,8 @@
     ci.py verify <pull request number> [--repo DIR] [--home DIR]
     ci.py install [--repo DIR]
 
-Exit codes: 0 pass, 1 not a pass, 2 refused, interrupted or could not run at all.
+Exit codes: 0 pass, 1 not a pass, 2 refused, interrupted or could not run at all, 75 not a pass only because no
+resource slot was free (every check that did not pass got none; the last line then starts `no resource slot`).
 
 run: everything happens in a run folder of its own. The working files of --repo are never read or written. A pull
 request from another repository is refused. After a finished run it posts ONE commit status on the checked head
@@ -328,6 +329,13 @@ class GateError(Exception):
     pass
 
 
+class NoSlot(GateError):
+    """The gate kept answering that there is no room until the time was up: the check did not run to its end."""
+
+
+NO_SLOT_EXIT = 75  # EX_TEMPFAIL: every check that did not pass got no slot
+
+
 _owners = itertools.count(1)
 
 
@@ -362,7 +370,7 @@ def acquire_slot(ctx: "Context") -> str | None:
         if answer.get("lease"):
             return str(answer["lease"])
         if time.monotonic() >= deadline:
-            raise GateError(f"no resource slot: {answer.get('reason')}")
+            raise NoSlot(f"no resource slot: {answer.get('reason')}")
         ctx.procs.stopped.wait(GATE_RETRY)
 
 
@@ -628,6 +636,7 @@ def run_check(check: Check, number: int, ctx: Context) -> dict:
     started = time.monotonic()
     log = ctx.logs / log_name(check.name)
     status, detail, notes = "error", "it has no steps", []
+    no_slot = False
     try:
         log.write_bytes(b"")
         folder = ctx.run / f"c{number}"
@@ -659,6 +668,8 @@ def run_check(check: Check, number: int, ctx: Context) -> dict:
                 break
     except OSError as exc:
         status, detail = "error", f"could not start: {exc}"
+    except NoSlot as exc:
+        status, detail, no_slot = "error", str(exc), True
     except Exception as exc:  # anything unexpected is never a pass
         status, detail = "error", f"{type(exc).__name__}: {exc}"
     if detail and status != "pass":
@@ -668,7 +679,7 @@ def run_check(check: Check, number: int, ctx: Context) -> dict:
         except OSError:
             pass
     return {"name": check.name, "status": status, "seconds": round(time.monotonic() - started, 1),
-            "detail": detail, "notes": notes}
+            "detail": detail, "notes": notes, **({"no_slot": True} if no_slot else {})}
 
 
 def run_checks(selected: list, ctx: Context, jobs: int) -> dict:
@@ -826,7 +837,13 @@ def _check(args, repo, data, home, run, clone, record, logs) -> int:
     save_result(home, record)
     report(selected, checks, logs, head, main, result)
     mark(args, clone, record)
-    return 0 if result == "pass" else 1
+    if result == "pass":
+        return 0
+    bad = [c for c in checks if c["status"] != "pass"]
+    if not bad or not all(c.get("no_slot") for c in bad):
+        return 1
+    print(f"no resource slot for {len(bad)} check(s): this is not a pass, run it again")  # last: nest reads it
+    return NO_SLOT_EXIT
 
 
 def mark(args, clone: Path, record: dict) -> None:
