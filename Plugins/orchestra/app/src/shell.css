@@ -1,0 +1,5 @@
+/* At a narrow width Ink's frame stacks the side menu above the page. On a short page (loading, an error) the two rows
+   would share the spare height, leaving a tall gap in the menu above "Theme": keep each row as high as what it holds. */
+@media (max-width: 720px) {
+  #root > div:has(> aside) { align-content: start; }
+}

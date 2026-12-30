@@ -8,6 +8,9 @@ included. A call is counted once, by its message id. Prices are the ledger's.
 What was counted is kept in <data>/gates/release-<id>.json and never taken back, so a session whose transcript is later
 removed or cut still counts. A part that cannot be read or priced makes the total unknown, which counts as at the limit.
 
+A session working in a folder outside the repository and its worktrees is not counted, unless a jobs file names it,
+and `autonomous release` and the app say so.
+
 `figures` gives the numbers, for the `autonomous release` command and the app.
 
 Standard library only. No model calls.
@@ -265,14 +268,14 @@ def _count(data_dir, project, held: dict, since: float) -> None:
         held["sessions"][session] = record
 
 
-def figures(data_dir, project) -> dict:
-    """The current release's cost against its limit, as plain values:
+def figures(data_dir, project, limit=None) -> dict:
+    """The current release's cost against its limit (`limit` in dollars, else Autonomous Mode's), as plain values:
     release (its name, None before the first), since, on, ticked, limit_usd, total_usd (None when unknown),
     counted_usd (what could be counted), at_limit, unread ([{session, why}]), problem ("" or why nothing was counted),
     sessions ([{session, usd, folder}], the dearest first)."""
     data_dir, project = Path(data_dir), Path(project)
     mode = autonomous.state(data_dir, project)
-    out = {"release": None, "since": "", "on": mode.on, "ticked": "spending" in mode.stops, "limit_usd": mode.limit_usd,
+    out = {"release": None, "since": "", "on": mode.on, "ticked": "spending" in mode.stops, "limit_usd": mode.limit_usd if limit is None else limit,
            "total_usd": None, "counted_usd": "0", "at_limit": True, "unread": [], "problem": "", "sessions": []}
     try:
         out["release"], out["since"] = current(data_dir, project)
@@ -298,7 +301,7 @@ def figures(data_dir, project) -> dict:
                        for s, usd in sorted(each.items(), key=lambda kv: -kv[1])]
     out["counted_usd"] = str(total)
     out["total_usd"] = None if out["unread"] else str(total)
-    out["at_limit"] = bool(out["unread"]) or total >= mode.limit_usd
+    out["at_limit"] = bool(out["unread"]) or total >= out["limit_usd"]
     return out
 
 
@@ -316,13 +319,17 @@ def words(found: dict) -> str:
     return f"{release} has cost {counted} of its ${found['limit_usd']} limit"
 
 
+NOT_COUNTED = ("Not counted: sessions working in folders outside the repository and its worktrees, unless a jobs file "
+               "names them.")
+
+
 def listing(found: dict) -> str:
     """What `autonomous release` prints."""
     since = f"since {found['since']}" if found["since"] else "with no start on record"
     lines = [f"{words(found)[0].upper()}{words(found)[1:]}, {since}."]
     if not found["on"]:
         lines.append("Autonomous Mode is off: the limit holds nothing back.")
-    lines.append(f"Sessions counted: {len(found['sessions'])}.")
+    lines.append(f"Sessions counted: {len(found['sessions'])}. {NOT_COUNTED}")
     lines += [f"  - {one['session']}  {ledger.usd(Decimal(one['usd']))}  {one['folder']}" for one in found["sessions"]]
     lines += [f"  - {one['session']}  cannot be read: {one['why']}" for one in found["unread"]]
     return "\n".join(lines)

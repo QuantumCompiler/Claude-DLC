@@ -6,6 +6,12 @@ Nothing is deleted or undone. Projects that are not in the mode are unaffected.
 
 Anyone may stop. Only the user resumes: from their own terminal, or by the yes the mode already uses.
 
+A run of Orchestra's own that has no project (a job pack) is held too. A project whose Claude settings switch the
+plugin off cannot be held, and is named as not held.
+
+The sessions that were held, or ended their turn, while it was on are kept in <data>/gates/held.jsonl until the next
+stop, so that they can be told to go on after Resume.
+
 The stop is an entry of the record of yeses (approvals.py), and while it is on there is a marker file beside that
 record and one in <data>/gates/, so the usual check is a look for two files. It is on when a marker is there or the
 record says so, and a record that cannot be read counts as stopped.
@@ -156,15 +162,111 @@ def _shows_state(command, data_dir) -> bool:
     return rest == ["autonomous", "stopped"]
 
 
-def refusal(tool: str, tool_input, data_dir, projects: list) -> str | None:
-    """Why the stop refuses this call, or None."""
+def refusal(tool: str, tool_input, data_dir, projects: list, session: str = "") -> str | None:
+    """Why the stop refuses this call, or None. A refused `session` is kept as held."""
     if not holds(data_dir, *projects):
         return None
     if tool in ALLOWED or (tool == "Bash" and isinstance(tool_input, dict)
                            and _shows_state(tool_input.get("command"), data_dir)):
         return None
+    note_held(data_dir, session, next((str(p) for p in projects if p), ""), "held")
     return (f"{words(data_dir)} Take no other step: tell the user this in a line or two and end your turn "
             f"(`{_command(data_dir)} stopped` shows the stop)")
+
+
+# ------------------------------------------------------------------ who was held
+
+HELD = ("gates", "held.jsonl")
+
+
+def note_held(data_dir, session: str, project: str, how: str) -> None:
+    """Keep that `session` was held ("held") or ended its turn ("ended") while stopped. A stage the engine runs itself
+    is not kept: nobody wakes it. Never raises."""
+    if not session or session == "unknown" or os.environ.get("ORCHESTRA_HEADLESS_STAGE") == "1":
+        return
+    try:
+        if any(one["session"] == session and how in one["how"] for one in held_sessions(data_dir)):
+            return
+        path = Path(data_dir, *HELD)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        line = json.dumps({"session": session, "app_session": os.environ.get("CLAUDE_CODE_HOST_SESSION_ID", ""),
+                           "project": project, "how": how}) + "\n"
+        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        try:
+            os.write(fd, line.encode())
+        finally:
+            os.close(fd)
+    except Exception:  # keeping the list never changes what is held
+        return
+
+
+def held_sessions(data_dir) -> list:
+    """[{session, app_session, project, how: ["held", "ended"]}] of the latest stop, in the order first seen."""
+    found: dict = {}
+    try:
+        lines = Path(data_dir, *HELD).read_text().splitlines()
+    except (OSError, ValueError):
+        return []
+    for line in lines:
+        try:
+            one = json.loads(line)
+            kept = found.setdefault(one["session"], {"session": one["session"], "app_session": "", "project": "",
+                                                     "how": []})
+            kept["app_session"] = one.get("app_session") or kept["app_session"]
+            kept["project"] = one.get("project") or kept["project"]
+            if one["how"] not in kept["how"]:
+                kept["how"].append(one["how"])
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
+    return list(found.values())
+
+
+def held_listing(data_dir) -> str:
+    """The sessions to wake, "" when none is kept."""
+    lines = []
+    for one in held_sessions(data_dir):
+        app = f" (app session {one['app_session']})" if one["app_session"] else ""
+        what = " and ".join({"held": "was held", "ended": "ended its turn"}.get(how, how) for how in one["how"])
+        lines.append(f"- {one['session']}{app}: {what}, in {one['project'] or 'an unknown folder'}")
+    if not lines:
+        return ""
+    return "\n".join(["Held, or ended their turn, during the last stop (after Resume, tell each one to go on):", *lines])
+
+
+# ------------------------------------------------------------------ what the stop cannot hold
+
+def plugin_off(project) -> bool:
+    """Whether this folder's Claude settings switch the Orchestra plugin off, or switch hooks off. Reads settings
+    only; a file that cannot be read says nothing."""
+    from . import ledger
+
+    found, hooks_off = {}, None
+    for path in (ledger.config_dir() / "settings.json", Path(project) / ".claude" / "settings.json",
+                 Path(project) / ".claude" / "settings.local.json"):  # the later file wins
+        try:
+            settings = json.loads(path.read_text())
+            enabled = settings.get("enabledPlugins") or {}
+            found.update({name: value for name, value in enabled.items() if name.split("@")[0] == "orchestra"})
+            hooks_off = settings.get("disableAllHooks", hooks_off)
+        except (OSError, ValueError, AttributeError, TypeError):
+            continue
+    return hooks_off is True or bool(found) and not any(value is not False for value in found.values())
+
+
+def not_held(data_dir) -> list:
+    """[(name, folder)] of the projects in the mode that the stop cannot hold."""
+    from . import autonomous_page  # it imports this module
+
+    try:
+        return [(row["name"], row["path"]) for row in autonomous_page.projects(data_dir)
+                if row["mode"].on and plugin_off(row["path"])]
+    except Exception:
+        return []
+
+
+def not_held_listing(data_dir) -> str:
+    return "\n".join(f"Not held: {name} ({path}). Its Claude settings switch the Orchestra plugin or its hooks off."
+                     for name, path in not_held(data_dir))
 
 
 def _write_marks(data_dir, content: str) -> None:
@@ -179,6 +281,11 @@ def stop(data_dir, how: str = "app", session: str = "") -> dict:
     data_dir = Path(data_dir)
     entries = approvals._read(approvals.folder(data_dir) / "log.jsonl")[0]
     content = json.dumps({"t": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "projects": _in_mode(entries)})
+    if not state(data_dir)["stopped"]:  # a new stop starts a new list of who was held
+        try:
+            Path(data_dir, *HELD).unlink(missing_ok=True)
+        except OSError:
+            pass
     _write_marks(data_dir, content)  # first: it holds even if the record cannot be written
     with approvals.locked(data_dir) as (entries, add):
         _write_marks(data_dir, content)
@@ -227,7 +334,8 @@ def request_resume(data_dir, project, environ) -> tuple[int, str]:
                      SimpleNamespace(data_dir=Path(data_dir), project=Path(project), session=session, nested=False))
         return 1, (f"Nothing was changed: only the user resumes. Ask them with 'gate call {given}' in the question "
                    f"(options: Approve once, Leave it stopped), or they send: approve {given}")
-    return 0, "Resumed. Work that was waiting goes on; tell a session that ended its turn to go on."
+    said = "Resumed. Work that was waiting goes on; tell a session that ended its turn to go on."
+    return 0, "\n".join(filter(None, [said, held_listing(data_dir)]))
 
 
 def count(data_dir) -> int:
@@ -238,21 +346,26 @@ def count(data_dir) -> int:
         return -1
 
 
+def holds_run(data_dir, project) -> bool:
+    """Whether the stop holds a run of Orchestra's own. One with no project is held by any stop."""
+    return holds(data_dir, project) if project else state(data_dir)["stopped"]
+
+
 def cut_short(data_dir, project, before: int) -> bool:
     """Whether a stop held `project`'s work since `count` returned `before`: what an agent gave back then is not a
     result."""
-    if holds(data_dir, project):
+    if holds_run(data_dir, project):
         return True
-    return bool(project) and count(data_dir) != before and autonomous.state(data_dir, project).on
+    return count(data_dir) != before and (not project or autonomous.state(data_dir, project).on)
 
 
 def wait(data_dir, project, check=None, poll: float = POLL_S) -> float:
     """For the engine: return when the stop no longer holds `project`; the seconds waited. `check` is called while
     waiting, so a run can still be ended."""
-    if not holds(data_dir, project):
+    if not holds_run(data_dir, project):
         return 0.0
     began = time.monotonic()
-    while holds(data_dir, project):
+    while holds_run(data_dir, project):
         if check:
             check()
         time.sleep(poll)

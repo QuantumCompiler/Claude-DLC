@@ -285,6 +285,23 @@ def _needs_yes(current: State, target: State) -> bool:
             or bool(set(current.stops) - set(target.stops)) or target.limit_usd > current.limit_usd)
 
 
+def _change_ident(project, loaded: dict, current: State, target: State) -> str:
+    """The gate call id a yes to this exact change is recorded against."""
+    from . import gates
+
+    key, common = _who(project)
+    effective = overlay(loaded["values"], target)[0]
+    subject = [key, common, current.seq, target.on, list(target.stops), target.limit_usd,
+               [effective[f"gates.{g}.mode"] for gates_of in STOP_GATES.values() for g in gates_of]]
+    return gates._ident("autonomous", json.dumps(subject))
+
+
+def off_ident(data_dir, project) -> str:
+    """The id of turning the mode off for this project, as it stands now."""
+    current = state(data_dir, project)
+    return _change_ident(project, _saved(data_dir, project), current, _target("off", current, None, None, None))
+
+
 def _has_tty() -> bool:
     """Whether the command has a terminal to type in: its input and output are both a tty."""
     try:
@@ -543,9 +560,13 @@ def _stop_command(data_dir, project, action: str, environ) -> tuple[int, str]:
     if action == "stop":
         how = "terminal" if _from_users_terminal(environ) else "session"
         stop_all.stop(data_dir, how, environ.get("CLAUDE_CODE_SESSION_ID", ""))
-        return 0, ("Stopped everything: no agent in a project in Autonomous Mode takes a new step; a command already "
-                   f"running finishes. {stop_all.words(data_dir)}")
-    return 0, stop_all.words(data_dir) if stop_all.state(data_dir)["stopped"] else "Nothing is stopped."
+        said = ("Stopped everything: no agent in a project in Autonomous Mode takes a new step; a command already "
+                f"running finishes. {stop_all.words(data_dir)}")
+        return 0, "\n".join(filter(None, [said, stop_all.not_held_listing(data_dir)]))
+    now = stop_all.state(data_dir)["stopped"]
+    said = stop_all.words(data_dir) if now else "Nothing is stopped."
+    return 0, "\n".join(filter(None, [said, stop_all.not_held_listing(data_dir) if now else "",
+                                      stop_all.held_listing(data_dir)]))
 
 
 def run(data_dir, project, action: str, value=None, stops=None, limit=None, environ=None,
@@ -593,14 +614,10 @@ def run(data_dir, project, action: str, value=None, stops=None, limit=None, envi
         session = environ.get("CLAUDE_CODE_SESSION_ID", "")
         how = "terminal" if _from_users_terminal(environ) else "session"
         if how == "session" and _needs_yes(current, target):
-            key, common = _who(project)
             shown = summary(loaded, target) if target.on else (
                 "Autonomous Mode off: your saved gates decide again from the next action. Nothing new starts by "
                 "itself.")
-            effective = overlay(loaded["values"], target)[0]
-            subject = [key, common, current.seq, target.on, list(target.stops), target.limit_usd,
-                       [effective[f"gates.{g}.mode"] for gates_of in STOP_GATES.values() for g in gates_of]]
-            ident = gates._ident("autonomous", json.dumps(subject))
+            ident = _change_ident(project, loaded, current, target)
             ctx = SimpleNamespace(settings=loaded["values"], data_dir=data_dir, project=project, session=session,
                                   nested=False)
             how = _take_yes(ctx, ident)

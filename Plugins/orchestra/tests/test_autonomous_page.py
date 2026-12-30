@@ -52,6 +52,17 @@ class PageCase(Case):
 
 
 class Data(PageCase):
+    def test_with_no_project_recorded_the_list_is_empty_and_a_stop_still_shows(self):
+        (autonomous_page.pkey.hub_root(self.data) / "projects" / self.key / "orchestra.json").unlink()
+        page = self.page()
+        self.assertEqual(page["projects"], [])
+        self.assertFalse(page["stopped"]["stopped"])
+        stop_all.stop(self.data, how="app")
+        page = self.page()
+        self.assertEqual(page["projects"], [])
+        self.assertTrue(page["stopped"]["stopped"])
+        self.assertTrue(page["stopped"]["resume"]["send"])
+
     def test_empty_lists_the_project_off_with_the_confirmation_and_the_words(self):
         page = self.page()
         self.assertEqual((page["waiting"], page["choices"], page["stopped"]["stopped"]), ([], [], False))
@@ -74,7 +85,7 @@ class Data(PageCase):
         row = self.row(self.page())
         self.assertEqual((row["on"], row["stops"], row["limit_usd"]), (True, ["irreversible", "merging"], 50))
         self.assertEqual(sorted(row["release"]), sorted(
-            ["release", "since", "ticked", "limit_usd", "total_usd", "counted_usd", "at_limit", "problem"]))
+            ["release", "since", "ticked", "limit_usd", "total_usd", "counted_usd", "at_limit", "problem", "not_counted"]))
         self.assertIsNone(row["turn_on"])
         self.assertEqual(row["off"]["send"], autonomous_page.TURN_OFF)
 

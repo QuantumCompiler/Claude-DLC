@@ -27,7 +27,7 @@ from collections import deque
 from decimal import Decimal
 from pathlib import Path
 
-from . import ledger, models
+from . import autonomous, ledger, models
 from . import playbook as pb
 from . import project_key as pkey  # a copy: Shared/projects/sync.py writes it
 from . import runner, stop_all
@@ -719,6 +719,18 @@ class Run:
             if self.budget_stop:
                 raise _BudgetStop(self.budget_stop)
 
+    def _release_hold(self, step: str) -> None:
+        """Autonomous Mode's release limit, before a stage's agents start: at the limit the run ends stopped. A run with
+        no project belongs to no release, and a project not in the mode is not looked at."""
+        if not self.project or not autonomous.state(self.data_dir, self.project).on:
+            return
+        from . import gates, settings as cfg
+
+        values = cfg.load(self.data_dir, Path(self.project))["values"]
+        why = gates.release_stop(self.data_dir, self.project, values, f"the pack's stage {step!r}", self.session or "")
+        if why:
+            raise _BudgetStop(f"budget: {why}")
+
     def _agent_budget(self) -> str | None:
         """`--max-budget-usd` for an agent: what is left, divided by the agents of its step that run at once."""
         if not self.max_usd:
@@ -883,6 +895,7 @@ class Run:
         for one in ids:
             if ids.count(one) > 1:
                 raise PackError(f"Step {sid} listed the agent id {one!r} twice.")
+        self._release_hold(sid)
         self._check_signed_in()
         total, passed, done = len(entries), 0, 0
         self._progress(sid, 0, total)

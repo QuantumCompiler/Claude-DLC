@@ -34,15 +34,17 @@ import json
 import os
 import re
 import shlex
+import subprocess
 import sys
 import time
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 
 BUILT = ("question", "destructive", "config", "outward", "automation", "concurrency", "mr", "scope", "plan_limit",
-         "budget", "escalation", "fix_round")
+         "budget", "escalation", "fix_round", "pr")
 KNOWN = ("question", "budget", "plan_limit", "mr", "outward", "destructive", "automation", "concurrency", "config",
-         "escalation", "fix_round", "scope", "resource")
+         "escalation", "fix_round", "scope", "resource", "pr")
 BACKUP_SUFFIX = ".orchestra-backup"
 STRENGTH = {"allow": 0, "warn": 1, "ask": 2, "deny": 3}
 RELAY_TOOLS = {"SendMessage", "mcp__ccd_session_mgmt__send_message"}
@@ -478,8 +480,84 @@ def _wider_destructive(event: dict, ctx, raw: str, steps: list) -> list:
     return [(step, why) for step, why in found if not any(_flat(step) in known for known in seen)]
 
 
+def _session_began(ctx) -> float | None:
+    """When the session began, from the first time its transcript records; None when that cannot be read."""
+    path = (getattr(ctx, "payload", None) or {}).get("transcript_path")
+    if not path:
+        return None
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            for number, line in enumerate(handle):
+                if number >= 200:
+                    break
+                try:
+                    stamp = json.loads(line)["timestamp"]
+                    return datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    continue
+    except OSError:
+        return None
+    return None
+
+
+def _git_says(folder: str, *args) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", folder, *args], capture_output=True, text=True, timeout=20,
+                          env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})
+
+
+def _own_worktree(top: str, ctx) -> bool:
+    """Whether `top` is the linked worktree the session itself works in."""
+    if not os.path.isfile(os.path.join(top, ".git")):
+        return False
+    return _within(os.path.realpath(str(ctx.project)), top)
+
+
+def _older_changes(path: str, ctx) -> str:
+    """Why writing over `path` would lose changes this session did not make, or "". Such changes are those of a file
+    git does not have as it is now (changed, staged, untracked or ignored) that was last written before the session
+    began."""
+    if not os.path.isfile(path):
+        return ""
+    try:
+        folder = os.path.dirname(path)
+        top = _git_says(folder, "rev-parse", "--show-toplevel")
+        if top.returncode != 0:
+            return ""  # not in a repository: nothing is committed or uncommitted there
+        if _own_worktree(os.path.realpath(top.stdout.strip()), ctx):
+            return ""
+        state = _git_says(folder, "status", "--porcelain", "--ignored", "--untracked-files=all", "--", path)
+        if state.returncode == 0 and not state.stdout.strip():
+            return ""
+        began = _session_began(ctx)
+        if state.returncode == 0 and began is not None and os.stat(path).st_mtime >= began:
+            return ""
+    except (OSError, subprocess.SubprocessError):  # what cannot be read asks
+        return "Orchestra could not tell whether it holds uncommitted changes"
+    return "it holds uncommitted changes this session did not make"
+
+
+def _overwrite(event: dict, ctx) -> Decision:
+    """Autonomous Mode's "can't be undone" stop on a file tool."""
+    data = event["input"]
+    named = data.get("file_path") or data.get("notebook_path")
+    if not named:
+        return Decision(gate="destructive")
+    path = _real(str(named), _cwd(ctx))
+    why = _older_changes(path, ctx)
+    if not why:
+        return Decision(gate="destructive")
+    action = _stop(_mode(ctx, "destructive"), "ask")
+    if not _sibling("stops").ticked(ctx.settings, "irreversible") and STRENGTH[action] > STRENGTH["warn"]:
+        action = "warn"
+    return Decision(action, f"the edit writes over {path}: {why}", _notify(ctx, "destructive"),
+                    ["make the edit", "keep a copy first", "do not edit"], "destructive",
+                    _ident("destructive", f"overwrite {path}"))
+
+
 def destructive(event: dict, ctx) -> Decision:
     auto = _sibling("stops").on(ctx.settings)
+    if auto and event["tool"] in EDIT_TOOLS:
+        return _overwrite(event, ctx)
     if event["tool"] != "Bash" and not auto:
         return Decision(gate="destructive")
     raw = str(event["input"].get("command", "")) if event["tool"] == "Bash" else ""
@@ -606,6 +684,14 @@ def _written(event: dict, cwd) -> list[str]:
     return found
 
 
+def _set_aside(path: str, data_dir: Path) -> bool:
+    """Whether a real path is a project's set-aside list, or a folder that holds such lists."""
+    leads = os.path.realpath(data_dir / "leads")
+    if path == leads or os.path.dirname(path) == leads:
+        return True
+    return os.path.basename(path) == "aside.jsonl" and os.path.dirname(os.path.dirname(path)) == leads
+
+
 def _guard(event: dict, ctx, cwd) -> Decision | None:
     """A write into the record of yeses or the gates' own files is refused; one to Orchestra's settings or to the
     running plugin's files is asked about."""
@@ -615,6 +701,9 @@ def _guard(event: dict, ctx, cwd) -> Decision | None:
            or p == os.path.realpath(data_dir / "models.json") for p in written):
         return Decision("deny", "only Orchestra writes its record of approvals, its gate files and the approved models", "conductor", [],
                         "config", _ident("guard", _subject(event)))
+    if any(_set_aside(p, data_dir) for p in written):
+        return Decision("deny", "only Orchestra writes the list of set-aside tickets: use `autonomous aside add` or "
+                        "`aside clear`", "conductor", [], "config", _ident("guard", _subject(event)))
     hit = [p for p in written if p == os.path.realpath(data_dir / "settings.json") or _within(p, PLUGIN_FOLDER)]
     if not hit:
         return None
@@ -1097,7 +1186,44 @@ def _plan_limit(event: dict, ctx) -> Decision:
                     _ident("plan_limit", f"agent {sub} {ctx.session}"))
 
 
-GATE_FUNCTIONS = {"question": question, "destructive": destructive, "config": config, "outward": outward,
+_PR_COMMAND = re.compile(r"\b(?:gh(?:\s+(?:-R|--repo)[\s=]+\S+)?\s+pr|glab(?:\s+(?:-R|--repo)[\s=]+\S+)?\s+mr)"
+                         r"\s+(?:create|new)\b")
+_PR_ENDPOINT = re.compile(r"(?:^|[/\s\"'])(?:repos/[^/\s\"']+/[^/\s\"']+/pulls|projects/[^/\s\"']+/merge_requests)"
+                          r"/?(?=[\s\"'?]|$)")
+_POSTS = (r"-X\s*[\"']?POST|--(?:request|method)[=\s]+[\"']?POST|--data(?:-raw|-binary|-urlencode|-ascii)?|--json"
+          r"|--form(?:-string)?|--input|--field|--raw-field|-d|-F")
+_CURL_POSTS = re.compile(rf"(?:^|\s)(?:{_POSTS})(?=[\s=\"'@{{]|$|(?<=-d)|(?<=-F))")
+_API_POSTS = re.compile(rf"(?:^|\s)(?:{_POSTS}|-f)(?=[\s=\"'@{{]|$|(?<=-d)|(?<=-F)|(?<=-f))")
+_GETS = re.compile(r"(?:^|\s)(?:-X|--request|--method)[=\s]*[\"']?GET\b")
+_PR_TOOL = re.compile(r"(?:create|open)_?(?:pull_?request|merge_?request|pr)(?:_with_copilot)?", re.I)
+
+
+def _opens_pr(event: dict) -> str:
+    """What a call opens a pull or merge request with, or ""."""
+    tool = event["tool"]
+    if tool.startswith("mcp__"):
+        return tool if _PR_TOOL.fullmatch(tool.split("__")[-1]) else ""
+    if tool != "Bash":
+        return ""
+    for step in _STEPS.split(scrub_text(str(event["input"].get("command", "")))):
+        posts = _API_POSTS if re.search(r"\b(?:gh|glab)\s+api\b", step) else (
+            _CURL_POSTS if re.search(r"\bcurl\b", step) else None)
+        if _PR_COMMAND.search(step) or (posts and _PR_ENDPOINT.search(step) and posts.search(step)
+                                        and not _GETS.search(step)):
+            return " ".join(step.split())[:200]
+    return ""
+
+
+def pr(event: dict, ctx) -> Decision:
+    """With gates.pr.mode at "ask", opening a pull or merge request asks first."""
+    what = _opens_pr(event)
+    if not what:
+        return Decision(gate="pr")
+    return Decision("ask", f"opening a pull request asks first (gates.pr.mode): {what}", "conductor",
+                    ["open it", "do not open it"], "pr", _ident("pr", _subject(event)))
+
+
+GATE_FUNCTIONS = {"pr": pr, "question": question,"destructive": destructive, "config": config, "outward": outward,
                   "automation": automation, "concurrency": concurrency, "mr": mr, "scope": scope,
                   "plan_limit": plan_limit, "budget": budget, "escalation": escalation, "fix_round": fix_round}
 
@@ -1147,7 +1273,7 @@ def record(decision: Decision, event: dict, ctx, extra: dict | None = None) -> N
 
 
 _TAMPER = re.compile(r"gates\.py\b.*\b(approve|nested)\b|gates/(state|nested)\.json|approvals/log\.jsonl"
-                     r"|hook\.py\b.*\b(user-prompt|post-question)\b")
+                     r"|leads/[^/\s]+/aside\.jsonl|hook\.py\b.*\b(user-prompt|post-question)\b")
 
 
 def _tampers(event: dict, cwd: str = ".") -> bool:
@@ -1208,6 +1334,87 @@ def approval_from_prompt(prompt: str, ctx) -> str | None:
     return ident if _record_yes(ctx, ident, scope, "message") else None
 
 
+_TURN_OFF = re.compile(r"\s*turn (?:it off|off autonomous mode)\s*[.!?…]*\s*", re.I)
+
+
+def off_words(prompt: str, ctx) -> bool:
+    """Whether a message is, as a whole, "turn it off" or "turn off Autonomous Mode" (case and end punctuation aside),
+    in a project in Autonomous Mode."""
+    text = prompt or ""
+    if "<cross-session-message" in text or not _TURN_OFF.fullmatch(text):
+        return False
+    return _sibling("autonomous").state(ctx.data_dir, ctx.project).on
+
+
+def has_answered(ctx) -> bool:
+    """Whether this session's transcript already holds a turn of the assistant's. A transcript that is missing or
+    cannot be read holds none."""
+    path = (getattr(ctx, "payload", None) or {}).get("transcript_path")
+    if not path:
+        return False
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                if '"assistant"' not in line:
+                    continue
+                try:
+                    if json.loads(line).get("type") == "assistant":
+                        return True
+                except (ValueError, AttributeError):
+                    continue
+    except OSError:
+        return False
+    return False
+
+
+def off_from_prompt(prompt: str, ctx) -> str | None:
+    """The user's yes to turning Autonomous Mode off: their message is the words `off_words` names, and the session has
+    already answered once. It is recorded for that change only, and by the same test of whose message it is as
+    `approve <id>`. Returns the change's id, else None."""
+    if not off_words(prompt, ctx) or not has_answered(ctx):
+        return None
+    ident = _sibling("autonomous").off_ident(ctx.data_dir, ctx.project)
+    return ident if _record_yes(ctx, ident, "once", "message") else None
+
+
+# Tools whose input becomes a later prompt, or a new session's. The first three are not MCP tools: no other gate looks
+# at them.
+_WAKES = {"ScheduleWakeup", "CronCreate", "RemoteTrigger"}
+_PROMPT_TOOLS = _WAKES | {"create_scheduled_task", "update_scheduled_task", "start_session", "hand_off_to_session",
+                          "spawn_task"}
+
+
+def _texts(value, depth: int = 0):
+    """Every piece of text in a tool's input, JSON text opened too."""
+    if depth > 8:
+        return
+    if isinstance(value, str):
+        yield value
+        if value.lstrip()[:1] in ("{", "["):
+            try:
+                yield from _texts(json.loads(value), depth + 1)
+            except ValueError:
+                return
+    elif isinstance(value, dict):
+        for one in value.values():
+            yield from _texts(one, depth + 1)
+    elif isinstance(value, list):
+        for one in value:
+            yield from _texts(one, depth + 1)
+
+
+def _prompts_a_yes(event: dict, ctx) -> Decision | None:
+    """In Autonomous Mode, the refusal of a call that would put the user's words of a yes into a later or new prompt."""
+    tool = event["tool"]
+    name = tool.split("__")[-1] if tool.startswith("mcp__") else tool
+    if name not in _PROMPT_TOOLS or not _sibling("stops").on(ctx.settings):
+        return None
+    if not any(_TURN_OFF.fullmatch(text) or _APPROVE.search(text) for text in _texts(event["input"])):
+        return None
+    return Decision("deny", "the call would send the words of the user's yes as a prompt; only the user sends them",
+                    "conductor", [], "config", _ident("prompt", json.dumps(event["input"], sort_keys=True)))
+
+
 def _prefilled(tool_input) -> bool:
     """Whether an AskUserQuestion call carries answers or annotations the model supplied itself."""
     data = tool_input if isinstance(tool_input, dict) else {}
@@ -1254,14 +1461,63 @@ def approval_from_question(tool_input: dict, tool_response, ctx) -> str | None:
 _SESSION_STARTS = ("start_session", "hand_off_to_session", "spawn_task")
 
 
-def _starts(event: dict) -> str:
+# Sub-agents that do whatever work they are given; "" is an Agent call that names none.
+_GENERAL_AGENTS = {"", "general-purpose", "claude", "fork"}
+# `claude` commands that start no work.
+_CLAUDE_LOOKS = {"--version", "-v", "--help", "-h", "mcp", "plugin", "plugins", "auth", "config", "doctor", "update",
+                 "install"}
+
+
+def starts(event: dict, ctx) -> str:
     """What a call starts that the release limit holds, or ""."""
     tool = event["tool"]
     if tool.startswith("mcp__") and tool.split("__")[-1] in _SESSION_STARTS:
         return "a new session"
-    if tool == "Agent" and is_stage(event["input"].get("subagent_type")):
-        return "a new stage"
+    if tool == "Agent":
+        agent = event["input"].get("subagent_type")
+        if is_stage(agent):
+            return "a new stage"
+        return "a general-purpose sub-agent" if str(agent or "") in _GENERAL_AGENTS else ""
+    if not (_sibling("stops").on(ctx.settings) or _release_cap(ctx.settings)):
+        return ""
+    if tool in RELAY_TOOLS:
+        return "work sent to another session" if _gives_work(event, ctx) else ""
+    if tool == "Bash" and _runs_claude(str(event["input"].get("command", "")), _cwd(ctx)):
+        return "a claude session from a shell"
     return ""
+
+
+def _runs_claude(command: str, cwd: str) -> bool:
+    if "claude" not in command:
+        return False
+    try:
+        steps = _sibling("stops").steps(scrub_text(command), cwd)
+        return any(step.program == "claude" and not (step.args and step.args[0] in _CLAUDE_LOOKS) for step in steps)
+    except Exception:  # what cannot be read is held
+        return True
+
+
+def _bare(ident) -> str:
+    """A session id as compared here: without the app's `local_` prefix."""
+    text = str(ident or "").split(" [")[0].strip()
+    return text[len("local_"):] if text.startswith("local_") else text
+
+
+def _gives_work(event: dict, ctx) -> bool:
+    """Whether a message to another session gives it work: one to a Lead or a Drafter, or one the user's own session
+    sends. A report to the sender's own Lead or Conductor does not."""
+    data = event["input"]
+    to = _bare(data.get("to") or data.get("session_id") or data.get("sessionId"))
+    if not to:
+        return False
+    own = {_bare(ctx.session), _bare(os.environ.get("CLAUDE_CODE_HOST_SESSION_ID"))} - {""}
+    try:
+        parents, workers = _sibling("nest").relatives(ctx.data_dir, ctx.project, own, _bare)
+    except Exception:  # what cannot be read is held
+        return True
+    if to in parents:
+        return False
+    return to in workers or not getattr(ctx, "nested", False)
 
 
 _STAGE_PLUGINS = ("foundry:", "charter:", "orchestra:", "compass:", "atelier:")
@@ -1273,23 +1529,38 @@ def is_stage(agent) -> bool:
     return name.startswith(_STAGE_PLUGINS) and not name.startswith("foundry:digest")
 
 
+def _release_cap(settings: dict) -> int:
+    """gates.budget.release_cap_usd in whole dollars; 0 is none."""
+    value = settings.get("gates.budget.release_cap_usd", 0)
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
+
+
+def _not_counted() -> str:
+    try:
+        return _sibling("release_budget").NOT_COUNTED
+    except Exception:
+        return ""
+
+
 def release_check(what: str, ctx) -> Decision:
     """The release's cost against Autonomous Mode's limit, before `what` starts. At the limit, or with a cost that
     cannot be read: the spending stop ticked asks (a Budget gate at Block blocks), unticked logs and goes on. With the
-    mode off nothing is read."""
+    mode off, the same count is held against gates.budget.release_cap_usd; with that at 0 nothing is read."""
     stops = _sibling("stops")
-    if not stops.on(ctx.settings):
+    on = stops.on(ctx.settings)
+    cap = 0 if on else _release_cap(ctx.settings)
+    if not on and not cap:
         return Decision(gate="budget")
-    ticked = stops.ticked(ctx.settings, "spending")
+    ticked = stops.ticked(ctx.settings, "spending") if on else True
     try:
         mod = _sibling("release_budget")
-        found = mod.figures(ctx.data_dir, ctx.project)
+        found = mod.figures(ctx.data_dir, ctx.project, None if on else cap)
         if not found["at_limit"]:
             return Decision(gate="budget")
         said, start, limit = mod.words(found), found["since"], found["limit_usd"]
     except Exception as exc:  # what cannot be read asks
         said, start, limit = (f"the release's cost cannot be read ({type(exc).__name__}: {str(exc)[:200]}), which "
-                              "counts as at the limit"), "", ""
+                              "counts as at the limit"), "", cap or ""
     action = ("deny" if _mode(ctx, "budget") == "enforce" else "ask") if ticked else "warn"
     ident = _ident("release", f"{ctx.project}\0{start}\0{limit}")
     command = f'python3 "{Path(__file__).resolve().parents[1] / "orchestra.py"}" --data "{ctx.data_dir}" ' \
@@ -1297,6 +1568,10 @@ def release_check(what: str, ctx) -> Decision:
     reason = (f"release limit: {said}, so {what} does not start by itself; work already running finishes. The user "
               f"can raise the limit (`{command} limit <dollars>`), start a new release (`{command} release start "
               f"--name <name>`) or leave it")
+    if not on:
+        reason = (f"budget per release: {said}, so {what} does not start by itself; work already running finishes. "
+                  f"{_not_counted()} The user can raise gates.budget.release_cap_usd, start a new release (`{command} "
+                  "release start --name <name>`) or leave it")
     if action == "warn":
         reason = f"release limit: {said}; the spending stop is unticked, so {what} starts"
     elif action == "ask" and _take_approval(ctx, ident):
@@ -1308,7 +1583,7 @@ def release_check(what: str, ctx) -> Decision:
 def release_stop(data_dir, project, settings: dict, what: str, session: str = "") -> str:
     """For what starts outside a tool call (a ticket, an engine stage): why `what` does not start, or "" to go on.
     What it decides is logged like any gate's decision."""
-    if switched_off(settings) or not _sibling("stops").on(settings):
+    if switched_off(settings) or not (_sibling("stops").on(settings) or _release_cap(settings)):
         return ""
     ctx = argparse.Namespace(settings=settings, data_dir=Path(data_dir), project=Path(project),
                              session=session or "unknown", nested=False)
@@ -1331,7 +1606,7 @@ def stop_decision(event: dict, ctx) -> Decision | None:
     if not (stop.marked(ctx.data_dir) or _sibling("stops").on(ctx.settings)):
         return None
     cwd = (getattr(ctx, "payload", None) or {}).get("cwd")
-    why = stop.refusal(event["tool"], event["input"], ctx.data_dir, [ctx.project, cwd])
+    why = stop.refusal(event["tool"], event["input"], ctx.data_dir, [ctx.project, cwd], getattr(ctx, "session", ""))
     return Decision("deny", why, "conductor", [], "stop", "") if why else None
 
 
@@ -1347,8 +1622,19 @@ def check(event: dict, ctx) -> Decision:
     if held:
         record(held, event, ctx)
         return held
-    if event["tool"] in NEVER_BLOCK:
+    refused = _prompts_a_yes(event, ctx)
+    if refused:
+        record(refused, event, ctx)
+        return refused
+    if event["tool"] in _WAKES:
         return Decision()
+    if event["tool"] in NEVER_BLOCK:
+        what = starts(event, ctx) if event["tool"] in RELAY_TOOLS else ""
+        if not what:  # no gate stops a report or a question; only a message that gives work meets the release limit
+            return Decision()
+        decision = release_check(what, ctx)
+        record(decision, event, ctx)
+        return decision
     cwd = str((getattr(ctx, "payload", None) or {}).get("cwd") or ctx.project)
     if _tampers(event, cwd):
         decision = Decision("deny", "approvals are recorded only from the user's own message, never by a tool call",
@@ -1368,9 +1654,10 @@ def check(event: dict, ctx) -> Decision:
         record(decision, event, ctx)
         if STRENGTH[decision.action] > STRENGTH[strongest.action]:
             strongest = decision
-    if _starts(event):  # last: a yes to it is used up only when the call may run
-        if strongest.action not in ("ask", "deny"):
-            decision = release_check(_starts(event), ctx)
+    if strongest.action not in ("ask", "deny"):  # last: a yes to it is used up only when the call may run
+        what = starts(event, ctx)
+        if what:
+            decision = release_check(what, ctx)
             record(decision, event, ctx)
             if STRENGTH[decision.action] > STRENGTH[strongest.action]:
                 strongest = decision

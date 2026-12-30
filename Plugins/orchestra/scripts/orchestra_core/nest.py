@@ -26,13 +26,14 @@ import subprocess
 import sys
 import tempfile
 import time
+import warnings
 from collections import deque
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import aside, drafter, models, project_key, starts, titles
+from . import aside, drafter, models, progress, project_key, starts, titles
 from .model_names import model_name
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
@@ -50,7 +51,7 @@ CHECK_TIMEOUT = 1800  # seconds
 
 SETTINGS = ("nest.enabled", "nest.conductor_family", "nest.lead_family", "nest.drafter_family", "nest.haiku_kinds",
             "nest.drafter_permission_mode", "nest.max_rounds", "nest.parallel_drafters", "nest.batch_max_jobs",
-            "nest.lead_refresh_percent", "nest.keep_drafters", "nest.standing_drafters")
+            "nest.lead_refresh_percent", "nest.keep_drafters", "nest.keep_drafters_strict", "nest.standing_drafters")
 
 # Each action's required options (as argparse names them), and what a refusal of it says to do.
 _NO_DRAFTER, _NO_WORK, _ACCEPT_NOTHING = "Start no Drafter.", "Give this Drafter no work.", "Accept nothing."
@@ -78,6 +79,7 @@ ACTIONS = {
     "done-elsewhere": (("plugin", "job", "text"), _NOTHING),
     "note": (("plugin", "text"), _NOTHING),
     "jobs": (("plugin",), _NOTHING),
+    "progress": (("plugin",), _NOTHING),
     "retitle": (("plugin", "job", "current", "activity"), "Leave the title as it is."),
     "drafters": (("plugin",), _NOTHING),
     "round": (("plugin", "job"), "Send nothing."),
@@ -250,6 +252,31 @@ def _all_drafters(folder: Path) -> list:
     held = [d for path in sorted(folder.glob("*/jobs.jsonl")) for job in load_jobs(path) for d in job["drafters"]]
     data_dir = folder.parent.parent  # <data>/leads/<project key>
     return held + [one for path in sorted(folder.glob("*/spares.jsonl")) for one in unused_spares(data_dir, path)]
+
+
+def relatives(data_dir, project, own: set, bare) -> tuple:
+    """(the parents of the session known by the ids `own`, every Lead, Drafter and spare), as the project's jobs and
+    spares files name them. `bare` makes an id comparable. A Lead's parent is its Conductor, a Drafter's its Lead.
+    NestError when a file cannot be read."""
+    def ids(record: dict, *keys) -> set:
+        return {bare(record.get(key)) for key in keys} - {""}
+
+    folder = Path(data_dir) / "leads" / project_key.identify(project)["key"]
+    parents: set = set()
+    workers: set = set()
+    held = [(job, job["drafters"]) for path in sorted(folder.glob("*/jobs.jsonl")) for job in load_jobs(path)]
+    held += [(one, [one]) for path in sorted(folder.glob("*/spares.jsonl")) for one in unused_spares(data_dir, path)]
+    for record, drafters in held:
+        lead = ids(record, "lead", "lead_cli")
+        below: set = set()
+        for one in drafters:
+            below |= ids(one, "session", "cli", "marked")
+        workers |= lead | below
+        if own & lead:
+            parents |= ids(record, "conductor", "conductor_cli")
+        if own & below:
+            parents |= lead
+    return parents, workers
 
 
 def _app_state(app_id) -> str | None:
@@ -688,6 +715,57 @@ def _run(command: str, folder: str, timeout: int) -> tuple:
     return lines, code
 
 
+def _syntax_errors(one: dict) -> list:
+    """One line for each changed or new .py file of the area that does not compile: the file, the line and its text.
+    compile() writes nothing."""
+    found = []
+    for path in sorted(_area_changes(one)[0]):
+        full = os.path.join(one["root"], path)
+        if not path.endswith(".py") or os.path.islink(full) or not os.path.isfile(full):
+            continue
+        try:
+            source = Path(full).read_bytes()
+        except OSError as exc:
+            raise NestError(f"{full} cannot be read ({exc})") from None
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                compile(source, full, "exec", dont_inherit=True)
+        except (SyntaxError, ValueError) as exc:
+            number = getattr(exc, "lineno", None)
+            lines = source.decode("utf-8", "replace").split("\n")
+            text = lines[number - 1].strip() if number and 0 < number <= len(lines) else ""
+            said = getattr(exc, "msg", None) or str(exc)
+            found.append(f"{path}, line {number or 'unknown'}: {text} ({said})")
+    return found
+
+
+def _committed_as(tree: str, commit: str, path: str) -> set:
+    """What `path` holds in `commit`, in the form `_hash` gives: as git stores it, and as git would check it out."""
+    entry = _git(tree, "ls-tree", "-z", commit, "--", path).split(b"\0")[0]
+    if not entry:
+        return {"gone"}
+    mode, kind, ident = entry.split(b"\t")[0].split()
+    if kind != b"blob":
+        return {"other"}
+    stored = _git(tree, "cat-file", "blob", ident.decode())
+    if mode == b"120000":
+        return {"link:" + os.fsdecode(stored)}
+    prefix = "x:" if mode == b"100755" else ""
+    checked_out = _git(tree, "cat-file", "--filters", f"{commit}:{path}")
+    return {prefix + hashlib.sha256(content).hexdigest() for content in (stored, checked_out)}
+
+
+def _was_committed(tree: str, start: str, tip: str, path: str, content) -> bool:
+    """Whether a commit after `start` in the history of `tip` changed `path` and holds `content` there; with no content
+    on record, whether such a commit changed `path` at all. A later commit may have moved or removed the file."""
+    listed = _git(tree, "log", "--full-history", "--format=%H", f"{start}..{tip}", "--", path)
+    commits = listed.decode().split()
+    if content is None:
+        return bool(commits)
+    return any(content in _committed_as(tree, commit, path) for commit in commits)
+
+
 def _diff_text(one: dict, changed: dict) -> str:
     root = one["root"]
     out = []
@@ -949,7 +1027,7 @@ class Nest:
             before = {key: job.pop(key) for key in ("lead", "lead_cli", "conductor", "conductor_cli") if key in job}
             if "lead" in before or "lead_cli" in before:
                 job.setdefault("earlier", []).append({**before, "batch": job["batch"]})
-            job.update(entry, batch=batch)
+            job.update(entry, batch=batch, lead_short=progress.short(plugin, "lead"))
             for key, name in (("conductor_cli", "CLAUDE_CODE_SESSION_ID"), ("conductor", "CLAUDE_CODE_HOST_SESSION_ID")):
                 if os.environ.get(name):
                     job[key] = os.environ[name]
@@ -957,7 +1035,7 @@ class Nest:
         model = models.approved(self.data_dir)[self.values["nest.lead_family"]]
         prompt = self._brief(store, listed, words, permissions)
         store.save(jobs)
-        made = {"title": titles.lead(plugin), "model": model, "prompt": prompt}
+        made = {"title": titles.lead(plugin), "name": progress.short(plugin, "lead"), "model": model, "prompt": prompt}
         note = self._unnamed_note(listed)
         if note:  # said, not refused; a key, so that the output stays one JSON object
             made["note"] = note
@@ -980,11 +1058,14 @@ class Nest:
             raise NestError(f"already in the jobs file: {', '.join(taken)}: a job there is never moved to this Lead, "
                             "so give a new job a new id")
         # who the batch's Conductor and Lead are, as far as its jobs record it
-        known_by = {key: job[key] for job in latest for key in ("conductor_cli", "conductor", "lead_cli", "lead")
-                    if job.get(key)}
+        known_by = {key: job[key] for job in latest for key in ("conductor_cli", "conductor", "lead_cli", "lead",
+                                                           "lead_short") if job.get(key)}
         lead = known_by.get("lead")
         added = [{"id": entry["id"], "state": "todo", "drafters": [], **entry, **known_by, "batch": batch}
                  for entry in new]
+        stopped = self.release_stop()
+        if stopped:
+            raise NestError(f"no job was added: {stopped}")
         store.save(jobs + added)
         note = self._unnamed_note(added)
         if note:
@@ -1066,7 +1147,7 @@ class Nest:
         ]
         lines += [*self._job_lines(jobs), "", *self._words_lines(words), "", "Permissions:"]
         lines += [f"- {p}" for p in permissions] or ["None: merge nothing."]
-        lines += ["", self._drafters_line(jobs), *self._choice_lines()]
+        lines += ["", self._drafters_line(jobs), "", progress.BRIEF, *self._choice_lines()]
         command = f'python3 "{COMMAND}" --data "{self.data_dir}" --project "{self.project}" nest'
         lines += ["", f"Handover file: {store.handover_file}", f"Jobs file: {store.jobs_file}",
                   f"Command prefix: {command}"]
@@ -1081,18 +1162,21 @@ class Nest:
 
     def _drafters_line(self, jobs: list) -> str:
         """The Drafters a briefed Lead opens on its first turn; NestError when that would be none. With
-        nest.keep_drafters no accepted Drafter takes a later job, so the spares are opened besides the jobs' own."""
+        nest.keep_drafters_strict no accepted Drafter takes a later job, so the spares are opened besides the jobs'
+        own."""
         waiting = [job for job in jobs if job["state"] in ("todo", "running")]
         own = min(len(waiting), self.values["nest.parallel_drafters"], self.job_limit()[0])
         standing = self.values["nest.standing_drafters"]
-        spares = standing if self.values["nest.keep_drafters"] else max(0, standing - own)
+        spares = standing if self._strict() else max(0, standing - own)
         if not own + spares:
             raise NestError("this brief would start a Lead without a Drafter: none of its jobs is waiting, and "
                             "nest.standing_drafters is 0")
         parts = [f"one for each of {own} of the jobs above (`draft`)"] if own else []
         if spares:
             parts.append(f"{spares} spare with no job yet (`spare --from <base branch>`)")
-        return f"Drafters: open these on your first turn, as the rules file says: {' and '.join(parts)}."
+        return (f"Drafters: open these on your first turn, as the rules file says: {' and '.join(parts)}. On any later "
+                "turn where the app lets you start a session, open enough for all the jobs you have, up to "
+                f"{self.values['nest.parallel_drafters']} (nest.parallel_drafters).")
 
     def next(self) -> int:
         store = self.store()
@@ -1210,10 +1294,11 @@ class Nest:
             drafter.SENTINEL, f"job: {one['id']}", f"activity: {store.plugin}:{activity}", "",
             "Your file area is set after you start, and the work message names it.",
             'There is no work yet: call no tool. Reply "ready" and end your turn; the work comes in a message.'])
+        one["short"] = progress.short(store.plugin, one["id"])
         self._add_record(jobs, job, planned)
         store.save(jobs)
-        slug = re.sub(r"[^a-z0-9]+", "-", f"{store.plugin}-{one['id']}".lower()).strip("-")
-        print(json.dumps({"title": one["title"], "model": model,
+        slug =one["short"]
+        print(json.dumps({"title": one["title"], "name": slug, "model": model,
                           "permission_mode": self.values["nest.drafter_permission_mode"], "use_worktree": True,
                           "source_branch": args.source, "branch_name": slug, "prompt": prompt}, indent=2))
         return 0
@@ -1248,9 +1333,9 @@ class Nest:
             drafter.SENTINEL, f"job: {one['id']}", "",
             "Your file area is set after you start, and the work message names it.",
             'There is no work yet: call no tool. Reply "ready" and end your turn; the work comes in a message.'])
+        slug = one["short"] = progress.short(store.plugin, one["id"])
         store.save_spares([*spares, one])
-        slug = re.sub(r"[^a-z0-9]+", "-", f"{store.plugin}-{one['id']}".lower()).strip("-")
-        print(json.dumps({"title": one["title"], "model": model,
+        print(json.dumps({"title": one["title"], "name": slug, "model": model,
                           "permission_mode": self.values["nest.drafter_permission_mode"], "use_worktree": True,
                           "source_branch": source, "branch_name": slug, "prompt": prompt}, indent=2))
         return 0
@@ -1403,7 +1488,7 @@ class Nest:
         session = args.session_id
         spares = store.spares()
         spare = next((s for s in spares if s.get("session") == session and s["state"] != "used"), None)
-        if spare is None and self.values["nest.keep_drafters"]:
+        if spare is None and self._strict():
             raise NestError("nest.keep_drafters is on: a new job gets a new Drafter, or a spare that has had none")
         planned = self._planned(store, jobs, job)
         one = planned["record"]
@@ -1428,6 +1513,11 @@ class Nest:
         if before["batch"] != _batch(jobs) or job["batch"] != _batch(jobs) or (
                 own and before.get("lead_cli") and before["lead_cli"] != own):
             raise NestError(f"{last['id']} and job {job['id']} are not both this Lead's")
+        if not spare and self.values["nest.keep_drafters"]:  # an unused spare is taken first
+            free = self._free_spare(store, spares, _batch(jobs), own)
+            if free:
+                raise NestError(f"{free['id']} is a spare that has had no job: hand job {job['id']} to its session "
+                                f"{free['session']} first, or drop the spare if it cannot take one")
 
         percent, limit = args.context_percent, self.values["nest.lead_refresh_percent"]
         if percent is not None and percent >= limit:
@@ -1494,6 +1584,9 @@ class Nest:
         stopped = self.release_stop()  # last, so a yes is used up only by a hand-over that is made
         if stopped:
             raise NestError(stopped)
+        named = (spare or last).get("short")  # the session keeps the name it was started with
+        if named:
+            one["short"] = named
         # a spare's first job counts its session from the start
         one.update(session=session, area=area, root=path, branch=branch, ignored=_hashes(path, names), cli=cli,
                    marked=cli, areas=[area], handed=0 if spare else last.get("handed", 0) + 1,
@@ -1523,15 +1616,37 @@ class Nest:
                      "check it with diff; send the rest only when it worked"]}, indent=2))
         return 0
 
+    def _strict(self) -> bool:
+        """Whether a Drafter that has had a job takes no other."""
+        return bool(self.values["nest.keep_drafters"] and self.values["nest.keep_drafters_strict"])
+
+    def _free_spare(self, store: Store, spares: list, batch: int, own: str | None) -> dict | None:
+        """The first spare of this Lead that can be handed a job now, or None. One that is not started, or whose mark,
+        folder or session is not there, does not count."""
+        for one in spares:
+            session = one.get("session")
+            if one["state"] != "open" or not session or one["batch"] != batch:
+                continue
+            if own and one.get("lead_cli") and one["lead_cli"] != own:
+                continue
+            marks = drafter.marks_for(self.data_dir, one["id"])
+            if len(marks) != 1 or marks[0]["areas"]:
+                continue
+            cwd = marks[0].get("cwd")
+            if isinstance(cwd, str) and os.path.isdir(cwd) and _app_state(session) not in ("archived", "gone"):
+                return one
+        return None
+
     def _require_committed(self, main: str, last: dict) -> None:
-        """Refuse unless every file the accepted Drafter changed is in a commit of the branch it had."""
+        """Refuse unless every file the accepted Drafter changed is committed in the history of the branch it had, with
+        the content it was accepted with (`contents`, which `accept` records; a record without it is checked by path)."""
         changed = last.get("changed")
         if not (isinstance(changed, list) and last.get("branch") and last.get("start")):
             raise NestError(f"what {last['id']} changed is not recorded, so its commit cannot be checked")
         tip = _rev(main, "refs/heads/" + last["branch"])
-        listed = _git(main, "diff", "--name-only", "--no-renames", "-z", last["start"], tip, "--")
-        committed = {os.fsdecode(raw) for raw in listed.split(b"\0") if raw}
-        missing = [path for path in changed if path not in committed]
+        contents = last.get("contents") if isinstance(last.get("contents"), dict) else {}
+        missing = [path for path in changed
+                   if not _was_committed(main, last["start"], tip, path, contents.get(path))]
         if missing:
             raise NestError(f"the work of {last['id']} is not committed on {last['branch']}: "
                             f"{_printable(', '.join(missing))}")
@@ -1745,6 +1860,12 @@ class Nest:
         _require_explained(one)
         one.pop("result", None)
         store.save(jobs)
+        broken = _syntax_errors(one)
+        if broken:
+            print(_printable("Syntax error, so the check was not run:\n" + "\n".join(broken)))
+            print(f"Send {one['id']} that line. Nothing is recorded: this counts neither as a pass nor as a failed "
+                  "check.")
+            return 1
         code, after = 0, None
         if not one["check"]:
             print("No check command was given: nothing is run, and a pass is recorded.")
@@ -1798,6 +1919,7 @@ class Nest:
             raise NestError("QA has not passed on this diff: run qa")
         _read(store.handover_file)
         one["changed"] = sorted(_area_changes(one)[0])  # what hand-over looks for in the commit
+        one["contents"] = {path: _hash(os.path.join(one["root"], path)) for path in one["changed"]}
         self._close_mark(one)  # before the record says accepted: from then on it edits nothing
         one["state"] = "accepted"
         one["accepted_at"] = time.time()  # `drafters` keeps the latest one for the next job
@@ -1818,9 +1940,12 @@ class Nest:
         store.note(line)
         self.take_figures([job])
         print(f"Accepted: {one['id']}. Job {job['id']} is {job['state']}.")
-        if self.values["nest.keep_drafters"]:
+        if self._strict():
             print("Its session is left open (nest.keep_drafters): do not archive or hand it over. A new job gets a new "
                   "Drafter, or a spare that has had none.")
+        elif self.values["nest.keep_drafters"]:
+            print("Its session is left open (nest.keep_drafters): do not archive it. It takes a later job (hand-over) "
+                  "when no unused spare is left.")
         return 0
 
     def drop(self) -> int:
@@ -1889,6 +2014,13 @@ class Nest:
             if one["state"] == "open" and one["batch"] == _batch(jobs):
                 where = f" in {one['root']}" if one.get("root") else ""
                 print(f"Spare: {one['id']} {one.get('session') or 'not started'}{where}: no job yet")
+        return 0
+
+    def progress(self) -> int:
+        """The items of the caller's progress box, to pass on as update_plan's `items`."""
+        store = self.store()
+        _, found = progress.for_session(self.data_dir, self.project, store.plugin, _own_session())
+        print(json.dumps(found, ensure_ascii=False))
         return 0
 
     def retitle(self) -> int:

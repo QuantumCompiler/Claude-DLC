@@ -416,7 +416,7 @@ class OtherSessionsTest(Base):
     def test_hooks_are_registered_beside_the_others(self):
         hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text())["hooks"]
         self.assertEqual([g["matcher"] for g in hooks["PreToolUse"]],
-                         ["Agent", "Read", "Bash", "Edit|Write|MultiEdit|NotebookEdit", "mcp__.*|AskUserQuestion", "*"])
+                         ["Agent", "Read", "Bash", "Edit|Write|MultiEdit|NotebookEdit", "mcp__.*|AskUserQuestion|SendMessage|ScheduleWakeup|CronCreate|RemoteTrigger", "*"])
         for event, kind, group in (("PreToolUse", "pre-tool", hooks["PreToolUse"][-1]),
                                    ("UserPromptSubmit", "user-prompt", hooks["UserPromptSubmit"][0])):
             self.assertEqual(group["hooks"][-1], {"type": "command", "command": "python3", "timeout": 10,
