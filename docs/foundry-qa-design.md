@@ -71,12 +71,15 @@ Findings beside the criteria. **Proven** ones have a level (Critical, Medium, Lo
 | Dead end | A screen with no control, gesture or back action that leaves it | Proven by trying them |
 | Controls that overlap or are covered | Frames intersect; AXe refuses the tap because another element is there | Proven |
 | Text cut off, clipped or unreadable | A model reads the screenshot. The tree holds the full string even when the screen shows "renew…" | Suspected |
+| Label broken across lines | From the frames alone: one word of 4 to 20 Latin letters set on more than one line | Suspected |
 | Missing VoiceOver label | A button with no label, or one made up from a symbol's name | Proven when empty, else suspected |
 
 **Sizes and appearances.** Up to 20 of the screens the run reached are revisited, and what cannot be shown is listed as
 not checked, on: iPhone, light and dark, and at an
 accessibility text size; iPhone Duo closed and open, light and dark. Appearance and text size are set with
 `axe settings`, the hinge with `axe hinge`. The criteria themselves run once, on iPhone, unless the ticket names a size.
+The sweep also opens a screen's tabs and segments, never one that looks like it buys, deletes, sends or signs out. A Duo
+view counts as checked only when its screenshot has the pixel size of its posture's display.
 After a hinge move the active screen is read again: in the trial, AXe's reply to the move still named the old screen.
 
 Not covered: speed, battery, memory, real devices, sound, haptics, system permission dialogs beyond what a criterion
@@ -331,7 +334,7 @@ result that goes away after more than 3 seconds. Each read decodes the screensho
 | Every model call has no tools at all: the screen goes in as text, screenshots as images | Nothing on screen can run anything or read a file |
 | A criterion about how something looks is made "picture only" by code, whatever the planner says | Text cut off or unreadable in one appearance is still in the tree |
 | What a plan taps and expects must be in the criterion's own words; a quoted text may not be left out | A planner cannot weaken a check into another one |
-| The plan check can only refuse. A refused criterion's screen is still visited and looked at | Harder to pass or fail, not less looked at |
+| The plan check can only refuse. A refused criterion is not driven (ticket 137) | No money or time goes on what cannot be judged |
 | The driver may not tap what the criterion's action taps | It gets to the screen; it does not do the test |
 | Screenshots in dark mode are taken of each screen reached (the rest of the sweep is ticket 120) | Unreadable text shows only there |
 | Exploration taps each button once on screens on the way, never one that looks like it buys, deletes, sends or signs out | Those may not be undone |
@@ -418,6 +421,9 @@ The full report, settings and screenshots are kept outside the repository.
 - Let a plan work where the first screen has no heading.
 - Also: open every tab, use an app's fixed test data, find a broken label, know whether the hinge moved.
 
+All six are built (Foundry 0.42.0 to 0.45.0), and tried on the sample app only. No paid run has been made since. A first
+screen with no heading is known by all it shows, so one with changing content is "could not check".
+
 ## Decisions
 
 2026-12-26.
@@ -432,7 +438,7 @@ The full report, settings and screenshots are kept outside the repository.
 ## Not verified
 
 - The model's parts beyond one run on the sample app and one on a real app: how often it plans or drives badly.
-- Real projects beyond one ticket of one SwiftUI app, run once, where nothing passed or failed. UIKit, tab bars, web
+- Real projects beyond one ticket of one SwiftUI app, run once, where nothing passed or failed. UIKit, tab bars in a real app, web
   views, lists that scroll and system dialogs are still unverified.
 - Two runs at once.
 - AXe's claim to send nothing: a source search by name found no telemetry; no traffic was captured.
