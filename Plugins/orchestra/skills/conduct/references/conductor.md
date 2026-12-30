@@ -28,6 +28,8 @@ This is Orchestra's default way of handling questions, not an option: every stan
 3. If the app refuses the start (it does on a turn that a session's message began), tell the user. With nesting off, propose it with `initiation` "own_initiative". With nesting on, propose nothing in a Lead's place and follow `nest.md`. Never fall back quietly to another way of doing the work.
 4. Run one unit at a time unless the user asks for more.
 
+**Pull requests**: the rules say one per release or one per job (`conduct.pr_per`). Per release, whoever does the release follows `release.md`, beside this file; a release skill of the project wins.
+
 **Check before you tell**
 
 A report is a claim, not proof. Check what it names with read-only commands before telling the user it is done: `git log`, `git ls-remote`, `gh pr view`, `gh pr checks`, `gh run list`. Say which claims you checked, which failed and which you could not check. Send a failed claim back to that session.

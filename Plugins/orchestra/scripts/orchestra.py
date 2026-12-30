@@ -55,6 +55,7 @@ from orchestra_core import models  # noqa: E402
 from orchestra_core import nest  # noqa: E402
 from orchestra_core import phone  # noqa: E402
 from orchestra_core import project_key  # noqa: E402
+from orchestra_core import release_pr  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 from orchestra_core.ledger import usd  # noqa: E402
 from orchestra_core.model_names import model_name, model_with_id  # noqa: E402  (a copy: Shared/models/sync.py writes it)
@@ -1084,6 +1085,12 @@ def cmd_nest(args) -> int:
     return nest.run(args, data_dir, loaded["values"], _project(args))
 
 
+def cmd_release(args) -> int:
+    """One pull request per release: the settings, title, body, commit subject check and tag (release_pr.py)."""
+    _, loaded = _settings(args)
+    return release_pr.run(args, loaded["values"], _project(args))
+
+
 def cmd_verify(args) -> int:
     """A conduct routine's checks, in one call: each command with its {placeholders} filled in."""
     data_dir, project = cfg.resolve_data_dir(args.data), _project(args)
@@ -1311,6 +1318,16 @@ def main(argv: list[str] | None = None) -> int:
                         "auto-compact number")
     p.add_argument("--files", help="with explain: ignored files that were read, comma-separated")
     p.add_argument("--timeout", type=int, default=nest.CHECK_TIMEOUT, help="with check: seconds for the command")
+    p = sub.add_parser("release", help="one pull request per release: settings, title, body, check, tag (nothing is "
+                                       "pushed or merged)")
+    p.add_argument("action", choices=["settings", "title", "body", "check", "tag"])
+    p.add_argument("--version", help="the release's version, as 1.2.3")
+    p.add_argument("--words", help="with title and tag: the release in a few words")
+    p.add_argument("--item", action="append", default=[], help="with body: a ticket not built yet (repeat)")
+    p.add_argument("--shipped", action="append", default=[], help="with body: a ticket shipped (repeat)")
+    p.add_argument("--subject", help="with check: one commit subject")
+    p.add_argument("--from", dest="since", help="with check: every commit from this branch to HEAD")
+    p.add_argument("--commit", help="with tag: the merge commit")
     p = sub.add_parser("verify", help="run a conduct routine's checks in one call")
     p.add_argument("--routine", required=True)
     p.add_argument("--set", action="append", default=[], metavar="KEY=VALUE")
@@ -1460,7 +1477,7 @@ def main(argv: list[str] | None = None) -> int:
                 "playbook-next": cmd_playbook_next, "tune": cmd_tune, "why": cmd_why,
                 "app-data": cmd_app_data, "statusbar": cmd_statusbar, "mobile": cmd_mobile, "probe": cmd_probe, "conduct": cmd_conduct, "routines": cmd_routines, "verify": cmd_verify, "info": cmd_info, "settings": cmd_settings, "servers": cmd_servers,
                 "flavor": cmd_flavor, "model-for": cmd_model_for, "models": cmd_models, "slot": cmd_slot,
-                "drafter": cmd_drafter, "nest": cmd_nest, "autonomous": cmd_autonomous, "claude-page": cmd_claude_page}
+                "drafter": cmd_drafter, "nest": cmd_nest, "release": cmd_release, "autonomous": cmd_autonomous, "claude-page": cmd_claude_page}
     try:
         return handlers[args.command](args)
     except (cfg.SettingsError, ledger.LedgerError, models.ModelError) as exc:
