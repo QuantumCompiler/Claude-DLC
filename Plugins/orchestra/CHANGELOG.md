@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.139.1
+
+- The phone shows no button that changes something in Orchestra's own pages: Projects no longer offers Hide or Show
+  there. Foundry's page inside the hub is told it is on a phone that only reads, so it hides what its phone mode hides
+  and says changes are made on your Mac; some of its buttons still show. The server refuses changes as before.
+
 ## 0.139.0
 
 - A Conductor's question to you comes through the question tool. A Conductor whose turn ends with something waiting

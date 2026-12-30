@@ -468,7 +468,7 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 if rest == '':
                     if not app['embed']:
                         return self._json(404, {'error': 'this app uses inline script, so it is not shown here'})
-                    return self._send(200, hub.page(app, frame_key, hub.custom_css(app) is not None),
+                    return self._send(200, hub.page(app, frame_key, hub.custom_css(app) is not None, phone=remote),
                                       'text/html; charset=utf-8', hub.POLICY)
                 if rest == CUSTOM_CSS:
                     found = hub.custom_css(app)

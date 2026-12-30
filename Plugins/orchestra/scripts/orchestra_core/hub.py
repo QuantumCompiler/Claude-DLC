@@ -163,9 +163,12 @@ def find(name: str) -> dict:
 # ------------------------------------------------------------------ files
 
 
-def page(app: dict, token: str, custom_css: bool) -> bytes:
-    """The plugin's built index.html with the hub's token where its own server would put one."""
+def page(app: dict, token: str, custom_css: bool, phone: bool = False) -> bytes:
+    """The plugin's built index.html with the hub's token where its own server would put one. For a phone, an app
+    that has a phone mode is told it is on one that only reads."""
     text = (app['dist'] / 'index.html').read_text().replace('__TOKEN__', token)
+    if phone:
+        text = text.replace('content="__PHONE__"', 'content="1"')
     text = re.sub(r'content="__[A-Z_]+__"', 'content=""', text)
     if custom_css:
         link = '<link rel="stylesheet" href="custom.css">'

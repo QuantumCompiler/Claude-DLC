@@ -3,7 +3,7 @@ import { BarList, Button, Card, CollapsibleSection, DataTable, EmptyState, Grid,
 import type { DataColumn, DataSort } from '@ink/react'
 import type { HubData, ProjectRow } from '../hub'
 import { usePoll, useScoped, when } from '../lib'
-import { post } from '../api'
+import { LOCAL, post } from '../api'
 import { ArtifactLink } from '../ArtifactLink'
 import { MARK, useMark } from '../marked'
 import m from '../marked.module.css'
@@ -73,11 +73,13 @@ export function Projects({ hub }: { hub: HubData }) {
   const pluginSeries = topSeries(perPlugin, x => title(hub, x.id))
   const hiddenColumns: DataColumn<ProjectRow>[] = [
     { key: 'name', header: 'Project', sortBy: p => p.name.toLowerCase(), cell: p => <span className={m.name}><Mono><ProjectName name={p.name} mark={mark(p.name, { key: p.key })} /></Mono></span> },
-    { key: 'show', header: 'Action', cell: p => <Button onClick={() => hide(p.key, false)}>Show again</Button> },
+    // the phone only reads: it has no button that changes something
+    ...(LOCAL ? [{ key: 'show', header: 'Action', cell: (p: ProjectRow) => <Button onClick={() => hide(p.key, false)}>Show again</Button> }] : []),
   ]
   return (
     <>
       <PageHeader title="Projects" />
+      {!LOCAL && <p style={{ color: 'var(--ink-text-dim)' }}>Changes are made on your Mac.</p>}
       {visible.length === 0 && hidden.length === 0 && <EmptyState title="No projects recorded yet." />}
       {(visible.length > 0 || hidden.length > 0) && (
         <Stack gap={4}>
@@ -122,7 +124,7 @@ export function ProjectPage({ hub, id }: { hub: HubData; id: string }) {
   return (
     <>
       <PageHeader title={<ProjectName name={project.name} mark={project.autonomous ? `${MARK} · ${project.autonomous.length} stop${project.autonomous.length === 1 ? '' : 's'}` : null} />} subtitle={<span style={{ overflowWrap: 'anywhere' }}><Mono>{project.paths[0] ?? project.key}</Mono></span>}
-        actions={<><UnitToggle /><Button onClick={() => hide(project.key, !project.hidden)}>{project.hidden ? 'Show in the list' : 'Hide from the list'}</Button></>} />
+        actions={<><UnitToggle />{LOCAL && <Button onClick={() => hide(project.key, !project.hidden)}>{project.hidden ? 'Show in the list' : 'Hide from the list'}</Button>}</>} />
       <Stack gap={4}>
         <Grid min="150px">
           <StatCard label="Plugins used" value={<Mono>{project.plugins.length}</Mono>} />
