@@ -115,6 +115,26 @@ def _method(entry: dict) -> list:
     return body
 
 
+def _launch(args, env) -> tuple:
+    """`(argument expressions, environment entries, needed)`: the launch settings in Swift with no value in it.
+    `needed` is `(variable of the test run, what it is for)` for each value the test run has to give."""
+    arguments, environment, needed = [], [], []
+
+    def given(variable, what):
+        needed.append((variable, what))
+        return f'given({literal(variable)})'
+
+    for place, (shown, value) in enumerate(config.split_args(args), 1):
+        if value is None:
+            arguments.append(literal(shown))
+            continue
+        said = given(f'QA_ARG_{place}', f'argument {place} of `[launch] args` in qa.toml')
+        arguments.append(f'{literal(shown)} + {said}' if shown else said)
+    for key in env or {}:
+        environment.append(f'{literal(key)}: {given(f"QA_ENV_{key}", f"`{key}` of `[launch] env` in qa.toml")}')
+    return arguments, environment, needed
+
+
 def render(data: dict, words: list, name: str, *, max_steps: int, wait: float, launch_args=(), launch_env=None) -> tuple:
     """`(swift, tests, left_out)` for a replay file as `replay.load` gives it. `words` are the ticket's criteria and
     `name` the test class. A criterion that was left out or is refused is a comment, never a test."""
@@ -141,13 +161,19 @@ def render(data: dict, words: list, name: str, *, max_steps: int, wait: float, l
     if not tests:  # a file with no test would pass
         raise QaError(f'{NOTHING}: ' + '; '.join(f'{e["id"]}: {e["reason"]}' for e in left_out))
 
-    environment = launch_env or {}
+    arguments, environment, needed = _launch(launch_args, launch_env)
+    note = ''
+    if needed:
+        note = ('//\n// No value of qa.toml is written here. The test run has to give these (`xcodebuild` passes them '
+                'on when\n// they are set as TEST_RUNNER_<name>):\n'
+                + ''.join(f'// {comment(variable)}: {comment(what)}\n' for variable, what in needed))
     values = {
         'COMMIT': comment(data['commit']),
         'NAME': name,
         'BUNDLE': literal(data['bundle_id']),
-        'ARGUMENTS': _list(literal(a) for a in launch_args),
-        'ENVIRONMENT': '[' + (', '.join(f'{literal(k)}: {literal(v)}' for k, v in environment.items()) or ':') + ']',
+        'NEEDS': note,
+        'ARGUMENTS': _list(arguments),
+        'ENVIRONMENT': '[' + (', '.join(environment) or ':') + ']',
         'WAIT': repr(float(wait)),
         'HOLD': repr(float(verdict.HOLD)),
         'TESTS': '\n'.join(methods),
@@ -211,12 +237,13 @@ def export(project, ticket, out=None, config_file=None) -> dict:
         record.private_dir(file.parent.parent)
         record.private_dir(file.parent)
     _write(file, text)
-    return {'status': 'ok', 'file': str(file), 'class': name, 'tests': tests, 'left_out': left_out}
+    needs = [variable for variable, _ in _launch(cfg.launch_args, cfg.launch_env)[2]]
+    return {'status': 'ok', 'file': str(file), 'class': name, 'tests': tests, 'left_out': left_out, 'needs': needs}
 
 
 TEMPLATE = '''// An XCUITest of a ticket, exported by Foundry QA from its replay file (saved at commit __COMMIT__).
 // Add it to the project's UI test target. Every text in it is data read from the app or the ticket.
-import UIKit
+__NEEDS__import UIKit
 import XCTest
 
 @MainActor
@@ -225,8 +252,8 @@ __TESTS__
     // MARK: - How a criterion is checked. It passes only where Foundry QA would.
 
     private let bundle = __BUNDLE__
-    private let launchArguments: [String] = __ARGUMENTS__
-    private let launchEnvironment: [String: String] = __ENVIRONMENT__
+    private var launchArguments: [String] { __ARGUMENTS__ }
+    private var launchEnvironment: [String: String] { __ENVIRONMENT__ }
     private let waitSeconds: TimeInterval = __WAIT__
     private let holdSeconds: TimeInterval = __HOLD__
     private var app: XCUIApplication!
@@ -271,6 +298,15 @@ __TESTS__
             pause(0.7)
         }
         running()
+    }
+
+    // A launch value of the test run's environment. Without it the test fails: it must not run on other data.
+    private func given(_ name: String) -> String {
+        guard let value = ProcessInfo.processInfo.environment[name] else {
+            XCTFail("set \\(name) in the test run's environment")
+            return ""
+        }
+        return value
     }
 
     private func pause(_ seconds: TimeInterval) {

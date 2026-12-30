@@ -108,6 +108,19 @@ class RenderTest(unittest.TestCase):
         self.assertNotIn('\u2028', swift)
         self.assertNotIn('\r', swift)
 
+    def test_no_launch_value_is_written(self):
+        swift, _, _ = render(data(entry()), [TEXT], launch_args=['-fixed-data', '-Token', 'hush-bare', '--key=hush-key'],
+                             launch_env={'SEED': 'hush-env'})
+        self.assertNotIn('hush', swift)
+        self.assertIn('private var launchArguments: [String] { ["-fixed-data", "-Token", given("QA_ARG_3"), '
+                      '"--key=" + given("QA_ARG_4")] }', swift)
+        self.assertIn('private var launchEnvironment: [String: String] { ["SEED": given("QA_ENV_SEED")] }', swift)
+        for said in ('// QA_ARG_3:', '// QA_ARG_4:', '// QA_ENV_SEED:', 'func given(_ name: String)'):
+            self.assertIn(said, swift)
+        plain, _, _ = render(data(entry()), [TEXT])
+        self.assertIn('private var launchArguments: [String] { [] }', plain)
+        self.assertNotIn('TEST_RUNNER_', plain)
+
     def test_a_placeholder_in_data_is_not_filled(self):
         text = f'{TEXT} __BUNDLE__'
         swift, _, _ = render(data(entry(text=text, action=[{'tap': {'label': '__BUNDLE__'}}])), [text])

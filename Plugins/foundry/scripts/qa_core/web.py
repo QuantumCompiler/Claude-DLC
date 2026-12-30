@@ -125,7 +125,17 @@ def run(folder, ticket, max_usd=None, out=None) -> dict:
     return result
 
 
+def as_page(system: str) -> str:
+    """A prompt of an app's run, said of a web page."""
+    return system.replace('an iOS app', 'a web page').replace("the app's first screen", "the page's first screen")
+
+
 def _ticket(result, one, budget, ask, words: list) -> None:
+    asked = ask
+
+    def ask(system, content, most):
+        return asked(as_page(system), content, most)
+
     entries, failed = plan.make_plan(budget, ask, words, result['project'])
     reasons = {}
     for entry in entries:

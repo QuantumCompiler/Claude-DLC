@@ -4,6 +4,7 @@ import io
 import json
 import os
 import stat
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -14,7 +15,7 @@ sys.path.insert(0, str(HERE / 'fixtures'))
 
 from qa_stubs import FakeClaude, QaCase  # noqa: E402
 from support import commit, write  # noqa: E402
-from qa_core import QaError, Stopped, gate, session  # noqa: E402
+from qa_core import QaError, Stopped, gate, session, sim  # noqa: E402
 
 import qa  # noqa: E402
 
@@ -104,6 +105,29 @@ class SessionTest(SessionCase):
         report = Path(result['report']).read_text()
         self.assertIn('- Launch arguments: `-fixed-data`; environment variables set (names only): `SEED`', report)
         self.assertNotIn('hush-7', report + (self.out / 'result.json').read_text())
+
+    def test_no_launch_value_is_in_any_file_the_run_saves(self):
+        self.config('sweep = false\n[launch]\nargs = ["-Token", "hush-bare", "--key=hush-joined", "hush-alone"]\n'
+                    'env = { SEED = "hush-env" }')
+        self.claude()
+        result = self.run_qa()
+        self.assertEqual(result['status'], 'pass', result)
+        self.assertTrue(any('hush-joined' in ' '.join(line) for line in self.launched()))  # the app still gets it
+        self.assertEqual(result['launch']['args'], ['-Token', '…', '--key=…', '…'])
+        self.assertIn('- Launch arguments: `-Token`, `…`, `--key=…`, `…`;', Path(result['report']).read_text())
+        saved = [f for folder in (self.out, self.data) for f in folder.rglob('*') if f.is_file()]
+        self.assertTrue(any(f.name == 'trace-c01-1.json' for f in saved))
+        for file in saved:
+            self.assertNotIn(b'hush-', file.read_bytes(), file.name)
+
+    def test_a_launch_that_fails_says_no_value(self):
+        for answer in (subprocess.TimeoutExpired(['xcrun', 'simctl', 'launch', 'u', 'b', 'hush-arg'], 120),
+                       subprocess.CompletedProcess([], 1, '', 'bad argument hush-arg near hush-env')):
+            given = {'side_effect': answer} if isinstance(answer, Exception) else {'return_value': answer}
+            with mock.patch.object(sim.proc, 'run', **given), self.assertRaises(QaError) as raised:
+                sim.launch('u', 'b', ['-Token', 'hush-arg'], {'SEED': 'hush-env'})
+            self.assertIn('simctl launch', str(raised.exception))
+            self.assertNotIn('hush-', str(raised.exception))
 
     def test_nothing_is_set_on_its_own(self):
         self.claude()

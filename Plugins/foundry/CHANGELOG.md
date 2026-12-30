@@ -3,6 +3,7 @@
 ## 0.45.0
 
 - QA knows whether the Duo hinge moved, or says why it cannot (ticket 142). Before the Duo variants, the sweep takes a screenshot closed and one open: their pixel sizes are the two displays. A variant is checked when its own screenshot has its posture's size (`display` in the result), so a screen is kept when the other posture was not reached or reads the same. It no longer compares the sizes of the two reads.
+- QA keeps secrets out of its reports and exported tests (qa-small). `report.md` and the result name launch arguments without their values, and a failed launch says none. `qa export` writes no value of `qa.toml`: the test run gives them as `QA_ARG_<n>` and `QA_ENV_<name>`, and `needs` lists them. The web QA prompts say "web page", and the sample app has a tab bar, with `tabs-ticket.md` to reach it.
 
 ## 0.44.0
 

@@ -176,8 +176,8 @@ def _ready(result, project, ticket, commit, config_file, asked) -> tuple | None:
         result.update(ask='run', line=(RUN_LINE if _repository(root) else FOLDER_LINE).format(root))
         return None
     cfg = config.load(root, config_file)
-    # what the app is launched with, as the settings say; of the environment the names only: a value may be a secret
-    result['launch'] = {'args': list(cfg.launch_args), 'env': sorted(cfg.launch_env)}
+    # what the app is launched with, as the settings say; names only: a value may be a secret
+    result['launch'] = {'args': config.shown_args(cfg.launch_args), 'env': sorted(cfg.launch_env)}
     result['commit'] = source.resolve(root, commit)
     ticket_file = plan.ticket_path(root, ticket)
     words = plan.ticket_criteria(ticket_file)

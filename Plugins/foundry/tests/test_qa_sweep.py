@@ -15,7 +15,7 @@ sys.path.insert(0, str(HERE / 'fixtures'))
 
 from qa_stubs import IPHONES, RUNTIMES, FakeClaude  # noqa: E402
 from support import write  # noqa: E402
-from qa_core import QaError, Stopped, axe, config, findings, model, observe, report, session, sweep  # noqa: E402
+from qa_core import QaError, Stopped, axe, config, findings, model, observe, plan, report, session, sweep  # noqa: E402
 import test_qa_session  # noqa: E402  (its classes are reached through it, so their tests run once)
 from test_qa_session import answers  # noqa: E402
 from counsel_core import qa_runs  # noqa: E402
@@ -431,6 +431,40 @@ class StatesTest(test_qa_session.QaCase):
         self.assertEqual(len([s for s in seen.skipped if 'left untapped' in s]), 2)
         for label in ('Buy', 'Delete all', 'Send', 'Sign out', 'Log out', 'Logout', 'Sign-out'):
             self.assertTrue(findings.RISKY.search(label), label)
+
+    def test_the_tabs_of_a_tab_bar_are_opened_once(self):
+        def tabbed(on, title='Tabs'):
+            return [part('Application', 'App'), part('Heading', title, 20), part('StaticText', f'{on} list', 200),
+                    part('Group', 'Tab Bar', 700),
+                    *[part('RadioButton', name, 700, int(name == on)) for name in ('Today', 'Later')]]
+
+        seen = findings.Visits(findings.Findings(), self.tmp)
+        screens = [{'name': seen.name_of(elements), 'title': title, 'elements': elements, 'way': []}
+                   for title, elements in ((t, tabbed('Today', t)) for t in ('Tabs', 'Detail'))]
+        tapped = []
+
+        def reach(run, bundle, cfg, new, shot):
+            tapped.append(new['way'][-1]['tap']['label'])
+            return tabbed(tapped[-1])
+
+        one = sweep._Sweep(self.Run(), 'b', screens, self.tmp, seen)
+        with mock.patch.object(sweep, '_reach', reach):
+            one.open_tabs()
+        self.assertEqual(tapped, ['Later'])  # the bar is the same from both screens
+        self.assertEqual(len(one.screens), 3)
+
+    def test_the_sample_has_a_tab_bar_and_a_ticket_that_goes_there(self):
+        sample = HERE.parent / 'sample' / 'qa'
+        source = (sample / 'app' / 'QASample.swift').read_text()
+        for said in ('NavigationLink("Tabs") { Tabs() }', 'TabView {', 'Label("Later"', 'Text("Opened today")'):
+            self.assertIn(said, source)
+        (text,) = plan.ticket_criteria(sample / 'tabs-ticket.md')
+        here = {'visible': {'label': 'Tabs', 'type': 'Heading'}}
+        entry = {'id': 'c01', 'text': text, 'start': [dict(plan.FIRST)], 'action': [{'tap': {'label': 'Tabs'}}],
+                 'screen': here, 'expect': [{'visible': {'label': 'Opened today'}}]}
+        self.assertIsNone(plan.guard(entry))
+        for label in ('Today', 'Later'):
+            self.assertFalse(findings.RISKY.search(label))
 
     def test_states_of_one_title_are_named_apart_in_the_report_and_on_the_page(self):
         seen = findings.Visits(findings.Findings(), self.tmp)
