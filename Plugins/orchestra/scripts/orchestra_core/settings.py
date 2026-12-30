@@ -52,7 +52,7 @@ AT_LEAST_ONE = {"flows.max_depth", "flows.max_steps", "flows.budget_usd", "nest.
 # Gate modes, loosest first: a lower position lets more through.
 MODES = ("off", "warn", "ask", "enforce")
 GATES = ("question", "budget", "plan_limit", "mr", "outward", "destructive", "automation", "concurrency",
-         "config", "escalation", "fix_round", "scope", "resource")
+         "config", "escalation", "fix_round", "scope", "resource", "pr")
 NOTIFY = ("conductor", "session", "digest", "none")
 OUTWARD_ACTIONS = ("deny", "ask", "allow")  # strictest first
 AT_CAP_ACTIONS = ("ask", "refuse", "wait")
@@ -70,6 +70,7 @@ CHOICES = {
     "display.unit": ("api", "usage"),
     "display.period": ("year", "month", "day", "hour", "run"),
     **{f"gates.{gate}.mode": MODES for gate in GATES},
+    "gates.pr.mode": ("off", "ask"),  # opens freely, or asks first
     **{f"gates.{gate}.notify": NOTIFY for gate in ("question", "outward", "destructive", "config")},
     "gates.question.route": ("conductor", "session", "digest"),
     **{f"gates.outward.{field}": OUTWARD_ACTIONS for field in ("publish", "post", "message", "other_repos")},
@@ -93,7 +94,7 @@ COST_ASK_ORDER = {"gates.budget.at_cap": ("ask", "finish_stage", "stop"),
 AT_MOST = {"gates.escalation.max_step_ups": 1, "nest.lead_refresh_percent": 100}
 # Where 0 means none or "use the run's own limit" and so is the loosest value, like playbook.max_usd.
 _ZERO_LOOSEST = {"playbook.max_usd", "gates.scope.max_changed_lines", "gates.budget.cap_usd",
-                 "gates.fix_round.max_rounds"}
+                 "gates.fix_round.max_rounds", "gates.budget.release_cap_usd"}
 
 # The user's own list of project overrides they said yes to: "<project key>:<setting key>".
 ACCEPTED_KEY = "gates.accepted_project_overrides"
