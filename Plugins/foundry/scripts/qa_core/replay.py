@@ -80,7 +80,9 @@ def _restored(entry: dict, marks) -> dict | None:
         return None
     out = copy.deepcopy(entry)
 
-    def stood(obs, kind) -> bool:  # the form `plan.first_screen` puts there
+    def stood(obs, kind) -> bool:  # the forms `plan.first_screen` puts there
+        if isinstance(obs, dict) and set(obs) == {'same_screen'}:
+            return True  # `verdict.problems` holds it to its form
         return (isinstance(obs, dict) and set(obs) == {'visible'} and isinstance(obs['visible'], dict)
                 and obs['visible'].get('type') == kind)
 

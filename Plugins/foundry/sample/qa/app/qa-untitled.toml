@@ -1,0 +1,16 @@
+# The sample app with no title on its first screen; pass it with --config, with ../run-ticket.md
+bundle_id = "dev.foundry.qasample"
+sweep = false  # a short run: only the first screen differs
+
+[build]
+commands = [
+  ["mkdir", "-p", "{derived}/QASample.app"],
+  ["cp", "Info.plist", "{derived}/QASample.app/Info.plist"],
+  ["xcrun", "-sdk", "iphonesimulator", "swiftc", "-parse-as-library", "-target", "arm64-apple-ios17.0-simulator",
+   "-emit-executable", "-o", "{derived}/QASample.app/QASample", "QASample.swift"],
+  ["codesign", "--force", "--sign", "-", "{derived}/QASample.app"],
+]
+app = "{derived}/QASample.app"
+
+[launch]
+args = ["-fixed-data", "-untitled-home"]

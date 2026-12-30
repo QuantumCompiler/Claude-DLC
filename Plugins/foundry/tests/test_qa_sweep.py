@@ -466,5 +466,46 @@ class FixedDataTest(test_qa_session.QaCase):
             self.reached(config.Config())
 
 
+def text(label, wide, high, kind='StaticText'):
+    return part(kind, label) | {'frame': {'x': 0, 'y': 0, 'width': wide, 'height': high}}
+
+
+class BrokenLabelTest(unittest.TestCase):
+    LINE = text('Prices include tax', 140, 20)
+
+    def reported(self, *elements) -> list:
+        found = findings.Findings()
+        found.labels([self.LINE, *elements], screen='Delivery')
+        return found.listed()
+
+    def test_a_word_broken_across_lines_is_suspected(self):
+        for wide, high in ((60, 41), (44, 61)):
+            (found,) = self.reported(text('Notifications', wide, high))
+            self.assertEqual((found['kind'], found['status'], found['screen']),
+                             ('broken label', 'suspected', 'Delivery'))
+            self.assertIn("'Notifications'", found['what'])
+        swept, one = findings.Findings(), findings.Findings()
+        one.labels([self.LINE, text('Notifications', 140, 96)], screen='Delivery')
+        swept.merge(one, 'iphone-large-text')
+        self.assertEqual(swept.listed()[0]['variants'], ['iphone-large-text'])
+
+    def test_what_could_be_something_else_is_not_reported(self):
+        for label, wide, high, kind in (('Gift cards and vouchers', 100, 61, 'StaticText'),  # wraps between words
+                                        ('Notifications', 100, 20, 'StaticText'),  # one line
+                                        ('Welcome', 200, 60, 'StaticText'),  # one line of larger text
+                                        ('Illinois', 40, 20, 'StaticText'),  # narrow letters
+                                        ('Notifications', 60, 41, 'Heading'),
+                                        ('Notifications', 60, 41, 'Image'),
+                                        ('Notifications', 60, 80, 'Button'),
+                                        ('Well-known', 50, 41, 'StaticText'),
+                                        ('設定と通知の一覧', 60, 41, 'StaticText')):
+            self.assertEqual(self.reported(text(label, wide, high, kind)), [], (label, kind))
+
+    def test_the_sample_plants_one_and_a_wrap_between_words(self):
+        source = (HERE.parent / 'sample' / 'qa' / 'app' / 'QASample.swift').read_text()
+        self.assertIn('Text("Notifications").frame(width: narrow)', source)
+        self.assertIn('Text("Gift cards and vouchers").frame(width: column)', source)
+
+
 if __name__ == '__main__':
     unittest.main()

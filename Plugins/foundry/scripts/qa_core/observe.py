@@ -28,6 +28,9 @@ def selectors(plan: dict) -> list:
     if plan.get('screen'):
         observations.append(plan['screen'])
     named += [o.get(k) for o in observations for k in ('visible', 'gone', 'value')]
+    # a screen known by all it shows: its buttons have to be hit and drawn, too
+    named += [{'label': label, 'type': kind} for o in observations for kind, label, _ in o.get('same_screen') or []
+              if kind == 'Button' and label]
     found = []
     for sel in named:
         if sel and sel not in found:

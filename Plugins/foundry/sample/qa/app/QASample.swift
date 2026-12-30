@@ -5,6 +5,9 @@ import SwiftUI
 // "Offer <n>" cannot be reached a second time.
 let todaysOffer = CommandLine.arguments.contains("-fixed-data") ? 1 : Int.random(in: 2...999)
 
+// for a first screen with no heading (../app/qa-untitled.toml sets it)
+let untitledHome = CommandLine.arguments.contains("-untitled-home")
+
 @main struct QASample: App {
     var body: some Scene { WindowGroup { Home() } }
 }
@@ -37,7 +40,7 @@ struct Home: View {
                     .font(.footnote)
                     .padding()
             }
-            .navigationTitle("Sample")
+            .navigationTitle(untitledHome ? "" : "Sample")
         }
     }
 }
@@ -179,10 +182,15 @@ struct Gallery: View {
 }
 
 struct Delivery: View {
+    // column widths that grow with the text size
+    @ScaledMetric private var narrow: CGFloat = 60
+    @ScaledMetric private var column: CGFloat = 100
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Delivery is free").foregroundStyle(Color.black)  // planted: unreadable in dark mode
             Text("Prices include tax").foregroundStyle(.secondary)  // faint but readable
+            Text("Notifications").frame(width: narrow)  // planted: the word is broken across lines
+            Text("Gift cards and vouchers").frame(width: column)  // wraps between words
             Spacer()
         }
         .frame(maxWidth: .infinity, alignment: .leading)

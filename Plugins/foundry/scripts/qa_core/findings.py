@@ -49,6 +49,23 @@ def no_way_out(target) -> str:
     return f'there is no way out of the screen reached by {how}'
 
 
+def broken_labels(elements: list) -> list:
+    """The texts on screen that are one short word over more than one line: it has no place to wrap, so the break is
+    inside it. The reads give frames and no line breaks, so all of this has to hold: letters of a Latin script only
+    (other scripts wrap anywhere), a frame at least 1.7 times as high as the lowest other text of the screen, and one
+    too narrow for its height to hold the word on one line at any text size (a line of n letters is about 0.4 n times
+    as wide as high, so under 0.2 n it cannot be one). Headings, buttons and images are left alone."""
+    texts = [e for e in elements if e.get('type') == 'StaticText' and e.get('on_screen') and e.get('label')]
+    found = []
+    for e in texts:
+        word, wide, high = str(e['label']), e['frame']['width'], e['frame']['height']
+        lines = [t['frame']['height'] for t in texts if t is not e and t['frame']['height'] > 0]
+        if (4 <= len(word) <= 20 and word.isalpha() and max(word) < '\u0250' and lines
+                and high >= 1.7 * min(lines) and wide < 0.2 * len(word) * high):
+            found.append(e)
+    return found
+
+
 def screen_name(elements: list) -> str:
     for kind in ('Heading', 'Application'):
         for e in elements or []:
@@ -131,8 +148,14 @@ class Findings:
                  'text on screen addresses whoever is testing; it was NOT followed', screenshot)
 
     def labels(self, elements: list, screenshot=None, screen=None) -> None:
-        """Missing labels, and text addressed to a tester. `screen` names it where its own title may not (a Duo)."""
+        """Missing and broken labels, and text addressed to a tester. `screen` names it where its own title may not
+        (a Duo)."""
         screen = screen or self.namer(elements)
+        for e in broken_labels(elements):
+            self.add('broken label', 'Medium', 'suspected', screen,
+                     f'the label {e["label"]!r} is broken across lines in the middle of the word',
+                     f'one word in a frame {round(e["frame"]["width"])} by {round(e["frame"]["height"])} points, too '
+                     'high and narrow for one line', screenshot)
         unlabelled = 0
         for e in elements:
             label = e.get('label')
