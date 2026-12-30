@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import os
 
-from . import models, personas
+from . import models, personas, release_pr
 from .model_names import model_name, model_with_id  # a copy: Shared/models/sync.py writes it
 from .settings import PLUGIN_ROOT
 
@@ -26,10 +26,12 @@ BRANCH_RULE = ("- Name the branch you push or open a pull request from by this r
 
 
 def brief(unit: str, merge_without_asking: bool = False, branch_rule: str | None = None,
-          choice_rule: str = "") -> str:
+          choice_rule: str = "", release_rule: str = "") -> str:
     """The brief for a nested session; <TITLE> and <TASK> are left for the conductor to fill."""
     merge = MERGE_FREE if merge_without_asking else MERGE_ASK
     branch = BRANCH_RULE.format(rule=branch_rule.strip()) if branch_rule else ""
+    if release_rule:
+        branch += release_rule + "\n"
     return (BRIEF_FILE.read_text().replace("{branch}", branch).replace("{merge}", merge)
             .replace("{unit}", unit).rstrip("\n")) + (f"\n\n{choice_rule}" if choice_rule else "")
 
@@ -241,6 +243,7 @@ def rules(values: dict, routine: dict | None = None, verify_cmd: str = "", sessi
         lines.append(f"- Standing permission to start the next {unit}: start it once the last one is checked and reported.")
     else:
         lines.append(f"- No standing permission to start the next {unit}: ask the user first.")
+    lines.append(release_pr.conductor_line(values))
     if routine:
         lines += routine_lines(routine, verify_cmd, session_model, data_dir, nested)
     if choice_rule:
@@ -251,5 +254,5 @@ def rules(values: dict, routine: dict | None = None, verify_cmd: str = "", sessi
     else:
         lines += ["", "Brief for each nested session (send it as the prompt, with <TITLE> and <TASK> filled in):",
                   "---", brief(unit, values["conduct.merge_without_asking"], (routine or {}).get("branch_rule"),
-                               choice_rule), "---"]
+                               choice_rule, release_pr.session_line(values)), "---"]
     return "\n".join(lines)

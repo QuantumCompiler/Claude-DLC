@@ -272,6 +272,21 @@ Each nested session gets its rules in a short brief, [assets/conduct-brief.md](a
 | `conduct.merge_without_asking` | `false` | A session may merge its unit's pull request once checks pass |
 | `conduct.start_next_without_asking` | `false` | The conductor starts the next unit without asking |
 
+**One pull request per release** is the default for a conducted project: one pull request (merge request on GitLab) per release version, not one per ticket. The branch is named for the version, each ticket is one commit, a draft is opened at the start, the merge is a merge commit that is asked unless `conduct.merge_without_asking` is on for the project, and an annotated tag, the host's release and the atlas follow. The steps are in [references/release.md](skills/conduct/references/release.md); a release skill of the project wins where it says something else. Neither GitHub nor GitLab (or no `gh`/`glab`): it says so and stops. No setting here changes a gate or a permission.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `conduct.pr_per` | `release` | `release`: one request per release. `job`: one per job |
+| `conduct.pr_base` | `auto` | The base branch; `auto` is the remote's default branch |
+| `conduct.pr_footer` | `none` | A line at the end of the request's text |
+| `conduct.commit_trailers` | none | Trailer lines added to each commit |
+| `conduct.atlas_commit_to_base` | `false` | Commit the rebuilt atlas straight to the base branch |
+| `conduct.release_artifact` | `none` | A file to attach to the host's release |
+
+To keep one pull request per job in a project: Settings, group **Conductor**, **One pull request per** = Job, saved to this project; or `orchestra.py --project <folder> settings --scope project --set conduct.pr_per=job`.
+
+`orchestra.py release settings | title | body | check | tag` does the parts that should read the same every time: the settings in force, the title (`v1.2.3 - Title Case Words`), the body's skeleton, the commit subject check (`v1.2.3 : Title Case Words`) and the annotated tag. None of them pushes, merges, opens a request or makes a release.
+
 **A conduct routine** (`kind = "conduct"`) holds the same six values as `unit`, `title_pattern`, `keep_finished`,
 `conductor_does_no_work`, `merge_without_asking` and `start_next_without_asking`, and adds (a routine or a unit can
 also name a persona, so its session is titled for the persona and implements with the persona's routines):
