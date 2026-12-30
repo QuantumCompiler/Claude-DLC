@@ -1092,7 +1092,7 @@ class Nest:
         prompt = self._brief(store, listed, words, permissions)
         store.save(jobs)
         made = {"title": titles.lead(plugin), "name": progress.short(plugin, "lead"), "model": model, "prompt": prompt}
-        note = self._unnamed_note(listed)
+        note = " ".join([*(f"{line}." for line in self._new_releases(listed)), self._unnamed_note(listed)]).strip()
         if note:  # said, not refused; a key, so that the output stays one JSON object
             made["note"] = note
         print(json.dumps(made, indent=2))
@@ -1119,6 +1119,8 @@ class Nest:
         lead = known_by.get("lead")
         added = [{"id": entry["id"], "state": "todo", "drafters": [], **entry, **known_by, "batch": batch}
                  for entry in new]
+        for line in self._new_releases(added):  # first: a job is held to the budget of the release it belongs to
+            print(f"{line}.")
         stopped = self.release_stop()
         if stopped:
             raise NestError(f"no job was added: {stopped}")
@@ -1138,6 +1140,21 @@ class Nest:
             "Permissions: those of your brief; this message allows nothing new. Before merging a job they do not "
             "cover, ask the Conductor.", *self._choice_lines()]))
         return 0
+
+    def _new_releases(self, jobs: list) -> list:
+        """One line for what each release of these jobs does to the budget's count (release_budget.py)."""
+        lines = []
+        for job in jobs:
+            try:
+                from . import release_budget  # late: only adding jobs needs it
+
+                line = release_budget.conductor_release(self.data_dir, self.project, str(job.get("ticket") or ""),
+                                                        _own_session() or "")
+            except Exception as exc:  # the job is added all the same
+                line = f"a release start could not be recorded ({type(exc).__name__})"
+            if line and line not in lines:
+                lines.append(line)
+        return lines
 
     @staticmethod
     def _require_conductor(store: Store, latest: list) -> None:

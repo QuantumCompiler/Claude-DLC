@@ -51,6 +51,17 @@ class ParkTest(ParkCase):
                 parked, "--branch", "foundry/again-2", "--check", "true")
         self.assertEqual(self.records("j1")["state"], "running")
 
+    def test_next_offers_a_parked_job_after_the_others(self):
+        def offered():
+            return json.loads(self.ok("next", "--plugin", "foundry"))["id"]
+
+        self.half_done()
+        self.ok(*self.job("park"))
+        self.assertEqual(offered(), "j2")  # j1 is first in the file
+        for job in ("j2", "j3", "j4"):
+            self.ok(*self.job("done-elsewhere", job, "--text", "merged"))
+        self.assertEqual(offered(), "j1")
+
     def test_uncommitted_work_is_not_parked(self):
         self.first(None)
         (self.tree / "src" / "a.py").write_text("A = 3\n")
@@ -71,6 +82,19 @@ class RestoreTest(ParkCase):
         self.assertEqual(self.gate(self.tree / "src" / "a.py"), "deny")
         self.branch_off()
         self.ok(*self.hand())
+
+    def test_a_dropped_spare_with_no_failure_is_free_again(self):
+        made = json.loads(self.ok("spare", "--plugin", "foundry", "--from", "main"))
+        self.add_tree(made)
+        (self.app / f"{APP_ID}.json").write_text(json.dumps({"cliSessionId": "s1", "cwd": str(self.tree)}))
+        self.mark(made["prompt"])
+        self.ok(*self.job("started", "spare-foundry-1", "--session-id", APP_ID, "--nested-under", "lead",
+                          "--lead", "lead"))
+        self.ok(*self.job("drop", "spare-foundry-1"))
+        self.no("is dropped")
+        self.assertIn("a spare with no job", self.ok(*self.restore()))
+        self.ok(*self.hand())
+        self.assertEqual(self.gate(self.tree / "docs" / "x.md"), "pass")
 
     def test_failed_rounds_are_never_restored(self):
         self.first("drop")

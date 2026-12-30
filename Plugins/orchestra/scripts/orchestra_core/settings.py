@@ -599,6 +599,15 @@ def save(data_dir: Path, project_dir: Path | None, scope: str, values: dict, res
         from . import approvals  # late: only a gate setting is recorded
 
         with approvals.locked(data_dir) as (_, add):
+            if parsed.get("gates.budget.release_cap_usd", 0) > 0:
+                # when it was set: a budget per release with no release start counts from the first of these
+                mark = {"kind": "release_cap", "scope": scope}
+                if scope == "project":
+                    from . import autonomous
+
+                    who = autonomous._who(project_dir)
+                    mark.update(key=who[0], common=who[1], project=str(project_dir))
+                add(mark)
             for key, value in changed.items():
                 add({"kind": "setting", "key": key, "value": value[:120], "scope": scope})
     return path

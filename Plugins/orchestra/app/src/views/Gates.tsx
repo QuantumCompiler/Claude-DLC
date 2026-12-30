@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { ActionBar, Badge, Banner, Button, Card, CollapsibleSection, Mono, PageHeader, Progress, ProjectName, Segmented, TextField, Toggle } from '@ink/react'
 import type { SegmentedOption } from '@ink/react'
 import { get, post } from '../api'
-import { Project, usePoll } from '../lib'
+import { money, Project, usePoll, when } from '../lib'
 import { Autonomous, MARK } from '../marked'
 import s from './Gates.module.css'
 
@@ -313,6 +313,49 @@ function AutonomousGates() {
   )
 }
 
+type Release = {
+  release?: string | null
+  since?: string
+  total_usd?: string | null
+  counted_usd?: string
+  problem?: string
+  unread?: number
+  not_counted?: string
+}
+
+/** What the current release has cost, against the budget per release chosen (saved or not). */
+function ReleaseCost({ chosen }: { chosen: number }) {
+  const cost = usePoll<Release>('api/gates/release', 60000)
+  const d = cost.data
+  if (!d) {
+    return (
+      <div className={s.release}>
+        {cost.error ? <Banner tone="bad">Could not read the release's cost: {cost.error}</Banner> : <Progress label="Reading this release's cost…" />}
+      </div>
+    )
+  }
+  if (d.since === undefined) return null // no project here
+  const name = d.release ? `Release ${d.release}` : 'This release'
+  if (d.problem || d.unread) {
+    const why = d.problem || `${d.unread} session${d.unread === 1 ? '' : 's'} could not be read; ${money(d.counted_usd)} could be counted`
+    return (
+      <div className={s.release}>
+        <Banner tone="bad">{name}: the cost cannot be read ({why}). A budget counts that as reached.</Banner>
+      </div>
+    )
+  }
+  if (!d.since) {
+    return <p className={`${s.release} ${s.dim}`}>No release start on record: a budget per release counts from when you set it.</p>
+  }
+  return (
+    <div className={`${s.release} ${s.row}`}>
+      <span>{name} has cost <strong>{money(d.total_usd)}</strong> since {when(d.since)}.</span>
+      {chosen > 0 && Number(d.total_usd) >= chosen && <Badge tone="warn">would be reached already</Badge>}
+      <span className={s.dim}>{d.not_counted}</span>
+    </div>
+  )
+}
+
 export function Gates() {
   const thisProject = useContext(Autonomous).here ? 'This project · Autonomous' : 'This project'
   const [described, setDescribed] = useState<Described | null>(null)
@@ -565,6 +608,7 @@ export function Gates() {
           </div>
         )}
         {g.opens && (value === 'off' || value === 'warn') && <p className={s.opens}>{g.opens}</p>}
+        {g.id === 'budget' && <ReleaseCost key={epoch} chosen={Number(read('gates.budget.release_cap_usd'))} />}
         {settingsOf(g)}
       </article>
     )
