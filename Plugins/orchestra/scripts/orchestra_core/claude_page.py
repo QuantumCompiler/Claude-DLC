@@ -68,37 +68,70 @@ def _jobs(data_dir: Path, key: str) -> tuple[list, bool]:
     return found, whole
 
 
-def _named(name) -> str:
-    """A job's name as the page shows it; a bare ticket number says it is one."""
-    number = re.fullmatch(r"\s*#?(\d+)\s*", str(name))
-    return clean(f"ticket {number.group(1)}" if number else name, "unnamed job")
+def _title(root, number: str) -> str:
+    """The title in the project's ticket file of this number, "" when there is none to read. The queue is the folder
+    Charter's atlas.json names, else docs/queue, else the project's own."""
+    if root is None:
+        return ""
+    queues = ["docs/queue", "."]
+    try:
+        named = json.loads((root / ".claude" / "charter" / "atlas.json").read_text())["source"]["dir"]
+        if isinstance(named, str):
+            queues.insert(0, named)
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    for queue in dict.fromkeys(queues):
+        for name in dict.fromkeys((number, number.zfill(3))):
+            try:
+                file = (root / queue / "tickets" / f"{name}.md").resolve()
+                if not file.is_relative_to(root):
+                    continue
+                text = file.read_text(encoding="utf-8")
+            except (OSError, ValueError):
+                continue
+            front = text[3:].split("\n---", 1)[0] if text.startswith("---") else ""
+            found = re.search(r"(?m)^title:[ \t]*(\S.*)$", front)
+            title = found.group(1).strip() if found else ""
+            if len(title) > 1 and title[0] == title[-1] and title[0] in "\"'":
+                title = title[1:-1].replace('\\"', '"')
+            return title
+    return ""
 
 
-def _job_name(plugin: str, job: dict) -> str:
-    return _named(nest_tree._row(plugin, job, "", None)["name"])
+def _named(root, name) -> str:
+    """A job's name as the page shows it. Where it is only a ticket's number: the ticket's title, else "ticket N"."""
+    number = re.fullmatch(r"\s*(?:ticket\s+)?#?(\d{1,9})\s*", str(name), re.I)
+    if not number:
+        return clean(name, "unnamed job")
+    return clean(_title(root, number.group(1)), "") or clean(f"ticket {number.group(1)}", "unnamed job")
 
 
-def _work(data_dir: Path, key: str, waiting_tickets: list) -> dict:
+def _job_name(root, plugin: str, job: dict) -> str:
+    return _named(root, nest_tree._row(plugin, job, "", None)["name"])
+
+
+def _work(data_dir: Path, key: str, root, waiting_tickets: list) -> dict:
     """{now, waiting, finished, unreadable}: the project's jobs by name."""
     jobs, whole = _jobs(data_dir, key)
     live = nest_tree.live(data_dir, key)
-    now = [{"name": _named(row["name"]),"plugin": clean(row["plugin"], "plugin"),
+    now = [{"name": _named(root, row["name"]), "plugin": clean(row["plugin"], "plugin"),
             "doing": DOING.get(row["doing"], "not known")} for row in live["jobs"]]
     working = {(row["plugin"], row["name"]) for row in now}
     latest: dict = {}
     for plugin, job in jobs:
         latest[plugin] = max(latest.get(plugin, 0), job["batch"])
-    waiting = [{"name": clean(f"ticket {one['ticket']}", "a ticket"), "note": one["note"]} for one in waiting_tickets]
+    waiting = [{"name": _named(root, one["ticket"]) if re.fullmatch(r"#?\d{1,9}", one["ticket"])
+                else clean(f"ticket {one['ticket']}", "a ticket"), "note": one["note"]} for one in waiting_tickets]
     for plugin, job in jobs:
         if job["batch"] != latest[plugin] or job["state"] not in ("todo", "running"):
             continue
-        name = _job_name(plugin, job)
+        name = _job_name(root, plugin, job)
         if (clean(plugin, "plugin"), name) not in working:
-            note = "paused" if job.get("paused") else "waiting" if job["state"] == "todo" else "not active"
+            note = "paused" if job.get("paused") else "" if job["state"] == "todo" else "not active"
             waiting.append({"name": name, "note": note})
     done = sorted(((progress._finished_at(job), plugin, job["id"], job) for plugin, job in jobs
                    if job["state"] == "done"), key=lambda one: one[:3], reverse=True)
-    finished = [{"name": _job_name(plugin, job)} for _, plugin, _, job in done[:FINISHED_MOST]]
+    finished = [{"name": _job_name(root, plugin, job)} for _, plugin, _, job in done[:FINISHED_MOST]]
     return {"now": now[:ROWS_MOST], "now_more": max(0, len(now) - ROWS_MOST), "waiting": waiting[:ROWS_MOST],
             "waiting_more": max(0, len(waiting) - ROWS_MOST), "finished": finished,
             "unreadable": not whole or live["state"] != "ok"}
@@ -163,12 +196,37 @@ def _waiting_tickets(data_dir: Path) -> dict:
     return out
 
 
-def _project(data_dir: Path, row: dict, tickets: dict) -> dict:
+def _mains(paths: list) -> list:
+    """The resolved main folders of these recorded folders that are on disk: a worktree counts as its repository's."""
+    found = []
+    for path in paths:
+        if not Path(path).is_dir():
+            continue
+        info = pkey.identify(path)
+        common = Path(info.get("common_dir") or "")
+        main = common.parent if common.name == ".git" and common.parent.is_dir() else Path(info.get("path") or path)
+        found.append(main.resolve())
+    return list(dict.fromkeys(found))
+
+
+def _holds_another(key: str, mains: dict) -> bool:
+    """Whether a folder of this project is a proper ancestor of another recorded project's: a folder of projects."""
+    return any(mine in theirs.parents for other, folders in mains.items() if other != key
+               for theirs in folders for mine in mains[key])
+
+
+def _quiet(p: dict) -> bool:
+    """Nothing to show: no work of any kind, not autonomous, nothing unreadable and nothing spent."""
+    if p["now"] or p["waiting"] or p["finished"] or p["autonomous"] or p["unreadable"] or p["spending"] is None:
+        return False
+    return p["spending"]["spent"] in ("", "$0", "not counted yet")
+
+
+def _project(data_dir: Path, row: dict, mains: list, tickets: dict) -> dict:
     folder = next((p for p in row["paths"] if Path(p).is_dir()), "")
-    name = "unnamed project" if row["name"] == row["key"] else clean(row["name"], "unnamed project")
-    out = {"name": name, "autonomous": False, "spending": None, "gates": [], "atlas": _atlas(row["paths"], row["plugins"])}
+    out = {"name": clean(mains[0].name, "unnamed project"),"autonomous": False, "spending": None, "gates": [], "atlas": _atlas(row["paths"], row["plugins"])}
     mine = [one for path in dict.fromkeys(str(Path(p).resolve()) for p in row["paths"]) for one in tickets.get(path, [])]
-    out.update(_work(data_dir, row["key"], mine))
+    out.update(_work(data_dir, row["key"], mains[0], mine))
     if folder:
         try:
             values = cfg.load(data_dir, Path(folder))["values"]
@@ -204,15 +262,19 @@ def _plugins() -> list:
 
 
 def collect(data_dir) -> dict:
-    """{stopped, projects, projects_more, plugins}: everything the page says, in a stable order."""
+    """{stopped, projects, projects_more, projects_quiet, plugins}: everything the page says, in a stable order."""
     data_dir = Path(data_dir)
-    rows = [r for r in hub.projects(pkey.hub_root(data_dir), only=None)
-            if not r["hidden"] and any(Path(p).is_dir() for p in r["paths"])]  # not one whose folders are all gone
-    rows.sort(key=lambda r: (str(r["name"]).casefold(), r["key"]))
+    rows = hub.projects(pkey.hub_root(data_dir), only=None)
+    mains = {r["key"]: _mains(r["paths"]) for r in rows}
     tickets = _waiting_tickets(data_dir)
+    found = [(r["key"], _project(data_dir, r, mains[r["key"]], tickets)) for r in rows
+             if not r["hidden"] and mains[r["key"]] and not _holds_another(r["key"], mains)]
+    shown = sorted((one for one in found if not _quiet(one[1])),
+                   key=lambda one: (not one[1]["now"], one[1]["name"].casefold(), one[0]))
     return {"stopped": bool(stop_all.state(data_dir)["stopped"]),
-            "projects": [_project(data_dir, row, tickets) for row in rows[:PROJECTS_MOST]],
-            "projects_more": max(0, len(rows) - PROJECTS_MOST), "plugins": _plugins()}
+            "projects": [project for _, project in shown[:PROJECTS_MOST]],
+            "projects_more": max(0, len(shown) - PROJECTS_MOST), "projects_quiet": len(found) - len(shown),
+            "plugins": _plugins()}
 
 
 # ------------------------------------------------------------------ the page
@@ -320,8 +382,12 @@ def render(page: dict, updated: datetime) -> str:
     aside."""
     stamp = updated.astimezone(timezone.utc)
     cards = "".join(_card(p) for p in page["projects"])
-    projects = f'<div class="grid">{cards}</div>' if cards else '<p class="note">No projects are recorded yet.</p>'
+    quiet = int(page["projects_quiet"])
+    none = "" if quiet else '<p class="note">No projects are recorded yet.</p>'
+    projects = f'<div class="grid">{cards}</div>' if cards else none
     more = f'<p class="dim">{int(page["projects_more"])} more projects are not shown.</p>' if page["projects_more"] else ""
+    if quiet:
+        more += f'<p class="dim">{quiet} quiet project{"" if quiet == 1 else "s"} not shown.</p>'
     plugins = _list([f'{_e(one["name"])} <span class="dim">{_e(one["version"])}{"" if one["on"] else ", off"}</span>'
                      for one in page["plugins"]], "None found.")
     stopped = '<p class="stop">Stop everything is on. Resume on your Mac.</p>' if page["stopped"] else ""

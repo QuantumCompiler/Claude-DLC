@@ -10,7 +10,7 @@ import unittest
 from datetime import datetime, timezone
 from unittest import mock
 
-from test_autonomous import Case
+from test_autonomous import Case, git
 
 import orchestra  # noqa: E402  (test_autonomous puts the scripts on the path)
 from orchestra_core import aside, claude_page, project_key  # noqa: E402
@@ -35,8 +35,13 @@ class Page(Case):
         self.info = project_key.identify(self.repo)
         project_key.register(self.hub, "orchestra", self.info)
 
-    def jobs(self, *jobs):
-        path = self.data / "leads" / self.info["key"] / "foundry" / "jobs.jsonl"
+    def record(self, folder):
+        info = project_key.identify(folder)
+        project_key.register(self.hub, "orchestra", info)
+        return info
+
+    def jobs(self, *jobs, info=None):
+        path = self.data / "leads" / (info or self.info)["key"] / "foundry" / "jobs.jsonl"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("".join(json.dumps({"batch": 1, "drafters": [], **job}) + "\n" for job in jobs))
 
@@ -57,7 +62,7 @@ class Page(Case):
         aside._append(self.data, self.repo, {"ticket": "7", "reason": "waits", "needs": "secret need words",
                                              "session": "secret-session"})
         page = claude_page.collect(self.data)
-        self.assertEqual(set(page), {"stopped", "projects", "projects_more", "plugins"})
+        self.assertEqual(set(page), {"stopped", "projects", "projects_more", "projects_quiet", "plugins"})
         [project] = page["projects"]
         self.assertEqual(set(project), {"name", "autonomous", "spending", "gates", "atlas", "now", "now_more",
                                         "waiting", "waiting_more", "finished", "unreadable"})
@@ -112,6 +117,7 @@ class Page(Case):
 
     def test_building_writes_no_record(self):
         self.register()
+        self.jobs({"id": "a", "state": "todo", "name": "Search"})
         self.save(**{"gates.budget.release_cap_usd": "5"})
         before = self.files()
         self.build()
@@ -120,6 +126,7 @@ class Page(Case):
 
     def test_the_atlas_link_is_a_claude_address_only(self):
         self.register()
+        self.jobs({"id": "a", "state": "todo", "name": "Search"})
         config = self.repo / ".claude" / "charter" / "atlas.json"
         config.parent.mkdir(parents=True)
         config.write_text(json.dumps({"artifact": {"url": "https://claude.ai/artifact/abcdefgh12345678"}}))
@@ -143,16 +150,18 @@ class Page(Case):
 
     def test_a_project_with_no_folder_left_is_left_out(self):
         self.register()
+        self.jobs({"id": "a", "state": "todo", "name": "Search"})
         gone = self.make_repo("gone")
-        project_key.register(self.hub, "orchestra", project_key.identify(gone))
+        self.jobs({"id": "a", "state": "todo", "name": "Search"}, info=self.record(gone))
         self.assertEqual(len(claude_page.collect(self.data)["projects"]), 2)
         shutil.rmtree(gone)
         self.assertEqual([p["name"] for p in claude_page.collect(self.data)["projects"]], ["repo"])
 
     def test_only_gates_that_are_not_off_are_listed(self):
         self.register()
+        self.jobs({"id": "a", "state": "todo", "name": "Search"})
         page = claude_page.collect(self.data)
-        gate = lambda name, state: {"name": name, "state": state}
+        gate =lambda name, state: {"name": name, "state": state}
         page["projects"][0]["gates"] = [gate("Budget", "Ask"), gate("Scope", "Off"), gate("Config", "Off")]
         text = claude_page.render(page, FIRST)
         self.assertIn("Budget: Ask", text)
@@ -177,6 +186,58 @@ class Page(Case):
             found = {"release": None, "since": "2026-01-01T00:00:00Z", "problem": "", "total_usd": total}
             with mock.patch.object(claude_page.release_budget, "figures", lambda *a, **k: found):
                 self.assertEqual("Over the limit" in self.build()[1], said, total)
+
+    def test_a_folder_of_projects_is_left_out_but_not_for_its_own_worktrees(self):
+        self.register()
+        self.jobs({"id": "a", "state": "todo", "name": "Search"})
+        tree = self.repo / "trees" / "one"
+        git(self.repo, "worktree", "add", "-q", "-b", "one", str(tree))
+        self.record(tree)
+        self.assertEqual([p["name"] for p in claude_page.collect(self.data)["projects"]], ["repo"])
+        parent = self.record(self.base)  # holds the repository
+        self.jobs({"id": "a", "state": "todo", "name": "Search"}, info=parent)
+        page = claude_page.collect(self.data)
+        self.assertEqual([p["name"] for p in page["projects"]], ["repo"])
+        self.assertEqual(page["projects_quiet"], 0)
+
+    def test_quiet_projects_are_counted_not_listed(self):
+        self.register()
+        self.assertIn("1 quiet project not shown", self.build()[1])
+        self.record(self.make_repo("second"))
+        _, text = self.build()
+        self.assertIn("2 quiet projects not shown", text)
+        self.assertNotIn("No projects are recorded yet.", text)
+
+    def test_a_project_that_has_spent_is_not_quiet(self):
+        self.register()
+        self.save(**{"gates.budget.release_cap_usd": "5"})
+        for total, shown in (("0", 0), ("0.2", 1), (None, 1)):
+            found = {"release": None, "since": "2026-01-01T00:00:00Z", "problem": "", "total_usd": total}
+            with mock.patch.object(claude_page.release_budget, "figures", lambda *a, **k: found):
+                self.assertEqual(len(claude_page.collect(self.data)["projects"]), shown, total)
+
+    def test_folder_names_as_written_and_work_now_comes_first(self):
+        for name, state in (("beta", "todo"), ("Alpha-App", "todo"), ("zeta", "running")):
+            info = self.record(self.make_repo(name))
+            self.jobs({"id": "a", "state": state, "name": "Search"}, info=info)
+        self.assertEqual([p["name"] for p in claude_page.collect(self.data)["projects"]],
+                         ["zeta", "Alpha-App", "beta"])
+
+    def test_a_ticket_number_shows_the_tickets_title(self):
+        self.register()
+        tickets = self.repo / "docs" / "queue" / "tickets"
+        tickets.mkdir(parents=True)
+        for number, title in (("048", '"Add a tab bar"'), ("49", "Sign out"), ("50", "Fix /Users/someone/work")):
+            (tickets / f"{number}.md").write_text(f"---\nnumber: {number}\ntitle: {title}\n---\nbody\n")
+        self.jobs({"id": "48", "state": "running"}, {"id": "a", "state": "done", "ticket": "49", "done_at": 1},
+                  {"id": "50", "state": "todo"})
+        aside._append(self.data, self.repo, {"ticket": "49", "reason": "waits"})
+        before = self.files()
+        [project] = claude_page.collect(self.data)["projects"]
+        self.assertEqual([row["name"] for row in project["now"]], ["Add a tab bar"])
+        self.assertEqual([row["name"] for row in project["waiting"]], ["Sign out", "ticket 50"])
+        self.assertEqual([row["name"] for row in project["finished"]], ["Sign out"])
+        self.assertEqual(self.files(), before)
 
     def test_the_command_says_whether_to_publish(self):
         for expected in ("changed, publish it", "nothing but the time changed"):
