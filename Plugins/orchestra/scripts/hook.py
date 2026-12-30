@@ -837,11 +837,22 @@ def _stop_holds(ctx: Ctx) -> bool:
 def end_turn(ctx: Ctx) -> None:
     """Stop: the session ends its turn. One that does so while stopped is kept, to be told to go on after Resume."""
     release_session(ctx)
+    held = False
     try:
-        if _stop_holds(ctx):
+        held = _stop_holds(ctx)
+        if held:
             stop_all.note_held(ctx.data_dir, ctx.session, str(ctx.project), "ended")
     except Exception:
         _log_error("stop held")
+    if held or not ctx.settings.get("enabled"):
+        return
+    try:  # a question for the user that stands only in the reply; any error lets the turn end
+        from orchestra_core import asking
+        reason = asking.send_back(ctx.data_dir, ctx.project, ctx.payload)
+        if reason:
+            print(json.dumps({"decision": "block", "reason": reason}))
+    except Exception:
+        _log_error("stop question")
 
 
 def _resumed(ctx: Ctx) -> str:

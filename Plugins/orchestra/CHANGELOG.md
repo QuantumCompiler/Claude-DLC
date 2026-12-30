@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.139.0
+
+- A Conductor's question to you comes through the question tool. A Conductor whose turn ends with something waiting
+  for your decision, and no question asked with the tool, is sent back once to ask it. A Lead or Drafter that asks you
+  in text is told where the question goes. No gate or permission changes, and other sessions are untouched.
+
 ## 0.138.0
 
 - One pull request per release is the default for a conducted project.
