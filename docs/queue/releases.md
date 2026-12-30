@@ -120,6 +120,18 @@ state: shipped
 
 After 1.0: web pages with Playwright (124), an XCUITest export (125), and what the first run on a real app showed (137 to 142). QA stays off in other projects until those are done (the user, 2026-12-28).
 
+## Foundry QA 1.2
+
+state: open
+
+A library for QA's tests: saved, listed and run again with no model (144, 145), a Tests page (146), a copy in the project (147) and a place in a build (148). The user chose "Foundry + project copy" (2026-12-30).
+
+## Foundry QA 1.3
+
+state: open
+
+What the second run on a real app showed: two screens side by side on an open Duo (149), one screen counted many times (150) and broken labels not judged (151).
+
 ## Foundry Pentest 1.0
 
 state: open
