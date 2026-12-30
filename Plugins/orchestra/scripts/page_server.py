@@ -41,6 +41,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import orchestra  # noqa: E402
 from orchestra_core import approvals, approve, discovery, flavor, gates, hub, ledger, phone, views  # noqa: E402  (orchestra_core puts vendor/ink-server on sys.path)
 from orchestra_core import address  # noqa: E402
+from orchestra_core import home_icon, qr  # noqa: E402
 from orchestra_core import autonomous_page, stop_all  # noqa: E402
 from orchestra_core import nest_tree  # noqa: E402
 from orchestra_core import plugin_page  # noqa: E402
@@ -157,14 +158,18 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
         _json = ink_http.Handler.json
 
         def _local_name(self) -> bool:
-            return self.host() in [f'{name}:{port_box[0]}' for name in hosts]
+            """Whether a phone's request names this Mac: by its names on this network, or its own on Tailscale."""
+            if self.host() in [f'{name}:{port_box[0]}' for name in hosts]:
+                return True
+            return self.host() in [f'{name}:{port_box[0]}' for name in phone.anywhere(data_dir)]
 
         def _signed_in(self) -> bool:
             return phone.signed_in(data_dir, self.cookie('orchestra'))
 
         def _sign_in_page(self, message: str, code: int = 200):
             self._send(code, phone.SIGN_IN.replace('__MESSAGE__', message).encode(), 'text/html; charset=utf-8',
-                       "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'")
+                       "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; "
+                       "frame-ancestors 'none'")
 
         def _sign_in(self):
             n = int(self.headers.get('Content-Length') or 0)
@@ -250,7 +255,14 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 on, fixed = phone.wanted(data_dir)
                 if not on:
                     return None
-                return {'urls': [f'http://{name}:{fixed}' for name in phone.names()], 'code': phone.secret(data_dir)['code']}
+                urls = [f'http://{name}:{fixed}' for name in phone.names()]
+                away = phone.anywhere_url(data_dir, fixed)
+                shown = away or (urls[0] if urls else '')
+                try:
+                    picture = qr.data_url(shown) if shown else ''  # the address only, never the code
+                except ValueError:  # too long for one
+                    picture = ''
+                return {'urls': urls, 'anywhere': away, 'qr': picture, 'code': phone.secret(data_dir)['code']}
 
             def one(name):
                 return (query.get(name) or [''])[0]
@@ -385,6 +397,8 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
             """The built page, with `key` for it to use (and keep, with `keep`), and a link to custom.css after the
             built-in styles when the file exists."""
             text = page.replace('__TOKEN__', key).replace('__KEEP__', '1' if keep else '')
+            if remote:
+                text = text.replace('</head>', phone.HOME_HEAD + '</head>', 1)
             return ink_http.with_custom_css(text, self._custom_css() is not None, CUSTOM_CSS).encode()
 
         def _plugin(self, method: str):
@@ -448,6 +462,9 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
             return self._guarded(self._post)
 
         def _get(self):
+            # iOS asks for the home screen picture without the cookie: the one fixed picture, to this Mac's names only
+            if remote and urlparse(self.path).path in phone.ICON_PATHS and self._local_name():
+                return self._send(200, home_icon.png(), ASSET_TYPES['.png'])
             if urlparse(self.path).path.startswith('/p/'):
                 return self._plugin('GET')
             if remote and self._local_name() and (urlparse(self.path).path == '/signin'

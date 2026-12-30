@@ -36,7 +36,8 @@ class Case(unittest.TestCase):
         self.data = self.base / "data"
         self.data.mkdir()
         self.repo = self.make_repo("repo")
-        for patch in (mock.patch.dict(os.environ, {"ORCHESTRA": "", "ORCHESTRA_GATES": "", "CLAUDE_HUB_DIR": ""}),
+        for patch in (mock.patch.dict(os.environ, {"ORCHESTRA": "", "ORCHESTRA_GATES": "", "CLAUDE_HUB_DIR": "",
+                                                  "ORCHESTRA_TAILSCALE": "off"}),
                       mock.patch.dict(notices.found, clear=True),
                       mock.patch.object(provenance, "refusal", lambda how: None)):
             patch.start()
