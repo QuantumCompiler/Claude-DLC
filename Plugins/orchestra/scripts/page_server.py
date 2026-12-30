@@ -46,6 +46,7 @@ from orchestra_core import nest_tree  # noqa: E402
 from orchestra_core import plugin_page  # noqa: E402
 from orchestra_core import project_key as pkey  # noqa: E402
 from orchestra_core import provenance  # noqa: E402
+from orchestra_core import release_budget  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 from ink_server import http as ink_http  # noqa: E402
 
@@ -285,6 +286,12 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                      'session': str(e.get('session', ''))[:8]}
                     for e in reversed(lines[-limit:]) if isinstance(e, dict)]}
 
+            def release_view():
+                if not project:
+                    return {}
+                cap = cfg.load(data_dir, project)['values'].get('gates.budget.release_cap_usd', 0)
+                return release_budget.shown(data_dir, project, cap if type(cap) is int and cap > 0 else 0)
+
             def plan_limits_view():
                 try:
                     minutes = cfg.load(data_dir, project)['values'].get('gates.plan_limit.stale_minutes', 15)
@@ -303,6 +310,7 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
             only = one('project') or None
             makers = {
                 '/api/gates/log': gate_log,
+                '/api/gates/release': release_view,
                 '/api/approvals': lambda: approvals.listing(data_dir),
                 '/api/hub': hub_view,
                 '/api/autonomous': lambda: autonomous_page.page(data_dir, remote),

@@ -7,7 +7,7 @@
     },
     "gates.budget.release_cap_usd": {
       "default": 0,
-      "comment": "Budget per release, in whole dollars; 0 is none. With Autonomous Mode off, no new step starts once the release has cost this much, and you are asked, whatever the Budget gate's mode (at Block no yes lifts it); with the mode on its own release limit applies. Not counted: sessions working in folders outside the repository and its worktrees, unless a jobs file names them. With no release started, everything on record for the project is counted."
+      "comment": "Budget per release, in whole dollars; 0 is none. With Autonomous Mode off, no new step starts once the release has cost this much, and you are asked, whatever the Budget gate's mode (at Block no yes lifts it); with the mode on its own release limit applies. Not counted: sessions working in folders outside the repository and its worktrees, unless a jobs file names them. With no release start on record, it counts from when the cap was set. You are told at 70 and 90 percent."
     },
     "enabled": {
       "default": true,

@@ -40,6 +40,7 @@
 .src { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ink-space-2); color: var(--ink-text-faint); font-size: var(--ink-text-s); }
 .opens { grid-column: 1 / -1; padding: var(--ink-space-2) var(--ink-space-3); border-radius: var(--ink-radius-s); background: var(--ink-bad-soft); }
 
+.release { grid-column: 1 / -1; }
 .fold { grid-column: 1 / -1; }
 .fold section, .record section { margin-bottom: 0; }
 .fold h2 { font-size: var(--ink-text-m); font-weight: var(--ink-weight-regular); color: var(--ink-text-dim); }

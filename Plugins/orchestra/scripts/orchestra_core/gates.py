@@ -692,9 +692,65 @@ def _set_aside(path: str, data_dir: Path) -> bool:
     return os.path.basename(path) == "aside.jsonl" and os.path.dirname(os.path.dirname(path)) == leads
 
 
+_CAP_KEY = "gates.budget.release_cap_usd"
+
+
+def _cap_changes(event: dict) -> list[str]:
+    """The steps of a command that set or reset the budget per release through `orchestra.py settings`. A command
+    that reads the settings or only names the key is none."""
+    if event["tool"] != "Bash":
+        return []
+    command = scrub_text(str(event["input"].get("command", "")).replace("\\\n", " "))
+    for shell_string in re.finditer(r"\b(?:bash|sh|zsh|dash)\s+(?:-\w+\s+)*-c\s+(['\"])(.*?)\1", command, re.S):
+        command += "\n" + shell_string.group(2)
+    found = []
+    for segment in _SEGMENTS.split(command):
+        words = _tokens(segment)
+        if "settings" not in words:
+            continue
+        at = words.index("settings")
+        if not any("orchestra.py" in w or w.startswith("$") for w in words[:at]):
+            continue
+        rest = words[at + 1:]
+        for number, word in enumerate(rest):
+            flag, equals, value = word.partition("=")
+            if not equals:
+                value = rest[number + 1] if number + 1 < len(rest) else ""
+            # argparse takes a flag's unambiguous beginning
+            sets = len(flag) >= 4 and "--set".startswith(flag) and value.partition("=")[0].strip() == _CAP_KEY
+            resets = len(flag) >= 3 and "--reset".startswith(flag) and value == _CAP_KEY
+            if sets or resets:
+                found.append(" ".join(words))
+                break
+    return found
+
+
+def _holds_cap(path: str, event: dict) -> bool:
+    """Whether a written real path is a project's settings file that holds the budget per release, or the call's new
+    text names it."""
+    if os.path.basename(path) != "orchestra.json" or os.path.basename(os.path.dirname(path)) != ".claude":
+        return False
+    data = event["input"]
+    if event["tool"] == "Bash":
+        new = [data.get("command")]
+    else:
+        edits = data.get("edits")
+        new = [data.get("content"), data.get("new_string"),
+               *(e.get("new_string") for e in (edits if isinstance(edits, list) else []) if isinstance(e, dict))]
+    if any(_CAP_KEY in str(text) for text in new if text):
+        return True
+    try:
+        return _CAP_KEY in Path(path).read_text(encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        return False
+    except OSError:  # what cannot be read asks
+        return True
+
+
 def _guard(event: dict, ctx, cwd) -> Decision | None:
     """A write into the record of yeses or the gates' own files is refused; one to Orchestra's settings or to the
-    running plugin's files is asked about."""
+    running plugin's files, and a change of the budget per release (by command or in a project's settings file), is
+    asked about."""
     written = _written(event, cwd)
     data_dir = Path(ctx.data_dir)
     if any(_within(p, data_dir / "approvals") or _within(p, data_dir / "gates")
@@ -705,13 +761,15 @@ def _guard(event: dict, ctx, cwd) -> Decision | None:
         return Decision("deny", "only Orchestra writes the list of set-aside tickets: use `autonomous aside add` or "
                         "`aside clear`", "conductor", [], "config", _ident("guard", _subject(event)))
     hit = [p for p in written if p == os.path.realpath(data_dir / "settings.json") or _within(p, PLUGIN_FOLDER)]
-    if not hit:
+    changes = [p for p in written if _holds_cap(p, event)] + _cap_changes(event)
+    if not (hit or changes):
         return None
-    ident = _ident("config", "guard " + " ".join(hit))
+    ident = _ident("config", "guard " + " ".join(hit + changes))
     if _take_approval(ctx, ident):
         return None
-    return Decision("ask", f"{', '.join(hit)} decides what Orchestra's gates do; ask before changing it",
-                    "conductor", ["make the change", "do not change it"], "config", ident)
+    reason = (f"{', '.join(hit)} decides what Orchestra's gates do; ask before changing it" if hit
+              else "changing the budget per release asks first")
+    return Decision("ask", reason, "conductor", ["make the change", "do not change it"], "config", ident)
 
 
 def _config_targets(event: dict, ctx) -> list[str]:
@@ -1542,6 +1600,32 @@ def _not_counted() -> str:
         return ""
 
 
+def _release_notice(ctx, found: dict) -> None:
+    """One notice at 70 and one at 90 percent of a budget per release, once each per release. It stops nothing."""
+    if not getattr(ctx, "tells", True):  # a command's check: nothing would show the notice, so it is not used up
+        return
+    try:
+        limit = found["limit_usd"]
+        spent = float(found["counted_usd"])
+        reached = [p for p in (70, 90) if limit and spent * 100 >= limit * p]
+        folder = Path(ctx.data_dir) / "gates"
+        folder.mkdir(parents=True, exist_ok=True)
+        new = []
+        for percent in reached:
+            ident = _ident("release-notice", f"{ctx.project}\0{found['since']}\0{percent}")
+            try:
+                (folder / f"release-notice-{ident}").open("x").close()
+            except FileExistsError:
+                continue
+            new.append(percent)
+        if new:
+            _sibling("notices").add(f"release-budget:{new[-1]}",
+                                    f"Orchestra: this release has cost ${spent:.2f}, over {new[-1]}% of its "
+                                    f"${limit} budget. Nothing is stopped.")
+    except Exception:
+        _sibling("notices").add("failed:release-notice", "Orchestra could not check the release budget's notices.")
+
+
 def release_check(what: str, ctx) -> Decision:
     """The release's cost against Autonomous Mode's limit, before `what` starts. At the limit, or with a cost that
     cannot be read: the spending stop ticked asks (a Budget gate at Block blocks), unticked logs and goes on. With the
@@ -1556,6 +1640,8 @@ def release_check(what: str, ctx) -> Decision:
         mod = _sibling("release_budget")
         found = mod.figures(ctx.data_dir, ctx.project, None if on else cap)
         if not found["at_limit"]:
+            if not on:
+                _release_notice(ctx, found)
             return Decision(gate="budget")
         said, start, limit = mod.words(found), found["since"], found["limit_usd"]
     except Exception as exc:  # what cannot be read asks
@@ -1570,8 +1656,7 @@ def release_check(what: str, ctx) -> Decision:
               f"--name <name>`) or leave it")
     if not on:
         reason = (f"budget per release: {said}, so {what} does not start by itself; work already running finishes. "
-                  f"{_not_counted()} The user can raise gates.budget.release_cap_usd, start a new release (`{command} "
-                  "release start --name <name>`) or leave it")
+                  f"{_not_counted()} The user can raise gates.budget.release_cap_usd or leave it")
     if action == "warn":
         reason = f"release limit: {said}; the spending stop is unticked, so {what} starts"
     elif action == "ask" and _take_approval(ctx, ident):
@@ -1586,7 +1671,7 @@ def release_stop(data_dir, project, settings: dict, what: str, session: str = ""
     if switched_off(settings) or not (_sibling("stops").on(settings) or _release_cap(settings)):
         return ""
     ctx = argparse.Namespace(settings=settings, data_dir=Path(data_dir), project=Path(project),
-                             session=session or "unknown", nested=False)
+                             session=session or "unknown", nested=False, tells=False)
     decision = release_check(what, ctx)
     try:
         record(decision, {"tool": "start", "input": {"command": what}}, ctx)
