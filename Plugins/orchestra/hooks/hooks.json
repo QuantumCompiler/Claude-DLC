@@ -116,7 +116,7 @@
         ]
       },
       {
-        "matcher": "mcp__.*|AskUserQuestion",
+        "matcher": "mcp__.*|AskUserQuestion|SendMessage|ScheduleWakeup|CronCreate|RemoteTrigger",
         "hooks": [
           {
             "type": "command",

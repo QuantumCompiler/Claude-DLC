@@ -9,11 +9,11 @@ import s from './Autonomous.module.css'
 type Words = { send?: string; command?: string }
 type Release = {
   release: string | null; since: string; ticked: boolean; limit_usd: number; total_usd: string | null
-  counted_usd: string; at_limit: boolean; problem: string
+  counted_usd: string; at_limit: boolean; problem: string; not_counted: string
 }
 type Project = {
   key: string; name: string; path: string; on: boolean; trusted: boolean; stops: string[]; limit_usd: number
-  release: Release | null
+  release: Release | null; not_held: boolean
   turn_on: (Words & { summary: string; problem: string; stops: string[]; limit_usd: number }) | null
   off: Words | null
 }
@@ -171,7 +171,8 @@ function ProjectCard({ project: p, remote }: { project: Project; remote: boolean
             : <Toggle checked={p.on} onChange={() => setOpen(v => !v)} label={p.on ? 'On' : 'Off'} />}
         </div>
         {!p.trusted && <Banner tone="warn">The record of your yeses cannot be trusted for this project, so every stop is held.</Banner>}
-        {p.release && <p>{spent(p.release)}</p>}
+        {p.not_held && <Banner tone="warn">Stop everything does not hold this project: its Claude settings switch the Orchestra plugin or its hooks off.</Banner>}
+        {p.release && <><p>{spent(p.release)}</p><p className={s.dim}>{p.release.not_counted}</p></>}
         {open && !remote && !p.on && p.turn_on && (
           <div className={s.item}>
             <strong>Turn on Autonomous Mode for {p.name}?</strong>

@@ -480,8 +480,10 @@ def _stop_reason(payload: dict):
         return None
     try:
         from orchestra_core import stop_all
+        session = payload.get("session_id")
         return stop_all.refusal(payload.get("tool_name"), payload.get("tool_input"), data,
-                                [os.environ.get("CLAUDE_PROJECT_DIR"), payload.get("cwd")])
+                                [os.environ.get("CLAUDE_PROJECT_DIR"), payload.get("cwd")],
+                                session if isinstance(session, str) else "")
     except Exception:
         return "Orchestra: Stop everything is on and this call could not be checked, so it is refused"
 

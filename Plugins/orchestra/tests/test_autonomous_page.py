@@ -85,7 +85,7 @@ class Data(PageCase):
         row = self.row(self.page())
         self.assertEqual((row["on"], row["stops"], row["limit_usd"]), (True, ["irreversible", "merging"], 50))
         self.assertEqual(sorted(row["release"]), sorted(
-            ["release", "since", "ticked", "limit_usd", "total_usd", "counted_usd", "at_limit", "problem"]))
+            ["release", "since", "ticked", "limit_usd", "total_usd", "counted_usd", "at_limit", "problem", "not_counted"]))
         self.assertIsNone(row["turn_on"])
         self.assertEqual(row["off"]["send"], autonomous_page.TURN_OFF)
 

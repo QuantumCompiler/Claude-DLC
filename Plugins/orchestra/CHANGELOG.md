@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.124.0
+
+- Stop everything also holds a job pack that has no project. A project whose Claude settings switch the Orchestra
+  plugin or its hooks off cannot be held: the Autonomous page and `autonomous stop` name it as not held.
+- The sessions that were held, or ended their turn, while stopped are kept and listed, with their session ids, when
+  you resume and by `autonomous stopped`, so that they can be told to go on.
+- At the release limit these wait too: a message to another session that gives it work, `claude` run from a shell, a
+  general-purpose sub-agent, `nest add-jobs` and a job pack's stages. `autonomous release` and the Autonomous page
+  say which sessions are not counted.
+- A session's edit or command cannot write the list of set-aside tickets; `autonomous aside add` and `aside clear`
+  still do.
+- In a project in the mode, your whole message `turn it off` or `turn off Autonomous Mode`, in a session that has
+  already answered once, is your yes to turning the mode off.
+- In a project in the mode, a session cannot put those words, as a whole prompt, or an `approve <id>` line into a
+  wakeup, a scheduled or remote task, or a new session's prompt.
+- With "can't be undone" ticked, a file tool that would write over uncommitted changes older than the session,
+  outside the session's own worktree, asks first.
+
 ## 0.123.0
 
 - The Autonomous page with no projects recorded says so and shows no Stop button; a stop in force still shows, with

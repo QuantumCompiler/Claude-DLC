@@ -253,6 +253,31 @@ def _all_drafters(folder: Path) -> list:
     return held + [one for path in sorted(folder.glob("*/spares.jsonl")) for one in unused_spares(data_dir, path)]
 
 
+def relatives(data_dir, project, own: set, bare) -> tuple:
+    """(the parents of the session known by the ids `own`, every Lead, Drafter and spare), as the project's jobs and
+    spares files name them. `bare` makes an id comparable. A Lead's parent is its Conductor, a Drafter's its Lead.
+    NestError when a file cannot be read."""
+    def ids(record: dict, *keys) -> set:
+        return {bare(record.get(key)) for key in keys} - {""}
+
+    folder = Path(data_dir) / "leads" / project_key.identify(project)["key"]
+    parents: set = set()
+    workers: set = set()
+    held = [(job, job["drafters"]) for path in sorted(folder.glob("*/jobs.jsonl")) for job in load_jobs(path)]
+    held += [(one, [one]) for path in sorted(folder.glob("*/spares.jsonl")) for one in unused_spares(data_dir, path)]
+    for record, drafters in held:
+        lead = ids(record, "lead", "lead_cli")
+        below: set = set()
+        for one in drafters:
+            below |= ids(one, "session", "cli", "marked")
+        workers |= lead | below
+        if own & lead:
+            parents |= ids(record, "conductor", "conductor_cli")
+        if own & below:
+            parents |= lead
+    return parents, workers
+
+
 def _app_state(app_id) -> str | None:
     """What the app shows of a session: "open" (it has a record), "archived" (every record of it says isArchived),
     "gone" (its `deleted_<id>` file is there and no folder holds its record). None whenever that cannot be told: every
@@ -1037,6 +1062,9 @@ class Nest:
         lead = known_by.get("lead")
         added = [{"id": entry["id"], "state": "todo", "drafters": [], **entry, **known_by, "batch": batch}
                  for entry in new]
+        stopped = self.release_stop()
+        if stopped:
+            raise NestError(f"no job was added: {stopped}")
         store.save(jobs + added)
         note = self._unnamed_note(added)
         if note:
