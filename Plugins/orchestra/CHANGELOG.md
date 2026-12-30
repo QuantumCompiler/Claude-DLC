@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.134.0
+
+- After an app update, a Lead with a free Drafter goes on taking its jobs. The limit of three on a new app version now
+  holds only session starts: a Lead tries at most three until one has worked on that version, and the refusal says so.
+
 ## 0.133.0
 
 - Sign out all phones.

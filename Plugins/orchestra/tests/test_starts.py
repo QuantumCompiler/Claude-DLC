@@ -184,32 +184,57 @@ class SayTest(NestCase):
     def attempt(self, result, turn="first turn", *more):
         self.ok("start-result", "--result", result, "--text", "said", "--turn", turn, *more)
 
-    def test_few_jobs_after_a_new_version_until_a_start_works(self):
+    FEW = "start few sessions"
+    TRIED = "a new app version: this Lead has tried 3"
+
+    def refused_draft(self, job):
+        return self.refused(*self.job("draft", job, "--area", "src", "--from", "main"))
+
+    def test_three_tries_on_a_new_version_until_a_start_works(self):
         self.attempt("started")
-        self.assertNotIn("take few jobs", self.ok("starts"))
+        self.assertNotIn(self.FEW, self.ok("starts"))
         self.version("2.0")
-        self.attempt("refused", "user message")
-        self.assertIn("take few jobs", self.ok("starts"))
         self.brief("j1", "j2", "j3", "j4")
         for job in ("j1", "j2", "j3"):
             self.draft(job)
+            self.attempt("refused", "user message")
             self.ok(*self.job("drop", job))
-        self.assertIn("take few jobs", self.refused(*self.job("draft", "j4", "--area", "src", "--from", "main")))
+        self.assertIn(self.FEW, self.ok("starts"))
+        self.assertIn('"id": "j1"', self.ok("next", "--plugin", "foundry"))  # a job is still given
+        self.assertIn(self.TRIED, self.refused_draft("j4"))
         self.attempt("started")
-        self.assertNotIn("take few jobs", self.ok("starts"))
+        self.assertNotIn(self.FEW, self.ok("starts"))
         self.draft("j4")
 
-    def test_one_start_on_a_new_version_ends_the_few_jobs_limit(self):
+    def test_jobs_done_without_a_start_do_not_count(self):
         self.attempt("started")
         self.version("2.0")
         self.brief("j1", "j2", "j3", "j4")
         for job in ("j1", "j2", "j3"):
             self.draft(job)
             self.ok(*self.job("drop", job))
-        self.assertIn("take few jobs", self.refused(*self.job("draft", "j4", "--area", "src", "--from", "main")))
-        self.attempt("started")
-        self.assertNotIn("take few jobs", self.ok("starts"))
         self.draft("j4")
+
+    def test_only_this_leads_starts_on_this_version_count(self):
+        self.attempt("started")
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "lead-cli"}):
+            for _ in range(3):
+                self.attempt("refused", "user message")  # this Lead's, on the old version
+            self.version("2.0")
+            for _ in range(3):
+                self.attempt("refused", "user message", "--session-id", "another")
+            self.brief("j1")
+            self.draft("j1")
+            for _ in range(3):
+                self.attempt("refused", "user message")
+            self.assertIn(self.TRIED, self.refused("spare", "--plugin", "foundry", "--from", "main"))
+
+    def test_an_unchanged_version_holds_no_start(self):
+        self.attempt("started")
+        for _ in range(4):
+            self.attempt("refused", "user message")
+        self.brief("j1")
+        self.draft("j1")
 
     def test_a_start_that_used_to_work(self):
         self.attempt("refused", "user message")

@@ -44,7 +44,7 @@ CONDUCTOR_MARK = "[orchestra: conductor-started session]"
 _PLUGIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,40}")
 _JOB = re.compile(r"[A-Za-z0-9_.-]{1,60}")
 _STATES = ("todo", "running", "done", "stopped")
-FEW_JOBS = 3  # the most jobs a Lead takes while a new app version has not been seen to start sessions
+FEW_JOBS = 3  # the most session starts a Lead tries while no start has worked on a new app version
 MOST_IGNORED = 20000  # the most files git ignores that a Drafter's area may hold at draft
 OUTPUT_LINES = 100  # how many of a check's last lines of output are printed
 CHECK_TIMEOUT = 1800  # seconds
@@ -994,11 +994,27 @@ class Nest:
         return 0
 
     def job_limit(self) -> tuple:
-        """(the most jobs this Lead batch takes, why)."""
+        """(the most Drafters a brief has a new Lead open, why). The jobs a Lead takes are held by nest.batch_max_jobs
+        alone."""
         most = self.values["nest.batch_max_jobs"]
         if most > FEW_JOBS and starts.changed_version(starts.load(self.data_dir), starts.app_version()):
             return FEW_JOBS, "a new app version: take few jobs"
         return most, "nest.batch_max_jobs"
+
+    def _require_starts_left(self) -> None:
+        """While no start has worked on a new app version, a Lead tries at most FEW_JOBS of them there. A Drafter it
+        already has takes a job with hand-over, which starts nothing and is not held by this."""
+        attempts, running = starts.load(self.data_dir), starts.app_version()
+        if not starts.changed_version(attempts, running):
+            return
+        version = running if running != starts.UNKNOWN or not attempts else attempts[-1].get("app")
+        own = _own_session()  # unknown: every start on this version counts
+        tried = sum(1 for a in attempts if a.get("app") == version and (not own or a.get("session") == own))
+        if tried >= FEW_JOBS:
+            free = "an unused spare" if self._strict() else "a free Drafter"
+            raise NestError(f"a new app version: this Lead has tried {tried} session starts on it and none has worked "
+                            f"there yet. A session start that works on this version lifts this; {free} still takes a "
+                            "job with hand-over")
 
     def status(self) -> int:
         values = self.values
@@ -1291,9 +1307,9 @@ class Nest:
             return 1
         todo.sort(key=lambda j: bool(j.get("parked")))  # a job set aside for another comes after the rest
         job = next((j for j in todo if j.get("ran") == batch and not j.get("parked")), todo[0])
-        limit, why = self.job_limit()
-        if _full(jobs, job, limit):
-            print(f"No next job: this Lead has taken {_taken(jobs)} jobs ({why}). Report what is left: {left}.")
+        if _full(jobs, job, self.values["nest.batch_max_jobs"]):
+            print(f"No next job: this Lead has taken {_taken(jobs)} jobs (nest.batch_max_jobs). Report what is left: "
+                  f"{left}.")
             return 1
         stopped = self.release_stop()
         if stopped:
@@ -1313,9 +1329,8 @@ class Nest:
         if job["state"] in ("done", "stopped"):
             raise NestError(f"job {job['id']} is {_state_words(job)}")
         _require_unpaused(job)
-        limit, why = self.job_limit()
-        if _full(jobs, job, limit):
-            raise NestError(f"this Lead has taken {_taken(jobs)} jobs ({why})")
+        if _full(jobs, job, self.values["nest.batch_max_jobs"]):
+            raise NestError(f"this Lead has taken {_taken(jobs)} jobs (nest.batch_max_jobs)")
         opened = [d["id"] for j in jobs for d in j["drafters"] if d["state"] == "open"]
         if len(opened) >= self.values["nest.parallel_drafters"]:
             raise NestError(f"{', '.join(opened)} is still open (nest.parallel_drafters "
@@ -1383,6 +1398,7 @@ class Nest:
         store = self.store()
         jobs, job = store.find(args.job)
         planned = self._planned(store, jobs, job)
+        self._require_starts_left()
         one, model = planned["record"], planned["model"]
         activity = one["activity"]
         prompt = "\n".join([
@@ -1411,6 +1427,7 @@ class Nest:
         most = self.values["nest.standing_drafters"]
         if len(waiting) >= most:
             raise NestError(f"{', '.join(waiting) or 'no spare'} is waiting (nest.standing_drafters {most})")
+        self._require_starts_left()
         _, main = _trees(str(self.project))
         source = self.args.source
         try:
