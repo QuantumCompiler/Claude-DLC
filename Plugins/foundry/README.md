@@ -436,6 +436,29 @@ Before the screens are revisited on other sizes and appearances, each tab and se
 looks like it buys, deletes, sends or signs out) and what it shows is revisited too, up to 12 more states. States with
 one title are named apart, by what is selected or by a number.
 
+**The saved tests.** A good run saves the criteria that passed as one replay file a ticket, in Foundry's data folder.
+`qa tests` lists every one of a project (files saved by earlier versions too): the criteria saved and left out with
+why, the commit it was saved at and its last results.
+
+```bash
+python3 scripts/qa.py tests --project <folder>                       # the list
+python3 scripts/qa.py tests run <ticket|all> --project <folder>      # run again, with no model, one after another
+python3 scripts/qa.py tests remove <ticket> --project <folder>       # asks first (--asked is the yes)
+python3 scripts/qa.py tests back <ticket> --project <folder>         # the version before; --screens for screen tests
+```
+
+A new good run keeps the version before it, and `back` swaps the two (again to undo). `remove` moves the files aside
+and `back` brings them back; nothing is deleted.
+
+**Screen tests** are listed apart. A run that goes to its end also saves the way to each screen the sweep reached (none
+with `sweep = false`), and `tests run` walks them after the ticket's criteria. Passing means only that the screen could
+be reached and showed its known elements; it is never a criterion passed. A screen is known by its headings, buttons,
+tabs and links, by label only, at most 12: no value of any element, and no label with a digit, `@` or a comma or over
+40 characters. No way is saved with a tap at a position, typing, or a button that may delete, send, pay or sign in or
+out. Each tap goes through the purchase rule, and a test file holds no allowance, launch argument or environment. A
+fail is a crash, or the heading there and another known element gone, both of two times; anything less sure is
+**could not check**.
+
 `scripts/qa.py` builds a commit in a clone outside the project, makes a simulator of its own, installs and launches the
 app, and deletes both afterwards. Only `run` calls a model.
 

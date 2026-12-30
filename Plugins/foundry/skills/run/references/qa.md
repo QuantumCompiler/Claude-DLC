@@ -26,6 +26,24 @@ The file goes to Foundry's data folder, or to `--out` outside the project (a pla
 `replay` does. Adding the file to the project's UI test target is a normal build the user asks for
 (`foundry:implement`), never part of QA: do not copy it there.
 
+**`qa tests`**: the project's saved tests, with no model and no cost:
+
+```bash
+CLAUDE_PLUGIN_DATA="<data>" python3 "<root>/scripts/qa.py" tests --project <folder>
+CLAUDE_PLUGIN_DATA="<data>" python3 "<root>/scripts/qa.py" tests run <ticket|all> --project <folder>
+CLAUDE_PLUGIN_DATA="<data>" python3 "<root>/scripts/qa.py" tests remove <ticket> --project <folder>
+CLAUDE_PLUGIN_DATA="<data>" python3 "<root>/scripts/qa.py" tests back <ticket> [--screens] --project <folder>
+```
+
+- The list: show each ticket's criteria saved and left out with why, the commit it was saved at and its last results.
+  `screen_tests` is a list of its own: show it apart, say that passing means only that the screen could be reached and
+  showed its known elements, and never count one as a criterion passed.
+- `run` does what `replay` does, one ticket after another, then walks that ticket's screen tests. It asks as `run` does.
+- `remove` answers `status: ask` with `ask: remove`: show `line`, and only on a yes run it again with `--asked`. The
+  files are moved, never deleted; `back` brings them back.
+- `back` swaps a test with the version before the last good run (`--screens`: the screen tests). Run it only when the
+  user asks. Never edit, move or delete these files yourself.
+
 **Fixed test data.** Where an app's content is random, QA cannot reach the same screens again. Before a `run`, if
 `<project>/.claude/foundry/qa.toml` sets no `launch.args` or `launch.env`, look in the project's code for a switch of
 the app's own that fixes its data: what it reads from the launch arguments, the environment or `UserDefaults` at start.

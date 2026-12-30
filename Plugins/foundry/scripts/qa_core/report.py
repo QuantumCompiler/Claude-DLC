@@ -73,6 +73,24 @@ def _taps(taps) -> list:
     return lines
 
 
+def _screen_tests(result: dict) -> list:
+    """The screen tests that were walked and those this run saved; never among the criteria."""
+    lines = []
+    if result.get('screens'):
+        lines += ['', '## Screen tests', '', 'Passing means only that the screen could be reached and showed its known '
+                  'elements. None of these is a criterion.', '']
+        lines += [f'- {code(s["screen"])}: {s["verdict"]}, {code(s.get("reason") or "")}' for s in result['screens']]
+    saved = result.get('screens_saved')
+    if saved:
+        lines += ['', '## Screen tests saved', '']
+        if saved['file']:
+            lines.append(f'- Saved {", ".join(map(code, saved["saved"]))} to {code(saved["file"])}')
+        else:
+            lines.append('- None could be saved. An earlier file, if any, is unchanged.')
+        lines += [f'- Left out {code(e["screen"])}: {code(e["reason"])}' for e in saved['left_out']]
+    return lines
+
+
 def markdown(result: dict) -> str:
     checkable = result.get('checkable')
     lines = ['# QA report', '', *([f'{checkable["line"]}.', ''] if checkable else []),
@@ -107,6 +125,7 @@ def markdown(result: dict) -> str:
             lines.append(f'- Screenshot: {code(c["screenshot"])}')
         if c.get('opinion'):
             lines.append(f"- The model's opinion, not a verdict: {code(c['opinion'])}")
+    lines += _screen_tests(result)
     lines += _taps(result.get('taps'))
     for status in ('proven', 'suspected'):
         found = [f for f in result.get('findings') or [] if f['status'] == status]

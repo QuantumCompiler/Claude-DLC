@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.48.0
+
+- The saved QA tests of a project in one list: `qa tests` shows each ticket's criteria saved and left out, the commit and the last results; files saved by earlier versions are in it. `qa tests run <ticket>|all` runs them again with no model, `qa tests remove` asks first and moves them aside, and `qa tests back` returns to the version before the last good run or restores what was removed.
+- Screen tests: a run also saves the way to each screen the sweep reached, and `qa tests run` walks them. They are listed apart, and passing means only that the screen could be reached and showed its known elements.
+
 ## 0.47.0
 
 - QA never taps a buy button, in any path that taps: a criterion's steps, the way to a screen, the exploration, tabs and segments, `replay` (older files too), `export` and web pages. A button whose name says it buys, or carries a price, is left alone, and so is an agreeing button (Yes, OK, Continue, Confirm and the like) on a screen that names a price, a purchase or a subscription. `report.md` lists each as "not tried: looks like a purchase". A system purchase sheet ends the run as `could not check`. `[taps] allow` in `qa.toml` lets a named button through, and the report shows each allowance; no test file can carry one. The sample app has a `Shop` screen for it.

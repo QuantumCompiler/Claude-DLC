@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The QA command line: `run` (a ticket's criteria, with a model to plan, drive and look), `replay` (what a good run
-saved, again), `export` (the same as an XCUITest file), `allow`, `check`, `smoke`, `verify` and `cleanup`. Only `run`
-calls a model; verdicts are always plain code."""
+saved, again), `tests` (every saved test of a project: list, run, remove, back), `export` (a replay file as an XCUITest
+file), `allow`, `check`, `smoke`, `verify` and `cleanup`. Only `run` calls a model; verdicts are always plain code."""
 from __future__ import annotations
 
 import argparse
@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from qa_core import QaError, Stopped, axe, observe, record, session, smoke, xcuitest  # noqa: E402
+from qa_core import QaError, Stopped, axe, library, observe, record, session, smoke, xcuitest  # noqa: E402
 
 EXIT = {'ok': 0, 'pass': 0, 'crashed': 1, 'failed': 1, 'fail': 1, 'could not check': 2, 'ask': 3}
 
@@ -22,7 +22,17 @@ def main(argv=None) -> int:
         from qa_core import web
         return web.main(argv[1:])
     parser = argparse.ArgumentParser(prog='qa.py', description='Build an iOS app and try it in a simulator of its own.')
-    sub = parser.add_subparsers(dest='command', required=True, metavar='{run,replay,export,allow,check,smoke,verify,cleanup}')
+    sub = parser.add_subparsers(dest='command', required=True, metavar='{run,replay,tests,export,allow,check,smoke,verify,cleanup}')
+    t = sub.add_parser('tests', help="a project's saved tests: list them, run them, remove one or step back")
+    t.add_argument('action', nargs='?', choices=('list', 'run', 'remove', 'back'), default='list')
+    t.add_argument('ticket', nargs='?', help='a ticket number, a name from the list or a file; `run` takes `all`')
+    t.add_argument('--project', required=True)
+    t.add_argument('--commit', default='HEAD')
+    t.add_argument('--config', help='a qa.toml other than the project\'s')
+    t.add_argument('--out', help='run: where the reports go')
+    t.add_argument('--allow-network', action='store_true', help='the user said yes to an app that uses the network')
+    t.add_argument('--asked', action='store_true', help='the user said yes: to building and running, or to removing')
+    t.add_argument('--screens', action='store_true', help='back: the screen tests, not the criterion tests')
     x = sub.add_parser('export', help="write a ticket's replay file as an XCUITest, with no model and no simulator")
     x.add_argument('--project', required=True)
     x.add_argument('--ticket', required=True, help='a ticket number or a file')
@@ -76,6 +86,26 @@ def main(argv=None) -> int:
             print(f'qa: {e}', file=sys.stderr)
             return 2
         return 0
+    if args.command == 'tests':
+        if args.action != 'list' and not args.ticket:
+            parser.error(f'tests {args.action} needs a ticket')
+        try:
+            if args.action == 'list':
+                result = library.listing(args.project)
+            elif args.action == 'run':
+                result = library.run(args.project, args.ticket, args.commit, args.config, args.out,
+                                     args.allow_network, args.asked)
+            elif args.action == 'remove':
+                result = library.remove(args.project, args.ticket, args.asked)
+            else:
+                result = library.back(args.project, args.ticket, args.screens)
+        except (Stopped, KeyboardInterrupt):
+            print('qa: stopped', file=sys.stderr)
+            return 130
+        except (QaError, OSError) as e:
+            result = {'status': 'could not check', 'reason': str(e)}
+        print(json.dumps(result, indent=2))
+        return EXIT[result['status']]
     if args.command == 'export':
         try:
             result = xcuitest.export(args.project, args.ticket, args.out, args.config)
