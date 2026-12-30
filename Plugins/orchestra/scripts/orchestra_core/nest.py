@@ -51,7 +51,7 @@ CHECK_TIMEOUT = 1800  # seconds
 
 SETTINGS = ("nest.enabled", "nest.conductor_family", "nest.lead_family", "nest.drafter_family", "nest.haiku_kinds",
             "nest.drafter_permission_mode", "nest.max_rounds", "nest.parallel_drafters", "nest.batch_max_jobs",
-            "nest.lead_refresh_percent", "nest.keep_drafters", "nest.standing_drafters")
+            "nest.lead_refresh_percent", "nest.keep_drafters", "nest.keep_drafters_strict", "nest.standing_drafters")
 
 # Each action's required options (as argparse names them), and what a refusal of it says to do.
 _NO_DRAFTER, _NO_WORK, _ACCEPT_NOTHING = "Start no Drafter.", "Give this Drafter no work.", "Accept nothing."
@@ -1161,18 +1161,21 @@ class Nest:
 
     def _drafters_line(self, jobs: list) -> str:
         """The Drafters a briefed Lead opens on its first turn; NestError when that would be none. With
-        nest.keep_drafters no accepted Drafter takes a later job, so the spares are opened besides the jobs' own."""
+        nest.keep_drafters_strict no accepted Drafter takes a later job, so the spares are opened besides the jobs'
+        own."""
         waiting = [job for job in jobs if job["state"] in ("todo", "running")]
         own = min(len(waiting), self.values["nest.parallel_drafters"], self.job_limit()[0])
         standing = self.values["nest.standing_drafters"]
-        spares = standing if self.values["nest.keep_drafters"] else max(0, standing - own)
+        spares = standing if self._strict() else max(0, standing - own)
         if not own + spares:
             raise NestError("this brief would start a Lead without a Drafter: none of its jobs is waiting, and "
                             "nest.standing_drafters is 0")
         parts = [f"one for each of {own} of the jobs above (`draft`)"] if own else []
         if spares:
             parts.append(f"{spares} spare with no job yet (`spare --from <base branch>`)")
-        return f"Drafters: open these on your first turn, as the rules file says: {' and '.join(parts)}."
+        return (f"Drafters: open these on your first turn, as the rules file says: {' and '.join(parts)}. On any later "
+                "turn where the app lets you start a session, open enough for all the jobs you have, up to "
+                f"{self.values['nest.parallel_drafters']} (nest.parallel_drafters).")
 
     def next(self) -> int:
         store = self.store()
@@ -1483,7 +1486,7 @@ class Nest:
         session = args.session_id
         spares = store.spares()
         spare = next((s for s in spares if s.get("session") == session and s["state"] != "used"), None)
-        if spare is None and self.values["nest.keep_drafters"]:
+        if spare is None and self._strict():
             raise NestError("nest.keep_drafters is on: a new job gets a new Drafter, or a spare that has had none")
         planned = self._planned(store, jobs, job)
         one = planned["record"]
@@ -1508,6 +1511,11 @@ class Nest:
         if before["batch"] != _batch(jobs) or job["batch"] != _batch(jobs) or (
                 own and before.get("lead_cli") and before["lead_cli"] != own):
             raise NestError(f"{last['id']} and job {job['id']} are not both this Lead's")
+        if not spare and self.values["nest.keep_drafters"]:  # an unused spare is taken first
+            free = self._free_spare(store, spares, _batch(jobs), own)
+            if free:
+                raise NestError(f"{free['id']} is a spare that has had no job: hand job {job['id']} to its session "
+                                f"{free['session']} first, or drop the spare if it cannot take one")
 
         percent, limit = args.context_percent, self.values["nest.lead_refresh_percent"]
         if percent is not None and percent >= limit:
@@ -1602,6 +1610,27 @@ class Nest:
                      "send one message with SendMessage that asks for one small edit inside the area and no more, then "
                      "check it with diff; send the rest only when it worked"]}, indent=2))
         return 0
+
+    def _strict(self) -> bool:
+        """Whether a Drafter that has had a job takes no other."""
+        return bool(self.values["nest.keep_drafters"] and self.values["nest.keep_drafters_strict"])
+
+    def _free_spare(self, store: Store, spares: list, batch: int, own: str | None) -> dict | None:
+        """The first spare of this Lead that can be handed a job now, or None. One that is not started, or whose mark,
+        folder or session is not there, does not count."""
+        for one in spares:
+            session = one.get("session")
+            if one["state"] != "open" or not session or one["batch"] != batch:
+                continue
+            if own and one.get("lead_cli") and one["lead_cli"] != own:
+                continue
+            marks = drafter.marks_for(self.data_dir, one["id"])
+            if len(marks) != 1 or marks[0]["areas"]:
+                continue
+            cwd = marks[0].get("cwd")
+            if isinstance(cwd, str) and os.path.isdir(cwd) and _app_state(session) not in ("archived", "gone"):
+                return one
+        return None
 
     def _require_committed(self, main: str, last: dict) -> None:
         """Refuse unless every file the accepted Drafter changed is committed in the history of the branch it had, with
@@ -1906,9 +1935,12 @@ class Nest:
         store.note(line)
         self.take_figures([job])
         print(f"Accepted: {one['id']}. Job {job['id']} is {job['state']}.")
-        if self.values["nest.keep_drafters"]:
+        if self._strict():
             print("Its session is left open (nest.keep_drafters): do not archive or hand it over. A new job gets a new "
                   "Drafter, or a spare that has had none.")
+        elif self.values["nest.keep_drafters"]:
+            print("Its session is left open (nest.keep_drafters): do not archive it. It takes a later job (hand-over) "
+                  "when no unused spare is left.")
         return 0
 
     def drop(self) -> int:
