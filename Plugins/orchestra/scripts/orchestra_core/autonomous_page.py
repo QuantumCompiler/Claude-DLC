@@ -92,8 +92,9 @@ def _stopped(data_dir, remote: bool) -> dict:
 
 def _release(data_dir, path: str) -> dict:
     found = release_budget.figures(data_dir, path)
-    return {key: found[key] for key in ("release", "since", "ticked", "limit_usd", "total_usd", "counted_usd",
-                                        "at_limit", "problem")}
+    out = {key: found[key] for key in ("release", "since", "ticked", "limit_usd", "total_usd", "counted_usd",
+                                       "at_limit", "problem")}
+    return {**out, "not_counted": release_budget.NOT_COUNTED}
 
 
 def _turn_on(data_dir, path: str, mode, remote: bool) -> dict:
@@ -113,8 +114,10 @@ def _turn_on(data_dir, path: str, mode, remote: bool) -> dict:
 def _project(data_dir, row: dict, remote: bool) -> dict:
     mode, path = row["mode"], row["path"]
     out = {"key": row["key"], "name": row["name"], "path": path, "on": mode.on, "trusted": mode.trusted,
-           "stops": list(mode.stops), "limit_usd": mode.limit_usd, "release": None, "turn_on": None, "off": None}
+           "stops": list(mode.stops), "limit_usd": mode.limit_usd, "release": None, "turn_on": None, "off": None,
+           "not_held": False}
     if mode.on:
+        out["not_held"] = stop_all.plugin_off(path)
         out["release"] = _release(data_dir, path)
         if not remote:
             out["off"] = {"send": TURN_OFF, "command": _command(data_dir, path, "off")}

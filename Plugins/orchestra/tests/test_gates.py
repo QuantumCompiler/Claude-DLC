@@ -312,7 +312,7 @@ class GateHookTest(unittest.TestCase):
     def test_matchers_are_registered(self):
         hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text())["hooks"]["PreToolUse"]
         gated = {h["matcher"] for h in hooks if "pre-gate" in h["hooks"][0]["args"]}
-        self.assertEqual(gated, {"Bash", "Edit|Write|MultiEdit|NotebookEdit", "mcp__.*|AskUserQuestion"})
+        self.assertEqual(gated, {"Bash", "Edit|Write|MultiEdit|NotebookEdit", "mcp__.*|AskUserQuestion|SendMessage|ScheduleWakeup|CronCreate|RemoteTrigger"})
 
     def test_a_nested_session_is_told_to_relay(self):
         out = self.run_hook("Bash", {"command": "git reset --hard"}, ORCHESTRA_GATES="conductor")
