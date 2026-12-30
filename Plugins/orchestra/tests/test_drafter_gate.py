@@ -337,7 +337,7 @@ class BenchTest(Base):
 
     def test_a_normal_drafter_is_unchanged(self):
         self.mark("job: j1")
-        self.assertEqual(sorted(self.saved()), ["activity", "areas", "at", "job", "session", "tools"])
+        self.assertEqual(sorted(self.saved()), ["activity", "areas", "at", "job", "refusals_kept", "session", "tools"])
         self.assertIsNone(self.call("Read", {"file_path": "/etc/hosts"}))
 
     def test_unusable_bench_lines_refuse_everything(self):

@@ -46,7 +46,7 @@ In the desktop app, keep its task list (`mcp__ccd_turn__update_plan`) for the us
 
 **Reporting.** Report merges, questions and results in the last message of your turn, not with `SendMessage` to the Conductor, unless you would otherwise sit waiting: a message sent by another session breaks the chain of turns on which the app allows starts.
 
-**Drafters: open them on your first turn.** It may be the only turn on which the app lets you start a session: it may not on a turn another session's message began. Open what your brief's `Drafters:` line says. That is one Drafter for each job, up to `nest.parallel_drafters` (`next`, then steps 2 to 5 for each), and, when that gives fewer than `nest.standing_drafters`, a spare with no job yet. With `nest.keep_drafters_strict` on as well as `nest.keep_drafters`, the spares come besides the jobs' own Drafters, for later jobs. On any later turn where the app lets you start a session, open enough Drafters for all the jobs you have, up to `nest.parallel_drafters`. Only one Drafter works at a time: place and confirm each when it is ready, and send the next one its work only after the one before is accepted or dropped. Until then it waits and edits nothing. Between jobs a Drafter has no file area and can edit nothing. A dropped or refused Drafter is never handed a job.
+**Drafters: open them on your first turn.** It may be the only turn on which the app lets you start a session: it may not on a turn another session's message began. Open what your brief's `Drafters:` line says. That is one Drafter for each job, up to `nest.parallel_drafters` (`next`, then steps 2 to 5 for each), and, when that gives fewer than `nest.standing_drafters`, a spare with no job yet. With `nest.keep_drafters_strict` on as well as `nest.keep_drafters`, the spares come besides the jobs' own Drafters, for later jobs. On any later turn where the app lets you start a session, open enough Drafters for all the jobs you have, up to `nest.parallel_drafters`. Only one Drafter works at a time: place and confirm each when it is ready, and send the next one its work only after the one before is accepted or dropped. Until then it waits and edits nothing. Between jobs a Drafter has no file area and can edit nothing. A dropped or refused Drafter is never handed a job, unless `restore` frees it (below).
 
 **A spare.** Run `spare --plugin <plugin> --from <base branch, as in step 2>`, call `start_session` with exactly what it prints (as in step 4), then run step 5's `started` with `--job <the spare's id, on the prompt's job: line>`. Do not `place` or `confirm` it: it has no file area and can edit nothing until `hand-over` gives it a job. No context figure or number of jobs retires it by default.
 
@@ -80,6 +80,10 @@ In the desktop app, keep its task list (`mcp__ccd_turn__update_plan`) for the us
 4. Do what its `next` lists: `set_session_model` (a model that was moved up goes back to the default), `set_session_title`, `confirm`, then the small-edit message. Go on with step 7.
 
 The message of step 7 is for the new job only: approvals, rounds and checks start again. Send it because there is work; never make up a message to get a turn.
+
+**Only the order changes** (a more urgent job comes first): `park --job <job>`, not `drop`. Commit the Drafter's uncommitted work on its branch first, as in step 12's `add` and `commit`, or `park` refuses. The job waits, and the Drafter is free for any next job, or with `nest.keep_drafters_strict` for that one only. Give the parked job out again (`hand-over` or `draft`) with `--from <its branch, which jobs names>`; `diff` then shows only what is new, so read `git diff <base>..<that branch>` too.
+
+**A Drafter dropped by mistake:** `restore --session-id <its id>` frees it when it had no failed round and no refused edit and its folder is clean.
 
 **For each job** (every action below takes `--plugin <plugin>`, and one about a job takes `--job <job>`):
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.129.0
+
+- A Lead can set a Drafter's job aside without losing the Drafter: `nest park` and `nest restore`.
+
 ## 0.127.0
 
 - New gate, Open pull requests (`gates.pr.mode`): `off` (the default) or `ask`. It covers `gh pr create`,
