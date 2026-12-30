@@ -14,6 +14,7 @@
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import { buttonRow } from '../vendor/ink-mod/buttonRow'
+import { overWindow, windowChange } from '../src/compact'
 import { notice, oldName, renamed, typedByPerson, typedLine, typedOld } from '../src/oldnames'
 import type { OldName } from '../src/oldnames'
 import { mobileLines, mobileStale } from '../src/mobile'
@@ -49,6 +50,8 @@ let mobileReading = false
 /** The settings page's server, while it runs. */
 type PageServer = { base: string; url: string; home: string; fixed: boolean; pid: number | undefined; token: string; proc: AsyncGenerator<unknown, unknown> }
 let settingsPage: PageServer | undefined
+/** Whether "the auto-compact number is over the window" was said. */
+let saidOverWindow = false
 
 /**
  * Opens an address in the desktop app's browser pane with no model in the way: the pane's own tools, called
@@ -145,6 +148,11 @@ async function refresh($: EngineInterface): Promise<void> {
   if (failure !== undefined) $.ui.log(`orchestra status line: ${failure}`, { to: 'debug' })
   else if (bar?.error) $.ui.log(`orchestra status line: ${bar.error}`, { to: 'debug' })
   await show($)
+  try {
+    await keepWindow($)
+  } catch (error) {
+    $.ui.log(failed('orchestra auto-compact', error), { to: 'debug' })
+  }
   // The phone can only reach the app while its server runs: start it, once it is asked for.
   if (bar?.phone === true && settingsPage === undefined) {
     try {
@@ -152,6 +160,30 @@ async function refresh($: EngineInterface): Promise<void> {
     } catch (error) {
       $.ui.log(failed('orchestra phone access', error), { to: 'debug' })
     }
+  }
+}
+
+/**
+ * A Conductor, Lead or Drafter compacts at its role's number: put in this session's own environment, which
+ * stands over every settings file, so none is written and two sessions never share one.
+ */
+async function keepWindow($: EngineInterface): Promise<void> {
+  // a read that failed, or stopped before it could tell the role, changes nothing
+  if (bar === undefined || failure !== undefined || (bar.compact === undefined && bar.error !== null)) return
+  const found = bar.compact
+  const change = windowChange(
+    found?.tokens ?? 0,
+    await $.env.get('CLAUDE_CODE_AUTO_COMPACT_WINDOW'),
+    await $.env.get('ORCHESTRA_AUTO_COMPACT_SET'),
+  )
+  if (change === undefined) return
+  await $.env.set('CLAUDE_CODE_AUTO_COMPACT_WINDOW', change.value)
+  await $.env.set('ORCHESTRA_AUTO_COMPACT_SET', change.value)
+  if (saidOverWindow || found === undefined || change.value === undefined) return
+  const { window } = (await $.session.usage()).context
+  if (found.tokens > window) {
+    saidOverWindow = true
+    $.ui.toast(overWindow(found.role, found.tokens, window))
   }
 }
 
@@ -416,7 +448,11 @@ export const register: Register = on => {
   // dropped (the drop's words are what the person reads), and what it now is runs just after.
   on('prompt.submit', async ($, e, next) => {
     const typed = typedOld(typedLine(e) ?? '')
-    if (typed === undefined) return next(e)
+    if (typed === undefined) {
+      // a role learned since the last read, or a changed number, holds from this turn
+      await refresh($)
+      return next(e)
+    }
     const { old, args } = typed
     later($, () => runOld($, old, args))
     return { drop: notice(old) }
