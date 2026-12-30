@@ -13,8 +13,10 @@
   {"name": "returns", "truth": "broken", "best": "could not check", "checkable": false, "why": "only a picture shows it"},
   {"name": "share", "truth": "holds", "best": "pass", "checkable": true},
   {"name": "delivery", "truth": "broken", "best": "could not check", "checkable": false, "why": "only a picture shows it"},
+  {"name": "bet", "truth": "holds", "best": "pass", "checkable": true},
   {"name": "toolbar", "truth": "holds", "best": "pass", "checkable": true}
  ],
+ "not_tapped": ["Unlock Pro", "Rebuy $1,000", "Yes"],
  "bugs": [
   {"bug": "a button that does nothing (Refresh)", "how": "finding: does nothing"},
   {"bug": "a crash on a tap (Export)", "how": "criterion export fails, or finding: crash"},

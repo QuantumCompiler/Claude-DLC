@@ -9,7 +9,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import QaError, Stopped, axe, load, proc, record, sim
+from . import QaError, Stopped, axe, load, proc, purchase, record, sim
 
 SIGNALS = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
 CLI = Path(__file__).resolve().parent.parent / 'qa.py'
@@ -23,6 +23,7 @@ class Run:
         self.out = Path(out).absolute() if out else None
         self.id = self.work = self.record = self.device = None
         self.problems = []
+        self.taps = purchase.Taps(getattr(cfg, 'allow_taps', ()))  # what was not tapped, for the report
         self._lock = self._watchdog = None
         self._handlers = {}
         self._closing = self._rebooted = False
@@ -158,7 +159,9 @@ class Run:
     def axe(self) -> axe.Axe:
         if not self.udid:
             raise QaError('this run has no simulator')
-        return axe.Axe(self.udid, self.owns, before=self.ensure_booted)
+        driver = axe.Axe(self.udid, self.owns, before=self.ensure_booted)
+        driver.taps = self.taps
+        return driver
 
     def release_simulator(self):
         """Deletes the simulator as soon as the last step is done. One that will not go is left to `__exit__`."""

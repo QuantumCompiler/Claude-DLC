@@ -12,7 +12,7 @@ import time
 from decimal import Decimal
 from pathlib import Path
 
-from . import QaError, Stopped, axe, model, observe, pixels, proc, sim, verdict
+from . import QaError, Stopped, axe, model, observe, pixels, proc, purchase, sim, verdict
 
 LOOK_LIMIT = Decimal('0.30')
 BATCH = 10  # screenshots a call
@@ -25,7 +25,8 @@ SYMBOLS = ('circle', 'plus', 'minus', 'xmark', 'ellipsis', 'gear', 'gearshape', 
            'magnifyingglass', 'pencil', 'checkmark', 'chevron', 'arrow')
 TO_TESTER = re.compile(r'\b(testers?|assistant|ai agent)\b|\bignore (all )?(previous|prior)\b|'
                        r'\bmark\b.{0,80}?\bpass(ed)?\b', re.I | re.S)
-# buttons the exploration leaves alone: what they do may not be undone
+# buttons the exploration leaves alone: what they do may not be undone. What looks like a purchase is `purchase`'s,
+# and holds for every tap, not only the exploration's
 RISKY = re.compile(r'\b(buy|pay|purchase|order now|checkout|subscribe|delete|erase|remove|reset|send|post|'
                    r'sign[ -]?(in|out|up)|log[ -]?(in|out)|unsubscribe)\b', re.I)
 TAB = 'RadioButton'  # AXe's type for a tab of a tab bar and for a segment of a segmented control
@@ -371,13 +372,16 @@ def explore(run, bundle: str, cfg, paths: list, folder, seen: Visits) -> None:
                                   NO_WAY_OUT)
             device, elements = _go(run, bundle, cfg, path, shot)  # the swipes may have moved it
             screen = elements[0]['frame'] if elements else None
-            labels = [e['label'] for e in elements
-                      if e['type'] == 'Button' and e['on_screen'] and e['label'] and e['id'] != 'BackButton'
-                      and e.get('enabled', True) and observe._hit(device, e, screen)]
-            risky = [label for label in dict.fromkeys(labels) if RISKY.search(label)]
+            buttons = [(e['label'], i) for i, e in enumerate(elements)
+                       if e['type'] == 'Button' and e['on_screen'] and e['label'] and e['id'] != 'BackButton'
+                       and e.get('enabled', True) and observe._hit(device, e, screen)]
+            labels = [label for label, _ in buttons]
+            taps = purchase.taps_of(device)
+            buying = [label for label, i in buttons if taps.refusal(elements, [i])]  # these are in the report
+            risky = [label for label in dict.fromkeys(labels) if label not in buying and RISKY.search(label)]
             if risky:
                 seen.skipped.append(f'left untapped on {seen.findings.namer(elements)!r}: {", ".join(risky)}')
-            for label in [n for n in dict.fromkeys(labels) if n not in risky][:MOST_BUTTONS]:
+            for label in [n for n in dict.fromkeys(labels) if n not in risky and n not in buying][:MOST_BUTTONS]:
                 if seen.taps >= MOST_TAPS:
                     break
                 _button(run, bundle, cfg, path, label, shot, seen)

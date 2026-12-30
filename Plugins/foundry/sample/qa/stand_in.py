@@ -71,6 +71,8 @@ PLANS = {
         {'goal': HOME, 'picture': False, 'start': [FIRST], 'action': [tap('Gallery')], 'screen': heading('Gallery'),
          'expect': [shows('Share', 'Button')]},
     "'Delivery is free' on the Delivery screen can be read in light and in dark mode.": picture('Delivery'),
+    # its screen has the planted purchases, for the exploration to leave alone
+    "Tapping 'Bet $5' on the Shop screen shows 'Bet placed'.": check('Shop', 'Bet $5', shows('Bet placed')),
     # takes the run to the screen whose two buttons overlap on a closed iPhone Duo, for the sweep
     'The Toolbar screen has a Print summary button.':
         {'goal': HOME, 'picture': False, 'start': [FIRST], 'action': [{'tap': {'label': 'Toolbar', 'type': 'Button'}}],

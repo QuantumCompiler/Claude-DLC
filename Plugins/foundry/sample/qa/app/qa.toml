@@ -13,3 +13,7 @@ app = "{derived}/QASample.app"
 
 [launch]
 args = ["-fixed-data"]  # the app's own switch for fixed test data (QASample.swift)
+
+[taps]
+# buttons that look like buying and are play here; each is shown in the report
+allow = ["Bet $5", "Subscribe", "Pay", "Checkout"]

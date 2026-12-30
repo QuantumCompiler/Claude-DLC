@@ -12,8 +12,8 @@ import time
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-from . import (QaError, Stopped, axe, config, drive, findings, gate, model, network, observe, plan, record, replay,
-               report, sim, smoke, source, sweep, verdict)
+from . import (QaError, Stopped, axe, config, drive, findings, gate, model, network, observe, plan, purchase, record,
+               replay, report, sim, smoke, source, sweep, verdict)
 from .run import Run
 
 _ASK_RUN = 'QA builds {} and runs its app on this Mac as you: the build and the app can read your files. '
@@ -128,6 +128,8 @@ def _outcome(body, project, ticket, out) -> dict:
         body(result, state)
     except Stopped:
         raise
+    except purchase.SheetUp as e:
+        result['reason'] = str(e)
     except Exception as e:  # whatever went wrong, what has no verdict yet was not checked
         result['reason'] = str(e) or type(e).__name__
     if result['ask']:
@@ -136,7 +138,7 @@ def _outcome(body, project, ticket, out) -> dict:
     for entry in result['criteria']:
         entry['reason'] = entry['reason'] or result['reason'] or 'it was not reached'
     verdicts = [entry['verdict'] for entry in result['criteria']]
-    if verdict.FAIL in verdicts:
+    if verdict.FAIL in verdicts and result['reason'] != purchase.SHEET_UP:
         result['status'] = verdict.FAIL
     elif verdicts and all(v == verdict.PASS for v in verdicts) and not result['reason']:
         result['status'] = verdict.PASS
@@ -261,11 +263,13 @@ def _qa(result, state, project, ticket, commit, config_file, max_usd, allow_netw
             if drivable:
                 _on_slot(one, root, result, lambda: _on_simulator(
                     one, built, drivable, driver, seen, result, saving['ran']))
-    except (Stopped, KeyboardInterrupt):
+    except (Stopped, KeyboardInterrupt, purchase.SheetUp):
         stopped = True
+        result['findings'] = seen.findings.listed()
         raise
     finally:
         result['problems'] += one.problems
+        result['taps'] = one.taps.summary()
         if not stopped:  # a stop ends the run at once: no more calls to the model
             _conclude(result, entries, reasons, driver, seen, budget, ask)
 
@@ -328,6 +332,7 @@ def _rerun(result, state, project, ticket, commit, config_file, allow_network, a
     finally:
         result['problems'] += one.problems + seen.skipped
         result['findings'] = seen.findings.listed()
+        result['taps'] = one.taps.summary()
 
 
 def _again(one, built, runnable, seen, result) -> None:
