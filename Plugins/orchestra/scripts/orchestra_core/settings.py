@@ -15,7 +15,7 @@ import json
 import os
 from pathlib import Path
 
-from . import layers as layers_mod
+from . import compact, layers as layers_mod
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 DEFAULTS_FILE = PLUGIN_ROOT / "config" / "settings.default.json"
@@ -52,7 +52,7 @@ AT_LEAST_ONE = {"flows.max_depth", "flows.max_steps", "flows.budget_usd", "nest.
 # Gate modes, loosest first: a lower position lets more through.
 MODES = ("off", "warn", "ask", "enforce")
 GATES = ("question", "budget", "plan_limit", "mr", "outward", "destructive", "automation", "concurrency",
-         "config", "escalation", "fix_round", "scope", "resource")
+         "config", "escalation", "fix_round", "scope", "resource", "pr")
 NOTIFY = ("conductor", "session", "digest", "none")
 OUTWARD_ACTIONS = ("deny", "ask", "allow")  # strictest first
 AT_CAP_ACTIONS = ("ask", "refuse", "wait")
@@ -70,6 +70,7 @@ CHOICES = {
     "display.unit": ("api", "usage"),
     "display.period": ("year", "month", "day", "hour", "run"),
     **{f"gates.{gate}.mode": MODES for gate in GATES},
+    "gates.pr.mode": ("off", "ask"),  # opens freely, or asks first
     **{f"gates.{gate}.notify": NOTIFY for gate in ("question", "outward", "destructive", "config")},
     "gates.question.route": ("conductor", "session", "digest"),
     **{f"gates.outward.{field}": OUTWARD_ACTIONS for field in ("publish", "post", "message", "other_repos")},
@@ -93,7 +94,7 @@ COST_ASK_ORDER = {"gates.budget.at_cap": ("ask", "finish_stage", "stop"),
 AT_MOST = {"gates.escalation.max_step_ups": 1, "nest.lead_refresh_percent": 100}
 # Where 0 means none or "use the run's own limit" and so is the loosest value, like playbook.max_usd.
 _ZERO_LOOSEST = {"playbook.max_usd", "gates.scope.max_changed_lines", "gates.budget.cap_usd",
-                 "gates.fix_round.max_rounds"}
+                 "gates.fix_round.max_rounds", "gates.budget.release_cap_usd"}
 
 # The user's own list of project overrides they said yes to: "<project key>:<setting key>".
 ACCEPTED_KEY = "gates.accepted_project_overrides"
@@ -241,6 +242,9 @@ def _check_type(key: str, value, default, where: str) -> None:
     if ok and want == "int" and key in AT_MOST and value > AT_MOST[key]:
         raise SettingsError(f"{where}: {key} must be a whole number from {least} to {AT_MOST[key]}, "
                             f"not {json.dumps(value)}")
+    if ok and key in compact.KEYS.values() and not compact.allowed(value):
+        raise SettingsError(f"{where}: {key} must be {compact.OWN} (Claude's own) or {compact.LEAST} or more, "
+                            f"not {json.dumps(value)}")
     if ok and key == "gates.budget.warn_at" and not _percents(value):
         raise SettingsError(f"{where}: {key} must be whole percents from 1 to 99, ascending, not {json.dumps(value)}")
     if ok and key in CHOICES and value not in CHOICES[key]:
@@ -270,6 +274,8 @@ def parse_value(key: str, text: str):
             raise SettingsError(f"{key} must be a whole number, {least} or more, not {text!r}")
         if key in AT_MOST and int(raw) > AT_MOST[key]:
             raise SettingsError(f"{key} must be a whole number from {least} to {AT_MOST[key]}, not {text!r}")
+        if key in compact.KEYS.values() and not compact.allowed(int(raw)):
+            raise SettingsError(f"{key} must be {compact.OWN} (Claude's own) or {compact.LEAST} or more, not {text!r}")
         return int(raw)
     if want == "list":
         parts = [part.strip() for part in raw.split(",") if part.strip()]
@@ -593,11 +599,20 @@ def save(data_dir: Path, project_dir: Path | None, scope: str, values: dict, res
     tmp.write_text(json.dumps(current, indent=2) + "\n")
     tmp.replace(path)
     changed = {**{k: json.dumps(v) for k, v in parsed.items()}, **{k: "its default" for k in resets}}
-    changed = {k: v for k, v in changed.items() if k == "enabled" or k.startswith("gates.")}
+    changed = {k: v for k, v in changed.items() if k in ("enabled", "app.phone_stop") or k.startswith("gates.")}
     if changed:
-        from . import approvals  # late: only a gate setting is recorded
+        from . import approvals  # late: only some settings are recorded
 
         with approvals.locked(data_dir) as (_, add):
+            if parsed.get("gates.budget.release_cap_usd", 0) > 0:
+                # when it was set: a budget per release with no release start counts from the first of these
+                mark = {"kind": "release_cap", "scope": scope}
+                if scope == "project":
+                    from . import autonomous
+
+                    who = autonomous._who(project_dir)
+                    mark.update(key=who[0], common=who[1], project=str(project_dir))
+                add(mark)
             for key, value in changed.items():
                 add({"kind": "setting", "key": key, "value": value[:120], "scope": scope})
     return path

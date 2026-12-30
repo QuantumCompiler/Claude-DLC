@@ -46,6 +46,7 @@ from orchestra_core import nest_tree  # noqa: E402
 from orchestra_core import plugin_page  # noqa: E402
 from orchestra_core import project_key as pkey  # noqa: E402
 from orchestra_core import provenance  # noqa: E402
+from orchestra_core import release_budget  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 from ink_server import http as ink_http  # noqa: E402
 
@@ -137,7 +138,8 @@ def log_failure(data_dir: Path) -> None:
 def make_handler(token: str, page: str, port_box: list, data_dir: Path, project: Path | None, seen: list,
                  hosts: list | None = None, attempts=None, assets: Path | None = None, preview: bool = False,
                  plugins: bool = False, app_refusal: str = '', owner: str = '', stop=None):
-    """With `hosts`, the handler is the phone's: it answers to those names, signs in by code, and only reads.
+    """With `hosts`, the handler is the phone's: it answers to those names, signs in by code, and only reads, except
+    for Stop everything while app.phone_stop is on.
     `assets` is the folder /assets/<name> files are read from (the page's own assets/ folder). `plugins`: a preview
     that shows the other plugins' apps too, forwarding reads only. `owner` is the session the server is for, and
     `stop` ends it when a newer server takes its address."""
@@ -285,6 +287,12 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                      'session': str(e.get('session', ''))[:8]}
                     for e in reversed(lines[-limit:]) if isinstance(e, dict)]}
 
+            def release_view():
+                if not project:
+                    return {}
+                cap = cfg.load(data_dir, project)['values'].get('gates.budget.release_cap_usd', 0)
+                return release_budget.shown(data_dir, project, cap if type(cap) is int and cap > 0 else 0)
+
             def plan_limits_view():
                 try:
                     minutes = cfg.load(data_dir, project)['values'].get('gates.plan_limit.stale_minutes', 15)
@@ -303,6 +311,7 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
             only = one('project') or None
             makers = {
                 '/api/gates/log': gate_log,
+                '/api/gates/release': release_view,
                 '/api/approvals': lambda: approvals.listing(data_dir),
                 '/api/hub': hub_view,
                 '/api/autonomous': lambda: autonomous_page.page(data_dir, remote),
@@ -597,17 +606,26 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._json(400, {'error': str(exc)})
             return self._json(200, {'ok': True})
 
+        def _phone_may_stop(self) -> bool:
+            """The one write the phone has, on top of its sign-in: exactly POST /api/autonomous/stop, sent by its own
+            page, while the app.phone_stop setting is on."""
+            return (self.path == '/api/autonomous/stop'
+                    and (self.headers.get('Origin') or '').lower() == f'http://{self.host()}'
+                    and phone.stop_wanted(data_dir))
+
         def _stop_everything(self):
-            """Stop everything, from the Mac's page. There is no way here to resume."""
+            """Stop everything, from the Mac's page or the phone's button. There is no way here to resume."""
             n = int(self.headers.get('Content-Length') or 0)
-            if n > MAX_BODY:
+            if not 0 <= n <= MAX_BODY:
                 return self._json(400, {'error': 'body too large'})
             self.rfile.read(n)  # nothing in it is used
             try:
-                stop_all.stop(data_dir, how='app')
+                # a phone's press writes nothing when the stop is already on and its markers are in place
+                if not (remote and stop_all.state(data_dir)['stopped'] and stop_all.marked(data_dir)):
+                    stop_all.stop(data_dir, how='phone' if remote else 'app')
             except OSError as exc:
                 return self._json(400, {'error': str(exc)})
-            return self._json(200, autonomous_page.page(data_dir))
+            return self._json(200, autonomous_page.page(data_dir, remote))
 
         def _choice_read(self):
             """{"key", "choice"}: the user has read one choice."""
@@ -725,6 +743,8 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._json(403, {'error': 'forbidden'})
             seen[0] = time.monotonic()
             if remote:
+                if self._phone_may_stop():
+                    return self._stop_everything()
                 return self._json(403, {'error': 'settings can only be changed on the Mac'})
             if urlparse(self.path).path == '/api/hide':
                 return self._hide()

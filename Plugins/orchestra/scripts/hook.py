@@ -664,9 +664,9 @@ def pre_automation(ctx: Ctx) -> None:
         gates.record(decision, event, ctx)
         if gates.STRENGTH[decision.action] > gates.STRENGTH[strongest.action]:
             strongest = decision
-    agent = event["input"].get("subagent_type")
-    if strongest.action not in ("ask", "deny") and gates.is_stage(agent):  # the release limit
-        decision = gates.release_check("a new stage", ctx)
+    starts_what = gates.starts(event, ctx)
+    if strongest.action not in ("ask", "deny") and starts_what:  # the release limit
+        decision = gates.release_check(starts_what, ctx)
         gates.record(decision, event, ctx)
         if gates.STRENGTH[decision.action] > gates.STRENGTH[strongest.action]:
             strongest = decision
@@ -813,7 +813,7 @@ def post_question(ctx: Ctx) -> None:
         return
     ident = gates.approval_from_question(ctx.payload.get("tool_input") or {}, ctx.payload.get("tool_response"), ctx)
     if ident and stop_all.resume_by_yes(ctx.data_dir, ident, ctx.project, ctx.session):
-        emit("PostToolUse", additionalContext="Orchestra resumed all autonomous work on the user's yes. Go on.")
+        emit("PostToolUse", additionalContext=_resumed(ctx) + "\nGo on.")
         return
     if ident:
         emit("PostToolUse", additionalContext=f"Orchestra recorded the user's yes to gate call {ident}.")
@@ -834,21 +834,79 @@ def _stop_holds(ctx: Ctx) -> bool:
     return stop_all.holds(ctx.data_dir, ctx.project, ctx.payload.get("cwd"))
 
 
+def end_turn(ctx: Ctx) -> None:
+    """Stop: the session ends its turn. One that does so while stopped is kept, to be told to go on after Resume."""
+    release_session(ctx)
+    try:
+        if _stop_holds(ctx):
+            stop_all.note_held(ctx.data_dir, ctx.session, str(ctx.project), "ended")
+    except Exception:
+        _log_error("stop held")
+
+
+def _resumed(ctx: Ctx) -> str:
+    listed = stop_all.held_listing(ctx.data_dir)
+    return "Orchestra resumed all autonomous work on the user's yes." + (f"\n{listed}" if listed else "")
+
+
+def _progress_on(ctx: Ctx) -> bool:
+    return bool(ctx.settings.get("enabled") and ctx.settings.get("nest.enabled"))
+
+
+def _progress_reminder(ctx: Ctx) -> str | None:
+    """The progress box's one reminder, for a Conductor or Lead whose list is behind; never fails the prompt."""
+    try:
+        if not _progress_on(ctx):
+            return None
+        from orchestra_core import progress
+        return progress.reminder(ctx.data_dir, ctx.project, ctx.payload)
+    except Exception:
+        _log_error("user-prompt progress")
+        return None
+
+
+def post_plan(ctx: Ctx) -> None:
+    """After the app's task list or wrap-up tool: note whether the list is up to date. It says nothing."""
+    try:
+        if _progress_on(ctx):
+            from orchestra_core import progress
+            progress.sent(ctx.data_dir, ctx.project, ctx.payload)
+    except Exception:
+        _log_error("post-plan")
+
+
 def user_prompt(ctx: Ctx) -> None:
-    """The user's own message `approve <id>` records a yes to a call a gate stopped. While Stop everything holds this
-    project, the session is told so and how to resume; the message is never blocked."""
+    """The user's own message `approve <id>` records a yes to a call a gate stopped, and in a project in Autonomous
+    Mode their whole message "turn it off" or "turn off Autonomous Mode" records a yes to turning the mode off. While
+    Stop everything holds this project, the session is told so and how to resume; the message is never blocked."""
     stopped = _stop_holds(ctx)
     off = gates.switched_off(ctx.settings)
+    box = _progress_reminder(ctx)
     if off and not stop_all.marked(ctx.data_dir):
+        if box:
+            emit("UserPromptSubmit", additionalContext=box)
         return
     if not off:
         gates.nested_from_prompt(str(ctx.payload.get("prompt") or ""), ctx)
     ident = gates.approval_from_prompt(str(ctx.payload.get("prompt") or ""), ctx)
     parts = [f"Orchestra recorded your yes to gate call {ident}."] if ident else []
+    said = str(ctx.payload.get("prompt") or "")
+    if not ident and gates.off_words(said, ctx):
+        command = (f"python3 \"{Path(__file__).resolve().parent / 'orchestra.py'}\" --data \"{ctx.data_dir}\" "
+                   f"--project \"{ctx.project}\" autonomous off")
+        if gates.off_from_prompt(said, ctx):
+            parts.append("Orchestra recorded the user's yes to turning Autonomous Mode off for this project. It is "
+                         f"still on: run `{command}` now.")
+        elif not gates.has_answered(ctx):
+            parts.append("Orchestra recorded no yes: a session's first message does not turn Autonomous Mode off. Ask "
+                         f"the user, or run `{command}`, which gives the `approve <id>` to ask them for.")
     if ident and stop_all.resume_by_yes(ctx.data_dir, ident, ctx.project, ctx.session):
-        parts = ["Orchestra resumed all autonomous work on the user's yes."]
+        parts = [_resumed(ctx)]
     elif stopped:
+        stop_all.note_held(ctx.data_dir, ctx.session, str(ctx.project), "held")
         parts.append(stop_all.words(ctx.data_dir) + " Tell the user this, and take no other step.")
+    if box and not stopped:
+        parts.append(box)
     if off:
         if parts:
             emit("UserPromptSubmit", additionalContext="\n".join(parts))
@@ -870,6 +928,12 @@ def session_start(ctx: Ctx) -> None:
 
     packs.write_engine_json(ctx.data_dir)
     parts = []
+    try:  # a new or resumed process has loaded the hooks as they are now; a clear or a compaction has not
+        if ctx.payload.get("source") in ("startup", "resume") and _progress_on(ctx):
+            from orchestra_core import progress
+            progress.loaded(ctx.data_dir, ctx.payload.get("session_id"))
+    except Exception:
+        _log_error("session-start progress")
     try:  # seeds <data>/models.json and the hub's copy other plugins read
         broken: list = []
         models.approved(ctx.data_dir, broken)
@@ -950,8 +1014,8 @@ def post_start(ctx: Ctx) -> None:
 HANDLERS = {"post-start": post_start, "session-start": session_start, "pre-agent": pre_agent, "post-agent": post_agent, "post-read": post_read,
             "pre-read": pre_read, "post-edit": post_edit, "post-bash": post_bash,
             "post-bash-failure": post_bash_failure, "subagent-stop": subagent_stop, "pre-gate": pre_gate,
-            "user-prompt": user_prompt, "post-question": post_question, "pre-resource": pre_resource, "stop": release_session,
-            "pre-automation": pre_automation}
+            "user-prompt": user_prompt, "post-question": post_question, "pre-resource": pre_resource, "stop": end_turn,
+            "pre-automation": pre_automation, "post-plan": post_plan}
 
 
 # The events whose output can carry words to the user and the model alike.

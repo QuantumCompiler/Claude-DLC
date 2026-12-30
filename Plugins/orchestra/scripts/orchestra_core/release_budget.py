@@ -1,12 +1,17 @@
 """The cost of one release of a project, over all of its sessions, against Autonomous Mode's limit.
 
 A release starts when the user starts one (`autonomous release start`, an entry of the record of yeses); before the
-first, when the mode was first turned on for the project. Its cost is every model call made since then in a session of
+first, when the mode was first turned on for the project. A budget per release with the mode off (`capped`) counts
+from the newest start, the Conductor's own included (`begin`); with none, from the first time a cap was set, a time
+nothing moves later. Its cost is every model call made since then in a session of
 the project: each transcript of the repository and its worktrees, and of the sessions its jobs files name, sub-agents
 included. A call is counted once, by its message id. Prices are the ledger's.
 
 What was counted is kept in <data>/gates/release-<id>.json and never taken back, so a session whose transcript is later
 removed or cut still counts. A part that cannot be read or priced makes the total unknown, which counts as at the limit.
+
+A session working in a folder outside the repository and its worktrees is not counted, unless a jobs file names it,
+and `autonomous release` and the app say so.
 
 `figures` gives the numbers, for the `autonomous release` command and the app.
 
@@ -21,6 +26,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import tempfile
 import time
 from datetime import datetime
@@ -48,7 +54,8 @@ def _entries(data_dir, key: str, common: str) -> list:
                 entry = json.loads(line)
                 if entry["hash"] != approvals._hash(entry) or entry["hash"] in seen:
                     continue
-                if entry.get("common") != common and entry.get("key") != key:
+                everyones = entry.get("kind") == "release_cap" and entry.get("scope") == "user"
+                if not everyones and entry.get("common") != common and entry.get("key") != key:
                     continue
             except (ValueError, KeyError, TypeError, AttributeError):
                 continue
@@ -64,18 +71,136 @@ def _epoch(stamp) -> float | None:
         return None
 
 
+def _started(entries: list) -> list:
+    return [e for e in entries if e.get("kind") == "release" and _epoch(e.get("t")) is not None]
+
+
+def _newest(started: list) -> tuple:
+    newest = max(_epoch(e["t"]) for e in started)
+    last = [e for e in started if _epoch(e["t"]) == newest][-1]  # of two in one second, the later line
+    return str(last.get("name") or ""), last["t"]
+
+
 def current(data_dir, project) -> tuple:
-    """(the release's name or None before the first one, its start as recorded, "" when the record names none)."""
+    """(the release's name or None before the first one, its start as recorded, "" when the record names none).
+    Autonomous Mode's: the user's own starts only."""
     key, common = autonomous._who(project)
     entries = _entries(data_dir, key, common)
-    started = [e for e in entries if e.get("kind") == "release" and _epoch(e.get("t")) is not None]
+    started = [e for e in _started(entries) if e.get("how") != "conductor"]
     if started:
-        newest = max(_epoch(e["t"]) for e in started)
-        last = [e for e in started if _epoch(e["t"]) == newest][-1]  # of two in one second, the later line
-        return str(last.get("name") or ""), last["t"]
+        return _newest(started)
     on = [e["t"] for e in entries if e.get("kind") == "autonomous" and e.get("on") is True
           and _epoch(e.get("t")) is not None]
     return None, min(on, key=_epoch) if on else ""
+
+
+def capped(data_dir, project, mark: bool = False) -> tuple:
+    """The same for a budget per release: the newest start that moves the count; with none, the first time a cap was
+    set for this project or for all of them. With `mark` and neither on record (a cap set before 0.130.0, or in a file by hand), now is
+    recorded as that time."""
+    key, common = autonomous._who(project)
+
+    def read():
+        entries = _entries(data_dir, key, common)
+        started = _started(entries)
+        moving = [e for e in started if e.get("counts") is not False]
+        if moving:
+            return _newest(moving)
+        marks = [e["t"] for e in entries if e.get("kind") == "release_cap" and _epoch(e.get("t")) is not None]
+        return _newest(started)[0] if started else None, min(marks, key=_epoch) if marks else ""
+
+    found = read()
+    if found[1] or not mark:
+        return found
+    with approvals.locked(data_dir) as (_, add):
+        if not read()[1]:
+            add({"kind": "release_cap", "scope": "seen", "key": key, "common": common, "project": str(project)})
+    return read()
+
+
+def _one_line(name) -> str:
+    return " ".join(str(name or "").split())
+
+
+def begin(data_dir, project, name: str, listed: dict, session: str = "") -> str:
+    """The Conductor begins the open release `name` (`listed`: what releases.md says). The line to say, "" when the
+    release has a start already. The count moves when the release on record before it is finished: no longer open, or
+    not listed. The project's first release on record only names the count (`counts`)."""
+    name = _one_line(name)
+    key, common = autonomous._who(project)
+    entry = {"kind": "release", "key": key, "common": common, "project": str(project), "name": name,
+             "how": "conductor", "session": session}
+    with approvals.locked(data_dir) as (_, add):
+        started = _started(_entries(data_dir, key, common))
+        if any(_one_line(e.get("name")).casefold() == name.casefold() for e in started):
+            return ""
+        if not started:
+            add({**entry, "counts": False})
+            return f"release {name!r} is on record: its budget per release counts from when the cap was set"
+        before = _newest(started)[0]
+        if listed.get(_one_line(before).casefold()) == "open":
+            return f"release {name!r} not started: {before!r} is still open, so the count goes on from the earlier one"
+        add(entry)
+    return f"release {name!r} started: its budget per release counts from now"
+
+
+def _git(project, *args) -> str | None:
+    try:
+        done = subprocess.run(["git", "-C", str(project), *args], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def _listed(project) -> dict:
+    """{release: its state} of releases.md on the default branch (the remote's; with no remote, main or master). One
+    with no `state:` line under its heading is open."""
+    refs = ["refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master"]
+    if not (_git(project, "remote") or "").strip():
+        refs += ["refs/heads/main", "refs/heads/master"]
+    ref = next((r for r in refs if _git(project, "rev-parse", "--verify", "--quiet", r) is not None), None)
+    for path in ("docs/queue/releases.md", "releases.md") if ref else ():
+        text = _git(project, "show", f"{ref}:{path}")
+        if text is not None:
+            found = {}
+            for section in re.split(r"(?m)^## +", text)[1:]:
+                name, _, body = section.partition("\n")
+                state = re.search(r"(?m)^state:[ \t]*(\S+)", body)
+                found[_one_line(name).casefold()] = state.group(1).casefold() if state else "open"
+            return found
+    return {}
+
+
+def _ticket_text(project, ticket: str) -> str:
+    """The queue ticket of this number, "" when there is none to read."""
+    if not re.fullmatch(r"\d+", ticket):
+        return ""
+    for name in (ticket, ticket.zfill(3)):
+        for folder in (Path(project) / "docs" / "queue" / "tickets", Path(project) / "tickets"):
+            try:
+                return (folder / f"{name}.md").read_text(encoding="utf-8")
+            except (OSError, UnicodeError):
+                continue
+    return ""
+
+
+def conductor_release(data_dir, project, ticket: str, session: str = "") -> str:
+    """For a job of this ticket: record its release the first time, and say what that does in one line; "" when there
+    is nothing to say (no ticket file, or no `release:` in it: the release cannot be told). A release is one the
+    default branch's releases.md lists as open."""
+    text = _ticket_text(project, ticket)
+    front = text[3:].split("\n---", 1)[0] if text.startswith("---") else ""
+    found = re.search(r"(?m)^release:[ \t]*(\S.*)$", front)
+    name = _one_line(found.group(1)).strip("\"'") if found else ""
+    if not name:
+        return ""
+    listed = _listed(project)
+    state = listed.get(name.casefold())
+    if state is None:
+        return f"release {name!r} is not in releases.md on the default branch: no start recorded"
+    if state != "open":
+        return f"release {name!r} is {state}, not open, on the default branch: no start recorded"
+    return begin(data_dir, project, name, listed, session)
 
 
 # ------------------------------------------------------------------ which transcripts are the project's
@@ -265,17 +390,23 @@ def _count(data_dir, project, held: dict, since: float) -> None:
         held["sessions"][session] = record
 
 
-def figures(data_dir, project) -> dict:
-    """The current release's cost against its limit, as plain values:
-    release (its name, None before the first), since, on, ticked, limit_usd, total_usd (None when unknown),
+def figures(data_dir, project, limit=None) -> dict:
+    """The current release's cost against its limit (`limit` in dollars, a budget per release, 0 for none; else
+    Autonomous Mode's), as plain values: release (its name, None before the first), since, on, ticked, limit_usd, total_usd (None when unknown),
     counted_usd (what could be counted), at_limit, unread ([{session, why}]), problem ("" or why nothing was counted),
     sessions ([{session, usd, folder}], the dearest first)."""
     data_dir, project = Path(data_dir), Path(project)
     mode = autonomous.state(data_dir, project)
-    out = {"release": None, "since": "", "on": mode.on, "ticked": "spending" in mode.stops, "limit_usd": mode.limit_usd,
+    out = {"release": None, "since": "", "on": mode.on, "ticked": "spending" in mode.stops, "limit_usd": mode.limit_usd if limit is None else limit,
            "total_usd": None, "counted_usd": "0", "at_limit": True, "unread": [], "problem": "", "sessions": []}
     try:
-        out["release"], out["since"] = current(data_dir, project)
+        if limit is None:
+            out["release"], out["since"] = current(data_dir, project)
+        else:
+            out["release"], out["since"] = capped(data_dir, project, mark=limit > 0)
+            if not out["since"]:  # no cap yet and no start: a cap set now counts from now
+                out["at_limit"] = False
+                return out
         key, common = autonomous._who(project)
         with _kept(data_dir, common, key, out["since"]) as (held, write):
             if held is None:
@@ -298,8 +429,15 @@ def figures(data_dir, project) -> dict:
                        for s, usd in sorted(each.items(), key=lambda kv: -kv[1])]
     out["counted_usd"] = str(total)
     out["total_usd"] = None if out["unread"] else str(total)
-    out["at_limit"] = bool(out["unread"]) or total >= mode.limit_usd
+    out["at_limit"] = bool(out["unread"]) or total >= out["limit_usd"]
     return out
+
+
+def shown(data_dir, project, cap: int) -> dict:
+    """The Gates page's Budget row: what the current release has cost and since when, with a cap or before one."""
+    found = figures(data_dir, project, cap)
+    return {**{key: found[key] for key in ("release", "since", "total_usd", "counted_usd", "problem")},
+            "unread": len(found["unread"]), "not_counted": NOT_COUNTED}
 
 
 def words(found: dict) -> str:
@@ -316,13 +454,17 @@ def words(found: dict) -> str:
     return f"{release} has cost {counted} of its ${found['limit_usd']} limit"
 
 
+NOT_COUNTED = ("Not counted: sessions working in folders outside the repository and its worktrees, unless a jobs file "
+               "names them.")
+
+
 def listing(found: dict) -> str:
     """What `autonomous release` prints."""
     since = f"since {found['since']}" if found["since"] else "with no start on record"
     lines = [f"{words(found)[0].upper()}{words(found)[1:]}, {since}."]
     if not found["on"]:
         lines.append("Autonomous Mode is off: the limit holds nothing back.")
-    lines.append(f"Sessions counted: {len(found['sessions'])}.")
+    lines.append(f"Sessions counted: {len(found['sessions'])}. {NOT_COUNTED}")
     lines += [f"  - {one['session']}  {ledger.usd(Decimal(one['usd']))}  {one['folder']}" for one in found["sessions"]]
     lines += [f"  - {one['session']}  cannot be read: {one['why']}" for one in found["unread"]]
     return "\n".join(lines)

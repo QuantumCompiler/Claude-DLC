@@ -138,7 +138,7 @@ class OffTest(NestCase):
 
     def test_every_action_refuses_and_writes_nothing(self):
         for action in ("lead-brief", "add-jobs", "next", "draft", "spare", "started", "confirm", "diff", "explain", "check",
-                       "accept", "resume", "drop", "note", "jobs", "retitle", "drafters", "round", "move-up", "start-result", "starts",
+                       "accept", "resume", "drop", "park", "restore", "note", "jobs", "retitle", "drafters", "round", "move-up", "start-result", "starts",
                        "fallback", "stalled"):
             out = self.refused(action, "--plugin", "foundry", "--job", "j1", "--text", "t")
             self.assertIn("nest.enabled", out)
@@ -520,8 +520,17 @@ class DrafterTest(NestCase):
         self.assertEqual(len(out), 2)
         self.assertIn("Keep: j2-d1 local_s2", out[1])
 
-    def test_kept_drafters_are_not_offered_for_archiving_or_handed_over(self):
+    def test_without_strict_a_kept_drafter_is_said_to_take_a_later_job(self):
+        self.assertFalse(cfg.load_defaults()["nest.keep_drafters_strict"])
         self.settings(keep_drafters="on")
+        self.prepared()
+        self.passed()
+        said = self.ok(*self.job("accept"))
+        self.assertIn("when no unused spare is left", said)
+        self.assertNotIn("A new job gets a new Drafter", said)
+
+    def test_strictly_kept_drafters_are_not_offered_for_archiving_or_handed_over(self):
+        self.settings(keep_drafters="on", keep_drafters_strict="on")
         self.prepared()
         (self.area / "a.py").write_text("A = 2\n")
         self.passed()

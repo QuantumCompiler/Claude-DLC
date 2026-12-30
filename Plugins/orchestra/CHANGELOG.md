@@ -1,5 +1,103 @@
 # Changelog
 
+## 0.132.0
+
+- The phone page can stop everything, switched off.
+- The setting `app.phone_stop` (all projects only) gives the phone page one button, Stop everything. It can only
+  pause work: you resume on your Mac. The stop is recorded as the phone's.
+- Changing that setting asks first.
+
+## 0.131.0
+
+- Auto-compact for each role: conductor, lead and drafter, 400,000 tokens by default (`nest.compact_tokens.*`,
+  Settings page group **Compact at**; 0 leaves a role to Claude's own). The mod sets the number in each session's own
+  `CLAUDE_CODE_AUTO_COMPACT_WINDOW`; no settings file is written, and a value you set in the environment wins. A
+  session's own `settings` command cannot raise it. `nest.lead_refresh_percent` counts against it when
+  `next` or `hand-over` is given `--context-window`.
+
+## 0.130.0
+
+- A budget per release counts from when the cap was first set, not from everything the project ever cost. A cap
+  set before this version counts from the first time it is seen.
+- A Conductor records the release of its first job: the ticket's `release:`, when `releases.md` on the default
+  branch lists it as open, and says so. The count moves when the release before it is finished. Autonomous Mode's
+  count follows your own `release start` only.
+- Changing the budget per release, from the command line or in a project's `.claude/orchestra.json`, asks first.
+- The Gates page's Budget row shows what the current release has cost and since when, and says when the chosen
+  number would be reached already.
+- One notice at 70 and one at 90 percent of a budget per release; nothing stops there.
+
+## 0.129.0
+
+- A Lead can set a Drafter's job aside without losing the Drafter: `nest park` and `nest restore`. `restore` refuses a Drafter whose
+  session was started by an earlier version, since no record says whether an edit of it was refused.
+
+## 0.128.0
+
+- `nest hand-over` takes a Drafter whose committed work was rebased or squashed onto another change to the same file,
+  when one commit of its branch adds and removes the same lines. A refusal now says whether the work was never
+  committed or its lines were changed, and what to do.
+- The progress list marks a session whose short name is not recorded with a placeholder carrying its id.
+- The progress reminder is only given in a session known to record its lists, and once until a stage changes.
+- The list's finished jobs are those of the last day: one as its own line, more as `Done: N jobs`.
+
+## 0.127.0
+
+- New gate, Open pull requests (`gates.pr.mode`): `off` (the default) or `ask`. It covers `gh pr create`,
+  `glab mr create`, the API's pulls endpoint and the known GitHub tools. A project may only make it stricter.
+- A budget per release with Autonomous Mode off: `gates.budget.release_cap_usd`, whole dollars, 0 is none (the
+  default). At the limit no new step starts and you are asked.
+- The gates page shows Budget, Open pull requests and Merge; every other gate is in one closed section, More gates,
+  with a count of those on. No saved value or default changes.
+
+## 0.126.0
+
+- The progress box is standard: a Conductor and every plugin's Lead keep the app's task list, one line per ticket or
+  job with the session under it named. A Lead's brief says so, and a Lead ends each turn with one status line per
+  ticket in work.
+- `nest progress --plugin <p>` prints the list's items. `lead-brief`, `draft` and `spare` print a short `name` for the
+  start, which the items use.
+- In the desktop app, a Conductor or Lead whose list is behind its jobs is reminded once when a turn begins. The
+  reminder stops nothing.
+
+## 0.125.0
+
+- With `nest.keep_drafters` on, a job with no unused spare left can be handed to a finished Drafter, so it need not
+  wait for a new session. An unused spare is still taken first, and no session is archived or deleted.
+- New setting `nest.keep_drafters_strict` (off): on, a Drafter that has had a job takes no other, as before.
+- A Lead's rules and brief: on any turn where the app lets it start sessions, it opens enough Drafters for all the
+  jobs it has, up to `nest.parallel_drafters`.
+
+## 0.124.0
+
+- Stop everything also holds a job pack that has no project. A project whose Claude settings switch the Orchestra
+  plugin or its hooks off cannot be held: the Autonomous page and `autonomous stop` name it as not held.
+- The sessions that were held, or ended their turn, while stopped are kept and listed, with their session ids, when
+  you resume and by `autonomous stopped`, so that they can be told to go on.
+- At the release limit these wait too: a message to another session that gives it work, `claude` run from a shell, a
+  general-purpose sub-agent, `nest add-jobs` and a job pack's stages. `autonomous release` and the Autonomous page
+  say which sessions are not counted.
+- A session's edit or command cannot write the list of set-aside tickets; `autonomous aside add` and `aside clear`
+  still do.
+- In a project in the mode, your whole message `turn it off` or `turn off Autonomous Mode`, in a session that has
+  already answered once, is your yes to turning the mode off.
+- In a project in the mode, a session cannot put those words, as a whole prompt, or an `approve <id>` line into a
+  wakeup, a scheduled or remote task, or a new session's prompt.
+- With "can't be undone" ticked, a file tool that would write over uncommitted changes older than the session,
+  outside the session's own worktree, asks first.
+
+## 0.123.0
+
+- The Autonomous page with no projects recorded says so and shows no Stop button; a stop in force still shows, with
+  Resume.
+- At a phone's width the side menu keeps its own height while a page is loading or shows an error.
+- `nest check` first compiles the area's changed and new `.py` files. A syntax error is reported with its file, line
+  and text, and counts neither as a pass nor as a failed check.
+- `nest hand-over` accepts work committed on the Drafter's branch when a later commit there moved or removed the file.
+  It looks for the accepted content in the commits of that branch.
+- The Lead's rules: a Lead's own edit under `.claude/` is its own small pull request, from `main`, in its own
+  worktree.
+
 ## 0.122.0
 
 - The app has an Autonomous page: Stop everything on top, what waits for you, the choices agents made (mark one read,
