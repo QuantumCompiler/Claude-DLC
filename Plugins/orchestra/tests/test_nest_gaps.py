@@ -45,6 +45,7 @@ class CommittedTest(NestCase):
     def setUp(self):
         super().setUp()
         self.settings(enabled="on", keep_drafters="off")
+        self.seed()
         self.brief("j1", "j2")
         made = self.draft()
         self.add_tree(made)
@@ -55,9 +56,15 @@ class CommittedTest(NestCase):
         app = self.base / "app" / "claude-code-sessions" / "a" / "b"
         app.mkdir(parents=True)
         (app / f"{OLD}.json").write_text(json.dumps({"cliSessionId": "s1", "cwd": str(self.tree)}))
-        (self.area / "new.py").write_text("NEW = 1\n")
+        self.work()
         self.passed()
         self.ok(*self.job("accept"))
+
+    def seed(self):
+        """What the main branch holds before the Drafter starts."""
+
+    def work(self):
+        (self.area / "new.py").write_text("NEW = 1\n")
 
     def commit(self):
         git(self.tree, "add", "-A")
@@ -113,6 +120,66 @@ class CommittedTest(NestCase):
         git(self.tree, "rm", "-q", "src/new.py")
         git(self.tree, "commit", "-qm", "removed")
         self.handed()
+
+
+def numbered(first="line 0", last="line 29"):
+    return "\n".join([first, *(f"line {n}" for n in range(1, 29)), last]) + "\n"
+
+
+class RebasedTest(CommittedTest):
+    """The main branch changes the file the Drafter changed, and the Drafter's branch is rebased or squashed onto it."""
+
+    def seed(self):
+        self.shared = self.repo / "src" / "shared.txt"
+        self.shared.parent.mkdir(exist_ok=True)
+        self.shared.write_text(numbered())
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-qm", "shared")
+
+    def work(self):
+        (self.area / "shared.txt").write_text(numbered(last="the Drafter's line"))
+
+    def move_main(self):
+        self.shared.write_text(numbered(first="main's line"))
+        git(self.repo, "commit", "-qam", "other change")
+
+    def refusal(self, words):
+        code, out = self.hand_over()
+        self.assertEqual(code, 1, out)
+        self.assertIn("is not committed", out)
+        self.assertIn("src/shared.txt", out)
+        self.assertIn(words, out)
+
+    def test_a_clean_rebase_that_merged_the_file(self):
+        self.commit()
+        self.move_main()
+        git(self.tree, "rebase", "-q", "main")
+        self.handed()
+
+    def test_lines_dropped_in_the_rebase(self):
+        self.commit()
+        self.move_main()
+        git(self.tree, "rebase", "-q", "main")
+        (self.area / "shared.txt").write_text(numbered(first="main's line", last="not the Drafter's"))
+        git(self.tree, "commit", "-qa", "--amend", "--no-edit")
+        self.refusal("dropped or changed them")
+
+    def test_squashed_onto_the_branch(self):
+        self.commit()
+        git(self.tree, "branch", "work")
+        self.move_main()
+        git(self.tree, "reset", "-q", "--hard", "main")
+        git(self.tree, "merge", "-q", "--squash", "work")
+        git(self.tree, "commit", "-qm", "squashed")
+        self.handed()
+
+    def test_work_to_a_file_the_main_branch_has_never_committed(self):
+        self.refusal("no commit holds it")  # main stays: git would not switch with the file still changed
+
+    # CommittedTest's own cases are about new.py, which this work does not write
+    test_work_committed_and_then_moved = test_work_committed_and_then_removed = None
+    test_work_never_committed = test_other_content_than_was_accepted = None
+    test_a_commit_that_is_not_in_the_history_of_the_tip = test_a_record_with_no_contents_is_checked_by_path = None
 
 
 if __name__ == "__main__":

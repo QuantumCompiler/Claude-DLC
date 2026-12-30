@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.128.0
+
+- `nest hand-over` takes a Drafter whose committed work was rebased or squashed onto another change to the same file,
+  when one commit of its branch adds and removes the same lines. A refusal now says whether the work was never
+  committed or its lines were changed, and what to do.
+- The progress list marks a session whose short name is not recorded with a placeholder carrying its id.
+- The progress reminder is only given in a session known to record its lists, and once until a stage changes.
+- The list's finished jobs are those of the last day: one as its own line, more as `Done: N jobs`.
+
 ## 0.127.0
 
 - New gate, Open pull requests (`gates.pr.mode`): `off` (the default) or `ask`. It covers `gh pr create`,
