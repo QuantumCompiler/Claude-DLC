@@ -104,7 +104,7 @@ def ask(port: int, token: str, path: str, method: str = 'GET') -> dict | None:
         theirs = str(hello['nonce'])
         return call(path, {'X-Nonce': theirs, 'X-Proof': proof(token, 'client', theirs, port, path),
                            'Content-Type': 'application/json'}, method)
-    except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+    except (OSError, ValueError, KeyError, TypeError, RecursionError, http.client.HTTPException):
         return None
 
 

@@ -41,7 +41,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import orchestra  # noqa: E402
 from orchestra_core import approvals, approve, discovery, flavor, gates, hub, ledger, phone, views  # noqa: E402  (orchestra_core puts vendor/ink-server on sys.path)
 from orchestra_core import address  # noqa: E402
-from orchestra_core import home_icon, qr  # noqa: E402
+from orchestra_core import home_icon, phone_port, qr  # noqa: E402
 from orchestra_core import autonomous_page, stop_all  # noqa: E402
 from orchestra_core import nest_tree  # noqa: E402
 from orchestra_core import plugin_page  # noqa: E402
@@ -138,12 +138,13 @@ def log_failure(data_dir: Path) -> None:
 
 def make_handler(token: str, page: str, port_box: list, data_dir: Path, project: Path | None, seen: list,
                  hosts: list | None = None, attempts=None, assets: Path | None = None, preview: bool = False,
-                 plugins: bool = False, app_refusal: str = '', owner: str = '', stop=None):
+                 plugins: bool = False, app_refusal: str = '', owner: str = '', stop=None, keeper: list | None = None):
     """With `hosts`, the handler is the phone's: it answers to those names, signs in by code, and only reads, except
     for Stop everything while app.phone_stop is on.
     `assets` is the folder /assets/<name> files are read from (the page's own assets/ folder). `plugins`: a preview
     that shows the other plugins' apps too, forwarding reads only. `owner` is the session the server is for, and
-    `stop` ends it when a newer server takes its address."""
+    `stop` ends it when a newer server takes its address. `keeper` holds the server's phone_port.Keeper once there is
+    one."""
     remote = hosts is not None
     closed = remote or (preview and not plugins)
     nonces: deque = deque(maxlen=64)  # given out by /srv/hello, each good for one call
@@ -216,7 +217,7 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
             return hmac.compare_digest(given.encode(), want.encode())
 
         def _srv(self, path: str):
-            """What a newer server at this address asks: /srv/hello, then /srv/whoami."""
+            """What another server asks: /srv/hello, then /srv/whoami or /srv/phone."""
             if not self.local_host(port_box[0]):
                 return self._json(403, {'error': 'forbidden'})
             if path == '/srv/hello':
@@ -226,6 +227,8 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._json(200, {'proof': address.proof(token, 'server', theirs, port_box[0]), 'nonce': mine})
             if path == '/srv/whoami' and self._proven():
                 return self._json(200, {'owner': owner, 'page_idle': time.monotonic() - seen[0]})
+            if path == phone_port.ASK and keeper and self._proven():
+                return self._json(200, {'version': keeper[0].version})
             return self._json(403, {'error': 'forbidden'})
 
         def _home(self, path: str):
@@ -768,6 +771,11 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 if stop is not None:
                     threading.Thread(target=stop, daemon=True).start()
                 return None
+            path = urlparse(self.path).path
+            if not remote and path.startswith(phone_port.RELEASE):  # a newer server takes the phone's port only
+                if not (keeper and self.local_host(port_box[0]) and self._proven()):
+                    return self._json(403, {'error': 'forbidden'})
+                return self._json(200, {'released': keeper[0].release(path[len(phone_port.RELEASE):])})
             if not self._allowed():
                 return self._json(403, {'error': 'forbidden'})
             seen[0] = time.monotonic()
@@ -857,10 +865,11 @@ def main(argv=None) -> int:
     token = lasting['token'] if lasting else secrets.token_urlsafe(24)
     port_box, seen = [0], [time.monotonic()]
     box: list = []
+    keeper: list = []
     handler = make_handler(
         token, page, port_box, data_dir, Path(a.project) if a.project else None, seen, assets=assets,
         preview=a.preview is not None, plugins=a.plugins,
-        app_refusal=provenance.app_refusal() or '', owner=a.owner, stop=lambda: box[0].shutdown())
+        app_refusal=provenance.app_refusal() or '', owner=a.owner, stop=lambda: box[0].shutdown(), keeper=keeper)
     if lasting:
         server, fixed = address.bind(lasting['port'], token, a.owner, handler, gone=a.gone)
     else:
@@ -880,16 +889,23 @@ def main(argv=None) -> int:
             log_failure(data_dir)
     attempts = phone.Attempts()
     lan = phone.Listener()  # the phone's listener, while this process holds the fixed port
+    keeper.append(phone_port.Keeper(
+        data_dir, token, phone_port.own_version(), port_box[0], lan,
+        lambda p: ThreadingHTTPServer(('0.0.0.0', p), make_handler(
+            token, page, [p], data_dir, project, [0.0], phone.names(), attempts, assets))))
 
     def phone_listener():
-        """Opens or closes it as the setting says. Another session may hold the port: try again later."""
-        on, port = phone.wanted(data_dir)
-        return lan.update(on, port, lambda p: ThreadingHTTPServer(('0.0.0.0', p), make_handler(
-            token, page, [p], data_dir, project, [0.0], phone.names(), attempts, assets)))
+        """Opens or closes it as the setting says. Another session may hold the port: a newer version gets it from an
+        older one, else try again later."""
+        return keeper[0].update(*phone.wanted(data_dir))
 
     def watch_idle():
+        keep = False
         while True:
-            keep = phone_listener()
+            try:
+                keep = phone_listener()
+            except Exception:  # one failed turn is logged; the next one is tried
+                log_failure(data_dir)
             time.sleep(min(5.0, a.idle))
             if a.owner and fixed:  # the session's server at the short address: a bookmark keeps working
                 continue
