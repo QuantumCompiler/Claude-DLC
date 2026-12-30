@@ -149,8 +149,8 @@ class SpareTest(SpareCase):
         self.assertIn("is dropped", self.refused(*self.start_spare("another")))
         self.assertEqual(json.loads(self.spares_file().read_text())["state"], "dropped")
 
-    def test_with_keep_drafters_a_spare_takes_one_job_and_no_second(self):
-        self.settings(keep_drafters="on")
+    def test_with_strictly_kept_drafters_a_spare_takes_one_job_and_no_second(self):
+        self.settings(keep_drafters="on", keep_drafters_strict="on")
         self.spare()
         self.branch_off()
         self.ok(*self.give())
@@ -198,6 +198,62 @@ class SpareTest(SpareCase):
 APP = "local_33333333-3333-3333-3333-333333333333"
 
 
+class KeptDrafterTest(SpareCase):
+    """With nest.keep_drafters on, a finished Drafter takes a job once no unused spare is left."""
+
+    def setUp(self):
+        super().setUp()
+        self.settings(keep_drafters="on")
+        self.first()
+        self.used = self.tree
+
+    def back_to_the_used_drafter(self):
+        self.tree = self.used
+        self.branch_off()
+
+    def test_with_no_spare_a_finished_drafter_takes_the_job(self):
+        self.branch_off()
+        self.assertEqual(json.loads(self.ok(*self.hand()))["session_id"], APP)
+
+    def test_an_unused_spare_is_taken_first(self):
+        self.spare()
+        spare_tree = self.tree
+        self.back_to_the_used_drafter()
+        self.no(f"{SPARE} is a spare that has had no job", *self.hand())
+        self.assertIn(SPARE_APP, self.refused(*self.hand()))
+        self.tree = spare_tree
+        self.branch_off("foundry/spare")
+        self.ok(*self.give("j2"))
+        self.tree, self.branch = self.used, "foundry/next"  # no spare is left
+        self.ok(*self.hand("j3"))
+
+    def test_a_dropped_spare_is_not_waited_for(self):
+        self.spare()
+        self.ok("drop", "--plugin", "foundry", "--job", SPARE)
+        self.back_to_the_used_drafter()
+        self.ok(*self.hand())
+
+    def test_a_spare_the_app_no_longer_has_is_not_waited_for(self):
+        self.spare()
+        (self.app / f"{SPARE_APP}.json").unlink()
+        (self.app / f"deleted_{SPARE_APP[6:]}").write_text("1")
+        self.back_to_the_used_drafter()
+        self.ok(*self.hand())
+
+    def test_the_other_checks_stay(self):
+        self.branch_off()
+        (self.tree / "docs" / "new.md").write_text("n\n")
+        self.no("already holds changes")
+
+
+class StrictAloneTest(SpareCase):
+    def test_strict_does_nothing_while_keep_drafters_is_off(self):
+        self.settings(keep_drafters_strict="on")
+        self.first()
+        self.branch_off()
+        self.ok(*self.hand())
+
+
 class BriefTest(HandOverCase):
     """The Drafters a brief tells the Lead to open. HandOverCase has already briefed j1 to j4."""
 
@@ -210,11 +266,19 @@ class BriefTest(HandOverCase):
         self.settings(standing_drafters=2)
         self.assertIn("1 spare with no job yet", self.line("k6"))
 
-    def test_with_keep_drafters_the_spare_comes_besides(self):
-        self.settings(keep_drafters="on")
+    def test_with_strictly_kept_drafters_the_spare_comes_besides(self):
+        self.settings(keep_drafters="on", keep_drafters_strict="on")
         line = self.line("k1")
         self.assertIn("one for each of 1", line)
         self.assertIn("1 spare", line)
+
+    def test_without_strict_a_spare_comes_only_when_the_jobs_are_too_few(self):
+        self.settings(keep_drafters="on", standing_drafters=2)
+        self.assertNotIn("spare", self.line("k1", "k2"))
+
+    def test_a_later_turn_opens_drafters_for_all_the_jobs(self):
+        self.assertIn("On any later turn where the app lets you start a session, open enough for all the jobs you "
+                      "have, up to 3 (nest.parallel_drafters).", self.line("k1"))
 
     def test_no_lead_is_briefed_without_a_drafter(self):
         self.brief("k1")

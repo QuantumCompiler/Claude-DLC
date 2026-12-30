@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.125.0
+
+- With `nest.keep_drafters` on, a job with no unused spare left can be handed to a finished Drafter, so it need not
+  wait for a new session. An unused spare is still taken first, and no session is archived or deleted.
+- New setting `nest.keep_drafters_strict` (off): on, a Drafter that has had a job takes no other, as before.
+- A Lead's rules and brief: on any turn where the app lets it start sessions, it opens enough Drafters for all the
+  jobs it has, up to `nest.parallel_drafters`.
+
 ## 0.124.0
 
 - Stop everything also holds a job pack that has no project. A project whose Claude settings switch the Orchestra
