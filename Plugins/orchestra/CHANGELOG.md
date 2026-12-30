@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.132.0
+
+- The phone page can stop everything, switched off.
+- The setting `app.phone_stop` (all projects only) gives the phone page one button, Stop everything. It can only
+  pause work: you resume on your Mac. The stop is recorded as the phone's.
+- Changing that setting asks first.
+
 ## 0.130.0
 
 - A budget per release counts from when the cap was first set, not from everything the project ever cost. A cap

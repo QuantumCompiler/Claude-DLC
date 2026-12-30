@@ -594,9 +594,9 @@ def save(data_dir: Path, project_dir: Path | None, scope: str, values: dict, res
     tmp.write_text(json.dumps(current, indent=2) + "\n")
     tmp.replace(path)
     changed = {**{k: json.dumps(v) for k, v in parsed.items()}, **{k: "its default" for k in resets}}
-    changed = {k: v for k, v in changed.items() if k == "enabled" or k.startswith("gates.")}
+    changed = {k: v for k, v in changed.items() if k in ("enabled", "app.phone_stop") or k.startswith("gates.")}
     if changed:
-        from . import approvals  # late: only a gate setting is recorded
+        from . import approvals  # late: only some settings are recorded
 
         with approvals.locked(data_dir) as (_, add):
             if parsed.get("gates.budget.release_cap_usd", 0) > 0:
