@@ -5,7 +5,7 @@ import json
 import re
 import subprocess
 
-from . import QaError, proc
+from . import QaError, config, proc
 
 UDID = re.compile(r'[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}')
 
@@ -104,7 +104,13 @@ def install(udid: str, app) -> None:
 def launch(udid: str, bundle: str, args=(), env: dict | None = None) -> int:
     """Launches the app and returns its pid. `env` reaches the app only as SIMCTL_CHILD_ variables."""
     mine = proc.tool_env() | {f'SIMCTL_CHILD_{k}': v for k, v in (env or {}).items()}
-    out = _ctl('launch', udid, bundle, *args, env=mine)
+    try:
+        out = _ctl('launch', udid, bundle, *args, env=mine)
+    except subprocess.TimeoutExpired:
+        # its own text is the whole command line, and a launch argument may be a secret
+        raise QaError('`simctl launch` did not answer') from None
+    except QaError as e:
+        raise QaError(config.without_values(str(e), args, env)) from None
     m = re.search(rf'^{re.escape(bundle)}: (\d+)', out, re.M)
     if not m:
         raise QaError(f'`simctl launch` gave no process id for {bundle}')

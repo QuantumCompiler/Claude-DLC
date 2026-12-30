@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'scripts'))
 
 import qa  # noqa: E402
-from qa_core import axe, model, observe, plan, verdict, web, web_device, web_install, web_server  # noqa: E402
+from qa_core import axe, drive, model, observe, plan, verdict, web, web_device, web_install, web_server  # noqa: E402
 
 SAMPLE = ROOT / 'sample' / 'qa' / 'web'
 DRIVER = ROOT / 'scripts' / 'qa_core' / 'web_driver.js'
@@ -318,6 +318,24 @@ class CountTest(Temporary):
         tried.assert_not_called()
         self.assertEqual(result['checkable']['criteria'], 0)
         self.assertIn('QA can check 0 of 1 criterion', err.getvalue())
+
+
+class PromptTest(Temporary):
+    def test_the_models_are_told_it_is_a_web_page(self):
+        systems = []
+
+        def ask(system, content, limit):
+            systems.append(system)
+            return model.Answer(json.dumps({'criteria': []}), Decimal(0), None)
+
+        result = {'project': 'site', 'criteria': [{'id': 'c01', 'verdict': verdict.UNSURE, 'reason': None}],
+                  'checkable': None}
+        with contextlib.redirect_stderr(io.StringIO()):
+            web._ticket(result, mock.Mock(out=self.tmp), model.Budget(Decimal(5)), ask, ["Tapping Sync shows 'Done'."])
+        self.assertIn('of a web page', systems[0])
+        for system in (plan.PLANNER, plan.CHECKER, drive.SYSTEM):
+            self.assertNotIn('iOS', web.as_page(system))
+        self.assertIn('You drive a web page', web.as_page(drive.SYSTEM))
 
 
 class SampleTest(unittest.TestCase):

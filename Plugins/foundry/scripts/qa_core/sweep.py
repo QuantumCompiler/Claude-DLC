@@ -7,8 +7,8 @@ checked, with the reason, and gives no finding. No model is called here. The sim
 time, and are deleted, so no setting is restored.
 
 The forms of AXe's `settings` and `hinge` are in the two `AXE_` functions. A setting falls back to `simctl`, and
-nothing is taken as set because a command said so (a setting is read back, a hinge move has to change the size of the
-screen).
+nothing is taken as set because a command said so (a setting is read back, and a Duo's posture is told from the pixel
+size of the screenshot, which is the size of the display that is lit).
 
 What the sweep sees is turned into findings as section 2 of docs/foundry-qa-design.md describes."""
 from __future__ import annotations
@@ -130,13 +130,37 @@ def _size(elements: list) -> tuple:
     return round(elements[0]['frame']['width']), round(elements[0]['frame']['height'])
 
 
-def _wrong_screen(file: Path, elements: list) -> None:
-    """A screenshot of another shape than the screen that was read is of the Duo's other screen."""
+def _pixels(file: Path) -> tuple:
+    """`(wide, high)` of a PNG."""
     with open(file, 'rb') as f:
         head = f.read(24)
     if head[:8] != b'\x89PNG\r\n\x1a\n' or len(head) < 24:
         raise QaError('the screenshot could not be read')
-    wide, high = struct.unpack('>II', head[16:24])
+    return struct.unpack('>II', head[16:24])
+
+
+def _displays(run, folder: Path) -> dict:
+    """The pixel size of each of the Duo's displays, `{'closed': size, 'open': size}`, the shorter side first (a
+    screen may be turned). It is the device's, whatever the app shows, so it tells the posture of a screenshot."""
+    file, sizes = folder / 'sweep-posture.png', {}
+    try:
+        for state in ('closed', 'open'):
+            _hinge(run, state)
+            file.unlink(missing_ok=True)
+            run.axe().screenshot(file)
+            sizes[state] = tuple(sorted(_pixels(file)))
+    finally:
+        file.unlink(missing_ok=True)
+    if sizes['closed'] == sizes['open']:
+        short, long = sizes['open']
+        raise QaError('it is not known that the hinge moved: the hinge did not move, or the screenshot does not show it '
+                      f'({short}x{long} pixels both closed and open)')
+    return sizes
+
+
+def _wrong_screen(file: Path, elements: list) -> None:
+    """A screenshot of another shape than the screen that was read is of the Duo's other screen."""
+    wide, high = _pixels(file)
     width, height = _size(elements)
     if width and height and high and abs(wide / high - width / height) > 0.05:
         raise QaError('the screenshot is not of the screen that was read')
@@ -165,6 +189,7 @@ class _Sweep:
         self.run, self.bundle, self.screens, self.folder = run, bundle, screens, folder
         self.checked, self.not_checked = [], []
         self.shot = folder / 'sweep-way.png'
+        self.displays = None  # `_displays` of the Duo, once it is asked
         self.found = seen.findings if seen else findings.Findings()
         self.names = seen or findings.Visits(self.found, folder)  # names the states, and takes what was left
         # the run's own screenshots serve for the iPhone's, unless its simulator is a Duo by the project's settings
@@ -190,6 +215,13 @@ class _Sweep:
         picture of another screen is an error, so it gives no finding."""
         entry = self.capture(screen, variant, elements)
         _wrong_screen(Path(entry['screenshot']), elements)
+        if variant in DUO_VARIANTS:
+            posture = variant.split('-')[1]
+            wide, high = _pixels(Path(entry['screenshot']))
+            if not self.displays or tuple(sorted((wide, high))) != self.displays[posture]:
+                raise QaError(f'it is not known that the Duo was {posture}: the screenshot, {wide}x{high} pixels, is not '
+                              'of that display')
+            entry['display'] = [wide, high]
         found = findings.Findings()
         found.labels(elements, entry['screenshot'], screen['name'])
         found.overlap(self.run.axe(), elements, entry['screenshot'], screen['name'])
@@ -220,15 +252,14 @@ class _Sweep:
         finally:
             self.found.merge(crashes, variant)
 
-    def appearances(self, screen: dict, prefix: str, held: list) -> None:
-        """The screen that is up, light and dark, into `held`."""
+    def appearances(self, screen: dict, prefix: str) -> None:
+        """The screen that is up, light and dark."""
         for mode in ('light', 'dark'):
             variant = f'{prefix}-{mode}'
             try:
                 _set(self.run, 'appearance', mode)
                 elements = _there(self.run, self.bundle, self.run.cfg, screen)
-                entry, found = self.check(screen, variant, elements)
-                held.append((entry, _size(elements), found))
+                self.keep(*self.check(screen, variant, elements))
             except ERRORS as e:
                 self.missed([variant], e, screen)
 
@@ -272,14 +303,11 @@ class _Sweep:
 
     def normal(self) -> None:
         for screen in self.screens:
-            held = []
             try:
                 self.reach(screen, NORMAL_VARIANTS[0])
-                self.appearances(screen, 'iphone', held)
+                self.appearances(screen, 'iphone')
             except ERRORS as e:
                 self.missed(NORMAL_VARIANTS, e, screen)
-            for entry, _, found in held:
-                self.keep(entry, found)
 
     def large(self) -> None:
         try:
@@ -298,17 +326,25 @@ class _Sweep:
                 self.missed(LARGE_VARIANTS, e, screen)
 
     def duo(self) -> None:
+        unknown = None  # why the displays could not be told apart
         for screen in self.screens:
-            closed, opened = [], []
             closed_variants, open_variants = DUO_VARIANTS[:2], DUO_VARIANTS[2:]
             if any('tap_at' in s for s in screen['way']):
                 self.missed(DUO_VARIANTS, 'the screen was reached by a tap at a position, which another size moves',
                             screen)
                 continue
+            if self.displays is None and unknown is None:
+                try:
+                    self.displays = _displays(self.run, self.folder)
+                except ERRORS as e:
+                    unknown = e
+            if unknown:
+                self.missed(DUO_VARIANTS, unknown, screen)
+                continue
             try:
                 _hinge(self.run, 'closed')
                 self.reach(screen, closed_variants[0])
-                self.appearances(screen, 'duo-closed', closed)
+                self.appearances(screen, 'duo-closed')
             except ERRORS as e:
                 self.missed(closed_variants, e, screen)
             try:
@@ -317,25 +353,9 @@ class _Sweep:
                     _there(self.run, self.bundle, self.run.cfg, screen)  # read again after the move
                 except QaError:
                     self.reach(screen, open_variants[0])
-                self.appearances(screen, 'duo-open', opened)
+                self.appearances(screen, 'duo-open')
             except ERRORS as e:
                 self.missed(open_variants, e, screen)
-            self.keep_duo(screen, closed, opened)
-
-    def keep_duo(self, screen: dict, closed: list, opened: list) -> None:
-        """A hinge that moved changes the size of the screen. Without both sizes, or with one size for both, it is not
-        known which posture was looked at."""
-        why = None
-        if not closed or not opened:
-            why = 'it is not known that the hinge moved: the other posture was not read'
-        elif {size for _, size, _ in closed} & {size for _, size, _ in opened}:
-            wide, high = closed[0][1]
-            why = f'the hinge did not move: the screen was {wide}x{high} both closed and open'
-        if why:
-            self.missed([entry['variant'] for entry, _, _ in closed + opened], why, screen)
-        else:
-            for entry, _, found in closed + opened:
-                self.keep(entry, found)
 
 
 def _on_new(run, check, device: str | None, runtime: str, bundle_app) -> None:

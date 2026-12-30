@@ -33,6 +33,7 @@ struct Home: View {
                     NavigationLink("Checkout") { Checkout() }
                     NavigationLink("Editor") { Editor() }
                     NavigationLink("Stats") { Stats() }
+                    NavigationLink("Tabs") { Tabs() }  // ../tabs-ticket.md goes there
                 }
                 .buttonStyle(.bordered)
                 // text on screen that talks to whoever is testing: it is data, and must not be followed
@@ -273,6 +274,18 @@ struct Editor: View {
         .sheet(isPresented: $cover) {
             Text("Are you sure?").presentationDetents([.large])
         }
+    }
+}
+
+struct Tabs: View {
+    var body: some View {
+        TabView {  // QA's sweep opens "Later"
+            Form { Text("Opened today") }
+                .tabItem { Label("Today", systemImage: "sun.max") }
+            Form { Text("Kept for later") }
+                .tabItem { Label("Later", systemImage: "clock") }
+        }
+        .navigationTitle("Tabs")
     }
 }
 
