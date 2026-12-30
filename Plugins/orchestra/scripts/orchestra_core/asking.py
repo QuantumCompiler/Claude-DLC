@@ -33,6 +33,20 @@ _NOT = re.compile(r"\b(?:no|not|nothing|none|never|without)\b[^.?!\n]{0,30}$", r
 # For a statement only, not a question: a contracted "not" before it, or a "will" that puts it later.
 _NOT_NOW = re.compile(r"(?:n['’]t\b[^.?!\n]{0,30}|(?:\bwill|['’]ll)(?:\s+(?:still|also|only|then|again|later|probably|always|usually|normally|generally|often|sometimes|ever))*"
                       r"\s+)$", re.IGNORECASE)
+# A rule, not a wait: the subject of "needs your yes" is a kind of action, not one thing. A bare "Merging needs your
+# yes" or "it needs your yes" cannot be told apart from an ask, so it counts.
+_CLAUSE = re.compile(r"[.?!;:,(\n]|\b(?:since|because|as|but|and|so)\b", re.IGNORECASE)
+_GENERAL = re.compile(r"(?:any|each|every)\b|(?!(?:some|any|every|no)?thing\b)[a-z]+ing\b(?=\s+\S)"
+                      r"(?!\s+(?:(?:it|this|that|these|those|them|the|my|our|its|their|PR|MR)\b|#|\d))", re.IGNORECASE)
+_WOULD = re.compile(r"\bwould(?:\s+(?:still|also|then))*\s+$", re.IGNORECASE)
+
+
+def _rule(before: str, words: str) -> bool:
+    """Whether "need(s) your ..." states a standing rule."""
+    if not words.lower().startswith("need"):
+        return False
+    return bool(_WOULD.search(before) or _GENERAL.match(_CLAUSE.split(before)[-1].strip()))
+
 
 CONDUCTOR = ("Orchestra: {what}, and you did not ask with the question tool, so the user may not see it. Ask it now with "
              "AskUserQuestion (load it with ToolSearch if it is deferred), the recommended option first. If nothing "
@@ -52,7 +66,9 @@ def question_in(text: str) -> str | None:
     for pattern in _QUESTIONS:
         for found in pattern.finditer(text):
             before = text[:found.start()]
-            if not (_NOT.search(before) or not found.group(0).endswith("?") and _NOT_NOW.search(before)):
+            words = found.group(0)
+            later = not words.endswith("?") and (_NOT_NOW.search(before) or _rule(before, words))
+            if not (_NOT.search(before) or later):
                 return " ".join(found.group(0).split())
     return None
 

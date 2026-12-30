@@ -134,19 +134,38 @@ class Page(Case):
         config.write_text(json.dumps({"artifact": {"url": "https://example.com/abcdefgh12345678"}}))
         self.assertNotIn("<a href", self.build()[1])
 
-    def test_a_version_is_the_running_folders(self):
-        root = self.base / "plugins" / "sample"
-        manifest = root / ".claude-plugin" / "plugin.json"
-        manifest.parent.mkdir(parents=True)
-        manifest.write_text(json.dumps({"version": "2.0.0"}))
+    def test_a_version_is_the_installed_copys(self):
+        beside, installed = self.base / "beside" / "sample", self.base / "installed" / "sample"
+        for folder, version in ((beside, "1.0.0"), (installed, "2.0.0")):
+            (folder / ".claude-plugin").mkdir(parents=True)
+            (folder / ".claude-plugin" / "plugin.json").write_text(json.dumps({"version": version}))
+        entries = [("local", {"version": "1.5.0", "installPath": str(installed)})]
         with mock.patch.object(claude_page.hub, "_installed_names", lambda: {"sample"}), \
                 mock.patch.object(claude_page.hub, "_names", set), \
-                mock.patch.object(claude_page.packs, "find_plugin", lambda name: {"root": root}), \
-                mock.patch.object(claude_page.packs, "_installed_entries",
-                                  lambda name: [("local", {"version": "1.0.0"})]):
-            self.assertEqual(claude_page._plugins()[1]["version"], "2.0.0")
-            manifest.unlink()
+                mock.patch.object(claude_page.packs, "find_plugin", lambda name: {"root": beside}), \
+                mock.patch.object(claude_page.packs, "_installed_entries", lambda name: entries):
+            self.assertEqual([p["version"] for p in claude_page._plugins()], ["2.0.0", "2.0.0"])
+            (installed / ".claude-plugin" / "plugin.json").unlink()
+            self.assertEqual(claude_page._plugins()[1]["version"], "1.5.0")
+            entries.clear()
             self.assertEqual(claude_page._plugins()[1]["version"], "1.0.0")
+
+    def test_an_accepted_job_still_worked_on_shows_once(self):
+        self.register()
+        self.jobs({"id": "a", "state": "done", "name": "Search", "done_at": 2},
+                  {"id": "b", "state": "done", "name": "Sign out", "done_at": 1})
+        live = {"state": "ok", "leads": True, "jobs": [{"plugin": "foundry", "name": "Search", "doing": "checking"}]}
+        with mock.patch.object(claude_page.nest_tree, "live", lambda *a: live):
+            [project] = claude_page.collect(self.data)["projects"]
+        self.assertEqual([row["name"] for row in project["now"]], ["Search"])
+        self.assertEqual([row["name"] for row in project["finished"]], ["Sign out"])
+
+    def test_with_no_limit_the_spending_is_shown_as_an_estimate(self):
+        self.register()
+        self.jobs({"id": "a", "state": "todo", "name": "Search"})
+        found = {"release": None, "since": "", "problem": "", "total_usd": "12.40"}
+        with mock.patch.object(claude_page.release_budget, "figures", lambda *a, **k: found):
+            self.assertIn("Spent: about $12, an estimate and not a bill. No limit.", self.build()[1])
 
     def test_a_project_with_no_folder_left_is_left_out(self):
         self.register()

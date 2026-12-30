@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { AppShell, Badge, Banner, Button, Select, SideNav, Stack, SubNav, useTheme } from '@ink/react'
 import type { IconName, NavItem, Theme } from '@ink/react'
-import { get } from './api'
+import { get, LOCAL } from './api'
 import { Home } from './views/Home'
 import { Runs } from './views/Runs'
 import { Run } from './views/Run'
@@ -104,7 +104,9 @@ export function App() {
     : NAV.map(n => ({ id: n.id, label: n.label }))
 
   let view: ReactNode
-  if (plugin?.page) view = <PluginPage key={plugin.id} hub={hub} plugin={plugin} project={project} />
+  // the phone only reads: a typed create address shows this line, not the plugin's page
+  if (plugin && !LOCAL && route.split(/[/?]/)[0] === 'create') view = <Banner tone="info">Changes are made on your Mac.</Banner>
+  else if (plugin?.page) view = <PluginPage key={plugin.id} hub={hub} plugin={plugin} project={project} />
   else if (plugin?.note) view = <Linked hub={hub} plugin={plugin} project={project} route={route} />
   else if (plugin && !plugin.embed) view = <Banner tone="warn">{plugin.title} uses inline script, so it is not shown here. Open it on its own.</Banner>
   // a new server has a new frame key: the frame is loaded again with it
