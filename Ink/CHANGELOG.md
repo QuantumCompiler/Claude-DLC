@@ -2,7 +2,7 @@
 
 ## 0.18.1
 
-- The phone listener's connections have a socket timeout.
+- The phone listener drops a connection that stays silent for 60 seconds.
 
 ## 0.18.0
 
