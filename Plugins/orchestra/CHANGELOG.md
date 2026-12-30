@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.136.1
+
+- The phone is served by the newest installed Orchestra. When a session starts a newer version's page server, it takes
+  over the phone's address from an older one, which goes on serving everything else. Phones stay signed in. Page
+  servers started before this version do not take part: restart the Claude app once after updating.
+
 ## 0.136.0
 
 - Orchestra on the iPhone from anywhere, through Tailscale. With phone access on, the phone's page also answers to
