@@ -95,7 +95,7 @@ class SweepRunTest(test_qa_session.SessionCase):
     def test_the_screen_is_read_again_after_a_hinge_move(self):
         self.swept()
         calls = [line[1:4] for line in self.stubs.log('axe')]
-        opened = calls.index(['hinge', 'set', 'open'])
+        opened = len(calls) - 1 - calls[::-1].index(['hinge', 'set', 'open'])  # the first one is for the displays
         self.assertEqual(calls[opened + 1][0], 'describe-ui')
 
     def set_by_simctl(self) -> list:
@@ -116,6 +116,31 @@ class SweepRunTest(test_qa_session.SessionCase):
         self.assertEqual(set(self.missed(result)), DUO)
         self.assertIn('did not move', self.missed(result)['duo-open-light'])
         self.assertIn('Not checked', Path(result['report']).read_text())
+
+    def test_one_posture_is_checked_when_the_other_is_not_reached(self):
+        reach, there, hinge = sweep._Sweep.reach, sweep._there, sweep._hinge
+        for lost, kept in (('closed', 'open'), ('open', 'closed')):
+            moved = []
+
+            def move(run, state):
+                moved.append(state)
+                hinge(run, state)
+
+            def not_reached(one, screen, variant):
+                if variant.startswith(f'duo-{lost}'):
+                    raise QaError('it is not there')
+                return reach(one, screen, variant)
+
+            def gone(run, bundle, cfg, screen):  # after the move to open, the screen is read before it is reached
+                if lost == 'open' and moved[-1:] == ['open']:
+                    raise QaError('it is not there')
+                return there(run, bundle, cfg, screen)
+
+            with mock.patch.object(sweep._Sweep, 'reach', not_reached), mock.patch.object(sweep, '_there', gone), \
+                    mock.patch.object(sweep, '_hinge', move):
+                result = self.swept()
+            self.assertEqual(self.checked(result), IPHONE | {f'duo-{kept}-light', f'duo-{kept}-dark'})
+            self.assertEqual(set(self.missed(result)), {f'duo-{lost}-light', f'duo-{lost}-dark'})
 
     def test_axe_without_hinge(self):
         result = self.swept(axe_lacks=['hinge'])
@@ -234,15 +259,26 @@ class SweepRulesTest(test_qa_session.QaCase):
         self.assertEqual({n['screen'] for n in left}, {'s0', f's{sweep.MOST_SCREENS + 1}'})
         self.assertEqual(len(left), 2 * len(sweep.VARIANTS))
 
-    def test_no_finding_is_kept_from_a_hinge_that_does_not_move(self):
-        found = findings.Findings()
-        found.add('overlap', 'Medium', 'proven', 'Home', 'two buttons overlap', 'frames')
-        for opened, kept in (((400, 800), []), ((720, 560), ['overlap'])):
-            one = sweep._Sweep(None, 'b', [{'name': 'Home'}], self.tmp)
-            one.keep_duo(one.screens[0], [({'variant': 'duo-closed-light'}, (400, 800), found)],
-                         [({'variant': 'duo-open-light'}, opened, findings.Findings())])
-            self.assertEqual([f['kind'] for f in one.found.listed()], kept)
-            self.assertEqual((len(one.checked), len(one.not_checked)), (2, 0) if kept else (0, 2))
+    def test_a_posture_is_told_from_the_screenshot_not_from_what_is_read(self):
+        """The app reads the same in both postures, as one with bars round it may: only the picture's size differs."""
+        frame = {'x': 0, 'y': 0, 'width': 400, 'height': 800}
+        elements = [{'type': 'Application', 'label': None, 'value': None, 'on_screen': True, 'frame': frame}]
+        shot = self.tmp / 'shot.png'
+        one = sweep._Sweep(SimpleNamespace(axe=lambda: None, device='type.iPhone-Duo'), 'b', [{'name': 'Home'}],
+                           self.tmp)
+        one.displays = {'closed': (400, 800), 'open': (410, 820)}  # of one shape, so that alone does not refuse it
+        with mock.patch.object(one, 'capture', side_effect=lambda screen, variant, read:
+                               {'screen': 'Home', 'variant': variant, 'screenshot': str(shot)}):
+            for wide, high, variant in ((410, 820, 'duo-open-light'), (400, 800, 'duo-closed-light')):
+                shot.write_bytes(b'\x89PNG\r\n\x1a\n' + struct.pack('>I4sII', 13, b'IHDR', wide, high))
+                entry, _ = one.check(one.screens[0], variant, elements)
+                self.assertEqual(entry['display'], [wide, high])
+            for variant in ('duo-open-light', 'duo-open-dark'):  # the picture is of the closed display
+                with self.assertRaisesRegex(QaError, 'not known that the Duo was open'):
+                    one.check(one.screens[0], variant, elements)
+            one.displays = None
+            with self.assertRaisesRegex(QaError, 'not known'):
+                one.check(one.screens[0], 'duo-closed-light', elements)
 
     def test_no_finding_from_a_wrong_screenshot_or_a_wrong_screen(self):
         class Run:
@@ -256,11 +292,11 @@ class SweepRulesTest(test_qa_session.QaCase):
         shot.write_bytes(b'\x89PNG\r\n\x1a\n' + struct.pack('>I4sII', 13, b'IHDR', 720, 560))
         for there, reason in (({'return_value': elements}, 'not of the screen'),
                               ({'side_effect': QaError("'Settings' came up instead")}, 'came up instead')):
-            one, held = sweep._Sweep(Run(), 'b', [screen], self.tmp), []
+            one = sweep._Sweep(Run(), 'b', [screen], self.tmp)
             with mock.patch.object(sweep, '_set'), mock.patch.object(sweep, '_there', **there), \
                     mock.patch.object(one, 'capture', return_value={'screenshot': str(shot)}):
-                one.appearances(screen, 'duo-closed', held)
-            self.assertEqual((held, one.checked, one.found.listed()), ([], [], []))
+                one.appearances(screen, 'duo-closed')
+            self.assertEqual((one.checked, one.found.listed()), ([], []))
             self.assertEqual([n['variant'] for n in one.not_checked], ['duo-closed-light', 'duo-closed-dark'])
             self.assertIn(reason, one.not_checked[0]['reason'])
 

@@ -303,7 +303,8 @@ def axe():
                 print(json.dumps(e))
                 return
         die('stub: nothing there')
-    elif command == 'screenshot' and verify:
+    # a Duo's screenshot has the size of its display whatever app is up
+    elif command == 'screenshot' and (verify or ('Duo' in mine.get('type', '') and switch('verify'))):
         tree, size, inside = verify_tree(tapped, mine, large)
         # the sweep's own pictures in the shape of the root's frame, which an open Duo's screen does not have
         if switch('sideways_picture') and os.path.basename(arg_after('--output')).startswith('sweep-0'):

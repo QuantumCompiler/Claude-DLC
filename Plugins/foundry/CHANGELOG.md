@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.45.0
+
+- QA knows whether the Duo hinge moved, or says why it cannot (ticket 142). Before the Duo variants, the sweep takes a screenshot closed and one open: their pixel sizes are the two displays. A variant is checked when its own screenshot has its posture's size (`display` in the result), so a screen is kept when the other posture was not reached or reads the same. It no longer compares the sizes of the two reads.
+
 ## 0.44.0
 
 - QA finds a label broken across lines (ticket 140), as a suspected finding of kind `broken label`. It is told from the frames alone, so only a text of one word of 4 to 20 Latin letters is judged; a label of several words, a button's label and a heading are not.
