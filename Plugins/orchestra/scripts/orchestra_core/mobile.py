@@ -18,7 +18,9 @@ def _phone(data_dir: Path) -> dict:
     cfg.load(data_dir, None)  # a broken settings file is an error here, not "off"
     on, port = phone.wanted(data_dir)
     names = phone.names() if on else []
-    return {"on": bool(on), "port": int(port or 0), "addresses": [f"http://{name}:{port}" for name in names]}
+    away = phone.anywhere_url(data_dir, port) if on else ""
+    addresses = [f"http://{name}:{port}" for name in names] + ([away] if away else [])
+    return {"on": bool(on), "port": int(port or 0), "addresses": addresses}
 
 
 def _runs(data_dir: Path) -> dict:

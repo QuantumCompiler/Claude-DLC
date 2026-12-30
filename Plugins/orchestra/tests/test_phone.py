@@ -2,6 +2,7 @@
 
 import http.client
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -13,6 +14,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 from orchestra_core import phone  # noqa: E402
+
+os.environ["ORCHESTRA_TAILSCALE"] = "off"  # these tests, and the server they start, never run the client
 
 
 def free_port() -> int:

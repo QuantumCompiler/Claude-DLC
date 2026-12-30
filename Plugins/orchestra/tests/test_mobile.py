@@ -21,6 +21,9 @@ class MobileTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.data = Path(self.tmp.name)
+        patch = mock.patch.dict("os.environ", {"ORCHESTRA_TAILSCALE": "off"})
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def run_command(self) -> tuple[int, str, dict]:
         out = io.StringIO()

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.136.0
+
+- Orchestra on the iPhone from anywhere, through Tailscale. With phone access on, the phone's page also answers to
+  this Mac's own Tailscale names and address, as the installed Tailscale client gives them. Home shows that address, or
+  how to get one, and a QR code of the address. `/orchestra:info` names it too. The phone's page has a picture and a
+  name for Add to Home Screen.
+
 ## 0.135.0
 
 - A page of Orchestra for the Claude app: `orchestra.py claude-page build --out <file>` writes one look-only HTML page,
