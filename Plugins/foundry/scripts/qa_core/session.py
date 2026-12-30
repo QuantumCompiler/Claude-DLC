@@ -12,8 +12,8 @@ import time
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-from . import (QaError, Stopped, axe, config, drive, findings, gate, model, network, observe, plan, purchase, record,
-               replay, report, sim, smoke, source, sweep, verdict)
+from . import (QaError, Stopped, axe, config, drive, findings, gate, library, model, network, observe, plan, purchase,
+               record, replay, report, sim, smoke, source, sweep, verdict)
 from .run import Run
 
 _ASK_RUN = 'QA builds {} and runs its app on this Mac as you: the build and the app can read your files. '
@@ -109,10 +109,11 @@ def qa(project, ticket, commit: str = 'HEAD', config_file=None, out=None, max_us
 
 
 def rerun(project, ticket, commit: str = 'HEAD', config_file=None, out=None, allow_network: bool = False,
-          asked: bool = False) -> dict:
-    """Runs the ticket's replay file again. No model is called. Errors and results are as for `qa`."""
+          asked: bool = False, screens: bool = False) -> dict:
+    """Runs the ticket's replay file again. No model is called. Errors and results are as for `qa`. With `screens`, the
+    ticket's screen tests are walked too, on the same build; they are listed apart and change no criterion."""
     def body(result, state):
-        _rerun(result, state, project, ticket, commit, config_file, allow_network, asked)
+        _rerun(result, state, project, ticket, commit, config_file, allow_network, asked, screens)
 
     return _outcome(body, project, ticket, out)
 
@@ -122,8 +123,9 @@ def _outcome(body, project, ticket, out) -> dict:
     result = {'run': None, 'commit': None, 'project': Path(project).resolve().name, 'ticket': str(ticket),'status': verdict.UNSURE, 'ask': None, 'line': None,
               'reason': None, 'criteria': [], 'findings': [], 'unnamed': [], 'cost': None, 'problems': [],
               'seconds': 0, 'report': None, 'gate': None, 'replay': None, 'replayed': None, 'sweep': None,
-              'checkable': None, 'launch': None}
-    state = {'out': Path(out).absolute() if out else None, 'budget': None, 'replay': None}
+              'checkable': None, 'launch': None, 'screens': None, 'screens_saved': None}
+    state = {'out': Path(out).absolute() if out else None, 'budget': None, 'replay': None, 'screens': None,
+             'record': None}
     try:
         body(result, state)
     except Stopped:
@@ -136,6 +138,8 @@ def _outcome(body, project, ticket, out) -> dict:
         result['status'] = 'ask'
         return result
     for entry in result['criteria']:
+        entry['reason'] = entry['reason'] or result['reason'] or 'it was not reached'
+    for entry in result['screens'] or []:
         entry['reason'] = entry['reason'] or result['reason'] or 'it was not reached'
     verdicts = [entry['verdict'] for entry in result['criteria']]
     if verdict.FAIL in verdicts and result['reason'] != purchase.SHEET_UP:
@@ -150,6 +154,16 @@ def _outcome(body, project, ticket, out) -> dict:
             result['replay'] = replay.save(result, **state['replay'])
         except Exception as e:  # the verdicts stand without it
             result['problems'].append(f'the replay file could not be written: {e}')
+    if state['screens']:
+        try:
+            result['screens_saved'] = library.save_screens(result, **state['screens'])
+        except Exception as e:  # the verdicts stand without them
+            result['problems'].append(f'the screen tests could not be written: {e}')
+    if state['record'] and result['criteria']:
+        try:
+            library.note(result, *state['record'])
+        except Exception as e:  # the verdicts stand without it
+            result['problems'].append(f'the result could not be noted: {e}')
     try:
         report.write(result, _folder(state))
     except OSError as e:
@@ -226,6 +240,7 @@ def _qa(result, state, project, ticket, commit, config_file, max_usd, allow_netw
     if not ready:
         return
     root, cfg, ticket_file, words = ready
+    state['record'] = (root, ticket_file)
     cap = _cap(cfg.max_usd if max_usd is None else max_usd)
     app = cfg.scheme or root.name
     if _network_asked(result, root, cfg, allow_network):
@@ -250,6 +265,7 @@ def _qa(result, state, project, ticket, commit, config_file, max_usd, allow_netw
                                 'planned': {e['id']: e for e in entries}, 'ran': {}}
 
     seen = findings.Visits(findings.Findings(), out)
+    state['screens'] = {'root': root, 'ticket': ticket_file, 'saving': saving, 'seen': seen}
     driver = drive.Driver(budget, ask, cfg.max_steps)
     # one the plan ruled out gets no driving call and no time on a screen
     drivable = [(e, r) for e, r in zip(entries, result['criteria']) if e['id'] not in reasons]
@@ -298,15 +314,41 @@ def _on_simulator(one, built, drivable, driver, seen, result, ran) -> None:
     result['sweep'] = sweep.run(one, built, bundle, seen)
 
 
-def _rerun(result, state, project, ticket, commit, config_file, allow_network, asked) -> None:
+def _rerun(result, state, project, ticket, commit, config_file, allow_network, asked, screens=False) -> None:
     ready = _ready(result, project, ticket, commit, config_file, asked)
     if not ready:
         return
     root, cfg, ticket_file, words = ready
-    data = replay.load(root, ticket_file, words)
-    result['replayed'] = {'file': data['file'], 'commit': data['commit']}
+    state['record'] = (root, ticket_file)
+    tests = None
+    if screens:
+        try:
+            tests = library.screen_tests(root, ticket_file)
+        except QaError as e:  # the criteria are run all the same
+            result['problems'].append(str(e))
+    data, without = None, None
+    try:
+        data = replay.load(root, ticket_file, words)
+    except QaError as e:
+        if not tests:
+            raise
+        without = str(e)  # there are screen tests to walk
+    result['replayed'] = {k: (data or tests)[k] for k in ('file', 'commit')}
+    walks = []
+    if tests:
+        result['screens'] = []
+        for test in tests['screens']:
+            why = library.refused_screen(test)
+            out = {'screen': str(test.get('screen')), 'verdict': verdict.UNSURE,
+                   'reason': f'not run: {why}' if why else None}
+            result['screens'].append(out)
+            if not why:
+                walks.append((test, out))
     runnable = []
     for out in result['criteria']:
+        if data is None:
+            out['reason'] = without
+            continue
         saved = data['saved'].get(out['id'])
         if saved is None:
             out['reason'] = f'not in the replay file: {data["left_out"][out["id"]]}'
@@ -325,22 +367,33 @@ def _rerun(result, state, project, ticket, commit, config_file, allow_network, a
         with one:
             result['run'] = one.id
             built = smoke.prepare(one, True)
-            if built['bundle'] != data['bundle_id']:
+            if data and built['bundle'] != data['bundle_id']:
                 raise QaError(f'the replay file is of the app {data["bundle_id"]}, and this one is {built["bundle"]}')
-            if runnable:
-                _on_slot(one, root, result, lambda: _again(one, built, runnable, seen, result))
+            if walks and built['bundle'] != tests['bundle_id']:
+                for _, out in walks:
+                    out['reason'] = f'not run: it is of the app {tests["bundle_id"]}, and this one is {built["bundle"]}'
+                walks = []
+            if runnable or walks:
+                _on_slot(one, root, result, lambda: _again(one, built, runnable, seen, result, walks))
     finally:
         result['problems'] += one.problems + seen.skipped
         result['findings'] = seen.findings.listed()
         result['taps'] = one.taps.summary()
 
 
-def _again(one, built, runnable, seen, result) -> None:
-    """The saved criteria, each on its saved way. Nothing else is explored."""
+def _again(one, built, runnable, seen, result, walks=()) -> None:
+    """The saved criteria, each on its saved way, then the screen tests. Nothing else is explored."""
     bundle = _simulator(one, built)
     for saved, out in runnable:
         try:
             _criterion(one, bundle, saved, replay.run_plan(saved), None, None, seen, out, [], result['unnamed'])
+        except Stopped:
+            raise
+        except Exception as e:  # one that fails leaves the others
+            out['verdict'], out['reason'] = verdict.UNSURE, str(e) or type(e).__name__
+    for test, out in walks:
+        try:
+            out['verdict'], out['reason'] = library.walk(one, bundle, one.cfg, test, one.out / 'screen-test.png')
         except Stopped:
             raise
         except Exception as e:  # one that fails leaves the others
