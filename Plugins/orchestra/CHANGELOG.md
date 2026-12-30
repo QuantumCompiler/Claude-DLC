@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.130.0
+
+- A budget per release counts from when the cap was first set, not from everything the project ever cost. A cap
+  set before this version counts from the first time it is seen.
+- A Conductor records the release of its first job: the ticket's `release:`, when `releases.md` on the default
+  branch lists it as open, and says so. The count moves when the release before it is finished. Autonomous Mode's
+  count follows your own `release start` only.
+- Changing the budget per release, from the command line or in a project's `.claude/orchestra.json`, asks first.
+- The Gates page's Budget row shows what the current release has cost and since when, and says when the chosen
+  number would be reached already.
+- One notice at 70 and one at 90 percent of a budget per release; nothing stops there.
+
 ## 0.129.0
 
 - A Lead can set a Drafter's job aside without losing the Drafter: `nest park` and `nest restore`. `restore` refuses a Drafter whose
