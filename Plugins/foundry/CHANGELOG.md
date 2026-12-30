@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.46.0
+
+- The phone listener drops a connection that stays silent for 60 seconds (Ink 0.18.1's server code).
+
 ## 0.45.0
 
 - QA knows whether the Duo hinge moved, or says why it cannot (ticket 142). Before the Duo variants, the sweep takes a screenshot closed and one open: their pixel sizes are the two displays. A variant is checked when its own screenshot has its posture's size (`display` in the result), so a screen is kept when the other posture was not reached or reads the same. It no longer compares the sizes of the two reads.

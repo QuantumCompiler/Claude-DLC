@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.1
+
+- The phone listener drops a connection that stays silent for 60 seconds.
+
 ## 0.18.0
 
 - `ProjectName`: a project's name with its mark, for tables and headers.

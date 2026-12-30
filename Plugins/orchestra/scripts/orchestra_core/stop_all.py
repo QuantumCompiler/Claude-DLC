@@ -9,8 +9,8 @@ Anyone may stop. Only the user resumes: from their own terminal, or by the yes t
 A run of Orchestra's own that has no project (a job pack) is held too. A project whose Claude settings switch the
 plugin off cannot be held, and is named as not held.
 
-The sessions that were held, or ended their turn, while it was on are kept in <data>/gates/held.jsonl until the next
-stop, so that they can be told to go on after Resume.
+The sessions that were held, or ended their turn, while it was on are kept in <data>/gates/held.jsonl, and the next
+stop keeps that list beside its own, so that they can be told to go on after Resume.
 
 The stop is an entry of the record of yeses (approvals.py), and while it is on there is a marker file beside that
 record and one in <data>/gates/, so the usual check is a look for two files. It is on when a marker is there or the
@@ -177,6 +177,7 @@ def refusal(tool: str, tool_input, data_dir, projects: list, session: str = "") 
 # ------------------------------------------------------------------ who was held
 
 HELD = ("gates", "held.jsonl")
+HELD_BEFORE = ("gates", "held-before.jsonl")  # the list of the stop before
 
 
 def note_held(data_dir, session: str, project: str, how: str) -> None:
@@ -185,7 +186,7 @@ def note_held(data_dir, session: str, project: str, how: str) -> None:
     if not session or session == "unknown" or os.environ.get("ORCHESTRA_HEADLESS_STAGE") == "1":
         return
     try:
-        if any(one["session"] == session and how in one["how"] for one in held_sessions(data_dir)):
+        if any(one["session"] == session and how in one["how"] for one in held_sessions(data_dir, (HELD,))):
             return
         path = Path(data_dir, *HELD)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -200,13 +201,16 @@ def note_held(data_dir, session: str, project: str, how: str) -> None:
         return
 
 
-def held_sessions(data_dir) -> list:
-    """[{session, app_session, project, how: ["held", "ended"]}] of the latest stop, in the order first seen."""
+def held_sessions(data_dir, files=(HELD_BEFORE, HELD)) -> list:
+    """[{session, app_session, project, how: ["held", "ended"]}] of the latest stop and the one before it, in the
+    order first seen."""
     found: dict = {}
-    try:
-        lines = Path(data_dir, *HELD).read_text().splitlines()
-    except (OSError, ValueError):
-        return []
+    lines = []
+    for parts in files:
+        try:
+            lines += Path(data_dir, *parts).read_text().splitlines()
+        except (OSError, ValueError):
+            continue
     for line in lines:
         try:
             one = json.loads(line)
@@ -230,7 +234,8 @@ def held_listing(data_dir) -> str:
         lines.append(f"- {one['session']}{app}: {what}, in {one['project'] or 'an unknown folder'}")
     if not lines:
         return ""
-    return "\n".join(["Held, or ended their turn, during the last stop (after Resume, tell each one to go on):", *lines])
+    return "\n".join(["Held, or ended their turn, during the last two stops (after Resume, tell each one to go on):",
+                      *lines])
 
 
 # ------------------------------------------------------------------ what the stop cannot hold
@@ -281,10 +286,10 @@ def stop(data_dir, how: str = "app", session: str = "") -> dict:
     data_dir = Path(data_dir)
     entries = approvals._read(approvals.folder(data_dir) / "log.jsonl")[0]
     content = json.dumps({"t": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "projects": _in_mode(entries)})
-    if not state(data_dir)["stopped"]:  # a new stop starts a new list of who was held
+    if not state(data_dir)["stopped"]:  # a new stop starts a new list of who was held and keeps the last one
         try:
-            Path(data_dir, *HELD).unlink(missing_ok=True)
-        except OSError:
+            os.replace(Path(data_dir, *HELD), Path(data_dir, *HELD_BEFORE))
+        except OSError:  # no list to keep
             pass
     _write_marks(data_dir, content)  # first: it holds even if the record cannot be written
     with approvals.locked(data_dir) as (entries, add):

@@ -82,6 +82,23 @@ class Attempts:
             return 'wrong'
 
 
+SOCKET_TIMEOUT_S = 60  # how long one read, or the sending of one answer, may wait on a phone's connection
+
+
+def _timed(server) -> None:
+    """Every connection `server` accepts gets the timeout. It bounds waiting on the socket, not a request's work."""
+    accept = getattr(server, 'get_request', None)
+    if accept is None:
+        return
+
+    def get_request():
+        connection, address = accept()
+        connection.settimeout(SOCKET_TIMEOUT_S)
+        return connection, address
+
+    server.get_request = get_request
+
+
 class Listener:
     """The phone's listener, held while the setting says so. `server` is None while it is closed."""
 
@@ -99,6 +116,7 @@ class Listener:
                 found = make_server(port)
             except (OSError, OverflowError):
                 return on
+            _timed(found)
             http.serve_background(found)
             self.server = found
         return on

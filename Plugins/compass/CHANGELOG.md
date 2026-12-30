@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.12.5
+
+- The copy of Ink's server code is 0.18.1 (a phone listener's socket timeout). Compass serves no phone page, so nothing behaves differently.
+
 ## 1.12.4
 
 - The copy of Ink is 0.18.0: it adds `ProjectName`, a project's name with its mark, which Compass does not use yet, so nothing behaves differently.

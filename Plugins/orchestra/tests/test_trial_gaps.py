@@ -61,7 +61,7 @@ class StopTest(GapCase):
         self.assertTrue(autonomous_page.page(self.data)["projects"][0]["not_held"])
         self.assertIn("Not held: repo", self.terminal("stop"))
 
-    def test_who_was_held_is_listed_after_resume_until_the_next_stop(self):
+    def test_who_was_held_is_listed_through_the_next_stop_and_no_further(self):
         stop_all.stop(self.data, "app")
         self.assertIsNotNone(stop_all.refusal("Bash", {"command": "ls"}, self.data, [self.repo], "sess-held"))
         self.assertIsNone(stop_all.refusal("AskUserQuestion", {}, self.data, [self.repo], "sess-asking"))
@@ -73,8 +73,16 @@ class StopTest(GapCase):
         self.assertIn("sess-ended: ended its turn", out)
         self.assertNotIn("sess-asking", out)
         self.assertIn("sess-held", self.terminal("stopped"))
+        def listed():
+            return [one["session"] for one in stop_all.held_sessions(self.data)]
+
         stop_all.stop(self.data, "app")
-        self.assertEqual(stop_all.held_sessions(self.data), [])
+        self.assertEqual(listed(), ["sess-held", "sess-ended"])
+        stop_all.refusal("Bash", {"command": "ls"}, self.data, [self.repo], "sess-second")
+        self.assertEqual(listed(), ["sess-held", "sess-ended", "sess-second"])
+        self.terminal("resume")
+        stop_all.stop(self.data, "app")
+        self.assertEqual(listed(), ["sess-second"])
 
 
 class LimitTest(GapCase):

@@ -77,7 +77,7 @@ const LABELS: Record<string, string> = {
   'conduct.unit': 'One session per', 'conduct.title_pattern': 'Session title pattern', 'conduct.keep_finished': 'Keep finished sessions',
   'conduct.conductor_does_no_work': 'Conductor does no work', 'conduct.merge_without_asking': 'Merge without asking',
   'conduct.start_next_without_asking': 'Start the next unit without asking',
-  'app.phone_access': 'Open on your phone', 'app.phone_port': 'Port',
+  'app.phone_access': 'Open on your phone', 'app.phone_port': 'Port', 'app.phone_stop': 'Stop everything from the phone',
   'roles.main': 'Main session', 'roles.reader': 'Reader', 'roles.deep_reader': 'Step-up reader', 'roles.inventory': 'Inventory',
   'roles.draft': 'Draft', 'roles.strong_draft': 'Stepped-up draft', 'roles.review': 'Review',
   'display.unit': 'Show costs as', 'display.period': 'Time unit of the charts',
@@ -213,6 +213,35 @@ function ModelCheck({ remote }: { remote: boolean }) {
       ))}
       {state && state.checked_at !== null && state.proposals.length === 0 && <span>No newer model to propose.</span>}
     </Stack>
+  )
+}
+
+/** Ends every phone's sign-in. Shown on the Mac only, beside the phone settings. */
+function PhoneSignOut() {
+  const [busy, setBusy] = useState(false)
+  const [status, setStatus] = useState<Status>(null)
+
+  function signOut() {
+    setBusy(true)
+    setStatus(null)
+    post('api/phone/signout', {})
+      .then(
+        () => setStatus({ text: 'All phones are signed out. The Home page shows the new code.', kind: 'ok' }),
+        (e: Error) => setStatus({ text: 'Not confirmed: ' + e.message, kind: 'bad' }),
+      )
+      .finally(() => setBusy(false))
+  }
+
+  return (
+    <Card>
+      <Stack gap={2}>
+        <span>Ends every phone's sign-in at once and changes the code. Each phone signs in again with the new code.</span>
+        <Stack row gap={2} wrap>
+          <Button variant="danger" busy={busy} disabled={busy} onClick={signOut}>Sign out all phones</Button>
+        </Stack>
+        {status && <Banner tone={status.kind}>{status.text}</Banner>}
+      </Stack>
+    </Card>
   )
 }
 
@@ -398,6 +427,7 @@ export function Settings() {
                     <Card>
                       <Stack gap={5}>{buckets[i].map(line)}</Stack>
                     </Card>
+                    {g.title === 'Phone' && !remote && <PhoneSignOut />}
                     {g.title === 'Models' && <ModelCheck remote={remote} />}
                   </Stack>
                 )}

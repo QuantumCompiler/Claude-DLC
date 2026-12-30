@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.7
+
+- The copy of Ink's server code is 0.18.1 (a phone listener's socket timeout). Atelier serves no phone page, so nothing behaves differently.
+
 ## 1.10.6
 
 - The copy of Ink is 0.18.0: it adds `ProjectName`, a project's name with its mark, which Atelier does not use yet, so nothing behaves differently.

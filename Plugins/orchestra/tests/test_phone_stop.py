@@ -24,7 +24,7 @@ class PhoneCase(base.PageCase):
         """(port, the headers the phone's own page sends once signed in)."""
         port = self.serve(hosts=["phone.test"])
         return port, {"Host": f"phone.test:{port}", "Origin": f"http://phone.test:{port}",
-                      "Cookie": f"orchestra={phone.secret(self.data)['cookie']}",
+                      "Cookie": f"orchestra={phone.sign_in_cookie(self.data)}",
                       "X-Token": phone.page_key(self.data)}
 
     def press(self, port, headers, body=None, path=STOP, method="POST"):
