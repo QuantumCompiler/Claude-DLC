@@ -27,7 +27,8 @@ type Choice = {
 }
 type Page = {
   remote: boolean
-  stopped: { stopped: boolean; since: string; how: string; readable: boolean; resume?: Required<Words> }
+  phone_stop: boolean
+  stopped:{ stopped: boolean; since: string; how: string; readable: boolean; resume?: Required<Words> }
   waiting: Waiting[]
   choices: Choice[]
   projects: Project[]
@@ -81,13 +82,16 @@ function StopBar({ page, busy, onStop }: { page: Page; busy: boolean; onStop: ()
   if (!projects.length) return null // nothing to stop
   return (
     <Card>
+      <div className={s.item}>
       <div className={s.bar}>
         <span>
           {!first ? 'No project runs on its own.'
             : on.length > 1 ? `${on.length} projects are running on their own.`
               : first.release?.release ? `${first.name} is working on release ${first.release.release}.` : `${first.name} runs on its own.`}
         </span>
-        {!remote && <Button variant="danger" busy={busy} disabled={busy} onClick={onStop}>Stop everything</Button>}
+        {(!remote || page.phone_stop) && <Button variant="danger" busy={busy} disabled={busy} onClick={onStop}>Stop everything</Button>}
+      </div>
+      {remote && page.phone_stop && <p className={s.dim}>No agent in an autonomous project takes a new step. A command already running finishes. Resume is on your Mac.</p>}
       </div>
     </Card>
   )
@@ -230,11 +234,12 @@ export function AutonomousPage() {
     setProblem(null)
     post<Page>(path, body).then(
       next => { setAnswer({ for: state.data, page: next }); state.reload() },
-      (e: Error) => setProblem(`${failed}: ${e.message}.`),
+      (e: Error) => { setProblem(`${failed}: ${e.message}.`); state.reload() },
     ).finally(() => setBusy(false))
   }
 
-  const stop = () => write('api/autonomous/stop', {}, 'Not stopped. Stop the sessions in the app')
+  const stop = () => write('api/autonomous/stop', {},
+    page?.remote ? 'The stop was not confirmed. Check on your Mac' : 'Not stopped. Stop the sessions in the app')
   const read = (c: Choice) => write('api/autonomous/read', { key: c.key, choice: c.id }, 'Not marked read')
   const on = page?.projects.filter(p => p.on) ?? []
   const unread = page?.choices.filter(c => c.unread).length ?? 0
@@ -243,7 +248,9 @@ export function AutonomousPage() {
     <>
       <PageHeader title="Autonomous" subtitle="Projects whose agents work on their own and stop only where you said." />
       <div className={s.screen}>
-        {page?.remote && <Banner tone="info">Look only on a phone. Turn modes on or off, and stop everything, on your Mac.</Banner>}
+        {page?.remote && <Banner tone="info">{page.phone_stop
+          ? 'A phone can look and stop everything. Turn modes on or off, and resume, on your Mac.'
+          : 'Look only on a phone. Turn modes on or off, and stop everything, on your Mac.'}</Banner>}
         {state.error && (
           <Banner tone="bad" action={<Button onClick={state.reload}>Try again</Button>}>
             Could not read which projects are autonomous. Do not assume it is off: check in your session. {errorText(state.error)}

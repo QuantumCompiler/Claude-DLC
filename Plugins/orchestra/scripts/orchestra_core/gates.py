@@ -693,11 +693,14 @@ def _set_aside(path: str, data_dir: Path) -> bool:
 
 
 _CAP_KEY = "gates.budget.release_cap_usd"
+# Settings only the user changes: a command that sets or resets one asks first, in these words.
+_ASKS_FIRST = {_CAP_KEY: "changing the budget per release asks first",
+               "app.phone_stop": "changing the phone's Stop everything button asks first"}
 
 
-def _cap_changes(event: dict) -> list[str]:
-    """The steps of a command that set or reset the budget per release through `orchestra.py settings`. A command
-    that reads the settings or only names the key is none."""
+def _setting_changes(event: dict) -> list[tuple[str, str]]:
+    """(step, key) for each of `_ASKS_FIRST` that a step of a command sets or resets through `orchestra.py
+    settings`. A command that reads the settings or only names a key has none."""
     if event["tool"] != "Bash":
         return []
     command = scrub_text(str(event["input"].get("command", "")).replace("\\\n", " "))
@@ -717,11 +720,13 @@ def _cap_changes(event: dict) -> list[str]:
             if not equals:
                 value = rest[number + 1] if number + 1 < len(rest) else ""
             # argparse takes a flag's unambiguous beginning
-            sets = len(flag) >= 4 and "--set".startswith(flag) and value.partition("=")[0].strip() == _CAP_KEY
-            resets = len(flag) >= 3 and "--reset".startswith(flag) and value == _CAP_KEY
-            if sets or resets:
-                found.append(" ".join(words))
-                break
+            key = ""
+            if len(flag) >= 4 and "--set".startswith(flag):
+                key = value.partition("=")[0].strip()
+            elif len(flag) >= 3 and "--reset".startswith(flag):
+                key = value
+            if key in _ASKS_FIRST:
+                found.append((" ".join(words), key))
     return found
 
 
@@ -749,8 +754,8 @@ def _holds_cap(path: str, event: dict) -> bool:
 
 def _guard(event: dict, ctx, cwd) -> Decision | None:
     """A write into the record of yeses or the gates' own files is refused; one to Orchestra's settings or to the
-    running plugin's files, and a change of the budget per release (by command or in a project's settings file), is
-    asked about."""
+    running plugin's files, a command that changes one of `_ASKS_FIRST`, and a change of the budget per release in a
+    project's settings file, are asked about."""
     written = _written(event, cwd)
     data_dir = Path(ctx.data_dir)
     if any(_within(p, data_dir / "approvals") or _within(p, data_dir / "gates")
@@ -761,14 +766,17 @@ def _guard(event: dict, ctx, cwd) -> Decision | None:
         return Decision("deny", "only Orchestra writes the list of set-aside tickets: use `autonomous aside add` or "
                         "`aside clear`", "conductor", [], "config", _ident("guard", _subject(event)))
     hit = [p for p in written if p == os.path.realpath(data_dir / "settings.json") or _within(p, PLUGIN_FOLDER)]
-    changes = [p for p in written if _holds_cap(p, event)] + _cap_changes(event)
+    files = [p for p in written if _holds_cap(p, event)]
+    commands = _setting_changes(event)
+    changes = files + [f"{step} [{key}]" for step, key in commands]
     if not (hit or changes):
         return None
-    ident = _ident("config", "guard " + " ".join(hit + changes))
+    ident = _ident("config", "guard " + " ".join(hit + changes))  # one yes, for this whole set
     if _take_approval(ctx, ident):
         return None
-    reason = (f"{', '.join(hit)} decides what Orchestra's gates do; ask before changing it" if hit
-              else "changing the budget per release asks first")
+    keys = {key for _, key in commands} | ({_CAP_KEY} if files else set())
+    reasons = [f"{', '.join(hit)} decides what Orchestra's gates do; ask before changing it"] if hit else []
+    reason = "; ".join(reasons + [words for key, words in _ASKS_FIRST.items() if key in keys])
     return Decision("ask", reason, "conductor", ["make the change", "do not change it"], "config", ident)
 
 

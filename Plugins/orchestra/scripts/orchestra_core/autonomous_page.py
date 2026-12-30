@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import approvals, aside, autonomous, hub, release_budget, stop_all
+from . import approvals, aside, autonomous, hub, phone, release_budget, stop_all
 from . import project_key as pkey
 from . import settings as cfg
 
@@ -168,9 +168,11 @@ def _waiting(data_dir, rows: list) -> list:
 
 
 def page(data_dir, remote: bool = False) -> dict:
-    """{remote, stopped, waiting, choices, projects}. With `remote` (the phone), nothing to send or run is given."""
+    """{remote, phone_stop, stopped, waiting, choices, projects}. With `remote` (the phone), nothing to send or run is
+    given, and `phone_stop` says whether it has its Stop everything button."""
     rows = projects(data_dir)
-    return {"remote": remote, "stopped": _stopped(data_dir, remote), "waiting": _waiting(data_dir, rows),
+    return {"remote": remote, "phone_stop": remote and phone.stop_wanted(data_dir),
+            "stopped": _stopped(data_dir, remote), "waiting": _waiting(data_dir, rows),
             "choices": _choices(data_dir, rows), "projects": [_project(data_dir, row, remote) for row in rows]}
 
 

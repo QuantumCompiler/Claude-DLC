@@ -198,7 +198,7 @@ class Routes(PageCase):
         self.turn_on()
         status, page = self.call(port, "GET", "/api/autonomous")
         self.assertEqual(status, 200)
-        self.assertEqual(sorted(page), ["choices", "projects", "remote", "stopped", "waiting"])
+        self.assertEqual(sorted(page), ["choices", "phone_stop", "projects", "remote", "stopped", "waiting"])
         status, gates = self.call(port, "GET", "/api/autonomous/gates")
         self.assertEqual((status, gates["on"]), (200, True))
         status, gates = self.call(port, "GET", f"/api/autonomous/gates?project={self.key}")

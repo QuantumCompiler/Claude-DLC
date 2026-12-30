@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.132.0
+
+- The phone page can stop everything, switched off.
+- The setting `app.phone_stop` (all projects only) gives the phone page one button, Stop everything. It can only
+  pause work: you resume on your Mac. The stop is recorded as the phone's.
+- Changing that setting asks first.
+
 ## 0.131.0
 
 - Auto-compact for each role: conductor, lead and drafter, 400,000 tokens by default (`nest.compact_tokens.*`,

@@ -1,7 +1,8 @@
 """The app on your phone: the sign-in for requests that come over the local network.
 
-A second listener, on a fixed port, serves the same pages read only. A phone types the address, then a
-6-digit code shown on the Mac once, and keeps a cookie. Standard library only. No model calls.
+A second listener, on a fixed port, serves the same pages read only, except for Stop everything while the
+app.phone_stop setting is on. A phone types the address, then a 6-digit code shown on the Mac once, and keeps a
+cookie. Standard library only. No model calls.
 """
 
 from __future__ import annotations
@@ -26,6 +27,14 @@ def wanted(data_dir: Path) -> tuple[bool, int]:
     except cfg.SettingsError:
         return False, 0
     return values["app.phone_access"], values["app.phone_port"]
+
+
+def stop_wanted(data_dir: Path) -> bool:
+    """Whether the phone's page has its one button, Stop everything. All-projects settings only, like `wanted`."""
+    try:
+        return cfg.load(data_dir, None)["values"]["app.phone_stop"] is True
+    except (cfg.SettingsError, OSError):
+        return False
 
 
 def secret(data_dir: Path) -> dict:
