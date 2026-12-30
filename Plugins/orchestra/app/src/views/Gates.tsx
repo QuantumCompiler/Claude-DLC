@@ -78,12 +78,16 @@ const GATES: Gate[] = [
     opens: 'Without Ask or Block, publishing, posting, messages, pushes elsewhere and edits in other repositories go ahead with no stop from Orchestra.',
   },
   {
-    id: 'mr', name: 'Merging', also: 'MR', built: true, decides: 'Who may merge, and what must be true first.',
+    id: 'mr', name: 'Merge', also: 'MR', built: true, decides: 'Who may merge, and what must be true first.',
     now: () => [NOT_CHECKED, 'Warn: merges, and is logged.', 'Stops and asks, unless your settings let the session merge and the checks pass.', 'Blocked, unless your settings let the session merge and the checks pass.'],
     opens: 'Without Ask or Block, merges and pushes to a default branch go ahead with no stop from Orchestra, whether or not CI and the review passed.',
   },
   {
-    id: 'budget', name: 'Budget', built: true, decides: 'Spend per run.',
+    id: 'pr', name: 'Open pull requests', built: true, decides: 'Whether a session may open a pull or merge request.',
+    now: () => ['Off: opens freely.', '', 'Asks you first.', ''],
+  },
+  {
+    id: 'budget', name: 'Budget', built: true, decides: 'Spend per run and per release.',
     now: read => {
       const at = read('gates.budget.warn_at').split(',').map(p => p.trim()).filter(Boolean).map(p => `${p}%`).join(', ')
       const applies = read('gates.budget.at_cap') === 'ask'
@@ -133,10 +137,13 @@ const GATES: Gate[] = [
   },
 ]
 
+/** The gates shown up front, in this order; every other one is under "More gates". */
+const FRONT = ['budget', 'pr', 'mr']
+
 const GROUPS: { title: string; gates: string[] }[] = [
   { title: 'Your work', gates: ['destructive', 'config', 'scope'] },
-  { title: 'Leaving your machine, and merging', gates: ['outward', 'mr'] },
-  { title: 'Cost and limits', gates: ['budget', 'plan_limit', 'escalation', 'fix_round'] },
+  { title: 'Leaving your machine', gates: ['outward'] },
+  { title: 'Cost and limits', gates: ['plan_limit', 'escalation', 'fix_round'] },
   { title: 'This machine, sessions and questions', gates: ['resource', 'automation', 'concurrency', 'question'] },
 ]
 
@@ -148,7 +155,7 @@ const SETTINGS: Record<string, { common: string[]; rare: string[] }> = {
   scope: { common: ['max_extra_files', 'max_changed_lines', 'at_limit'], rare: [] },
   outward: { common: ['publish', 'post', 'message', 'other_repos', 'notify'], rare: ['allow_repos'] },
   mr: { common: ['who', 'require_ci_green', 'block_on_critical', 'require_review'], rare: ['device_checks_required', 'default_branches'] },
-  budget: { common: ['cap_usd', 'at_cap', 'warn_at'], rare: [] },
+  budget: { common: ['release_cap_usd', 'cap_usd','at_cap', 'warn_at'], rare: [] },
   plan_limit: { common: ['five_hour_warn', 'five_hour_stop', 'weekly_warn', 'weekly_stop', 'at_stop'], rare: ['stale_minutes'] },
   escalation: { common: ['allow_step_up', 'ask_above'], rare: ['max_step_ups'] },
   fix_round: { common: ['max_rounds', 'at_limit'], rare: [] },
@@ -191,7 +198,7 @@ const LABELS: Record<string, string> = {
   'gates.plan_limit.weekly_warn': 'Warn at this weekly percent', 'gates.plan_limit.weekly_stop': 'Stop at this weekly percent',
   'gates.plan_limit.at_stop': 'At the stop percent', 'gates.plan_limit.stale_minutes': 'Ignore a reading older than (minutes)',
   'gates.budget.warn_at': 'Warn at these percents of the budget (e.g. 70, 90)', 'gates.budget.cap_usd': 'Budget when a run has none (dollars, 0 = none)',
-  'gates.budget.at_cap': 'When the budget is spent',
+  'gates.budget.at_cap': 'When the budget is spent', 'gates.budget.release_cap_usd': 'Budget per release (dollars, 0 = none)',
   'gates.escalation.allow_step_up': 'Allow the step-up to the session\'s model', 'gates.escalation.max_step_ups': 'Most step-ups (0 or 1)',
   'gates.escalation.ask_above': 'Ask first before',
   'gates.fix_round.max_rounds': 'Most fix rounds (0 = the playbook limit)', 'gates.fix_round.at_limit': 'When the rounds are used up',
@@ -567,6 +574,8 @@ export function Gates() {
   const scopeOptions = [{ value: 'user', label: 'All projects' }, ...(described?.scopes.project ? [{ value: 'project', label: thisProject }] : [])]
   const modes = GATES.map(g => byKey.get(`gates.${g.id}.mode`)).filter((r): r is Row => !!r).map(shown)
   const inMode = (m: string) => modes.filter(v => v === m).length
+  const moreOn = GATES.filter(g => !FRONT.includes(g.id))
+    .map(g => byKey.get(`gates.${g.id}.mode`)).filter((r): r is Row => !!r && shown(r) !== 'off').length
   const pending = rows.filter(r => r.pending)
   const open = yeses?.approvals.filter(y => y.open).length ?? 0
   const tiles = [
@@ -630,12 +639,17 @@ export function Gates() {
               {names && !remote && (
                 <p className={s.key}>Saving to {scope === 'user' ? described.scopes.user : described.scopes.project}{scope === 'project' ? ' (wins over all projects)' : ''}</p>
               )}
-              {GROUPS.map(group => (
-                <section key={group.title} className={s.group}>
-                  <h2>{group.title}</h2>
-                  <div className={s.list}>{GATES.filter(g => group.gates.includes(g.id)).map(gateRow)}</div>
-                </section>
-              ))}
+              <div className={s.list}>{FRONT.map(id => GATES.find(g => g.id === id)!).map(gateRow)}</div>
+              <CollapsibleSection title={`More gates · ${moreOn} on`} defaultOpen={false} storageKey="orchestra-gates:more">
+                <div>
+                  {GROUPS.map(group => (
+                    <section key={group.title} className={s.group}>
+                      <h2>{group.title}</h2>
+                      <div className={s.list}>{GATES.filter(g => group.gates.includes(g.id)).map(gateRow)}</div>
+                    </section>
+                  ))}
+                </div>
+              </CollapsibleSection>
               {!remote && (count > 0 || saving) && (
                 <ActionBar status={barStatus.text} tone={barStatus.kind}>
                   <Button disabled={count === 0 || saving} onClick={discard}>Discard changes</Button>

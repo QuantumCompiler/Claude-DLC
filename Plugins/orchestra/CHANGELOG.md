@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.127.0
+
+- New gate, Open pull requests (`gates.pr.mode`): `off` (the default) or `ask`. It covers `gh pr create`,
+  `glab mr create`, the API's pulls endpoint and the known GitHub tools. A project may only make it stricter.
+- A budget per release with Autonomous Mode off: `gates.budget.release_cap_usd`, whole dollars, 0 is none (the
+  default). At the limit no new step starts and you are asked.
+- The gates page shows Budget, Open pull requests and Merge; every other gate is in one closed section, More gates,
+  with a count of those on. No saved value or default changes.
+
 ## 0.126.0
 
 - The progress box is standard: a Conductor and every plugin's Lead keep the app's task list, one line per ticket or

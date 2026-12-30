@@ -45,7 +45,8 @@ class PageListsTest(unittest.TestCase):
         ids = re.findall(r"^    id: '(\w+)'", block("GATES"), re.M)
         self.assertEqual(sorted(ids), sorted(gates.KNOWN))
         grouped = [g for names in re.findall(r"gates: \[(.*?)\]", block("GROUPS")) for g in re.findall(r"'(\w+)'", names)]
-        self.assertEqual(sorted(grouped), sorted(gates.KNOWN))
+        front = re.findall(r"'(\w+)'", re.search(r"^const FRONT = \[(.*?)\]$", PAGE, re.M).group(1))
+        self.assertEqual(sorted(front + grouped), sorted(gates.KNOWN))
 
     def test_every_setting_is_placed_once(self):
         lists, keys = settings_lists(), gate_keys()
@@ -62,7 +63,7 @@ class PageListsTest(unittest.TestCase):
     def test_the_shown_names_change_no_stored_value(self):
         self.assertIn("off: 'Off', warn: 'Warn', ask: 'Ask', enforce: 'Block'", PAGE)
         self.assertIn("['off', 'warn', 'ask', 'enforce']", PAGE)
-        for shown in ("'Merging'", "'Heavy work'", "'Questions'"):
+        for shown in ("'Merge'","'Heavy work'", "'Questions'"):
             self.assertIn(f"name: {shown}", PAGE)
 
 

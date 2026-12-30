@@ -268,14 +268,14 @@ def _count(data_dir, project, held: dict, since: float) -> None:
         held["sessions"][session] = record
 
 
-def figures(data_dir, project) -> dict:
-    """The current release's cost against its limit, as plain values:
+def figures(data_dir, project, limit=None) -> dict:
+    """The current release's cost against its limit (`limit` in dollars, else Autonomous Mode's), as plain values:
     release (its name, None before the first), since, on, ticked, limit_usd, total_usd (None when unknown),
     counted_usd (what could be counted), at_limit, unread ([{session, why}]), problem ("" or why nothing was counted),
     sessions ([{session, usd, folder}], the dearest first)."""
     data_dir, project = Path(data_dir), Path(project)
     mode = autonomous.state(data_dir, project)
-    out = {"release": None, "since": "", "on": mode.on, "ticked": "spending" in mode.stops, "limit_usd": mode.limit_usd,
+    out = {"release": None, "since": "", "on": mode.on, "ticked": "spending" in mode.stops, "limit_usd": mode.limit_usd if limit is None else limit,
            "total_usd": None, "counted_usd": "0", "at_limit": True, "unread": [], "problem": "", "sessions": []}
     try:
         out["release"], out["since"] = current(data_dir, project)
@@ -301,7 +301,7 @@ def figures(data_dir, project) -> dict:
                        for s, usd in sorted(each.items(), key=lambda kv: -kv[1])]
     out["counted_usd"] = str(total)
     out["total_usd"] = None if out["unread"] else str(total)
-    out["at_limit"] = bool(out["unread"]) or total >= mode.limit_usd
+    out["at_limit"] = bool(out["unread"]) or total >= out["limit_usd"]
     return out
 
 

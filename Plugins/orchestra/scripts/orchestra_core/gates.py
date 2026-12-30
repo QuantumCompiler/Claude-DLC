@@ -42,9 +42,9 @@ from datetime import datetime
 from pathlib import Path
 
 BUILT = ("question", "destructive", "config", "outward", "automation", "concurrency", "mr", "scope", "plan_limit",
-         "budget", "escalation", "fix_round")
+         "budget", "escalation", "fix_round", "pr")
 KNOWN = ("question", "budget", "plan_limit", "mr", "outward", "destructive", "automation", "concurrency", "config",
-         "escalation", "fix_round", "scope", "resource")
+         "escalation", "fix_round", "scope", "resource", "pr")
 BACKUP_SUFFIX = ".orchestra-backup"
 STRENGTH = {"allow": 0, "warn": 1, "ask": 2, "deny": 3}
 RELAY_TOOLS = {"SendMessage", "mcp__ccd_session_mgmt__send_message"}
@@ -1186,7 +1186,44 @@ def _plan_limit(event: dict, ctx) -> Decision:
                     _ident("plan_limit", f"agent {sub} {ctx.session}"))
 
 
-GATE_FUNCTIONS = {"question": question, "destructive": destructive, "config": config, "outward": outward,
+_PR_COMMAND = re.compile(r"\b(?:gh(?:\s+(?:-R|--repo)[\s=]+\S+)?\s+pr|glab(?:\s+(?:-R|--repo)[\s=]+\S+)?\s+mr)"
+                         r"\s+(?:create|new)\b")
+_PR_ENDPOINT = re.compile(r"(?:^|[/\s\"'])(?:repos/[^/\s\"']+/[^/\s\"']+/pulls|projects/[^/\s\"']+/merge_requests)"
+                          r"/?(?=[\s\"'?]|$)")
+_POSTS = (r"-X\s*[\"']?POST|--(?:request|method)[=\s]+[\"']?POST|--data(?:-raw|-binary|-urlencode|-ascii)?|--json"
+          r"|--form(?:-string)?|--input|--field|--raw-field|-d|-F")
+_CURL_POSTS = re.compile(rf"(?:^|\s)(?:{_POSTS})(?=[\s=\"'@{{]|$|(?<=-d)|(?<=-F))")
+_API_POSTS = re.compile(rf"(?:^|\s)(?:{_POSTS}|-f)(?=[\s=\"'@{{]|$|(?<=-d)|(?<=-F)|(?<=-f))")
+_GETS = re.compile(r"(?:^|\s)(?:-X|--request|--method)[=\s]*[\"']?GET\b")
+_PR_TOOL = re.compile(r"(?:create|open)_?(?:pull_?request|merge_?request|pr)(?:_with_copilot)?", re.I)
+
+
+def _opens_pr(event: dict) -> str:
+    """What a call opens a pull or merge request with, or ""."""
+    tool = event["tool"]
+    if tool.startswith("mcp__"):
+        return tool if _PR_TOOL.fullmatch(tool.split("__")[-1]) else ""
+    if tool != "Bash":
+        return ""
+    for step in _STEPS.split(scrub_text(str(event["input"].get("command", "")))):
+        posts = _API_POSTS if re.search(r"\b(?:gh|glab)\s+api\b", step) else (
+            _CURL_POSTS if re.search(r"\bcurl\b", step) else None)
+        if _PR_COMMAND.search(step) or (posts and _PR_ENDPOINT.search(step) and posts.search(step)
+                                        and not _GETS.search(step)):
+            return " ".join(step.split())[:200]
+    return ""
+
+
+def pr(event: dict, ctx) -> Decision:
+    """With gates.pr.mode at "ask", opening a pull or merge request asks first."""
+    what = _opens_pr(event)
+    if not what:
+        return Decision(gate="pr")
+    return Decision("ask", f"opening a pull request asks first (gates.pr.mode): {what}", "conductor",
+                    ["open it", "do not open it"], "pr", _ident("pr", _subject(event)))
+
+
+GATE_FUNCTIONS = {"pr": pr, "question": question,"destructive": destructive, "config": config, "outward": outward,
                   "automation": automation, "concurrency": concurrency, "mr": mr, "scope": scope,
                   "plan_limit": plan_limit, "budget": budget, "escalation": escalation, "fix_round": fix_round}
 
@@ -1441,7 +1478,7 @@ def starts(event: dict, ctx) -> str:
         if is_stage(agent):
             return "a new stage"
         return "a general-purpose sub-agent" if str(agent or "") in _GENERAL_AGENTS else ""
-    if not _sibling("stops").on(ctx.settings):
+    if not (_sibling("stops").on(ctx.settings) or _release_cap(ctx.settings)):
         return ""
     if tool in RELAY_TOOLS:
         return "work sent to another session" if _gives_work(event, ctx) else ""
@@ -1492,23 +1529,38 @@ def is_stage(agent) -> bool:
     return name.startswith(_STAGE_PLUGINS) and not name.startswith("foundry:digest")
 
 
+def _release_cap(settings: dict) -> int:
+    """gates.budget.release_cap_usd in whole dollars; 0 is none."""
+    value = settings.get("gates.budget.release_cap_usd", 0)
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
+
+
+def _not_counted() -> str:
+    try:
+        return _sibling("release_budget").NOT_COUNTED
+    except Exception:
+        return ""
+
+
 def release_check(what: str, ctx) -> Decision:
     """The release's cost against Autonomous Mode's limit, before `what` starts. At the limit, or with a cost that
     cannot be read: the spending stop ticked asks (a Budget gate at Block blocks), unticked logs and goes on. With the
-    mode off nothing is read."""
+    mode off, the same count is held against gates.budget.release_cap_usd; with that at 0 nothing is read."""
     stops = _sibling("stops")
-    if not stops.on(ctx.settings):
+    on = stops.on(ctx.settings)
+    cap = 0 if on else _release_cap(ctx.settings)
+    if not on and not cap:
         return Decision(gate="budget")
-    ticked = stops.ticked(ctx.settings, "spending")
+    ticked = stops.ticked(ctx.settings, "spending") if on else True
     try:
         mod = _sibling("release_budget")
-        found = mod.figures(ctx.data_dir, ctx.project)
+        found = mod.figures(ctx.data_dir, ctx.project, None if on else cap)
         if not found["at_limit"]:
             return Decision(gate="budget")
         said, start, limit = mod.words(found), found["since"], found["limit_usd"]
     except Exception as exc:  # what cannot be read asks
         said, start, limit = (f"the release's cost cannot be read ({type(exc).__name__}: {str(exc)[:200]}), which "
-                              "counts as at the limit"), "", ""
+                              "counts as at the limit"), "", cap or ""
     action = ("deny" if _mode(ctx, "budget") == "enforce" else "ask") if ticked else "warn"
     ident = _ident("release", f"{ctx.project}\0{start}\0{limit}")
     command = f'python3 "{Path(__file__).resolve().parents[1] / "orchestra.py"}" --data "{ctx.data_dir}" ' \
@@ -1516,6 +1568,10 @@ def release_check(what: str, ctx) -> Decision:
     reason = (f"release limit: {said}, so {what} does not start by itself; work already running finishes. The user "
               f"can raise the limit (`{command} limit <dollars>`), start a new release (`{command} release start "
               f"--name <name>`) or leave it")
+    if not on:
+        reason = (f"budget per release: {said}, so {what} does not start by itself; work already running finishes. "
+                  f"{_not_counted()} The user can raise gates.budget.release_cap_usd, start a new release (`{command} "
+                  "release start --name <name>`) or leave it")
     if action == "warn":
         reason = f"release limit: {said}; the spending stop is unticked, so {what} starts"
     elif action == "ask" and _take_approval(ctx, ident):
@@ -1527,7 +1583,7 @@ def release_check(what: str, ctx) -> Decision:
 def release_stop(data_dir, project, settings: dict, what: str, session: str = "") -> str:
     """For what starts outside a tool call (a ticket, an engine stage): why `what` does not start, or "" to go on.
     What it decides is logged like any gate's decision."""
-    if switched_off(settings) or not _sibling("stops").on(settings):
+    if switched_off(settings) or not (_sibling("stops").on(settings) or _release_cap(settings)):
         return ""
     ctx = argparse.Namespace(settings=settings, data_dir=Path(data_dir), project=Path(project),
                              session=session or "unknown", nested=False)
