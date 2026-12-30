@@ -793,10 +793,12 @@ class MarkTest(Fixture):
         self.assertFalse(ci.passed(self.result(head)))
         self.assertEqual(self.posts(), [])
 
-    def test_the_script_merges_pushes_and_approves_nothing(self):
+    def test_the_script_merges_and_approves_nothing_and_pushes_only_a_deletion(self):
         source = ci.SELF.decode()
-        self.assertIsNone(re.search(r'"pr",\s*"(?!view")', source))  # gh pr: only `view`
-        self.assertIsNone(re.search(r'"push"|--approve|APPROVE|pulls/[^"]*/(merge|reviews)|mergePullRequest', source))
+        self.assertIsNone(re.search(r'"pr",\s*"(?!view"|list")', source))  # gh pr: only `view` and `list`
+        self.assertIsNone(re.search(r'--approve|APPROVE|pulls/[^"]*/(merge|reviews)|mergePullRequest', source))
+        self.assertEqual(source.count('"push"'), 1)  # clean-branches: a branch is deleted, with a lease
+        self.assertIn('"push", "--quiet", f"--force-with-lease={ref}:{tip}", "origin", f":{ref}"', source)
         self.assertEqual(source.count('"--method"'), 1)
         self.assertIn('"repos/{owner}/{repo}/statuses/"', source)
 

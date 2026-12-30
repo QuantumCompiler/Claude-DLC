@@ -291,14 +291,17 @@ def _priced(call, rates: dict) -> Decimal:
 # ------------------------------------------------------------------ the count
 
 @contextlib.contextmanager
-def _kept(data_dir, common, key: str, since: str):
-    """(what is kept of this release's count, or None when its file cannot be read; a function that writes it)."""
+def _kept(data_dir, common, key: str, since: str, keep: bool = True):
+    """(what is kept of this release's count, or None when its file cannot be read; a function that writes it).
+    Without `keep` it is only read: nothing is made and the function writes nothing."""
     folder = Path(data_dir) / "gates"
-    folder.mkdir(parents=True, exist_ok=True)
+    if keep:
+        folder.mkdir(parents=True, exist_ok=True)
     name = "release-" + hashlib.sha256(f"{common}\0{key}\0{since}".encode()).hexdigest()[:16]
     path = folder / f"{name}.json"
-    with open(folder / f"{name}.lock", "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with (open(folder / f"{name}.lock", "w") if keep else contextlib.nullcontext()) as lock:
+        if keep:
+            fcntl.flock(lock, fcntl.LOCK_EX)
         try:
             held = json.loads(path.read_text())
             if not (isinstance(held.get("sessions"), dict) and isinstance(held.get("calls"), dict)
@@ -310,6 +313,8 @@ def _kept(data_dir, common, key: str, since: str):
             held = None
 
         def write():
+            if not keep:
+                return
             handle, tmp = tempfile.mkstemp(dir=folder, suffix=".tmp")
             with os.fdopen(handle, "w", encoding="utf-8") as out:
                 json.dump(held, out)
@@ -390,11 +395,11 @@ def _count(data_dir, project, held: dict, since: float) -> None:
         held["sessions"][session] = record
 
 
-def figures(data_dir, project, limit=None) -> dict:
+def figures(data_dir, project, limit=None, keep: bool = True) -> dict:
     """The current release's cost against its limit (`limit` in dollars, a budget per release, 0 for none; else
     Autonomous Mode's), as plain values: release (its name, None before the first), since, on, ticked, limit_usd, total_usd (None when unknown),
     counted_usd (what could be counted), at_limit, unread ([{session, why}]), problem ("" or why nothing was counted),
-    sessions ([{session, usd, folder}], the dearest first)."""
+    sessions ([{session, usd, folder}], the dearest first). Without `keep` nothing is recorded or written."""
     data_dir, project = Path(data_dir), Path(project)
     mode = autonomous.state(data_dir, project)
     out = {"release": None, "since": "", "on": mode.on, "ticked": "spending" in mode.stops, "limit_usd": mode.limit_usd if limit is None else limit,
@@ -403,12 +408,12 @@ def figures(data_dir, project, limit=None) -> dict:
         if limit is None:
             out["release"], out["since"] = current(data_dir, project)
         else:
-            out["release"], out["since"] = capped(data_dir, project, mark=limit > 0)
+            out["release"], out["since"] = capped(data_dir, project, mark=keep and limit > 0)
             if not out["since"]:  # no cap yet and no start: a cap set now counts from now
                 out["at_limit"] = False
                 return out
         key, common = autonomous._who(project)
-        with _kept(data_dir, common, key, out["since"]) as (held, write):
+        with _kept(data_dir, common, key, out["since"], keep) as (held, write):
             if held is None:
                 out["problem"] = "the kept count cannot be read; a new release starts a new one"
                 return out

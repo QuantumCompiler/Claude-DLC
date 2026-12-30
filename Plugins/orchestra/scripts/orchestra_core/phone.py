@@ -19,6 +19,13 @@ from pathlib import Path
 from ink_server import phone as shared
 
 from . import settings as cfg
+from . import tailnet
+
+# What the phone's pages give Add to Home Screen; the picture is home_icon's.
+ICON_PATHS = ("/apple-touch-icon.png", "/apple-touch-icon-precomposed.png")
+HOME_HEAD = ('<link rel="apple-touch-icon" href="/apple-touch-icon.png">'
+             '<meta name="apple-mobile-web-app-title" content="Orchestra">')
+ANYWHERE_HOW = "install Tailscale on this Mac and the iPhone, signed in to the same account"
 
 FILE = "phone.json"
 KEY_FILE = "phone-page.key"
@@ -153,6 +160,17 @@ def names() -> list[str]:
     return shared.names()
 
 
+def anywhere(data_dir: Path) -> list[str]:
+    """This Mac's own Tailscale names and address now; none while phone access is off."""
+    return tailnet.current()["hosts"] if wanted(data_dir)[0] else []
+
+
+def anywhere_url(data_dir: Path, port: int) -> str:
+    """The address that works away from home, "" when there is none."""
+    address = tailnet.current()["address"] if wanted(data_dir)[0] else ""
+    return f"http://{address}:{port}" if address else ""
+
+
 def listening(port: int) -> bool:
     return shared.listening(port)
 
@@ -168,6 +186,8 @@ def info(data_dir: Path, desktop: str | None) -> str:
         lines.append("Phone: off. Turn on 'Open on your phone' in /orchestra:create settings.")
     else:
         lines += [f"Phone (same Wi-Fi): http://{name}:{port}" for name in names()]
+        away = anywhere_url(data_dir, port)
+        lines.append(f"Phone (anywhere, Tailscale): {away}" if away else f"Phone (anywhere): {ANYWHERE_HOW}.")
         lines.append(f"Code: {secret(data_dir)['code']}")
         if not listening(port):
             lines.append("The phone address is not up yet: give it a few seconds, then try again.")
@@ -181,6 +201,7 @@ Listener = shared.Listener
 SIGN_IN = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Orchestra</title>
+<link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="Orchestra">
 <style>
   :root { color-scheme: light dark; }
   body { font: 16px/1.5 -apple-system, sans-serif; max-width: 320px; margin: 15vh auto; padding: 0 20px; text-align: center; }

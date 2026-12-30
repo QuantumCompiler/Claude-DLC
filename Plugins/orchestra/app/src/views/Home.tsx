@@ -16,7 +16,7 @@ type HomeData = {
   latest: { total_usd?: number; estimated_calls?: number; name?: string; last?: string; error?: string; tokens_by_kind?: Record<string, number> } | null
   runs: RunRow[]
   runs_total: number
-  phone: { urls: string[]; code: string } | null
+  phone: { urls: string[]; anywhere: string; qr: string; code: string } | null
 }
 
 export function Home() {
@@ -55,7 +55,13 @@ export function Home() {
               )}
               {d.phone && (
                 <Card title="On your phone" subtitle={<>On the same Wi-Fi, type one of these, then the code <Mono>{d.phone.code}</Mono>.</>}>
-                  <Stack gap={2}>{d.phone.urls.map(u => <Mono key={u}>{u}</Mono>)}</Stack>
+                  <Stack gap={2}>
+                    {d.phone.urls.map(u => <Mono key={u}>{u}</Mono>)}
+                    {d.phone.anywhere
+                      ? <span>Anywhere, through Tailscale: <Mono>{d.phone.anywhere}</Mono></span>
+                      : <span>To open it from anywhere, install Tailscale on this Mac and the iPhone, signed in to the same account.</span>}
+                    {d.phone.qr && <img src={d.phone.qr} width={180} height={180} alt={`QR code of ${d.phone.anywhere || d.phone.urls[0]}`} />}
+                  </Stack>
                 </Card>
               )}
               <Section title="Latest runs">

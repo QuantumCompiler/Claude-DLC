@@ -424,6 +424,33 @@ The full report, settings and screenshots are kept outside the repository.
 All six are built (Foundry 0.42.0 to 0.45.0), and tried on the sample app only. No paid run has been made since. A first
 screen with no heading is known by all it shows, so one with changing content is "could not check".
 
+## The second run on a real app
+
+2026-12-30, the same ticket and commit, with the app's switch for a fixed shoe. One run, $0.71 of $5, 48 minutes.
+0 pass, 0 fail, 7 could not check: the plan could judge none of the 7, so nothing could be saved.
+
+| Better than the first run | Still poor |
+| --- | --- |
+| 99 views checked instead of 39; tabs and segments opened | The table screen was never checked on an open Duo (149) |
+| Ruled-out criteria not driven | The betting screen counted nine times (150) |
+| The same hand on every launch | A broken "18-21" was found by the model, not by the label check (151) |
+
+The never-tap list did not match the app's own purchase button, and exploration tapped "Yes" to a priced offer of play
+money. That is fixed apart from these tickets: QA refuses buttons that look like a purchase unless the project allows
+them by name.
+
+## The test library
+
+Decided 2026-12-30. Tests are kept in Foundry, and a button also saves them into the project (tickets 144 to 148).
+
+| Kind | What passing means | Saved from |
+| --- | --- | --- |
+| Criterion test | The criterion held | A run with a passed criterion |
+| Screen test | The screen could be reached and showed its known elements | Any run; never counted as a criterion |
+
+Only passed criteria without a step by position become criterion tests. iOS only: web QA has no replay yet, and that
+is a later ticket. A replay costs nothing only where nothing needs a picture judged.
+
 ## Decisions
 
 2026-12-26.
