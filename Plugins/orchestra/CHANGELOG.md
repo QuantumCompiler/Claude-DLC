@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.135.0
+
+- A page of Orchestra for the Claude app: `orchestra.py claude-page build --out <file>` writes one look-only HTML page,
+  to be published as a private artifact, and says whether anything but the time changed. It shows each project's jobs by
+  name, spending against the limit, the gates, the plugins' versions and links to the atlases. It is written from a
+  fixed list of fields, every value is escaped, and a name that looks like a path, an address, an email or a secret is
+  replaced. Building it records nothing. A folder that holds other projects is left out, quiet projects are counted
+  and not listed, projects with work now come first, and a job known only by a ticket number shows the ticket's title.
+
 ## 0.134.0
 
 - After an app update, a Lead with a free Drafter goes on taking its jobs. The limit of three on a new app version now
