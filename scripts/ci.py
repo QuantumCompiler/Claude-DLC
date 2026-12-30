@@ -4,7 +4,8 @@
     ci.py run <pull request number | commit sha> [--main SHA] [--jobs N] [--home DIR] [--repo DIR]
               [--orchestra-data DIR] [--no-mark]
     ci.py verify <pull request number> [--repo DIR] [--home DIR]
-    ci.py install [--repo DIR]
+    ci.py install [--repo DIR] [--orchestra-data DIR]
+    ci.py clean-branches [--dry-run] [--repo DIR] [--orchestra-data DIR]
 
 Exit codes: 0 pass, 1 not a pass, 2 refused, interrupted or could not run at all, 75 not a pass only because no
 resource slot was free (every check that did not pass got none; the last line then starts `no resource slot`).
@@ -19,9 +20,15 @@ verify: passes only if a saved result of the pull request's newest head, merged 
 It reads no commit status and posts nothing.
 
 install: fast-forwards the main checkout's branch main to origin's, and leaves uncommitted, untracked and submodule
-changes as they are.
+changes as they are. It then runs clean-branches, whose outcome never changes install's exit code.
 
-This script never merges a pull request, never pushes and never approves.
+clean-branches: deletes, here and on origin, each branch whose work is finished: its tip is in origin's main, or a pull
+request from this repository into main was merged at exactly that tip. It keeps main, the branch at HEAD, a branch some worktree
+holds, one an open pull request uses, the last branch of an Orchestra Drafter, and a young branch with nothing of its
+own. When any of that cannot be read, nothing is deleted. Each deletion is written to clean-branches.log in Orchestra's
+data folder first: `git branch <name> <commit>` brings a branch back.
+
+This script never merges a pull request and never approves. The only thing it pushes is that deletion of a branch.
 """
 from __future__ import annotations
 
@@ -54,6 +61,10 @@ SELF = Path(__file__).read_bytes()  # the code that is running, read once, befor
 MARK = "local-ci"   # the context of the commit status
 BENCH = re.compile(r"bench/([^ ]*/)?run\.(sh|py)")
 SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+ORCHESTRA_DATA = ".claude/plugins/data/orchestra-orchestra-local"  # under the user's home folder
+PR_LIMIT = 5000     # a list of pull requests this long may be cut off, so clean-branches does not rely on it
+YOUNG = 3600        # seconds a branch with nothing of its own is kept
+STALE_DAYS = 14     # an unmerged branch whose tip is older than this is named
 
 
 # ---------------------------------------------------------------------------------------------- the checks
@@ -955,6 +966,7 @@ def snapshot(top: Path) -> dict:
     return found
 
 
+# After installing, finished branches are cleaned (clean-branches).
 def cmd_install(args) -> int:
     repo = Path(args.repo).resolve() if args.repo else Path(__file__).resolve().parents[1]
     top = main_checkout(repo)
@@ -981,7 +993,230 @@ def cmd_install(args) -> int:
     if done.returncode:
         raise Refused(f"main cannot be fast-forwarded, nothing was changed: {done.stderr.strip()}")
     print(f"already up to date at {new[:12]}" if new == old else f"main: {old[:12]} -> {new[:12]}")
+    clean_after_install(top, args.orchestra_data)
     return 0
+
+
+# ----------------------------------------------------------------------------------------- finished branches
+
+def gh_run(argv: list, cwd: Path) -> subprocess.CompletedProcess:
+    """How clean-branches runs gh."""
+    return _command(argv, cwd=cwd)
+
+
+def orchestra_data(given: str | None) -> Path:
+    return Path(given).expanduser().resolve() if given else Path.home() / ORCHESTRA_DATA
+
+
+def pull_requests(repo: Path) -> list:
+    """Every pull request of origin's repository; Refused when the list cannot be read or may be cut off."""
+    argv = ["gh", "pr", "list", "--state", "all", "--limit", str(PR_LIMIT), "--json",
+            "number,headRefName,headRefOid,baseRefName,state,isCrossRepository"]
+    github = re.search(r"github\.com[:/]+([^/:]+/[^/]+?)(?:\.git)?/?$", origin_url(repo))
+    if github:  # with several remotes gh could otherwise answer for another one
+        argv += ["--repo", github.group(1)]
+    done = gh_run(argv, repo)
+    if done.returncode:
+        raise Refused(f"gh could not list the pull requests: {done.stderr.strip()}")
+    try:
+        found = json.loads(done.stdout)
+        if not (isinstance(found, list) and all(
+                isinstance(pr["headRefName"], str) and isinstance(pr["headRefOid"], str)
+                and isinstance(pr["baseRefName"], str) and pr["state"] in ("OPEN", "MERGED", "CLOSED")
+                for pr in found)):
+            raise ValueError("not a list of pull requests")
+    except (ValueError, KeyError, TypeError) as exc:
+        raise Refused(f"gh gave no readable list of pull requests ({exc})") from None
+    if len(found) >= PR_LIMIT:
+        raise Refused(f"the list of pull requests may be cut off at {PR_LIMIT}")
+    return found
+
+
+def _entries(folder: Path) -> list:
+    """The paths in a folder, [] when there is none; OSError otherwise."""
+    try:
+        with os.scandir(folder) as found:
+            return [Path(entry.path) for entry in found]
+    except (FileNotFoundError, NotADirectoryError):
+        return []
+
+
+def drafter_branches(data: Path) -> set:
+    """The last recorded branch of each Drafter session, and each parked job's branch, from Orchestra's nest records
+    (leads/<project>/<plugin>/jobs.jsonl). `hand-over` looks for that branch before it gives the session a next job.
+    No records: none. Records that cannot be read: Refused."""
+    found = set()
+    try:
+        files = [file for project in _entries(data / "leads") for plugin in _entries(project)
+                 for file in _entries(plugin) if file.name == "jobs.jsonl"]
+        for file in files:
+            last = {}  # session -> (how often it was handed a job, its branches at that count)
+            for line in file.read_text(encoding="utf-8").split("\n"):
+                if not line.strip():
+                    continue
+                job = json.loads(line)
+                if job.get("parked"):
+                    found.add(job["kept"]["branch"])
+                for one in job["drafters"]:
+                    branch = one.get("branch")
+                    if branch is None:
+                        continue
+                    if not isinstance(branch, str):
+                        raise ValueError("a branch that is not text")
+                    session, handed = one.get("session") or one.get("id"), one.get("handed", 0)
+                    most, branches = last.get(session, (handed, set()))
+                    if handed >= most:
+                        last[session] = (handed, (branches if handed == most else set()) | {branch})
+            found.update(branch for _, branches in last.values() for branch in branches)
+        return {branch.casefold() for branch in found}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise Refused(f"Orchestra's records in {data} cannot be read ({type(exc).__name__}: {exc})") from None
+
+
+def held_branches(repo: Path) -> set:
+    """The branches some worktree of the repository is on, or is rebasing or bisecting."""
+    held = {field[len("branch refs/heads/"):]
+            for field in git_out(repo, "worktree", "list", "--porcelain", "-z").split("\0")
+            if field.startswith("branch refs/heads/")}
+    common = Path(git_out(repo, "rev-parse", "--path-format=absolute", "--git-common-dir").rstrip("\n"))
+    try:
+        for folder in [common, *_entries(common / "worktrees")]:
+            for name in ("rebase-merge/head-name", "rebase-apply/head-name", "BISECT_START"):
+                if (folder / name).is_file():
+                    held.add((folder / name).read_text(encoding="utf-8").strip().removeprefix("refs/heads/"))
+    except (OSError, ValueError) as exc:
+        raise Refused(f"the worktrees cannot be read ({exc})") from None
+    return {branch.casefold() for branch in held}
+
+
+def remote_heads(repo: Path) -> dict:
+    """name -> commit of every branch on origin, as origin says now."""
+    found = {}
+    for line in git_out(repo, "ls-remote", "--heads", "origin").splitlines():
+        sha, ref = line.split("\t", 1)
+        found[ref.removeprefix("refs/heads/")] = sha
+    return found
+
+
+def local_heads(repo: Path) -> dict:
+    """name -> commit of every local branch that is not a symbolic ref."""
+    listed = git_out(repo, "for-each-ref", "--format=%(refname)%00%(objectname)%00%(symref)", "refs/heads/")
+    found = {}
+    for line in listed.splitlines():
+        ref, sha, symref = line.split("\0")
+        if not symref:
+            found[ref.removeprefix("refs/heads/")] = sha
+    return found
+
+
+def in_main(repo: Path, commit: str, main: str) -> bool:
+    done = git(repo, "merge-base", "--is-ancestor", commit, main)
+    if done.returncode not in (0, 1):
+        raise Refused(f"git cannot tell whether {commit[:12]} is in main: {done.stderr.strip()}")
+    return done.returncode == 0
+
+
+def young(repo: Path, ref: str) -> bool:
+    """Whether the ref's first reflog entry is less than YOUNG seconds old, or its age cannot be told."""
+    if git(repo, "rev-parse", "--verify", "--quiet", ref).returncode:
+        return True
+    lines = git_out(repo, "log", "-g", "--date=unix", "--format=%gd", ref, "--").splitlines()
+    if not lines:  # an empty reflog file is what expiry leaves of an old ref; no file at all tells nothing
+        file = Path(git_out(repo, "rev-parse", "--path-format=absolute", "--git-path", f"logs/{ref}").rstrip("\n"))
+        return not (file.is_file() and file.stat().st_size == 0)
+    stamp = re.search(r"@\{(\d+)\}$", lines[-1])
+    return not stamp or time.time() - int(stamp.group(1)) < YOUNG
+
+
+def clean_branches(repo: Path, data: Path, dry_run: bool = False) -> int:
+    """Delete the finished branches of `repo` and of its origin. 1 when a deletion was not made, else 0."""
+    records = drafter_branches(data)
+    remote = remote_heads(repo)
+    if "main" not in remote:
+        raise Refused("origin has no branch main")
+    fetch = ["fetch", "--quiet", "--no-tags", "--no-recurse-submodules"]
+    if dry_run:  # the commits only: no ref is written
+        git_out(repo, *fetch, "--no-write-fetch-head", "--refmap=", "origin",
+                *(f"refs/heads/{name}" for name in remote))
+    else:
+        git_out(repo, *fetch, "--prune", "origin", "+refs/heads/*:refs/remotes/origin/*")
+    main = remote["main"]
+    local = local_heads(repo)
+    prs = pull_requests(repo)
+    ours = [pr for pr in prs if pr.get("isCrossRepository") is False]
+    merged = {(pr["headRefName"], pr["headRefOid"]) for pr in ours
+              if pr["state"] == "MERGED" and pr["baseRefName"] == "main"}  # into another branch: maybe not in main
+    # a fork's branch is not ours; a pull request gh does not place still protects the name
+    open_ones = [pr for pr in prs if pr["state"] == "OPEN"]
+    used = {pr["headRefName"] for pr in open_ones if pr.get("isCrossRepository") is not True}
+    used |= {pr["baseRefName"] for pr in open_ones}
+    current = git(repo, "symbolic-ref", "--quiet", "HEAD").stdout.strip().removeprefix("refs/heads/")
+    protected = {name.casefold() for name in {"main", current, *used}} | records | held_branches(repo)
+
+    finished, stale = [], set()
+    for where, heads, prefix in (("local", local, "refs/heads/"), ("remote", remote, "refs/remotes/origin/")):
+        for name, tip in sorted(heads.items()):
+            if name.casefold() in protected:
+                continue
+            was_merged = (name, tip) in merged
+            if not (was_merged or in_main(repo, tip, main)):
+                made = int(git_out(repo, "show", "--no-patch", "--format=%ct", f"{tip}^{{commit}}").split()[-1])
+                if time.time() - made > STALE_DAYS * 86400:
+                    stale.add(name)
+            elif was_merged or not young(repo, prefix + name):
+                finished.append((where, name, tip))
+
+    done, failed = {"local": 0, "remote": 0}, []
+    for where, name, tip in finished:
+        ref = f"refs/heads/{name}"
+        if dry_run:
+            print(f"would delete {where} {ref} {tip}")
+            done[where] += 1
+            continue
+        if where == "local" and name.casefold() in held_branches(repo):  # asked again: a worktree may be new
+            continue
+        _log_deletion(data, where, ref, tip)
+        if where == "local":
+            gone = git(repo, "update-ref", "--no-deref", "-d", ref, tip)
+            if not gone.returncode:
+                git(repo, "config", "--remove-section", f"branch.{name}")  # there may be none
+        else:
+            gone = git(repo, "push", "--quiet", f"--force-with-lease={ref}:{tip}", "origin", f":{ref}")
+        if gone.returncode:
+            failed.append(f"{where} {name}")
+        else:
+            done[where] += 1
+
+    if stale:
+        print(f"unmerged for over {STALE_DAYS} days, not deleted: {', '.join(sorted(stale))}")
+    total = len(local) + len(remote)
+    print(f"clean-branches: {'would delete' if dry_run else 'deleted'} {done['local']} local and {done['remote']} "
+          f"remote of {total} branches" + (f"; NOT deleted: {', '.join(failed)}" if failed else ""))
+    return 1 if failed else 0
+
+
+def _log_deletion(data: Path, where: str, ref: str, tip: str) -> None:
+    """Written before the deletion, so that the branch can be brought back. Refused when it cannot be written."""
+    try:
+        data.mkdir(parents=True, exist_ok=True)
+        with open(data / "clean-branches.log", "a", encoding="utf-8", errors="surrogateescape") as out:
+            out.write(f"{_now()}\t{where}\t{ref}\t{tip}\n")
+    except (OSError, ValueError) as exc:
+        raise Refused(f"the log of deletions cannot be written, so no more is deleted ({exc})") from None
+
+
+def clean_after_install(top: Path, data: str | None) -> None:
+    """clean-branches as part of `install`: whatever goes wrong is one line, and nothing else changes."""
+    try:
+        clean_branches(top, orchestra_data(data))
+    except (Exception, KeyboardInterrupt) as exc:
+        with contextlib.suppress(Exception):
+            print(f"clean-branches: not done: {' '.join(str(exc).split()) or type(exc).__name__}")
+
+
+def cmd_clean_branches(args) -> int:
+    repo = Path(args.repo).resolve() if args.repo else Path(__file__).resolve().parents[1]
+    return clean_branches(repo, orchestra_data(args.orchestra_data), args.dry_run)
 
 
 def report(selected: list, checks: list, logs: Path, head: str, main: str, result: str) -> None:
@@ -1024,7 +1259,13 @@ def parser() -> argparse.ArgumentParser:
     verify.set_defaults(handler=cmd_verify)
     install = sub.add_parser("install", help="fast-forward the main checkout to origin's main")
     install.add_argument("--repo", help="a checkout or worktree of the repository")
+    install.add_argument("--orchestra-data", help="Orchestra's data folder, for clean-branches")
     install.set_defaults(handler=cmd_install)
+    clean = sub.add_parser("clean-branches", help="delete finished branches, here and on origin")
+    clean.add_argument("--dry-run", action="store_true", help="list them and delete nothing")
+    clean.add_argument("--repo", help="a checkout or worktree of the repository")
+    clean.add_argument("--orchestra-data", help="Orchestra's data folder: its Drafter records and the deletion log")
+    clean.set_defaults(handler=cmd_clean_branches)
     return ap
 
 
