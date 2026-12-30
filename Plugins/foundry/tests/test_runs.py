@@ -1,8 +1,10 @@
 import json
 import os
+import shutil
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from support import DataDirCase, commit, git, make_repo, write
 
@@ -39,6 +41,51 @@ class RunsTest(DataDirCase):
         runs.set_phase(r['run_id'], 'reviewing', done=4)
         state = json.loads((run_dir / 'state.json').read_text())
         self.assertEqual((state['phase'], state['reviewers']), ('reviewing', {'done': 4, 'total': 6}))
+
+    def clashing(self):
+        """Every id of the same second, the first two tries of it with the same random part."""
+        return (mock.patch.object(runs.time, 'strftime', return_value='20260101-000000'),
+                mock.patch.object(runs.secrets, 'token_hex', side_effect=['aaaa', 'aaaa', 'bbbb']))
+
+    def test_two_runs_never_share_an_id(self):
+        repo = self.repo()
+        for headless in (False, True):
+            with self.subTest(second_is_headless=headless):
+                for d in runs.runs_dir().iterdir():
+                    shutil.rmtree(d)
+                work = self.tmp / f'work-{headless}'
+                clock, random = self.clashing()
+                with clock, random:
+                    first = runs.start(repo, mode='self', target=None, routine='default', base=None)
+                    folder = Path(first['run_dir'])
+                    (folder / 'findings' / 'mine.json').write_text('[]')
+                    before = {p: p.read_bytes() for p in folder.rglob('*') if p.is_file()}
+                    with mock.patch.dict(os.environ, {'COUNSEL_WORK_DIR': str(work)} if headless else {}):
+                        second = runs.start(repo, mode='self', target=None, routine='default', base=None)
+                self.assertEqual((first['run_id'], second['run_id']), ('20260101-000000-aaaa', '20260101-000000-bbbb'))
+                self.assertEqual({p: p.read_bytes() for p in folder.rglob('*') if p.is_file()}, before)
+                if headless:
+                    self.assertEqual([p.name for p in work.iterdir()], ['20260101-000000-bbbb'])
+
+    def test_a_clash_with_a_running_headless_run(self):
+        repo = self.repo()
+        clock, random = self.clashing()
+        with mock.patch.dict(os.environ, {'COUNSEL_WORK_DIR': str(self.tmp / 'work')}), clock, random:
+            first = runs.start(repo, mode='self', target=None, routine='default', base=None)
+            state = (Path(first['run_dir']) / 'state.json').read_bytes()
+            second = runs.start(repo, mode='self', target=None, routine='default', base=None)
+        self.assertNotEqual(first['run_id'], second['run_id'])
+        self.assertEqual((Path(first['run_dir']) / 'state.json').read_bytes(), state)
+
+    def test_a_start_that_fails_leaves_no_run_folder(self):
+        plain = self.tmp / 'plain'
+        plain.mkdir()
+        work = self.tmp / 'work'
+        for env in ({}, {'COUNSEL_WORK_DIR': str(work)}):
+            with mock.patch.dict(os.environ, env), self.assertRaises(Exception):
+                runs.start(plain, mode='self', target=None, routine='default', base=None)
+            self.assertEqual(list(runs.runs_dir().iterdir()), [])
+        self.assertEqual(list(work.iterdir()), [])
 
     def test_attached_context_is_checked_and_kept(self):
         from counsel_core import archive

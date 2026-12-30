@@ -122,7 +122,7 @@ def _outcome(body, project, ticket, out) -> dict:
     result = {'run': None, 'commit': None, 'project': Path(project).resolve().name, 'ticket': str(ticket),'status': verdict.UNSURE, 'ask': None, 'line': None,
               'reason': None, 'criteria': [], 'findings': [], 'unnamed': [], 'cost': None, 'problems': [],
               'seconds': 0, 'report': None, 'gate': None, 'replay': None, 'replayed': None, 'sweep': None,
-              'checkable': None}
+              'checkable': None, 'launch': None}
     state = {'out': Path(out).absolute() if out else None, 'budget': None, 'replay': None}
     try:
         body(result, state)
@@ -176,6 +176,8 @@ def _ready(result, project, ticket, commit, config_file, asked) -> tuple | None:
         result.update(ask='run', line=(RUN_LINE if _repository(root) else FOLDER_LINE).format(root))
         return None
     cfg = config.load(root, config_file)
+    # what the app is launched with, as the settings say; of the environment the names only: a value may be a secret
+    result['launch'] = {'args': list(cfg.launch_args), 'env': sorted(cfg.launch_env)}
     result['commit'] = source.resolve(root, commit)
     ticket_file = plan.ticket_path(root, ticket)
     words = plan.ticket_criteria(ticket_file)

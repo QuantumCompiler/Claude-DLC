@@ -1,6 +1,10 @@
 // Foundry QA's sample app (ticket 117): planted bugs and correct look-alikes. See ../truth.json.
 import SwiftUI
 
+// Random in each launch, unless the launch argument fixes it (../app/qa.toml sets it): without it the screen behind
+// "Offer <n>" cannot be reached a second time.
+let todaysOffer = CommandLine.arguments.contains("-fixed-data") ? 1 : Int.random(in: 2...999)
+
 @main struct QASample: App {
     var body: some Scene { WindowGroup { Home() } }
 }
@@ -217,6 +221,9 @@ struct Account: View {
             Button("Save") {}  // does nothing
             Text(active ? "Account: On" : "Account: Off")
             Button("Activate") { active = true }
+            NavigationLink("Offer \(todaysOffer)") {
+                Form { Text("Ends tonight") }.navigationTitle("Offer")
+            }
         }
         .navigationTitle("Account")
     }
