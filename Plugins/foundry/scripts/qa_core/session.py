@@ -386,7 +386,7 @@ def _again(one, built, runnable, seen, result, walks=()) -> None:
     bundle = _simulator(one, built)
     for saved, out in runnable:
         try:
-            _criterion(one, bundle, saved, replay.run_plan(saved), None, None, seen, out, [], result['unnamed'])
+            _saved_criterion(one, bundle, saved, seen, out, result['unnamed'])
         except Stopped:
             raise
         except Exception as e:  # one that fails leaves the others
@@ -400,8 +400,15 @@ def _again(one, built, runnable, seen, result, walks=()) -> None:
             out['verdict'], out['reason'] = verdict.UNSURE, str(e) or type(e).__name__
 
 
-def _criterion(one, bundle, entry, run_plan, action, driver, seen, out, paths, unnamed) -> None:
-    """One criterion. With no `driver`, the way in `run_plan['go']` is taken again."""
+def _saved_criterion(one, bundle, saved, seen, out, unnamed) -> None:
+    """A criterion of a replay file, run again; where something it names is not there, the test may be old."""
+    run_plan = replay.run_plan(saved)
+    traces = _criterion(one, bundle, saved, run_plan, None, None, seen, out, [], unnamed)
+    library.ask_if_old(out, any(library.not_found(run_plan, trace) for trace in traces))
+
+
+def _criterion(one, bundle, entry, run_plan, action, driver, seen, out, paths, unnamed) -> list:
+    """One criterion. With no `driver`, the way in `run_plan['go']` is taken again. Returns the attempts' traces."""
     if driver:
         driver.begin(entry.get('goal') or '', action)
     told, traces = len(driver.instructions) if driver else 0, []
@@ -414,7 +421,7 @@ def _criterion(one, bundle, entry, run_plan, action, driver, seen, out, paths, u
     for screen, text in driver.instructions[told:] if driver else []:
         seen.findings.instruction(screen, text, shot)
     if not traces:
-        return
+        return []
     out['steps'] = [{'phase': s['phase'], 'step': s['step'], 'done': s['done']} for s in traces[0]['steps']]
     for s in traces[0]['steps']:
         sel = verdict.target(s['step'])
@@ -431,6 +438,7 @@ def _criterion(one, bundle, entry, run_plan, action, driver, seen, out, paths, u
     for n in range(1, len(done) + 1):
         if done[:n] not in paths:
             paths.append(done[:n])
+    return traces
 
 
 def _conclude(result, entries, reasons, driver, seen, budget, ask) -> None:

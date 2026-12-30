@@ -153,28 +153,19 @@ class LibraryTest(Case):
                 self.assertEqual(qa.main([*argv, '--project', str(self.project)]), code)
             self.assertIn(key, json.loads(printed.getvalue()))
 
-    def test_run_all_takes_them_one_after_another(self):
-        self.good_run()
-        write(self.project, 'docs/queue/tickets/002.md', f'# T\n\n## Acceptance criteria\n\n- {WORDS[0]}\n')
-        self.file = self.project / 'docs' / 'queue' / 'tickets' / '002.md'
+    def test_a_screen_test_of_one_ticket_adds_no_pass_and_can_take_it_away(self):
         self.good_run()
 
         def said(status, screens=None):
             return {'status': status, 'reason': None, 'report': 'r', 'criteria': [{'verdict': status}],
                     'screens': screens}
 
-        with mock.patch.object(session, 'rerun', side_effect=[said('pass'), said('pass')]) as rerun:
-            out = library.run(self.project, 'all', asked=True)
-        self.assertEqual((out['status'], [t['ticket'] for t in out['tickets']]), ('pass', ['1', '2']))
-        self.assertEqual([c.kwargs['screens'] for c in rerun.call_args_list], [True, True])
-        # a screen test that fails is a failure; one that passes adds no pass
-        for results, status in (((said('pass', [{'verdict': 'fail'}]), said('pass')), 'fail'),
-                                ((said('could not check', [{'verdict': 'pass'}]), said('pass')), 'could not check')):
-            with mock.patch.object(session, 'rerun', side_effect=results):
-                self.assertEqual(library.run(self.project, 'all', asked=True)['status'], status)
-        with mock.patch.object(session, 'rerun', return_value={'status': 'ask', 'ask': 'run', 'line': 'l'}) as rerun:
-            self.assertEqual(library.run(self.project, 'all')['ask'], 'run')
-        rerun.assert_called_once()
+        for result, status in ((said('pass'), 'pass'), (said('pass', [{'verdict': 'fail'}]), 'fail'),
+                               (said('pass', [{'verdict': 'could not check'}]), 'could not check'),
+                               (said('could not check', [{'verdict': 'pass'}]), 'could not check')):
+            with mock.patch.object(session, 'rerun', return_value=result) as rerun:
+                self.assertEqual(library.run(self.project, '1', asked=True)['status'], status)
+            self.assertTrue(rerun.call_args.kwargs.get('screens'))
         with self.assertRaisesRegex(QaError, 'no saved tests'):
             library.run(self.project, '9', asked=True)
 
@@ -245,8 +236,10 @@ class ScreenTest(Case):
     def test_a_walk_passes_fails_or_cannot_be_told(self):
         (said, why), driver = self.walk(HOME)
         self.assertEqual((said, why, driver.tap.call_count), ('pass', library.PASSED, 1))
-        self.assertEqual(self.walk(app(element('Heading', 'Home', 10)))[0][0], 'fail')
-        self.assertEqual(self.walk(app(element('Heading', 'Other', 10)))[0][0], 'could not check')
+        for shown in (app(element('Heading', 'Home', 10)), app(element('Heading', 'Other', 10))):
+            said, why = self.walk(shown)[0]
+            self.assertEqual(said, 'could not check')  # not found by name is never a pass, and proves no break
+            self.assertIn(library.OLD, why)
         self.assertEqual(self.walk(HOME, alive=False)[0][0], 'fail')
 
     def test_a_walk_never_taps_a_purchase(self):

@@ -38,7 +38,12 @@ CLAUDE_PLUGIN_DATA="<data>" python3 "<root>/scripts/qa.py" tests back <ticket> [
 - The list: show each ticket's criteria saved and left out with why, the commit it was saved at and its last results.
   `screen_tests` is a list of its own: show it apart, say that passing means only that the screen could be reached and
   showed its known elements, and never count one as a criterion passed.
-- `run` does what `replay` does, one ticket after another, then walks that ticket's screen tests. It asks as `run` does.
+- `run <ticket>` does what `replay` does, then walks that ticket's screen tests. `run all` does every saved test on one
+  build and simulator, each from a clean start and within `[limits] test_seconds`. It asks as `qa run` does, once.
+- After `run all`, give `broke` first (newly failing, then what passed before and could not be checked, each with when
+  and at which commit it last passed), then each ticket's status and the path of the report. A reason with "test out of
+  date?" means something the test names was not found: say so and ask the user whether the app changed on purpose. Do
+  not rewrite or rerecord a test unasked.
 - `remove` answers `status: ask` with `ask: remove`: show `line`, and only on a yes run it again with `--asked`. The
   files are moved, never deleted; `back` brings them back.
 - `back` swaps a test with the version before the last good run (`--screens`: the screen tests). Run it only when the
