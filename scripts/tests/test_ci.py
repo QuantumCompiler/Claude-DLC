@@ -514,12 +514,36 @@ class RunTest(unittest.TestCase):
         self.assert_status(self.one(self.node_check()), "pass")
         self.assertEqual(len(self.gate), 1)
 
-    def test_a_refused_slot(self):
+    def refused_run(self, *checks):
+        """Run `checks` while the gate has no room: (exit code, output, saved result)."""
         self.gate_answer = {"lease": None, "off": False, "reason": "too busy"}
-        with mock.patch.object(ci, "GATE_LIMIT", 0.05), mock.patch.object(ci, "GATE_RETRY", 0.01):
-            saved = self.one(self.node_check())
+        head = self.branch({"Plugins/b.txt": "two\n"})
+        with mock.patch.object(ci, "CHECKS", checks), mock.patch.object(ci, "GATE_LIMIT", 0.05), \
+                mock.patch.object(ci, "GATE_RETRY", 0.01):
+            code, out, err = self.run_ci(head)
+        saved = self.result(head)
+        self.assertFalse(ci.passed(saved), out + err)
+        return code, out, saved
+
+    def test_a_refused_slot(self):
+        code, out, saved = self.refused_run(self.node_check(), OK)
+        self.assertEqual(code, 75, out)
         self.assert_status(saved, "error")
         self.assertIn("too busy", saved["checks"][0]["detail"])
+        lines = out.rstrip("\n").splitlines()
+        self.assertTrue(lines[-1].startswith("no resource slot"), out)
+        self.assertTrue(any(line.startswith("RESULT fail: 1/2") for line in lines[:-1]), out)
+        self.assertNotIn("success", out)
+
+    def test_a_failed_check_exits_1(self):
+        code, out, _ = self.refused_run(script("bad", "raise SystemExit(1)"))
+        self.assertEqual(code, 1, out)
+        self.assertNotIn("no resource slot", out)
+
+    def test_a_failed_check_beside_a_refused_slot_exits_1(self):
+        code, out, _ = self.refused_run(self.node_check(), script("bad", "raise SystemExit(1)"))
+        self.assertEqual(code, 1, out)
+        self.assertFalse(out.rstrip("\n").splitlines()[-1].startswith("no resource slot"), out)
 
     def test_a_gate_error(self):
         self.gate_answer = {"lease": None, "off": False, "reason": "broken", "error": "broken"}
