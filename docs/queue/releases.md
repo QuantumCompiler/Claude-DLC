@@ -116,7 +116,7 @@ state: shipped
 
 ## Foundry QA 1.1
 
-state: open
+state: shipped
 
 After 1.0: web pages with Playwright (124), an XCUITest export (125), and what the first run on a real app showed (137 to 142). QA stays off in other projects until those are done (the user, 2026-12-28).
 
