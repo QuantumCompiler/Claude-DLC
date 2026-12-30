@@ -20,7 +20,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from . import QaError, Stopped, axe, findings, observe, sim, smoke
+from . import QaError, Stopped, axe, findings, observe, purchase, sim, smoke
 
 WAIT_AFTER_MODE, WAIT_AFTER_HINGE = 1.0, 2.0
 MOST_SCREENS = 20
@@ -276,6 +276,10 @@ class _Sweep:
                     continue
                 tried.add(key)
                 said = f'the tab or segment {tab["label"]!r} on {screen["name"]!r}'
+                elements = screen['elements']
+                index = next(i for i, e in enumerate(elements) if e is tab)
+                if purchase.taps_of(self.run).refusal(elements, [index]):
+                    continue  # it is in the report
                 if findings.RISKY.search(tab['label']) or findings.RISKY.search(str(tab.get('id') or '')):
                     self.names.skipped.append(f'left untapped: {said}')
                     continue

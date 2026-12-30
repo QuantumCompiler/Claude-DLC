@@ -10,7 +10,7 @@ import time
 from collections import deque
 from pathlib import Path
 
-from . import QaError, Stopped, axe, config, pixels, sim, smoke, source, verdict
+from . import QaError, Stopped, axe, config, pixels, purchase, sim, smoke, source, verdict
 from .run import Run
 
 ID = re.compile(r'[a-z0-9-]{1,60}')
@@ -88,8 +88,8 @@ def read(driver, plan: dict, running: bool, t: float, shot, keep=None) -> dict:
 def perform(driver, step: dict, read: dict) -> str | None:
     """Does one step on what `read` shows. The problem when it cannot, else None."""
     if 'tap_at' in step:
-        driver.tap(x=step['tap_at'][0], y=step['tap_at'][1])
-        return None
+        x, y = step['tap_at'][0], step['tap_at'][1]
+        return purchase.tap(driver, read['elements'], None, position=(x, y), x=x, y=y)
     if 'swipe' in step:
         if not read['elements']:
             return 'there is no screen to swipe on'
@@ -108,7 +108,9 @@ def perform(driver, step: dict, read: dict) -> str | None:
     if 'type' in step and 'Secure' in str(read['elements'][index].get('type')):
         return 'QA does not type into a password field'
     x, y = _centre(read['elements'][index]['frame'])
-    driver.tap(x=x, y=y)
+    why = purchase.tap(driver, read['elements'], [index], x=x, y=y)
+    if why:
+        return why
     if 'type' in step:
         driver.type(step['type']['text'])
     return None
@@ -331,14 +333,17 @@ def check(project, plan_file, commit: str = 'HEAD', config_file=None, out=None) 
             _check(one, criteria, result['results'])
     except Stopped:
         raise
+    except purchase.SheetUp as e:
+        result['reason'] = str(e)
     except Exception as e:  # whatever went wrong, what has no verdict yet was not checked
         result['reason'] = str(e) or type(e).__name__
     if one:
         result['problems'] = one.problems
+        result['taps'] = one.taps.summary()
     for entry in result['results']:
         entry['reason'] = entry['reason'] or result['reason']
     verdicts = [entry['verdict'] for entry in result['results']]
-    if verdict.FAIL in verdicts:
+    if verdict.FAIL in verdicts and result['reason'] != purchase.SHEET_UP:
         result['status'] = verdict.FAIL
     elif verdicts and all(v == verdict.PASS for v in verdicts) and not result['reason']:
         result['status'] = verdict.PASS

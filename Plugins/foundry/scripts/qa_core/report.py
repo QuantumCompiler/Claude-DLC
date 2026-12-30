@@ -6,7 +6,7 @@ import json
 import os
 from pathlib import Path
 
-from . import smoke
+from . import purchase, smoke
 
 
 def code(value) -> str:
@@ -56,6 +56,23 @@ def _sizes(result: dict) -> list:
     return lines
 
 
+def _taps(taps) -> list:
+    """What was not tapped because it looks like a purchase, and what the project's settings let through."""
+    if not taps:
+        return []
+    lines = []
+    if taps['refused']:
+        lines += ['', '## Not tapped', '']
+        lines += [f'- {code(t["button"])} on {code(t["screen"])}, {purchase.MARK} ({t["why"]})'
+                  for t in taps['refused']]
+    if taps['allow']:
+        lines += ['', '## Allowed by qa.toml', '']
+        for name in taps['allow']:
+            met = [t['screen'] for t in taps['allowed'] if t['button'].casefold() == name.casefold()]
+            lines.append(f'- {code(name)}: ' + (f'let through on {", ".join(map(code, met))}' if met else 'not needed'))
+    return lines
+
+
 def markdown(result: dict) -> str:
     checkable = result.get('checkable')
     lines = ['# QA report', '', *([f'{checkable["line"]}.', ''] if checkable else []),
@@ -90,6 +107,7 @@ def markdown(result: dict) -> str:
             lines.append(f'- Screenshot: {code(c["screenshot"])}')
         if c.get('opinion'):
             lines.append(f"- The model's opinion, not a verdict: {code(c['opinion'])}")
+    lines += _taps(result.get('taps'))
     for status in ('proven', 'suspected'):
         found = [f for f in result.get('findings') or [] if f['status'] == status]
         lines += ['', f'## Findings, {status}', '']

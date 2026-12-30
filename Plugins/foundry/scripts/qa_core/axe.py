@@ -9,7 +9,7 @@ import re
 import shutil
 import subprocess
 
-from . import QaError, proc
+from . import QaError, proc, purchase
 
 INSTALL = 'brew install cameroncooke/axe/axe'
 ALLOWED = ('describe-ui', 'tap', 'type', 'swipe', 'gesture', 'key', 'button', 'screenshot', 'settings', 'displays',
@@ -79,9 +79,11 @@ class Axe:
     def describe(self, point=None):
         args = ['--point', f'{point[0]},{point[1]}'] if point else []
         try:
-            return json.loads(self.run('describe-ui', *args))
+            tree = json.loads(self.run('describe-ui', *args))
         except ValueError:
             raise QaError('`axe describe-ui` did not answer with JSON') from None
+        purchase.stop_on_sheet(elements(tree))  # every read: a system purchase sheet ends the run at once
+        return tree
 
     def tap(self, label=None, id=None, x=None, y=None, element_type=None):
         # --label=VALUE: a label starting with `-` must not be read as an option

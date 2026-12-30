@@ -12,7 +12,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import (QaError, Stopped, drive, gate, model, observe, plan, record, report, session, smoke, verdict,
+from . import (QaError, Stopped, drive, gate, model, observe, plan, purchase, record, report, session, smoke, verdict,
                web_device, web_install, web_server)
 
 APP = 'web'  # where a run of an app has its bundle id
@@ -82,8 +82,11 @@ def verify(folder, plan_file, out=None) -> dict:
             for run_plan, entry in zip(criteria, result['results']):
                 entry.update(_criterion(one, run_plan))
             result['problems'] += _thrown(one)
+            result['taps'] = one.taps.summary()
     except (Stopped, KeyboardInterrupt):
         raise
+    except purchase.SheetUp as e:
+        result['reason'] = str(e)
     except Exception as e:  # whatever went wrong, what has no verdict yet was not checked
         result['reason'] = str(e) or type(e).__name__
     for entry in result['results']:
@@ -111,8 +114,11 @@ def run(folder, ticket, max_usd=None, out=None) -> dict:
             ask = functools.partial(model.call, model=gate.model_id(Path(folder).resolve()))
             _ticket(result, one, budget, ask, words)
             result['problems'] += _thrown(one)
+            result['taps'] = one.taps.summary()
     except (Stopped, KeyboardInterrupt):
         raise
+    except purchase.SheetUp as e:
+        result['reason'] = str(e)
     except Exception as e:
         result['reason'] = str(e) or type(e).__name__
     for entry in result['criteria']:

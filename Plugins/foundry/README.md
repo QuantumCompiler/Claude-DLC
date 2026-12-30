@@ -409,6 +409,29 @@ is built, as `checkable` in the result and first in `report.md`. A criterion the
 time on a screen, so its screen is not looked at either. One only a look can settle is still taken to its screen, for
 the screenshot and the model's opinion, and is not counted as checkable.
 
+**QA never taps a buy button.** This holds for every tap: a criterion's own steps, the way to a screen, the
+exploration, tabs and segments, `replay` (files saved earlier too), `export` and web pages. Not tapped:
+
+- a button whose name says it buys (buy, rebuy, pay, purchase, order now, checkout, subscribe, unlock, upgrade, pro,
+  premium, trial, restore purchases, donate, top up, remove ads; whole words, so "Profile" and "Product" are tapped)
+  or carries a price ("Bet $5");
+- an agreeing button (Yes, OK, Continue, Confirm, Accept and the like) on a screen where any visible text names a price,
+  a purchase or a subscription.
+
+Each one is listed in `report.md` under **Not tapped** as "not tried: looks like a purchase", and a criterion that
+needs it is **could not check**. A system purchase sheet that appears anyway ends the run at once as **could not
+check**, with nothing tapped on it. Where a button is play money, the project may allow it by its whole label, and the
+report shows each allowance:
+
+```toml
+# .claude/foundry/qa.toml
+[taps]
+allow = ["Bet $5", "Yes"]   # "Yes" is then tapped under any price, e.g. a game's insurance
+```
+
+An allowance never covers a system purchase sheet. No plan, replay file or exported test can carry one: the XCUITest
+always refuses, so a criterion that needs such a button is left out of it.
+
 Before the screens are revisited on other sizes and appearances, each tab and segment of them is opened (never one that
 looks like it buys, deletes, sends or signs out) and what it shows is revisited too, up to 12 more states. States with
 one title are named apart, by what is selected or by a number.
@@ -446,7 +469,7 @@ It needs a Mac with Xcode and Python 3.11. Taps need [AXe](https://www.axe-cli.c
 (`brew install cameroncooke/axe/axe`); Foundry runs it and never bundles it. Without it, or when a tap on Foundry's own
 check app has no effect, the run uses `simctl`: launch, light and dark screenshots, the crash check and your UI tests.
 Settings go in `.claude/foundry/qa.toml`, read from your working copy: `scheme`, `bundle_id`, `[build]`, `[launch]`,
-`[simulator]` and `[limits]` (`scripts/qa_core/config.py` lists the keys).
+`[simulator]`, `[limits]` and `[taps]` (`scripts/qa_core/config.py` lists the keys).
 
 A run waits while the Mac is busy before building or booting. Cleaning up never waits. A stop or a kill removes the
 run's simulator and clone; if that is cut off too, the next run or `cleanup` removes them.
