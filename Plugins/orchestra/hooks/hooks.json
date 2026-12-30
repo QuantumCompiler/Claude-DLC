@@ -228,6 +228,20 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "mcp__ccd_turn__update_plan|mcp__ccd_turn__wrap_up",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/hook.py",
+              "post-plan"
+            ],
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PostToolUseFailure": [

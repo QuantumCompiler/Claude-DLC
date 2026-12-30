@@ -849,13 +849,42 @@ def _resumed(ctx: Ctx) -> str:
     return "Orchestra resumed all autonomous work on the user's yes." + (f"\n{listed}" if listed else "")
 
 
+def _progress_on(ctx: Ctx) -> bool:
+    return bool(ctx.settings.get("enabled") and ctx.settings.get("nest.enabled"))
+
+
+def _progress_reminder(ctx: Ctx) -> str | None:
+    """The progress box's one reminder, for a Conductor or Lead whose list is behind; never fails the prompt."""
+    try:
+        if not _progress_on(ctx):
+            return None
+        from orchestra_core import progress
+        return progress.reminder(ctx.data_dir, ctx.project, ctx.payload)
+    except Exception:
+        _log_error("user-prompt progress")
+        return None
+
+
+def post_plan(ctx: Ctx) -> None:
+    """After the app's task list or wrap-up tool: note whether the list is up to date. It says nothing."""
+    try:
+        if _progress_on(ctx):
+            from orchestra_core import progress
+            progress.sent(ctx.data_dir, ctx.project, ctx.payload)
+    except Exception:
+        _log_error("post-plan")
+
+
 def user_prompt(ctx: Ctx) -> None:
     """The user's own message `approve <id>` records a yes to a call a gate stopped, and in a project in Autonomous
     Mode their whole message "turn it off" or "turn off Autonomous Mode" records a yes to turning the mode off. While
     Stop everything holds this project, the session is told so and how to resume; the message is never blocked."""
     stopped = _stop_holds(ctx)
     off = gates.switched_off(ctx.settings)
+    box = _progress_reminder(ctx)
     if off and not stop_all.marked(ctx.data_dir):
+        if box:
+            emit("UserPromptSubmit", additionalContext=box)
         return
     if not off:
         gates.nested_from_prompt(str(ctx.payload.get("prompt") or ""), ctx)
@@ -876,6 +905,8 @@ def user_prompt(ctx: Ctx) -> None:
     elif stopped:
         stop_all.note_held(ctx.data_dir, ctx.session, str(ctx.project), "held")
         parts.append(stop_all.words(ctx.data_dir) + " Tell the user this, and take no other step.")
+    if box and not stopped:
+        parts.append(box)
     if off:
         if parts:
             emit("UserPromptSubmit", additionalContext="\n".join(parts))
@@ -978,7 +1009,7 @@ HANDLERS = {"post-start": post_start, "session-start": session_start, "pre-agent
             "pre-read": pre_read, "post-edit": post_edit, "post-bash": post_bash,
             "post-bash-failure": post_bash_failure, "subagent-stop": subagent_stop, "pre-gate": pre_gate,
             "user-prompt": user_prompt, "post-question": post_question, "pre-resource": pre_resource, "stop": end_turn,
-            "pre-automation": pre_automation}
+            "pre-automation": pre_automation, "post-plan": post_plan}
 
 
 # The events whose output can carry words to the user and the model alike.
