@@ -309,6 +309,7 @@ class _Sweep:
         for screen in self.screens:
             try:
                 self.reach(screen, NORMAL_VARIANTS[0])
+                self.names.swept.append(screen)
                 self.appearances(screen, 'iphone')
             except ERRORS as e:
                 self.missed(NORMAL_VARIANTS, e, screen)

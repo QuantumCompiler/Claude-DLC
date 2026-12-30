@@ -226,6 +226,7 @@ class Visits:
         self.findings, self.folder = findings, Path(folder)
         self.shots, self.skipped, self.taps, self._ids = [], [], 0, {}
         self.reached = {}  # of every screen, in the order seen: `{name, title, elements, way}`, for the sweep
+        self.swept = []  # the screens the sweep reached again, with their ways, for the screen tests
         self._names, self._first = {}, {}  # by state; and, by title, what was selected in the first state of it
         findings.namer = lambda elements: self._names.get(screen_id(elements or [])) or screen_name(elements)
 

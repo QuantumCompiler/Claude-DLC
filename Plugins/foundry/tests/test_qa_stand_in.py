@@ -72,6 +72,29 @@ class StandInTest(unittest.TestCase):
         self.assertEqual([e['id'] for e in entries if e['picture']], ['c10', 'c12'])
         self.assert_free()
 
+    def test_the_library_ticket_is_planned(self):
+        words = plan.ticket_criteria(ROOT / 'sample' / 'qa' / 'library-ticket.md')
+        entries, failed = plan.make_plan(self.budget, self.ask, words, 'Sample')
+        self.assertIsNone(failed)
+        for entry in entries:
+            self.assertTrue(plan.planned(entry), entry['text'])
+            self.assertIsNone(plan.guard(entry), entry['text'])
+        self.assertEqual(plan.check_plan(self.budget, self.ask, entries), {})
+        # it has no picture question, and the screens are still looked at with nothing to report
+        shot = self.tmp / 'shot.png'
+        shot.write_bytes(b'PNG')
+        looked = findings.look(self.budget, self.ask, [{'screen': 'Inbox', 'mode': 'light', 'file': str(shot)}], [])
+        self.assertEqual((looked['findings'], looked['notes'], looked['missed']), ([], {}, []))
+        step, _ = self.step(entries[0], [HOME, element('Button', 'Inbox')], [])
+        self.assertEqual(step, {'tap': {'label': 'Inbox', 'type': 'Button'}})
+        self.assert_free()
+
+    def test_a_criterion_twice_or_another_one_is_not_planned(self):
+        for words in ([WORDS[0], WORDS[0]], [WORDS[0], 'Other.'], []):
+            with self.subTest(words=words):
+                _, failed = plan.make_plan(model.Budget(Decimal(5)), self.ask, words, 'Sample')
+                self.assertIn('not the criteria', failed)
+
     def test_the_plan_check(self):
         entries = [e for e in self.planned() if not e['picture']]
         self.assertEqual(plan.check_plan(self.budget, self.ask, entries), {})
