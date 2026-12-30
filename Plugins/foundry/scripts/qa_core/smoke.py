@@ -9,7 +9,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import QaError, Stopped, axe, checkapp, config, load, proc, record, sim, source
+from . import QaError, Stopped, axe, checkapp, config, load, proc, purchase, record, sim, source
 from .run import Run
 
 NO_EFFECT = "the tap on Foundry's check app had no effect"
@@ -35,6 +35,8 @@ def run(project, commit: str = 'HEAD', config_file=None, out=None) -> dict:
             _steps(one, result)
     except Stopped:
         raise
+    except purchase.SheetUp as e:
+        result['status'], result['reason'] = 'could not check', str(e)
     except Exception as e:  # whatever went wrong, the answer is that nothing was checked
         result['status'] = 'could not check'
         result['reason'] = str(e) or type(e).__name__
@@ -153,10 +155,15 @@ def check_tap(one: Run, app) -> bool:
     try:
         driver = one.axe()
         driver.doctor()
-        if not _shows(driver, checkapp.READY, one.cfg.wait_seconds):
+        seen = _shows(driver, checkapp.READY, one.cfg.wait_seconds)
+        if not seen:
             return False
-        driver.tap(label=checkapp.BUTTON)
-        return _shows(driver, checkapp.TAPPED, one.cfg.wait_seconds)
+        buttons = [i for i, e in enumerate(seen) if e['label'] == checkapp.BUTTON]
+        if buttons and purchase.tap(driver, seen, buttons[:1], label=checkapp.BUTTON):
+            return False
+        if not buttons:
+            driver.tap(label=checkapp.BUTTON)  # Foundry's own app and a fixed label: AXe finds it or fails
+        return bool(_shows(driver, checkapp.TAPPED, one.cfg.wait_seconds))
     except (QaError, OSError, subprocess.SubprocessError):
         return False
     finally:
@@ -166,13 +173,15 @@ def check_tap(one: Run, app) -> bool:
             pass  # an app that is gone already needs no ending
 
 
-def _shows(driver, label: str, seconds: float) -> bool:
+def _shows(driver, label: str, seconds: float) -> list | None:
+    """The screen once an element of this label is on it, or None when the wait is over."""
     deadline = time.monotonic() + seconds
     while True:
-        if axe.find(axe.elements(driver.describe()), label=label):
-            return True
+        seen = axe.elements(driver.describe())
+        if axe.find(seen, label=label):
+            return seen
         if time.monotonic() >= deadline:
-            return False
+            return None
         time.sleep(POLL)
 
 

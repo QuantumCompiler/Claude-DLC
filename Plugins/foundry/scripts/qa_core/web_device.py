@@ -12,7 +12,7 @@ import threading
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import QaError, sim, web_install
+from . import QaError, purchase, sim, web_install
 
 DRIVER = Path(__file__).resolve().parent / 'web_driver.js'
 WAIT = 60  # seconds an answer of the browser may take
@@ -109,7 +109,9 @@ class WebRun:
     _rebooted = False
 
     def __init__(self, device, out: Path, wait_seconds: float):
-        self.device, self.out, self.cfg = device, Path(out), SimpleNamespace(wait_seconds=wait_seconds,
+        # a folder of pages has no qa.toml, so nothing is allowed
+        self.taps = device.taps = purchase.Taps()
+        self.device, self.out,self.cfg = device, Path(out), SimpleNamespace(wait_seconds=wait_seconds,
                                                                              launch_args=[], launch_env={})
 
     def axe(self):

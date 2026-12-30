@@ -63,6 +63,7 @@ class Config:
     max_usd: float = 5
     max_steps: int = 25
     sweep: bool = True  # revisit the screens on other sizes and appearances
+    allow_taps: list = field(default_factory=list)  # buttons, by their whole label, tapped though they look like buying
 
 
 def _flag(key, value):
@@ -133,6 +134,7 @@ KEYS = {
     'simulator': {'device': ('device', _text), 'runtime': ('runtime', _text)},
     'build': {'commands': ('commands', _commands), 'app': ('app', _app), 'env': ('build_env', _home_env)},
     'launch': {'args': ('launch_args', _strings), 'env': ('launch_env', _env), 'test_data': ('test_data', _text)},
+    'taps': {'allow': ('allow_taps', _strings)},
     'limits': {k: (k, _number) for k in ('build_seconds', 'load_wait_seconds', 'wait_seconds', 'max_usd')}
               | {'max_steps': ('max_steps', _count)},
 }

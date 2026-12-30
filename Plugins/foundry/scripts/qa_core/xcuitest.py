@@ -11,7 +11,7 @@ import re
 import secrets
 from pathlib import Path
 
-from . import QaError, config, plan, record, replay, source, verdict
+from . import QaError, config, plan, purchase, record, replay, source, verdict
 
 # AXe's element types as XCUITest's. A selector of any other type cannot be said, so its criterion is left out.
 # `Heading` is apart: XCUITest has no such type, so it is read as the title in a navigation bar.
@@ -94,6 +94,10 @@ def _method(entry: dict) -> list:
         raise _Cannot('the plan can never pass: ' + '; '.join(wrong))
     if run.get('picture') or run.get('action') == 'launch':
         raise _Cannot('only a fresh launch or a picture settles it')
+    for step in [*run['go'], *run['action']]:  # no allowance of qa.toml goes into a test file
+        sel = verdict.target(step)
+        if sel and purchase.named(sel.get('label'), sel.get('id')):
+            raise _Cannot(f'{purchase.MARK}: {str(sel.get("label") or sel.get("id"))[:60]!r}')
     typed = []
     start = _list(_wanted(o) for o in run['start'])
     expect = _list(_wanted(o) for o in run['expect'])
@@ -177,6 +181,12 @@ def render(data: dict, words: list, name: str, *, max_steps: int, wait: float, l
         'WAIT': repr(float(wait)),
         'HOLD': repr(float(verdict.HOLD)),
         'TESTS': '\n'.join(methods),
+        'WORDS': literal(purchase.WORDS),
+        'MONEY': literal(purchase.MONEY),
+        'PERIOD': literal(purchase.PERIOD),
+        'AGREEING': literal(purchase.AGREEING),
+        'SHEET': literal(purchase.SHEET),
+        'MARK': literal(purchase.MARK),
     }
     # one pass: what is put in is never looked at again
     return re.sub(r'__([A-Z]+)__', lambda m: values[m[1]], TEMPLATE), tests, left_out
@@ -503,11 +513,54 @@ __TESTS__
         }
     }
 
+    // Foundry QA's rule for what it never taps: what looks like a purchase. No file can allow anything here.
+    private func says(_ pattern: String, _ text: String) -> Bool {
+        text.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    private func spaced(_ id: String) -> String {
+        id.replacingOccurrences(of: "([a-z0-9])([A-Z])", with: "$1 $2", options: .regularExpression)
+            .replacingOccurrences(of: "_", with: " ")
+            .replacingOccurrences(of: ".", with: " ")
+    }
+
+    private func systemSheet(_ all: [Node]) -> Bool {
+        all.contains { says(__SHEET__, $0.label) || says(__SHEET__, $0.value) }
+    }
+
+    private func buys(_ node: Node, _ all: [Node]) -> Bool {
+        let holders: [XCUIElement.ElementType] = [.button, .link, .cell]
+        let middle = CGPoint(x: node.frame.midX, y: node.frame.midY)
+        let outer = node.frame.insetBy(dx: -1, dy: -1)
+        let near: [Node] = [node] + all.dropFirst().filter { one in
+            ((one.type == .staticText || one.type == .image) && outer.contains(one.frame))
+                || (holders.contains(one.type) && one.frame.contains(middle))
+        }
+        for one in near {
+            let value = holders.contains(one.type) ? one.value : ""
+            if [one.label, value].contains(where: { says(__WORDS__, $0) || says(__MONEY__, $0) })
+                || says(__WORDS__, spaced(one.id)) {
+                return true
+            }
+        }
+        if !near.contains(where: { says(__AGREEING__, $0.label) }) { return false }
+        let screen = all[0].frame
+        return all.dropFirst().contains { one in
+            one.frame.intersects(screen) && [one.label, one.value].contains { text in
+                says(__WORDS__, text) || says(__MONEY__, text) || says(__PERIOD__, text)
+            }
+        }
+    }
+
     @discardableResult
     private func tap(_ sel: Named) -> Node? {
         running()
         guard let all = nodes(), case .yes(let node) = match(all, sel) else {
             XCTFail("the target \\(sel.label ?? sel.id ?? "") is not clearly on screen")
+            return nil
+        }
+        if systemSheet(all) || buys(node, all) {
+            XCTFail(__MARK__)
             return nil
         }
         app.coordinate(withNormalizedOffset: .zero)

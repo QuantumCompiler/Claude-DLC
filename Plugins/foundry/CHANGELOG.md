@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.47.0
+
+- QA never taps a buy button, in any path that taps: a criterion's steps, the way to a screen, the exploration, tabs and segments, `replay` (older files too), `export` and web pages. A button whose name says it buys, or carries a price, is left alone, and so is an agreeing button (Yes, OK, Continue, Confirm and the like) on a screen that names a price, a purchase or a subscription. `report.md` lists each as "not tried: looks like a purchase". A system purchase sheet ends the run as `could not check`. `[taps] allow` in `qa.toml` lets a named button through, and the report shows each allowance; no test file can carry one. The sample app has a `Shop` screen for it.
+
 ## 0.46.0
 
 - The phone listener drops a connection that stays silent for 60 seconds (Ink 0.18.1's server code).

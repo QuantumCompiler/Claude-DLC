@@ -63,7 +63,7 @@ class StandInTest(unittest.TestCase):
 
     def test_the_plan_passes_the_guards(self):
         entries = self.planned()
-        self.assertEqual(len(entries), 13)
+        self.assertEqual(len(entries), 14)
         truth = json.loads((ROOT / 'sample' / 'qa' / 'run-truth.json').read_text())
         self.assertEqual(len(truth['criteria']), len(entries))
         for entry in entries:
