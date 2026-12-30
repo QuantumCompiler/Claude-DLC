@@ -131,7 +131,13 @@ def _work(data_dir: Path, key: str, root, waiting_tickets: list) -> dict:
             waiting.append({"name": name, "note": note})
     done = sorted(((progress._finished_at(job), plugin, job["id"], job) for plugin, job in jobs
                    if job["state"] == "done"), key=lambda one: one[:3], reverse=True)
-    finished = [{"name": _job_name(root, plugin, job)} for _, plugin, _, job in done[:FINISHED_MOST]]
+    finished = []
+    for _, plugin, _, job in done:
+        if len(finished) == FINISHED_MOST:
+            break
+        name = _job_name(root, plugin, job)
+        if (clean(plugin, "plugin"), name) not in working:  # accepted, its Lead still at it: it stands under Now
+            finished.append({"name": name})
     return {"now": now[:ROWS_MOST], "now_more": max(0, len(now) - ROWS_MOST), "waiting": waiting[:ROWS_MOST],
             "waiting_more": max(0, len(waiting) - ROWS_MOST), "finished": finished,
             "unreadable": not whole or live["state"] != "ok"}
@@ -145,9 +151,10 @@ def _dollars(value) -> str:
     return f"${int(amount)}"
 
 
-def _spending(data_dir: Path, folder: str, values: dict, mode) -> dict:
+def _spending(data_dir: Path, folder: str, values: dict, mode, busy: bool) -> dict:
     """{limit, spent, release, over}: `limit` "" for none, `spent` "" when none is shown; `over` only when both are
-    known and the spending is at the limit or past it. Unknown is never 0."""
+    known and the spending is at the limit or past it. Unknown is never 0. With no limit the spending is counted only
+    for a `busy` project, one that gets a card anyway, from its release's start or else all of it."""
     out = {"limit": "", "spent": "", "release": "", "over": False}
     if mode.on:
         limit, given = (mode.limit_usd if "spending" in mode.stops else 0), None
@@ -155,20 +162,23 @@ def _spending(data_dir: Path, folder: str, values: dict, mode) -> dict:
         limit = values.get("gates.budget.release_cap_usd", 0)
         limit = limit if type(limit) is int and limit > 0 else 0
         given = limit
-    if not limit:
+    if limit:
+        out["limit"] = f"${limit}"
+    elif not busy:
         return out
-    out["limit"] = f"${limit}"
+    else:
+        given = 0
     try:
-        found = release_budget.figures(data_dir, folder, given, keep=False)
+        found = release_budget.figures(data_dir, folder, given, keep=False, every=not limit)
         if found["release"]:
             out["release"] = clean(found["release"], "unnamed release")
-        if not found["since"] and not found["problem"]:
+        if limit and not found["since"] and not found["problem"]:
             out["spent"] = "not counted yet"
         elif found["total_usd"] is None:
             out["spent"] = "cannot be read"
         else:
             out["spent"] = _dollars(found["total_usd"])
-            out["over"] = Decimal(found["total_usd"]) >= limit
+            out["over"] = bool(limit) and Decimal(found["total_usd"]) >= limit
     except (OSError, ValueError, KeyError, InvalidOperation):
         out["spent"] = "cannot be read"
     return out
@@ -219,7 +229,7 @@ def _quiet(p: dict) -> bool:
     """Nothing to show: no work of any kind, not autonomous, nothing unreadable and nothing spent."""
     if p["now"] or p["waiting"] or p["finished"] or p["autonomous"] or p["unreadable"] or p["spending"] is None:
         return False
-    return p["spending"]["spent"] in ("", "$0", "not counted yet")
+    return not p["spending"]["limit"] or p["spending"]["spent"] in ("", "$0", "not counted yet")
 
 
 def _project(data_dir: Path, row: dict, mains: list, tickets: dict) -> dict:
@@ -236,26 +246,45 @@ def _project(data_dir: Path, row: dict, mains: list, tickets: dict) -> dict:
         out["autonomous"] = bool(mode.on)
         out["gates"] = [{"name": GATE_NAMES[g], "state": MODE_NAMES[values[f"gates.{g}.mode"]]}
                         for g in cfg.GATES if values.get(f"gates.{g}.mode") in MODE_NAMES]
-        out["spending"] = _spending(data_dir, folder, values, mode)
+        busy = any(out[k] for k in ("now", "waiting", "finished", "autonomous", "unreadable"))
+        out["spending"] = _spending(data_dir, folder, values, mode, busy)
     return out
+
+
+def _version(folder) -> str:
+    """The version the plugin.json in this folder names, "" when it cannot be read."""
+    try:
+        return str(json.loads((Path(folder) / ".claude-plugin" / "plugin.json").read_text())["version"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+
+
+def _installed_version(name: str) -> str | None:
+    """The newest installed copy's version, so that a page built from a worktree does not show that worktree's; None
+    when the plugin is not installed."""
+    entries = packs._installed_entries(name)
+    if not entries:
+        return None
+    entry = entries[0][1]
+    folder = entry.get("installPath")
+    return (_version(folder) if folder else "") or str(entry.get("version") or "")
 
 
 def _plugins() -> list:
     """[{name, version, on}] of Orchestra and the installed or neighbouring plugins that have a persona."""
     off = hub._enabled()
     switched = {key.partition("@")[0]: value for key, value in off.items()}
-    out = [{"name": "orchestra", "version": cfg.plugin_version(), "on": switched.get("orchestra") is not False}]
+    own = _installed_version("orchestra")
+    out = [{"name": "orchestra", "version": own if own and _VERSION.fullmatch(own) else cfg.plugin_version(),
+            "on": switched.get("orchestra") is not False}]
     for name in sorted(hub._installed_names() | hub._names()):
         try:
             root = packs.find_plugin(name)["root"]
         except (packs.PackError, OSError):
             continue
-        # The folder the plugin runs from says its version; the installed record can be older.
-        try:
-            version = str(json.loads((root / ".claude-plugin" / "plugin.json").read_text())["version"])
-        except (OSError, ValueError, KeyError, TypeError):
-            entries = packs._installed_entries(name)
-            version = str(entries[0][1].get("version") or "") if entries else ""
+        version = _installed_version(name)
+        if version is None:  # not installed: the folder it is found in says
+            version = _version(root)
         out.append({"name": clean(name, "plugin"), "version": version if _VERSION.fullmatch(version) else "not known",
                     "on": switched.get(name) is not False})
     return out
@@ -364,7 +393,14 @@ def _card(p: dict) -> str:
     if s is None:
         out.append('<p class="dim">Cannot be read.</p>')
     elif not s["limit"]:
-        out.append("<p>No limit.</p>")
+        release = f' on release {_e(s["release"])}' if s["release"] else ""
+        if s["spent"].startswith(("$", "under")):
+            about = "" if s["spent"].startswith("under") else "about "
+            out.append(f'<p>Spent{release}: {about}{_e(s["spent"])}, an estimate and not a bill. No limit.</p>')
+        elif s["spent"]:
+            out.append(f'<p>Spent{release}: {_e(s["spent"])}. No limit.</p>')
+        else:
+            out.append("<p>No limit.</p>")
     else:
         release = f' on release {_e(s["release"])}' if s["release"] else ""
         over = ' <span class="over">Over the limit.</span>' if s["over"] else ""

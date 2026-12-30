@@ -410,6 +410,43 @@ class PhoneButtonsTest(unittest.TestCase):
 
 
 class PhoneHubTest(unittest.TestCase):
+    def test_the_phone_gets_no_create_tab_and_the_mac_keeps_it(self):
+        import page_server
+        from http.server import ThreadingHTTPServer
+        from orchestra_core import phone
+        nav = [{'route': r, 'label': r, 'icon': 'doc'} for r in ('create', 'reviews')]
+        listed = [{'id': 'foundry', 'title': 'Foundry', 'icon': 'doc', 'nav': nav, 'embed': True, 'ink': None,
+                   'note': None, 'page': False}]
+        with tempfile.TemporaryDirectory() as tmp, \
+                unittest.mock.patch.object(page_server.hub, 'listing', lambda _: listed):
+            data = Path(tmp) / 'data'
+            data.mkdir()
+
+            def tabs(hosts):
+                port_box = [0]
+                handler = page_server.make_handler('t', 'page', port_box, data, None, [0.0], hosts, phone.Attempts())
+                server = ThreadingHTTPServer(('127.0.0.1', 0), handler)
+                port_box[0] = server.server_address[1]
+                threading.Thread(target=server.serve_forever, daemon=True).start()
+                headers = {'Host': f'127.0.0.1:{port_box[0]}', 'X-Token': 't'}
+                if hosts:
+                    headers['Cookie'] = f"orchestra={phone.secret(data)['cookie']}"
+                    headers['X-Token'] = phone.page_key(data)
+                try:
+                    c = http.client.HTTPConnection('127.0.0.1', port_box[0], timeout=20)
+                    c.request('GET', '/api/hub', headers=headers)
+                    body = json.loads(c.getresponse().read())
+                    c.close()
+                finally:
+                    server.shutdown()
+                    server.server_close()
+                return [n['route'] for n in body['plugins'][0]['nav']]
+
+            self.assertEqual(tabs(['127.0.0.1']), ['reviews'])
+            self.assertEqual(tabs(None), ['create', 'reviews'])
+        app = (ROOT / 'app' / 'src' / 'App.tsx').read_text()
+        self.assertIn("if (plugin && !LOCAL && route.split(/[/?]/)[0] === 'create')", app)
+
     def test_the_phone_listener_forwards_nothing_of_an_unlisted_plugin(self):
         import page_server
         import threading

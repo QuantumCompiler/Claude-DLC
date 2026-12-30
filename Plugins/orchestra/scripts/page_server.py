@@ -285,7 +285,9 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 only = {'orchestra'} if closed else {'orchestra', *phone_plugins.SHOWN} if remote else None
                 rows = autonomous_page.marked(data_dir, hub.projects(folder, only=only))
                 if remote:  # no folder reaches the phone beyond those of Orchestra's own project rows
-                    listed = [p for p in listed if p['id'] in phone_plugins.SHOWN]
+                    # a "create" page makes and changes things, so the phone gets no tab for one
+                    listed = [{**p, 'nav': [n for n in p['nav'] if n['route'] != 'create']}
+                              for p in listed if p['id'] in phone_plugins.SHOWN]
                     own = {r['key']: r['paths'] for r in hub.projects(folder, only={'orchestra'})}
                     folders = self._folders()
                     rows = [{**phone_plugins.clean({k: v for k, v in r.items() if k != 'paths'}, folders),

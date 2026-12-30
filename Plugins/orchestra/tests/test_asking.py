@@ -97,6 +97,18 @@ class AskingTest(unittest.TestCase):
                      "It isn't merged, so shall I merge it?"):
             self.assertIsNotNone(asking.question_in(text), text)
 
+    def test_a_standing_rule_is_not_an_ask(self):
+        for text in ("The check reads this as a write. I only noted it, since changing a check needs your yes.",
+                     "Because editing a lock needs your approval, I left it.", "Merging into main needs your yes.",
+                     "Any new lock needs your OK.", "That would need your yes."):
+            self.assertIsNone(asking.question_in(text), text)
+
+    def test_one_thing_that_needs_a_yes_is_an_ask(self):
+        for text in ("Archiving it needs your yes.", "I am still waiting on your OK for the edit.",
+                     "It needs your OK to get the model.", "Shall I start it now?", "Needs your decision:",
+                     "The page is green. Merging needs your yes.", "Something needs your approval."):
+            self.assertIsNotNone(asking.question_in(text), text)
+
     def test_the_hook_blocks_and_an_unreadable_transcript_lets_the_turn_end(self):
         def run(payload):
             env = {**os.environ, "CLAUDE_PLUGIN_DATA": str(self.data), "CLAUDE_PROJECT_DIR": str(self.project),
