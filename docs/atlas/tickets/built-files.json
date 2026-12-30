@@ -1,10 +1,10 @@
 {
  "plugin": "0.7.5",
- "commit": "4c2b6ae2d63891b618628c971841fe829bd873ee",
- "sources": "61c40681c46f5031cb0914387356a624a5d3b30c974a0001a5f2e49284d0c815",
+ "commit": "d54c1b42fe44d03c1e0f039df4ea49f31575cfff",
+ "sources": "fffe40eef84084b77d5e6290690b85010c8460f2d42f9b61eaca794ba47438ad",
  "summary": {
   "closed": 128,
-  "total": 143,
+  "total": 151,
   "building": "Foundry Pentest 1.0",
   "needs_you": 0
  },
@@ -26,6 +26,8 @@
   "tickets/foundry-pentest-1-1.json",
   "tickets/foundry-qa-1-0.json",
   "tickets/foundry-qa-1-1.json",
+  "tickets/foundry-qa-1-2.json",
+  "tickets/foundry-qa-1-3.json",
   "tickets/ink-0-5.json",
   "tickets/local-checks-1-0.json",
   "tickets/models-1-0.json",
