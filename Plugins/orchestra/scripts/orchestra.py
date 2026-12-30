@@ -43,6 +43,7 @@ from orchestra_core import appdata, conduct, controller, events, flows, ledger, 
 from orchestra_core import approve  # noqa: E402
 from orchestra_core import autonomous  # noqa: E402
 from orchestra_core import automation  # noqa: E402
+from orchestra_core import claude_page  # noqa: E402
 from orchestra_core import compact  # noqa: E402
 from orchestra_core import digest as dg  # noqa: E402
 from orchestra_core import discovery  # noqa: E402
@@ -66,6 +67,17 @@ def _project(args) -> Path:
 def _settings(args):
     data_dir = cfg.resolve_data_dir(args.data)
     return data_dir, cfg.load(data_dir, _project(args))
+
+
+def cmd_claude_page(args) -> int:
+    out = Path(args.out).expanduser()
+    try:
+        changed = claude_page.build(cfg.resolve_data_dir(args.data), out)
+    except OSError as exc:
+        print(f"orchestra: the page was not built: {exc}", file=sys.stderr)
+        return 2
+    print(f"{out}: " + ("changed, publish it" if changed else "nothing but the time changed, no need to publish"))
+    return 0
 
 
 def cmd_status(args) -> int:
@@ -1414,6 +1426,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--stops", help="with on and plan: the ticked stops, comma separated, or none (default: all four)")
     p.add_argument("--limit", help="with on and plan: whole dollars a release (default 50)")
 
+    p = sub.add_parser("claude-page", help="the look-only page of Orchestra for the Claude app: build --out <file>")
+    p.add_argument("action", choices=["build"])
+    p.add_argument("--out", required=True, help="the HTML file to write")
+
     p = sub.add_parser("app-data", help="runs, routines and rules files as JSON, for a persona's app")
     p.add_argument("what", choices=("runs", "run", "library", "default", "check", "save"))
     p.add_argument("--project-key", help="runs of one project only")
@@ -1444,7 +1460,7 @@ def main(argv: list[str] | None = None) -> int:
                 "playbook-next": cmd_playbook_next, "tune": cmd_tune, "why": cmd_why,
                 "app-data": cmd_app_data, "statusbar": cmd_statusbar, "mobile": cmd_mobile, "probe": cmd_probe, "conduct": cmd_conduct, "routines": cmd_routines, "verify": cmd_verify, "info": cmd_info, "settings": cmd_settings, "servers": cmd_servers,
                 "flavor": cmd_flavor, "model-for": cmd_model_for, "models": cmd_models, "slot": cmd_slot,
-                "drafter": cmd_drafter, "nest": cmd_nest, "autonomous": cmd_autonomous}
+                "drafter": cmd_drafter, "nest": cmd_nest, "autonomous": cmd_autonomous, "claude-page": cmd_claude_page}
     try:
         return handlers[args.command](args)
     except (cfg.SettingsError, ledger.LedgerError, models.ModelError) as exc:
