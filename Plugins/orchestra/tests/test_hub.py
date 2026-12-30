@@ -389,6 +389,26 @@ class TicketLinkSourceTest(unittest.TestCase):
         self.assertIn('return <AtlasViewer hub={hub} projectKey={key} anchor={anchor} />', self.source)
 
 
+class PhoneButtonsTest(unittest.TestCase):
+    """What keeps buttons that change something off the phone. The views are read from their source."""
+
+    def test_a_framed_app_is_told_of_a_phone_that_only_reads_and_the_mac_is_not(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dist = Path(tmp)
+            (dist / 'index.html').write_text(PAGE)
+            app = {'dist': dist}
+            self.assertIn('name="phone" content="1"', hub.page(app, 't', False, phone=True).decode())
+            self.assertIn('name="phone" content=""', hub.page(app, 't', False).decode())
+        self.assertIn('hub.custom_css(app) is not None, phone=remote)', SERVER.read_text())
+
+    def test_projects_has_no_hide_or_show_button_on_the_phone(self):
+        source = (ROOT / 'app' / 'src' / 'views' / 'Projects.tsx').read_text()
+        self.assertIn("...(LOCAL ? [{ key: 'show', header: 'Action'", source)
+        self.assertIn('{LOCAL && <Button onClick={() => hide(project.key, !project.hidden)}>', source)
+        self.assertEqual(source.count('<Button'), 2)  # both are the two above
+        self.assertEqual(source.count('Changes are made on your Mac.'), 1)
+
+
 class PhoneHubTest(unittest.TestCase):
     def test_the_phone_listener_forwards_nothing_of_an_unlisted_plugin(self):
         import page_server
