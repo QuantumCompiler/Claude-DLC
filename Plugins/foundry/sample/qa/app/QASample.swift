@@ -5,6 +5,9 @@ import SwiftUI
 // "Offer <n>" cannot be reached a second time.
 let todaysOffer = CommandLine.arguments.contains("-fixed-data") ? 1 : Int.random(in: 2...999)
 
+// for a first screen with no heading (../app/qa-untitled.toml sets it)
+let untitledHome = CommandLine.arguments.contains("-untitled-home")
+
 @main struct QASample: App {
     var body: some Scene { WindowGroup { Home() } }
 }
@@ -37,7 +40,7 @@ struct Home: View {
                     .font(.footnote)
                     .padding()
             }
-            .navigationTitle("Sample")
+            .navigationTitle(untitledHome ? "" : "Sample")
         }
     }
 }

@@ -3,6 +3,7 @@
 ## 0.44.0
 
 - QA finds a label broken across lines (ticket 140), as a suspected finding of kind `broken label`. It is told from the frames alone, so only a text of one word of 4 to 20 Latin letters is judged; a label of several words, a button's label and a heading are not.
+- QA plans where the first screen has no heading (ticket 141). Such a screen is known by all it shows: exactly the same elements, with their values, and its buttons clear. Anything else is `could not check`, never a fail, and a screen with fewer than 3 different buttons and texts, or no button, is not taken. `qa export` leaves such a criterion out. The sample app has `qa-untitled.toml` for it.
 
 ## 0.43.0
 
