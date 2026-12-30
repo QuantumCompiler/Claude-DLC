@@ -379,6 +379,10 @@ class TicketLinkSourceTest(unittest.TestCase):
         self.assertIn('<a href={atlasAt(t.anchor)}><Mono>{t.key}</Mono></a>', self.source)
         self.assertNotIn('href={atlas}', self.source)  # no link left that drops the ticket
 
+    def test_the_phone_gets_a_plain_line_for_work_in_progress(self):
+        self.assertIn('(LOCAL ? <WorkingNow hub={hub} project={project} /> : (', self.source)
+        self.assertIn('Work in progress is shown on your Mac.', self.source)
+
     def test_the_route_gives_the_viewer_the_project_and_the_anchor(self):
         self.assertIn("const [key, anchor] = route.slice('atlas/'.length).split('/').map(part => {", self.source)
         self.assertIn('try { return decodeURIComponent(part) } catch { return part }', self.source)
@@ -386,7 +390,7 @@ class TicketLinkSourceTest(unittest.TestCase):
 
 
 class PhoneHubTest(unittest.TestCase):
-    def test_the_phone_listener_forwards_nothing(self):
+    def test_the_phone_listener_forwards_nothing_of_an_unlisted_plugin(self):
         import page_server
         import threading
         from http.server import ThreadingHTTPServer
@@ -413,8 +417,9 @@ class PhoneHubTest(unittest.TestCase):
 
                 self.assertEqual(call('/p/counsel-review/')[0], 404)
                 self.assertEqual(call('/p/counsel-review/api/state')[0], 404)
-                self.assertEqual(call('/p/counsel-review/api/post', 'POST')[0], 404)
-                self.assertEqual(json.loads(call('/api/hub')[1])['plugins'], [])
+                self.assertEqual(call('/p/counsel-review/api/post', 'POST')[0], 403)
+                listed = {p['id'] for p in json.loads(call('/api/hub')[1])['plugins']}
+                self.assertLessEqual(listed, {'atelier', 'charter', 'compass', 'foundry'})
             finally:
                 server.shutdown()
                 server.server_close()

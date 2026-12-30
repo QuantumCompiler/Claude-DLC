@@ -24,8 +24,8 @@ changes as they are. It then runs clean-branches, whose outcome never changes in
 
 clean-branches: deletes, here and on origin, each branch whose work is finished: its tip is in origin's main, or a pull
 request from this repository into main was merged at exactly that tip. It keeps main, the branch at HEAD, a branch some worktree
-holds, one an open pull request uses, the last branch of an Orchestra Drafter, and a young branch with nothing of its
-own. When any of that cannot be read, nothing is deleted. Each deletion is written to clean-branches.log in Orchestra's
+holds, one an open pull request uses, the last branch of an Orchestra Drafter, a young branch with nothing of its
+own, and <prefix>/chore/base-<job> while <prefix>/chore/work-<job> exists or that job is open in Orchestra. When any of that cannot be read, nothing is deleted. Each deletion is written to clean-branches.log in Orchestra's
 data folder first: `git branch <name> <commit>` brings a branch back.
 
 This script never merges a pull request and never approves. The only thing it pushes is that deletion of a branch.
@@ -1041,11 +1041,12 @@ def _entries(folder: Path) -> list:
         return []
 
 
-def drafter_branches(data: Path) -> set:
-    """The last recorded branch of each Drafter session, and each parked job's branch, from Orchestra's nest records
-    (leads/<project>/<plugin>/jobs.jsonl). `hand-over` looks for that branch before it gives the session a next job.
-    No records: none. Records that cannot be read: Refused."""
-    found = set()
+def nest_records(data: Path) -> tuple:
+    """(branches, open jobs) from Orchestra's nest records (leads/<project>/<plugin>/jobs.jsonl). The branches: the
+    last recorded one of each Drafter session, which `hand-over` looks for before it gives the session a next job, and
+    each parked job's. The open jobs: (plugin, job id) of each job that is not done. No records: none. Records that
+    cannot be read: Refused."""
+    found, open_jobs = set(), set()
     try:
         files = [file for project in _entries(data / "leads") for plugin in _entries(project)
                  for file in _entries(plugin) if file.name == "jobs.jsonl"]
@@ -1055,6 +1056,8 @@ def drafter_branches(data: Path) -> set:
                 if not line.strip():
                     continue
                 job = json.loads(line)
+                if job["state"] not in ("done", "dropped"):
+                    open_jobs.add((file.parent.name.casefold(), str(job["id"]).casefold()))
                 if job.get("parked"):
                     found.add(job["kept"]["branch"])
                 for one in job["drafters"]:
@@ -1068,9 +1071,20 @@ def drafter_branches(data: Path) -> set:
                     if handed >= most:
                         last[session] = (handed, (branches if handed == most else set()) | {branch})
             found.update(branch for _, branches in last.values() for branch in branches)
-        return {branch.casefold() for branch in found}
+        return {branch.casefold() for branch in found}, open_jobs
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         raise Refused(f"Orchestra's records in {data} cannot be read ({type(exc).__name__}: {exc})") from None
+
+
+def bases_in_use(names, open_jobs: set) -> set:
+    """The <prefix>/chore/base-<job> branches among `names` (casefolded) whose job still needs them: its work-<job>
+    branch is among `names`, or the job is open in the records. A base has no commits of its own."""
+    used = set()
+    for name in names:
+        base = re.fullmatch(r"([^/]+)/chore/base-(.+)", name)
+        if base and (f"{base[1]}/chore/work-{base[2]}" in names or (base[1], base[2]) in open_jobs):
+            used.add(name)
+    return used
 
 
 def held_branches(repo: Path) -> set:
@@ -1130,7 +1144,7 @@ def young(repo: Path, ref: str) -> bool:
 
 def clean_branches(repo: Path, data: Path, dry_run: bool = False) -> int:
     """Delete the finished branches of `repo` and of its origin. 1 when a deletion was not made, else 0."""
-    records = drafter_branches(data)
+    records, open_jobs = nest_records(data)
     remote = remote_heads(repo)
     if "main" not in remote:
         raise Refused("origin has no branch main")
@@ -1152,6 +1166,7 @@ def clean_branches(repo: Path, data: Path, dry_run: bool = False) -> int:
     used |= {pr["baseRefName"] for pr in open_ones}
     current = git(repo, "symbolic-ref", "--quiet", "HEAD").stdout.strip().removeprefix("refs/heads/")
     protected = {name.casefold() for name in {"main", current, *used}} | records | held_branches(repo)
+    protected |= bases_in_use({name.casefold() for name in {*local, *remote}}, open_jobs)
 
     finished, stale = [], set()
     for where, heads, prefix in (("local", local, "refs/heads/"), ("remote", remote, "refs/remotes/origin/")):
