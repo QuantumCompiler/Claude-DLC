@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.137.0
+
+- Atelier, Charter, Compass and Foundry can be read on the phone, in the same order as on the Mac. It is read only:
+  anything that would change something is refused, and the phone reads only the routes Orchestra names. A path in
+  an answer reads as its last name. Foundry's tokens, inbox, automatic reviews, Store, QA runs and file browsing stay on the Mac.
+
 ## 0.136.1
 
 - The phone is served by the newest installed Orchestra. When a session starts a newer version's page server, it takes

@@ -238,8 +238,9 @@ estimate, so a call can end slightly over its limit and the run can end slightly
 
 `/orchestra:info open` opens Orchestra's app. Each installed plugin that declares an `app` in its `persona.json` has
 its own group in the navigation, and its page is shown in place; a **Project** picker and a **Projects** page work
-across them. The plugin's own server keeps its token: the browser holds only Orchestra's. On the phone, the app shows
-Orchestra's own pages only. How a plugin declares itself is in [hub-design](../../docs/hub-design.md).
+across them. The plugin's own server keeps its token: the browser holds only Orchestra's. On the phone, Atelier,
+Charter, Compass and Foundry are shown too, read only ([On your phone](#on-your-phone)). How a plugin declares itself
+is in [hub-design](../../docs/hub-design.md).
 
 A plugin with no app of its own still gets a page: its `persona.json` declares only a title and an icon,
 `"app": {"title": "Atelier", "icon": "sparkle"}`, and Orchestra draws it. The page says whether the plugin is on (and
@@ -331,6 +332,16 @@ Only Settings (its values, and approving or undoing a model), Gates (its setting
 ### On your phone
 
 Turn on **Open on your phone** (`app.phone_access`) in Settings. On the same Wi-Fi, type the address on the app's Home page (your Mac's name and port, such as `http://my-mac.local:8377`), then its 6-digit code, once. The phone's view is read only.
+
+**The other plugins.** Atelier, Charter, Compass and Foundry are in the phone's navigation in the same order as on the
+Mac, read only. Anything that would change something is refused, whatever their pages show. The phone reads only the
+routes named in `scripts/orchestra_core/phone_plugins.py`; another plugin, or a new route, is not on the phone until it
+is named there. In the answers, a project's folder reads as its name and other paths as their last name; paths are
+found in free text by their form, so an unusual one may show in part. Turning Foundry's own phone access off does not
+take Foundry off Orchestra's phone. Not on the phone: from
+Foundry, tokens, the inbox, automatic reviews, the Store, QA runs, the post preview and anything that browses files or
+repositories; do those on your Mac. Charter shows its links and the atlas built in a project. Reading a plugin starts
+its local server, as opening it on the Mac does.
 
 - **Not encrypted.** It is plain HTTP, so someone who can listen on that network could read the pages and the sign-in. Turn it on only on a network you trust.
 - **When it is up.** While it is on, the app stays running as long as a Claude Code session with Orchestra is open and the Mac is awake. macOS may ask once to let Python accept incoming connections.

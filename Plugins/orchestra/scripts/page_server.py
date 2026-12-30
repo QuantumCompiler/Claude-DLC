@@ -41,7 +41,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import orchestra  # noqa: E402
 from orchestra_core import approvals, approve, discovery, flavor, gates, hub, ledger, phone, views  # noqa: E402  (orchestra_core puts vendor/ink-server on sys.path)
 from orchestra_core import address  # noqa: E402
-from orchestra_core import home_icon, phone_port, qr  # noqa: E402
+from orchestra_core import home_icon, phone_plugins, phone_port, qr  # noqa: E402
 from orchestra_core import autonomous_page, stop_all  # noqa: E402
 from orchestra_core import nest_tree  # noqa: E402
 from orchestra_core import plugin_page  # noqa: E402
@@ -140,13 +140,13 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                  hosts: list | None = None, attempts=None, assets: Path | None = None, preview: bool = False,
                  plugins: bool = False, app_refusal: str = '', owner: str = '', stop=None, keeper: list | None = None):
     """With `hosts`, the handler is the phone's: it answers to those names, signs in by code, and only reads, except
-    for Stop everything while app.phone_stop is on.
+    for Stop everything while app.phone_stop is on. Of the other plugins it reads what phone_plugins lists.
     `assets` is the folder /assets/<name> files are read from (the page's own assets/ folder). `plugins`: a preview
     that shows the other plugins' apps too, forwarding reads only. `owner` is the session the server is for, and
     `stop` ends it when a newer server takes its address. `keeper` holds the server's phone_port.Keeper once there is
     one."""
     remote = hosts is not None
-    closed = remote or (preview and not plugins)
+    closed = preview and not plugins
     nonces: deque = deque(maxlen=64)  # given out by /srv/hello, each good for one call
     used_links: set = set()
     # A framed plugin page is loaded by its address, which must not carry the lasting key: it gets this one, which
@@ -198,7 +198,11 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
             if remote:
                 if not (self._local_name() and self._signed_in()):
                     return False
-                return not need_token or secrets.compare_digest(self.token_given().encode(), phone.page_key(data_dir).encode())
+                if not need_token:
+                    return True
+                given = self.token_given().encode()
+                return (secrets.compare_digest(given, phone.page_key(data_dir).encode())
+                        or framed and secrets.compare_digest(given, frame_key.encode()))
             if not self.local_host(port_box[0]):
                 return False
             if not need_token:
@@ -274,14 +278,25 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return orchestra.describe_event(event, cfg.load(data_dir, project)['values'])
 
             def hub_view():
-                # the phone and a preview see Orchestra's own views only: a request forwarded from here would reach
-                # another plugin as a local one, past its own phone rules and token
+                # a preview without --plugins shows Orchestra's own views only
                 folder = pkey.hub_root(data_dir)
                 here = pkey.identify(project).get('key') if project else None
-                return {'plugins': [] if closed else hub.listing(APP), 'here': here,
-                        'projects': autonomous_page.marked(
-                            data_dir, hub.projects(folder, only={'orchestra'} if closed else None)),
-                        'frame': '' if closed else frame_key}
+                listed = [] if closed else hub.listing(APP)
+                only = {'orchestra'} if closed else {'orchestra', *phone_plugins.SHOWN} if remote else None
+                rows = autonomous_page.marked(data_dir, hub.projects(folder, only=only))
+                if remote:  # no folder reaches the phone beyond those of Orchestra's own project rows
+                    listed = [p for p in listed if p['id'] in phone_plugins.SHOWN]
+                    own = {r['key']: r['paths'] for r in hub.projects(folder, only={'orchestra'})}
+                    folders = self._folders()
+                    rows = [{**phone_plugins.clean({k: v for k, v in r.items() if k != 'paths'}, folders),
+                             'paths': own.get(r['key'], [])} for r in rows]
+                return {'plugins': listed, 'here': here, 'projects': rows, 'frame': '' if closed else frame_key}
+
+            def plugin_view():
+                if closed or remote and one('id') not in phone_plugins.SHOWN:
+                    return None
+                value = plugin_page.describe(data_dir, one('id'), one('project') or None)
+                return phone_plugins.clean(value, self._folders()) if remote and value is not None else value
 
             def autonomous_gates():
                 key = one('project')
@@ -331,7 +346,7 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 '/api/hub': hub_view,
                 '/api/autonomous': lambda: autonomous_page.page(data_dir, remote),
                 '/api/autonomous/gates': autonomous_gates,
-                '/api/plugin': lambda: None if closed else plugin_page.describe(data_dir, one('id'), only),
+                '/api/plugin': plugin_view,
                 '/api/home': lambda: {**views.home(data_dir, project, only), 'phone': None if remote else phone_card()},
                 '/api/runs': lambda: {'runs': views.list_runs(data_dir, only)},
                 '/api/run': lambda: views.run_detail(data_dir, one('session'), one('run')),
@@ -404,11 +419,22 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 text = text.replace('</head>', phone.HOME_HEAD + '</head>', 1)
             return ink_http.with_custom_css(text, self._custom_css() is not None, CUSTOM_CSS).encode()
 
+        def _folders(self) -> list:
+            """[(folder, name)] of every registered project, for phone_plugins.clean."""
+            rows = hub.projects(pkey.hub_root(data_dir), only=None)
+            return [(path, row['name']) for row in rows for path in row['paths']]
+
         def _plugin(self, method: str):
             """/p/<plugin>/...: that plugin's built files, and its API forwarded to its own server."""
             url = urlparse(self.path)
             name, slash, rest = url.path[len('/p/'):].partition('/')
             folder = pkey.hub_root(data_dir)
+            if remote and method != 'GET':  # nothing of a plugin's is changed or started from the phone
+                try:  # a short body left unread can reset the connection before the answer arrives
+                    self.rfile.read(min(max(int(self.headers.get('Content-Length') or 0), 0), 1 << 16))
+                except (OSError, ValueError):
+                    pass
+                return self._json(403, {'error': phone_plugins.READ_ONLY})
             if closed or folder is None:
                 return self._json(404, {'error': 'not found'})
             if preview and method != 'GET':  # its token is anyone's on this computer: nothing is changed or started
@@ -417,6 +443,8 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
             api = rest.startswith('api/')
             if not self._allowed(need_token=api or rest == '', framed=True):
                 return self._json(403, {'error': 'forbidden'})
+            if remote and not phone_plugins.listed(name, rest):
+                return self._json(404, {'error': 'not found'})
             seen[0] = time.monotonic()
             try:
                 app = hub.find(name)
@@ -429,6 +457,11 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                         body = self.rfile.read(n)
                     code, kind, out = hub.forward(app, folder, method, '/' + unquote_path(rest), url.query, body,
                                                   self.headers.get('Content-Type'))
+                    if remote:
+                        out = phone_plugins.answer(name, rest, kind, out, self._folders())
+                        if out is None:
+                            return self._json(502, {'error': phone_plugins.NOT_READ})
+                        kind = 'application/json'
                     return self._send(code, out, kind, hub.POLICY)
                 if method != 'GET' or not slash:
                     return self._json(404, {'error': 'not found'})
@@ -445,8 +478,10 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 if file is None:
                     return self._json(404, {'error': 'not found'})
                 return self._send(200, file[0], file[1], hub.POLICY)
-            except (hub.HubError, OSError) as exc:
-                return self._json(502, {'error': str(exc)})
+            except ValueError:  # an address that names no file, such as one with a zero byte
+                return self._json(404, {'error': 'not found'})
+            except (hub.HubError, OSError) as exc:  # its words name folders, so the phone gets its own
+                return self._json(502, {'error': phone_plugins.NOT_READ if remote else str(exc)})
 
         def _guarded(self, handle):
             """Runs a GET or POST; an unexpected error in an /api/ view answers 500 and is logged, not a dropped connection."""
@@ -534,7 +569,7 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                           for c in names]
             text = flavor.digest(data_dir, key, values['flavor.max_chars'], values['flavor.suggest_from_session'])
             folder = pkey.hub_root(data_dir)
-            listed = hub.projects(folder, only={'orchestra'} if closed else None)
+            listed = hub.projects(folder, only={'orchestra'} if closed or remote else None)
             return {'scope': scope, 'categories': categories,
                     'suggestions': flavor.suggestions(data_dir, scope, 'pending'),
                     'digest': text, 'chars': len(text),
