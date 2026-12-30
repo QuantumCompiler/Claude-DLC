@@ -201,6 +201,21 @@ class Never(Case):
         (self.work / ".git" / "logs" / "refs" / "heads" / "expired").write_text("")
         self.kept("expired", local=False, remote=False)
 
+    def test_a_base_branch_while_its_work_branch_exists(self):
+        self.branch("orchestra/chore/base-one")
+        self.branch("orchestra/chore/work-one", own=True)
+        self.kept("orchestra/chore/base-one")
+
+    def test_a_base_branch_of_an_open_job(self):
+        self.branch("orchestra/chore/base-two")
+        self.record(id="two", state="running")
+        self.kept("orchestra/chore/base-two")
+
+    def test_a_base_branch_of_a_finished_job_is_deleted(self):
+        self.branch("orchestra/chore/base-three")
+        self.record(id="three", state="done")
+        self.kept("orchestra/chore/base-three", local=False, remote=False)
+
     def test_the_last_branch_of_a_drafter_and_of_a_parked_job(self):
         for name in ("first", "second", "parked"):
             self.branch(name)
