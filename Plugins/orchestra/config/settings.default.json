@@ -184,6 +184,30 @@
       "default": false,
       "comment": "Conductor, standing permission: start the next unit's session when one is done. Off: the conductor asks you first."
     },
+    "conduct.pr_per": {
+      "default": "release",
+      "comment": "Conductor: one pull request (merge request) per release version, each ticket a commit on it, or per job. job: one pull request per job. A release skill of the project wins where it says something else."
+    },
+    "conduct.pr_base": {
+      "default": "auto",
+      "comment": "Conductor, one request per release: the branch a release branches from and merges into. auto: the remote's default branch."
+    },
+    "conduct.pr_footer": {
+      "default": "none",
+      "comment": "Conductor, one request per release: a line put at the end of the request's text. none: nothing is added."
+    },
+    "conduct.commit_trailers": {
+      "default": [],
+      "comment": "Conductor, one request per release: trailer lines added to each commit, such as 'Reviewed-by: Name'."
+    },
+    "conduct.atlas_commit_to_base": {
+      "default": false,
+      "comment": "Conductor, one request per release: after a release, commit the rebuilt atlas straight to the base branch. The merge and push gates still apply."
+    },
+    "conduct.release_artifact": {
+      "default": "none",
+      "comment": "Conductor, one request per release: the path of a build artefact to attach to the host's release. none: nothing."
+    },
     "nest.enabled": {
       "default": true,
       "comment": "Leads and Drafters, on by default: the conductor hands every piece of work, one-off jobs too, to a Lead (one lasting Lead per plugin), and the Lead directs Drafter sessions that only edit files. Off: conducting is one session per unit. A project file can turn it off."

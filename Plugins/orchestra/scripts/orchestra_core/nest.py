@@ -33,7 +33,7 @@ from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import aside, compact, drafter, models, progress, project_key, starts, titles
+from . import aside, compact, drafter, models, progress, project_key, release_pr, starts, titles
 from .model_names import model_name
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
@@ -1155,7 +1155,8 @@ class Nest:
             "an accepted one, with `hand-over`, on a new branch from the current base: no start is needed.", "",
             "Jobs:", *self._job_lines(added), "", *self._words_lines(words), "",
             "Permissions: those of your brief; this message allows nothing new. Before merging a job they do not "
-            "cover, ask the Conductor.", *self._choice_lines()]))
+            "cover, ask the Conductor.", *release_pr.brief_lines(self.values, self.project, added=True),
+            *self._choice_lines()]))
         return 0
 
     def _new_releases(self, jobs: list) -> list:
@@ -1237,7 +1238,8 @@ class Nest:
         ]
         lines += [*self._job_lines(jobs), "", *self._words_lines(words), "", "Permissions:"]
         lines += [f"- {p}" for p in permissions] or ["None: merge nothing."]
-        lines += ["", self._drafters_line(jobs), "", progress.BRIEF, *self._choice_lines()]
+        lines += [*release_pr.brief_lines(self.values, self.project), "", self._drafters_line(jobs), "", progress.BRIEF,
+                  *self._choice_lines()]
         command = f'python3 "{COMMAND}" --data "{self.data_dir}" --project "{self.project}" nest'
         lines += ["", f"Handover file: {store.handover_file}", f"Jobs file: {store.jobs_file}",
                   f"Command prefix: {command}"]

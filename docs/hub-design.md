@@ -148,10 +148,14 @@ another plugin.
 
 ## The phone
 
-**The LAN phone mode of each app stays as it is today.** One thing the hub must not do: forward to other plugins on its
-own phone listener. A forwarded request reaches a plugin from this computer, so it would pass as local and skip that
-plugin's phone rules. On Orchestra's phone listener the hub shows Orchestra's own views only; each plugin's phone
-address stays the way to it.
+**The LAN phone mode of each app stays as it is today.** A request the hub forwards reaches a plugin from this computer,
+so it would pass as local and skip that plugin's phone rules. Orchestra's phone listener therefore applies its own
+(`orchestra_core/phone_plugins.py`): it shows Atelier, Charter, Compass and Foundry, forwards only the read routes it
+names, refuses every write, and cuts folder paths out of the answers.
+
+On the phone, a button that changes something is not meant to show (the one exception is Stop everything, while
+`app.phone_stop` is on). Orchestra's own views hide theirs. A framed app with a `__PHONE__` slot in its page is told `1`,
+a phone that only reads; which buttons it then hides is that app's own work. Foundry's does not yet hide all of its own.
 
 ## Steps
 

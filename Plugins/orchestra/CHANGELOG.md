@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.139.1
+
+- The phone shows no button that changes something in Orchestra's own pages: Projects no longer offers Hide or Show
+  there. Foundry's page inside the hub is told it is on a phone that only reads, so it hides what its phone mode hides
+  and says changes are made on your Mac; some of its buttons still show. The server refuses changes as before.
+
+## 0.139.0
+
+- A Conductor's question to you comes through the question tool. A Conductor whose turn ends with something waiting
+  for your decision, and no question asked with the tool, is sent back once to ask it. A Lead or Drafter that asks you
+  in text is told where the question goes. No gate or permission changes, and other sessions are untouched.
+
+## 0.138.0
+
+- One pull request per release is the default for a conducted project.
+- `conduct.pr_per = job` keeps one pull request per job. A release skill of the project wins where it says something
+  else. Settings for the base branch, footer, commit trailers, atlas commit and release artefact.
+- The Lead's brief, added jobs and the conductor's rules state the settings in force.
+- `orchestra.py release` writes the title and the body's skeleton, checks commit subjects and makes the annotated tag.
+  It pushes, merges and publishes nothing. Works with GitHub and GitLab; on neither it says so and stops.
+- The phone page shows a plain line in place of work in progress on Charter's page.
+
 ## 0.137.0
 
 - Atelier, Charter, Compass and Foundry can be read on the phone, in the same order as on the Mac. It is read only:

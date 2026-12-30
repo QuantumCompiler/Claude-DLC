@@ -77,6 +77,9 @@ const LABELS: Record<string, string> = {
   'conduct.unit': 'One session per', 'conduct.title_pattern': 'Session title pattern', 'conduct.keep_finished': 'Keep finished sessions',
   'conduct.conductor_does_no_work': 'Conductor does no work', 'conduct.merge_without_asking': 'Merge without asking',
   'conduct.start_next_without_asking': 'Start the next unit without asking',
+  'conduct.pr_per': 'One pull request per', 'conduct.pr_base': 'Release base branch', 'conduct.pr_footer': 'Pull request footer',
+  'conduct.commit_trailers': 'Commit trailers', 'conduct.atlas_commit_to_base': 'Commit the atlas to the base branch',
+  'conduct.release_artifact': 'File to attach to a release',
   'app.phone_access': 'Open on your phone', 'app.phone_port': 'Port', 'app.phone_stop': 'Stop everything from the phone',
   'roles.main': 'Main session', 'roles.reader': 'Reader', 'roles.deep_reader': 'Step-up reader', 'roles.inventory': 'Inventory',
   'roles.draft': 'Draft', 'roles.strong_draft': 'Stepped-up draft', 'roles.review': 'Review',
@@ -89,6 +92,7 @@ const LABELS: Record<string, string> = {
 
 const CHOICE_LABELS: Record<string, string> = {
   api: 'API (dollars)', usage: 'Usage (tokens and plan share)',
+  release: 'Release', job: 'Job',
   year: 'Years', month: 'Months', day: 'Days', hour: 'Hours', run: 'Per run',
 }
 

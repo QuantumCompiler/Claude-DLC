@@ -85,6 +85,7 @@ CHOICES = {
     **{f"nest.{role}_family": ("haiku", "sonnet", "opus", "fable") for role in ("conductor", "lead", "drafter")},
     "nest.drafter_permission_mode": ("acceptEdits", "default", "bypassPermissions"),
     "personas.owns_mode": ("off", "warn", "enforce"),  # loosest first
+    "conduct.pr_per": ("release", "job"),
 }
 # The cost gates' choices, strictest first: a project that moves toward no asking lets more through.
 COST_ASK_ORDER = {"gates.budget.at_cap": ("ask", "finish_stage", "stop"),
