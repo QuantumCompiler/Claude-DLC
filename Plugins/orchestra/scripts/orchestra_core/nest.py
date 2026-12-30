@@ -789,6 +789,39 @@ def _was_committed(tree: str, start: str, tip: str, path: str, content) -> bool:
     return any(content in _committed_as(tree, commit, path) for commit in commits)
 
 
+def _change(tree: str, before: str, after: str, path: str):
+    """(the file's mode in `after`, the lines added and removed from `before` to `after`), or None when that change has
+    no lines to compare (none at all, a mode alone, or a binary file)."""
+    diff = _git(tree, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--diff-algorithm=myers",
+                "-U0", before, after, "--", path)
+    lines, inside = [], False
+    for line in diff.split(b"\n"):
+        if line.startswith(b"@@"):
+            inside = True
+        elif inside and line.startswith((b"+", b"-")):
+            lines.append(line)
+    if not lines:
+        return None
+    return _git(tree, "ls-tree", "-z", after, "--", path).split(b" ")[0], lines
+
+
+def _was_rewritten(tree: str, start: str, tip: str, path: str, content: str):
+    """For work no commit of `tip`'s history holds as accepted, say after a rebase onto a change to the same file.
+    "same": a commit holding `content` is still reachable or in a reflog, and one commit of `start..tip` adds and
+    removes the same lines as that one does from `start`. "changed": such a commit is found but no such change.
+    "never": no commit found holds the content."""
+    every = _git(tree, "log", "--all", "--reflog", "--full-history", "--format=%H", f"^{start}", "--", path)
+    held = [commit for commit in every.decode().split() if content in _committed_as(tree, commit, path)]
+    if not held:
+        return "never"
+    wanted = [found for found in (_change(tree, start, commit, path) for commit in held) if found]
+    listed = _git(tree, "log", "--full-history", "--format=%H", f"{start}..{tip}", "--", path)
+    for commit in listed.decode().split():
+        if _change(tree, commit + "^", commit, path) in wanted:
+            return "same"
+    return "changed"
+
+
 def _diff_text(one: dict, changed: dict) -> str:
     root = one["root"]
     out = []
@@ -1679,7 +1712,8 @@ class Nest:
 
     def _require_committed(self, main: str, last: dict) -> None:
         """Refuse unless every file the accepted Drafter changed is committed in the history of the branch it had, with
-        the content it was accepted with (`contents`, which `accept` records; a record without it is checked by path)."""
+        the content it was accepted with (`contents`, which `accept` records; a record without it is checked by path),
+        or with the same added and removed lines, as a rebase or a squash leaves it (`_was_rewritten`)."""
         changed = last.get("changed")
         if not (isinstance(changed, list) and last.get("branch") and last.get("start")):
             raise NestError(f"what {last['id']} changed is not recorded, so its commit cannot be checked")
@@ -1687,9 +1721,20 @@ class Nest:
         contents = last.get("contents") if isinstance(last.get("contents"), dict) else {}
         missing = [path for path in changed
                    if not _was_committed(main, last["start"], tip, path, contents.get(path))]
-        if missing:
-            raise NestError(f"the work of {last['id']} is not committed on {last['branch']}: "
-                            f"{_printable(', '.join(missing))}")
+        why = {path: _was_rewritten(main, last["start"], tip, path, contents[path]) if contents.get(path) else "never"
+               for path in missing}
+        said = []
+        for kind, words in (("never", "no commit holds it as it was accepted: commit it on that branch, then hand over "
+                                      "again"),
+                            ("changed", "it was committed, but no commit of that branch adds and removes the same "
+                                        "lines (a rebase dropped or changed them, or they are split over commits): "
+                                        "commit the accepted lines on that branch in one commit, or start a new "
+                                        "Drafter")):
+            paths = [path for path in missing if why[path] == kind]
+            if paths:
+                said.append(f"{_printable(', '.join(paths))}: {words}")
+        if said:
+            raise NestError(f"the work of {last['id']} is not committed on {last['branch']}. {'; '.join(said)}")
 
     def _release(self, path: str, session: str) -> None:
         """Take from every other session's mark the file areas inside `path`, which this session's Drafter now has.

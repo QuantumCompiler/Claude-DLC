@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.44.0
+
+- QA finds a label broken across lines (ticket 140), as a suspected finding of kind `broken label`. It is told from the frames alone, so only a text of one word of 4 to 20 Latin letters is judged; a label of several words, a button's label and a heading are not.
+- QA plans where the first screen has no heading (ticket 141). Such a screen is known by all it shows: exactly the same elements, with their values, and its buttons clear. Anything else is `could not check`, never a fail, and a screen with fewer than 3 different buttons and texts, or no button, is not taken. `qa export` leaves such a criterion out. The sample app has `qa-untitled.toml` for it.
+
 ## 0.43.0
 
 - QA uses an app's own switch for fixed test data (ticket 139). Where `qa.toml` sets no launch argument or environment variable, the run skill looks in the project's code for such a switch, shows where it is and asks before writing it under `[launch]`; the runner sets nothing on its own. `report.md` and the result (`launch`) say which arguments were used, and the names of the environment variables, never their values. The sample app has a random part that `-fixed-data` fixes.

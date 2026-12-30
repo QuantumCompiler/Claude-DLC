@@ -11,11 +11,13 @@ import hashlib
 import json
 import os
 import re
+import time
 from pathlib import Path
 
 from . import project_key
 
 MOST_LINES = 12
+DAY = 24 * 60 * 60
 TOOL = "mcp__ccd_turn__update_plan"
 WRAP_UP = "mcp__ccd_turn__wrap_up"
 # What a Lead's brief says; the Conductor's rules and the Lead's say it in full (nest.md, "The progress box").
@@ -66,18 +68,39 @@ def _batches(data_dir, project, plugin: str | None) -> list:
     return found
 
 
-def items(jobs: list, conductor: bool) -> list:
-    """The list's items: a Conductor's name each job's Lead in `session`, a Lead's its Drafter. At most MOST_LINES, with
-    one `in_progress` while a job is unfinished."""
-    done, running, waiting = [], [], []
+def _open(job: dict) -> dict | None:
+    return next((d for d in reversed(job["drafters"]) if d["state"] == "open"), None)
+
+
+def _finished_at(job: dict) -> float:
+    """When a finished job was recorded as finished; 0 when no time was."""
+    times = [job.get("done_at"), *(d.get("accepted_at") for d in job["drafters"])]
+    return max((t for t in times if isinstance(t, (int, float))), default=0)
+
+
+def _session(job: dict, one: dict | None, conductor: bool) -> str | None:
+    """The short name the item's session goes by. With only its id on record, a placeholder for the caller to fill in."""
+    record = job if conductor else (one or {})
+    name = record.get("lead_short" if conductor else "short")
+    ident = (record.get("lead") or record.get("lead_cli")) if conductor else record.get("session")
+    # a Conductor's `lead_short` is made before its Lead starts, so it stands without an id
+    return name or (f"<short name of {ident}>" if ident else None)
+
+
+def items(jobs: list, conductor: bool, now: float | None = None) -> list:
+    """The list's items: a Conductor's name each job's Lead in `session`, a Lead's its Drafter. Jobs finished within the
+    last day are one line, or their count. At most MOST_LINES, with one `in_progress` while a job is unfinished."""
+    since = (time.time() if now is None else now) - DAY
+    finished, running, waiting = [], [], []
     for job in jobs:
         label = _label(job)
         if job["state"] == "done":
-            done.append((label, {"content": f"{label}: done", "status": "completed"}))
+            if _finished_at(job) > since:
+                finished.append(label)
             continue
-        one = next((d for d in reversed(job["drafters"]) if d["state"] == "open"), None)
+        one = _open(job)
         item = {"content": f"{label}: {stage(job, one)}", "status": "pending"}
-        name = job.get("lead_short") if conductor else (one or {}).get("short")
+        name = _session(job, one, conductor)
         if name:
             item["session"] = name
         moving = job["state"] == "running" and not job.get("paused")
@@ -85,8 +108,10 @@ def items(jobs: list, conductor: bool) -> list:
     open_ones = running + waiting
     if open_ones:
         open_ones[0][1]["status"] = "in_progress"
-    if len(done) + len(open_ones) > MOST_LINES and len(done) > 1:
-        done = [("", {"content": f"Done: {_listed([label for label, _ in done])}", "status": "completed"})]
+    done = []
+    if finished:
+        said = f"{finished[0]}: done" if len(finished) == 1 else f"Done: {len(finished)} jobs"
+        done = [("", {"content": said, "status": "completed"})]
     if len(done) + len(open_ones) > MOST_LINES:
         keep = MOST_LINES - len(done) - 1
         later = [label for label, _ in open_ones[keep:]]
@@ -94,59 +119,93 @@ def items(jobs: list, conductor: bool) -> list:
     return [item for _, item in done + open_ones]
 
 
-def for_session(data_dir, project, plugin: str | None, session: str | None) -> tuple:
-    """(the role of `session`: "Conductor", "Lead" or None, its items). A session no job names gets the Lead's view of
-    `plugin`'s jobs, and no role."""
+def _view(data_dir, project, plugin: str | None, session: str | None) -> tuple:
     jobs = _batches(data_dir, project, plugin)
     led = [job for job in jobs if session and job.get("lead_cli") == session]
     conducted = [job for job in jobs if session and job.get("conductor_cli") == session]
     if led:
-        return "Lead", items(led, False)
+        return "Lead", led
     if conducted:
-        return "Conductor", items(conducted, True)
-    return None, items(jobs, False)
+        return "Conductor", conducted
+    return None, jobs
+
+
+def for_session(data_dir, project, plugin: str | None, session: str | None) -> tuple:
+    """(the role of `session`: "Conductor", "Lead" or None, its items). A session no job names gets the Lead's view of
+    `plugin`'s jobs, and no role."""
+    role, jobs = _view(data_dir, project, plugin, session)
+    return role, items(jobs, role == "Conductor")
 
 
 def _record(data_dir, session: str) -> Path:
     return Path(data_dir) / "nest" / "plans" / f"{hashlib.sha256(session.encode()).hexdigest()}.json"
 
 
-def _digest(found: list) -> str:
-    return hashlib.sha256(json.dumps(found, sort_keys=True).encode()).hexdigest()
+def _stages(jobs: list) -> str:
+    """One digest of where each unfinished job stands: it changes only when a stage does."""
+    found = [(job["id"], stage(job, _open(job))) for job in jobs if job["state"] != "done"]
+    return hashlib.sha256(json.dumps(sorted(found)).encode()).hexdigest()
+
+
+def _kept(path: Path) -> dict | None:
+    """The session's record; None when there is none or it cannot be read."""
+    try:
+        kept = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    return kept if isinstance(kept, dict) else None
+
+
+def _keep(path: Path, kept: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(kept))
+
+
+def loaded(data_dir, session) -> None:
+    """Note that `session` runs with the hook that records its lists: only such a session is ever reminded."""
+    if isinstance(session, str) and session:
+        path = _record(data_dir, session)
+        _keep(path, _kept(path) or {})
 
 
 def sent(data_dir, project, payload: dict) -> None:
     """After the list tool: keep what the jobs stood at when a whole list was sent; forget it when wrap_up ticked the
-    list off. `advance` and `done` change no line's words, so they keep nothing."""
+    list off. `advance` and `done` change no line's words, so they keep nothing. Either call shows the hook is loaded."""
     session, tool = payload.get("session_id"), payload.get("tool_name")
     if not isinstance(session, str) or not session:
         return
     path = _record(data_dir, session)
+    kept = _kept(path) or {}
     if tool == WRAP_UP:
-        path.unlink(missing_ok=True)
+        kept.pop("digest", None)
     elif tool == TOOL and isinstance(payload.get("tool_input"), dict) and payload["tool_input"].get("items"):
-        role, found = for_session(data_dir, project, None, session)
+        role, jobs = _view(data_dir, project, None, session)
         if role:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps({"digest": _digest(found)}))
+            kept = {**kept, "digest": _stages(jobs)}
+    _keep(path, kept)
 
 
 def reminder(data_dir, project, payload: dict, environ=None) -> str | None:
-    """One reminder for a Conductor or Lead with unfinished jobs whose list is not up to date; None otherwise, outside
-    the desktop app, and when anything cannot be read."""
+    """One reminder for a Conductor or Lead with unfinished jobs whose list is not up to date, not repeated until a
+    stage changes; None otherwise, outside the desktop app, in a session not known to record its lists, and when anything
+    cannot be read."""
     try:
         environ = os.environ if environ is None else environ
         session = payload.get("session_id")
         if not str(environ.get("CLAUDE_CODE_ENTRYPOINT", "")).startswith("claude-desktop") or not session:
             return None
-        role, found = for_session(data_dir, project, None, session)
+        path = _record(data_dir, session)
+        kept = _kept(path)
+        if kept is None:
+            return None
+        role, jobs = _view(data_dir, project, None, session)
+        found = items(jobs, role == "Conductor")
         if not role or all(item["status"] == "completed" for item in found):
             return None
-        try:
-            if json.loads(_record(data_dir, session).read_text())["digest"] == _digest(found):
-                return None
-        except (OSError, ValueError, KeyError, TypeError):
-            pass
+        now = _stages(jobs)
+        if now in (kept.get("digest"), kept.get("reminded")):
+            return None
+        _keep(path, {**kept, "reminded": now})
         return (f"Orchestra: your progress box is not up to date. Send it with {TOOL}, together with another call of "
                 f"this turn, with these items: {json.dumps(found, ensure_ascii=False)}")
     except Exception:  # a reminder is never worth a failed turn

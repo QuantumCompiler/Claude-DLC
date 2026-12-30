@@ -28,8 +28,38 @@ def _selector_problems(sel, where: str) -> list:
     return found
 
 
+def identity(elements: list) -> list:
+    """All that is on screen, as `[type, label, value]` in no order of the tree's: what a screen with no heading is
+    known by. The app's own element, the first, is left out."""
+    return sorted([str(e.get('type')), str(e.get('label') or ''), '' if e.get('value') is None else str(e['value'])]
+                  for e in (elements or [])[1:]
+                  if e.get('on_screen') and (e.get('label') or e.get('value') is not None or e.get('type') == 'Button'))
+
+
+def _same_screen(read: dict, wanted: list):
+    """True when exactly what `wanted` lists is on screen and its buttons can be hit and are drawn; else None, never
+    False: a screen that differs in anything may still be the one, so it neither passes nor fails."""
+    elements = read.get('elements') or []
+    if not elements or identity(elements) != wanted:
+        return None
+    screen, seen, buttons = elements[0]['frame'], read.get('seen') or {}, []
+    for i, e in enumerate(elements):
+        if i and e.get('on_screen') and e.get('type') == 'Button' and e.get('label'):
+            f = e['frame']
+            x, y = f['x'] + f['width'] / 2, f['y'] + f['height'] / 2
+            if (screen['x'] <= x < screen['x'] + screen['width']
+                    and screen['y'] <= y < screen['y'] + screen['height']):
+                buttons.append(seen.get(str(i)) or {})
+    return True if buttons and all(b.get('hit') is True and b.get('drawn') is True for b in buttons) else None
+
+
 def _observation_problems(obs, where: str) -> list:
     keys = set(obs) if isinstance(obs, dict) else set()
+    if keys == {'same_screen'}:  # only `plan.first_screen` writes it
+        listed = obs['same_screen']
+        whole = (isinstance(listed, list) and listed and all(
+            isinstance(e, list) and len(e) == 3 and all(isinstance(v, str) for v in e) for e in listed))
+        return [] if whole else [f'{where}: `same_screen` is not a list of elements']
     if keys in ({'visible'}, {'gone'}):
         return _selector_problems(obs[next(iter(keys))], where)
     if keys == {'running'}:
@@ -141,12 +171,13 @@ def problems(plan) -> list:
     screen = plan.get('screen')
     if screen is None:
         found.append('there is no `screen`')
-    elif not isinstance(screen, dict) or set(screen) != {'visible'}:
+    elif not isinstance(screen, dict) or set(screen) not in ({'visible'}, {'same_screen'}):
         found.append('`screen` must be a `visible` observation')
     else:
         wrong = _observation_problems(screen, 'screen')
         found += wrong
-        if not wrong and any(_selector(o) and _overlap(screen['visible'], _selector(o)) for o in expect):
+        if not wrong and 'visible' in screen and any(
+                _selector(o) and _overlap(screen['visible'], _selector(o)) for o in expect):
             found.append('`screen` names the same element as an expectation')
     return found
 
@@ -208,6 +239,8 @@ def holds(read: dict, obs: dict):
     if 'running' in obs:
         running = read.get('running')
         return running if running in (True, False) else None
+    if 'same_screen' in obs:
+        return _same_screen(read, obs['same_screen'])
     state, index = match(read, _selector(obs))
     if 'visible' in obs:
         return {'yes': True, 'absent': False}.get(state)
@@ -244,6 +277,8 @@ def _same_element(a: dict, b: dict) -> bool:
 def _evidence(read: dict, obs: dict) -> str:
     if 'running' in obs:
         return 'running: the app is running'
+    if 'same_screen' in obs:
+        return f'same_screen: all {len(obs["same_screen"])} elements of the first screen, and no other'
     if 'gone' in obs:
         return f'gone {_shown(obs["gone"])}: no element matches'
     element = read['elements'][match(read, _selector(obs))[1]]
@@ -296,7 +331,8 @@ def judge(plan: dict, trace: dict) -> dict:
         if 'gone' in obs:
             if not all(match(r, obs['gone'])[0] == 'yes' for r in before):
                 return _answer(UNSURE, f'it was not clearly there before the action: {_shown(obs["gone"])}')
-        elif 'running' not in obs and any(_anywhere(r, obs) for r in earlier):
+        elif 'running' not in obs and any(
+                holds(r, obs) is True if 'same_screen' in obs else _anywhere(r, obs) for r in earlier):
             return _answer(UNSURE, f'already true before the action: {_shown(obs)}')
 
     for s in done:

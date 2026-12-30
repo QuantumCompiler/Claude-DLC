@@ -85,7 +85,9 @@ class Driver:
         if len(history) >= self.max_steps:
             return self._give_up(f'the screen was not reached in {self.max_steps} steps')
         screen = outline(read)
-        content = [{'type': 'text', 'text': f'State to reach: {json.dumps(goal or "")}\n'
+        # a list of all that is on the first screen is the app's data: it does not go outside <screen>
+        start = [{'first_screen': True} if 'same_screen' in o else o for o in start]
+        content =[{'type': 'text', 'text': f'State to reach: {json.dumps(goal or "")}\n'
                     f'Confirmed by: {json.dumps(start)}\n'
                     f'Steps so far: {json.dumps([s for s, _ in history][-10:])}\n<screen>\n{screen}\n</screen>'}]
         answer = self.budget.spend('drive', STEP_LIMIT, lambda most: self.ask(SYSTEM, content, most))

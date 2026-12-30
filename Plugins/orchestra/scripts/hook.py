@@ -928,6 +928,12 @@ def session_start(ctx: Ctx) -> None:
 
     packs.write_engine_json(ctx.data_dir)
     parts = []
+    try:  # a new or resumed process has loaded the hooks as they are now; a clear or a compaction has not
+        if ctx.payload.get("source") in ("startup", "resume") and _progress_on(ctx):
+            from orchestra_core import progress
+            progress.loaded(ctx.data_dir, ctx.payload.get("session_id"))
+    except Exception:
+        _log_error("session-start progress")
     try:  # seeds <data>/models.json and the hub's copy other plugins read
         broken: list = []
         models.approved(ctx.data_dir, broken)

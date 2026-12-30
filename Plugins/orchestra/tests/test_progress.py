@@ -27,17 +27,25 @@ class ItemsTest(unittest.TestCase):
         self.assertEqual([item["session"] for item in progress.items(jobs, True)], ["p-lead", "p-lead"])
 
     def test_at_most_twelve_lines_and_one_in_progress(self):
-        jobs = [job(n, "done") for n in range(5)] + [job(n) for n in range(5, 25)]
-        found = progress.items(jobs, False)
+        jobs = [job(n, "done", done_at=100) for n in range(5)] + [job(n) for n in range(5, 25)]
+        found = progress.items(jobs, False, now=200)
         self.assertEqual(len(found), progress.MOST_LINES)
         self.assertEqual([item["status"] for item in found].count("in_progress"), 1)
-        self.assertTrue(found[0]["content"].startswith("Done: j0, j1"), found[0])
-        self.assertEqual(found[0]["status"], "completed")
+        self.assertEqual(found[0], {"content": "Done: 5 jobs", "status": "completed"})
         self.assertTrue(found[-1]["content"].startswith("Then: "), found[-1])
 
-    def test_a_short_list_is_not_folded(self):
-        found = progress.items([job(1, "done"), job(2, "done"), job(3)], False)
-        self.assertEqual([item["content"] for item in found], ["j1: done", "j2: done", "j3: waiting"])
+    def test_only_jobs_finished_within_a_day_are_counted(self):
+        accepted = [{"state": "accepted", "accepted_at": progress.DAY}]
+        jobs = [job(1, "done", accepted), job(2, "done", done_at=5), job(3, "done"), job(4)]
+        found = progress.items(jobs, False, now=progress.DAY + 10)
+        self.assertEqual([item["content"] for item in found], ["j1: done", "j4: waiting"])
+
+    def test_a_session_with_no_short_name_gets_a_placeholder(self):
+        running = job(1, "running", [{"state": "open", "area": "/a", "session": "local_d"}], lead="local_l")
+        self.assertEqual(progress.items([running], False)[0]["session"], "<short name of local_d>")
+        self.assertEqual(progress.items([running], True)[0]["session"], "<short name of local_l>")
+        running["drafters"][0]["short"] = "p-j1-d1"
+        self.assertEqual(progress.items([running], False)[0]["session"], "p-j1-d1")
 
 
 class BoxCase(NestCase):
@@ -86,6 +94,21 @@ class ReminderTest(BoxCase):
         super().setUp()
         with mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "boss"}):
             self.brief("j1", "j2")
+        progress.loaded(self.data, "boss")
+
+    def test_a_session_not_known_to_record_lists_is_left_alone(self):
+        for path in (self.data / "nest" / "plans").glob("*.json"):
+            path.unlink()
+        self.assertIsNone(self.reminder())
+        self.used(progress.WRAP_UP, {})
+        self.assertIsNotNone(self.reminder())
+
+    def test_it_is_not_repeated_until_a_stage_changes(self):
+        self.assertIsNotNone(self.reminder())
+        self.assertIsNone(self.reminder())
+        self.draft()
+        self.assertIsNotNone(self.reminder())
+        self.assertIsNone(self.reminder())
 
     def reminder(self, session="boss", environ=DESKTOP):
         return progress.reminder(self.data, self.repo, {"session_id": session}, environ)
@@ -100,7 +123,7 @@ class ReminderTest(BoxCase):
         self.used(progress.TOOL, {"advance": True})
         self.assertIsNone(self.reminder())
         self.used(progress.WRAP_UP, {})
-        self.assertIsNotNone(self.reminder())
+        self.assertIsNone(self.reminder())  # already reminded of these stages before the list was sent
         self.used(progress.TOOL, {"items": [{}]})
         self.draft()
         self.assertIn("Drafter starting", self.reminder())

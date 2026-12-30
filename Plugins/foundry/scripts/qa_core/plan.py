@@ -40,7 +40,8 @@ step is one of {"tap":sel}, {"type":{"into":sel,"text":str}}, {"swipe":"up"|"dow
 the content up, that is, scrolls down).
 
 goal: in words, the screen and state the app must be in BEFORE the action; another model taps its way there from the \
-first screen. start: observations that confirm that state (normally the screen's Heading). action: only what the \
+first screen. start: observations that confirm that state (normally the screen's Heading; for the first screen, which \
+may have none, always {"first_screen":true}). action: only what the \
 criterion says to do. screen: the heading of the screen where the result shows, never the same element as an \
 expectation. expect: what the criterion says will show, with labels copied exactly from the criterion's words. Every \
 part of the criterion needs an expectation. A quoted text that shows on screen is a visible observation whose label \
@@ -239,17 +240,17 @@ def guard(entry: dict) -> str | None:
             for quoted in re.findall(pattern, entry['text']):
                 if not any(quoted.casefold() in s for s in named):
                     return f'the plan leaves out the quoted {quoted!r}'
-        stand_in = _substituted(entry, '\x01heading', '\x01button')
+        stand_in = _substituted(entry, _seen('\x01heading', 'Heading'), _seen('\x01button', 'Button'))
         wrong = verdict.problems({k: v for k, v in stand_in.items() if k in verdict.PLAN_KEYS})
         if wrong:
             return 'the plan can never pass: ' + '; '.join(wrong)
     return None
 
 
-def _substituted(entry: dict, heading: str, button: str) -> dict:
+def _substituted(entry: dict, head: dict, there: dict) -> dict:
+    """The entry with `head` for `first_screen` in `start` and `screen`, and `there` in `expect`."""
     out = copy.deepcopy(entry)
-    head = {'visible': {'label': heading, 'type': 'Heading'}}
-    for name, stands in (('start', head), ('expect', {'visible': {'label': button, 'type': 'Button'}})):
+    for name, stands in (('start', head), ('expect', there)):
         if isinstance(out.get(name), list):
             out[name] = [copy.deepcopy(stands) if o == FIRST else o for o in out[name]]
     if out.get('screen') == FIRST:
@@ -261,16 +262,28 @@ def uses_first_screen(entry: dict) -> bool:
     return entry.get('screen') == FIRST or any(FIRST in (entry.get(k) or []) for k in ('start', 'expect'))
 
 
+def _seen(label: str, kind: str) -> dict:
+    return {'visible': {'label': label, 'type': kind}}
+
+
 def first_screen(entry: dict, elements: list) -> dict | None:
-    """The entry with `first_screen` replaced by what the first screen shows; None when it has no heading, or no
-    button where one is needed."""
+    """The entry with `first_screen` replaced by what the first screen shows: its heading, or, with no heading, all
+    that is on it. None when that is too little to know it by: a heading with no button where one is needed; with no
+    heading, fewer than 3 different buttons and texts, or no button."""
     def first(kind):
         return next((e['label'] for e in elements if e['type'] == kind and e['on_screen'] and e['label']), None)
 
     heading, button = first('Heading'), first('Button')
-    if not heading or (not button and FIRST in (entry.get('expect') or [])):
+    if heading:
+        if not button and FIRST in (entry.get('expect') or []):
+            return None
+        return _substituted(entry, _seen(heading, 'Heading'), _seen(button or '', 'Button'))
+    named = {(e['type'], e['label']) for e in elements[1:]
+             if e['type'] in ('Button', 'StaticText') and e['on_screen'] and e['label']}
+    if not button or len(named) < 3:
         return None
-    return _substituted(entry, heading, button or '')
+    whole = {'same_screen': verdict.identity(elements)}
+    return _substituted(entry, whole, whole)
 
 
 def run_plan(entry: dict) -> dict:
