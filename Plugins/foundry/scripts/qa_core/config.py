@@ -3,11 +3,43 @@ it names commands that run."""
 from __future__ import annotations
 
 import os
+import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import QaError
+
+HIDDEN = '…'  # stands for a value that is not shown: it may be a secret
+# what a launch argument has to look like to be a name and not a value
+ARG_NAME = re.compile(r'--?[A-Za-z][A-Za-z0-9_.-]*')
+
+
+def split_args(args) -> list:
+    """Each launch argument as `(shown, value)`: `-Name` is a name, `--name=value` a name and a value, anything else a
+    value alone. `value` is None where the argument has none."""
+    out = []
+    for arg in args:
+        name, equals, value = arg.partition('=')
+        if ARG_NAME.fullmatch(name):
+            out.append((name + equals, value if equals else None))
+        else:
+            out.append(('', arg))
+    return out
+
+
+def shown_args(args) -> list:
+    """The launch arguments with their names only."""
+    return [shown + ('' if value is None else HIDDEN) for shown, value in split_args(args)]
+
+
+def without_values(text: str, args, env: dict | None) -> str:
+    """`text` with every launch value in it hidden. A value under 4 characters is left: it would hit ordinary words."""
+    values = [value for _, value in split_args(args) if value is not None] + list((env or {}).values())
+    for value in sorted(values, key=len, reverse=True):
+        if len(value) >= 4:
+            text = text.replace(value, HIDDEN)
+    return text
 
 
 @dataclass

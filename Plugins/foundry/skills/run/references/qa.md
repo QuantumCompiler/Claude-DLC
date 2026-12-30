@@ -20,7 +20,9 @@ CLAUDE_PLUGIN_DATA="<data>" python3 "<root>/scripts/qa.py" export --project <fol
 ```
 
 The file goes to Foundry's data folder, or to `--out` outside the project (a place in the project is refused). It prints
-`file`, `tests` and `left_out`: show the path and each criterion left out with its reason. Exit 2 gives the `reason`, as
+`file`, `tests`, `left_out` and `needs`: show the path and each criterion left out with its reason. No launch value of
+`qa.toml` is in the file; say that the test run has to set the variables in `needs` (as `TEST_RUNNER_<name>` with
+`xcodebuild`), and never put a value in the file. Exit 2 gives the `reason`, as
 `replay` does. Adding the file to the project's UI test target is a normal build the user asks for
 (`foundry:implement`), never part of QA: do not copy it there.
 
@@ -40,8 +42,8 @@ the app's own that fixes its data: what it reads from the launch arguments, the 
   reached again): ask the user whether the app has such a switch. With none, change nothing.
 
 Never guess an argument or a value, never add a switch to the app, and never copy a secret from the project into
-`qa.toml`. A session that may not ask the user sends the question to its conductor and waits. The report says which
-launch arguments were used, and the names of the environment variables, never their values. A switch does not show that
+`qa.toml`. A session that may not ask the user sends the question to its conductor and waits. The report names the
+launch arguments and environment variables that were used, never their values. A switch does not show that
 the app stays off the network: it is no reason to set `launch.test_data`.
 
 **On `status: ask`** (exit 3), show the user exactly `line` (and `found`), and ask with `AskUserQuestion` (load it with
