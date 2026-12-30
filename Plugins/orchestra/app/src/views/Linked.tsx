@@ -1,5 +1,6 @@
 import { Badge, Banner, Button, Card, EmptyState, Grid, Mono, PageHeader, ProjectName, Section, Stack, StatCard } from '@ink/react'
 import type { Tone } from '@ink/react'
+import { LOCAL } from '../api'
 import type { HubData, Plugin } from '../hub'
 import { usePoll, useScoped, when } from '../lib'
 import { errorText } from '../errorText'
@@ -129,7 +130,10 @@ export function Linked({ hub, plugin, project, route = '' }: { hub: HubData; plu
           <StatCard label="Atlases published" value={<Mono>{rows.filter(({ u }) => u.url).length}</Mono>} />
           <StatCard label="Last used" value={when(last) || 'Never'} />
         </Grid>
-        {plugin.id === 'charter' && <WorkingNow hub={hub} project={project} />}
+        {plugin.id === 'charter' && (LOCAL ? <WorkingNow hub={hub} project={project} /> : (
+          // the phone is not sent work in progress, so it asks for none
+          <Section title="Being worked on now"><span style={dim}>Work in progress is shown on your Mac.</span></Section>
+        ))}
         {rows.length > 0 && (
           <Section title="Atlases">
             <Grid min="200px">
