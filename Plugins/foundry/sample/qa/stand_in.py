@@ -3,8 +3,8 @@
 
     FOUNDRY_QA_CLAUDE_BIN=<the full path of this file> qa.py run ... --ticket sample/qa/run-ticket.md
 
-It answers the four calls of a run (plan, plan check, drive, look) for `run-ticket.md` alone, at a cost of 0, and
-exits with an error on anything else. It calls no model and runs no program. The verdicts are still the runner's, from
+It answers the four calls of a run (plan, plan check, drive, look) for the criteria of `run-ticket.md`, all or some of
+them (`library-ticket.md`), at a cost of 0, and exits with an error on anything else. It calls no model and runs no program. The verdicts are still the runner's, from
 what it reads in the app. It does not see pictures, so it reports nothing from them."""
 import ast
 import json
@@ -107,8 +107,9 @@ def block(text, tag):
 
 def plan(texts):
     entries = block(texts[-1], 'criteria')
-    if sorted(e['text'] for e in entries) != sorted(PLANS):
-        raise Unknown('these are not the criteria of run-ticket.md')
+    texts = [e['text'] for e in entries]
+    if not texts or len(set(texts)) != len(texts) or not set(texts) <= set(PLANS):
+        raise Unknown('these are not the criteria of run-ticket.md, or some of them, each once')
     return {'criteria': [{'id': e['id']} | PLANS[e['text']] for e in entries]}
 
 

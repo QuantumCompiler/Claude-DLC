@@ -3,7 +3,7 @@ data folder, never in the project.
 
 A good run is one that went to its end with no failed criterion and at least one that can be saved. Only a criterion
 that passed, with no step by position, is saved; every other one is named in `left_out`, so a replay cannot pass it.
-Any other run leaves an earlier file as it is.
+Any other run leaves an earlier file as it is. A new good run keeps the version before it (`library.back`).
 
 A file that is read back is data from disk: it must be whole and of this ticket, and each criterion in it goes through
 the guards again before anything of it runs."""
@@ -15,6 +15,7 @@ import json
 import os
 import re
 import secrets
+import time
 from pathlib import Path
 
 from . import QaError, drive, plan, record, source, verdict
@@ -127,11 +128,11 @@ def run_plan(saved: dict) -> dict:
     return {'go': []} | copy.deepcopy({k: saved[k] for k in verdict.PLAN_KEYS if k in saved})
 
 
-def load(root, ticket, words: list) -> dict:
-    """The replay file of this ticket as `{file, bundle_id, commit, saved: {id: entry}, left_out: {id: reason}}`. A
-    file that is missing, damaged, changed, of another version or of other criteria than `words` is a QaError."""
-    file = file_for(root, ticket)
+def peek(file: Path) -> dict:
+    """A replay file as it is on disk, whole, unchanged and of the form of one; whose ticket it is, it does not ask."""
     try:
+        if file.is_symlink():
+            raise QaError('the replay file is a link')
         data = json.loads(file.read_text(encoding='utf-8'))
     except FileNotFoundError:
         raise QaError(NO_FILE) from None
@@ -143,14 +144,23 @@ def load(root, ticket, words: list) -> dict:
         raise QaError(f'the replay file is of another version than {VERSION}: run `qa` to save a new one')
     if data.pop('sha256', None) != digest(data):
         raise QaError('the replay file was changed or is damaged: its sha256 does not match')
-    if data.get('criteria_sha256') != digest(words):
-        raise QaError("the ticket's criteria changed since the replay file was saved: run `qa` to save a new one")
     saved, left_out = data.get('criteria'), data.get('left_out')
     if not (isinstance(saved, list) and saved and isinstance(left_out, list)
             and all(isinstance(data.get(k), str) and data[k] for k in ('bundle_id', 'commit'))
             and all(isinstance(e, dict) and isinstance(e.get('id'), str) for e in saved + left_out)
             and all(isinstance(e.get('reason'), str) for e in left_out)):
         raise QaError(BAD_FORM)
+    return data
+
+
+def load(root, ticket, words: list) -> dict:
+    """The replay file of this ticket as `{file, bundle_id, commit, saved: {id: entry}, left_out: {id: reason}}`. A
+    file that is missing, damaged, changed, of another version or of other criteria than `words` is a QaError."""
+    file = file_for(root, ticket)
+    data = peek(file)
+    if data.get('criteria_sha256') != digest(words):
+        raise QaError("the ticket's criteria changed since the replay file was saved: run `qa` to save a new one")
+    saved, left_out = data['criteria'], data['left_out']
     # every criterion of the ticket is in one of the two lists, once: none can drop out of a replay unseen
     wanted = {f'c{n:02d}': text for n, text in enumerate(words, 1)}
     found = saved + left_out
@@ -160,17 +170,44 @@ def load(root, ticket, words: list) -> dict:
             'saved': {e['id']: e for e in saved}, 'left_out': {e['id']: e['reason'] for e in left_out}}
 
 
-def _write(file: Path, data: dict) -> None:
+def _write_bytes(file: Path, data: bytes) -> None:
     """A file only you can read, whole or not at all."""
     record.private_dir(file.parent.parent)
     record.private_dir(file.parent)
     temporary = file.with_name(f'{file.name}.{secrets.token_hex(4)}.tmp')
     try:
-        with open(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w', encoding='utf-8') as f:
-            json.dump(data, f, indent=2)
+        with open(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as f:
+            f.write(data)
         os.replace(temporary, file)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def _write(file: Path, data) -> None:
+    _write_bytes(file, json.dumps(data, indent=2).encode('ascii'))
+
+
+def previous_of(file: Path) -> Path:
+    """Where the version before a test file is kept."""
+    return file.parent / 'previous' / file.name
+
+
+def keep_previous(file: Path) -> None:
+    """Before `file` is written anew: it becomes the previous version, and the one that was that is moved to `older`."""
+    if not file.is_file():
+        return
+    previous = previous_of(file)
+    if previous.is_file():
+        older = file.parent / 'older'
+        record.private_dir(older)
+        os.replace(previous, older / f'{file.stem}~{time.time_ns()}.json')
+    _write_bytes(previous, file.read_bytes())
+
+
+def ticket_name(root: Path, ticket) -> str:
+    """The ticket's file as a test file keeps it: from the project's folder, when it is in it."""
+    root, ticket = Path(root).resolve(), Path(ticket).resolve()
+    return (ticket.relative_to(root) if ticket.is_relative_to(root) else ticket).as_posix()
 
 
 def save(result: dict, root, ticket, words: list, bundle: str | None, planned: dict, ran: dict) -> dict:
@@ -207,8 +244,10 @@ def save(result: dict, root, ticket, words: list, bundle: str | None, planned: d
         return out
 
     data = {'format': FORMAT, 'version': VERSION, 'bundle_id': bundle, 'commit': result['commit'],
-            'criteria_sha256': digest(words), 'criteria': saved, 'left_out': left_out}
+            'criteria_sha256': digest(words), 'criteria': saved, 'left_out': left_out,
+            'ticket': ticket_name(root, ticket), 'saved_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
     data['sha256'] = digest(data)  # of all the rest: a file that was changed or damaged does not match
     file = file_for(root, ticket)
+    keep_previous(file)
     _write(file, data)
     return out | {'file': str(file), 'saved': [e['id'] for e in saved]}
