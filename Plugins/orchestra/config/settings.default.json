@@ -222,7 +222,19 @@
     },
     "nest.lead_refresh_percent": {
       "default": 100,
-      "comment": "Leads and Drafters: once a Lead's or Drafter's context is this full (percent, 1 to 100), it takes no new job and what is left is reported. At 100 no context figure stops one: the app compacts a session by itself and it goes on. Set it lower to stop earlier."
+      "comment": "Leads and Drafters: once a Lead's or Drafter's context is this full (percent, 1 to 100), it takes no new job and what is left is reported. The percent is of the role's auto-compact number (nest.compact_tokens), not of the whole context window. At 100 no context figure stops one: the app compacts a session by itself and it goes on. Set it lower to stop earlier."
+    },
+    "nest.compact_tokens.conductor": {
+      "default": 400000,
+      "comment": "Auto-compact: the number of tokens a Conductor session compacts at. Compaction starts a little before this number (about 33,000 tokens before it). 100000 or more; over the model's context window, the window is used. 0: Claude's own."
+    },
+    "nest.compact_tokens.lead": {
+      "default": 400000,
+      "comment": "Auto-compact: the number of tokens a Lead session compacts at. Compaction starts a little before this number (about 33,000 tokens before it). 100000 or more; over the model's context window, the window is used. 0: Claude's own."
+    },
+    "nest.compact_tokens.drafter": {
+      "default": 400000,
+      "comment": "Auto-compact: the number of tokens a Drafter session compacts at. Compaction starts a little before this number (about 33,000 tokens before it). 100000 or more; over the model's context window, the window is used. 0: Claude's own."
     },
     "nest.keep_drafters": {
       "default": false,

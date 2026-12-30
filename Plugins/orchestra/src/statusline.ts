@@ -1,6 +1,8 @@
 // The status line's one word, from what `orchestra.py statusbar` printed and the Orchestra agents
 // running now. Pure: no `$`.
 
+import type { Compact } from './compact'
+
 /** What `orchestra.py statusbar` prints. */
 export type BarState = {
   disabled: boolean
@@ -11,6 +13,8 @@ export type BarState = {
   skipped_at: number | null
   /** Set when the app is to be served to a phone, so it must be running. */
   phone?: boolean
+  /** A Conductor, Lead or Drafter session's auto-compact number. */
+  compact?: Compact
 }
 
 /** How long "Skipped" stays on the line after the decision, in seconds. */

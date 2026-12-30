@@ -5,7 +5,7 @@ the agent calls it sees. Local files only: no model call.
 """
 
 from __future__ import annotations
-from . import phone
+from . import compact, drafter, phone
 
 import json
 import time
@@ -77,8 +77,22 @@ def _hook_error_since(data_dir: Path, since: float) -> str | None:
     return found
 
 
+def _compact(data_dir: Path, project: Path | None, session: str, environ) -> dict | None:
+    """{role, tokens} of a Conductor, Lead or Drafter session, read from the settings of the project it works for (a
+    Drafter's own folder is a worktree, without them). None for any other session, or when it cannot be told."""
+    try:
+        project = drafter.placed_project(data_dir, session) or project
+        role = compact.role_of(data_dir, project, session)
+        if role is None:
+            return None
+        return {"role": role, "tokens": compact.tokens(cfg.load(data_dir, project, environ)["values"], role)}
+    except Exception:  # never in the status line's way
+        return None
+
+
 def state(data_dir: Path, project: Path | None, session: str, since: float = 0.0, environ=None) -> dict:
-    """{disabled, error, roles, skipped_at}: what the status line shows, before the running role is known."""
+    """{disabled, error, roles, skipped_at}: what the status line shows, before the running role is known. A
+    Conductor, Lead or Drafter session also gets `compact`, its auto-compact number."""
     out = {"disabled": False, "error": None, "roles": {}, "skipped_at": None}
     try:
         values = cfg.load(data_dir, project, environ)["values"]
@@ -98,4 +112,7 @@ def state(data_dir: Path, project: Path | None, session: str, since: float = 0.0
     out["error"] = cfg.warning(problems[0]) if problems else _hook_error_since(data_dir, since)
     if not out["disabled"]:
         out["skipped_at"] = _last_skip(data_dir, session)
+        found = _compact(data_dir, project, session, environ)
+        if found:
+            out["compact"] = found
     return out

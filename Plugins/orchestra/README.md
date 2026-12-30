@@ -500,9 +500,16 @@ A Drafter session handed several jobs has a row under each, with that job's shar
 | `nest.parallel_drafters` | `3` | Drafters a Lead may have open at once; one works at a time |
 | `nest.standing_drafters` | `1` | Drafters a Lead opens on its first turn at the least, spares making up the number; `0` for no spare |
 | `nest.batch_max_jobs` | `50` | The most jobs one Lead takes, those added to it included |
-| `nest.lead_refresh_percent` | `100` | From this much of its context, a Lead or a Drafter takes no new job; at 100 no figure stops one |
+| `nest.lead_refresh_percent` | `100` | From this much of its auto-compact number, a Lead or a Drafter takes no new job; at 100 no figure stops one |
+| `nest.compact_tokens.conductor`, `.lead`, `.drafter` | `400000` each | Where that role's session auto-compacts ([below](#auto-compact-per-role)) |
 | `nest.keep_drafters` | `false` | Leave finished Drafter sessions open: none is offered for archiving; a later job goes to an unused spare first, then to a finished Drafter |
 | `nest.keep_drafters_strict` | `false` | With `nest.keep_drafters` on, a used Drafter takes no other job: each new job gets a spare that has had none, or a new Drafter |
+
+### Auto-compact per role
+
+A Conductor, a Lead and a Drafter each compact at their own number of tokens, 400,000 by default, for all projects or one (Settings page, group **Compact at**). The number is 100,000 or more (Claude Code's own limit), or 0 for Claude's own, which leaves the role alone; over the model's context window, the window is used. Compaction starts a little before the number (about 33,000 tokens before it).
+
+Orchestra's mod puts the number in the session's own `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, so no settings file of Claude Code is written and two roles can differ even in one folder on one model. It is set at the session's start and again on each prompt, and a changed number reaches a running session within seconds. A `CLAUDE_CODE_AUTO_COMPACT_WINDOW` you set yourself wins; otherwise the role's number stands over `autoCompactWindow`, `modelSettings` and `--autocompact`. The mod keeps what it set in `ORCHESTRA_AUTO_COMPACT_SET`, so that a session started from a Lead's shell, which inherits both, drops it if it has no role. A session's own `orchestra.py settings` may lower a role's number, not raise or reset it. A Conductor is known once it has read the conductor's rules or briefed a Lead, a Lead once it has run its first `nest` command, a Drafter once it is marked. An ordinary session is left alone. Without the mod nothing is set.
 
 ### Drafter permission mode
 

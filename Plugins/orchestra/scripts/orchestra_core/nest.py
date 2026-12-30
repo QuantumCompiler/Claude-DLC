@@ -33,7 +33,7 @@ from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import aside, drafter, models, progress, project_key, starts, titles
+from . import aside, compact, drafter, models, progress, project_key, starts, titles
 from .model_names import model_name
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
@@ -51,7 +51,8 @@ CHECK_TIMEOUT = 1800  # seconds
 
 SETTINGS = ("nest.enabled", "nest.conductor_family", "nest.lead_family", "nest.drafter_family", "nest.haiku_kinds",
             "nest.drafter_permission_mode", "nest.max_rounds", "nest.parallel_drafters", "nest.batch_max_jobs",
-            "nest.lead_refresh_percent", "nest.keep_drafters", "nest.keep_drafters_strict", "nest.standing_drafters")
+            "nest.lead_refresh_percent", "nest.keep_drafters", "nest.keep_drafters_strict", "nest.standing_drafters",
+            *compact.KEYS.values())
 
 # Each action's required options (as argparse names them), and what a refusal of it says to do.
 _NO_DRAFTER, _NO_WORK, _ACCEPT_NOTHING = "Start no Drafter.", "Give this Drafter no work.", "Accept nothing."
@@ -1251,6 +1252,14 @@ class Nest:
                 "turn where the app lets you start a session, open enough for all the jobs you have, up to "
                 f"{self.values['nest.parallel_drafters']} (nest.parallel_drafters).")
 
+    def _context_percent(self, role: str):
+        """--context-percent against what the role compacts at, or None when it was not given. At the default limit
+        of 100 the figure is taken as given: no context figure stops a session there."""
+        percent = self.args.context_percent
+        if percent is None or self.values["nest.lead_refresh_percent"] >= 100:
+            return percent
+        return compact.counted_percent(percent, self.args.context_window, compact.tokens(self.values, role))
+
     def next(self) -> int:
         store = self.store()
         jobs = store.load()
@@ -1266,7 +1275,7 @@ class Nest:
         left = ", ".join(job["id"] for job in todo) or "none"
         if paused:
             left += f" (paused until the user's yes: {', '.join(paused)})"
-        percent, limit = self.args.context_percent, self.values["nest.lead_refresh_percent"]
+        percent, limit = self._context_percent("lead"), self.values["nest.lead_refresh_percent"]
         if percent is not None and percent >= limit:
             print(f"No next job: the context is at {percent:g} percent (nest.lead_refresh_percent {limit}). Report "
                   f"what is left: {left}.")
@@ -1608,7 +1617,7 @@ class Nest:
                 raise NestError(f"{free['id']} is a spare that has had no job: hand job {job['id']} to its session "
                                 f"{free['session']} first, or drop the spare if it cannot take one")
 
-        percent, limit = args.context_percent, self.values["nest.lead_refresh_percent"]
+        percent, limit = self._context_percent("drafter"), self.values["nest.lead_refresh_percent"]
         if percent is not None and percent >= limit:
             raise NestError(f"the Drafter's context is at {percent:g} percent (nest.lead_refresh_percent {limit}): "
                             "start a new Drafter")
