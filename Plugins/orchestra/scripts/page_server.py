@@ -160,8 +160,7 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
             return self.host() in [f'{name}:{port_box[0]}' for name in hosts]
 
         def _signed_in(self) -> bool:
-            given = self.cookie('orchestra')
-            return given is not None and secrets.compare_digest(given.encode(), phone.secret(data_dir)['cookie'].encode())
+            return phone.signed_in(data_dir, self.cookie('orchestra'))
 
         def _sign_in_page(self, message: str, code: int = 200):
             self._send(code, phone.SIGN_IN.replace('__MESSAGE__', message).encode(), 'text/html; charset=utf-8',
@@ -179,7 +178,8 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
             if answer == 'wrong':
                 return self._sign_in_page('That code is not right.', 403)
             # The cookie alone opens nothing: the page's key is handed over here, once, and kept by the page.
-            self.set_cookie = f"orchestra={secret['cookie']}; Max-Age=2592000; Path=/; HttpOnly; SameSite=Strict"
+            self.set_cookie = (f"orchestra={phone.sign_in_cookie(data_dir)}; Max-Age={phone.SIGNED_IN_S}; Path=/; "
+                               "HttpOnly; SameSite=Strict")
             self._send(200, self._page(phone.page_key(data_dir), keep=True), 'text/html; charset=utf-8')
 
         def end_headers(self):
@@ -627,6 +627,18 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._json(400, {'error': str(exc)})
             return self._json(200, autonomous_page.page(data_dir, remote))
 
+        def _sign_out_phones(self):
+            """Ends every phone's sign-in. From the Mac's page only."""
+            n = int(self.headers.get('Content-Length') or 0)
+            if not 0 <= n <= MAX_BODY:
+                return self._json(400, {'error': 'body too large'})
+            self.rfile.read(n)  # nothing in it is used
+            try:
+                phone.sign_out_all(data_dir)
+            except OSError as exc:
+                return self._json(400, {'error': str(exc)})
+            return self._json(200, {'ok': True})
+
         def _choice_read(self):
             """{"key", "choice"}: the user has read one choice."""
             if preview:
@@ -746,6 +758,8 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 if self._phone_may_stop():
                     return self._stop_everything()
                 return self._json(403, {'error': 'settings can only be changed on the Mac'})
+            if urlparse(self.path).path == '/api/phone/signout':
+                return self._sign_out_phones()
             if urlparse(self.path).path == '/api/hide':
                 return self._hide()
             if urlparse(self.path).path == '/api/autonomous/stop':
@@ -842,6 +856,11 @@ def main(argv=None) -> int:
                       'url': address.link_url(port_box[0], token) if lasting else home}), flush=True)
 
     project = Path(a.project) if a.project else None
+    if a.preview is None:
+        try:
+            phone.signins(data_dir)  # an earlier version's sign-ins are timed from here
+        except OSError:
+            log_failure(data_dir)
     attempts = phone.Attempts()
     lan = phone.Listener()  # the phone's listener, while this process holds the fixed port
 

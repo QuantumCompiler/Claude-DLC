@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.133.0
+
+- Sign out all phones.
+- The button is on the computer's Settings page, under Phone. It ends every phone's sign-in at once and changes the
+  code.
+- A phone's sign-in ends after 30 days. A phone signed in before this version stays signed in for up to 30 days.
+- The next Stop everything keeps the list of sessions the last one held.
+
 ## 0.132.0
 
 - The phone page can stop everything, switched off.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.1
+
+- The phone listener's connections have a socket timeout.
+
 ## 0.18.0
 
 - `ProjectName`: a project's name with its mark, for tables and headers.

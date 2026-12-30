@@ -257,7 +257,7 @@ class Routes(PageCase):
         self.turn_on()
         self.add_choice()
         choice = self.page()["choices"][0]["id"]
-        headers = {"Host": f"phone.test:{port}", "Cookie": f"orchestra={phone.secret(self.data)['cookie']}",
+        headers = {"Host": f"phone.test:{port}", "Cookie": f"orchestra={phone.sign_in_cookie(self.data)}",
                    "X-Token": phone.page_key(self.data)}
         status, page = self.call(port, "GET", "/api/autonomous", headers=headers)
         self.assertEqual((status, page["remote"]), (200, True))
