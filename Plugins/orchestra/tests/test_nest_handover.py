@@ -134,6 +134,19 @@ class HandOverTest(HandOverCase):
         self.passed("j2")
         self.ok(*self.job("accept", "j2"))
 
+    def test_a_new_app_version_with_its_tries_used_does_not_hold_a_hand_over(self):
+        version = mock.patch.dict(os.environ, {"CLAUDE_CODE_DESKTOP_APP_VERSION": "1.0"})
+        version.start()
+        self.addCleanup(version.stop)
+        self.ok("start-result", "--result", "started", "--text", "said", "--turn", "first turn")
+        self.first()
+        os.environ["CLAUDE_CODE_DESKTOP_APP_VERSION"] = "2.0"
+        for _ in range(3):
+            self.ok("start-result", "--result", "refused", "--text", "said", "--turn", "user message")
+        self.assertIn('"id": "j2"', self.ok("next", "--plugin", "foundry"))
+        self.branch_off()
+        self.ok(*self.hand())
+
     def test_uncommitted_or_discarded_work(self):
         self.first(commit=False)
         self.no("not committed", *self.hand(branch="claude/whatever"))

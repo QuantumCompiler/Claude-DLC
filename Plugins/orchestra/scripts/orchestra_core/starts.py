@@ -191,7 +191,7 @@ def report(data_dir) -> list:
                      f"{a.get('remote_control', 'not seen')}  by {a.get('session', UNKNOWN)} ({a.get('source', '')})  "
                      f"{a.get('title') or said}")
     if changed_version(attempts, running):
-        lines.append("The app's version changed: take few jobs.")
+        lines.append("The app's version changed: start few sessions until one has worked.")
     lines += [f"Tell the user: a start that used to work was refused ({turn})" for turn in used_to_work(attempts, running)]
     return lines
 
