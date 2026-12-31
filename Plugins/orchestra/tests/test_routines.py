@@ -398,11 +398,20 @@ class ConductRoutineTest(Base):
         nesting_off(self)
         with mock.patch.object(orchestra.runner, "caller_model", return_value="claude-opus-5-5"):
             code, out = self.cli("conduct", "--routine", "releases", "--session", "abc")
-        self.assertIn("Standing permission to merge", out)
+        self.assertIn("No standing permission to merge", out)  # the project's routine alone grants nothing
+        self.assertIn("this project's routine turns it on", out)
         self.assertIn("runs /proj-release first", out)
         self.assertIn("--routine item", out)
         self.assertIn("verify --routine releases", out)
         self.assertIn("this session runs on Opus 5.5", out)
+
+    def test_conduct_by_routine_with_the_users_own_permission_to_merge(self):
+        from orchestra_core import settings as cfg
+        nesting_off(self)
+        cfg.save(self.data, self.repo, "user", {"conduct.merge_without_asking": "on"}, [])
+        code, out = self.cli("conduct", "--routine", "releases")
+        self.assertIn("- Standing permission to merge", out)
+        self.assertNotIn("this project's routine turns it on", out)
 
     def test_conduct_refuses_a_build_routine(self):
         code, out = self.cli("conduct", "--routine", "item")

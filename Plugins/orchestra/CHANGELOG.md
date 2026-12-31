@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.139.4
+
+- Merging without asking, and starting the next release without asking, are turned on for a project only by your own
+  yes. A project's settings file that turns one on waits for it: `conduct` and `status` say so, and the app's Gates
+  page on the Mac has Accept for it.
+
 ## 0.139.3
 
 - The settings gate reads quotes, redirects and paths as the shell does, so fewer harmless commands stop.

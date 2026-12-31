@@ -178,11 +178,11 @@
     },
     "conduct.merge_without_asking": {
       "default": false,
-      "comment": "Conductor, standing permission: a nested session may merge its own unit's pull request once its checks pass. Off: the conductor asks you first."
+      "comment": "Conductor, standing permission: a nested session may merge its own unit's pull request once its checks pass. Off: the conductor asks you first. A project file that turns it on is ignored until you accept it: on the app's Gates page on your Mac, or by adding '<project folder>:conduct.merge_without_asking' to gates.accepted_project_overrides in your own settings file."
     },
     "conduct.start_next_without_asking": {
       "default": false,
-      "comment": "Conductor, standing permission: start the next unit's session when one is done. Off: the conductor asks you first."
+      "comment": "Conductor, standing permission: start the next unit's session when one is done. Off: the conductor asks you first. A project file that turns it on is ignored until you accept it: on the app's Gates page on your Mac, or by adding '<project folder>:conduct.start_next_without_asking' to gates.accepted_project_overrides in your own settings file."
     },
     "conduct.pr_per": {
       "default": "release",

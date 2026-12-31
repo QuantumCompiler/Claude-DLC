@@ -261,7 +261,7 @@ a small "Open the artifact" link stays for sharing. The atlas's "← Library" li
 - **Standing permissions are off by default.** While one is off, the conductor asks you each time.
 - **Finished sessions stay** listed under the conductor as the record of their unit, and the conductor starts the next one.
 
-Each nested session gets its rules in a short brief, [assets/conduct-brief.md](assets/conduct-brief.md). Six settings, in `/orchestra:create settings` (group **Conductor**) or the files under [Settings](#settings); set them for one project in `<conductor's project>/.claude/orchestra.json`:
+Each nested session gets its rules in a short brief, [assets/conduct-brief.md](assets/conduct-brief.md). Six settings, in `/orchestra:create settings` (group **Conductor**) or the files under [Settings](#settings); set them for one project in `<conductor's project>/.claude/orchestra.json`. A standing permission (`conduct.merge_without_asking`, `conduct.start_next_without_asking`) that the project's file turns on is in force only after your yes: accept it on the app's Gates page on your Mac, or add `<project folder>:<setting>` to `gates.accepted_project_overrides` in your own settings file. A project's conduct routine gives no standing permission; your own routines and settings do.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |

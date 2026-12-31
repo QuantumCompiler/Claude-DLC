@@ -9,7 +9,7 @@ import os
 
 from . import models, personas, release_pr
 from .model_names import model_name, model_with_id  # a copy: Shared/models/sync.py writes it
-from .settings import PLUGIN_ROOT
+from .settings import PLUGIN_ROOT, STANDING
 
 BRIEF_FILE = PLUGIN_ROOT / "assets" / "conduct-brief.md"
 NEST_FILE = PLUGIN_ROOT / "skills" / "conduct" / "references" / "nest.md"
@@ -40,11 +40,19 @@ ROUTINE_KEYS = ("unit", "title_pattern", "keep_finished", "conductor_does_no_wor
                 "start_next_without_asking")
 
 
+def held_back(values: dict, routine: dict | None) -> list:
+    """The standing permissions a project's routine turns on that the settings in force do not give."""
+    if not routine or routine.get("source") not in ("project", "superproject"):
+        return []
+    return [key for key in STANDING if routine.get(key.removeprefix("conduct.")) is True and not values.get(key)]
+
+
 def with_routine(values: dict, routine: dict | None) -> dict:
-    """The conduct.* settings, with a conduct routine's values on top."""
-    out = dict(values)
+    """The conduct.* settings, with a conduct routine's values on top. A project's routine turns no standing
+    permission on (`held_back`)."""
+    out, held = dict(values), held_back(values, routine)
     for k in ROUTINE_KEYS:
-        if routine and k in routine:
+        if routine and k in routine and f"conduct.{k}" not in held:
             out[f"conduct.{k}"] = routine[k]
     return out
 
@@ -188,8 +196,10 @@ def units_text(routine: dict) -> str:
 
 
 def rules(values: dict, routine: dict | None = None, verify_cmd: str = "", session_model: str | None = None,
-          data_dir=None, choice_rule: str = "") -> str:
-    """`choice_rule`: what to say about choices while Autonomous Mode is on (autonomous.choice_rule), else ""."""
+          data_dir=None, choice_rule: str = "", waiting: list = ()) -> str:
+    """`choice_rule`: what to say about choices while Autonomous Mode is on (autonomous.choice_rule), else "".
+    `waiting`: what to say about a project file's permissions that wait for a yes (settings.waiting_lines)."""
+    held = held_back(values, routine)
     values = with_routine(values, routine)
     unit = values["conduct.unit"].strip()
     lines = [
@@ -243,6 +253,9 @@ def rules(values: dict, routine: dict | None = None, verify_cmd: str = "", sessi
         lines.append(f"- Standing permission to start the next {unit}: start it once the last one is checked and reported.")
     else:
         lines.append(f"- No standing permission to start the next {unit}: ask the user first.")
+    lines += [f"- {line} Tell the user." for line in waiting]
+    lines += [f"- {key}: this project's routine turns it on. A project's routine gives no standing permission, so it "
+              "is off; the user turns it on in their own settings. Tell the user." for key in held]
     lines.append(release_pr.conductor_line(values))
     if routine:
         lines += routine_lines(routine, verify_cmd, session_model, data_dir, nested)
