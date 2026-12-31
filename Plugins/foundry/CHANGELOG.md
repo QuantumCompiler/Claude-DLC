@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.52.0
+
+- A **Tests** tab under Implement: every project's saved tests, each ticket's criterion and screen tests with the saved commit, the last result, what was left out and why, the steps in plain words and the last screenshot.
+- **Run** and **Run all** replay the tests (no model, no cost), one run at a time, asking first whatever `qa tests run` asks. **Remove** asks, and what is removed can be brought back.
+- On a phone the page only looks, at both levels.
+
 ## 0.51.0
 
 - A review names the changed files no reviewer read, each with the reason: in the report, on the review's page, in what `counsel.py` and the MCP tools print, and in the comment posted to a PR/MR (folded when long; past the forge's size limit the rest are counted). "No findings" then says it is about the files read.
