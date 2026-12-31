@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Banner, Card, Markdown, Mono, PageHeader, Stack } from '@ink/react'
-import { api } from '../../api'
+import { api, PHONE_RO } from '../../api'
 import { ManageBar } from './ManageBar'
 import { Back } from './shared'
 import { SkillEditor } from './SkillEditor'
@@ -61,7 +61,7 @@ export function SkillDetail({ name }: { name: string }) {
         <Card>
           <Stack gap={4}>
             <Markdown text={k.text} />
-            <ManageBar kind="skill" name={name} onEdit={setEditing} />
+            {!PHONE_RO && <ManageBar kind="skill" name={name} onEdit={setEditing} />}
           </Stack>
         </Card>
       )}

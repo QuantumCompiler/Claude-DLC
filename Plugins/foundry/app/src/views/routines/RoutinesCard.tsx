@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Badge, Banner, Button, Card, EmptyState, Mono, Select, Stack } from '@ink/react'
-import { api, apiPost } from '../../api'
+import { api, apiPost, PHONE_RO } from '../../api'
 import { go } from '../../router'
 import { DIM, RULE } from './shared'
 import type { RoutinesAnswer, SearchHit } from './types'
@@ -28,7 +28,7 @@ export function RoutinesCard({ data, hits, setData }: {
   }
 
   return (
-    <Card title="Review routines" aside={
+    <Card title="Review routines" aside={PHONE_RO ? undefined :
       <Stack row gap={2} align="center" wrap style={{ justifyContent: 'flex-end' }}>
         <Select aria-label="Default review routine" title="The default review routine: what a bare /foundry:run self and New Review start with" value={def} options={options}
           onChange={e => choose(e.target.value)} />
@@ -37,7 +37,7 @@ export function RoutinesCard({ data, hits, setData }: {
     }>
       <Stack gap={3}>
         {msg && <Banner tone={msg.tone}>{msg.text}</Banner>}
-        {!data.routines.length && <EmptyState title="No routine yet. Install one from the Store, or make one with New routine." />}
+        {!data.routines.length && <EmptyState title={PHONE_RO ? 'No routine yet.' : 'No routine yet. Install one from the Store, or make one with New routine.'} />}
         {data.routines.length > 0 && !shown.length && <EmptyState title="No routine matches." />}
         {shown.map(r => (
           <a key={r.name} href={'#/reviews/routines/routine/' + encodeURIComponent(r.name)}

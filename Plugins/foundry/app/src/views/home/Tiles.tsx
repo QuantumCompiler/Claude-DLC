@@ -21,9 +21,10 @@ const GROUPS = [
   ] },
 ]
 
-/** One tile for each page, by side. On a phone an implementation can't be started, and in look-only mode Create is not offered. */
+/** One tile for each page, by side. On a phone an implementation can't be started, and in look-only mode neither
+ *  Create nor New review is offered. */
 export function Tiles() {
-  const hidden = (href: string) => (PHONE && href === '#/implement/new') || (PHONE_RO && href === '#/create')
+  const hidden = (href: string) => (PHONE && href === '#/implement/new') || (PHONE_RO && (href === '#/create' || href === '#/reviews/new'))
   return (
     <Stack gap={5}>
       {GROUPS.map(g => (

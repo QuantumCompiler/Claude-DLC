@@ -13,7 +13,6 @@ import { asText, type Described, type SettingRow } from './settings/types'
 const SEARCH_KEY = 'cr-q-settings'
 const TOKEN_WORDS = 'git token github gitlab access personal permissions scope pat gh glab'
 const APP_WORDS = 'counsel-review counsel review version update upgrade refresh restart reload plugin'
-const LOOK_ONLY = 'Look only on your phone. Change settings on your Mac.'
 
 /** Whether a row matches the search: its label, key, group, options and value. */
 function rowMatches(ws: string[], g: SettingsGroup, k: string, row: SettingRow): boolean {
@@ -111,11 +110,12 @@ export function Settings({ rest }: { rest: string[] }) {
   const showApp = !!described && !PHONE_RO && (!ws.length || matches(ws, APP_WORDS))
   const nothing = !!described && groups.length === 0 && !showTokens && !showApp
 
-  const file = loadError ? '' : !described ? 'Loading…' : PHONE_RO ? LOOK_ONLY : PHONE ? '' : <Mono>{described.file}</Mono>
+  // A phone is told once, above the page (App.tsx), where changes are made.
+  const file = loadError ? '' : !described ? 'Loading…' : PHONE ? '' : <Mono>{described.file}</Mono>
 
   const extra = (g: SettingsGroup) => {
     if (g.title === 'Automatic reviews') {
-      return <div><Button size="s" disabled={PHONE_RO} onClick={() => go('#/reviews/automation')}>Open Automation</Button></div>
+      return PHONE_RO ? null : <div><Button size="s" onClick={() => go('#/reviews/automation')}>Open Automation</Button></div>
     }
     if (g.title === 'Phone') return <PhoneExtra phone={described?.phone} />
     return null
@@ -135,7 +135,7 @@ export function Settings({ rest }: { rest: string[] }) {
                 return (
                   <Row key={k} row={row} value={shown(row)} flash={flash === k}
                     changed={Object.prototype.hasOwnProperty.call(edits, k)} resetting={resets.includes(k)}
-                    disabled={PHONE_RO || (PHONE && k.startsWith('phone_'))}
+                    disabled={PHONE_RO || (PHONE && k.startsWith('phone_'))} readOnly={PHONE_RO}
                     onEdit={text => setEdit(row, text)} onReset={() => setReset(k)} />
                 )
               })}

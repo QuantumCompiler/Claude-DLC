@@ -274,7 +274,7 @@ What reaches the author is short: the title, the comment, and the fix if it goes
 
 ### On your phone
 
-You can look at counsel-review on your phone while you're away from your desk: reviews and their findings, reports, routines and skills, automatic-review policies and their log, and settings. **By default the phone only reads.** Running a review, adding or ignoring a finding, generating a report, posting, changing a policy or a setting, installing from the Store and the Git tokens all stay on your Mac. The server refuses every one of those from the phone, whatever the page shows, and never sends the tokens there.
+You can look at counsel-review on your phone while you're away from your desk: reviews and their findings, reports, routines and skills, automatic-review policies and their log, and settings. **By default the phone only reads.** Running a review, adding or ignoring a finding, generating a report, posting, changing a policy or a setting, installing from the Store and the Git tokens all stay on your Mac. The page leaves those controls out, a page that can't work there says so in one line, and the server refuses every change from the phone, whatever the page shows, and never sends the tokens there.
 
 1. Turn on **Settings → Phone → Open on your phone**. It's off by default. It's read from `settings.toml` in Foundry's data folder only, so nothing in a repository can turn it on.
 2. Make sure the app's server runs. A Claude Code session starts it when phone access is on, or run `counsel-review start` in a terminal.
@@ -285,7 +285,7 @@ On the phone the app has a layout of its own: a tab bar at the bottom (Home, Cre
 
 Or skip steps 3 and 4: **Settings → Phone** on your Mac shows a QR code. Scan it with the phone's camera and Foundry opens there, signed in. Each QR code works once, within ten minutes; **New QR code** makes another. It holds the Mac's network address and a one-time key, never the code or your token, and a phone can't make one.
 
-The phone address uses port 8378 by default (Orchestra's is 8377); change it under **Port**. The listener answers only to your Mac's `.local` name and its network address. On your Mac, the app works as before, at `127.0.0.1` behind its own token.
+The phone address uses port 8378 by default (Orchestra's is 8377); change it under **Port**. When servers of several versions run (each session starts its own), the newest one has the port: it asks an older one, proving it holds the app's key, to close its phone listener only. A server from before 0.50.0 can't be asked and keeps the port until its session ends. The listener answers only to your Mac's `.local` name and its network address. On your Mac, the app works as before, at `127.0.0.1` behind its own token.
 
 **What the phone can do** (under Settings → Phone) starts at **Look only**, as above. **Look and change** lets the phone do what your Mac can: start and re-run reviews, decide findings, write comments, generate reports, manage policies, settings and the Store, and delete. Posting still goes through Claude in your Claude Code chat, which asks you before anything is posted. Even then, the phone can never see or change your Git tokens, and it can't change the Phone settings themselves, so it can't keep or widen its own access.
 

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Banner, Card, Mono, PageHeader, Stack } from '@ink/react'
-import { api } from '../../api'
+import { api, PHONE_RO } from '../../api'
 import { shortPath } from '../../lib'
 import { ManageBar } from './ManageBar'
 import { ReviewRow } from './ReviewRow'
@@ -84,7 +84,7 @@ export function RoutineDetail({ name }: { name: string }) {
               </Pair>
               <Pair k="File"><Mono>{r.path}</Mono></Pair>
             </div>
-            <ManageBar kind="routine" name={name} onEdit={setEditing} />
+            {!PHONE_RO && <ManageBar kind="routine" name={name} onEdit={setEditing} />}
           </Stack>
         </Card>
       )}

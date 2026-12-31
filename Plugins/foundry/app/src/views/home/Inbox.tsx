@@ -1,6 +1,6 @@
 import { Fragment, useState, type ReactNode } from 'react'
 import { Badge, Banner, Button, Card, Mono, Section } from '@ink/react'
-import { api, apiPost } from '../../api'
+import { api, apiPost, PHONE_RO } from '../../api'
 import { ago, usePoll } from '../../lib'
 import { go } from '../../router'
 import type { InboxAnswer, InboxItem } from './types'
@@ -57,10 +57,10 @@ function Request({ it, onDismiss }: { it: InboxItem; onDismiss: (it: InboxItem) 
         {it.auto && <AutoLine auto={it.auto} />}
       </div>
       <div style={{ display: 'flex', gap: 'var(--ink-space-2)', flex: 'none' }}>
-        <Button size="s" onClick={review}>Review</Button>
+        {!PHONE_RO && <Button size="s" onClick={review}>Review</Button>}
         <Button size="s" title={gitlab ? 'Open it on GitLab' : 'Open it on GitHub'}
           onClick={() => { window.open(it.url, '_blank', 'noopener') }}>Open</Button>
-        <Button size="s" variant="quiet" title="Hide it until it gets new commits" onClick={() => onDismiss(it)}>Dismiss</Button>
+        {!PHONE_RO && <Button size="s" variant="quiet" title="Hide it until it gets new commits" onClick={() => onDismiss(it)}>Dismiss</Button>}
       </div>
     </div>
   )
@@ -105,7 +105,7 @@ export function Inbox({ onCount }: { onCount: (n: number) => void }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--ink-space-3)' }}>
           {d.items.length > 0 && <Badge tone="info">{d.items.length}</Badge>}
           <span style={dim}>{checking ? 'Checking…' : d.checked_at ? 'Checked ' + ago(d.checked_at) : 'Not checked yet'}</span>
-          <Button size="s" disabled={checking} busy={checking} onClick={check}>Check now</Button>
+          {!PHONE_RO && <Button size="s" disabled={checking} busy={checking} onClick={check}>Check now</Button>}
         </div>
       }>
       {error && <Banner tone="bad">{error}</Banner>}
@@ -128,7 +128,7 @@ export function Inbox({ onCount }: { onCount: (n: number) => void }) {
           {!!d.dismissed && (
             <span style={dim}>
               {d.dismissed + ' dismissed '}
-              <Button size="s" onClick={restore}>Show them</Button>
+              {!PHONE_RO && <Button size="s" onClick={restore}>Show them</Button>}
             </span>
           )}
         </div>
