@@ -90,6 +90,12 @@ A build writes `tickets/built-files.json` as `{"plugin": <version>, "commit": <H
 "summary": {"closed", "total", "building", "needs_you"}}`; the old bare list of files, and a record with no summary, are
 still read. The summary is what the home page shows; the Library lists it.
 
+**When a release has shipped** (`releases.shipped_by` "closed", ticket files in git): every ticket is closed and the merge
+shows, as a section of `releases.md` closed (`state: closed` or `shipped`) on the default branch, or a tag that names that
+release as written (`v1.0` is not `v1.0.0`) and no other. A ticked roadmap is not enough. Until then it is under review.
+With no git, no default branch, or a GitHub or Jira queue, closed tickets are enough. With `shipped_by` "tag", only a tag
+counts. A tag that names no release is ignored, unless its version is below every release's.
+
 The **Library** is one private artifact, *Project Atlas Library* (`assets/library.html`), with one card per project, read
 live from its own database (`atlases/<id>`). `/charter:run` and `/charter:create` write the row after a publish;
 `/charter:create` removes one; `/charter:info` prints the Library's link. See the design's "The Library".
