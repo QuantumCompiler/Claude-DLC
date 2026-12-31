@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.8
+
+- Text keeps its size on a phone held on its side and on the open iPhone Duo.
+
 ## 1.10.7
 
 - The copy of Ink's server code is 0.18.1 (a phone listener's socket timeout). Atelier serves no phone page, so nothing behaves differently.

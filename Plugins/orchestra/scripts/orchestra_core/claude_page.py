@@ -318,6 +318,7 @@ _CSS = f""":root{{{_LIGHT}}}
 @media (prefers-color-scheme: dark){{:root:not([data-theme="light"]){{{_DARK}}}}}
 :root[data-theme="dark"]{{{_DARK}}}
 *{{box-sizing:border-box}}
+html{{-webkit-text-size-adjust:100%;text-size-adjust:100%}}
 body{{margin:0;background:var(--surface-0);color:var(--text);font:15px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
 padding:calc(16px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}}
 main{{max-width:1120px;margin:0 auto}}

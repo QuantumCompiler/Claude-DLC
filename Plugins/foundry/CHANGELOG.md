@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.54.1
+
+- Text keeps its size on a phone held on its side and on the open iPhone Duo.
+- On the phone, the Tests page shows each project's name without its folder path.
+
 ## 0.54.0
 
 - `[tests] in_build = true` in `qa.toml` (off by default) makes the build's `foundry qa` step also run every saved test after a change (Orchestra does the run). A failed test goes back to the builder like a failed criterion.
