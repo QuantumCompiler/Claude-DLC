@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.12.7
+
+- On an iPhone held on its side, the camera cutout no longer covers the menu. On a touch screen, tapping a field does not zoom the page.
+
 ## 1.12.6
 
 - Text keeps its size on a phone held on its side and on the open iPhone Duo.

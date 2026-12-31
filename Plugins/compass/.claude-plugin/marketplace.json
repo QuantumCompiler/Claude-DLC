@@ -9,7 +9,7 @@
       "name": "compass",
       "source": "./",
       "description": "Compass is the product persona: it writes and reviews specs, proposes a strategy, researches topics with sources, digests feedback files, drafts release notes and reports results, on Orchestra.",
-      "version": "1.12.6"
+      "version": "1.12.7"
     }
   ],
   "allowCrossMarketplaceDependenciesOn": [

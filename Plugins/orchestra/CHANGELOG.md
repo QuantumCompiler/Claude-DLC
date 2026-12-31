@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.141.3
+
+- Fields are a little larger on touch screens, so a phone does not zoom in on a tap (Ink 0.18.3).
+
 ## 0.141.2
 
 - With one pull request per release, the atlas reminder says to publish as soon as a ticket's commit is on the release branch.

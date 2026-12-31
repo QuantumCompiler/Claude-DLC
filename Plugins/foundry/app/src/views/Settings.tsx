@@ -147,7 +147,8 @@ export function Settings({ rest }: { rest: string[] }) {
         {showApp && <AppCard />}
         {nothing && <Card><EmptyState title={'No setting matches “' + q.trim() + '”.'} /></Card>}
       </Stack>
-      {!PHONE_RO && (
+      {/* Only while there is something to save or to say: an idle bar takes much of a sideways phone. */}
+      {!PHONE_RO && (count > 0 || saving || status) && (
         <ActionBar status={status?.text} tone={status?.kind === 'bad' || status?.kind === 'ok' ? status.kind : 'neutral'}>
           <Button disabled={count === 0} onClick={discard}>Discard changes</Button>
           <Button variant="primary" disabled={count === 0 || saving} busy={saving} onClick={save}>

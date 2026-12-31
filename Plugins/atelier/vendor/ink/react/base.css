@@ -11,6 +11,8 @@ body {
   line-height: var(--ink-leading);
   -webkit-font-smoothing: antialiased;
 }
+/* A phone zooms in on a field with smaller text. !important: a component's own class would win otherwise. */
+@media (pointer: coarse) { input, select, textarea { font-size: var(--ink-text-touch) !important; } }
 code, kbd, pre, samp { font-family: var(--ink-font-mono); font-size: var(--ink-text-s); }
 h1, h2, h3, h4 { margin: 0; font-weight: var(--ink-weight-strong); line-height: var(--ink-leading-tight); }
 h1 { font-size: var(--ink-text-2xl); }
