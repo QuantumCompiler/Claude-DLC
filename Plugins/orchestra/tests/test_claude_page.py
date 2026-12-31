@@ -102,6 +102,7 @@ class Page(Case):
         changed, text = self.build()
         self.assertTrue(changed)
         self.assertTrue(text.startswith("<!DOCTYPE html>"))
+        self.assertIn("html{-webkit-text-size-adjust:100%;text-size-adjust:100%}", text)
         self.assertIn("No projects are recorded yet.", text)
         self.assertNotIn("://", text)
 

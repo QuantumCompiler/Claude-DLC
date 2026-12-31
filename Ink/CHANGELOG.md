@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.2
+
+- Text keeps its size on a phone held on its side and on the open iPhone Duo.
+
 ## 0.18.1
 
 - The phone listener drops a connection that stays silent for 60 seconds.

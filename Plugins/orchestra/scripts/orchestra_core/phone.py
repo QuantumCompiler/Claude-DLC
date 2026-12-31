@@ -204,6 +204,7 @@ SIGN_IN = """<!DOCTYPE html>
 <link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="Orchestra">
 <style>
   :root { color-scheme: light dark; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   body { font: 16px/1.5 -apple-system, sans-serif; max-width: 320px; margin: 15vh auto; padding: 0 20px; text-align: center; }
   input, button { font: inherit; font-size: 22px; width: 100%; box-sizing: border-box; padding: 10px; margin-top: 12px; border-radius: 999px; border: 1px solid #888; text-align: center; }
 </style></head><body>

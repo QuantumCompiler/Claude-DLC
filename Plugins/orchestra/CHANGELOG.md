@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.140.2
+
+- Text keeps its size on a phone held on its side and on the open iPhone Duo.
+
 ## 0.140.1
 
 - The pull request standard takes in what the first release through it showed.
