@@ -68,6 +68,22 @@ class ReleasePrTest(unittest.TestCase):
                        "ask the user before each merge"):
             self.assertIn(needed, text)
 
+    def test_the_brief_the_command_and_the_rules_say_what_releases_taught(self):
+        self.remote("git@github.com:example/thing.git")
+        brief, printed = self.brief(), self.cli("settings")[1]
+        rules = release_pr.RULES_FILE.read_text(encoding="utf-8")
+        for needed in ("review, fixes, tickets filed from the review, atlas, final checks on that head, then mark ready",
+                       "at most two fix rounds, then what is left is filed as tickets; where a Critical is left, ask "
+                       "the user",
+                       "the project's own review routine where it has one",
+                       "names no unread file",
+                       "git worktree add --track -b planning/atlas-v<x.y.z> <scratch folder> origin/",
+                       "git push -u origin HEAD"):
+            for name, text in (("brief", brief), ("release settings", printed), ("rules", rules)):
+                with self.subTest(name=name, needed=needed):
+                    self.assertIn(needed, text)
+        self.assertIn("origin/main`", brief)
+
     def test_job_adds_one_line_and_nothing_else(self):
         cfg.save(self.data, self.project, "project", {"conduct.pr_per": "job"}, [])
         self.assertEqual("\nPull requests: one per job (conduct.pr_per job).", self.brief())
@@ -125,6 +141,7 @@ class ReleasePrTest(unittest.TestCase):
         code, said = self.cli("tag", "--version", "1.2.3", "--commit", "main", "--words", "one")
         self.assertEqual(0, code, said)
         self.assertIn("nothing is pushed", said)
+        self.assertIn("git worktree add --track -b planning/atlas-v1.2.3 <scratch folder> origin/main", said)
         self.assertEqual("tag", self.git("cat-file", "-t", "refs/tags/v1.2.3"))
         self.assertEqual(1, self.cli("tag", "--version", "1.2.3", "--commit", "main", "--words", "one")[0])
 
