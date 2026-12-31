@@ -114,7 +114,10 @@ _ALLOW_LISTS = {"gates.outward.allow_repos"}
 _LOOSE_SWITCH = {"playbook.confirm_step_up": False, "gates.destructive.allow_in_worktree": True, "gates.config.require_backup": False,
                  "gates.question.interrupt_on": False, "gates.automation.weekdays_only": False,
                  "gates.mr.require_ci_green": False, "gates.mr.block_on_critical": False,
-                 "gates.mr.require_review": False, "gates.escalation.allow_step_up": True}
+                 "gates.mr.require_review": False, "gates.escalation.allow_step_up": True,
+                 "conduct.merge_without_asking": True, "conduct.start_next_without_asking": True}
+# The standing permissions: a project file turns one on only with the user's yes.
+STANDING = ("conduct.merge_without_asking", "conduct.start_next_without_asking")
 
 
 def project_key(project_dir: Path) -> str:
@@ -396,11 +399,26 @@ DRAFTER_MODE = "nest.drafter_permission_mode"
 def _pending(settings: dict, project_dir: Path, key: str, value) -> bool:
     if key == ACCEPTED_KEY:
         return True
-    if key not in ("enabled", DRAFTER_MODE, *RUN_LIMITS) and not key.startswith("gates."):
+    if key not in ("enabled", DRAFTER_MODE, *RUN_LIMITS, *STANDING) and not key.startswith("gates."):
         return False
     if f"{project_key(project_dir)}:{key}" in settings.get(ACCEPTED_KEY, []):
         return False
     return _loosens(key, settings[key], value)
+
+
+def waiting_lines(pending: list, project_dir: Path) -> list:
+    """One line for each standing permission a project file turns on that waits for the user's yes."""
+    return [f"{key}: this project's settings file turns it on. It is not in force until the user's yes: they accept "
+            f"it on the app's Gates page on their Mac, or add '{project_key(project_dir)}:{key}' to {ACCEPTED_KEY} in "
+            "their own settings file."
+            for key in STANDING if key in pending]
+
+
+def for_phone(described: dict) -> dict:
+    """What `describe` gives, as the phone gets it: no standing permission is shown as waiting for a yes."""
+    rows = [{**{k: v for k, v in row.items() if k != "pending_value"}, "pending": False}
+            if row["key"] in STANDING else row for row in described["settings"]]
+    return {**described, "settings": rows}
 
 
 def load(data_dir: Path, project_dir: Path | None = None, environ=None, overlaid: bool = True) -> dict:
@@ -534,7 +552,7 @@ def accept_project_override(data_dir: Path, project_dir: Path, key: str) -> Path
     """Record the user's yes to one project override, in the user's own file."""
     path = data_dir / USER_SETTINGS_NAME
     defaults = load_defaults()
-    gate = key in ("enabled", "personas.owns_mode", DRAFTER_MODE) or key.startswith("gates.")
+    gate = key in ("enabled", "personas.owns_mode", DRAFTER_MODE, *STANDING) or key.startswith("gates.")
     if not gate or key not in defaults or key == ACCEPTED_KEY:
         raise SettingsError(f"{key} is not a gate setting a project can override")
     current = _load_overrides(path, defaults)

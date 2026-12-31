@@ -96,8 +96,14 @@ class ReleasePrTest(unittest.TestCase):
     def test_the_merge_is_asked_unless_this_projects_permission_is_on(self):
         self.assertIn("ask the user before each merge", self.brief(added=True))
         cfg.save(self.data, self.project, "project", {"conduct.merge_without_asking": "on"}, [])
+        self.assertIn("ask the user before each merge", self.brief())  # the project's file alone grants nothing
+        cfg.accept_overrides(self.data, self.project, ["conduct.merge_without_asking"])
         self.assertIn("without asking is on for this project", self.brief())
         self.assertNotIn("Merging:", self.brief(added=True))  # added jobs grant nothing
+
+    def test_the_users_own_permission_to_merge_is_in_force(self):
+        cfg.save(self.data, self.project, "user", {"conduct.merge_without_asking": "on"}, [])
+        self.assertIn("without asking is on for this project", self.brief())
 
     def test_title_body_and_subjects(self):
         self.assertEqual("v1.2.3 - Fix The iOS Tab Bar", release_pr.title("1.2.3", "fix the iOS tab bar"))

@@ -12,7 +12,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import orchestra  # noqa: E402
-from orchestra_core import conduct  # noqa: E402
+from orchestra_core import conduct, release_pr  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 
 
@@ -70,6 +70,38 @@ class ConductTest(unittest.TestCase):
         text = self.run_cli()
         self.assertIn("You may merge your own release's pull request", text)
         self.assertIn("Standing permission to start the next release", text)
+
+    def test_a_project_files_standing_permissions_wait_for_the_users_yes(self):
+        keys = ["conduct.merge_without_asking", "conduct.start_next_without_asking"]
+        cfg.save(self.data, self.project, "project", {key: "on" for key in keys}, [])
+        text = self.run_cli()
+        self.assertIn("No standing permission to merge", text)
+        self.assertIn("No standing permission to start the next release", text)
+        self.assertIn("Never merge until the conductor sends you the user's yes", text)
+        for key in keys:
+            self.assertIn(f"{cfg.project_key(self.project)}:{key}", text)
+        values = cfg.load(self.data, self.project, environ={})["values"]
+        self.assertIn("ask the user before each merge", "\n".join(release_pr.brief_lines(values, self.project)))
+        cfg.accept_overrides(self.data, self.project, keys)
+        text = self.run_cli()
+        self.assertIn("You may merge your own release's pull request", text)
+        self.assertIn("Standing permission to start the next release", text)
+        self.assertNotIn("this project's settings file turns it on", text)
+        values = cfg.load(self.data, self.project, environ={})["values"]
+        self.assertIn("without asking is on", "\n".join(release_pr.brief_lines(values, self.project)))
+
+    def test_a_projects_routine_gives_no_standing_permission(self):
+        routine = {"name": "r", "unit": "release", "source": "project", "merge_without_asking": True,
+                   "start_next_without_asking": True}
+        off = {**cfg.load_defaults(), "nest.enabled": False}
+        text = conduct.rules(off, routine)
+        self.assertIn("No standing permission to merge", text)
+        self.assertIn("No standing permission to start the next release", text)
+        self.assertIn("conduct.merge_without_asking: this project's routine turns it on", text)
+        self.assertIn("You may merge your own", conduct.rules(off, {**routine, "source": "yours"}))
+        given = conduct.rules({**off, "conduct.merge_without_asking": True}, routine)
+        self.assertIn("You may merge your own", given)
+        self.assertNotIn("conduct.merge_without_asking: this project's routine", given)
 
     def test_questions_go_through_the_conductor(self):
         self.assertIn("Never ask the user yourself", conduct.brief("release"))

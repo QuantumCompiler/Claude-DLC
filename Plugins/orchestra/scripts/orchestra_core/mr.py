@@ -191,13 +191,12 @@ def command_dir(command: str, cwd) -> Path:
 
 def effective_who(settings: dict, sources: dict | None = None) -> str:
     """`gates.mr.who`, with conduct.merge_without_asking as its alias while the user has not set `who`.
-    A project file's alias is ignored: a checkout may not give a session the right to merge."""
+    `settings` are those in force (settings.load): a project file's alias is in them only after the user's yes."""
     sources = sources or {}
     who = settings.get("gates.mr.who", "user")
     given = sources.get("gates.mr.who")
     unset = given == "default" if given is not None else who == "user"
-    alias = sources.get("conduct.merge_without_asking", "default")
-    if unset and settings.get("conduct.merge_without_asking") and not str(alias).startswith("project"):
+    if unset and settings.get("conduct.merge_without_asking"):
         return SESSION
     return who
 

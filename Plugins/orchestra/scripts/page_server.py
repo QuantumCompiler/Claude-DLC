@@ -252,7 +252,10 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
 
         def _describe(self):
             try:
-                return self._json(200, {**cfg.describe(data_dir, project), 'remote': remote})
+                described = cfg.describe(data_dir, project)
+                if remote:
+                    described = cfg.for_phone(described)
+                return self._json(200, {**described, 'remote': remote})
             except cfg.SettingsError as exc:  # a broken settings file: the page says so
                 return self._json(400, {'error': str(exc)})
 
