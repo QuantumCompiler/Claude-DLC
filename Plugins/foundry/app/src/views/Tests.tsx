@@ -14,7 +14,14 @@ interface Group {
 }
 interface Counts { pass: number; fail: number; could_not_check: number }
 interface Last extends Counts { when: string; commit: string; kind: string; status: string; screens: Counts | null }
-interface Ticket { ticket: string; criteria: Group | null; screens: Group | null; shot: boolean; last: Last | null }
+interface Ticket {
+  ticket: string; criteria: Group | null; screens: Group | null; shot: boolean; last: Last | null
+  mine: boolean; from_project: boolean; differs: boolean; use: 'mine' | 'project' | null
+  other: { criteria: Group | null; screens: Group | null } | null
+}
+/** What saving into the project would do, or did. */
+interface SaveFile { ticket: string; path: string; state: string; reason?: string; content?: string; diff?: string; held_back: string[] }
+interface Saving { status?: string; line?: string; seen?: string; files?: SaveFile[]; written?: string[] }
 interface Project {
   id: string; name: string; folder: string | null; gone: boolean; tickets: Ticket[]; removed: string[]
   problem: string | null
@@ -35,7 +42,7 @@ const tone = (s: string): Tone => s === 'pass' ? 'ok' : s === 'fail' ? 'bad' : '
 const at = (iso: string): string => when(Date.parse(iso) / 1000)
 const short = (c: string | null | undefined): string => (c ?? '').slice(0, 12)
 
-type Act = (path: string, body: Record<string, unknown>) => Promise<{ status?: string; line?: string }>
+type Act = (path: string, body: Record<string, unknown>) => Promise<Saving>
 
 export function Tests() {
   const [data, setData] = useState<Answer | null>(null)
@@ -48,7 +55,7 @@ export function Tests() {
 
   const act: Act = (path, body) => {
     setRefused('')
-    return apiPost<{ status?: string; line?: string }>(path, body)
+    return apiPost<Saving>(path, body)
       .then(r => { load(); return r })
       .catch((e: Error) => { setRefused(e.message); load(); return {} })
   }
@@ -81,7 +88,7 @@ function RunCard({ run, projects, act }: { run: RunState; projects: Project[]; a
       <Card title={what} style={WRAP}>
         <Stack gap={3}>
           <Banner tone="warn">{r.line ?? 'This run asks something first.'}</Banner>
-          {PHONE ? <span style={DIM}>Answer this on your Mac.</span> : (
+          {PHONE ? <span style={DIM}>Answer this on your Mac.</span> : r.ask === 'copy' ? <span style={DIM}>Choose a copy on the ticket below, then run again.</span> : (
             <div>
               <Button variant="primary" onClick={() => act('api/tests/run', { project: run.project, ticket: run.ticket, yes: [...run.yes, r.ask] })}>
                 Yes, run it
@@ -115,6 +122,7 @@ function ProjectPart({ project: p, means, busy, act }: { project: Project; means
           <Button size="s" disabled={busy} onClick={() => act('api/tests/run', { project: p.id, ticket: 'all' })}>Run all</Button>
         )}
       </Stack>
+      {controls && p.tickets.some(t => t.mine) && <SaveToProject project={p.id} ticket="all" busy={busy} act={act} />}
       {p.folder && <span style={DIM}><Mono>{p.folder}</Mono></span>}
       {p.gone && <Banner tone="warn">This project’s folder can’t be found, so its tests can be read here but not run or removed.</Banner>}
       {p.problem && <Banner tone="bad">{p.problem}</Banner>}
@@ -143,8 +151,30 @@ function TicketCard({ project, ticket: t, means, controls, busy, act }: {
             + (l.screens ? ` Screens: ${l.screens.pass} passed, ${l.screens.fail} failed, ${l.screens.could_not_check} could not be checked.` : '')
             : 'No result recorded.'}
         </span>
+        {t.from_project && <div><Badge tone="warn">From the project, not run here yet</Badge></div>}
+        {t.differs && (
+          <Banner tone="warn">
+            {'Your tests and the ones in the project differ. '
+              + (t.use === 'mine' ? 'Yours count.' : t.use === 'project' ? 'The project’s count.' : 'Say which count before running.')}
+          </Banner>
+        )}
+        {t.differs && controls && (
+          <Stack row wrap gap={2}>
+            <Button disabled={busy || t.use === 'mine'} onClick={() => act('api/tests/use', { ...body, copy: 'mine' })}>Use mine</Button>
+            <Button disabled={busy || t.use === 'project'} onClick={() => act('api/tests/use', { ...body, copy: 'project' })}>Use the project’s</Button>
+          </Stack>
+        )}
+        {t.differs && <h3>{t.use === 'project' ? 'The project’s copy' : 'Your copy'}</h3>}
         {t.criteria && <Saved title="Criterion tests" group={t.criteria} />}
         {t.screens && <Saved title="Screen tests" group={t.screens} note={'For a screen test, ' + means + '.'} />}
+        {t.other && (
+          <>
+            <h3>{t.use === 'project' ? 'Your copy' : 'The project’s copy'}</h3>
+            {t.other.criteria && <Saved title="Criterion tests" group={t.other.criteria} />}
+            {t.other.screens && <Saved title="Screen tests" group={t.other.screens} />}
+          </>
+        )}
+        {controls && t.mine && <SaveToProject project={project} ticket={t.ticket} busy={busy} act={act} />}
         {t.shot && <Shot project={project} ticket={t.ticket} />}
         {controls && (ask ? (
           <Stack gap={2}>
@@ -157,11 +187,45 @@ function TicketCard({ project, ticket: t, means, controls, busy, act }: {
         ) : (
           <Stack row wrap gap={2}>
             <Button disabled={busy} onClick={() => act('api/tests/run', body)}>Run</Button>
-            <Button variant="quiet" disabled={busy} onClick={() => setAsk(t.ticket)}>Remove…</Button>
+            {t.mine && <Button variant="quiet" disabled={busy} onClick={() => setAsk(t.ticket)}>Remove…</Button>}
           </Stack>
         ))}
       </Stack>
     </Card>
+  )
+}
+
+/** Shows each file that would be written into the project; writes them only on a second press. */
+function SaveToProject({ project, ticket, busy, act }: { project: string; ticket: string; busy: boolean; act: Act }) {
+  const [shown, setShown] = useState<Saving | null>(null)
+  const show = () => act('api/tests/save', { project, ticket }).then(r => setShown(r.files ? r : null))
+  const write = () => act('api/tests/save', { project, ticket, yes: true, seen: shown?.seen }).then(r => setShown(r.files ? r : null))
+  if (!shown) {
+    return <div><Button size="s" disabled={busy} onClick={show}>{ticket === 'all' ? 'Save all to project…' : 'Save to project…'}</Button></div>
+  }
+  return (
+    <Stack gap={2} style={WRAP}>
+      <Banner tone={shown.status === 'ask' ? 'warn' : 'ok'}>
+        {shown.status === 'ask' ? shown.line : shown.written?.length ? `Written: ${shown.written.join(', ')}. Nothing was committed.` : 'Nothing to write.'}
+      </Banner>
+      {shown.files?.map(f => (
+        <Stack key={f.path} gap={1} style={WRAP}>
+          <span><Mono>{f.path}</Mono>{' · ' + (f.state === 'replaces' ? 'differs from what is there' : f.state === 'same' ? 'already the same' : f.state)}</span>
+          {f.reason && <span style={DIM}>{f.reason}</span>}
+          {f.held_back.length > 0 && <span style={DIM}>{'Held back, as it may hold a secret: ' + f.held_back.join(', ')}</span>}
+          {shown.status === 'ask' && (f.diff || f.content) && (
+            <details>
+              <summary style={{ cursor: 'pointer' }}>{f.diff ? 'What would change' : 'What would be written'}</summary>
+              <pre style={{ ...WRAP, whiteSpace: 'pre-wrap' }}>{f.diff ?? f.content}</pre>
+            </details>
+          )}
+        </Stack>
+      ))}
+      <Stack row wrap gap={2}>
+        {shown.status === 'ask' && <Button variant="primary" disabled={busy} onClick={write}>Write the files</Button>}
+        <Button variant="quiet" onClick={() => setShown(null)}>Close</Button>
+      </Stack>
+    </Stack>
   )
 }
 

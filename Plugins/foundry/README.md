@@ -452,6 +452,28 @@ python3 scripts/qa.py tests back <ticket> --project <folder>         # the versi
 A new good run keeps the version before it, and `back` swaps the two (again to undo). `remove` moves the files aside
 and `back` brings them back; nothing is deleted.
 
+**Tests in the project.** `tests save` puts your saved tests in the project, so they are in git with the code and work
+on another Mac: `qa-tests/<ticket>.json`, and `<ticket>.screens.json` for screen tests. **Save to project** on the Tests
+page does the same. Set another folder inside the project with:
+
+```toml
+# .claude/foundry/qa.toml
+[tests]
+folder = "tests/qa"
+```
+
+```bash
+python3 scripts/qa.py tests save <ticket|all> --project <folder>                 # shows the files; --asked writes them
+python3 scripts/qa.py tests use <ticket> --copy mine|project --project <folder>  # when the two copies differ
+```
+
+It commits nothing, and writes over no file that is not one of Foundry's. A test that types into a field for a secret or
+a value shaped like a token, or that holds a value the app is built or launched with, is held back; read the shown files
+before you commit them, as no check finds every secret. A project's file is data from outside: it holds no launch
+argument, environment or allowed button, goes through the same guards as your own, and is marked **from the project**
+until it has run here. When yours and the project's differ, both are listed and nothing of that ticket runs until you say
+which counts. `remove` and `back` act on your own copies only, and results are kept in Foundry's data folder.
+
 **Screen tests** are listed apart. A run that goes to its end also saves the way to each screen the sweep reached (none
 with `sweep = false`), and `tests run` walks them after the ticket's criteria. Passing means only that the screen could
 be reached and showed its known elements; it is never a criterion passed. A screen is known by its headings, buttons,

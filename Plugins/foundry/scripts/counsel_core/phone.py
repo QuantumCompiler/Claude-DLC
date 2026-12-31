@@ -34,8 +34,9 @@ READS = frozenset({
     # results, and the last screenshot of the app under test.
     '/api/tests', '/api/tests/shot',
 })
-# Run, Remove and Bring back on saved tests build and run code or move files: never from a phone.
-TESTS_CHANGES = frozenset({'/api/tests/run', '/api/tests/remove', '/api/tests/back'})
+# The changes to saved tests build and run code, move files or write into a project: never from a phone.
+TESTS_CHANGES = frozenset({'/api/tests/run', '/api/tests/remove', '/api/tests/back', '/api/tests/save',
+                           '/api/tests/use'})
 REFUSED = 'Read only on your phone: do this on your Mac.'
 # Never from a phone, even when it may change things: the Git tokens, the app's own channels with the mod
 # and between servers, and the Phone settings (so a phone can't widen or keep its own access).
