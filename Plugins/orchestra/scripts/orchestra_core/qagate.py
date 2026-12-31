@@ -127,6 +127,19 @@ def cap_of(project) -> Decimal:
     return cap if not isinstance(value, bool) and cap.is_finite() and cap > 0 else DEFAULT_CAP
 
 
+def in_build(project) -> bool:
+    """Whether the project's saved tests run before QA: `tests.in_build` of its qa.toml, and only a real `true`."""
+    try:
+        data = tomllib.loads((Path(project) / ".claude" / "foundry" / "qa.toml").read_text())
+        return data["tests"]["in_build"] is True
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def saved_command(qa_py: Path, project, sha: str) -> list[str]:
+    return [sys.executable, str(qa_py), "tests", "run", "all", "--project", str(project), "--commit", sha]
+
+
 def command(qa_py: Path, project, ticket: str, sha: str, max_usd: str) -> list[str]:
     return [sys.executable, str(qa_py), "run", "--project", str(project), "--ticket", ticket, "--commit", sha,
             "--max-usd", max_usd]
@@ -242,6 +255,65 @@ def judge(code: int | None, result) -> tuple[str, str, list[dict]]:
     return "unchecked", "; ".join(why) or "QA judged no criterion", []
 
 
+# what Foundry's `tests run all` says of a project with none, and of a criterion that is no saved test
+NO_SAVED_TESTS = "there are no saved tests in this project"
+NOT_A_TEST = ("not in the replay file", "there is no replay file of this ticket")
+
+
+def _saved_failure(ticket: str, kind: str, t: dict) -> dict:
+    name = re.sub(r"[^A-Za-z0-9_-]", "-", ticket)[:60]
+    if kind == "criterion":
+        key = f"qa-saved-{name}-{re.sub(r'[^A-Za-z0-9_-]', '-', str(t.get('id')))[:20]}"
+        return {"key": key, "text": f"Saved test of ticket {_short(ticket)}: {_failure(t, {})['text']}"}
+    screen = str(t.get("screen"))
+    key = f"qa-saved-{name}-s{hashlib.sha256(screen.encode('utf-8', 'replace')).hexdigest()[:8]}"
+    return {"key": key, "text": "\n   ".join([f"Saved screen test of ticket {_short(ticket)} failed: {_short(screen)}",
+                                              f"Why: {_short(t.get('reason') or 'no reason given')}"])}
+
+
+def judge_saved(code: int | None, result) -> tuple[str, str, list[dict], int]:
+    """(`pass`, `fix`, `unchecked` or `none` (there are no saved tests); why it could not check; the failures; how many
+    saved tests there were)."""
+    if code is None:
+        return "unchecked", f"the saved tests ran out of time ({TIMEOUT_S} s) and were stopped", [], 0
+    if not isinstance(result, dict):
+        return "unchecked", f"the saved tests gave no readable result (exit code {code})", [], 0
+    if result.get("ask") or result.get("status") == "ask":
+        return "unchecked", f"the saved tests have to ask the user first: {result.get('line') or result.get('ask')}", [], 0
+    tickets = result.get("tickets")
+    if tickets is None and result.get("reason") == NO_SAVED_TESTS:
+        return "none", "", [], 0
+    if not (isinstance(tickets, list) and all(
+            isinstance(t, dict) and all(isinstance(t.get(k), list) and all(isinstance(e, dict) for e in t[k])
+                                        for k in ("tests", "screen_tests")) for t in tickets)):
+        why = result.get("reason")
+        return "unchecked", ("the saved tests could not run: " + _short(why) if why else
+                             "the saved tests' result has no usable list of tickets"), [], 0
+    failures, unsure, count = [], [], 0
+    for t in tickets:
+        name = str(t.get("ticket"))
+        if t.get("reason"):
+            unsure.append(f"ticket {_short(name)}: {_short(t['reason'])}")
+        entries = [("criterion", e) for e in t["tests"]] + [("screen", e) for e in t["screen_tests"]]
+        for kind, e in entries:
+            if kind == "criterion" and not e.get("saved") and str(e.get("reason") or "").startswith(NOT_A_TEST):
+                continue  # the ticket has a criterion no test was saved of
+            count += 1
+            if e.get("verdict") == "fail":
+                failures.append(_saved_failure(name, kind, e))
+            elif e.get("verdict") != "pass":
+                label = e.get("id") if kind == "criterion" else e.get("screen")
+                unsure.append(f"ticket {_short(name)}, {_short(label)}: {_short(e.get('reason') or 'no verdict')}")
+    if failures:
+        return "fix", "", failures, count
+    if result.get("reason"):
+        unsure.insert(0, _short(result["reason"]))
+    if unsure or not count or result.get("status") == "fail" or code not in (0, 2):
+        why = "; ".join(unsure[:MOST_LISTED]) or "none of them was judged"
+        return "unchecked", f"the saved tests could not be checked: {why}", [], count
+    return "pass", "", [], count
+
+
 def issues(failures: list[dict]) -> str:
     """The message for the fix round."""
     out = [f"QA ran the app and found these failures. {DATA_NOTE}"]
@@ -286,8 +358,29 @@ def check(tree, project, qa: dict, left_usd: Decimal | None, call_fn=None) -> di
         if not qa_py.is_file():
             return _outcome("unchecked", f"Foundry has no QA ({qa_py} is missing)", ticket)
         sha = throwaway_commit(tree)
+        env = {**os.environ, "CLAUDE_PLUGIN_DATA": str(found["data"])}
+        said = {}  # what the report says of the saved tests; nothing when they are not turned on
+        if in_build(project):
+            # first: they cost nothing, and QA must not save new tests over the ones the change is held to
+            code, out, err = (call_fn or call)(saved_command(qa_py, project, sha), env, TIMEOUT_S)
+            try:
+                ran = json.loads(out.strip())
+            except ValueError:
+                ran = None
+            verdict, reason, failures, count = judge_saved(code, ran)
+            if verdict == "none":
+                said = {"saved": "The project has no saved tests, so none ran."}
+            elif verdict == "pass":
+                said = {"saved": f"The saved tests ran first: {count} passed."}
+            else:
+                if ran is None and err.strip():
+                    reason += f": {_short(err)}"
+                said = {"saved": f"Saved tests: {len(failures)} of {count} failed, so QA was not started."
+                        if failures else "The saved tests could not be checked, so QA was not started."}
+                return _outcome(verdict, reason, ticket, failures=failures, commit=sha,
+                                report=ran.get("report") if isinstance(ran, dict) else None, **said)
         argv = command(qa_py, project, ticket, sha, str(cap))
-        code, out, err = (call_fn or call)(argv, {**os.environ, "CLAUDE_PLUGIN_DATA": str(found["data"])}, TIMEOUT_S)
+        code, out, err = (call_fn or call)(argv, env, TIMEOUT_S)
     except (QaGateError, OSError) as exc:
         return _outcome("unchecked", str(exc), ticket)
     try:
@@ -305,7 +398,7 @@ def check(tree, project, qa: dict, left_usd: Decimal | None, call_fn=None) -> di
         if isinstance(value, (int, float)) and value >= 0:
             spent, unknown = Decimal(str(value)), False
     return _outcome(verdict, reason, ticket, failures=failures, commit=sha, cost=str(spent), cost_unknown=unknown,
-                    report=result.get("report") if isinstance(result, dict) else None)
+                    report=result.get("report") if isinstance(result, dict) else None, **said)
 
 
 WORDS = {"pass": "passed", "fix": "failed", "unchecked": "could not check"}
@@ -321,6 +414,8 @@ def report_lines(qa: dict | None) -> list[str]:
     for n, run in enumerate(runs, 1):
         lines.append(f"  run {n}: {WORDS[run['verdict']]}" + (f"; report: {run['report']}" if run["report"] else "")
                      + (" (cost unknown: counted at its cap)" if run.get("cost_unknown") else ""))
+        if run.get("saved"):
+            lines.append(f"    {run['saved']}")
     last = runs[-1]
     if last["verdict"] == "unchecked":
         lines.append(f"  Could not check: {last['reason']}")

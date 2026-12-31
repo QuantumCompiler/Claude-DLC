@@ -90,6 +90,38 @@ class JudgeTest(unittest.TestCase):
         self.assertEqual((rules["qa"], rules["counsel_routine"]), (True, None))
 
 
+def saved_test(verdict, reason="because", **more):
+    return {**criterion(verdict, reason), "saved": True, **more}
+
+
+def saved(status, tests, screens=()):
+    return {"status": status, "reason": None, "report": "/r/report.md",
+            "tickets": [{"ticket": "3", "status": status, "reason": None, "tests": list(tests),
+                         "screen_tests": list(screens)}]}
+
+
+NO_SAVED = {"status": "could not check", "reason": "there are no saved tests in this project"}
+LEFT_OUT = saved_test("could not check", "not in the replay file: its verdict was could not check", saved=False)
+
+
+class JudgeSavedTest(unittest.TestCase):
+    def test_a_criterion_no_test_was_saved_of_does_not_stop(self):
+        got = qagate.judge_saved(2, saved("could not check", [saved_test("pass"), LEFT_OUT]))
+        self.assertEqual((got[0], got[3]), ("pass", 1))
+
+    def test_a_failed_screen_test_fails_with_a_stable_key(self):
+        screen = {"screen": "Home", "verdict": "fail", "reason": "the app ended"}
+        keys = [qagate.judge_saved(1, saved("fail", [], [screen]))[2][0]["key"] for _ in range(2)]
+        self.assertEqual(keys[0], keys[1])
+        self.assertTrue(keys[0].startswith("qa-saved-3-s"), keys)
+
+    def test_what_is_not_clear_could_not_be_checked(self):
+        for code, got in ((None, None), (2, None), (3, ASK), (2, {**NO_SAVED, "reason": "AXe is missing"}),
+                          (2, saved("could not check", [saved_test("could not check")])),
+                          (2, saved("could not check", [LEFT_OUT]))):
+            self.assertEqual(qagate.judge_saved(code, got)[0], "unchecked", (code, got))
+
+
 class Repo(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -271,6 +303,60 @@ class BuildTest(Repo):
         st = self.drive(qa)
         self.assertEqual(qa.calls, [])
         self.assertIn("changed during the run", st["outcome"])
+
+    def toml(self, text):
+        (self.repo / ".claude" / "foundry").mkdir(parents=True, exist_ok=True)
+        (self.repo / ".claude" / "foundry" / "qa.toml").write_text(text)
+
+    def test_saved_tests_that_are_not_turned_on_change_nothing(self):
+        for value in ("false", '"true"', "1"):
+            with self.subTest(value=value):
+                self.toml(f"[tests]\nin_build = {value}\n")
+                self.assertFalse(qagate.in_build(self.repo))
+        qa = FakeQa(PASS)
+        st = self.drive(qa)
+        self.assertEqual([c[0][2] for c in qa.calls], ["run"])
+        self.assertNotIn("saved", st["qa"]["runs"][0])
+
+    def test_saved_tests_run_first_on_the_same_commit_then_qa(self):
+        self.toml("[tests]\nin_build = true\n")
+        qa = FakeQa(saved("pass", [saved_test("pass")]), PASS)
+        st = self.drive(qa)
+        first, second = (c[0] for c in qa.calls)
+        self.assertEqual(first[2:5], ["tests", "run", "all"])
+        self.assertEqual(second[2], "run")
+        self.assertEqual(first[first.index("--commit") + 1], second[second.index("--commit") + 1])
+        for never in ("--asked", "--allow-network"):
+            self.assertNotIn(never, first)
+        self.assertEqual(qa.calls[0][1], qa.calls[1][1])
+        self.assertTrue(pb.passed(st), st["outcome"])
+        self.assertIn("The saved tests ran first: 1 passed.", pb.report(st, self.data, None))
+
+    def test_a_failed_saved_test_goes_to_a_fix_round_and_qa_is_not_paid_for(self):
+        self.toml("[tests]\nin_build = true\n")
+        qa = FakeQa(saved("fail", [saved_test("fail")]), saved("pass", [saved_test("pass")]), PASS)
+        st = self.drive(qa)
+        self.assertEqual([c[0][2] for c in qa.calls], ["tests", "tests", "run"])
+        self.assertIn("Saved test of ticket 3: Criterion c01 failed", self.prompts[3])
+        self.assertEqual(Decimal(st["qa_usd"]), Decimal("0.25"))
+        self.assertIn("1 of 1 failed, so QA was not started", pb.report(st, self.data, None))
+        self.assertTrue(pb.passed(st), st["outcome"])
+
+    def test_a_question_from_the_saved_tests_stops_the_build(self):
+        self.toml("[tests]\nin_build = true\n")
+        qa = FakeQa(ASK)
+        st = self.drive(qa)
+        self.assertEqual(len(qa.calls), 1)
+        self.assertIn("QA builds this and runs it as you.", st["outcome"])
+        self.assertFalse(pb.passed(st))
+
+    def test_no_saved_tests_is_said_and_qa_goes_on(self):
+        self.toml("[tests]\nin_build = true\n")
+        qa = FakeQa((2, json.dumps(NO_SAVED), ""), PASS)
+        st = self.drive(qa)
+        self.assertEqual(len(qa.calls), 2)
+        self.assertTrue(pb.passed(st), st["outcome"])
+        self.assertIn("no saved tests, so none ran", pb.report(st, self.data, None))
 
     def test_not_one_turn_never_passes_without_qa(self):
         self.start(one_turn=False)

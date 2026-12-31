@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.141.0
+
+- The QA build step can run a project's saved tests after a change, before QA itself (`[tests] in_build = true` in the project's `.claude/foundry/qa.toml`; off by default). A failed one goes to a fix round and QA is not paid for. Needs Foundry 0.54.0 or later.
+
 ## 0.140.1
 
 - The pull request standard takes in what the first release through it showed.
