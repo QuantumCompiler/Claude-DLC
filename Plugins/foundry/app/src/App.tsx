@@ -16,6 +16,7 @@ import { Reviews } from './views/Reviews'
 import { Routines } from './views/Routines'
 import { Settings } from './views/Settings'
 import { Store } from './views/Store'
+import { Tests } from './views/Tests'
 
 /** The views this app draws, one for each entry of the navigation. An unknown view shows Home. */
 const VIEWS = ['home', 'create', 'implement', 'reviews', 'settings', 'store']
@@ -38,7 +39,7 @@ const NAV: NavDef[] = [
 /** The sections with pages of their own, by label, by the route's first part after the section; '' is the page the
  *  section opens on, wherever it is in the list. */
 const PAGES: Record<string, { id: string; label: string }[]> = {
-  implement: [{ id: 'qa', label: 'QA' }, { id: 'routines', label: 'Routines & Rules' }, { id: '', label: 'Runs' }],
+  implement: [{ id: 'qa', label: 'QA' }, { id: 'routines', label: 'Routines & Rules' }, { id: '', label: 'Runs' }, { id: 'tests', label: 'Tests' }],
   reviews: [{ id: 'automation', label: 'Automation' }, { id: '', label: 'Reviews' }, { id: 'routines', label: 'Routines & Skills' }],
   settings: [{ id: '', label: 'General' }, { id: 'projects', label: 'Projects' }],
 }
@@ -186,6 +187,7 @@ export function App() {
       {view === 'implement' && page === '' && <Builds key={shown.current.n} rest={route.rest} />}
       {view === 'implement' && page === 'routines' && <BuildLibrary key={shown.current.n} />}
       {view === 'implement' && page === 'qa' && <Qa key={shown.current.n} rest={route.rest.slice(1)} />}
+      {view === 'implement' && page === 'tests' && <Tests key={shown.current.n} />}
       {view === 'reviews' && page === '' && <Reviews key={shown.current.n} rest={route.rest} onInbox={setWaiting} />}
       {view === 'reviews' && page === 'automation' && <Automation key={shown.current.n} />}
       {view === 'reviews' && page === 'routines' && <Routines key={shown.current.n} rest={route.rest.slice(1)} />}

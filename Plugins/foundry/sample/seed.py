@@ -25,6 +25,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'scripts'))
 from counsel_core import comments, generated, paths, triage  # noqa: E402
+from qa_core import library, replay  # noqa: E402
 from qa_core import record as qa_record  # noqa: E402
 from qa_core import report as qa_report  # noqa: E402
 from qa_core import verdict as qa_verdict  # noqa: E402
@@ -220,6 +221,49 @@ def qa_runs(data: Path) -> list:
     return [m[0] for m in made]
 
 
+def qa_tests(data: Path, repo_dir: Path) -> int:
+    """A few made-up saved tests in the first sample repository, for the app's Tests page. Only the files of tickets
+    11 and 12 of that repository are written. Returns how many tickets."""
+    root = library._root(sorted(p for p in repo_dir.iterdir() if (p / '.git').exists())[0])
+    commit = '0' * 40
+    when = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() - 3 * HOUR))
+
+    def button(label):
+        return {'label': label, 'type': 'Button'}
+
+    saved = {'11': [{'id': 'c01', 'text': 'Saving a new item shows it in the Pantry list.',
+                     'go': [{'tap': button('Add item')}], 'start': [{'visible': button('Save')}],
+                     'action': [{'type': {'into': {'label': 'Name', 'type': 'TextField'}, 'text': 'Oats'}},
+                                {'tap': button('Save')}],
+                     'expect': [{'visible': {'label': 'Oats'}}]}],
+             '12': [{'id': 'c01', 'text': 'The Pantry opens on launch.', 'action': 'launch',
+                     'expect': [{'visible': {'label': 'Pantry', 'type': 'Heading'}}]}]}
+    for key, criteria in saved.items():
+        replayed = {'format': replay.FORMAT, 'version': replay.VERSION, 'bundle_id': 'com.example.pantry',
+                    'commit': commit, 'criteria_sha256': replay.digest([c['text'] for c in criteria]),
+                    'criteria': criteria, 'ticket': f'docs/queue/tickets/{key}.md', 'saved_at': when,
+                    'left_out': [{'id': 'c02', 'text': 'The empty list looks friendly.',
+                                  'reason': 'its verdict was could not check'}] if key == '11' else []}
+        replayed['sha256'] = replay.digest(replayed)
+        replay._write(library._files(root, key)[library.CRITERIA], replayed)
+        passed = {'when': when, 'commit': commit}
+        entry = passed | {'kind': 'replay', 'status': 'pass', 'pass': 1, 'fail': 0, 'could_not_check': 0,
+                          'screens': None}
+        if (data / 'qa' / 'reports' / 'de30000000000001' / 'c01.png').is_file() and key == '11':
+            entry['shot'] = 'de30000000000001/c01.png'
+        replay._write(library._folder(root, 'results') / f'{key}.json', [entry])
+        replay._write(library._folder(root, 'results') / f'{key}.passed.json',
+                      {'ticket': passed, 'screens': {}, 'criteria': {c['text']: passed for c in criteria}})
+    screens = {'format': library.FORMAT, 'version': library.VERSION, 'bundle_id': 'com.example.pantry',
+               'commit': commit, 'ticket': 'docs/queue/tickets/11.md', 'saved_at': when,
+               'screens': [{'screen': 'New item', 'way': [{'tap': button('Add item')}],
+                            'known': [['Heading', 'New item'], ['Button', 'Save']]}]}
+    screens['sha256'] = replay.digest(screens)
+    replay._write(library._files(root, '11')[library.SCREENS], screens)
+    library.remember(root)
+    return len(saved)
+
+
 def parser() -> argparse.ArgumentParser:
     """The command line. The help names the folder that would be seeded, without creating it."""
     usual = os.environ.get('CLAUDE_PLUGIN_DATA') or paths.DEFAULT_DATA
@@ -245,6 +289,7 @@ def main(argv: list | None = None) -> int:
     ids = runs(data, repo_dir)
     history(data / 'runs' / HISTORY_RUN)
     checked = qa_runs(data)
+    qa_tests(data, repo_dir)
     print(f'Seeded {len(ids)} sample reviews, {len(list(repo_dir.iterdir()))} sample repositories and '
           f'{len(checked)} sample QA runs in {data}.')
     return 0

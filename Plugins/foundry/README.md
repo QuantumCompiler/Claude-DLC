@@ -472,6 +472,12 @@ network use is asked once, before anything is built. One `report.md` and `result
 last passed: what newly fails, what passed before and cannot be checked now, and for each test its result, when and at
 which commit it last passed.
 
+**In the app.** **Tests**, under Implement, lists every project that has saved tests: each ticket's criterion
+and screen tests with the commit they were saved at, the last result, what was left out and why, each test's steps in
+plain words and the last screenshot. A project whose folder is gone is still listed. **Run** (one ticket) and **Run
+all** (one project) start `tests run`, with no model, one run at a time, and the page asks first whatever the command
+asks. **Remove** asks, and **Bring back** undoes it. On a phone the page only looks, at both levels.
+
 `scripts/qa.py` builds a commit in a clone outside the project, makes a simulator of its own, installs and launches the
 app, and deletes both afterwards. Only `run` calls a model.
 

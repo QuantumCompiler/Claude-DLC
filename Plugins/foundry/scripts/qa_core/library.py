@@ -34,7 +34,16 @@ def _root(project) -> Path:
     return source.toplevel(Path(project).resolve())
 
 
-def _id(root: Path) -> str:
+class Saved:
+    """A project known only by the id of its test folders: its own folder is gone. Its tests can still be listed."""
+
+    def __init__(self, id: str, name: str):
+        self.id, self.name = id, name
+
+
+def _id(root) -> str:
+    if isinstance(root, Saved):
+        return root.id
     return replay.digest(str(source.common_dir(root)))[:16]
 
 
@@ -284,6 +293,21 @@ def last_passes(root: Path, key: str) -> dict:
     return found
 
 
+def remember(root: Path) -> None:
+    """Which project the test folders of an id belong to, for the app: the id cannot be turned back into a path."""
+    record.private_dir(record.qa_dir() / 'projects')
+    replay._write(record.qa_dir() / 'projects' / f'{_id(root)}.json',
+                  {'root': str(root), 'common': str(source.common_dir(root))})
+
+
+def _kept(path) -> str | None:
+    """A screenshot among the kept reports, as its path from their folder; None for any other."""
+    if not isinstance(path, str):
+        return None
+    reports, file = (record.qa_dir() / 'reports').resolve(), Path(path).resolve()
+    return file.relative_to(reports).as_posix() if file.is_relative_to(reports) and file.is_file() else None
+
+
 def note(result: dict, root, ticket) -> None:
     """Adds what a run or a replay said to the ticket's last results."""
     root = Path(root).resolve()
@@ -291,6 +315,10 @@ def note(result: dict, root, ticket) -> None:
     entry = {'when': now(), 'commit': result['commit'], 'kind': 'replay' if result.get('replayed') else 'run',
              'status': result['status'], **counts(result['criteria']),
              'screens': counts(result['screens']) if result.get('screens') else None}
+    shot = next(filter(None, (_kept(c.get('screenshot')) for c in reversed(result['criteria']))), None)
+    if shot:
+        entry['shot'] = shot
+    remember(root)
     replay._write(_folder(root, 'results') / f'{key}.json', [entry, *results(root, key)][:KEPT_RESULTS])
     passed, stamp = last_passes(root, key), {'when': entry['when'], 'commit': entry['commit']}
     if entry['status'] == verdict.PASS:
@@ -304,7 +332,11 @@ def note(result: dict, root, ticket) -> None:
 
 def listing(project) -> dict:
     """Every saved test of the project: criterion tests, and apart from them the screen tests."""
-    root = _root(project)
+    return listed(_root(project))
+
+
+def listed(root) -> dict:
+    """`listing`, of a project folder or of a `Saved` one whose folder is gone."""
     criteria, screens = [], []
     for key in _names(root):
         files, last = _files(root, key), results(root, key)
