@@ -798,7 +798,7 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 return self._json(404, {'error': str(exc)})
 
         def _tests_change(self, path: str, body) -> None:
-            """Run, Remove and Bring back on saved tests: a project id and a ticket's name, never a path."""
+            """The changes to saved tests: a project id and a ticket's name, never a path."""
             from counsel_core import qa_tests
             if not (isinstance(body, dict) and isinstance(body.get('project'), str)
                     and isinstance(body.get('ticket'), str)):
@@ -808,6 +808,12 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 if preview:  # it needs no token link, so it must not be able to build and run code
                     return self._json(403, {'error': 'a preview server can’t run tests: use /foundry:info open'})
                 return self._answer(qa_tests.run, project, ticket, body.get('yes') or [])
+            if path == '/api/tests/save':
+                if preview:  # it writes into a project
+                    return self._json(403, {'error': 'a preview server can’t save tests: use /foundry:info open'})
+                return self._answer(qa_tests.save, project, ticket, body.get('yes') is True, body.get('seen'))
+            if path == '/api/tests/use':
+                return self._answer(qa_tests.use, project, ticket, body.get('copy'))
             if path == '/api/tests/remove':
                 return self._answer(qa_tests.remove, project, ticket, body.get('yes') is True)
             return self._answer(qa_tests.back, project, ticket)
@@ -1003,7 +1009,7 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 body = self._body()
             except ValueError as exc:
                 return self._json(400, {'error': str(exc)})
-            if path in ('/api/tests/run', '/api/tests/remove', '/api/tests/back'):
+            if path in phone.TESTS_CHANGES:
                 return self._tests_change(path, body)
             if path == '/mod/state':
                 if not isinstance(body, dict):

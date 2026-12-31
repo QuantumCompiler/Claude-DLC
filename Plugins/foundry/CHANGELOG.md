@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.53.0
+
+- **Save to project** (on the Tests page) and `qa tests save <ticket>|all` write the saved tests into `qa-tests/` in the project (`[tests] folder` in `qa.toml`). Each file is shown first, nothing is committed, and a file that is not Foundry's is never written over.
+- A clone lists and runs the project's tests. A project's file is data from outside, marked **from the project** until it has run. When yours and the project's differ, both are shown and you say which counts (`qa tests use`).
+- A test that types into a field for a secret, or holds a value the app is built or launched with, is held back.
+
 ## 0.52.0
 
 - A **Tests** tab under Implement: every project's saved tests, each ticket's criterion and screen tests with the saved commit, the last result, what was left out and why, the steps in plain words and the last screenshot.

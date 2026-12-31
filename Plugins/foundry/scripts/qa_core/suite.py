@@ -121,7 +121,7 @@ def _load(root: Path, cfg, key: str) -> dict:
         return ticket
     stale = _peek(replay.peek, files[library.CRITERIA])
     try:
-        data = replay.load(root, ticket['file'], words)
+        data = replay.load(root, ticket['file'], words, files[library.CRITERIA])
     except QaError as e:
         was = {c['id']: c.get('text') for c in stale['criteria']} if stale else {}
         for out in ticket['criteria']:
@@ -245,6 +245,9 @@ def run_all(project, commit: str = 'HEAD', config_file=None, out=None, allow_net
     keys = library._names(root)
     if not keys:
         raise QaError('there are no saved tests in this project')
+    undecided = [key for key in keys if library.undecided(root, key)]
+    if undecided:
+        return {'status': 'ask', 'ask': 'copy', 'line': library.copy_line(undecided)}
     why = smoke.why_not(axe.state())
     if why:
         raise QaError(why)

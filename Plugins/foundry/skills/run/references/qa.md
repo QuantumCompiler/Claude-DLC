@@ -35,6 +35,12 @@ CLAUDE_PLUGIN_DATA="<data>" python3 "<root>/scripts/qa.py" tests remove <ticket>
 CLAUDE_PLUGIN_DATA="<data>" python3 "<root>/scripts/qa.py" tests back <ticket> [--screens] --project <folder>
 ```
 
+- `tests save <ticket|all>` writes the saved tests into the project (`qa-tests/`, or `[tests] folder` of `qa.toml`).
+  It answers `status: ask` with `ask: save`: show `line`, each file's path and its `content` or `diff`, and what was
+  held back, and only on a yes run it again with `--asked`. Never commit the files unasked.
+- `ask: copy` (from a run): the person's tests and the project's differ. Show both from the list, ask which counts, and
+  run `tests use <ticket> --copy mine|project`. Never choose for them.
+- A test with `from_project` came with the project and has not run here: say so.
 - The list: show each ticket's criteria saved and left out with why, the commit it was saved at and its last results.
   `screen_tests` is a list of its own: show it apart, say that passing means only that the screen could be reached and
   showed its known elements, and never count one as a criterion passed.

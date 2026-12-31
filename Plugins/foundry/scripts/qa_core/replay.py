@@ -142,21 +142,27 @@ def peek(file: Path) -> dict:
         raise QaError(BAD_FORM)
     if type(data.get('version')) is not int or data['version'] != VERSION:
         raise QaError(f'the replay file is of another version than {VERSION}: run `qa` to save a new one')
-    if data.pop('sha256', None) != digest(data):
+    try:
+        whole = data.pop('sha256', None) == digest(data)
+    except RecursionError:
+        raise QaError(BAD_FORM) from None
+    if not whole:
         raise QaError('the replay file was changed or is damaged: its sha256 does not match')
     saved, left_out = data.get('criteria'), data.get('left_out')
     if not (isinstance(saved, list) and saved and isinstance(left_out, list)
             and all(isinstance(data.get(k), str) and data[k] for k in ('bundle_id', 'commit'))
-            and all(isinstance(e, dict) and isinstance(e.get('id'), str) for e in saved + left_out)
+            and all(isinstance(e, dict) and isinstance(e.get('id'), str) and isinstance(e.get('text'), str)
+                    for e in saved + left_out)
             and all(isinstance(e.get('reason'), str) for e in left_out)):
         raise QaError(BAD_FORM)
     return data
 
 
-def load(root, ticket, words: list) -> dict:
+def load(root, ticket, words: list, file: Path | None = None) -> dict:
     """The replay file of this ticket as `{file, bundle_id, commit, saved: {id: entry}, left_out: {id: reason}}`. A
-    file that is missing, damaged, changed, of another version or of other criteria than `words` is a QaError."""
-    file = file_for(root, ticket)
+    file that is missing, damaged, changed, of another version or of other criteria than `words` is a QaError.
+    `file`: the copy that counts, when the project has one (`library._files`)."""
+    file = file or file_for(root, ticket)
     data = peek(file)
     if data.get('criteria_sha256') != digest(words):
         raise QaError("the ticket's criteria changed since the replay file was saved: run `qa` to save a new one")

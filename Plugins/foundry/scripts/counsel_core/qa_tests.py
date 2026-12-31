@@ -40,6 +40,8 @@ def _ids() -> list:
     for kind in ('replays', 'screens'):
         with contextlib.suppress(OSError):
             found |= {d.name for d in (record.qa_dir() / kind).iterdir() if d.is_dir() and ID.fullmatch(d.name)}
+    # a clone with only the project's tests has no folder of its own yet
+    found |= {f.stem for f in (record.qa_dir() / 'projects').glob('*.json') if ID.fullmatch(f.stem)}
     return sorted(found)
 
 
@@ -83,7 +85,7 @@ def _project(id: str) -> tuple:
 def _removed(root) -> list:
     """The tickets whose tests were removed and can be brought back."""
     folder = library._removed(root)
-    here = set(library._names(root))
+    here = set(library._own_names(root))
     found = set()
     with contextlib.suppress(OSError):
         for d in folder.iterdir():
@@ -173,42 +175,50 @@ def _shot(root, key: str) -> Path | None:
     return None
 
 
-def _ticket(root, key: str, listing: dict) -> dict:
-    criteria = next((e for e in listing['tickets'] if e['ticket'] == key), None)
-    screens = next((e for e in listing['screen_tests'] if e['ticket'] == key), None)
+def _group(kind: str, file, passed: dict) -> dict | None:
+    """The tests of one file, for the page; None when there is no file."""
+    if file is None or not os.path.lexists(file):
+        return None
+    out = {'commit': None, 'saved_at': None, 'problem': None, 'tests': [], 'left_out': []}
+    try:
+        data = replay.peek(file) if kind == library.CRITERIA else library.read_screens(file)
+        out['commit'], out['saved_at'] = data['commit'], str(data.get('saved_at') or '') or None
+        if kind == library.CRITERIA:
+            out['tests'] = [{'id': c['id'], 'text': c['text'], 'steps': words(c),
+                             'last_pass': passed['criteria'].get(c['text'])} for c in data['criteria']]
+            out['left_out'] = [{k: str(c.get(k) or '') for k in ('id', 'text', 'reason')} for c in data['left_out']]
+        else:
+            out['tests'] = [{'screen': str(t.get('screen')), 'steps': screen_words(t),
+                             'last_pass': passed['screens'].get(str(t.get('screen')))} for t in data['screens']]
+    except (QaError, OSError, RecursionError, TypeError, ValueError, KeyError) as e:
+        out['problem'] = str(e)
+    return out
+
+
+def _ticket(root, key: str) -> dict:
     results = library.results(root, key)
     passed = library.last_passes(root, key)
-    out = {'ticket': key, 'criteria': None, 'screens': None, 'shot': _shot(root, key) is not None,
+    gone = isinstance(root, library.Saved)
+    files = library._own(root, key) if gone else library._files(root, key)
+    differs = [] if gone else library._differing(root, key)
+    out = {'ticket': key, 'shot': _shot(root, key) is not None,
+           'criteria': _group(library.CRITERIA, files[library.CRITERIA], passed),
+           'screens': _group(library.SCREENS, files[library.SCREENS], passed),
+           'mine': any(os.path.lexists(f) for f in library._own(root, key).values()),
+           'from_project': not gone and library.unrun(root, key),
+           'differs': bool(differs), 'use': library.choice(root, key) if differs else None, 'other': None,
            'last': {k: results[0].get(k) for k in ('when', 'commit', 'kind', 'status', 'pass', 'fail',
                                                    'could_not_check', 'screens')} if results else None}
-    files = library._files(root, key)
-    if criteria:
-        entry = {k: criteria.get(k) for k in ('commit', 'saved_at', 'problem')} | {'tests': [], 'left_out': []}
-        if 'problem' not in criteria:
-            try:
-                data = replay.peek(files[library.CRITERIA])
-                entry['tests'] = [{'id': str(c['id']), 'text': str(c.get('text') or ''), 'steps': words(c),
-                                   'last_pass': passed['criteria'].get(str(c.get('text')))} for c in data['criteria']]
-                entry['left_out'] = [{k: str(c.get(k) or '') for k in ('id', 'text', 'reason')}
-                                     for c in data['left_out']]
-            except (QaError, OSError) as e:
-                entry['problem'] = str(e)
-        out['criteria'] = entry
-    if screens:
-        entry = {k: screens.get(k) for k in ('commit', 'saved_at', 'problem')} | {'tests': []}
-        if 'problem' not in screens:
-            try:
-                data = library.read_screens(files[library.SCREENS])
-                entry['tests'] = [{'screen': str(t.get('screen')), 'steps': screen_words(t),
-                                   'last_pass': passed['screens'].get(str(t.get('screen')))} for t in data['screens']]
-            except QaError as e:
-                entry['problem'] = str(e)
-        out['screens'] = entry
+    if differs:  # both are shown: the one not in use beside the one that is
+        copies, spare = library._copies(root, key), 0 if out['use'] == 'project' else 1
+        out['other'] = {name: _group(kind, copies[kind][spare], passed) if kind in differs else None
+                        for name, kind in (('criteria', library.CRITERIA), ('screens', library.SCREENS))}
     return out
 
 
 def projects() -> dict:
     found, means = [], 'passing means only that the screen could be reached and showed its known elements'
+
     for id in _ids():
         root, was = _project(id)
         name = root.name if root else Path(was).name if was else 'A project Foundry can’t find'
@@ -216,9 +226,8 @@ def projects() -> dict:
         entry = {'id': id, 'name': name, 'folder': was, 'gone': root is None, 'tickets': [], 'removed': [],
                  'problem': None}
         try:
-            listing = library.listed(where)
-            means = listing['screen_tests_mean']
-            entry['tickets'] = [_ticket(where, key, listing) for key in library._names(where)]
+            entry['problem'] = library.folder_problem(where)
+            entry['tickets'] = [_ticket(where, key) for key in library._names(where)]
             entry['removed'] = _removed(where)
         except Exception as e:  # one project that cannot be read leaves the others
             entry['problem'] = str(e) or type(e).__name__
@@ -365,9 +374,28 @@ def _idle():
             os.close(fd)
 
 
-def remove(id: str, ticket: str, yes: bool = False) -> dict:
+def save(id: str, ticket: str, yes: bool = False, seen=None) -> dict:
+    """Shows what saving into the project would write; with a yes for what was shown, writes it."""
+    root = _here(id)
+    if ticket != 'all' and ticket not in library._own_names(root):
+        raise ValueError('there are no saved tests of this ticket of your own')
+    if yes is True and not isinstance(seen, str):
+        raise ValueError('look at the files first')
+    with _idle():
+        return library.save(root, ticket, asked=yes is True, seen=seen if yes is True else None)
+
+
+def use(id: str, ticket: str, copy) -> dict:
     root = _here(id)
     if ticket not in library._names(root):
+        raise ValueError('there are no saved tests of this ticket')
+    with _idle():
+        return library.use(root, ticket, copy)
+
+
+def remove(id: str, ticket: str, yes: bool = False) -> dict:
+    root = _here(id)
+    if ticket not in library._own_names(root):
         raise ValueError('there are no saved tests of this ticket')
     with _idle():
         out = library.remove(root, ticket, asked=yes is True)
