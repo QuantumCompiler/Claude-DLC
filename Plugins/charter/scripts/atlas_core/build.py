@@ -25,9 +25,10 @@ list of groups; one page per group (a board of five columns, or cards for closed
 and every ticket as a view of its own, with a ← Back pill that returns through the views visited:
   Completed Work  finished release work: fully closed groups, and entries in the record of finished
                   work that have no ticket, by the merged branch that carried them; closed maintenance
-  Current Work    the release being built: the lowest version with an open ticket, and any release
-                  with a ticket in progress; open tickets that belong to no release
-  Planned Work    later releases whose tickets are written
+  Current Work    the releases being built: a ticket in progress, or (unless releases.md keeps it for later,
+                  'later: yes') a ticket closed or a pull request or tag still to come; open tickets that
+                  belong to no release
+  Planned Work    releases not being built whose tickets are written
   Future Work     roadmap items with no ticket yet, then ideas and non-goals, as cards
   Maintenance     tickets outside any release: open ones, then closed ones by the branch that shipped them
 The roadmap's words come from the roadmap document; every ticket comes from the tracker, which stays
@@ -255,9 +256,22 @@ def in_review(v):
     """Under review: no tag, above the highest tag, no open ticket, and at least one done."""
     return (SHIP == 'tag' and version(v) not in RELEASED and version(v) > HIGHEST and v not in open_versions
             and any(render.state_of(t)[0] == 'done' for t in of(v)))
-current = (set(open_versions[:1]) | {v for v in open_versions if under_way(v)}
-           | {v for v in versions if in_review(v)})
+MERGED = {p['number'] for p in MERGES}
+def kept(v):
+    """Kept for later: the release's 'later: yes' line in releases.md."""
+    return bool((GROUPS_INFO.get(v) or {}).get('later'))
+def pr_coming(v):
+    """The release's pull request is still to merge: its pr-status says so, or, with no status, the release is open."""
+    i = GROUPS_INFO.get(v) or {}
+    if not i.get('pr') or i['pr'] in MERGED: return False
+    status = i.get('pr_status')
+    return status != 'merged' if status else i.get('state') == 'open'
+def has_closed_work(v): return any(render.state_of(t)[0] == 'done' for t in of(v))
+# being built: a ticket in progress; or, unless kept for later, a ticket closed or a pull request or tag still to come
+current = ({v for v in open_versions if under_way(v) or not kept(v) and (has_closed_work(v) or pr_coming(v))}
+           | {v for v in versions if v not in open_versions and not kept(v) and (in_review(v) or has_closed_work(v) and pr_coming(v))})
 planned = [v for v in open_versions if v not in current]
+next_up = next((v for v in planned if not kept(v) and version(v) not in RELEASED), None)
 first_open = version(open_versions[0]) if open_versions else None
 def is_history(r):
     """A release the roadmap describes that has no ticket: finished before the tracker held the work
@@ -569,7 +583,9 @@ SECTIONS = [
     ('planned', *SECDEF['planned'], sum(nopen(v) for v in planned), 'open', [(None, plan_rows)]),
     ('future', *SECDEF['future'], len(undesigned), 'not yet designed', [(None, fut_rows)]),
     ('maintenance', *SECDEF['maintenance'], len(maint_open), 'planned' if PRODUCTS else f'open, {len(maint_closed)} closed', [(None, maint_rows)])]
-for s in SECTIONS: secpage(*s)
+for s in SECTIONS:
+    if s[0] == 'current' and next_up and not current: s = (s[0], s[1], f'{s[2]} None is: the next one, {next_up}, is not started.', *s[3:])
+    secpage(*s)
 COUNTS.update({s[0]: s[3] for s in SECTIONS})
 
 # ---- the ticket view: one page, filled from tickets/<group>.json when a ticket is shown
@@ -588,9 +604,13 @@ tot = len(TICKETS); nclosed = len(all_closed)
 def tally(its):
     c = {}
     for t in its:
-        if t['open']: k = render.state_of(t)[0]; c[k] = c.get(k, 0) + 1
-    words = {'prog': 'in progress', 'ready': 'ready to build', 'blocked': 'blocked by another ticket', 'decide': 'waiting on a decision'}
-    return ', '.join(f'{c[k]} {words[k]}' for k in ('prog', 'ready', 'blocked', 'decide') if c.get(k))
+        if t['open']:
+            k, w = render.state_of(t)
+            if w == 'Split first': k = 'split'
+            c[k] = c.get(k, 0) + 1
+    words = {'prog': 'in progress', 'ready': 'ready to build', 'blocked': 'blocked by another ticket', 'split': 'to be split first',
+             'decide': 'waiting on a decision'}
+    return ', '.join(f'{c[k]} {words[k]}' for k in ('prog', 'ready', 'blocked', 'split', 'decide') if c.get(k))
 # shipped: a git tag names the version (shipped_by "tag"), or every ticket of it is closed (and a release described only in the roadmap and finished)
 def _vname(x): return next((v for v in versions if version(v) == x), 'v%d.%d.%d' % x)
 shipped_rel = sorted((_vname(x) for x in RELEASED), key=version) if SHIP == 'tag' else sorted(
@@ -624,6 +644,9 @@ tiles = [tile('completed', 'Tickets closed', f'{nclosed}<small> of {tot}</small>
 for v in cur_names:
     its = of(v); d = sum(1 for t in its if not t['open']); tl = tally(its)
     tiles.append(tile('current', 'Being built now', esc(v), (inline(tagline(v)) + ' · ' if tagline(v) else '') + f'{d} of {len(its)} closed' + (f'; {tl}' if tl else '; in review'), pct(d, len(its))))
+if not cur_names and next_up:      # nothing is being built: say so, and which release comes next
+    its = of(next_up); d = sum(1 for t in its if not t['open'])
+    tiles.append(tile('planned', 'Next release, not started', esc(next_up), (inline(tagline(next_up)) + ' · ' if tagline(next_up) else '') + f'{d} of {len(its)} closed', pct(d, len(its))))
 _mfin = f'{len(maint_closed)} finished'
 if maint_closed: _mfin = f'<a href="#{"completed" if PRODUCTS else "maintenance"}">{_mfin}</a>'      # where the finished maintenance work is listed
 tiles.append(tile('maintenance', 'Maintenance', f'{len(maint_open)}<small> planned</small>', (f'{mprog} in progress · ' if mprog else '') + _mfin))
@@ -653,7 +676,7 @@ steps = []
 if opt('maintenance.in_path') and maint:
     d = len(maint_closed); steps.append(('done' if d == len(maint) else 'now', opt('maintenance.path_title', 'Maintenance'), opt('maintenance.path_tag', 'upkeep outside any release'), f'{d} of {len(maint)}', d / len(maint), '#maintenance', nprog(maint)))
 # every shipped and current release, then the next few planned ones, then one step for the rest
-later = [v for v in versions if v in planned][opt('path.planned_shown', 5):]
+later = [v for v in versions if v in planned and (cur_names or v != next_up)][opt('path.planned_shown', 5):]   # the next one is always named
 for v in versions:
     if v in later: continue
     its = of(v); d = sum(1 for t in its if not t['open'])
@@ -752,7 +775,9 @@ HEAD = gate.head_commit(ROOT)
 put('tickets/built-files.json', json.dumps({'plugin': gate.plugin_version(), 'commit': HEAD,
                                             'sources': gate.sources_digest(ROOT, A.config, CFG, HEAD),
                                             'summary': {'closed': nclosed, 'total': tot, 'building': ', '.join(cur_names),
-                                                        'needs_you': sum(1 for t in TICKETS if t['open'] and render.state_of(t)[0] == 'decide')},
+                                                        # open questions in the releases being built and the next one
+                                                        'needs_you': sum(1 for v in current | ({next_up} - {None}) for t in of(v)
+                                                                         if t['open'] and render.state_of(t)[0] == 'decide')},
                                             'files': sorted(written + ['tickets/built-files.json'])}, indent=1))
 
 # ---- the report, and the checks a page must pass before it is published

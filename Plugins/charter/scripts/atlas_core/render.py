@@ -138,11 +138,12 @@ def render_body(md):
 
 def state_of(t):
     """(class, words). Order matters: a closed ticket is closed whatever its labels say; an open one is
-    in progress, then waiting on a decision, then blocked, and ready only when none of those hold."""
+    in progress, then waiting on a decision, then to be split or blocked, and ready only when none of those hold.
+    'Split first' is no question to the user, so it is not a decision: it sits with what cannot be built yet."""
     if not t['open']: return ('cancelled', 'Cancelled') if t.get('cancelled') else ('done', 'Closed')
     if t.get('in_progress'): return ('prog', 'In progress')
     if t.get('needs_decision'): return ('decide', 'Needs a decision')
-    if t.get('split_first'): return ('decide', 'Split first')
+    if t.get('split_first'): return ('blocked', 'Split first')
     if t.get('open_blockers'): return ('blocked', 'Blocked')
     return ('ready', 'Ready')
 
