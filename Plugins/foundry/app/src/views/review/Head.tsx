@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Banner, Button, PageHeader, Stack } from '@ink/react'
-import { apiPost } from '../../api'
+import { apiPost, PHONE_RO } from '../../api'
 import { go } from '../../router'
 import { MetaCard } from './MetaCard'
 import { RunAgainDialog } from './next'
@@ -22,7 +22,7 @@ export function Head({ r, confirming, setConfirming, onReload }: {
     apiPost('api/review/delete', { id: r.run_id }).then(() => go('#/reviews'))
       .catch((e: Error) => { setMsg('Not deleted: ' + e.message); setBusy(false) })
   }
-  const actions = r.status === 'running' ? undefined : (
+  const actions = PHONE_RO || r.status === 'running' ? undefined : (
     <Stack row gap={2} align="center" wrap>
       {/* A finished review's one primary button is Generate report, in the finish card. */}
       <Button variant={r.status === 'done' ? 'secondary' : 'primary'} onClick={() => setAgain(true)}>Run again…</Button>
@@ -42,7 +42,7 @@ export function Head({ r, confirming, setConfirming, onReload }: {
       {msg && <span style={ERR}>{msg}</span>}
       <MetaCard r={r} onReload={onReload} />
       {confirming && <Banner>Deleting removes this review’s findings, plan and report from this machine. It cannot be undone.</Banner>}
-      <RunAgainDialog r={r} open={again} onClose={() => setAgain(false)} />
+      {!PHONE_RO && <RunAgainDialog r={r} open={again} onClose={() => setAgain(false)} />}
     </Stack>
   )
 }

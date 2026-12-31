@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Badge, Banner, Button, Card, CollapsibleSection, LevelBadge, PageHeader, SearchBar, Section, Select, Stack } from '@ink/react'
-import { api, apiPost } from '../../api'
+import { api, apiPost, PHONE_RO } from '../../api'
 import { withProject } from '../../project'
 import { qwords, took, useSessionState, usePoll, when } from '../../lib'
 import { go } from '../../router'
@@ -174,7 +174,7 @@ export function ReviewsList({ onInbox }: { onInbox: (n: number) => void }) {
       <div key={g.key}>
         <RunRow r={r} title={r.what.title} subtitle={multi && !peer ? undefined : r.what.subtitle} bits={bits}
           href={multi ? '#/reviews/runs/' + encodeURIComponent(g.key) : '#/reviews/' + r.run_id}
-          lead={<input type="checkbox" style={CHECK} aria-label={'Select ' + r.what.title} checked={!!pick[g.key]}
+          lead={PHONE_RO ? undefined : <input type="checkbox" style={CHECK} aria-label={'Select ' + r.what.title} checked={!!pick[g.key]}
             onChange={e => toggle(g.key, e.target.checked)} />}
           chips={multi && (
             <span title={g.runs.length + ' runs of this ' + (peer ? 'PR/MR' : 'branch') + '; the newest one’s findings are shown'}>
@@ -210,10 +210,10 @@ export function ReviewsList({ onInbox }: { onInbox: (n: number) => void }) {
             {groups.length === 0 && (
               <p style={{ ...DIM, padding: 'var(--ink-space-4)' }}>
                 {hits ? 'No review ' + (repo === 'all' ? '' : 'of this repository ') + 'matches “' + query.trim() + '”.'
-                  : data.reviews.length ? 'No reviews of this repository yet.' : 'No reviews yet. Start one with New Review.'}
+                  : data.reviews.length ? 'No reviews of this repository yet.' : PHONE_RO ? 'No reviews yet.' : 'No reviews yet. Start one with New Review.'}
               </p>
             )}
-            {groups.length > 0 && (
+            {!PHONE_RO && groups.length > 0 && (
               <PickHead label="Select every review shown" all={picked.length === keys.length} some={picked.length > 0}
                 onToggle={on => { setPick(on ? Object.fromEntries(keys.map(k => [k, true as const])) : {}); setConfirming(false) }}>
                 {picked.length

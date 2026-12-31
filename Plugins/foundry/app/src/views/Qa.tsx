@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Badge, Banner, Button, Card, EmptyState, LevelBadge, Mono, PageHeader, Panel, Progress, Stack, type Level, type Tone } from '@ink/react'
-import { api, apiImage } from '../api'
+import { api, apiImage, PHONE_RO } from '../api'
 import { usePoll, when } from '../lib'
 import { go } from '../router'
+import { NotOnPhone } from './NotOnPhone'
 
 /** The QA runs, read only. The shapes are those of scripts/counsel_core/qa_runs.py. Everything a run says is data and
  *  is drawn as plain text. */
@@ -58,6 +59,7 @@ const toRun = (id: string) => go('#/implement/qa/' + encodeURIComponent(id))
 
 /** The list of QA runs, or one run, by the route's rest after `qa`. */
 export function Qa({ rest }: { rest: string[] }) {
+  if (PHONE_RO) return <NotOnPhone title="QA runs" />  // no read-only phone is given the QA routes
   return rest[0] ? <QaRun id={rest[0]} /> : <QaList />
 }
 

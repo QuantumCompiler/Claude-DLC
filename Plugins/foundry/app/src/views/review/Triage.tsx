@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Badge, Button, Panel, Segmented, Stack, TextArea, type Tone } from '@ink/react'
+import { PHONE_RO } from '../../api'
 import { AttachField } from '../../components/AttachField'
 import { CommentSettings } from './CommentSettings'
 import { DIM, ERR, LABEL, SPACER, VERDICT_LABELS, type Save } from './shared'
@@ -50,6 +51,17 @@ export function TriagePanel({ r, x, t, locked, save }: { r: Review; x: Finding; 
   useEffect(() => () => clearTimeout(timer.current), [])
 
   const label = typed ? 'Your comment' : 'Context for Claude'
+  // Look only: what you wrote is read; the title line already shows your verdict and whether it is in the review.
+  if (PHONE_RO) {
+    return t.note ? (
+      <Panel>
+        <Stack gap={2}>
+          <div style={LABEL}>{label}</div>
+          <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{t.note}</div>
+        </Stack>
+      </Panel>
+    ) : null
+  }
   return (
     <Panel>
       <Stack gap={3}>

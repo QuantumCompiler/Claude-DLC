@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.50.0
+
+- A look-only phone is no longer shown controls that change something: installing, New review, Run again, Delete, deciding findings, generating a report, posting, the Inbox's buttons, and making or changing routines, skills and policies. Settings show their values as text. The Mac, and a phone set to **Look and change**, are as before.
+- A page a look-only phone can't use says "Not available on your phone." in one line: Create, New review, New routine and QA runs, and in Orchestra's hub the Store and Automation.
+- The phone's port (8378) goes to the newest running version: a newer server asks an older one to close its phone listener, and the older one goes on serving the rest. A server from before 0.50.0 cannot be asked and keeps the port until its session ends.
+
 ## 0.49.0
 
 - `qa tests run all` runs every saved test on one build and one simulator. Each starts clean (the app reinstalled, the keychain and privacy answers reset) and has a time limit (`[limits] test_seconds`, default 180); one that hangs or breaks does not stop the others. Consent is asked once, before anything is built.

@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Banner, ActionBar, PageHeader, Stack } from '@ink/react'
-import { api, apiPost, postEvent } from '../api'
+import { api, apiPost, PHONE_RO, postEvent } from '../api'
 import { go } from '../router'
+import { NotOnPhone } from './NotOnPhone'
 import { ChecklistCard, ChoicesCard, Ended, ProposalCard, StartCard, Thinking } from './create/Cards'
 import { Composer } from './create/Composer'
 import { Message } from './create/Message'
@@ -32,6 +33,8 @@ export function Create({ chat, setChat }: { chat: Chat | null | undefined; setCh
   }, [chat])
 
   useEffect(() => { document.getElementById('reply')?.focus() }, [])
+
+  if (PHONE_RO) return <NotOnPhone title="Create" />  // the chat only makes and changes things
 
   const ended = !chat || !!chat.saved || !!chat.closed
   if (chat && chat.checklist) {

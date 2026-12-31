@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Badge, Banner, Button, Card, Code, Markdown, Mono, Segmented, Stack, type Tone } from '@ink/react'
-import { api, apiPost, postEvent } from '../../api'
+import { api, apiPost, PHONE_RO, postEvent } from '../../api'
 import { shortPath, when } from '../../lib'
 import { Snippet } from './Snippet'
 import { canPost, DECISION_LABELS, DIM, ERR, isHttp, OutLink, SPACER } from './shared'
@@ -199,7 +199,7 @@ function BundleView({ r, b, hist, viewing, onView, onClose, checking, checkMsg, 
           <span style={SPACER} />
           {b.kind === 'post' && isHttp(b.url) && <OutLink href={b.url}>{'Open on ' + (b.forge === 'gitlab' ? 'GitLab' : 'GitHub')}</OutLink>}
         </Stack>
-        {latest && b.fresh === false && <Banner tone="warn">Your choices changed since this report. Generate a fresh report above to include them.</Banner>}
+        {!PHONE_RO && latest && b.fresh === false && <Banner tone="warn">Your choices changed since this report. Generate a fresh report above to include them.</Banner>}
         {b.kind === 'post' && b.legacy && <span style={DIM}>Posted before reports were kept: what went out, as recorded then.</span>}
         {b.kind === 'report' && b.exports && b.exports.length > 0 && (
           <>
@@ -218,13 +218,13 @@ function BundleView({ r, b, hist, viewing, onView, onClose, checking, checkMsg, 
             <>
               <span style={SPACER} />
               <span style={DIM}>{checkMsg || (b.replies_at ? 'Replies checked ' + when(b.replies_at) : 'Replies not checked yet')}</span>
-              <Button disabled={checking} busy={checking} onClick={onCheck}>{checking ? 'Checking…' : 'Check for replies'}</Button>
+              {!PHONE_RO && <Button disabled={checking} busy={checking} onClick={onCheck}>{checking ? 'Checking…' : 'Check for replies'}</Button>}
             </>
           )}
         </Stack>
         <SummarySec b={b} />
         {b.threads.map((t, i) => <ThreadSec key={i} t={t} b={b} />)}
-        {latest && <Actions r={r} g={b} hist={hist} onExport={onExport} />}
+        {!PHONE_RO && latest && <Actions r={r} g={b} hist={hist} onExport={onExport} />}
       </Stack>
     </div>
   )
@@ -287,7 +287,7 @@ export function HistoryCard({ r }: { r: Review }) {
   // Replies come from the PR/MR: check once when the page opens, if not checked in the last 10 minutes.
   useEffect(() => {
     const lastCheck = hist.posts.reduce((a, p) => Math.max(a, p.replies_at || 0), 0)
-    if (hist.posts.length && !repliesChecked[r.run_id] && Date.now() / 1000 - lastCheck > 600) {
+    if (!PHONE_RO && hist.posts.length && !repliesChecked[r.run_id] && Date.now() / 1000 - lastCheck > 600) {
       repliesChecked[r.run_id] = true
       checkReplies()
     }

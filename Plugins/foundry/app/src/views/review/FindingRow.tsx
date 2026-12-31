@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Icon, Mono, Segmented, Stack } from '@ink/react'
+import { PHONE_RO } from '../../api'
 import { callOf, DIM, flash, skillNames, type Save } from './shared'
 import { ContextSection, EvidenceSection, FixSection } from './Sections'
 import { Marks, TriagePanel } from './Triage'
@@ -66,7 +67,7 @@ export function FindingRow({ r, x, tri, save, auto }: { r: Review; x: Finding; t
             <strong>{x.title}</strong>
             <Marks t={t} />
             <span style={{ flex: 1 }} />
-            <AddToggle x={x} t={t} save={save} />
+            {!PHONE_RO && <AddToggle x={x} t={t} save={save} />}
           </Stack>
           <div style={DIM}><Mono>{where}</Mono>{' · ' + skillNames(x) + (x.in_diff === false ? ' · outside the changed lines' : '')}</div>
         </div>
@@ -74,7 +75,7 @@ export function FindingRow({ r, x, tri, save, auto }: { r: Review; x: Finding; t
       <div style={{ paddingTop: 'var(--ink-space-3)' }}>
         <Stack gap={3}>
           {x.blurb && <p style={{ margin: 0 }}>{x.blurb}</p>}
-          {locked && (
+          {!PHONE_RO && locked && (
             <div style={DIM}>
               {t.auto
                 ? 'Auto: Claude decides when you generate the report whether this goes in, and its spot, whether the fix goes, and its comment.'

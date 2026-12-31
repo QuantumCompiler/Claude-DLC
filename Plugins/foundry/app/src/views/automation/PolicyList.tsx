@@ -1,4 +1,5 @@
 import { Badge, Banner, Button, Card, EmptyState, Mono, Panel, Stack } from '@ink/react'
+import { PHONE_RO } from '../../api'
 import { Note } from './controls'
 import { summaryBits } from './meta'
 import type { AutoState, Policy } from './types'
@@ -81,14 +82,14 @@ export function PolicyList({ d, msg, okMsg, pick, setPick, confirming, setConfir
     <Card title="Policies" aside={
       <Stack row gap={3} align="center" wrap>
         <Note>{'Today ' + d.started_today + ' of ' + d.daily_limit + ' started' + (d.running ? ' · one running now' : '')}</Note>
-        <Button variant={confirming === 'on' ? 'secondary' : 'primary'} size="s" onClick={onNew}>New policy</Button>
+        {!PHONE_RO && <Button variant={confirming === 'on' ? 'secondary' : 'primary'} size="s" onClick={onNew}>New policy</Button>}
       </Stack>
     }>
       <Stack gap={3}>
         {msg && <Banner tone="bad">{msg}</Banner>}
         {okMsg && <Banner tone="ok">{okMsg}</Banner>}
         {!d.policies.length && <EmptyState title="No policies yet. Without one, nothing is reviewed or posted automatically." />}
-        {names.length > 0 && (
+        {!PHONE_RO && names.length > 0 && (
           <Stack row gap={3} align="center">
             <input type="checkbox" aria-label="Select every policy" style={check}
               checked={picked.length > 0 && picked.length === names.length}
@@ -105,20 +106,22 @@ export function PolicyList({ d, msg, okMsg, pick, setPick, confirming, setConfir
         )}
         {d.policies.map(p => (
           <Stack key={p.name} row gap={3} align="center" style={{ ...rule, paddingTop: 'var(--ink-space-3)' }}>
-            <input type="checkbox" aria-label={'Select ' + (p.title || p.name)} style={check} checked={!!pick[p.name]}
+            {!PHONE_RO && <input type="checkbox" aria-label={'Select ' + (p.title || p.name)} style={check} checked={!!pick[p.name]}
               onChange={e => {
                 const next = { ...pick }
                 if (e.target.checked) next[p.name] = true
                 else delete next[p.name]
                 setPick(next)
                 setConfirming(null)
-              }} />
+              }} />}
             <div style={{ flex: 1, minWidth: 0 }}>
-              <a href="#/reviews/automation" style={{ fontWeight: 'var(--ink-weight-strong)' }}
-                onClick={e => { e.preventDefault(); if (!p.problems.length) onOpen(p) }}>
-                {p.title || p.name}
-                {p.title && <> <Mono>{p.name}</Mono></>}
-              </a>
+              {PHONE_RO ? <strong>{p.title || p.name}{p.title && <> <Mono>{p.name}</Mono></>}</strong> : (
+                <a href="#/reviews/automation" style={{ fontWeight: 'var(--ink-weight-strong)' }}
+                  onClick={e => { e.preventDefault(); if (!p.problems.length) onOpen(p) }}>
+                  {p.title || p.name}
+                  {p.title && <> <Mono>{p.name}</Mono></>}
+                </a>
+              )}
               <div style={{ fontSize: 'var(--ink-text-s)', color: 'var(--ink-text-dim)' }}>
                 {p.problems.length ? 'Can’t be used: ' + p.problems.join('; ') : summaryBits(p).map((b, i) => (
                   <span key={i}>
@@ -132,7 +135,7 @@ export function PolicyList({ d, msg, okMsg, pick, setPick, confirming, setConfir
               <Stack row gap={2} align="center" wrap>
                 <Badge tone={p.mode === 'post' ? 'warn' : 'neutral'}>{p.mode === 'post' ? 'posts as you' : 'draft'}</Badge>
                 <Badge tone={p.on ? 'ok' : 'neutral'}>{p.on ? 'On' : 'Off'}</Badge>
-                <Button size="s" onClick={() => onToggle(p)}>{p.on ? 'Switch off' : 'Switch on'}</Button>
+                {!PHONE_RO && <Button size="s" onClick={() => onToggle(p)}>{p.on ? 'Switch off' : 'Switch on'}</Button>}
               </Stack>
             )}
           </Stack>

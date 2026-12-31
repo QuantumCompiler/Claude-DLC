@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Badge, Button, Card, Mono, Stack } from '@ink/react'
-import { apiPost } from '../../api'
+import { apiPost, PHONE_RO } from '../../api'
 import { shortPath, STATUS, took, when } from '../../lib'
 import { DECISION_LABELS, DIM, ERR, OutLink } from './shared'
 import type { Meta, Review } from './types'
@@ -28,7 +28,7 @@ function CloneRow({ r, onReload }: { r: Review; onReload: () => void }) {
   return (
     <Stack row gap={2} align="center" wrap>
       <Mono>{shortPath(clone.path)}</Mono>
-      {r.status !== 'running' && <Button variant="danger" size="s" disabled={busy} onClick={remove}>Delete clone</Button>}
+      {!PHONE_RO && r.status !== 'running' && <Button variant="danger" size="s" disabled={busy} onClick={remove}>Delete clone</Button>}
       {err && <span style={ERR}>{err}</span>}
     </Stack>
   )

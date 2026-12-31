@@ -1,9 +1,11 @@
 import { Button, Card } from '@ink/react'
+import { PHONE_RO } from '../../api'
 import { go } from '../../router'
 import type { StarterAnswer } from './types'
 
 /** Offered while no review skill can run: installs the missing ones, or the default routine, from the Store. */
 export function Starter({ starter, primary = true }: { starter: StarterAnswer; primary?: boolean }) {
+  if (PHONE_RO) return null  // installing is done on the Mac
   const missing = starter.missing || []
   const note = starter.why
     + (missing.length ? ' They install in one step' : ' The default routine brings the ten general review skills (bugs, security, missing tests and seven more) in one install')

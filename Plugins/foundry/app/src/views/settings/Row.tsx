@@ -23,19 +23,29 @@ function TextControl({ label, value, maxLength, disabled, onCommit }: {
 }
 
 /** One setting: its label and control, then what state it is in and, when set, a way back to the default. */
-export function Row({ row, value, changed, resetting, disabled, flash, onEdit, onReset }: {
+export function Row({ row, value, changed, resetting, disabled, readOnly, flash, onEdit, onReset }: {
   row: SettingRow
   value: string
   changed: boolean
   resetting: boolean
   disabled: boolean
+  /** The value as text, with no control: a look-only phone. */
+  readOnly?: boolean
   flash: boolean
   onEdit: (text: string) => void
   onReset: () => void
 }) {
   const label = S_LABELS[row.key] || row.key
   let control
-  if (row.kind === 'list' || row.kind === 'text') {
+  if (readOnly) {
+    const said = (row.labels || {})[value] || (S_KEY_LABELS[row.key] || {})[value] || S_OPTIONS[value] || value || 'none'
+    control = (
+      <Stack gap={1}>
+        <span style={{ fontSize: 'var(--ink-text-s)', fontWeight: 'var(--ink-weight-strong)' }}>{label}</span>
+        <span style={{ overflowWrap: 'anywhere' }}>{said}</span>
+      </Stack>
+    )
+  } else if (row.kind === 'list' || row.kind === 'text') {
     control = <TextControl label={label} value={value} maxLength={row.kind === 'text' ? 200 : undefined} disabled={disabled} onCommit={onEdit} />
   } else {
     const opts = (row.options ?? []).slice()
@@ -62,7 +72,7 @@ export function Row({ row, value, changed, resetting, disabled, flash, onEdit, o
           : changed ? <Badge tone="accent">changed, not saved</Badge>
           : row.set ? <Badge tone="info">set in settings.toml</Badge>
           : <Badge>default</Badge>}
-        {row.set && !resetting && <Button size="s" variant="quiet" disabled={disabled} onClick={onReset}>Reset to default</Button>}
+        {!readOnly && row.set && !resetting && <Button size="s" variant="quiet" disabled={disabled} onClick={onReset}>Reset to default</Button>}
       </Stack>
     </div>
   )

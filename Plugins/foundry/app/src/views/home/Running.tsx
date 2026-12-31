@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Badge, Banner, Button, Card, Grid, LinkCard, Mono, Progress, Section, type RunRow } from '@ink/react'
-import { PHONE } from '../../api'
+import { PHONE, PHONE_RO } from '../../api'
 import { runHash } from '../Builds'
 import { progressPct, progressText, useSessionState, when, whenIso } from '../../lib'
 import { go } from '../../router'
@@ -61,7 +61,7 @@ export function Running({ rows, builds = [], error, newPrimary }: { rows: Runnin
       {/* In their own row, which wraps: "New implementation" and "New review" side by side do not fit a phone's width. */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--ink-space-2)' }}>
         {!PHONE && <Button icon="plus" onClick={() => go('#/implement/new')}>New implementation</Button>}
-        <Button variant={newPrimary ? 'primary' : 'secondary'} icon="plus" onClick={() => go('#/reviews/new')}>New review</Button>
+        {!PHONE_RO && <Button variant={newPrimary ? 'primary' : 'secondary'} icon="plus" onClick={() => go('#/reviews/new')}>New review</Button>}
       </div>
       {error && <Banner tone="bad">{'Could not read the reviews: ' + error}</Banner>}
       {starting && (
