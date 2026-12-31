@@ -23,6 +23,7 @@ MOST_KNOWN, LONGEST = 12, 40
 MOST_STEPS = 60  # a way holds the driver's steps, a criterion's own and a tap of the exploration
 KEPT_RESULTS = 10
 PASSED = 'the screen was reached and showed its known elements'
+OLD = 'test out of date?'
 NAME = re.compile(r'[A-Za-z0-9_-]+')
 # the files a removal moves, by their names in its folder
 CRITERIA, SCREENS = 'replay', 'screens'
@@ -188,6 +189,29 @@ def screen_tests(root, ticket) -> dict | None:
     return read_screens(file) if os.path.lexists(file) else None
 
 
+def _gone(read: dict, sel) -> bool:
+    """Whether what `sel` names is not on the screen."""
+    return bool(sel) and verdict.match(read, sel)[0] in ('absent', 'offscreen')
+
+
+def not_found(run_plan: dict, trace: dict) -> bool:
+    """Whether an attempt missed something the test names: the target of a step, what says it started where it should,
+    or the screen of the result."""
+    if any(s.get('done') is not True and _gone(s.get('read') or {}, verdict.target(s['step']))
+           for s in trace.get('steps') or []):
+        return True
+    for reads, observations in ((trace.get('before'), run_plan.get('start')),
+                                (trace.get('after'), [run_plan.get('screen')])):
+        if reads and any(_gone(reads[-1], (o or {}).get('visible')) for o in observations or []):
+            return True
+    return False
+
+
+def ask_if_old(out: dict, missing: bool) -> None:
+    if missing and out['verdict'] == verdict.UNSURE:
+        out['reason'] = f'{out["reason"]}; {OLD}'
+
+
 def _walk_once(run, bundle: str, cfg, test: dict, shot: Path) -> tuple:
     observe.first_screen(run, bundle, cfg)
     device = run.axe()
@@ -195,7 +219,8 @@ def _walk_once(run, bundle: str, cfg, test: dict, shot: Path) -> tuple:
         read = observe.read(device, {'go': [step]}, True, 0, shot, [])
         problem = observe.perform(device, step, read)  # every tap goes through `purchase.tap`
         if problem:
-            return verdict.UNSURE, f'the screen could not be reached: {problem}'
+            old = f'; {OLD}' if _gone(read, verdict.target(step)) else ''
+            return verdict.UNSURE, f'the screen could not be reached: {problem}{old}'
         time.sleep(observe.SETTLE)
         if not run.on_device(sim.alive, bundle):
             return verdict.FAIL, 'the app ended on the way'
@@ -207,14 +232,12 @@ def _walk_once(run, bundle: str, cfg, test: dict, shot: Path) -> tuple:
     if not missing:
         return verdict.PASS, PASSED
     said = ', '.join(f'{kind} {label!r}' for kind, label in missing)
-    # without its heading, or with none to tell by, it may be another screen: nothing is proven
-    if any(kind == 'Heading' for kind, _ in missing) or not any(kind == 'Heading' for kind, _ in test['known']):
-        return verdict.UNSURE, f'the screen was not seen to be reached: it does not show {said}'
-    return verdict.FAIL, f'the screen does not show {said}'
+    # what is not found by name proves nothing either way: the screen may have changed on purpose
+    return verdict.UNSURE, f'the screen does not show {said}; {OLD}'
 
 
 def walk(run, bundle: str, cfg, test: dict, shot: Path) -> tuple:
-    """`(verdict, reason)` of one screen test. A fail has to happen twice."""
+    """`(verdict, reason)` of one screen test. It fails only when the app ends, and that has to happen twice."""
     first = _walk_once(run, bundle, cfg, test, shot)
     if first[0] != verdict.FAIL:
         return first
@@ -245,6 +268,22 @@ def results(root: Path, key: str) -> list:
     return [r for r in data if isinstance(r, dict)] if isinstance(data, list) else []
 
 
+def last_passes(root: Path, key: str) -> dict:
+    """When the ticket, each criterion (by its words) and each screen (by its name) last passed: `{when, commit}`.
+    Kept apart from the last results, so that it does not drop off them."""
+    try:
+        data = json.loads((_folder(root, 'results') / f'{key}.passed.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        data = {}
+    data = data if isinstance(data, dict) else {}
+    found = {'ticket': data.get('ticket') if isinstance(data.get('ticket'), dict) else None}
+    for kind in ('criteria', 'screens'):
+        entries = data.get(kind) if isinstance(data.get(kind), dict) else {}
+        found[kind] = {k: v for k, v in entries.items() if isinstance(v, dict)
+                       and all(isinstance(v.get(x), str) for x in ('when', 'commit'))}
+    return found
+
+
 def note(result: dict, root, ticket) -> None:
     """Adds what a run or a replay said to the ticket's last results."""
     root = Path(root).resolve()
@@ -253,6 +292,12 @@ def note(result: dict, root, ticket) -> None:
              'status': result['status'], **counts(result['criteria']),
              'screens': counts(result['screens']) if result.get('screens') else None}
     replay._write(_folder(root, 'results') / f'{key}.json', [entry, *results(root, key)][:KEPT_RESULTS])
+    passed, stamp = last_passes(root, key), {'when': entry['when'], 'commit': entry['commit']}
+    if entry['status'] == verdict.PASS:
+        passed['ticket'] = stamp
+    for kind, name, entries in (('criteria', 'text', result['criteria']), ('screens', 'screen', result.get('screens'))):
+        passed[kind] |= {e[name]: stamp for e in entries or [] if e['verdict'] == verdict.PASS and e.get(name)}
+    replay._write(_folder(root, 'results') / f'{key}.passed.json', passed)
 
 
 # --- the commands
@@ -378,29 +423,27 @@ def _ticket_of(root: Path, key: str, given) -> str | None:
 
 def run(project, ticket, commit: str = 'HEAD', config_file=None, out=None, allow_network: bool = False,
         asked: bool = False) -> dict:
-    """The saved tests of one ticket, or of `all`, one after another: each as `replay` does it, then its screen tests."""
-    from . import session  # which saves through this module
+    """The saved tests of one ticket, as `replay` does it and then its screen tests; or of `all`, on one build
+    (`suite`)."""
+    from . import session, suite  # which save and read through this module
+    if str(ticket) == 'all':
+        return suite.run_all(project, commit, config_file, out, allow_network, asked)
     root = _root(project)
-    names = _names(root)
-    every = str(ticket) == 'all'
-    keys = names if every else [key_of(root, ticket)]
-    if not keys or any(k not in names for k in keys):
-        raise QaError('there are no saved tests in this project' if every else NO_TESTS)
-    done = []
-    for key in keys:
-        one = _ticket_of(root, key, None if every else ticket)
-        if one is None:
-            done.append({'ticket': key, 'status': verdict.UNSURE, 'reason': "the ticket's file is not known: run `qa "
-                         'tests run <the ticket\'s file>`', 'criteria': None, 'screens': None, 'report': None})
-            continue
-        result = session.rerun(project, one, commit, config_file, Path(out) / key if out and every else out,
-                               allow_network, asked, screens=True)
-        if result['status'] == 'ask':
-            return result
-        done.append({'ticket': key, 'status': result['status'], 'reason': result['reason'],
-                     'criteria': counts(result['criteria']),
-                     'screens': counts(result['screens']) if result.get('screens') else None,
-                     'report': result['report']})
-    failed = any(d['status'] == verdict.FAIL or (d['screens'] or {}).get('fail') for d in done)
-    passed = all(d['status'] == verdict.PASS for d in done)
-    return {'status': verdict.FAIL if failed else verdict.PASS if passed else verdict.UNSURE, 'tickets': done}
+    key = key_of(root, ticket)
+    if key not in _names(root):
+        raise QaError(NO_TESTS)
+    one = _ticket_of(root, key, ticket)
+    if one is None:
+        raise QaError("the ticket's file is not known: run `qa tests run <the ticket's file>`")
+    result = session.rerun(project, one, commit, config_file, out, allow_network, asked, screens=True)
+    if result['status'] == 'ask':
+        return result
+    screens = counts(result['screens']) if result.get('screens') else None
+    status = result['status']
+    if screens and screens['fail']:
+        status = verdict.FAIL
+    elif screens and screens['could_not_check'] and status == verdict.PASS:
+        status = verdict.UNSURE
+    return {'status': status, 'tickets': [{'ticket': key, 'status': result['status'], 'reason': result['reason'],
+                                           'criteria': counts(result['criteria']), 'screens': screens,
+                                           'report': result['report']}]}

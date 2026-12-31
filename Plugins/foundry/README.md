@@ -442,7 +442,7 @@ why, the commit it was saved at and its last results.
 
 ```bash
 python3 scripts/qa.py tests --project <folder>                       # the list
-python3 scripts/qa.py tests run <ticket|all> --project <folder>      # run again, with no model, one after another
+python3 scripts/qa.py tests run <ticket|all> --project <folder>      # run again, with no model
 python3 scripts/qa.py tests remove <ticket> --project <folder>       # asks first (--asked is the yes)
 python3 scripts/qa.py tests back <ticket> --project <folder>         # the version before; --screens for screen tests
 ```
@@ -456,8 +456,19 @@ be reached and showed its known elements; it is never a criterion passed. A scre
 tabs and links, by label only, at most 12: no value of any element, and no label with a digit, `@` or a comma or over
 40 characters. No way is saved with a tap at a position, typing, or a button that may delete, send, pay or sign in or
 out. Each tap goes through the purchase rule, and a test file holds no allowance, launch argument or environment. A
-fail is a crash, or the heading there and another known element gone, both of two times; anything less sure is
-**could not check**.
+screen test fails only when the app ends, both of two times.
+
+**Out of date.** In a saved test, criterion or screen, a button, field or element that is not found by name is never a
+pass: a step or a screen that misses it is **could not check**, with "test out of date?".
+
+**Run them all.** `tests run all` builds once and makes one simulator for every saved criterion and screen test of the
+project. Before each, the app is ended, its privacy answers and the simulator's keychain are reset, and it is
+uninstalled and installed again; what it keeps on a server stays. Each has a time limit (`[limits] test_seconds`,
+default 180): one that runs over it is **could not check**, a new simulator replaces the one it may have left stuck,
+and the others go on. A stop ends everything, as does a system purchase sheet. The yes to building and to an app's
+network use is asked once, before anything is built. One `report.md` and `result.json` say what broke since each test
+last passed: what newly fails, what passed before and cannot be checked now, and for each test its result, when and at
+which commit it last passed.
 
 `scripts/qa.py` builds a commit in a clone outside the project, makes a simulator of its own, installs and launches the
 app, and deletes both afterwards. Only `run` calls a model.

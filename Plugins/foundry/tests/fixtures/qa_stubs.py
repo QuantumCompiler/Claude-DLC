@@ -136,6 +136,12 @@ def simctl(sub, rest):
             fail('install')
         with state() as s:
             s['installed'].append(bundle)
+    elif sub == 'uninstall':
+        with state() as s:
+            s['installed'] = [b for b in s['installed'] if b != rest[1]]
+            s['running'] = [b for b in s['running'] if b != rest[1]]
+    elif sub in ('keychain', 'privacy'):
+        pass
     elif sub == 'launch':
         bundle = rest[1]
         if bundle != CHECK:
