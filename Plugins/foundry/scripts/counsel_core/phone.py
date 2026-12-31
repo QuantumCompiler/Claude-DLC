@@ -30,7 +30,13 @@ READS = frozenset({
     '/api/review/markdown', '/api/review/preview', '/api/starter', '/api/routines', '/api/routine',
     '/api/skill', '/api/settings', '/api/inbox', '/api/auto', '/api/store', '/api/store/item', '/api/create/kinds', '/api/projects',
     '/api/implementations', '/api/implementation', '/api/builds', '/api/build', '/api/library',
+    # The saved QA tests: project names and folders, criteria, steps (a secret field's typed value is hidden),
+    # results, and the last screenshot of the app under test.
+    '/api/tests', '/api/tests/shot',
 })
+# The changes to saved tests build and run code, move files or write into a project: never from a phone.
+TESTS_CHANGES = frozenset({'/api/tests/run', '/api/tests/remove', '/api/tests/back', '/api/tests/save',
+                           '/api/tests/use'})
 REFUSED = 'Read only on your phone: do this on your Mac.'
 # Never from a phone, even when it may change things: the Git tokens, the app's own channels with the mod
 # and between servers, and the Phone settings (so a phone can't widen or keep its own access).
@@ -73,6 +79,8 @@ def allowed(method: str, path: str, may_write: bool) -> str | None:
     """None when a phone may make this request; otherwise what to tell it."""
     if path in NEVER or path.startswith(NEVER_UNDER):
         return SECRET
+    if path in TESTS_CHANGES:  # at both levels: look only and look and change
+        return REFUSED
     if may_write:
         return None
     return None if method == 'GET' and path in READS else REFUSED

@@ -5,6 +5,7 @@ import { progressPct, progressText, usePoll } from '../../lib'
 import { FindingsCard } from './FindingsCard'
 import { Head } from './Head'
 import { FinishCard, HistoryCard, OthersCard } from './next'
+import { NotReadCard } from './NotReadCard'
 import { PlanCard } from './PlanCard'
 import { DIM, hidden } from './shared'
 import type { Review } from './types'
@@ -53,6 +54,7 @@ function Body({ r, findingId, onShown, onReload }: { r: Review; findingId?: stri
       {r.plan && <PlanCard plan={r.plan} />}
       {r.status === 'done' && (
         <>
+          <NotReadCard r={r} />
           <FindingsCard r={r} findingId={findingId} onShown={onShown} onChange={() => setChanges(n => n + 1)} />
           <FinishCard r={r} changes={changes} onReload={onReload} />
         </>

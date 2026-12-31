@@ -11,6 +11,8 @@ export type ListedRun = RunListed & {
   inputs: { mode?: string; target?: string; routine?: string }
   phase?: string
   reviewers?: { done: number; total: number }
+  /** Changed files no reviewer read. */
+  not_read?: number
 }
 
 export interface ReviewsData {

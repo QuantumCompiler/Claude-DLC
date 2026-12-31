@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from counsel_core import catalog, paths, change, comments, create, findings, kinds, report, routines, runs, safegit, settings  # noqa: E402
+from counsel_core import catalog, paths, change, comments, coverage, create, findings, kinds, report, routines, runs, safegit, settings  # noqa: E402
 
 COMMANDS = {}
 # What a Claude Code run of its own (an automatic, gate or MCP review: COUNSEL_AUTO) may call. It reads other
@@ -135,7 +135,11 @@ def cmd_phase(a):
 @command('state')
 def cmd_state(a):
     from counsel_core import inbox, phone
-    return runs.state_for(a.cwd, latest=a.latest) | {'waiting': inbox.count(), 'phone': phone.wanted()[0]}
+    s = runs.state_for(a.cwd, latest=a.latest)
+    if s.get('phase') == 'done' and s.get('run_id'):  # for the finished review's notification
+        n = len(coverage.of(runs.runs_dir() / s['run_id']))
+        s |= {'not_read': n} if n else {}
+    return s | {'waiting': inbox.count(), 'phone': phone.wanted()[0]}
 
 
 @command('info')
@@ -151,9 +155,17 @@ def cmd_status(a):
     from counsel_core import archive
     d = runs.run_dir(a.run)
     st = runs.load_state(a.run)
-    return {'run_id': a.run, 'phase': st.get('phase'), 'reviewers': st.get('reviewers'), 'counts': st.get('counts'),
-            'started_at': st.get('started_at'), 'error': st.get('error'), 'inputs': st.get('inputs'),
-            'run_dir': str(d), 'done': st.get('phase') == 'done'}
+    return {'run_id': a.run, **_not_read(d), 'phase': st.get('phase'), 'reviewers': st.get('reviewers'),
+            'counts': st.get('counts'), 'started_at': st.get('started_at'), 'error': st.get('error'),
+            'inputs': st.get('inputs'), 'run_dir': str(d), 'done': st.get('phase') == 'done'}
+
+
+def _not_read(d) -> dict:
+    """What is said with a review's results when changed files were not read; {} when all were."""
+    unread = coverage.of(d)
+    if not unread:
+        return {}
+    return {'not_read': coverage.headline(len(unread), coverage.total(d)), 'unread': unread}
 
 
 @command('check')
@@ -163,13 +175,17 @@ def cmd_check(a):
         min_level = routines.load(state['inputs']['routine'])['min_level']
     out = findings.check(runs.run_dir(a.run), min_level)
     runs.set_counts(a.run, out['counts'])
-    return {'counts': out['counts'], 'kept': len(out['findings']), 'rejected': out['rejected']}
+    return {**_not_read(runs.run_dir(a.run)), 'counts': out['counts'], 'kept': len(out['findings']),
+            'rejected': out['rejected']}
 
 
 @command('findings')
 def cmd_findings(a):
-    f = runs.run_dir(a.run) / 'findings.json'
-    return json.loads(f.read_text()) if f.exists() else {'findings': [], 'rejected': [], 'counts': None}
+    d = runs.run_dir(a.run)
+    f = d / 'findings.json'
+    if not f.exists():
+        return {'findings': [], 'rejected': [], 'counts': None}
+    return {**_not_read(d), **json.loads(f.read_text())}
 
 
 @command('render')

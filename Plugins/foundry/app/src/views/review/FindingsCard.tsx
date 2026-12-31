@@ -60,7 +60,7 @@ export function FindingsCard({ r, findingId, onChange, onShown }: { r: Review; f
             {!PHONE_RO && <a href="#" onClick={e => { e.preventDefault(); const n = document.getElementById('finish-card'); if (n) { n.scrollIntoView({ behavior: 'smooth', block: 'start' }); flash(n) } }}>Generate report ↓</a>}
           </div>
         )}
-        {!shown.length && <span style={DIM}>{r.findings.length ? 'Every level is hidden.' : 'No findings. Nice.'}</span>}
+        {!shown.length && <span style={DIM}>{r.findings.length ? 'Every level is hidden.' : r.unread?.length ? 'No findings in the files read.' : 'No findings. Nice.'}</span>}
         <div>
           {shown.map(x => <FindingRow key={x.id} r={r} x={x} tri={tri} save={save} auto={!!findingId && x.id === findingId} />)}
         </div>

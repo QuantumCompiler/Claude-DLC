@@ -20,13 +20,15 @@ How to work:
 4. For each skill you run, list the files it should focus on (paths as in `change.json`). A reviewer may still read other files to investigate.
 5. Every skill in the pool appears exactly once: in `run` or in `skipped`, with a short reason a person would accept ("no manifest or lock file changed").
 6. When code changed, run at least `bugs`. When the change is only docs or comments, it is fine to run only `project-rules` or nothing.
+7. Every file in `change.json` is in at least one `run` entry's `files`, or in `left_out` with the reason no reviewer gets it ("generated file", "translation strings only"). This is bookkeeping: don't give a reviewer more files than it should focus on to shorten `left_out`. The review names every file no reviewer read.
 
 Write the plan, and nothing else, to `<run_dir>/plan.json`:
 
 ```json
 {
   "run": [{"skill": "security", "files": ["src/api/auth/middleware.ts"], "why": "changes the auth guard"}],
-  "skipped": [{"skill": "dependencies", "why": "no manifest or lock file changed"}]
+  "skipped": [{"skill": "dependencies", "why": "no manifest or lock file changed"}],
+  "left_out": [{"files": ["src/api/client.gen.ts"], "why": "generated from the schema"}]
 }
 ```
 

@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.53.0
+
+- **Save to project** (on the Tests page) and `qa tests save <ticket>|all` write the saved tests into `qa-tests/` in the project (`[tests] folder` in `qa.toml`). Each file is shown first, nothing is committed, and a file that is not Foundry's is never written over.
+- A clone lists and runs the project's tests. A project's file is data from outside, marked **from the project** until it has run. When yours and the project's differ, both are shown and you say which counts (`qa tests use`).
+- A test that types into a field for a secret, or holds a value the app is built or launched with, is held back.
+
+## 0.52.0
+
+- A **Tests** tab under Implement: every project's saved tests, each ticket's criterion and screen tests with the saved commit, the last result, what was left out and why, the steps in plain words and the last screenshot.
+- **Run** and **Run all** replay the tests (no model, no cost), one run at a time, asking first whatever `qa tests run` asks. **Remove** asks, and what is removed can be brought back.
+- On a phone the page only looks, at both levels.
+
+## 0.51.0
+
+- A review names the changed files no reviewer read, each with the reason: in the report, on the review's page, in what `counsel.py` and the MCP tools print, and in the comment posted to a PR/MR (folded when long; past the forge's size limit the rest are counted). "No findings" then says it is about the files read.
+- The hunter says why it gives a file to no reviewer (`left_out` in its plan). A file in neither list, or whose reviewers did not finish, counts as not read. No more files are given to reviewers than before.
+- `counsel_review` with no `routine` uses the project's own routine when the project has a default among them or only one, and says which routine it used and why: for your branch, and for a PR/MR whose repository is the one in `folder`.
+- `counsel_review` given a PR/MR number and your local copy in `folder` reviews it from that copy. Before, a number was refused for want of a link.
+- An automatic review never approves when files were not read, whatever its policy says: it comments, and says why. A request for changes stays.
+- The Reviews list and the finished review's notification say how many files were not read.
+
 ## 0.50.0
 
 - A look-only phone is no longer shown controls that change something: installing, New review, Run again, Delete, deciding findings, generating a report, posting, the Inbox's buttons, and making or changing routines, skills and policies. Settings show their values as text. The Mac, and a phone set to **Look and change**, are as before.

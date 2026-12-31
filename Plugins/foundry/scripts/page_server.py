@@ -789,6 +789,35 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             except OSError as exc:
                 return self._json(400, {'error': str(exc)})
 
+        def _tests_shot(self, q: dict) -> None:
+            from counsel_core import qa_tests
+            one = lambda k: (q.get(k) or [''])[0]
+            try:
+                return self._send(200, qa_tests.shot(one('project'), one('ticket')), 'image/png')
+            except Exception as exc:  # no such project or ticket, or no screenshot
+                return self._json(404, {'error': str(exc)})
+
+        def _tests_change(self, path: str, body) -> None:
+            """The changes to saved tests: a project id and a ticket's name, never a path."""
+            from counsel_core import qa_tests
+            if not (isinstance(body, dict) and isinstance(body.get('project'), str)
+                    and isinstance(body.get('ticket'), str)):
+                return self._json(400, {'error': 'expected {"project": "<id>", "ticket": "<name>"}'})
+            project, ticket = body['project'], body['ticket']
+            if path == '/api/tests/run':
+                if preview:  # it needs no token link, so it must not be able to build and run code
+                    return self._json(403, {'error': 'a preview server can’t run tests: use /foundry:info open'})
+                return self._answer(qa_tests.run, project, ticket, body.get('yes') or [])
+            if path == '/api/tests/save':
+                if preview:  # it writes into a project
+                    return self._json(403, {'error': 'a preview server can’t save tests: use /foundry:info open'})
+                return self._answer(qa_tests.save, project, ticket, body.get('yes') is True, body.get('seen'))
+            if path == '/api/tests/use':
+                return self._answer(qa_tests.use, project, ticket, body.get('copy'))
+            if path == '/api/tests/remove':
+                return self._answer(qa_tests.remove, project, ticket, body.get('yes') is True)
+            return self._answer(qa_tests.back, project, ticket)
+
         def _body(self):
             n = int(self.headers.get('Content-Length') or 0)
             if n > MAX_BODY:
@@ -851,6 +880,11 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 return self._answer(builds.library, cwd, (q.get('project') or [''])[0])
             if u.path in ('/api/qa/runs', '/api/qa/run', '/api/qa/shot'):  # QA runs, read only
                 return self._qa(u.path, q)
+            if u.path == '/api/tests':
+                from counsel_core import qa_tests
+                return self._answer(qa_tests.projects)
+            if u.path == '/api/tests/shot':
+                return self._tests_shot(q)
             if u.path == '/api/reviews':
                 from counsel_core import archive
                 return self._answer(archive.listing, cwd, (q.get('project') or [''])[0])
@@ -975,6 +1009,8 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 body = self._body()
             except ValueError as exc:
                 return self._json(400, {'error': str(exc)})
+            if path in phone.TESTS_CHANGES:
+                return self._tests_change(path, body)
             if path == '/mod/state':
                 if not isinstance(body, dict):
                     return self._json(400, {'error': 'state must be an object'})

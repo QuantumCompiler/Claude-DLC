@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The QA command line: `run` (a ticket's criteria, with a model to plan, drive and look), `replay` (what a good run
-saved, again), `tests` (every saved test of a project: list, run, remove, back), `export` (a replay file as an XCUITest
+saved, again), `tests` (every saved test of a project: list, run, remove, back, save into the project, use), `export` (a replay file as an XCUITest
 file), `allow`, `check`, `smoke`, `verify` and `cleanup`. Only `run` calls a model; verdicts are always plain code."""
 from __future__ import annotations
 
@@ -24,14 +24,15 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog='qa.py', description='Build an iOS app and try it in a simulator of its own.')
     sub = parser.add_subparsers(dest='command', required=True, metavar='{run,replay,tests,export,allow,check,smoke,verify,cleanup}')
     t = sub.add_parser('tests', help="a project's saved tests: list them, run them, remove one or step back")
-    t.add_argument('action', nargs='?', choices=('list', 'run', 'remove', 'back'), default='list')
-    t.add_argument('ticket', nargs='?', help='a ticket number, a name from the list or a file; `run` takes `all`')
+    t.add_argument('action', nargs='?', choices=('list', 'run', 'remove', 'back', 'save', 'use'), default='list')
+    t.add_argument('ticket', nargs='?', help='a ticket number, a name from the list or a file; `run` and `save` take `all`')
+    t.add_argument('--copy', choices=('mine', 'project'), help='use: which of two differing copies counts')
     t.add_argument('--project', required=True)
     t.add_argument('--commit', default='HEAD')
     t.add_argument('--config', help='a qa.toml other than the project\'s')
     t.add_argument('--out', help='run: where the reports go')
     t.add_argument('--allow-network', action='store_true', help='the user said yes to an app that uses the network')
-    t.add_argument('--asked', action='store_true', help='the user said yes: to building and running, or to removing')
+    t.add_argument('--asked', action='store_true', help='the user said yes: to building and running, to removing, or to saving')
     t.add_argument('--screens', action='store_true', help='back: the screen tests, not the criterion tests')
     x = sub.add_parser('export', help="write a ticket's replay file as an XCUITest, with no model and no simulator")
     x.add_argument('--project', required=True)
@@ -97,6 +98,10 @@ def main(argv=None) -> int:
                                      args.allow_network, args.asked)
             elif args.action == 'remove':
                 result = library.remove(args.project, args.ticket, args.asked)
+            elif args.action == 'save':
+                result = library.save(args.project, args.ticket, args.asked)
+            elif args.action == 'use':
+                result = library.use(args.project, args.ticket, args.copy)
             else:
                 result = library.back(args.project, args.ticket, args.screens)
         except (Stopped, KeyboardInterrupt):

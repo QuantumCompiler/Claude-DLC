@@ -47,7 +47,8 @@ def _report(d: Path, change: dict, rep: dict, known: dict, g: dict, done: set) -
         threads.append(t)
     return {'kind': 'report', 'n': rep['n'], 'at': rep['at'], 'decision': rep['decision'],
             'summary_text': rep['summary'],
-            'summary': comments._summary(found, outside, {'decision': rep['decision'], 'comment': rep['summary']}),
+            'summary': comments._summary(found, outside, {'decision': rep['decision'], 'comment': rep['summary']},
+                                         d, change, folded=False),
             'threads': threads, 'added': len(rep['findings']),
             'outside': [{'id': f['id'], 'title': f['title'], 'file': f['file'], 'posted': f['id'] in done} for f in outside],
             'posts': [i + 1 for i, p in enumerate(g['posts']) if p.get('report') == rep['n']],

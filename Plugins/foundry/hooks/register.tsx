@@ -16,7 +16,7 @@ import type { Attached, Block, Chat, Kind, Proposal, Turn } from '../src/creator
 import { notice, renamed, typedByPerson, typedLine, typedOld } from '../src/oldnames'
 import type { Typed } from '../src/oldnames'
 import { BROWSER, answerText, buttonLabel, tabFor } from '../src/pane'
-import { autoToast, countsText, requestToast, statusLine } from '../src/status'
+import { autoToast, countsText, notRead, requestToast, statusLine } from '../src/status'
 import type { AutoEntry, HelperState, NewRequest } from '../src/status'
 import { buttonRow } from '../vendor/ink-mod/buttonRow'
 
@@ -108,7 +108,7 @@ async function refresh($: EngineInterface): Promise<void> {
 }
 
 async function finish($: EngineInterface, s: HelperState): Promise<void> {
-  if (s.phase === 'done' && s.counts !== null) $.ui.toast(countsText(s.counts))
+  if (s.phase === 'done' && s.counts !== null) $.ui.toast(countsText(s.counts) + notRead(s.not_read))
   if (s.phase === 'failed') $.ui.toast('The review stopped')
   // An open review page updates by itself; an app the review was started from goes to the finished review.
   if (showsReviewWhenDone && s.run_id !== null) await sendTo($, `reviews/${s.run_id}`)

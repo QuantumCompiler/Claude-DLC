@@ -220,7 +220,7 @@ claude mcp add --scope user Counsel-Review-MCP -- /opt/homebrew/bin/python3 /pat
 |---|---|
 | `counsel_routines`, `counsel_skills` | The routines, and the review skills each runs |
 | `counsel_inbox` | PRs/MRs waiting for your review, as last checked, with their automatic-review status |
-| `counsel_review` | Starts a whole review in the background (`mode` self with a `folder`, or peer with a `target`); returns its run id. It runs on Orchestra's engine, so it uses Claude usage |
+| `counsel_review` | Starts a whole review in the background (`mode` self with a `folder`, or peer with a `target`); returns its run id. With no `routine`, it takes the own default or only routine of the project in `folder` (not for a link to another repository), and the result says which and why. A PR/MR number needs `folder`, your local copy, and is reviewed from it. It runs on Orchestra's engine, so it uses Claude usage |
 | `counsel_status`, `counsel_findings`, `counsel_render` | One review's state, its findings, and the review as Markdown |
 | `counsel_draft` | What posting would send: the decision, summary and each inline comment. Posts nothing |
 | `counsel_post` | Posts the review. It refuses unless `confirm` is exactly `yes, post it`, which the client sends only after you have said yes to the draft |
@@ -392,6 +392,8 @@ How it works: the mod starts one small server for the session (`scripts/page_ser
 
 Findings whose file or lines don't exist are dropped before you see them, and overlapping findings from two skills are merged.
 
+**Files not read.** A reviewer is given the files the hunter picked for its skill, so on a large change some files may reach none. The report, the review's page, `counsel.py` and the MCP tools, and a posted comment then say how many changed files were not read and name each with the reason (the hunter's, or that its reviewer did not finish). A comment folds a long list; if it can't fit the forge's size limit, it says how many names are not shown. An automatic review never approves such a change: it comments instead.
+
 ## QA for iOS apps
 
 `/foundry:run qa <ticket>` tests the bullets under a ticket's `## Acceptance criteria` in the running app
@@ -450,6 +452,28 @@ python3 scripts/qa.py tests back <ticket> --project <folder>         # the versi
 A new good run keeps the version before it, and `back` swaps the two (again to undo). `remove` moves the files aside
 and `back` brings them back; nothing is deleted.
 
+**Tests in the project.** `tests save` puts your saved tests in the project, so they are in git with the code and work
+on another Mac: `qa-tests/<ticket>.json`, and `<ticket>.screens.json` for screen tests. **Save to project** on the Tests
+page does the same. Set another folder inside the project with:
+
+```toml
+# .claude/foundry/qa.toml
+[tests]
+folder = "tests/qa"
+```
+
+```bash
+python3 scripts/qa.py tests save <ticket|all> --project <folder>                 # shows the files; --asked writes them
+python3 scripts/qa.py tests use <ticket> --copy mine|project --project <folder>  # when the two copies differ
+```
+
+It commits nothing, and writes over no file that is not one of Foundry's. A test that types into a field for a secret or
+a value shaped like a token, or that holds a value the app is built or launched with, is held back; read the shown files
+before you commit them, as no check finds every secret. A project's file is data from outside: it holds no launch
+argument, environment or allowed button, goes through the same guards as your own, and is marked **from the project**
+until it has run here. When yours and the project's differ, both are listed and nothing of that ticket runs until you say
+which counts. `remove` and `back` act on your own copies only, and results are kept in Foundry's data folder.
+
 **Screen tests** are listed apart. A run that goes to its end also saves the way to each screen the sweep reached (none
 with `sweep = false`), and `tests run` walks them after the ticket's criteria. Passing means only that the screen could
 be reached and showed its known elements; it is never a criterion passed. A screen is known by its headings, buttons,
@@ -469,6 +493,12 @@ and the others go on. A stop ends everything, as does a system purchase sheet. T
 network use is asked once, before anything is built. One `report.md` and `result.json` say what broke since each test
 last passed: what newly fails, what passed before and cannot be checked now, and for each test its result, when and at
 which commit it last passed.
+
+**In the app.** **Tests**, under Implement, lists every project that has saved tests: each ticket's criterion
+and screen tests with the commit they were saved at, the last result, what was left out and why, each test's steps in
+plain words and the last screenshot. A project whose folder is gone is still listed. **Run** (one ticket) and **Run
+all** (one project) start `tests run`, with no model, one run at a time, and the page asks first whatever the command
+asks. **Remove** asks, and **Bring back** undoes it. On a phone the page only looks, at both levels.
 
 `scripts/qa.py` builds a commit in a clone outside the project, makes a simulator of its own, installs and launches the
 app, and deletes both afterwards. Only `run` calls a model.

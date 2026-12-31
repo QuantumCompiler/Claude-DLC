@@ -320,6 +320,10 @@ def _rerun(result, state, project, ticket, commit, config_file, allow_network, a
         return
     root, cfg, ticket_file, words = ready
     state['record'] = (root, ticket_file)
+    key = replay._ticket_key(root, ticket_file)
+    if library.undecided(root, key):
+        result.update(ask='copy', line=library.copy_line([key]))
+        return
     tests = None
     if screens:
         try:
@@ -328,7 +332,7 @@ def _rerun(result, state, project, ticket, commit, config_file, allow_network, a
             result['problems'].append(str(e))
     data, without = None, None
     try:
-        data = replay.load(root, ticket_file, words)
+        data = replay.load(root, ticket_file, words, library._files(root, key)[library.CRITERIA])
     except QaError as e:
         if not tests:
             raise
