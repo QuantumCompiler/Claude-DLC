@@ -36,11 +36,19 @@ the authority. Standard library only.
 
 Settings read here besides those in assets/atlas.example.json (each with its default):
   brand                      the name in the top bar ("<project> Atlas")
-  releases.shipped_by        "closed" (a version has shipped when every ticket is closed) or "tag" (only when a git tag
-                             matching releases.tag_pattern exists; a version with no tag, above the highest tag, with no
-                             open ticket and one closed is under review, and counts as current)
+  releases.shipped_by        "closed" (a version has shipped when every ticket is closed; see below for a files source)
+                             or "tag" (only when a git tag matching releases.tag_pattern exists; a version with no tag,
+                             above the highest tag, with no open ticket and one closed is under review, and counts as
+                             current). Under either, a tag that names no release of the queue or roadmap is ignored,
+                             unless its version is below them all
+                             "closed" with a files source in git: the tickets close before the merge, so a version with
+                             no open ticket and one closed is under review, and counts as current, until it is surely
+                             merged: its section of releases.md is closed ('state: closed' or 'shipped') on the default
+                             branch (local refs only), or a tag names it, as written (v1.0 is not v1.0.0), and no other
+                             release. With no git, no default branch or no releases.md on it: closed tickets are enough
   releases.tag_pattern       "v{version}": a tag's name, {version} being 1.2.3
-  releases.main              "main": the branch whose merge commits are the merged pull requests (files source)
+  releases.main              "main": the branch whose merge commits are the merged pull requests (files source). When
+                             not set, the default branch is read as origin/HEAD, main and master
   maintenance.patch_marker   "Maintenance Patch": a release whose title holds it is maintenance, listed under Completed Work
   maintenance.products       none; [["engine", "Engine"], ...]: Maintenance is one board per product (label "product:<key>")
   maintenance.in_path        false; maintenance.path_title, maintenance.path_tag: the path's maintenance step
@@ -249,7 +257,12 @@ SHIP = opt('releases.shipped_by', 'closed')
 _tpre, _, _tpost = opt('releases.tag_pattern', 'v{version}').partition('{version}')
 _tagre = re.compile('^' + re.escape(_tpre) + r'(\d+)\.(\d+)(?:\.(\d+))?' + re.escape(_tpost) + '$')
 # every tag that names a version, under either rule (a missing patch is 0, as in version())
-TAGGED = {tuple(int(x or 0) for x in m.groups()) for m in (_tagre.match(x) for x in MODEL.get('tags', [])) if m}
+def tag_versions(names): return {tuple(int(x or 0) for x in m.groups()) for m in (_tagre.match(x) for x in names) if m}
+# every release of the queue or the roadmap, by name. A tag of any other version is ignored, whatever the rule, unless it
+# is below them all: a release from before the queue
+NAMED = {n for n in [*GROUPS_INFO, *versions, *(r['name'] for r in releases)] if version(n)}
+_named = {version(n) for n in NAMED}
+TAGGED = {x for x in tag_versions(MODEL.get('tags', [])) if x in _named or x < min(_named, default=())}
 RELEASED = TAGGED if SHIP == 'tag' else set()
 HIGHEST = max(RELEASED) if RELEASED else ()
 def in_review(v):
@@ -268,8 +281,21 @@ def pr_coming(v):
     return status != 'merged' if status else i.get('state') == 'open'
 def has_closed_work(v): return any(render.state_of(t)[0] == 'done' for t in of(v))
 # being built: a ticket in progress; or, unless kept for later, a ticket closed or a pull request or tag still to come
+ON_MAIN = None if SHIP == 'tag' else MODEL.get('on_main')   # None: it cannot be told, so closed tickets are enough
+def parts(m): return tuple(int(x) for x in m.groups() if x is not None)   # as written: 1.0 is not 1.0.0
+def merged_in(v):
+    """A sure sign that a release was merged: its section is closed on the default branch, or a tag names it and no
+    other release. The roadmap's ticks are no sign: they are made on the release branch."""
+    if v in ON_MAIN['closed']: return True
+    mine = parts(VERSION.match(v))
+    return (any(m and parts(m) == mine for m in map(_tagre.match, ON_MAIN['tags']))
+            and sum(parts(VERSION.match(n)) == mine for n in NAMED) == 1)
+# every ticket closed, but not merged: under review, not shipped
+UNMERGED = set() if ON_MAIN is None else {v for v in versions
+                                          if v not in open_versions and has_closed_work(v) and not merged_in(v)}
 current = ({v for v in open_versions if under_way(v) or not kept(v) and (has_closed_work(v) or pr_coming(v))}
-           | {v for v in versions if v not in open_versions and not kept(v) and (in_review(v) or has_closed_work(v) and pr_coming(v))})
+           | {v for v in versions if v not in open_versions and not kept(v) and (in_review(v) or has_closed_work(v) and pr_coming(v))}
+           | UNMERGED)
 planned = [v for v in open_versions if v not in current]
 next_up = next((v for v in planned if not kept(v) and version(v) not in RELEASED), None)
 first_open = version(open_versions[0]) if open_versions else None
@@ -611,10 +637,11 @@ def tally(its):
     words = {'prog': 'in progress', 'ready': 'ready to build', 'blocked': 'blocked by another ticket', 'split': 'to be split first',
              'decide': 'waiting on a decision'}
     return ', '.join(f'{c[k]} {words[k]}' for k in ('prog', 'ready', 'blocked', 'split', 'decide') if c.get(k))
-# shipped: a git tag names the version (shipped_by "tag"), or every ticket of it is closed (and a release described only in the roadmap and finished)
+# shipped: a git tag names the version (shipped_by "tag"), or every ticket of it is closed and it is not waiting for its merge
+# (UNMERGED), and a release described only in the roadmap and finished
 def _vname(x): return next((v for v in versions if version(v) == x), 'v%d.%d.%d' % x)
 shipped_rel = sorted((_vname(x) for x in RELEASED), key=version) if SHIP == 'tag' else sorted(
-    {v for v in versions if (of(v) and not any(t['open'] for t in of(v))) or v in hist_names} | {_vname(x) for x in TAGGED}, key=version)
+    ({v for v in versions if (of(v) and not any(t['open'] for t in of(v))) or v in hist_names} | {_vname(x) for x in TAGGED}) - UNMERGED, key=version)
 def tile(secid, label, big, sub, bar=None, chips=''):
     if secid not in [v[0] for v in VISIBLE]: return ''
     # the tile is a div: label and figure are one stretched link to its page (its hit area is the whole tile); the chips and any other link sit above it

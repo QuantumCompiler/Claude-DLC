@@ -9,11 +9,12 @@ stops: it never falls back on a document or an old copy. The model (references/m
                 "blocked_by", "blocks", "open_blockers", "closed_at", "created_at" (optional), "updated_at"}],
    "groups":  {name: {"description", "url"}},          # a release or a standing group, by its name
    "merges":  [{"name", "title", "number", "url", "merged_at", "commits", "tickets"}],
-   "tags":    [git tag names]}      # read only when releases.shipped_by is "tag"
+   "tags":    [git tag names],      # read only when releases.shipped_by is "tag"
+   "on_main": {"closed", "tags"} or None}   # a files source: what says a release has been merged (see on_main)
 
 Standard library only.
 """
-import json, os, re, subprocess, sys
+import json, os, posixpath, re, subprocess, sys
 import backlog
 from render import anchor
 
@@ -119,6 +120,30 @@ def git_tags(root):
     try: r = subprocess.run(['git', '-C', str(root), 'tag', '--list'], capture_output=True, text=True)
     except OSError: return []
     return r.stdout.split() if r.returncode == 0 else []
+
+def on_main(cfg, root):
+    """What says a release of a files queue has been merged: {"closed": [titles of the sections of releases.md that
+    are closed on the default branch], "tags": [git tag names]}. The default branch is releases.main when set, else
+    origin/HEAD, main and master: every one of these this clone has is read, so a branch that is behind another does
+    not hide a merge. Local refs only, never the network. None when it cannot be told (not a files queue, shipped_by
+    "tag", no git, no such branch, or no releases.md on it)."""
+    src = cfg.get('source') or {}; opts = cfg.get('releases') or {}
+    if src.get('kind') != 'files' or opts.get('shipped_by') == 'tag': return None
+    main = opts.get('main')
+    refs = ([f'refs/remotes/origin/{main}', f'refs/heads/{main}'] if main else
+            ['refs/remotes/origin/HEAD', 'refs/remotes/origin/main', 'refs/heads/main',
+             'refs/remotes/origin/master', 'refs/heads/master'])
+    path = posixpath.normpath(posixpath.join(src['dir'].strip('/'), 'releases.md'))
+    if not path.startswith('../'): path = './' + path
+    closed, found = set(), False
+    for ref in refs:
+        try: r = subprocess.run(['git', '-C', str(root), 'show', f'{ref}:{path}'], capture_output=True, encoding='utf-8', errors='replace')
+        except OSError: return None
+        if r.returncode: continue
+        found = True
+        # a section with no state line says nothing against the release
+        closed |= {s['title'] for s in backlog.parse_releases(r.stdout)[0] if s['state'] in ('closed', 'shipped', '')}
+    return {'closed': sorted(closed), 'tags': git_tags(root)} if found else None
 
 def closed_in(root, rev, tickets_dir):
     """The numbers of the tickets whose files said closed as of that commit."""
@@ -294,6 +319,7 @@ def load(cfg, tickets=None, root='.'):
     if (cfg.get('releases') or {}).get('shipped_by') == 'tag': model['tags'] = git_tags(root)    # a version has shipped when a tag names it
     m = cfg.get('merges')
     if kind == 'files':
+        model['on_main'] = on_main(cfg, root)
         if m: model['merges'] = files_merges(cfg, root)
     elif isinstance(m, dict) and m.get('repo'): model['merges'] = github_merges(m['repo'], cfg['_key_pattern'])
     return model

@@ -171,7 +171,11 @@ def read_releases(qdir):
     'later: yes' says the release is kept for later: it is not the next one, and counts as being built only while one
     of its tickets is in progress. Raises OSError or UnicodeDecodeError when releases.md cannot be read."""
     with open(os.path.join(qdir, 'releases.md'), encoding='utf-8') as fh:
-        text = fh.read()
+        return parse_releases(fh.read())
+
+
+def parse_releases(text):
+    """read_releases of the text of a releases.md, wherever it was read from."""
     out, probs = [], []
     for sec in re.split(r'^## ', text, flags=re.M)[1:]:
         title, _, rest = sec.partition('\n')
