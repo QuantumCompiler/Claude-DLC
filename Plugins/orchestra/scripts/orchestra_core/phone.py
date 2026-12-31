@@ -175,6 +175,17 @@ def listening(port: int) -> bool:
     return shared.listening(port)
 
 
+def addresses(data_dir: Path) -> dict:
+    """{home, away}: the addresses `info` shows for a phone, never the code; "" for each there is none of. `home` is
+    the Mac's .local name, else its number on the local network. Both are "" while phone access is off."""
+    on, port = wanted(data_dir)
+    if not on:
+        return {"home": "", "away": ""}
+    found = names()
+    host = next((n for n in found if n.endswith(".local")), found[0] if found else "")
+    return {"home": f"http://{host.lower()}:{port}" if host else "", "away": anywhere_url(data_dir, port)}
+
+
 def info(data_dir: Path, desktop: str | None) -> str:
     """What /orchestra:info says: where to open the app on this computer and on a phone."""
     lines = ["Orchestra app", ""]

@@ -5,7 +5,7 @@
 <title>Project Atlas Library</title>
 <meta name="claude:search" content="Project Atlas Library: every project's atlas, what is being built, what needs you, tickets closed">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="charter-library" content="1">
+<meta name="charter-library" content="2">
 <style>
 :root{color-scheme:dark;--paper:#1b1d21;--surface:#24272c;--soft:#2c3036;--ink:#e6e7e9;--muted:#9aa0a6;--rule:#393d44;--accent:#4c8dff;--ok:#3fb950;--warn:#d29922;--done:#a371f7}
 @media (prefers-color-scheme:light){:root{color-scheme:light;--paper:#f7f7f5;--surface:#ffffff;--soft:#f0f0ee;--ink:#1f2328;--muted:#6a737d;--rule:#d9dbde;--accent:#2f6feb;--ok:#1a7f37;--warn:#9a6700;--done:#8250df}}
@@ -36,6 +36,9 @@ h1{font-size:22px;line-height:1.25;margin-bottom:4px}
 .bar span{display:block;height:100%;background:var(--done)}
 .when{font-size:12px;color:var(--muted)}
 .open{align-self:flex-start;font-weight:600;min-height:32px;display:inline-flex;align-items:center}
+.card.phone{border-color:var(--accent);margin-bottom:18px}
+.phone .open{min-height:44px;margin-right:20px}
+.phone p{font-size:13px;color:var(--muted)}
 #msg{color:var(--muted);padding:12px 0}
 #msg.bad{color:var(--warn)}
 </style>
@@ -44,6 +47,7 @@ h1{font-size:22px;line-height:1.25;margin-bottom:4px}
 <main>
 <h1>Project Atlas Library</h1>
 <p class="sub">Every project's atlas, as of its last publish.</p>
+<div id="phone"></div>
 <p id="msg">Loading the Library…</p>
 <div id="cards"></div>
 </main>
@@ -75,6 +79,39 @@ h1{font-size:22px;line-height:1.25;margin-bottom:4px}
     return c;
   };
 
+  // A plain http address of a machine on the user's own networks, nothing more (atlas_core/library.py checks the same).
+  const okAddress = u => {
+    const m = typeof u === 'string' ? /^http:\/\/([a-z0-9.-]+)(?::([1-9][0-9]{0,4}))?$/.exec(u) : null;
+    if (!m || Number(m[2] || 80) > 65535) return false;
+    const host = m[1], parts = host.split('.');
+    if (/^[0-9.]+$/.test(host)) {
+      if (parts.length !== 4 || !parts.every(p => /^(0|[1-9][0-9]{0,2})$/.test(p) && Number(p) <= 255)) return false;
+      const a = Number(parts[0]), b = Number(parts[1]);
+      return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+    }
+    if (!parts.every(p => /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(p))) return false;
+    return (parts.length === 2 && parts[1] === 'local') || (parts.length >= 3 && host.endsWith('.ts.net'));
+  };
+
+  // Orchestra's card: not a project, above the cards, and only while there is an address to open.
+  const phone = document.getElementById('phone');
+  const drawPhone = docs => {
+    const d = docs.map(x => x.data ? x.data() : x).find(x => x && typeof x === 'object' && (okAddress(x.home) || okAddress(x.away)));
+    phone.replaceChildren();
+    if (!d) return;
+    const home = okAddress(d.home), away = okAddress(d.away);
+    const c = el('div', 'card phone'); c.appendChild(el('h2', '', 'Orchestra'));
+    const links = el('div', 'row');
+    const link = (url, text) => { const a = el('a', 'open', text); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; links.appendChild(a); };
+    if (home) link(d.home, 'Open Orchestra');
+    if (away) link(d.away, 'Away from home');
+    c.appendChild(links);
+    c.appendChild(el('p', '', (home ? 'Open Orchestra works on the same Wi-Fi as the Mac. ' : '')
+      + (away ? 'Away from home needs Tailscale on the phone and the Mac. ' : '')
+      + 'The Mac must be awake with the Claude app open. A 6-digit code the first time.'));
+    phone.appendChild(c);
+  };
+
   const draw = docs => {
     loaded = true; clearTimeout(timer);
     const rows = docs.map(x => x.data ? x.data() : x).filter(d => d && typeof d === 'object');
@@ -95,6 +132,8 @@ h1{font-size:22px;line-height:1.25;margin-bottom:4px}
 
   const db = typeof claude === 'undefined' ? null : await claude.use("db").catch(() => null);
   if (!db) { loaded = true; clearTimeout(timer); say('The Library needs the artifact database, which is not available here. Open it in the Claude app or on claude.ai.', true); return; }
+  // Without its row, or when it cannot be read, there is simply no card.
+  try { db.collection('phone').onSnapshot(snap => drawPhone(snap.docs || []), () => phone.replaceChildren()); } catch (e) {}
   try {
     db.collection('atlases').onSnapshot(snap => draw(snap.docs || []), err => { loaded = true; clearTimeout(timer); say('The Library could not be read: ' + (err && err.message ? err.message : 'unknown error'), true); });
   } catch (e) { loaded = true; clearTimeout(timer); say('The Library could not be read.', true); }

@@ -2,13 +2,53 @@
 
 entry    the row for this atlas, from the config and the build record (no network, no artifact tools)
 library  the recorded Library ({"slug", "url"} in <data>/library.json), or its page's path and version
+phone-card  what to write in the Library for Orchestra's phone page, from the addresses Orchestra printed
 """
-import datetime, json, os, pathlib, re, subprocess, sys
+import datetime, ipaddress, json, os, pathlib, re, subprocess, sys
 
 import project_key
 
 PAGE = pathlib.Path(__file__).resolve().parent.parent.parent / 'assets' / 'library.html'
 VERSION = re.compile(r'<meta\s+name="charter-library"\s+content="(\d+)"')
+
+
+# The Library's one row for Orchestra's phone page, in its own collection. The page checks an address the same way.
+PHONE_CARD = 'phone/orchestra'
+ADDRESS = re.compile(r'http://([a-z0-9.-]+)(?::([1-9][0-9]{0,4}))?')
+LABEL = re.compile(r'[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?')
+LOCAL_NETS = tuple(ipaddress.ip_network(n) for n in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '100.64.0.0/10'))
+
+
+def good_address(url):
+    """Whether `url` is a plain http address of a machine on the user's own networks: a .local name, a private or
+    Tailscale IPv4 address or a *.ts.net name, with an optional port and nothing else."""
+    m = ADDRESS.fullmatch(url) if isinstance(url, str) else None
+    if not m or int(m.group(2) or 80) > 65535:
+        return False
+    host = m.group(1)
+    if re.fullmatch(r'[0-9.]+', host):
+        try:
+            ip = ipaddress.IPv4Address(host)
+        except ValueError:
+            return False
+        return any(ip in net for net in LOCAL_NETS)
+    parts = host.split('.')
+    if not all(LABEL.fullmatch(p) for p in parts):
+        return False
+    return (len(parts) == 2 and parts[1] == 'local') or (len(parts) >= 3 and host.endswith('.ts.net'))
+
+
+def phone_card(args):
+    """What to do with the Orchestra card, from what Orchestra's phone-addresses printed. Never fails."""
+    found = read_json(args.addresses)
+    if not isinstance(found, dict) or not all(isinstance(found.get(k), str) for k in ('home', 'away')):
+        print(json.dumps({'keep': True}))
+        return 0
+    good = {k: found[k] for k in ('home', 'away') if good_address(found[k])}
+    refused = [k for k in ('home', 'away') if found[k] and k not in good]
+    out = {'path': PHONE_CARD, **({'set': good} if good else {'delete': True}), **({'refused': refused} if refused else {})}
+    print(json.dumps(out))
+    return 0
 
 
 def read_json(path):

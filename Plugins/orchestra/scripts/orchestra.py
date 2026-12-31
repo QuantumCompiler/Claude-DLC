@@ -81,6 +81,11 @@ def cmd_claude_page(args) -> int:
     return 0
 
 
+def cmd_phone_addresses(args) -> int:
+    print(json.dumps(phone.addresses(cfg.resolve_data_dir(args.data))))
+    return 0
+
+
 def cmd_status(args) -> int:
     data_dir, loaded = _settings(args)
     values, sources = loaded["values"], loaded["sources"]
@@ -1339,6 +1344,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--timeout", type=int, default=120, help="seconds for each command")
     p = sub.add_parser("info", help="the app's addresses (used by /orchestra:info)")
     p.add_argument("--desktop", help="this computer's address, from the running server")
+    sub.add_parser("phone-addresses", help="the phone's addresses alone, as JSON, without the code")
     p = sub.add_parser("servers", help="write the desktop app's servers list, .claude/launch.json")
     p.add_argument("--adopt", action="store_true", help="also replace hand-made entries of the same names")
     p.add_argument("--refresh", action="store_true", help="only update a list that already has Orchestra's entries")
@@ -1480,7 +1486,7 @@ def main(argv: list[str] | None = None) -> int:
                 "flow-wait": cmd_flow_wait, "flow-resume": cmd_flow_resume, "flow-stop": cmd_flow_stop,
                 "flow-report": cmd_flow_report,
                 "playbook-next": cmd_playbook_next, "tune": cmd_tune, "why": cmd_why,
-                "app-data": cmd_app_data, "statusbar": cmd_statusbar, "mobile": cmd_mobile, "probe": cmd_probe, "conduct": cmd_conduct, "routines": cmd_routines, "verify": cmd_verify, "info": cmd_info, "settings": cmd_settings, "servers": cmd_servers,
+                "app-data": cmd_app_data, "statusbar": cmd_statusbar, "mobile": cmd_mobile, "probe": cmd_probe, "conduct": cmd_conduct, "routines": cmd_routines, "verify": cmd_verify, "info": cmd_info, "phone-addresses": cmd_phone_addresses, "settings": cmd_settings, "servers": cmd_servers,
                 "flavor": cmd_flavor, "model-for": cmd_model_for, "models": cmd_models, "slot": cmd_slot,
                 "drafter": cmd_drafter, "nest": cmd_nest, "release": cmd_release, "autonomous": cmd_autonomous, "claude-page": cmd_claude_page}
     try:

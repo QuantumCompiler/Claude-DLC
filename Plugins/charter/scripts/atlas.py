@@ -10,6 +10,7 @@
   atlas.py serve --config <atlas.json> [--root <dir>] [--port N] [--background] [--data <dir>]
   atlas.py entry --config <atlas.json> [--root <dir>]
   atlas.py library [--data <dir>] [--set --slug S --url U | --page]
+  atlas.py phone-card --addresses <file>
   atlas.py queue next|init --config <atlas.json> [--root <dir>]
   atlas.py queue new --config <atlas.json> [--root <dir>] --title T --type X [--release R] [--priority p1|p2|p3] [--body-file F]
   atlas.py queue priorities --config <atlas.json> [--root <dir>] [--file F]
@@ -68,6 +69,10 @@ entry  prints one JSON object {"path": "atlases/<id>", "data": {name, url, publi
 library  prints the recorded Library as {"slug", "url"} or "none" (kept in <--data>/library.json, default
        $CLAUDE_PLUGIN_DATA). --set --slug S --url U records it. --page prints {"path", "version"}: the plugin's
        Library page (assets/library.html) and its version.
+phone-card  reads what Orchestra's phone-addresses printed and prints what to do with the Library's Orchestra card:
+       {"path": "phone/orchestra", "set": {home, away}}, {"path", "delete": true}, or {"keep": true} when the file
+       cannot be read as that answer. An address that is not plain http on the user's own networks is left out and
+       named under "refused". Always exits 0.
 The build records its plugin version, commit and summary (closed, total, building, needs_you: what the home page
 shows) in <out>/tickets/built-files.json.
 Standard library only.
@@ -168,6 +173,8 @@ def main(argv):
     l.add_argument('--set', action='store_true', help='record the Library (with --slug and --url)')
     l.add_argument('--slug'); l.add_argument('--url')
     l.add_argument('--page', action='store_true', help="print the path and version of the plugin's Library page")
+    h = sub.add_parser('phone-card', help="what to write in the Library for Orchestra's phone page")
+    h.add_argument('--addresses', required=True, help="a file with what orchestra.py phone-addresses printed")
     q = sub.add_parser('queue', help='the queue of ticket files: next, init, new, priorities, apply-priorities')
     qs = q.add_subparsers(dest='action', required=True)
     for name, text in (('next', 'list the tickets ready to build'), ('init', 'write an empty queue'), ('new', 'write the next ticket'),
@@ -184,7 +191,7 @@ def main(argv):
             x.add_argument('--priority', default='p2'); x.add_argument('--body-file')
     args = ap.parse_args(argv)
     return {'check': check, 'draft-check': draft_check, 'gate': gate.gate, 'plan': plan.plan, 'published': plan.published, 'status': plan.status,
-            'build': build, 'serve': serve.serve, 'entry': library.entry, 'library': library.library, 'queue': queue.run}[args.command](args)
+            'build': build, 'serve': serve.serve, 'entry': library.entry, 'library': library.library, 'phone-card': library.phone_card, 'queue': queue.run}[args.command](args)
 
 
 if __name__ == '__main__':

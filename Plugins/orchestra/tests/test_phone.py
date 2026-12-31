@@ -10,6 +10,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -41,6 +42,24 @@ class SignInRulesTest(unittest.TestCase):
             text = phone.info(data, None)
             self.assertIn(":8377", text)
             self.assertIn("Code: " + phone.secret(data)["code"], text)
+
+    def test_the_addresses_alone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp)
+            self.assertEqual(phone.addresses(data), {"home": "", "away": ""})
+            (data / "settings.json").write_text('{"app.phone_access": true}')
+            made = phone.addresses(data)
+            self.assertEqual(made, {"home": f"http://{phone.names()[0]}:8377", "away": ""})
+            run = subprocess.run([sys.executable, str(ROOT / "scripts" / "orchestra.py"), "--data", tmp,
+                                  "phone-addresses"], capture_output=True, text=True)
+            self.assertEqual(json.loads(run.stdout), made)
+            self.assertNotIn(phone.secret(data)["code"], run.stdout)
+
+    def test_the_address_is_in_lowercase(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "settings.json").write_text('{"app.phone_access": true}')
+            with mock.patch.object(phone, "names", lambda: ["Example-Mac.local"]):
+                self.assertEqual(phone.addresses(Path(tmp))["home"], "http://example-mac.local:8377")
 
     def test_five_wrong_codes_lock_it(self):
         now = [0.0]
