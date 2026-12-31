@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.140.0
+
+- The nest commands remind a Lead to keep the tickets and the atlas up to date, in a project whose Charter queue is ticket files: a start says to flag the job's ticket, an accept or a merge elsewhere says to close or update it, and `nest progress` and `nest status` name jobs whose ticket disagrees. Nothing is refused or asked.
+- A job that is done is no longer listed as being worked on.
+
 ## 0.139.4
 
 - Merging without asking, and starting the next release without asking, are turned on for a project only by your own

@@ -33,7 +33,7 @@ from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import aside, compact, drafter, models, progress, project_key, release_pr, starts, titles
+from . import aside, compact, drafter, models, progress, project_key, queue_tickets, release_pr, starts, titles
 from .model_names import model_name
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
@@ -1036,6 +1036,15 @@ class Nest:
             if key.endswith("_family") and value in approved:
                 shown += f" ({model_name(approved[value])})"
             print(f"  {key}: {shown}")
+        jobs = []
+        folder = Path(self.data_dir) / "leads" / project_key.identify(self.project)["key"]
+        for path in sorted(folder.glob("*/jobs.jsonl")):
+            try:
+                jobs += load_jobs(path)
+            except NestError as exc:
+                print(exc)
+        for line in queue_tickets.disagreements(self.project, jobs):
+            print(line)
         return 0
 
     def title(self) -> int:
@@ -1411,9 +1420,13 @@ class Nest:
         self._add_record(jobs, job, planned)
         store.save(jobs)
         slug =one["short"]
-        print(json.dumps({"title": one["title"], "name": slug, "model": model,
-                          "permission_mode": self.values["nest.drafter_permission_mode"], "use_worktree": True,
-                          "source_branch": args.source, "branch_name": slug, "prompt": prompt}, indent=2))
+        made = {"title": one["title"], "name": slug, "model": model,
+                "permission_mode": self.values["nest.drafter_permission_mode"], "use_worktree": True,
+                "source_branch": args.source, "branch_name": slug, "prompt": prompt}
+        reminder = queue_tickets.started(self.project, job)
+        if reminder:  # a key, so that the output stays one JSON object
+            made["tickets"] = reminder
+        print(json.dumps(made, indent=2))
         return 0
 
     def spare(self) -> int:
@@ -1724,7 +1737,9 @@ class Nest:
         activity = f"{store.plugin}:{one['activity']}"
         self._write_mark({**kept, "job": one["id"], "areas": [area], "activity": activity,
                           "tools": drafter.activity_tools(activity), "project": str(self.project)})
+        reminder = queue_tickets.started(self.project, job)
         print(json.dumps({
+            **({"tickets": reminder} if reminder else {}),
             "drafter": one["id"], "session_id": session, "model": planned["model"], "title": one["title"],
             "branch": branch, "area": area,
             "next": [f"set_session_model {session} to the model above",
@@ -2072,6 +2087,9 @@ class Nest:
         store.note(line)
         self.take_figures([job])
         print(f"Accepted: {one['id']}. Job {job['id']} is {job['state']}.")
+        reminder = queue_tickets.finished(self.project, job) if job["state"] == "done" else None
+        if reminder:
+            print(reminder)
         if self._strict():
             print("Its session is left open (nest.keep_drafters): do not archive or hand it over. A new job gets a new "
                   "Drafter, or a spare that has had none.")
@@ -2228,6 +2246,9 @@ class Nest:
         store.save(jobs)
         store.note(f"{datetime.now(timezone.utc):%Y-%m-%d} {job['id']}: done elsewhere: {text}")
         print(_printable(f"Marked: job {job['id']} is done elsewhere: {text}"))
+        reminder = queue_tickets.finished(self.project, job)
+        if reminder:
+            print(reminder)
         return 0
 
     def note(self) -> int:
@@ -2267,6 +2288,8 @@ class Nest:
         store = self.store()
         _, found = progress.for_session(self.data_dir, self.project, store.plugin, _own_session())
         print(json.dumps(found, ensure_ascii=False))
+        for line in queue_tickets.disagreements(self.project, store.load()):  # after the items, which are line one
+            print(line)
         return 0
 
     def retitle(self) -> int:

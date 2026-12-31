@@ -542,8 +542,8 @@ def _row(plugin: str, job: dict, doing: str, since) -> dict:
 
 
 def _live_rows(data_dir, plugin: str, jobs: list, file_age: float, now: float) -> list:
-    """The rows of one plugin's jobs file: its latest batch's running jobs, and for a Lead at work with none of them
-    (it is testing or merging), the job it last worked on."""
+    """The rows of one plugin's jobs file: its latest batch's running jobs, and for a Lead at work with none of them,
+    the job it last worked on, unless that one is done."""
     batch = nest._batch(jobs)
     latest = [job for job in jobs if job["batch"] == batch]
     of_batch = next((job for job in latest if _has_lead(job)), {})  # a job drafted before its Lead was recorded
@@ -574,7 +574,7 @@ def _live_rows(data_dir, plugin: str, jobs: list, file_age: float, now: float) -
         worked = [job for job in members if job["drafters"]] or members
         # the latest start recorded; among jobs with none, the last in the file
         last = max(enumerate(worked), key=lambda found: (_latest_since(found[1]) or "", found[0]))[1]
-        if last["state"] != "stopped":
+        if last["state"] not in ("done", "stopped"):  # accepted or merged work is not being worked on
             rows.append(_row(plugin, last, "checking", _latest_since(last)))
     return rows
 
