@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.54.2
+
+- On an iPhone held on its side, the camera cutout no longer covers the menu.
+- On a touch screen, Home no longer focuses the search box when it opens, and tapping a field does not zoom the page.
+- The Reviews page fits a small iPhone.
+- The Settings save bar shows only when there is something to save or to report.
+
 ## 0.54.1
 
 - Text keeps its size on a phone held on its side and on the open iPhone Duo.

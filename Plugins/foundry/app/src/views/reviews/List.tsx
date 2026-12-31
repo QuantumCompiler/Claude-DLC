@@ -194,7 +194,7 @@ export function ReviewsList({ onInbox }: { onInbox: (n: number) => void }) {
       <Inbox onCount={onInbox} />
       <Section title="Completed"
         aside={data && (
-          <Stack row gap={2} align="center">
+          <Stack row wrap gap={2} align="center" style={{ minWidth: 0, maxWidth: '100%' }}>
             <Select aria-label="Filter by repository" value={repo} onChange={e => chooseRepo(e.target.value)}
               options={[{ value: 'all', label: 'All repositories (' + reviewsOf(data.reviews) + ')' }].concat(data.repos.map(x => ({
                 value: x.id,

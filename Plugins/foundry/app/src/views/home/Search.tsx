@@ -147,7 +147,7 @@ export function Search({ onSearching }: { onSearching: (searching: boolean) => v
   let index = 0
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--ink-space-3)' }}>
-      <SearchBar value={q} onChange={setQ} autoFocus placeholder="Search reviews, findings, routines, skills and settings" onKeyDown={onKeyDown} />
+      <SearchBar value={q} onChange={setQ} autoFocus={!window.matchMedia('(pointer: coarse)').matches} placeholder="Search reviews, findings, routines, skills and settings" onKeyDown={onKeyDown} />
       {error && <Banner tone="bad">{error}</Banner>}
       {found && shown.length === 0 && <p style={{ color: 'var(--ink-text-dim)' }}>Nothing matches.</p>}
       {found && shown.length > 0 && (
