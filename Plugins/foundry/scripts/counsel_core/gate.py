@@ -142,7 +142,7 @@ def run(repo, base, routine, context=(), skills=None, previous=None, carry=False
     f = d / 'findings.json'
     found = json.loads(f.read_text()) if f.exists() else {}
     out |= {'run_id': run_id, 'run_dir': str(d), 'phase': st.get('phase'), 'counts': found.get('counts') or st.get('counts'),
-            'findings': found.get('findings', [])}
+            'findings': found.get('findings', []), 'unread': found.get('unread', [])}
     if st.get('phase') != 'done':
         out['error'] = st.get('error') or (f'the review stopped in its {st.get("phase")} phase (exit code {code}): '
                                            + printed.strip()[-600:])

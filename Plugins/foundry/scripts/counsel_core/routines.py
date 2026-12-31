@@ -45,6 +45,23 @@ def source(name: str) -> str | None:
     return 'store'
 
 
+def for_project(root, default: str) -> tuple:
+    """(name, why) of the routine for a review of the project at `root` when none is named: the project's own where
+    it has a default among them (yours, `default`, or one named default) or only one; else `default`."""
+    with paths.project(root):
+        d = paths.project_dir('routines')
+        own = sorted(f.stem for f in d.glob('*.toml')) if d is not None and d.is_dir() else []
+    if default in own:
+        return default, "the project's own routine that is your default"
+    if 'default' in own:
+        return 'default', "the project's own default routine"
+    if len(own) == 1:
+        return own[0], "the project's only routine"
+    why = (f"the project has {len(own)} routines of its own ({', '.join(own)}) and none is a default" if own
+           else 'the project has no routine of its own')
+    return 'default', f'the default routine: {why}'
+
+
 def load(name: str) -> dict:
     from . import renames
     files = _files()

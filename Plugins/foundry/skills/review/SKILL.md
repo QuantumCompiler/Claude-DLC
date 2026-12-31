@@ -34,7 +34,7 @@ Below, `counsel` means `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py"`. Eve
 2. **Wait.** Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" pack-wait --run <engine_run>` with a Bash timeout of 600000 ms. While `status` is `running`, run it again; When the output is too long and is saved to a file, read that file with Read. Say nothing between calls unless the user asks (then `run_id` names the review, which shows in the app). If the user asks to stop the review, run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/counsel.py" pack-stop --run <engine_run>`.
 
 3. **Report.** When `status` is:
-   - `pass`: show `markdown` to the user exactly as printed, with nothing added before it.
+   - `pass`: show `markdown` to the user exactly as printed, with nothing added before it. When `unread` is above 0, changed files were not read: keep the report's list of them, and never call the review complete or clean, then or later.
    - `empty`: tell the user there is nothing to review between the branch and its base, and stop.
    - `fail` or `stopped`: tell the user `error` in one sentence and stop.
 

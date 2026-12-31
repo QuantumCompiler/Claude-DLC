@@ -3,7 +3,7 @@ import json
 import re
 from pathlib import Path
 
-from . import LEVEL_RANK, LEVELS
+from . import LEVEL_RANK, LEVELS, coverage
 
 CONFIDENCE = ('high', 'medium', 'low')
 CONTEXT = 3
@@ -201,5 +201,8 @@ def check(run_dir, min_level: str) -> dict:
         f['store_skills'] = [s for s in f['skills'] if s in from_store]
     counts = {lv: sum(1 for f in kept if f['level'] == lv) for lv in LEVELS}
     out = {'findings': kept, 'rejected': rejected, 'counts': counts}
+    unread = coverage.compute(run_dir)
+    if unread is not None:  # the changed files no reviewer read: kept with the findings, which never read alone
+        out['unread'] = unread
     (run_dir / 'findings.json').write_text(json.dumps(out, indent=2, ensure_ascii=False))
     return out

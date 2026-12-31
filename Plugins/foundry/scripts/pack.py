@@ -109,7 +109,7 @@ def _prepared(out: dict, s: dict, env: dict, run_dir: Path, result: dict) -> dic
     told, folders, left = _context(out['inputs']['context'], run_dir)
     stored = runs.load_change(out['run_id'])
     job = {'run_dir': str(run_dir), 'change': change, 'base_sha': stored.get('base_sha'), 'context': told,
-           'pool': pool, 'inputs': out['inputs'], 'routine': {k: out['routine'].get(k) for k in ('name', 'hunter', 'notes')},
+           'pool': pool, 'inputs': out['inputs'], 'routine': {k: out['routine'].get(k) for k in ('name', 'hunter', 'notes', 'min_level')},
            'models': {'hunter': s['hunter_model'], 'reviewer': s['reviewer_model']},
            'others': (out.get('others') or {}).get('comments', 0)}
     (run_dir / 'pack.json').write_text(json.dumps(job, indent=2))
@@ -171,13 +171,16 @@ def plan(data: dict) -> dict:
 
 def check(data: dict) -> dict:
     run_id, run_dir, job = _job(data)
-    with paths.project(runs.load_state(run_id).get('repo_root')):
-        min_level = routines.load(job['inputs']['routine'])['min_level']
+    min_level = job['routine'].get('min_level')  # a clone may not hold the project's routine the run started with
+    if not min_level:
+        with paths.project(runs.load_state(run_id).get('repo_root')):
+            min_level = routines.load(job['inputs']['routine'])['min_level']
     out = findings.check(runs.run_dir(run_id), min_level)
     runs.set_counts(run_id, out['counts'])
     view = rerun.view(runs.run_dir(run_id)) if job['inputs'].get('others') == 'judge' else None
     return {'result': data['steps']['prepare']['result'] | {
-        'counts': out['counts'], 'rejected': len(out['rejected']), 'markdown': report.render(runs.run_dir(run_id)),
+        'counts': out['counts'], 'rejected': len(out['rejected']), 'unread': len(out.get('unread') or []),
+        'markdown': report.render(runs.run_dir(run_id)),
         **({'others': view} if view else {})}}
 
 

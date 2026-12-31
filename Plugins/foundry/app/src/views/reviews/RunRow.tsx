@@ -31,6 +31,7 @@ export function RunRow({ r, href, title, subtitle, bits, lead, chips }: {
         {chips}
         {r.auto && <span title="Run by an automatic review policy"><Badge tone="accent">{'auto · ' + r.auto.policy}</Badge></span>}
         {done && <Badge tone={r.outcome && r.outcome.posted ? 'ok' : 'neutral'}>{done}</Badge>}
+        {!!r.not_read && <Badge tone="warn">{r.not_read + (r.not_read === 1 ? ' file' : ' files') + ' not read'}</Badge>}
         {r.status === 'done' && r.counts
           ? LEVELS.map(([level, name]) => {
             const n = r.counts?.[level] || 0
