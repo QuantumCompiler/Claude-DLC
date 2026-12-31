@@ -39,8 +39,8 @@ class SummaryTests(Folder):
 
     def test_the_build_records_what_the_home_page_shows(self):
         rec = self.build()
-        # six tickets; #1 closed, #5 cancelled and #6 closed; #3 needs a decision and #4 is to be split first
-        self.assertEqual(rec['summary'], {'closed': 3, 'total': 6, 'building': 'v0.2.0', 'needs_you': 2})
+        # six tickets; #1 closed, #5 cancelled and #6 closed; #3 needs a decision, #4 is to be split first (not a question)
+        self.assertEqual(rec['summary'], {'closed': 3, 'total': 6, 'building': 'v0.2.0', 'needs_you': 1})
         self.assertIn('3<small> of 6</small>', (self.work / 'atlas/index.html').read_text())
         self.assertIn('tickets/built-files.json', rec['files'])
 

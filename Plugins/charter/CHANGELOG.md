@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.6
+
+- The Library shows what is really being built and what needs you.
+- A release counts as being built when one of its tickets is in progress or closed, or its pull request or tag is still to come. When none is, the atlas says the next one is not started.
+- A release kept for later is marked with a `later: yes` line in `releases.md`.
+- "Needs you" counts only open questions in the releases being built and the next one. "Split first" is no longer a question: those tickets show as Split first, in the Blocked column.
+
 ## 0.7.5
 
 - The copy of Ink is 0.18.0: it adds `ProjectName`, a project's name with its mark, which Charter does not use yet, so nothing behaves differently.
