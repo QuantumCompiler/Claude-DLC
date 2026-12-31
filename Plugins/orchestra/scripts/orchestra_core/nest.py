@@ -1518,6 +1518,8 @@ class Nest:
         one["qa"]["runs"].append({k: result[k] for k in ("verdict", "commit", "report", "cost")})
         store.save(jobs)
         report = f"Report: {result['report']}" if result["report"] else "No report."
+        if result.get("saved"):
+            report = f"{result['saved']}\n{report}"
         if result["verdict"] == "pass":
             print("Recorded: QA passed.")
         elif result["verdict"] == "fix":

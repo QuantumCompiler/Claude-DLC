@@ -147,6 +147,12 @@ Report saved: <path>
 
 **QA as a build step.** A last line `foundry qa` in the review gate (a routine's `review_gate` or a rules file's `## Review gate`) has Foundry's QA test a ticket in the app once the check, the review and any persona gates have passed. The run needs `--ticket <number or file>` and does not start without it; only one-turn implementations run QA, and any other ends as not passed. QA builds a throwaway commit of the working tree (no ref, branch or index of yours changes). A failed criterion, or a proven Critical or Medium finding, goes to a fix round, back through the check and every review, and QA runs again. Anything else that is not a pass, including a question QA would ask you first, ends the run as `stopped (QA could not check)`. It never answers for you, and it does not run when the branch has someone else's commits. It spends at most what is left of the run's budget and `max_usd` of `.claude/foundry/qa.toml` (else $5). Under nested sessions the Lead runs it (`nest draft --routine <name>`, then `nest qa`).
 
+**Saved tests first.** With `in_build = true` under `[tests]` in the project's `.claude/foundry/qa.toml` (off unless it is
+exactly `true`), the QA step first runs the project's saved tests (`qa tests run all`) on the same commit. They call no
+model and cost nothing. A failed one goes to a fix round like any QA failure, and QA itself is not started. One that
+could not be checked, or a question, ends the run as `stopped (QA could not check)`. A project with no saved tests goes
+on to QA, and the report says so.
+
 ### Routines and implementation skills
 
 An implementation routine says once how a project's changes are implemented, so each implementation names only its job and its files:
