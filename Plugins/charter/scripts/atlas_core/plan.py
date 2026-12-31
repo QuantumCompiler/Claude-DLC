@@ -7,7 +7,7 @@ status     compares the sources with that record: current, stale, or never publi
 """
 import datetime, hashlib, json, os, pathlib, re, sys
 
-import gate, library, project_key
+import gate, library, project_key, sources
 
 MAX_FILES = 256                 # one publish call: files
 MAX_BYTES = 64 * 1024 * 1024    # one publish call: bytes in all
@@ -98,6 +98,8 @@ def source_parts(cfg, root, config_path):
     if src.get('kind') == 'files' and src.get('dir'):
         q = root / src['dir']
         parts['queue'] = tree_hash(q) if q.is_dir() else ''
+        main = sources.on_main(cfg, root)    # a merge changes what has shipped even when this checkout does not move
+        if main is not None: parts['releases on the default branch'] = hashlib.sha256(json.dumps(main['closed']).encode()).hexdigest()
     t = gate.git(root, 'for-each-ref', '--format=%(refname) %(objectname)', 'refs/tags')
     parts['git tags'] = hashlib.sha256(t.stdout.encode()).hexdigest() if t.returncode == 0 else ''
     return parts

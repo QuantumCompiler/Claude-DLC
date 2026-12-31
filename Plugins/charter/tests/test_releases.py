@@ -14,7 +14,7 @@ state: shipped
 v0.1.0 — Foundations laid. The first release.
 
 ## v0.2.0
-state: current
+state: shipped
 pr: 21
 pr-status: merged
 
@@ -217,8 +217,8 @@ class InProgressTests(ReleaseBase):
         _, h, _ = self.build(TICKETS)
         self.assertIn('Nothing is in progress right now.', pg(h, 'home'))
 
-    OPEN = RELS.replace('state: current\npr: 21\npr-status: merged', 'state: open\npr: 21\npr-status: in CI')
-    CLOSED = RELS.replace('state: current\npr: 21', 'state: closed\npr: 21')
+    OPEN = RELS.replace('state: shipped\npr: 21\npr-status: merged', 'state: open\npr: 21\npr-status: in CI')
+    CLOSED = RELS.replace('state: shipped\npr: 21', 'state: closed\npr: 21')
 
     def test_a_pull_request_line(self):
         _, h, _ = self.build({**TICKETS, 3: ticket(3, 'Sharing', release='v0.3.0', flags='[in-progress]')}, releases=self.OPEN)
@@ -331,7 +331,7 @@ class SovereignMatchTests(ReleaseBase):
 
     def test_the_closed_chips_go_to_completed_work_or_stay_spans(self):
         TAG = {'releases': {'shipped_by': 'tag'}}
-        _, h, _ = self.build(TICKETS, TAG, tags=['v0.1.0', 'v0.3.0', 'v9.9.9'])
+        _, h, _ = self.build(TICKETS, TAG, releases=RELS + '\n## v9.9.9\nstate: current\n', tags=['v0.1.0', 'v0.3.0', 'v9.9.9'])
         home = pg(h, 'home'); tile = home[home.find('Tickets closed'):home.find('Maintenance</span>')]
         self.assertNotIn('href="#release-v0-3-0"', tile)            # tagged but still open: no Completed Work page
         self.assertIn('<span class="chip">v9.9.9</span>', tile)      # no page at all
@@ -491,6 +491,74 @@ class BeingBuiltTests(ReleaseBase):
         board = pg(h, 'release-v1-0-0')
         self.assertIn('<a class="kc blocked" id="issue-1"', board); self.assertNotIn('<a class="kc decide"', board)
         self.assertIn('1 to be split first', pg(h, 'home'))
+
+
+class MergedTests(ReleaseBase):
+    """Closed tickets are not enough: the merge has to show."""
+    OPEN = '# Releases\n\n## v0.3.0\nstate: open\n\nWords.\n'
+    CLOSED = OPEN.replace('state: open', 'state: closed')
+    DONE = {1: ticket(1, release='v0.3.0', state='closed', closed='2026-02-01')}
+
+    def summary(self, out):
+        return json.loads((out / 'tickets' / 'built-files.json').read_text())['summary']
+
+    def again(self, out):
+        """Build the project of self.build once more, as its files and refs stand now."""
+        r = subprocess.run([sys.executable, str(T.BUILD), '--config', str(self.write_config()), '--root', str(self.tmp / 'repo'), '--out', str(out)], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return self.summary(out)['building']
+
+    def commit_releases(self, text, message):
+        root = self.tmp / 'repo'
+        (root / 'backlog' / 'releases.md').write_text(text, encoding='utf-8'); git(root, 'commit', '-q', '-am', message)
+
+    def test_all_closed_and_an_open_section_is_under_review(self):
+        _, h, out = self.build(self.DONE, releases=self.OPEN)
+        self.assertEqual(self.summary(out)['building'], 'v0.3.0')
+        self.assertIn('id="release-v0-3-0"', h); self.assertIn('No release has shipped yet', pg(h, 'home'))
+        self.assertIn('1 of 1 closed; in review', pg(h, 'home'))
+
+    def test_closed_on_the_branch_only_then_on_the_default_branch(self):
+        _, _, out = self.build(self.DONE, releases=self.OPEN)
+        root = self.tmp / 'repo'
+        git(root, 'checkout', '-q', '-b', 'release'); self.commit_releases(self.CLOSED, 'Close')
+        self.assertEqual(self.again(out), 'v0.3.0')
+        git(root, 'checkout', '-q', 'main'); git(root, 'merge', '-q', '--no-ff', '-m', 'Merge', 'release')
+        git(root, 'checkout', '-q', '--detach', 'HEAD~1')
+        self.assertEqual(self.again(out), '')
+
+    def test_a_tag_of_the_release_is_enough_and_a_foreign_one_is_ignored(self):
+        _, h, out = self.build(self.DONE, releases=self.OPEN, tags=['v0.3.0', 'v2.6'])
+        self.assertEqual(self.summary(out)['building'], '')
+        self.assertIn('1 releases shipped', pg(h, 'home')); self.assertNotIn('v2.6', h)
+
+    def test_a_ticked_roadmap_is_not_a_merge(self):
+        road = '# Roadmap\n\n### v0.3.0\n\n- [x] **A1 — Alpha**: x.\n'
+        _, _, out = self.build(self.DONE, releases=self.OPEN, roadmap=road)
+        self.assertEqual(self.summary(out)['building'], 'v0.3.0')
+
+    def test_a_shorter_tag_does_not_name_the_release(self):
+        rels = self.OPEN.replace('v0.3.0', 'v1.0.0')
+        _, _, out = self.build({1: ticket(1, release='v1.0.0', state='closed', closed='2026-02-01')}, releases=rels, tags=['v1.0'])
+        self.assertEqual(self.summary(out)['building'], 'v1.0.0')
+
+    def test_an_unnamed_tag_below_every_release_still_counts(self):
+        _, h, _ = self.build(self.DONE, {'releases': {'shipped_by': 'tag'}}, releases=self.OPEN, tags=['v0.0.1', 'v0.3.0', 'v2.6'])
+        home = pg(h, 'home')
+        self.assertIn('2 releases shipped', home); self.assertIn('v0.0.1', home); self.assertNotIn('v2.6', home)
+
+    def test_a_foreign_tag_does_not_hide_a_version_under_review(self):
+        _, _, out = self.build(self.DONE, {'releases': {'shipped_by': 'tag'}}, releases=self.OPEN, tags=['v2.6'])
+        self.assertEqual(self.summary(out)['building'], 'v0.3.0')
+
+    def test_shipped_by_tag_with_the_releases_tags(self):
+        _, _, out = self.build(self.DONE, {'releases': {'shipped_by': 'tag'}}, releases=self.OPEN, tags=['v0.3.0'])
+        self.assertEqual(self.summary(out)['building'], '')
+
+    def test_with_no_git_closed_tickets_are_enough(self):
+        root = self.queue(self.DONE, self.OPEN); out = self.tmp / 'out'
+        self.assertEqual(self.again(out), '')
+        self.assertIsNone(T.sources.on_main(self.cfg, root))
 
 
 if __name__ == '__main__':

@@ -80,7 +80,7 @@ Cut the cost of Orchestra's fixed overhead and limit it: settle the harness fact
 
 ## Product 1.0
 
-state: open
+state: shipped
 
 Compass, the Product persona, and Orchestra's small changes it needs. Charter becomes Program: the spec work moves to Compass, and Charter keeps tickets, releases, status and the atlas. Build order: persona aliases (71), choices in `ask` and what `owns` does (72), the Compass plugin (73), Charter's deprecation of the spec side (74), then spec challenge (75), a dollar cap and recorded cost for job pack runs (90), research (76), a simple hub page for plugins with no app (91), strategy and priorities (77), launch and results (78), the idea-to-results flow (79), and the install and README change (80).
 
@@ -122,7 +122,7 @@ After 1.0: web pages with Playwright (124), an XCUITest export (125), and what t
 
 ## Foundry QA 1.2
 
-state: open
+state: shipped
 
 A library for QA's tests: saved, listed and run again with no model (144, 145), a Tests page (146), a copy in the project (147) and a place in a build (148). The user chose "Foundry + project copy" (2026-12-30).
 

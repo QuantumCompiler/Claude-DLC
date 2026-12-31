@@ -17,6 +17,9 @@ One JSON file, `.claude/charter/atlas.json`, in the project. Paths are relative 
 | `source` | required | The tracker: see below |
 | `merges.repo` | none | A GitHub repository (`owner/name`) whose merged pull requests say which branch shipped what. Leave it out and finished work is not grouped by branch |
 | `release_pattern` | `^v?(\d+)\.(\d+)(?:\.(\d+))?$` | What makes a group's name a release version |
+| `releases.shipped_by` | `"closed"` | When a version has shipped. `"closed"`: every ticket is closed; with ticket files in git, the merge must show too (its section of `releases.md` closed, `state: closed` or `shipped`, on the default branch, or a tag that names it as written, `v1.0` not `v1.0.0`, and no other release; a ticked roadmap is not enough), and until then it is under review. `"tag"`: a git tag names it. A tag that names no release of the queue or roadmap is ignored, unless its version is below them all |
+| `releases.tag_pattern` | `"v{version}"` | A release tag's name |
+| `releases.main` | origin/HEAD, `main`, `master` | The default branch, read from local refs only (merged pull requests are read from `main` when unset) |
 | `ungrouped` | `"No release"` | The name shown for tickets with no group |
 | `roadmap.release_level` | `3` | The heading level of a release in the roadmap |
 | `roadmap.feature_code` | `^([A-Z]{1,3}\d+[a-z]?)\s—\s(.*)$` | How a feature's code is split from its title (two groups: code, title) |
