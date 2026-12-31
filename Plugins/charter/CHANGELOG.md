@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.8
+
+- The Atlas Library can carry a card that opens Orchestra's phone page.
+- Charter now needs Orchestra 0.141.4 or later.
+
 ## 0.7.7
 
 - **A release is shown as shipped only after the merge** (a queue of ticket files in git, `shipped_by` "closed"). One whose tickets are all closed is under review until its section of `releases.md` is closed on the default branch, or a tag names it as written (`v1.0` is not `v1.0.0`) and no other release. A project that leaves merged releases `open` or `current` in `releases.md` should close them there.

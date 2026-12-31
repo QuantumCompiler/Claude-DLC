@@ -1,7 +1,7 @@
 ---
 name: info
 description: Orchestra's app address, cost and status. info cost: this session's cost; status: version, on or off; why: Gatekeeper and Digest decisions; routines: list or check; open: open the app.
-argument-hint: "[cost | status | why | routines [show <name> | check [<name>]] | open]"
+argument-hint: "[cost | status | why | routines [show <name> | check [<name>]] | open | addresses]"
 allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/orchestra.py" *), Bash(open http://127.0.0.1:*), Bash(xdg-open http://127.0.0.1:*), mcp__Claude_Browser__preview_start, mcp__ccd_view__show_pane, Read(/${CLAUDE_PLUGIN_ROOT}/**)
 ---
 
@@ -16,6 +16,7 @@ Look at the arguments above first. If there are any, do not run the bare command
 | Why Gatekeeper and Digest decided as they did in this session | `why`, "why was that read stopped" | `references/figures.md` |
 | List, show or check implementation routines, conduct routines and implementation skills | `routines`, `routines show <name>`, `routines check`, "what routines do I have" | `references/routines.md` |
 | Open the Orchestra app | `open`, "open the app", `open --open <url>` | `references/open.md` |
+| The phone's addresses alone, without the code | `addresses` | `references/addresses.md` |
 
 The files the table names are read as they are, so no variables are filled in there. Where they write `<root>`, `<data>` or `<session>`, use: `<root>` = `${CLAUDE_PLUGIN_ROOT}`, `<data>` = `${CLAUDE_PLUGIN_DATA}`, `<session>` = `${CLAUDE_SESSION_ID}`.
 

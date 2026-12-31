@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.141.4
+
+- `/orchestra:info addresses` prints the phone's addresses alone, without the code, for the Atlas Library's Orchestra card.
+
 ## 0.141.3
 
 - Fields are a little larger on touch screens, so a phone does not zoom in on a tap (Ink 0.18.3).

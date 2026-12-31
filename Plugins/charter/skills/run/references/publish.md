@@ -14,7 +14,7 @@ Read the artifact tools' guide first if this session has not published yet. Work
 5. **Publish.** `publish_files` each batch in order, into the same artifact, with `as` as the file's name in the artifact and `path` as the file to read. Put the `remove` list in the last call. The plan has `index.html` last on a republish and first on a first publish; keep that order.
 6. **A version conflict** means another publish landed first. Nothing of theirs is merged: run the gate again (it rebuilds), plan again from a fresh `list_files`, and publish. Never send an older file to settle a conflict.
 7. **Record.** `atlas.py published --version <the version id the last call returned> --data "${CLAUDE_PLUGIN_DATA}"`.
-8. **The Library row.** Write this project's row as [The Library row](#the-library-row) says. It never fails the publish.
+8. **The Library row.** Write this project's row as [The Library row](#the-library-row) says, then the Orchestra card as [The Orchestra card](#the-orchestra-card) says. Neither ever fails the publish.
 9. **Commit** the built folder (and `.claude/charter/atlas.json` after a first publish) when the project's own rule says to, with the change that caused it, and push when its rule says to. Follow its rule for branches. Fetch before every push, never force-push.
 
 ## The first publish
@@ -32,6 +32,20 @@ The Library is one private artifact, **Project Atlas Library**, that lists every
 
 A Library that cannot be written (no artifact tools for it, a failed `db_write`) never fails a publish: say so in the report.
 
+## The Orchestra card
+
+The Library can show one card that opens Orchestra on the user's phone. It is the document `phone/orchestra` in the Library's database, apart from the project rows. It holds addresses only, never the sign-in code.
+
+1. **Ask Orchestra.** Call the skill `orchestra:info` with `addresses` and save its one line of JSON as `"${CLAUDE_PLUGIN_DATA}/phone.json"`, never in the project. Orchestra not installed: save `{"home": "", "away": ""}`. It could not answer: save nothing and go on.
+2. `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas.py" phone-card --addresses "${CLAUDE_PLUGIN_DATA}/phone.json"` (no `--config`).
+3. **Do what it prints**, in the Library:
+   - `{"keep": true}`: nothing.
+   - `"set"`: read `phone/orchestra` if it exists. When its data already equals `set`, do nothing; else `db_write` a `set` of it, with the version read.
+   - `"delete"`: when `phone/orchestra` exists, read it for its version and `db_write` a `delete`.
+4. A `"refused"` list names the addresses left out: say so in the report.
+
+The card appears once the Library's page is version 2 or later (step 4 of [The Library row](#the-library-row)).
+
 ## Report
 
-The artifact's link, the version, the counts (files sent, unchanged, removed), the Library row (written, or why not), and every `note:`.
+The artifact's link, the version, the counts (files sent, unchanged, removed), the Library row (written, or why not), the Orchestra card (written, removed, unchanged, or why not), and every `note:`.
