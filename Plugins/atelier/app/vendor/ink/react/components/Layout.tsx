@@ -16,7 +16,8 @@ export function Grid({ min = '200px', gap: g = 3, style, ...rest }: HTMLAttribut
 export function Section({ id, title, aside, children }: { id?: string; title: ReactNode; aside?: ReactNode; children: ReactNode }) {
   return (
     <section id={id} style={{ scrollMarginTop: 'var(--ink-space-5)',  display: 'flex', flexDirection: 'column', gap: 'var(--ink-space-3)', marginBottom: 'var(--ink-space-7)' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}><h2>{title}</h2>{aside}</div>
+      {/* The aside goes under the title when the two do not fit side by side. */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--ink-space-2) var(--ink-space-3)' }}><h2>{title}</h2>{aside}</div>
       {children}
     </section>
   )
