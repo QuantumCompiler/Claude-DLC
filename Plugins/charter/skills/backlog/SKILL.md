@@ -21,7 +21,7 @@ For the tickets of a whole spec, see [Turn a spec into tickets](../run/reference
 
 ## Changing a ticket or a release
 
-Edit the file in place: a ticket's header (`number` matches the file name and is never reused; `state` is `open`, `closed` or `cancelled`; set `closed` to the date when closing; `flags`, `blocked_by`, `parent`), or a `## <title>` section of `releases.md` (`state:`, optional `pr:` and `pr-status:`, then the story). Never renumber, reuse or delete a number. Then `atlas.py check`: it must end with `0 problems`. A comment goes under `## Comments` in the ticket.
+Edit the file in place: a ticket's header (`number` matches the file name and is never reused; `state` is `open`, `closed` or `cancelled`; set `closed` to the date when closing; `flags`, `blocked_by`, `parent`), or a `## <title>` section of `releases.md` (`state:`, optional `pr:` and `pr-status:`, optional `later: yes` for a release kept for later, then the story; on the atlas such a release is not the next one and shows as being built only while one of its tickets is in progress). Never renumber, reuse or delete a number. Then `atlas.py check`: it must end with `0 problems`. A comment goes under `## Comments` in the ticket.
 
 ## Priorities from a file
 

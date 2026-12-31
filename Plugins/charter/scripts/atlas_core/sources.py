@@ -105,7 +105,8 @@ def files(cfg, root):
             'group': t['release'], 'labels': list(t['flags']) + product, 'body': t['body'],
             'blocked_by': [f'#{b}' for b in t['blocked_by']], 'closed_at': t['closed'], 'created_at': t['created'], 'updated_at': t['created']})
     groups = {r['title']: {'description': r['description'], 'url': '', 'state': r['state'],
-                           'pr': r['pr'], 'pr_status': r['pr_status']} for r in backlog.releases(qdir)}
+                           'pr': r['pr'], 'pr_status': r['pr_status'], **({'later': True} if r['later'] else {})}
+              for r in backlog.releases(qdir)}
     return {'source': {'kind': 'files', 'name': src.get('name', 'the ticket files')}, 'tickets': tickets, 'groups': groups}
 
 def git(root, *args):
