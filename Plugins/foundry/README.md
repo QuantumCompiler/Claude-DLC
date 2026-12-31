@@ -474,6 +474,18 @@ argument, environment or allowed button, goes through the same guards as your ow
 until it has run here. When yours and the project's differ, both are listed and nothing of that ticket runs until you say
 which counts. `remove` and `back` act on your own copies only, and results are kept in Foundry's data folder.
 
+**Saved tests in a build.** A build routine whose review gate lists `foundry qa` can also run every saved test of the
+project after a change. Off by default; turn it on per project:
+
+```toml
+# .claude/foundry/qa.toml
+[tests]
+in_build = true
+```
+
+The saved tests run first, on the build of the change, with no model and no cost. A failed one goes back to the builder
+like a failed criterion, and the paid QA run waits until they pass. What cannot be checked stops the build and is shown.
+
 **Screen tests** are listed apart. A run that goes to its end also saves the way to each screen the sweep reached (none
 with `sweep = false`), and `tests run` walks them after the ticket's criteria. Passing means only that the screen could
 be reached and showed its known elements; it is never a criterion passed. A screen is known by its headings, buttons,
