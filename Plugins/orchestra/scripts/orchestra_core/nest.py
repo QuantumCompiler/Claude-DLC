@@ -1043,7 +1043,7 @@ class Nest:
                 jobs += load_jobs(path)
             except NestError as exc:
                 print(exc)
-        for line in queue_tickets.disagreements(self.project, jobs):
+        for line in queue_tickets.disagreements(self.project, jobs, self.values["conduct.pr_per"]):
             print(line)
         return 0
 
@@ -1287,9 +1287,17 @@ class Nest:
             return percent
         return compact.counted_percent(percent, self.args.context_window, compact.tokens(self.values, role))
 
+    def _unpublished(self, jobs: list) -> str | None:
+        """What to say before the next job when an earlier one landed after the last publish of the atlas; only with
+        one pull request per release."""
+        if self.values["conduct.pr_per"] == "job":
+            return None
+        return queue_tickets.unpublished(self.project, self.data_dir, jobs)
+
     def next(self) -> int:
         store = self.store()
         jobs = store.load()
+        unpublished = self._unpublished(jobs)
         batch = _batch(jobs)
         todo = [job for job in jobs if job["state"] == "todo" and job["batch"] == batch and not job.get("paused")]
         paused = [job["id"] for job in jobs if job.get("paused") and job["batch"] == batch]
@@ -1303,7 +1311,12 @@ class Nest:
         if paused:
             left += f" (paused until the user's yes: {', '.join(paused)})"
         percent, limit = self._context_percent("lead"), self.values["nest.lead_refresh_percent"]
-        if percent is not None and percent >= limit:
+        # a job that is given out says it in its JSON object
+        over = percent is not None and percent >= limit
+        if unpublished and (over or not todo or _full(jobs, todo[0], self.values["nest.batch_max_jobs"])):
+            print(unpublished)
+            unpublished = None
+        if over:
             print(f"No next job: the context is at {percent:g} percent (nest.lead_refresh_percent {limit}). Report "
                   f"what is left: {left}.")
             return 1
@@ -1319,16 +1332,21 @@ class Nest:
         todo.sort(key=lambda j: bool(j.get("parked")))  # a job set aside for another comes after the rest
         job = next((j for j in todo if j.get("ran") == batch and not j.get("parked")), todo[0])
         if _full(jobs, job, self.values["nest.batch_max_jobs"]):
+            if unpublished:
+                print(unpublished)
             print(f"No next job: this Lead has taken {_taken(jobs)} jobs (nest.batch_max_jobs). Report what is left: "
                   f"{left}.")
             return 1
         stopped = self.release_stop()
         if stopped:
+            if unpublished:
+                print(unpublished)
             print(f"No next job: {stopped}. Waiting: {left}.")
             return 1
         if _record_lead(job):
             store.save(jobs)
-        print(json.dumps({key: job[key] for key in ("id", "task", "ticket", "name", "activity", "done") if key in job}))
+        given = {key: job[key] for key in ("id", "task", "ticket", "name", "activity", "done") if key in job}
+        print(json.dumps({**({"unpublished": unpublished} if unpublished else {}), **given}))
         return 0
 
     def _planned(self, store: Store, jobs: list, job: dict) -> dict:
@@ -1426,6 +1444,9 @@ class Nest:
         reminder = queue_tickets.started(self.project, job)
         if reminder:  # a key, so that the output stays one JSON object
             made["tickets"] = reminder
+        unpublished = self._unpublished(jobs)
+        if unpublished:
+            made = {"unpublished": unpublished, **made}
         print(json.dumps(made, indent=2))
         return 0
 
@@ -1740,7 +1761,9 @@ class Nest:
         self._write_mark({**kept, "job": one["id"], "areas": [area], "activity": activity,
                           "tools": drafter.activity_tools(activity), "project": str(self.project)})
         reminder = queue_tickets.started(self.project, job)
+        unpublished = self._unpublished(jobs)
         print(json.dumps({
+            **({"unpublished": unpublished} if unpublished else {}),
             **({"tickets": reminder} if reminder else {}),
             "drafter": one["id"], "session_id": session, "model": planned["model"], "title": one["title"],
             "branch": branch, "area": area,
@@ -1949,6 +1972,9 @@ class Nest:
             raise NestError(f"the session is nested under {args.nested_under}, not under this Lead: {one['id']} is "
                             "dropped")
         store.save(jobs)
+        unpublished = self._unpublished(jobs)
+        if unpublished:
+            print(unpublished)
         print(f"Recorded: {one['id']} is session {args.session_id}.")
         return 0
 
@@ -2089,7 +2115,8 @@ class Nest:
         store.note(line)
         self.take_figures([job])
         print(f"Accepted: {one['id']}. Job {job['id']} is {job['state']}.")
-        reminder = queue_tickets.finished(self.project, job) if job["state"] == "done" else None
+        reminder = (queue_tickets.finished(self.project, job, self.values["conduct.pr_per"])
+                    if job["state"] == "done" else None)
         if reminder:
             print(reminder)
         if self._strict():
@@ -2248,7 +2275,7 @@ class Nest:
         store.save(jobs)
         store.note(f"{datetime.now(timezone.utc):%Y-%m-%d} {job['id']}: done elsewhere: {text}")
         print(_printable(f"Marked: job {job['id']} is done elsewhere: {text}"))
-        reminder = queue_tickets.finished(self.project, job)
+        reminder = queue_tickets.finished(self.project, job, self.values["conduct.pr_per"])
         if reminder:
             print(reminder)
         return 0
@@ -2290,7 +2317,8 @@ class Nest:
         store = self.store()
         _, found = progress.for_session(self.data_dir, self.project, store.plugin, _own_session())
         print(json.dumps(found, ensure_ascii=False))
-        for line in queue_tickets.disagreements(self.project, store.load()):  # after the items, which are line one
+        per = self.values["conduct.pr_per"]
+        for line in queue_tickets.disagreements(self.project, store.load(), per):  # after the items, which are line one
             print(line)
         return 0
 

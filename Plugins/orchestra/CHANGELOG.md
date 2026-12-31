@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.141.2
+
+- With one pull request per release, the atlas reminder says to publish as soon as a ticket's commit is on the release branch.
+- There, `nest next` and the start of a job name jobs accepted since the last publish of the atlas. A reminder only.
+
 ## 0.141.1
 
 - Text keeps its size on a phone held on its side and on the open iPhone Duo.
