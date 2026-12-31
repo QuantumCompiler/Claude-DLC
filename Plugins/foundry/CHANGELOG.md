@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.54.0
+
+- `[tests] in_build = true` in `qa.toml` (off by default) makes the build's `foundry qa` step also run every saved test after a change (Orchestra does the run). A failed test goes back to the builder like a failed criterion.
+
 ## 0.53.0
 
 - **Save to project** (on the Tests page) and `qa tests save <ticket>|all` write the saved tests into `qa-tests/` in the project (`[tests] folder` in `qa.toml`). Each file is shown first, nothing is committed, and a file that is not Foundry's is never written over.
