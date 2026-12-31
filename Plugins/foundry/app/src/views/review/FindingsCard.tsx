@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Card, Stack } from '@ink/react'
-import { apiPost } from '../../api'
+import { apiPost, PHONE_RO } from '../../api'
 import { LEVELS } from '../../lib'
 import { FindingRow } from './FindingRow'
 import { DroppedFold } from './PlanCard'
@@ -57,7 +57,7 @@ export function FindingsCard({ r, findingId, onChange, onShown }: { r: Review; f
         {ids.length > 0 && (
           <div style={DIM}>
             {judged + ' of ' + ids.length + ' judged · ' + added + ' added to the report. '}
-            <a href="#" onClick={e => { e.preventDefault(); const n = document.getElementById('finish-card'); if (n) { n.scrollIntoView({ behavior: 'smooth', block: 'start' }); flash(n) } }}>Generate report ↓</a>
+            {!PHONE_RO && <a href="#" onClick={e => { e.preventDefault(); const n = document.getElementById('finish-card'); if (n) { n.scrollIntoView({ behavior: 'smooth', block: 'start' }); flash(n) } }}>Generate report ↓</a>}
           </div>
         )}
         {!shown.length && <span style={DIM}>{r.findings.length ? 'Every level is hidden.' : 'No findings. Nice.'}</span>}

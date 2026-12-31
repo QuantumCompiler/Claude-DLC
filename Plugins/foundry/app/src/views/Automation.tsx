@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react'
 import { Banner, Mono, PageHeader, Stack } from '@ink/react'
-import { api, apiPost } from '../api'
+import { api, apiPost, PHONE_RO } from '../api'
 import { usePoll } from '../lib'
+import { EMBEDDED } from '../project'
+import { NotOnPhone } from './NotOnPhone'
 import { LogCard } from './automation/LogCard'
 import { Note } from './automation/controls'
 import { autoSummary } from './automation/meta'
@@ -97,6 +99,8 @@ export function Automation() {
       </>
     )
   }
+
+  if (PHONE_RO && EMBEDDED) return <NotOnPhone title="Automation" />  // Orchestra's phone page isn't given it
 
   return (
     <Stack gap={5}>

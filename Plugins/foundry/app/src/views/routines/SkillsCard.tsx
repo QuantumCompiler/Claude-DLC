@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Badge, Banner, Button, Card, EmptyState, Mono, Select, Stack } from '@ink/react'
-import { api, apiPost, postEvent } from '../../api'
+import { api, apiPost, PHONE_RO, postEvent } from '../../api'
 import { go } from '../../router'
 import { BulkBar, type BulkBody } from './BulkBar'
 import { CHECK, DIM, RULE } from './shared'
@@ -101,11 +101,11 @@ export function SkillsCard({ data, hits, q, setData }: {
         <Select aria-label="Sort" value={view.sort} onChange={e => change({ sort: e.target.value })}
           options={[{ value: 'name', label: 'Name, A to Z' }, { value: 'name-desc', label: 'Name, Z to A' },
             { value: 'most', label: 'In the most routines' }, { value: 'least', label: 'In the fewest routines' }, { value: 'yours', label: 'Yours first' }]} />
-        <Button onClick={newSkill}>New skill</Button>
+        {!PHONE_RO && <Button onClick={newSkill}>New skill</Button>}
       </Stack>
     }>
       <Stack gap={3}>
-        {names.length > 0 && (
+        {!PHONE_RO && names.length > 0 && (
           <Stack row gap={3} align="center">
             <input type="checkbox" style={CHECK} aria-label="Select every skill shown"
               checked={picked.length > 0 && picked.length === names.length}
@@ -124,19 +124,19 @@ export function SkillsCard({ data, hits, q, setData }: {
         {!shown.length && (
           <EmptyState title={hits
             ? 'No review skill matches “' + q.trim() + '”' + (filtered ? ' with these filters.' : '.')
-            : data.skills.length ? 'No review skill matches these filters.' : 'No review skill yet. Install some from the Store, or make one with New skill.'} />
+            : data.skills.length ? 'No review skill matches these filters.' : PHONE_RO ? 'No review skill yet.' : 'No review skill yet. Install some from the Store, or make one with New skill.'} />
         )}
         {shown.map(k => {
           const hit = hits && hits['skill:' + k.name]
           return (
             <Stack key={k.name} row gap={3} align="center"
               style={{ ...RULE, paddingTop: 'var(--ink-space-3)', background: pick[k.name] ? 'var(--ink-surface-hover)' : undefined }}>
-              <input type="checkbox" style={CHECK} aria-label={'Select ' + k.name} checked={!!pick[k.name]}
+              {!PHONE_RO && <input type="checkbox" style={CHECK} aria-label={'Select ' + k.name} checked={!!pick[k.name]}
                 onChange={e => {
                   const next = { ...pick }
                   if (e.target.checked) next[k.name] = true; else delete next[k.name]
                   setPick(next)
-                }} />
+                }} />}
               <a href={'#/reviews/routines/skill/' + encodeURIComponent(k.name)} style={{ flex: 1, minWidth: 0, color: 'inherit', textDecoration: 'none' }}>
                 <div style={{ fontWeight: 'var(--ink-weight-strong)' }}><Mono>{k.name}</Mono></div>
                 <div style={DIM}>{k.applies}</div>

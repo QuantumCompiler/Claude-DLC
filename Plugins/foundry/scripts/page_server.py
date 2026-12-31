@@ -48,6 +48,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from counsel_core import phone as phone_mod  # noqa: E402  (counsel_core puts vendor/ink-server on sys.path)
 from counsel_core import paths  # noqa: E402
+from counsel_core import phone_port  # noqa: E402
 from ink_server import http as ink_http  # noqa: E402
 
 IDLE_SECONDS = 120
@@ -508,7 +509,7 @@ def _ask(port: int, token: str, path: str, method: str = 'GET') -> dict | None:
         theirs = str(hello['nonce'])
         return call(path, {'X-Nonce': theirs, 'X-Proof': _proof(token, 'client', theirs, port, path),
                            'Content-Type': 'application/json'}, method)
-    except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+    except (OSError, ValueError, KeyError, TypeError, RecursionError, http.client.HTTPException):
         return None
 
 
@@ -581,8 +582,9 @@ def leave_hub(record: Path) -> None:
 
 def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str | None, owner: str = '', stop=None,
                  restart=None, phone_hosts: list | None = None, attempts=None,
-                 assets: Path | None = None, preview: bool = False, hub: bool = False, seen: list | None = None):
-    """With phone_hosts, the handler is the phone's (the listener on the local network): it answers only to
+                 assets: Path | None = None, preview: bool = False, hub: bool = False, seen: list | None = None,
+                 keeper: list | None = None):
+    """`keeper` holds the server's phone_port.Keeper once there is one. With phone_hosts, the handler is the phone's (the listener on the local network): it answers only to
     those names, signs in with the code shown on the Mac, never takes or gives the token, and only reads
     (phone.READS); everything else is refused here, whatever the page shows."""
     from counsel_core import app_update, phone
@@ -802,6 +804,10 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 return
             if self._hello():
                 return
+            if not remote and urlparse(self.path).path == phone_port.ASK:  # which version: the phone's port
+                if not (keeper and self._host_ok() and self._proven()):
+                    return self._json(403, {'error': 'forbidden'})
+                return self._json(200, {'version': keeper[0].version})
             if self._asset():
                 return
             if not self._allowed():
@@ -944,9 +950,14 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
         def _post(self):
             if remote and urlparse(self.path).path == '/signin' and self._host_ok():
                 return self._sign_in()
+            path = urlparse(self.path).path
+            if not remote and path.startswith(phone_port.RELEASE):  # a newer server takes the phone's port only
+                if not (keeper and self._host_ok() and self._proven()):
+                    return self._json(403, {'error': 'forbidden'})
+                self.rfile.read(min(max(int(self.headers.get('Content-Length') or 0), 0), MAX_BODY))
+                return self._json(200, {'released': keeper[0].release(path[len(phone_port.RELEASE):])})
             if not self._allowed():
                 return self._json(403, {'error': 'forbidden'})
-            path = urlparse(self.path).path
             if remote:  # the phone: only when Settings → Phone lets it change things, and never the secrets
                 why = phone.allowed('POST', path, phone.writes())
                 if why:
@@ -1168,8 +1179,9 @@ def main(argv=None) -> int:
     def restart(script):
         again.append(str(script))
         threading.Thread(target=box[0].shutdown, daemon=True).start()
+    keeper: list = []
     handler = make_handler(relay, token, page, port_box, a.cwd, a.owner, stop=lambda: box[0].shutdown(), restart=restart,
-                           assets=assets, preview=a.preview is not None, hub=a.hub, seen=seen)
+                           assets=assets, preview=a.preview is not None, hub=a.hub, seen=seen, keeper=keeper)
     if a.hub:
         server, fixed = ThreadingHTTPServer(('127.0.0.1', 0), handler), False
     elif a.preview is None:
@@ -1188,15 +1200,21 @@ def main(argv=None) -> int:
     lan = phone_mod.Listener()  # the phone's listener, while this process holds its port
 
     def watch_phone():
-        """Opens or closes the phone's listener as the setting says, every few seconds. Another server may
-        hold the port (another session's): then it tries again later."""
+        """Opens or closes the phone's listener as the setting says, every few seconds. Another server may hold the
+        port (another session's): a newer version gets it from an older one, else try again later."""
         while True:
-            on, port = phone_mod.wanted()
-            lan.update(on, port, lambda p: ThreadingHTTPServer(('0.0.0.0', p), make_handler(
-                relay, token, page, [p], a.cwd, a.owner, phone_hosts=phone_mod.names(), attempts=attempts,
-                assets=assets)))
+            try:
+                keeper[0].update(*phone_mod.wanted())
+            except Exception as e:  # one failed turn: the next one is tried
+                print(f'phone: {e}', file=sys.stderr, flush=True)
             time.sleep(5)
     if not a.no_inbox:  # tests: no forge calls, and nothing opened on the network
+        from counsel_core import app_update
+        keeper.append(phone_port.Keeper(
+            paths.data_dir(), token, app_update.version() or '', port_box[0], lan,
+            lambda p: ThreadingHTTPServer(('0.0.0.0', p), make_handler(
+                relay, token, page, [p], a.cwd, a.owner, phone_hosts=phone_mod.names(), attempts=attempts,
+                assets=assets)), _ask))
         threading.Thread(target=watch_phone, daemon=True).start()
 
     def watch_idle():

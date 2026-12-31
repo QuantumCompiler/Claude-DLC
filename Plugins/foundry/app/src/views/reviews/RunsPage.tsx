@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Badge, Banner, Card, PageHeader, Stack } from '@ink/react'
-import { api, apiPost } from '../../api'
+import { api, apiPost, PHONE_RO } from '../../api'
 import { took, usePoll, when } from '../../lib'
 import { go } from '../../router'
 import { CHECK, DIM } from '../routines/shared'
@@ -70,7 +70,7 @@ export function RunsPage({ groupKey }: { groupKey: string }) {
             subtitle={[r.repo, runs.length + (runs.length === 1 ? ' run' : ' runs'), 'latest ' + when(r.started_at)].join(' · ')} />
           {msg && (msg.tone === 'info' ? <span style={DIM}>{msg.text}</span> : <Banner tone={msg.tone}>{msg.text}</Banner>)}
           <Card flush>
-            {ids.length > 0 && (
+            {!PHONE_RO && ids.length > 0 && (
               <PickHead label="Select every run" all={picked.length === ids.length} some={picked.length > 0}
                 onToggle={on => { setPick(on ? Object.fromEntries(ids.map(id => [id, true as const])) : {}); setConfirming(false) }}>
                 {picked.length ? picked.length + ' of ' + runs.length + ' runs selected' : runs.length + ' runs · select some to act on them'}
@@ -90,7 +90,7 @@ export function RunsPage({ groupKey }: { groupKey: string }) {
               return (
                 <RunRow key={x.run_id} r={x} href={'#/reviews/' + x.run_id} title={'Run ' + (runs.length - i)}
                   subtitle={peer ? undefined : x.what.subtitle} bits={bits}
-                  lead={<input type="checkbox" style={CHECK} aria-label={'Select run ' + (runs.length - i)} checked={!!pick[x.run_id]}
+                  lead={PHONE_RO ? undefined : <input type="checkbox" style={CHECK} aria-label={'Select run ' + (runs.length - i)} checked={!!pick[x.run_id]}
                     disabled={x.status === 'running'} title={x.status === 'running' ? 'Still running' : undefined}
                     onChange={e => toggle(x.run_id, e.target.checked)} />}
                   chips={i === 0 && <Badge tone="info">latest</Badge>} />

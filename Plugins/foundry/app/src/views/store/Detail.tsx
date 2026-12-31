@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Banner, Button, Card, Diff, Mono, PageHeader, Stack, TextField } from '@ink/react'
-import { api, apiPost } from '../../api'
+import { api, apiPost, PHONE_RO } from '../../api'
 import { go } from '../../router'
 import { StoreChip } from './Chip'
 import { FileSection } from './FileSection'
@@ -99,7 +99,7 @@ function Loaded({ kind, name, reload }: { kind: string; name: string; reload: ()
         <Stack gap={3}>
           <h3>{'What changed in ' + it.version}</h3>
           {d.diff && <Diff text={d.diff} label={'What changed in ' + it.version}/>}
-          {it.edited && <Check checked={force} onChange={setForce}>You edited this file. Replace your edits with the store’s version</Check>}
+          {!PHONE_RO && it.edited && <Check checked={force} onChange={setForce}>You edited this file. Replace your edits with the store’s version</Check>}
         </Stack>
       )
       update = (
@@ -163,8 +163,8 @@ function Loaded({ kind, name, reload }: { kind: string; name: string; reload: ()
       {d.plan && !it.installed && !d.refused ? <FileSection title={filesTitle} plan={d.plan} /> : null}
       {it.installed || !d.plan ? <FileSection title={filesTitle} plan={single} /> : null}
       <Stack gap={2}>
-        {installedFoot}
-        {install && <div>{install}</div>}
+        {!PHONE_RO && installedFoot}
+        {!PHONE_RO && install && <div>{install}</div>}
         <Status msg={msg} />
       </Stack>
     </Stack>

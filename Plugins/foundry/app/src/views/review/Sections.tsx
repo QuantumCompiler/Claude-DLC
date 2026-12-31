@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { Badge, Code, Mono, Stack, type Tone } from '@ink/react'
+import { PHONE_RO } from '../../api'
 import { CHECK } from '../routines/shared'
 import { canPost, DIM, LABEL, SPACER, skillNames, type Save } from './shared'
 import { Snippet } from './Snippet'
@@ -35,13 +36,13 @@ export function EvidenceSection({ r, x, t, locked, save }: { r: Review; x: Findi
   return (
     <Sec title="Evidence">
       {points.length > 0 && <ul style={{ margin: 0, paddingLeft: 'var(--ink-space-5)' }}>{points.map((p, i) => <li key={i}>{p}</li>)}</ul>}
-      {many && <span style={DIM}>{locked ? 'Claude picks which of these ' + where + ' points at.' : 'Pick the lines ' + where + ' points at. The first is used unless you pick another.'}</span>}
+      {!PHONE_RO && many && <span style={DIM}>{locked ? 'Claude picks which of these ' + where + ' points at.' : 'Pick the lines ' + where + ' points at. The first is used unless you pick another.'}</span>}
       <Stack gap={2}>
         {locs.map((l, i) => {
           const on = i === chosen && !locked
           const head = (
             <>
-              {many && (
+              {!PHONE_RO && many && (
                 <input type="radio" style={CHECK} name={'spot-' + x.id} checked={on} disabled={locked}
                   onChange={() => { save(x.id, { anchor: i }).catch((e: Error) => alert(e.message)) }} />
               )}
@@ -88,6 +89,14 @@ export function ContextSection({ x }: { x: Finding }) {
 export function FixSection({ r, x, t, locked, save }: { r: Review; x: Finding; t: Triage; locked: boolean; save: Save }) {
   const where = canPost(r) ? 'the comment' : 'the report'
   const on = !!t.include_fix
+  if (PHONE_RO) {
+    return (
+      <Sec title="Suggested fix">
+        {!locked && <span style={DIM}>{on ? 'Included in ' + where + '.' : 'Left out of ' + where + '.'}</span>}
+        <Code text={x.fix} label="Suggested fix" />
+      </Sec>
+    )
+  }
   return (
     <Sec title="Suggested fix">
       <span style={DIM}>{locked ? 'Claude decides whether the fix goes in ' + where + '.' : 'Choose whether the fix goes in ' + where + '. It’s left out unless you include it.'}</span>

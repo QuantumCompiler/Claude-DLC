@@ -47,8 +47,10 @@ function settingItems(): SettingItem[] {
 const KIND_LABELS: Record<string, string> = { page: 'Pages', setting: 'Settings', review: 'Reviews', finding: 'Findings', routine: 'Review routines', skill: 'Review skills' }
 const KIND_ORDER = ['page', 'review', 'finding', 'routine', 'skill', 'setting']
 
-/** In look-only mode on the phone, Create is not offered. */
-const offered = (r: { href: string; chat?: string }) => !(PHONE_RO && (r.href === '#/create' || r.chat))
+/** The pages that only make things: in look-only mode on the phone they are not offered. */
+const MAKING = ['#/create', '#/reviews/new', '#/reviews/routines/new']
+const offered = (r: { title: string; href: string; chat?: string }) =>
+  !(PHONE_RO && (MAKING.includes(r.href) || r.chat || r.title === 'New automatic review policy'))
 
 interface Found { items: SearchResult[]; more: number }
 

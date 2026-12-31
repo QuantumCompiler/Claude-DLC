@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Badge, Button, Card, Segmented, Stack, TextArea } from '@ink/react'
-import { api, apiPost, postEvent } from '../../api'
+import { api, apiPost, PHONE_RO, postEvent } from '../../api'
 import { DECISION_LABELS, DIM, ERR, SPACER } from './shared'
 import type { Review, ReviewChoices } from './types'
 
@@ -96,6 +96,19 @@ export function FinishCard({ r, changes, onReload }: { r: Review; changes: numbe
   const note = msg ? msg.text
     : hasReport ? (fresh ? 'Report ' + r.final!.n + ' already has these choices; you can still generate a fresh one.' : 'Your choices changed since report ' + r.final!.n + '.')
     : 'Nothing leaves this app until you export or post a generated report.'
+
+  // Look only: what was written and decided is read; nothing is filled in or generated here.
+  if (PHONE_RO) {
+    const decided = review.stage === 'ready' ? DECISION_LABELS[review.decision] : ''
+    return review.comment || decided ? (
+      <Card id="finish-card" title="Summary and decision">
+        <Stack gap={2}>
+          {review.comment && <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{review.comment}</div>}
+          {decided && <span style={DIM}>{'Decision: ' + decided}</span>}
+        </Stack>
+      </Card>
+    ) : null
+  }
 
   return (
     <Card id="finish-card" title="Generate report"
