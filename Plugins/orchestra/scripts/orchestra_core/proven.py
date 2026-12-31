@@ -16,6 +16,7 @@ _VARIABLE = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_
 _NULL = "2>/dev/null"
 _ASSIGNMENT = re.compile(r"([A-Z][A-Z0-9_]*)=(.*)")
 _VALUE = re.compile(r"/[A-Za-z0-9_./-]*")
+_GREP_FLAG = re.compile(r"-[abcEFhHiIlLnoqrRsvwx]+|-[ABCm][0-9]*")
 _PLACEHOLDER = re.compile(r"__HEREDOC([0-9]+)__")
 # printf: text, plain escapes, %% and %s or %b with a fixed width. A number conversion is evaluated by the shell.
 _FORMAT = re.compile(r"(?:[^%\\]|\\[abefnrtv\\\"']|%%|%-?[0-9]*(?:\.[0-9]+)?[sb])*")
@@ -35,6 +36,14 @@ class _Unsure(Exception):
 
 def written(command: str, cwd: str) -> list[str] | None:
     """The real paths the command writes, or None when that cannot be said for certain."""
+    try:
+        return list(dict.fromkeys(real for _, real in _written(command, cwd)[0]))
+    except (_Unsure, OSError, ValueError):
+        return None
+
+
+def named(command: str, cwd: str) -> tuple[list, bool] | None:
+    """([(path as the command names it, real path)], whether a step also makes folders), or None as above."""
     try:
         return _written(command, cwd)
     except (_Unsure, OSError, ValueError):
@@ -200,7 +209,7 @@ def _can_make(path: str, files: list) -> bool:
     return nearest == os.path.normpath(path) or os.access(nearest, os.W_OK | os.X_OK)
 
 
-def _written(command: str, cwd: str) -> list[str]:
+def _written(command: str, cwd: str) -> tuple[list, bool]:
     _need("__HEREDOC" not in command)
     split = harmless._split_heredocs(command)
     _need(split is not None)
@@ -230,7 +239,7 @@ def _written(command: str, cwd: str) -> list[str]:
             if real == "/dev/null":
                 continue
             _need(not os.path.exists(real) or os.path.isdir(real) or os.stat(real).st_nlink == 1)
-            result.append(real)
+            result.append((path, real))
         if head == "cd":
             _need(chain_certain and not targets and len(args) == 1 and args[0].startswith("/"))
             here = _path(args[0], here)
@@ -243,7 +252,7 @@ def _written(command: str, cwd: str) -> list[str]:
             names = args[1:] if parents else args
             _need(names and not any(n.startswith("-") for n in names))
             folders = [_path(n, here) for n in names]
-            if parents and not targets and all(_can_make(f, result) for f in folders):
+            if parents and not targets and all(_can_make(f, [real for _, real in result]) for f in folders):
                 made += [os.path.realpath(f) for f in folders]
             else:
                 chain_certain = False
@@ -255,12 +264,15 @@ def _written(command: str, cwd: str) -> list[str]:
                 _need(args and not args[0].startswith("-") and _FORMAT.fullmatch(args[0]))
             elif head == "git":
                 _git_init(args, here)
+            elif head == "grep":
+                # `grep` may be another program under that name, so only flags that just search and print
+                _need(all(not a.startswith("-") or _GREP_FLAG.fullmatch(a) for a in args))
             else:
                 _need(head in ("ls", "echo"))
         if end != "&&":
             chain_certain, made = True, []
     _need(sorted(used) == list(range(len(bodies))))
-    return list(dict.fromkeys(result))
+    return result, any(_value(words[0], variables) in ("mkdir", "git") for words, _, _ in steps)
 
 
 def _git_init(args: list, here: str) -> None:

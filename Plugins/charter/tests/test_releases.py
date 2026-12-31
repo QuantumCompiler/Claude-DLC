@@ -16,7 +16,7 @@ v0.1.0 — Foundations laid. The first release.
 ## v0.2.0
 state: current
 pr: 21
-pr-status: in CI
+pr-status: merged
 
 Search over everything. More words.
 
@@ -100,7 +100,7 @@ class TagRuleTests(ReleaseBase):
         _, h, _ = self.build(TICKETS, self.TAG, tags=['v0.1.0'])
         self.assertIn('id="completed-v0-1-0"', h)                      # tagged: shipped
         self.assertIn('id="release-v0-2-0"', h); self.assertNotIn('id="completed-v0-2-0"', h)   # no tag, above the highest, closed: under review
-        self.assertIn('href="#release-v0-2-0"', pg(h, 'current')); self.assertIn('href="#release-v0-3-0"', pg(h, 'current'))
+        self.assertIn('href="#release-v0-2-0"', pg(h, 'current')); self.assertIn('href="#release-v0-3-0"', pg(h, 'planned'))   # v0.3.0 is not started
         self.assertIn('href="#release-v0-4-0"', pg(h, 'planned')); self.assertNotIn('v0-2-0', pg(h, 'planned'))
         self.assertIn('1 of 1 closed; in review', pg(h, 'home')); self.assertIn('1 releases shipped', pg(h, 'home'))
 
@@ -217,7 +217,7 @@ class InProgressTests(ReleaseBase):
         _, h, _ = self.build(TICKETS)
         self.assertIn('Nothing is in progress right now.', pg(h, 'home'))
 
-    OPEN = RELS.replace('state: current\npr: 21', 'state: open\npr: 21')
+    OPEN = RELS.replace('state: current\npr: 21\npr-status: merged', 'state: open\npr: 21\npr-status: in CI')
     CLOSED = RELS.replace('state: current\npr: 21', 'state: closed\npr: 21')
 
     def test_a_pull_request_line(self):
@@ -408,13 +408,89 @@ class SharedVersionTests(ReleaseBase):
             seen.add(json.loads((out / 'tickets' / 'built-files.json').read_text())['summary']['building'])
         return seen
 
-    def test_the_first_in_releases_md_is_being_built(self):
+    def test_the_first_in_releases_md_is_the_next_one(self):
         tickets = {n: ticket(n, release=f'{name} 1.0') for n, name in enumerate(('Alpha', 'Zeta', 'Mid'), 1)}
-        self.assertEqual(self.building(tickets), {'Zeta 1.0'})
+        self.assertEqual(self.building(tickets), {''})                     # nothing is started
+        self.setUp(); _, h, _ = self.build(tickets, self.CFG, releases=self.RELEASES)
+        self.assertRegex(pg(h, 'home'), r'Next release, not started</span><span class="tn">Zeta 1\.0<')
 
     def test_the_one_with_work_under_way_is_being_built(self):
         tickets = {1: ticket(1, release='Zeta 1.0'), 2: ticket(2, release='Mid 1.0', flags='[in-progress]')}
         self.assertEqual(self.building(tickets), {'Mid 1.0'})
+
+
+class BeingBuiltTests(ReleaseBase):
+    """What counts as being built, and which questions wait for the user."""
+    ASK = T.ASK
+    RELEASES = '# Releases\n' + ''.join(f'\n## {v}\nstate: current\n\nWords.\n' for v in ('v1.0.0', 'v1.1.0', 'v1.2.0'))
+
+    def summary(self, tickets, releases=None):
+        self.setUp()
+        _, h, out = self.build(tickets, releases=releases or self.RELEASES)
+        return json.loads((out / 'tickets' / 'built-files.json').read_text())['summary'], h
+
+    def test_an_unstarted_release_is_the_next_one_not_being_built(self):
+        s, h = self.summary({1: ticket(1, release='v1.0.0'), 2: ticket(2, release='v1.1.0')})
+        self.assertEqual(s['building'], '')
+        self.assertIn('Next release, not started', pg(h, 'home')); self.assertNotIn('Being built now', pg(h, 'home'))
+        self.assertIn('the next one, v1.0.0, is not started', pg(h, 'current'))
+
+    def test_a_closed_ticket_is_work_under_way(self):
+        s, _ = self.summary({1: ticket(1, release='v1.0.0'), 2: ticket(2, release='v1.1.0'),
+                             3: ticket(3, release='v1.1.0', state='closed', closed='2026-02-01')})
+        self.assertEqual(s['building'], 'v1.1.0')
+
+    def test_a_cancelled_ticket_is_not(self):
+        s, _ = self.summary({1: ticket(1, release='v1.0.0'), 2: ticket(2, release='v1.0.0', state='cancelled', closed='2026-02-01')})
+        self.assertEqual(s['building'], '')
+
+    def test_an_open_pull_request_still_to_merge_is_being_built(self):
+        rels = self.RELEASES.replace('## v1.0.0\nstate: current', '## v1.0.0\nstate: open\npr: 9\npr-status: in CI')
+        s, _ = self.summary({1: ticket(1, release='v1.0.0', state='closed', closed='2026-02-01'), 2: ticket(2, release='v1.1.0')}, rels)
+        self.assertEqual(s['building'], 'v1.0.0')
+
+    def closed_with(self, lines):
+        """The summary for v1.0.0, state closed with these lines, all its tickets closed."""
+        rels = self.RELEASES.replace('## v1.0.0\nstate: current', '## v1.0.0\nstate: closed\n' + lines)
+        return self.summary({1: ticket(1, release='v1.0.0', state='closed', closed='2026-02-01'), 2: ticket(2, release='v1.1.0')}, rels)[0]
+
+    def test_a_closed_release_whose_pull_request_is_still_to_merge_is_being_built(self):
+        for status in ('draft', 'in CI', 'ready to merge'):
+            self.assertEqual(self.closed_with(f'pr: 814\npr-status: {status}')['building'], 'v1.0.0', status)
+
+    def test_a_closed_release_with_a_merged_pull_request_is_not(self):
+        self.assertEqual(self.closed_with('pr: 814\npr-status: merged')['building'], '')
+
+    def test_a_pr_line_with_no_status_is_refused(self):
+        probs = self.problems({1: ticket(1, release='v1.0.0')}, self.RELEASES.replace('## v1.0.0\nstate: current', '## v1.0.0\nstate: closed\npr: 814'))
+        self.assertIn('releases.md: v1.0.0: pr-status: missing', probs)
+
+    def test_a_release_kept_for_later(self):
+        rels = self.RELEASES.replace('## v1.0.0\nstate: current', '## v1.0.0\nstate: current\nlater: yes')
+        closed = ticket(3, release='v1.0.0', state='closed', closed='2026-02-01')
+        s, h = self.summary({1: ticket(1, release='v1.0.0'), 2: ticket(2, release='v1.1.0'), 3: closed}, rels)
+        self.assertEqual(s['building'], '')
+        self.assertIn('the next one, v1.1.0, is not started', pg(h, 'current'))
+        self.assertNotIn('later: yes', h)
+        s, _ = self.summary({1: ticket(1, release='v1.0.0', flags='[in-progress]'), 2: ticket(2, release='v1.1.0')}, rels)
+        self.assertEqual(s['building'], 'v1.0.0')
+
+    def test_the_later_line_takes_only_yes(self):
+        probs = self.problems({1: ticket(1, release='v1.0.0')}, self.RELEASES.replace('## v1.0.0\nstate: current', '## v1.0.0\nstate: current\nlater: soon'))
+        self.assertIn("releases.md: v1.0.0: later: 'soon' is not 'yes'", probs)
+
+    def test_only_questions_of_the_releases_being_built_or_next_need_you(self):
+        ask = lambda n, v: ticket(n, release=v, flags='[needs-decision]', body=self.ASK)
+        s, _ = self.summary({1: ticket(1, release='v1.0.0', flags='[in-progress]'), 2: ask(2, 'v1.0.0'), 3: ask(3, 'v1.1.0'),
+                             4: ask(4, 'v1.2.0'), 5: ask(5, 'Maintenance')}, self.RELEASES + '\n## Maintenance\nstate: current\n')
+        self.assertEqual(s['needs_you'], 2)
+
+    def test_split_first_is_not_a_question(self):
+        s, h = self.summary({1: ticket(1, release='v1.0.0', flags='[split-first]'), 2: ticket(2, release='v1.0.0', flags='[in-progress]')})
+        self.assertEqual(s['needs_you'], 0)
+        board = pg(h, 'release-v1-0-0')
+        self.assertIn('<a class="kc blocked" id="issue-1"', board); self.assertNotIn('<a class="kc decide"', board)
+        self.assertIn('1 to be split first', pg(h, 'home'))
 
 
 if __name__ == '__main__':

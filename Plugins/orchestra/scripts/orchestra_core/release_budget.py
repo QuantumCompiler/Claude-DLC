@@ -395,11 +395,12 @@ def _count(data_dir, project, held: dict, since: float) -> None:
         held["sessions"][session] = record
 
 
-def figures(data_dir, project, limit=None, keep: bool = True) -> dict:
+def figures(data_dir, project, limit=None, keep: bool = True, every: bool = False) -> dict:
     """The current release's cost against its limit (`limit` in dollars, a budget per release, 0 for none; else
     Autonomous Mode's), as plain values: release (its name, None before the first), since, on, ticked, limit_usd, total_usd (None when unknown),
     counted_usd (what could be counted), at_limit, unread ([{session, why}]), problem ("" or why nothing was counted),
-    sessions ([{session, usd, folder}], the dearest first). Without `keep` nothing is recorded or written."""
+    sessions ([{session, usd, folder}], the dearest first). Without `keep` nothing is recorded or written. With `every`,
+    a budget per release with no start on record counts all there is."""
     data_dir, project = Path(data_dir), Path(project)
     mode = autonomous.state(data_dir, project)
     out = {"release": None, "since": "", "on": mode.on, "ticked": "spending" in mode.stops, "limit_usd": mode.limit_usd if limit is None else limit,
@@ -409,7 +410,7 @@ def figures(data_dir, project, limit=None, keep: bool = True) -> dict:
             out["release"], out["since"] = current(data_dir, project)
         else:
             out["release"], out["since"] = capped(data_dir, project, mark=keep and limit > 0)
-            if not out["since"]:  # no cap yet and no start: a cap set now counts from now
+            if not out["since"] and not every:  # no cap yet and no start: a cap set now counts from now
                 out["at_limit"] = False
                 return out
         key, common = autonomous._who(project)

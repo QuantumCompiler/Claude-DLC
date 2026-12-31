@@ -167,8 +167,9 @@ def parse_pr(v):
 
 
 def read_releases(qdir):
-    """Each release, and a line for each problem in its 'pr:' and 'pr-status:' lines.
-    Raises OSError or UnicodeDecodeError when releases.md cannot be read."""
+    """Each release, and a line for each problem in its 'pr:', 'pr-status:' and 'later:' lines.
+    'later: yes' says the release is kept for later: it is not the next one, and counts as being built only while one
+    of its tickets is in progress. Raises OSError or UnicodeDecodeError when releases.md cannot be read."""
     with open(os.path.join(qdir, 'releases.md'), encoding='utf-8') as fh:
         text = fh.read()
     out, probs = [], []
@@ -189,11 +190,14 @@ def read_releases(qdir):
                 read[key] = parse(found[key][0].strip())
             except ValueError as e:
                 p(e)
-        # the story: what follows the state line, without the pull request lines
-        story = re.sub(r'^(?:pr|pr-status):.*\n?', '', rest, flags=re.M)
+        later = [v.strip() for v in re.findall(r'^later:(.*)$', rest, re.M)]
+        if len(later) > 1: probs.append(f'releases.md: {title}: later: repeated')
+        elif later and later[0] != 'yes': probs.append(f"releases.md: {title}: later: {later[0]!r} is not 'yes'")
+        # the story: what follows the state line, without the pull request and later lines
+        story = re.sub(r'^(?:pr|pr-status|later):.*\n?', '', rest, flags=re.M)
         at = re.search(r'^state: .*\n?', story, re.M)
         out.append({'title': title, 'state': st.group(1) if st else '',
-                    'pr': read.get('pr'), 'pr_status': read.get('pr-status', ''),
+                    'pr': read.get('pr'), 'pr_status': read.get('pr-status', ''), 'later': later == ['yes'],
                     'description': (story[at.end():] if at else story).strip()})
     return out, probs
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.139.3
+
+- The settings gate reads quotes, redirects and paths as the shell does, so fewer harmless commands stop.
+
+## 0.139.2
+
+- Small fixes to the phone's tabs, the status page and the question check.
+
 ## 0.139.1
 
 - The phone shows no button that changes something in Orchestra's own pages: Projects no longer offers Hide or Show

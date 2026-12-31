@@ -28,6 +28,7 @@ import argparse
 import contextlib
 import fcntl
 import fnmatch
+import glob
 import hashlib
 import importlib
 import json
@@ -37,6 +38,7 @@ import shlex
 import subprocess
 import sys
 import time
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -588,7 +590,36 @@ def destructive(event: dict, ctx) -> Decision:
                     notify, options, "destructive", combined, [combined, *own])
 
 
-def _guarded(path: str, ctx) -> bool:
+def _fold(text: str) -> str:
+    return unicodedata.normalize("NFC", text).casefold()
+
+
+def _disk_name(path: str) -> str | None:
+    """An absolute path as the disk itself names it: its nearest existing part asked for its name, the rest added.
+    None where that cannot be asked."""
+    ask = getattr(fcntl, "F_GETPATH", None)
+    if ask is None or not os.path.isabs(path):
+        return None
+    rest = []
+    while not os.path.lexists(path) and path != os.path.dirname(path):
+        path, last = os.path.split(path)
+        rest.insert(0, last)
+    try:
+        handle = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        try:
+            found = fcntl.fcntl(handle, ask, bytes(1024))
+        finally:
+            os.close(handle)
+    except (OSError, ValueError):
+        return None
+    return os.path.join(os.fsdecode(found.split(b"\0", 1)[0]), *rest)
+
+
+def _canon(path: str) -> str:
+    return _fold(_disk_name(path) or path)
+
+
+def _guarded(path: str, ctx, fold: bool = False) -> bool:
     resolved = Path(path).expanduser()
     if not resolved.is_absolute():
         resolved = Path(ctx.project) / resolved
@@ -597,10 +628,13 @@ def _guarded(path: str, ctx) -> bool:
         return False
     for pattern in ctx.settings.get("gates.config.paths", []):
         pattern = os.path.expanduser(pattern)
+        name = _fold(text) if fold else text
+        if fold:
+            pattern = _fold(pattern)
         if "/" not in pattern:
-            if fnmatch.fnmatch(os.path.basename(text), pattern):
+            if fnmatch.fnmatch(os.path.basename(name), pattern):
                 return True
-        elif fnmatch.fnmatch(text, pattern):
+        elif fnmatch.fnmatch(name, pattern):
             return True
     return False
 
@@ -613,7 +647,58 @@ _WRITERS = {"tee", "mv", "rm", "truncate", "touch", "ln", "install", "shred", "u
 
 
 def _bash_config_writes(command: str, ctx) -> list[str]:
-    return _writes(command, lambda w: _guarded(w, ctx))
+    found = _writes(command, lambda w: _guarded(w, ctx))
+    read = _sibling("proven").named(command, _cwd(ctx))
+    if read is None:
+        return found
+    paths, makes_folders = read
+    disk = [_disk_name(spelled) for spelled, _ in paths]
+    guarded = [real for (spelled, real), on_disk in zip(paths, disk)
+               if any(name and _guarded(name, ctx, fold=True) for name in (spelled, real, on_disk))]
+    if guarded:
+        return found or list(dict.fromkeys(guarded))
+    # what was found is dropped only when every written path is known, by the disk's own name too, and none is guarded
+    if makes_folders or not all(disk) or _is_guarded_file([real for _, real in paths], ctx):
+        return found
+    return []
+
+
+def _guarded_existing(ctx) -> set[str]:
+    """The files and folders on disk that the guarded patterns name, looked for from the project, the call's folder,
+    the folders above them and the home folder."""
+    bases = {os.path.expanduser("~")}
+    for start in (str(ctx.project), str(_cwd(ctx))):
+        here = Path(os.path.abspath(start))
+        bases.update(str(p) for p in (here, *here.parents))
+    out: set[str] = set()
+    for pattern in ctx.settings.get("gates.config.paths", []):
+        pattern = os.path.expanduser(pattern)
+        if os.path.isabs(pattern):
+            out.update(glob.glob(pattern, recursive=True))
+            continue
+        while pattern.startswith(("*/", "**/")):
+            pattern = pattern.split("/", 1)[1]
+        for base in bases:
+            out.update(glob.glob(os.path.join(glob.escape(base), pattern), recursive=True))
+    return {path for path in out if not path.endswith(BACKUP_SUFFIX)}
+
+
+def _is_guarded_file(paths: list[str], ctx) -> bool:
+    """Whether a path, or a folder above it, is the same file as a guarded one. What cannot be compared counts."""
+    if not paths:
+        return False
+    try:
+        guarded = _guarded_existing(ctx)
+        for path in paths:
+            while True:
+                if os.path.exists(path) and any(os.path.samefile(path, one) for one in guarded):
+                    return True
+                if path == os.path.dirname(path):
+                    break
+                path = os.path.dirname(path)
+    except (OSError, ValueError):
+        return True
+    return False
 
 
 def _writes(command: str, _is) -> list[str]:
@@ -684,9 +769,21 @@ def _written(event: dict, cwd) -> list[str]:
     return found
 
 
+def _within_disk(path: str, folder) -> bool:
+    """`_within`, also by the disk's own names and whatever the letter case."""
+    if _within(path, folder):
+        return True
+    name, root = _canon(path), _canon(os.path.realpath(str(folder)))
+    return name == root or name.startswith(root + os.sep)
+
+
 def _set_aside(path: str, data_dir: Path) -> bool:
     """Whether a real path is a project's set-aside list, or a folder that holds such lists."""
     leads = os.path.realpath(data_dir / "leads")
+    return _aside_shape(path, leads) or _aside_shape(_canon(path), _canon(leads))
+
+
+def _aside_shape(path: str, leads: str) -> bool:
     if path == leads or os.path.dirname(path) == leads:
         return True
     return os.path.basename(path) == "aside.jsonl" and os.path.dirname(os.path.dirname(path)) == leads
@@ -733,7 +830,8 @@ def _setting_changes(event: dict) -> list[tuple[str, str]]:
 def _holds_cap(path: str, event: dict) -> bool:
     """Whether a written real path is a project's settings file that holds the budget per release, or the call's new
     text names it."""
-    if os.path.basename(path) != "orchestra.json" or os.path.basename(os.path.dirname(path)) != ".claude":
+    name = _canon(path)
+    if os.path.basename(name) != "orchestra.json" or os.path.basename(os.path.dirname(name)) != ".claude":
         return False
     data = event["input"]
     if event["tool"] == "Bash":
@@ -758,14 +856,14 @@ def _guard(event: dict, ctx, cwd) -> Decision | None:
     project's settings file, are asked about."""
     written = _written(event, cwd)
     data_dir = Path(ctx.data_dir)
-    if any(_within(p, data_dir / "approvals") or _within(p, data_dir / "gates")
-           or p == os.path.realpath(data_dir / "models.json") for p in written):
+    if any(_within_disk(p, data_dir / "approvals") or _within_disk(p, data_dir / "gates")
+           or _within_disk(p, data_dir / "models.json") for p in written):
         return Decision("deny", "only Orchestra writes its record of approvals, its gate files and the approved models", "conductor", [],
                         "config", _ident("guard", _subject(event)))
     if any(_set_aside(p, data_dir) for p in written):
         return Decision("deny", "only Orchestra writes the list of set-aside tickets: use `autonomous aside add` or "
                         "`aside clear`", "conductor", [], "config", _ident("guard", _subject(event)))
-    hit = [p for p in written if p == os.path.realpath(data_dir / "settings.json") or _within(p, PLUGIN_FOLDER)]
+    hit = [p for p in written if _within_disk(p, data_dir / "settings.json") or _within_disk(p, PLUGIN_FOLDER)]
     files = [p for p in written if _holds_cap(p, event)]
     commands = _setting_changes(event)
     changes = files + [f"{step} [{key}]" for step, key in commands]
