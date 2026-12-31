@@ -220,7 +220,7 @@ claude mcp add --scope user Counsel-Review-MCP -- /opt/homebrew/bin/python3 /pat
 |---|---|
 | `counsel_routines`, `counsel_skills` | The routines, and the review skills each runs |
 | `counsel_inbox` | PRs/MRs waiting for your review, as last checked, with their automatic-review status |
-| `counsel_review` | Starts a whole review in the background (`mode` self with a `folder`, or peer with a `target`); returns its run id. It runs on Orchestra's engine, so it uses Claude usage |
+| `counsel_review` | Starts a whole review in the background (`mode` self with a `folder`, or peer with a `target`); returns its run id. With no `routine`, it takes the own default or only routine of the project in `folder` (not for a link to another repository), and the result says which and why. A PR/MR number needs `folder`, your local copy, and is reviewed from it. It runs on Orchestra's engine, so it uses Claude usage |
 | `counsel_status`, `counsel_findings`, `counsel_render` | One review's state, its findings, and the review as Markdown |
 | `counsel_draft` | What posting would send: the decision, summary and each inline comment. Posts nothing |
 | `counsel_post` | Posts the review. It refuses unless `confirm` is exactly `yes, post it`, which the client sends only after you have said yes to the draft |
@@ -391,6 +391,8 @@ How it works: the mod starts one small server for the session (`scripts/page_ser
 | `scripts/page_server.py` | The web app's server, which serves the built app from `app/dist/`. `counsel_core/archive.py` reads and deletes saved reviews for it, `counsel_core/search.py` searches reviews, findings, routines and skills |
 
 Findings whose file or lines don't exist are dropped before you see them, and overlapping findings from two skills are merged.
+
+**Files not read.** A reviewer is given the files the hunter picked for its skill, so on a large change some files may reach none. The report, the review's page, `counsel.py` and the MCP tools, and a posted comment then say how many changed files were not read and name each with the reason (the hunter's, or that its reviewer did not finish). A comment folds a long list; if it can't fit the forge's size limit, it says how many names are not shown. An automatic review never approves such a change: it comments instead.
 
 ## QA for iOS apps
 

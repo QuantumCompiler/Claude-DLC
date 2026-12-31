@@ -10,6 +10,8 @@ export type HelperState = {
   inputs: { mode: string; target: string | null; routine: string; forge: string | null }
   reviewers: { done: number; total: number }
   counts: Counts | null
+  /** Changed files no reviewer read, on a finished review that has any. */
+  not_read?: number
   /** Open PRs/MRs waiting for your review (0 when checking is off). */
   waiting?: number
   /** Phone access is on: the app's server should run, so the phone can reach it. */
@@ -20,18 +22,23 @@ export type HelperState = {
 export type NewRequest = { kind: string; repo: string; number: number; title: string; author: string }
 
 /** One line of the automatic review log, as the page server tells the mod. */
-export type AutoEntry = { event: string; title?: string; policy?: string; decision?: string; comments?: number; why?: string }
+export type AutoEntry = { event: string; title?: string; policy?: string; decision?: string; comments?: number; why?: string; unread?: number }
 
 const DECISION_WORDS: Record<string, string> = { approve: 'approved', request_changes: 'requested changes', comment: 'commented' }
+
+/** ", N files not read", or nothing when all were. */
+export function notRead(n: number | undefined): string {
+  return n ? `, ${n} file${n === 1 ? '' : 's'} not read` : ''
+}
 
 /** The toast when an automatic review is ready, posted or failed. */
 export function autoToast(e: AutoEntry): string | undefined {
   const what = e.title ? `“${e.title}”` : 'a PR'
   if (e.event === 'posted') {
     const n = e.comments ?? 0
-    return `Automatic review of ${what}: ${DECISION_WORDS[e.decision ?? 'comment'] ?? 'commented'}, ${n} comment${n === 1 ? '' : 's'}`
+    return `Automatic review of ${what}: ${DECISION_WORDS[e.decision ?? 'comment'] ?? 'commented'}, ${n} comment${n === 1 ? '' : 's'}${notRead(e.unread)}`
   }
-  if (e.event === 'ready') return `Automatic review of ${what} is ready; post it from Reviews`
+  if (e.event === 'ready') return `Automatic review of ${what} is ready${notRead(e.unread)}; post it from Reviews`
   if (e.event === 'failed') return `Automatic review of ${what} failed: ${e.why ?? 'see Settings, Automatic reviews'}`
   return undefined
 }

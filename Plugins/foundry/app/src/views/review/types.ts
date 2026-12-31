@@ -37,6 +37,9 @@ export interface Finding {
 /** A finding the checker threw out. */
 export interface Rejected { skill?: string; title?: string; reason?: string }
 
+/** A changed file no reviewer read, and why. */
+export interface Unread { path: string; why?: string }
+
 /** Your call on one finding, as the page server keeps it. */
 export interface Triage {
   verdict: Verdict | null
@@ -193,6 +196,7 @@ export interface Review {
   counts?: Partial<Record<LevelKey, number>>
   findings: Finding[]
   rejected?: Rejected[]
+  unread?: Unread[]
   triage?: TriageMap
   plan?: Plan | null
   outcome?: ReviewOutcome

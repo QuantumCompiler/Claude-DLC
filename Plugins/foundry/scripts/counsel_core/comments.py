@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from . import LEVEL_ICON, LEVEL_LABEL, forge, report
+from . import LEVEL_ICON, LEVEL_LABEL, coverage, forge, report
 
 
 def _load(d: Path, name):
@@ -33,9 +33,23 @@ def comment_text(f) -> str:
     return f['blurb'].strip()
 
 
-def _summary(found, outside, review=None) -> str:
-    """The review's top comment. With your own review (from the app), your comment leads; a review with no
-    findings of yours is just that comment."""
+BODY_LIMIT = {'gitlab': 1_000_000, 'github': 65_000}  # characters a posted comment may hold
+
+
+def _summary(found, outside, review=None, run_dir=None, change=None, folded=True) -> str:
+    """The review's top comment, which always names the changed files no reviewer read (of run_dir's review),
+    folded and kept within the forge's size as it is posted."""
+    text = _verdict(found, outside, review, bool(run_dir) and bool(coverage.of(run_dir)))
+    unread = coverage.of(run_dir) if run_dir else []
+    if not unread:
+        return text
+    limit = BODY_LIMIT.get((change or {}).get('forge'), BODY_LIMIT['github'])
+    return text + '\n\n' + coverage.section(unread, coverage.total(run_dir), fold=folded, budget=limit - len(text) - 2)
+
+
+def _verdict(found, outside, review, partial: bool) -> str:
+    """With your own review (from the app), your comment leads; a review with no findings of yours is just
+    that comment."""
     review = review or {'decision': 'comment', 'comment': ''}
     out = []
     if review['decision'] == 'request_changes':
@@ -49,7 +63,7 @@ def _summary(found, outside, review=None) -> str:
         out.append('**Findings outside the changed lines**')
         out.extend(report.finding_block(f, evidence=False) for f in outside)
     elif not found['findings']:
-        out.append('No findings.')
+        out.append('No findings in the files read.' if partial else 'No findings.')
     return '\n\n'.join(out)
 
 
@@ -101,7 +115,7 @@ def preview(run_dir) -> dict:
         c['snippet'] = snippets.get(c['id'])
     empty = not found['findings'] and review['decision'] == 'comment' and not review['comment'].strip()
     return {'kind': 'pr', 'decision': review['decision'], 'empty': empty,
-            'summary': '' if empty else _summary(found, outside, review), 'inline': inline,
+            'summary': '' if empty else _summary(found, outside, review, d, change), 'inline': inline,
             'outside': [{'id': f['id'], 'title': f['title'], 'file': f['file']} for f in outside],
             'added': len(found['findings'])}
 
@@ -124,7 +138,7 @@ def report_view(run_dir) -> dict | None:
         c['snippet'] = snippets.get(c['id'])
         c['posted'] = c['id'] in done
     return {'n': rep['n'], 'at': rep['at'], 'decision': rep['decision'], 'summary_text': rep['summary'],
-            'summary': _summary(found, outside, review), 'inline': inline,
+            'summary': _summary(found, outside, review, d, change, folded=False), 'inline': inline,
             'outside': [{'id': f['id'], 'title': f['title'], 'file': f['file'], 'posted': f['id'] in done} for f in outside],
             'added': len(rep['findings']), 'post': generated.post_check(d)}
 
@@ -177,7 +191,8 @@ def build(run_dir, runner=forge.run_cli, picked=False, from_report=False) -> dic
     payload = {'forge': kind, 'number': pr['number'], 'head_sha': change['head_sha'],
                'base_sha': refs.get('base_sha') or change['base_sha'],
                'start_sha': refs.get('start_sha') or refs.get('base_sha') or change['base_sha'],
-               'inline': inline, 'summary': _summary(found, outside, review), 'decision': review['decision'],
+               'inline': inline, 'summary': _summary(found, outside, review, d, change | {'forge': kind}),
+               'decision': review['decision'],
                'posted': [], 'report': report_n, 'ids': ids}
     (d / 'comments.json').write_text(json.dumps(payload, indent=2, ensure_ascii=False))
     return payload

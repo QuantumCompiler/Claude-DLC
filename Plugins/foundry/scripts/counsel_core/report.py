@@ -4,7 +4,7 @@ import re
 import time
 from pathlib import Path
 
-from . import LEVEL_ICON, LEVEL_LABEL, LEVELS, gitx
+from . import LEVEL_ICON, LEVEL_LABEL, LEVELS, coverage, gitx
 
 LANG = {'.py': 'py', '.ts': 'ts', '.tsx': 'tsx', '.js': 'js', '.jsx': 'jsx', '.mjs': 'js', '.go': 'go', '.rs': 'rust',
         '.swift': 'swift', '.kt': 'kotlin', '.java': 'java', '.rb': 'ruby', '.php': 'php', '.cs': 'csharp',
@@ -116,15 +116,20 @@ def render(run_dir, picked=False, from_report=None) -> str:
         comment = triage.load(run_dir)['review']['comment'].strip()
         if comment:
             out.append(comment)
+    unread, total = coverage.of(run_dir), coverage.total(run_dir)
+    if unread:  # said before the findings; the names are at the end
+        out.append(f'**Not a complete review: {coverage.headline(len(unread), total)}** (listed below).')
     out.append(counts_table(found['counts']))
     if found['findings']:
         out.extend(finding_block(f, evidence=not picked) for f in found['findings'])
     else:
-        out.append('No findings.')
+        out.append('No findings in the files read.' if unread else 'No findings.')
     if found.get('rejected'):
         n = len(found['rejected'])
         out.append(f"_{n} reported finding{' was' if n == 1 else 's were'} dropped because "
                    f"{'it' if n == 1 else 'they'} did not point at real lines or were malformed._")
+    if unread:
+        out.append('## Files not read\n\n' + coverage.section(unread, total))
     if plan.get('skipped'):
         out.append('## Skills not run\n\n' + '\n'.join(f"- `{s['skill']}`: {s.get('why', '')}".rstrip(': ')
                                                        for s in plan['skipped']))

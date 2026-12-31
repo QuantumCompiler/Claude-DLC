@@ -21,7 +21,7 @@ import time
 import tomllib
 from pathlib import Path
 
-from . import LEVELS, engine, forge, paths
+from . import LEVELS, coverage, engine, forge, paths
 
 NAME = re.compile(r'^[a-z0-9][a-z0-9-]{0,47}$')
 COPIES = ('clone', 'diff', 'local')
@@ -569,7 +569,8 @@ def _best_spot(f: dict) -> int:
     return 0
 
 
-def _summary(p: dict, posted: list, found: list, decision: str) -> str:
+def _summary(p: dict, posted: list, found: list, decision: str, partial: bool = False) -> str:
+    where = ' in the files read' if partial else ''  # the files not read are listed under it when posted
     def counts(xs):
         bits = [f"{sum(1 for x in xs if x['level'] == lv)} {lv.capitalize()}" for lv in LEVELS
                 if any(x['level'] == lv for x in xs)]
@@ -578,9 +579,9 @@ def _summary(p: dict, posted: list, found: list, decision: str) -> str:
     level = p['post_min_level'].capitalize()
     below = [x for x in found if x['level'] not in commented]  # Summary only: counted here, no comment of their own
     if not commented:
-        return f'Found {counts(below)}, not commented on.' if below else 'No problems found.'
+        return f'Found {counts(below)}, not commented on.' if below else f'No problems found{where}.'
     if not posted:
-        text = f'No problems at {level} or above.' if p['post_min_level'] != 'low' else 'No problems found.'
+        text = f'No problems at {level} or above{where}.' if p['post_min_level'] != 'low' else f'No problems found{where}.'
     else:
         text = f'{len(posted)} comment{"" if len(posted) == 1 else "s"} below ({counts(posted)}).'
         more = sum(1 for x in found if x['level'] in commented) - len(posted)
@@ -663,12 +664,19 @@ def apply(run_dir, p: dict) -> dict:
             triage.save(d, f['id'], added=True, custom=False)
             triage.written(d, f['id'], f.get('blurb') or f['title'], anchor=_best_spot(f), include_fix=fix)
     decision = decide(p, found)
-    triage.save_review(d, decision=decision, comment=_summary(p, chosen, distinct, decision), stage='ready')
+    unread = coverage.of(d)
+    held = bool(unread) and decision == 'approve'  # never approve what was not read, whatever the policy says
+    if held:
+        decision = 'comment'
+    summary = _summary(p, chosen, distinct, decision, bool(unread))
+    if held:
+        summary += f' Not approved: {coverage.headline(len(unread), coverage.total(d))}.'
+    triage.save_review(d, decision=decision, stage='ready', comment=summary)
     rep = None if write else generated.generate(d)
     (d / 'auto.json').write_text(json.dumps({'policy': p['name'], 'mode': p['mode'], 'at': time.time(),
                                              'merged': merged}))
     return {'decision': decision, 'comments': len(chosen), 'report': rep['n'] if rep else None, 'writing': write,
-            'merged': sum(len(v) for v in merged.values())}
+            'merged': sum(len(v) for v in merged.values()), **({'unread': len(unread)} if unread else {})}
 
 
 def write_command(run_id: str, claude: str = 'claude') -> list:

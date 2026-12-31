@@ -10,7 +10,7 @@ import shutil
 import time
 from pathlib import Path
 
-from . import gitx, paths, project, runs, triage
+from . import coverage, gitx, paths, project, runs, triage
 
 RUN_ID = re.compile(r'^\d{8}-\d{6}-[0-9a-f]{4}$')
 FINISHED = ('done', 'failed')
@@ -97,6 +97,7 @@ def _summary(d: Path, now: float, keys=None) -> dict | None:
         'status': status(state, now),
         'reviewers': state.get('reviewers', {'done': 0, 'total': 0}),
         'counts': state.get('counts'),
+        'not_read': len(coverage.of(d)) if state.get('phase') == 'done' else 0,  # changed files no reviewer read
         'started_at': state.get('started_at'),
         'updated_at': state.get('updated_at'),
         'what': what(state, change),
@@ -181,6 +182,7 @@ def detail(run_id: str, cwd: str | None = None) -> dict:
         'plan': plan if isinstance(plan, dict) else None,
         'findings': found.get('findings', []),
         'rejected': found.get('rejected', []),
+        'unread': coverage.of(d),  # the changed files no reviewer read
         'same_repo': current_repo(cwd) == s['repo_root'],
         'triage': triage.load(d)['findings'],
         'review': triage.load(d)['review'],
