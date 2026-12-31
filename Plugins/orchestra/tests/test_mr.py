@@ -330,7 +330,9 @@ class DecideTest(unittest.TestCase):
         self.assertEqual(mr.effective_who(self.settings(**on), {"gates.mr.who": "default"}), "session_after_checks")
         self.assertEqual(mr.effective_who(self.settings(**on)), "session_after_checks")
         self.assertEqual(mr.effective_who(self.settings(**on), {"gates.mr.who": "user (x)"}), "user")
-        self.assertEqual(mr.effective_who(self.settings(**on), {"conduct.merge_without_asking": "project (x)"}), "user")
+        # in the values in force, a project's alias is one the user said yes to
+        self.assertEqual(mr.effective_who(self.settings(**on), {"conduct.merge_without_asking": "project (x)"}),
+                         "session_after_checks")
         self.assertEqual(mr.effective_who(self.settings()), "user")
         verdict = self.decide(run, "user", {"gates.mr.who": "default"}, **on)
         self.assertEqual(verdict["action"], "allow")

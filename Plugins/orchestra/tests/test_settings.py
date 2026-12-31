@@ -6,6 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
+from orchestra_core import mr  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 
 
@@ -90,18 +91,6 @@ class SettingsTest(unittest.TestCase):
 
     def load(self):
         return cfg.load(self.data, self.project, environ={})
-
-    def test_a_project_file_cannot_turn_on_the_merge_alias(self):
-        from orchestra_core import mr
-        self.write("project", {"conduct.merge_without_asking": True})
-        loaded = self.load()
-        self.assertTrue(loaded["values"]["conduct.merge_without_asking"])
-        self.assertTrue(loaded["sources"]["conduct.merge_without_asking"].startswith("project"))
-        self.assertEqual(mr.effective_who(loaded["values"], loaded["sources"]), "user")
-        self.write("user", {"conduct.merge_without_asking": True})
-        loaded = self.load()
-        self.assertEqual(mr.effective_who(loaded["values"], {"conduct.merge_without_asking": "user (x)"}),
-                         "session_after_checks")
 
     def test_gate_defaults(self):
         values = cfg.load_defaults()
@@ -238,6 +227,30 @@ class SettingsTest(unittest.TestCase):
         (other / ".claude" / "orchestra.json").write_text(json.dumps({"gates.destructive.mode": "off"}))
         self.assertEqual(cfg.load(self.data, other, environ={})["values"]["gates.destructive.mode"], "ask")
         self.assertEqual(cfg.load(self.data, other, environ={})["pending"], ["gates.destructive.mode"])
+
+    def test_a_project_files_merging_without_asking_waits_for_the_users_yes(self):
+        key = "conduct.merge_without_asking"
+        self.write("project", {key: True})
+        loaded = self.load()
+        self.assertFalse(loaded["values"][key])
+        self.assertEqual(loaded["pending"], [key])
+        self.assertEqual(mr.effective_who(loaded["values"], loaded["sources"]), "user")
+        self.assertIn(f"{cfg.project_key(self.project)}:{key}", cfg.waiting_lines(loaded["pending"], self.project)[0])
+        cfg.accept_overrides(self.data, self.project, [key])
+        loaded = self.load()
+        self.assertTrue(loaded["values"][key])
+        self.assertEqual(loaded["pending"], [])
+        self.assertEqual(mr.effective_who(loaded["values"], loaded["sources"]), "session_after_checks")
+
+    def test_the_users_own_merging_without_asking_is_in_force(self):
+        key = "conduct.merge_without_asking"
+        self.write("user", {key: True})
+        for project in ({}, {key: True}):
+            self.write("project", project)
+            loaded = self.load()
+            self.assertTrue(loaded["values"][key], project)
+            self.assertEqual(loaded["pending"], [], project)
+            self.assertEqual(mr.effective_who(loaded["values"], loaded["sources"]), "session_after_checks")
 
     def test_a_project_cannot_accept_its_own_override(self):
         entry = f"{cfg.project_key(self.project)}:gates.destructive.mode"

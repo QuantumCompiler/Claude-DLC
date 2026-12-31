@@ -136,7 +136,7 @@ def _work(data_dir: Path, key: str, root, waiting_tickets: list) -> dict:
         if len(finished) == FINISHED_MOST:
             break
         name = _job_name(root, plugin, job)
-        if (clean(plugin, "plugin"), name) not in working:  # accepted, its Lead still at it: it stands under Now
+        if (clean(plugin, "plugin"), name) not in working:  # one of the same name at work stands under Now only
             finished.append({"name": name})
     return {"now": now[:ROWS_MOST], "now_more": max(0, len(now) - ROWS_MOST), "waiting": waiting[:ROWS_MOST],
             "waiting_more": max(0, len(waiting) - ROWS_MOST), "finished": finished,

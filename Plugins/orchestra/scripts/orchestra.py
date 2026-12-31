@@ -104,6 +104,8 @@ def cmd_status(args) -> int:
         print("Settings that could not be used:")
         for problem in loaded["problems"]:
             print(f"  {cfg.warning(problem)}")
+    for line in cfg.waiting_lines(loaded["pending"], project):
+        print(f"Waiting for your yes: {line}")
     print("Thresholds in force:")
     for key in ("gate.read_min_bytes", "gate.quiet_start_reads", "digest.min_file_lines",
                 "filter.min_output_lines", "filter.noisy_commands"):
@@ -810,6 +812,8 @@ def cmd_settings(args) -> int:
             value = model_with_id(value)
         note = "  [informational]" if row["readonly"] else ""
         print(f"  {row['key']:<26} {str(value)[:60]:<60} ({row['source']}){note}")
+    for line in cfg.waiting_lines([r["key"] for r in described["settings"] if r["pending"]], project):
+        print(f"Waiting for your yes: {line}")
     return 0
 
 
@@ -849,7 +853,8 @@ def cmd_conduct(args) -> int:
     verify =(f'python3 "{Path(__file__).resolve()}" --data "{data_dir_of(args)}" --project "{_project(args)}" '
               f"verify --routine {args.routine}") if args.routine else ""
     print(conduct.rules(loaded["values"], routine, verify, model, data_dir_of(args),
-                        autonomous.choice_rule(data_dir_of(args), _project(args))))
+                        autonomous.choice_rule(data_dir_of(args), _project(args)),
+                        cfg.waiting_lines(loaded["pending"], _project(args))))
     return 0
 
 

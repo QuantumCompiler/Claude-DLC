@@ -11,6 +11,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SERVER = ROOT / 'scripts' / 'page_server.py'
+sys.path.insert(0, str(ROOT / 'scripts'))
+from orchestra_core import settings as cfg  # noqa: E402
 
 
 def free_port() -> int:
@@ -100,6 +102,34 @@ class SettingsPageServerTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertTrue(self.row(d, 'gates.destructive.mode')['pending'])
         self.assertEqual(self.call('POST', '/api/gates/accept', {'keys': ['gates.config.mode']})[0], 400)
+
+    def test_a_standing_permission_is_shown_accepted_and_taken_back(self):
+        keys = ['conduct.merge_without_asking', 'conduct.start_next_without_asking']
+        (self.project / '.claude').mkdir()
+        (self.project / '.claude' / 'orchestra.json').write_text(json.dumps({key: True for key in keys}))
+        described = self.call('GET', '/api/settings')[1]
+        for key in keys:
+            row = self.row(described, key)
+            self.assertEqual((row['pending'], row['pending_value'], row['value']), (True, 'on', False), key)
+        body = {'keys': keys, 'revoke': False}
+        self.assertEqual(self.call('POST', '/api/gates/accept', body, token=False)[0], 403)
+        self.assertEqual(self.call('POST', '/api/gates/accept', body, host='evil.example:80')[0], 403)
+        self.assertTrue(self.row(self.call('GET', '/api/settings')[1], keys[0])['pending'])
+        status, described = self.call('POST', '/api/gates/accept', body)
+        self.assertEqual(status, 200)
+        for key in keys:
+            self.assertEqual((self.row(described, key)['pending'], self.row(described, key)['value']), (False, True), key)
+        status, described = self.call('POST', '/api/gates/accept', {'keys': keys, 'revoke': True})
+        self.assertEqual(status, 200)
+        for key in keys:
+            self.assertEqual((self.row(described, key)['pending'], self.row(described, key)['value']), (True, False), key)
+
+    def test_the_phone_is_not_told_of_a_waiting_standing_permission(self):
+        described = {'settings': [{'key': 'conduct.merge_without_asking', 'pending': True, 'pending_value': 'on'},
+                                  {'key': 'gates.mr.mode', 'pending': True, 'pending_value': 'off'}]}
+        merge, gate = cfg.for_phone(described)['settings']
+        self.assertEqual((merge['pending'], 'pending_value' in merge), (False, False))
+        self.assertEqual((gate['pending'], gate['pending_value']), (True, 'off'))
 
     def test_gates_accept_refuses_bad_bodies_and_a_missing_token(self):
         for body in ([], {}, {'keys': []}, {'keys': 'x'}, {'keys': [1]}, {'keys': ['a'], 'revoke': 'yes'}):

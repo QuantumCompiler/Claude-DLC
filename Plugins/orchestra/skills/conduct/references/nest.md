@@ -109,6 +109,7 @@ The message of step 7 is for the new job only: approvals, rounds and checks star
 - A refused start: `note` it, finish what needs no start, and say it in your report. When you then have no Drafter left for a job, none spare and none free, say exactly that to the Conductor in the last message of your turn.
 - Record a start with `start-result` only when `starts` shows the hook recorded nothing for it.
 - Write the handover (`note`) after every job.
+- Tickets: where `draft`, `hand-over`, `accept`, `done-elsewhere`, `progress` or `status` says something about a ticket, do it in the same pass as the work, publishing the atlas with it.
 - A `todo` job whose work was merged elsewhere: `done-elsewhere --plugin <plugin> --job <job> --text "<where it was merged>"`. It is not an `accept` and passes no check.
 - A title you change: `retitle --job <job> --current "<title now>" --activity <activity>`, and set only what it prints. A title it refuses stays.
 - Past the context percent or the batch limit, take no new job and report what is left.

@@ -116,9 +116,18 @@ class LiveTest(LiveCase):
         self.records(self.record("j2", state="stopped"))
         self.assertEqual(self.doing(), [])
 
+    def test_a_done_job_is_not_listed_though_its_lead_is_active(self):
+        self.records(self.record("j1", state="done", drafter="accepted", pr="12"))
+        self.transcript("lead", RECENT)
+        self.assertEqual(self.doing(), [])
+        earlier = self.record("j2", state="todo", drafter="dropped")
+        earlier["drafters"][0]["since"] = "2026-01-01T09:00:00+00:00"
+        self.records(self.record("j1", state="done", drafter="accepted"), earlier)  # the latest work is done
+        self.assertEqual(self.doing(), [])
+
     def test_a_lead_with_no_open_drafter_is_checking_its_last_job_while_active(self):
-        first = self.record("j1", state="done", drafter="accepted")
-        second = self.record("j2", state="done", drafter="accepted")
+        first = self.record("j1", state="todo", drafter="dropped")
+        second = self.record("j2", state="todo", drafter="dropped")
         second["drafters"][0]["since"] = "2026-01-01T09:00:00+00:00"
         self.records(first, second, self.record("j3", state="todo", drafter=None, lead=None))
         self.transcript("lead", RECENT)

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.140.1
+
+- The pull request standard takes in what the first release through it showed.
+
+## 0.140.0
+
+- The nest commands remind a Lead to keep the tickets and the atlas up to date, in a project whose Charter queue is ticket files: a start says to flag the job's ticket, an accept or a merge elsewhere says to close or update it, and `nest progress` and `nest status` name jobs whose ticket disagrees. Nothing is refused or asked.
+- A job that is done is no longer listed as being worked on.
+
+## 0.139.4
+
+- Merging without asking, and starting the next release without asking, are turned on for a project only by your own
+  yes. A project's settings file that turns one on waits for it: `conduct` and `status` say so, and the app's Gates
+  page on the Mac has Accept for it.
+
 ## 0.139.3
 
 - The settings gate reads quotes, redirects and paths as the shell does, so fewer harmless commands stop.

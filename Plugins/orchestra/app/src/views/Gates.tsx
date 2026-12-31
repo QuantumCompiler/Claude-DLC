@@ -168,7 +168,12 @@ const SETTINGS: Record<string, { common: string[]; rare: string[] }> = {
 const MODE_LABELS: Record<string, string> = { off: 'Off', warn: 'Warn', ask: 'Ask', enforce: 'Block' }
 const MODE_TONES: Record<string, SegmentedOption['tone']> = { warn: 'warn', ask: 'accent', enforce: 'bad' }
 
+/** The settings outside the gates that a project's file turns on only with your yes, accepted here like a gate's. */
+const STANDING = ['conduct.merge_without_asking', 'conduct.start_next_without_asking']
+
 const LABELS: Record<string, string> = {
+  'conduct.merge_without_asking': 'Merge without asking',
+  'conduct.start_next_without_asking': 'Start the next unit without asking',
   'gates.question.route': 'Questions go to', 'gates.question.digest_minutes': 'Batch questions for (minutes)',
   'gates.question.interrupt_on': 'A hard stop interrupts at once', 'gates.question.notify': 'Who is told',
   'gates.destructive.patterns': 'Commands that count (patterns)', 'gates.destructive.allow_in_worktree': 'Allow in a worktree',
@@ -620,7 +625,8 @@ export function Gates() {
   const inMode = (m: string) => modes.filter(v => v === m).length
   const moreOn = GATES.filter(g => !FRONT.includes(g.id))
     .map(g => byKey.get(`gates.${g.id}.mode`)).filter((r): r is Row => !!r && shown(r) !== 'off').length
-  const pending = rows.filter(r => r.pending)
+  // The gates' asks, and the standing permissions' (which the server does not report to a phone).
+  const pending = (described?.settings ?? []).filter(r => r.pending && (r.key.startsWith('gates.') || (!remote && STANDING.includes(r.key))))
   const open = yeses?.approvals.filter(y => y.open).length ?? 0
   const tiles = [
     { label: 'Block', n: inMode('enforce'), tone: s.block },

@@ -104,6 +104,29 @@ def _settings_lines(values: dict, project) -> list:
             f"artefact: {_optional(values, 'conduct.release_artifact') or 'none'}."]
 
 
+# What the first releases taught, said the same way in the rules file.
+LESSON_LINES = (
+    "- Review with the project's own review routine where it has one, and check that the review's report names no "
+    "unread file.",
+    "- Reviews keep finding new Mediums: at most two fix rounds, then what is left is filed as tickets; where a "
+    "Critical is left, ask the user.",
+    "- Before marking it ready, in this order: review, fixes, tickets filed from the review, atlas, final checks on "
+    "that head, then mark ready. A later commit means the final checks again.",
+)
+
+
+def atlas_lines(base: str, version: str = "<x.y.z>") -> list:
+    """How the atlas is brought up to date once the merge has deleted the release branch."""
+    return [
+        "- After the merge deletes the release branch, bring the atlas up to date from a new branch that tracks the "
+        f"base: `git fetch origin`, `git worktree add --track -b planning/atlas-v{version} <scratch folder> "
+        f"origin/{base}`, then `/charter:run` in that folder.",
+        "- Commit the built pages there, push with `git push -u origin HEAD` and open a request for it. Only when the "
+        f"setting to commit the atlas straight to {base} is on, and the branch accepts it: `git push origin "
+        f"HEAD:{base}` instead.",
+    ]
+
+
 def brief_lines(values: dict, project, added: bool = False) -> list:
     """What a Lead's brief says about requests; `added` for added jobs, whose message grants nothing."""
     if values["conduct.pr_per"] == "job":
@@ -118,6 +141,7 @@ def brief_lines(values: dict, project, added: bool = False) -> list:
         title, tool, request = HOSTS[host(project)]
         lines.append(f"- Host: {title}: a {request}, with {tool}.")
     lines += _settings_lines(values, project)
+    lines += [*LESSON_LINES, *atlas_lines(base_branch(values, project))]
     if not values["conduct.merge_without_asking"]:
         lines.append('- Merging: ask the user before each merge ("Merge it" / "Not yet"), with the link, title and '
                      "finding counts (conduct.merge_without_asking is off).")
@@ -230,7 +254,8 @@ def tag(values: dict, project, version: str, commit: str | None, words: str | No
             else f"glab release create {name} --name {quoted} --notes-file <file>")
     artifact = _optional(values, "conduct.release_artifact")
     return (f"Tag {name} made here; nothing is pushed.\nThen run:\n  git push origin refs/tags/{name}\n  {made}"
-            + (f"\nAttach to the release: {artifact}" if artifact else ""))
+            + (f"\nAttach to the release: {artifact}" if artifact else "")
+            + "\nWhere the project has an atlas:\n" + "\n".join(atlas_lines(base, name[1:])))
 
 
 def run(args, values: dict, project: Path) -> int:
