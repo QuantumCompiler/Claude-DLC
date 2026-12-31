@@ -123,7 +123,7 @@ function ProjectPart({ project: p, means, busy, act }: { project: Project; means
         )}
       </Stack>
       {controls && p.tickets.some(t => t.mine) && <SaveToProject project={p.id} ticket="all" busy={busy} act={act} />}
-      {p.folder && <span style={DIM}><Mono>{p.folder}</Mono></span>}
+      {p.folder && !PHONE && <span style={DIM}><Mono>{p.folder}</Mono></span>}
       {p.gone && <Banner tone="warn">This project’s folder can’t be found, so its tests can be read here but not run or removed.</Banner>}
       {p.problem && <Banner tone="bad">{p.problem}</Banner>}
       {p.tickets.map(t => <TicketCard key={t.ticket} project={p.id} ticket={t} means={means} controls={controls} busy={busy} act={act} />)}

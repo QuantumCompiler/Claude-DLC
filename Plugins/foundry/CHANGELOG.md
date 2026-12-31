@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.53.1
+
+- Text keeps its size on a phone held on its side and on the open iPhone Duo.
+- On the phone, the Tests page shows each project's name without its folder path.
+
 ## 0.53.0
 
 - **Save to project** (on the Tests page) and `qa tests save <ticket>|all` write the saved tests into `qa-tests/` in the project (`[tests] folder` in `qa.toml`). Each file is shown first, nothing is committed, and a file that is not Foundry's is never written over.

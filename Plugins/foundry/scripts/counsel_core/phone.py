@@ -192,6 +192,7 @@ SIGN_IN = """<!DOCTYPE html>
 <title>Foundry</title>
 <style>
   :root { color-scheme: dark; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   body { font: 16px/1.5 -apple-system, system-ui, sans-serif; background: #16181d; color: #e6e8ec; max-width: 320px; margin: 15vh auto; padding: 0 20px; text-align: center; }
   p { color: #9aa1ad; }
   input, button { font: inherit; font-size: 22px; width: 100%; box-sizing: border-box; padding: 10px; margin-top: 12px; border-radius: 999px; border: 1px solid #3a3f49; background: #23262d; color: inherit; text-align: center; }

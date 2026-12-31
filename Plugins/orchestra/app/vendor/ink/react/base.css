@@ -1,6 +1,8 @@
 /* Ink's page base: fonts, colors and focus from the tokens. Import once, after tokens.css. */
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; }
+/* Phones enlarge card and paragraph text on wide screens, which breaks the type sizes. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body {
   background: var(--ink-surface-0);
   color: var(--ink-text);
