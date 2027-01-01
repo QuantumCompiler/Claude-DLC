@@ -641,6 +641,8 @@ def destructive(event: dict, ctx) -> Decision:
         why = _sibling("routine").command(raw, ctx)
         if why:
             action, note = "warn", f"; Autonomous Mode runs it without asking: {why}"
+        else:  # words only: where the command's form is why
+            note = _sibling("hints").destructive(raw, ctx)
     if len(steps) == 1:
         step, matched = steps[0]
         return Decision(action, f"the command does something that cannot be undone ({matched}){note}", notify,
@@ -1152,6 +1154,8 @@ def _outward_stops(event: dict, ctx) -> Decision:
         why = _sibling("routine").publish(event, ctx)
         if why:
             action, reason = "warn", f"{reason}; Autonomous Mode runs it without asking: {why}"
+    if action == "ask" and raw:
+        reason += _sibling("hints").pull_request(raw, hits, ctx)
     parts = list(dict.fromkeys(hit[2] for hit in hits))
     if len(parts) == 1:
         return Decision(action, reason, notify, options, "outward", _ident("outward", step))
@@ -1315,10 +1319,13 @@ def _mr(event: dict, ctx) -> Decision:
         if green and merges:
             workdir = Path(green["folder"])
         elif merges or mod.mentions_merge(command):
-            return Decision("deny" if _mode(ctx, "mr") == "enforce" else "ask",
+            action = "deny" if _mode(ctx, "mr") == "enforce" else "ask"
+            hint = _sibling("hints").merge(command, ctx) if action == "ask" else ""
+            return Decision(action,
                             "the command names a pull request merge and is not one plain merge step, so its checks "
-                            "cannot be read (run the merge on its own: gh pr merge <number>)", _notify(ctx, "mr"),
-                            ["merge it", "do not merge it"], "mr", _ident("mr", f"unread {workdir} {command}"))
+                            f"cannot be read (run the merge on its own: gh pr merge <number>){hint}",
+                            _notify(ctx, "mr"), ["merge it", "do not merge it"], "mr",
+                            _ident("mr", f"unread {workdir} {command}"))
         else:
             green = None
     if info is None and unread:  # a push that names no branch, and git would not say which one is checked out

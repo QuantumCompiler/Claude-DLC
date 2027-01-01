@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.145.8
+
+- In Autonomous Mode, sessions are now told how to avoid needless stops: run a push, a pull request, a merge, a branch
+  delete and a worktree removal each as a call of its own with literal full paths and names, fetch before deleting a
+  merged branch, and write new files in the scratch folder rather than overwrite.
+- A question in the mode that the form of a command caused now says so and what to do: several steps in one call, a
+  variable for the folder of a Git step or a pull request, or a main branch whose newest commit is not fetched. No gate
+  decides differently, and these words add at most 4 seconds to a call.
+
 ## 0.145.7
 
 - A flow can now build a ticket with a routine whose review gate lists `foundry qa`. The build step gives QA the

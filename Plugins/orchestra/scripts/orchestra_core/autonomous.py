@@ -423,6 +423,11 @@ def choice_rule(data_dir, project) -> str:
         "merged), not an undo.",
         f"- This holds only while `{command} status` says the mode is on.",
         "",
+        "To avoid needless stops:",
+        "- Run a push, a pull request, a merge, a branch delete and a worktree removal each as a call of its own, with "
+        "literal full paths and names.",
+        "- Fetch before deleting a merged branch. In your scratch folder, write new files rather than overwrite.",
+        "",
         _run_rules(data_dir, project),
     ])
 
