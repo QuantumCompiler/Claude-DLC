@@ -416,7 +416,7 @@ def _spares(data_dir: Path, key: str, plugin: str, unread: list) -> list:
     """The spares with no job beside one jobs file, as job entries; a file that cannot be read is named in `unread`."""
     path = data_dir / "leads" / key / plugin / "spares.jsonl"
     try:
-        return nest.spare_entries(data_dir, path)
+        return [{**entry, "spare": True} for entry in nest.spare_entries(data_dir, path)]
     except (nest.NestError, OSError):
         unread.append(str(path))
         return []
@@ -690,9 +690,9 @@ def tree(data_dir, only: str | None = None, app_dir: Path | None = None, project
                 total = _add(*(share for _, share, _ in drafters))
                 levels["drafter"] += [counted for _, _, counted in drafters]
                 sums.append(_add(*(counted for _, _, counted in drafters)))  # not the rows: a share may be unknown
-                # the job's name as the status page has it, never its task
+                # the job's name as the status page has it, never its task; a spare stands for no job and says so
                 jobs.append({"id": job["id"], "state": job["state"],
-                             "title": _row(lead["plugin"], job, "", None)["name"],
+                             "title": job["task"] if job.get("spare") else _row(lead["plugin"], job, "", None)["name"],
                              "result": nest.result_words(job), "drafters": [node for node, _, _ in drafters],
                              **_shown(total)})
             total = _add(lead_own, *sums)

@@ -5,6 +5,8 @@
 - The Costs page shows Leads and their agents: an agent's row and its job show what the agent cost, which the Lead's
   figure already holds, so no total counts it twice. Drafter sessions on record show as past sessions, and their costs
   stay counted.
+- A job's row on the Costs page shows the job's name, not its task text, and an agent's row shows what it does
+  ("Coding", "Coding (try 2)").
 - A finished job says how it ended, such as "drafted by an agent and accepted", with its pull request or branch when
   recorded: in `nest jobs`, on the Costs page and on the status page (which names only the pull request's number).
 - A Drafter session the app has deleted is no longer waited for, listed as open, kept or offered: `nest next` closes
