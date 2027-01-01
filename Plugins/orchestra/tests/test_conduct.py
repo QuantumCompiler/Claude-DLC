@@ -11,6 +11,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+import confirm_yes  # noqa: E402
 import orchestra  # noqa: E402
 from orchestra_core import conduct, release_pr  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
@@ -24,6 +25,9 @@ class ConductTest(unittest.TestCase):
         self.project = Path(self.tmp.name) / "project"
         self.data.mkdir()
         self.project.mkdir()
+        yes = confirm_yes.yes()
+        yes.start()
+        self.addCleanup(yes.stop)
         # most tests here are about the rules with nesting off; NestedTest covers the default
         cfg.save(self.data, self.project, "user", {"nest.enabled": "off"}, [])
 

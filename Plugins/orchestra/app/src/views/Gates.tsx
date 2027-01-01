@@ -459,6 +459,7 @@ export function Gates() {
   function decide(keys: string[], revoke: boolean) {
     const what = keys.map(labelOf).join(', ')
     setAccepting(true)
+    if (!revoke) setAccepted({ text: 'Waiting for Touch ID on the Mac…', kind: 'ok' })
     post<Described>('api/gates/accept', { keys, revoke }).then(d => {
       setDescribed(d)
       setAccepted(revoke
@@ -466,6 +467,7 @@ export function Gates() {
         : { text: `Accepted ${what} for this project`, kind: 'ok', undo: keys })
     }, (e: Error) => {
       setAccepted({ text: 'Not accepted: ' + e.message, kind: 'bad' })
+      get<Described>('api/settings').then(setDescribed, () => {})
     }).finally(() => setAccepting(false))
   }
 
@@ -481,6 +483,11 @@ export function Gates() {
       setDescribed(d); setEdits({}); setResets([]); setEpoch(e => e + 1)
       setStatus({ text: `Saved ${plural(n)} ${scope === 'user' ? 'for all projects.' : 'for this project.'}`, kind: 'ok' })
     }, (e: Error) => {
+      // not confirmed: show the saved values again
+      if (e.message.includes('nothing changed')) {
+        discard()
+        get<Described>('api/settings').then(setDescribed, () => {})
+      }
       setStatus({ text: 'Not saved: ' + e.message, kind: 'bad' })
     }).finally(() => setSaving(false))
   }
@@ -619,7 +626,9 @@ export function Gates() {
     )
   }
 
-  const barStatus: { text: string; kind: 'neutral' | 'ok' | 'bad' } = status ?? { text: `${plural(count)}, not saved`, kind: 'neutral' }
+  const barStatus: { text: string; kind: 'neutral' | 'ok' | 'bad' } = saving
+    ? { text: 'Saving. Loosening a gate waits for Touch ID on the Mac…', kind: 'neutral' }
+    : status ?? { text: `${plural(count)}, not saved`, kind: 'neutral' }
   const scopeOptions = [{ value: 'user', label: 'All projects' }, ...(described?.scopes.project ? [{ value: 'project', label: thisProject }] : [])]
   const modes = GATES.map(g => byKey.get(`gates.${g.id}.mode`)).filter((r): r is Row => !!r).map(shown)
   const inMode = (m: string) => modes.filter(v => v === m).length
@@ -665,7 +674,7 @@ export function Gates() {
                 )}
                 {accepted && (
                   <div className={s.row} role="status">
-                    <Badge tone={accepted.kind === 'ok' ? 'ok' : 'bad'}>{accepted.text}</Badge>
+                    {accepted.kind === 'bad' ? <Banner tone="bad">{accepted.text}</Banner> : <Badge tone="ok">{accepted.text}</Badge>}
                     {accepted.undo && !remote && <Button variant="quiet" size="s" disabled={accepting} onClick={() => decide(accepted.undo!, true)}>Undo</Button>}
                   </div>
                 )}
@@ -709,7 +718,7 @@ export function Gates() {
                 </ActionBar>
               )}
               {!remote && count === 0 && !saving && status && (
-                <div role="status"><Badge tone={status.kind}>{status.text}</Badge></div>
+                <div role="status">{status.kind === 'bad' ? <Banner tone="bad">{status.text}</Banner> : <Badge tone={status.kind}>{status.text}</Badge>}</div>
               )}
             </div>
             <Card className={s.record}>

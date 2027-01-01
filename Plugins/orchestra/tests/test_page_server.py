@@ -8,11 +8,14 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 SERVER = ROOT / 'scripts' / 'page_server.py'
 sys.path.insert(0, str(ROOT / 'scripts'))
-from orchestra_core import settings as cfg  # noqa: E402
+sys.path.insert(0, str(ROOT / 'tests'))
+import confirm_yes  # noqa: E402
+from orchestra_core import confirm, settings as cfg  # noqa: E402
 
 
 def free_port() -> int:
@@ -87,42 +90,6 @@ class SettingsPageServerTest(unittest.TestCase):
         self.assertEqual(self.call('POST', '/api/open-artifact', [])[0], 400)
         self.assertEqual(self.call('POST', '/api/open-artifact', {'url': 'https://claude.ai/artifact/abcdefgh'},
                                    token=False)[0], 403)
-
-    def test_gates_accept_and_revoke(self):
-        (self.project / '.claude').mkdir()
-        (self.project / '.claude' / 'orchestra.json').write_text(json.dumps({'gates.destructive.mode': 'warn'}))
-        status, d = self.call('GET', '/api/settings')
-        self.assertTrue(self.row(d, 'gates.destructive.mode')['pending'])
-        status, d = self.call('POST', '/api/gates/accept', {'keys': ['gates.destructive.mode'], 'revoke': False})
-        self.assertEqual(status, 200)
-        r = self.row(d, 'gates.destructive.mode')
-        self.assertFalse(r['pending'])
-        self.assertEqual(r['value'], 'warn')
-        status, d = self.call('POST', '/api/gates/accept', {'keys': ['gates.destructive.mode'], 'revoke': True})
-        self.assertEqual(status, 200)
-        self.assertTrue(self.row(d, 'gates.destructive.mode')['pending'])
-        self.assertEqual(self.call('POST', '/api/gates/accept', {'keys': ['gates.config.mode']})[0], 400)
-
-    def test_a_standing_permission_is_shown_accepted_and_taken_back(self):
-        keys = ['conduct.merge_without_asking', 'conduct.start_next_without_asking']
-        (self.project / '.claude').mkdir()
-        (self.project / '.claude' / 'orchestra.json').write_text(json.dumps({key: True for key in keys}))
-        described = self.call('GET', '/api/settings')[1]
-        for key in keys:
-            row = self.row(described, key)
-            self.assertEqual((row['pending'], row['pending_value'], row['value']), (True, 'on', False), key)
-        body = {'keys': keys, 'revoke': False}
-        self.assertEqual(self.call('POST', '/api/gates/accept', body, token=False)[0], 403)
-        self.assertEqual(self.call('POST', '/api/gates/accept', body, host='evil.example:80')[0], 403)
-        self.assertTrue(self.row(self.call('GET', '/api/settings')[1], keys[0])['pending'])
-        status, described = self.call('POST', '/api/gates/accept', body)
-        self.assertEqual(status, 200)
-        for key in keys:
-            self.assertEqual((self.row(described, key)['pending'], self.row(described, key)['value']), (False, True), key)
-        status, described = self.call('POST', '/api/gates/accept', {'keys': keys, 'revoke': True})
-        self.assertEqual(status, 200)
-        for key in keys:
-            self.assertEqual((self.row(described, key)['pending'], self.row(described, key)['value']), (True, False), key)
 
     def test_the_phone_is_not_told_of_a_waiting_standing_permission(self):
         described = {'settings': [{'key': 'conduct.merge_without_asking', 'pending': True, 'pending_value': 'on'},
@@ -328,6 +295,91 @@ class SettingsPageServerTest(unittest.TestCase):
         self.assertEqual(self.call('GET', '/api/ping')[0], 200)
         self.proc.wait(timeout=15)
         self.assertEqual(self.proc.returncode, 0)
+
+
+class GateRoutesTest(unittest.TestCase):
+    """The Gates and Settings pages' saves that ask to be confirmed: the server runs in this process, so that the
+    question can be patched. A server started as a program is never sent one."""
+
+    call = SettingsPageServerTest.call
+    row = SettingsPageServerTest.row
+
+    def setUp(self):
+        import threading
+        from http.server import ThreadingHTTPServer
+        import page_server
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.data = Path(tmp.name) / 'data'
+        self.project = Path(tmp.name) / 'project'
+        (self.project / '.claude').mkdir(parents=True)
+        self.token = 'tok'
+        port_box = [0]
+        server = ThreadingHTTPServer(('127.0.0.1', 0),
+                                     page_server.make_handler(self.token, '', port_box, self.data, self.project, [0.0]))
+        server.daemon_threads = True
+        self.port = port_box[0] = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+
+    def project_file(self, values):
+        (self.project / '.claude' / 'orchestra.json').write_text(json.dumps(values))
+
+    def test_gates_accept_and_revoke(self):
+        self.project_file({'gates.destructive.mode': 'warn'})
+        status, d = self.call('GET', '/api/settings')
+        self.assertTrue(self.row(d, 'gates.destructive.mode')['pending'])
+        with confirm_yes.yes():
+            status, d = self.call('POST', '/api/gates/accept', {'keys': ['gates.destructive.mode'], 'revoke': False})
+        self.assertEqual(status, 200)
+        r = self.row(d, 'gates.destructive.mode')
+        self.assertFalse(r['pending'])
+        self.assertEqual(r['value'], 'warn')
+        with confirm_yes.yes() as ask:
+            status, d = self.call('POST', '/api/gates/accept', {'keys': ['gates.destructive.mode'], 'revoke': True})
+        ask.assert_not_called()
+        self.assertEqual(status, 200)
+        self.assertTrue(self.row(d, 'gates.destructive.mode')['pending'])
+        self.assertEqual(self.call('POST', '/api/gates/accept', {'keys': ['gates.config.mode']})[0], 400)
+
+    def test_without_a_yes_the_page_changes_nothing(self):
+        self.project_file({'gates.destructive.mode': 'warn'})
+        with mock.patch.object(confirm, 'ask', return_value=False):
+            for path, body in (('/api/gates/accept', {'keys': ['gates.destructive.mode'], 'revoke': False}),
+                               ('/api/settings', {'scope': 'user', 'set': {'gates.mr.mode': 'off'}})):
+                status, answer = self.call('POST', path, body)
+                self.assertEqual((status, answer['error']), (400, confirm.REFUSED), path)
+            status, d = self.call('POST', '/api/settings', {'scope': 'user', 'set': {'gates.mr.mode': 'enforce'}})
+        self.assertEqual((status, self.row(d, 'gates.mr.mode')['value']), (200, 'enforce'))
+        self.assertTrue(self.row(d, 'gates.destructive.mode')['pending'])
+
+    def test_a_confirmed_save_from_the_page_is_made(self):
+        with confirm_yes.yes() as ask:
+            status, d = self.call('POST', '/api/settings', {'scope': 'user', 'set': {'gates.mr.mode': 'off'}})
+        ask.assert_called_once()
+        self.assertEqual((status, self.row(d, 'gates.mr.mode')['value']), (200, 'off'))
+
+    def test_a_standing_permission_is_shown_accepted_and_taken_back(self):
+        keys = ['conduct.merge_without_asking', 'conduct.start_next_without_asking']
+        self.project_file({key: True for key in keys})
+        described = self.call('GET', '/api/settings')[1]
+        for key in keys:
+            row = self.row(described, key)
+            self.assertEqual((row['pending'], row['pending_value'], row['value']), (True, 'on', False), key)
+        body = {'keys': keys, 'revoke': False}
+        self.assertEqual(self.call('POST', '/api/gates/accept', body, token=False)[0], 403)
+        self.assertEqual(self.call('POST', '/api/gates/accept', body, host='evil.example:80')[0], 403)
+        self.assertTrue(self.row(self.call('GET', '/api/settings')[1], keys[0])['pending'])
+        with confirm_yes.yes():
+            status, described = self.call('POST', '/api/gates/accept', body)
+        self.assertEqual(status, 200)
+        for key in keys:
+            self.assertEqual((self.row(described, key)['pending'], self.row(described, key)['value']), (False, True), key)
+        status, described = self.call('POST', '/api/gates/accept', {'keys': keys, 'revoke': True})
+        self.assertEqual(status, 200)
+        for key in keys:
+            self.assertEqual((self.row(described, key)['pending'], self.row(described, key)['value']), (True, False), key)
 
 
 class UnexpectedErrorTest(unittest.TestCase):

@@ -8,12 +8,11 @@ from __future__ import annotations
 
 import json
 import math
-import os
 from collections import defaultdict
 from decimal import Decimal
 from pathlib import Path
 
-from . import ledger, runs
+from . import confirm, ledger, runs
 from .digest import AGENT_LABELS
 
 BYTES_PER_TOKEN = Decimal("3.5")  # rough figure for source code; stated with every estimate that uses it
@@ -275,31 +274,34 @@ def tune(data_dir: Path, settings: dict, rates: dict, projects: Path | None = No
 
 def apply(data_dir: Path, proposals: list[dict]) -> Path:
     tf, bf, absent = thresholds_file(data_dir), backup_file(data_dir), absent_marker(data_dir)
-    if tf.is_file():
-        original = tf.read_bytes()
-        bf.write_bytes(original)
-        absent.unlink(missing_ok=True)
-        values = json.loads(original)
-    else:
+    read = {}
+
+    def values():
+        # the backup is the very read the new file is made from
+        read["was"] = tf.read_bytes() if tf.is_file() else None
+        now = json.loads(read["was"]) if read["was"] is not None else {}
+        return {**now, **{p["key"]: p["new"] for p in proposals}}
+
+    confirm.replace(data_dir, None, tf, values)
+    original = read["was"]
+    # the previous file is kept only once the change is in, so a refused one leaves the last undo as it was
+    if original is None:
         bf.unlink(missing_ok=True)
         absent.write_text("settings.json did not exist before tune --apply\n")
-        values = {}
-    for p in proposals:
-        values[p["key"]] = p["new"]
-    tmp = tf.with_suffix(".tmp")
-    tmp.write_text(json.dumps(values, indent=2) + "\n")
-    os.replace(tmp, tf)
+    else:
+        bf.write_bytes(original)
+        absent.unlink(missing_ok=True)
     return tf
 
 
 def undo(data_dir: Path) -> str:
     tf, bf, absent = thresholds_file(data_dir), backup_file(data_dir), absent_marker(data_dir)
     if bf.is_file():
-        tf.write_bytes(bf.read_bytes())
+        confirm.replace(data_dir, None, tf, bf.read_bytes)
         bf.unlink()
         return f"Restored {tf} as it was before the last tune --apply."
     if absent.is_file():
-        tf.unlink(missing_ok=True)
+        confirm.replace(data_dir, None, tf, lambda: None)
         absent.unlink()
         return f"Removed {tf}: it did not exist before the last tune --apply."
     return "Nothing to undo: no tune --apply on record."

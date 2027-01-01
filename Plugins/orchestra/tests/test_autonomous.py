@@ -15,6 +15,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+import confirm_yes  # noqa: E402
 import orchestra  # noqa: E402
 from orchestra_core import approvals, autonomous, gates, mr, notices, provenance  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
@@ -39,7 +40,8 @@ class Case(unittest.TestCase):
         for patch in (mock.patch.dict(os.environ, {"ORCHESTRA": "", "ORCHESTRA_GATES": "", "CLAUDE_HUB_DIR": "",
                                                   "ORCHESTRA_TAILSCALE": "off"}),
                       mock.patch.dict(notices.found, clear=True),
-                      mock.patch.object(provenance, "refusal", lambda how: None)):
+                      mock.patch.object(provenance, "refusal", lambda how: None),
+                      confirm_yes.yes()):
             patch.start()
             self.addCleanup(patch.stop)
         self.save(**{"gates.resource.machine_dir": str(self.base / "machine")})

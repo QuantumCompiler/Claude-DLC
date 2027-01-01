@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
+import confirm_yes  # noqa: E402
 from orchestra_core import approvals, gates, notices, provenance  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 
@@ -91,7 +92,8 @@ class Store(unittest.TestCase):
         self.assertFalse(gates.take_approval(self.ctx(), "0123456789"))
 
     def test_a_gate_setting_changed_through_orchestra_is_told_once(self):
-        cfg.save(self.data, None, "user", {"gates.mr.mode": "off"}, [])
+        with confirm_yes.yes():
+            cfg.save(self.data, None, "user", {"gates.mr.mode": "off"}, [])
         self.assertIn("gates.mr.mode", " ".join(approvals.untold_settings(self.data)))
         self.assertEqual(approvals.untold_settings(self.data), [])
 

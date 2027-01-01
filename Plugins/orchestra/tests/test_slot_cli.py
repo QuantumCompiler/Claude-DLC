@@ -33,8 +33,12 @@ class SlotCliTest(unittest.TestCase):
                               env=self.env | env, timeout=60)
 
     def set(self, value):
-        done = self.run_cli("settings", "--set", value)
-        self.assertEqual(done.returncode, 0, done.stderr)
+        """Written straight to the user's file: a program a test starts must never be asked to confirm."""
+        key, text = value.split("=", 1)
+        path = self.root / "data" / "settings.json"
+        path.parent.mkdir(exist_ok=True)
+        values = json.loads(path.read_text()) if path.exists() else {}
+        path.write_text(json.dumps({**values, key: int(text) if text.isdigit() else text}))
 
     def acquire(self, **env):
         done = self.run_cli("slot", "acquire", "--class", "simulator", "--owner", "qa", "--pid", str(os.getpid()),
