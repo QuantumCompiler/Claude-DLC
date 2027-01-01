@@ -180,6 +180,6 @@ What the trial and its release turned up: agents learn how to avoid needless sto
 
 ## Small fixes 1.2
 
-state: open
+state: shipped
 
 The gate asks when its check cannot finish (170).
