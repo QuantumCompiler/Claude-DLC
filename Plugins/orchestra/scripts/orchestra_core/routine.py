@@ -326,7 +326,8 @@ def _git_words(words: list, folder: str, ctx) -> tuple:
     return rest, folder
 
 
-def _delete_branch(args: list, folder: str, ctx) -> str:
+def _branch_to_delete(args: list, folder: str, ctx) -> tuple:
+    """(the branch's commit, the main branch's commit), as origin answers, of a delete that passes every other test."""
     if len(args) == 4 and args[:2] == ["push", "origin"] and args[2] in ("--delete", "-d"):
         branch = args[3]
     else:
@@ -338,8 +339,33 @@ def _delete_branch(args: list, folder: str, ctx) -> str:
     default, refs = _listing(folder)
     _need(branch not in {"main", "master", default, *(ctx.settings.get("gates.mr.default_branches") or [])})
     _need(not any(f"refs/{kind}{branch}" in refs for kind in ("", "tags/", "remotes/")))
-    _git(folder, "merge-base", "--is-ancestor", refs[f"refs/heads/{branch}"], refs[f"refs/heads/{default}"])
+    return refs[f"refs/heads/{branch}"], refs[f"refs/heads/{default}"]
+
+
+def _delete_branch(args: list, folder: str, ctx) -> str:
+    tip, main = _branch_to_delete(args, folder, ctx)
+    _git(folder, "merge-base", "--is-ancestor", tip, main)
     return "the branch's work is all in the main branch on GitHub"
+
+
+def unfetched(text: str, ctx) -> bool:
+    """Whether a branch delete passes every test up to the comparison with the main branch, and that branch's newest
+    commit is not here to compare with. Only words a stop (hints.py); it lets nothing run."""
+    try:
+        if not _holds(ctx, "irreversible"):
+            return False
+        words, folder = _parse(text, str((getattr(ctx, "payload", None) or {}).get("cwd") or ctx.project))
+        args, folder = _git_words(words, folder, ctx)
+        if args[:1] != ["push"]:
+            return False
+        _, main = _branch_to_delete(args, folder, ctx)
+        try:
+            _git(folder, "cat-file", "-e", f"{main}^{{commit}}")
+        except _No:
+            return True
+        return False
+    except Exception:
+        return False
 
 
 def _worktree_list(folder: str) -> list:
