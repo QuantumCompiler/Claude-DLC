@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.145.11
+
+- A flow now counts what QA spent in a build step: in the step's cost, in the flow's budget and in the step's report.
+  Before, only the step's agent sessions were counted, so a flow could go past its budget.
+
 ## 0.145.10
 
 - QA still checks a ticket that the builder closed during the run. The `state:` and `closed:` lines of the ticket's
