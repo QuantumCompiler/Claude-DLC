@@ -530,6 +530,8 @@ A Drafter session handed several jobs has a row under each, with that job's shar
 | `nest.conductor_family` | `opus` | The model family the conductor is meant to run on |
 | `nest.lead_family` | `sonnet` | The model family of a Lead |
 | `nest.drafter_family` | `sonnet` | The model family of a Drafter |
+| `nest.drafting` | `agents` | How a Lead drafts: `agents`, with its own agents; `sessions`, with nested Drafter sessions ([below](#drafting-with-agents)) |
+| `nest.agent_rules` | none | Paragraphs every drafting agent's prompt holds word for word; a project adds to yours and drops none |
 | `nest.haiku_kinds` | none | Kinds of work, such as `foundry:implement`, whose Drafters run on Haiku |
 | `nest.drafter_permission_mode` | `acceptEdits` | `acceptEdits`, `default` or `bypassPermissions` ([below](#drafter-permission-mode)) |
 | `nest.max_rounds` | `2` | Rounds of fixes a Lead sends one Drafter |
@@ -540,6 +542,10 @@ A Drafter session handed several jobs has a row under each, with that job's shar
 | `nest.compact_tokens.conductor`, `.lead`, `.drafter` | `400000` each | Where that role's session auto-compacts ([below](#auto-compact-per-role)) |
 | `nest.keep_drafters` | `false` | Leave finished Drafter sessions open: none is offered for archiving; a later job goes to an unused spare first, then to a finished Drafter |
 | `nest.keep_drafters_strict` | `false` | With `nest.keep_drafters` on, a used Drafter takes no other job: each new job gets a spare that has had none, or a new Drafter |
+
+### Drafting with agents
+
+By default (`nest.drafting` = `agents`) a Lead drafts with agents of its own, not with Drafter sessions: one agent for a normal job, a few when its parts are different folders. The app gives each agent its own worktree. `nest draft` prints the Agent call, and `nest place --agent-id` checks that worktree, brings it to the job's base and binds it: Orchestra's Drafter gate then lets that agent read, and edit inside its one folder, and nothing else. What this section and [Drafter sessions](#drafter-sessions) say about sessions, spares, `hand-over` and archiving is for `nest.drafting` = `sessions` and for jobs already under way with a session; no session is archived or deleted by the change. The steps are in [references/nest.md](skills/conduct/references/nest.md).
 
 ### Auto-compact per role
 

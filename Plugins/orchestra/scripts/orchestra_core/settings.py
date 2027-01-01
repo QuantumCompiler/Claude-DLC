@@ -84,6 +84,7 @@ CHOICES = {
     "gates.escalation.ask_above": ("never", "step_up"),
     **{f"nest.{role}_family": ("haiku", "sonnet", "opus", "fable") for role in ("conductor", "lead", "drafter")},
     "nest.drafter_permission_mode": ("acceptEdits", "default", "bypassPermissions"),
+    "nest.drafting": ("agents", "sessions"),
     "personas.owns_mode": ("off", "warn", "enforce"),  # loosest first
     "conduct.pr_per": ("release", "job"),
 }
@@ -282,6 +283,14 @@ def parse_value(key: str, text: str):
             raise SettingsError(f"{key} must be {compact.OWN} (Claude's own) or {compact.LEAST} or more, not {text!r}")
         return int(raw)
     if want == "list":
+        if key == AGENT_RULES:  # paragraphs, which hold commas: a JSON list, or else one paragraph
+            try:
+                parts = json.loads(raw) if raw.startswith("[") else ([raw] if raw else [])
+            except ValueError:
+                raise SettingsError(f"{key} must be a JSON list of text, or one paragraph") from None
+            if not (isinstance(parts, list) and all(isinstance(p, str) for p in parts)):
+                raise SettingsError(f"{key} must be a JSON list of text, or one paragraph")
+            return parts
         parts = [part.strip() for part in raw.split(",") if part.strip()]
         if key == "gates.budget.warn_at" and not _percents(parts):
             raise SettingsError(f"{key} must be whole percents from 1 to 99, ascending, not {text!r}")
@@ -392,6 +401,8 @@ def resolve_data_dir(explicit: str | None = None) -> Path:
 RUN_LIMITS = ("playbook.max_usd", "playbook.confirm_step_up", "personas.owns_mode")
 # Likewise outside gates.*: a project file that turns bypass on for Drafters waits for the user's yes.
 DRAFTER_MODE = "nest.drafter_permission_mode"
+# Paragraphs every drafting agent's prompt holds: a project file's are added to yours.
+AGENT_RULES = "nest.agent_rules"
 
 
 # Whether a project file's value is ignored for now: it loosens a gate and the user has not said yes.
@@ -441,6 +452,8 @@ def load(data_dir: Path, project_dir: Path | None = None, environ=None, overlaid
         return not (scope == "project" and _pending(current, project_dir, key, value))
 
     settings, sources, pending = layers_mod.overlay_values(defaults, layers, accept)
+    if len(layers) > 1 and AGENT_RULES in layers[1][1]:  # a project adds to your paragraphs and drops none
+        settings[AGENT_RULES] = list(dict.fromkeys([*user.get(AGENT_RULES, []), *layers[1][1][AGENT_RULES]]))
 
     switch = environ.get("ORCHESTRA", "").strip().lower()
     if switch in _ON | _OFF:

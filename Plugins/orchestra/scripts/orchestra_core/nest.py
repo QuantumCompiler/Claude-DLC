@@ -8,6 +8,10 @@ starts.py. The steps are in skills/conduct/references/nest.md.
 The files are in the data folder, never in a repository: leads/<project key>/<plugin>/handover.md and jobs.jsonl (one
 JSON object per job). A file that cannot be read or parsed makes the command fail; it is never replaced.
 
+With nest.drafting "agents" (the default) a Lead drafts with agents of its own: one agent, one record (`kind`
+"agent"), one worktree. `draft` prints the Agent call, `place` checks the worktree the app made for the agent and binds
+it for the Drafter gate (agent_bind.py). There is no session, mark, title or spare.
+
 A spare is a Drafter started before it has a job, so that a job added later needs no start. Spares are kept beside the
 jobs, in spares.jsonl, until `hand-over` gives one its first job; until then it has no file area.
 
@@ -33,7 +37,8 @@ from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import aside, compact, drafter, models, progress, project_key, queue_tickets, release_pr, starts, titles
+from . import (agent_bind, aside, compact, drafter, models, progress, project_key, queue_tickets, release_pr, starts,
+               titles)
 from .model_names import model_name
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
@@ -52,7 +57,14 @@ CHECK_TIMEOUT = 1800  # seconds
 SETTINGS = ("nest.enabled", "nest.conductor_family", "nest.lead_family", "nest.drafter_family", "nest.haiku_kinds",
             "nest.drafter_permission_mode", "nest.max_rounds", "nest.parallel_drafters", "nest.batch_max_jobs",
             "nest.lead_refresh_percent", "nest.keep_drafters", "nest.keep_drafters_strict", "nest.standing_drafters",
-            *compact.KEYS.values())
+            "nest.drafting", "nest.agent_rules", *compact.KEYS.values())
+INTERRUPTED_AFTER = 30 * 60  # seconds without a line in an agent's transcript
+AGENT_HEADER = "[orchestra: drafter]"
+AGENT_READY = (f"Write the file {agent_bind.MARKER} (one line: ready) in your current folder, reply \"ready\" and call "
+               "no other tool. The work comes in a message.")
+AGENTS_LINE = ("Drafting: draft each job with agents of your own (`draft`, `place`, as the rules file says): one, or a "
+               "few when parts of a job are different folders. No Drafter sessions and no spares. Do not use a "
+               "Workflow to draft.")
 
 # Each action's required options (as argparse names them), and what a refusal of it says to do.
 _NO_DRAFTER, _NO_WORK, _ACCEPT_NOTHING = "Start no Drafter.", "Give this Drafter no work.", "Accept nothing."
@@ -66,7 +78,7 @@ ACTIONS = {
     "draft": (("plugin", "job", "area", "source"), _NO_DRAFTER),
     "spare": (("plugin", "source"), _NO_DRAFTER),
     "started": (("plugin", "job", "session_id", "nested_under", "lead"), _NO_WORK),
-    "place": (("plugin", "job", "path", "branch"), _NO_WORK),
+    "place": (("plugin", "job"), _NO_WORK),
     "confirm": (("plugin", "job"), _NO_WORK),
     "diff": (("plugin", "job"), _ACCEPT_NOTHING),
     "explain": (("plugin", "job", "files"), _NOTHING),
@@ -241,12 +253,32 @@ class Store:
         raise NestError(f"{job_id!r} is not a job of {self.plugin} here")
 
 
-def _current(job: dict) -> dict:
-    """The job's current Drafter: the last one that is neither accepted nor dropped."""
-    for found in reversed(job["drafters"]):
-        if found["state"] == "open":
-            return found
-    raise NestError(f"job {job['id']} has no open Drafter")
+def _agent(one: dict) -> bool:
+    """Whether a Drafter record is a drafting agent's; one with no `kind` is a session's."""
+    return one.get("kind") == "agent"
+
+
+def _current(job: dict, record: str | None = None) -> dict:
+    """The job's open record called `record`; else its current Drafter: the last one that is neither accepted nor
+    dropped. Parts of a job drafted by agents are open together, and then one is chosen by name."""
+    opened = [found for found in job["drafters"] if found["state"] == "open"]
+    if record:
+        for found in opened:
+            if found["id"] == record:
+                return found
+        raise NestError(f"job {job['id']} has no open Drafter {record}")
+    if not opened:
+        raise NestError(f"job {job['id']} has no open Drafter")
+    if len(opened) > 1 and any(_agent(one) for one in opened):
+        raise NestError(f"job {job['id']} has more than one open record ({', '.join(one['id'] for one in opened)}): "
+                        "choose one with --record")
+    return opened[-1]
+
+
+def _overlap(one: str, other: str) -> bool:
+    """Whether two folders of a repository, from its root, share files."""
+    a, b = one.casefold(), other.casefold()
+    return "." in (a, b) or a == b or a.startswith(b + "/") or b.startswith(a + "/")
 
 
 def _freed(one: dict) -> bool:
@@ -880,9 +912,32 @@ class Nest:
             return stop_all.words(self.data_dir)
         return gates.release_stop(self.data_dir, self.project, self.values, "a new ticket", _own_session() or "")
 
+    def _chosen(self, job: dict) -> dict:
+        return _current(job, getattr(self.args, "record", None))
+
+    def _confirmed_agent(self, one: dict) -> dict:
+        """The record of a placed agent, whose binding for the gate is as recorded."""
+        if not one.get("area"):
+            raise NestError(f"Not confirmed: {one['id']} has no worktree yet: run place first")
+        reason = self.gate_reason()
+        if reason is not None:
+            raise NestError(f"Not confirmed: the Drafter gate is off ({reason})")
+        try:
+            binding = agent_bind.read(self.data_dir, one.get("agent_id"))
+        except (OSError, ValueError):
+            binding = None
+        wanted = {"record": one["id"], "agent_id": one.get("agent_id"), "session_id": one.get("lead_cli"),
+                  "root": one["root"], "area": one["area"]}
+        if not binding or any(binding.get(key) != value for key, value in wanted.items()):
+            raise NestError("Not confirmed: the gate's binding of this agent is missing or not as recorded: drop it")
+        return one
+
     def confirmed(self, store: Store, jobs: list, job: dict) -> tuple:
-        """(the current Drafter, its mark). Once confirmed, anything but that one mark closes it to more work."""
-        one = _current(job)
+        """(the current Drafter, its mark; None for an agent, which has none). Once confirmed, anything but that one
+        mark closes a session Drafter to more work."""
+        one = self._chosen(job)
+        if _agent(one):
+            return self._confirmed_agent(one), None
         if not one.get("area"):  # nothing is closed: it has had no work
             raise NestError(f"Not confirmed: {one['id']} has no worktree yet: run place first")
         reason, marks = self.gate_reason(), []
@@ -1027,7 +1082,9 @@ class Nest:
         approved = models.approved(self.data_dir) if on else {}
         for key in SETTINGS:
             value = values[key]
-            if isinstance(value, bool):
+            if key == "nest.agent_rules":
+                shown = f"{len(value)} paragraph(s)" if value else "none"
+            elif isinstance(value, bool):
                 shown = "on" if value else "off"
             elif isinstance(value, list):
                 shown = ", ".join(value) or "none"
@@ -1158,10 +1215,14 @@ class Nest:
         print(f"Send the message below to the running Lead{f' ({lead})' if lead else ''} with SendMessage, as it "
               "stands.")
         print()
+        how = ("The Conductor added these jobs to your batch. Run `jobs`: each is listed there. Take them with `next`, "
+               "like the jobs of your brief, and draft each with an agent (`draft`): no session is started."
+               if self._agents() else
+               "The Conductor added these jobs to your batch. Run `jobs`: each is listed there, and so is a spare "
+               "Drafter. Take them with `next`, like the jobs of your brief, and give each to a free Drafter, a spare or "
+               "an accepted one, with `hand-over`, on a new branch from the current base: no start is needed.")
         print("\n".join([
-            "The Conductor added these jobs to your batch. Run `jobs`: each is listed there, and so is a spare "
-            "Drafter. Take them with `next`, like the jobs of your brief, and give each to a free Drafter, a spare or "
-            "an accepted one, with `hand-over`, on a new branch from the current base: no start is needed.", "",
+            how, "",
             "Jobs:", *self._job_lines(added), "", *self._words_lines(words), "",
             "Permissions: those of your brief; this message allows nothing new. Before merging a job they do not "
             "cover, ask the Conductor.", *release_pr.brief_lines(self.values, self.project, added=True),
@@ -1236,19 +1297,24 @@ class Nest:
                 out[key] = str(entry[key])
         return out
 
+    def _agents(self) -> bool:
+        return self.values["nest.drafting"] == "agents"
+
     def _brief(self, store: Store, jobs: list, words: str, permissions: list) -> str:
         title = titles.lead(store.plugin)
+        does = ("draft with agents of your own and check their work" if self._agents()
+                else "direct Drafter sessions and check their work")
         lines = [
             CONDUCTOR_MARK,
-            f"You are the {title}. A conductor session started you; you direct Drafter sessions and check their work.",
+            f"You are the {title}. A conductor session started you; you {does}.",
             f"First read {RULES_FILE} and follow its Lead part.",
             "",
             "Jobs:",
         ]
         lines += [*self._job_lines(jobs), "", *self._words_lines(words), "", "Permissions:"]
         lines += [f"- {p}" for p in permissions] or ["None: merge nothing."]
-        lines += [*release_pr.brief_lines(self.values, self.project), "", self._drafters_line(jobs), "", progress.BRIEF,
-                  *self._choice_lines()]
+        lines += [*release_pr.brief_lines(self.values, self.project), "", self._drafters_line(jobs), "",
+                  progress.BRIEF_AGENTS if self._agents() else progress.BRIEF, *self._choice_lines()]
         command = f'python3 "{COMMAND}" --data "{self.data_dir}" --project "{self.project}" nest'
         lines += ["", f"Handover file: {store.handover_file}", f"Jobs file: {store.jobs_file}",
                   f"Command prefix: {command}"]
@@ -1264,7 +1330,9 @@ class Nest:
     def _drafters_line(self, jobs: list) -> str:
         """The Drafters a briefed Lead opens on its first turn; NestError when that would be none. With
         nest.keep_drafters_strict no accepted Drafter takes a later job, so the spares are opened besides the jobs'
-        own."""
+        own. A Lead that drafts with agents opens none."""
+        if self._agents():
+            return AGENTS_LINE
         waiting = [job for job in jobs if job["state"] in ("todo", "running")]
         own = min(len(waiting), self.values["nest.parallel_drafters"], self.job_limit()[0])
         standing = self.values["nest.standing_drafters"]
@@ -1294,9 +1362,72 @@ class Nest:
             return None
         return queue_tickets.unpublished(self.project, self.data_dir, jobs)
 
+    def _interrupted(self, jobs: list) -> str:
+        """This Lead's agents that were cut off or have written nothing for 30 minutes, "" when there are none."""
+        own, found = _own_session(), []
+        for job in jobs:
+            for one in job["drafters"]:
+                if not (own and _agent(one) and one["state"] == "open" and one.get("lead_cli") == own):
+                    continue
+                if one.get("agent_id"):
+                    try:
+                        binding = agent_bind.read(self.data_dir, one["agent_id"]) or {}
+                    except (OSError, ValueError):
+                        binding = {}
+                    if binding.get("finished"):
+                        continue
+                    if not binding.get("interrupted"):
+                        written = []
+                        for meta in agent_bind.metas(own, one["agent_id"]):
+                            try:
+                                written.append(agent_bind.log_of(meta).stat().st_mtime)
+                            except OSError:
+                                pass
+                        if written and time.time() - max(written) < INTERRUPTED_AFTER:
+                            continue
+                elif time.time() - one.get("drafted_at", 0) < INTERRUPTED_AFTER:
+                    continue
+                root = one.get("root")
+                try:
+                    count = len(_changed(root)) if root else 0
+                except NestError:
+                    count = "unknown"
+                found.append(f"{job['id']}: interrupted, {count} changed files in {root or 'no worktree yet'}")
+        return "; ".join(found)
+
+    def _tidy(self, jobs: list) -> None:
+        """Remove the worktree and branch of an accepted or dropped agent whose work holds nothing that origin/main
+        lacks: a clean worktree, without --force, and `git branch -d`. Whatever cannot be read is left."""
+        held = {os.path.realpath(one["root"]) for job in jobs for one in job["drafters"]
+                if one["state"] == "open" and one.get("root")}
+        for one in (one for job in jobs for one in job["drafters"]):
+            if not (_agent(one) and one["state"] in ("accepted", "dropped") and one.get("root") and one.get("branch")):
+                continue
+            try:
+                root, main, branch = one["root"], one["main"], one["branch"]
+                if (not os.path.isdir(root) or os.path.realpath(root) in held
+                        or os.path.dirname(root) != os.path.join(main, ".claude", "worktrees")
+                        or _branch_of(root) != branch
+                        or _git(root, "status", "--porcelain", "-z", "--untracked-files=all")):
+                    continue
+                tip = _rev(main, "refs/heads/" + branch)
+                if not _is_ancestor(main, tip, _rev(main, "refs/remotes/origin/main")):
+                    continue
+                _git(main, "worktree", "remove", root)
+                _git(main, "branch", "-d", branch)
+            except (NestError, OSError, KeyError):
+                continue
+
     def next(self) -> int:
         store = self.store()
         jobs = store.load()
+        self._tidy(jobs)
+        stuck = self._interrupted(jobs)
+
+        def say_stuck() -> None:
+            if stuck:
+                print(f"Interrupted: {stuck}")
+
         unpublished = self._unpublished(jobs)
         batch = _batch(jobs)
         todo = [job for job in jobs if job["state"] == "todo" and job["batch"] == batch and not job.get("paused")]
@@ -1317,10 +1448,12 @@ class Nest:
             print(unpublished)
             unpublished = None
         if over:
+            say_stuck()
             print(f"No next job: the context is at {percent:g} percent (nest.lead_refresh_percent {limit}). Report "
                   f"what is left: {left}.")
             return 1
         if not todo:
+            say_stuck()
             print("No next job: none is waiting." +
                   (f" Paused until the user's yes: {', '.join(paused)}." if paused else ""))
             for job_id, why in held.items():
@@ -1334,6 +1467,7 @@ class Nest:
         if _full(jobs, job, self.values["nest.batch_max_jobs"]):
             if unpublished:
                 print(unpublished)
+            say_stuck()
             print(f"No next job: this Lead has taken {_taken(jobs)} jobs (nest.batch_max_jobs). Report what is left: "
                   f"{left}.")
             return 1
@@ -1341,12 +1475,14 @@ class Nest:
         if stopped:
             if unpublished:
                 print(unpublished)
+            say_stuck()
             print(f"No next job: {stopped}. Waiting: {left}.")
             return 1
         if _record_lead(job):
             store.save(jobs)
         given = {key: job[key] for key in ("id", "task", "ticket", "name", "activity", "done") if key in job}
-        print(json.dumps({**({"unpublished": unpublished} if unpublished else {}), **given}))
+        print(json.dumps({**({"unpublished": unpublished} if unpublished else {}),
+                          **({"interrupted": stuck} if stuck else {}), **given}))
         return 0
 
     def _planned(self, store: Store, jobs: list, job: dict) -> dict:
@@ -1424,6 +1560,8 @@ class Nest:
         """Add a Drafter to the job and print how to start it. It has no file area until `place`."""
         args = self.args
         self.require_gate()
+        if self._agents() or getattr(args, "replace", None):
+            return self._draft_agent()
         store = self.store()
         jobs, job = store.find(args.job)
         planned = self._planned(store, jobs, job)
@@ -1450,8 +1588,179 @@ class Nest:
         print(json.dumps(made, indent=2))
         return 0
 
+    def _held(self, store: Store, jobs: list, job: dict, old: dict) -> str:
+        """The commit a replaced agent's work stands at. Refused while its worktree holds anything uncommitted, or
+        what was committed there leaves its area."""
+        root, main = old.get("root"), old["main"]
+        if not root:
+            return old["start"]
+        if os.path.isdir(root):
+            self.stop_if_outside(store, jobs, job, old)
+            if _git(root, "status", "--porcelain", "-z", "--untracked-files=all"):
+                raise NestError(f"{root} holds uncommitted work: commit it with git -C \"{root}\" first")
+            head = _rev(root, "HEAD")
+        else:  # the app removes a worktree nothing changed in
+            try:
+                head = _rev(main, "refs/heads/" + old["branch"])
+            except NestError:
+                return old["start"]
+        if not _is_ancestor(main, old["start"], head):
+            raise NestError(f"the work of {old['id']} no longer holds the commit it started from ({old['start']})")
+        listed = _git(main, "diff", "--name-only", "--no-renames", "-z", old["start"], head)
+        outside = [path for path in (os.fsdecode(raw) for raw in listed.split(b"\0") if raw)
+                   if not _inside(old["area"], old["root"], path)]
+        if outside:
+            raise NestError(f"commits of {old['id']} leave its area: {_printable(', '.join(outside))}")
+        return head
+
+    def _draft_agent(self) -> int:
+        """Add an agent's record to the job and print the Agent call that starts it. It has no file area until
+        `place`."""
+        args = self.args
+        own = _own_session()
+        if not own:
+            raise NestError("CLAUDE_CODE_SESSION_ID is not set, so an agent cannot be tied to this Lead")
+        store = self.store()
+        jobs, job = store.find(args.job)
+        old = head = None
+        if getattr(args, "replace", None):
+            old = next((d for d in job["drafters"]
+                        if d["id"] == args.replace and d["state"] == "open" and _agent(d)), None)
+            if old is None:
+                raise NestError(f"job {job['id']} has no open agent record {args.replace}")
+            if os.path.normpath(args.area.strip("/") or ".") != old["folder"]:
+                raise NestError(f"--replace keeps the folder of {old['id']}: use --area {old['folder']}")
+            head = self._held(store, jobs, job, old)
+            old["uncounted"] = True  # not a failed try
+            self._drop(job, old)
+            args.activity, args.source = old["activity"], old["from"]
+        planned = self._planned(store, jobs, job)
+        one = planned["record"]
+        if old is None:
+            try:
+                origin = _rev(one["main"], "refs/remotes/origin/main")
+            except NestError:
+                origin = None
+            if origin and not _is_ancestor(one["main"], origin, one["start"]):
+                raise NestError(f"{args.source} does not hold origin/main: merge or rebase it first, so that the agent "
+                                "starts from the current origin/main")
+        for path in sorted(store.jobs_file.parent.parent.glob("*/jobs.jsonl")):
+            for other in (jobs if path == store.jobs_file else load_jobs(path)):
+                for found in other["drafters"]:
+                    if (_agent(found) and found["state"] == "open" and found["main"] == one["main"]
+                            and _overlap(found["folder"], one["folder"])):
+                        raise NestError(f"the folder {one['folder']} overlaps {found['folder']} of the open agent "
+                                        f"record {found['id']} ({path.parent.name}): accept or drop that first")
+        rules = list(self.values["nest.agent_rules"])
+        one.update(kind="agent", lead_cli=own, rules=rules, drafted_at=time.time(),
+                   short=progress.short(store.plugin, one["id"]))
+        if old is not None:
+            one["start"] = head
+            if not args.check:
+                one["check"] = old["check"]
+            carried = old.get("carried") or (old["start"] if head != old["start"] else None)
+            if carried:
+                one["carried"] = carried  # committed and not accepted: `diff` still shows it
+            for key in ("rounds", "findings", "family", "moved_up", "earlier_rounds", "earlier_findings", "qa", "ask",
+                        "move_up"):
+                if key in old:
+                    one[key] = old[key]
+        if os.environ.get("CLAUDE_CODE_HOST_SESSION_ID"):
+            job["lead"] = os.environ["CLAUDE_CODE_HOST_SESSION_ID"]
+        _record_lead(job)
+        self._add_record(jobs, job, planned)
+        if old is not None:
+            agent_bind.remove(self.data_dir, old.get("agent_id"))
+        store.save(jobs)
+        prompt = f"{AGENT_HEADER}\njob: {one['id']}\n\n" + "".join(f"{rule}\n\n" for rule in rules) + AGENT_READY
+        made = {"agent": {"subagent_type": agent_bind.AGENT_TYPE, "model": one["family"], "isolation": "worktree",
+                          "description": one["short"], "prompt": prompt},
+                "next": (f"call Agent with exactly this; then place --job {job['id']} --record {one['id']} --agent-id "
+                         "<id>; then send it the task with SendMessage; then diff, check, accept, and commit with "
+                         "git -C")}
+        reminder = queue_tickets.started(self.project, job)
+        if reminder:
+            made["tickets"] = reminder
+        unpublished = self._unpublished(jobs)
+        if unpublished:
+            made = {"unpublished": unpublished, **made}
+        print(json.dumps(made, indent=2))
+        return 0
+
+    def _place_agent(self, store: Store, jobs: list, job: dict, one: dict) -> int:
+        """Check the worktree the app made for the agent, bring it to the record's start and bind it for the gate.
+        Anything that cannot be read is refused."""
+        agent = self.args.agent_id
+        if not _agent(one):
+            raise NestError(f"{one['id']} is a session Drafter: place it with --path and --branch")
+        if one.get("area"):
+            raise NestError(f"{one['id']} already has its area ({one['area']})")
+        if not agent_bind.valid_id(agent):
+            raise NestError("place needs --agent-id, the id the Agent call gave")
+        if _own_session() != one["lead_cli"]:
+            raise NestError(f"only the Lead that drafted {one['id']} places it")
+        records = _all_drafters(store.jobs_file.parent.parent)
+        if (agent_bind.folder(self.data_dir) / f"{agent}.json").exists() or any(
+                d.get("agent_id") == agent for d in records):
+            raise NestError(f"the agent {agent} already has a record")
+        metas = agent_bind.metas(one["lead_cli"], agent)
+        if len(metas) != 1:
+            raise NestError(f"{len(metas) or 'no'} meta files of agent {agent} are found under this session")
+        tree, prompt = agent_bind.tree_of(metas[0]), agent_bind.first_prompt(metas[0])
+        if tree is None or prompt is None:
+            raise NestError(f"the meta file or the first prompt of agent {agent} cannot be read")
+        lines = prompt.split("\n")
+        header = lines[:lines.index("") if "" in lines else len(lines)]
+        if header[:1] != [AGENT_HEADER] or f"job: {one['id']}" not in header:
+            raise NestError(f"agent {agent} was not started for {one['id']}: use the prompt draft printed")
+        if not all(rule in prompt for rule in one["rules"]):
+            raise NestError(f"the prompt of agent {agent} lacks a paragraph of nest.agent_rules: use the prompt draft "
+                            "printed, in a new agent")
+        path = os.path.realpath(tree)
+        if not os.path.isdir(path):
+            raise NestError(f"the agent's worktree {path} is not there")
+        top, main = _trees(path)
+        if (top != path or main != one["main"] or path == main or path not in _worktrees(main)
+                or os.path.dirname(path) != os.path.join(main, ".claude", "worktrees")):
+            raise NestError(f"{path} is not a worktree of {one['main']} under its .claude/worktrees")
+        if any(d["state"] == "open" and d.get("root") and _same_folder(d["root"], path) for d in records):
+            raise NestError(f"{path} is already another Drafter's worktree")
+        ready = b"?? " + agent_bind.MARKER.encode()
+        listed = _git(path, "status", "--porcelain", "-z", "--untracked-files=all").split(b"\0")
+        if any(entry and entry != ready for entry in listed):
+            raise NestError(f"{path} already holds changes")
+        if _rev(path, "HEAD") != one["start"]:
+            _git(path, "reset", "--keep", one["start"])  # a fresh, clean worktree holds no work
+            if _rev(path, "HEAD") != one["start"]:
+                raise NestError(f"{path} could not be brought to {one['start']}")
+        branch = _branch_of(path)
+        if branch == "HEAD":
+            raise NestError(f"{path} is on no branch")
+        area = os.path.realpath(os.path.join(path, one["folder"]))
+        import drafter_gate  # scripts/ is on the path
+        if not (os.path.isdir(area) and drafter_gate._within(area, path) and drafter_gate._area(area) == area):
+            raise NestError(f"{area} cannot be a file area")
+        names = _ignored_names({"root": path, "area": area})
+        names = [name for name in names if name != agent_bind.MARKER]
+        if len(names) > MOST_IGNORED:
+            raise NestError(f"{area} holds more than {MOST_IGNORED} files git ignores: choose a smaller area")
+        marker = os.path.join(path, agent_bind.MARKER)
+        if os.path.lexists(marker):
+            os.remove(marker)
+        if _changed(path):
+            raise NestError(f"{path} already holds changes")
+        one.update(area=area, root=path, branch=branch, agent_id=agent, ignored=_hashes(path, names))
+        one["baseline"]["work"] = _snapshot(path)
+        store.save(jobs)  # before the binding: the gate lets nothing be edited that no record names
+        agent_bind.write(self.data_dir, {"record": one["id"], "agent_id": agent, "session_id": one["lead_cli"],
+                                         "root": path, "area": area, "rules": one["rules"]})
+        print(f"Placed: {one['id']} may edit {area} (branch {branch}). Now send the agent its task with SendMessage.")
+        return 0
+
     def spare(self) -> int:
         """Add a Drafter that has no job and print how to start it. It has no file area until `hand-over`."""
+        if self._agents():
+            raise NestError("nest.drafting is \"agents\": there are no spares; draft the job with an agent")
         self.require_gate()
         store = self.store()
         jobs = store.load()
@@ -1517,6 +1826,7 @@ class Nest:
         store = self.store()
         jobs, job = store.find(self.args.job)
         one = self.checked(store, jobs, job)
+        ran = one["id"]
         if not one.get("qa"):
             raise NestError("this Drafter was drafted with no routine that lists QA")
         digest = one.get("diff")
@@ -1531,7 +1841,7 @@ class Nest:
         store.save(jobs)
         result = qagate.check(one["root"], one["main"], one["qa"], Decimal(cap) if cap else None)
         jobs, job = store.find(self.args.job)  # other commands may have written the jobs file meanwhile
-        ran, one = one["id"], _current(job)
+        one = _current(job, ran if _agent(one) else None)
         if one["id"] != ran or _area_changes(one)[1] != digest:
             raise NestError(f"{ran} or its diff changed while QA ran: the result is not recorded")
         self.stop_if_outside(store, jobs, job, one)
@@ -1564,7 +1874,12 @@ class Nest:
         if job["state"] == "stopped":
             raise NestError(f"job {job['id']} is stopped")
         _require_unpaused(job)
-        one = _current(job)
+        one = self._chosen(job)
+        if _agent(one) or getattr(args, "agent_id", None):
+            return self._place_agent(store, jobs, job, one)
+        missing = [_flag(name) for name in ("path", "branch") if getattr(args, name) in (None, "")]
+        if missing:
+            raise NestError(f"place needs {', '.join(missing)}")
         if one.get("area"):
             raise NestError(f"{one['id']} already has its area ({one['area']})")
         if not one.get("session"):
@@ -1621,7 +1936,11 @@ class Nest:
 
     def _close_mark(self, one: dict) -> None:
         """A Drafter whose job is over has no file area and no extra tool, so it can edit nothing until it is handed
-        another. The area it had is kept as `released`, by which the session's cost is still found."""
+        another. The area it had is kept as `released`, by which the session's cost is still found. An agent's binding
+        is removed."""
+        if _agent(one):
+            agent_bind.remove(self.data_dir, one.get("agent_id"))
+            return
         for mark in drafter.marks_for(self.data_dir, one["id"]):
             if mark["areas"] or mark["tools"]:
                 had = {"released": mark["areas"]} if mark["areas"] else {}
@@ -1632,6 +1951,8 @@ class Nest:
         there: an accepted Drafter, or a spare, which is checked as `place` checks one. Every check comes before
         anything is written."""
         args = self.args
+        if self._agents():
+            raise NestError("nest.drafting is \"agents\": no session is handed a job; draft it with an agent")
         self.require_gate()
         store = self.store()
         jobs, job = store.find(args.job)
@@ -1879,7 +2200,8 @@ class Nest:
         one["findings"] = list(dict.fromkeys(seen + found))
         if reason is None:
             one["rounds"] = sent + 1
-            said = f"Round {sent + 1} of {most}: send it by message"
+            said = (f"Round {sent + 1} of {most}: send the findings to the same agent ({one.get('agent_id')}) with "
+                    "SendMessage" if _agent(one) else f"Round {sent + 1} of {most}: send it by message")
         elif one.get("family") == "haiku":
             one["move_up"] = reason
             said = f"Move up: {reason}. Run move-up."
@@ -1899,10 +2221,10 @@ class Nest:
         store = self.store()
         jobs, job = store.find(self.args.job)
         self.require_gate()
-        one = _current(job)
+        one = self._chosen(job)
         if not one.get("move_up"):
             raise NestError(f"no move-up was called for {one['id']}")
-        if not one.get("session"):
+        if not (_agent(one) or one.get("session")):
             raise NestError(f"no session is recorded for {one['id']}")
         self.stop_if_outside(store, jobs, job, one)
         model = models.approved(self.data_dir)[self.values["nest.lead_family"]]
@@ -1913,6 +2235,11 @@ class Nest:
         one.update(family="sonnet", moved_up=True, rounds=0, findings=[], title=title)
         job["failed_checks"] = 0
         store.save(jobs)
+        if _agent(one):
+            print(json.dumps({"record": one["id"], "model": "sonnet", "findings": sent, "next": (
+                "an agent keeps its model: commit what its worktree holds with git -C, run draft --replace "
+                f"{one['id']}, call Agent, place it, then send it these findings")}, indent=2))
+            return 0
         print(json.dumps({"session_id": one["session"], "model": model, "title": title, "findings": sent}, indent=2))
         return 0
 
@@ -1957,6 +2284,8 @@ class Nest:
             return self._started_spare(store, store.load(), spares, spare)
         jobs, job = store.find(args.job)
         one = _current(job)
+        if _agent(one):
+            raise NestError(f"{one['id']} is an agent record, with no session: use place --agent-id")
         if one.get("session") and one["session"] != args.session_id:
             raise NestError(f"{one['id']} already has the session {one['session']}")
         if not one.get("session") and any(d.get("session") == args.session_id
@@ -1983,6 +2312,9 @@ class Nest:
         jobs, job = store.find(self.args.job)
         _require_unpaused(job)
         one, mark = self.confirmed(store, jobs, job)
+        if mark is None:
+            print(f"Confirmed: {one['id']} is a drafting agent.\nagent:   {one['agent_id']}\narea:    {one['area']}")
+            return 0
         print(f"Confirmed: {one['id']} is a Drafter.")
         print(f"session: {mark['session']}")
         print(f"area:    {one['area']}")
@@ -1995,6 +2327,11 @@ class Nest:
         one = self.checked(store, jobs, job)
         changed, digest = _area_changes(one)
         text = _diff_text(one, changed)
+        if one.get("carried"):  # committed by a replaced agent's Lead, and never accepted
+            before = _git(one["root"], "diff", "--no-color", "--no-ext-diff", "--no-textconv", one["carried"],
+                          one["start"]).decode("utf-8", "replace").rstrip("\n")
+            if before:
+                text = f"Committed before this agent, not yet accepted:\n{before}\n\nSince then:\n{text}"
         unexplained = _unexplained(one)
         one["diff"] = digest
         if not _still_holds(one, digest):
@@ -2057,7 +2394,8 @@ class Nest:
             made = {path: found for path, found in after.items() if before.get(path) != found}
             # Other commands may have written the jobs file while the check ran.
             jobs, job = store.find(self.args.job)
-            ran, one = one["id"], _current(job)
+            ran = one["id"]
+            one = _current(job, ran if _agent(one) else None)
             if one["id"] != ran or one.get("diff") != digest:
                 raise NestError(f"{ran} or its diff changed while the check ran: the result is not recorded")
             one.setdefault("ignored", {}).update(made)
@@ -2119,7 +2457,9 @@ class Nest:
                     if job["state"] == "done" else None)
         if reminder:
             print(reminder)
-        if self._strict():
+        if _agent(one):
+            print(_printable(f"Commit its work with git -C \"{one['root']}\" (branch {one['branch']})."))
+        elif self._strict():
             print("Its session is left open (nest.keep_drafters): do not archive or hand it over. A new job gets a new "
                   "Drafter, or a spare that has had none.")
         elif self.values["nest.keep_drafters"]:
@@ -2139,7 +2479,7 @@ class Nest:
             print(f"Dropped: {spare['id']}, a spare with no job.")
             return 0
         jobs, job = store.find(self.args.job)
-        one = _current(job)
+        one = self._chosen(job)
         self._close_mark(one)
         self._drop(job, one)
         store.save(jobs)
@@ -2160,7 +2500,10 @@ class Nest:
         if job["state"] == "stopped":
             raise NestError(f"job {job['id']} is stopped")
         _require_unpaused(job)
-        one = _current(job)
+        one = self._chosen(job)
+        if _agent(one):
+            raise NestError(f"{one['id']} is an agent record, with no session to free: commit its work, then drop it "
+                            "or draft --replace it")
         if not one.get("area"):
             raise NestError(f"{one['id']} has had no work: there is nothing to park")
         if one.get("closed"):
@@ -2301,6 +2644,7 @@ class Nest:
             print("No jobs.")
         for job in jobs:
             made = ", ".join(f"{d['id']} {d['state']}" + (f" {d['session']}" if d.get("session") else "")
+                             + (f" agent (branch {d.get('branch', 'not placed')})" if _agent(d) else "")
                              for d in job["drafters"])
             state = _state_words(job)
             if job.get("parked"):
@@ -2330,6 +2674,8 @@ class Nest:
         if not made:
             raise NestError(f"job {job['id']} has no Drafter")
         one = made[-1]
+        if _agent(one):
+            raise NestError(f"{one['id']} is an agent record: it has no session title")
         if args.current != one["title"]:
             raise NestError(f"the title is not the one Orchestra last set ({one['title']!r})")
         one["title"] = titles.drafter(store.plugin, _subject(job), args.activity, one["number"], one["attempt"],
@@ -2396,6 +2742,11 @@ class Nest:
         print(json.dumps(archive))
         for one, why in keep:
             print(f"Keep: {one['id']} {one['session']} (branch {one.get('branch', 'unknown')}): {why}")
+        for job in ran:
+            for one in job["drafters"]:
+                if _agent(one) and one["state"] != "dropped":
+                    print(f"Agent: {one['id']} (job {job['id']}, branch {one.get('branch', 'not placed')}): no session "
+                          "to keep or archive")
         return 0
 
     def start_result(self) -> int:
@@ -2432,7 +2783,9 @@ class Nest:
                     continue
                 lead = job.get("lead") or batch_lead
                 if not working & {lead, *(d.get("session") for d in job["drafters"])}:
-                    lines.append(f"{plugin}  {job['id']}  {_state_words(job)}  Lead: {lead or 'not recorded'}")
+                    agents = "".join(f"  Agent: {d['id']} on branch {d.get('branch', 'not placed')}"
+                                     for d in job["drafters"] if _agent(d) and d["state"] == "open")
+                    lines.append(f"{plugin}  {job['id']}  {_state_words(job)}  Lead: {lead or 'not recorded'}{agents}")
         print("\n".join(lines) or "No stalled Lead.")
         return 0
 

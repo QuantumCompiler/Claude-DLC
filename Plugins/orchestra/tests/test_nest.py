@@ -58,6 +58,7 @@ class NestCase(unittest.TestCase):
         self.addCleanup(yes.stop)
 
     def settings(self, **values):
+        values.setdefault("drafting", "sessions")  # these tests are of session Drafters; test_nest_agents of agents
         cfg.save(self.data, self.repo, "user", {f"nest.{k}": str(v) for k, v in values.items()}, [])
 
     def nest(self, *args):

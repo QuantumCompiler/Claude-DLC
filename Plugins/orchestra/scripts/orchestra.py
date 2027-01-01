@@ -1308,6 +1308,9 @@ def main(argv: list[str] | None = None) -> int:
     for flag in ("--plugin", "--job", "--ticket", "--name", "--activity", "--area", "--check", "--session-id",
                  "--nested-under", "--lead", "--branch", "--pr", "--text", "--current", "--path", "--routine"):
         p.add_argument(flag)
+    p.add_argument("--record", help="which open record of the job, when parts of it are drafted by several agents")
+    p.add_argument("--agent-id", help="with place: the drafting agent's id")
+    p.add_argument("--replace", help="with draft: the agent record a new agent takes over")
     p.add_argument("--findings", help="with round: a short key for each problem, comma-separated")
     p.add_argument("--false-claim", action="store_true", help="with round: the Drafter's note claimed what is not so")
     p.add_argument("--outside-area", action="store_true", help="with round: it says it tried to edit outside its area")

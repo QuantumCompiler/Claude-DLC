@@ -24,6 +24,10 @@ WRAP_UP = "mcp__ccd_turn__wrap_up"
 BRIEF = ("Progress box: keep the app's task list (mcp__ccd_turn__update_plan) as the rules file says under \"The progress "
          "box\": one line per ticket or step, the Drafter's short name in `session`; `nest progress --plugin <plugin>` "
          "prints its items.\nEnd each turn with one status line per ticket in work: ticket, Drafter, stage.")
+# The same for a Lead that drafts with agents: they are no sessions, so a line names none.
+BRIEF_AGENTS = ("Progress box: keep the app's task list (mcp__ccd_turn__update_plan) as the rules file says under \"The "
+                "progress box\": one line per ticket or step, with no `session`; `nest progress --plugin <plugin>` "
+                "prints its items.\nEnd each turn with one status line per ticket in work: ticket, stage.")
 
 
 def short(plugin: str, tail: str) -> str:
@@ -39,7 +43,7 @@ def stage(job: dict, one: dict | None) -> str:
     if one is None:
         return "waiting for a Drafter"
     if not one.get("area"):
-        return "Drafter starting"
+        return "agent starting" if one.get("kind") == "agent" else "Drafter starting"
     result = one.get("result")
     if result:
         return "checked, to be accepted" if result.get("exit") == 0 else "being fixed"
@@ -81,6 +85,8 @@ def _finished_at(job: dict) -> float:
 def _session(job: dict, one: dict | None, conductor: bool) -> str | None:
     """The short name the item's session goes by. With only its id on record, a placeholder for the caller to fill in."""
     record = job if conductor else (one or {})
+    if not conductor and record.get("kind") == "agent":  # on the Lead's own line: an agent is no session
+        return None
     name = record.get("lead_short" if conductor else "short")
     ident = (record.get("lead") or record.get("lead_cli")) if conductor else record.get("session")
     # a Conductor's `lead_short` is made before its Lead starts, so it stands without an id

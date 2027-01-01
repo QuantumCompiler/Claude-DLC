@@ -6,6 +6,10 @@ job's area, and nothing else: an allow list that fails closed. The gate never ap
 for every session that is not a Drafter, it prints nothing, and the app's own permission mode applies. No setting or
 environment variable switches it off. It does not load Orchestra's settings.
 
+A drafting agent (agent type orchestra:drafter) has its own rules, which fail closed: Read, Grep and Glob, and Edit and
+Write only inside the area `nest place` bound to that agent (orchestra_core/agent_bind.py). No other agent, a playbook's
+stage agents apart, may edit or name in a command a worktree so bound.
+
 A header with `bench-cap` or `bench-run` makes a bench Drafter, which is also refused every tool once its run nears the
 cap, and reads and searches outside its area.
 
@@ -503,8 +507,104 @@ def _stop_reason(payload: dict):
         return "Orchestra: Stop everything is on and this call could not be checked, so it is refused"
 
 
+# ------------------------------------------------------------------ drafting agents
+
+def _deny(text: str) -> int:
+    try:
+        sys.stdout.write(json.dumps({"hookSpecificOutput": {
+            "hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": text}}) + "\n")
+        sys.stdout.flush()
+        return 0
+    except Exception:
+        try:
+            sys.stderr.write(text + "\n")
+        except Exception:
+            pass
+        return 2
+
+
+def _agent_problem(payload: dict):
+    """Why a call of a drafting agent is refused; None when it may be made. Anything missing or unreadable: no edit."""
+    from orchestra_core import agent_bind
+
+    data, agent, session = _data_dir(), payload.get("agent_id"), payload.get("session_id")
+    if data:
+        try:  # it is at work again
+            agent_bind.active(data, agent, session)
+        except Exception:
+            pass
+    tool, tool_input = payload.get("tool_name"), payload.get("tool_input")
+    if tool not in ("Read", "Grep", "Glob", "Edit", "Write"):
+        return f"the tool {str(tool)[:100]!r} is not allowed"
+    if tool not in ("Edit", "Write"):
+        return None
+    if not (data and isinstance(tool_input, dict) and agent_bind.valid_id(agent) and isinstance(session, str)
+            and session):
+        return "the call cannot be checked"
+    cwd = payload.get("cwd")
+    tree = agent_bind.meta_tree(payload.get("transcript_path"), agent)
+    if not (isinstance(cwd, str) and os.path.isabs(cwd) and tree and os.path.realpath(cwd) == os.path.realpath(tree)):
+        return "the agent's worktree cannot be told"
+    root = os.path.realpath(cwd)
+    if not agent_bind.linked_worktree(root):
+        return "the agent is not in a worktree of its own"
+    path = tool_input.get("file_path")
+    binding = agent_bind.read(data, agent)
+    if binding is None:
+        if (tool == "Write" and path == os.path.join(cwd, agent_bind.MARKER) and not os.path.islink(path)):
+            return None
+        return "this job has no file area yet, so no file may be edited"
+    area = binding["area"]
+    if binding["session_id"] != session or binding["root"] != root or _area(area) != area or not _within(area, root):
+        return "the agent's file area is not for this session and worktree"
+    return _path_problem(path, [area])
+
+
+def _agent_call(payload: dict) -> int:
+    try:
+        reason = _agent_problem(payload)
+    except BaseException:
+        reason = "it could not check this call"
+    if reason is None:
+        return 0
+    return _deny(f"Orchestra Drafter gate: {reason}. You are a drafting agent: you may only read files and edit files "
+                 "in your job's area. Do not try another way; say it in your final note.")
+
+
+def _bound_problem(payload: dict):
+    """Why another agent's call is refused: an edit in, or a command naming, a worktree bound to a drafting agent. A
+    playbook's stage agents are not held."""
+    tool, data = payload.get("tool_name"), _data_dir()
+    if tool not in ("Edit", "Write", "MultiEdit", "NotebookEdit", "Bash") or not data:
+        return None
+    if not os.path.isdir(os.path.join(data, "drafting")):
+        return None
+    from orchestra_core import agent_bind
+
+    tool_input = payload.get("tool_input")
+    roots = [one["root"] for one in agent_bind.every(data)]
+    if not (roots and isinstance(tool_input, dict)):
+        return None
+    if tool == "Bash":
+        command = str(tool_input.get("command") or "")
+        hit = any(root in command for root in roots)
+    else:
+        path = tool_input.get("file_path") or tool_input.get("notebook_path")
+        if not isinstance(path, str) or not path:
+            return None
+        real = os.path.realpath(os.path.join(str(payload.get("cwd") or ""), path))
+        hit = any(_covers(root, real) for root in roots)
+    if not hit:
+        return None
+    from orchestra_core import playbook  # late: only a call that would be refused needs it
+
+    if payload.get("agent_type") in playbook.stage_agents():
+        return None
+    return "that worktree belongs to a drafting agent"
+
+
 def pre_tool(raw: str) -> int:
-    session, transcript, known = None, None, False
+    session, transcript, known, payload = None, None, False, None
     try:
         payload = json.loads(raw)
         stopped = _stop_reason(payload)
@@ -512,6 +612,15 @@ def pre_tool(raw: str) -> int:
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                                      "permissionDecisionReason": stopped}}))
             return 0
+        if payload.get("agent_type") == "orchestra:drafter":  # a drafting agent: its own rules, and no session's
+            return _agent_call(payload)
+        if payload.get("agent_id"):
+            try:
+                held = _bound_problem(payload)
+            except BaseException:
+                held = "whether that is a drafting agent's worktree could not be checked"
+            if held:
+                return _deny(f"Orchestra Drafter gate: {held}. Leave it; say so in your final note.")
         session, transcript = payload.get("session_id"), payload.get("transcript_path")
         if not (isinstance(session, str) and session):
             raise ValueError("the call names no session")
@@ -530,6 +639,8 @@ def pre_tool(raw: str) -> int:
             _note_refused_edit(session)
         return 0 if reason is None else _refuse(reason)
     except BaseException:
+        if payload is None and '"orchestra:drafter"' in raw:  # a drafting agent's call that cannot be parsed
+            return _refuse("it could not check this call, so it is refused")
         if (known or _marked(session) or _marked(os.environ.get("CLAUDE_CODE_SESSION_ID"))
                 or _head_has_marker(transcript)):
             return _refuse("it could not check this call, so it is refused")
