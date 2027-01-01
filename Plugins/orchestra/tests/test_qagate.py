@@ -22,6 +22,8 @@ from test_runner import CHECK_RULES  # noqa: E402
 QA_RULES = CHECK_RULES.replace("## Check", "## Review gate\nfoundry qa\n\n## Check")
 TICKET = "# Seven\n\n## Acceptance criteria\n\n- Tapping 'Greet' shows 'Hello'.\n"
 EXIT = {"pass": 0, "fail": 1, "could not check": 2, "ask": 3}
+OPEN = "---\nnumber: 7\nstate: open\nclosed: \n---\n\n" + TICKET
+CLOSED = OPEN.replace("state: open", "state: closed").replace("closed: \n", "closed: 2027-01-01\n")
 
 
 def criterion(verdict, reason="because"):
@@ -122,6 +124,30 @@ class JudgeSavedTest(unittest.TestCase):
             self.assertEqual(qagate.judge_saved(code, got)[0], "unchecked", (code, got))
 
 
+class TicketDigestTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.file = Path(tmp.name) / "7.md"
+
+    def of(self, text, **kwargs):
+        self.file.write_bytes(text.encode())
+        return qagate.digest(self.file, **kwargs)
+
+    def test_only_the_state_and_closing_date_of_the_frontmatter_are_left_out(self):
+        self.assertEqual(self.of(OPEN), self.of(CLOSED))
+        self.assertEqual(self.of(OPEN.replace("\n", "\r\n")), self.of(CLOSED.replace("\n", "\r\n")))
+        for changed in (CLOSED.replace("Hello", "Hi"), CLOSED.replace("number: 7", "number: 8"),
+                        CLOSED + "state: closed\n", CLOSED + "closed: 2027-01-01\n",
+                        CLOSED.replace("state: closed\n", "state: closed\r- and says Bye\n")):
+            self.assertNotEqual(self.of(OPEN), self.of(changed), changed)
+
+    def test_a_file_with_no_frontmatter_block_counts_whole(self):
+        for text in ("state: open\n" + TICKET, "---\nstate: open\n" + TICKET,
+                     TICKET + "---\nstate: open\n---\n"):
+            self.assertEqual(self.of(text), self.of(text, whole=True), text)
+
+
 class Repo(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -145,7 +171,7 @@ class Repo(unittest.TestCase):
 class BuildTest(Repo):
     def setUp(self):
         super().setUp()
-        self.modes, self.prompts, self.edit_ticket = [], [], False
+        self.modes, self.prompts, self.ticket_after = [], [], None  # what the builder leaves in the ticket
 
     def start(self, rules=QA_RULES, ticket="7", one_turn=True):
         (self.base / "rules.md").write_text(rules)
@@ -165,8 +191,8 @@ class BuildTest(Repo):
             return "VERDICT: pass", "rev"
         (Path(cwd) / "Sources" / "Sampler.swift").write_text(  # a different change each time
             f"struct Sampler {{ var clamp = false }}  // {len(self.modes)}\n")
-        if self.edit_ticket:
-            (Path(cwd) / "docs" / "queue" / "tickets" / "7.md").write_text(TICKET.replace("Hello", "Hi"))
+        if self.ticket_after:
+            (Path(cwd) / "docs" / "queue" / "tickets" / "7.md").write_text(self.ticket_after)
         return "FILES:\n- Sources/Sampler.swift", mode
 
     def drive(self, qa, st=None, **kwargs):
@@ -298,11 +324,41 @@ class BuildTest(Repo):
         self.assertIsNone(qagate.foreign(self.repo))
 
     def test_a_ticket_changed_by_the_build_is_not_tested(self):
-        self.edit_ticket = True
+        self.ticket_after = TICKET.replace("Hello", "Hi")
         qa = FakeQa()
         st = self.drive(qa)
         self.assertEqual(qa.calls, [])
         self.assertIn("changed during the run", st["outcome"])
+
+    def open_ticket(self):
+        (self.repo / "docs" / "queue" / "tickets" / "7.md").write_text(OPEN)
+        git(self.repo, "commit", "-qam", "frontmatter")
+
+    def test_a_ticket_the_build_only_closes_is_still_tested(self):
+        self.open_ticket()
+        self.ticket_after = CLOSED
+        qa = FakeQa(PASS)
+        st = self.drive(qa)
+        self.assertEqual(len(qa.calls), 1)
+        self.assertTrue(pb.passed(st), st["outcome"])
+
+    def test_a_ticket_the_build_closes_and_rewrites_is_not_tested(self):
+        self.open_ticket()
+        self.ticket_after = CLOSED.replace("Hello", "Hi")
+        qa = FakeQa()
+        st = self.drive(qa)
+        self.assertEqual(qa.calls, [])
+        self.assertIn("changed during the run", st["outcome"])
+
+    def test_a_run_recorded_with_the_whole_file_digest_holds_while_no_byte_changes(self):
+        self.open_ticket()
+        file = self.repo / "docs" / "queue" / "tickets" / "7.md"
+        recorded = {"ticket": "7", "file": str(file), "sha256": qagate.digest(file, whole=True)}
+        qa = FakeQa(PASS)
+        self.assertEqual(qagate.check(self.repo, self.repo, recorded, None, qa)["verdict"], "pass")
+        file.write_text(CLOSED)  # the old digest cannot tell what changed
+        got = qagate.check(self.repo, self.repo, recorded, None, FakeQa())
+        self.assertIn("changed during the run", got["reason"])
 
     def toml(self, text):
         (self.repo / ".claude" / "foundry").mkdir(parents=True, exist_ok=True)
@@ -461,6 +517,16 @@ class NestedTest(NestCase):
         self.assertIn("QA has not passed", self.refused(*self.job("accept")))
         self.qa(FakeQa(PASS))
         self.assertIn("Accepted: j1-d1", self.ok(*self.job("accept")))
+
+    def test_the_lead_records_the_digest_that_closing_the_ticket_keeps(self):
+        ticket = self.repo / "docs" / "queue" / "tickets" / "77.md"
+        ticket.write_text(OPEN)
+        git(self.repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+            "commit", "-qam", "frontmatter")
+        self.drafted()
+        closed = self.data / "closed.md"
+        closed.write_text(CLOSED)
+        self.assertIn(qagate.digest(closed), self.jobs_file().read_text())
 
     def test_could_not_check_asks_the_conductor(self):
         self.drafted()

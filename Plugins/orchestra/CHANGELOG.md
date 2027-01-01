@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.145.10
+
+- QA still checks a ticket that the builder closed during the run. The `state:` and `closed:` lines of the ticket's
+  frontmatter no longer count as a change; any other change to the file still stops QA as "could not check".
+- A run started before this update and resumed after it is checked while its ticket file is exactly as it was. If the
+  file changed at all, closing included, QA stops as "could not check", as before.
+
 ## 0.145.9
 
 - The gate's checks for one call now have a time limit: 50 seconds, and 6 seconds for a file edit. A call whose checks
