@@ -1,7 +1,43 @@
 # Mockups for Autonomous Mode in Orchestra's app
 
 Open `index.html`. All projects, tickets, sessions, amounts and dates in the pages are made up. The pages run no script.
-This is a design only: nothing is built, and several things it promises Orchestra cannot do today (see below).
+The pages are a design only. A first Autonomous Mode has since been built: what it does is under "What runs without asking"; the notes further down date from before it.
+
+## What runs without asking
+
+This is what works now, in Orchestra 0.145.3. The mode has four stops: **spending over a limit**, **can't be undone**,
+**leaves your control**, and **merging and releasing**. All four are ticked when you first turn the mode on, unless you
+name fewer then.
+
+Ticking a stop means those actions ask (anything you set to Block stays blocked). Spending asks once the release reaches
+its limit, or when its cost cannot be read. Unticking a stop lets its actions run and be logged, though your Off, Block
+and `deny` settings still apply. A merge still asks when its checks are not met or it needs a check only you can do.
+Other gates act as you saved them.
+
+The Outward gate counts a file edit in a working folder that Git lists for this project's repository, such as a linked
+worktree, as this project and not as another repository.
+
+### Agreed, not yet built (ticket 165)
+
+Four routine steps are to run without asking, each only within its limit:
+
+- **Removing files:** only files a tool can make again, such as caches and downloaded packages, plus the agents' own
+  scratch folders.
+- **Deleting branches:** only this project's own branches, and only when all their work is already in main.
+- **Removing a temporary working folder:** only a job's own, and only when everything in it is saved in Git.
+- **Publishing:** only the project's own atlas page and Library card that already exist, while they are private.
+
+Anything unclear still asks.
+
+### What still asks on a normal job today
+
+With all four stops ticked, a normal job still asks before:
+
+- removing caches and scratch folders
+- deleting a merged branch, on the remote or by force
+- forcing the removal of a temporary worktree
+- merging
+- publishing the atlas
 
 ## A: One page
 For: the person who starts a release, leaves, and checks back to see what wants them.
