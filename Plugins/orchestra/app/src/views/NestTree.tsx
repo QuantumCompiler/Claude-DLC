@@ -7,8 +7,8 @@ import type { Unit } from './costsView'
 import s from './NestTree.module.css'
 
 type Figures = { usd: string | null; tokens: number | null; seconds: number | null; unknown: string[]; estimated: boolean }
-type Drafter = Figures & { id: string; title: string; model: string; state: string; moved_up: boolean; started: boolean; kept_from: string | null }
-type Job = Figures & { id: string; title: string; state: string; drafters: Drafter[] }
+type Drafter = Figures & { id: string; title: string; model: string; state: string; kind: 'agent' | 'session'; past: boolean; moved_up: boolean; started: boolean; kept_from: string | null }
+type Job = Figures & { id: string; title: string; state: string; result: string; drafters: Drafter[] }
 type Lead = Figures & { title: string; jobs: Job[]; own: Figures; kept_from: string | null }
 type Conductor = Figures & { title: string; leads: Lead[]; own: Figures; kept_from: string | null }
 type Tree = { enabled: boolean; unread: string[]; conductors: Conductor[]; levels: { conductor: Figures; lead: Figures; drafter: Figures }; total: Figures }
@@ -71,14 +71,14 @@ function Rows({ tree, unit }: { tree: Tree; unit: Unit }) {
               <Row level="lead" label="Lead" name={lead.title} notes={[own(lead.own, unit), gone(lead.kept_from)]} figures={lead} unit={unit} />
               {lead.jobs.map(job => (
                 <div key={job.id}>
-                  <Row level="job" label="Job" name={job.title} notes={[job.id, job.state]} figures={job} unit={unit} />
+                  <Row level="job" label="Job" name={job.title} notes={[job.id, job.result || job.state]} figures={job} unit={unit} />
                   {job.drafters.map(d => (
                     <Row
                       key={d.id}
                       level="drafter"
-                      label="Drafter"
+                      label={d.kind === 'agent' ? 'Agent' : d.past ? 'Past session' : 'Drafter session'}
                       name={d.title}
-                      notes={[d.model, d.state, d.moved_up ? 'moved up' : null, d.started ? null : 'not started', gone(d.kept_from)]}
+                      notes={[d.model, d.state, d.moved_up ? 'moved up' : null, d.started ? null : 'not started', d.kind === 'agent' ? "in the Lead's figure" : gone(d.kept_from)]}
                       figures={d}
                       unit={unit}
                     />
@@ -94,7 +94,7 @@ function Rows({ tree, unit }: { tree: Tree; unit: Unit }) {
 }
 
 function Totals({ tree, unit }: { tree: Tree; unit: Unit }) {
-  const cards: [string, Figures][] = [['Conductor', tree.levels.conductor], ['Leads', tree.levels.lead], ['Drafters', tree.levels.drafter], ['All nested', tree.total]]
+  const cards: [string, Figures][] = [['Conductor', tree.levels.conductor], ['Leads and their agents', tree.levels.lead], ['Drafter sessions', tree.levels.drafter], ['All nested', tree.total]]
   return (
     <Grid min="150px">
       {cards.map(([label, figures]) => (
@@ -109,7 +109,7 @@ function Totals({ tree, unit }: { tree: Tree; unit: Unit }) {
   )
 }
 
-/** The cost of nested sessions: totals per level, then Conductor, Lead, job and Drafter. */
+/** The cost of nested sessions: totals per level, then Conductor, Lead, job, and its agents or Drafter sessions. */
 export function NestTree({ unit }: { unit: Unit }) {
   const state = usePoll<Tree>(useScoped('api/nest'))
   return (

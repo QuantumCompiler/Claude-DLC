@@ -118,8 +118,10 @@ def _waiting(data_dir, project, session: str) -> list:
             paused = job.get("paused")
             if isinstance(paused, dict) and paused.get("call"):
                 found.append((str(paused["call"]), f"{name} is paused until the user's yes (gate call {paused['call']})"))
+            from . import nest  # late: only a job with records needs it
+
             for one in job.get("drafters") or []:
-                if isinstance(one, dict) and one.get("state") == "open" and one.get("ask"):
+                if isinstance(one, dict) and one.get("state") == "open" and one.get("ask") and not nest._lost(one):
                     found.append((f"ask:{path.parent.name}:{job.get('id')}:{one.get('id')}",
                                   f"{name} waits for a decision ({one['ask']})"))
     return found

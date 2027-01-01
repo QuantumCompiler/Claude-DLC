@@ -77,6 +77,22 @@ class TreeTest(TreeCase):
         self.assertEqual(Decimal(lead["own"]["usd"]), self.cost(paths[1]))
         self.assertEqual([len(job["drafters"]) for job in lead["jobs"]], [1, 1])
 
+    def test_an_agent_shows_its_cost_and_is_counted_once(self):
+        paths = [self.transcript(s) for s in ("boss", "lead")]
+        log = self.transcript("lead/subagents/agent-a1")
+        log.with_name("agent-a1.meta.json").write_text("{}")
+        agent = {"id": "j1-d1", "state": "accepted", "kind": "agent", "agent_id": "a1", "lead_cli": "lead",
+                 "activity": "implement", "family": "sonnet"}
+        self.records({**self.record(), "drafters": [agent]})
+        found = self.found_tree()
+        self.assertEqual(Decimal(found["total"]["usd"]), self.cost(*paths))  # the Lead's holds the agent's
+        job = found["conductors"][0]["leads"][0]["jobs"][0]
+        self.assertEqual(job["result"], "drafted by an agent and accepted")
+        self.assertEqual((job["drafters"][0]["kind"], job["drafters"][0]["tokens"], job["tokens"]),
+                         ("agent", 4000, 4000))
+        self.assertEqual(found["levels"]["drafter"]["tokens"], 0)
+        self.assertEqual(found["total"]["tokens"], 3 * 4000)
+
     def test_an_unknown_model_has_no_dollars(self):
         for session in ("boss", "lead"):
             self.transcript(session)

@@ -6,6 +6,9 @@ The jobs files are read and never written. Each session is priced from its trans
 kept in <data>/nest/costs.json, so a deleted session still counts. A part that cannot be known is None, never 0.
 A Drafter session that was handed several jobs is split between them at the hand-over times; the totals count it whole.
 
+A drafting agent is a subagent of its Lead's session, so the Lead's figure already holds its cost: its row and its job
+show it, and no total adds it again (unless no Lead's session here holds it).
+
 Standard library only, Python 3.9 and later. No model calls.
 """
 
@@ -19,7 +22,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 
-from . import drafter, ledger, nest, titles
+from . import agent_bind, drafter, ledger, nest, titles
 from . import settings as cfg
 
 # Where the desktop app keeps a file per session.
@@ -154,6 +157,19 @@ def price(session: str, rates: dict | None, bounds: dict | None = None):
     return out
 
 
+def price_agent(lead: str, agent_id: str, rates: dict | None):
+    """As `price`, of one agent's own transcript under its Lead's session; None when there is none that can be read."""
+    metas = agent_bind.metas(lead, agent_id)
+    if len(metas) != 1:
+        return None
+    try:
+        calls = ledger.read_calls(agent_bind.log_of(metas[0]), agent_id, open_tail=True)
+    except (ledger.LedgerError, OSError, ValueError):
+        return None
+    usd, estimated = _priced(calls, rates)
+    return {"usd": usd, "tokens": _tokens(calls), "seconds": _seconds(calls), "estimated": estimated}
+
+
 # ------------------------------------------------------------------ one session, several jobs (`nest hand-over`)
 
 def _number(one: dict) -> int:
@@ -283,6 +299,20 @@ class Figures:
             self.new[session] = entry
         return entry, None
 
+    def of_agent(self, lead, agent_id) -> tuple:
+        """As `of`, for a drafting agent, kept under its own id."""
+        if not (cli_id(lead) and agent_bind.valid_id(agent_id)):
+            return None, None
+        key = f"agent-{agent_id}"
+        found = price_agent(lead, agent_id, self.rates)
+        held = _entry((self.kept or {}).get(key))
+        if found is None:
+            return (held, held["at"][:10]) if held else (None, None)
+        entry = {**found, "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+        if not held or any(held.get(name) != found[name] for name in found):
+            self.new[key] = entry
+        return entry, None
+
     def save(self) -> None:
         """Keep what was priced. A file that cannot be read is left as it is."""
         if not self.new:
@@ -310,6 +340,8 @@ def take(data_dir, jobs: list, app_dir: Path | None = None) -> None:
     figures = Figures(data_dir)
     for session in dict.fromkeys(filter(None, sessions)):
         figures.of(session, _bounds(handed[session]) if session in handed else None)
+    for one in (one for job in jobs for one in job["drafters"] if nest._agent(one)):
+        figures.of_agent(one.get("lead_cli"), one.get("agent_id"))
     figures.save()
 
 
@@ -451,6 +483,8 @@ class _Tree:
         """(the Drafter's node, the sum its job shows, the sum the totals count), or None when its session already has
         its place. A session handed several jobs has a row for each, with that job's share; the totals count the whole
         session once, where its first row is."""
+        if nest._agent(one):
+            return self.agent(one)
         session = from_marks(self.data_dir, one)
         numbers, number = self.handed.get(session), _number(one)
         if numbers is None:
@@ -472,10 +506,26 @@ class _Tree:
         if numbers is not None:
             self.drafted.setdefault(session, set()).add(number)
             total = _own(_share(figure, number, bounds))
-        node = {"id": str(one.get("id", "")), "title": _text(one.get("title")) or _text(one.get("activity")) or "",
+        past = one.get("state") != "open" or nest._lost(one)
+        return self.node(one, "session", past, started, kept, total), total, counted
+
+    def agent(self, one: dict) -> tuple:
+        """As `drafter`, for a drafting agent: the totals count nothing of it where its Lead's session has its place."""
+        lead, agent_id = cli_id(one.get("lead_cli")), one.get("agent_id")
+        total, counted, kept = _nothing(), _nothing(), None
+        if agent_id:
+            figure, kept = self.figures.of_agent(lead, agent_id)
+            total = _own(figure)
+            if lead not in self.claimed:
+                counted = total
+        return self.node(one, "agent", one.get("state") != "open", bool(agent_id), kept, total), total, counted
+
+    @staticmethod
+    def node(one: dict, kind: str, past: bool, started: bool, kept, total: dict) -> dict:
+        return {"id": str(one.get("id", "")), "title": _text(one.get("title")) or _text(one.get("activity")) or "",
                 "model": (_text(one.get("family")) or "").capitalize(), "state": str(one.get("state", "")),
-                "moved_up": bool(one.get("moved_up")), "started": started, "kept_from": kept, **_shown(total)}
-        return node, total, counted
+                "kind": kind, "past": past, "moved_up": bool(one.get("moved_up")), "started": started,
+                "kept_from": kept, **_shown(total)}
 
 
 def _quiet(session, now: float):
@@ -560,7 +610,7 @@ def _live_rows(data_dir, plugin: str, jobs: list, file_age: float, now: float) -
         if job["state"] != "running":
             continue
         busy.add(who)
-        one = next((d for d in reversed(job["drafters"]) if d.get("state") == "open"), None)
+        one = next((d for d in reversed(job["drafters"]) if d.get("state") == "open" and not nest._lost(d)), None)
         session = (from_marks(data_dir, one) or from_app(one.get("session"))) if one else None
         doing = _doing(lead, session, bool(one and (one.get("session") or one.get("cli"))), file_age, now)
         if doing:
@@ -635,7 +685,8 @@ def tree(data_dir, only: str | None = None, app_dir: Path | None = None, project
                 levels["drafter"] += [counted for _, _, counted in drafters]
                 sums.append(_add(*(counted for _, _, counted in drafters)))  # not the rows: a share may be unknown
                 jobs.append({"id": job["id"], "state": job["state"], "title": _text(job.get("task")) or job["id"],
-                             "drafters": [node for node, _, _ in drafters], **_shown(total)})
+                             "result": nest.result_words(job), "drafters": [node for node, _, _ in drafters],
+                             **_shown(total)})
             total = _add(lead_own, *sums)
             levels["lead"].append(lead_own)
             under.append(total)

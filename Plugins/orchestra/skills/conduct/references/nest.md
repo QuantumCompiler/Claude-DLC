@@ -23,7 +23,7 @@ Read your part. The command is `python3 "<root>/scripts/orchestra.py" --data "<d
 - Run `nest lead-brief --plugin <plugin> --jobs <file>` and call `start_session` with exactly its title, model and prompt, only on a turn the app allows. Give it `background` text of a line or two as well: the app requires it for a fresh session. This replaces the brief in the conductor's rules.
 - **More jobs for a plugin's Lead,** at work or with all its jobs done: write them to a jobs file as above, each with a new id, run `nest add-jobs --plugin <plugin> --jobs <file>`, and send that Lead the message it prints, unchanged, with `SendMessage`. Only the Conductor that briefed the Lead can add.
 - **A refused start is never worked around**: no proposal, no other route, no second try on that turn. Tell the user, and ask them one question with a button (the question tool); never ask them to open a session and send something. What `nest fallback` prints (below) is for later starts, is said to the user first, and never puts a plain session in a Lead's place.
-- **A Lead with no Drafter left.** When a Lead says in its last message that it has no Drafter and a start was refused, ask the user that one question with a button, such as whether to replace the Lead now. A Lead that never had a Drafter you may replace, on a turn the app allows: archive its session, then run `lead-brief` again.
+- **A Lead with no Drafter left** (only where `nest.drafting` is `sessions`). When a Lead says in its last message that it has no Drafter and a start was refused, ask the user that one question with a button, such as whether to replace the Lead now. A Lead that never had a Drafter you may replace, on a turn the app allows: archive its session, then run `lead-brief` again.
 - A job that hands over from one plugin to the next waits for the user's word: ask for it with one question and a button.
 - A Lead's title comes from Orchestra: `nest title --role lead --plugin <plugin>`. Your own is `Conductor`.
 - When the user next writes, run `nest stalled --working <ids list_sessions shows working, comma-separated, or none>`. Report any stalled Lead. Where it cannot go on, a new Lead takes over its remaining jobs, after its session is archived.
@@ -38,21 +38,25 @@ In the desktop app, keep its task list (`mcp__ccd_turn__update_plan`) for the us
 - `nest progress --plugin <plugin>` prints the items, ready to pass on as `items`.
 - Send the list again whenever a stage changes, together with another call of that turn.
 - While work goes on, a turn does not end with `wrap_up`: it ticks the whole list off. Call it only when a question needs its box, then send the list again on the next turn.
-- A Lead ends each turn with one status line per ticket in work: ticket, Drafter, stage.
+- A Lead ends each turn with one status line per ticket in work: ticket, stage (with a Drafter session, its name too).
 
 ## Lead
 
-**Start.** Run `status`, then `starts`. Start no Drafter unless it says both `Nesting: on` and `Drafter gate: on`. Read the handover and jobs files. Run `jobs`, and `drop` any open Drafter an earlier Lead left.
+**Start.** Run `status`, then `starts`. Start no agent and no Drafter session unless it says both `Nesting: on` and `Drafter gate: on`. Read the handover and jobs files. Run `jobs`, and `drop` any open record an earlier Lead left. A record `jobs` shows as `past` is a session the app deleted: nothing waits for it, and `next` closes it.
 
-**You go on.** You are the plugin's one Lead: when your jobs are done, more arrive by the Conductor's message. The app compacts your session by itself when it fills, and nothing you or anyone sends can bring that on. Before a job that may run past it, write your handover (`note`): what is done, what is open and which Drafters you have. After a compaction, read this file, your handover and `jobs` again before you go on.
+**You go on.** You are the plugin's one Lead: when your jobs are done, more arrive by the Conductor's message. The app compacts your session by itself when it fills, and nothing you or anyone sends can bring that on. Before a job that may run past it, write your handover (`note`): what is done, what is open and which agents (or Drafter sessions) you have. After a compaction, read this file, your handover and `jobs` again before you go on.
 
 **Reporting.** Report merges, questions and results in the last message of your turn, not with `SendMessage` to the Conductor, unless you would otherwise sit waiting: a message sent by another session breaks the chain of turns on which the app allows starts.
 
 ## Drafting with agents
 
-The default. No Drafter sessions, no spares, no `hand-over`. Every action takes `--plugin <plugin>`, one about a job takes `--job <job>`, and where parts of a job are open together, `--record <id>` chooses one. A job already under way with a Drafter session is finished under "Drafting with sessions". What that part says about a conducted release, a user's word, `.claude` files, paused jobs, generated pages, added jobs, approvals, questions, tickets and `done-elsewhere` holds for agents too.
+The default. No Drafter sessions, no spares, no `hand-over`. Every action takes `--plugin <plugin>`, one about a job takes `--job <job>`, and where parts of a job are open together, `--record <id>` chooses one. Never start, keep or hand over a Drafter session. One the app still has, at work on a job, is finished with `confirm`, `diff`, `check` and `accept`; where it cannot go on, `drop` it and draft the job with an agent. `nest.keep_drafters` and `nest.standing_drafters` say nothing to you. What "Drafting with sessions" says about a conducted release, a user's word, `.claude` files, paused jobs, generated pages, added jobs, approvals, questions, tickets and `done-elsewhere` holds for agents too.
 
 **How many.** One agent for a normal job; a few when its parts are different folders. Do not use a Workflow to draft.
+
+**Extra tools.** `draft` refuses a job whose activity has extra tools (such as web search), since an agent cannot be given them. Do that part yourself, or the job uses `nest.drafting` `sessions`.
+
+**End** (when your jobs are done; you yourself stay). There is no session to keep or archive. Report each job, its branch, PR and check result, and what is left.
 
 1. `next --context-percent <n>`. Without a next job, report what is left. An `interrupted` line names agents that were cut off (below).
 2. Make the base branch, as in step 2 under "For each job". It must hold the current `origin/main`.
@@ -69,7 +73,7 @@ The default. No Drafter sessions, no spares, no `hand-over`. Every action takes 
 
 ## Drafting with sessions
 
-This applies with `nest.drafting` `sessions`, and to jobs already under way with a Drafter session. No session is archived or deleted because a project changes to agents.
+This applies only with `nest.drafting` `sessions`. With `agents`, use none of its steps that start, keep or hand over a session. No session is archived or deleted because a project changes to agents.
 
 **Drafters: open them on your first turn.** It may be the only turn on which the app lets you start a session: it may not on a turn another session's message began. Open what your brief's `Drafters:` line says. That is one Drafter for each job, up to `nest.parallel_drafters` (`next`, then steps 2 to 5 for each), and, when that gives fewer than `nest.standing_drafters`, a spare with no job yet. With `nest.keep_drafters_strict` on as well as `nest.keep_drafters`, the spares come besides the jobs' own Drafters, for later jobs. On any later turn where the app lets you start a session, open enough Drafters for all the jobs you have, up to `nest.parallel_drafters`. Only one Drafter works at a time: place and confirm each when it is ready, and send the next one its work only after the one before is accepted or dropped. Until then it waits and edits nothing. Between jobs a Drafter has no file area and can edit nothing. A dropped or refused Drafter is never handed a job, unless `restore` frees it (below).
 

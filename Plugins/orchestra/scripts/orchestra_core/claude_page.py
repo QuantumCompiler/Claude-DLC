@@ -110,6 +110,15 @@ def _job_name(root, plugin: str, job: dict) -> str:
     return _named(root, nest_tree._row(plugin, job, "", None)["name"])
 
 
+def _result(job: dict) -> str:
+    """How a finished job ended, in words of our own: of what was recorded only a pull request's number is taken."""
+    if job.get("elsewhere"):
+        return "done elsewhere"
+    said = nest.result_words({**job, "pr": None, "branch": None})
+    number = re.search(r"(\d{1,6})/?\s*$", str(job.get("pr") or ""))
+    return f"{said}, pull request {number.group(1)}" if said and number else said
+
+
 def _work(data_dir: Path, key: str, root, waiting_tickets: list) -> dict:
     """{now, waiting, finished, unreadable}: the project's jobs by name."""
     jobs, whole = _jobs(data_dir, key)
@@ -137,7 +146,8 @@ def _work(data_dir: Path, key: str, root, waiting_tickets: list) -> dict:
             break
         name = _job_name(root, plugin, job)
         if (clean(plugin, "plugin"), name) not in working:  # one of the same name at work stands under Now only
-            finished.append({"name": name})
+            result = _result(job)
+            finished.append({"name": name, **({"result": result} if result else {})})
     return {"now": now[:ROWS_MOST], "now_more": max(0, len(now) - ROWS_MOST), "waiting": waiting[:ROWS_MOST],
             "waiting_more": max(0, len(waiting) - ROWS_MOST), "finished": finished,
             "unreadable": not whole or live["state"] != "ok"}
@@ -388,7 +398,8 @@ def _card(p: dict) -> str:
         out.append(_list([f'{_e(r["name"])} <span class="dim">{_e(r["note"])}</span>' for r in p["waiting"]],
                          "", p["waiting_more"]))
     out.append("<h3>Recently finished</h3>")
-    out.append(_list([_e(r["name"]) for r in p["finished"]], "None on record."))
+    out.append(_list([_e(r["name"]) + (f' <span class="dim">{_e(r["result"])}</span>' if r.get("result") else "")
+                      for r in p["finished"]], "None on record."))
     out.append("<h3>Spending</h3>")
     s = p["spending"]
     if s is None:

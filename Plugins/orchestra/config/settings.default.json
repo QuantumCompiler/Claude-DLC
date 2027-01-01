@@ -270,15 +270,15 @@
     },
     "nest.keep_drafters": {
       "default": false,
-      "comment": "Leads and Drafters: leave finished Drafter sessions open. Off: a Lead archives the sessions whose work is merged or that were dropped, keeps those that can take its next job, and may hand an accepted Drafter that job. On: no Drafter session is offered for archiving; a later job goes to an unused spare first, and, when none is left, to a finished Drafter (see nest.keep_drafters_strict). Nothing is deleted unless you ask. A project file can turn it on."
+      "comment": "Leads and Drafters: leave finished Drafter sessions open. Off: a Lead archives the sessions whose work is merged or that were dropped, keeps those that can take its next job, and may hand an accepted Drafter that job. On: no Drafter session is offered for archiving; a later job goes to an unused spare first, and, when none is left, to a finished Drafter (see nest.keep_drafters_strict). Nothing is deleted unless you ask. A project file can turn it on. No effect when nest.drafting is agents."
     },
     "nest.keep_drafters_strict": {
       "default": false,
-      "comment": "Leads and Drafters: with nest.keep_drafters on, a Drafter that has had a job is not handed another, so each new job gets a new Drafter, or a spare that has had none. It does nothing while nest.keep_drafters is off."
+      "comment": "Leads and Drafters: with nest.keep_drafters on, a Drafter that has had a job is not handed another, so each new job gets a new Drafter, or a spare that has had none. It does nothing while nest.keep_drafters is off, or when nest.drafting is agents."
     },
     "nest.standing_drafters": {
       "default": 1,
-      "comment": "Leads and Drafters: the Drafters a Lead opens on its first turn at the least, since it may not be allowed to start one later. When its brief has fewer jobs than this, it starts spares too: Drafters with no job, which can edit nothing until a later job is handed to them. With nest.keep_drafters and nest.keep_drafters_strict on, this many spares are started besides the jobs' own Drafters. 0: no spare."
+      "comment": "Leads and Drafters: the Drafters a Lead opens on its first turn at the least, since it may not be allowed to start one later. When its brief has fewer jobs than this, it starts spares too: Drafters with no job, which can edit nothing until a later job is handed to them. With nest.keep_drafters and nest.keep_drafters_strict on, this many spares are started besides the jobs' own Drafters. 0: no spare. No effect when nest.drafting is agents."
     },
     "flows.max_depth": {
       "default": 3,

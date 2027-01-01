@@ -41,7 +41,7 @@ def stage(job: dict, one: dict | None) -> str:
     if job["state"] != "running":
         return {"todo": "waiting"}.get(job["state"], job["state"])
     if one is None:
-        return "waiting for a Drafter"
+        return "waiting to be drafted"
     if not one.get("area"):
         return "agent starting" if one.get("kind") == "agent" else "Drafter starting"
     result = one.get("result")
@@ -73,7 +73,10 @@ def _batches(data_dir, project, plugin: str | None) -> list:
 
 
 def _open(job: dict) -> dict | None:
-    return next((d for d in reversed(job["drafters"]) if d["state"] == "open"), None)
+    """The job's open record; one whose session the app has deleted is none."""
+    from . import nest  # it imports this module
+
+    return next((d for d in reversed(job["drafters"]) if d["state"] == "open" and not nest._lost(d)), None)
 
 
 def _finished_at(job: dict) -> float:

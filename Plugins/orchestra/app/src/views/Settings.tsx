@@ -87,7 +87,7 @@ const LABELS: Record<string, string> = {
   'models.check_weekly': 'Look for new models each week',
   'nest.compact_tokens.conductor': "Conductor (tokens, 0 = Claude's own)",
   'nest.compact_tokens.lead': "Lead (tokens, 0 = Claude's own)",
-  'nest.compact_tokens.drafter': "Drafter (tokens, 0 = Claude's own)",
+  'nest.compact_tokens.drafter': "Drafter session (tokens, 0 = Claude's own)",
 }
 
 const CHOICE_LABELS: Record<string, string> = {
