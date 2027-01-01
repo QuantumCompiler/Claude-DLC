@@ -88,6 +88,19 @@ class OwnFiles(Base):
         (plugin / "scripts" / "orchestra_core" / "autonomous.py").unlink()
         self.carries_on(plugin)
 
+    def test_a_stop_can_always_be_answered(self):
+        self.terminal("on")
+        agent = {"session_id": "s1", "cwd": str(self.repo), "tool_name": "Agent",
+                 "tool_input": {"subagent_type": "general-purpose"}}
+        for name in ("aside", "release_budget", "ledger", "models", "model_names"):
+            with self.subTest(name):
+                plugin = self.copy()
+                (plugin / "scripts" / "orchestra_core" / f"{name}.py").unlink()
+                for out in (self.call(plugin, "npm publish"), self.run_hook(plugin, agent)):
+                    specific = out.get("hookSpecificOutput", {})
+                    if specific.get("permissionDecision") == "deny":
+                        self.assertIn("gate call ", specific["permissionDecisionReason"])
+
     def test_switched_off_says_nothing(self):
         plugin = self.copy()
         (plugin / "scripts" / "orchestra_core" / "gates.py").unlink()
