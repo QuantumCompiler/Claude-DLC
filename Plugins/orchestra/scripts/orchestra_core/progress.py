@@ -38,6 +38,10 @@ def short(plugin: str, tail: str) -> str:
 def stage(job: dict, one: dict | None) -> str:
     if job.get("paused"):
         return "paused"
+    own = _own(job)
+    if own:
+        listed, since = own
+        return f"being written by the Lead since {since}" if listed else f"quiet since {since} (the Lead's own)"
     if job["state"] != "running":
         return {"todo": "waiting"}.get(job["state"], job["state"])
     if one is None:
@@ -48,6 +52,16 @@ def stage(job: dict, one: dict | None) -> str:
     if result:
         return "checked, to be accepted" if result.get("exit") == 0 else "being fixed"
     return "being checked" if one.get("diff") else "being written"
+
+
+def _own(job: dict) -> tuple | None:
+    """For a job its Lead does itself: (whether it still counts as worked on, the time to show); else None."""
+    from . import nest, nest_tree  # they import this module
+
+    if not nest.owned(job):
+        return None
+    _, listed, at = nest_tree.own_activity(job, job.get("lead"), time.time())
+    return listed, nest.when_words(at)
 
 
 def _label(job: dict) -> str:
@@ -112,7 +126,7 @@ def items(jobs: list, conductor: bool, now: float | None = None) -> list:
         name = _session(job, one, conductor)
         if name:
             item["session"] = name
-        moving = job["state"] == "running" and not job.get("paused")
+        moving = job["state"] == "running" and not job.get("paused") or (_own(job) or (False,))[0]
         (running if moving else waiting).append((label, item))
     open_ones = running + waiting
     if open_ones:

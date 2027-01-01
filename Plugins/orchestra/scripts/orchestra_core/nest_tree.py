@@ -569,6 +569,24 @@ def _doing(lead, drafter_session, has_drafter: bool, file_age: float, now: float
     return "waiting"
 
 
+def own_activity(job: dict, app, now: float) -> tuple:
+    """(what a Lead does with a job of its own: "writing", "waiting" or "unknown"; whether the job still counts as
+    worked on; the time to show: since when it is the Lead's while that may be so, else when the Lead last wrote).
+    `app` is the Lead's app id. The Lead is judged as a running job's sessions are (`_doing`)."""
+    held = nest.owned(job)
+    lead = cli_id(held.get("lead_cli")) or cli_id(job.get("lead_cli")) or from_app(app)
+    quiet, since = _quiet(lead, now), _since(held)
+    started = _moment(since)
+    age = quiet if quiet is not None else now - started if started is not None else QUIET_SECONDS + 1
+    listed = age <= QUIET_SECONDS and not nest._app_gone(app)
+    if listed and quiet is None:
+        return "unknown", True, since
+    if listed and quiet <= ACTIVE_SECONDS:
+        return "writing", True, since
+    last = since if quiet is None else datetime.fromtimestamp(now - quiet, timezone.utc).isoformat(timespec="seconds")
+    return "waiting", listed, last
+
+
 def _since(one: dict):
     """When `nest` recorded the Drafter's start, else None."""
     value = one.get("since")
@@ -598,8 +616,8 @@ def _row(plugin: str, job: dict, doing: str, since) -> dict:
 
 
 def _live_rows(data_dir, plugin: str, jobs: list, file_age: float, now: float) -> list:
-    """The rows of one plugin's jobs file: its latest batch's running jobs, and for a Lead at work with none of them,
-    the job it last worked on, unless that one is done."""
+    """The rows of one plugin's jobs file: its latest batch's running jobs and those a Lead does itself (`by` "lead"),
+    and for a Lead at work with none of them, the job it last worked on, unless that one is done."""
     batch = nest._batch(jobs)
     latest = [job for job in jobs if job["batch"] == batch]
     of_batch = next((job for job in latest if _has_lead(job)), {})  # a job drafted before its Lead was recorded
@@ -611,6 +629,12 @@ def _live_rows(data_dir, plugin: str, jobs: list, file_age: float, now: float) -
             continue
         lead = cli_id(record.get("lead_cli")) or from_app(app)
         who = lead or app
+        if nest.owned(job):
+            doing, listed, at = own_activity(job, app, now)
+            if listed:
+                busy.add(who)
+                rows.append({**_row(plugin, job, doing, at), "by": "lead"})
+            continue
         if _has_lead(job) and not nest._elsewhere(job):  # never listed as the job a Lead is checking
             leads.setdefault(who, (lead, []))[1].append(job)
         if job["state"] != "running":
@@ -691,7 +715,12 @@ def tree(data_dir, only: str | None = None, app_dir: Path | None = None, project
                 levels["drafter"] += [counted for _, _, counted in drafters]
                 sums.append(_add(*(counted for _, _, counted in drafters)))  # not the rows: a share may be unknown
                 # the job's name as the status page has it, never its task; a spare stands for no job and says so
-                jobs.append({"id": job["id"], "state": job["state"],
+                state = job["state"]
+                if nest.owned(job):  # the page shows the state's words
+                    doing, _, at = own_activity(job, job.get("lead"), time.time())
+                    state = (f"quiet since {nest.when_words(at)} (the Lead's own)" if doing == "waiting" else
+                             f"being written by the Lead since {nest.when_words(at)}")
+                jobs.append({"id": job["id"], "state": state,
                              "title": job["task"] if job.get("spare") else _row(lead["plugin"], job, "", None)["name"],
                              "result": nest.result_words(job), "drafters": [node for node, _, _ in drafters],
                              **_shown(total)})

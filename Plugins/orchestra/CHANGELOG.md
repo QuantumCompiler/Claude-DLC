@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.144.0
+
+- A job a Lead does itself is no longer listed as waiting while it is being worked on. The Lead says so with the new
+  `nest own --plugin <p> --job <id>`; the status page, the app's pages and the progress box then show it as being
+  written by the Lead, and as quiet with the time once the Lead has stopped writing. `done-elsewhere` closes it, `drop`
+  or `park` gives it back, and `nest next` does not hand it out again.
+
 ## 0.143.0
 
 - The Costs page shows Leads and their agents: an agent's row and its job show what the agent cost, which the Lead's

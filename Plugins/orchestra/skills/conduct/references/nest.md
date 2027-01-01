@@ -54,6 +54,8 @@ The default. No Drafter sessions, no spares, no `hand-over`. Every action takes 
 
 **How many.** One agent for a normal job; a few when its parts are different folders. Do not use a Workflow to draft.
 
+**A job you do yourself** (with agents or with sessions): run `own --plugin <plugin> --job <job>` before you start it, so that the status page and the progress box show it as being written by you and not as waiting. It records that and the time, gives no permission and counts toward no limit; `next` does not hand it out again. Close it with `done-elsewhere` (the pull request in `--text`) once its work is merged. `drop` or `park` gives it back. When you have written nothing for a while it is shown as quiet.
+
 **Extra tools.** `draft` refuses a job whose activity has extra tools (such as web search), since an agent cannot be given them. Do that part yourself, or the job uses `nest.drafting` `sessions`.
 
 **End** (when your jobs are done; you yourself stay). There is no session to keep or archive. Report each job, its branch, PR and check result, and what is left.
