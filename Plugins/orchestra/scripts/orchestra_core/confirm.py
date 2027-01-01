@@ -199,8 +199,8 @@ def _in_force(defaults: dict, user: dict, project: dict | None, project_dir: Pat
 
 
 def _guarded(key: str) -> bool:
-    names = ("enabled", "flows.budget_usd", settings_mod.DRAFTER_MODE, *settings_mod.RUN_LIMITS,
-             *settings_mod.STANDING)
+    names = ("enabled", "flows.budget_usd", settings_mod.DRAFTER_MODE, settings_mod.WORKFLOWS,
+             *settings_mod.RUN_LIMITS, *settings_mod.STANDING)
     return key in names or key.startswith("gates.")
 
 

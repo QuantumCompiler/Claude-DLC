@@ -216,6 +216,10 @@
       "default": "agents",
       "comment": "Leads and Drafters: how a Lead drafts. agents: with agents of its own, each in its own worktree and held to one folder by the Drafter gate. sessions: with nested Drafter sessions. Jobs already under way keep the kind of Drafter they have."
     },
+    "nest.workflows": {
+      "default": "off",
+      "comment": "Leads and Drafters: on lets a Lead draft a large job that splits well with one Workflow of at most 10 drafting agents. Off, the default, it uses single agents only. Turning it on asks you to confirm, and a project file that turns it on waits for your yes. It says nothing when nest.drafting is sessions."
+    },
     "nest.agent_rules": {
       "default": [],
       "comment": "Leads and Drafters: paragraphs a project requires word for word in every drafting agent's prompt. A project file may add entries and cannot drop yours. Write them in the settings file, one list entry for each paragraph."

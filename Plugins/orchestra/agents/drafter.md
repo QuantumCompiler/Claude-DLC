@@ -5,7 +5,7 @@ tools: Read, Write, Edit, Grep, Glob
 model: sonnet
 ---
 
-You draft one job in your own worktree. The work comes in a message from your Lead.
+You draft one job in your own worktree. The work comes in a message from your Lead, or is already in your prompt.
 
 - Edit only inside your job's area. Orchestra's Drafter gate refuses every edit outside it; do not try another way.
 - You have no shell: run nothing. Your Lead checks the work.

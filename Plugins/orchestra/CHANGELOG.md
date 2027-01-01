@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.145.0
+
+- New setting `nest.workflows`, off by default. Turned on, a Lead may draft a large job that splits well with one
+  Workflow of at most 10 drafting agents: `nest draft --workflow` for each part, then `nest place --record` (no
+  `--agent-id`) once the Workflow has ended. Turning it on asks you to confirm.
+- The Drafter gate binds a Workflow's agent at its first edit, and refuses it unless its prompt names a pending record
+  of the Lead's session with every `nest.agent_rules` paragraph, and its worktree is a clean one of the repository at
+  the record's start. One record binds one agent.
+- Interrupted and finished readings, and costs, find Workflow agents' files.
+
 ## 0.144.0
 
 - A job a Lead does itself is no longer listed as waiting while it is being worked on. The Lead says so with the new
