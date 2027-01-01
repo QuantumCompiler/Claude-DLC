@@ -10,7 +10,7 @@ from unittest import mock
 
 from test_nest import ROOT, NestCase, git  # noqa: E402 (test_nest puts scripts/ on the path)
 
-from orchestra_core import agent_bind, progress, stages  # noqa: E402
+from orchestra_core import agent_bind, drafter, progress, stages  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 
 LEAD = "lead-cli"
@@ -78,6 +78,12 @@ class DraftTest(AgentCase):
         (self.repo / ".claude" / "orchestra.json").write_text(json.dumps({"nest.agent_rules": ["More."]}))
         self.assertEqual(cfg.load(self.data, self.repo)["values"]["nest.agent_rules"], [RULE, "More."])
 
+    def test_a_projects_rule_of_several_lines_is_in_the_prompt_word_for_word(self):
+        rule = "Tests first:\n  - write the failing one;\n\n  - then the code."
+        (self.repo / ".claude").mkdir(exist_ok=True)
+        (self.repo / ".claude" / "orchestra.json").write_text(json.dumps({"nest.agent_rules": [rule]}))
+        self.assertIn(rule, self.draft()["agent"]["prompt"])
+
     def test_overlapping_folders_are_refused_and_parts_are_chosen_by_record(self):
         self.draft()
         self.assertIn("overlaps", self.refused(*self.job("draft", "j2", "--area", "src", "--from", "main")))
@@ -96,6 +102,30 @@ class DraftTest(AgentCase):
         made = self.draft()
         self.assertTrue(made["use_worktree"])
         self.assertNotIn("agent", made)
+
+    def test_extra_tools_are_refused_and_nothing_is_recorded(self):
+        before = self.jobs_file().read_text()
+        with mock.patch.object(drafter, "activity_tools", return_value=["WebSearch", "WebFetch"]):
+            said = self.refused(*self.job("draft", "j1", "--area", "src", "--from", "main"))
+        for part in ("WebSearch, WebFetch", "cannot be given", "yourself", '"sessions"'):
+            self.assertIn(part, said)
+        self.assertEqual(self.jobs_file().read_text(), before)
+
+    def test_replace_with_extra_tools_keeps_the_old_record(self):
+        tree = self.placed()
+        (tree / "src" / "a.py").write_text("A = 2\n")
+        git(tree, "commit", "-qam", "half")
+        before = self.jobs_file().read_text()
+        with mock.patch.object(drafter, "activity_tools", return_value=["WebSearch"]):
+            said = self.refused(*self.job("draft", "j1", "--area", "src", "--from", "main", "--replace", "j1-d1"))
+        self.assertIn("WebSearch", said)
+        self.assertEqual(self.jobs_file().read_text(), before)
+        self.assertIsNotNone(agent_bind.read(self.data, "a1"))
+
+    def test_a_session_drafter_may_have_extra_tools(self):
+        self.settings(drafting="sessions")
+        with mock.patch.object(drafter, "activity_tools", return_value=["WebSearch"]):
+            self.assertTrue(self.draft()["use_worktree"])
 
     def test_the_progress_box_names_no_session(self):
         self.draft()

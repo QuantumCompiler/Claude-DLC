@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.142.1
+
+- `nest draft` now refuses, in agents mode, a job whose activity has extra tools (such as web search), because a
+  drafting agent cannot be given them. It names the tools and records and drops nothing.
+
 ## 0.142.0
 
 - A Lead now drafts with agents of its own, each in its own worktree and held to one folder by the Drafter gate, not
