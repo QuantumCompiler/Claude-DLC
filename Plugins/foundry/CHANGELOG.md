@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.55.1
+
+- QA counts screens that differ only in numbers as one screen, so a bet or a hand no longer fills the screen limit.
+- A problem is listed once, with the screens it was seen on. Screens whose controls differ stay apart.
+
 ## 0.55.0
 
 - QA checks a screen an open iPhone Duo shows beside another: it is known by its own title, not the other pane's heading, and what is found in each pane is listed under that pane's title.

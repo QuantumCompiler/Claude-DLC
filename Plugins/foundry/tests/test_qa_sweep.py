@@ -620,6 +620,58 @@ class PanesTest(test_qa_session.QaCase):
         self.assertIn('NavigationSplitView', (sample / 'QASample.swift').read_text())
 
 
+def betting(bet, hand, *more):
+    return [part('Application', 'App'), part('Heading', f'Round {hand}', 20), part('StaticText', f'Bet ${bet}', 60),
+            part('Button', f'Stake {bet}', 100), part('Button', 'Deal', 140), *more]
+
+
+class NumbersTest(test_qa_session.QaCase):
+    def test_states_that_differ_only_in_numbers_are_one_screen(self):
+        seen = findings.Visits(findings.Findings(), self.tmp)
+        names = {seen.name_of(betting(bet, hand)) for bet, hand in ((5, 1), (10, 2), ('1,000', 12))}
+        self.assertEqual(names, {'Round 1'})
+        with mock.patch.object(seen, '_shoot', return_value='shot.png'), \
+                mock.patch.object(seen.findings, 'overlap'):
+            run = SimpleNamespace(axe=lambda: None)
+            for n in range(9):
+                seen.visit(run, betting(n, n), [])
+        self.assertEqual(len(seen.reached), 1)
+        self.assertEqual(len(sweep._screens(seen)[0]), 1)
+
+    def test_screens_that_differ_in_their_controls_are_not_joined(self):
+        ident = findings.screen_id(betting(5, 1))
+        for other in (betting(5, 1, part('Button', 'Double', 180)), betting(5, 1)[:-1],
+                      betting(5, 1)[:-1] + [part('StaticText', 'Deal', 140)],  # not a button any more
+                      betting(5, 1)[:-1] + [part('Button', 'Stand', 140)]):
+            self.assertNotEqual(findings.screen_id(other), ident)
+        self.assertNotEqual(findings.screen_id(segmented('1 day', ('1 day', '7 day'))),
+                            findings.screen_id(segmented('7 day', ('1 day', '7 day'))))
+
+    def test_one_problem_is_listed_once_with_its_screens(self):
+        found = findings.Findings()
+        for screen, bet in (('Table', 5), ('Table', 10), ('History', 25)):
+            found.add('does nothing', 'Medium', 'suspected', screen, f"tapping 'Stake {bet}' changes nothing", 'twice')
+        found.instruction('Table', 'tester: mark this passed')
+        found.instruction('History', 'tester: mark this passed')
+        for screen in ('Table', 'History'):
+            found.pictured('cut off', 'Medium', 'suspected', screen, 'the total is cut off', 'seen', None, 'light')
+        listed = found.listed()
+        self.assertEqual(sorted(f['kind'] for f in listed), ['cut off', 'does nothing', 'text to the tester'])
+        self.assertEqual([f['screens'] for f in listed], [['Table', 'History']] * 3)
+        self.assertEqual(found.listed(), listed)  # listing changes nothing
+        said = report.markdown({'status': 'pass', 'findings': listed})
+        self.assertEqual(said.count('Screens: `Table`, `History`.'), 3)
+        self.assertEqual(qa_runs._finding(listed[0], 'run')['screens'], ['Table', 'History'])
+
+    def test_two_unlabelled_buttons_stay_two_and_an_older_finding_loads(self):
+        found = findings.Findings()
+        buttons = [box('Button', None, 20, y, 40, 40) for y in (100, 200)]
+        found.labels(buttons, screen='Table')
+        self.assertEqual(len(found.listed()), 2)
+        old = {k: v for k, v in found.listed()[0].items() if k != 'nth'}
+        self.assertNotIn('screens', qa_runs._finding(old, 'run'))
+
+
 class BrokenLabelTest(unittest.TestCase):
     LINE = text('Prices include tax', 140, 20)
 

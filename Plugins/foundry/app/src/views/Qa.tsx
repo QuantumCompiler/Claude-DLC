@@ -22,6 +22,7 @@ interface Criterion {
 interface Finding {
   status: string; level: string; kind: string; screen: string; what: string; evidence: string
   variants: string[]; also: string[]; screenshot: string | null
+  screens?: string[]  // only where one problem was seen on several; `screen` is the first
 }
 interface Sweep {
   off: boolean
@@ -219,7 +220,7 @@ function Findings({ run, findings }: { run: string; findings: Finding[] }) {
         <Stack key={g.title} gap={3}>
           <h3>{`${g.title} (${g.list.length})`}</h3>
           {g.list.map((f, i) => (
-            <Card key={i} style={WRAP} title={f.what} subtitle={joined(f.screen, f.kind)}
+            <Card key={i} style={WRAP} title={f.what} subtitle={joined(f.screens?.join(', ') ?? f.screen, f.kind)}
               aside={<FindingLevel level={f.level} />}>
               <Stack gap={3}>
                 <div><Badge tone={f.status === 'proven' ? 'bad' : 'warn'}>{f.status || 'Status not recorded'}</Badge></div>

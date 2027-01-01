@@ -208,7 +208,8 @@ def _tab_key(screen: dict, tab: dict) -> tuple:
             bar = e['frame']
             if bar['x'] <= x <= bar['x'] + bar['width'] and bar['y'] <= y <= bar['y'] + bar['height']:
                 return 'tab bar', tab['label']
-    return findings.screen_name(screen['elements']), tab['label'], round(frame['x']), round(frame['y'])
+    title = findings.plain(findings.screen_name(screen['elements']))
+    return title, tab['label'], round(frame['x']), round(frame['y'])
 
 
 class _Sweep:
@@ -413,7 +414,7 @@ def _screens(seen) -> tuple:
         if found['way'] is None:
             not_revisited(found, 'the way to the screen is not known')
         else:  # one screen of each name comes first: the states of a few screens must not use up the number
-            title = found.get('title', found['name'])
+            title = findings.plain(found.get('title', found['name']))
             (more if title in names else first).append(found)
             names.add(title)
     screens = first + more
