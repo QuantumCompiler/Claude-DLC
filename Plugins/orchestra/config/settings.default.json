@@ -242,7 +242,7 @@
     },
     "nest.drafter_permission_mode": {
       "default": "acceptEdits",
-      "comment": "Leads and Drafters: the permission mode a Drafter is started in: acceptEdits, default or bypassPermissions. With bypassPermissions the Drafter is not asked before any action, so the app's permission prompts no longer stop it; Orchestra's Drafter gate still limits it to its allowed tools, and its edits to its file area. A project file that sets bypassPermissions is ignored until you accept it: add '<project folder>:nest.drafter_permission_mode' to gates.accepted_project_overrides in your own settings file."
+      "comment": "Leads and Drafters: the permission mode a Drafter is started in: acceptEdits, default or bypassPermissions. With bypassPermissions the Drafter is not asked before any action, so the app's permission prompts no longer stop it; Orchestra's Drafter gate still limits it to its allowed tools, and its edits to its file area. A project file that sets bypassPermissions is ignored until you accept it: on the app's Gates page on your Mac, or by adding '<project folder>:nest.drafter_permission_mode' to gates.accepted_project_overrides in your own settings file."
     },
     "nest.max_rounds": {
       "default": 2,
