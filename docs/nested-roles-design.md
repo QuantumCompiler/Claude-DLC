@@ -327,10 +327,7 @@ asks for permission (documented; `WebSearch` is not stated), so a research Draft
 answers, or allows the tool in their own settings.
 
 **What cannot fit "edit files only":** running anything (tests, builds, the atlas builder, git), publishing, and looking
-at a screen. The Lead does those, so those steps have no Drafter of their own. **One case does not fit:** Foundry's
-security testing ([foundry-pentest-design.md](foundry-pentest-design.md), kept for later) has a `Pentesting` Drafter
-that starts the job pack, and a Drafter that only edits files cannot start it. Either the Lead starts the pack, with no
-Drafter for that step, or that one tool is declared for the activity. It is settled before that design is built.
+at a screen. The Lead does those, so those steps have no Drafter of their own.
 
 **Testing is settled by the QA design** ([foundry-qa-design.md](foundry-qa-design.md)). Foundry's ordinary QA tests an app
 with [AXe](https://www.axe-cli.com) in the iOS Simulator. The `Testing` Drafter only edits files: it writes the plan, what
@@ -647,9 +644,9 @@ one Orchestra last set; otherwise it leaves it. Drafters do not rename themselve
 
 **Testing and QA.** Here, "Testing" means a Drafter whose deliverable is tests. It does not cover running the checks
 (the Lead does), exploratory testing, trying screens or devices, or judging release readiness. Foundry's ordinary app
-testing with AXe is [foundry-qa-design.md](foundry-qa-design.md): there the Drafter writes the plan and the Lead runs it. Security testing is a separate command,
-[foundry-pentest-design.md](foundry-pentest-design.md), built later, and adds the word `Pentesting`. For both, see
-"Activities that need more than editing".
+testing with AXe is [foundry-qa-design.md](foundry-qa-design.md): there the Drafter writes the plan and the Lead runs it. Security testing is not planned
+([foundry-pentest-design.md](foundry-pentest-design.md), dropped). For testing, see "Activities that need more than
+editing".
 
 **Switching over.** Running sessions keep their `U#` names until they finish. `U#` ends when the Leads exist.
 
