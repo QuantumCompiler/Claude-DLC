@@ -219,7 +219,7 @@ def run(folder: str, parts: int, limit: int, scratch: Path, procs: Processes) ->
     temps.mkdir()
 
     def own_env(name: str) -> dict:
-        env = dict(os.environ)
+        env = {**os.environ, "ORCHESTRA_NO_DIALOG": "1"}  # confirm.py: nothing is asked during tests
         for key, base in (("HOME", homes), ("TMPDIR", temps)):  # short names: a socket's path is limited
             (base / name).mkdir()
             env[key] = str(base / name)

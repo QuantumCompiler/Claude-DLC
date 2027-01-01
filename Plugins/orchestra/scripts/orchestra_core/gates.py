@@ -213,16 +213,30 @@ def approve(data_dir: Path, ident: str, scope: str = "once", session: str = "", 
     return True
 
 
+def _usable_grant(entries: list, ctx, ident: str) -> dict | None:
+    """The open yes that answers this call id from this session and project, or None."""
+    for grant in _sibling("approvals").open_grants(entries):
+        if grant.get("id") != ident:
+            continue
+        if grant["scope"] == "run" and grant.get("session") not in ("", ctx.session):
+            continue
+        if grant["scope"] == "project" and grant.get("project") not in ("", str(ctx.project)):
+            continue
+        return grant
+    return None
+
+
+def find_approval(ctx, ident: str) -> dict | None:
+    """The yes `take_approval` would use, left in place; None when it would find none."""
+    with _sibling("approvals").locked(ctx.data_dir) as (entries, _):
+        return _usable_grant(entries, ctx, ident)
+
+
 def _take_approval(ctx, ident: str) -> bool:
     log = _sibling("approvals")
     with log.locked(ctx.data_dir) as (entries, add):
-        for grant in log.open_grants(entries):
-            if grant.get("id") != ident:
-                continue
-            if grant["scope"] == "run" and grant.get("session") not in ("", ctx.session):
-                continue
-            if grant["scope"] == "project" and grant.get("project") not in ("", str(ctx.project)):
-                continue
+        grant = _usable_grant(entries, ctx, ident)
+        if grant:
             used = add({"kind": "use", "grant": grant["n"], "id": ident, "scope": grant["scope"],
                         "group": grant.get("group"), "session": ctx.session, "project": str(ctx.project)})
             _sibling("notices").add(f"yes-used:{used['n']}", f"Orchestra: allowed gate call {ident} by your yes of "

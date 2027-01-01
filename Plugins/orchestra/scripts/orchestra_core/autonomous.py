@@ -9,7 +9,8 @@ whole resulting state, and the state in force is the latest one for the project.
 trusted for a project that the mode was used on, every stop is held and none is lowered.
 
 Turning the mode on, unticking a stop, raising the limit and turning it off where that lets more through need the
-user's yes: from their own terminal, or recorded from their message or answer like any gate's yes, once.
+user's yes: from their own terminal, or recorded from their message or answer like any gate's yes, once. Turning it on,
+unticking a stop and raising the limit then also ask for Touch ID or the Mac password (confirm.py).
 
 While the mode is on, an agent decides a clear choice itself and records it (`choice_rule` says which). The choices are
 entries of the same record, added to and never changed; `choices` reads them.
@@ -29,6 +30,7 @@ Standard library only. No model calls.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import sys
@@ -50,6 +52,8 @@ ACTIONS = ("status", "plan", "on", "off", "tick", "untick", "limit", "choice", "
            "aside", "waiting", "report")
 COMMAND = Path(__file__).resolve().parents[1] / "orchestra.py"
 CHOICE_KEYS = ("t", "project", "ticket", "chosen", "others", "why", "session", "app_session")
+NOT_CONFIRMED = ("not confirmed on this Mac (turning it on, unticking a stop and raising the limit ask for Touch ID "
+                 "or your Mac password)")
 
 # Keys `overlay` adds to the values in effect, for what a gate's mode alone cannot say. They are not settings.
 MERGE_LIFTED = "autonomous.merge_lifted"  # merging unticked: who may merge is not asked; the merge checks still are
@@ -285,6 +289,37 @@ def _needs_yes(current: State, target: State) -> bool:
             or bool(set(current.stops) - set(target.stops)) or target.limit_usd > current.limit_usd)
 
 
+def _needs_confirm(action: str, current: State, target: State, values: dict) -> bool:
+    """Whether the change also takes Touch ID or the Mac password, whoever asks for it: turning the mode on,
+    unticking a stop, raising the limit, and recording anything that then lowers a gate."""
+    if not target.on:
+        return False
+    if not current.on or (action == "on" and not current.trusted):
+        return True
+    if set(current.stops) - set(target.stops) or target.limit_usd > current.limit_usd:
+        return True
+    return not current.lower and any(values[f"gates.{gate}.mode"] == "ask"
+                                     for stop in STOPS if stop not in target.stops for gate in STOP_GATES[stop])
+
+
+def _confirm_message(project, current: State, target: State) -> str:
+    from . import confirm  # late: it reads settings, which reads this module
+
+    anew = not (current.on and current.trusted and current.lower)
+    unticked = [STOP_NAMES[s] for s in STOPS if s not in target.stops and (anew or s in current.stops)]
+    limit = f"${target.limit_usd}"
+    if current.on and current.limit_usd != target.limit_usd:
+        limit = f"${current.limit_usd} becomes {limit}"
+    head = "loosen Autonomous Mode:" if current.on and current.trusted else "turn on Autonomous Mode:"
+    # the change covers the repository and its worktrees, so it is named, by its main checkout's folder
+    repository = Path(_who(project)[1])
+    if repository.name == ".git":
+        repository = repository.parent
+    return confirm.message_for([("repository", confirm.name_words(repository)),
+                                ("stops unticked", ", ".join(unticked) or "none"),
+                                ("release limit", limit)], head)
+
+
 def _change_ident(project, loaded: dict, current: State, target: State) -> str:
     """The gate call id a yes to this exact change is recorded against."""
     from . import gates
@@ -316,12 +351,19 @@ def _from_users_terminal(environ) -> bool:
         and provenance.refusal("terminal") is None and _has_tty()
 
 
+def _yes_given(ctx, ident: str) -> str | None:
+    """How the user said yes to this exact change, the yes left in place; None without one."""
+    from . import gates
+
+    grant = gates.find_approval(ctx, ident)
+    return grant.get("how") if grant else None
+
+
 def _take_yes(ctx, ident: str) -> str | None:
     """How the user said yes to this exact change, using the yes up; None without one."""
     from . import gates
 
-    with approvals.locked(ctx.data_dir) as (entries, _):
-        how = next((g.get("how") for g in approvals.open_grants(entries) if g.get("id") == ident), None)
+    how = _yes_given(ctx, ident)
     if how is None or not gates.take_approval(ctx, ident):
         return None
     with approvals.locked(ctx.data_dir) as (entries, add):  # one use: a wider yes is not kept
@@ -335,6 +377,17 @@ def _words(mode: State) -> str:
     if not mode.on:
         return "off"
     return f"on, stops: {', '.join(STOP_NAMES[s] for s in mode.stops) or 'none'}, limit ${mode.limit_usd} a release"
+
+
+@contextlib.contextmanager
+def _mac_yes(data_dir, project, current: State, target: State):
+    from . import confirm  # late: it reads settings, which reads this module
+
+    try:
+        with confirm.confirmed(data_dir, _confirm_message(project, current, target), NOT_CONFIRMED):
+            yield
+    except confirm.Refused as exc:
+        raise Refused(str(exc).rstrip(".")) from None
 
 
 def _write(data_dir, project, target: State, how: str, session: str) -> None:
@@ -613,22 +666,36 @@ def run(data_dir, project, action: str, value=None, stops=None, limit=None, envi
             return 0, "Nothing to change.\n" + summary(loaded, current)
         session = environ.get("CLAUDE_CODE_SESSION_ID", "")
         how = "terminal" if _from_users_terminal(environ) else "session"
-        if how == "session" and _needs_yes(current, target):
+        asks = how == "session" and _needs_yes(current, target)
+        confirms = _needs_confirm(action, current, target, loaded["values"])
+        ident = ctx = None
+        if asks:
             shown = summary(loaded, target) if target.on else (
                 "Autonomous Mode off: your saved gates decide again from the next action. Nothing new starts by "
                 "itself.")
             ident = _change_ident(project, loaded, current, target)
             ctx = SimpleNamespace(settings=loaded["values"], data_dir=data_dir, project=project, session=session,
                                   nested=False)
-            how = _take_yes(ctx, ident)
-            if how is None:
+            if _yes_given(ctx, ident) is None:
                 decision = gates.Decision("ask", f"it changes Autonomous Mode to {_words(target)}", "conductor",
                                           ["Approve once", "Leave it as it is"], "autonomous", ident)
                 gates.record(decision, {"tool": "Bash", "input": {"command": f"autonomous {action}"}}, ctx)
+                then = " The Mac then asks for Touch ID or the password." if confirms else ""
                 return 1, (f"{shown}\n\nNothing was changed: this needs the user's yes. Show them the words above and "
                            f"ask with 'gate call {ident}' in the question (options: Approve once, Leave it as it is), "
-                           f"or they send: approve {ident}. Then run this command again.")
-        _write(data_dir, project, target, how, session)
+                           f"or they send: approve {ident}. Then run this command again.{then}")
+        # the yes is there; the Mac is asked next, and only then is the yes used up
+        with _mac_yes(data_dir, project, current, target) if confirms else contextlib.nullcontext():
+            if confirms:
+                now = state(data_dir, project)
+                if now != current or _change_ident(project, _saved(data_dir, project), now, target) != \
+                        _change_ident(project, loaded, current, target):
+                    raise Refused("what it changes moved while waiting for the confirmation; try again")
+            if asks:
+                how = _take_yes(ctx, ident)
+                if how is None:
+                    raise Refused("the user's yes is no longer there")
+            _write(data_dir, project, target, how, session)
         done = summary(loaded, target) if target.on else (
             "Autonomous Mode is off: your saved gates decide again from the next action. Nothing new starts by "
             "itself.")

@@ -11,6 +11,10 @@
 - `nest next` names agents that were interrupted, and removes the worktrees of finished agents whose work is in
   origin/main.
 
+## 0.141.6
+
+- Turning Autonomous Mode on now asks you to confirm.
+
 ## 0.141.5
 
 - Gate settings now ask you to confirm.
