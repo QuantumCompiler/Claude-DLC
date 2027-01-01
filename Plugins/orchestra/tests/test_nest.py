@@ -32,6 +32,8 @@ def git(folder, *args):
 
 
 class NestCase(unittest.TestCase):
+    saves_settings = True  # OffTest needs the data folder untouched
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -56,8 +58,11 @@ class NestCase(unittest.TestCase):
         yes = confirm_yes.yes()
         yes.start()
         self.addCleanup(yes.stop)
+        if self.saves_settings:
+            self.settings()  # saved now, for the tests that never change a setting
 
     def settings(self, **values):
+        values.setdefault("drafting", "sessions")  # these tests are of session Drafters; test_nest_agents of agents
         cfg.save(self.data, self.repo, "user", {f"nest.{k}": str(v) for k, v in values.items()}, [])
 
     def nest(self, *args):
@@ -135,6 +140,8 @@ class NestCase(unittest.TestCase):
 
 
 class OffTest(NestCase):
+    saves_settings = False
+
     def setUp(self):
         super().setUp()
         (self.repo / ".claude").mkdir()  # a project turns nesting off; nothing of it is in the data folder

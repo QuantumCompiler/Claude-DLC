@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.142.0
+
+- A Lead now drafts with agents of its own, each in its own worktree and held to one folder by the Drafter gate, not
+  with nested Drafter sessions. `nest.drafting` "sessions" keeps the old way. Jobs under way keep the kind of Drafter
+  they have; no session is archived or deleted by this change.
+- `nest.agent_rules`: paragraphs every drafting agent's prompt must hold.
+- `nest draft` prints the Agent call; `nest place --agent-id` binds the agent's worktree; `draft --replace` hands an
+  agent's committed work to a new agent; `--record` chooses among parts of one job.
+- `nest next` names agents that were interrupted, and removes the worktrees of finished agents whose work is in
+  origin/main.
+
 ## 0.141.6
 
 - Turning Autonomous Mode on now asks you to confirm.

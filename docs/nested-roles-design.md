@@ -3,7 +3,22 @@
 Status: study and design, 2026-12-26 (U19). Tickets 110 and 111 are built, on by default
 (`nest.enabled`). The tickets are in the queue, release "Nested roles 1.0" (109 to 115).
 
+## Leads draft with agents (Orchestra 0.142.0)
+
+This replaces the decision below that Drafters are nested sessions (the user's decision of 2026-12-26). The user, later:
+"I'm starting to be a believer that the drafters are too messy to mess with, particularly with the session management. Is
+it possible to just have the leads use their special agents (like when some turns on ultracode), instead of trying to
+have nested sessions with drafters?" They chose "Agents, teams if big": "A Lead uses one or a few agents for a normal
+ticket, and an ultracode-style workflow of up to 10 agents only for large jobs that split well."
+
+Built: one agent, one record, one worktree that the app makes for it, bound to one folder by the Drafter gate. A Lead
+uses one agent, or a few when parts are different folders. Workflows are not used to draft. `nest.drafting` =
+`sessions` keeps nested Drafter sessions, as the rest of this page describes them. Conductor and Leads stay sessions.
+
 ## Verdict: works with changes
+
+*Replaced in Orchestra 0.142.0: Leads draft with agents (see the section above). Where this page says Drafters are nested
+sessions, it describes `nest.drafting` = `sessions`.*
 
 Drafters can be real sessions nested under their Lead. The Lead cannot be standing.
 
@@ -25,6 +40,8 @@ Control on). Drafters run one after another. What a plugin remembers moves to fi
 This rests on **observed behaviour of one app version, not a documented promise** (see "If the app changes").
 
 ## The user's decisions (2026-12-26)
+
+*The first decision below, nested Drafter sessions, was replaced in Orchestra 0.142.0 (see "Leads draft with agents").*
 
 - "I want the drafters to be nested under the leads, this is a non-negotiable." Real sidebar sessions. A hub list may
   be extra, never a replacement.

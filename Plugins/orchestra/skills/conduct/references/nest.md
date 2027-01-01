@@ -2,6 +2,8 @@
 
 This applies when nesting is on (`nest.enabled`). Where it differs from the conductor's rules or brief, follow this.
 
+A Lead drafts with agents of its own (`nest.drafting` is `agents`, the default) or, where it is `sessions`, with nested Drafter sessions. Conductor and Leads are sessions either way.
+
 Read your part. The command is `python3 "<root>/scripts/orchestra.py" --data "<data>" --project "<project folder>" nest <action>`; a Lead's brief gives it in full as its command prefix. A line starting `Refused:` ends that step: do what it says.
 
 ## Conductor
@@ -31,7 +33,7 @@ Read your part. The command is `python3 "<root>/scripts/orchestra.py" --data "<d
 
 In the desktop app, keep its task list (`mcp__ccd_turn__update_plan`) for the user to see where the work stands. This holds for every plugin's Lead.
 
-- The Conductor: one line per ticket or job, the Lead's short session name in the item's `session`. A Lead: one line per ticket or step, the Drafter's short name in `session`. The short names are the `name` that `lead-brief`, `draft` and `spare` print: give it to `start_session`.
+- The Conductor: one line per ticket or job, the Lead's short session name in the item's `session`. A Lead: one line per ticket or step; a job drafted by agents is on your own line, with no `session`, and a Drafter session's short name goes in `session`. The short names are the `name` that `lead-brief`, and for sessions `draft` and `spare`, print: give it to `start_session`.
 - At most 12 lines: finished ones fold into one, later ones into `Then: ...`. Exactly one is `in_progress`; the others show their state through `session`.
 - `nest progress --plugin <plugin>` prints the items, ready to pass on as `items`.
 - Send the list again whenever a stage changes, together with another call of that turn.
@@ -45,6 +47,29 @@ In the desktop app, keep its task list (`mcp__ccd_turn__update_plan`) for the us
 **You go on.** You are the plugin's one Lead: when your jobs are done, more arrive by the Conductor's message. The app compacts your session by itself when it fills, and nothing you or anyone sends can bring that on. Before a job that may run past it, write your handover (`note`): what is done, what is open and which Drafters you have. After a compaction, read this file, your handover and `jobs` again before you go on.
 
 **Reporting.** Report merges, questions and results in the last message of your turn, not with `SendMessage` to the Conductor, unless you would otherwise sit waiting: a message sent by another session breaks the chain of turns on which the app allows starts.
+
+## Drafting with agents
+
+The default. No Drafter sessions, no spares, no `hand-over`. Every action takes `--plugin <plugin>`, one about a job takes `--job <job>`, and where parts of a job are open together, `--record <id>` chooses one. A job already under way with a Drafter session is finished under "Drafting with sessions". What that part says about a conducted release, a user's word, `.claude` files, paused jobs, generated pages, added jobs, approvals, questions, tickets and `done-elsewhere` holds for agents too.
+
+**How many.** One agent for a normal job; a few when its parts are different folders. Do not use a Workflow to draft.
+
+1. `next --context-percent <n>`. Without a next job, report what is left. An `interrupted` line names agents that were cut off (below).
+2. Make the base branch, as in step 2 under "For each job". It must hold the current `origin/main`.
+3. `draft --job <job> --area <folder, from the repository's root> --from <base> --check "<command>"` (with `--routine <name>` as for a session). For another part in a different folder, run `draft` again with another `--area`.
+4. Call the Agent tool with exactly what `draft` printed under `agent`: subagent type, model, isolation, description and prompt. The agent replies "ready".
+5. `place --job <job> --record <id> --agent-id <the agent's id>`, then `confirm`. A refusal: send it no work and `drop` it.
+6. Send the work to that agent with `SendMessage`: the task, what done looks like (quoting exactly what the check needs, a required trailing newline included), the area `place` printed, and the user's words, quoted unchanged.
+7. When it has finished: `diff` (read all of it), `check`, and judge them as in steps 8 and 9 under "For each job". Send a round's findings to the same agent with `SendMessage`. On "Move up": `move-up`, and do what it prints. On "Stop": ask the Conductor.
+8. `accept` (with `qa` first where a routine lists it), then commit with `git -C "<worktree>" add -A -- "<area>"` and `git -C "<worktree>" commit`, and merge, push and record as in step 12 under "For each job".
+
+- **The agent is gone** (it cannot be messaged, or was interrupted): commit what its worktree holds with `git -C`, then `draft --job <job> --area <its folder> --from <base> --replace <id>`, and go on from step 4. `diff` also shows what was committed and not yet accepted. To give up, `drop`.
+- **One writer.** Never give a job's files to another writing agent, and write none of them yourself.
+- **Worktrees** are made by the app under `.claude/worktrees/`. `next` removes one once its record is accepted or dropped, it is clean and `origin/main` holds its work. Never remove one with force.
+
+## Drafting with sessions
+
+This applies with `nest.drafting` `sessions`, and to jobs already under way with a Drafter session. No session is archived or deleted because a project changes to agents.
 
 **Drafters: open them on your first turn.** It may be the only turn on which the app lets you start a session: it may not on a turn another session's message began. Open what your brief's `Drafters:` line says. That is one Drafter for each job, up to `nest.parallel_drafters` (`next`, then steps 2 to 5 for each), and, when that gives fewer than `nest.standing_drafters`, a spare with no job yet. With `nest.keep_drafters_strict` on as well as `nest.keep_drafters`, the spares come besides the jobs' own Drafters, for later jobs. On any later turn where the app lets you start a session, open enough Drafters for all the jobs you have, up to `nest.parallel_drafters`. Only one Drafter works at a time: place and confirm each when it is ready, and send the next one its work only after the one before is accepted or dropped. Until then it waits and edits nothing. Between jobs a Drafter has no file area and can edit nothing. A dropped or refused Drafter is never handed a job, unless `restore` frees it (below).
 
@@ -117,5 +142,7 @@ The message of step 7 is for the new job only: approvals, rounds and checks star
 **End** (when your jobs are done; you yourself stay). Archiving a Drafter's session gives up its worktree: the app may remove the worktree, or keep the folder and give it to a later session. So first confirm each merge (`gh pr view <n> --json state`), run `git fetch origin`, then `drafters`. Archive only the sessions in the list it prints, with `archive_session`. **Delete no session unless the user asks.** A session under `Keep:` stays open, the ones that take your next job among them, spares included: name it in your report. A spare is not listed for archiving while its Lead may get jobs. With `nest.keep_drafters` on, the list is empty and every Drafter's session is under `Keep:`. Report each job, its branch, PR and check result, and what is left.
 
 ## Drafter
+
+A Drafter session's rules. A drafting agent's are in its own definition (`agents/drafter.md`).
 
 You only edit files in your area, which the work message names, in your own worktree. Send no message. Report in your end-of-turn note: for each criterion, the files you changed; what you did not do; what you are unsure of.

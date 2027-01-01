@@ -476,6 +476,13 @@ def subagent_stop(ctx: Ctx) -> None:
     result reaches Orchestra; in the foreground it is kept until the Agent tool's own result arrives."""
     release_session(ctx)
     check_model(ctx)
+    if ctx.payload.get("agent_type") == "orchestra:drafter":
+        try:
+            from orchestra_core import agent_bind
+            agent_bind.finished(ctx.data_dir, ctx.payload.get("agent_id"), ctx.session)
+        except Exception:
+            _log_error("subagent-stop drafting")
+        return
     if ctx.payload.get("agent_type") not in pb.stage_agents():
         return
     state = pb.load(ctx.data_dir, ctx.session)
@@ -945,6 +952,12 @@ def session_start(ctx: Ctx) -> None:
             progress.loaded(ctx.data_dir, ctx.payload.get("session_id"))
     except Exception:
         _log_error("session-start progress")
+    try:  # a session that starts again has lost the agents it had at work; a compaction has not
+        if ctx.payload.get("source") != "compact" and (ctx.data_dir / "drafting").is_dir():
+            from orchestra_core import agent_bind
+            agent_bind.interrupted(ctx.data_dir, ctx.session)
+    except Exception:
+        _log_error("session-start drafting")
     try:  # seeds <data>/models.json and the hub's copy other plugins read
         broken: list = []
         models.approved(ctx.data_dir, broken)
