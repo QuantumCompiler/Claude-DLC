@@ -703,6 +703,36 @@ class BrokenLabelTest(unittest.TestCase):
                                         ('設定と通知の一覧', 60, 41, 'StaticText')):
             self.assertEqual(self.reported(text(label, wide, high, kind)), [], (label, kind))
 
+    def test_a_broken_number_range_or_short_word_is_suspected(self):
+        for label, wide in (('18-21', 28), ('18–21', 28), ('1,000', 30), ('100', 20), ('21', 11), ('$5', 10),
+                            ('You', 22)):
+            (found,) = self.reported(text(label, wide, 41))
+            self.assertEqual((found['kind'], found['status']), ('broken label', 'suspected'), label)
+            self.assertIn(repr(label), found['what'])
+
+    def test_a_short_label_that_may_be_whole_is_not_reported(self):
+        for label, wide, high, kind in (('21', 20, 20, 'StaticText'),  # one line
+                                        ('You', 31, 20, 'StaticText'),
+                                        ('18-21', 44, 20, 'StaticText'),
+                                        ('21', 44, 52, 'StaticText'),  # large text
+                                        ('18-21', 110, 52, 'StaticText'),
+                                        ('21', 20, 52, 'StaticText'),  # one line, its frame as high as the row
+                                        ('100', 30, 52, 'StaticText'),
+                                        ('21', 44, 88, 'Button'),  # a big button
+                                        ('You', 22, 41, 'Heading'),
+                                        ('10 - 20', 30, 41, 'StaticText'),  # a wrap at a space
+                                        ('18 to 21', 30, 41, 'StaticText'),
+                                        ('Buy it', 30, 41, 'StaticText'),
+                                        ('7', 5, 41, 'StaticText'),  # one character cannot break
+                                        ('Ill', 14, 41, 'StaticText'),  # narrow letters
+                                        ('A1', 10, 41, 'StaticText')):  # neither a word nor a number
+            self.assertEqual(self.reported(text(label, wide, high, kind)), [], (label, wide, high, kind))
+
+    def test_the_sample_shows_broken_short_labels_when_asked(self):
+        sample = HERE.parent / 'sample' / 'qa' / 'app'
+        self.assertIn('-short-labels', config.load(None, sample / 'qa-short-labels.toml').launch_args)
+        self.assertIn('Text("18-21").frame(width: range)', (sample / 'QASample.swift').read_text())
+
     def test_the_sample_plants_one_and_a_wrap_between_words(self):
         source = (HERE.parent / 'sample' / 'qa' / 'app' / 'QASample.swift').read_text()
         self.assertIn('Text("Notifications").frame(width: narrow)', source)

@@ -11,6 +11,9 @@ let untitledHome = CommandLine.arguments.contains("-untitled-home")
 // for two screens side by side on a wide screen (../app/qa-two-panes.toml sets it)
 let twoPanes = CommandLine.arguments.contains("-two-panes")
 
+// for a number and a short word broken across lines on "Delivery" (../app/qa-short-labels.toml sets it)
+let shortLabels = CommandLine.arguments.contains("-short-labels")
+
 @main struct QASample: App {
     var body: some Scene { WindowGroup { if twoPanes { Lobby() } else { Home() } } }
 }
@@ -212,12 +215,20 @@ struct Delivery: View {
     // column widths that grow with the text size
     @ScaledMetric private var narrow: CGFloat = 60
     @ScaledMetric private var column: CGFloat = 100
+    @ScaledMetric private var range: CGFloat = 30
+    @ScaledMetric private var word: CGFloat = 22
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Delivery is free").foregroundStyle(Color.black)  // planted: unreadable in dark mode
             Text("Prices include tax").foregroundStyle(.secondary)  // faint but readable
             Text("Notifications").frame(width: narrow)  // planted: the word is broken across lines
             Text("Gift cards and vouchers").frame(width: column)  // wraps between words
+            if shortLabels {
+                Text("18-21").frame(width: range)  // planted: the range is broken across lines
+                Text("You").frame(width: word)  // planted: the word is broken across lines
+                Text("25-30")  // one line
+                Text("21").font(.largeTitle)  // one line, large
+            }
             Spacer()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
