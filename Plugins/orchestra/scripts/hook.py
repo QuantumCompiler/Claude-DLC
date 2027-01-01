@@ -25,8 +25,40 @@ import pycheck  # noqa: E402
 if __name__ == "__main__" and pycheck.too_old():  # before any import that needs a newer Python
     sys.exit(pycheck.hook(sys.argv[1] if len(sys.argv) > 1 else ""))
 
-from orchestra_core import approvals, notices  # noqa: E402
-from orchestra_core import settings as cfg  # noqa: E402
+# The plugin's own files that a check cannot be made without.
+NEEDED = ("approvals", "autonomous", "compact", "drafter", "gates", "harmless", "layers", "notices", "project_key",
+          "proven", "provenance", "settings", "stop_all", "stops", "timebox")
+NOT_LOADED = (ImportError, SyntaxError, OSError, ValueError)  # a file that is missing or damaged
+
+
+def _carry_on(exc: BaseException) -> None:
+    """pre-gate's answer when the plugin's own files cannot be loaded: no decision, so the call goes on as it would
+    without the gates, and the user and the session are both told."""
+    if any(os.environ.get(name, "").strip().lower() == "off" for name in ("ORCHESTRA_GATES", "ORCHESTRA")):
+        return
+    text = (f"WARNING: Orchestra could not load its own files ({type(exc).__name__}: {str(exc)[:160]}), so NOTHING "
+            "IS BEING CHECKED: this call was not looked at by any gate. Repair or update the plugin's files; see "
+            "Orchestra's README, \"When its files cannot load\".")
+    print(json.dumps({"systemMessage": text,
+                      "hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": text}}))
+
+
+try:
+    from orchestra_core import approvals, notices  # noqa: E402
+    from orchestra_core import settings as cfg  # noqa: E402
+except NOT_LOADED as exc:
+    if __name__ != "__main__" or sys.argv[1:2] != ["pre-gate"]:
+        raise
+    _carry_on(exc)
+    sys.exit(0)
+
+
+def _load_needed() -> None:
+    """Load the plugin's own files before any call is looked at. Nothing of a call has been read yet, so a failure
+    here is the plugin's, and an error raised later, while a call is judged, is never taken for one."""
+    for name in NEEDED:
+        import_module(f"orchestra_core.{name}")
+    json.loads(cfg.DEFAULTS_FILE.read_text())
 
 
 class _Lazy:
@@ -1155,6 +1187,13 @@ def main() -> int:
     kind = sys.argv[1] if len(sys.argv) > 1 else ""
     started = time.perf_counter()
     buffer, notes, session, ctx, payload, stop = io.StringIO(), [], "", None, {}, None
+    if kind == "pre-gate":
+        try:
+            _load_needed()
+        except NOT_LOADED as exc:
+            _log_failure(kind)
+            _carry_on(exc)
+            return 0
     try:
         payload = json.load(sys.stdin)
         session = str(payload.get("session_id") or "")

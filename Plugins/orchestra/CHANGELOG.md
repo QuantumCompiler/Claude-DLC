@@ -8,6 +8,7 @@
 - In Autonomous Mode a release reading that fails keeps what the merge check decided, and asks.
 - A guarded pattern with `**` that takes too long to search counts as guarded.
 - A damaged record of conductor-started sessions is read as empty.
+- When Orchestra's own files cannot be loaded, each call goes on with a warning that nothing is being checked.
 
 ## 0.145.11
 

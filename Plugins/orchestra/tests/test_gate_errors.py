@@ -158,8 +158,8 @@ class Reviewed(Base):
                  "pathlib.Path.is_file = is_file")
         self.assertIsNone(self.hook("Bash", {"command": "ls"}, patch)[0])
 
-    def test_a_description_does_not_change_the_id(self):
-        self.assertEqual(self.asked({"command": "ls", "description": "one"}, FAIL),
+    def test_a_yes_is_for_one_exact_call(self):
+        self.assertNotEqual(self.asked({"command": "ls", "description": "one"}, FAIL),
                          self.asked({"command": "ls", "description": "two"}, FAIL))
 
     def test_what_was_already_asked_about_is_still_said(self):

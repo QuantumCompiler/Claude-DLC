@@ -1536,10 +1536,8 @@ def evaluate(gate: str, event: dict, ctx) -> Decision:
 
 
 def _whole(event: dict) -> str:
-    """A call as a yes is tied to it: everything it does. The words describing a command are not part of it."""
-    data = {key: value for key, value in (event.get("input") or {}).items() if key != "description"} \
-        if event.get("tool") == "Bash" else event.get("input")
-    return json.dumps({**event, "input": data}, sort_keys=True)
+    """A call as a yes is tied to it: all of it, so a yes never covers a call that differs in anything."""
+    return json.dumps(event, sort_keys=True)
 
 
 def _subject(event: dict) -> str:
