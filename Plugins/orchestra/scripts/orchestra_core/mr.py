@@ -213,23 +213,25 @@ _MENTIONS = re.compile(
 
 
 _REDIRECTION = re.compile(r"(?:(?<![\w-])\d+|&)?(?:>>?\|?|<{1,3})&?[ \t]*[^\s;&|()<>]*")
-# a `{` or `$` where gh's own words stand, before the verb: what runs cannot be told from the text
+# a `{`, `$` or backtick where gh's own words stand, before the verb: what runs cannot be told from the text
 _BUILT_WORDS = re.compile(
     r"(?<![\w.-])(?:gh|glab)(?![\w-])"
-    r"(?:[{$]"
-    r"|[^\n;&|]*?[{$][^\n;&|]*?(?<![\w-])merge(?![\w-])"
-    r"|(?:[ \t]+-[^\s;&|]*)*[ \t]+(?:[^\s;&|{$-]*[{$]"
-    r"|(?!api(?![\w-]))[^\s;&|-][^\s;&|]*(?:[ \t]+-[^\s;&|]*)*[ \t]+[^\s;&|{$-]*[{$]))")
+    r"(?:[{$`]"
+    r"|[^\n;&|]*?[{$`][^\n;&|]*?(?<![\w-])merge(?![\w-])"
+    r"|(?:[ \t]+-[^\s;&|]*)*[ \t]+(?:[^\s;&|{$`-]*[{$`]"
+    r"|(?!api(?![\w-]))[^\s;&|-][^\s;&|]*(?:[ \t]+-[^\s;&|]*)*[ \t]+[^\s;&|{$`-]*[{$`]))")
 
 
 def mentions_merge(command: str) -> bool:
     """Whether the command's text, quotes and backslashes aside, names a pull request merge anywhere: the words gh (or
     glab) and merge both stand in it, whatever is between them, or it builds the words of a gh or glab command."""
     text = re.sub(r"[\"'\\]", "", command.replace("\\\n", ""))
-    if _GH.search(text) and _MERGE_WORD.search(text):
+    # also as it reads once each substitution has printed nothing: it may stand inside a word
+    whole = (text, re.sub(r"`[^`]*`|\$\([^()]*\)", "", text))
+    if any(_GH.search(one) and _MERGE_WORD.search(one) for one in whole):
         return True
     return any(_MENTIONS.search(one) or _BUILT_WORDS.search(one)
-               for one in (text, _REDIRECTION.sub(" ", text)))
+               for one in (*whole, _REDIRECTION.sub(" ", text)))
 
 
 def only_looks(command: str, cwd) -> bool:

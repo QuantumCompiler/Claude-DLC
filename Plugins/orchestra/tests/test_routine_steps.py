@@ -468,7 +468,8 @@ class Green(Case):
         self.terminal("on", "--stops", "none")
         for command in ("gh pr >'a b' merge 6", "gh pr <<<'x y' merge 6", "gh pr >';' merge 6",
                         "gh pr >a\\ b merge 6", "gh pr 2>'a|b' merge 6", "gh pr > >(cat) merge 6",
-                        "gh pr < <(echo) merge 6", "gh pr `true` merge 6"):
+                        "gh pr < <(echo) merge 6", "gh pr `true` merge 6", "gh pr mer``ge 6", "gh pr m`true`erge 6",
+                        "g``h pr mer``ge 6", "gh pr mer`echo ge` 6", "g$()h pr mer$()ge 6", "gh pr mer$(echo ge) 6"):
             with self.subTest(command):
                 self.assertEqual(self.decide(self.GREEN, command), "ask")
 
