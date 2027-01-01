@@ -3,6 +3,39 @@
 Open `index.html`. All projects, tickets, sessions, amounts and dates in the pages are made up. The pages run no script.
 This is a design only: nothing is built, and several things it promises Orchestra cannot do today (see below).
 
+## What runs without asking
+
+This is what works now, in Orchestra 0.145.3. The mode has four stops: **spending over a limit**, **can't be undone**,
+**leaves your control**, and **merging and releasing**. All four are ticked when you first turn the mode on.
+
+Ticking a stop means those actions ask (anything you set to Block stays blocked). Spending asks once the release reaches
+its limit. With a stop unticked, its actions run and are logged, except where you set Off or Block, a merge whose checks
+are not met still asks, and so on under the Merging gate's own rules. Other gates act as you saved them.
+
+Edits in the project's own Git worktrees no longer count as another repository. Anything unclear still asks.
+
+### Agreed, not yet built (ticket 165)
+
+Four routine steps are to run without asking, each only within its limit:
+
+- **Removing files:** only files a tool can make again, such as caches and downloaded packages, plus the agents' own
+  scratch folders.
+- **Deleting branches:** only this project's own branches, and only when all their work is already in main.
+- **Removing a temporary working folder:** only a job's own, and only when everything in it is saved in Git.
+- **Publishing:** only the project's own atlas page and Library card that already exist, while they are private.
+
+Anything unclear still asks.
+
+### What still asks on a normal job today
+
+With all four stops ticked, a normal job still asks before:
+
+- removing caches and scratch folders
+- deleting a merged branch, on the remote or by force
+- forcing the removal of a temporary worktree
+- merging
+- publishing the atlas
+
 ## A: One page
 For: the person who starts a release, leaves, and checks back to see what wants them.
 Differs: a new **Autonomous** page with what waits for you, the choices agents made, and every project's switch and
