@@ -134,17 +134,15 @@ What the second run on a real app showed: two screens side by side on an open Du
 
 ## Foundry Pentest 1.0
 
-state: open
+state: cancelled
 
-Kept for later: nothing here is built until Foundry's ordinary QA is (the user, 2026-12-26).
-
-`/foundry:run pentest`: security testing of your own plugins' local web and MCP servers, and of secrets leaking into logs, in a sandboxed copy. The sandbox proof (98) goes first; if it fails, the rest waits for the user's decision about a container. Then the approval and step limits in Orchestra (99, 100), the broker (101), the checks and sample app (102), the run (103), the page and retest (104), tickets from findings (105) and the first real run (106).
+Dropped by the owner on 2027-01-01: not wanted, and not to be proposed again. Nothing of it was shipped.
 
 ## Foundry Pentest 1.1
 
-state: open
+state: cancelled
 
-Kept for later, with 1.0. After 1.0: prompt injection, hooks and gates and built pages (107), and scanners as leads (108).
+Dropped by the owner on 2027-01-01: not wanted, and not to be proposed again. Nothing of it was shipped.
 
 ## Nested roles 1.0
 
