@@ -1605,30 +1605,37 @@ def _tampers(event: dict, cwd: str = ".") -> bool:
 
 def asker(data_dir: Path, ident: str) -> dict | None:
     """The log entry of the latest call that asked under this id (its session and project), else None."""
-    entries = read_lines(Path(data_dir) / "gates" / "log.jsonl")
-    for entry in reversed(entries):
-        if entry.get("id") == ident and entry.get("action") in {"ask", "deny"}:
-            return entry
-    return None
+    return _askers(data_dir).get(ident)
 
 
-def _record_yes(ctx, ident: str, scope: str, how: str) -> bool:
+def _askers(data_dir: Path) -> dict:
+    """id -> the log entry of the latest call that asked under it, from one reading of the gate log."""
+    return {entry["id"]: entry for entry in read_lines(Path(data_dir) / "gates" / "log.jsonl")
+            if isinstance(entry, dict) and isinstance(entry.get("id"), str) and entry["id"]
+            and entry.get("action") in ("ask", "deny")}
+
+
+def _record_yes(ctx, ident: str, scope: str, how: str, asked: dict | None = None,
+                without: set | frozenset = frozenset()) -> bool:
     """Record the user's yes. A run or project yes belongs to the session (and project) that ASKED under this id,
     which is not the session the user answered in when the ask was relayed (a conductor answers for a nested
-    session): scoping it to the answering session would never cover the call that asked."""
+    session): scoping it to the answering session would never cover the call that asked. `asked` is that call's log
+    entry when the caller has read it; the ids in `without` are not covered as steps."""
     session, project = "", ""
-    asked = asker(ctx.data_dir, ident) or {}
+    if asked is None:
+        asked = asker(ctx.data_dir, ident) or {}
     if scope in {"run", "project"}:
         session = (asked.get("session") or ctx.session) if scope == "run" else ""
         project = (asked.get("project") or str(ctx.project)) if scope == "project" else ""
     # a combined command's yes also covers each of its steps (the asker's `covers`), as one group
-    covers = [c for c in (asked.get("covers") or []) if isinstance(c, str)]
+    covers = [c for c in (asked.get("covers") or []) if isinstance(c, str) and c not in without]
     return approve(ctx.data_dir, ident, scope, session, project, group=ident, also=covers, how=how,
                    asked_in=str(asked.get("session") or ctx.session))
 
 
 _APPROVE = re.compile(r"^[ \t]*approve[ \t]+([0-9a-f]{10})(?:[ \t]+(once|run|project))?[ \t]*$", re.I | re.M)
 _ID_IN_TEXT = re.compile(r"\bgate call ([0-9a-f]{10})\b", re.I)
+_BARE_ID = re.compile(r"(?<![0-9a-z])[0-9a-f]{10}(?![0-9a-z])", re.I)
 
 
 def approval_from_prompt(prompt: str, ctx) -> str | None:
@@ -1740,26 +1747,76 @@ def _answers(response) -> dict:
     return {q: a for q, a in re.findall(r'"([^"]+)"="([^"]*)"', text)}
 
 
-def approval_from_question(tool_input: dict, tool_response, ctx) -> str | None:
-    """Record a yes from the user's real answer to an AskUserQuestion that names `gate call <id>` in its question.
+def approvals_from_question(tool_input: dict, tool_response, ctx) -> tuple[list, list]:
+    """Record the user's yeses from their real answers to an AskUserQuestion whose questions name `gate call <id>`.
+    Returns (the ids recorded, [(id, why not)]).
 
-    The answer must begin with "Approve" (once by default; "Approve for this run" or "Approve for this project" widen
-    it). It comes from the tool's result, which only the user's click can fill, never from model text."""
+    Each question stands by itself: it names one id, no other question names that id, and the yes is the user's answer
+    to that question. The answer must be one of its options and begin with "Approve" (once by default; "Approve for
+    this run" or "Approve for this project" widen it). It comes from the tool's result, which only the user's click can
+    fill, never from model text. When in doubt, nothing is recorded."""
     # The app writes the user's answers into the call's own input before this runs, so `answers` here is not a sign
     # of forgery. A model that fills `answers` itself is refused before the call runs (see check()).
-    answers = _answers(tool_response)
-    for q in (tool_input or {}).get("questions") or []:
-        text = str(q.get("question", ""))
-        found = _ID_IN_TEXT.search(text)
-        answer = answers.get(text, "").strip()
-        labels = {str(o.get("label", "")).strip() for o in q.get("options") or [] if isinstance(o, dict)}
-        if not found or not answer.lower().startswith("approve") or answer not in labels:
-            continue  # the answer must be one of the options the user was shown
+    questions = tool_input.get("questions") if isinstance(tool_input, dict) else None
+    questions = questions if isinstance(questions, list) else []
+    texts = [str(q.get("question", "")) if isinstance(q, dict) else "" for q in questions]
+    called = [[i.lower() for i in _ID_IN_TEXT.findall(text)] for text in texts]
+    tokens = [[i.lower() for i in _BARE_ID.findall(text)] for text in texts]
+    askers = _askers(ctx.data_dir) if any(tokens) else {}  # the gate log is read once
+    known = set(askers).union(*called)
+    names = [list(dict.fromkeys(called[n] + [t for t in tokens[n] if t in known])) for n in range(len(texts))]
+    uses = [i for one in names for i in one]
+    # a result that is not the tool's own `answers` is read from text, where one question's words could pass for
+    # another's answer: it is read only for a card of one question
+    readable = len(questions) == 1 or (isinstance(tool_response, dict)
+                                       and isinstance(tool_response.get("answers"), dict))
+    answers = _answers(tool_response) if readable else {}
+    yes, missed = {}, {}  # id -> (question number, scope); id -> why not
+    for n, named in enumerate(names):
+        if not named:
+            continue
+        options = questions[n].get("options")
+        labels = {str(o.get("label", "")).strip() for o in options if isinstance(o, dict)} \
+            if isinstance(options, list) else set()
+        answer = answers.get(texts[n], "").strip()
         low = answer.lower()
-        scope = "run" if "run" in low else "project" if "project" in low else "once"
-        ident = found.group(1).lower()
-        return ident if _record_yes(ctx, ident, scope, "question") else None
-    return None
+        if texts.count(texts[n]) > 1:
+            why = "two questions have the same text"
+        elif len(named) > 1:
+            why = "its question names more than one gate call"
+        elif uses.count(named[0]) > 1:
+            why = "more than one question names it"
+        elif not readable:
+            why = "the answers came back as text, which is read only for a card of one question"
+        elif not low.startswith("approve") or answer not in labels:
+            why = "the answer was not one of its options that begins with Approve"
+        elif any(t.lower() != named[0] for t in _BARE_ID.findall(answer)):
+            why = "the answer chosen names another gate call"
+        else:
+            yes[named[0]] = (n, "run" if "run" in low else "project" if "project" in low else "once")
+            continue
+        for ident in named:
+            missed.setdefault(ident, why)
+    # a yes to a combined call also covers its steps, but never one the card names or speaks of without a yes: each
+    # id on the card is answered by its own question alone
+    said_yes = {n for n, _ in yes.values()}
+    spoken = set(uses).union(*[found for n, found in enumerate(tokens) if n not in said_yes])
+    recorded = []
+    for ident, (_, scope) in yes.items():
+        try:
+            if _record_yes(ctx, ident, scope, "question", asked=askers.get(ident, {}), without=spoken - {ident}):
+                recorded.append(ident)
+            else:
+                missed[ident] = "Orchestra could not record it"
+        except Exception as exc:  # one that fails leaves the others their yes
+            missed[ident] = f"Orchestra could not record it: {type(exc).__name__}"
+    return recorded, list(missed.items())
+
+
+def approval_from_question(tool_input: dict, tool_response, ctx) -> str | None:
+    """`approvals_from_question`, as the first id recorded or None."""
+    recorded, _ = approvals_from_question(tool_input, tool_response, ctx)
+    return recorded[0] if recorded else None
 
 
 # ------------------------------------------------------------------ the release limit (Autonomous Mode)
@@ -2044,7 +2101,8 @@ def deny_reason(decision: Decision, ctx) -> str:
     return (f"{head} {how}The user gives a yes by answering the AskUserQuestion you ask (put the words `gate call "
             f"{decision.id}` in the question; options: `Approve once`, `Approve for this run`, `Do not run it`), or by "
             f"sending a line `approve {decision.id}` (add `run` or `project` to widen it); you cannot record it "
-            "yourself. After that, run the call again; otherwise do not run it.")
+            "yourself. Several stopped calls may go on one card, one question each. After that, run the call again; "
+            "otherwise do not run it.")
 
 
 def main(argv: list[str] | None = None) -> int:
