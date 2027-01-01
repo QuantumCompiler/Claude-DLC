@@ -1,0 +1,15 @@
+# The sample with two screens side by side on a wide screen: "Lobby" and "Table". Pass it with --config
+bundle_id = "dev.foundry.qasample"
+
+[build]
+commands = [
+  ["mkdir", "-p", "{derived}/QASample.app"],
+  ["cp", "Info.plist", "{derived}/QASample.app/Info.plist"],
+  ["xcrun", "-sdk", "iphonesimulator", "swiftc", "-parse-as-library", "-target", "arm64-apple-ios17.0-simulator",
+   "-emit-executable", "-o", "{derived}/QASample.app/QASample", "QASample.swift"],
+  ["codesign", "--force", "--sign", "-", "{derived}/QASample.app"],
+]
+app = "{derived}/QASample.app"
+
+[launch]
+args = ["-fixed-data", "-two-panes"]

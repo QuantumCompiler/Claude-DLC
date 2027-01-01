@@ -8,8 +8,33 @@ let todaysOffer = CommandLine.arguments.contains("-fixed-data") ? 1 : Int.random
 // for a first screen with no heading (../app/qa-untitled.toml sets it)
 let untitledHome = CommandLine.arguments.contains("-untitled-home")
 
+// for two screens side by side on a wide screen (../app/qa-two-panes.toml sets it)
+let twoPanes = CommandLine.arguments.contains("-two-panes")
+
 @main struct QASample: App {
-    var body: some Scene { WindowGroup { Home() } }
+    var body: some Scene { WindowGroup { if twoPanes { Lobby() } else { Home() } } }
+}
+
+// On a narrow screen "Lobby" is a list and "Table" is pushed over it; wide, the two are side by side.
+struct Lobby: View {
+    @State private var chosen: String?
+    var body: some View {
+        NavigationSplitView {
+            List(selection: $chosen) { NavigationLink("Blackjack", value: "Blackjack") }
+                .navigationTitle("Lobby")
+        } detail: {
+            if chosen == nil {
+                Text("Nothing chosen")
+            } else {
+                Form {
+                    Text("Seats: 4")
+                    Button("Deal") {}
+                }
+                .navigationTitle("Table")
+            }
+        }
+        .navigationSplitViewStyle(.balanced)  // the list stays beside the table, not over it
+    }
 }
 
 struct Home: View {
