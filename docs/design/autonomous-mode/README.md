@@ -5,7 +5,7 @@ The pages are a design only. A first Autonomous Mode has since been built: what 
 
 ## What runs without asking
 
-This is what works now, in Orchestra 0.145.3. The mode has four stops: **spending over a limit**, **can't be undone**,
+This is what works now, in Orchestra 0.145.4. The mode has four stops: **spending over a limit**, **can't be undone**,
 **leaves your control**, and **merging and releasing**. All four are ticked when you first turn the mode on, unless you
 name fewer then.
 
@@ -17,27 +17,17 @@ Other gates act as you saved them.
 The Outward gate counts a file edit in a working folder that Git lists for this project's repository, such as a linked
 worktree, as this project and not as another repository.
 
-### Agreed, not yet built (ticket 165)
+### Routine steps (ticket 165)
 
-Four routine steps are to run without asking, each only within its limit:
+Four routine steps run without asking, each only within its limit:
 
-- **Removing files:** only files a tool can make again, such as caches and downloaded packages, plus the agents' own
-  scratch folders.
-- **Deleting branches:** only this project's own branches, and only when all their work is already in main.
+- **Removing files:** only files a tool can make again, such as caches and downloaded packages, plus the session's own
+  scratch folder.
+- **Deleting branches:** only this project's own branches on GitHub, and only when all their work is already in main.
 - **Removing a temporary working folder:** only a job's own, and only when everything in it is saved in Git.
-- **Publishing:** only the project's own atlas page and Library card that already exist, while they are private.
+- **Publishing:** only the project's own atlas page that already exists, while it is private.
 
 Anything unclear still asks.
-
-### What still asks on a normal job today
-
-With all four stops ticked, a normal job still asks before:
-
-- removing caches and scratch folders
-- deleting a merged branch, on the remote or by force
-- forcing the removal of a temporary worktree
-- merging
-- publishing the atlas
 
 ## A: One page
 For: the person who starts a release, leaves, and checks back to see what wants them.
