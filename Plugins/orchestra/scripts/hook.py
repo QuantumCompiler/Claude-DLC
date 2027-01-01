@@ -3,7 +3,8 @@
 
 Every decision here is a local comparison of numbers and file fingerprints: no model call,
 so a hook that declines costs nothing but a few milliseconds. Any internal error is logged
-to <data>/hook-errors.log and the tool call goes ahead untouched.
+to <data>/hook-errors.log and the tool call goes ahead untouched, except in `pre-gate`, which then
+asks (_gate_failed).
 """
 
 from __future__ import annotations
@@ -68,9 +69,15 @@ def deny(reason: str) -> None:
 
 
 class Ctx:
-    def __init__(self, payload: dict):
+    def __init__(self, payload: dict, gate: bool = False):
         self.payload = payload
-        self.data_dir = cfg.resolve_data_dir()
+        try:
+            self.data_dir = cfg.resolve_data_dir()
+        except OSError:
+            if not gate:
+                raise
+            # the folder cannot be made, so nothing is on record there: the checks still run
+            self.data_dir = Path(os.environ["CLAUDE_PLUGIN_DATA"]).expanduser()
         self.project = Path(os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or os.getcwd())
         session = payload.get("session_id")
         own = self.data_dir / "drafters" / f"{session}.json"
@@ -631,7 +638,7 @@ def pre_gate(ctx: Ctx) -> None:
         return
     ctx.nested = gates.is_nested() or gates.is_marked_nested(ctx.data_dir, ctx.session)
     _touch_session(ctx)
-    decision = gates.check(gates.event_of(ctx.payload), ctx)
+    decision = ctx.decided = gates.check(gates.event_of(ctx.payload), ctx)
     if decision.action in ("ask", "deny"):
         return deny(gates.deny_reason(decision, ctx))
 
@@ -1075,22 +1082,90 @@ def _say(output: str, kind: str, notes: list) -> str:
     return json.dumps(out) + "\n"
 
 
+# When pre-gate fails these go on as before, so a session can always ask the user and talk to its conductor.
+# They are gates.NEVER_BLOCK and the wake tools, written out because the gates may be what failed to load.
+NOT_STOPPED = frozenset({"SendMessage", "mcp__ccd_session_mgmt__send_message", "AskUserQuestion", "ReadNotifications",
+                         "FetchInboxMessage", "ScheduleWakeup", "CronCreate", "RemoteTrigger"})
+
+
+def _gates_off(payload: dict, ctx: Ctx | None) -> bool:
+    """Whether the user switched the gates off; when that cannot be read, they are on."""
+    if os.environ.get("ORCHESTRA_GATES", "").strip().lower() == "off":
+        return True
+    try:
+        if ctx is not None:
+            values = ctx.settings
+        else:
+            project = Path(os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or os.getcwd())
+            values = cfg.load(cfg.resolve_data_dir(), project)["values"]
+        return not values.get("enabled", True)
+    except Exception:
+        return os.environ.get("ORCHESTRA", "").strip().lower() in cfg._OFF
+
+
+def _gate_failed(payload: dict, ctx: Ctx | None, exc: Exception) -> str | None:
+    """pre-gate's answer when it failed: the stop to print, or None to let what the handler printed stand."""
+    if str(payload.get("tool_name") or "") in NOT_STOPPED or _gates_off(payload, ctx):
+        return None
+    if not os.environ.get("CLAUDE_PLUGIN_DATA"):
+        return None  # no data folder was given at all: no yes could ever be recorded
+    decided = getattr(ctx, "decided", None)
+    if decided is not None and decided.action not in ("ask", "deny"):
+        return None  # the call was judged; only what came after failed
+    what = f"{type(exc).__name__}: {str(exc)[:160]}"
+    reason = f"Orchestra's check of this call failed ({what}). Ask the user whether to run it; without a yes, do not."
+    try:
+        from orchestra_core import timebox
+
+        with timebox.within(timebox.ERROR_LIMIT_S):
+            if decided is None:
+                partial = getattr(ctx, "partial", None)
+                if partial is not None and partial.action == "deny":
+                    decided = partial
+            if decided is None:
+                event = gates.event_of(payload)
+                ident = gates._ident("error", f"{payload.get('cwd')} {json.dumps(event, sort_keys=True)}")
+                if ctx is not None and gates._yes(ctx, ident):
+                    return None
+                decided = gates.Decision("ask", f"Orchestra's check of this call failed ({what})", "conductor",
+                                         ["run it", "do not run it"], "config", ident)
+                if ctx is not None:
+                    gates._log(decided, event, ctx)
+            reason = gates.deny_reason(decided, ctx)
+    except Exception:
+        _log_failure("pre-gate")
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        deny(reason)
+    return out.getvalue()
+
+
 def main() -> int:
     kind = sys.argv[1] if len(sys.argv) > 1 else ""
     started = time.perf_counter()
-    buffer, notes, session, ctx = io.StringIO(), [], "", None
+    buffer, notes, session, ctx, payload, stop = io.StringIO(), [], "", None, {}, None
     try:
         payload = json.load(sys.stdin)
         session = str(payload.get("session_id") or "")
         with contextlib.redirect_stdout(buffer):
-            ctx = Ctx(payload)
+            ctx = Ctx(payload, kind == "pre-gate")
             HANDLERS[kind](ctx)
     except Exception as exc:  # never break the user's session over Orchestra, and never give up unnoticed
         _log_failure(kind)
+        if kind == "pre-gate":  # the one kind that stops calls: it answers when it fails, too
+            try:
+                stop = _gate_failed(payload if isinstance(payload, dict) else {}, ctx, exc)
+            except Exception:
+                _log_failure(kind)
+                stop = json.dumps({"hookSpecificOutput": {
+                    "hookEventName": "PreToolUse", "permissionDecision": "deny",
+                    "permissionDecisionReason": "Orchestra's check of this call failed. Ask the user whether to run "
+                                                "it; without a yes, do not."}}) + "\n"
         try:
             what = f"{type(exc).__name__}: {str(exc)[:200]}"
             if pycheck.first_time(session, f"failed:{type(exc).__name__}"):
-                notes.append(f"Orchestra's {kind} hook failed ({what}), so that check did not run. "
+                then = "so the call was stopped to ask" if stop else "so that check did not run"
+                notes.append(f"Orchestra's {kind} hook failed ({what}), {then}. "
                              "Details are in hook-errors.log in Orchestra's data folder.")
         except Exception:
             pass
@@ -1123,7 +1198,12 @@ def main() -> int:
                     notes.append("Orchestra settings: " + cfg.warning(problem))
     except Exception:
         _log_failure(kind)
-    sys.stdout.write(_say(buffer.getvalue(), kind, notes))
+    output = stop or buffer.getvalue()
+    try:
+        output = _say(output, kind, notes)
+    except Exception:  # the notes are lost, never the answer
+        _log_failure(kind)
+    sys.stdout.write(output)
     if os.environ.get("ORCHESTRA_HOOK_TIMING"):
         print(f"{kind} {1000 * (time.perf_counter() - started):.1f} ms", file=sys.stderr)
     return 0
