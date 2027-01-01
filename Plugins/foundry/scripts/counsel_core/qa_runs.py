@@ -177,7 +177,8 @@ def _finding(f: dict, run_id: str) -> dict:
     return said | {
         'evidence': qa_words.finding(said['evidence']),
         'variants': _texts(f.get('variants'), 'variants'), 'also': _texts(f.get('also'), 'also'),
-        'screenshot': _shot_name(f.get('screenshot'), run_id)}
+        'screenshot': _shot_name(f.get('screenshot'), run_id)} | (
+        {'screens': _texts(f['screens'], 'screens')} if f.get('screens') else {})  # only where there are several
 
 
 def _sweep(value, run_id: str) -> dict | None:
