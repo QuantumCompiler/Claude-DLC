@@ -168,6 +168,12 @@ One limit comes from the app: it may refuse to start a session on a turn the use
 
 ## Small fixes 1.0
 
+state: shipped
+
+Five small, separate fixes, the release of the first trial of Autonomous Mode (ticket 136).
+
+## Small fixes 1.1
+
 state: open
 
-Five small, separate fixes, kept as the release for the first trial of Autonomous Mode (ticket 136). Planned: none of them is started.
+What the trial and its release turned up: agents learn how to avoid needless stops (168), and two QA fixes (166, 167).
