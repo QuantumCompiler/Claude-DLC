@@ -936,9 +936,27 @@ class _Run:
         node["outputs"] = _union(node["children"])
         node["status"] = result
 
+    def ticket(self, values: dict, job: str, ctx: _Ctx) -> str:
+        """The ticket a step builds, or "": its input `ticket`, else its job when that is a ticket file of the queue,
+        else the flow's input `ticket`."""
+        given = values.pop("ticket", "").strip()
+        if given:
+            return given
+        if job:
+            path = (self.project / job).resolve()  # an absolute job stays as it is
+            queues = (self.project / "docs" / "queue" / "tickets", self.project / "tickets")
+            if path.suffix == ".md" and path.is_file() and path.parent in [q.resolve() for q in queues]:
+                return str(path)
+        return str(ctx.inputs.get("ticket", "")).strip()
+
     def do_build(self, step: dict, node: dict, ctx: _Ctx, target: dict) -> None:
         values = self.values(step, ctx)
         job, files = values.pop("job", ""), values.pop("files", "")
+        try:  # --ticket goes only with a routine whose review gate lists QA: any other refuses it
+            qa = pb.wants_qa(target.get("review_gate") or "")
+        except pb.PlaybookError as exc:
+            raise _Fail(str(exc)) from None
+        ticket = self.ticket(values, job, ctx) if qa else ""
         n = self.next_n()
         jobfile = ""
         if job and not values:
@@ -961,6 +979,8 @@ class _Run:
         argv = ["--routine", step["run"], "--job", jobfile, "--root", str(self.project)]
         if files:
             argv += ["--files", files]
+        if ticket:
+            argv += ["--ticket", ticket]
         if self.required(ctx) and routines.persona_of(target["name"]):
             argv += ["--owns", owns.ENFORCE]
         levels = [lv for lv in pb.LEVELS if any(lv in flow.get("gate_fix_levels", ()) for flow in ctx.chain)]

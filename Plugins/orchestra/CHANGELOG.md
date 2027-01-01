@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.145.7
+
+- A flow can now build a ticket with a routine whose review gate lists `foundry qa`. The build step gives QA the
+  ticket: the step's `ticket` input, else its job when that is a ticket file of the queue, else the flow's `ticket`
+  input. Before, the step stopped with "Give --ticket". A step with none of these still stops and says so.
+
 ## 0.145.6
 
 - The temporary phone probe is gone. Orchestra no longer records which screens ask for its band, no longer shows the
