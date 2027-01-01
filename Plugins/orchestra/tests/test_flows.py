@@ -25,7 +25,7 @@ from orchestra_core import settings as cfg  # noqa: E402
 
 from test_build import git, make_repo  # noqa: E402
 from test_ledger import record, write_jsonl  # noqa: E402
-from test_qagate import PASS, FakeQa  # noqa: E402
+from test_qagate import PASS, UNSURE, FakeQa  # noqa: E402
 
 HEAD = 'kind = "flow"\n'
 SKILL = "---\nname: writer\napplies: writing files\n---\n## Rules\n- Write what the input asks.\n"
@@ -861,8 +861,9 @@ class BuildStepTest(FlowCase):
         self.assertEqual(node["status"], "fail")
         self.assertTrue(node["note"])
 
-    def qa_build(self, step_input: str, inputs: dict | None = None, gate: str = "foundry qa") -> tuple[dict, FakeQa]:
-        """Run a flow whose one implementation step has QA in its gate, with a made-up ticket 7. The agent and QA are
+    def qa_build(self, step_input: str, inputs: dict | None = None, gate: str = "foundry qa", results=(PASS,),
+                 flow_head: str = "", after: tuple = ()) -> tuple[dict, FakeQa]:
+        """Run a flow whose implementation step has QA in its gate, with a made-up ticket 7. The agent and QA are
         stand-ins: no model runs and the real qa.py is never started."""
         ticket = self.repo / "docs" / "queue" / "tickets" / "7.md"
         ticket.parent.mkdir(parents=True)
@@ -873,18 +874,18 @@ class BuildStepTest(FlowCase):
             git(self.repo, *args)
         self.routine("clamp", 'check = ["grep -q clamp Sources/Sampler.swift"]\ninventory = "skip"\n'
                               + (f'review_gate = "{gate}"\n' if gate else ""))
-        self.routine("ship", flow_of(f'id = "build"\nrun = "clamp"\ninput = {{ {step_input} }}'))
-        qa = FakeQa(PASS)
-
-        def agent(agent, prompt, cwd, model, log_path):
-            if log_path.stem.endswith("review"):
-                return "VERDICT: pass\nISSUES:\nnone", "h-review"
-            (Path(cwd) / "Sources" / "Sampler.swift").write_text("struct Sampler { var clamp = false }\n")
-            return "FILES:\n- Sources/Sampler.swift: added clamp", "h-draft"
-
-        state = self.run_flow("ship", inputs, drive_fn=functools.partial(runner.drive, agent_fn=agent, qa_fn=qa,
+        self.routine("ship", flow_head + flow_of(f'id = "build"\nrun = "clamp"\ninput = {{ {step_input} }}', *after))
+        qa = FakeQa(*results)
+        state = self.run_flow("ship", inputs, drive_fn=functools.partial(runner.drive, agent_fn=self.qa_agent, qa_fn=qa,
                                                                          spent_fn=lambda st: Decimal(0)))
         return state, qa
+
+    @staticmethod
+    def qa_agent(agent, prompt, cwd, model, log_path):
+        if log_path.stem.endswith("review"):
+            return "VERDICT: pass\nISSUES:\nnone", "h-review"
+        (Path(cwd) / "Sources" / "Sampler.swift").write_text("struct Sampler { var clamp = false }\n")
+        return "FILES:\n- Sources/Sampler.swift: added clamp", "h-draft"
 
     def given_ticket(self, qa: FakeQa) -> str:
         self.assertEqual(len(qa.calls), 1)
@@ -906,6 +907,34 @@ class BuildStepTest(FlowCase):
         state, qa = self.qa_build('job = "j.md", files = "Sources/Sampler.swift"', {"ticket": "7"})
         self.assertEqual(state["status"], "pass", flows.report_text(state))
         self.assertEqual(self.given_ticket(qa), "7")
+
+    def test_what_qa_spent_counts_once_in_the_step_the_budget_and_the_steps_report(self):
+        # two sessions at $1 each and QA's $0.25: only with QA is the $2.10 budget spent before the next step
+        state, qa = self.qa_build('job = "j.md", ticket = "7", files = "Sources/Sampler.swift"',
+                                  flow_head="budget_usd = 2.1\n", after=('id = "next"\ncheck = ["true"]',))
+        node = self.node(state, "build")
+        self.assertEqual((node["status"], len(qa.calls)), ("pass", 1), flows.report_text(state))
+        self.assertEqual(Decimal(node["cost_usd"]), Decimal("2.25"))
+        self.assertEqual(flows.tree_cost(state["tree"]), Decimal("2.25"))
+        self.assertEqual(state["status"], "stopped")
+        self.assertIn("budget:", state["tree"]["note"])
+        self.assertEqual(self.check_calls, [])
+        report = (self.data / "playbook" / node["child"]["session"] / node["child"]["run"] / "report.md").read_text()
+        # the made-up sessions have no record, so QA's cost is all the report's stages hold
+        self.assertIn(f"Cost of this run: {ledger.usd(Decimal('0.25'))} (review {ledger.usd(Decimal('0.25'))})", report)
+
+    def test_a_step_run_again_counts_each_builds_qa_once(self):
+        state, _ = self.qa_build('job = "j.md", ticket = "7", files = "Sources/Sampler.swift"', results=(UNSURE,))
+        self.assertEqual(state["status"], "fail", flows.report_text(state))
+        self.assertEqual(Decimal(self.node(state, "build")["cost_usd"]), Decimal("2.25"))
+        git(self.repo, "checkout", "-q", "--", "Sources/Sampler.swift")  # the second build has its change to make
+        with unittest.mock.patch.object(flows, "launch"):
+            flows.resume(self.data, state["run_id"], None)
+        qa = FakeQa(PASS)
+        state = self.go(state["run_id"], drive_fn=functools.partial(runner.drive, agent_fn=self.qa_agent, qa_fn=qa,
+                                                                    spent_fn=lambda st: Decimal(0)))
+        self.assertEqual(state["status"], "pass", flows.report_text(state))
+        self.assertEqual(Decimal(self.node(state, "build")["cost_usd"]), Decimal("4.5"))
 
     def test_a_step_with_no_ticket_says_why_and_runs_no_qa(self):
         state, qa = self.qa_build('job = "j.md", files = "Sources/Sampler.swift"')

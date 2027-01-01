@@ -748,13 +748,14 @@ class _Run:
         if why:
             raise _Stop(why)
 
-    def charge(self, node: dict, headless: list[dict]) -> None:
-        """Price a step's sessions into its own cost. A session that cannot be priced ends the run."""
-        if not headless:
+    def charge(self, node: dict, headless: list[dict], qa_usd: Decimal = Decimal(0)) -> None:
+        """Price a step's sessions into its own cost, with `qa_usd`, what a build's QA reported (QA is none of its
+        sessions). A session that cannot be priced ends the run."""
+        if not headless and not qa_usd:
             return
         node["sessions"] += [h["session"] for h in headless]
-        total, missing = self.price_fn(headless)
-        node["cost_usd"] = str(own_cost(node) + total)
+        total, missing = self.price_fn(headless) if headless else (Decimal(0), [])
+        node["cost_usd"] = str(own_cost(node) + total + qa_usd)
         self.save()
         if missing:
             raise _Stop(f"the cost of step {node['path']} could not be read (session {', '.join(missing)}), so the "
@@ -1041,7 +1042,7 @@ class _Run:
             self.judge(node, checked, final["owns"])
             self.save()
             self.pending(node).unlink(missing_ok=True)
-        self.charge(node, final.get("headless", []))
+        self.charge(node, final.get("headless", []), Decimal(final.get("qa_usd") or "0"))
         if str(final.get("outcome") or "").startswith("release-limit:"):
             raise _Stop(final["outcome"])
         if flow_capped and pb.budget_stopped(final):
@@ -1054,6 +1055,7 @@ class _Run:
         try:
             stages_cost, missing = runner.headless_costs(final, ledger.load_rates(), estimate=True)
             costs = {s: str(stages_cost.get(s, Decimal(0))) for s in pb.STAGES}
+            costs["review"] = str(Decimal(costs["review"]) + Decimal(final.get("qa_usd") or "0"))  # as run_costs does
             err = f"{len(missing)} stage session(s) not found" if missing else None
         except (ledger.LedgerError, OSError) as exc:
             err = str(exc)
