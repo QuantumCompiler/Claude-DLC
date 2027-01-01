@@ -254,6 +254,12 @@ class RemoveWorktree(Routine):
     def test_a_saved_worktree_of_a_job_runs(self):
         self.runs(self.command_text, "git worktree remove -f .claude/worktrees/w")
 
+    def test_a_bare_repository_inside_asks(self):
+        inside = self.tree / "node_modules" / "kept.git"
+        inside.parent.mkdir(parents=True)
+        subprocess.run(["git", "init", "-q", "--bare", str(inside)], check=True, capture_output=True)
+        self.asks(self.command_text)
+
     def test_unsaved_work_asks(self):
         for name in ("new.txt", "kept.log"):
             with self.subTest(name):
@@ -457,6 +463,21 @@ class Green(Case):
                         "gh${IFS}pr${IFS}merge${IFS}6"):
             with self.subTest(command):
                 self.assertEqual(self.decide(self.GREEN, command), "ask")
+
+    def test_a_merge_behind_any_redirection_or_substitution_asks(self):
+        self.terminal("on", "--stops", "none")
+        for command in ("gh pr >'a b' merge 6", "gh pr <<<'x y' merge 6", "gh pr >';' merge 6",
+                        "gh pr >a\\ b merge 6", "gh pr 2>'a|b' merge 6", "gh pr > >(cat) merge 6",
+                        "gh pr < <(echo) merge 6", "gh pr `true` merge 6"):
+            with self.subTest(command):
+                self.assertEqual(self.decide(self.GREEN, command), "ask")
+
+    def test_an_api_call_that_is_not_the_merge_is_not_a_plain_merge(self):
+        for command in ("gh api -t repos/o/r/pulls/5/merge -X PATCH repos/o/r/git/refs/heads/main -f sha=abc",
+                        "gh api --template repos/o/r/pulls/5/merge graphql -F query=@m.graphql",
+                        "gh api repos/o/r/pulls/5/merge --template x"):
+            with self.subTest(command):
+                self.assertIsNone(mr.plain_merge(command, self.repo))
 
     def test_a_plain_look_does_not_ask(self):
         self.terminal("on", "--stops", "none")

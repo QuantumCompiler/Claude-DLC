@@ -379,6 +379,7 @@ def _all_saved(tree: str, ctx) -> None:
     deadline = time.monotonic() + WALK_S
     for here, folders, files in _walk(tree, deadline):
         _need(here == tree or not any(name.casefold() == ".git" for name in folders + files))
+        _need(not ("HEAD" in files and "objects" in folders))  # a bare repository
     admin = _git(tree, "rev-parse", "--path-format=absolute", "--git-dir").rstrip("\n")
     _need(not any(os.path.lexists(os.path.join(admin, name))
                   for name in ("rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD", "BISECT_LOG")))

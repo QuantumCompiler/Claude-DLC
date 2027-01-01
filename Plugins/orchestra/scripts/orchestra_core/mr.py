@@ -192,14 +192,19 @@ def plain_merge(command: str, cwd) -> dict | None:
             elif word.startswith("--match-head-commit="):
                 out["match_head"] = word.split("=", 1)[1]
         return out
-    paths = [w for w in words[2:] if "/merge" in w]
-    named = _API_ENDPOINT.fullmatch(paths[0]) if words[1] == "api" and len(paths) == 1 else None
-    if not named:
+    # the merge path is the endpoint itself, and only flags that set the method or a field follow it
+    named = _API_ENDPOINT.fullmatch(words[2]) if words[1] == "api" else None
+    rest = words[3:]
+    if not named or len(rest) % 2 or not all(flag in _API_FLAGS and "/merge" not in value
+                                             for flag, value in zip(rest[::2], rest[1::2])):
         return None
     out["repo"] = named[1]
     return out
 
 
+_API_FLAGS = {"-X", "--method", "-f", "--raw-field", "-F", "--field"}
+_GH = re.compile(r"(?<![\w.-])(?:gh|glab)(?![\w-])")
+_MERGE_WORD = re.compile(r"(?<![\w-])merge(?![\w-])")
 _MENTIONS = re.compile(
     r"(?<![\w.-])(?:pr|mr)\s+(?:-[^\s;&|()]+(?:\s+[^\s;&|()-][^\s;&|()]*)?\s+)*?(?:merge(?![\w-])|\$)"
     r"|\b(?:gh|glab)\s+\$\S+\s+merge(?![\w-])"
@@ -218,9 +223,11 @@ _BUILT_WORDS = re.compile(
 
 
 def mentions_merge(command: str) -> bool:
-    """Whether the command's text, quotes, backslashes and redirections aside, names a pull request merge anywhere, or
-    builds the words of a gh or glab command."""
+    """Whether the command's text, quotes and backslashes aside, names a pull request merge anywhere: the words gh (or
+    glab) and merge both stand in it, whatever is between them, or it builds the words of a gh or glab command."""
     text = re.sub(r"[\"'\\]", "", command.replace("\\\n", ""))
+    if _GH.search(text) and _MERGE_WORD.search(text):
+        return True
     return any(_MENTIONS.search(one) or _BUILT_WORDS.search(one)
                for one in (text, _REDIRECTION.sub(" ", text)))
 
