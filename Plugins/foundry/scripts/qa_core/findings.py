@@ -50,6 +50,13 @@ def no_way_out(target) -> str:
     return f'there is no way out of the screen reached by {how}'
 
 
+def element_named(sel: dict) -> str:
+    """The element a selector names, in words: `the element with label "Save" and type "Button"`."""
+    said = ' and '.join(f'{"identifier" if key == "id" else key} {json.dumps(sel[key], ensure_ascii=False)}'
+                        for key in sorted(sel, key=lambda k: (k != 'label', k != 'id', k)))
+    return f'the element with {said}'
+
+
 NUMERIC = re.compile(r'[$€£¥+−-]?[0-9]+(?:[.,:/–—−-][0-9]+)*[%+]?')  # a number or a range, with no space
 
 
@@ -210,8 +217,9 @@ class Findings:
         joined whatever screen it was on, and `screens` names them when there are several."""
         joined = {}
         for found in self._found.values():
-            # where an unlabelled button is, is all that tells it from the next one: those numbers stay
-            what = found['what'] if 'nth' in found else plain(found['what'])
+            # where an unlabelled button is, or the name a plan gives a covered element, may be all that tells it
+            # from the next one: those numbers stay
+            what = found['what'] if 'nth' in found or found['kind'] == 'covered' else plain(found['what'])
             key = found['kind'], found['status'], what
             item = joined.get(key)
             if item is None:
@@ -307,7 +315,7 @@ class Findings:
             sel = obs.get('visible') or obs.get('value')
             if sel and all(verdict.match(r, sel)[0] == 'covered' for r in last):
                 self.add('covered', 'Medium', 'suspected', self.namer(last[-1]['elements']),
-                         f'{json.dumps(sel, ensure_ascii=False)} is in the tree but cannot be seen or hit',
+                         f'{element_named(sel)} is in the tree but cannot be seen or hit',
                          'in the last two reads', screenshot)
 
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.55.4
+
+- A QA finding for an element that cannot be seen or hit names it in words, no longer as JSON. Elements whose names differ only in a number are listed apart.
+
 ## 0.55.3
 
 - The app no longer opens as a blank page after an install. The next time you load it, a server still running the old version shows "Starting the new version…" for a moment and restarts itself, at the same address.
