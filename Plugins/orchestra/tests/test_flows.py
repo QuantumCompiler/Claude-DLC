@@ -23,8 +23,9 @@ from orchestra_core import appdata, flows, ledger, routines, runner, views  # no
 from orchestra_core import playbook as pb  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 
-from test_build import make_repo  # noqa: E402
+from test_build import git, make_repo  # noqa: E402
 from test_ledger import record, write_jsonl  # noqa: E402
+from test_qagate import PASS, FakeQa  # noqa: E402
 
 HEAD = 'kind = "flow"\n'
 SKILL = "---\nname: writer\napplies: writing files\n---\n## Rules\n- Write what the input asks.\n"
@@ -859,6 +860,66 @@ class BuildStepTest(FlowCase):
         node = self.node(state, "build")
         self.assertEqual(node["status"], "fail")
         self.assertTrue(node["note"])
+
+    def qa_build(self, step_input: str, inputs: dict | None = None, gate: str = "foundry qa") -> tuple[dict, FakeQa]:
+        """Run a flow whose one implementation step has QA in its gate, with a made-up ticket 7. The agent and QA are
+        stand-ins: no model runs and the real qa.py is never started."""
+        ticket = self.repo / "docs" / "queue" / "tickets" / "7.md"
+        ticket.parent.mkdir(parents=True)
+        ticket.write_text("# Seven\n\n## Acceptance criteria\n\n- Sampler has a clamp option.\n")
+        (self.repo / "j.md").write_text("# Job\n\nAdd clamp.\n")
+        for args in (("config", "user.email", "t@example.invalid"), ("config", "user.name", "t"), ("add", "-A"),
+                     ("commit", "-qm", "ticket")):
+            git(self.repo, *args)
+        self.routine("clamp", 'check = ["grep -q clamp Sources/Sampler.swift"]\ninventory = "skip"\n'
+                              + (f'review_gate = "{gate}"\n' if gate else ""))
+        self.routine("ship", flow_of(f'id = "build"\nrun = "clamp"\ninput = {{ {step_input} }}'))
+        qa = FakeQa(PASS)
+
+        def agent(agent, prompt, cwd, model, log_path):
+            if log_path.stem.endswith("review"):
+                return "VERDICT: pass\nISSUES:\nnone", "h-review"
+            (Path(cwd) / "Sources" / "Sampler.swift").write_text("struct Sampler { var clamp = false }\n")
+            return "FILES:\n- Sources/Sampler.swift: added clamp", "h-draft"
+
+        state = self.run_flow("ship", inputs, drive_fn=functools.partial(runner.drive, agent_fn=agent, qa_fn=qa,
+                                                                         spent_fn=lambda st: Decimal(0)))
+        return state, qa
+
+    def given_ticket(self, qa: FakeQa) -> str:
+        self.assertEqual(len(qa.calls), 1)
+        argv = qa.calls[0][0]
+        return argv[argv.index("--ticket") + 1]
+
+    def test_a_ticket_given_as_the_job_reaches_qa(self):
+        state, qa = self.qa_build('job = "docs/queue/tickets/7.md", files = "Sources/Sampler.swift"')
+        self.assertEqual(state["status"], "pass", flows.report_text(state))
+        self.assertEqual(Path(self.given_ticket(qa)),(self.repo / "docs" / "queue" / "tickets" / "7.md").resolve())
+
+    def test_a_steps_ticket_input_reaches_qa_and_is_not_part_of_the_job(self):
+        state, qa = self.qa_build('job = "j.md", ticket = "7", files = "Sources/Sampler.swift"')
+        self.assertEqual(state["status"], "pass", flows.report_text(state))
+        self.assertEqual(self.given_ticket(qa), "7")
+        self.assertEqual(list(flows.flow_dir(self.data, state["run_id"]).glob("job-*.md")), [])
+
+    def test_a_flows_ticket_input_reaches_qa(self):
+        state, qa = self.qa_build('job = "j.md", files = "Sources/Sampler.swift"', {"ticket": "7"})
+        self.assertEqual(state["status"], "pass", flows.report_text(state))
+        self.assertEqual(self.given_ticket(qa), "7")
+
+    def test_a_step_with_no_ticket_says_why_and_runs_no_qa(self):
+        state, qa = self.qa_build('job = "j.md", files = "Sources/Sampler.swift"')
+        node = self.node(state, "build")
+        self.assertEqual(node["status"], "fail")
+        self.assertIn("Give --ticket", node["note"])
+        self.assertEqual(qa.calls, [])
+
+    def test_a_routine_without_qa_is_given_no_ticket(self):
+        state, qa = self.qa_build('job = "docs/queue/tickets/7.md", files = "Sources/Sampler.swift"',
+                                  {"ticket": "7"}, gate="")
+        self.assertEqual(state["status"], "pass", flows.report_text(state))
+        self.assertNotIn("qa", pb.load(self.data, self.node(state, "build")["child"]["session"]))
+        self.assertEqual(qa.calls, [])
 
     def test_a_build_that_cannot_start_fails_with_the_reason(self):
         self.routine("clamp", 'check = ["true"]\n')
