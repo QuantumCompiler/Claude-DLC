@@ -20,7 +20,9 @@ verify: passes only if a saved result of the pull request's newest head, merged 
 It reads no commit status and posts nothing.
 
 install: fast-forwards the main checkout's branch main to origin's, and leaves uncommitted, untracked and submodule
-changes as they are. It then runs clean-branches, whose outcome never changes install's exit code.
+changes as they are. When the fast-forward added or changed a file under Plugins/*/agents/, one line says that open
+Claude sessions need a reload to know the new agent types. It then runs clean-branches. Neither of the two changes
+install's exit code.
 
 clean-branches: deletes, here and on origin, each branch whose work is finished: its tip is in origin's main, or a pull
 request from this repository into main was merged at exactly that tip. It keeps main, the branch at HEAD, a branch some worktree
@@ -966,6 +968,17 @@ def snapshot(top: Path) -> dict:
     return found
 
 
+def note_agent_changes(top: Path, old: str, new: str) -> None:
+    """One line when old -> new added or changed an agent file. It never changes install's exit code."""
+    try:
+        if git_out(top, "diff", "--name-only", "--no-renames", "--diff-filter=AMT", old, new, "--",
+                   ":(glob)Plugins/*/agents/**").strip():
+            print("agent types were added or changed: reload open Claude sessions so they know them")
+    except (Exception, KeyboardInterrupt) as exc:
+        with contextlib.suppress(Exception):
+            print(f"agent types: not checked: {' '.join(str(exc).split()) or type(exc).__name__}")
+
+
 # After installing, finished branches are cleaned (clean-branches).
 def cmd_install(args) -> int:
     repo = Path(args.repo).resolve() if args.repo else Path(__file__).resolve().parents[1]
@@ -993,6 +1006,8 @@ def cmd_install(args) -> int:
     if done.returncode:
         raise Refused(f"main cannot be fast-forwarded, nothing was changed: {done.stderr.strip()}")
     print(f"already up to date at {new[:12]}" if new == old else f"main: {old[:12]} -> {new[:12]}")
+    if new != old:
+        note_agent_changes(top, old, new)
     clean_after_install(top, args.orchestra_data)
     return 0
 
