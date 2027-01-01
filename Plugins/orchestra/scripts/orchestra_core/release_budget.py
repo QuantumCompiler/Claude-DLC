@@ -33,7 +33,7 @@ from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 
-from . import approvals, autonomous, ledger, project_key
+from . import approvals, autonomous, ledger, project_key, timebox
 
 SLACK = 60  # seconds a file's time may lag behind a call written to it
 MOST_SECONDS = 45  # reading for longer ends the count as unfinished; what was read is kept, the next check goes on
@@ -342,7 +342,8 @@ def _read_session(held: dict, session: str, files: list, since: float, rates: di
 
 
 def _count(data_dir, project, held: dict, since: float) -> None:
-    deadline = time.monotonic() + MOST_SECONDS
+    rest = timebox.left()  # in a gate, the call's one limit holds too
+    deadline = time.monotonic() + (MOST_SECONDS if rest is None else min(MOST_SECONDS, rest))
     common, roots = _roots(project)
     key = autonomous._who(project)[0]
     names = list(dict.fromkeys(_folder_name(root) for root in roots))

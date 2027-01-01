@@ -238,6 +238,7 @@ def _take_approval(ctx, ident: str) -> bool:
     with log.locked(ctx.data_dir) as (entries, add):
         grant = _usable_grant(entries, ctx, ident)
         if grant:
+            _sibling("timebox").used_yes()
             used = add({"kind": "use", "grant": grant["n"], "id": ident, "scope": grant["scope"],
                         "group": grant.get("group"), "session": ctx.session, "project": str(ctx.project)})
             _sibling("notices").add(f"yes-used:{used['n']}", f"Orchestra: allowed gate call {ident} by your yes of "
@@ -390,8 +391,8 @@ def _repo_root(path: Path) -> Path | None:
 def _project_git(folder: Path, *args) -> bytes:
     """What Git prints when run in `folder` with no GIT_* variable set; raises when it fails or takes too long."""
     env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
-    return subprocess.run(["git", "-C", str(folder), *args], capture_output=True, timeout=10, env=env,
-                          check=True).stdout
+    return _sibling("timebox").run(["git", "-C", str(folder), *args], capture_output=True, timeout=10, env=env,
+                                   check=True).stdout
 
 
 def _pointer(path: Path, prefix: str = "") -> str:
@@ -560,8 +561,8 @@ def _session_began(ctx) -> float | None:
 
 
 def _git_says(folder: str, *args) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-C", folder, *args], capture_output=True, text=True, timeout=20,
-                          env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})
+    return _sibling("timebox").run(["git", "-C", folder, *args], capture_output=True, text=True, timeout=20,
+                                   env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})
 
 
 def _own_worktree(top: str, ctx) -> bool:
@@ -1896,7 +1897,24 @@ def stop_decision(event: dict, ctx) -> Decision | None:
 
 
 def check(event: dict, ctx) -> Decision:
-    """Run every built gate on one tool call, record what they decided, and return the strongest decision."""
+    """Run every built gate on one tool call, record what they decided, and return the strongest decision. The checks
+    have one time limit; when one did not finish, a call that would go ahead asks instead."""
+    box = _sibling("timebox")
+    with box.within(box.FILE_LIMIT_S if event["tool"] in EDIT_TOOLS else box.LIMIT_S):
+        found = _check(event, ctx)
+        # a yes used on this call stands: asking again would spend it and ask without end
+        if found.action in ("ask", "deny") or not box.missed() or box.said_yes() \
+                or event["tool"] in NEVER_BLOCK | _WAKES:
+            return found
+        late = Decision("ask", "Orchestra's checks did not finish within their time limit", "conductor",
+                        ["run it", "do not run it"], "config", _ident("time", json.dumps(event, sort_keys=True)))
+        if _take_approval(ctx, late.id):
+            late = Decision("allow", f"{late.reason} (approved)", late.notify, [], late.gate, late.id)
+        record(late, event, ctx)
+        return late
+
+
+def _check(event: dict, ctx) -> Decision:
     if event["tool"] == "AskUserQuestion" and _prefilled(event.get("input")):
         decision = Decision("deny", "an AskUserQuestion call may not carry answers or annotations: only the user "
                             "answers a question; ask again without them", "conductor", [], "config",

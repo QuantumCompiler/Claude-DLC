@@ -633,6 +633,8 @@ Where the app refuses to start a session, you are asked for that one start and t
 
 `autonomous status | plan | on [--stops spending,merging|none] [--limit 50] | off | tick <stop> | untick <stop> | limit <dollars> | release [show] | release start --name <name> | stop | resume | stopped | choice list | choice read | aside add --file <json> | aside list | aside clear --name <ticket> | waiting | report`. The mode is kept in Orchestra's record of your yeses in the data folder, not in the project. Worktrees of one repository share it; a separate clone of it is only ever held more tightly until you turn it on there. If that record cannot be trusted, every stop is held until you turn the mode on or off again.
 
+**A time limit for the gate's checks.** The checks for one call have 50 seconds together, and 6 for a file edit. A call whose checks do not finish in that asks, or stays blocked where that is what you set.
+
 ## Switch one part off
 
 `digest.enabled` and `gatekeeper.enabled` (both `true` by default) turn Digest or Gatekeeper off on their own, in `<data folder>/settings.json` or `<project>/.claude/orchestra.json`. `/orchestra:info status` shows every threshold in force and where it comes from. All settings, with their reasons, are in [config/settings.default.json](config/settings.default.json). The measured result is in [REPORT.md](REPORT.md).
