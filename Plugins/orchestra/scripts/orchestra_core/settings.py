@@ -555,26 +555,17 @@ def accept_project_override(data_dir: Path, project_dir: Path, key: str) -> Path
     gate = key in ("enabled", "personas.owns_mode", DRAFTER_MODE, *STANDING) or key.startswith("gates.")
     if not gate or key not in defaults or key == ACCEPTED_KEY:
         raise SettingsError(f"{key} is not a gate setting a project can override")
-    current = _load_overrides(path, defaults)
     entry = f"{project_key(project_dir)}:{key}"
-    accepted = list(current.get(ACCEPTED_KEY, []))
-    if entry not in accepted:
-        accepted.append(entry)
-    current[ACCEPTED_KEY] = accepted
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(current, indent=2) + "\n")
-    tmp.replace(path)
-    return path
+    return _write_accepted(data_dir, project_dir, lambda had: had if entry in had else [*had, entry])
 
 
-def _write_accepted(data_dir: Path, accepted: list) -> Path:
+def _write_accepted(data_dir: Path, project_dir: Path, change) -> Path:
+    """`change` takes the accepted list and gives the new one."""
+    from . import confirm  # late: it reads this module
+
     path = data_dir / USER_SETTINGS_NAME
-    current = _load_overrides(path, load_defaults())
-    current[ACCEPTED_KEY] = accepted
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(current, indent=2) + "\n")
-    tmp.replace(path)
+    confirm.write(data_dir, project_dir, path,
+                  lambda current: {**current, ACCEPTED_KEY: change(list(current.get(ACCEPTED_KEY, [])))})
     return path
 
 
@@ -584,39 +575,31 @@ def accept_overrides(data_dir: Path, project_dir: Path, keys: list) -> Path:
     for key in keys:
         if key == ACCEPTED_KEY or key not in pending:
             raise SettingsError(f"{key} is not waiting for your yes in this project")
-    accepted = list(_load_overrides(data_dir / USER_SETTINGS_NAME, load_defaults()).get(ACCEPTED_KEY, []))
-    for key in keys:
-        entry = f"{project_key(project_dir)}:{key}"
-        if entry not in accepted:
-            accepted.append(entry)
-    return _write_accepted(data_dir, accepted)
+    entries = [f"{project_key(project_dir)}:{key}" for key in keys]
+    return _write_accepted(data_dir, project_dir,
+                           lambda had: list(dict.fromkeys([*had, *entries])))
 
 
 def revoke_overrides(data_dir: Path, project_dir: Path, keys: list) -> Path:
     """Take back the user's yes to project overrides."""
     gone = {f"{project_key(project_dir)}:{key}" for key in keys}
-    accepted = list(_load_overrides(data_dir / USER_SETTINGS_NAME, load_defaults()).get(ACCEPTED_KEY, []))
-    return _write_accepted(data_dir, [entry for entry in accepted if entry not in gone])
+    return _write_accepted(data_dir, project_dir, lambda had: [entry for entry in had if entry not in gone])
 
 
 def save(data_dir: Path, project_dir: Path | None, scope: str, values: dict, resets: list) -> Path:
     """Write typed values into one scope's file and drop the reset keys, all or nothing."""
     path = _scope_path(data_dir, project_dir, scope)
     defaults = load_defaults()
-    current = _load_overrides(path, defaults)
     for key in [*values, *resets]:
         if key not in defaults:
             raise SettingsError(f"{key} is not an Orchestra setting")
         if key in READONLY:
             raise SettingsError(f"{key} is informational: change the model in the agent's file instead")
     parsed = {key: parse_value(key, text) for key, text in values.items()}
-    for key in resets:
-        current.pop(key, None)
-    current.update(parsed)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(current, indent=2) + "\n")
-    tmp.replace(path)
+    from . import confirm  # late: it reads this module
+
+    confirm.write(data_dir, project_dir, path,
+                  lambda current: {**{k: v for k, v in current.items() if k not in resets}, **parsed})
     changed = {**{k: json.dumps(v) for k, v in parsed.items()}, **{k: "its default" for k in resets}}
     changed = {k: v for k, v in changed.items() if k in ("enabled", "app.phone_stop") or k.startswith("gates.")}
     if changed:

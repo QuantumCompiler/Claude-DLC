@@ -1,9 +1,10 @@
 """Stop everything from the phone, the phone page's one button: ticket 135."""
 
 import unittest
+from unittest import mock
 
 import test_autonomous_page as base  # puts scripts/ on the path; the module, so its tests are not run again here
-from orchestra_core import approvals, gates, phone, settings as cfg, stop_all
+from orchestra_core import approvals, confirm, gates, phone, settings as cfg, stop_all
 
 KEY = "app.phone_stop"
 STOP = "/api/autonomous/stop"
@@ -105,6 +106,16 @@ class On(PhoneCase):
     def test_it_cannot_change_anything(self):
         self.refused("/api/settings", "/api/hide", "/api/autonomous/read", "/api/flavor/add", "/api/models/dismiss",
                      "/api/models/undo")
+
+    def test_it_cannot_loosen_a_gate_or_be_asked_to_confirm(self):
+        port, headers = self.phone()
+        before = self.files()
+        with mock.patch.object(confirm, "ask", return_value=True) as ask:
+            for path, body in (("/api/settings", {"scope": "user", "set": {"gates.mr.mode": "off"}}),
+                               ("/api/gates/accept", {"keys": ["gates.mr.mode"]})):
+                self.assertEqual(self.press(port, headers, body, path)[0], 403, path)
+        ask.assert_not_called()
+        self.assertEqual(self.files(), before)
 
     def test_what_it_sends_changes_nothing_about_the_stop(self):
         port, headers = self.phone()

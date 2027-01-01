@@ -12,6 +12,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "tests"))
+import confirm_yes  # noqa: E402
 import orchestra  # noqa: E402
 from orchestra_core import playbook as pb  # noqa: E402
 from orchestra_core import routines  # noqa: E402
@@ -104,6 +105,9 @@ class Base(unittest.TestCase):
         (d / "routines" / "item.toml").write_text(ROUTINE)
         (d / "routines" / "releases.toml").write_text(CONDUCT)
         (self.repo / "ticket.md").write_text(TICKET)
+        yes = confirm_yes.yes()
+        yes.start()
+        self.addCleanup(yes.stop)
 
     def start(self, *argv):
         return pb.start_build(self.data, "s1", self.repo, list(argv), SETTINGS)

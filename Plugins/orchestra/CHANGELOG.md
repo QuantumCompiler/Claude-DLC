@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.141.5
+
+- Gate settings now ask you to confirm.
+
 ## 0.141.4
 
 - `/orchestra:info addresses` prints the phone's addresses alone, without the code, for the Atlas Library's Orchestra card.

@@ -301,6 +301,11 @@ export function Settings() {
       adopt(d.settings.find(r => r.key === 'display.unit')?.value, d.settings.find(r => r.key === 'display.period')?.value) // the headers' switch follows what was saved
       setStatus({ text: `Saved ${plural(n)} ${scope === 'user' ? 'for all projects.' : 'for this project.'}`, kind: 'ok' })
     }, (e: Error) => {
+      // not confirmed: show the saved values again
+      if (e.message.includes('nothing changed')) {
+        discard()
+        get<Described>('api/settings').then(setDescribed, () => {})
+      }
       setStatus({ text: 'Not saved: ' + e.message, kind: 'bad' })
     }).finally(() => setSaving(false))
   }
@@ -374,8 +379,9 @@ export function Settings() {
     )
   }
 
-  const barStatus: { text: string; kind: 'neutral' | 'ok' | 'bad' } | null =
-    status ?? (count ? { text: `${plural(count)}, not saved`, kind: 'neutral' } : null)
+  const barStatus: { text: string; kind: 'neutral' | 'ok' | 'bad' } | null = saving
+    ? { text: 'Saving. Loosening a gate waits for Touch ID on the Mac…', kind: 'neutral' }
+    : status ?? (count ? { text: `${plural(count)}, not saved`, kind: 'neutral' } : null)
   const scopeOptions = [{ value: 'user', label: 'All projects' }, ...(described?.scopes.project ? [{ value: 'project', label: thisProject }] : [])]
   const buckets = GROUPS.map(() => [] as Row[])
   described?.settings.forEach(r => { buckets[GROUPS.findIndex(g => g.test(r.key))].push(r) })

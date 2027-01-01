@@ -16,6 +16,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+import confirm_yes  # noqa: E402
 import hook  # noqa: E402
 import orchestra  # noqa: E402
 from orchestra_core import conduct, gates, nest, nest_tree, notices, personas, provenance, titles  # noqa: E402
@@ -52,6 +53,9 @@ class NestCase(unittest.TestCase):
         patch = mock.patch.dict(os.environ, {"ORCHESTRA": "", "ORCHESTRA_GATES": "", "CLAUDE_HUB_DIR": ""})
         patch.start()
         self.addCleanup(patch.stop)
+        yes = confirm_yes.yes()
+        yes.start()
+        self.addCleanup(yes.stop)
 
     def settings(self, **values):
         cfg.save(self.data, self.repo, "user", {f"nest.{k}": str(v) for k, v in values.items()}, [])

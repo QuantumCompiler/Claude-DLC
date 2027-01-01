@@ -18,6 +18,7 @@ from orchestra_core import flows, personas, routines  # noqa: E402
 from orchestra_core import playbook as pb  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 
+import confirm_yes  # noqa: E402
 from test_build import SETTINGS, git, make_repo  # noqa: E402
 
 ITEM = 'description = "Made up."\ncheck = ["true"]\n'
@@ -347,7 +348,8 @@ class RulesTest(OwnsCase):
         loaded = cfg.load(self.data, self.repo, environ={})
         self.assertEqual(loaded["values"][KEY], "enforce")
         self.assertIn(KEY, loaded["pending"])
-        cfg.accept_overrides(self.data, self.repo, [KEY])
+        with confirm_yes.yes():
+            cfg.accept_overrides(self.data, self.repo, [KEY])
         self.assertEqual(cfg.load(self.data, self.repo, environ={})["values"][KEY], "off")
 
 
