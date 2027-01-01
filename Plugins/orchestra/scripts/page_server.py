@@ -44,6 +44,7 @@ from orchestra_core import address  # noqa: E402
 from orchestra_core import home_icon, phone_plugins, phone_port, qr  # noqa: E402
 from orchestra_core import autonomous_page, stop_all  # noqa: E402
 from orchestra_core import nest_tree  # noqa: E402
+from orchestra_core import page_fresh  # noqa: E402
 from orchestra_core import plugin_page  # noqa: E402
 from orchestra_core import project_key as pkey  # noqa: E402
 from orchestra_core import provenance  # noqa: E402
@@ -138,17 +139,19 @@ def log_failure(data_dir: Path) -> None:
 
 def make_handler(token: str, page: str, port_box: list, data_dir: Path, project: Path | None, seen: list,
                  hosts: list | None = None, attempts=None, assets: Path | None = None, preview: bool = False,
-                 plugins: bool = False, app_refusal: str = '', owner: str = '', stop=None, keeper: list | None = None):
+                 plugins: bool = False, app_refusal: str = '', owner: str = '', stop=None, keeper: list | None = None,
+                 fresh=None, renew=None, used_links: set | None = None):
     """With `hosts`, the handler is the phone's: it answers to those names, signs in by code, and only reads, except
     for Stop everything while app.phone_stop is on. Of the other plugins it reads what phone_plugins lists.
     `assets` is the folder /assets/<name> files are read from (the page's own assets/ folder). `plugins`: a preview
     that shows the other plugins' apps too, forwarding reads only. `owner` is the session the server is for, and
     `stop` ends it when a newer server takes its address. `keeper` holds the server's phone_port.Keeper once there is
-    one."""
+    one. `fresh` (page_fresh.Fresh) is asked at each load of the page; `renew(script)` restarts an out-of-date
+    server."""
     remote = hosts is not None
     closed = preview and not plugins
     nonces: deque = deque(maxlen=64)  # given out by /srv/hello, each good for one call
-    used_links: set = set()
+    used_links = set() if used_links is None else used_links  # the caller's, to hand on at a restart
     # A framed plugin page is loaded by its address, which must not carry the lasting key: it gets this one, which
     # opens only /p/ and lasts as long as this server.
     frame_key = secrets.token_urlsafe(24)
@@ -183,6 +186,8 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._sign_in_page('Too many wrong codes. Wait five minutes.', 429)
             if answer == 'wrong':
                 return self._sign_in_page('That code is not right.', 403)
+            if self._held():
+                return None
             # The cookie alone opens nothing: the page's key is handed over here, once, and kept by the page.
             self.set_cookie = (f"orchestra={phone.sign_in_cookie(data_dir)}; Max-Age={phone.SIGNED_IN_S}; Path=/; "
                                "HttpOnly; SameSite=Strict")
@@ -235,11 +240,27 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._json(200, {'version': keeper[0].version})
             return self._json(403, {'error': 'forbidden'})
 
+        def _held(self) -> bool:
+            """For a load of the page by someone let in: True when the server is out of date and a holding page (no
+            key in it) was sent instead. The restart, when the new copy is ready, comes after the whole answer."""
+            if fresh is None or renew is None:
+                return False
+            state, script = fresh.look()
+            if state == 'current':
+                return False
+            self._send(200, page_fresh.HOLDING, 'text/html; charset=utf-8', page_fresh.HOLDING_POLICY)
+            if state == 'restart':
+                self.wfile.flush()
+                renew(script)
+            return True
+
         def _home(self, path: str):
             """The page, at /orchestra. A link from address.link_url (/?k=…) gets it with the key, which the page
             keeps; without one it comes with none and uses the kept key. / without a link goes to /orchestra."""
             if not self.local_host(port_box[0]):
                 return self._json(403, {'error': 'forbidden'})
+            if self._held():  # before the link is read: it is not spent, and works after the restart
+                return None
             given = (parse_qs(urlparse(self.path).query).get('k') or [''])[0]
             linked = bool(given) and address.link_ok(given, port_box[0], token, used_links)
             if path == '/' and not linked:
@@ -541,6 +562,8 @@ def make_handler(token: str, page: str, port_box: list, data_dir: Path, project:
                 return self._json(403, {'error': 'forbidden'})
             seen[0] = time.monotonic()
             if path == '/':  # the phone's
+                if self._held():
+                    return None
                 return self._send(200, self._page(), 'text/html; charset=utf-8')
             if path == '/api/link' and not remote:  # a fresh address that opens the page once
                 return self._json(200, {'url': address.link_url(port_box[0], token)})
@@ -889,8 +912,11 @@ def main(argv=None) -> int:
         return 1
     if not os.environ.get('CLAUDE_PLUGIN_DATA'):  # where ledger.load_rates looks for found models
         os.environ['CLAUDE_PLUGIN_DATA'] = str(data_dir)
+    again_port = os.environ.pop(page_fresh.AGAIN, None)  # set when this process restarted itself
+    used_links = page_fresh.handed_links(os.environ.pop(page_fresh.SPENT, None))
     page = Path(a.page).read_text()
     assets = Path(a.page).resolve().parent / 'assets'
+    fresh = page_fresh.Fresh(Path(a.page), page, page_fresh.version())
     lasting = None
     if a.preview is None:
         try:
@@ -906,20 +932,35 @@ def main(argv=None) -> int:
     port_box, seen = [0], [time.monotonic()]
     box: list = []
     keeper: list = []
+    again: list = []  # set by renew(): the page_server.py this process becomes once it has stopped serving
+    once = threading.Lock()
+
+    def renew(script):
+        with once:
+            if again:
+                return
+            again.append(str(script))
+        threading.Thread(target=box[0].shutdown, daemon=True).start()
+
     handler = make_handler(
         token, page, port_box, data_dir, Path(a.project) if a.project else None, seen, assets=assets,
         preview=a.preview is not None, plugins=a.plugins,
-        app_refusal=provenance.app_refusal() or '', owner=a.owner, stop=lambda: box[0].shutdown(), keeper=keeper)
+        app_refusal=provenance.app_refusal() or '', owner=a.owner, stop=lambda: box[0].shutdown(), keeper=keeper,
+        fresh=fresh, renew=renew, used_links=used_links)
     if lasting:
-        server, fixed = address.bind(lasting['port'], token, a.owner, handler, gone=a.gone)
+        server = page_fresh.same_port(again_port, lasting['port'], handler)
+        fixed = False
+        if server is None:
+            server, fixed = address.bind(lasting['port'], token, a.owner, handler, gone=a.gone)
     else:
         server, fixed = ThreadingHTTPServer(('127.0.0.1', a.preview), handler), False
     box.append(server)
     server.daemon_threads = True
     port_box[0] = server.server_address[1]
     home = f'http://127.0.0.1:{port_box[0]}{address.HOME}'
-    print(json.dumps({'port': port_box[0], 'token': token, 'fixed': fixed, 'home': home, 'pid': os.getpid(),
-                      'url': address.link_url(port_box[0], token) if lasting else home}), flush=True)
+    if again_port is None:  # a restarted server says nothing: the line holds the key, and was read the first time
+        print(json.dumps({'port': port_box[0], 'token': token, 'fixed': fixed, 'home': home, 'pid': os.getpid(),
+                          'url': address.link_url(port_box[0], token) if lasting else home}), flush=True)
 
     project = Path(a.project) if a.project else None
     if a.preview is None:
@@ -932,7 +973,7 @@ def main(argv=None) -> int:
     keeper.append(phone_port.Keeper(
         data_dir, token, phone_port.own_version(), port_box[0], lan,
         lambda p: ThreadingHTTPServer(('0.0.0.0', p), make_handler(
-            token, page, [p], data_dir, project, [0.0], phone.names(), attempts, assets))))
+            token, page, [p], data_dir, project, [0.0], phone.names(), attempts, assets, fresh=fresh, renew=renew))))
 
     def phone_listener():
         """Opens or closes it as the setting says. Another session may hold the port: a newer version gets it from an
@@ -960,6 +1001,11 @@ def main(argv=None) -> int:
         server.server_close()
         if lan.server is not None:
             lan.server.server_close()
+    if again:  # an out-of-date server: the same process, pid, stdout, port and key, on the new code
+        os.environ[page_fresh.AGAIN] = str(port_box[0])
+        os.environ[page_fresh.SPENT] = page_fresh.links_to_hand(used_links)
+        args = list(sys.argv[1:] if argv is None else argv)
+        os.execv(sys.executable, [sys.executable, again[0], *args])
     return 0
 
 
