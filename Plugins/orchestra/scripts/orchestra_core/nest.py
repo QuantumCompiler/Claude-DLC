@@ -1632,6 +1632,12 @@ class Nest:
                         if d["id"] == args.replace and d["state"] == "open" and _agent(d)), None)
             if old is None:
                 raise NestError(f"job {job['id']} has no open agent record {args.replace}")
+        activity = f"{store.plugin}:{old['activity'] if old else args.activity or job['activity']}"
+        tools = drafter.activity_tools(activity)
+        if tools:  # before anything is dropped or recorded
+            raise NestError(f"{activity} has extra tools ({', '.join(tools)}), which a drafting agent cannot be given: "
+                            "do that part yourself, or draft the job with nest.drafting \"sessions\"")
+        if old is not None:
             if os.path.normpath(args.area.strip("/") or ".") != old["folder"]:
                 raise NestError(f"--replace keeps the folder of {old['id']}: use --area {old['folder']}")
             head = self._held(store, jobs, job, old)
