@@ -181,3 +181,16 @@ What the trial and its release turned up: agents learn how to avoid needless sto
 state: shipped
 
 The gate asks when its check cannot finish (170).
+
+## QA Tester 1.0
+
+state: open
+
+Foundry QA as a tester, with no ticket: you say "test my app", and Claude uses it in a simulator the way a person would and reports what is broken (docs/foundry-qa-tester-plan.md). The tester itself (171), then its trial on the sample app with planted bugs (172).
+
+## QA Tester 1.1
+
+state: open
+later: yes
+
+After 1.0, in this order: the first run on one of the user's apps (173), sizes and harder input (174), starting it from the Foundry app (175), keeping a found problem as a test (176).
