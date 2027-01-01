@@ -7,8 +7,10 @@ for every session that is not a Drafter, it prints nothing, and the app's own pe
 environment variable switches it off. It does not load Orchestra's settings.
 
 A drafting agent (agent type orchestra:drafter) has its own rules, which fail closed: Read, Grep and Glob, and Edit and
-Write only inside the area `nest place` bound to that agent (orchestra_core/agent_bind.py). No other agent, a playbook's
-stage agents apart, may edit or name in a command a worktree so bound.
+Write only inside the area `nest place` bound to that agent (orchestra_core/agent_bind.py). A Workflow's drafting agent
+cannot be placed first: the gate binds it at its first Edit or Write, from the pending record `nest draft --workflow`
+left for this session, or refuses. No other agent, a playbook's stage agents apart, may edit or name in a command a
+worktree so bound.
 
 A header with `bench-cap` or `bench-run` makes a bench Drafter, which is also refused every tool once its run nears the
 cap, and reads and searches outside its area.
@@ -523,6 +525,69 @@ def _deny(text: str) -> int:
         return 2
 
 
+_BIND_SECONDS = 6  # for all of git while binding: a hook that runs out of time (10 seconds) refuses nothing
+
+
+def _git_says(root: str, deadline: float, *args) -> str:
+    """One git command's output in `root`; raises when it fails or the time is up."""
+    import subprocess
+
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    done = subprocess.run(["git", "--no-optional-locks", "-C", root, *args], capture_output=True, env=env,
+                          stdin=subprocess.DEVNULL, timeout=max(0.1, deadline - time.monotonic()), check=True)
+    return done.stdout.decode("utf-8", "surrogateescape")
+
+
+def _bind_workflow(data: str, agent: str, session: str, root: str, meta):
+    """(the binding made for a Workflow's agent at its first edit, None), or (None, why there is none). Its prompt
+    names a record `nest draft --workflow` left pending for this session; its worktree is new and clean; and one record
+    binds one agent."""
+    from orchestra_core import agent_bind
+
+    prompt = agent_bind.workflow_prompt(meta)
+    if prompt is None:
+        return None, "its first prompt cannot be read as a Workflow agent's"
+    lines = prompt.split("\n")
+    if not (len(lines) > 1 and lines[0] == SENTINEL and lines[1].startswith("job: ")
+            and (len(lines) == 2 or not lines[2])):
+        return None, "its prompt does not start with the header `nest draft --workflow` printed"
+    record = lines[1][len("job: "):]
+    entry = agent_bind.pending(data, session, record)
+    if entry is None:
+        return None, "no record of this session is pending under the name its prompt gives"
+    if not all(rule in prompt for rule in entry["rules"]):
+        return None, "its prompt lacks a paragraph of nest.agent_rules"
+    main = entry["main"]
+    if (os.path.realpath(main) != main or root == main
+            or os.path.dirname(root) != os.path.join(main, ".claude", "worktrees")):
+        return None, "its worktree is not one of the repository's under .claude/worktrees"
+    deadline = time.monotonic() + _BIND_SECONDS
+    top, common, head = _git_says(root, deadline, "rev-parse", "--path-format=absolute", "--show-toplevel",
+                                  "--git-common-dir", "HEAD").split("\n")[:3]
+    if os.path.realpath(top) != root or os.path.realpath(os.path.dirname(common)) != main:
+        return None, "its worktree is not one of the repository's under .claude/worktrees"
+    if head != entry["start"]:
+        return None, "its worktree is not at the commit its record starts from"
+    if _git_says(root, deadline, "status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=none"):
+        return None, "its worktree already holds changes"
+    area = os.path.realpath(os.path.join(root, entry["folder"]))
+    if not (os.path.isdir(area) and _within(area, root) and _area(area) == area):
+        return None, "its record's folder cannot be a file area"
+    if any(one["root"] == root for one in agent_bind.every(data)):
+        return None, "its worktree is another drafting agent's"
+    if agent_bind.claims(data, session, entry["job"]) >= agent_bind.MOST_WORKFLOW:
+        return None, f"{agent_bind.MOST_WORKFLOW} agents of this job already have a file area"
+    if not agent_bind.claim(data, session, record, entry["job"], agent):
+        return None, "another agent has already taken its record"
+    binding = {"record": record, "agent_id": agent, "session_id": session, "root": root, "area": area,
+               "rules": entry["rules"], "workflow": True}
+    agent_bind.write(data, binding)
+    if agent_bind.pending(data, session, record) is None:  # dropped while it was being bound
+        agent_bind.remove(data, agent)
+        return None, "its record was dropped"
+    return binding, None
+
+
 def _agent_problem(payload: dict):
     """Why a call of a drafting agent is refused; None when it may be made. Anything missing or unreadable: no edit."""
     from orchestra_core import agent_bind
@@ -551,9 +616,15 @@ def _agent_problem(payload: dict):
     path = tool_input.get("file_path")
     binding = agent_bind.read(data, agent)
     if binding is None:
-        if (tool == "Write" and path == os.path.join(cwd, agent_bind.MARKER) and not os.path.islink(path)):
+        meta = agent_bind.meta_of(payload.get("transcript_path"), agent)
+        if meta is not None and agent_bind.of_workflow(meta):  # it cannot be placed first: bound at this call
+            binding, why = _bind_workflow(data, agent, session, root, meta)
+            if why:
+                return why
+        elif tool == "Write" and path == os.path.join(cwd, agent_bind.MARKER) and not os.path.islink(path):
             return None
-        return "this job has no file area yet, so no file may be edited"
+        else:
+            return "this job has no file area yet, so no file may be edited"
     area = binding["area"]
     if binding["session_id"] != session or binding["root"] != root or _area(area) != area or not _within(area, root):
         return "the agent's file area is not for this session and worktree"

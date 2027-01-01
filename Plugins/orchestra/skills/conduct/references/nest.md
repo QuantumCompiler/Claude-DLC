@@ -52,7 +52,15 @@ In the desktop app, keep its task list (`mcp__ccd_turn__update_plan`) for the us
 
 The default. No Drafter sessions, no spares, no `hand-over`. Every action takes `--plugin <plugin>`, one about a job takes `--job <job>`, and where parts of a job are open together, `--record <id>` chooses one. Never start, keep or hand over a Drafter session. One the app still has, at work on a job, is finished with `confirm`, `diff`, `check` and `accept`; where it cannot go on, `drop` it and draft the job with an agent. `nest.keep_drafters` and `nest.standing_drafters` say nothing to you. What "Drafting with sessions" says about a conducted release, a user's word, `.claude` files, paused jobs, generated pages, added jobs, approvals, questions, tickets and `done-elsewhere` holds for agents too.
 
-**How many.** One agent for a normal job; a few when its parts are different folders. Do not use a Workflow to draft.
+**How many.** One agent for a normal job; a few single agents when its parts are different folders. Use no Workflow to draft unless the user turned `nest.workflows` on (off by default; `status` shows it, and your brief says when it is on).
+
+**A Workflow**, only with `nest.workflows` on (a large job that splits well, into folders that do not overlap; at most 10 `orchestra:drafter` agents):
+
+1. Make the base branch as for one agent. A Workflow's worktrees start from the main checkout's `HEAD`, so the base must be at that commit; `draft --workflow` refuses otherwise. Then draft with single agents: never move the main checkout.
+2. For each part, `draft --workflow --job <job> --area <folder> --from <base> --check "<command>"`, at most 10 open for a job. Draft them all before you start the Workflow. `nest.parallel_drafters` does not limit these.
+3. Call Workflow once. For each part it makes the call `draft` printed under `call`, with `prompt` being the printed `prompt` as it stands followed by the part's task, what done looks like, its folder and the user's words, quoted unchanged. Use no schema, no other agent type and no other writing agent. There is no "ready" message and no `SendMessage`: Orchestra's gate gives each agent its folder at its first edit, and refuses one whose prompt, worktree or record does not match.
+4. When the Workflow has ended, for each part: `place --job <job> --record <id>` (no `--agent-id`), `confirm`, then `diff`, `check`, `accept` and commit as for one agent. A part no agent edited says so: `drop` it, or `draft --replace` it. Until a part is placed, do not commit in its worktree.
+5. A round: a Workflow agent cannot be continued. Commit what its worktree holds with `git -C`, then `draft --replace <id>` (without `--workflow`) gives it to a single agent.
 
 **A job you do yourself** (with agents or with sessions): run `own --plugin <plugin> --job <job>` before you start it, so that the status page and the progress box show it as being written by you and not as waiting. It records that and the time, gives no permission and counts toward no limit; `next` does not hand it out again. Close it with `done-elsewhere` (the pull request in `--text`) once its work is merged. `drop` or `park` gives it back. When you have written nothing for a while it is shown as quiet.
 

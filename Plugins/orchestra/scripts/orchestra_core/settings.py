@@ -85,6 +85,7 @@ CHOICES = {
     **{f"nest.{role}_family": ("haiku", "sonnet", "opus", "fable") for role in ("conductor", "lead", "drafter")},
     "nest.drafter_permission_mode": ("acceptEdits", "default", "bypassPermissions"),
     "nest.drafting": ("agents", "sessions"),
+    "nest.workflows": ("off", "on"),
     "personas.owns_mode": ("off", "warn", "enforce"),  # loosest first
     "conduct.pr_per": ("release", "job"),
 }
@@ -132,6 +133,8 @@ def _loosens(key: str, base, value) -> bool:
         return value is False and base is True
     if key == DRAFTER_MODE:
         return value == "bypassPermissions" and base != value
+    if key == WORKFLOWS:
+        return value == "on" and base != value
     if key.endswith(".notify") and key in CHOICES:
         return value == "none" and base != "none"
     if key.endswith(".mode") and key in CHOICES:
@@ -401,6 +404,8 @@ def resolve_data_dir(explicit: str | None = None) -> Path:
 RUN_LIMITS = ("playbook.max_usd", "playbook.confirm_step_up", "personas.owns_mode")
 # Likewise outside gates.*: a project file that turns bypass on for Drafters waits for the user's yes.
 DRAFTER_MODE = "nest.drafter_permission_mode"
+# Likewise: a project file that lets a Lead draft with a Workflow waits for the user's yes.
+WORKFLOWS = "nest.workflows"
 # Paragraphs every drafting agent's prompt holds: a project file's are added to yours.
 AGENT_RULES = "nest.agent_rules"
 
@@ -410,7 +415,7 @@ AGENT_RULES = "nest.agent_rules"
 def _pending(settings: dict, project_dir: Path, key: str, value) -> bool:
     if key == ACCEPTED_KEY:
         return True
-    if key not in ("enabled", DRAFTER_MODE, *RUN_LIMITS, *STANDING) and not key.startswith("gates."):
+    if key not in ("enabled", DRAFTER_MODE, WORKFLOWS, *RUN_LIMITS, *STANDING) and not key.startswith("gates."):
         return False
     if f"{project_key(project_dir)}:{key}" in settings.get(ACCEPTED_KEY, []):
         return False
@@ -565,7 +570,7 @@ def accept_project_override(data_dir: Path, project_dir: Path, key: str) -> Path
     """Record the user's yes to one project override, in the user's own file."""
     path = data_dir / USER_SETTINGS_NAME
     defaults = load_defaults()
-    gate = key in ("enabled", "personas.owns_mode", DRAFTER_MODE, *STANDING) or key.startswith("gates.")
+    gate = key in ("enabled", "personas.owns_mode", DRAFTER_MODE, WORKFLOWS, *STANDING) or key.startswith("gates.")
     if not gate or key not in defaults or key == ACCEPTED_KEY:
         raise SettingsError(f"{key} is not a gate setting a project can override")
     entry = f"{project_key(project_dir)}:{key}"
