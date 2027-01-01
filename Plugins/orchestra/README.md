@@ -635,7 +635,7 @@ Where the app refuses to start a session, you are asked for that one start and t
 
 **A time limit for the gate's checks.** The checks for one call have 50 seconds together, and 6 for a file edit. A call whose checks do not finish in that asks, or stays blocked where that is what you set.
 
-**When its files cannot load.** If a file of Orchestra's own is missing or damaged (a half-finished update, a merge conflict where the plugin runs from a checkout), the gates cannot check anything: each call goes on, with a warning that says so. Repair or update the files; any session can. If the plugin itself is what is in the way, you can turn it off in a terminal with `claude plugin disable orchestra` and then restart open sessions (that they need a restart is assumed, not tested). Any other failure of a check stops the call and asks.
+**When its files cannot load.** If a file of Orchestra's own is missing or damaged (a half-finished update, a merge conflict where the plugin runs from a checkout), the gates cannot check everything, or anything: a check that can still be made still stops what it would stop, and every other call goes on, with a warning that says so. Repair or update the files; any session can. If the plugin itself is what is in the way, you can turn it off in a terminal with `claude plugin disable orchestra` and then restart open sessions (that they need a restart is assumed, not tested). Any other failure of a check stops the call and asks.
 
 ## Switch one part off
 

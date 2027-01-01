@@ -28,25 +28,29 @@ if __name__ == "__main__" and pycheck.too_old():  # before any import that needs
 # The plugin's own files that a check cannot be made without.
 NEEDED = ("approvals", "autonomous", "compact", "drafter", "gates", "harmless", "layers", "notices", "project_key",
           "proven", "provenance", "settings", "stop_all", "stops", "timebox")
-NOT_LOADED = (ImportError, SyntaxError, OSError, ValueError)  # a file that is missing or damaged
-
-
-def _carry_on(exc: BaseException) -> None:
-    """pre-gate's answer when the plugin's own files cannot be loaded: no decision, so the call goes on as it would
-    without the gates, and the user and the session are both told."""
+def _carry_on(exc: BaseException, printed: str = "", judged: bool = False) -> None:
+    """pre-gate's answer when the plugin's own files cannot all be loaded: what could still be judged stands,
+    anything else goes on as it would without the gates, and the user and the session are both told."""
     if any(os.environ.get(name, "").strip().lower() == "off" for name in ("ORCHESTRA_GATES", "ORCHESTRA")):
+        sys.stdout.write(printed)
         return
-    text = (f"WARNING: Orchestra could not load its own files ({type(exc).__name__}: {str(exc)[:160]}), so NOTHING "
-            "IS BEING CHECKED: this call was not looked at by any gate. Repair or update the plugin's files; see "
+    text = (f"WARNING: Orchestra could not load all of its own files ({type(exc).__name__}: {str(exc)[:160]}), so "
+            f"{'NOT EVERYTHING' if judged else 'NOTHING'} IS BEING CHECKED. Repair or update the plugin's files; see "
             "Orchestra's README, \"When its files cannot load\".")
-    print(json.dumps({"systemMessage": text,
-                      "hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": text}}))
+    try:
+        out = json.loads(printed) if printed.strip() else {}
+    except ValueError:
+        out = {}
+    out["systemMessage"] = "\n".join(t for t in (out.get("systemMessage"), text) if t)
+    specific = out.setdefault("hookSpecificOutput", {"hookEventName": "PreToolUse"})
+    specific["additionalContext"] = "\n\n".join(t for t in (specific.get("additionalContext"), text) if t)
+    print(json.dumps(out))
 
 
 try:
     from orchestra_core import approvals, notices  # noqa: E402
     from orchestra_core import settings as cfg  # noqa: E402
-except NOT_LOADED as exc:
+except Exception as exc:
     if __name__ != "__main__" or sys.argv[1:2] != ["pre-gate"]:
         raise
     _carry_on(exc)
@@ -1183,6 +1187,22 @@ def _gate_failed(payload: dict, ctx: Ctx | None, exc: Exception) -> str | None:
     return out.getvalue()
 
 
+def _judge_without_all_files(broken: BaseException) -> None:
+    """A file of the plugin's own did not load. The call is still judged as far as the rest allows, and a stop that
+    comes of that is kept; the failure itself never stops it."""
+    buffer, judged = io.StringIO(), False
+    try:
+        payload = json.load(sys.stdin)
+        with contextlib.redirect_stdout(buffer):
+            ctx = Ctx(payload, True)
+            ctx.incomplete = True  # no check answers "ask" merely because it could not be made
+            HANDLERS["pre-gate"](ctx)
+        judged = True
+    except BaseException:
+        _log_failure("pre-gate")
+    _carry_on(broken, buffer.getvalue() if judged else "", judged)
+
+
 def main() -> int:
     kind = sys.argv[1] if len(sys.argv) > 1 else ""
     started = time.perf_counter()
@@ -1190,9 +1210,9 @@ def main() -> int:
     if kind == "pre-gate":
         try:
             _load_needed()
-        except NOT_LOADED as exc:
+        except Exception as exc:
             _log_failure(kind)
-            _carry_on(exc)
+            _judge_without_all_files(exc)
             return 0
     try:
         payload = json.load(sys.stdin)

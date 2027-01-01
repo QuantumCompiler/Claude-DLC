@@ -13,13 +13,18 @@ from test_gate_errors import Base
 
 class OwnFiles(Base):
     def copy(self):
-        to = self.base / "plugin"
+        to = self.base / f"plugin{len(list(self.base.glob('plugin*')))}-{self.id().rsplit('.', 1)[-1]}"
+        while to.exists():
+            to = to.with_name(to.name + "x")
         for part in ("scripts", "config"):
             shutil.copytree(ROOT / part, to / part, ignore=shutil.ignore_patterns("__pycache__"))
         return to
 
     def call(self, plugin, command, **env):
-        payload = {"session_id": "s1", "cwd": str(self.repo), "tool_name": "Bash", "tool_input": {"command": command}}
+        return self.run_hook(plugin, {"session_id": "s1", "cwd": str(self.repo), "tool_name": "Bash",
+                                      "tool_input": {"command": command}}, **env)
+
+    def run_hook(self, plugin, payload, **env):
         full = {**__import__("os").environ, "CLAUDE_PLUGIN_DATA": str(self.data),
                 "CLAUDE_PROJECT_DIR": str(self.repo), **env}
         ran = subprocess.run([sys.executable, str(plugin / "scripts" / "hook.py"), "pre-gate"], env=full,
@@ -31,8 +36,8 @@ class OwnFiles(Base):
         for _ in range(2):  # the warning is on every such call, not only the first
             out = self.call(plugin, "npm publish")
             self.assertNotIn("permissionDecision", out.get("hookSpecificOutput", {}))
-            self.assertIn("NOTHING IS BEING CHECKED", out["systemMessage"])
-            self.assertIn("NOTHING IS BEING CHECKED", out["hookSpecificOutput"]["additionalContext"])
+            self.assertIn("BEING CHECKED", out["systemMessage"])
+            self.assertIn("BEING CHECKED", out["hookSpecificOutput"]["additionalContext"])
 
     def stops(self, out):
         self.assertEqual(out.get("hookSpecificOutput", {}).get("permissionDecision"), "deny", out)
@@ -58,6 +63,30 @@ class OwnFiles(Base):
                 (plugin / "scripts" / "orchestra_core" / f"{name}.py").unlink()
                 self.carries_on(plugin)
                 shutil.rmtree(plugin)
+
+    def test_what_can_still_be_judged_still_stops(self):
+        for name in ("harmless", "proven"):
+            with self.subTest(name):
+                plugin = self.copy()
+                (plugin / "scripts" / "orchestra_core" / f"{name}.py").unlink()
+                question = {"question": "Go?", "header": "Go", "options": [{"label": "Yes"}, {"label": "No"}]}
+                payload = {"session_id": "s1", "cwd": str(self.repo), "tool_name": "AskUserQuestion",
+                           "tool_input": {"questions": [question], "answers": {"Go?": "Yes"}}}  # answers of its own
+                out = self.run_hook(plugin, payload)
+                self.stops(out)
+                self.assertIn("NOT EVERYTHING IS BEING CHECKED", out["systemMessage"])
+
+    def test_any_error_while_loading_warns(self):
+        plugin = self.copy()
+        path = plugin / "scripts" / "orchestra_core" / "gates.py"
+        path.write_text(path.read_text() + "\nraise NameError('half written')\n")
+        self.carries_on(plugin)
+
+    def test_a_release_that_cannot_be_read_adds_no_ask(self):
+        self.terminal("on")
+        plugin = self.copy()
+        (plugin / "scripts" / "orchestra_core" / "autonomous.py").unlink()
+        self.carries_on(plugin)
 
     def test_switched_off_says_nothing(self):
         plugin = self.copy()

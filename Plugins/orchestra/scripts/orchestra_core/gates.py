@@ -1304,6 +1304,8 @@ def mr(event: dict, ctx) -> Decision:
         what = f"{type(exc).__name__}: {str(exc)[:200]}"
         if merged is not None:  # the release reading failed: what the merge check decided is kept
             _sibling("notices").add("failed:release", f"Orchestra's release check failed ({what}).")
+            if getattr(ctx, "incomplete", False):  # files of the plugin's own did not load: that alone adds no ask
+                return merged
             return _release_unread(merged, event, what, ctx)
         try:
             looks = _sibling("mr").classify(str(event["input"].get("command", "")))
