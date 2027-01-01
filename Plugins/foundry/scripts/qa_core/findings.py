@@ -75,6 +75,59 @@ def screen_name(elements: list) -> str:
     return 'a screen with no heading'
 
 
+WIDE = 600  # points: a screen narrower than this, or higher than wide, is one screen
+
+
+def pane_title(pane: list) -> str | None:
+    """A pane's own title: its highest text, heading or plain."""
+    texts = [e for e in pane[1:] if e.get('type') in ('Heading', 'StaticText') and e.get('on_screen') and e.get('label')]
+    return str(min(texts, key=lambda e: e['frame']['y'])['label']) if texts else None
+
+
+def panes(elements: list) -> list:
+    """The two screens shown side by side (an open iPhone Duo), left then right, each `[root, its elements...]`; [] when
+    this is one screen. Told from the frames alone: a wide screen, a strip from top to bottom near its middle that
+    nothing crosses, and on each side a title of its own near the top, level with the other, at least one of them a
+    heading. A tab bar and its tabs, and groups, are of both."""
+    screen = elements[0].get('frame') if elements else None
+    if not screen or screen['width'] < WIDE or screen['width'] <= screen['height']:
+        return []
+    bars = [e['frame'] for e in elements if e.get('type') == 'Group' and e.get('label') == 'Tab Bar']
+
+    def middle(e, at, size):
+        return e['frame'][at] + e['frame'][size] / 2
+
+    def of_both(e):
+        return e.get('type') == 'Group' or e.get('type') == TAB and any(
+            b['x'] <= middle(e, 'x', 'width') <= b['x'] + b['width']
+            and b['y'] <= middle(e, 'y', 'height') <= b['y'] + b['height'] for b in bars)
+
+    spans = sorted((e['frame']['x'], e['frame']['x'] + e['frame']['width']) for e in elements[1:]
+                   if e.get('on_screen') and not of_both(e))
+    gaps, end = [], None
+    for left, right in spans:
+        if end is not None and left > end and 0.2 <= ((end + left) / 2 - screen['x']) / screen['width'] <= 0.8:
+            gaps.append((left - end, (end + left) / 2))
+        end = right if end is None else max(end, right)
+    if not gaps:
+        return []
+    cut = max(gaps)[1]
+    sides = [[elements[0]] + [e for e in elements[1:] if of_both(e) or (middle(e, 'x', 'width') < cut) == is_left]
+             for is_left in (True, False)]
+    titles = []
+    for side in sides:
+        name = pane_title(side)
+        if name is None:
+            return []
+        titles.append(min((e for e in side[1:] if str(e.get('label')) == name and e.get('on_screen')),
+                          key=lambda e: e['frame']['y']))
+    highest = [t['frame']['y'] - screen['y'] for t in titles]
+    if (max(highest) > 0.3 * screen['height'] or abs(highest[0] - highest[1]) > 80
+            or not any(t['type'] == 'Heading' for t in titles)):
+        return []
+    return sides
+
+
 def chosen(element: dict) -> bool:
     """Whether a tab or segment is the selected one."""
     return str(element.get('value')) in ('1', 'True')

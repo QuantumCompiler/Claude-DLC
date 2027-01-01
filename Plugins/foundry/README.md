@@ -438,6 +438,11 @@ Before the screens are revisited on other sizes and appearances, each tab and se
 looks like it buys, deletes, sends or signs out) and what it shows is revisited too, up to 12 more states. States with
 one title are named apart, by what is selected or by a number.
 
+**Two screens side by side.** On an open iPhone Duo an app may show the screen beside another one, such as its list. The
+screen is then known by its own title, and what is found in the other pane is listed under that pane's title. Two panes
+are told from the frames: a wide screen with an empty strip from top to bottom near its middle and a title on each side
+at about the same height, one of them a heading. The sample app shows it with `--config sample/qa/app/qa-two-panes.toml`.
+
 **The saved tests.** A good run saves the criteria that passed as one replay file a ticket, in Foundry's data folder.
 `qa tests` lists every one of a project (files saved by earlier versions too): the criteria saved and left out with
 why, the commit it was saved at and its last results.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.55.0
+
+- QA checks a screen an open iPhone Duo shows beside another: it is known by its own title, not the other pane's heading, and what is found in each pane is listed under that pane's title.
+
 ## 0.54.2
 
 - On an iPhone held on its side, the camera cutout no longer covers the menu.
