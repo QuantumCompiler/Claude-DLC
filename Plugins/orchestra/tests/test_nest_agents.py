@@ -202,6 +202,43 @@ class LifeTest(AgentCase):
         agent_bind.finished(self.data, "a1", LEAD)
         self.assertNotIn("interrupted,", self.nest("next", "--plugin", "foundry")[1])
 
+    def test_next_names_a_stopped_agent_at_once(self):
+        tree = self.placed()
+        agent_bind.finished(self.data, "a1", LEAD)  # an earlier turn ended; the stop itself marks nothing
+        log = self.session_dir / "subagents" / "agent-a1.jsonl"
+
+        def add(*records):
+            with log.open("a") as handle:
+                handle.write("".join(json.dumps(record) + "\n" for record in records))
+
+        def told():
+            return self.nest("next", "--plugin", "foundry")[1]
+
+        said = {"type": "assistant", "message": {"content": [{"type": "text", "text": "x" * 300_000}]}}
+        cut = {"type": "user", "interruptedBySystem": True,
+               "message": {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user]"}]}}
+        add(said, cut, {"type": "api-request"})  # longer than the tail that is read
+        self.assertIn(f"j1: interrupted, 0 changed files in {tree}", told())
+        add({"type": "user", "message": {"content": "Go on."}}, {"type": "api-request"})  # a SendMessage
+        self.assertNotIn("interrupted,", told())
+
+    def test_next_with_no_job_still_names_the_interrupted_agent(self):
+        tree = self.placed()
+        self.draft("j2", area="docs")
+        agent_bind.interrupted(self.data, LEAD)
+        out = self.nest("next", "--plugin", "foundry")[1]
+        self.assertIn(f"Interrupted: j1: interrupted, 0 changed files in {tree}", out)
+        self.assertIn("No next job", out)
+
+    def test_an_agent_with_no_changes_is_running_not_done(self):
+        self.placed()
+        jobs = self.ok("jobs", "--plugin", "foundry")
+        self.assertRegex(jobs, r"j1\s+running")
+        _, found = progress.for_session(self.data, self.repo, "foundry", LEAD)
+        # both jobs go by ticket 77; j1 is the running one, so it leads
+        self.assertEqual((found[0]["content"], found[0]["status"]), ("77: being written", "in_progress"))
+        self.assertNotIn("completed", [one["status"] for one in found])
+
     def test_replace_carries_the_commit_over(self):
         tree = self.placed()
         (tree / "src" / "a.py").write_text("A = 2\n")

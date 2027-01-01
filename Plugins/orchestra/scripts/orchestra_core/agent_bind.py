@@ -17,6 +17,8 @@ AGENT_TYPE = "orchestra:drafter"
 MARKER = ".orchestra-agent-ready"  # the file an agent writes first, so that its worktree is not removed
 _ID = re.compile(r"[A-Za-z0-9_-]{1,100}")
 _MOST = 4 * 1024 * 1024  # the most of a meta file or of a first prompt that is read
+_TAIL = 256 * 1024  # the most of a transcript's end that is read
+_CUT_OFF = "[Request interrupted by user"
 
 
 def valid_id(value) -> bool:
@@ -136,6 +138,34 @@ def first_prompt(meta: Path) -> str | None:
     except (OSError, ValueError, KeyError, TypeError):
         return None
     return content if isinstance(content, str) else None
+
+
+def stopped(log: Path) -> bool:
+    """Whether the agent's transcript ends cut off: its last "user" or "assistant" record is the app's "Request
+    interrupted by user". A stopped agent leaves no hook mark, so this is the only sign. Only the file's tail is read;
+    False when it cannot be read."""
+    try:
+        with open(log, "rb") as handle:
+            start = max(0, handle.seek(0, os.SEEK_END) - _TAIL)
+            handle.seek(start)
+            lines = handle.read().split(b"\n")
+    except OSError:
+        return False
+    for line in reversed(lines[1:] if start else lines):  # a tail that starts mid-file opens with half a line
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(record, dict) or record.get("type") not in ("user", "assistant"):
+            continue
+        message = record.get("message")
+        content = message.get("content") if isinstance(message, dict) else None
+        if isinstance(content, str):
+            content = [{"type": "text", "text": content}]
+        # the app's words go on when a tool call was cut off: "... by user for tool use]"
+        return record["type"] == "user" and isinstance(content, list) and any(
+            isinstance(part, dict) and str(part.get("text", "")).startswith(_CUT_OFF) for part in content)
+    return False
 
 
 def linked_worktree(root: str) -> bool:

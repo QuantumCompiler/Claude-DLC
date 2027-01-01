@@ -1363,7 +1363,8 @@ class Nest:
         return queue_tickets.unpublished(self.project, self.data_dir, jobs)
 
     def _interrupted(self, jobs: list) -> str:
-        """This Lead's agents that were cut off or have written nothing for 30 minutes, "" when there are none."""
+        """This Lead's agents that were stopped, cut off or have written nothing for 30 minutes, "" when there are
+        none."""
         own, found = _own_session(), []
         for job in jobs:
             for one in job["drafters"]:
@@ -1374,16 +1375,19 @@ class Nest:
                         binding = agent_bind.read(self.data_dir, one["agent_id"]) or {}
                     except (OSError, ValueError):
                         binding = {}
-                    if binding.get("finished"):
-                        continue
-                    if not binding.get("interrupted"):
-                        written = []
-                        for meta in agent_bind.metas(own, one["agent_id"]):
-                            try:
-                                written.append(agent_bind.log_of(meta).stat().st_mtime)
-                            except OSError:
-                                pass
-                        if written and time.time() - max(written) < INTERRUPTED_AFTER:
+                    written = []  # (when, transcript)
+                    for meta in agent_bind.metas(own, one["agent_id"]):
+                        log = agent_bind.log_of(meta)
+                        try:
+                            written.append((log.stat().st_mtime, log))
+                        except OSError:
+                            pass
+                    at, log = max(written) if written else (None, None)
+                    # a stop shows at once, whatever the hooks marked before it
+                    if not (log and agent_bind.stopped(log)):
+                        if binding.get("finished"):
+                            continue
+                        if not binding.get("interrupted") and log and time.time() - at < INTERRUPTED_AFTER:
                             continue
                 elif time.time() - one.get("drafted_at", 0) < INTERRUPTED_AFTER:
                     continue

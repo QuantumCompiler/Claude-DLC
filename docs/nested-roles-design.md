@@ -17,6 +17,9 @@ uses one agent, or a few when parts are different folders. Workflows are not use
 
 ## Verdict: works with changes
 
+*Replaced in Orchestra 0.142.0: Leads draft with agents (see the section above). Where this page says Drafters are nested
+sessions, it describes `nest.drafting` = `sessions`.*
+
 Drafters can be real sessions nested under their Lead. The Lead cannot be standing.
 
 **Haiku will save little.** A Drafter session starts at 78K tokens, close to the 100K line where Haiku's price rises
@@ -37,6 +40,8 @@ Control on). Drafters run one after another. What a plugin remembers moves to fi
 This rests on **observed behaviour of one app version, not a documented promise** (see "If the app changes").
 
 ## The user's decisions (2026-12-26)
+
+*The first decision below, nested Drafter sessions, was replaced in Orchestra 0.142.0 (see "Leads draft with agents").*
 
 - "I want the drafters to be nested under the leads, this is a non-negotiable." Real sidebar sessions. A hub list may
   be extra, never a replacement.
