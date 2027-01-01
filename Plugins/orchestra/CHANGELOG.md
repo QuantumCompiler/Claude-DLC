@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.145.5
+
+- The README's "Moving up to Sonnet" now says what `nest move-up` does: a Drafter session is kept and moved to the
+  Lead's model, and a drafting agent is replaced. It no longer names an option that does not exist.
+
 ## 0.145.4
 
 - In Autonomous Mode, four routine steps now run without asking, each only within its limit, even with its stop
