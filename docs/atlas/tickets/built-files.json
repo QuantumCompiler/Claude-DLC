@@ -1,10 +1,10 @@
 {
  "plugin": "0.7.8",
- "commit": "9ab4f3759ab398af45905a59eecc7ed6f663fb95",
- "sources": "f0cf39b378447cea310b3bd21ddd2db7c96e993eae1cb63e56ed1bd0a0a85558",
+ "commit": "e00ad7b9153a0a6f040241e8eed5d110a859b276",
+ "sources": "a28631ce9e2a6c23f87e003672611de348ca948b6d24e96e69812865d6825913",
  "summary": {
-  "closed": 155,
-  "total": 169,
+  "closed": 156,
+  "total": 170,
   "building": "Nested roles 1.0, Autonomous 1.0",
   "needs_you": 0
  },
@@ -40,6 +40,7 @@
   "tickets/product-1-1.json",
   "tickets/search.json",
   "tickets/small-fixes-1-0.json",
-  "tickets/small-fixes-1-1.json"
+  "tickets/small-fixes-1-1.json",
+  "tickets/small-fixes-1-2.json"
  ]
 }
