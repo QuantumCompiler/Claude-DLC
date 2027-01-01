@@ -23,6 +23,7 @@ from . import layers as layers_mod
 from . import settings as settings_mod
 
 TIMEOUT_S = 60
+NO_DIALOG = "ORCHESTRA_NO_DIALOG"  # set by the test runners; it can only make the answer no
 MAX_LINES = 6     # keys described; the rest are named
 MAX_ITEMS = 4     # items of a list shown
 ITEM_CHARS = 40
@@ -83,8 +84,19 @@ class Refused(settings_mod.SettingsError):
     """A change that needs a yes did not get one. Nothing was written."""
 
 
+if "unittest" in sys.modules:
+    os.environ[NO_DIALOG] = "1"  # so that programs a test starts ask nothing either
+
+
+def _under_test() -> bool:
+    """Inside a test run, or a program one started: nothing is asked there, and the answer is no."""
+    return "unittest" in sys.modules or bool(os.environ.get(NO_DIALOG))
+
+
 def _osascript(argv: list) -> subprocess.CompletedProcess:
     """The one place a program is started to ask. Tests patch this or `ask`."""
+    if _under_test():
+        raise OSError("nothing is asked during tests")
     return subprocess.run(argv, capture_output=True, text=True, timeout=TIMEOUT_S, stdin=subprocess.DEVNULL)
 
 
@@ -108,14 +120,19 @@ def _cut(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[:limit - 3] + "..."
 
 
-def message_for(lines: list) -> str:
+def name_words(folder) -> str:
+    """A project folder's short name."""
+    return _cut(_flat(Path(folder).resolve().name), NAME_CHARS)
+
+
+def message_for(lines: list, head: str = "loosen Orchestra gate settings:") -> str:
     """`lines` is (key, words) pairs. Every key is named, with or without its words."""
     # macOS puts "osascript is trying to" in front of this
     shown = [f"{_flat(key)}: {_flat(words)}" for key, words in lines[:MAX_LINES]]
     rest = lines[MAX_LINES:]
     if rest:
         shown.append(f"and {len(rest)} more: " + ", ".join(_flat(key) for key, _ in rest))
-    return "loosen Orchestra gate settings:\n" + "\n".join(shown)
+    return head + "\n" + "\n".join(shown)
 
 
 def _value_words(value) -> str:
@@ -261,6 +278,16 @@ def _one_dialog(data_dir: Path):
         yield
 
 
+@contextlib.contextmanager
+def confirmed(data_dir: Path, message: str, refused: str = REFUSED):
+    """Runs its body after a yes, one question at a time; raises Refused without one."""
+    data_dir.mkdir(parents=True, exist_ok=True)
+    with _one_dialog(data_dir):
+        if not ask(message):
+            raise Refused(refused)
+        yield
+
+
 def _usable(content, defaults: dict) -> dict:
     """The values that would be read from a file holding this: a dict, its bytes, or None for no file."""
     if isinstance(content, bytes):
@@ -303,9 +330,7 @@ def replace(data_dir: Path, project_dir: Path | None, path: Path, make) -> None:
         if not lines:
             _put(path, new)
             return
-    with _one_dialog(data_dir):
-        if not ask(message_for(lines)):
-            raise Refused(REFUSED)
+    with confirmed(data_dir, message_for(lines)):
         with _writing(data_dir):
             new, again = plan()
             if again != lines:

@@ -185,6 +185,7 @@ function ProjectCard({ project: p, remote }: { project: Project; remote: boolean
               : <p className={s.summary}>{p.turn_on.summary}</p>}
             <p className={s.dim}>It runs to the end of the release you start, then reports and stops. Only you can turn this on or change it. This page records no yes.</p>
             <Send words={p.turn_on} />
+            <p className={s.dim}>Your Mac then asks for Touch ID or your password, and the mode stays off while it waits.</p>
             <div className={s.row}><Button size="s" variant="quiet" onClick={() => setOpen(false)}>Close</Button></div>
           </div>
         )}
@@ -212,7 +213,7 @@ function ProjectCard({ project: p, remote }: { project: Project; remote: boolean
                 </div>
               ))}
             </div>
-            <p className={s.dim}>{p.on ? 'To change a stop or the limit, ask a session in this project.' : 'These are the stops it would start with. You can change them after.'}</p>
+            <p className={s.dim}>{p.on ? 'To change a stop or the limit, ask a session in this project. To untick a stop or raise the limit, your Mac also asks for Touch ID or your password.' : 'These are the stops it would start with. You can change them after.'}</p>
           </div>
         </CollapsibleSection>
         </div>
