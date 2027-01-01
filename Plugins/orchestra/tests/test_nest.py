@@ -56,6 +56,7 @@ class NestCase(unittest.TestCase):
         yes = confirm_yes.yes()
         yes.start()
         self.addCleanup(yes.stop)
+        self.settings()  # saved now, for the tests that never change a setting
 
     def settings(self, **values):
         values.setdefault("drafting", "sessions")  # these tests are of session Drafters; test_nest_agents of agents
