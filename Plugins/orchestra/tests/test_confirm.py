@@ -3,6 +3,7 @@
 import contextlib
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -12,6 +13,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
+import confirm_yes  # noqa: E402,F401 (programs started from here ask nothing)
 import orchestra  # noqa: E402
 from orchestra_core import confirm, controller, settings  # noqa: E402
 
@@ -320,9 +322,28 @@ class AskTest(unittest.TestCase):
                 self.assertFalse(self.run_ask(**how)[0])
 
     def test_the_program_is_given_a_time_limit(self):
-        with mock.patch.object(confirm.subprocess, "run") as run:
+        with mock.patch.object(confirm, "_under_test", return_value=False), \
+                mock.patch.object(confirm.subprocess, "run") as run:
             confirm._osascript(["x"])
         self.assertEqual(run.call_args[1]["timeout"], confirm.TIMEOUT_S)
+
+    def test_nothing_is_started_during_tests(self):
+        with mock.patch.object(confirm.sys, "platform", "darwin"), \
+                mock.patch.object(confirm.subprocess, "run") as run:
+            self.assertFalse(confirm.ask("x"))
+        run.assert_not_called()
+
+    def test_a_program_a_test_starts_knows_it(self):
+        plain = ("import os, sys; sys.path.insert(0, sys.argv[1]); import orchestra; "
+                 "from orchestra_core import confirm; "
+                 "print(confirm._under_test(), os.environ.get(confirm.NO_DIALOG))")
+        clean = {k: v for k, v in os.environ.items() if k != confirm.NO_DIALOG}
+        for code, env, said in ((plain, clean, "False None"), (plain, {**clean, "CI": "true"}, "False None"),
+                                (plain, {**clean, confirm.NO_DIALOG: "1"}, "True 1"),
+                                ("import unittest; " + plain, clean, "True 1")):
+            done = subprocess.run([sys.executable, "-c", code, str(ROOT / "scripts")], env=env, capture_output=True,
+                                  text=True, check=True)
+            self.assertEqual(done.stdout.strip(), said)
 
     def test_not_a_mac_is_no(self):
         with mock.patch.object(confirm.sys, "platform", "linux"), mock.patch.object(confirm, "_osascript") as run:

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.141.6
+
+- Turning Autonomous Mode on now asks you to confirm.
+
 ## 0.141.5
 
 - Gate settings now ask you to confirm.
