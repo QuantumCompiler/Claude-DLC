@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.10
+
+- `/atelier:create` now names the right folder for your own design format: `.claude/orchestra/skills/` in the project. A copy put in `.claude/orchestra/implementation-skills/`, as it said before, was never used; move it to `skills/`.
+
 ## 1.10.9
 
 - On an iPhone held on its side, the camera cutout no longer covers the menu. On a touch screen, tapping a field does not zoom the page.
