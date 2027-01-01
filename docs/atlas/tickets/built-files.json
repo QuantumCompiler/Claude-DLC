@@ -1,11 +1,11 @@
 {
- "plugin": "0.7.5",
- "commit": "72b13f571c835c085f46bdfdf3e01ed07957d91d",
- "sources": "a80b6f105c9a828f512401c4597083889beed9a9256bd8e190875a5be9d4cf3f",
+ "plugin": "0.7.8",
+ "commit": "6a2a06a4a77346d13003ecb288721d1a1e044162",
+ "sources": "c0633efbfdbb63f305bf05c301b2f1bb1f05d1ee10cd72ff85fa09b5c29a81eb",
  "summary": {
-  "closed": 131,
-  "total": 152,
-  "building": "Foundry Pentest 1.0",
+  "closed": 138,
+  "total": 155,
+  "building": "Nested roles 1.0, Autonomous 1.0",
   "needs_you": 0
  },
  "files": [

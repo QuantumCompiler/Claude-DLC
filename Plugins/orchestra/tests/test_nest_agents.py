@@ -10,7 +10,7 @@ from unittest import mock
 
 from test_nest import ROOT, NestCase, git  # noqa: E402 (test_nest puts scripts/ on the path)
 
-from orchestra_core import agent_bind, drafter, progress, stages  # noqa: E402
+from orchestra_core import agent_bind, claude_page, drafter, progress, stages  # noqa: E402
 from orchestra_core import settings as cfg  # noqa: E402
 
 LEAD = "lead-cli"
@@ -132,6 +132,81 @@ class DraftTest(AgentCase):
         role, found = progress.for_session(self.data, self.repo, "foundry", LEAD)
         self.assertEqual(role, "Lead")
         self.assertTrue(all("session" not in item for item in found), found)
+
+
+OLD = "local_11111111-1111-1111-1111-111111111111"
+
+
+class SessionLeftoverTest(AgentCase):
+    """Drafter sessions on record once a Lead drafts with agents."""
+
+    def session_drafter(self):
+        """j1's Drafter session, placed and confirmed, under the sessions way of working."""
+        self.settings(drafting="sessions")
+        made = self.draft()
+        self.add_tree(made)
+        self.mark(made["prompt"])
+        self.ok(*self.job("started", "j1", "--session-id", OLD, "--nested-under", "lead", "--lead", "lead"))
+        self.ok(*self.place())
+        self.ok(*self.job("confirm"))
+
+    def delete(self):
+        """What the app leaves of a deleted session."""
+        folder = self.base / "app" / "claude-code-sessions" / "a" / "b"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"deleted_{OLD[6:]}").write_text("1")
+
+    def record(self):
+        return json.loads(self.jobs_file().read_text().splitlines()[0])
+
+    def test_a_deleted_session_is_not_listed_as_open_or_waited_for(self):
+        self.session_drafter()
+        self.settings(drafting="agents")
+        self.delete()
+        self.assertIn("past (its session was deleted)", self.ok("jobs", "--plugin", "foundry"))
+        _, found = progress.for_session(self.data, self.repo, "foundry", LEAD)
+        self.assertTrue(all("session" not in item for item in found), found)
+        self.assertIn("77: waiting to be drafted", [item["content"] for item in found])
+        given = json.loads(self.ok("next", "--plugin", "foundry"))
+        self.assertEqual(given["id"], "j1")
+        self.assertIn("j1-d1", given["past_sessions"])
+        job = self.record()
+        self.assertEqual((job["state"], job["drafters"][0]["state"]), ("todo", "dropped"))
+        self.assertNotIn(OLD, self.ok("drafters", "--plugin", "foundry"))
+        self.assertIn("agent", self.draft())
+
+    def test_a_session_that_cannot_be_told_gone_stays(self):
+        self.session_drafter()
+        self.settings(drafting="agents")
+        self.nest("next", "--plugin", "foundry")
+        self.assertEqual(self.record()["drafters"][0]["state"], "open")
+
+    def test_keep_drafters_and_standing_drafters_say_nothing(self):
+        self.session_drafter()
+        self.settings(drafting="agents", keep_drafters="on", keep_drafters_strict="on", standing_drafters=3)
+        (self.area / "a.py").write_text("A = 2\n")
+        self.passed()
+        self.assertNotIn("left open", self.ok(*self.job("accept")))
+        git(self.tree, "commit", "-qam", "work")
+        git(self.repo, "merge", "-q", self.branch)
+        out = self.ok("drafters", "--plugin", "foundry")
+        self.assertEqual(json.loads(out.splitlines()[0]), [OLD])
+        self.assertNotIn("Keep:", out)
+        prompt = self.brief("j3")["prompt"]
+        self.assertIn("No Drafter sessions and no spares", prompt)
+        self.assertNotIn("spare with no job", prompt)
+
+
+class ResultTest(AgentCase):
+    def test_a_finished_job_says_how_it_ended(self):
+        tree = self.placed()
+        (tree / "src" / "a.py").write_text("A = 2\n")
+        self.passed()
+        self.ok(*self.job("accept", "j1", "--pr", "12"))
+        self.assertIn("Result: drafted by an agent and accepted, pull request 12", self.ok("jobs", "--plugin", "foundry"))
+        job = json.loads(self.jobs_file().read_text().splitlines()[0])
+        self.assertEqual(claude_page._result({**job, "pr": "https://example.com/o/r/pull/12"}),
+                         "drafted by an agent and accepted, pull request 12")
 
 
 class PlaceTest(AgentCase):

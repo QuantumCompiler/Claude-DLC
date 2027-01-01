@@ -258,6 +258,31 @@ def _agent(one: dict) -> bool:
     return one.get("kind") == "agent"
 
 
+def _lost(one: dict) -> bool:
+    """Whether an open Drafter record names a session the app has deleted: nothing waits for it. False whenever that
+    cannot be told."""
+    return not _agent(one) and one.get("state") == "open" and _app_gone(one.get("session"))
+
+
+def result_words(job: dict) -> str:
+    """How a finished job ended, in plain words, with its pull request or branch when one is recorded; "" for a job that
+    is not finished or records nothing of it."""
+    if job["state"] != "done":
+        return ""
+    if job.get("elsewhere"):
+        return f"done elsewhere: {job['elsewhere']}"
+    agents = [_agent(one) for one in job["drafters"] if one.get("state") == "accepted"]
+    if not agents:
+        return ""
+    if all(agents):
+        said = f"drafted by {'an agent' if len(agents) == 1 else 'agents'} and accepted"
+    else:
+        said = "drafted and accepted" if any(agents) else "drafted in a Drafter session and accepted"
+    if job.get("pr"):
+        return f"{said}, pull request {job['pr']}"
+    return f"{said}, branch {job['branch']}" if job.get("branch") else said
+
+
 def _current(job: dict, record: str | None = None) -> dict:
     """The job's open record called `record`; else its current Drafter: the last one that is neither accepted nor
     dropped. Parts of a job drafted by agents are open together, and then one is chosen by name."""
@@ -1426,9 +1451,12 @@ class Nest:
         store = self.store()
         jobs = store.load()
         self._tidy(jobs)
+        past = "; ".join(self._retire(store, jobs, jobs))
         stuck = self._interrupted(jobs)
 
         def say_stuck() -> None:
+            if past:
+                print(f"Past sessions: {past}")
             if stuck:
                 print(f"Interrupted: {stuck}")
 
@@ -1486,8 +1514,31 @@ class Nest:
             store.save(jobs)
         given = {key: job[key] for key in ("id", "task", "ticket", "name", "activity", "done") if key in job}
         print(json.dumps({**({"unpublished": unpublished} if unpublished else {}),
+                          **({"past_sessions": past} if past else {}),
                           **({"interrupted": stuck} if stuck else {}), **given}))
         return 0
+
+    def _retire(self, store: Store, jobs: list, members: list) -> list:
+        """Close the open records of `members` whose session the app has deleted, so that nothing waits for one: the
+        record stays, with its cost and branch, and its job waits again. A paused or stopped job is left. One line for
+        each."""
+        said = []
+        for job in members:
+            if job.get("paused") or job["state"] == "stopped":
+                continue
+            for one in job["drafters"]:
+                if not _lost(one):
+                    continue
+                self._close_mark(one)
+                one.update(uncounted=True, dropped_for="its session was deleted in the app")  # not a failed try
+                self._drop(job, one)
+                branch = f" (its branch {one['branch']} may hold work)" if one.get("branch") else ""
+                said.append(f"{job['id']}: {one['id']} is a past session, deleted in the app{branch}")
+        if said:
+            store.save(jobs)
+            for line in said:
+                store.note(f"{datetime.now(timezone.utc):%Y-%m-%d} {line}")
+        return said
 
     def _planned(self, store: Store, jobs: list, job: dict) -> dict:
         """What the job's next Drafter record is made from, once the job may have one. Nothing is written."""
@@ -1500,7 +1551,7 @@ class Nest:
         _require_unpaused(job)
         if _full(jobs, job, self.values["nest.batch_max_jobs"]):
             raise NestError(f"this Lead has taken {_taken(jobs)} jobs (nest.batch_max_jobs)")
-        opened = [d["id"] for j in jobs for d in j["drafters"] if d["state"] == "open"]
+        opened = [d["id"] for j in jobs for d in j["drafters"] if d["state"] == "open" and not _lost(d)]
         if len(opened) >= self.values["nest.parallel_drafters"]:
             raise NestError(f"{', '.join(opened)} is still open (nest.parallel_drafters "
                             f"{self.values['nest.parallel_drafters']}): accept or drop it first")
@@ -1568,6 +1619,7 @@ class Nest:
             return self._draft_agent()
         store = self.store()
         jobs, job = store.find(args.job)
+        self._retire(store, jobs, [job])
         planned = self._planned(store, jobs, job)
         self._require_starts_left()
         one, model = planned["record"], planned["model"]
@@ -1626,6 +1678,7 @@ class Nest:
             raise NestError("CLAUDE_CODE_SESSION_ID is not set, so an agent cannot be tied to this Lead")
         store = self.store()
         jobs, job = store.find(args.job)
+        self._retire(store, jobs, [job])
         old = head = None
         if getattr(args, "replace", None):
             old = next((d for d in job["drafters"]
@@ -1778,7 +1831,8 @@ class Nest:
         if not batch:
             raise NestError(f"no Lead of {store.plugin} has been briefed here")
         spares = store.spares()
-        waiting = [one["id"] for one in spares if one["state"] == "open" and one["batch"] == batch]
+        waiting = [one["id"] for one in spares
+                   if one["state"] == "open" and one["batch"] == batch and not _app_gone(one.get("session"))]
         most = self.values["nest.standing_drafters"]
         if len(waiting) >= most:
             raise NestError(f"{', '.join(waiting) or 'no spare'} is waiting (nest.standing_drafters {most})")
@@ -2107,7 +2161,11 @@ class Nest:
 
     def _strict(self) -> bool:
         """Whether a Drafter that has had a job takes no other."""
-        return bool(self.values["nest.keep_drafters"] and self.values["nest.keep_drafters_strict"])
+        return self._keeps() and bool(self.values["nest.keep_drafters_strict"])
+
+    def _keeps(self) -> bool:
+        """nest.keep_drafters, which says nothing to a Lead that drafts with agents."""
+        return not self._agents() and bool(self.values["nest.keep_drafters"])
 
     def _free_spare(self, store: Store, spares: list, batch: int, own: str | None) -> dict | None:
         """The first spare of this Lead that can be handed a job now, or None. One that is not started, or whose mark,
@@ -2472,7 +2530,7 @@ class Nest:
         elif self._strict():
             print("Its session is left open (nest.keep_drafters): do not archive or hand it over. A new job gets a new "
                   "Drafter, or a spare that has had none.")
-        elif self.values["nest.keep_drafters"]:
+        elif self._keeps():
             print("Its session is left open (nest.keep_drafters): do not archive it. It takes a later job (hand-over) "
                   "when no unused spare is left.")
         return 0
@@ -2543,9 +2601,11 @@ class Nest:
         store.note(f"{datetime.now(timezone.utc):%Y-%m-%d} {job['id']}: parked {one['id']}, its work on "
                    f"{one['branch']} at {commit[:12]}")
         self.take_figures([job])
+        then = (" Draft it with an agent." if self._agents() else
+                f" Session {one.get('session')} takes "
+                f"{'that job only (nest.keep_drafters)' if self._strict() else 'any next job'} (hand-over).")
         print(_printable(f"Parked: {one['id']}. Job {job['id']} is {job['state']}; its work is on {one['branch']}: "
-                         f"give it out again with --from {one['branch']}. Session {one.get('session')} takes "
-                         f"{'that job only (nest.keep_drafters)' if self._strict() else 'any next job'} (hand-over)."))
+                         f"give it out again with --from {one['branch']}.{then}"))
         return 0
 
     def restore(self) -> int:
@@ -2587,8 +2647,10 @@ class Nest:
             self._close_mark(one)
             one.update(restored=True, uncounted=True)
         store.save(jobs)
-        print(f"Restored: {', '.join(one['id'] for _, one in gone)}. Session {session} is free: it takes "
-              f"{'the job it had only (nest.keep_drafters)' if self._strict() else 'a next job'} (hand-over).")
+        then = ("Draft its job with an agent." if self._agents() else
+                f"Session {session} is free: it takes "
+                f"{'the job it had only (nest.keep_drafters)' if self._strict() else 'a next job'} (hand-over).")
+        print(f"Restored: {', '.join(one['id'] for _, one in gone)}. {then}")
         return 0
 
     def _require_restorable(self, one: dict, cli: str, folder) -> None:
@@ -2653,15 +2715,18 @@ class Nest:
         if not jobs:
             print("No jobs.")
         for job in jobs:
-            made = ", ".join(f"{d['id']} {d['state']}" + (f" {d['session']}" if d.get("session") else "")
+            made = ", ".join(f"{d['id']} {'past (its session was deleted)' if _lost(d) else d['state']}"
+                             + (f" {d['session']}" if d.get("session") else "")
                              + (f" agent (branch {d.get('branch', 'not placed')})" if _agent(d) else "")
                              for d in job["drafters"])
             state = _state_words(job)
             if job.get("parked"):
                 state += f" (parked, its work on {job['kept']['branch']})"
-            print(f"{job['id']}  {state}  {job.get('activity', '')}  Drafters: {made or 'none'}")
-        for one in unused_spares(self.data_dir, store.spares_file):
-            if one["state"] == "open" and one["batch"] == _batch(jobs):
+            result = "" if job.get("elsewhere") else result_words(job)  # the state says that one
+            print(f"{job['id']}  {state}  {job.get('activity', '')}  Drafters: {made or 'none'}"
+                  + (_printable(f"  Result: {result}") if result else ""))
+        for one in [] if self._agents() else unused_spares(self.data_dir, store.spares_file):
+            if one["state"] == "open" and one["batch"] == _batch(jobs) and not _app_gone(one.get("session")):
                 where = f" in {one['root']}" if one.get("root") else ""
                 print(f"Spare: {one['id']} {one.get('session') or 'not started'}{where}: no job yet")
         return 0
@@ -2699,7 +2764,8 @@ class Nest:
         worktree and branch. A session the app shows as archived or deleted is in neither: its folder may be another's
         now. The sessions that can take the next job are kept, as many as may work at once. With nest.keep_drafters
         none is offered. A spare with no job is kept while its batch is the latest, and offered once it is dropped or a
-        later Lead was briefed."""
+        later Lead was briefed. With nest.drafting "agents" no session is handed a job, so none is kept for a next job,
+        a spare included, and nest.keep_drafters keeps none."""
         store = self.store()
         jobs = store.load()
         batch = _batch(jobs)
@@ -2728,12 +2794,12 @@ class Nest:
             else:
                 mine = [one for job in jobs for one in job["drafters"] if one.get("session") == session]
                 last = max(mine, key=lambda d: d.get("handed", 0))
-                if self.values["nest.keep_drafters"]:
-                    keep.append((last, "nest.keep_drafters is on: Drafter sessions are left open"))
+                if self._keeps():
+                    keep.append((last,"nest.keep_drafters is on: Drafter sessions are left open"))
                     continue
                 archive.append(session)
                 root = last.get("root")  # as hand-over asks: all accepted, none closed, the worktree there
-                if all(_freed(d) for d in mine) and root and os.path.isdir(root):
+                if not self._agents() and all(_freed(d) for d in mine) and root and os.path.isdir(root):
                     free.append((max(d.get("accepted_at", 0) for d in mine), last))
         free.sort(key=lambda found: found[0], reverse=True)
         for _, last in free[:max(1, self.values["nest.parallel_drafters"])]:
@@ -2743,9 +2809,9 @@ class Nest:
             session = one.get("session")
             if not session or _app_state(session) in ("archived", "gone"):
                 continue
-            if self.values["nest.keep_drafters"] and (one["state"] == "dropped" or one["batch"] != batch):
+            if self._keeps() and (one["state"] == "dropped" or one["batch"] != batch):
                 keep.append((one, "nest.keep_drafters is on: Drafter sessions are left open"))
-            elif one["state"] == "open" and one["batch"] == batch:
+            elif not self._agents() and one["state"] == "open" and one["batch"] == batch:
                 keep.append((one, "a spare with no job yet: it takes a later one (hand-over)"))
             else:
                 archive.append(session)

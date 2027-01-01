@@ -150,7 +150,7 @@ Kept for later, with 1.0. After 1.0: prompt injection, hooks and gates and built
 
 state: open
 
-Three levels of sessions: the Conductor, a Lead per plugin for each release or job, and Drafter sessions under each Lead (docs/nested-roles-design.md). Build order: the Drafter gate (109), the Lead rules (110) and rounds (111), then the bench (112), then the hub tree (113) and the plugins' activity words (114). Ticket 115, a gate bug, is done. Until 109 to 111 ship, sessions work as they do today.
+The Conductor and a Lead per plugin are sessions; a Lead drafts with agents of its own (docs/nested-roles-design.md). Drafter sessions under each Lead were the first way and are still a setting (ticket 153). Build order: the Drafter gate (109), the Lead rules (110) and rounds (111), then the bench (112), then the hub tree (113) and the plugins' activity words (114). Ticket 115, a gate bug, is done. Until 109 to 111 ship, sessions work as they do today.
 
 ## Local checks 1.0
 

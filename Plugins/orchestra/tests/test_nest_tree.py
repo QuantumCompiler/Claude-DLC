@@ -77,6 +77,36 @@ class TreeTest(TreeCase):
         self.assertEqual(Decimal(lead["own"]["usd"]), self.cost(paths[1]))
         self.assertEqual([len(job["drafters"]) for job in lead["jobs"]], [1, 1])
 
+    def test_an_agent_shows_its_cost_and_is_counted_once(self):
+        paths = [self.transcript(s) for s in ("boss", "lead")]
+        log = self.transcript("lead/subagents/agent-a1")
+        log.with_name("agent-a1.meta.json").write_text("{}")
+        agent = {"id": "j1-d1", "state": "accepted", "kind": "agent", "agent_id": "a1", "lead_cli": "lead",
+                 "activity": "implement", "family": "sonnet"}
+        self.records({**self.record(), "drafters": [agent]})
+        found = self.found_tree()
+        self.assertEqual(Decimal(found["total"]["usd"]), self.cost(*paths))  # the Lead's holds the agent's
+        job = found["conductors"][0]["leads"][0]["jobs"][0]
+        self.assertEqual(job["result"], "drafted by an agent and accepted")
+        self.assertEqual((job["drafters"][0]["kind"], job["drafters"][0]["tokens"], job["tokens"]),
+                         ("agent", 4000, 4000))
+        self.assertEqual(found["levels"]["drafter"]["tokens"], 0)
+        self.assertEqual(found["total"]["tokens"], 3 * 4000)
+
+    def test_a_job_goes_by_its_name_and_an_agent_by_its_activity(self):
+        full = "Orchestra Drafter - A long name Coding"
+        agent = {"state": "accepted", "kind": "agent", "activity": "implement", "title": full}
+        self.records(
+            {**self.record("j1", name="Agents for large jobs", task="A screenful of task text"),
+             "drafters": [{**agent, "id": "j1-d1"}, {**agent, "id": "j1-d2", "attempt": 2},
+                          {**agent, "id": "j1-d3", "number": 2}]},
+            {**self.record("fix-tab-bar", task="More task text"),
+             "drafters": [{"id": "fix-tab-bar-d1", "state": "accepted", "cli": "d1", "title": full}]})
+        one, two = self.found_tree()["conductors"][0]["leads"][0]["jobs"]
+        self.assertEqual((one["title"], two["title"]), ("Agents for large jobs", "fix tab bar"))
+        self.assertEqual([row["title"] for row in one["drafters"]], ["Coding", "Coding (try 2)", "Coding 2"])
+        self.assertEqual(two["drafters"][0]["title"], full)  # a session's row keeps its title
+
     def test_an_unknown_model_has_no_dollars(self):
         for session in ("boss", "lead"):
             self.transcript(session)

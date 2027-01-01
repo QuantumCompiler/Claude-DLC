@@ -898,6 +898,28 @@ class InstallTest(Fixture):
         self.assertEqual(self.head(), new)
         self.assertIn("already up to date", self.install()[1])
 
+    def test_it_says_to_reload_after_a_new_agent_file(self):
+        self.advance_main({"Plugins/p/agents/a.md": "one\n"})
+        code, out, err = self.install()
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(out.count("reload open Claude sessions"), 1, out)
+        self.assertNotIn("reload", self.install()[1])
+
+    def test_it_says_to_reload_after_a_changed_agent_file(self):
+        self.advance_main({"Plugins/p/agents/a.md": "one\n"})
+        self.assertEqual(self.install()[0], 0)
+        self.advance_main({"Plugins/p/agents/a.md": "two\n"})
+        code, out, err = self.install()
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(out.count("reload open Claude sessions"), 1, out)
+
+    def test_it_says_nothing_without_an_agent_change(self):
+        self.advance_main({"Plugins/p/skills/agents.md": "x\n", "agents/a.md": "x\n"})
+        code, out, err = self.install()
+        self.assertEqual(code, 0, out + err)
+        self.assertNotIn("reload", out)
+        self.assertNotIn("agent types", out)
+
     def test_from_a_worktree(self):
         other = self.temp / "tree"
         self.git(self.checkout, "worktree", "add", "--quiet", "-b", "other", str(other))

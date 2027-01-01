@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.143.0
+
+- The Costs page shows Leads and their agents: an agent's row and its job show what the agent cost, which the Lead's
+  figure already holds, so no total counts it twice. Drafter sessions on record show as past sessions, and their costs
+  stay counted.
+- A job's row on the Costs page shows the job's name, not its task text, and an agent's row shows what it does
+  ("Coding", "Coding (try 2)").
+- A finished job says how it ended, such as "drafted by an agent and accepted", with its pull request or branch when
+  recorded: in `nest jobs`, on the Costs page and on the status page (which names only the pull request's number).
+- A Drafter session the app has deleted is no longer waited for, listed as open, kept or offered: `nest next` closes
+  its record and offers the job again, and the progress box and reminders leave it out.
+- With `nest.drafting` "agents", `nest.keep_drafters` and `nest.standing_drafters` have no effect: no session is kept
+  for a next job, a waiting spare is offered for archiving, and nothing says a session is left open.
+- The Lead's rules say that `draft` refuses a job whose activity has extra tools, and no longer have a Lead that drafts
+  with agents start, keep or hand over a Drafter session.
+
 ## 0.142.1
 
 - `nest draft` now refuses, in agents mode, a job whose activity has extra tools (such as web search), because a
