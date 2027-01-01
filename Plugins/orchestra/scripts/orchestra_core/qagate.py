@@ -55,11 +55,24 @@ def ticket_file(root: Path, ticket: str, cwd: Path) -> tuple[str, Path]:
     raise QaGateError(f"there is no ticket file at {ticket!r}")
 
 
-def digest(path) -> str | None:
+def _asked(data: bytes) -> bytes:
+    """A ticket's bytes without what closing it writes: the `state:` and `closed:` lines of the frontmatter block the
+    file starts with. A file that starts with no such block, ended by a second `---`, counts whole."""
+    lines = data.splitlines(keepends=True)
+    fences = [n for n, line in enumerate(lines) if line.rstrip(b"\r\n") == b"---"][:2]
+    if len(fences) < 2 or fences[0] != 0:
+        return data
+    return b"".join(line for n, line in enumerate(lines)
+                    if not (n < fences[1] and line.startswith((b"state:", b"closed:"))))
+
+
+def digest(path, whole: bool = False) -> str | None:
+    """The digest of what a ticket asks for; with `whole`, of every byte, as runs recorded before 0.145.10 hold it."""
     try:
-        return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+        data = Path(path).read_bytes()
     except OSError:
         return None
+    return hashlib.sha256(data if whole else _asked(data)).hexdigest()
 
 
 # ------------------------------------------------------------------ git
@@ -336,7 +349,8 @@ def check(tree, project, qa: dict, left_usd: Decimal | None, call_fn=None) -> di
     whatever stops QA is `unchecked`."""
     ticket = qa["ticket"]
     try:
-        if digest(qa["file"]) != qa["sha256"]:
+        # the whole-file digest is a run recorded before the update: it still holds while no byte has changed
+        if qa["sha256"] not in (digest(qa["file"]), digest(qa["file"], whole=True)):
             return _outcome("unchecked", f"the ticket {qa['file']} changed during the run, so its criteria are not "
                             "the ones the work was given", ticket)
         why = foreign(tree)
