@@ -157,6 +157,109 @@ def classify(command: str, branches: list[str] | None = None, current_branch=Non
     return None
 
 
+def merge_unticked(settings: dict) -> bool:
+    """Whether Autonomous Mode is on with merging unticked: a pull request merge then asks unless the checks of its
+    head commit are green. autonomous.stops is there only while the mode is on."""
+    ticked = settings.get("autonomous.stops")
+    return ticked is not None and "merging" not in ticked
+
+
+_API_ENDPOINT = re.compile(r"/?repos/([\w.-]+/[\w.-]+)/pulls/\d+/merge")
+
+
+def plain_merge(command: str, cwd) -> dict | None:
+    """What is read from a command that is exactly one plain pull request merge, optionally after `cd <path> &&`:
+    `folder`, where it runs; `match_head`, the commit it pins; `repo`, the repository an API path names. None for any
+    other command."""
+    from . import routine  # late: routine imports modules that import this one
+
+    try:
+        words, folder = routine._parse(command, str(cwd))
+    except Exception:
+        return None
+    if words[0] not in ("gh", "glab") or len(words) < 3:
+        return None
+    # one-letter flags written together, or joined to a value, can shift which word names the pull request
+    if any(w.startswith("-") and not w.startswith("--") and len(w) > 2 for w in words):
+        return None
+    if any(w == "--auto" or w.startswith(("--auto=", "--hostname")) for w in words):
+        return None
+    out: dict = {"folder": folder}
+    if words[1:3] == ["pr" if words[0] == "gh" else "mr", "merge"]:
+        for number, word in enumerate(words):
+            if word == "--match-head-commit":
+                out["match_head"] = words[number + 1] if number + 1 < len(words) else ""
+            elif word.startswith("--match-head-commit="):
+                out["match_head"] = word.split("=", 1)[1]
+        return out
+    paths = [w for w in words[2:] if "/merge" in w]
+    named = _API_ENDPOINT.fullmatch(paths[0]) if words[1] == "api" and len(paths) == 1 else None
+    if not named:
+        return None
+    out["repo"] = named[1]
+    return out
+
+
+_MENTIONS = re.compile(
+    r"(?<![\w.-])(?:pr|mr)\s+(?:-[^\s;&|()]+(?:\s+[^\s;&|()-][^\s;&|()]*)?\s+)*?(?:merge(?![\w-])|\$)"
+    r"|\b(?:gh|glab)\s+\$\S+\s+merge(?![\w-])"
+    r"|/(?:pulls|merge_requests)/[^/\s]+/merge(?![\w-])|repos/\S+/merges(?![\w-])"
+    r"|mergePullRequest|enablePullRequestAutoMerge")
+
+
+_REDIRECTION = re.compile(r"(?:(?<![\w-])\d+|&)?(?:>>?\|?|<{1,3})&?[ \t]*[^\s;&|()<>]*")
+# a `{` or `$` where gh's own words stand, before the verb: what runs cannot be told from the text
+_BUILT_WORDS = re.compile(
+    r"(?<![\w.-])(?:gh|glab)(?![\w-])"
+    r"(?:[{$]"
+    r"|[^\n;&|]*?[{$][^\n;&|]*?(?<![\w-])merge(?![\w-])"
+    r"|(?:[ \t]+-[^\s;&|]*)*[ \t]+(?:[^\s;&|{$-]*[{$]"
+    r"|(?!api(?![\w-]))[^\s;&|-][^\s;&|]*(?:[ \t]+-[^\s;&|]*)*[ \t]+[^\s;&|{$-]*[{$]))")
+
+
+def mentions_merge(command: str) -> bool:
+    """Whether the command's text, quotes, backslashes and redirections aside, names a pull request merge anywhere, or
+    builds the words of a gh or glab command."""
+    text = re.sub(r"[\"'\\]", "", command.replace("\\\n", ""))
+    return any(_MENTIONS.search(one) or _BUILT_WORDS.search(one)
+               for one in (text, _REDIRECTION.sub(" ", text)))
+
+
+def only_looks(command: str, cwd) -> bool:
+    """Whether the command is one plain `grep`, `rg`, `echo` or `git log`, which only show what they name."""
+    from . import routine
+
+    try:
+        words, _ = routine._parse(command, str(cwd))
+    except Exception:
+        return False
+    return words[0] in ("grep", "rg", "echo") or words[:2] == ["git", "log"]
+
+
+def only_quotes(command: str, cwd) -> bool:
+    """Whether the command is one `git commit` or `gh pr create` whose quoted words alone could name a merge: each is
+    one argument the shell runs nothing of. False when that cannot be told."""
+    from . import routine
+
+    text, bare, at = command.strip(), [], 0
+    while at < len(text):
+        quote = text[at]
+        if quote not in "\"'":
+            bare.append(quote)
+            at += 1
+            continue
+        end = text.find(quote, at + 1)
+        if end < 0 or (quote == '"' and set(text[at + 1:end]) & set("$`\\")):
+            return False
+        bare.append("_")
+        at = end + 1
+    try:
+        words, _ = routine._parse("".join(bare), str(cwd))
+    except Exception:
+        return False
+    return words[:2] == ["git", "commit"] or words[:3] == ["gh", "pr", "create"]
+
+
 def gh_target(info: dict) -> list[str]:
     """The pull request a gh command names (a number, a URL or a branch), and its repository: the arguments that
     make `gh pr view` and `gh pr checks` look at that pull request, not at the current branch's."""
@@ -467,8 +570,31 @@ def _poll(info: dict, call) -> tuple[str, str] | None:
     return found
 
 
+def _poll_head(info: dict, call) -> tuple[str, str] | None:
+    """`_poll`, tied to the pull request's head commit: the head and its checks come from one answer, and the checks
+    are those of the last commit listed, which must be that head. Green needs at least one check that succeeded."""
+    out = call(["gh", "pr", "view", *gh_target(info), "--json", "headRefOid,commits,statusCheckRollup"])
+    try:
+        data = json.loads(out or "")
+        head = data["headRefOid"]
+        last = data["commits"][-1]["oid"]
+        rollup = data["statusCheckRollup"]
+        passed = any(str(e.get("conclusion") or e.get("state") or "").upper() in ("SUCCESS", "PASS") for e in rollup)
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError):
+        return None
+    if not head or head != last:
+        return "unknown", "the checks read may be those of another commit than the head"
+    pinned = info.get("match_head")
+    if pinned is not None and pinned != head:
+        return "unknown", "the commit the command names is not the pull request's head"
+    found = _from_rollup(out)
+    if found and found[0] == "green" and not passed:
+        return "none", "no check of the head commit succeeded"
+    return found
+
+
 def ci_state(info: dict, call, project=None, sleep=time.sleep, wait_s: float | None = None,
-             poll_s: float | None = None, clock=time.monotonic) -> tuple[str, str]:
+             poll_s: float | None = None, clock=time.monotonic, pinned: bool = False) -> tuple[str, str]:
     """(green | none | red | pending | unknown, detail) for the pull request a merge command names. `none` is gh
     answering that the pull request has no checks and the repository has no workflows (no CI configured); `unknown`
     is gh not answering at all. With workflows, an empty list may only mean the checks have not started yet, so it is
@@ -476,7 +602,8 @@ def ci_state(info: dict, call, project=None, sleep=time.sleep, wait_s: float | N
     if info["tool"] != "gh":
         why = "a push to a default branch has no pull request" if info["tool"] == "git" else "glab merges are not checked"
         return "unknown", why
-    found = _poll(info, call)
+    poll = _poll_head if pinned else _poll
+    found = poll(info, call)
     if found is None or found[0] != "none":
         return found or ("unknown", "gh gave no checks (no gh, no network or no pull request)")
     flows = workflow_files(project)
@@ -489,7 +616,7 @@ def ci_state(info: dict, call, project=None, sleep=time.sleep, wait_s: float | N
     end = clock() + wait_s
     while clock() < end:
         sleep(poll_s)
-        found = _poll(info, call)
+        found = poll(info, call)
         if found is None:
             return "unknown", "gh stopped answering while waiting for the checks to start"
         if found[0] != "none":
@@ -581,6 +708,18 @@ def decide(info: dict, settings: dict, project, sources: dict | None = None, run
     notes = []
     if device:
         notes.append("device checks you must have done: " + ", ".join(device))
+    checked = None
+    if info.get("green"):  # a plain merge, where `merge_unticked` holds
+        try:
+            call = _Budget(run, project, TIMEOUT_S + CI_WAIT_S + 10)
+            state, detail = ci_state(info, call, project, sleep=sleep or time.sleep, pinned=True)
+        except Exception:
+            state, detail = "unknown", "the checks could not be read"
+        if state != "green":
+            return {"action": "ask", "options": options, "unchecked": True,
+                    "reason": "; ".join([f"{head}: the checks are not green for the pull request's head commit "
+                                         f"(CI: {state}, {detail})", *notes])}
+        checked = (state, detail)
     if who == "user":
         return {"action": "ask", "options": options,
                 "reason": "; ".join([f"{head}: only the user may merge, so ask the user first", *notes])}
@@ -592,7 +731,7 @@ def decide(info: dict, settings: dict, project, sources: dict | None = None, run
     try:
         call = _Budget(run, project, TIMEOUT_S + CI_WAIT_S + 10)
         if settings.get("gates.mr.require_ci_green", True):
-            state, detail = ci_state(info, call, project, sleep=sleep or time.sleep)
+            state, detail = checked or ci_state(info, call, project, sleep=sleep or time.sleep)
             facts.append(f"CI: {state} ({detail})" if state != "unknown" else f"CI state unknown ({detail})")
             if state not in ("green", "none"):
                 unmet.append("CI state unknown, which counts as not green" if state == "unknown"

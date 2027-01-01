@@ -636,14 +636,19 @@ def destructive(event: dict, ctx) -> Decision:
     if auto and not known and not _sibling("stops").ticked(ctx.settings, "irreversible") \
             and STRENGTH[action] > STRENGTH["warn"]:
         action = "warn"
+    note = ""
+    if auto and action == "ask" and raw:  # a routine step the user lets run without asking
+        why = _sibling("routine").command(raw, ctx)
+        if why:
+            action, note = "warn", f"; Autonomous Mode runs it without asking: {why}"
     if len(steps) == 1:
         step, matched = steps[0]
-        return Decision(action, f"the command does something that cannot be undone ({matched})", notify,
+        return Decision(action, f"the command does something that cannot be undone ({matched}){note}", notify,
                         options, "destructive", _ident("destructive", step))
     own = [_ident("destructive", step) for step, _ in steps]
     combined = _ident("destructive", "\0".join(sorted(step for step, _ in steps)))
     listed = "; ".join(f"{step} ({matched})" for step, matched in steps)
-    return Decision(action, f"the command does {len(steps)} things that cannot be undone: {listed}",
+    return Decision(action, f"the command does {len(steps)} things that cannot be undone: {listed}{note}",
                     notify, options, "destructive", combined, [combined, *own])
 
 
@@ -1143,6 +1148,10 @@ def _outward_stops(event: dict, ctx) -> Decision:
     action, category, step = max(hits, key=lambda hit: STRENGTH[hit[0]])
     notify, options = _notify(ctx, "outward"), ["go ahead", "change it", "do not do it"]
     reason = f"the call {_OUTWARD_NAMES[category]}"
+    if action == "ask" and event["tool"].startswith("mcp__"):
+        why = _sibling("routine").publish(event, ctx)
+        if why:
+            action, reason = "warn", f"{reason}; Autonomous Mode runs it without asking: {why}"
     parts = list(dict.fromkeys(hit[2] for hit in hits))
     if len(parts) == 1:
         return Decision(action, reason, notify, options, "outward", _ident("outward", step))
@@ -1296,6 +1305,22 @@ def _mr(event: dict, ctx) -> Decision:
         return found
 
     info = mod.classify(command, ctx.settings.get("gates.mr.default_branches"), branch)
+    green = None  # Autonomous Mode, merging unticked: what a plain pull request merge was read to be
+    if mod.merge_unticked(ctx.settings):
+        cwd = _cwd(ctx)
+        if mod.only_quotes(command, cwd) or mod.only_looks(command, cwd):
+            return Decision(gate="mr")
+        merges = bool(info) and info["what"].endswith("merge")
+        green = mod.plain_merge(command, cwd)
+        if green and merges:
+            workdir = Path(green["folder"])
+        elif merges or mod.mentions_merge(command):
+            return Decision("deny" if _mode(ctx, "mr") == "enforce" else "ask",
+                            "the command names a pull request merge and is not one plain merge step, so its checks "
+                            "cannot be read (run the merge on its own: gh pr merge <number>)", _notify(ctx, "mr"),
+                            ["merge it", "do not merge it"], "mr", _ident("mr", f"unread {workdir} {command}"))
+        else:
+            green = None
     if info is None and unread:  # a push that names no branch, and git would not say which one is checked out
         reason = "git push: git could not say which branch this updates, so it may be a default branch"
         _sibling("notices").add("mr-branch-unknown", f"Orchestra's merge check: {reason}.")
@@ -1303,9 +1328,13 @@ def _mr(event: dict, ctx) -> Decision:
                         "mr", _ident("mr", f"unknown branch {workdir} {command}"))
     if info is None:
         return Decision(gate="mr")
-    verdict = mod.decide(info, ctx.settings, workdir, getattr(ctx, "sources", None), run,
+    asked = {**info, **green, "green": True} if green else info
+    verdict = mod.decide(asked, ctx.settings, workdir, getattr(ctx, "sources", None), run,
                          getattr(ctx, "foundry_dirs", None))
     ident = _ident("mr", mod.action_key(info, workdir, mod.git_branch(workdir, run)))
+    if verdict.get("unchecked"):  # Autonomous Mode, merging unticked: this asks where the gate would only warn
+        action = "deny" if _mode(ctx, "mr") == "enforce" else "ask"
+        return Decision(action, verdict["reason"], _notify(ctx, "mr"), verdict["options"], "mr", ident)
     if verdict["action"] == "allow":
         if verdict.get("lifted"):  # Autonomous Mode, merging unticked: who may merge is a warning, and logged
             return Decision("warn", f"{verdict['reason']}; Autonomous Mode does not ask who may merge",
