@@ -81,6 +81,33 @@ def _plain_title(before: list, now: list, name: str) -> bool:
 
 
 def _same(before: list, now: list) -> bool:
+    """Whether `now` shows the screen `before` was: by itself, or as one of two side by side, under its own title."""
+    if _alike(before, now):
+        return True
+    return any(findings.pane_title(pane) == _title(before) and _alike(before, pane) for pane in findings.panes(now))
+
+
+def _title(elements: list) -> str:
+    """A screen's own title: its heading, or, with none (a narrow Duo may say it as plain text), its highest text."""
+    name = findings.screen_name(elements)
+    if any(e.get('type') == 'Heading' and e.get('label') == name for e in elements):
+        return name
+    return findings.pane_title(elements) or name
+
+
+def _parts(screen: dict, elements: list) -> list:
+    """`(elements, name)` to look at: the whole of what is up, or, where `screen` is one of two side by side, each under
+    its own title."""
+    beside = findings.panes(elements)
+    if beside and screen.get('elements'):
+        title = _title(screen['elements'])
+        own = [findings.pane_title(pane) == title for pane in beside]
+        if own.count(True) == 1:
+            return [(pane, screen['name'] if mine else findings.pane_title(pane)) for pane, mine in zip(beside, own)]
+    return [(elements, screen['name'])]
+
+
+def _alike(before: list, now: list) -> bool:
     """Whether `now` is the screen `before` was, allowing that another size shows more or less of it."""
     was_on, is_on = ({str(e.get('label')): findings.chosen(e) for e in read if e.get('type') == findings.TAB}
                      for read in (before, now))
@@ -223,8 +250,9 @@ class _Sweep:
                               'of that display')
             entry['display'] = [wide, high]
         found = findings.Findings()
-        found.labels(elements, entry['screenshot'], screen['name'])
-        found.overlap(self.run.axe(), elements, entry['screenshot'], screen['name'])
+        for part, name in _parts(screen, elements):
+            found.labels(part, entry['screenshot'], name)
+            found.overlap(self.run.axe(), part, entry['screenshot'], name)
         if self.seen and variant in NORMAL_VARIANTS:
             had = self.seen.pictured(elements, variant.rsplit('-', 1)[1])
             if had:

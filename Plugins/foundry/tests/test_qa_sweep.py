@@ -540,6 +540,86 @@ def text(label, wide, high, kind='StaticText'):
     return part(kind, label) | {'frame': {'x': 0, 'y': 0, 'width': wide, 'height': high}}
 
 
+def box(kind, label, x, y, wide=200, high=20):
+    return part(kind, label) | {'frame': {'x': x, 'y': y, 'width': wide, 'height': high}}
+
+
+OPEN = box('Application', 'App', 0, 0, 951, 669)
+NARROW = box('Application', 'App', 0, 0, 402, 874)
+ALONE = [NARROW, box('Heading', 'Table', 16, 60), box('StaticText', 'Seats: 4', 16, 120)]
+# "Lobby" beside "Table", whose title is plain text there
+BESIDE = [OPEN, box('Heading', 'Lobby', 20, 60), box('Button', 'Blackjack', 20, 120),
+          box('StaticText', 'Table', 400, 64), box('StaticText', 'Seats: 4', 400, 120)]
+
+
+class PanesTest(test_qa_session.QaCase):
+    def test_a_screen_beside_another_is_known_by_its_own_title(self):
+        left, right = findings.panes(BESIDE)
+        self.assertEqual((findings.pane_title(left), findings.pane_title(right)), ('Lobby', 'Table'))
+        self.assertFalse(sweep._alike(ALONE, BESIDE))  # the other pane's heading names the whole
+        self.assertTrue(sweep._same(ALONE, BESIDE))
+        self.assertFalse(sweep._same([NARROW, box('Heading', 'Rules', 16, 60)], BESIDE))
+
+    def test_a_narrow_screen_and_a_wide_one_that_is_one_screen_are_not_split(self):
+        self.assertEqual(findings.panes(ALONE), [])
+        across = box('Button', 'Deal', 20, 300, 900)  # a row over the whole width
+        self.assertEqual(findings.panes([*BESIDE, across]), [])
+        centred = box('Heading', 'Table', 420, 60, 110)
+        self.assertEqual(findings.panes([OPEN, centred, box('Button', 'a', 20, 120), box('Button', 'b', 700, 120)]), [])
+        columns = [OPEN, box('Heading', 'Table', 20, 60), box('Button', 'Deal', 500, 400)]
+        self.assertEqual(findings.panes(columns), [])  # no title on the other side
+
+    def test_what_is_found_in_each_pane_has_that_panes_name(self):
+        class Run:
+            device, cfg = 'type.iPhone-Duo', None
+
+            def axe(self):
+                return None
+
+        screen = {'name': 'Table', 'elements': ALONE, 'way': []}
+        up = [*BESIDE, box('Button', None, 20, 200, 40, 40), box('Button', None, 400, 200, 40, 40)]
+        one = sweep._Sweep(Run(), 'b', [screen], self.tmp)
+        with mock.patch.object(sweep, '_wrong_screen'), \
+                mock.patch.object(one, 'capture', return_value={'screenshot': 'shot.png'}):
+            _, found = one.check(screen, 'iphone-light', up)
+        self.assertEqual(sorted(f['screen'] for f in found.listed()), ['Lobby', 'Table'])
+
+    def test_a_narrow_screen_whose_title_is_plain_text_finds_its_pane(self):
+        class Run:
+            device, cfg = 'type.iPhone-Duo', None
+
+            def axe(self):
+                return None
+
+        # the sample on a Duo, closed and open: no heading at all on the closed one
+        closed = [box('Application', 'QASample', 0, 0, 466, 678), box('StaticText', 'Table', 20, 31, 70, 34),
+                  box('StaticText', 'Seats: 4', 20, 82, 362, 52), box('Button', 'Deal', 20, 134, 362, 52),
+                  box('Slider', 'Vertical scroll bar, 1 page', 433, 82, 30, 537),
+                  box('Group', 'Toolbar', 0, 0, 466, 678)]
+        opened = [box('Application', 'QASample', 0, 0, 951, 669), box('Heading', 'Lobby', 135, 38, 49, 21),
+                  box('Button', 'Hide Sidebar', 256, 28, 40, 40), box('Button', 'Blackjack', 20, 82, 280, 52),
+                  box('Slider', 'Vertical scroll bar, 1 page', 287, 82, 30, 537),
+                  box('StaticText', 'Table', 340, 31, 70, 34), box('StaticText', 'Seats: 4', 340, 82, 527, 52),
+                  box('Button', 'Deal', 340, 134, 527, 52),
+                  box('Slider', 'Vertical scroll bar, 1 page', 918, 82, 30, 537),
+                  box('Group', 'Toolbar', 0, 0, 951, 669)]
+        self.assertEqual(sweep._title(closed), 'Table')
+        self.assertTrue(sweep._same(closed, opened))
+        screen = {'name': findings.screen_name(closed), 'elements': closed, 'way': []}
+        parts = sweep._parts(screen, opened)
+        self.assertEqual([name for _, name in parts], ['Lobby', 'QASample'])
+        one = sweep._Sweep(Run(), 'b', [screen], self.tmp)
+        with mock.patch.object(sweep, '_wrong_screen'), \
+                mock.patch.object(one, 'capture', return_value={'screenshot': 'shot.png'}):
+            _, found = one.check(screen, 'iphone-light', [*opened, box('Button', None, 60, 300, 40, 40)])
+        self.assertEqual([f['screen'] for f in found.listed()], ['Lobby'])
+
+    def test_the_sample_shows_two_screens_when_asked(self):
+        sample = HERE.parent / 'sample' / 'qa' / 'app'
+        self.assertIn('-two-panes', config.load(None, sample / 'qa-two-panes.toml').launch_args)
+        self.assertIn('NavigationSplitView', (sample / 'QASample.swift').read_text())
+
+
 class BrokenLabelTest(unittest.TestCase):
     LINE = text('Prices include tax', 140, 20)
 
