@@ -1907,7 +1907,8 @@ def check(event: dict, ctx) -> Decision:
                 or event["tool"] in NEVER_BLOCK | _WAKES:
             return found
         late = Decision("ask", "Orchestra's checks did not finish within their time limit", "conductor",
-                        ["run it", "do not run it"], "config", _ident("time", json.dumps(event, sort_keys=True)))
+                        ["run it", "do not run it"], "config",
+                        _ident("time", f"{_cwd(ctx)} {json.dumps(event, sort_keys=True)}"))
         if _take_approval(ctx, late.id):
             late = Decision("allow", f"{late.reason} (approved)", late.notify, [], late.gate, late.id)
         record(late, event, ctx)
