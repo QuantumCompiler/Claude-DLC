@@ -1786,6 +1786,8 @@ def approvals_from_question(tool_input: dict, tool_response, ctx) -> tuple[list,
             why = "its question names more than one gate call"
         elif uses.count(named[0]) > 1:
             why = "more than one question names it"
+        elif named[0] not in called[n]:
+            why = "its question does not name it with the words gate call"
         elif not readable:
             why = "the answers came back as text, which is read only for a card of one question"
         elif not low.startswith("approve") or answer not in labels:
@@ -1809,7 +1811,7 @@ def approvals_from_question(tool_input: dict, tool_response, ctx) -> tuple[list,
             else:
                 missed[ident] = "Orchestra could not record it"
         except Exception as exc:  # one that fails leaves the others their yes
-            missed[ident] = f"Orchestra could not record it: {type(exc).__name__}"
+            missed[ident] = f"Orchestra could not finish recording it: {type(exc).__name__}"
     return recorded, list(missed.items())
 
 

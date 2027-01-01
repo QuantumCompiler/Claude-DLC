@@ -107,9 +107,12 @@ class Doubt(CardCase):
         recorded, missed = self.answer(*card((f"Commit 0123456789: gate call {A}?", "Approve once")))
         self.assertEqual((recorded, missed), ([A], []))
 
-    def test_a_bare_known_id_alone_is_named(self):
+    def test_a_known_id_only_mentioned_records_nothing(self):
         self.asked(A)
-        self.assertEqual(self.answer(*card((f"Run {A}?", "Approve once"))), ([A], []))
+        for text in (f"Run {A}?", f"I will not run {A}. Delete the folder instead?",
+                     f"Carry on? (the stop {A} is still waiting)"):
+            with self.subTest(text):
+                self.nothing(*card((text, "Approve once")), A)
 
     def test_a_call_named_in_two_questions(self):
         for second in (f"Again, gate call {A}?", f"Do not run {A}?"):

@@ -867,14 +867,19 @@ def post_question(ctx: Ctx) -> None:
         return
     recorded, missed = gates.approvals_from_question(ctx.payload.get("tool_input") or {},
                                                      ctx.payload.get("tool_response"), ctx)
-    resumed = [stop_all.resume_by_yes(ctx.data_dir, ident, ctx.project, ctx.session) for ident in recorded]
+    resumed = []
+    for ident in recorded:  # a resume that fails never costs the words about what was recorded
+        try:
+            resumed.append(stop_all.resume_by_yes(ctx.data_dir, ident, ctx.project, ctx.session))
+        except Exception:
+            _log_error("post-question resume")
     said = []
     if recorded:
         calls = "call" if len(recorded) == 1 else "calls"
         said.append(f"Orchestra recorded the user's yes to gate {calls} {', '.join(recorded)}.")
     if missed:
         listed = "; ".join(f"gate call {ident} ({why})" for ident, why in missed)
-        said.append(f"Not recorded: {listed}. Nothing was recorded for these; a call the user did not refuse can be asked again, one to a question.")
+        said.append(f"Not recorded: {listed}. No yes is confirmed for these; a call the user did not refuse can be asked again, one to a question.")
     if any(resumed):
         said = [_resumed(ctx), *said, "Go on."]
     if said:
