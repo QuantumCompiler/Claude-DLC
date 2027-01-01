@@ -11,7 +11,7 @@ import json
 import os
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from types import SimpleNamespace
@@ -1159,25 +1159,6 @@ def cmd_mobile(args) -> int:
     return 0
 
 
-def cmd_probe(args) -> int:
-    """TEMPORARY (0.21.6): the phone probe's log. `--line` appends one timestamped line, `--read` prints the last 40.
-    `--line` does nothing while `phone-probe.off` is in the data folder. Never fails: always exits 0."""
-    try:
-        data_dir = cfg.resolve_data_dir(args.data)
-        log = data_dir / "phone-probe.log"
-        if args.read:  # reading the result works even when the probe is off
-            if log.exists():
-                print("\n".join(log.read_text(encoding="utf-8", errors="replace").splitlines()[-40:]))
-        elif args.line and not (data_dir / "phone-probe.off").exists():
-            data_dir.mkdir(parents=True, exist_ok=True)
-            stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-            with log.open("a", encoding="utf-8") as fh:
-                fh.write(f"{stamp} {' '.join(args.line.splitlines())}\n")
-    except Exception:  # a probe is never in the way
-        pass
-    return 0
-
-
 def _flavor_line(entry: dict) -> str:
     text = entry.get("text") or "(switched off here)"
     over = f" (overrides {entry['overrides']})" if entry.get("overrides") else ""
@@ -1372,9 +1353,6 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("model_id", nargs="?", help="with approve and dismiss: the proposed model's id")
     p.add_argument("--scheduled", action="store_true",
                    help="with check: only when models.check_weekly is on and the last check is over a week old")
-    p = sub.add_parser("probe", help="TEMPORARY: the phone probe's log (used by the mod); --read prints its last 40 lines")
-    p.add_argument("--line", help="a line to append, with a timestamp")
-    p.add_argument("--read", action="store_true", help="print the log's last 40 lines")
     p = sub.add_parser("playbook-start", help="open a playbook run (used by /foundry:run port)")
     p.add_argument("--session", required=True)
     p.add_argument("rest", nargs=argparse.REMAINDER)
@@ -1490,7 +1468,7 @@ def main(argv: list[str] | None = None) -> int:
                 "flow-wait": cmd_flow_wait, "flow-resume": cmd_flow_resume, "flow-stop": cmd_flow_stop,
                 "flow-report": cmd_flow_report,
                 "playbook-next": cmd_playbook_next, "tune": cmd_tune, "why": cmd_why,
-                "app-data": cmd_app_data, "statusbar": cmd_statusbar, "mobile": cmd_mobile, "probe": cmd_probe, "conduct": cmd_conduct, "routines": cmd_routines, "verify": cmd_verify, "info": cmd_info, "phone-addresses": cmd_phone_addresses, "settings": cmd_settings, "servers": cmd_servers,
+                "app-data": cmd_app_data, "statusbar": cmd_statusbar, "mobile": cmd_mobile,"conduct": cmd_conduct, "routines": cmd_routines, "verify": cmd_verify, "info": cmd_info, "phone-addresses": cmd_phone_addresses, "settings": cmd_settings, "servers": cmd_servers,
                 "flavor": cmd_flavor, "model-for": cmd_model_for, "models": cmd_models, "slot": cmd_slot,
                 "drafter": cmd_drafter, "nest": cmd_nest, "release": cmd_release, "autonomous": cmd_autonomous, "claude-page": cmd_claude_page}
     try:
