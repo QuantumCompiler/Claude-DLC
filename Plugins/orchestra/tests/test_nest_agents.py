@@ -78,6 +78,12 @@ class DraftTest(AgentCase):
         (self.repo / ".claude" / "orchestra.json").write_text(json.dumps({"nest.agent_rules": ["More."]}))
         self.assertEqual(cfg.load(self.data, self.repo)["values"]["nest.agent_rules"], [RULE, "More."])
 
+    def test_a_projects_rule_of_several_lines_is_in_the_prompt_word_for_word(self):
+        rule = "Tests first:\n  - write the failing one;\n\n  - then the code."
+        (self.repo / ".claude").mkdir(exist_ok=True)
+        (self.repo / ".claude" / "orchestra.json").write_text(json.dumps({"nest.agent_rules": [rule]}))
+        self.assertIn(rule, self.draft()["agent"]["prompt"])
+
     def test_overlapping_folders_are_refused_and_parts_are_chosen_by_record(self):
         self.draft()
         self.assertIn("overlaps", self.refused(*self.job("draft", "j2", "--area", "src", "--from", "main")))
