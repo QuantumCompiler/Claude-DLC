@@ -1,18 +1,21 @@
 # Mockups for Autonomous Mode in Orchestra's app
 
 Open `index.html`. All projects, tickets, sessions, amounts and dates in the pages are made up. The pages run no script.
-This is a design only: nothing is built, and several things it promises Orchestra cannot do today (see below).
+The pages are a design only. A first Autonomous Mode has since been built: what it does is under "What runs without asking"; the notes further down date from before it.
 
 ## What runs without asking
 
 This is what works now, in Orchestra 0.145.3. The mode has four stops: **spending over a limit**, **can't be undone**,
-**leaves your control**, and **merging and releasing**. All four are ticked when you first turn the mode on.
+**leaves your control**, and **merging and releasing**. All four are ticked when you first turn the mode on, unless you
+name fewer then.
 
 Ticking a stop means those actions ask (anything you set to Block stays blocked). Spending asks once the release reaches
-its limit. With a stop unticked, its actions run and are logged, except where you set Off or Block, a merge whose checks
-are not met still asks, and so on under the Merging gate's own rules. Other gates act as you saved them.
+its limit, or when its cost cannot be read. Unticking a stop lets its actions run and be logged, though your Off, Block
+and `deny` settings still apply. A merge still asks when its checks are not met or it needs a check only you can do.
+Other gates act as you saved them.
 
-Edits in the project's own Git worktrees no longer count as another repository. Anything unclear still asks.
+The Outward gate counts a file edit in a working folder that Git lists for this project's repository, such as a linked
+worktree, as this project and not as another repository.
 
 ### Agreed, not yet built (ticket 165)
 
