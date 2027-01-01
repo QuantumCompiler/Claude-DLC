@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.145.6
+
+- The temporary phone probe is gone. Orchestra no longer records which screens ask for its band, no longer shows the
+  "Orchestra probe" message and no longer has the `probe` command. A `phone-probe.log` or `phone-probe.off` file
+  already in the data folder is no longer used, and you can delete it.
+
 ## 0.145.5
 
 - The README's "Moving up to Sonnet" now says what `nest move-up` does: a Drafter session is kept and moved to the
