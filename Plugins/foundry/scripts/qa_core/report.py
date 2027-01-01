@@ -135,6 +135,7 @@ def markdown(result: dict) -> str:
         for f in found:
             lines.append(f'- **{f["level"]}** {f["kind"]} on {code(f["screen"])}: {code(f["what"])}. '
                          f'{code(f["evidence"])}'
+                         + (f' Screens: {", ".join(map(code, f["screens"]))}.' if f.get('screens') else '')
                          + (f' Seen in: {", ".join(f["variants"])}.' if f.get('variants') else '')
                          + (f' Also worded: {", ".join(map(code, f["also"]))}.' if f.get('also') else '')
                          + (f' Screenshot: {code(f["screenshot"])}' if f.get('screenshot') else ''))

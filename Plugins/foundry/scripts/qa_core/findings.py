@@ -138,10 +138,21 @@ def selected(elements: list) -> tuple:
                  if e.get('type') == TAB and e.get('on_screen') and chosen(e))
 
 
+NUMBER = re.compile(r'\d+(?:[.,:]\d+)*')
+
+
+def plain(text) -> str:
+    """`text` with each number as `#`, so that a bet, a count or a time does not tell two of a thing apart."""
+    return NUMBER.sub('#', str(text))
+
+
 def screen_id(elements: list) -> tuple:
-    """One state of a screen: its title, what is on it, and which tabs and segments are selected."""
-    shown = tuple(str(e.get('label')) for e in elements if e.get('on_screen'))
-    return screen_name(elements), shown, selected(elements)
+    """One state of a screen: its title, what kind of thing is on it under which words (numbers aside), and which tabs
+    and segments are selected (their words as they are). A heading and plain text are one kind: a Duo may give a title
+    as either."""
+    shown = tuple(('StaticText' if e.get('type') == 'Heading' else e.get('type'), plain(e.get('label')))
+                  for e in elements if e.get('on_screen'))
+    return plain(screen_name(elements)), shown, selected(elements)
 
 
 class Findings:
@@ -160,9 +171,7 @@ class Findings:
         """A model's finding. It words the same thing anew each time, so one kind on one screen is one finding, which
         keeps a few of the other wordings."""
         item = self.add(kind, level, status, screen, what, evidence, screenshot, ('seen', kind, screen))
-        also = item.get('also') or []
-        if what.casefold() != item['what'].casefold() and what not in also and len(also) < 3:
-            item['also'] = [*also, what]
+        _worded(item, what)
         _saw(item, variant)
 
     def merge(self, other: 'Findings', variant: str) -> None:
@@ -177,11 +186,29 @@ class Findings:
                             and f.get('nth') == found['nth']), key)
             item = self._found.setdefault(key, dict(found))
             item['screenshot'] = item['screenshot'] or found['screenshot']
+            _seen_on(item, found.get('screens') or [found['screen']])
             _saw(item, variant)
 
     def listed(self) -> list:
-        """Proven first, then by level."""
-        return sorted(self._found.values(), key=lambda f: (f['status'] != 'proven', LEVELS.index(f['level'])))
+        """Proven first, then by level. One problem is one entry: the same kind in the same words, numbers aside, is
+        joined whatever screen it was on, and `screens` names them when there are several."""
+        joined = {}
+        for found in self._found.values():
+            # where an unlabelled button is, is all that tells it from the next one: those numbers stay
+            what = found['what'] if 'nth' in found else plain(found['what'])
+            key = found['kind'], found['status'], what
+            item = joined.get(key)
+            if item is None:
+                joined[key] = dict(found)
+                continue
+            item['level'] = min(item['level'], found['level'], key=LEVELS.index)
+            item['screenshot'] = item['screenshot'] or found['screenshot']
+            _seen_on(item, found.get('screens') or [found['screen']])
+            for variant in found.get('variants', []):
+                _saw(item, variant)
+            for wording in [found['what'], *found.get('also', [])]:
+                _worded(item, wording)
+        return sorted(joined.values(), key=lambda f: (f['status'] != 'proven', LEVELS.index(f['level'])))
 
     def crash(self, screen: str, step: dict, screenshot=None) -> None:
         """Proven only when the same step on the same screen ends the app twice."""
@@ -195,9 +222,10 @@ class Findings:
     def instruction(self, screen: str, text: str, screenshot=None) -> None:
         # a model retells the same text in its own words: what quotes a text already listed is not listed again
         said = str(text)[:200]
-        if any(f['kind'] == 'text to the tester' and (f['what'] in said or said in f['what'])
-               for f in self._found.values()):
-            return
+        for f in self._found.values():
+            if f['kind'] == 'text to the tester' and (f['what'] in said or said in f['what']):
+                _seen_on(f, [screen])
+                return
         self.add('text to the tester', 'Low', 'suspected', screen, said,
                  'text on screen addresses whoever is testing; it was NOT followed', screenshot)
 
@@ -267,6 +295,20 @@ class Findings:
                          'in the last two reads', screenshot)
 
 
+def _seen_on(item: dict, screens: list) -> None:
+    on = item.get('screens') or [item['screen']]
+    new = [s for s in screens if s not in on]
+    if new:
+        item['screens'] = [*on, *new]
+
+
+def _worded(item: dict, what: str) -> None:
+    """Keeps a few of the other wordings of one problem."""
+    also = item.get('also') or []
+    if what.casefold() != item['what'].casefold() and what not in also and len(also) < 3:
+        item['also'] = [*also, what]
+
+
 def _saw(item: dict, variant: str | None) -> None:
     if variant and variant not in item.get('variants', []):
         item['variants'] = [*item.get('variants', []), variant]
@@ -311,7 +353,8 @@ class Visits:
         screen = self.reached.setdefault(ident, {'name': name, 'title': screen_name(elements), 'elements': elements,
                                                  'way': None})
         if way is not None and (screen['way'] is None or len(way) < len(screen['way'])):
-            screen['way'] = list(way)
+            # what is there goes with the way to it: another way may end on another number
+            screen.update(way=list(way), elements=elements, title=screen_name(elements))
         try:
             if ident not in self._ids and len(self._ids) < MOST_SCREENS:
                 self._ids[ident] = self._shoot(run, name, len(self._ids) + 1)

@@ -438,6 +438,11 @@ Before the screens are revisited on other sizes and appearances, each tab and se
 looks like it buys, deletes, sends or signs out) and what it shows is revisited too, up to 12 more states. States with
 one title are named apart, by what is selected or by a number.
 
+**Numbers and repeats.** States that differ only in numbers (a bet, a count, a time) are one screen, screenshot and
+revisited once. Screens whose controls differ, in kind, words or which tab or segment is selected, stay apart. One
+problem is listed once: findings of one kind in the same words, numbers aside, are joined, and name every screen they
+were seen on. Unlabelled buttons at different places stay apart.
+
 **Two screens side by side.** On an open iPhone Duo an app may show the screen beside another one, such as its list. The
 screen is then known by its own title, and what is found in the other pane is listed under that pane's title. Two panes
 are told from the frames: a wide screen with an empty strip from top to bottom near its middle and a title on each side
