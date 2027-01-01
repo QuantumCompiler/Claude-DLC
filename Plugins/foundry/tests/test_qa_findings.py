@@ -50,6 +50,19 @@ class FindingsTest(unittest.TestCase):
         found.trace({'after': [read, read], 'steps': []}, {'expect': [{'visible': {'label': 'Confirm'}}]})
         self.assertEqual(found.listed()[0]['kind'], 'covered')
 
+    def test_covered_names_each_element_in_words(self):
+        elements = [element('Button', 'Seat 1'), element('Button', 'Seat 2', 30),
+                    element('Button', None, 60) | {'id': 'seat.save'}]
+        read = {'elements': elements, 'seen': {str(i): {'hit': False, 'drawn': True} for i in range(3)}}
+        plan = {'expect': [{'visible': {'label': 'Seat 1'}}, {'value': {'label': 'Seat 1'}, 'equals': 'x'},
+                           {'visible': {'type': 'Button', 'label': 'Seat 2'}}, {'visible': {'id': 'seat.save'}}]}
+        found = findings.Findings()
+        for _ in range(2):
+            found.trace({'after': [read, read], 'steps': []}, plan)
+        self.assertEqual([f['what'] for f in found.listed() if f['kind'] == 'covered'],
+                         [f'the element with {said} is in the tree but cannot be seen or hit'
+                          for said in ('label "Seat 1"', 'label "Seat 2" and type "Button"', 'identifier "seat.save"')])
+
     def test_look(self):
         with tempfile.TemporaryDirectory() as folder:
             file = Path(folder) / 'a.png'
