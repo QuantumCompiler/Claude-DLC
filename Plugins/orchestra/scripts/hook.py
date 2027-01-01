@@ -82,7 +82,11 @@ class Ctx:
         session = payload.get("session_id")
         own = self.data_dir / "drafters" / f"{session}.json"
         folder = None
-        if isinstance(session, str) and own.is_file():  # a Drafter in a worktree: the project's settings still hold
+        try:
+            placed = isinstance(session, str) and own.is_file()
+        except OSError:  # Python before 3.14 raises where the folder cannot be read
+            placed = False
+        if placed:  # a Drafter in a worktree: the project's settings still hold
             from orchestra_core import drafter
             folder = drafter.placed_project(self.data_dir, session)
         loaded = cfg.load(self.data_dir, folder or self.project)
@@ -1114,6 +1118,9 @@ def _gate_failed(payload: dict, ctx: Ctx | None, exc: Exception) -> str | None:
         return None  # the call was judged; only what came after failed
     what = f"{type(exc).__name__}: {str(exc)[:160]}"
     reason = f"Orchestra's check of this call failed ({what}). Ask the user whether to run it; without a yes, do not."
+    if ctx is None:  # nothing was set up, so no yes can be honoured: say who can act
+        reason = (f"Orchestra's check of this call could not start ({what}), so it was stopped. Tell the user: if every "
+                  "call stops like this, only they can turn the Orchestra plugin off until it is repaired.")
     try:
         from orchestra_core import timebox
 
@@ -1124,14 +1131,18 @@ def _gate_failed(payload: dict, ctx: Ctx | None, exc: Exception) -> str | None:
                     decided = partial
             if decided is None:
                 event = gates.event_of(payload)
-                ident = gates._ident("error", f"{payload.get('cwd')} {json.dumps(event, sort_keys=True)}")
+                ident = gates._ident("error", f"{payload.get('cwd')} {gates._whole(event)}")
                 if ctx is not None and gates._yes(ctx, ident):
                     return None
-                decided = gates.Decision("ask", f"Orchestra's check of this call failed ({what})", "conductor",
+                said = f"Orchestra's check of this call failed ({what})"
+                if partial is not None and partial.action == "ask":  # what was already asked about is still said
+                    said = f"{partial.reason}; and {said}"
+                decided = gates.Decision("ask", said, "conductor",
                                          ["run it", "do not run it"], "config", ident)
                 if ctx is not None:
                     gates._log(decided, event, ctx)
-            reason = gates.deny_reason(decided, ctx)
+            if ctx is not None:
+                reason = gates.deny_reason(decided, ctx)
     except Exception:
         _log_failure("pre-gate")
     out = io.StringIO()
@@ -1150,7 +1161,9 @@ def main() -> int:
         with contextlib.redirect_stdout(buffer):
             ctx = Ctx(payload, kind == "pre-gate")
             HANDLERS[kind](ctx)
-    except Exception as exc:  # never break the user's session over Orchestra, and never give up unnoticed
+    # never break the user's session over Orchestra, and never give up unnoticed. The kind that stops calls answers
+    # whatever was raised.
+    except (BaseException if kind == "pre-gate" else Exception) as exc:
         _log_failure(kind)
         if kind == "pre-gate":  # the one kind that stops calls: it answers when it fails, too
             try:

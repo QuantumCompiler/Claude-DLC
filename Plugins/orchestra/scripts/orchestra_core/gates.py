@@ -1322,10 +1322,11 @@ def _release_unread(merged: Decision, event: dict, what: str, ctx) -> Decision:
     action = _stop(_mode(ctx, "mr"), "ask")
     failed = f"the release check failed ({what})"
     reason = f"{merged.reason}; and {failed}" if merged.action != "allow" else failed
+    # always an id of its own, for this exact call: a yes given for the merge alone does not answer it
+    ident = _ident("mr", f"release unread {merged.id} {_whole(event)}")
     if STRENGTH[merged.action] >= STRENGTH[action] and merged.action != "allow":
-        return Decision(merged.action, reason, merged.notify, merged.options, "mr", merged.id, merged.covers)
-    return Decision(action, reason, _notify(ctx, "mr"), ["go ahead", "do not do it"], "mr",
-                    _ident("mr", f"release unread {merged.id} {json.dumps(event, sort_keys=True)}"))
+        return Decision(merged.action, reason, merged.notify, merged.options, "mr", ident)
+    return Decision(action, reason, _notify(ctx, "mr"), ["go ahead", "do not do it"], "mr", ident)
 
 
 def _mr(event: dict, ctx) -> Decision:
@@ -1532,6 +1533,13 @@ def evaluate(gate: str, event: dict, ctx) -> Decision:
     if decision.action in {"ask", "deny"} and decision.id and _yes(ctx, decision.id):
         return Decision("allow", f"{decision.reason} (approved)", decision.notify, [], gate, decision.id)
     return decision
+
+
+def _whole(event: dict) -> str:
+    """A call as a yes is tied to it: everything it does. The words describing a command are not part of it."""
+    data = {key: value for key, value in (event.get("input") or {}).items() if key != "description"} \
+        if event.get("tool") == "Bash" else event.get("input")
+    return json.dumps({**event, "input": data}, sort_keys=True)
 
 
 def _subject(event: dict) -> str:
@@ -1949,7 +1957,7 @@ def check(event: dict, ctx) -> Decision:
             return found
         late = Decision("ask", "Orchestra's checks did not finish within their time limit", "conductor",
                         ["run it", "do not run it"], "config",
-                        _ident("time", f"{_cwd(ctx)} {json.dumps(event, sort_keys=True)}"))
+                        _ident("time", f"{_cwd(ctx)} {_whole(event)}"))
         if _yes(ctx, late.id):
             late = Decision("allow", f"{late.reason} (approved)", late.notify, [], late.gate, late.id)
         _log(late, event, ctx)

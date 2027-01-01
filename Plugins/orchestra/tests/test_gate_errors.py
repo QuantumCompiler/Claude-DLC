@@ -140,6 +140,44 @@ class FailedCheck(Base):
         self.assertIn("hard stop", reason)
 
 
+def failing_gate(name):
+    return ("real = gates.evaluate\n"
+            f"gates.evaluate = lambda gate, *a: boom() if gate == {name!r} else real(gate, *a)")
+
+
+class Reviewed(Base):
+    def asked(self, tool_input, patch):
+        return re.search(r"gate call ([0-9a-f]{10})", self.hook("Bash", tool_input, patch)[1]).group(1)
+
+    def test_a_drafters_folder_that_cannot_be_read(self):
+        patch = ("import pathlib\n"  # Python before 3.14 raises here; made to raise on any version
+                 "seen = pathlib.Path.is_file\n"
+                 "def is_file(self):\n"
+                 "    if self.parent.name == 'drafters': raise PermissionError('no')\n"
+                 "    return seen(self)\n"
+                 "pathlib.Path.is_file = is_file")
+        self.assertIsNone(self.hook("Bash", {"command": "ls"}, patch)[0])
+
+    def test_a_description_does_not_change_the_id(self):
+        self.assertEqual(self.asked({"command": "ls", "description": "one"}, FAIL),
+                         self.asked({"command": "ls", "description": "two"}, FAIL))
+
+    def test_what_was_already_asked_about_is_still_said(self):
+        reason = self.hook("Bash", {"command": "git push --force origin main"}, failing_gate("mr"))[1]
+        self.assertIn("cannot be undone", reason)
+        self.assertIn("made to fail", reason)
+
+    def test_nothing_set_up_names_who_can_act(self):
+        decision, reason = self.hook("Bash", {"command": "ls"}, "hook.Ctx.__init__ = boom")
+        self.assertEqual(decision, "deny")
+        self.assertIn("could not start", reason)
+
+    def test_anything_raised_stops(self):
+        patch = ("def stop(ctx): raise KeyboardInterrupt\n"
+                 "hook.HANDLERS['pre-gate'] = stop")
+        self.assertEqual(self.hook("Bash", {"command": "ls"}, patch)[0], "deny")
+
+
 class HeldLocks(Base):
     def test_the_record_of_yeses(self):
         first = gates.check(bash("git reset --hard"), self.ctx())
@@ -205,7 +243,8 @@ class ReleaseReading(Base):
             merged = gates.Decision(action, "the merge", "conductor", [], "mr", "0" * 10)
             with self.subTest(action), self.broken(), mock.patch.object(gates, "_mr", return_value=merged):
                 found = gates.mr(bash("gh pr merge 5"), self.ctx())
-                self.assertEqual((found.action, found.id), (action, merged.id))
+                self.assertEqual(found.action, action)
+                self.assertNotEqual(found.id, merged.id)  # a yes for the merge alone does not answer this
                 self.assertIn("the merge", found.reason)
 
 
