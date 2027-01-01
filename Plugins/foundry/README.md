@@ -388,7 +388,7 @@ How it works: the mod starts one small server for the session (`scripts/page_ser
 | `scripts/counsel.py` | The helper: collects the change (a worktree for peer mode), keeps run state, checks every finding against the real file, removes duplicates, renders the report, builds and posts comments |
 | `hooks/register.tsx` | The mod: the `/foundry:*` commands, the status line, and the web app's bridge (its server, the creator's model, starting reviews) |
 | `app/` | The web app's source: React and TypeScript on Ink, built into the committed `app/dist/` (`cd app && npm install && npm run build`). `app/vendor/ink/` is copied by `node Ink/scripts/sync.mjs Plugins/foundry/app` and never edited by hand |
-| `scripts/page_server.py` | The web app's server, which serves the built app from `app/dist/`. `counsel_core/archive.py` reads and deletes saved reviews for it, `counsel_core/search.py` searches reviews, findings, routines and skills |
+| `scripts/page_server.py` | The web app's server, which serves the built app from `app/dist/`. `counsel_core/archive.py` reads and deletes saved reviews for it, `counsel_core/search.py` searches reviews, findings, routines and skills. A server left running across an install restarts itself when its page is next loaded (`counsel_core/page_fresh.py`) |
 
 Findings whose file or lines don't exist are dropped before you see them, and overlapping findings from two skills are merged.
 

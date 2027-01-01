@@ -158,6 +158,12 @@ class Links:
             self.keys[key] = now + LINK_S
             return key
 
+    def good(self, key: str) -> bool:
+        """Whether `use` would take the key now; it is not spent."""
+        with self.lock:
+            until = self.keys.get(key) if isinstance(key, str) else None
+            return until is not None and self.clock() < until
+
     def use(self, key: str) -> bool:
         """True once for a key made here in the last ten minutes; then never again."""
         with self.lock:

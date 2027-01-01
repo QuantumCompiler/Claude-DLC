@@ -47,6 +47,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from counsel_core import phone as phone_mod  # noqa: E402  (counsel_core puts vendor/ink-server on sys.path)
+from counsel_core import page_fresh  # noqa: E402
 from counsel_core import paths  # noqa: E402
 from counsel_core import phone_port  # noqa: E402
 from ink_server import http as ink_http  # noqa: E402
@@ -583,8 +584,9 @@ def leave_hub(record: Path) -> None:
 def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str | None, owner: str = '', stop=None,
                  restart=None, phone_hosts: list | None = None, attempts=None,
                  assets: Path | None = None, preview: bool = False, hub: bool = False, seen: list | None = None,
-                 keeper: list | None = None):
-    """`keeper` holds the server's phone_port.Keeper once there is one. With phone_hosts, the handler is the phone's (the listener on the local network): it answers only to
+                 keeper: list | None = None, fresh=None, renew=None, used_links: set | None = None):
+    """`fresh` (page_fresh.Fresh) is asked at each load of the page; `renew(script)` restarts an out-of-date server.
+    `keeper` holds the server's phone_port.Keeper once there is one. With phone_hosts, the handler is the phone's (the listener on the local network): it answers only to
     those names, signs in with the code shown on the Mac, never takes or gives the token, and only reads
     (phone.READS); everything else is refused here, whatever the page shows."""
     from counsel_core import app_update, phone
@@ -593,7 +595,7 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
     build = hashlib.sha256(page.encode()).hexdigest()[:12]
     version = app_update.version()
     nonces = deque(maxlen=64)  # given out by /srv/hello, each good for one call
-    used_links: set = set()
+    used_links = set() if used_links is None else used_links  # the caller's, to hand on at a restart
 
     class Handler(ink_http.Handler):
         page_policy = PAGE_POLICY
@@ -630,7 +632,23 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 return self._sign_in_page('That code isn’t right. Type the code shown on your Mac.', 403)
             self._signed_in()
 
+        def _held(self) -> bool:
+            """For a load of the page by someone let in: True when the server is out of date and a holding page (no
+            key in it) was sent instead. The restart, when the new copy is ready, comes after the whole answer."""
+            if fresh is None or renew is None:
+                return False
+            state, script = fresh.look()
+            if state == 'current':
+                return False
+            self._send(200, page_fresh.HOLDING, 'text/html; charset=utf-8', page_fresh.HOLDING_POLICY)
+            if state == 'restart':
+                self.wfile.flush()
+                renew(script)
+            return True
+
         def _signed_in(self) -> None:
+            if self._held():
+                return
             s = phone.secret()
             # The cookie alone opens nothing: the page's key is handed over here, once, and kept by the page.
             self.set_cookie = f"{phone.COOKIE}={s['cookie']}; Path=/; Max-Age={phone.COOKIE_AGE}; HttpOnly; SameSite=Strict"
@@ -653,6 +671,8 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             if u.path == phone.JOIN:  # a QR code from the Mac: signs in once, without the code
                 if not self._host_ok():
                     self._json(403, {'error': 'forbidden'})
+                elif phone.LINKS.good((parse_qs(u.query).get('k') or [''])[0]) and self._held():
+                    pass  # the link is not spent on the holding page
                 elif not phone.LINKS.use((parse_qs(u.query).get('k') or [''])[0]):
                     self._sign_in_page('That QR code has been used or has run out. Show a new one in Settings on '
                                        'your Mac, or type the code shown there.', 403)
@@ -669,7 +689,7 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 self._sign_in_page('Type the code shown on your Mac.')
             elif u.path == '/':
                 self.redirect(302, HOME)
-            else:
+            elif not self._held():
                 self._phone_page('', '')
             return True
 
@@ -753,6 +773,8 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 return False
             if not self._host_ok():
                 self._json(403, {'error': 'forbidden'})
+                return True
+            if self._held():  # before the link is read: it is not spent, and works after the restart
                 return True
             if self.cookie(COOKIE) is not None:  # the cookie an older version left: take it away, then ask again
                 self.redirect(302, self.path, f'{COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict', no_store=True)
@@ -1201,8 +1223,12 @@ def main(argv=None) -> int:
         a.no_inbox = True
     if a.preview is not None:
         a.idle, a.no_inbox = 0, True
+    again_port = os.environ.pop(page_fresh.AGAIN, None)  # set when this process restarted itself
+    used_links = page_fresh.handed_links(os.environ.pop(page_fresh.SPENT, None))
     page = Path(a.page).read_text()
     assets = Path(a.page).resolve().parent / 'assets'
+    from counsel_core import app_update
+    fresh = page_fresh.Fresh(Path(a.page), page, app_update.version())
     addr = app_address(a.port)
     # A preview server gives its token away, so never the lasting one.
     token = addr['token'] if a.preview is None and not a.hub else secrets.token_urlsafe(24)
@@ -1212,16 +1238,26 @@ def main(argv=None) -> int:
     box = []
     again = []  # set by restart(): the page_server.py this process becomes once it has stopped serving
 
+    once = threading.Lock()
+
     def restart(script):
-        again.append(str(script))
+        with once:
+            if again:
+                return
+            again.append(str(script))
         threading.Thread(target=box[0].shutdown, daemon=True).start()
     keeper: list = []
+    renew = None if a.hub else restart  # a hub server has no page loaded from it: watch_idle stops it instead
     handler = make_handler(relay, token, page, port_box, a.cwd, a.owner, stop=lambda: box[0].shutdown(), restart=restart,
-                           assets=assets, preview=a.preview is not None, hub=a.hub, seen=seen, keeper=keeper)
+                           assets=assets, preview=a.preview is not None, hub=a.hub, seen=seen, keeper=keeper,
+                           fresh=fresh, renew=renew, used_links=used_links)
     if a.hub:
         server, fixed = ThreadingHTTPServer(('127.0.0.1', 0), handler), False
     elif a.preview is None:
-        server, fixed = bind(addr['port'], token, a.owner, handler, gone=a.gone)
+        server = page_fresh.same_port(again_port, addr['port'], handler)
+        fixed = False
+        if server is None:
+            server, fixed = bind(addr['port'], token, a.owner, handler, gone=a.gone)
     else:
         server, fixed = ThreadingHTTPServer(('127.0.0.1', a.preview), handler), False
     box.append(server)
@@ -1250,14 +1286,16 @@ def main(argv=None) -> int:
             paths.data_dir(), token, app_update.version() or '', port_box[0], lan,
             lambda p: ThreadingHTTPServer(('0.0.0.0', p), make_handler(
                 relay, token, page, [p], a.cwd, a.owner, phone_hosts=phone_mod.names(), attempts=attempts,
-                assets=assets)), _ask))
+                assets=assets, fresh=fresh, renew=renew)), _ask))
         threading.Thread(target=watch_phone, daemon=True).start()
 
     def watch_idle():
         while True:
             time.sleep(min(5.0, a.idle))
             quiet = time.monotonic() - (seen[0] if a.hub else relay.mod_seen)
-            if quiet > (max(a.idle, HUB_IDLE_SECONDS) if a.hub else a.idle):
+            # an out-of-date hub server stops: the hub starts a new one on its next request
+            if (quiet > (max(a.idle, HUB_IDLE_SECONDS) if a.hub else a.idle)
+                    or a.hub and fresh.look()[0] == 'restart'):
                 server.shutdown()
                 return
     if a.idle > 0:  # 0: started from the command line, it runs until stopped
@@ -1273,7 +1311,9 @@ def main(argv=None) -> int:
             leave_hub(record)
         if lan.server is not None:
             lan.server.server_close()
-    if again:  # Refresh or an update: the same process, pid and stdout (the mod keeps hearing it), new code
+    if again:  # Refresh, an update or an out-of-date page: the same process, pid, stdout and port, new code
+        os.environ[page_fresh.AGAIN] = str(port_box[0])
+        os.environ[page_fresh.SPENT] = page_fresh.links_to_hand(used_links)
         args = list(sys.argv[1:] if argv is None else argv)
         os.execv(sys.executable, [sys.executable, again[-1], *args])
     return 0

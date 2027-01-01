@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.145.2
+
+- The app no longer opens as a blank page after an install. The next time you load it, a server still running the
+  old version shows "Starting the new version…" for a moment and restarts itself, at the same address.
+
 ## 0.145.1
 
 - The Gates page on your Mac lists every project value that waits for your yes, not only the gates' and the two
