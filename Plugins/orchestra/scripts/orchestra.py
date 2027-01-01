@@ -1468,7 +1468,7 @@ def main(argv: list[str] | None = None) -> int:
                 "flow-wait": cmd_flow_wait, "flow-resume": cmd_flow_resume, "flow-stop": cmd_flow_stop,
                 "flow-report": cmd_flow_report,
                 "playbook-next": cmd_playbook_next, "tune": cmd_tune, "why": cmd_why,
-                "app-data": cmd_app_data, "statusbar": cmd_statusbar, "mobile": cmd_mobile,"conduct": cmd_conduct, "routines": cmd_routines, "verify": cmd_verify, "info": cmd_info, "phone-addresses": cmd_phone_addresses, "settings": cmd_settings, "servers": cmd_servers,
+                "app-data": cmd_app_data, "statusbar": cmd_statusbar, "mobile": cmd_mobile, "conduct": cmd_conduct, "routines": cmd_routines, "verify": cmd_verify, "info": cmd_info, "phone-addresses": cmd_phone_addresses, "settings": cmd_settings, "servers": cmd_servers,
                 "flavor": cmd_flavor, "model-for": cmd_model_for, "models": cmd_models, "slot": cmd_slot,
                 "drafter": cmd_drafter, "nest": cmd_nest, "release": cmd_release, "autonomous": cmd_autonomous, "claude-page": cmd_claude_page}
     try:
