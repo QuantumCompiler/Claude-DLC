@@ -174,6 +174,6 @@ Five small, separate fixes, the release of the first trial of Autonomous Mode (t
 
 ## Small fixes 1.1
 
-state: open
+state: shipped
 
-What the trial and its release turned up: agents learn how to avoid needless stops (168), and two QA fixes (166, 167).
+What the trial and its release turned up: agents learn how to avoid needless stops (168), two QA fixes (166, 167) and a time limit for the gate's checks (169).
