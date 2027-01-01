@@ -16,11 +16,10 @@ import os
 import re
 import shlex
 import stat
-import subprocess
 import time
 from pathlib import Path
 
-from . import agent_bind, autonomous, nest, project_key
+from . import agent_bind, autonomous, nest, project_key, timebox
 from . import stops as recognise
 
 REBUILDABLE = ("__pycache__", "node_modules", ".pytest_cache", ".mypy_cache", ".ruff_cache")
@@ -62,8 +61,8 @@ def _git(folder: str, *args, given: bytes | None = None, codes: tuple = (0,)) ->
     env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
     # no grafts file may say one commit holds another
     env.update(GIT_TERMINAL_PROMPT="0", GIT_OPTIONAL_LOCKS="0", GIT_GRAFT_FILE=os.devnull)
-    done = subprocess.run(["git", "--no-replace-objects", "-c", "core.fsmonitor=false", "-C", folder, *args],
-                          input=given if given is not None else b"", capture_output=True, timeout=GIT_TIMEOUT_S, env=env)
+    done = timebox.run(["git", "--no-replace-objects", "-c", "core.fsmonitor=false", "-C", folder, *args],
+                       input=given if given is not None else b"", capture_output=True, timeout=GIT_TIMEOUT_S, env=env)
     _need(done.returncode in codes)
     return os.fsdecode(done.stdout)
 
@@ -166,7 +165,7 @@ def _walk(root: str, deadline: float):
         raise exc
 
     for found in os.walk(root, onerror=fail):
-        _need(time.monotonic() < deadline)
+        _need(time.monotonic() < deadline and timebox.left() != 0)
         yield found
 
 

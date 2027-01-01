@@ -17,7 +17,9 @@ import subprocess
 import time
 from pathlib import Path
 
-TIMEOUT_S = 8  # one budget for every call that gathers facts: the hook that runs this has a 10 s limit
+from . import timebox
+
+TIMEOUT_S = 8  # the most one call that gathers facts may take; in a gate, timebox.py limits them all together
 CI_WAIT_S = 60  # how long an empty check list is re-checked when the repository has workflows (hook limit: 90 s)
 CI_POLL_S = 5
 DEFAULT_BRANCHES = ["main", "master"]
@@ -319,7 +321,7 @@ def run_command(args: list[str], cwd, timeout: float) -> str | None:
     """Standard output of a command, or None when it cannot run or times out. A nonzero exit still gives its
     output (`gh pr checks` exits 8 while checks are pending)."""
     try:
-        done = subprocess.run(args, cwd=str(cwd), capture_output=True, text=True, timeout=timeout)
+        done = timebox.run(args, cwd=str(cwd), capture_output=True, text=True, timeout=timeout)
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
     return done.stdout
@@ -624,6 +626,9 @@ def ci_state(info: dict, call, project=None, sleep=time.sleep, wait_s: float | N
     poll_s = CI_POLL_S if poll_s is None else poll_s
     end = clock() + wait_s
     while clock() < end:
+        rest = timebox.left()
+        if rest is not None and rest <= poll_s:  # no time to wait again: the same answer as a wait that ran out
+            return "pending", "the repository has workflows but no checks showed up within the time limit"
         sleep(poll_s)
         found = poll(info, call)
         if found is None:

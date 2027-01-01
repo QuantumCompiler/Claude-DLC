@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.145.9
+
+- The gate's checks for one call now have a time limit: 50 seconds, and 6 seconds for a file edit. A call whose checks
+  do not finish in it asks, or stays blocked where that is what you set.
+
 ## 0.145.8
 
 - In Autonomous Mode, sessions are now told how to avoid needless stops: run a push, a pull request, a merge, a branch

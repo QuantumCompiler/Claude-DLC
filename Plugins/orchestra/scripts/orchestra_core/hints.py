@@ -14,7 +14,7 @@ import shlex
 import threading
 import time
 
-from . import gates, mr, routine
+from . import gates, mr, routine, timebox
 from . import stops as recognise
 
 _SPLIT = re.compile(r"&&|\|\||;|\n")
@@ -34,10 +34,12 @@ def _bounded(ctx, read) -> str:
     read then is left behind: it only reads, and the process does not wait for it."""
     try:
         left = getattr(ctx, "hint_left", BUDGET_S)
-        if left <= 0:
+        rest = timebox.left()  # the words count under the call's one limit too
+        now = left if rest is None else min(left, rest)
+        if now <= 0:
             return ""
         started = time.monotonic()
-        deadline, said = started + left, []
+        deadline, said = started + now, []
 
         def run():
             try:
@@ -47,7 +49,7 @@ def _bounded(ctx, read) -> str:
 
         worker = threading.Thread(target=run, daemon=True)
         worker.start()
-        worker.join(left)
+        worker.join(now)
         ctx.hint_left = left - (time.monotonic() - started)
         return said[0] if said and time.monotonic() < deadline else ""
     except Exception:

@@ -16,6 +16,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from . import timebox
+
 # Keys autonomous.overlay adds to the values in effect. They are not settings, and none is there while the mode is off.
 STOPS_KEY = "autonomous.stops"  # the ticked stops
 LOWER_KEY = "autonomous.lower"  # whether unticked stops lower their gates
@@ -157,8 +159,8 @@ def _git(step: Step) -> tuple:
 def _ask_git(folder: str, *args) -> str | None:
     """git's answer, or None when it cannot give one."""
     try:
-        done = subprocess.run(["git", "--no-optional-locks", "-C", folder, *args], capture_output=True, text=True,
-                              timeout=5)
+        done = timebox.run(["git", "--no-optional-locks", "-C", folder, *args], capture_output=True, text=True,
+                           timeout=5)
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
     return done.stdout if done.returncode == 0 else None
@@ -362,7 +364,8 @@ def _pushes_tag(args: list, folder: str) -> bool:
         source, _, target = spec.partition(":")
         if "refs/tags/" in spec:
             return True
-        if _ask_git(folder, "show-ref", "--verify", f"refs/tags/{source or target}") is not None:
+        said = _ask_git(folder, "show-ref", "--verify", f"refs/tags/{source or target}")
+        if said is not None or timebox.missed():  # unread counts as a tag
             return True
     return False
 
@@ -497,7 +500,7 @@ def _leaves(step: Step, project: str, allowed: list) -> tuple | None:
     if program == "git":
         sub, rest, folder = _git(step)
         here, there = _common(project), _common(folder)
-        if sub in _GIT_WRITES and folder != project and there and here != there:
+        if sub in _GIT_WRITES and folder != project and (timebox.missed() or there and here != there):
             return "other_repos", "other"
         if sub == "push":
             names = [a for a in rest if not a.startswith("-")]
