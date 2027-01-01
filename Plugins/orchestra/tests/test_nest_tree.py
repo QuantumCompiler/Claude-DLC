@@ -93,6 +93,20 @@ class TreeTest(TreeCase):
         self.assertEqual(found["levels"]["drafter"]["tokens"], 0)
         self.assertEqual(found["total"]["tokens"], 3 * 4000)
 
+    def test_a_job_goes_by_its_name_and_an_agent_by_its_activity(self):
+        full = "Orchestra Drafter - A long name Coding"
+        agent = {"state": "accepted", "kind": "agent", "activity": "implement", "title": full}
+        self.records(
+            {**self.record("j1", name="Agents for large jobs", task="A screenful of task text"),
+             "drafters": [{**agent, "id": "j1-d1"}, {**agent, "id": "j1-d2", "attempt": 2},
+                          {**agent, "id": "j1-d3", "number": 2}]},
+            {**self.record("fix-tab-bar", task="More task text"),
+             "drafters": [{"id": "fix-tab-bar-d1", "state": "accepted", "cli": "d1", "title": full}]})
+        one, two = self.found_tree()["conductors"][0]["leads"][0]["jobs"]
+        self.assertEqual((one["title"], two["title"]), ("Agents for large jobs", "fix tab bar"))
+        self.assertEqual([row["title"] for row in one["drafters"]], ["Coding", "Coding (try 2)", "Coding 2"])
+        self.assertEqual(two["drafters"][0]["title"], full)  # a session's row keeps its title
+
     def test_an_unknown_model_has_no_dollars(self):
         for session in ("boss", "lead"):
             self.transcript(session)

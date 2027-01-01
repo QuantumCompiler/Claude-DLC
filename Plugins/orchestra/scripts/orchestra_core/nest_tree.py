@@ -479,12 +479,12 @@ class _Tree:
         figure, kept = self.figures.of(session)
         return _own(figure), kept
 
-    def drafter(self, one: dict):
+    def drafter(self, one: dict, plugin: str):
         """(the Drafter's node, the sum its job shows, the sum the totals count), or None when its session already has
         its place. A session handed several jobs has a row for each, with that job's share; the totals count the whole
         session once, where its first row is."""
         if nest._agent(one):
-            return self.agent(one)
+            return self.agent(one, plugin)
         session = from_marks(self.data_dir, one)
         numbers, number = self.handed.get(session), _number(one)
         if numbers is None:
@@ -509,7 +509,7 @@ class _Tree:
         past = one.get("state") != "open" or nest._lost(one)
         return self.node(one, "session", past, started, kept, total), total, counted
 
-    def agent(self, one: dict) -> tuple:
+    def agent(self, one: dict, plugin: str) -> tuple:
         """As `drafter`, for a drafting agent: the totals count nothing of it where its Lead's session has its place."""
         lead, agent_id = cli_id(one.get("lead_cli")), one.get("agent_id")
         total, counted, kept = _nothing(), _nothing(), None
@@ -518,7 +518,13 @@ class _Tree:
             total = _own(figure)
             if lead not in self.claimed:
                 counted = total
-        return self.node(one, "agent", one.get("state") != "open", bool(agent_id), kept, total), total, counted
+        node = self.node(one, "agent", one.get("state") != "open", bool(agent_id), kept, total)
+        # under its job, an agent's row needs only what it does: its record's title repeats the job's name
+        activity = str(one.get("activity") or "")
+        number, attempt = (one.get(key) if isinstance(one.get(key), int) else 1 for key in ("number", "attempt"))
+        node["title"] = (titles.words(plugin).get(activity, activity) + (f" {number}" if number > 1 else "")
+                         + (f" (try {attempt})" if attempt > 1 else ""))
+        return node, total, counted
 
     @staticmethod
     def node(one: dict, kind: str, past: bool, started: bool, kept, total: dict) -> dict:
@@ -680,11 +686,13 @@ def tree(data_dir, only: str | None = None, app_dir: Path | None = None, project
             lead_own, lead_kept = own_leads[id(lead)]
             jobs, sums = [], []
             for job in lead["jobs"]:
-                drafters = [d for d in (made.drafter(one) for one in job["drafters"]) if d]
+                drafters = [d for d in (made.drafter(one, lead["plugin"]) for one in job["drafters"]) if d]
                 total = _add(*(share for _, share, _ in drafters))
                 levels["drafter"] += [counted for _, _, counted in drafters]
                 sums.append(_add(*(counted for _, _, counted in drafters)))  # not the rows: a share may be unknown
-                jobs.append({"id": job["id"], "state": job["state"], "title": _text(job.get("task")) or job["id"],
+                # the job's name as the status page has it, never its task
+                jobs.append({"id": job["id"], "state": job["state"],
+                             "title": _row(lead["plugin"], job, "", None)["name"],
                              "result": nest.result_words(job), "drafters": [node for node, _, _ in drafters],
                              **_shown(total)})
             total = _add(lead_own, *sums)
