@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.12.8
+
+- The instructions for changing the spec format now name the right folder, `.claude/orchestra/skills/`. A copy made in the folder named before was never used: if you made one in `.claude/orchestra/implementation-skills/`, move it.
+
 ## 1.12.7
 
 - On an iPhone held on its side, the camera cutout no longer covers the menu. On a touch screen, tapping a field does not zoom the page.
