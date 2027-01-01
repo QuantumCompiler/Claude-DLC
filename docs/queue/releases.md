@@ -181,3 +181,9 @@ What the trial and its release turned up: agents learn how to avoid needless sto
 state: shipped
 
 The gate asks when its check cannot finish (170).
+
+## Small fixes 1.3
+
+state: open
+
+One question card can record several yeses (171).
