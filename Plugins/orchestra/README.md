@@ -248,6 +248,9 @@ across them. The plugin's own server keeps its token: the browser holds only Orc
 Charter, Compass and Foundry are shown too, read only ([On your phone](#on-your-phone)). How a plugin declares itself
 is in [hub-design](../../docs/hub-design.md).
 
+The app's local server, left running across an install, restarts itself on the new version when its page is next
+loaded, at the same address.
+
 A plugin with no app of its own still gets a page: its `persona.json` declares only a title and an icon,
 `"app": {"title": "Atelier", "icon": "sparkle"}`, and Orchestra draws it. The page says whether the plugin is on (and
 the command that turns it on), whether Orchestra runs its routines (`personas.enabled`), and lists its commands, its
