@@ -7,7 +7,6 @@ show."""
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import hashlib
 import json
 import os
@@ -64,12 +63,14 @@ def _write(path: Path, entries: list, entry: dict) -> dict:
 
 @contextlib.contextmanager
 def locked(data_dir):
-    """(entries, add). A broken log is set aside first, and said."""
+    """(entries, add). A broken log is set aside first, and said. In a gate the wait for the lock is limited."""
+    from . import timebox  # late: most hooks take no lock
+
     where = folder(data_dir)
     where.mkdir(parents=True, exist_ok=True)
     path = where / "log.jsonl"
     with open(where / "lock", "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        timebox.lock(lock)
         entries, broken = _read(path)
         if broken:
             aside = where / f"log.broken-{int(time.time() * 1000)}.jsonl"

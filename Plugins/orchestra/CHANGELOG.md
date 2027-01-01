@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.145.12
+
+- The gate asks when its check cannot finish: when the check fails, and when a file it needs stays locked by another
+  process past the call's time limit. A yes that cannot be read or recorded is not counted. A log that cannot be written
+  leaves the decision as it is.
+- In Autonomous Mode a release reading that fails keeps what the merge check decided, and asks.
+- A guarded pattern with `**` that takes too long to search counts as guarded.
+- A damaged record of conductor-started sessions is read as empty.
+- When Orchestra's own files cannot all be loaded, a check that can still be made still stops what it would stop;
+  anything else goes on with a warning.
+
 ## 0.145.11
 
 - A flow now counts what QA spent in a build step: in the step's cost, in the flow's budget and in the step's report.

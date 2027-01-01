@@ -105,7 +105,7 @@ def mark_nested(data_dir: Path, session: str) -> None:
 def read_nested(data_dir: Path) -> list:
     try:
         marks = json.loads(_nested_path(data_dir).read_text())
-    except (FileNotFoundError, json.JSONDecodeError, OSError):
+    except (OSError, ValueError, RecursionError):  # a damaged file marks no session
         return []
     return [m for m in marks if isinstance(m, dict)] if isinstance(marks, list) else []
 
@@ -148,7 +148,7 @@ def _locked_state(data_dir: Path):
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / "state.json"
     with open(folder / "state.json.lock", "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        _sibling("timebox").lock(lock, log=True)  # counts and once-only notes: no decision rests on them
         try:
             state = json.loads(path.read_text())
         except (FileNotFoundError, json.JSONDecodeError):
@@ -238,13 +238,24 @@ def _take_approval(ctx, ident: str) -> bool:
     with log.locked(ctx.data_dir) as (entries, add):
         grant = _usable_grant(entries, ctx, ident)
         if grant:
-            _sibling("timebox").used_yes()
             used = add({"kind": "use", "grant": grant["n"], "id": ident, "scope": grant["scope"],
                         "group": grant.get("group"), "session": ctx.session, "project": str(ctx.project)})
+            _sibling("timebox").used_yes()
             _sibling("notices").add(f"yes-used:{used['n']}", f"Orchestra: allowed gate call {ident} by your yes of "
                                     f"{log.clock(grant)}.")
             return True
     return False
+
+
+def _yes(ctx, ident: str) -> bool:
+    """`_take_approval` for a gate's decision: a yes that cannot be read, or whose use cannot be recorded, is not
+    counted, so the call asks."""
+    try:
+        return _take_approval(ctx, ident)
+    except Exception as exc:
+        _sibling("notices").add("failed:yes", "Orchestra could not read or record your yes "
+                                f"({type(exc).__name__}: {str(exc)[:200]}), so the call asks.")
+        return False
 
 
 # ------------------------------------------------------------------ helpers
@@ -722,6 +733,8 @@ def _bash_config_writes(command: str, ctx) -> list[str]:
                if any(name and _guarded(name, ctx, fold=True) for name in (spelled, real, on_disk))]
     if guarded:
         return found or list(dict.fromkeys(guarded))
+    if not found:
+        return []  # nothing to drop, so the disk is not searched
     # what was found is dropped only when every written path is known, by the disk's own name too, and none is guarded
     if makes_folders or not all(disk) or _is_guarded_file([real for _, real in paths], ctx):
         return found
@@ -753,7 +766,8 @@ def _is_guarded_file(paths: list[str], ctx) -> bool:
     if not paths:
         return False
     try:
-        guarded = _guarded_existing(ctx)
+        with _sibling("timebox").bounded():  # a `**` pattern can search a large tree; unfinished counts as guarded
+            guarded = _guarded_existing(ctx)
         for path in paths:
             while True:
                 if os.path.exists(path) and any(os.path.samefile(path, one) for one in guarded):
@@ -935,7 +949,7 @@ def _guard(event: dict, ctx, cwd) -> Decision | None:
     if not (hit or changes):
         return None
     ident = _ident("config", "guard " + " ".join(hit + changes))  # one yes, for this whole set
-    if _take_approval(ctx, ident):
+    if _yes(ctx, ident):
         return None
     keys = {key for _, key in commands} | ({_CAP_KEY} if files else set())
     reasons = [f"{', '.join(hit)} decides what Orchestra's gates do; ask before changing it"] if hit else []
@@ -1256,11 +1270,14 @@ def _over_limit(mod, mdir, minutes, mode: str, notify: str, ctx) -> Decision:
     if cap <= 0 or not mod.over_limit(mdir, minutes, ctx.session, cap):
         return Decision(gate="concurrency")
     if mode == "warn":
-        with _locked_state(ctx.data_dir) as state:  # log it once per session, not on every call
-            warned = state.setdefault("over_limit_warned", {})
-            if ctx.session in warned:
-                return Decision(gate="concurrency")
-            warned[ctx.session] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        try:
+            with _locked_state(ctx.data_dir) as state:  # log it once per session, not on every call
+                warned = state.setdefault("over_limit_warned", {})
+                if ctx.session in warned:
+                    return Decision(gate="concurrency")
+                warned[ctx.session] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        except Exception:  # the note cannot be kept: the warning stands
+            pass
     n = mod.count(mdir, minutes, ctx.session)
     return Decision(_stop(mode, "ask"),
                     f"{n} sessions are working at once (the limit is {cap}) and this session is not one of the first "
@@ -1277,6 +1294,7 @@ def mr(event: dict, ctx) -> Decision:
     auto = _sibling("stops").on(ctx.settings)
     if event["tool"] != "Bash" and not auto:
         return Decision(gate="mr")
+    merged = None
     try:
         if not auto:
             return _mr(event, ctx)
@@ -1284,6 +1302,11 @@ def mr(event: dict, ctx) -> Decision:
         return _with_releases(merged, _releases(event, ctx), ctx)
     except Exception as exc:
         what = f"{type(exc).__name__}: {str(exc)[:200]}"
+        if merged is not None:  # the release reading failed: what the merge check decided is kept
+            _sibling("notices").add("failed:release", f"Orchestra's release check failed ({what}).")
+            if getattr(ctx, "incomplete", False):  # files of the plugin's own did not load: that alone adds no ask
+                return merged
+            return _release_unread(merged, event, what, ctx)
         try:
             looks = _sibling("mr").classify(str(event["input"].get("command", "")))
         except Exception:
@@ -1294,6 +1317,18 @@ def mr(event: dict, ctx) -> Decision:
         return Decision(_stop(_mode(ctx, "mr"), "ask"), f"{looks['what']}: the merge check failed ({what})",
                         _notify(ctx, "mr"), ["merge it", "do not merge it"], "mr",
                         _ident("mr", str(event["input"].get("command", ""))))
+
+
+def _release_unread(merged: Decision, event: dict, what: str, ctx) -> Decision:
+    """The decision when what a call releases could not be read: the stronger of the merge decision and an ask."""
+    action = _stop(_mode(ctx, "mr"), "ask")
+    failed = f"the release check failed ({what})"
+    reason = f"{merged.reason}; and {failed}" if merged.action != "allow" else failed
+    # always an id of its own, for this exact call: a yes given for the merge alone does not answer it
+    ident = _ident("mr", f"release unread {merged.id} {_whole(event)}")
+    if STRENGTH[merged.action] >= STRENGTH[action] and merged.action != "allow":
+        return Decision(merged.action, reason, merged.notify, merged.options, "mr", ident)
+    return Decision(action, reason, _notify(ctx, "mr"), ["go ahead", "do not do it"], "mr", ident)
 
 
 def _mr(event: dict, ctx) -> Decision:
@@ -1497,9 +1532,14 @@ def evaluate(gate: str, event: dict, ctx) -> Decision:
     if function is None or _mode(ctx, gate) == "off":
         return Decision(gate=gate)
     decision = function(event, ctx)
-    if decision.action in {"ask", "deny"} and decision.id and _take_approval(ctx, decision.id):
+    if decision.action in {"ask", "deny"} and decision.id and _yes(ctx, decision.id):
         return Decision("allow", f"{decision.reason} (approved)", decision.notify, [], gate, decision.id)
     return decision
+
+
+def _whole(event: dict) -> str:
+    """A call as a yes is tied to it: all of it, so a yes never covers a call that differs in anything."""
+    return json.dumps(event, sort_keys=True)
 
 
 def _subject(event: dict) -> str:
@@ -1529,6 +1569,15 @@ def record(decision: Decision, event: dict, ctx, extra: dict | None = None) -> N
     with _locked_state(ctx.data_dir) as state:
         key = f"{decision.gate}.{decision.action}"
         state["counts"][key] = state["counts"].get(key, 0) + 1
+
+
+def _log(decision: Decision, event: dict, ctx) -> None:
+    """`record` inside a check: a log that cannot be written is skipped and the decision stands."""
+    try:
+        record(decision, event, ctx)
+    except Exception as exc:
+        _sibling("notices").add("failed:gate-log", "Orchestra could not log a gate decision "
+                                f"({type(exc).__name__}: {str(exc)[:200]}); the decision stands.")
 
 
 _TAMPER = re.compile(r"gates\.py\b.*\b(approve|nested)\b|gates/(state|nested)\.json|approvals/log\.jsonl"
@@ -1860,7 +1909,7 @@ def release_check(what: str, ctx) -> Decision:
                   f"{_not_counted()} The user can raise gates.budget.release_cap_usd or leave it")
     if action == "warn":
         reason = f"release limit: {said}; the spending stop is unticked, so {what} starts"
-    elif action == "ask" and _take_approval(ctx, ident):
+    elif action == "ask" and _yes(ctx, ident):
         return Decision("allow", f"{reason} (approved)", _notify(ctx, "budget"), [], "budget", ident)
     return Decision(action, reason, _notify(ctx, "budget"), ["start it anyway", "raise the limit", "do not start it"],
                     "budget", ident)
@@ -1908,10 +1957,10 @@ def check(event: dict, ctx) -> Decision:
             return found
         late = Decision("ask", "Orchestra's checks did not finish within their time limit", "conductor",
                         ["run it", "do not run it"], "config",
-                        _ident("time", f"{_cwd(ctx)} {json.dumps(event, sort_keys=True)}"))
-        if _take_approval(ctx, late.id):
+                        _ident("time", f"{_cwd(ctx)} {_whole(event)}"))
+        if _yes(ctx, late.id):
             late = Decision("allow", f"{late.reason} (approved)", late.notify, [], late.gate, late.id)
-        record(late, event, ctx)
+        _log(late, event, ctx)
         return late
 
 
@@ -1920,15 +1969,15 @@ def _check(event: dict, ctx) -> Decision:
         decision = Decision("deny", "an AskUserQuestion call may not carry answers or annotations: only the user "
                             "answers a question; ask again without them", "conductor", [], "config",
                             _ident("prefilled", _subject(event)))
-        record(decision, event, ctx)
+        _log(decision, event, ctx)
         return decision
     held = stop_decision(event, ctx)
     if held:
-        record(held, event, ctx)
+        _log(held, event, ctx)
         return held
     refused = _prompts_a_yes(event, ctx)
     if refused:
-        record(refused, event, ctx)
+        _log(refused, event, ctx)
         return refused
     if event["tool"] in _WAKES:
         return Decision()
@@ -1937,32 +1986,33 @@ def _check(event: dict, ctx) -> Decision:
         if not what:  # no gate stops a report or a question; only a message that gives work meets the release limit
             return Decision()
         decision = release_check(what, ctx)
-        record(decision, event, ctx)
+        _log(decision, event, ctx)
         return decision
     cwd = str((getattr(ctx, "payload", None) or {}).get("cwd") or ctx.project)
     if _tampers(event, cwd):
         decision = Decision("deny", "approvals are recorded only from the user's own message, never by a tool call",
                             "conductor", [], "config", _ident("tamper", _subject(event)))
-        record(decision, event, ctx)
+        _log(decision, event, ctx)
         return decision
     strongest = Decision()
     cwd = str((getattr(ctx, "payload", None) or {}).get("cwd") or ctx.project)
     guarded = _guard(event, ctx, cwd)
     if guarded:
-        record(guarded, event, ctx)
+        _log(guarded, event, ctx)
         if guarded.action == "deny":
             return guarded
         strongest = guarded
+    ctx.partial = strongest  # what is decided so far, for a caller whose check fails later on
     for gate in BUILT:
         decision = evaluate(gate, event, ctx)
-        record(decision, event, ctx)
+        _log(decision, event, ctx)
         if STRENGTH[decision.action] > STRENGTH[strongest.action]:
-            strongest = decision
+            strongest = ctx.partial = decision
     if strongest.action not in ("ask", "deny"):  # last: a yes to it is used up only when the call may run
         what = starts(event, ctx)
         if what:
             decision = release_check(what, ctx)
-            record(decision, event, ctx)
+            _log(decision, event, ctx)
             if STRENGTH[decision.action] > STRENGTH[strongest.action]:
                 strongest = decision
     return strongest
@@ -1986,8 +2036,11 @@ def deny_reason(decision: Decision, ctx) -> str:
         how = (f"Ask the user now, with the gate ({decision.gate}), the facts above, your options ({options}) and "
                "the one you recommend. If a conductor session started you, send it all that with SendMessage "
                "instead of asking the user. ")
-    if _sibling("stops").on(ctx.settings):
-        how += _sibling("aside").GATE_NOTE + " "
+    try:  # a note that cannot be added never costs the words the yes is given by
+        if _sibling("stops").on(ctx.settings):
+            how += _sibling("aside").GATE_NOTE + " "
+    except Exception:
+        pass
     return (f"{head} {how}The user gives a yes by answering the AskUserQuestion you ask (put the words `gate call "
             f"{decision.id}` in the question; options: `Approve once`, `Approve for this run`, `Do not run it`), or by "
             f"sending a line `approve {decision.id}` (add `run` or `project` to widen it); you cannot record it "

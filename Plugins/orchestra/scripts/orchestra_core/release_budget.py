@@ -21,7 +21,6 @@ Standard library only. No model calls.
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import hashlib
 import json
 import os
@@ -301,7 +300,7 @@ def _kept(data_dir, common, key: str, since: str, keep: bool = True):
     path = folder / f"{name}.json"
     with (open(folder / f"{name}.lock", "w") if keep else contextlib.nullcontext()) as lock:
         if keep:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+            timebox.lock(lock)  # in a gate a count held too long is unread, which asks
         try:
             held = json.loads(path.read_text())
             if not (isinstance(held.get("sessions"), dict) and isinstance(held.get("calls"), dict)
