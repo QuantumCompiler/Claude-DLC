@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.145.1
+
+- The Gates page on your Mac lists every project value that waits for your yes, not only the gates' and the two
+  standing permissions': also `enabled`, `nest.workflows`, `nest.drafter_permission_mode`, `playbook.max_usd`,
+  `playbook.confirm_step_up` and `personas.owns_mode`, each with a name and what it does. Accepting asks you to
+  confirm, as before.
+- `gates.accepted_project_overrides` set by a project file has no Accept button, and "Accept all" leaves it out.
+- The phone's page is unchanged.
+
 ## 0.145.0
 
 - New setting `nest.workflows`, off by default. Turned on, a Lead may draft a large job that splits well with one

@@ -562,7 +562,7 @@ Orchestra's mod puts the number in the session's own `CLAUDE_CODE_AUTO_COMPACT_W
 
 Choosing `bypassPermissions` means a Drafter is not asked before any action, so the app's permission prompts no longer stop it. Orchestra's [Drafter gate](#drafter-sessions) still limits it to its allowed tools, and its edits to its file area (reading is not limited to the area).
 
-A project's `.claude/orchestra.json` cannot turn this on by itself: its `bypassPermissions` is ignored until you say yes. To say yes, add `<project folder>:nest.drafter_permission_mode` (the folder's full, resolved path) to the list `gates.accepted_project_overrides` in your own `settings.json` in the data folder. The Settings and Gates pages show no button for it.
+A project's `.claude/orchestra.json` cannot turn this on by itself: its `bypassPermissions` is ignored until you say yes. To say yes, accept it on the app's Gates page on your Mac, or add `<project folder>:nest.drafter_permission_mode` (the folder's full, resolved path) to the list `gates.accepted_project_overrides` in your own `settings.json` in the data folder.
 
 ## Autonomous Mode
 

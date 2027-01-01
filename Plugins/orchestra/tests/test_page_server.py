@@ -381,6 +381,101 @@ class GateRoutesTest(unittest.TestCase):
         for key in keys:
             self.assertEqual((self.row(described, key)['pending'], self.row(described, key)['value']), (True, False), key)
 
+    # Each setting a project can ask to loosen outside one gate's mode, and one gate: (key, your own value or None
+    # for the default, the project's looser value).
+    WAITING = (('enabled', None, False),
+               ('nest.workflows', None, 'on'),
+               ('nest.drafter_permission_mode', None, 'bypassPermissions'),
+               ('playbook.max_usd', 5, 50),
+               ('playbook.confirm_step_up', True, False),
+               ('personas.owns_mode', None, 'off'),
+               ('conduct.merge_without_asking', None, True),
+               ('conduct.start_next_without_asking', None, True),
+               ('gates.destructive.mode', None, 'warn'))
+
+    def asks(self, key, own, looser):
+        """The two settings files for one waiting value; returns your own file."""
+        self.data.mkdir(parents=True, exist_ok=True)
+        mine = self.data / cfg.USER_SETTINGS_NAME
+        mine.write_text(json.dumps({} if own is None else {key: own}))
+        self.project_file({key: looser})
+        return mine
+
+    def test_every_waiting_setting_is_marked_and_accepted_only_with_a_yes(self):
+        for key, own, looser in self.WAITING:
+            with self.subTest(key=key):
+                mine = self.asks(key, own, looser)
+                before = mine.read_bytes()
+                self.assertTrue(self.row(self.call('GET', '/api/settings')[1], key)['pending'])
+                body = {'keys': [key], 'revoke': False}
+                with mock.patch.object(confirm, 'ask', return_value=False) as ask:
+                    status, answer = self.call('POST', '/api/gates/accept', body)
+                ask.assert_called_once()
+                self.assertEqual((status, answer['error']), (400, confirm.REFUSED))
+                self.assertEqual(mine.read_bytes(), before)
+                with confirm_yes.yes() as ask:
+                    status, described = self.call('POST', '/api/gates/accept', body)
+                ask.assert_called_once()
+                self.assertEqual(status, 200)
+                self.assertFalse(self.row(described, key)['pending'])
+                self.assertEqual(json.loads(mine.read_text())[cfg.ACCEPTED_KEY], [f'{cfg.project_key(self.project)}:{key}'])
+
+    def test_a_phone_cannot_accept_a_waiting_setting(self):
+        import os
+        import threading
+        from http.server import ThreadingHTTPServer
+        import page_server
+        from orchestra_core import phone
+        self.data.mkdir(parents=True, exist_ok=True)
+        with mock.patch.dict(os.environ, {'CLAUDE_HUB_DIR': str(self.data / 'hub')}):
+            port_box = [0]
+            server = ThreadingHTTPServer(('127.0.0.1', 0), page_server.make_handler(
+                't', 'page', port_box, self.data, self.project, [0.0], ['127.0.0.1'], phone.Attempts()))
+            server.daemon_threads = True
+            port_box[0] = server.server_address[1]
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+            headers = {'Host': f'127.0.0.1:{port_box[0]}', 'Content-Type': 'application/json',
+                       'Cookie': f"orchestra={phone.secret(self.data)['cookie']}", 'X-Token': phone.page_key(self.data)}
+            for key, own, looser in self.WAITING:
+                with self.subTest(key=key):
+                    mine = self.asks(key, own, looser)
+                    before = mine.read_bytes()
+                    with confirm_yes.yes() as ask:
+                        conn = http.client.HTTPConnection('127.0.0.1', port_box[0], timeout=20)
+                        conn.request('POST', '/api/gates/accept', body=json.dumps({'keys': [key]}), headers=headers)
+                        response = conn.getresponse()
+                        answer = json.loads(response.read())
+                        conn.close()
+                    ask.assert_not_called()
+                    self.assertEqual((response.status, answer['error']),
+                                     (403, 'settings can only be changed on the Mac'))
+                    self.assertEqual(mine.read_bytes(), before)
+
+    def test_your_accepted_list_cannot_be_accepted_from_a_project(self):
+        mine = self.asks(cfg.ACCEPTED_KEY, None, [f'{cfg.project_key(self.project)}:gates.destructive.mode'])
+        before = mine.read_bytes()
+        self.assertTrue(self.row(self.call('GET', '/api/settings')[1], cfg.ACCEPTED_KEY)['pending'])
+        with confirm_yes.yes() as ask:
+            status, _ = self.call('POST', '/api/gates/accept', {'keys': [cfg.ACCEPTED_KEY]})
+        ask.assert_not_called()
+        self.assertEqual(status, 400)
+        self.assertEqual(mine.read_bytes(), before)
+
+    def test_the_gates_page_drops_no_waiting_setting(self):
+        page = (ROOT / 'app' / 'src' / 'views' / 'Gates.tsx').read_text(encoding='utf-8')
+        # on the Mac every pending row is listed; only a phone's list is narrowed
+        self.assertIn("const pending = (described?.settings ?? []).filter(r => r.pending && "
+                      "(!remote || r.key.startsWith('gates.')))\n", page)
+        self.assertIn('{pending.map(r => (', page)
+        self.assertIn("const acceptable = pending.filter(r => r.key !== ACCEPTED_LIST)\n", page)
+        self.assertIn('A project file cannot set this. Only your own settings file holds the list of what you accepted.',
+                      page)
+        self.assertIn('No description yet', page)
+        for key, _, _ in self.WAITING[:6]:
+            self.assertRegex(page, rf"(?m)^  '?{re.escape(key)}'?: ['\"]", key)
+
 
 class UnexpectedErrorTest(unittest.TestCase):
     def test_a_view_that_raises_answers_500_json_and_is_logged(self):

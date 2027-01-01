@@ -168,10 +168,27 @@ const SETTINGS: Record<string, { common: string[]; rare: string[] }> = {
 const MODE_LABELS: Record<string, string> = { off: 'Off', warn: 'Warn', ask: 'Ask', enforce: 'Block' }
 const MODE_TONES: Record<string, SegmentedOption['tone']> = { warn: 'warn', ask: 'accent', enforce: 'bad' }
 
-/** The settings outside the gates that a project's file turns on only with your yes, accepted here like a gate's. */
-const STANDING = ['conduct.merge_without_asking', 'conduct.start_next_without_asking']
+/** Your own list of accepted project values: a project file that sets it is never accepted. */
+const ACCEPTED_LIST = 'gates.accepted_project_overrides'
+const ACCEPTED_LIST_TEXT = 'A project file cannot set this. Only your own settings file holds the list of what you accepted.'
+
+/** What a waiting setting outside the gates does, said under its name. */
+const MEANINGS: Record<string, string> = {
+  enabled: 'Off turns every Orchestra part off in this project: no hook acts and no helper agent is offered.',
+  'nest.workflows': 'On lets a Lead draft a large job that splits well with one Workflow of up to 10 agents.',
+  'nest.drafter_permission_mode': "The permission mode a Drafter is started in. With Bypass permissions it is not asked before any action; Orchestra's Drafter gate still limits its tools, and its edits to its file area.",
+  'playbook.max_usd': 'Whole dollars one run may spend on its stages: no new stage starts once they are spent. 0 means no limit, and so does not limit a run at all.',
+  'playbook.confirm_step_up': "On: a run pauses and asks before it steps up to the session's model. Off: it steps up by itself.",
+  'personas.owns_mode': "What a persona's routine does about a changed file outside the persona's area and the files you named: Off does not check, Warn lists it, Enforce fails the run. A run that requires Enforce keeps it.",
+}
 
 const LABELS: Record<string, string> = {
+  enabled: 'Orchestra',
+  'nest.workflows': 'Drafting with a Workflow',
+  'nest.drafter_permission_mode': "Drafters' permission mode",
+  'playbook.max_usd': 'Spend limit per run (dollars)',
+  'playbook.confirm_step_up': 'Ask before the step-up',
+  'personas.owns_mode': "Files outside a persona's area",
   'conduct.merge_without_asking': 'Merge without asking',
   'conduct.start_next_without_asking': 'Start the next unit without asking',
   'gates.question.route': 'Questions go to', 'gates.question.digest_minutes': 'Batch questions for (minutes)',
@@ -214,12 +231,13 @@ const CHOICE_LABELS: Record<string, string> = {
   allow: 'Allow', ask: 'Ask', deny: 'Deny', refuse: 'Refuse', wait: 'Wait',
   user: 'Only me', session_after_checks: 'The session, once CI is green', stop: 'Stop the run', finish_stage: 'Finish the stage, then stop', off: 'Off', report: 'Report them',
   never: 'Never', step_up: 'Step up to the stronger model',
+  on: 'On', warn: 'Warn', enforce: 'Enforce', acceptEdits: 'Accept edits', default: 'Default', bypassPermissions: 'Bypass permissions',
 }
 
 const ACTION_TONES: Record<string, 'neutral' | 'warn' | 'accent' | 'bad'> = { allow: 'neutral', warn: 'warn', ask: 'accent', deny: 'bad' }
 
 function gateOf(key: string): Gate | undefined {
-  const id = key.split('.')[1]
+  const id = key.startsWith('gates.') ? key.split('.')[1] : ''
   return GATES.find(g => g.id === id)
 }
 
@@ -230,12 +248,18 @@ function labelOf(key: string): string {
   return g && key.endsWith('.mode') ? `${g.name} gate: mode` : key
 }
 
-/** How a project's ask names its setting: the gate, and the setting when it is not the mode. */
+/** Whether a setting has a written name: one in the table above, or a gate's mode. */
+function named(key: string): boolean {
+  return key in LABELS || (!!gateOf(key) && key.endsWith('.mode'))
+}
+
+/** How a project's ask names its setting: the gate, and the setting when it is not the mode; else the key. */
 function askName(key: string): string {
+  if (!named(key)) return key
   const g = gateOf(key)
   if (!g) return labelOf(key)
   if (key.endsWith('.mode')) return g.name
-  const label = LABELS[key] ?? key
+  const label = LABELS[key]
   return `${g.name}, ${label.charAt(0).toLowerCase()}${label.slice(1)}`
 }
 
@@ -634,8 +658,11 @@ export function Gates() {
   const inMode = (m: string) => modes.filter(v => v === m).length
   const moreOn = GATES.filter(g => !FRONT.includes(g.id))
     .map(g => byKey.get(`gates.${g.id}.mode`)).filter((r): r is Row => !!r && shown(r) !== 'off').length
-  // The gates' asks, and the standing permissions' (which the server does not report to a phone).
-  const pending = (described?.settings ?? []).filter(r => r.pending && (r.key.startsWith('gates.') || (!remote && STANDING.includes(r.key))))
+  // Every setting the server marks as waiting; a phone is shown the gates' asks only.
+  const pending = (described?.settings ?? []).filter(r => r.pending && (!remote || r.key.startsWith('gates.')))
+  const acceptable = pending.filter(r => r.key !== ACCEPTED_LIST)
+  /** The line under a waiting setting, on the Mac. */
+  const meaning = (key: string) => key === ACCEPTED_LIST ? ACCEPTED_LIST_TEXT : MEANINGS[key] ?? (named(key) ? '' : 'No description yet')
   const open = yeses?.approvals.filter(y => y.open).length ?? 0
   const tiles = [
     { label: 'Block', n: inMode('enforce'), tone: s.block },
@@ -663,13 +690,16 @@ export function Gates() {
                 )}
                 {pending.map(r => (
                   <div key={r.key} className={s.askRow}>
-                    <span><strong>{askName(r.key)}</strong>: {valueText(r, asText(r.kind, r.value))} → {valueText(r, r.pending_value ?? '')}</span>
-                    {!remote && <Button size="s" disabled={accepting} onClick={() => decide([r.key], false)}>Accept for this project</Button>}
+                    <div>
+                      <span><strong>{askName(r.key)}</strong>: {valueText(r, asText(r.kind, r.value))} → {valueText(r, r.pending_value ?? '')}</span>
+                      {!remote && meaning(r.key) && <p className={s.dim}>{meaning(r.key)}</p>}
+                    </div>
+                    {!remote && r.key !== ACCEPTED_LIST && <Button size="s" disabled={accepting} onClick={() => decide([r.key], false)}>Accept for this project</Button>}
                   </div>
                 ))}
-                {!remote && pending.length >= 2 && (
+                {!remote && acceptable.length >= 2 && (
                   <div className={s.row}>
-                    <Button variant="quiet" size="s" disabled={accepting} onClick={() => decide(pending.map(r => r.key), false)}>Accept all</Button>
+                    <Button variant="quiet" size="s" disabled={accepting} onClick={() => decide(acceptable.map(r => r.key), false)}>Accept all</Button>
                   </div>
                 )}
                 {accepted && (
