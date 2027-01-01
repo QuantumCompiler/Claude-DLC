@@ -235,7 +235,7 @@ class Said(CardCase):
         said = self.post(*card((about(A), "Approve once"), (about(B), "Do not run it")))
         self.assertIn(f"gate call {A}.", said)
         self.assertIn(f"Not recorded: gate call {B} (", said)
-        self.assertIn("ask again, one call to a question", said)
+        self.assertIn("can be asked again, one to a question", said)
         self.assertEqual(len(self.ignored()), 1)
         self.assertTrue(self.post(*card((about(C), "Do not run it"))).startswith("Not recorded:"))
 

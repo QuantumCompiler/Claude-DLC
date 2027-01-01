@@ -874,7 +874,7 @@ def post_question(ctx: Ctx) -> None:
         said.append(f"Orchestra recorded the user's yes to gate {calls} {', '.join(recorded)}.")
     if missed:
         listed = "; ".join(f"gate call {ident} ({why})" for ident, why in missed)
-        said.append(f"Not recorded: {listed}. Nothing was recorded for these: ask again, one call to a question.")
+        said.append(f"Not recorded: {listed}. Nothing was recorded for these; a call the user did not refuse can be asked again, one to a question.")
     if any(resumed):
         said = [_resumed(ctx), *said, "Go on."]
     if said:
