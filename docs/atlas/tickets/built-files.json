@@ -1,11 +1,11 @@
 {
  "plugin": "0.7.8",
- "commit": "cd7168b3af7797d94b7ec14af6d89fe2539c07f7",
- "sources": "b699c0c292bef489eec0ee81c6b7bb7cb89366f30f4f0e2114f917d765113c61",
+ "commit": "e5844fdeddf9b014762790bdd4916a6631c2c5f7",
+ "sources": "e0084355d51552af76bcb5108fdc36646b0b22a2467e8d19905d7b3d41f0d58d",
  "summary": {
-  "closed": 145,
+  "closed": 149,
   "total": 165,
-  "building": "Nested roles 1.0, Autonomous 1.0",
+  "building": "Nested roles 1.0, Autonomous 1.0, Small fixes 1.0",
   "needs_you": 0
  },
  "files": [
