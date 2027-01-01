@@ -16,6 +16,7 @@ from __future__ import annotations
 import html
 import json
 import re
+import time
 import unicodedata
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
@@ -119,12 +120,24 @@ def _result(job: dict) -> str:
     return f"{said}, pull request {number.group(1)}" if said and number else said
 
 
+def _doing(row: dict) -> str:
+    """What a live row says is being done; for a Lead's own job, by whom and since when."""
+    if row.get("by") != "lead":
+        return DOING.get(row["doing"], "not known")
+    since = nest.when_words(row["since"])
+    if row["doing"] == "writing":
+        return f"being written by the Lead since {since}"
+    if row["doing"] == "waiting":
+        return f"the Lead's own, quiet since {since}"
+    return f"the Lead's own since {since}, not known"
+
+
 def _work(data_dir: Path, key: str, root, waiting_tickets: list) -> dict:
     """{now, waiting, finished, unreadable}: the project's jobs by name."""
     jobs, whole = _jobs(data_dir, key)
     live = nest_tree.live(data_dir, key)
     now = [{"name": _named(root, row["name"]), "plugin": clean(row["plugin"], "plugin"),
-            "doing": DOING.get(row["doing"], "not known")} for row in live["jobs"]]
+            "doing": _doing(row)} for row in live["jobs"]]
     working = {(row["plugin"], row["name"]) for row in now}
     latest: dict = {}
     for plugin, job in jobs:
@@ -137,6 +150,9 @@ def _work(data_dir: Path, key: str, root, waiting_tickets: list) -> dict:
         name = _job_name(root, plugin, job)
         if (clean(plugin, "plugin"), name) not in working:
             note = "paused" if job.get("paused") else "" if job["state"] == "todo" else "not active"
+            if nest.owned(job):  # not under Now: its Lead has gone quiet
+                _, _, at = nest_tree.own_activity(job, job.get("lead"), time.time())
+                note = f"the Lead's own, quiet since {nest.when_words(at)}"
             waiting.append({"name": name, "note": note})
     done = sorted(((progress._finished_at(job), plugin, job["id"], job) for plugin, job in jobs
                    if job["state"] == "done"), key=lambda one: one[:3], reverse=True)

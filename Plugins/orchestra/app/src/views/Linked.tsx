@@ -14,6 +14,7 @@ type Doing = 'writing' | 'checking' | 'waiting' | 'unknown'
 // `anchor`: where the built atlas opens at the ticket, null when it cannot
 type LiveJob = {
   plugin: string; name: string; ticket: string | null; anchor: string | null; doing: Doing; since: string | null
+  by?: 'lead' // a job its Lead does itself, with no Drafter
 }
 type LiveProject = {
   key: string; name: string; atlas: boolean; flagged: { key: string; title: string; anchor: string | null }[] | null
@@ -27,6 +28,9 @@ const DOING: Record<Doing, { label: string; tone: Tone }> = {
   waiting: { label: 'Waiting', tone: 'warn' },
   unknown: { label: 'Can’t tell', tone: 'neutral' },
 }
+/** A row's badge words. A Lead's own job that is waiting is one whose Lead has gone quiet. */
+const said = (job: LiveJob) =>
+  job.by === 'lead' ? `${job.doing === 'waiting' ? 'Quiet' : DOING[job.doing].label}, by the Lead` : DOING[job.doing].label
 const dim = { color: 'var(--ink-text-dim)' } as const
 const wraps = { overflowWrap: 'anywhere', minWidth: 0 } as const
 
@@ -44,7 +48,7 @@ function WorkOf({ hub, work }: { hub: HubData; work: LiveProject }) {
         <Grid min="240px">
           {work.jobs.map((job, i) => (
             <Card key={`${job.plugin}-${i}`} style={wraps} title={job.name} subtitle={titleOf(job.plugin)}
-              aside={<Badge tone={DOING[job.doing].tone} dot>{DOING[job.doing].label}</Badge>}>
+              aside={<Badge tone={DOING[job.doing].tone} dot>{said(job)}</Badge>}>
               <Stack gap={1}>
                 {job.ticket && (
                   <span>Ticket {work.atlas ? <a href={atlasAt(job.anchor)}>{ticket(job.ticket)}</a> : ticket(job.ticket)}</span>

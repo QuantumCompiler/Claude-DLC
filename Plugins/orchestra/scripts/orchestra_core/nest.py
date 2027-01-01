@@ -65,6 +65,8 @@ AGENT_READY = (f"Write the file {agent_bind.MARKER} (one line: ready) in your cu
 AGENTS_LINE = ("Drafting: draft each job with agents of your own (`draft`, `place`, as the rules file says): one, or a "
                "few when parts of a job are different folders. No Drafter sessions and no spares. Do not use a "
                "Workflow to draft.")
+OWN_LINE = ("A job you do yourself: run `own --job <job>` before you start it, so that it is not shown as waiting; close "
+            "it with `done-elsewhere` once its work is merged, or `drop` it to give it back.")
 
 # Each action's required options (as argparse names them), and what a refusal of it says to do.
 _NO_DRAFTER, _NO_WORK, _ACCEPT_NOTHING = "Start no Drafter.", "Give this Drafter no work.", "Accept nothing."
@@ -75,6 +77,7 @@ ACTIONS = {
     "lead-brief": (("plugin", "jobs_file"), "Start no Lead."),
     "add-jobs": (("plugin", "jobs_file"), _NOTHING),
     "next": (("plugin",), _NO_DRAFTER),
+    "own": (("plugin", "job"), _NOTHING),
     "draft": (("plugin", "job", "area", "source"), _NO_DRAFTER),
     "spare": (("plugin", "source"), _NO_DRAFTER),
     "started": (("plugin", "job", "session_id", "nested_under", "lead"), _NO_WORK),
@@ -547,6 +550,24 @@ def _state_words(job: dict) -> str:
         return f"done elsewhere: {job['elsewhere']}"
     # A pause is a key and not a state, so that older versions read the jobs file.
     return "paused" if job.get("paused") else job["state"]
+
+
+def owned(job: dict) -> dict | None:
+    """The job's `own` record while its Lead still does it itself, else None. Its state stays `todo`, so that older
+    versions read it; a job that has since moved on (done, drafted, paused) is no longer the Lead's own."""
+    held = job.get("own")
+    if not (isinstance(held, dict) and job["state"] == "todo" and not job.get("paused")):
+        return None
+    return None if any(one.get("state") == "open" for one in job["drafters"]) else held
+
+
+def when_words(value) -> str:
+    """A recorded time as it is shown."""
+    try:
+        at = datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return "an unknown time"
+    return at.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
 
 def _require_unpaused(job: dict) -> None:
@@ -1188,6 +1209,7 @@ class Nest:
                 job = {"id": entry["id"], "state": "todo", "drafters": []}
                 jobs.append(job)
             # A new Lead: not known until it records itself. Who had the job before is kept for its cost.
+            job.pop("own", None)  # the new Lead has not taken it up
             before = {key: job.pop(key) for key in ("lead", "lead_cli", "conductor", "conductor_cli") if key in job}
             if "lead" in before or "lead_cli" in before:
                 job.setdefault("earlier", []).append({**before, "batch": job["batch"]})
@@ -1338,7 +1360,7 @@ class Nest:
         ]
         lines += [*self._job_lines(jobs), "", *self._words_lines(words), "", "Permissions:"]
         lines += [f"- {p}" for p in permissions] or ["None: merge nothing."]
-        lines += [*release_pr.brief_lines(self.values, self.project), "", self._drafters_line(jobs), "",
+        lines += [*release_pr.brief_lines(self.values, self.project), "", self._drafters_line(jobs), OWN_LINE, "",
                   progress.BRIEF_AGENTS if self._agents() else progress.BRIEF, *self._choice_lines()]
         command = f'python3 "{COMMAND}" --data "{self.data_dir}" --project "{self.project}" nest'
         lines += ["", f"Handover file: {store.handover_file}", f"Jobs file: {store.jobs_file}",
@@ -1454,15 +1476,22 @@ class Nest:
         past = "; ".join(self._retire(store, jobs, jobs))
         stuck = self._interrupted(jobs)
 
+        batch = _batch(jobs)
+        mine = "; ".join(f"{job['id']} (since {when_words(owned(job).get('since'))})"
+                         for job in jobs if job["batch"] == batch and owned(job))
+
         def say_stuck() -> None:
+            if mine:
+                print(f"Your own, not handed out again: {mine}. Close each with done-elsewhere once its work is merged, "
+                      "or drop it to give it back.")
             if past:
                 print(f"Past sessions: {past}")
             if stuck:
                 print(f"Interrupted: {stuck}")
 
         unpublished = self._unpublished(jobs)
-        batch = _batch(jobs)
-        todo = [job for job in jobs if job["state"] == "todo" and job["batch"] == batch and not job.get("paused")]
+        todo = [job for job in jobs if job["state"] == "todo" and job["batch"] == batch and not job.get("paused")
+                and not owned(job)]
         paused = [job["id"] for job in jobs if job.get("paused") and job["batch"] == batch]
         mode = aside.on(self.data_dir, self.project)
         held = {}
@@ -1515,7 +1544,49 @@ class Nest:
         given = {key: job[key] for key in ("id", "task", "ticket", "name", "activity", "done") if key in job}
         print(json.dumps({**({"unpublished": unpublished} if unpublished else {}),
                           **({"past_sessions": past} if past else {}),
-                          **({"interrupted": stuck} if stuck else {}), **given}))
+                          **({"interrupted": stuck} if stuck else {}), **({"own": mine} if mine else {}), **given,
+                          "yourself": f"if you do this job yourself, first run own --job {job['id']}"}))
+        return 0
+
+    def own(self) -> int:
+        """Record that the Lead does a waiting job itself, and since when. It adds no Drafter, gives no permission and
+        counts toward no limit."""
+        store = self.store()
+        jobs, job = store.find(self.args.job)
+        self._retire(store, jobs, [job])
+        _require_unpaused(job)
+        if job["state"] != "todo":
+            raise NestError(f"only a todo job can be taken, and job {job['id']} is {_state_words(job)}")
+        if job.get("parked"):
+            raise NestError(f"job {job['id']} is parked")
+        opened = [one["id"] for one in job["drafters"] if one["state"] == "open"]
+        if opened:
+            raise NestError(f"job {job['id']} has an open Drafter record ({', '.join(opened)}): accept or drop it first")
+        stopped = self.release_stop()  # last, so a yes is used up only by a job that is taken
+        if stopped:
+            raise NestError(stopped)
+        before = owned(job) or {}
+        session = _own_session()
+        job["own"] = {"since": before.get("since") or _now(), **({"lead_cli": session} if session else {})}
+        if os.environ.get("CLAUDE_CODE_HOST_SESSION_ID"):
+            job["lead"] = os.environ["CLAUDE_CODE_HOST_SESSION_ID"]
+        _record_lead(job)
+        store.save(jobs)
+        if not before:
+            store.note(f"{datetime.now(timezone.utc):%Y-%m-%d} {job['id']}: the Lead does it itself")
+        print(f"Yours: job {job['id']}, since {when_words(job['own']['since'])}. Close it with done-elsewhere once its "
+              "work is merged, or drop it to give it back.")
+        reminder = queue_tickets.started(self.project, job)
+        if reminder:
+            print(reminder)
+        return 0
+
+    def _give_back(self, store: Store, jobs: list, job: dict) -> int:
+        """The Lead no longer does the job itself: it waits again."""
+        del job["own"]
+        store.save(jobs)
+        store.note(f"{datetime.now(timezone.utc):%Y-%m-%d} {job['id']}: the Lead gave it back")
+        print(f"Given back: job {job['id']} is no longer your own. It waits again.")
         return 0
 
     def _retire(self, store: Store, jobs: list, members: list) -> list:
@@ -1610,6 +1681,7 @@ class Nest:
         job["drafters"].append(planned["record"])
         job["state"], job["ran"] = "running", _batch(jobs)
         job.pop("parked", None)
+        job.pop("own", None)
 
     def draft(self) -> int:
         """Add a Drafter to the job and print how to start it. It has no file area until `place`."""
@@ -2488,6 +2560,9 @@ class Nest:
         args = self.args
         store = self.store()
         jobs, job = store.find(args.job)
+        if owned(job):
+            raise NestError(f"job {job['id']} is your own, with no Drafter to accept: close it with done-elsewhere once "
+                            "its work is merged")
         one = self.checked(store, jobs, job)
         _require_explained(one)
         last = one.get("result")
@@ -2547,6 +2622,8 @@ class Nest:
             print(f"Dropped: {spare['id']}, a spare with no job.")
             return 0
         jobs, job = store.find(self.args.job)
+        if owned(job):
+            return self._give_back(store, jobs, job)
         one = self._chosen(job)
         self._close_mark(one)
         self._drop(job, one)
@@ -2568,6 +2645,8 @@ class Nest:
         if job["state"] == "stopped":
             raise NestError(f"job {job['id']} is stopped")
         _require_unpaused(job)
+        if owned(job):
+            return self._give_back(store, jobs, job)
         one = self._chosen(job)
         if _agent(one):
             raise NestError(f"{one['id']} is an agent record, with no session to free: commit its work, then drop it "
@@ -2685,6 +2764,7 @@ class Nest:
         job.update(state="done", elsewhere=text)
         job.pop("kept", None)
         job.pop("parked", None)
+        job.pop("own", None)
         if aside.on(self.data_dir, self.project):
             job["done_at"] = time.time()
         store.save(jobs)
@@ -2722,6 +2802,11 @@ class Nest:
             state = _state_words(job)
             if job.get("parked"):
                 state += f" (parked, its work on {job['kept']['branch']})"
+            if owned(job):
+                from . import nest_tree  # it imports this module
+                _, listed, at = nest_tree.own_activity(job, job.get("lead"), time.time())
+                state += (f" (the Lead's own since {when_words(owned(job).get('since'))}"
+                          + ("" if listed else f", quiet since {when_words(at)}") + ")")
             result = "" if job.get("elsewhere") else result_words(job)  # the state says that one
             print(f"{job['id']}  {state}  {job.get('activity', '')}  Drafters: {made or 'none'}"
                   + (_printable(f"  Result: {result}") if result else ""))
