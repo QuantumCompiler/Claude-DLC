@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.145.4
+
+- In Autonomous Mode, four routine steps now run without asking, each only within its limit, even with its stop
+  ticked: cleaning up files a tool can make again and this session's scratch files; deleting a branch on GitHub whose
+  work is all in the main branch; removing a job's own finished worktree when everything in it is saved in Git; and
+  updating this project's own private atlas page. Anything unclear still asks.
+- With the merging stop unticked, a merge runs without asking only when the checks of the pull request's current head
+  are green and the command is one plain merge. No check result, a result for another commit, or a command that
+  cannot be read asks.
+
 ## 0.145.3
 
 - The "Leaves your control" stop no longer asks about every edit a Lead or its agents make in one of this project's

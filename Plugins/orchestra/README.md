@@ -580,7 +580,7 @@ A switch for one project, so agents wait for you only at the stops you choose. I
 | Leaves your control | `outward` | Outward |
 | Merging and releasing | `merging` | Merging |
 
-A ticked stop holds its gate at Ask at least, and a gate at Block stays Block. An unticked stop lowers Ask to Warn (the action runs and is logged); Off and Block stay as you saved them. Unticked merging keeps the Merging gate's own rules: only the question of who may merge is dropped, and a merge whose checks are not met still asks. Other gates act as saved, and an Ask from one of them waits for you. Your saved gate settings are never changed, and the Settings and Gates pages keep showing them.
+A ticked stop holds its gate at Ask at least, and a gate at Block stays Block. An unticked stop lowers Ask to Warn (the action runs and is logged); Off and Block stay as you saved them. Unticked merging keeps the Merging gate's own rules: only the question of who may merge is dropped, and a merge whose checks are not met still asks. With the mode on and merging unticked, a pull request merge also asks unless the checks of its latest commit are green: no check, a check still running or failed, or one that cannot be read all ask. The merge must be the whole command, on its own or after `cd <folder> &&`; any other command that names a pull request merge asks, except a single `grep`, `rg`, `echo` or `git log`, and a `git commit` or `gh pr create` that only quotes the words. Commands written in the usual ways are read; a merge written some other way may not be seen. This holds with the Merging gate at Warn too; a gate you set to Off stays off. Other gates act as saved, and an Ask from one of them waits for you. Your saved gate settings are never changed, and the Settings and Gates pages keep showing them.
 
 **What each stop names.** While the mode is on, the gates recognise more than they do otherwise, and where a gate cannot tell which kind an action is, it asks.
 
@@ -589,6 +589,17 @@ A ticked stop holds its gate at Ask at least, and a gate at Block stays Block. A
 | Can't be undone | Permanent deletes, force pushes and remote deletes, and writing over work saved nowhere else (uncommitted, untracked or ignored) |
 | Leaves your control | Publishing to a public place, a package registry, the App Store or TestFlight; posting or messaging as you; other repositories and machines |
 | Merging and releasing | Merges, tags, repository releases, and publishing to a store or package registry |
+
+**Routine steps that run without asking.** While the mode is on, four routine steps that a ticked stop would ask about run and are logged instead. A gate at Block still blocks, and other gates still decide as they did.
+
+| Step | Runs without asking | Still asks |
+| --- | --- | --- |
+| Cleaning up (`rm -r` or `-f`, or `find` for one folder name) | `__pycache__`, `node_modules`, `.pytest_cache`, `.mypy_cache` and `.ruff_cache` folders in this project that Git ignores and tracks nothing in; files in the session's own scratch folder | Any other file or folder, and a scratch folder that holds a Git repository |
+| Deleting a branch on GitHub (`git push origin --delete <branch>`) | One branch of this project whose work is all in the main branch | The main branch, a tag, several branches, or work not in the main branch |
+| Removing a job's worktree (`git worktree remove --force`) | A finished job's worktree under `.claude/worktrees/` with everything saved in Git | Uncommitted or untracked files, ignored files other than the folders above, a locked or still open worktree, or one no job made |
+| Updating the atlas page | The project's existing atlas page, while it is private to you, with files from the folder the atlas is built into (`out` in `atlas.json`, as on the main branch), and removing files from it | A new page, another page, a shared page, or any other file |
+
+The step must be the whole command, on its own or after `cd <folder> &&`. Anything unclear asks. Writing the atlas's Library card was not asked about before and still is not.
 
 A file tool counts too: an edit that would write over uncommitted, untracked or ignored changes last made before the session began, outside the session's own worktree, asks first. What the session changed itself, by a file tool or a shell, is not asked about.
 
