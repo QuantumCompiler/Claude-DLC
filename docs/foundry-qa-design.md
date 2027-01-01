@@ -7,7 +7,7 @@ a real app has been tried once (123): all 7 criteria were "could not check".
 QA builds the app, runs it in the iPhone Simulator, works through a ticket's acceptance criteria, and says for each one
 **pass**, **fail** or **could not check**, with the steps and a screenshot. The product the user pointed to is
 [AXe](https://www.axe-cli.com), a command-line tool that reads and drives the Simulator. Web pages come next.
-Security testing is a separate command, kept for later ([foundry-pentest-design](foundry-pentest-design.md)).
+Security testing is not part of it, and is not planned ([foundry-pentest-design](foundry-pentest-design.md), dropped).
 
 ## In short
 
@@ -263,7 +263,7 @@ The verdict rules are tested from saved screen trees with no simulator or model.
 
 ## 10. Build plan
 
-Releases **Foundry QA 1.0** and **1.1**, ahead of the pentest ones. The acceptance criteria are in the ticket files
+Releases **Foundry QA 1.0** and **1.1**. The acceptance criteria are in the ticket files
 (`docs/queue/tickets/`). Ticket 116 goes first, with the Flutter check in it: several of the user's apps are Flutter,
 which may show little in the accessibility tree, and the rest should not be built before that is known.
 
