@@ -1,6 +1,6 @@
 # Plan: Foundry QA as a tester, with no ticket
 
-Status: proposed, 2027-01-01. Nothing here is built, and no paid run is made without your yes.
+Status: approved 2027-01-01 ([what was decided](#decided)). Tickets 171 to 176.
 
 You name an app and what to try, or just say "test it". Claude uses the app in an iPhone Simulator the way a person
 would: it looks, decides what to do next, does it with [AXe](https://www.axe-cli.com), notices what is wrong, and tells
@@ -188,9 +188,9 @@ sentence from you on what should happen, it does better.
 Not verified for the desktop tool: using a simulator QA made, the Duo hinge, appearance and text size, iPad, use without
 a person's session, and its plan usage. Good for a quick look, or when an Xcode update breaks AXe.
 
-## Proposed tickets, in order
+## Tickets, in order
 
-Not filed.
+Filed as 171 to 176: 1 and 2 are release QA Tester 1.0, the rest QA Tester 1.1.
 
 1. **Test it from a session, iPhone, light and dark.** The held simulator, the guard command with the full never-tap list, the agent's
    instructions, the step and time limits, and a report with screenshots and steps. Useful by itself.
@@ -200,13 +200,16 @@ Not filed.
 5. **From the Foundry app.** Try it, live view, Stop, results on the QA page.
 6. **Keep a found problem as a test**, replayed with no model.
 
-## Questions for you
+## Decided
 
-| Question | Recommendation |
-| --- | --- |
-| Session first, app button later? | Yes. It shows soonest whether the tester is any good |
-| May it sign in? | Only with a test account you make; you are asked each time |
-| May it tap delete or send on test data, to test those? | Not at first. Later, only buttons you name |
-| Default limit of 40 steps or 20 minutes? | Yes, then set it from the first real run |
-| Large text checked by default? | Yes: it is where earlier runs found real problems |
-| Which app for the real run, and may it use that much of your plan? | The one from the earlier runs, so there is something to compare. Asked before it starts |
+By the user, 2027-01-01:
+
+- **Build it:** the tester, then its trial on the sample app. A session starts it first; the app button comes later.
+- **First real app:** one of the user's apps, asked again before that run starts.
+- **Careful limits:** never buy or anything priced; never delete, erase, reset, send, post, share, invite, call or sign
+  out; sign in only with a test account the user makes, asked each time; only made-up text.
+
+Defaults taken from this plan's recommendations, to adjust after a real run (not the user's own words):
+
+- A run stops at 40 steps or 20 minutes.
+- Large text is looked at by default.
