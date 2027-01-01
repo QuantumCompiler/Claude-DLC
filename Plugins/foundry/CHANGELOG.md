@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.56.0
+
+- The groundwork for pentest: a throwaway clone of one commit with fake secrets, run only inside a `sandbox-exec` profile that is tried first, and stopped and deleted afterwards. No command uses it yet. `python3 scripts/pentest/table.py` prints what the sandbox blocked on this Mac.
+
 ## 0.55.4
 
 - A QA finding for an element that cannot be seen or hit names it in words, no longer as JSON. Elements whose names differ only in a number are listed apart.
