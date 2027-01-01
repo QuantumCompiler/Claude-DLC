@@ -2,7 +2,7 @@
 
 ## 0.56.0
 
-- The groundwork for pentest: a throwaway clone of one commit with fake secrets, run only inside a `sandbox-exec` profile that is tried first, and stopped and deleted afterwards. No command uses it yet. `python3 scripts/pentest/table.py` prints what the sandbox blocked on this Mac.
+- The groundwork for pentest: a throwaway clone of one commit with fake secrets, run only inside a `sandbox-exec` profile that is tried first, and stopped and deleted afterwards. No command uses it yet, and none should: the proof says `sandbox-exec` is not enough, since boxed code can still listen on every address at a port the run was given. `python3 scripts/pentest/table.py` prints what the sandbox blocked on this Mac.
 
 ## 0.55.4
 
