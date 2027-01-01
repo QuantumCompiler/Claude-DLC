@@ -50,20 +50,36 @@ def no_way_out(target) -> str:
     return f'there is no way out of the screen reached by {how}'
 
 
+NUMERIC = re.compile(r'[$€£¥+−-]?[0-9]+(?:[.,:/–—−-][0-9]+)*[%+]?')  # a number or a range, with no space
+
+
 def broken_labels(elements: list) -> list:
-    """The texts on screen that are one short word over more than one line: it has no place to wrap, so the break is
-    inside it. The reads give frames and no line breaks, so all of this has to hold: letters of a Latin script only
-    (other scripts wrap anywhere), a frame at least 1.7 times as high as the lowest other text of the screen, and one
-    too narrow for its height to hold the word on one line at any text size (a line of n letters is about 0.4 n times
-    as wide as high, so under 0.2 n it cannot be one). Headings, buttons and images are left alone."""
+    """The texts on screen that are one word or number over more than one line: it has no place to wrap, so the break
+    is inside it. The reads give frames and no line breaks, so all of this has to hold: a number, a range, or letters
+    of a Latin script only (other scripts wrap anywhere), a frame at least 1.7 times as high as the lowest other text
+    of the screen, and one too narrow for its height to hold it on one line at any text size (a line of n letters is
+    about 0.4 n times as wide as high, so under 0.2 n it cannot be one).
+
+    A number and a word of 2 or 3 letters are short enough that a narrow one on one line, in a frame as high as its
+    row, looks the same. So they must also be no wider than n - 1 letters of the lowest text are, and a word of narrow
+    letters alone ("Ill") is not judged. A single character cannot break. Headings, buttons and images are left
+    alone."""
     texts = [e for e in elements if e.get('type') == 'StaticText' and e.get('on_screen') and e.get('label')]
     found = []
     for e in texts:
         word, wide, high = str(e['label']), e['frame']['width'], e['frame']['height']
         lines = [t['frame']['height'] for t in texts if t is not e and t['frame']['height'] > 0]
-        if (4 <= len(word) <= 20 and word.isalpha() and max(word) < '\u0250' and lines
-                and high >= 1.7 * min(lines) and wide < 0.2 * len(word) * high):
-            found.append(e)
+        if not (2 <= len(word) <= 20 and lines):
+            continue
+        letters = word.isalpha() and max(word) < '\u0250'
+        short = bool(NUMERIC.fullmatch(word)) or letters and len(word) < 4 and not set(word) <= set('iIjl')
+        if not (short or letters and len(word) >= 4):
+            continue
+        if high < 1.7 * min(lines) or wide >= 0.2 * len(word) * high:
+            continue
+        if short and wide > 0.7 * (len(word) - 1) * min(lines):
+            continue
+        found.append(e)
     return found
 
 
@@ -235,9 +251,9 @@ class Findings:
         screen = screen or self.namer(elements)
         for e in broken_labels(elements):
             self.add('broken label', 'Medium', 'suspected', screen,
-                     f'the label {e["label"]!r} is broken across lines in the middle of the word',
-                     f'one word in a frame {round(e["frame"]["width"])} by {round(e["frame"]["height"])} points, too '
-                     'high and narrow for one line', screenshot)
+                     f'the label {e["label"]!r} is broken across lines with no space to break at',
+                     f'one word or number in a frame {round(e["frame"]["width"])} by {round(e["frame"]["height"])} '
+                     'points, too high and narrow for one line', screenshot)
         unlabelled = 0
         for e in elements:
             label = e.get('label')
