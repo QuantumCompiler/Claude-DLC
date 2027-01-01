@@ -35,6 +35,7 @@ import json
 import os
 import re
 import shlex
+import stat
 import subprocess
 import sys
 import time
@@ -384,6 +385,48 @@ def _repo_root(path: Path) -> Path | None:
         if (parent / ".git").exists():
             return parent
     return None
+
+
+def _project_git(folder: Path, *args) -> bytes:
+    """What Git prints when run in `folder` with no GIT_* variable set; raises when it fails or takes too long."""
+    env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+    return subprocess.run(["git", "-C", str(folder), *args], capture_output=True, timeout=10, env=env,
+                          check=True).stdout
+
+
+def _pointer(path: Path, prefix: str = "") -> str:
+    """The path written in a one-line pointer file (a work tree's .git, an admin folder's gitdir)."""
+    if not stat.S_ISREG(os.lstat(path).st_mode):
+        raise ValueError(f"{path} is not a regular file")
+    text = os.fsdecode(path.read_bytes())
+    line = text[:-1] if text.endswith("\n") else text
+    if "\n" in line or not line.startswith(prefix) or not line[len(prefix):]:
+        raise ValueError(f"{path} is not a pointer file")
+    return line[len(prefix):]
+
+
+def _same_repository(there: Path, here: Path, target: Path) -> bool:
+    """Whether the work tree `there` is one Git lists for the repository of the project's work tree `here`, and
+    `target` (resolved, inside `there`) is a file of that tree. All paths are resolved. Anything unclear is False."""
+    try:
+        if any(part.casefold() == ".git" for part in target.relative_to(there).parts):
+            return False
+        listing = os.fsdecode(_project_git(here, "worktree", "list", "--porcelain", "-z"))
+        records = [record.split("\0") for record in listing.split("\0\0") if record]
+        named = [record for record in records if record[0] == f"worktree {there}"]
+        if len(named) != 1 or any(line == "bare" or line.split(" ")[0] == "prunable" for line in named[0]):
+            return False
+        answer = os.fsdecode(_project_git(here, "rev-parse", "--git-common-dir")).rstrip("\n")
+        common = os.path.realpath(os.path.join(here, answer))
+        dotgit = there / ".git"
+        if stat.S_ISDIR(os.lstat(dotgit).st_mode):
+            return os.path.realpath(dotgit) == common  # the main checkout
+        admin = os.path.realpath(os.path.join(there, _pointer(dotgit, "gitdir: ")))
+        if os.path.dirname(admin) != os.path.realpath(os.path.join(common, "worktrees")):
+            return False
+        return os.path.realpath(os.path.join(admin, _pointer(Path(admin) / "gitdir"))) == str(dotgit)
+    except Exception:  # what cannot be read is not the same repository
+        return False
 
 
 # ------------------------------------------------------------------ the gates
@@ -997,8 +1040,9 @@ def _outward_category(event: dict, ctx) -> tuple[str, str] | None:
             target = Path(str(path)).expanduser()
             if not target.is_absolute():
                 target = Path(ctx.project) / target
-            there, here = _repo_root(target.resolve()), _repo_root(Path(ctx.project).resolve())
-            if there and here and there != here:
+            resolved = target.resolve()
+            there, here = _repo_root(resolved), _repo_root(Path(ctx.project).resolve())
+            if there and here and there != here and not _same_repository(there, here, resolved):
                 return "other_repos", str(target)
     return None
 

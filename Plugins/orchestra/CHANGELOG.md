@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.145.3
+
+- The "Leaves your control" stop no longer asks about every edit a Lead or its agents make in one of this project's
+  own working folders (a git worktree that git lists for the project). Anything unclear still asks.
+
 ## 0.145.2
 
 - The app no longer opens as a blank page after an install. The next time you load it, a server still running the
