@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.55.2
+
+- QA also reports a number, a range or a word of 2 or 3 letters that is broken across lines. A label that wraps between words is still not reported.
+
 ## 0.55.1
 
 - QA counts screens that differ only in numbers as one screen, so a bet or a hand no longer fills the screen limit.

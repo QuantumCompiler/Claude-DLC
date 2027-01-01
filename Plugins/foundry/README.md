@@ -443,6 +443,11 @@ revisited once. Screens whose controls differ, in kind, words or which tab or se
 problem is listed once: findings of one kind in the same words, numbers aside, are joined, and name every screen they
 were seen on. Unlabelled buttons at different places stay apart.
 
+**Broken labels.** A word, number or range set over more than one line with no space to break at is listed as
+suspected, told from the frames of plain texts. Numbers and words of 2 or 3 letters are judged more strictly, and a
+label inside a button or a heading is not judged. The sample app shows two with
+`--config sample/qa/app/qa-short-labels.toml`.
+
 **Two screens side by side.** On an open iPhone Duo an app may show the screen beside another one, such as its list. The
 screen is then known by its own title, and what is found in the other pane is listed under that pane's title. Two panes
 are told from the frames: a wide screen with an empty strip from top to bottom near its middle and a title on each side

@@ -128,7 +128,7 @@ A library for QA's tests: saved, listed and run again with no model (144, 145), 
 
 ## Foundry QA 1.3
 
-state: open
+state: shipped
 
 What the second run on a real app showed: two screens side by side on an open Duo (149), one screen counted many times (150) and broken labels not judged (151).
 
