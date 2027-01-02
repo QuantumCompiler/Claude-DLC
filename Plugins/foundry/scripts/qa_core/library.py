@@ -284,6 +284,8 @@ def unrun(root: Path, key: str) -> bool:
 
 def use(project, ticket, copy: str) -> dict:
     """Says which of two differing copies counts."""
+    if _is_problem(ticket):
+        raise QaError('of a saved problem your own copy counts')
     root = _root(project)
     key = key_of(root, ticket)
     if copy not in ('mine', 'project'):
@@ -314,6 +316,9 @@ def _state(target: Path, kind: str, data: dict) -> tuple:
 def save(project, ticket, asked: bool = False, seen: str | None = None) -> dict:
     """Writes your saved tests of a ticket, or of `all`, into the project's folder. Without a yes it only shows each
     file and what would change. It commits nothing. `seen`: what was shown, when the yes is for that alone."""
+    if _is_problem(ticket):
+        from . import problems
+        return problems.save(project, str(ticket), asked)
     root = _root(project)
     top, folder = root.resolve(), project_folder(root)
     mine = _own_names(root)
@@ -646,7 +651,8 @@ def note(result: dict, root, ticket) -> None:
 def listing(project) -> dict:
     """Every saved test of the project: criterion tests, and apart from them the screen tests."""
     root = _root(project)
-    if _names(root):
+    from . import problems
+    if _names(root) or problems.listing(root):
         remember(root)  # so that the app knows a clone that has only the project's tests
     return listed(root)
 
@@ -691,7 +697,9 @@ def listed(root) -> dict:
             entry |= {'last': next((r for r in last if r.get('screens')), None),
                       'earlier_version': os.path.lexists(replay.previous_of(_own(root, key)[SCREENS]))}
             screens.append(entry | _whose(root, key, SCREENS, files[SCREENS]))
+    from . import problems
     return {'status': 'ok', 'project': root.name, 'tickets': criteria, 'screen_tests': screens,
+            'problem_tests': problems.listing(root),
             'project_problem': folder_problem(root),
             'screen_tests_mean': 'passing means only that the screen could be reached and showed its known elements'}
 
@@ -711,6 +719,9 @@ def _moves(root: Path, key: str) -> dict:
 
 def remove(project, ticket, asked: bool = False) -> dict:
     """Takes a ticket's tests off the list, after a yes. They are moved, never deleted."""
+    if _is_problem(ticket):
+        from . import problems
+        return problems.remove(project, str(ticket), asked)
     root = _root(project)
     key = key_of(root, ticket)
     there = {name: file for name, file in _moves(root, key).items() if os.path.lexists(file)}
@@ -739,6 +750,9 @@ def _swap(file: Path, earlier: Path) -> None:
 def back(project, ticket, screens: bool = False) -> dict:
     """One step back: the version before and the one now change places, so a second `back` undoes the first. For a
     ticket whose tests were removed, the last removal comes back."""
+    if _is_problem(ticket):
+        from . import problems
+        return problems.back(project, str(ticket))
     root = _root(project)
     key = key_of(root, ticket)
     files = _own(root, key)
@@ -784,13 +798,24 @@ def _ticket_of(root: Path, key: str, given) -> str | None:
     return None
 
 
+def _is_problem(ticket) -> bool:
+    """Whether a name is a saved problem of the tester's (`problems.py`), not a ticket's."""
+    return str(ticket) == 'problems' or bool(re.fullmatch(r'bug-[0-9a-f]{8}', str(ticket)))
+
+
 def run(project, ticket, commit: str = 'HEAD', config_file=None, out=None, allow_network: bool = False,
         asked: bool = False) -> dict:
     """The saved tests of one ticket, as `replay` does it and then its screen tests; or of `all`, on one build
     (`suite`)."""
-    from . import session, suite  # which save and read through this module
+    from . import problems, session, suite  # which save and read through this module
     if str(ticket) == 'all':
-        return suite.run_all(project, commit, config_file, out, allow_network, asked)
+        result = suite.run_all(project, commit, config_file, out, allow_network, asked)
+        saved = problems.listing(_root(project))
+        if saved:
+            result['problems_not_run'] = f'{len(saved)} saved problem(s) are not among these: `qa tests run problems`'
+        return result
+    if _is_problem(ticket):
+        return problems.run(project, str(ticket), commit, config_file, allow_network, asked)
     root = _root(project)
     key = key_of(root, ticket)
     if key not in _names(root):

@@ -44,6 +44,8 @@ CLAUDE_PLUGIN_DATA="<data>" python3 "<root>/scripts/qa.py" tests back <ticket> [
 - The list: show each ticket's criteria saved and left out with why, the commit it was saved at and its last results.
   `screen_tests` is a list of its own: show it apart, say that passing means only that the screen could be reached and
   showed its known elements, and never count one as a criterion passed.
+- `problem_tests` are problems the tester found and the user saved (`bug-…`): see [tester.md](tester.md). `run all`
+  does not include them; `run problems` does.
 - `run <ticket>` does what `replay` does, then walks that ticket's screen tests. `run all` does every saved test on one
   build and simulator, each from a clean start and within `[limits] test_seconds`. It asks as `qa run` does, once.
 - After `run all`, give `broke` first (newly failing, then what passed before and could not be checked, each with when

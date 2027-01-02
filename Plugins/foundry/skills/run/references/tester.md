@@ -1,7 +1,7 @@
 # Use the app like a person (no ticket)
 
-For "test my app", "try signing up in my app", `qa` with words and no ticket. `<data>` and `<root>` are not needed:
-the plugin's `tester` server does the work and holds the simulator.
+For "test my app", "try signing up in my app", `qa` with words and no ticket. The plugin's `tester` server does the work and
+holds the simulator; `<data>` and `<root>` are needed only to save a problem as a test (below).
 
 1. **Ask what is needed** before starting, and only that: the project folder (the current one unless the user named
    another) and what to try ("test it" when they named nothing). If they want signing in tried, ask for a test account
@@ -30,3 +30,20 @@ the plugin's `tester` server does the work and holds the simulator.
 
 A run is 40 steps or 20 minutes by default, on iPhone. A stopped or dead session removes the simulator; an idle one
 goes after ten minutes. It uses the user's plan, and more than ticket QA does.
+
+## Save a problem as a test
+
+Only when the user asks. The number is the one in the report's heading; the report folder is the one `stop` named.
+
+```bash
+CLAUDE_PLUGIN_DATA="<data>" python3 "<root>/scripts/qa.py" tests keep <number> --project <folder> --run <report folder>
+CLAUDE_PLUGIN_DATA="<data>" python3 "<root>/scripts/qa.py" tests run <bug name|problems> --project <folder>
+```
+
+- `keep` answers with the test's name (`bug-…`). It is made from the recorded run, and saved in Foundry's data folder,
+  not in the project. Only a Broken or Looks odd problem seen every time it was tried again can be saved.
+- `run` replays it with no model, through the same guard. It may answer `ask` (build and run the project, play-money
+  buttons, network): ask that `line`, and only on a yes run it again with `--asked` or `--allow-network`.
+- Say each result as it is: **still there**, **gone**, or **could not check** with its reason. Never "passed", and never
+  call a problem fixed on `could not check`. `gone` means only that this one problem did not happen.
+- `tests remove`, `tests back` and `tests save` take the bug name too, with the same questions as for a ticket's tests.

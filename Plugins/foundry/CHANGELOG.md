@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.61.0
+
+- A problem the tester found can be saved as a test (`qa tests keep`) and replayed with no model. It answers still there, gone or could not check, and goes through the tester's guard.
+- The tester's report numbers its problems.
+
 ## 0.60.0
 
 - The tester no longer skips a button because it guesses it costs money, and it does the app's main thing first.
