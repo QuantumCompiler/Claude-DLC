@@ -610,6 +610,28 @@ A run is 40 steps or 20 minutes
 by default, and uses your plan. Nothing is ever "passed". The report lists the controls it saw and did not try.
 **Broken** is only what the picture shows and no design choice explains; the rest is **Looks odd**.
 
+**Keep a problem as a test.** Ask, after a run, to save problem 2 as a test. It is made from the recorded steps, not from
+the agent's words, and kept in Foundry's data folder. It runs again with no model and no cost:
+
+```bash
+python3 scripts/qa.py tests keep 2 --project <folder> --run <report folder>   # answers with its name, bug-…
+python3 scripts/qa.py tests run <bug name|problems> --project <folder>
+```
+
+| Result | When |
+| --- | --- |
+| `still there` | The app ends again, or the screen reads and looks as it did (a tap that changed nothing still does) |
+| `gone` | Only where code can be sure: the app no longer ends, or the tap that changed nothing now changes the screen |
+| `could not check` | A screen could not be reached, a step was refused, or the screen changed and code cannot tell whether that fixed it. The reason says which |
+
+- A replay goes through the same guard as the tester: a saved step on the never-tap list is refused.
+- Only a Broken or Looks odd problem seen both times it was tried again can be saved, and never one that signed in.
+- A wrong value, cut-off or unreadable text that has been fixed answers `could not check`: look at the screenshot.
+- The picture is compared exactly: a blinking cursor, a clock in the app or changing content gives `could not check`.
+- Nothing is written to your project unless you ask: `qa tests save <bug name>` shows the file and asks, then writes
+  `qa-tests/<bug name>.problem.json`. It holds the names and values that were on the screen. `remove` and `back` work as
+  for other tests. The app's Tests page does not list these yet.
+
 The testing agent has no shell and no file access: its only tools read the screen, do one thing and note a problem.
 Each action is checked by code first. It never taps what looks like buying or a price, deleting, erasing, resetting,
 sending, posting, sharing, inviting, calling, cancelling something you have (an order, a booking, a subscription) or

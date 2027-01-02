@@ -11,9 +11,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from qa_core import QaError, Stopped, axe, library, observe, record, session, smoke, xcuitest  # noqa: E402
+from qa_core import QaError, Stopped, axe, library, observe, problems, record, session, smoke, xcuitest  # noqa: E402
 
-EXIT = {'ok': 0, 'pass': 0, 'crashed': 1, 'failed': 1, 'fail': 1, 'could not check': 2, 'ask': 3}
+EXIT = {'ok': 0, 'pass': 0, 'gone': 0, 'crashed': 1, 'failed': 1, 'fail': 1, 'still there': 1, 'could not check': 2,
+        'ask': 3}
 
 
 def main(argv=None) -> int:
@@ -23,11 +24,13 @@ def main(argv=None) -> int:
         return web.main(argv[1:])
     parser = argparse.ArgumentParser(prog='qa.py', description='Build an iOS app and try it in a simulator of its own.')
     sub = parser.add_subparsers(dest='command', required=True, metavar='{run,replay,tests,export,allow,check,smoke,verify,cleanup}')
-    t = sub.add_parser('tests', help="a project's saved tests: list them, run them, remove one or step back")
-    t.add_argument('action', nargs='?', choices=('list', 'run', 'remove', 'back', 'save', 'use'), default='list')
-    t.add_argument('ticket', nargs='?', help='a ticket number, a name from the list or a file; `run` and `save` take `all`')
+    t = sub.add_parser('tests', help="a project's saved tests: list them, run them, remove one, step back, or keep a tester's problem")
+    t.add_argument('action', nargs='?', choices=('list', 'run', 'remove', 'back', 'save', 'use', 'keep'), default='list')
+    t.add_argument('ticket', nargs='?', help='a ticket number, a name from the list or a file; `run` and `save` take `all`, or `problems` for '
+                   'every saved problem; `keep`: the number of a problem in the report')
     t.add_argument('--copy', choices=('mine', 'project'), help='use: which of two differing copies counts')
     t.add_argument('--project', required=True)
+    t.add_argument('--run', help="keep: the folder of the tester's report")
     t.add_argument('--commit', default='HEAD')
     t.add_argument('--config', help='a qa.toml other than the project\'s')
     t.add_argument('--out', help='run: where the reports go')
@@ -91,7 +94,11 @@ def main(argv=None) -> int:
         if args.action != 'list' and not args.ticket:
             parser.error(f'tests {args.action} needs a ticket')
         try:
-            if args.action == 'list':
+            if args.action == 'keep':
+                if not args.run:
+                    parser.error('tests keep needs --run, the folder of the report')
+                result = problems.keep(args.project, args.run, args.ticket)
+            elif args.action == 'list':
                 result = library.listing(args.project)
             elif args.action == 'run':
                 result = library.run(args.project, args.ticket, args.commit, args.config, args.out,

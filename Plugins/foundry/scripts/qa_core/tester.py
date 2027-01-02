@@ -76,6 +76,9 @@ class Tester:
         self.target = None  # what the last tap hit
         self.replaying = self.checking = False
         self.last_shot = None
+        self.root = self.sha = None  # the project and commit, for the record a saved problem is made from
+        self.prior = None  # the picture before the last tap
+        self.before = None  # what the screen read before the last tap
 
     # ---------- reading ----------
 
@@ -219,11 +222,11 @@ class Tester:
             self.steps += 1
         if action == 'restart':
             return self._fresh()
-        self.target = None
+        self.target = self.before = None
         line = self._do(action, element, label, x, y, text, direction, value)
         if 'NOT DONE' not in line:
             self.path.append({'action': action, 'x': x, 'y': y, 'text': text, 'direction': direction, 'value': value,
-                              'target': self.target})
+                              'target': self.target, 'before': self.before})
         return line
 
     def _do(self, action, element=None, label=None, x=None, y=None, text=None, direction=None, value=None) -> str:
@@ -302,6 +305,8 @@ class Tester:
         if why:
             return self._refuse(f'tap {called}', why)
         self.target = {'type': top['type'] if top else None, 'label': top['label'] if top else None, 'x': x, 'y': y}
+        if not self.replaying:
+            self.before, self.prior = problems.signature(elements), problems.shot(self, 'prior.png')
         self.run.axe().tap(x=round(x), y=round(y))
         tapped = {str(elements[i]['label'] or '').strip().casefold() for i in under
                   if elements[i]['type'] in purchase.HOLDERS}
@@ -386,7 +391,8 @@ class Tester:
         title, detail = _no_widening(title) or 'A note', _no_widening(detail)
         if seen == 'list':
             kind, detail = 'odd', f'{_short(detail, 450)} {UNHEARD}'
-        self.problems.append({'kind': kind, 'title': _short(title, 120), 'detail': _short(detail, 600),
+        mark = None if kind == 'untried' else problems.mark(self)
+        self.problems.append({'mark': mark, 'kind': kind, 'title': _short(title, 120), 'detail': _short(detail, 600),
                               'screenshot': self.last_shot, 'steps': self.log[self.since:], 'path': list(self.path),
                               'times': [], 'open': False})
         return f'noted as problem {len(self.problems)}'
@@ -466,7 +472,8 @@ class Tester:
                 found = [p for p in self.problems if p['kind'] == kind and (kind == 'untried' or p in sure)]
             lines += [f'## {heading} ({len(found)})', '']
             for p in found:
-                lines += [f'### {p["title"]}', '', p['detail'], '']
+                number = '' if kind == 'untried' else f'{self.problems.index(p) + 1}. '
+                lines += [f'### {number}{p["title"]}', '', p['detail'], '']
                 if kind == 'once':
                     said = (f'Seen {sum(p["times"])} of {len(p["times"])} times when tried again.' if p['times']
                             else 'Not tried again.')
@@ -496,6 +503,7 @@ class Tester:
         file = self.out / 'report.md'
         file.write_text('\n'.join(lines) + '\n', encoding='utf-8')
         os.chmod(file, 0o600)
+        problems.keep_run(self)
         return file
 
 
@@ -586,8 +594,12 @@ def start(project, request: str, commit: str = 'HEAD', asked: bool = False, allo
         smoke._settle(one, built['bundle'], True)
         tester = Tester(one, built['bundle'], one.out, request, account, app=built['app'],
                         allow=cfg.allow_taps, questions=cfg.allow_questions)
+        tester.root, tester.sha = root, sha
         tester._read()
     except BaseException:
         close()
         raise
     return tester, close
+
+
+from . import problems  # noqa: E402  (which replays through this module)
