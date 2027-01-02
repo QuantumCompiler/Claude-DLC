@@ -2,9 +2,9 @@
 
 ## 0.145.14
 
-- In Autonomous Mode a `gh` command that names this project's own repository with `-R` or `--repo` is no longer read as
-  going to another repository: a pull request or issue command is judged as it is without the flag, and a listing or
-  view runs.
+- In Autonomous Mode a `gh` command that only lists or shows something in this project's own repository now runs when it
+  names that repository with `-R` or `--repo`, and so does opening a pull request. A comment or other post is asked about
+  as a post, not as going to another repository.
 - In Autonomous Mode deleting a GitHub branch whose commits are all in the main branch also runs with `-q` or
   `--quiet`, when GitHub answers that no pull request is open from or into it.
 
