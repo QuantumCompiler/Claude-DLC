@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.60.0
+
+- The tester no longer skips a button because it guesses it costs money, and it does the app's main thing first.
+- `[taps] questions` in `qa.toml` lets a listed "Yes" answer one question for any amount.
+- Keyboard keys are no longer listed as controls it did not try, and rechecks take one line of the report.
+
 ## 0.59.0
 
 - The tester no longer refuses a button on a scrolling screen because of a price elsewhere on it, and a refusal says which element and rule matched.
