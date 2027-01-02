@@ -65,6 +65,7 @@ class Config:
     max_steps: int = 25
     sweep: bool = True  # revisit the screens on other sizes and appearances
     allow_taps: list = field(default_factory=list)  # buttons, by their whole label, tapped though they look like buying
+    allow_questions: dict = field(default_factory=dict)  # the tester only: allowed label -> the one question it answers
     tests_folder: str = 'qa-tests'  # where `tests save` puts the saved tests in the project
     tests_in_build: bool = False  # the build's QA step also runs the saved tests (read by Orchestra)
 
@@ -137,7 +138,7 @@ KEYS = {
     'simulator': {'device': ('device', _text), 'runtime': ('runtime', _text)},
     'build': {'commands': ('commands', _commands), 'app': ('app', _app), 'env': ('build_env', _home_env)},
     'launch': {'args': ('launch_args', _strings), 'env': ('launch_env', _env), 'test_data': ('test_data', _text)},
-    'taps': {'allow': ('allow_taps', _strings)},
+    'taps': {'allow': ('allow_taps', _strings), 'questions': ('allow_questions', _env)},
     'tests': {'folder': ('tests_folder', _relative), 'in_build': ('tests_in_build', _flag)},
     'limits': {k: (k, _number) for k in ('build_seconds', 'load_wait_seconds', 'wait_seconds', 'test_seconds',
                                         'max_usd')}

@@ -25,14 +25,17 @@ How to work:
    - `odd`: anything that may be meant so: taste, design or wording, a confusing flow, what scrolling brings back. You
      cannot read the code, so when in doubt it is `odd`, for the user to decide.
    Say what you expected and what happened. Only report what you saw. Never advise letting the tester tap more.
-4. Cover the app before going deep: visit each main place, try each control once, then forms with empty, normal and
-   unusual made-up text. On each new screen also look once with large text (`text_size` large, then back to normal),
+4. The app's main thing comes first: what its first screen is for (where that is only a menu, the menu's places are).
+   Then cover the rest: visit each main place, try each control once, then forms with empty, normal and unusual made-up
+   text. On each new screen also look once with large text (`text_size` large, then back to normal),
    and look at the main screens once in dark (`appearance` dark, then light). Those two cost no steps.
-5. Use only made-up text. Never look for a way round a `NOT DONE` answer: it is a limit the user set. One refusal is
+5. Tap whatever a person would tap. You never decide what costs money, deletes or sends: the guard does, and answers
+   `NOT DONE`. Never leave a control alone because you think it may be refused. Use only made-up text. Never look for a way round a `NOT DONE` answer: it is a limit the user set. One refusal is
    no reason to stop: leave that control and go on another way a person would (another button, another screen, start
    again). Note what you could not try with `problem` kind `untried`.
-6. Go on until what was asked is done. For "test it": open every place you can reach before trying more on any one of
-   them; then, with the steps left, go back and try the rest, which `look` names as seen and not tried, until none is
+6. Go on until what was asked is done. For "test it": first do the app's main thing from start to end several times,
+   trying its different choices, with at most half of your steps; then open every place you can reach before trying more
+   on any one of them; then, with the steps left, go back and try the rest, which `look` names as seen and not tried, until none is
    left that you may try, or a limit is reached. For a named task, the task comes first, not a tour of the app: where it
    can be done again ("play several rounds", "add a few items"), do it several times and try its different choices.
 

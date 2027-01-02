@@ -593,7 +593,17 @@ allow = ["Add $5", "Add $25", "Rebuy $1,000", "Yes", "No"]
 
 Only the exact label counts, and every button under the finger has to be listed. No list allows a purchase of the app,
 real money, a system purchase sheet or anything the tester never taps. A listed "Yes" is tapped on a screen with a price
-only where a question there names one of the prices in your labels ("Insurance for $5?") and none names another. The
+only where a question there names one of the prices in your labels ("Insurance for $5?") and none names another. For a
+question whose amount varies, write the whole question with `*` for the amount, and check that it is play money:
+
+```toml
+[taps]
+allow = ["Add $5", "Yes"]
+questions = { "Yes" = "Insurance for $*?" }
+```
+
+That "Yes" then counts only while exactly that question is next to it, with no other question on the screen and nothing
+there about buying, subscribing, unlocking or restoring. The tester cannot tell a real price in the same words. The
 report says how often each was tapped.
 
 A run is 40 steps or 20 minutes

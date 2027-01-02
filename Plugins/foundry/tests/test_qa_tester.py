@@ -236,6 +236,69 @@ class ScrolledTable(unittest.TestCase):
         self.assertIn('nothing there has a name', refusal([el('Button'), el('StaticText', 'Only $5', y=400)]))
 
 
+class Questioned(unittest.TestCase):
+    """A listed Yes tied to one question, its amount left open (ticket 180)."""
+    ASK = 'Insurance for $*?'
+    LIST = ['Yes', 'No', 'Add $5']
+
+    def said(self, question, *more, y=100, button='Yes'):
+        taps = purchase.Taps(self.LIST)
+        taps.questions = careful.questions({'Yes': self.ASK}, self.LIST)[0]
+        items = [el('StaticText', question, y=y, width=150), el('Button', button, y=100, x=200), *more]
+        return careful.tap_refusal(screen(*items), 250, 120, False, taps)
+
+    def test_any_amount_of_that_question(self):
+        for amount in ('$15', '$2.50', '$1,250', '$500'):
+            with self.subTest(amount):
+                self.assertIsNone(self.said(f'Insurance for {amount}?'))
+        self.assertIsNone(self.said('Insurance for $15?', y=40))  # stacked above the buttons
+
+    def test_the_slot_takes_an_amount_and_nothing_else(self):
+        for question in ('Insurance for $4.99/month?', 'Insurance for $15 and Pro?', 'Insurance for $5 or $50?',
+                         'Insurance for $15, billed now?', 'Buy insurance for $15?', 'Insurance for €15?',
+                         'Insurance for $15', 'Delete insurance for $15?'):
+            with self.subTest(question):
+                self.assertTrue(self.said(question))
+
+    def test_a_real_purchase_question_or_another_one_is_refused(self):
+        self.assertTrue(self.said('Extra chips for $15?'))
+        self.assertTrue(self.said('Insurance for $15?', el('StaticText', 'Remove the timer?', y=600)))
+        for words in ('Subscribe to keep playing', 'Unlock the table', 'Restore purchases', 'Buy more'):
+            with self.subTest(words):
+                self.assertTrue(self.said('Insurance for $15?', el('StaticText', words, y=700)))
+        self.assertTrue(self.said('Insurance for $15?', y=600))  # the question is not next to the button
+        self.assertTrue(careful.tap_refusal(screen(el('Button', 'Yes', x=200)), 250, 120, False, None) is None)
+
+    def test_it_counts_only_under_its_question(self):
+        # without the line, a Yes under a listed amount's question still goes through, as before
+        plain = purchase.Taps(self.LIST)
+        items = screen(el('StaticText', 'Double for $5?', width=150), el('Button', 'Yes', x=200))
+        self.assertIsNone(careful.tap_refusal(items, 250, 120, False, plain))
+        self.assertTrue(self.said('Double for $5?'))
+
+    def test_what_the_reviewer_found(self):
+        ask = 'Insurance for $15?'
+        extras = [el('StaticText', 'Get 5,000 coins for $99.99.', y=600), el('StaticText', '$99.99 one time pack', y=600),
+                  el('StaticText', value='Extra life for $99.99?', y=600), el('Button', 'Another for $99.99?', y=600),
+                  el('Cell', 'More for $99\uff1f', y=600), el('StaticText', '$99.99', y=110, x=210, width=20, height=10)]
+        for extra in extras:
+            with self.subTest(extra['label'] or extra['value']):
+                self.assertTrue(self.said(ask, extra))
+        self.assertTrue(self.said('Double for $5?', button='YES'))  # any case is tied
+        self.assertIsNone(self.said(ask, el('Button', '?', y=600), el('StaticText', 'Bank $800', y=700)))
+        self.assertEqual(careful.questions({'Yes': '$*?'}, self.LIST)[0], {})
+
+    def test_never_with_a_system_sheet(self):
+        with self.assertRaises(purchase.SheetUp):
+            self.said('Insurance for $15?', el('StaticText', 'Confirm with Face ID', y=700))
+
+    def test_what_a_question_line_must_be(self):
+        kept, ignored = careful.questions({'yes': '  Insurance  for $*? ', 'No': 'Buy it for $*?',
+                                           'Add $5': 'Insurance *?', 'Deal': 'Insurance for $*?'}, self.LIST)
+        self.assertEqual(kept, {'Yes': self.ASK})
+        self.assertEqual(len(ignored), 3)
+
+
 class Fields(unittest.TestCase):
     PRICE = el('Button', 'Rebuy $1,000', y=400)
 
@@ -321,7 +384,7 @@ class Acting(unittest.TestCase):
             self.assertIn(part, text)
 
     def test_the_user_is_asked_with_every_allowed_label(self):
-        cfg = mock.Mock(allow_taps=['Add $5', 'Rebuy $1,000', 'Unlock Pro'])
+        cfg = mock.Mock(allow_taps=['Add $5', 'Rebuy $1,000', 'Unlock Pro'], allow_questions={})
         with mock.patch.object(tester.smoke, 'why_not', return_value=None), mock.patch.object(tester.axe, 'state'), \
                 mock.patch.object(tester.source, 'toplevel', return_value=Path('.')), \
                 mock.patch.object(tester.config, 'load', return_value=cfg), \
@@ -378,6 +441,36 @@ class Acting(unittest.TestCase):
         self.one._alive = mock.Mock(return_value=False)
         self.one.look()
         self.assertEqual(self.one.untried(), [])
+
+    def test_the_line_never_lets_the_agent_judge_money(self):
+        self.one._picture = mock.Mock(return_value=Path('x.jpg'))
+        self.one.allow, self.one.questions = ['Yes'], {'Yes': 'Insurance for $*?'}
+        words = self.one.look()[0]
+        self.assertIn('You never decide what costs money', words)
+        self.assertNotIn('no other button about money', words)
+        self.assertIn('"Yes" (only under the question "Insurance for $*?")', words)
+
+    def test_keys_and_suggestions_are_not_untried_controls(self):
+        self.one._picture = mock.Mock(return_value=Path('x.jpg'))
+        keys = [node('Button', c, 600) for c in 'qwertyuiop'] + [node('Button', 'space', 700),
+                node('Button', 'done', 700), node('Button', 'Emoji', 750), node('Button', 'Players', 560)]
+        self.axe.tree[0]['children'].extend(keys)
+        self.one.look()
+        self.assertEqual(len(self.one.untried()), 4)
+
+    def test_rechecks_are_one_line_of_the_log(self):
+        self.one.act('tap', label='Save')
+        self.one.problem('broken', 'Save does nothing', seen='picture')
+        self.one._picture = mock.Mock(return_value=Path('x.jpg'))
+        for _ in range(2):
+            self.one.again(1)
+            self.one.confirm(1, True)
+        with tempfile.TemporaryDirectory() as folder:
+            self.one.out = Path(folder)
+            text = self.one.report('stopped').read_text()
+        every = text.split('## Every step')[1]
+        self.assertNotIn('started the app again', every)
+        self.assertEqual(every.count('from a new start 2 times'), 1)
 
     def test_every_tap_on_a_listed_button_is_counted(self):
         self.axe.tree[0]['children'].append(node('Button', 'No', 500))
@@ -515,6 +608,8 @@ class Instructions(unittest.TestCase):
         words = ' '.join((ROOT / 'agents' / 'tester.md').read_text().split())
         for part in ('One refusal is no reason to stop', 'none is left that you may try', 'do it several times',
                      'what scrolling brings back', 'Never advise letting the tester tap more'):
+            self.assertIn(part, words)
+        for part in ("app\'s main thing", 'You never decide what costs money'):
             self.assertIn(part, words)
         for app in ('blackjack', 'bet', 'chip', 'dealer'):
             self.assertNotRegex(words.lower(), rf'\b{app}\b')
