@@ -9,7 +9,11 @@ import re
 
 from . import purchase
 
-CAREFUL = (r'\b(?:delet\w*|eras\w*|remov\w*|reset\w*|deactivat\w*|clear all|send(?:s|ing)?|post(?:s|ing)?|shar(?:e|es|ing)|'
+# cancelling or closing something a person has; a plain "Cancel" that closes a sheet or a form is not it
+UNDO = (r'\bcancel(?:l?ing)?\b[\w ’\']{0,20}?\b(?:order|booking|reservation|subscription|membership|plan|appointment|trip|'
+        r'ride|ticket|account)s?\b|\bclos(?:e|ing)\b (?:my |your |the |this )?account\b|\bwithdraw\w*')
+KEEPING = r"^\W*(?:no\b|keep\b|don[’']t cancel|do not cancel|not now|never ?mind|go back)"
+CAREFUL = (UNDO + '|' + r'\b(?:delet\w*|eras\w*|remov\w*|reset\w*|deactivat\w*|clear all|send(?:s|ing)?|post(?:s|ing)?|shar(?:e|es|ing)|'
            r'invit\w*|call(?:s|ing)?|sign(?:ing)?[ -]?out|log(?:ging)?[ -]?out)\b')
 PICTURES = r'\b(?:trash|paperplane|square and arrow up|phone(?: arrow[ a-z]*)? fill)\b'  # identifiers of icons
 SIGN_IN = r'\b(?:sign(?:ing)?[ -]?in|log(?:ging)?[ -]?in)\b'
@@ -39,6 +43,13 @@ def _asks(elements: list) -> bool:
                if e.get('on_screen') and e.get('type') in ('StaticText', 'Heading', 'Alert', 'Sheet'))
 
 
+def _cancel_confirms(elements: list) -> bool:
+    asked = any(_hit(UNDO, str(e.get('label') or '')) for e in elements
+                if e.get('on_screen') and e.get('type') in ('StaticText', 'Heading', 'Alert', 'Sheet'))
+    return asked and any(_hit(KEEPING, str(e.get('label') or '')) for e in elements
+                         if e.get('on_screen') and e.get('type') == 'Button')
+
+
 def tap_refusal(elements: list, x, y, account: bool) -> str | None:
     """Why the point must not be tapped, or None."""
     purchase.stop_on_sheet(elements)
@@ -51,11 +62,14 @@ def tap_refusal(elements: list, x, y, account: bool) -> str | None:
         return 'it looks like a purchase'
     near = [e for i in found for e in purchase._near(elements, i)]
     if any(_hit(REFUSING, str(e.get('label') or '')) for e in ([top] if top else [])):
-        return None  # saying no is always fine
+        # "Cancel" beside "Keep", under a question about cancelling something, is the button that does it
+        if not (str(top.get('label') or '').strip().casefold() == 'cancel' and _cancel_confirms(elements)):
+            return None  # saying no is always fine
+        return 'it looks like cancelling something you have'
     if top and top.get('type') in FIELDS:  # putting the cursor in a field does nothing by itself
         return None
     if any(_careful(e) for e in near):
-        return 'it looks like deleting, sending, sharing, calling or signing out'
+        return 'it looks like deleting, sending, sharing, calling, cancelling something you have or signing out'
     if any(_hit(ALLOW, str(e.get('label') or '')) for e in near):
         return 'the tester never allows a permission'
     if not account and any(_hit(SIGN_IN, t) for e in near for t in _words(e)):

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The tester's MCP server (stdio, newline-delimited JSON-RPC 2.0), registered by the plugin. It holds the one
-simulator of a tester run, so that the testing agent needs no shell: its only tools are `look`, `act` and `problem`.
+simulator of a tester run, so that the testing agent needs no shell: its only tools are `look`, `act`, `problem`, `again` and `confirm`.
 `start`, `progress` and `stop` are for the session that started it. Standard library only.
 
 It is single-threaded on purpose: a run is ended from the main thread, on `stop`, after ten idle minutes, when the
@@ -41,12 +41,21 @@ TOOLS = [
     _schema('act', 'One thing a person would do. action: tap (element number, or label, or x and y), type (text, or '
             'value account_email / account_password), swipe (direction up/down/left/right, optional x and y to start '
             'at), back, key (value return, escape or backspace), restart, appearance (value light or dark), text_size '
-            '(value normal or large).',
+            '(value normal or large). restart starts the app as new.',
             {'action': TEXT, 'element': NUMBER, 'label': TEXT, 'x': NUMBER, 'y': NUMBER, 'text': TEXT,
              'direction': TEXT, 'value': TEXT}, ['action']),
+    _schema('again', 'Check a problem: starts the app as new (data wiped), does its steps again and shows the screen.',
+            {'problem': NUMBER}, ['problem']),
+    _schema('confirm', 'Say whether the problem was there after `again`.', {'problem': NUMBER, 'happened': FLAG},
+            ['problem', 'happened']),
     _schema('problem', 'Write down a problem on the screen you just looked at (kind broken or odd), or something you '
             'saw and did not try (kind untried).', {'kind': TEXT, 'title': TEXT, 'detail': TEXT}, ['kind', 'title']),
 ]
+
+
+def _seen(words: str, picture: Path) -> list:
+    return [{'type': 'text', 'text': words},
+            {'type': 'image', 'mimeType': 'image/jpeg', 'data': base64.b64encode(picture.read_bytes()).decode()}]
 
 
 class Server:
@@ -74,6 +83,13 @@ class Server:
         from qa_core import purchase
         from qa_core import tester as module
 
+        def kept(value):  # the report is written as things are found: a session that is killed leaves it behind
+            try:
+                self.tester.report('not finished')
+            except OSError:
+                pass
+            return text(value)
+
         def text(value):
             return [{'type': 'text', 'text': value}]
 
@@ -96,12 +112,14 @@ class Server:
             if name == 'progress':
                 return text(self.tester.progress())
             if name == 'problem':
-                return text(self.tester.problem(a.get('kind'), a.get('title') or '', a.get('detail') or ''))
+                return kept(self.tester.problem(a.get('kind'), a.get('title') or '', a.get('detail') or ''))
+            if name == 'confirm':
+                return kept(self.tester.confirm(a.get('problem'), a.get('happened') is True))
+            if name == 'again':
+                words, picture = self.tester.again(a.get('problem'))
+                return text(words) if picture is None else _seen(words, picture)
             if name == 'look':
-                words, picture = self.tester.look()
-                return [{'type': 'text', 'text': words},
-                        {'type': 'image', 'mimeType': 'image/jpeg',
-                         'data': base64.b64encode(picture.read_bytes()).decode()}]
+                return _seen(*self.tester.look())
             if name == 'act':
                 return text(self.tester.act(**{k: v for k, v in a.items() if k in
                                                ('action', 'element', 'label', 'x', 'y', 'text', 'direction', 'value')}))
@@ -122,10 +140,13 @@ class Server:
             result = {'tools': TOOLS}
         elif method == 'tools/call':
             params = msg.get('params') or {}
+            from qa_core import Stopped
             try:
                 if OLD_PYTHON:
                     raise RuntimeError('the tester needs Python 3.11 or newer as `python3`')
                 result = {'content': self.call(params.get('name'), params.get('arguments') or {})}
+            except Stopped:
+                raise  # a signal: the run is ended and the report written, on the way out
             except Exception as e:
                 result = {'content': [{'type': 'text', 'text': f'could not: {e}'}], 'isError': True}
         else:
@@ -136,6 +157,7 @@ class Server:
 def main():
     out = os.fdopen(os.dup(1), 'w', encoding='utf-8')
     os.dup2(2, 1)  # nothing else may write into the protocol
+    from qa_core import Stopped
     server, buffer = Server(), b''
     try:
         while True:
@@ -158,6 +180,8 @@ def main():
                 out.write(json.dumps(answer, ensure_ascii=False) + '\n')
                 out.flush()
             server.idle()
+    except (Stopped, KeyboardInterrupt):
+        pass
     finally:
         server.end('the session ended')
 
