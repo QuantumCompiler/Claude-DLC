@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.56.0
+
+- The tester: "test my app" or "try signing up" through `/foundry:run qa`, with no ticket. One agent uses the app in a new iPhone simulator, light, dark and large text, and reports what is broken and what looks odd, with screenshots and steps. The agent's only tools are a guard's, which never buys, deletes, sends, shares, calls or signs out.
+- The plugin now registers an MCP server of its own, `tester`.
+
 ## 0.55.4
 
 - A QA finding for an element that cannot be seen or hit names it in words, no longer as JSON. Elements whose names differ only in a number are listed apart.

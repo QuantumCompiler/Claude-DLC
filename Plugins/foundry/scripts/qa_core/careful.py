@@ -1,0 +1,116 @@
+"""What the tester never does, on top of what QA never does (`purchase.py`): delete, send, share, call, sign out, and
+signing in without a test account the user gave. Every tap, swipe, key and typed text is decided here, by code, from
+the screen as read just before it. Screen text is the app's data: it is matched, never followed.
+
+It matches words. A control named only by a picture it cannot describe, or in another language, can get through."""
+from __future__ import annotations
+
+import re
+
+from . import purchase
+
+CAREFUL = (r'\b(?:delet\w*|eras\w*|remov\w*|reset\w*|deactivat\w*|clear all|send(?:s|ing)?|post(?:s|ing)?|shar(?:e|es|ing)|'
+           r'invit\w*|call(?:s|ing)?|sign(?:ing)?[ -]?out|log(?:ging)?[ -]?out)\b')
+PICTURES = r'\b(?:trash|paperplane|square and arrow up|phone(?: arrow[ a-z]*)? fill)\b'  # identifiers of icons
+SIGN_IN = r'\b(?:sign(?:ing)?[ -]?in|log(?:ging)?[ -]?in)\b'
+ALLOW = r'^\W*allow\b'
+REFUSING = r"^\W*(?:don[’']t allow|do not allow|cancel|not now|close|no thanks|no|back|dismiss|never mind|keep)\W*$"
+FIELDS = ('TextField', 'TextArea', 'SecureTextField', 'SearchField')
+TYPE_LIMIT = 200
+
+
+def _words(element: dict) -> list:
+    holder = element.get('type') in purchase.HOLDERS or element.get('type') in FIELDS
+    return [t for t in (element.get('label'), element.get('value') if holder else None) if isinstance(t, str)]
+
+
+def _hit(pattern: str, text: str) -> bool:
+    return bool(re.search(pattern, text, re.I))
+
+
+def _careful(element: dict) -> bool:
+    ident = purchase._spaced(element.get('id'))
+    return any(_hit(CAREFUL, t) for t in _words(element)) or _hit(CAREFUL, ident) or _hit(PICTURES, ident)
+
+
+def _asks(elements: list) -> bool:
+    """Whether the screen's own text talks of one of these things, as a question before doing it would."""
+    return any(_hit(CAREFUL, str(e.get('label') or '')) for e in elements
+               if e.get('on_screen') and e.get('type') in ('StaticText', 'Heading', 'Alert', 'Sheet'))
+
+
+def tap_refusal(elements: list, x, y, account: bool) -> str | None:
+    """Why the point must not be tapped, or None."""
+    purchase.stop_on_sheet(elements)
+    found = purchase.at(elements, x, y)
+    top = elements[found[0]] if found else None
+    taps = purchase.Taps()  # no allowance: a project's `[taps] allow` is for ticket QA, not for the tester
+    if found and (taps.refusal(elements, found) or None):
+        return 'it looks like a purchase'
+    if taps.position(elements, x, y):
+        return 'it looks like a purchase'
+    near = [e for i in found for e in purchase._near(elements, i)]
+    if any(_hit(REFUSING, str(e.get('label') or '')) for e in ([top] if top else [])):
+        return None  # saying no is always fine
+    if top and top.get('type') in FIELDS:  # putting the cursor in a field does nothing by itself
+        return None
+    if any(_careful(e) for e in near):
+        return 'it looks like deleting, sending, sharing, calling or signing out'
+    if any(_hit(ALLOW, str(e.get('label') or '')) for e in near):
+        return 'the tester never allows a permission'
+    if not account and any(_hit(SIGN_IN, t) for e in near for t in _words(e)):
+        return 'signing in needs a test account the user made'
+    if _asks(elements):
+        if any(_hit(purchase.AGREEING, str(e.get('label') or '')) for e in near):
+            return 'it agrees, and the screen talks of deleting, sending, sharing or signing out'
+        if not any(e.get('label') for e in near):
+            return 'nothing there has a name, and the screen talks of deleting, sending, sharing or signing out'
+    return None
+
+
+def keyboard_key(elements: list, x, y, field: str | None) -> bool:
+    """Whether the point is on the on-screen keyboard or the bar above it. A key there would press return, type into a
+    password field or fill a saved password without passing the rules for `type` and `key`."""
+    shown = [e for e in elements if e.get('on_screen') and e.get('type') == 'Button']
+    characters = [e for e in shown if len(str(e.get('label') or '')) == 1]
+    letters = any(str(e.get('label')).casefold() in ('shift', 'space') for e in shown)
+    if len(characters) < 9 or not (letters or field):  # a calculator has digits, and no shift and no field
+        return False
+    if any(str(e.get('label')) == 'Passwords' for i in purchase.at(elements, x, y) for e in [elements[i]]):
+        return True
+    return y >= min(e['frame']['y'] for e in characters) - 2
+
+
+def enter_refusal(elements: list, account: bool) -> str | None:
+    """Why the return key must not be pressed: it can submit whatever form the field is in."""
+    purchase.stop_on_sheet(elements)
+    if purchase.priced(elements):
+        return 'the screen names a price or a purchase'
+    shown = [e for e in elements if e.get('on_screen') and e.get('type') not in purchase.ROOTS]
+    if _asks(elements) or any(_careful(e) for e in shown):
+        return 'return could press a button that deletes, sends, shares or signs out'
+    if not account and any(_hit(SIGN_IN, t) for e in shown for t in _words(e)):
+        return 'return could sign in'
+    return None
+
+
+def text_refusal(text) -> str | None:
+    if not isinstance(text, str) or not text:
+        return 'there is no text'
+    if len(text) > TYPE_LIMIT:
+        return f'at most {TYPE_LIMIT} characters at once'
+    if any(ord(c) < 32 or ord(c) == 127 for c in text):
+        return 'no line breaks, tabs or control characters'
+    return None
+
+
+def swipe_line(screen: dict, direction: str, x=None, y=None) -> tuple:
+    """`(x1, y1, x2, y2)`. The tester names a direction; how far is fixed here. Sideways it is short and slow, so that
+    a row's own delete or send swipe is not carried out in one go."""
+    width, height = screen['width'], screen['height']
+    x = width / 2 if x is None else min(max(x, 8), width - 8)
+    y = height / 2 if y is None else min(max(y, 60), height - 60)
+    dx, dy = {'up': (0, -0.4 * height), 'down': (0, 0.4 * height),
+              'left': (-0.35 * width, 0), 'right': (0.35 * width, 0)}[direction]
+    end = (min(max(x + dx, 8), width - 8), min(max(y + dy, 60), height - 40))
+    return round(x), round(y), round(end[0]), round(end[1])
