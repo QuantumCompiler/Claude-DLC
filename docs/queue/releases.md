@@ -199,4 +199,4 @@ Foundry QA as a tester, with no ticket: you say "test my app", and Claude uses i
 state: open
 later: yes
 
-After 1.0, in this order: the first run on one of the user's apps (173), sizes and harder input (174), starting it from the Foundry app (175), keeping a found problem as a test (176).
+After 1.0, in this order: play money by exact name (178), the first run on one of the user's apps (173), sizes and harder input (174), starting it from the Foundry app (175), keeping a found problem as a test (176).

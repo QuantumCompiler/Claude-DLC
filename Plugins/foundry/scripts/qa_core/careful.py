@@ -19,6 +19,10 @@ PICTURES = r'\b(?:trash|paperplane|square and arrow up|phone(?: arrow[ a-z]*)? f
 SIGN_IN = r'\b(?:sign(?:ing)?[ -]?in|log(?:ging)?[ -]?in)\b'
 ALLOW = r'^\W*allow\b'
 REFUSING = r"^\W*(?:don[’']t allow|do not allow|cancel|not now|close|no thanks|no|back|dismiss|never mind|keep)\W*$"
+# what no allowance covers: these say real money, or a purchase of the app itself. "Rebuy" in a game is not "buy".
+REAL = (r'(?<![-\w])buy(?:ing)?\b|\b(?:purchas\w*|subscri\w*|unlock\w*|upgrad\w*|pro|premium|trial|donate|top[ -]?up|'
+        r'in[ -]app|remove ads|no ads|ad[ -]free|vip|pay|order now|check ?out|restore)\b|' + purchase.PERIOD)
+AMOUNT = r'[$€£¥₹₩₽₺₫฿₪]\s?[0-9](?:[0-9.,]*[0-9])?'
 FIELDS = ('TextField', 'TextArea', 'SecureTextField', 'SearchField')
 TYPE_LIMIT = 200
 
@@ -50,17 +54,42 @@ def _cancel_confirms(elements: list) -> bool:
                          if e.get('on_screen') and e.get('type') == 'Button')
 
 
-def tap_refusal(elements: list, x, y, account: bool) -> str | None:
-    """Why the point must not be tapped, or None."""
+def allowance(labels) -> tuple:
+    """`(kept, ignored)` of qa.toml's `[taps] allow`: a label that says real money, or that the tester never taps
+    anyway, is not allowed by being listed."""
+    kept, ignored = [], []
+    for label in (str(a).strip() for a in labels):
+        never = any(_hit(p, label) for p in (REAL, CAREFUL, SIGN_IN, ALLOW))
+        (ignored if never or not label else kept).append(label)
+    return kept, ignored
+
+
+def _allowance_holds(elements: list, near: list, allow: list) -> bool:
+    """Whether the allowed labels count for this tap. Never next to words of real money; and an agreeing button on a
+    screen with a price only where the screen shows one of the prices the allowed labels name."""
+    if any(_hit(REAL, t) for e in near for t in (str(e.get('label') or ''), str(e.get('value') or ''),
+                                                 purchase._spaced(e.get('id')))):
+        return False
+    if any(_hit(purchase.AGREEING, str(e.get('label') or '')) for e in near) and purchase.priced(elements):
+        shown = [str(e.get(k) or '') for e in elements if e.get('on_screen') and e.get('type') not in purchase.ROOTS
+                 for k in ('label', 'value')]
+        own = {m for label in allow for m in re.findall(AMOUNT, label)}
+        return not any(_hit(REAL, t) for t in shown) and any(own & set(re.findall(AMOUNT, t)) for t in shown)
+    return True
+
+
+def tap_refusal(elements: list, x, y, account: bool, taps: purchase.Taps | None = None) -> str | None:
+    """Why the point must not be tapped, or None. `taps` carries the allowance and notes what it let through."""
     purchase.stop_on_sheet(elements)
     found = purchase.at(elements, x, y)
     top = elements[found[0]] if found else None
-    taps = purchase.Taps()  # no allowance: a project's `[taps] allow` is for ticket QA, not for the tester
+    near = [e for i in found for e in purchase._near(elements, i)]
+    if taps is None or not _allowance_holds(elements, near, list(taps.allow.values())):
+        taps = purchase.Taps()
     if found and (taps.refusal(elements, found) or None):
         return 'it looks like a purchase'
     if taps.position(elements, x, y):
         return 'it looks like a purchase'
-    near = [e for i in found for e in purchase._near(elements, i)]
     if any(_hit(REFUSING, str(e.get('label') or '')) for e in ([top] if top else [])):
         # "Cancel" beside "Keep", under a question about cancelling something, is the button that does it
         if not (str(top.get('label') or '').strip().casefold() == 'cancel' and _cancel_confirms(elements)):

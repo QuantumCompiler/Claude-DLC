@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.58.0
+
+- The tester can tap a game's play-money buttons when you list their whole labels under `[taps] allow` of `qa.toml`. It asks you with each label before the run, and the report says how often each was tapped. A purchase, real money and what the tester never taps stay refused.
+
 ## 0.57.0
 
 - The tester does each problem's steps twice more from a new install. **Broken** and **Looks odd** are what was there both times; the rest is **Seen once**.

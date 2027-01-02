@@ -46,9 +46,11 @@ class Tester:
     """`start` makes it and `close` ends it; between the two there is one app in one simulator. `clock` is for tests."""
 
     def __init__(self, run, bundle: str, out: Path, request: str, account: tuple | None = None, clock=time.monotonic,
-                 app=None):
+                 app=None, allow=()):
         self.run, self.bundle, self.out, self.request, self.account = run, bundle, Path(out), request, account
         self.app = app  # the built app, installed again for each fresh start
+        self.allow, self.ignored = careful.allowance(allow)  # qa.toml's `[taps] allow`: nothing here can add to it
+        self.used = {}  # allowed label -> times tapped
         self.clock = clock
         self.started = self.touched = clock()
         self.steps = self.shots = self.told = 0
@@ -133,6 +135,8 @@ class Tester:
             lines.append(f'[{i}] {e["type"]}{name}{value}{off} ({f["x"] + f["width"] / 2:.0f},{f["y"] + f["height"] / 2:.0f})')
         if len(shown) > LISTED:
             lines.append(f'and {len(shown) - LISTED} more')
+        if self.allow:
+            lines.append(f'The user lets you tap these, and no other button about money: {", ".join(self.allow)}.')
         lines.append(self._left())
         return '\n'.join(lines), self._picture(screen)
 
@@ -244,7 +248,8 @@ class Tester:
         if careful.keyboard_key(elements, x, y, self.field):
             return self._refuse(f'tap {called}', 'the on-screen keyboard is not tapped: use `type` and `key`')
         self.field = None
-        why = careful.tap_refusal(elements, x, y, bool(self.account))
+        taps = purchase.Taps(self.allow)
+        why = careful.tap_refusal(elements, x, y, bool(self.account), taps)
         under = purchase.at(elements, x, y)
         top = elements[under[0]] if under else None
         if self._elsewhere(elements) and not (top and careful._hit(careful.REFUSING, str(top.get('label') or ''))):
@@ -253,6 +258,8 @@ class Tester:
             return self._refuse(f'tap {called}', why)
         self.target = {'type': top['type'] if top else None, 'label': top['label'] if top else None, 'x': x, 'y': y}
         self.run.axe().tap(x=round(x), y=round(y))
+        for name in {entry['button'] for entry in taps.allowed}:
+            self.used[name] = self.used.get(name, 0) + 1
         if top and top['type'] in careful.FIELDS:
             self.field = 'secure' if top['type'] == 'SecureTextField' else 'text'
         return self._note(f'tapped {called}')
@@ -410,6 +417,11 @@ class Tester:
                     if p['screenshot']:
                         lines += [f'![{p["screenshot"]}]({p["screenshot"]})', '']
                     lines += ['To see it again, from a fresh start:', '', *[f'- {s}' for s in p['steps']], '']
+        if self.allow or self.ignored:
+            lines += ['## Tapped because qa.toml allows it', '',
+                      *[f'- `{name}`: {self.used.get(name, 0)} times' for name in
+                        [*self.allow, *[n for n in self.used if n not in self.allow]]],
+                      *[f'- `{name}`: ignored, the tester never allows it' for name in self.ignored], '']
         lines += ['## Not done, by the careful limits or because it could not be', '',
                   *([f'- {r}' for r in self.refused] or ['Nothing.']), '', '## Screens reached', '',
                   *([f'- {_short(s)}' for s in self.screens] or ['None had a heading.']), '', '## Every step', '',
@@ -437,6 +449,10 @@ def _number(value) -> float | None:
     return number if number == number and abs(number) < 100000 else None
 
 
+ALLOW_LINE = ('This run may also tap these buttons of the app, by their exact names, though they look like buying: {}. '
+              'Agree only if every one of them is play money.')
+
+
 def start(project, request: str, commit: str = 'HEAD', asked: bool = False, allow_network: bool = False,
           account: tuple | None = None, config_file=None) -> tuple:
     """`(tester, close)`, or `(None, the question the user has to be asked)`. Builds the commit, makes the simulator,
@@ -445,9 +461,16 @@ def start(project, request: str, commit: str = 'HEAD', asked: bool = False, allo
     if why:
         raise QaError(why)
     root = source.toplevel(Path(project).resolve())
-    if not asked and not session._consented(root):
-        return None, (session.RUN_LINE if session._repository(root) else session.FOLDER_LINE).format(root)
     cfg = config.load(root, config_file)
+    allow = careful.allowance(cfg.allow_taps)[0]
+    if not asked:
+        questions = []
+        if not session._consented(root):
+            questions.append((session.RUN_LINE if session._repository(root) else session.FOLDER_LINE).format(root))
+        if allow:
+            questions.append(ALLOW_LINE.format(', '.join(f'"{a}"' for a in allow)))
+        if questions:
+            return None, ' '.join(questions)
     sha = source.resolve(root, commit)
     question = {'commit': sha}
     if session._network_asked(question, root, cfg, allow_network):
@@ -476,7 +499,8 @@ def start(project, request: str, commit: str = 'HEAD', asked: bool = False, allo
         one.on_device(sim.install, built['app'])
         one.on_device(sim.launch, built['bundle'], cfg.launch_args, cfg.launch_env)
         smoke._settle(one, built['bundle'], True)
-        tester = Tester(one, built['bundle'], one.out, request, account, app=built['app'])
+        tester = Tester(one, built['bundle'], one.out, request, account, app=built['app'],
+                        allow=cfg.allow_taps)
         tester._read()
     except BaseException:
         close()
