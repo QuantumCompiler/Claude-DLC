@@ -200,13 +200,46 @@ class Acting(unittest.TestCase):
         self.assertIn('limit', self.one.act('tap', label='Save'))
         self.assertEqual(self.axe.done, [])
 
+    def test_a_problem_is_tried_twice_from_new(self):
+        self.one.app = 'x.app'
+        self.one.look = mock.Mock(return_value=('screen', 'picture'))
+        self.one.act('tap', label='Save')
+        self.one.act('tap', label='Delete')  # refused, so not a step to repeat
+        self.assertIn('problem 1', self.one.problem('broken', 'Save does nothing'))
+        self.assertIn('first', self.one.confirm(1, True))
+        with mock.patch.object(tester.time, 'sleep'):
+            for _ in range(2):
+                self.axe.done.clear()
+                self.one.again(1)
+                self.assertEqual(self.axe.done, [('tap', {'x': 120, 'y': 220})])
+                self.one.confirm(1, True)
+            with self.assertRaises(QaError):
+                self.one.again(1)
+        self.assertEqual(self.one.problems[0]['times'], [True, True])
+        self.assertEqual(self.one.steps, 2)
+        done = [c.args[0] for c in self.one.run.on_device.call_args_list]
+        for action in (tester.sim.uninstall, tester.sim.reset_keychain, tester.sim.install):
+            self.assertIn(action, done)
+
+    def test_only_what_happened_both_times_is_broken(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.one.out = Path(folder)
+            for title, times in (('both', [True, True]), ('once', [True, False]), ('unchecked', [])):
+                self.one.problem('broken', title)
+                self.one.problems[-1]['times'] = times
+            text = self.one.report('stopped').read_text()
+        broken, once = text.split('## Seen once')
+        self.assertIn('## Broken (1)', broken)
+        self.assertIn('## Seen once'[3:] + ' (2)', '## Seen once' + once)
+        self.assertIn('Not tried again.', once)
+
     def test_the_report(self):
         with tempfile.TemporaryDirectory() as folder:
             self.one.out = Path(folder)
             self.one.act('tap', label='Delete')
             self.one.problem('broken', 'Save does nothing', 'I expected a message.')
             text = self.one.report('stopped').read_text()
-        for part in ('## Broken (1)', 'Save does nothing', 'NOT DONE, tap Button "Delete"', 'Nothing here is a pass'):
+        for part in ('## Seen once (1)', 'Save does nothing', 'NOT DONE, tap Button "Delete"', 'Nothing here is a pass'):
             self.assertIn(part, text)
 
 
@@ -222,7 +255,7 @@ class Server(unittest.TestCase):
                            {'id': 3, 'method': 'tools/call', 'params': {'name': 'act', 'arguments': {'action': 'tap'}}})
         self.assertEqual([a['id'] for a in answers], [1, 2, 3])
         self.assertEqual([t['name'] for t in answers[1]['result']['tools']],
-                         ['start', 'progress', 'stop', 'look', 'act', 'problem'])
+                         ['start', 'progress', 'stop', 'look', 'act', 'again', 'confirm', 'problem'])
         self.assertEqual(answers[2]['result']['content'][0]['text'], tester_server.NONE)
 
     def test_a_run_left_idle_ends(self):
@@ -239,7 +272,7 @@ class Agent(unittest.TestCase):
         front = (ROOT / 'agents' / 'tester.md').read_text().split('\n---\n', 1)[0]
         lines = dict(line.split(': ', 1) for line in front.splitlines()[1:] if ': ' in line)
         prefix = 'mcp__plugin_foundry_tester__'
-        self.assertEqual(lines['tools'], ', '.join(prefix + n for n in ('look', 'act', 'problem')))
+        self.assertEqual(lines['tools'], ', '.join(prefix + n for n in ('look', 'act', 'problem', 'again', 'confirm')))
 
     def test_the_plugin_registers_the_server(self):
         manifest = json.loads((ROOT / '.claude-plugin' / 'plugin.json').read_text())

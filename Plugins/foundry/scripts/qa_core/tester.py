@@ -13,6 +13,8 @@ from .run import Run
 STEPS = 40
 SECONDS = 20 * 60
 IDLE = 10 * 60
+CHECK_SECONDS = 15 * 60  # beyond SECONDS, for trying the problems again
+TIMES = 2
 SETTLE = 4
 POLL = 0.25
 TEXT_SIZES = {'normal': 'large', 'large': 'accessibility-extra-large'}
@@ -43,15 +45,20 @@ def _secure(tree) -> list:
 class Tester:
     """`start` makes it and `close` ends it; between the two there is one app in one simulator. `clock` is for tests."""
 
-    def __init__(self, run, bundle: str, out: Path, request: str, account: tuple | None = None, clock=time.monotonic):
+    def __init__(self, run, bundle: str, out: Path, request: str, account: tuple | None = None, clock=time.monotonic,
+                 app=None):
         self.run, self.bundle, self.out, self.request, self.account = run, bundle, Path(out), request, account
+        self.app = app  # the built app, installed again for each fresh start
         self.clock = clock
         self.started = self.touched = clock()
         self.steps = self.shots = self.told = 0
         self.log, self.problems, self.refused, self.screens = [], [], [], []
         self.app_name = None
         self.field = None  # the field the last tap put the cursor in: 'text' or 'secure'
-        self.since = 0  # where in the log the app was last started: the steps to see a problem again begin there
+        self.since = 0  # where in the log the app was last started fresh: the steps to see a problem begin there
+        self.path = []  # what was done since then, to be done again
+        self.target = None  # what the last tap hit
+        self.replaying = False
         self.last_shot = None
 
     # ---------- reading ----------
@@ -143,26 +150,38 @@ class Tester:
         return None
 
     def _note(self, line: str) -> str:
+        if self.replaying:
+            return line
         self.log.append(f'Step {self.steps}: {line}')
         return self.log[-1]
 
     def _refuse(self, what: str, why: str) -> str:
         entry = f'{what}: {why}'
-        if entry not in self.refused:
+        if not self.replaying and entry not in self.refused:
             self.refused.append(entry)
         return self._note(f'NOT DONE, {what}: {why}')
 
     def act(self, action: str, element=None, label=None, x=None, y=None, text=None, direction=None, value=None) -> str:
         """One thing a person would do. Returns the line that says what was done, or why it was not."""
         self.touched = self.clock()
+        setting = action in ('appearance', 'text_size')
+        if not setting:
+            why = self.limit()
+            if why:
+                return f'NOT DONE: {why}. Report what you have and stop.'
+            self.steps += 1
+        if action == 'restart':
+            return self._fresh()
+        self.target = None
+        line = self._do(action, element, label, x, y, text, direction, value)
+        if 'NOT DONE' not in line:
+            self.path.append({'action': action, 'x': x, 'y': y, 'text': text, 'direction': direction, 'value': value,
+                              'target': self.target})
+        return line
+
+    def _do(self, action, element=None, label=None, x=None, y=None, text=None, direction=None, value=None) -> str:
         if action in ('appearance', 'text_size'):
             return self._look_setting(action, value)
-        why = self.limit()
-        if why:
-            return f'NOT DONE: {why}. Report what you have and stop.'
-        self.steps += 1
-        if action == 'restart':
-            return self._restart()
         if action not in ('tap', 'type', 'swipe', 'back', 'key'):
             return self._refuse(_short(action, 20), 'there is no such action')
         if not self._alive():
@@ -229,6 +248,7 @@ class Tester:
             why = why or 'this is not the app any more; use restart'
         if why:
             return self._refuse(f'tap {called}', why)
+        self.target = {'type': top['type'] if top else None, 'label': top['label'] if top else None, 'x': x, 'y': y}
         self.run.axe().tap(x=round(x), y=round(y))
         if top and top['type'] in careful.FIELDS:
             self.field = 'secure' if top['type'] == 'SecureTextField' else 'text'
@@ -275,15 +295,24 @@ class Tester:
         time.sleep(1)
         return self._note(f'set {action.replace("_", " ")} to {value}')
 
-    def _restart(self) -> str:
-        try:
-            self.run.on_device(sim.terminate, self.bundle)
-        except QaError:
-            pass  # it is gone already
+    def _fresh(self) -> str:
+        """The app as new: removed with its data, keychain and permission answers, installed and started again."""
+        for action, args in ((sim.terminate, (self.bundle,)), (sim.reset_privacy, (self.bundle,)),
+                             (sim.uninstall, (self.bundle,))):
+            try:
+                self.run.on_device(action, *args)
+            except QaError:
+                pass  # it is gone already; the install below says whether anything is wrong
+        self.run.on_device(sim.reset_keychain)
+        self.run.on_device(sim.appearance, 'light')
+        self.run.on_device(sim.content_size, TEXT_SIZES['normal'])
+        self.run.on_device(sim.install, self.app)
         self.run.on_device(sim.launch, self.bundle, self.run.cfg.launch_args, self.run.cfg.launch_env)
         time.sleep(3)
-        self.field, self.since = None, len(self.log)
-        return self._note('restarted the app')
+        self.field, self.path = None, []
+        line = self._note('started the app again as new')
+        self.since = len(self.log)
+        return line
 
     # ---------- what was found ----------
 
@@ -292,13 +321,66 @@ class Tester:
         if kind not in KINDS:
             return 'kind is broken, odd or untried'
         self.problems.append({'kind': kind, 'title': _short(title, 120), 'detail': _short(detail, 600),
-                              'screenshot': self.last_shot, 'steps': self.log[self.since:]})
-        return 'noted'
+                              'screenshot': self.last_shot, 'steps': self.log[self.since:], 'path': list(self.path),
+                              'times': [], 'open': False})
+        return f'noted as problem {len(self.problems)}'
+
+    def _found(self, number) -> dict:
+        n = _number(number)
+        if n is None or not 1 <= n <= len(self.problems) or self.problems[int(n) - 1]['kind'] == 'untried':
+            raise QaError('there is no broken or odd problem of that number')
+        return self.problems[int(n) - 1]
+
+    def again(self, number) -> tuple:
+        """Starts the app as new, does the problem's steps again and looks. `(text, picture or None)`."""
+        self.touched = self.clock()
+        found = self._found(number)
+        if len(found['times']) >= TIMES:
+            raise QaError(f'that problem has been tried {TIMES} times')
+        if self.clock() - self.started >= SECONDS + CHECK_SECONDS:
+            raise QaError('the time for trying again is up: report what you have')
+        self._fresh()
+        self.replaying = True
+        try:
+            for i, step in enumerate(found['path'], 1):
+                line = self._replay(step)
+                if 'NOT DONE' in line:
+                    found['times'].append(False)
+                    return f'Step {i} could not be done again ({line}). Counted as not seen.', None
+        finally:
+            self.replaying = False
+        self.path = list(found['path'])
+        found['open'] = True
+        words, picture = self.look()
+        return f'Done again, as new. Now call `confirm` with whether you see it.\n{words}', picture
+
+    def _replay(self, step: dict) -> str:
+        target, how = step['target'], {k: step[k] for k in ('x', 'y', 'text', 'direction', 'value')}
+        if target:
+            self._settle()
+            same = [e for e in self._read()[1:] if e['on_screen'] and e['label']
+                    and (e['type'], e['label']) == (target['type'], target['label'])]
+            if len(same) == 1:
+                f = same[0]['frame']
+                how['x'], how['y'] = f['x'] + f['width'] / 2, f['y'] + f['height'] / 2
+            else:
+                how['x'], how['y'] = target['x'], target['y']
+        return self._do(step['action'], **how)
+
+    def confirm(self, number, happened: bool) -> str:
+        self.touched = self.clock()
+        found = self._found(number)
+        if not found['open']:
+            return 'call `again` for that problem first'
+        found['open'] = False
+        found['times'].append(happened is True)
+        return f'noted: seen {sum(found["times"])} of {len(found["times"])} times again'
 
     def progress(self) -> str:
         """The lines since the last time they were asked for."""
         new, self.told = self.log[self.told:], len(self.log)
-        found = [f'{KINDS[p["kind"]]}: {p["title"]}' for p in self.problems]
+        found = [f'{i}. {KINDS[p["kind"]]}: {p["title"]}' + (f' (again {sum(p["times"])} of {len(p["times"])})'
+                                                            if p['times'] else '') for i, p in enumerate(self.problems, 1)]
         return '\n'.join([*new, *(['Found so far:', *found] if found else []), self._left()])
 
     def report(self, ended: str) -> Path:
@@ -306,11 +388,20 @@ class Tester:
                  f'{(self.clock() - self.started) / 60:.0f} minutes.', '',
                  'Nothing here is a pass. An app with no problems listed has not been shown to be good. Names below are '
                  'the app\'s own text.', '']
-        for kind, heading in KINDS.items():
-            found = [p for p in self.problems if p['kind'] == kind]
+        sure = [p for p in self.problems if p['times'] == [True] * TIMES]
+        for kind, heading in (('broken', KINDS['broken']), ('odd', KINDS['odd']), ('once', 'Seen once'),
+                              ('untried', KINDS['untried'])):
+            if kind == 'once':
+                found = [p for p in self.problems if p['kind'] != 'untried' and p not in sure]
+            else:
+                found = [p for p in self.problems if p['kind'] == kind and (kind == 'untried' or p in sure)]
             lines += [f'## {heading} ({len(found)})', '']
             for p in found:
                 lines += [f'### {p["title"]}', '', p['detail'], '']
+                if kind == 'once':
+                    said = (f'Seen {sum(p["times"])} of {len(p["times"])} times when tried again.' if p['times']
+                            else 'Not tried again.')
+                    lines += [f'{KINDS[p["kind"]]} at first. {said}', '']
                 if kind != 'untried':
                     if p['screenshot']:
                         lines += [f'![{p["screenshot"]}]({p["screenshot"]})', '']
@@ -381,7 +472,7 @@ def start(project, request: str, commit: str = 'HEAD', asked: bool = False, allo
         one.on_device(sim.install, built['app'])
         one.on_device(sim.launch, built['bundle'], cfg.launch_args, cfg.launch_env)
         smoke._settle(one, built['bundle'], True)
-        tester = Tester(one, built['bundle'], one.out, request, account)
+        tester = Tester(one, built['bundle'], one.out, request, account, app=built['app'])
         tester._read()
     except BaseException:
         close()
