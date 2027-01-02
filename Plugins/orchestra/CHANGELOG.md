@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.145.13
+
+- One question card can now ask about several stopped calls, one call to a question, and your yes is recorded for each
+  one you approve. Before, only the first was recorded.
+- Orchestra says which calls it recorded and which it did not, with the reason. A question that names more than one
+  call, or a call named in more than one question, records nothing for them.
+- A yes to a combined command does not cover a step that the same card asks about separately.
+
 ## 0.145.12
 
 - The gate asks when its check cannot finish: when the check fails, and when a file it needs stays locked by another
