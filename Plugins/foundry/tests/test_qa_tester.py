@@ -166,6 +166,27 @@ class PlayMoney(unittest.TestCase):
         priced = el('StaticText', 'Add $25', y=400)
         self.assertTrue(self.tapped([el('Button'), priced]))
 
+    def test_every_button_under_the_finger_is_listed(self):
+        gems = el('Button', '$99.99 Gems', y=100, x=0, width=300, height=100)
+        self.assertTrue(self.tapped([gems, el('Button', 'Add $25', y=110, x=100, width=100)]))
+        pack = el('Cell', 'Gem pack $99.99', y=100, width=300, height=100)
+        self.assertTrue(self.tapped([pack, el('StaticText', 'Add $25', y=110, width=150)]))
+        self.assertTrue(self.tapped([el('StaticText', 'Add $25')]))
+        self.assertTrue(self.tapped([el('Button', 'Add $25', value='$99.99')]))
+        inside = el('StaticText', '$99.99', y=110, width=100, height=10)
+        self.assertTrue(self.tapped([el('Button', 'Add $25'), inside]))
+
+    def test_yes_to_another_price_is_not_yes(self):
+        yes, chip = el('Button', 'Yes'), el('Button', 'Add $25', y=500)
+        for words in ('Get 5000 gems for $99.99?', '$25 a month after that?', '$25 monthly. Continue?',
+                      '$25 billed annually?', 'Get 5000 gems'):
+            with self.subTest(words):
+                self.assertTrue(self.tapped([yes, chip, el('StaticText', words, y=300)]))
+        self.assertTrue(self.tapped([yes, chip, el('StaticText', 'Insurance for $5?', y=300),
+                                     el('StaticText', 'Gems for $99.99?', y=400)]))
+        self.assertIsNone(self.tapped([yes, el('StaticText', 'Insurance for $5?', y=300),
+                                       el('StaticText', 'Bank $990', y=400)]))
+
     def test_a_system_sheet_ends_it(self):
         with self.assertRaises(purchase.SheetUp):
             self.tapped([el('Button', 'Add $25'), el('StaticText', 'Double Click to Pay', y=300)])
@@ -174,6 +195,7 @@ class PlayMoney(unittest.TestCase):
         yes = el('Button', 'Yes')
         self.assertIsNone(self.tapped([yes, el('StaticText', 'Insurance for $5?', y=300)]))
         self.assertTrue(self.tapped([yes, el('StaticText', 'Insurance for $5?', y=300)], allow=['Yes']))
+        self.assertTrue(self.tapped([yes, el('StaticText', 'Insurance $5', y=300)]))
         self.assertTrue(self.tapped([yes, el('StaticText', 'Insurance for $50?', y=300)]))
         self.assertTrue(self.tapped([yes, el('StaticText', 'Only 4.99 USD', y=300)]))
         for words in ('Subscribe for $5?', 'Unlock for $25', 'Buy 5 for $5', '$5 per month'):

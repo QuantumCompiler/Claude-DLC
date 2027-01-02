@@ -21,7 +21,9 @@ ALLOW = r'^\W*allow\b'
 REFUSING = r"^\W*(?:don[’']t allow|do not allow|cancel|not now|close|no thanks|no|back|dismiss|never mind|keep)\W*$"
 # what no allowance covers: these say real money, or a purchase of the app itself. "Rebuy" in a game is not "buy".
 REAL = (r'(?<![-\w])buy(?:ing)?\b|\b(?:purchas\w*|subscri\w*|unlock\w*|upgrad\w*|pro|premium|trial|donate|top[ -]?up|'
-        r'in[ -]app|remove ads|no ads|ad[ -]free|vip|pay|order now|check ?out|restore)\b|' + purchase.PERIOD)
+        r'in[ -]app|remove ads|no ads|ad[ -]free|vip|pay|order now|check ?out|restore|monthly|yearly|weekly|annual(?:ly)?|'
+        r'bill(?:ed|ing)|charged|real money|auto[ -]?renew\w*|renew(?:s|al|ing)?|(?:a|each|every) (?:week|month|year)|'
+        r'USD|EUR|GBP|CHF|JPY|CAD|AUD|dollars?|euros?)\b|/ ?(?:wk|week)\b|' + purchase.PERIOD)
 AMOUNT = r'[$€£¥₹₩₽₺₫฿₪]\s?[0-9](?:[0-9.,]*[0-9])?'
 FIELDS = ('TextField', 'TextArea', 'SecureTextField', 'SearchField')
 TYPE_LIMIT = 200
@@ -64,17 +66,29 @@ def allowance(labels) -> tuple:
     return kept, ignored
 
 
-def _allowance_holds(elements: list, near: list, allow: list) -> bool:
-    """Whether the allowed labels count for this tap. Never next to words of real money; and an agreeing button on a
-    screen with a price only where the screen shows one of the prices the allowed labels name."""
-    if any(_hit(REAL, t) for e in near for t in (str(e.get('label') or ''), str(e.get('value') or ''),
-                                                 purchase._spaced(e.get('id')))):
+def _allowance_holds(elements: list, found: list, allow: list) -> bool:
+    """Whether the allowed labels count for a tap on `found`. Every button or cell under the finger has a listed name;
+    nothing in or around them says real money or names another amount; and an agreeing button on a screen with a price
+    needs a question there that names a listed price, and none that names another."""
+    names = {label.casefold() for label in allow}
+    under = [elements[i] for i in found if elements[i].get('type') in purchase.HOLDERS]
+    if not any(e['type'] != 'Cell' for e in under) or any(
+            str(e.get('label') or '').strip().casefold() not in names for e in under):
+        return False
+    own = {m for label in allow for m in re.findall(AMOUNT, label)}
+    near = [e for i in found for e in purchase._near(elements, i)]
+    said = [str(t or '') for e in near for t in (e.get('label'), e.get('value'))]
+    if any(_hit(REAL, t) for t in [*said, *[purchase._spaced(e.get('id')) for e in near]]):
+        return False
+    if any(set(re.findall(AMOUNT, t)) - own for t in said):
         return False
     if any(_hit(purchase.AGREEING, str(e.get('label') or '')) for e in near) and purchase.priced(elements):
-        shown = [str(e.get(k) or '') for e in elements if e.get('on_screen') and e.get('type') not in purchase.ROOTS
-                 for k in ('label', 'value')]
-        own = {m for label in allow for m in re.findall(AMOUNT, label)}
-        return not any(_hit(REAL, t) for t in shown) and any(own & set(re.findall(AMOUNT, t)) for t in shown)
+        shown = [e for e in elements if e.get('on_screen') and e.get('type') not in purchase.ROOTS]
+        if any(_hit(REAL, str(e.get(k) or '')) for e in shown for k in ('label', 'value')):
+            return False
+        asked = [set(re.findall(AMOUNT, str(e.get('label') or ''))) for e in shown
+                 if e.get('type') not in purchase.HOLDERS and '?' in str(e.get('label') or '')]
+        return any(asked) and all(amounts <= own for amounts in asked)
     return True
 
 
@@ -84,7 +98,7 @@ def tap_refusal(elements: list, x, y, account: bool, taps: purchase.Taps | None 
     found = purchase.at(elements, x, y)
     top = elements[found[0]] if found else None
     near = [e for i in found for e in purchase._near(elements, i)]
-    if taps is None or not _allowance_holds(elements, near, list(taps.allow.values())):
+    if taps is None or not _allowance_holds(elements, found, list(taps.allow.values())):
         taps = purchase.Taps()
     if found and (taps.refusal(elements, found) or None):
         return 'it looks like a purchase'

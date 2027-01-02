@@ -591,9 +591,10 @@ A game with play money needs its buttons listed, or the tester cannot place a be
 allow = ["Add $5", "Add $25", "Rebuy $1,000", "Yes", "No"]
 ```
 
-Only the exact label counts. No list allows a purchase of the app, real money, a system purchase sheet or anything
-the tester never taps. A listed "Yes" is tapped on a screen with a price only where that screen also shows one of the
-prices in your labels (a bank or a bet counts). The report says how often each was tapped.
+Only the exact label counts, and every button under the finger has to be listed. No list allows a purchase of the app,
+real money, a system purchase sheet or anything the tester never taps. A listed "Yes" is tapped on a screen with a price
+only where a question there names one of the prices in your labels ("Insurance for $5?") and none names another. The
+report says how often each was tapped.
 
 A run is 40 steps or 20 minutes
 by default, and uses your plan. Nothing is ever "passed".
