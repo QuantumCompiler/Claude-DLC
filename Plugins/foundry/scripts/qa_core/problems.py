@@ -37,6 +37,7 @@ HOW = ('x', 'y', 'text', 'direction', 'value')
 PRESSABLE = ('Button', 'Link', 'Cell', 'RadioButton', 'CheckBox', 'Switch', 'MenuItem', 'PopUpButton')
 MOST_STEPS = 60
 MOST_BYTES = 1 << 20
+STILLS = 8  # screenshots taken at most, waiting for two that are the same
 
 
 # ---------- what a screen held ----------
@@ -48,11 +49,18 @@ def signature(elements: list) -> list:
 
 
 def shot(one, name: str) -> Path | None:
-    """A screenshot kept in the run's work folder, or None: a picture that cannot be had only means code cannot say."""
+    """A screenshot kept in the run's work folder, once two in a row are the same: the element list settles before an
+    animation has ended. None when it cannot be had, which only means code cannot say."""
     try:
-        file = one.run.work / 'tmp' / name
-        one.run.axe().screenshot(file)
-        return file if Path(file).is_file() else None
+        file, last = one.run.work / 'tmp' / name, None
+        for _ in range(STILLS):
+            one.run.axe().screenshot(file)
+            now = Path(file).read_bytes()
+            if now == last:
+                break
+            last = now
+            time.sleep(tester.POLL)
+        return file
     except (QaError, OSError, TypeError):
         return None
 
@@ -84,13 +92,12 @@ def mark(one) -> dict | None:
             return {'kind': 'crash'}
         one._settle()
         elements = one._read()
-        now, screen = signature(elements), elements[0]['frame']
-        looks = picture(one, shot(one, 'noted.png'), screen)
+        now = signature(elements)
         last = one.path[-1] if one.path else None
         if (last and last['action'] == 'tap' and (last.get('target') or {}).get('type') in PRESSABLE
-                and last.get('before') == now and looks and picture(one, one.prior, screen) == looks):
-            return {'kind': 'nothing', 'known': _known(now), 'picture': looks}
-        return {'kind': 'screen', 'list': now, 'picture': looks}
+                and last.get('before') == now):  # by the list: a picture of that moment may be mid-animation
+            return {'kind': 'nothing', 'known': _known(now)}
+        return {'kind': 'screen', 'list': now, 'picture': picture(one, shot(one, 'noted.png'), elements[0]['frame'])}
     except (QaError, OSError):
         return None
 
@@ -165,7 +172,7 @@ def refused(test) -> str | None:
     kind = found.get('kind') if isinstance(found, dict) else None
     if kind == 'crash':
         return None
-    if kind == 'nothing' and _items(found.get('known'), 2) and steps[-1]['action'] == 'tap' and _text(found.get('picture')):
+    if kind == 'nothing' and _items(found.get('known'), 2) and steps[-1]['action'] == 'tap':
         return None
     if kind == 'screen' and _items(found.get('list'), 3) and _text(found.get('picture')):
         return None

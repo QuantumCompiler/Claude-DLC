@@ -77,7 +77,6 @@ class Tester:
         self.replaying = self.checking = False
         self.last_shot = None
         self.root = self.sha = None  # the project and commit, for the record a saved problem is made from
-        self.prior = None  # the picture before the last tap
         self.before = None  # what the screen read before the last tap
 
     # ---------- reading ----------
@@ -306,7 +305,7 @@ class Tester:
             return self._refuse(f'tap {called}', why)
         self.target = {'type': top['type'] if top else None, 'label': top['label'] if top else None, 'x': x, 'y': y}
         if not self.replaying:
-            self.before, self.prior = problems.signature(elements), problems.shot(self, 'prior.png')
+            self.before = problems.signature(elements)
         self.run.axe().tap(x=round(x), y=round(y))
         tapped = {str(elements[i]['label'] or '').strip().casefold() for i in under
                   if elements[i]['type'] in purchase.HOLDERS}
