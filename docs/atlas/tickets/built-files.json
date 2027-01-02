@@ -1,9 +1,9 @@
 {
  "plugin": "0.7.9",
- "commit": "8f37eef57df43a81b4e05310d71553a133164d8d",
- "sources": "0ce09db073cb3828bdd87bb2254a87da5108d899eb95783161f9bff17a753c4b",
+ "commit": "4c2bd7c798a494defa4c70b8ef67e8f1762a3588",
+ "sources": "aa88adb897ab2940318a9fdb6f7141f05014501057e142ba1da1f12441a3a2ee",
  "summary": {
-  "closed": 163,
+  "closed": 164,
   "total": 170,
   "building": "Nested roles 1.0, Autonomous 1.0, QA Tester 1.1, Small fixes 1.4",
   "needs_you": 0,
