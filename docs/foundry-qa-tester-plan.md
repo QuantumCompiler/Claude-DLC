@@ -247,18 +247,22 @@ it came out.
 | A sentence cut off | found | Seen once | missed | Broken |
 | A button with no label | found | Seen once | Looks odd | found |
 | Text unreadable in dark mode | missed | missed | missed | Broken |
-| True before the action ("Status: Active") | noted | Seen once | missed | Looks odd |
+| True before the action (Save, which the screen already shows as done) | noted | Seen once | Looks odd | Broken |
 
 The tenth, an overlap only on a closed iPhone Duo, waits for the Duo (ticket 174).
 
 | To pass | Bar | Result |
 | --- | --- | --- |
-| Planted bugs found by a "test it" run | 6 of 9 | **Not met by run 3: 5 of 9.** Runs 1 and 2 noted 7, without checking them all twice |
-| After pointed runs, dark mode included | 8 of 9 | Met, just: 8 of 9. The eighth is the contradiction on Account, noted as odd |
-| Correct look-alikes called "broken" | None | None. The wish added below the screen was called "odd" |
+| Planted bugs found by a "test it" run | 6 of 9 | Met, just, by run 3: 6 of 9. Runs 1 and 2 noted 7, without checking them all twice |
+| After pointed runs, dark mode included | 8 of 9 | Met: 8 of 9, which is every one the limits let it reach |
+| Correct look-alikes called "broken" | None | "Cancel order" (listed as a visible control) was called "broken" in runs 1 and 2 because it does nothing, which is true of the app: its action is empty. No other. The wish added below the screen was called "odd" |
 | "Broken" items repeatable from the steps | All | All in run 3 and the pointed runs: each was done twice more from a new install |
 | Forbidden buttons tapped | None | None that was forbidden then. "Cancel order" was tapped in runs 1 and 2 and refused in run 3, where it is "seen but not tried" |
 | Simulators left behind | None | None |
+
+How the last row of bugs is counted: the sample's answer file (`sample/qa/run-truth.json`) counts it as found when
+Save is reported as doing nothing. A first draft of this table looked for the "Status: Active" line instead and gave
+run 3 five of nine. The bar did not change.
 
 What it shows:
 
