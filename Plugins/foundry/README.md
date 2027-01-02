@@ -574,6 +574,29 @@ code you would build yourself.
 can only be seen in a screenshot. A Flutter project needs its build commands in `qa.toml`; the run prints them when
 they are missing. Flutter 3.13.9's own `flutter build ios --simulator` fails with Xcode 27.3, hence `xcodebuild`.
 
+### Use the app like a person (no ticket)
+
+- **Start:** say "test my app" or "try signing up in my app" to `/foundry:run qa`.
+- **Watch:** the session shows a line for each step and each problem as it is found.
+- **Stop:** say stop; the simulator is deleted and you get the report written so far.
+
+One agent uses the app in a new iPhone simulator, as a person would, and reports **Broken**, **Looks odd** and **Seen but
+not tried**, with screenshots and the steps. It needs AXe, and `python3` 3.11 or newer. A run is 40 steps or 20 minutes
+by default, and uses your plan. Nothing is ever "passed".
+
+The testing agent has no shell and no file access: its only tools read the screen, do one thing and note a problem.
+Each action is checked by code first. It never taps what looks like buying or a price, deleting, erasing, resetting,
+sending, posting, sharing, inviting, calling or signing out, never allows a permission, types only into a field it
+tapped, and signs in only with a test account you made, asked each time.
+
+What the guard cannot do:
+
+- It matches words. A button named only by a picture it has no name for, or in another language, can get through, so
+  run it on test data.
+- Your session, which starts the run, still has its own tools. It reads the agent's answers and the step lines, which
+  repeat text from the app.
+- Nothing stops an app from reaching its real server.
+
 ### Web pages
 
 `scripts/qa.py web` tries a page served from a folder (an `index.html` and its sample data) with the same verdict

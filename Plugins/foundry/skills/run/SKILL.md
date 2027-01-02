@@ -1,6 +1,6 @@
 ---
 name: run
-description: Foundry's main job: review a branch or PR/MR, send a review's report, implement a change ("build" works) or port with a rules file, or test a ticket in the iOS app (qa). No arguments: it asks.
+description: Foundry's main job: review a branch or PR/MR, send a review's report, implement a change ("build" works) or port with a rules file, or test an iOS app, by ticket or like a person (qa). No arguments: it asks.
 argument-hint: "[self | peer <PR/MR> | implement <args> | port <source> <target> --rules <file> | qa [replay | export] <ticket> | qa tests [run | remove | back | save | use] | qa web <folder> <ticket> | send <review id> [report]]"
 allowed-tools: Skill(foundry:review *), Skill(foundry:implement *), Skill(foundry:implement *), Skill(foundry:port *), AskUserQuestion, Read(/${CLAUDE_PLUGIN_ROOT}/**), Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/qa.py" *)
 ---
@@ -14,6 +14,7 @@ This skill is a router. Match the arguments to one row, read or hand to what its
 | Review a change | `self`, `peer`, a PR/MR number or URL, "review ...", the review options (`--routine`, `--base`, ...) | hand to the skill `foundry:review` with the Skill tool, passing the rest of the arguments |
 | Implement one change here: a staged implementation in place in this git repository | `implement`, `build` (the old word), "implement this", an issue or ticket to implement, `--rules`, `--routine ... --job ... --files ...` | hand to the skill `foundry:implement` with the Skill tool, passing the rest of the arguments unchanged |
 | Run a port job: a staged job over a source and a target | `port`, "port this", "write tests for it", `<source> <target> --rules <file>` | hand to the skill `foundry:port` with the Skill tool, passing the rest of the arguments unchanged |
+| Use the iOS app like a person and report what is broken (no ticket) | "test my app", "try signing up", "QA my app", `qa` with words and no ticket | `references/tester.md` |
 | Test a ticket's acceptance criteria in the iOS app | `qa <ticket>`, `qa replay <ticket>`, `qa export <ticket>`, `qa tests`, `qa tests run <ticket|all>`, "show the saved tests", "test this ticket in the app" | `references/qa.md` |
 | Generate a finished review's report, or post it | `send <id> [report]`, "post the review" (the app's buttons run this) | `references/send.md` |
 

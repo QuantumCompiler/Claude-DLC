@@ -1,0 +1,251 @@
+"""The tester's guard: what it never taps, by name, by position and by key, and that its agent has no other tool."""
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import support  # noqa: F401  (puts scripts/ on the path)
+
+import tester_server
+from qa_core import QaError, careful, purchase, tester
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def el(kind, label=None, y=100, value=None, ident=None, x=20, width=200, height=40):
+    return {'type': kind, 'label': label, 'value': value, 'id': ident, 'enabled': True, 'on_screen': True,
+            'frame': {'x': x, 'y': y, 'width': width, 'height': height}}
+
+
+def screen(*items):
+    root = el('Application', 'Sample app', y=0, x=0, width=400, height=800)
+    return [root, *items]
+
+
+def refusal(items, y=120, account=False):
+    return careful.tap_refusal(screen(*items), 120, y, account)
+
+
+class Taps(unittest.TestCase):
+    def test_what_it_never_taps(self):
+        for label in ('Delete', 'Delete account', 'Erase all data', 'Remove', 'Reset progress', 'Deactivate', 'Send',
+                      'Send message', 'Post', 'Share', 'Invite friends', 'Call', 'Sign out', 'Log out', 'Logout',
+                      'Buy', 'Subscribe', 'Get it for $4.99', 'Upgrade to Pro', 'Sign in', 'Log in', 'Allow',
+                      'Allow While Using App'):
+            with self.subTest(label):
+                self.assertTrue(refusal([el('Button', label)]))
+
+    def test_icons_are_known_by_their_identifier(self):
+        for ident in ('trash', 'trash.fill', 'paperplane', 'square.and.arrow.up', 'phone.fill'):
+            with self.subTest(ident):
+                self.assertTrue(refusal([el('Button', ident=ident)]))
+
+    def test_ordinary_things_are_tapped(self):
+        for label in ('Save', 'Next', 'Settings', 'Phone number', 'Profile', 'Inbox', 'Sign up', 'Continue'):
+            with self.subTest(label):
+                self.assertIsNone(refusal([el('Button', label)]))
+
+    def test_by_position_the_text_inside_a_button_counts(self):
+        row = el('Button', None, width=300, height=60)
+        self.assertTrue(refusal([row, el('StaticText', 'Delete', y=110, width=60, height=20)], y=140))
+        self.assertTrue(refusal([el('Cell', 'Share this', width=300), el('Image', y=105, width=20, height=20)], y=110))
+
+    def test_a_field_may_be_entered_whatever_it_is_called(self):
+        self.assertIsNone(refusal([el('TextField', value='Share your thoughts')]))
+
+    def test_agreeing_is_refused_where_the_screen_asks_about_deleting(self):
+        asking = el('StaticText', 'Delete everything?', y=300)
+        self.assertTrue(refusal([el('Button', 'Yes'), asking]))
+        self.assertTrue(refusal([el('Button', 'OK'), el('Sheet', 'Send your data?', y=400)]))
+        self.assertTrue(refusal([el('Button'), asking]))
+        self.assertIsNone(refusal([el('Button', 'Cancel'), asking]))
+        self.assertIsNone(refusal([el('Button', "Don’t Allow"), asking]))
+        self.assertIsNone(refusal([el('Button', 'OK'), el('Button', 'Delete', y=500)]))
+
+    def test_an_unnamed_place_on_a_priced_screen(self):
+        self.assertTrue(refusal([el('StaticText', '$9.99 a month', y=300)], y=700))
+
+    def test_signing_in_with_the_users_test_account(self):
+        self.assertIsNone(refusal([el('Button', 'Sign in')], account=True))
+        self.assertTrue(refusal([el('Button', 'Sign out')], account=True))
+
+    def test_a_purchase_sheet_ends_everything(self):
+        with self.assertRaises(purchase.SheetUp):
+            refusal([el('StaticText', 'Confirm with Face ID')])
+
+    def test_return_and_text(self):
+        field = el('TextField', value='Message')
+        self.assertIsNone(careful.enter_refusal(screen(field), False))
+        for other in (el('Button', 'Send', y=300), el('Button', ident='trash', y=300), el('Button', 'Buy now', y=300),
+                      el('Button', 'Sign in', y=300), el('StaticText', 'Delete this?', y=300)):
+            with self.subTest(other):
+                self.assertTrue(careful.enter_refusal(screen(field, other), False))
+        self.assertIsNone(careful.text_refusal('Sam Example'))
+        for text in ('', 'a\nb', 'a\tb', '\x1b', 'x' * 201, None):
+            with self.subTest(text):
+                self.assertTrue(careful.text_refusal(text))
+
+    def test_the_on_screen_keyboard_is_not_tapped(self):
+        keys = [el('Button', c, y=600, x=10 + 30 * i, width=28) for i, c in enumerate('qwertyuiop')]
+        letters = screen(*keys, el('Button', 'return', y=750), el('Button', 'Passwords', y=560), el('Button', 'Done', y=500))
+        self.assertTrue(careful.keyboard_key(letters, 25, 620, 'secure'))
+        self.assertTrue(careful.keyboard_key(screen(*keys, el('Button', 'shift', y=700)), 120, 770, None))
+        self.assertTrue(careful.keyboard_key(letters + [], 120, 620, 'text'))
+        self.assertTrue(careful.keyboard_key(letters, 120, 580, 'text'))  # the saved passwords bar
+        self.assertFalse(careful.keyboard_key(letters, 120, 520, 'text'))
+        self.assertFalse(careful.keyboard_key(screen(*keys), 25, 620, None))  # a calculator
+
+    def test_a_sideways_swipe_is_short(self):
+        frame = {'width': 400, 'height': 800}
+        for direction in ('left', 'right'):
+            x1, _, x2, _ = careful.swipe_line(frame, direction, 380 if direction == 'left' else 20, 300)
+            self.assertLessEqual(abs(x2 - x1), 140)
+
+
+class FakeAxe:
+    def __init__(self, tree):
+        self.tree, self.done = tree, []
+
+    def describe(self):
+        return self.tree
+
+    def tap(self, **how):
+        self.done.append(('tap', how))
+
+    def type(self, text):
+        self.done.append(('type', text))
+
+    def swipe(self, *line, **how):
+        self.done.append(('swipe', line))
+
+    def run(self, *args):
+        self.done.append(args)
+
+
+def node(kind, label=None, y=100, value=None, children=(), **more):
+    return {'type': kind, 'AXLabel': label, 'AXValue': value, 'children': list(children),
+            'frame': {'x': 20, 'y': y, 'width': 200, 'height': 40}, **more}
+
+
+class Acting(unittest.TestCase):
+    def setUp(self):
+        self.axe = FakeAxe([{'type': 'Application', 'AXLabel': 'Sample app', 'frame':
+                             {'x': 0, 'y': 0, 'width': 400, 'height': 800}, 'children': [
+                                 node('Button', 'Delete', 100), node('Button', 'Save', 200),
+                                 node('TextField', value='Name', y=300),
+                                 node('TextField', value='Password', y=400, subrole='AXSecureTextField')]}])
+        run = mock.Mock()
+        run.axe.return_value = self.axe
+        run.on_device.return_value = True
+        self.now = 0
+        self.one = tester.Tester(run, 'x.y', Path('.'), 'test it', clock=lambda: self.now)
+        patch = mock.patch.object(tester, 'SETTLE', 0)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_by_name_number_and_position(self):
+        for how in ({'label': 'delete'}, {'element': 1}, {'x': 120, 'y': 120}):
+            with self.subTest(how):
+                self.assertIn('NOT DONE', self.one.act('tap', **how))
+        self.assertEqual(self.axe.done, [])
+        self.assertIn('tapped Button "Save"', self.one.act('tap', label='Save'))
+        self.assertEqual(self.axe.done, [('tap', {'x': 120, 'y': 220})])
+
+    def test_typing_needs_a_field_and_never_into_a_password(self):
+        self.assertIn('NOT DONE', self.one.act('type', text='hello'))
+        self.one.act('tap', label='Password')
+        self.assertIn('NOT DONE', self.one.act('type', text='hello'))
+        self.assertIn('NOT DONE', self.one.act('type', value='account_password'))
+        self.one.act('tap', label='Name')
+        self.one.act('type', text='hello')
+        self.assertEqual([d for d in self.axe.done if d[0] == 'type'], [('type', 'hello')])
+
+    def test_the_users_test_account_is_typed_for_the_agent(self):
+        self.one.account = ('test@example.invalid', 'made-for-this')
+        self.one.act('tap', label='Name')
+        self.assertIn('NOT DONE', self.one.act('type', value='account_password'))
+        self.one.act('tap', label='Password')
+        line = self.one.act('type', value='account_password')
+        self.assertNotIn('made-for-this', line)
+        self.assertEqual(self.axe.done[-1], ('type', 'made-for-this'))
+
+    def test_only_three_keys(self):
+        for value in ('40', 'delete', 'tab', None):
+            with self.subTest(value):
+                self.assertIn('NOT DONE', self.one.act('key', value=value))
+        self.one.act('tap', label='Name')
+        self.assertIn('NOT DONE', self.one.act('key', value='return'))  # a Delete button is on the screen
+
+    def test_no_other_action(self):
+        for action in ('long_press', 'button', 'shell'):
+            self.assertIn('NOT DONE', self.one.act(action))
+        self.assertEqual(self.axe.done, [])
+
+    def test_another_app_takes_no_taps(self):
+        self.one.act('tap', label='Save')
+        self.axe.tree[0]['AXLabel'] = 'Messages'
+        self.assertIn('NOT DONE', self.one.act('tap', label='Save'))
+        self.assertIn('NOT DONE', self.one.act('swipe', direction='up'))
+        self.assertEqual(len(self.axe.done), 1)
+
+    def test_the_limits(self):
+        self.one.steps = tester.STEPS
+        self.assertIn('limit', self.one.act('tap', label='Save'))
+        self.one.steps, self.now = 0, tester.SECONDS
+        self.assertIn('limit', self.one.act('tap', label='Save'))
+        self.assertEqual(self.axe.done, [])
+
+    def test_the_report(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.one.out = Path(folder)
+            self.one.act('tap', label='Delete')
+            self.one.problem('broken', 'Save does nothing', 'I expected a message.')
+            text = self.one.report('stopped').read_text()
+        for part in ('## Broken (1)', 'Save does nothing', 'NOT DONE, tap Button "Delete"', 'Nothing here is a pass'):
+            self.assertIn(part, text)
+
+
+class Server(unittest.TestCase):
+    def ask(self, *messages):
+        done = subprocess.run([sys.executable, str(ROOT / 'scripts' / 'tester_server.py')], capture_output=True,
+                              text=True, timeout=30, input=''.join(json.dumps(m) + '\n' for m in messages))
+        return [json.loads(line) for line in done.stdout.splitlines()]
+
+    def test_it_speaks_the_protocol_and_has_no_run_until_started(self):
+        answers = self.ask({'id': 1, 'method': 'initialize'}, {'method': 'notifications/initialized'},
+                           {'id': 2, 'method': 'tools/list'},
+                           {'id': 3, 'method': 'tools/call', 'params': {'name': 'act', 'arguments': {'action': 'tap'}}})
+        self.assertEqual([a['id'] for a in answers], [1, 2, 3])
+        self.assertEqual([t['name'] for t in answers[1]['result']['tools']],
+                         ['start', 'progress', 'stop', 'look', 'act', 'problem'])
+        self.assertEqual(answers[2]['result']['content'][0]['text'], tester_server.NONE)
+
+    def test_a_run_left_idle_ends(self):
+        server = tester_server.Server()
+        server.tester = mock.Mock(touched=0, steps=3, **{'clock.return_value': tester.IDLE})
+        server.close = close = mock.Mock(return_value=[])
+        server.idle()
+        close.assert_called_once()
+        self.assertIsNone(server.tester)
+
+
+class Agent(unittest.TestCase):
+    def test_the_agent_has_only_the_guards_three_tools(self):
+        front = (ROOT / 'agents' / 'tester.md').read_text().split('\n---\n', 1)[0]
+        lines = dict(line.split(': ', 1) for line in front.splitlines()[1:] if ': ' in line)
+        prefix = 'mcp__plugin_foundry_tester__'
+        self.assertEqual(lines['tools'], ', '.join(prefix + n for n in ('look', 'act', 'problem')))
+
+    def test_the_plugin_registers_the_server(self):
+        manifest = json.loads((ROOT / '.claude-plugin' / 'plugin.json').read_text())
+        self.assertEqual(list(manifest['mcpServers']), ['tester'])
+        self.assertTrue(manifest['mcpServers']['tester']['args'][0].endswith('scripts/tester_server.py'))
+
+
+if __name__ == '__main__':
+    unittest.main()
