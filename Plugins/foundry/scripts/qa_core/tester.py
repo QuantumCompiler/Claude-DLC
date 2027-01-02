@@ -60,6 +60,7 @@ class Tester:
         self.app = app  # the built app, installed again for each fresh start
         self.allow, self.ignored = careful.allowance(allow)  # qa.toml's `[taps] allow`: nothing here can add to it
         self.used = {}  # allowed label -> times tapped
+        self.priced_field = False  # the cursor went into a field on a screen with a price
         self.seen, self.tried = {}, set()  # controls: (screen, type, name)
         self.clock = clock
         self.started = self.touched = clock()
@@ -294,6 +295,7 @@ class Tester:
                 self.used[name] = self.used.get(name, 0) + 1
         if top and top['type'] in careful.FIELDS:
             self.field = 'secure' if top['type'] == 'SecureTextField' else 'text'
+            self.priced_field = purchase.priced(elements)
         return self._note(f'tapped {called}')
 
     def _type(self, text, value) -> str:
@@ -319,6 +321,8 @@ class Tester:
             return self._refuse('press a key', 'only return, escape or backspace')
         if value == 'return':
             why = 'tap a text field first' if not self.field else careful.enter_refusal(elements, bool(self.account))
+            if not why and self.priced_field:  # the price may only have scrolled away
+                why = 'the screen where the cursor went in names a price or a purchase'
             if why:
                 return self._refuse('press return', why)
             self.field = None

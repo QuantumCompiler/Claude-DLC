@@ -597,7 +597,8 @@ only where a question there names one of the prices in your labels ("Insurance f
 report says how often each was tapped.
 
 A run is 40 steps or 20 minutes
-by default, and uses your plan. Nothing is ever "passed".
+by default, and uses your plan. Nothing is ever "passed". The report lists the controls it saw and did not try.
+**Broken** is only what the picture shows and no design choice explains; the rest is **Looks odd**.
 
 The testing agent has no shell and no file access: its only tools read the screen, do one thing and note a problem.
 Each action is checked by code first. It never taps what looks like buying or a price, deleting, erasing, resetting,

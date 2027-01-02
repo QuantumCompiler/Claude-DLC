@@ -223,6 +223,12 @@ class ScrolledTable(unittest.TestCase):
                 self.assertTrue(refusal([self.AREA, *items]))
         self.assertTrue(refusal([el('Cell', y=100), el('StaticText', '$4.99', y=110, width=80, height=10)]))
 
+    def test_a_custom_row_in_it_is_still_judged_by_what_it_holds(self):
+        for thing in (el('StaticText', 'Allow notifications'), el('StaticText', 'Sign in with Apple'),
+                      el('Image', ident='trash', width=30), el('Image', ident='proUpgrade', width=30)):
+            with self.subTest(thing['label'] or thing['id']):
+                self.assertTrue(careful.tap_refusal(screen(self.AREA, thing), 300, 120, False))
+
     def test_a_refusal_says_which_element_and_which_rule(self):
         why = refusal([el('Button', 'Deal'), el('StaticText', '$4.99', y=110, width=80, height=10)])
         self.assertIn('StaticText "$4.99" names money or a purchase', why)
@@ -236,6 +242,13 @@ class Fields(unittest.TestCase):
     def test_a_cursor_goes_into_a_field_on_a_screen_with_a_price(self):
         self.assertIsNone(refusal([el('TextField', value='Player'), self.PRICE]))
         self.assertIsNone(refusal([el('TextField'), self.PRICE]))
+
+    def test_not_where_the_text_around_it_is_about_paying(self):
+        price = el('StaticText', 'Total $9.99', y=500)
+        for items in ([el('TextField'), el('StaticText', 'Card number', y=60)], [el('TextField', 'Security code')],
+                      [el('TextField', value='1234 1234 1234 1234')], [el('TextField', value='MM/YY')]):
+            with self.subTest([i['label'] or i['value'] for i in items]):
+                self.assertTrue(refusal([*items, price]))
 
     def test_not_into_one_for_paying_or_signing_in(self):
         for field in (el('TextField', 'Card number'), el('TextField', value='Promo code'), el('TextField', ident='cvvField'),
@@ -342,6 +355,16 @@ class Acting(unittest.TestCase):
             self.one.out = Path(folder)
             text = self.one.report('stopped').read_text()
         self.assertIn('## Controls seen and not tried (2)', text)
+
+    def test_no_return_in_a_field_entered_on_a_screen_with_a_price(self):
+        del self.axe.tree[0]['children'][0]  # its Delete button would refuse return by itself
+        price = node('StaticText', 'Total $9.99', 600)
+        self.axe.tree[0]['children'].append(price)
+        self.one.act('tap', label='Name')
+        self.axe.tree[0]['children'].remove(price)  # scrolled away
+        self.assertIn('NOT DONE', self.one.act('key', value='return'))
+        self.one.act('tap', label='Name')
+        self.assertIn('pressed return', self.one.act('key', value='return'))
 
     def test_every_tap_on_a_listed_button_is_counted(self):
         self.axe.tree[0]['children'].append(node('Button', 'No', 500))

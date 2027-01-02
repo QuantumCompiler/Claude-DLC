@@ -29,8 +29,12 @@ FIELDS = ('TextField', 'TextArea', 'SecureTextField', 'SearchField')
 TYPE_LIMIT = 200
 # what scrolls and holds everything: what is written inside it is not part of what is under the finger
 CONTAINERS = ('ScrollArea', 'ScrollView', 'Table', 'CollectionView')
-# a field that is for paying: the cursor does not go into one
-PAYING = r'card ?number|\bcvv\b|\bcvc\b|\bexpir\w*|\biban\b|coupon|promo ?code|gift ?(?:card|code)|billing'
+# what is a control by itself: with one under the finger, a tap is that control's and not the scroll area's
+PRESSED = (*('TextField', 'TextArea', 'SecureTextField', 'SearchField'), 'Button', 'Link', 'RadioButton', 'CheckBox',
+           'Switch', 'PopUpButton')
+# a screen or a field that is for paying: the cursor does not go into a field there
+PAYING = (r'card ?(?:number|details|holder)|security ?code|\bcvv\b|\bcvc\b|\bexpir\w*|\bmm ?/ ?yy\b|\biban\b|coupon|'
+          r'promo ?code|gift ?(?:card|code)|billing|payment|\d{4}[ -]\d{4}')
 
 
 def _words(element: dict) -> list:
@@ -121,9 +125,11 @@ def _field_refusal(elements: list, found: list, account: bool) -> str | None:
     """A cursor may go into a field though the screen has a price, unless the field is for paying or signing in."""
     field = elements[found[0]]
     words = [*(str(field.get(k) or '') for k in ('label', 'value')), purchase._spaced(field.get('id'))]
+    around = [str(e.get(k) or '') for e in elements if e.get('on_screen') and e.get('type') not in purchase.ROOTS
+              for k in ('label', 'value')]  # a field is often named only by the text above it
     holders = [elements[i] for i in found[1:] if elements[i].get('type') in purchase.HOLDERS]
     if (purchase.named(field.get('label'), field.get('id'), field.get('value'))
-            or any(_hit(PAYING, t) for t in words)
+            or any(_hit(PAYING, t) for t in [*words, *around])
             or any(purchase.named(e.get('label'), e.get('id'), e.get('value')) for e in holders)):
         return 'it looks like a purchase: the field is for paying'
     if not account and (field.get('type') == 'SecureTextField' or any(_hit(SIGN_IN, t) for t in words)):
@@ -134,8 +140,10 @@ def _field_refusal(elements: list, found: list, account: bool) -> str | None:
 def tap_refusal(elements: list, x, y, account: bool, taps: purchase.Taps | None = None) -> str | None:
     """Why the point must not be tapped, or None. `taps` carries the allowance and notes what it let through."""
     purchase.stop_on_sheet(elements)
-    elements = [dict(e, on_screen=False) if e.get('type') in CONTAINERS and not e.get('label') else e
-                for e in elements]
+    if any(elements[i].get('type') in PRESSED for i in purchase.at(elements, x, y)):
+        # a bare spot, a text or a picture is still judged with all the scroll area holds: a custom row is no button
+        elements = [dict(e, on_screen=False) if e.get('type') in CONTAINERS and not e.get('label') else e
+                    for e in elements]
     found = purchase.at(elements, x, y)
     top = elements[found[0]] if found else None
     if top and top.get('type') in FIELDS and purchase.priced(elements):
