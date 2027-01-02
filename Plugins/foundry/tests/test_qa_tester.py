@@ -12,7 +12,7 @@ from unittest import mock
 import support  # noqa: F401  (puts scripts/ on the path)
 
 import tester_server
-from qa_core import QaError, careful, purchase, tester
+from qa_core import QaError, Stopped, careful, purchase, tester
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -257,6 +257,19 @@ class Server(unittest.TestCase):
         self.assertEqual([t['name'] for t in answers[1]['result']['tools']],
                          ['start', 'progress', 'stop', 'look', 'act', 'again', 'confirm', 'problem'])
         self.assertEqual(answers[2]['result']['content'][0]['text'], tester_server.NONE)
+
+    def test_a_signal_during_a_call_ends_the_server(self):
+        server = tester_server.Server()
+        message = {'id': 1, 'method': 'tools/call', 'params': {'name': 'look'}}
+        with mock.patch.object(server, 'call', side_effect=Stopped('SIGTERM')):
+            with self.assertRaises(Stopped):
+                server.handle(message)
+
+    def test_the_report_is_written_as_things_are_found(self):
+        server = tester_server.Server()
+        server.tester = mock.Mock(**{'problem.return_value': 'noted as problem 1'})
+        server.call('problem', {'kind': 'odd', 'title': 'x'})
+        server.tester.report.assert_called_once_with('not finished')
 
     def test_a_run_left_idle_ends(self):
         server = tester_server.Server()

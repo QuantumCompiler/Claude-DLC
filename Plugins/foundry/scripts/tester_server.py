@@ -83,6 +83,13 @@ class Server:
         from qa_core import purchase
         from qa_core import tester as module
 
+        def kept(value):  # the report is written as things are found: a session that is killed leaves it behind
+            try:
+                self.tester.report('not finished')
+            except OSError:
+                pass
+            return text(value)
+
         def text(value):
             return [{'type': 'text', 'text': value}]
 
@@ -105,9 +112,9 @@ class Server:
             if name == 'progress':
                 return text(self.tester.progress())
             if name == 'problem':
-                return text(self.tester.problem(a.get('kind'), a.get('title') or '', a.get('detail') or ''))
+                return kept(self.tester.problem(a.get('kind'), a.get('title') or '', a.get('detail') or ''))
             if name == 'confirm':
-                return text(self.tester.confirm(a.get('problem'), a.get('happened') is True))
+                return kept(self.tester.confirm(a.get('problem'), a.get('happened') is True))
             if name == 'again':
                 words, picture = self.tester.again(a.get('problem'))
                 return text(words) if picture is None else _seen(words, picture)
@@ -133,10 +140,13 @@ class Server:
             result = {'tools': TOOLS}
         elif method == 'tools/call':
             params = msg.get('params') or {}
+            from qa_core import Stopped
             try:
                 if OLD_PYTHON:
                     raise RuntimeError('the tester needs Python 3.11 or newer as `python3`')
                 result = {'content': self.call(params.get('name'), params.get('arguments') or {})}
+            except Stopped:
+                raise  # a signal: the run is ended and the report written, on the way out
             except Exception as e:
                 result = {'content': [{'type': 'text', 'text': f'could not: {e}'}], 'isError': True}
         else:
@@ -147,6 +157,7 @@ class Server:
 def main():
     out = os.fdopen(os.dup(1), 'w', encoding='utf-8')
     os.dup2(2, 1)  # nothing else may write into the protocol
+    from qa_core import Stopped
     server, buffer = Server(), b''
     try:
         while True:
@@ -169,6 +180,8 @@ def main():
                 out.write(json.dumps(answer, ensure_ascii=False) + '\n')
                 out.flush()
             server.idle()
+    except (Stopped, KeyboardInterrupt):
+        pass
     finally:
         server.end('the session ended')
 
