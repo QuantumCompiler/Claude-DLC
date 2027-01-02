@@ -182,6 +182,12 @@ state: shipped
 
 The gate asks when its check cannot finish (170).
 
+## Small fixes 1.3
+
+state: shipped
+
+One question card can record several yeses (177).
+
 ## QA Tester 1.0
 
 state: open
