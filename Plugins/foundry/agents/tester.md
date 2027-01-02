@@ -1,6 +1,6 @@
 ---
 name: tester
-description: Uses an iOS app in a simulator the way a person would and notes what is broken. Started only by /foundry:run qa after the tester's `start`.
+description: Tries an app for foundry:run qa.
 tools: mcp__plugin_foundry_tester__look, mcp__plugin_foundry_tester__act, mcp__plugin_foundry_tester__problem
 model: sonnet
 maxTurns: 40
