@@ -446,6 +446,7 @@ def releases(event: dict, command: str, cwd: str) -> list:
 _DEPLOYS = {"netlify": {"deploy"}, "firebase": {"deploy"}, "wrangler": {"deploy", "publish", "pages"},
             "fly": {"deploy"}, "flyctl": {"deploy"}}
 _GH_READS = {"view", "list", "status", "checks", "diff", "checkout", "download", "watch", "clone"}
+_GH_SHOWS = {"view", "list", "status", "checks", "diff", "watch"}  # print only
 _GIT_WRITES = {"push", "commit", "add", "reset", "merge", "rebase", "checkout", "switch", "restore", "rm", "mv", "tag",
                "branch", "stash", "apply", "am", "cherry-pick", "revert", "pull", "clean", "worktree", "config"}
 _REMOTE_PATH = re.compile(r"^(?:[\w.-]+@)?[\w.-]{2,}:")
@@ -475,12 +476,58 @@ def _named_repo(args: list) -> str | None:
     return None
 
 
+def _names_this_repository(project: str, named: str) -> bool:
+    """Whether a `-R` value is exactly the project's own repository on github.com. False when that cannot be told."""
+    from . import routine
+
+    if not re.fullmatch(r"(?:(?:https://)?github\.com/)?[\w.-]+/[\w.-]+", named, re.A):  # no other host
+        return False
+    url = (_ask_git(project, "remote", "get-url", "origin") or "").strip()
+    return routine.on_github(url) and _own_repository(project, named)
+
+
+def _repo_flags(args: list) -> tuple | None:
+    """(the arguments without `-R`/`--repo`, the values given), or None when a flag is written another way or a word
+    is left for the shell to work out."""
+    rest, named, words = [], [], iter(args)
+    for arg in words:
+        if set(arg) & set("$`{}*?["):
+            return None
+        if arg in ("-R", "--repo"):
+            named.append(next(words, ""))
+        elif arg.startswith("--repo="):
+            named.append(arg.split("=", 1)[1])
+        elif re.match(r"-[A-Za-z]*R", arg):
+            return None
+        else:
+            rest.append(arg)
+    return rest, named
+
+
+def _in_own_repository(step: Step, project: str, found: tuple) -> tuple | None:
+    """A gh step the reading took for another repository, when every `-R` names this one and the command's two words
+    come first. A view or listing sends nothing, nor does `pr create`; a pull request or issue command that posts is
+    still one that posts. Anything else, a merge included, stays as it was found."""
+    flags = _repo_flags(step.args)
+    if not flags or not flags[1] or not all(_names_this_repository(project, value) for value in flags[1]):
+        return found
+    rest = flags[0]
+    noun, verb = (rest + ["", ""])[:2]  # a flag before or between them may take the next word as its value
+    if noun in ("pr", "issue", "run", "workflow", "release", "label") and verb in _GH_SHOWS:
+        return None
+    if noun not in ("pr", "issue") or not verb or verb.startswith("-"):
+        return found
+    if (noun, verb) == ("pr", "create"):
+        return None
+    return _leaves_by_gh(Step([step.words[0], *rest], project, step.writes)) or found
+
+
 def _common(folder: str) -> str | None:
     said = _ask_git(folder, "rev-parse", "--path-format=absolute", "--git-common-dir")
     return os.path.realpath(said.strip()) if said else None
 
 
-def _leaves(step: Step, project: str, allowed: list) -> tuple | None:
+def _leaves(step: Step, project: str, allowed: list, same_host: bool = False) -> tuple | None:
     """(Outward category, kind) of a step, else None. kind is "release", "registry" or "other"."""
     program, args, plain = step.program, step.args, step.plain()
     if _to_registry(step):
@@ -496,7 +543,10 @@ def _leaves(step: Step, project: str, allowed: list) -> tuple | None:
     if program in ("aws", "gsutil") and set(plain) & {"cp", "sync", "mv"} and plain[-1].startswith(("s3://", "gs://")):
         return "publish", "other"
     if program in ("gh", "glab"):
-        return _leaves_by_gh(step)
+        found = _leaves_by_gh(step)
+        if same_host and program == "gh" and found and found[0] == "other_repos":
+            return _in_own_repository(step, project, found)
+        return found
     if program == "git":
         sub, rest, folder = _git(step)
         here, there = _common(project), _common(folder)
@@ -556,8 +606,12 @@ def leaves(event: dict, command: str, cwd: str, project: str, allowed: list) -> 
     tool = event["tool"]
     if tool == "Bash":
         found, own = [], []
+        # `-R owner/name` may mean another repository where gh is given another host or other settings, and xargs
+        # adds arguments the command does not show
+        same_host = not any(word in command for word in ("xargs", "XDG_CONFIG_HOME", "HOME=")) \
+            and not any(name in command or os.environ.get(name) for name in ("GH_HOST", "GH_CONFIG_DIR"))
         for step in steps(command, cwd):
-            hit = _leaves(step, project, allowed)
+            hit = _leaves(step, project, allowed, same_host)
             if hit:
                 found.append((*hit, step.text))
             elif step.program == "gh" and step.plain()[:2] == ["pr", "create"]:

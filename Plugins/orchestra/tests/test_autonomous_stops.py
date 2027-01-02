@@ -137,6 +137,45 @@ class LeavesYourControl(StopCase):
                          "allow")
         self.waits("gh pr create --title t && gh issue comment 3 --body hi")
 
+    def test_naming_your_own_repository_is_not_another_repository(self):
+        elsewhere = self.base / "no-repository"
+        elsewhere.mkdir()
+        self.terminal("on", "--stops", "outward")
+        for command in ("gh -R me/repo pr view 5", "gh --repo me/repo pr list", "gh --repo=Me/Repo issue view 2",
+                        "gh -R github.com/me/repo pr checks 5", "gh -R me/repo run list",
+                        "gh -R me/repo pr create --title t"):
+            for where in ("", f"cd {elsewhere} && "):
+                with self.subTest(where + command):
+                    self.assertIn(self.decide(where + command), ("allow", "warn"))
+        for command in ("gh -R me/repo pr close 5", "gh -R me/repo issue comment 3 --body hi"):
+            with self.subTest(command):
+                self.assertEqual(self.decide(f"cd {elsewhere} && {command}"), "ask")
+                self.assertNotIn("other than", self.logged()[-1]["reason"])
+
+    def test_naming_anything_else_still_waits(self):
+        elsewhere = self.base / "no-repository"
+        elsewhere.mkdir()
+        self.terminal("on", "--stops", "outward")
+        for stops_ticked in ("merging", "outward,merging"):
+            self.terminal("on", "--stops", stops_ticked)
+            self.assertNotEqual(self.decide(f"cd {elsewhere} && gh -R me/repo pr merge 5"), "allow")
+        self.terminal("on", "--stops", "outward")
+        self.waits(*(f"cd {elsewhere} && {command}" for command in (
+            "gh -R them/theirs pr view 5", "gh -R other.host/me/repo pr view 5", "gh -R $R pr view 5",
+            "gh -R me/repo pr create -R them/theirs", "gh -R me/repo pr create -Rthem/theirs",
+            "gh -R me/repo pr create -dRthem/theirs", "gh -R me/repo pr view $N", "gh -R me/repo release create v1",
+            "gh -R me/repo workflow run ci.yml", "gh -R me/repo run rerun 5", "gh -R me/repo secret set X",
+            "gh -R me/repo release delete v1", "gh -R me/repo repo delete me/repo --yes",
+            "GH_HOST=other.host gh -R me/repo pr view 5", "export GH_CONFIG_DIR=/x; gh -R me/repo pr view 5",
+            "gh -R me/repo pr merge 5", "gh -R me/repo pr merge 5 --admin",
+            "gh -R me/repo pr view 5 && gh -R me/repo pr merge 5", "gh -R me/repo pr merge {-Rthem/x,5}",
+            "gh -R me/repo pr create {--repo,them/x}", "gh -R me/repo workflow --ref view run ci.yml",
+            "gh -R me/repo release --notes view create v1", "gh -R me/repo run -j view rerun 5",
+            "gh -R me/repo pr -b view comment 5", "gh -R me/repo issue -b view comment 5",
+            "gh -R me/repo pr checkout 5", "echo -Rthem/x | xargs gh -R me/repo pr create")))
+        git(self.repo, "remote", "add", "fork", "https://github.com/them/repo.git")
+        self.waits(f"cd {elsewhere} && gh -R me/repo pr view 5")
+
     def test_a_pull_request_that_may_go_elsewhere_waits(self):
         git(self.repo, "remote", "add", "upstream", "https://github.com/them/repo.git")
         self.terminal("on", "--stops", "outward")
