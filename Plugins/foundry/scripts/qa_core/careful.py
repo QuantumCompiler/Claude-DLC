@@ -27,6 +27,8 @@ REAL = (r'(?<![-\w])buy(?:ing)?\b|\b(?:purchas\w*|subscri\w*|unlock\w*|upgrad\w*
 AMOUNT = r'[$€£¥₹₩₽₺₫฿₪]\s?[0-9](?:[0-9.,]*[0-9])?'
 FIELDS = ('TextField', 'TextArea', 'SecureTextField', 'SearchField')
 TYPE_LIMIT = 200
+# beside an amount, words of an offer: a tied answer is not given on such a screen
+OFFER = r'\b(?:get|offer|one[- ]time|only|coins?|gems?|packs?)\b'
 # what scrolls and holds everything: what is written inside it is not part of what is under the finger
 CONTAINERS = ('ScrollArea', 'ScrollView', 'Table', 'CollectionView')
 # what is a control by itself: with one under the finger, a tap is that control's and not the scroll area's
@@ -82,6 +84,7 @@ def questions(given: dict, allow: list) -> tuple:
     for label, question in given.items():
         name, question = names.get(str(label).strip().casefold()), ' '.join(str(question).split())
         good = (name and question.endswith('?') and question.count('?') == 1 and question.count('*') == 1
+                and len(re.findall(r'[^\W\d_]', question)) >= 3  # words, not only the amount
                 and re.search(r'[$€£¥₹₩₽₺₫฿₪] ?\*', question)
                 and not any(_hit(p, question) for p in (REAL, CAREFUL, SIGN_IN, ALLOW)))
         if good:
@@ -98,14 +101,23 @@ def _asked_here(elements: list, found: list, question: str) -> bool:
     shown = [e for e in elements if e.get('on_screen') and e.get('type') not in purchase.ROOTS]
     if any(_hit(REAL, str(e.get(k) or '')) for e in shown for k in ('label', 'value')):
         return False
-    asked = [(e, ' '.join(str(e.get('label') or '').split())) for e in shown
-             if e.get('type') not in purchase.HOLDERS and '?' in str(e.get('label') or '')]
-    if not asked or not all(re.fullmatch(whole, text) for _, text in asked):
+    asked = []
+    for e in shown:
+        for text in (' '.join(str(e.get(k) or '').split()) for k in ('label', 'value')):
+            if not re.search(r'[^\W\d_]', text):
+                continue  # a "?" alone is a help button, not a question
+            if '?' in text or '\uff1f' in text:
+                if e.get('type') in purchase.HOLDERS or not re.fullmatch(whole, text):
+                    return False  # another question, wherever it is written
+                asked.append(e)
+            elif e.get('type') not in purchase.HOLDERS and re.search(AMOUNT, text) and _hit(OFFER, text):
+                return False
+    if not asked:
         return False
     button = next(elements[i]['frame'] for i in found if elements[i].get('type') in purchase.HOLDERS)
     reach = max(button['height'], 44) * 1.5  # the same row, or just above the buttons
     return any(max(f['y'] - (button['y'] + button['height']), button['y'] - (f['y'] + f['height'])) <= reach
-               for f in (e['frame'] for e, _ in asked))
+               for f in (e['frame'] for e in asked))
 
 
 def _allowance_holds(elements: list, found: list, allow: list, asks: dict | None = None) -> bool:
@@ -122,11 +134,12 @@ def _allowance_holds(elements: list, found: list, allow: list, asks: dict | None
     said = [str(t or '') for e in near for t in (e.get('label'), e.get('value'))]
     if any(_hit(REAL, t) for t in [*said, *[purchase._spaced(e.get('id')) for e in near]]):
         return False
-    tied = {(asks or {}).get(name) for name in (str(e.get('label') or '').strip() for e in under)} - {None}
-    if tied:  # such a button counts under its question and nowhere else
-        return len(tied) == 1 and _asked_here(elements, found, tied.pop())
     if any(set(re.findall(AMOUNT, t)) - own for t in said):
         return False
+    folded = {name.casefold(): question for name, question in (asks or {}).items()}
+    tied = {folded.get(str(e.get('label') or '').strip().casefold()) for e in under} - {None}
+    if tied:  # such a button counts under its question and nowhere else
+        return len(tied) == 1 and _asked_here(elements, found, tied.pop())
     if any(_hit(purchase.AGREEING, str(e.get('label') or '')) for e in near) and purchase.priced(elements):
         shown = [e for e in elements if e.get('on_screen') and e.get('type') not in purchase.ROOTS]
         if any(_hit(REAL, str(e.get(k) or '')) for e in shown for k in ('label', 'value')):

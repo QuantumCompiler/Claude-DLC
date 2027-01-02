@@ -276,6 +276,18 @@ class Questioned(unittest.TestCase):
         self.assertIsNone(careful.tap_refusal(items, 250, 120, False, plain))
         self.assertTrue(self.said('Double for $5?'))
 
+    def test_what_the_reviewer_found(self):
+        ask = 'Insurance for $15?'
+        extras = [el('StaticText', 'Get 5,000 coins for $99.99.', y=600), el('StaticText', '$99.99 one time pack', y=600),
+                  el('StaticText', value='Extra life for $99.99?', y=600), el('Button', 'Another for $99.99?', y=600),
+                  el('Cell', 'More for $99\uff1f', y=600), el('StaticText', '$99.99', y=110, x=210, width=20, height=10)]
+        for extra in extras:
+            with self.subTest(extra['label'] or extra['value']):
+                self.assertTrue(self.said(ask, extra))
+        self.assertTrue(self.said('Double for $5?', button='YES'))  # any case is tied
+        self.assertIsNone(self.said(ask, el('Button', '?', y=600), el('StaticText', 'Bank $800', y=700)))
+        self.assertEqual(careful.questions({'Yes': '$*?'}, self.LIST)[0], {})
+
     def test_never_with_a_system_sheet(self):
         with self.assertRaises(purchase.SheetUp):
             self.said('Insurance for $15?', el('StaticText', 'Confirm with Face ID', y=700))
