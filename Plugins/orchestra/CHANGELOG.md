@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.145.14
+
+- In Autonomous Mode a `gh` command that names this project's own repository with `-R` or `--repo` is no longer read as
+  going to another repository: a pull request or issue command is judged as it is without the flag, and a listing or
+  view runs.
+- In Autonomous Mode deleting a GitHub branch whose commits are all in the main branch also runs with `-q` or
+  `--quiet`, when GitHub answers that no pull request is open from or into it.
+
 ## 0.145.13
 
 - One question card can now ask about several stopped calls, one call to a question, and your yes is recorded for each

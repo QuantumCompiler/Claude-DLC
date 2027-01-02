@@ -31,6 +31,7 @@ _ANYWHERE = {"core.gitproxy", "remote.origin.uploadpack"}  # refused in any sett
 _REDIRECTS = {"core.sshcommand", "remote.origin.receivepack", "remote.origin.vcs", "remote.origin.proxy",
               "remote.origin.proxyauthmethod"}  # refused in the repository's own
 GIT_TIMEOUT_S = 5
+_QUIET = ("-q", "--quiet")  # change what a push prints, not what it does
 WALK_S = 4  # how long folders are read for one call
 _UNSAFE = set(";&|<>$`\\*?[]{}()#~^!")
 _CD = re.compile(r"""^cd[ \t]+(?P<dir>'[^']*'|"[^"]*"|[^\s'"&]+)[ \t]*&&[ \t]*(?P<rest>[^\n]+)$""")
@@ -327,6 +328,8 @@ def _git_words(words: list, folder: str, ctx) -> tuple:
 
 def _branch_to_delete(args: list, folder: str, ctx) -> tuple:
     """(the branch's commit, the main branch's commit), as origin answers, of a delete that passes every other test."""
+    quiet = args[:1] == ["push"] and any(word in _QUIET for word in args)
+    args = [word for word in args if not (quiet and word in _QUIET)]
     if len(args) == 4 and args[:2] == ["push", "origin"] and args[2] in ("--delete", "-d"):
         branch = args[3]
     else:
@@ -338,7 +341,31 @@ def _branch_to_delete(args: list, folder: str, ctx) -> tuple:
     default, refs = _listing(folder)
     _need(branch not in {"main", "master", default, *(ctx.settings.get("gates.mr.default_branches") or [])})
     _need(not any(f"refs/{kind}{branch}" in refs for kind in ("", "tags/", "remotes/")))
+    if quiet:
+        _no_open_pull_request(folder, branch)
     return refs[f"refs/heads/{branch}"], refs[f"refs/heads/{default}"]
+
+
+def _no_open_pull_request(folder: str, branch: str) -> None:
+    """GitHub answers that origin is no fork and that no open pull request comes from `branch` or goes into it; raises
+    when it does not. A fork's branch may be in a pull request of the repository it was forked from."""
+    url = _git(folder, "remote", "get-url", "origin").strip()
+    found = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", url, re.A)
+    _need(found)
+    env = {name: value for name, value in os.environ.items()
+           if not name.startswith("GIT_") and name not in ("GH_HOST", "GH_REPO")}
+    env.update(GH_PROMPT_DISABLED="1")
+    repo = f"github.com/{found[1]}"
+
+    def says(*args):
+        done = timebox.run(["gh", *args], capture_output=True, timeout=GIT_TIMEOUT_S, env=env)
+        _need(done.returncode == 0)
+        return json.loads(done.stdout)
+
+    _need(says("repo", "view", repo, "--json", "isFork") == {"isFork": False})
+    for side in ("--head", "--base"):
+        _need(says("pr", "list", "--repo", repo, side, branch, "--state", "open", "--limit", "1", "--json",
+                   "number") == [])
 
 
 def _delete_branch(args: list, folder: str, ctx) -> str:
