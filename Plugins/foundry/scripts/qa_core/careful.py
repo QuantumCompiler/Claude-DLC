@@ -74,7 +74,41 @@ def allowance(labels) -> tuple:
     return kept, ignored
 
 
-def _allowance_holds(elements: list, found: list, allow: list) -> bool:
+def questions(given: dict, allow: list) -> tuple:
+    """`(kept, ignored)` of qa.toml's `[taps] questions`: an allowed label and the whole question it answers, with `*`
+    for the amount after a currency sign. One that is not that, or says what no allowance covers, is ignored."""
+    names = {label.casefold(): label for label in allow}
+    kept, ignored = {}, []
+    for label, question in given.items():
+        name, question = names.get(str(label).strip().casefold()), ' '.join(str(question).split())
+        good = (name and question.endswith('?') and question.count('?') == 1 and question.count('*') == 1
+                and re.search(r'[$€£¥₹₩₽₺₫฿₪] ?\*', question)
+                and not any(_hit(p, question) for p in (REAL, CAREFUL, SIGN_IN, ALLOW)))
+        if good:
+            kept[name] = question
+        else:
+            ignored.append(f'{label}: {question}')
+    return kept, ignored
+
+
+def _asked_here(elements: list, found: list, question: str) -> bool:
+    """Whether exactly this question, whatever its amount, is next to the tapped button, no other question is on the
+    screen, and nothing on it talks of buying, subscribing, unlocking or restoring."""
+    whole = re.escape(question).replace(r'\*', r'[0-9](?:[0-9.,]*[0-9])?')
+    shown = [e for e in elements if e.get('on_screen') and e.get('type') not in purchase.ROOTS]
+    if any(_hit(REAL, str(e.get(k) or '')) for e in shown for k in ('label', 'value')):
+        return False
+    asked = [(e, ' '.join(str(e.get('label') or '').split())) for e in shown
+             if e.get('type') not in purchase.HOLDERS and '?' in str(e.get('label') or '')]
+    if not asked or not all(re.fullmatch(whole, text) for _, text in asked):
+        return False
+    button = next(elements[i]['frame'] for i in found if elements[i].get('type') in purchase.HOLDERS)
+    reach = max(button['height'], 44) * 1.5  # the same row, or just above the buttons
+    return any(max(f['y'] - (button['y'] + button['height']), button['y'] - (f['y'] + f['height'])) <= reach
+               for f in (e['frame'] for e, _ in asked))
+
+
+def _allowance_holds(elements: list, found: list, allow: list, asks: dict | None = None) -> bool:
     """Whether the allowed labels count for a tap on `found`. Every button or cell under the finger has a listed name;
     nothing in or around them says real money or names another amount; and an agreeing button on a screen with a price
     needs a question there that names a listed price, and none that names another."""
@@ -88,6 +122,9 @@ def _allowance_holds(elements: list, found: list, allow: list) -> bool:
     said = [str(t or '') for e in near for t in (e.get('label'), e.get('value'))]
     if any(_hit(REAL, t) for t in [*said, *[purchase._spaced(e.get('id')) for e in near]]):
         return False
+    tied = {(asks or {}).get(name) for name in (str(e.get('label') or '').strip() for e in under)} - {None}
+    if tied:  # such a button counts under its question and nowhere else
+        return len(tied) == 1 and _asked_here(elements, found, tied.pop())
     if any(set(re.findall(AMOUNT, t)) - own for t in said):
         return False
     if any(_hit(purchase.AGREEING, str(e.get('label') or '')) for e in near) and purchase.priced(elements):
@@ -149,7 +186,8 @@ def tap_refusal(elements: list, x, y, account: bool, taps: purchase.Taps | None 
     if top and top.get('type') in FIELDS and purchase.priced(elements):
         return _field_refusal(elements, found, account)
     near = [e for i in found for e in purchase._near(elements, i)]
-    if taps is None or not _allowance_holds(elements, found, list(taps.allow.values())):
+    if taps is None or not _allowance_holds(elements, found, list(taps.allow.values()),
+                                            getattr(taps, 'questions', None)):
         taps = purchase.Taps()
     if (found and taps.refusal(elements, found)) or taps.position(elements, x, y):
         return f'it looks like a purchase: {_bought_by(elements, found)}'
@@ -185,6 +223,16 @@ def keyboard_key(elements: list, x, y, field: str | None) -> bool:
     if any(str(e.get('label')) == 'Passwords' for i in purchase.at(elements, x, y) for e in [elements[i]]):
         return True
     return y >= min(e['frame']['y'] for e in characters) - 2
+
+
+def keyboard_top(elements: list, field: str | None) -> float | None:
+    """Where the on-screen keyboard and the bar of suggestions above it begin, or None when it is not up."""
+    keys = [e for e in elements if e.get('on_screen') and e.get('type') == 'Button']
+    characters = [e for e in keys if len(str(e.get('label') or '')) == 1]
+    letters = any(str(e.get('label')).casefold() in ('shift', 'space') for e in keys)
+    if len(characters) < 9 or not (letters or field):
+        return None
+    return min(e['frame']['y'] for e in characters) - 60
 
 
 def enter_refusal(elements: list, account: bool) -> str | None:

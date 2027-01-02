@@ -55,11 +55,14 @@ class Tester:
     """`start` makes it and `close` ends it; between the two there is one app in one simulator. `clock` is for tests."""
 
     def __init__(self, run, bundle: str, out: Path, request: str, account: tuple | None = None, clock=time.monotonic,
-                 app=None, allow=()):
+                 app=None, allow=(), questions=None):
         self.run, self.bundle, self.out, self.request, self.account = run, bundle, Path(out), request, account
         self.app = app  # the built app, installed again for each fresh start
         self.allow, self.ignored = careful.allowance(allow)  # qa.toml's `[taps] allow`: nothing here can add to it
+        self.questions, wrong = careful.questions(questions or {}, self.allow)
+        self.ignored = [*self.ignored, *wrong]
         self.used = {}  # allowed label -> times tapped
+        self.rechecks = 0
         self.priced_field = False  # the cursor went into a field on a screen with a price
         self.seen, self.tried = {}, set()  # controls: (screen, type, name)
         self.clock = clock
@@ -139,10 +142,13 @@ class Tester:
             lines.append(f'This is not the app any more ({_short(elements[0].get("label"))}). Only `restart`, or a '
                          'button that refuses or closes, works here.')
         where = _where(elements)
+        keyboard = careful.keyboard_top(elements, self.field)
         for e in [] if away else elements[1:]:
             f = e['frame']  # the button back to a screen already seen, top left, is `back`'s job
             if e['type'] == 'Button' and e['label'] in self.screens and f['x'] < 60 and f['y'] < 110:
                 continue
+            if keyboard is not None and f['y'] + f['height'] / 2 >= keyboard:
+                continue  # keys and suggestions are not the app's controls
             if (e['on_screen'] and e['enabled'] and e['type'] in CONTROLS and len(str(e['label'] or '')) != 1
                     and 'scroll bar' not in str(e['label'] or '').casefold()):
                 self.seen[(where, e['type'], str(e['label'] or ''))] = True
@@ -157,8 +163,10 @@ class Tester:
             lines.append(f'[{i}] {e["type"]}{name}{value}{off} ({f["x"] + f["width"] / 2:.0f},{f["y"] + f["height"] / 2:.0f})')
         if len(shown) > LISTED:
             lines.append(f'and {len(shown) - LISTED} more')
+        lines.append('Tap whatever a person would tap. You never decide what costs money or does harm: the guard does, '
+                     'and answers NOT DONE.')
         if self.allow:
-            lines.append(f'The user lets you tap these, and no other button about money: {", ".join(self.allow)}.')
+            lines.append(f'The user also lets these through the guard: {", ".join(labelled(self.allow, self.questions))}.')
         untried = self.untried()
         if untried:
             lines.append(f'Seen and not tried yet ({len(untried)}): {"; ".join(untried[:NAMED])}.')
@@ -281,6 +289,7 @@ class Tester:
             return self._refuse(f'tap {called}', 'the on-screen keyboard is not tapped: use `type` and `key`')
         self.field = None
         taps = purchase.Taps(self.allow)
+        taps.questions = self.questions
         why = careful.tap_refusal(elements, x, y, bool(self.account), taps)
         under = purchase.at(elements, x, y)
         where = _where(elements)
@@ -397,9 +406,10 @@ class Tester:
         if self.clock() - self.started >= SECONDS + CHECK_SECONDS:
             raise QaError('the time for trying again is up: report what you have')
         self.checking = True
-        self._fresh()
-        self.replaying = True
+        self.rechecks += 1
+        self.replaying = True  # a recheck's steps, its new start included, are not the run's
         try:
+            self._fresh()
             for i, step in enumerate(found['path'], 1):
                 line = self._replay(step)
                 if 'NOT DONE' in line:
@@ -467,7 +477,10 @@ class Tester:
                     lines += ['To see it again, from a fresh start:', '', *[f'- {s}' for s in p['steps']], '']
         if self.allow or self.ignored:
             lines += ['## Tapped because qa.toml allows it', '',
-                      *[f'- `{name}`: {self.used.get(name, 0)} times' for name in
+                      *[f'- `{name}`: {self.used.get(name, 0)} times' + (f', only under the question '
+                                                                           f'"{self.questions[name]}"'
+                                                                           if name in self.questions else '')
+                        for name in
                         [*self.allow, *[n for n in self.used if n not in self.allow]]],
                       *[f'- `{name}`: ignored, the tester never allows it' for name in self.ignored], '']
         untried = self.untried()
@@ -477,7 +490,9 @@ class Tester:
         lines += ['## Not done, by the careful limits or because it could not be', '',
                   *([f'- {r}' for r in self.refused] or ['Nothing.']), '', '## Screens reached', '',
                   *([f'- {_short(s)}' for s in self.screens] or ['None had a heading.']), '', '## Every step', '',
-                  *[f'- {s}' for s in self.log]]
+                  *[f'- {s}' for s in self.log],
+                  *([f'- Then problems were tried again, from a new start {self.rechecks} times.']
+                    if self.rechecks else [])]
         file = self.out / 'report.md'
         file.write_text('\n'.join(lines) + '\n', encoding='utf-8')
         os.chmod(file, 0o600)
@@ -513,6 +528,11 @@ def _number(value) -> float | None:
     return number if number == number and abs(number) < 100000 else None
 
 
+def labelled(allow: list, questions: dict) -> list:
+    """The allowed labels in quotes, each with the question it is tied to."""
+    return [f'"{a}"' + (f' (only under the question "{questions[a]}")' if a in questions else '') for a in allow]
+
+
 ALLOW_LINE = ('This run may also tap these buttons of the app, by their exact names, though they look like buying: {}. '
               'Agree only if every one of them is play money.')
 
@@ -532,7 +552,8 @@ def start(project, request: str, commit: str = 'HEAD', asked: bool = False, allo
         if not session._consented(root):
             questions.append((session.RUN_LINE if session._repository(root) else session.FOLDER_LINE).format(root))
         if allow:
-            questions.append(ALLOW_LINE.format(', '.join(f'"{a}"' for a in allow)))
+            tied = careful.questions(cfg.allow_questions, allow)[0]
+            questions.append(ALLOW_LINE.format(', '.join(labelled(allow, tied))))
         if questions:
             return None, ' '.join(questions)
     sha = source.resolve(root, commit)
@@ -564,7 +585,7 @@ def start(project, request: str, commit: str = 'HEAD', asked: bool = False, allo
         one.on_device(sim.launch, built['bundle'], cfg.launch_args, cfg.launch_env)
         smoke._settle(one, built['bundle'], True)
         tester = Tester(one, built['bundle'], one.out, request, account, app=built['app'],
-                        allow=cfg.allow_taps)
+                        allow=cfg.allow_taps, questions=cfg.allow_questions)
         tester._read()
     except BaseException:
         close()
