@@ -181,6 +181,42 @@ class DeleteBranch(Routine):
                   "git push origin --delete merged open", "git push -f origin --delete merged",
                   "git push origin --delete refs/heads/merged", "git push origin --delete merged && ls")
 
+    QUIET = ("git push -q origin --delete merged", "git push origin --delete --quiet merged",
+             "git push --quiet origin :merged")
+
+    def test_a_quiet_delete_of_a_merged_branch_runs(self):
+        with mock.patch.object(routine, "_no_open_pull_request", lambda folder, branch: None):
+            self.runs(*self.QUIET, f"git -C {self.repo} push -q origin -d merged")
+            self.asks("git push -q origin --delete open", "git push -q origin --delete main",
+                      "git push -q origin --delete gone", "git push -q origin --delete merged open",
+                      "git push -q -f origin --delete merged", "git push -qf origin --delete merged",
+                      "git push -q elsewhere --delete merged", "git push -q origin --delete merged && ls")
+
+    def test_a_quiet_delete_asks_unless_github_says_no_pull_request_is_open(self):
+        url = "https://github.com/me/repo.git"
+        real, plain = routine.timebox.run, routine._git
+        answers = {"fork": (0, b'{"isFork": false}'), "--head": (0, b"[]"), "--base": (0, b"[]")}
+
+        def gh(argv, **kw):
+            if argv[0] != "gh":
+                return real(argv, **kw)
+            self.assertIn("github.com/me/repo", argv)
+            code, out = answers["fork" if argv[1] == "repo" else argv[5]]
+            return subprocess.CompletedProcess(argv, code, out, b"")
+
+        def git_says(folder, *args, **kw):
+            return url + "\n" if args == ("remote", "get-url", "origin") else plain(folder, *args, **kw)
+
+        with mock.patch.object(routine.timebox, "run", gh), mock.patch.object(routine, "_git", git_says):
+            self.runs("git push -q origin --delete merged")
+            for answer in ((0, b'{"isFork": true}'), (1, b""), (0, b"not json")):
+                with self.subTest(("fork", answer)), mock.patch.dict(answers, {"fork": answer}):
+                    self.asks("git push -q origin --delete merged")
+            for side in ("--head", "--base"):
+                for answer in ((0, b'[{"number": 3}]'), (1, b""), (0, b"not json")):
+                    with self.subTest((side, answer)), mock.patch.dict(answers, {side: answer}):
+                        self.asks("git push -q origin --delete merged")
+
     def test_a_tag_of_the_same_name_asks(self):
         git(self.repo, "push", "-q", "origin", "main:refs/tags/merged")
         self.asks("git push origin --delete merged")
