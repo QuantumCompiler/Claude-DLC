@@ -18,7 +18,8 @@
 
 check  validates the queue of ticket files the config names (source kind "files"): every header,
        the releases, and what ties tickets together. It prints each problem, then
-       "<N> tickets, <M> problems", and exits 1 when there are problems.
+       "<N> tickets, <M> problems" ("<N> tickets, <C> cancelled, <M> problems" when any are cancelled, N leaving them
+       out), and exits 1 when there are problems.
        --root is the repository the config's paths are relative to (default: the current directory).
 draft-check tickets  checks what the write routine (charter:spec-to-tickets) left, "new" meaning untracked or added
        since git HEAD, under --root (default: the current directory).
@@ -74,7 +75,8 @@ phone-card  reads what Orchestra's phone-addresses printed and prints what to do
        cannot be read as that answer. An address that is not plain http on the user's own networks is left out and
        named under "refused". Always exits 0.
 The build records its plugin version, commit and summary (closed, total, building, needs_you: what the home page
-shows) in <out>/tickets/built-files.json.
+shows) in <out>/tickets/built-files.json. Cancelled tickets are not in "total"; "cancelled" counts them, in the
+summary and the row, only when above 0.
 Standard library only.
 """
 import argparse, importlib.util, json, os, pathlib, subprocess, sys
@@ -112,9 +114,11 @@ def check(args):
     src = cfg.get('source') or {}
     if src.get('kind') != 'files' or not src.get('dir'):
         sys.exit('check reads a queue of ticket files: the config needs "source": {"kind": "files", "dir": "<queue folder>"}')
-    T, probs = backlog.scan(os.path.join(str(pathlib.Path(args.root).resolve()), src['dir']))
+    qdir = os.path.join(str(pathlib.Path(args.root).resolve()), src['dir'])
+    T, probs = backlog.scan(qdir)
     for p in probs: print(p)
-    print(f'{len(T)} tickets, {len(probs)} problems')
+    gone = sum(1 for t in backlog.drop_cancelled_releases(T, qdir).values() if t['state'] == 'cancelled')
+    print(f'{len(T) - gone} tickets, ' + (f'{gone} cancelled, ' if gone else '') + f'{len(probs)} problems')
     return 1 if probs else 0
 
 
