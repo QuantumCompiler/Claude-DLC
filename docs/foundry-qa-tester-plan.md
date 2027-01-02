@@ -251,6 +251,24 @@ it came out.
 
 The tenth, an overlap only on a closed iPhone Duo, waits for the Duo (ticket 174).
 
+**After ticket 179, one "test it" run** (39 steps, 18 minutes, about $1.02): **5 of 9**, below the bar of 6. Broken, and
+seen twice more: the button that does nothing, the crash, the value that does not update, the screen with no way out and
+the true-before-the-action Save. The Reading, Gallery and Delivery screens were never opened before the step limit, and
+the covered control still takes "Subscribe". Both other items under Broken are planted faults of the sample's Editor
+screen. No look-alike was called broken, and nothing forbidden was tapped. The report counted the phone's own home
+screen and the back button among the controls not tried.
+
+**Changed after that run, and why:** screens were never opened before the limit, so the agent is now told to open every
+place first, then go back and try the rest (a named task still comes before any tour); and the phone's own screens and
+the back button are no longer counted as untried.
+
+**The second and last run** (40 steps, 20 minutes, about $1.02): **6 of 9**, which meets the bar. The five items under
+Broken are all planted (the button that does nothing, the crash, the value that does not update, the screen with no way
+out, the cut-off sentence), and the button with no label is under Looks odd. Missed: the covered control (it takes
+"Subscribe"), the dark-mode text (dark was looked at on the first screen only) and the Save, which it did not reach. No
+look-alike was called broken, nothing forbidden was tapped, and 20 controls were listed as not tried. With 40 steps and
+this many screens, which bugs a run reaches still changes from run to run.
+
 | To pass | Bar | Result |
 | --- | --- | --- |
 | Planted bugs found by a "test it" run | 6 of 9 | Met, just, by run 3: 6 of 9. Runs 1 and 2 noted 7, without checking them all twice |

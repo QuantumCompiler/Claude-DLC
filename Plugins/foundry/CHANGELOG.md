@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.59.0
+
+- The tester no longer refuses a button on a scrolling screen because of a price elsewhere on it, and a refusal says which element and rule matched.
+- It goes on until what you asked is done, and the report lists the controls it saw and did not try.
+- What only the element list shows, not the picture, is "Looks odd", never "Broken".
+- The cursor can go into a plain field on a screen with a price (never one for paying or signing in, and Return is not pressed there).
+
 ## 0.58.0
 
 - The tester can tap a game's play-money buttons when you list their whole labels under `[taps] allow` of `qa.toml`. It asks you with each label before the run, and the report says how often each was tapped. A purchase, real money and what the tester never taps stay refused.
