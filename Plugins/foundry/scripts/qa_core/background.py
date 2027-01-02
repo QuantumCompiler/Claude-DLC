@@ -19,10 +19,11 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
-from . import proc, record, tester
+from . import Stopped, proc, record, tester
 
 SCRIPTS = Path(__file__).resolve().parent.parent
 AGENT = SCRIPTS.parent / 'agents' / 'tester.md'
@@ -126,6 +127,22 @@ def _wait_ended(folder: Path, grace: float) -> None:
         time.sleep(0.5)
 
 
+def end_orphan(folder: Path) -> None:
+    """A tester server still running after its runner died is ended, so its simulator goes with it. The process is
+    looked at first: its number may have been given to another one since."""
+    live = read(folder / 'live.json')
+    pid = live.get('pid')
+    if live.get('phase') == 'ended' or type(pid) is not int or pid <= 1:
+        return
+    try:
+        done = proc.run(['ps', '-o', 'command=', '-p', str(pid)], timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return
+    if 'tester_server.py' in str(done.stdout):
+        _signal_server(folder, signal.SIGTERM)
+        _wait_ended(folder, GRACE)
+
+
 def _signal_server(folder: Path, number: int) -> None:
     pid = read(folder / 'live.json').get('pid')
     if type(pid) is int and pid > 1:
@@ -141,6 +158,13 @@ def run(folder, data, binary=None, grace: float = GRACE, clock=time.monotonic) -
     spec = read(folder / 'spec.json')
     end = {'status': 'could not run', 'reason': None}
     child = None
+
+    def stopped(number, frame):
+        raise Stopped(signal.Signals(number).name)
+
+    # a shutdown or a sign-out must still end the run and remove spec.json
+    caught = ({s: signal.signal(s, stopped) for s in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)}
+              if threading.current_thread() is threading.main_thread() else {})
     try:
         binary = os.environ.get('FOUNDRY_QA_CLAUDE_BIN') or binary or shutil.which('claude')
         if not binary:
@@ -154,9 +178,13 @@ def run(folder, data, binary=None, grace: float = GRACE, clock=time.monotonic) -
             child = subprocess.Popen(argv, cwd=empty, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=errors, start_new_session=True)
             end = _converse(folder, child, talk, str(spec.get('request') or ''), deadline, grace, clock)
+    except Stopped as e:
+        end = {'status': 'stopped', 'reason': f'the run was ended by {e}'}
     except (OSError, ValueError) as e:
         end = {'status': 'could not run', 'reason': str(e)}
     finally:
+        for s in caught:
+            signal.signal(s, signal.SIG_IGN)  # a second one must not cut the cleaning short
         if child and child.poll() is None:
             _signal_server(folder, signal.SIGTERM)
             _wait_ended(folder, grace)
@@ -167,6 +195,8 @@ def run(folder, data, binary=None, grace: float = GRACE, clock=time.monotonic) -
         (folder / 'spec.json').unlink(missing_ok=True)  # it may hold the test account
         record.sweep()  # a simulator whose run died is deleted
         write(folder / 'end.json', end)
+        for s, old in caught.items():
+            signal.signal(s, old)
     return end
 
 
@@ -227,7 +257,6 @@ def _converse(folder: Path, child, talk: Talk, request: str, deadline: float, gr
         _signal_server(folder, signal.SIGTERM)
     _wait_ended(folder, grace)
     live = read(folder / 'live.json')
-    why = why or live.get('error')
-    if not why and not talk.checking and talk.turns == 1:
-        why = 'Claude ended before the run did: see claude.err'
+    # `out` is there only once the app was built and launched: without it nothing was tried
+    why = why or live.get('error') or (None if live.get('out') else 'the tester never started: see claude.err')
     return {'status': 'could not run' if why and not live.get('steps') else 'ended', 'reason': why}

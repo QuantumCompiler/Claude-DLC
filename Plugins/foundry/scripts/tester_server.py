@@ -115,6 +115,10 @@ class Server:
         if not made:
             self.error = f'the run did not start: something has to be asked again. {other}'[:600]
             return
+        if 'allow' in spec and (list(made.allow), dict(made.questions)) != (spec['allow'], spec['questions']):
+            other()
+            self.error = 'the run did not start: the buttons qa.toml allows are not the ones you agreed to'
+            return
         self.tester, self.close = made, other
         self.live('running')
 

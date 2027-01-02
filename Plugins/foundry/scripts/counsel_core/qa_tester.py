@@ -18,7 +18,7 @@ import threading
 import time
 from pathlib import Path
 
-from qa_core import QaError, axe, background, config, library, record, smoke, source, tester
+from qa_core import QaError, axe, background, careful, config, library, record, smoke, source, tester
 
 from . import qa_tests
 
@@ -33,7 +33,7 @@ NOTICE = ('The tester uses only a guard tool, with no shell and no file access. 
           'as play money), deletes, sends, shares, calls, cancels what you have or signs out. The guard matches words, '
           'so a button named only by a picture or in another language can get through. It uses your Claude plan.')
 _guard = threading.Lock()
-_asked = {}  # project id -> what the user was asked, and so may answer yes to
+_asked = {}  # project id -> {'sha', 'lines': the questions shown}: what the user may answer yes to, and about what
 
 
 def _json(file: Path) -> dict:
@@ -122,7 +122,8 @@ def start(cwd, project, request, yes=(), account=None) -> dict:
     with _guard:
         if going():
             raise ValueError('the tester is running already: stop it, or wait for it to end')
-        if not set(yes) <= _asked.get(project, set()):
+        known = _asked.get(project) or {'sha': None, 'lines': {}}
+        if not set(yes) <= set(known['lines']):
             raise ValueError('nothing asked for that yes: press Start again and answer what it asks')
         why = smoke.why_not(axe.state())
         if why:
@@ -131,12 +132,18 @@ def start(cwd, project, request, yes=(), account=None) -> dict:
         if not binary:
             raise ValueError('Claude Code (`claude`) was not found, so the tester cannot run')
         cfg = config.load(root, None)
-        question = tester.ask_first(root, cfg, 'HEAD', 'run' in yes, 'network' in yes)
+        sha = source.resolve(root, 'HEAD')
+        # a yes is for what was shown: a new commit, or another list of buttons, is asked about again
+        if yes and (known['sha'] != sha or 'run' in yes
+                    and tester.ask_first(root, cfg, sha, False, True) != ('asked', known['lines']['run'])):
+            yes, known = (), {'sha': sha, 'lines': {}}
+        question = tester.ask_first(root, cfg, sha, 'run' in yes, 'network' in yes)
         if question:
             ask = ASKS[question[0]]
-            _asked[project] = set(yes) | {ask}
+            _asked[project] = {'sha': sha, 'lines': {**{y: known['lines'][y] for y in yes}, ask: question[1]}}
             return {'status': 'ask', 'ask': ask, 'line': question[1]}
-        sha = source.resolve(root, 'HEAD')
+        allow = careful.allowance(cfg.allow_taps)[0]
+        tied = careful.questions(cfg.allow_questions, allow)[0]
         fd = _lock()
         if fd is None or qa_tests.going() or qa_tests._other_run():
             if fd is not None:
@@ -150,7 +157,8 @@ def start(cwd, project, request, yes=(), account=None) -> dict:
             work = record.private_dir(runs / secrets.token_hex(8))
             background.write(work / 'spec.json', {
                 'project': str(root), 'request': request.strip(), 'commit': sha, 'asked': 'run' in yes,
-                'allow_network': 'network' in yes, 'account': pair, 'budget': float(cfg.max_usd)})
+                'allow_network': 'network' in yes, 'account': pair, 'budget': float(cfg.max_usd),
+                'allow': list(allow), 'questions': dict(tied)})
             background.write(record.qa_dir() / 'page-tester.json', {
                 'project': project, 'name': root.name, 'request': request.strip(), 'started': time.time(),
                 'work': work.name})
@@ -193,6 +201,7 @@ def state() -> dict:
                     tail = ''
                 end = {'status': 'could not run', 'reason': 'the run died' + (f': {tail}' if tail else '')}
                 (work / 'spec.json').unlink(missing_ok=True)  # it may hold the test account
+                background.end_orphan(work)
                 record.sweep()
                 with contextlib.suppress(OSError):
                     background.write(work / 'end.json', end)

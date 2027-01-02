@@ -123,6 +123,23 @@ class Starting(Base):
             self.start(['run', 'network'])
         self.assertEqual(self.spawned, [])
 
+    def test_a_yes_does_not_cover_what_was_not_shown(self):
+        settings = self.root / '.claude' / 'foundry'
+        settings.mkdir(parents=True)
+        (settings / 'qa.toml').write_text('[taps]\nallow = ["Add $5"]\n')
+        first = self.start()['line']
+        self.assertIn('Add $5', first)
+        (settings / 'qa.toml').write_text('[taps]\nallow = ["Add $5", "Bet $9"]\n')
+        again = self.start(['run'])
+        self.assertEqual(again['status'], 'ask')
+        self.assertIn('Bet $9', again['line'])
+        subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-C', str(self.root), 'commit',
+                        '-qm', 'two', '--allow-empty'], check=True)
+        self.assertEqual(self.start(['run'])['status'], 'ask')
+        self.assertEqual(self.spawned, [])
+        self.assertEqual(self.start(['run'])['status'], 'started')
+        self.assertEqual(self.spec()[1]['allow'], ['Add $5', 'Bet $9'])
+
     def test_a_test_account_only_when_it_was_made_for_this(self):
         pair = {'email': 'test@example.com', 'password': 'made-up'}
         with self.assertRaisesRegex(ValueError, 'made for this'):
@@ -295,6 +312,16 @@ class NoSession(Base):
         self.assertIn('the build failed', answer['result']['content'][0]['text'])
         self.assertIn('the build failed', self.live()['error'])
 
+    def test_buttons_that_were_not_agreed_to_start_nothing(self):
+        background.write(self.folder / 'spec.json', {'project': str(self.root), 'request': 'test it', 'asked': True,
+                                                     'allow': [], 'questions': {}})
+        one, close = self.made(), mock.Mock(return_value=[])
+        one.allow = ['Bet $9']
+        with mock.patch.object(tester, 'start', return_value=(one, close)):
+            answer = self.server.handle(request('look'))
+        close.assert_called_once()
+        self.assertIn('not the ones you agreed to', answer['result']['content'][0]['text'])
+
     def test_a_server_started_again_leaves_the_ended_run_as_it_was(self):
         with mock.patch.object(tester, 'start', return_value=(self.made(), lambda: [])):
             self.server.handle(request('look'))
@@ -321,6 +348,8 @@ class Runner(Base):
         binary.write_text(FAKE.format(python=sys.executable))
         binary.chmod(0o755)
         plan.setdefault('live', {'steps': 3, 'problems': []})
+        if plan['live']:
+            plan['live'].setdefault('out', str(self.temp / 'out'))
         (folder / 'fake.json').write_text(json.dumps(plan))
         background.write(folder / 'spec.json', {'request': request, 'budget': 2})
         if stop:
@@ -359,6 +388,11 @@ class Runner(Base):
         for risky in ('--dangerously-skip-permissions', '--add-dir', '--plugin-dir'):
             self.assertNotIn(risky, argv)
         self.assertNotIn('mcp__plugin', after['--system-prompt'].split('\n', 1)[0])
+
+    def test_an_answer_with_no_run_is_not_a_run(self):
+        end = self.run_with({'answers': ['DONE'], 'live': {}})
+        self.assertEqual(end['status'], 'could not run')
+        self.assertIn('never started', end['reason'])
 
     def test_stop_ends_the_run(self):
         end = self.run_with({'answers': []}, stop=True)
