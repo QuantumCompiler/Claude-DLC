@@ -200,3 +200,9 @@ state: open
 later: yes
 
 After 1.0, in this order: play money by exact name (178), what the first runs showed (179, 180), the first run on one of the user's apps (173), sizes and harder input (174), starting it from the Foundry app (175), keeping a found problem as a test (176).
+
+## Small fixes 1.4
+
+state: open
+
+Two fixes: the atlas counts cancelled tickets and releases apart from done ones (181), and a safety check stops blocking harmless steps (182).

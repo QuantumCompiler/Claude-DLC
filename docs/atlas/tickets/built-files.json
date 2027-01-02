@@ -1,12 +1,13 @@
 {
- "plugin": "0.7.8",
- "commit": "2b631a6a9d7d143e7fb70e3a48d81e63c3e864da",
- "sources": "8330730cdfd4de9e25923155868feb093cb9bd5581c61bdf836b3a59c55d1bdf",
+ "plugin": "0.7.9",
+ "commit": "8f37eef57df43a81b4e05310d71553a133164d8d",
+ "sources": "0ce09db073cb3828bdd87bb2254a87da5108d899eb95783161f9bff17a753c4b",
  "summary": {
-  "closed": 168,
-  "total": 177,
-  "building": "Nested roles 1.0, Autonomous 1.0, QA Tester 1.0",
-  "needs_you": 0
+  "closed": 163,
+  "total": 170,
+  "building": "Nested roles 1.0, Autonomous 1.0, QA Tester 1.1, Small fixes 1.4",
+  "needs_you": 0,
+  "cancelled": 11
  },
  "files": [
   "index.html",
@@ -44,6 +45,7 @@
   "tickets/small-fixes-1-0.json",
   "tickets/small-fixes-1-1.json",
   "tickets/small-fixes-1-2.json",
-  "tickets/small-fixes-1-3.json"
+  "tickets/small-fixes-1-3.json",
+  "tickets/small-fixes-1-4.json"
  ]
 }

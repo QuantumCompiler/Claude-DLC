@@ -384,12 +384,12 @@ class CommandTests(Base):
         root = self.queue(); cfg = self.write_config()
         run = lambda *a: subprocess.run([sys.executable, str(ATLAS), 'check', '--config', str(cfg), *a], capture_output=True, text=True)
         r = run('--root', str(root))
-        self.assertEqual((r.returncode, r.stdout.strip()), (0, '6 tickets, 0 problems'))
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, '5 tickets, 1 cancelled, 0 problems'))
         (root / 'backlog/tickets/2.md').write_text(ticket(2, blocked_by='[2]'))
         r = run('--root', str(root))
         self.assertEqual(r.returncode, 1)
         self.assertIn('2.md: blocked_by: blocked by itself', r.stdout)
-        self.assertRegex(r.stdout.splitlines()[-1], r'^6 tickets, \d+ problems$')
+        self.assertRegex(r.stdout.splitlines()[-1], r'^5 tickets, 1 cancelled, \d+ problems$')
 
 
 if __name__ == '__main__':

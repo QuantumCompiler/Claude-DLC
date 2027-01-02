@@ -82,13 +82,14 @@ The skills call `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/atlas.py" <command> --co
 
 - `entry` prints this atlas's Library row as JSON, `{"path": "atlases/<id>", "data": {name, url, published, closed, total,
   building, needs_you}, "replaces": [paths of older ids]}`, from the config's `project` and `artifact.url` and the build record's summary; it stops when
-  there is no url, no build, or no summary. `<id>` is the project key.
+  there is no url, no build, or no summary. `<id>` is the project key. `data` also has `cancelled` when any ticket is.
 - `library [--data <dir>]` prints the recorded Library as `{"slug", "url"}` or `none`; `library --set --slug S --url U`
   records it in `<data>/library.json`; `library --page` prints the path and version of the Library page. It takes no `--config`.
 
 A build writes `tickets/built-files.json` as `{"plugin": <version>, "commit": <HEAD sha, "" outside git>, "files": [...],
 "summary": {"closed", "total", "building", "needs_you"}}`; the old bare list of files, and a record with no summary, are
-still read. The summary is what the home page shows; the Library lists it.
+still read. The summary is what the home page shows; the Library lists it. Cancelled tickets are in neither `closed` nor
+`total`; the summary has `"cancelled"` only when there are some.
 
 **When a release has shipped** (`releases.shipped_by` "closed", ticket files in git): every ticket is closed and the merge
 shows, as a section of `releases.md` closed (`state: closed` or `shipped`) on the default branch, or a tag that names that

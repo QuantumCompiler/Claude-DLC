@@ -25,8 +25,12 @@ def run(*cmd):
     return r.stdout
 
 def finish(model):
-    """Fill in what follows from the tickets themselves: anchors, what each one blocks, its open blockers."""
+    """Fill in what follows from the tickets themselves: anchors, what each one blocks, its open blockers. The tickets
+    of a release that is cancelled (releases.md says `state: cancelled`) are cancelled, whatever their own files say."""
     by = {t['key']: t for t in model['tickets']}
+    dropped = {n for n, g in (model.get('groups') or {}).items() if g.get('state') == 'cancelled'}
+    for t in model['tickets']:
+        if t.get('group') in dropped: t['open'] = False; t['cancelled'] = True
     for t in model['tickets']:
         t['anchor'] = anchor(t['key']); t['blocks'] = []
         t['blocked_by'] = sorted(set(t.get('blocked_by') or []), key=lambda k: by[k]['order'] if k in by else (9, k))

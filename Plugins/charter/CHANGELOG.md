@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.9
+
+- **Cancelled tickets are no longer counted as closed.** Totals and bars leave them out, and every count names them apart ("2 cancelled"): the atlas, the build's report, `check` and the Library.
+- A cancelled release (`state: cancelled` in `releases.md`, or every one of its tickets cancelled) is listed in a section of its own, Cancelled, not under Completed Work.
+- `queue next` offers no ticket of a cancelled release, and `queue new` does not put a ticket in one by default.
+
 ## 0.7.8
 
 - The Atlas Library can carry a card that opens Orchestra's phone page.

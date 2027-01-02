@@ -44,6 +44,16 @@ Each section is a heading with its count, one sentence, the search and legend, a
 
 Maintenance is its own section on purpose: upkeep is not progress toward a release.
 
+## Cancelled
+
+A cancelled ticket (its state, its tracker, or a cancelled release) is never open work and never counts as closed. "Closed" and "done" mean closed and not cancelled; a total, and a bar, is of the tickets not cancelled; and wherever a count or a bar shows, the cancelled ones are named apart ("3 cancelled"). A project with nothing cancelled shows none of what this section describes.
+
+- A **release is cancelled** when its section of `releases.md` says `state: cancelled` (all its tickets then count as cancelled), or when it has tickets and every one is cancelled. The same holds for a group that is not a version. Maintenance groups stay under Maintenance.
+- Cancelled releases have a section of their own, **Cancelled** (in the sub-navigation, with a home tile), one row and one page each. They are in no other section, are not counted as shipped or done, and are not on the path to the goal. Their roadmap items are not listed as undesigned.
+- A cancelled ticket stays on its group's page, labelled **Cancelled**: on a board under its own heading below Closed, in the list beside a ticket under its own heading.
+- Cancelled maintenance tickets have their own page, listed under Maintenance.
+- `built-files.json`'s summary and the Library row gain `"cancelled"` only when it is above 0.
+
 ## A group's page
 
 `← Back`, the title and "*n* of *m* closed", the search and legend, the group's lead paragraph (the tracker's description and the roadmap's paragraphs; four lines and **More** on a narrow screen), then:
@@ -68,7 +78,7 @@ A ticket is drawn **whole and once**, as a view of its own: the group's list on 
 - **The body** is rendered by the builder's own small markdown reader: headings, paragraphs, lists (nested, numbered, task boxes), tables, code, block quotes, and GitHub callouts (`> [!NOTE]`, `> [!TIP]`, `> [!WARNING]`, `> [!IMPORTANT]`) as coloured panels. For a tracker whose panels come back as plain headings, the `panels` setting draws named sections as coloured panels inside their section. A reference to another ticket links to it.
 - **The rail**: Details (Status as a pill, Type, Priority, Release, when it closed ("Closed <date>") or, while open, when it was opened ("Opened <date>"), a link to the ticket on the tracker; a row the tracker has no value for is left out), then **Waits on** and **Unblocks**, each a list of linked tickets with a state dot.
 
-**State**, decided in this order: closed (cancelled when labelled so, or closed as not planned); in progress; needs a decision; split first; blocked (an open ticket blocks it); otherwise ready.
+**State**, decided in this order: closed, or cancelled (a ticket file's `state: cancelled`, a cancelled release, or a closed tracker ticket labelled so or closed as not planned); in progress; needs a decision; split first; blocked (an open ticket blocks it); otherwise ready.
 
 **Order** inside a group is the tracker's build order: priority then number on GitHub, rank on Jira. Finished tickets are listed by number.
 

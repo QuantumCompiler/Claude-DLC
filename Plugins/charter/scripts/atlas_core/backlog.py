@@ -214,6 +214,14 @@ def releases(qdir):
         return []
 
 
+def drop_cancelled_releases(T, qdir):
+    """T, with the tickets of every release that releases.md calls cancelled marked cancelled. In memory only."""
+    gone = {r['title'] for r in releases(qdir) if r['state'] == 'cancelled'}
+    for t in T.values():
+        if t['release'] in gone: t['state'] = 'cancelled'
+    return T
+
+
 def order_key(t):
     return (t.get('priority') or 'p9', t['number'])
 
