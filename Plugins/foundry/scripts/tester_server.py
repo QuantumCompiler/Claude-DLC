@@ -4,7 +4,11 @@ simulator of a tester run, so that the testing agent needs no shell: its only to
 `start`, `progress` and `stop` are for the session that started it. Standard library only.
 
 It is single-threaded on purpose: a run is ended from the main thread, on `stop`, after ten idle minutes, when the
-session goes away (stdin closes) or on a signal."""
+session goes away (stdin closes) or on a signal.
+
+With `FOUNDRY_TESTER_RUN` in the environment there is no session: the app started the run (`qa_core/background.py`),
+which gave a folder holding what to run. Then only the five guard tools exist, the run starts on the first of them, and
+`live.json` in that folder says what it is doing."""
 from __future__ import annotations
 
 import base64
@@ -59,9 +63,60 @@ def _seen(words: str, picture: Path) -> list:
             {'type': 'image', 'mimeType': 'image/jpeg', 'data': base64.b64encode(picture.read_bytes()).decode()}]
 
 
+GUARD = [t for t in TOOLS if t['name'] not in ('start', 'progress', 'stop')]
+
+
 class Server:
-    def __init__(self):
+    def __init__(self, folder: str | None = None):
         self.tester = self.close = None
+        self.folder = Path(folder) if folder else None
+        self.started, self.error, self.seen = False, None, {}
+        # Claude Code starts a server again when one it was talking to is gone. The run was the first one's: this one
+        # finds no spec, starts nothing and leaves live.json as it is.
+        self.over = bool(self.folder) and not (self.folder / 'spec.json').exists()
+
+    def live(self, phase: str) -> None:
+        """What the run is doing, for the app. Nothing is written when a session started the run."""
+        if not self.folder or self.over:
+            return
+        from qa_core import background
+        t = self.tester
+        if t:
+            self.seen = {'steps': t.steps, 'log': t.log[-30:], 'screenshot': t.last_shot, 'out': str(t.out),
+                         'untried': len(t.untried()), 'limit': t.limit(),
+                         'problems': [{'kind': p['kind'], 'title': p['title'], 'times': p['times']}
+                                      for p in t.problems]}
+        try:
+            background.write(self.folder / 'live.json',
+                             {'pid': os.getpid(), 'phase': phase, 'error': self.error, **self.seen})
+        except OSError:
+            pass
+
+    def begin(self) -> None:
+        """The run the app asked for: once. `spec.json` may hold the test account, so it does not stay."""
+        if self.started:
+            return
+        self.started = True
+        from qa_core import Stopped, background
+        from qa_core import tester as module
+        spec = background.read(self.folder / 'spec.json')
+        (self.folder / 'spec.json').unlink(missing_ok=True)
+        self.live('building')
+        try:
+            account = spec.get('account') or None
+            made, other = module.start(spec['project'], spec['request'], spec.get('commit') or 'HEAD',
+                                       spec.get('asked') is True, spec.get('allow_network') is True,
+                                       tuple(account) if account else None)
+        except Stopped:
+            raise  # stopped while building: nothing is left, and the server leaves
+        except Exception as e:
+            self.error = f'the run did not start: {e}'[:600]
+            return
+        if not made:
+            self.error = f'the run did not start: something has to be asked again. {other}'[:600]
+            return
+        self.tester, self.close = made, other
+        self.live('running')
 
     def end(self, why: str) -> str:
         if not self.tester:
@@ -94,6 +149,14 @@ class Server:
         def text(value):
             return [{'type': 'text', 'text': value}]
 
+        if self.folder:
+            if name not in [t['name'] for t in GUARD]:
+                raise ValueError(f'no such tool: {name}')
+            if self.over:
+                return text('the run has ended: answer DONE')
+            self.begin()
+            if self.error:
+                return text(self.error)
         if name == 'start':
             if self.tester:
                 return text('a tester run is going already: stop it first')
@@ -142,7 +205,7 @@ class Server:
         elif method == 'ping':
             result = {}
         elif method == 'tools/list':
-            result = {'tools': TOOLS}
+            result = {'tools': GUARD if self.folder else TOOLS}
         elif method == 'tools/call':
             params = msg.get('params') or {}
             from qa_core import Stopped
@@ -154,6 +217,7 @@ class Server:
                 raise  # a signal: the run is ended and the report written, on the way out
             except Exception as e:
                 result = {'content': [{'type': 'text', 'text': f'could not: {e}'}], 'isError': True}
+            self.live('running' if self.tester else 'ended')
         else:
             return {'jsonrpc': '2.0', 'id': msg_id, 'error': {'code': -32601, 'message': 'no such method'}}
         return {'jsonrpc': '2.0', 'id': msg_id, 'result': result}
@@ -163,7 +227,8 @@ def main():
     out = os.fdopen(os.dup(1), 'w', encoding='utf-8')
     os.dup2(2, 1)  # nothing else may write into the protocol
     from qa_core import Stopped
-    server, buffer = Server(), b''
+    server, buffer = Server(os.environ.get('FOUNDRY_TESTER_RUN')), b''
+    server.live('starting')
     try:
         while True:
             if b'\n' not in buffer:
@@ -188,7 +253,11 @@ def main():
     except (Stopped, KeyboardInterrupt):
         pass
     finally:
-        server.end('the session ended')
+        why = 'the session ended'
+        if server.folder:
+            why = 'stopped from the app' if (server.folder / 'stop').exists() else 'finished'
+        server.end(why)
+        server.live('ended')
 
 
 if __name__ == '__main__':

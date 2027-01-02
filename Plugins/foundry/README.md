@@ -631,7 +631,22 @@ python3 scripts/qa.py tests run <bug name|problems> --project <folder>
   `could not check`.
 - Nothing is written to your project unless you ask: `qa tests save <bug name>` shows the file and asks, then writes
   `qa-tests/<bug name>.problem.json`. It holds the names and values that were on the screen. `remove` and `back` work as
-  for other tests. The app's Tests page does not list these yet.
+  for other tests.
+- The app's Tests page lists them under the project, with **Run** and **Run all saved problems**.
+
+**Start it from the app.** In the app opened with `/foundry:info open` from your app's folder, **Implement → QA → Try an
+app**: pick the project, say what to try (or nothing, for "test it"), press **Start**. It asks there what a session
+asks: building and running the project, buttons `qa.toml` lets it tap, an app that uses the network. Signing in needs a
+test account you made for this; it is used for that run and not saved. While it runs the page shows the step, the
+problems so far and the latest screenshot, and **Stop** ends it and deletes its simulator. The results stay on the same
+page, under **Tester runs**.
+
+- With no session, Foundry starts Claude in the background with no built-in tool, no settings, no skill and no other
+  server: only the guard's five tools, and every other request for permission is denied. It uses your plan and stops at
+  `[limits] max_usd` (default 5).
+- One run at a time, and none while a Tests page run is going.
+- On your Mac only. A phone can neither start nor stop it.
+- It tests the last commit (`HEAD`), as a session does.
 
 The testing agent has no shell and no file access: its only tools read the screen, do one thing and note a problem.
 Each action is checked by code first. It never taps what looks like buying or a price, deleting, erasing, resetting,
@@ -643,7 +658,7 @@ What the guard cannot do:
 
 - It matches words. A button named only by a picture it has no name for, or in another language, can get through, so
   run it on test data.
-- Your session, which starts the run, still has its own tools. It reads the agent's answers and the step lines, which
+- A session that starts the run still has its own tools. It reads the agent's answers and the step lines, which
   repeat text from the app.
 - Nothing stops an app from reaching its real server.
 

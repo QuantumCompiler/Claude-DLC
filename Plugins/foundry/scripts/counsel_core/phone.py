@@ -37,6 +37,8 @@ READS = frozenset({
 # The changes to saved tests build and run code, move files or write into a project: never from a phone.
 TESTS_CHANGES = frozenset({'/api/tests/run', '/api/tests/remove', '/api/tests/back', '/api/tests/save',
                            '/api/tests/use'})
+# Starting and stopping the tester runs an app and Claude: never from a phone either.
+TESTER_CHANGES = frozenset({'/api/tester/start', '/api/tester/stop'})
 REFUSED = 'Read only on your phone: do this on your Mac.'
 # Never from a phone, even when it may change things: the Git tokens, the app's own channels with the mod
 # and between servers, and the Phone settings (so a phone can't widen or keep its own access).
@@ -79,7 +81,7 @@ def allowed(method: str, path: str, may_write: bool) -> str | None:
     """None when a phone may make this request; otherwise what to tell it."""
     if path in NEVER or path.startswith(NEVER_UNDER):
         return SECRET
-    if path in TESTS_CHANGES:  # at both levels: look only and look and change
+    if path in TESTS_CHANGES | TESTER_CHANGES:  # at both levels: look only and look and change
         return REFUSED
     if may_write:
         return None

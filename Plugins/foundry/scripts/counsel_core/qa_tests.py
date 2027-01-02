@@ -16,7 +16,7 @@ import threading
 import time
 from pathlib import Path
 
-from qa_core import QaError, library, record, replay, source
+from qa_core import QaError, library, problems, record, replay, source
 
 CLI = Path(__file__).resolve().parent.parent / 'qa.py'
 ID = re.compile(r'[0-9a-f]{16}')
@@ -37,7 +37,7 @@ def _json(file: Path, default=None):
 
 def _ids() -> list:
     found = set()
-    for kind in ('replays', 'screens'):
+    for kind in ('replays', 'screens', 'problems'):
         with contextlib.suppress(OSError):
             found |= {d.name for d in (record.qa_dir() / kind).iterdir() if d.is_dir() and ID.fullmatch(d.name)}
     # a clone with only the project's tests has no folder of its own yet
@@ -216,6 +216,13 @@ def _ticket(root, key: str) -> dict:
     return out
 
 
+def _saved_problems(root) -> list:
+    """The tester's problems saved as tests, without their file paths."""
+    return [{k: p.get(k) for k in ('name', 'title', 'source', 'expects', 'steps', 'commit', 'saved_at', 'problem')}
+            | {'last': {k: p['last'].get(k) for k in ('when', 'status', 'reason')} if p.get('last') else None}
+            for p in problems.listing(root)]
+
+
 def projects() -> dict:
     found, means = [], 'passing means only that the screen could be reached and showed its known elements'
 
@@ -224,14 +231,15 @@ def projects() -> dict:
         name = root.name if root else Path(was).name if was else 'A project Foundry can’t find'
         where = root or library.Saved(id, name)
         entry = {'id': id, 'name': name, 'folder': was, 'gone': root is None, 'tickets': [], 'removed': [],
-                 'problem': None}
+                 'saved_problems': [], 'problem': None}
         try:
             entry['problem'] = library.folder_problem(where)
             entry['tickets'] = [_ticket(where, key) for key in library._names(where)]
             entry['removed'] = _removed(where)
+            entry['saved_problems'] = _saved_problems(where)
         except Exception as e:  # one project that cannot be read leaves the others
             entry['problem'] = str(e) or type(e).__name__
-        if entry['tickets'] or entry['removed'] or entry['problem']:
+        if entry['tickets'] or entry['removed'] or entry['saved_problems'] or entry['problem']:
             found.append(entry)
     found.sort(key=lambda p: (p['gone'], p['name'].lower()))
     with _guard:
@@ -278,6 +286,15 @@ def _lock() -> int | None:
     return fd
 
 
+def going() -> bool:
+    """Whether a run started on the Tests page is alive."""
+    fd = _lock()
+    if fd is None:
+        return True
+    os.close(fd)
+    return False
+
+
 def _other_run() -> bool:
     """Whether a QA run started elsewhere (a terminal, a session) is alive: it holds its own lock."""
     for file in record.runs_dir().glob('*.lock'):
@@ -303,7 +320,9 @@ def _outcome() -> dict:
                 + (f': {tail}' if tail else '')}
     out = {'status': status, 'reason': data.get('reason'), 'ask': data.get('ask'), 'line': data.get('line'),
            'tickets': [{k: t.get(k) for k in ('ticket', 'status', 'reason', 'criteria', 'screens')}
-                       for t in _list(data.get('tickets')) if isinstance(t, dict)]}
+                       for t in _list(data.get('tickets')) if isinstance(t, dict)],
+           'problems': [{k: p.get(k) for k in ('name', 'title', 'status', 'reason')}
+                        for p in _list(data.get('problems')) if isinstance(p, dict)]}
     return out
 
 
@@ -320,11 +339,13 @@ def run_state() -> dict | None:
 
 
 def run(id: str, ticket: str, yes=()) -> dict:
-    """Starts `qa tests run` for one ticket or 'all' of a project. `yes`: what the user said yes to on the page, which
+    """Starts `qa tests run` for one ticket, 'all' tickets, one saved problem or `problems` of a project. `yes`: what the user said yes to on the page, which
     must be what the last try of this same run asked."""
     root = _here(id)
     names = library._names(root)
-    if not names or (ticket != 'all' and ticket not in names):
+    saved = [p['name'] for p in problems.listing(root)]
+    names += [*saved, problems.ALL] if saved else []
+    if not (ticket in names or ticket == 'all' and len(names) > (len(saved) + 1 if saved else 0)):
         raise ValueError('there are no saved tests of this ticket')
     if not isinstance(yes, (list, tuple)) or not all(isinstance(y, str) and y in YES for y in yes):
         raise ValueError('yes names what was asked: run, network')
@@ -337,8 +358,9 @@ def run(id: str, ticket: str, yes=()) -> dict:
                 allowed = set(before.get('yes') or []) | {asked}
         if not set(yes) <= allowed:
             raise ValueError('nothing asked for that yes: press Run again and answer what it asks')
+        from . import qa_tester  # which reads this module
         fd = _lock()
-        if fd is None or _other_run():
+        if fd is None or qa_tester.going() or _other_run():
             if fd is not None:
                 os.close(fd)
             raise ValueError('a QA run is already going: wait for it to end')

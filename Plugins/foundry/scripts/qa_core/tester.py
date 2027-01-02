@@ -2,6 +2,7 @@
 Nothing else reaches the simulator, and every action is decided by `careful.py` first."""
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -503,7 +504,22 @@ class Tester:
         file.write_text('\n'.join(lines) + '\n', encoding='utf-8')
         os.chmod(file, 0o600)
         problems.keep_run(self)
+        self._summary(ended)
         return file
+
+    def _summary(self, ended: str) -> None:
+        """`tester.json` beside the report: what the app's QA page shows of the run."""
+        record.private_dir(self.out)
+        data = {'format': 'foundry-qa-tester', 'version': 1, 'request': _short(self.request, 300), 'ended': ended,
+                'steps': self.steps, 'minutes': round((self.clock() - self.started) / 60),
+                'project': self.root.name if self.root else None, 'commit': self.sha,
+                'problems': [{'number': n, 'kind': p['kind'], 'title': p['title'], 'detail': p['detail'],
+                              'times': p['times'], 'steps': p['steps'], 'screenshot': p['screenshot']}
+                             for n, p in enumerate(self.problems, 1)],
+                'untried': self.untried()[:200], 'refused': self.refused[:200]}
+        file = self.out / 'tester.json'
+        file.write_text(json.dumps(data), encoding='utf-8')
+        os.chmod(file, 0o600)
 
 
 def _named(elements: list, name: str) -> list:
@@ -544,6 +560,25 @@ ALLOW_LINE = ('This run may also tap these buttons of the app, by their exact na
               'Agree only if every one of them is play money.')
 
 
+def ask_first(root, cfg, commit: str, asked: bool, allow_network: bool) -> tuple | None:
+    """What the user has to say yes to before a run, as `('asked' or 'allow_network', the question)`; None when nothing
+    is left to ask. Builds nothing."""
+    allow = careful.allowance(cfg.allow_taps)[0]
+    if not asked:
+        lines = []
+        if not session._consented(root):
+            lines.append((session.RUN_LINE if session._repository(root) else session.FOLDER_LINE).format(root))
+        if allow:
+            tied = careful.questions(cfg.allow_questions, allow)[0]
+            lines.append(ALLOW_LINE.format(', '.join(labelled(allow, tied))))
+        if lines:
+            return 'asked', ' '.join(lines)
+    question = {'commit': source.resolve(root, commit)}
+    if session._network_asked(question, root, cfg, allow_network):
+        return 'allow_network', question['line']
+    return None
+
+
 def start(project, request: str, commit: str = 'HEAD', asked: bool = False, allow_network: bool = False,
           account: tuple | None = None, config_file=None) -> tuple:
     """`(tester, close)`, or `(None, the question the user has to be asked)`. Builds the commit, makes the simulator,
@@ -553,20 +588,10 @@ def start(project, request: str, commit: str = 'HEAD', asked: bool = False, allo
         raise QaError(why)
     root = source.toplevel(Path(project).resolve())
     cfg = config.load(root, config_file)
-    allow = careful.allowance(cfg.allow_taps)[0]
-    if not asked:
-        questions = []
-        if not session._consented(root):
-            questions.append((session.RUN_LINE if session._repository(root) else session.FOLDER_LINE).format(root))
-        if allow:
-            tied = careful.questions(cfg.allow_questions, allow)[0]
-            questions.append(ALLOW_LINE.format(', '.join(labelled(allow, tied))))
-        if questions:
-            return None, ' '.join(questions)
+    question = ask_first(root, cfg, commit, asked, allow_network)
+    if question:
+        return None, question[1]
     sha = source.resolve(root, commit)
-    question = {'commit': sha}
-    if session._network_asked(question, root, cfg, allow_network):
-        return None, question['line']
 
     one = Run(root, sha, cfg)
     held = []
