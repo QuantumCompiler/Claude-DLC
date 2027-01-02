@@ -27,6 +27,10 @@ REAL = (r'(?<![-\w])buy(?:ing)?\b|\b(?:purchas\w*|subscri\w*|unlock\w*|upgrad\w*
 AMOUNT = r'[$€£¥₹₩₽₺₫฿₪]\s?[0-9](?:[0-9.,]*[0-9])?'
 FIELDS = ('TextField', 'TextArea', 'SecureTextField', 'SearchField')
 TYPE_LIMIT = 200
+# what scrolls and holds everything: what is written inside it is not part of what is under the finger
+CONTAINERS = ('ScrollArea', 'ScrollView', 'Table', 'CollectionView')
+# a field that is for paying: the cursor does not go into one
+PAYING = r'card ?number|\bcvv\b|\bcvc\b|\bexpir\w*|\biban\b|coupon|promo ?code|gift ?(?:card|code)|billing'
 
 
 def _words(element: dict) -> list:
@@ -92,18 +96,55 @@ def _allowance_holds(elements: list, found: list, allow: list) -> bool:
     return True
 
 
+def _called(element: dict) -> str:
+    label = ' '.join(str(element.get('label') or element.get('id') or '').split())[:40]
+    return f'{element.get("type")} "{label}"' if label else f'an unnamed {element.get("type")}'
+
+
+def _bought_by(elements: list, found: list) -> str:
+    """Which element made a tap look like a purchase, and by which rule: a refusal nobody can explain cannot be
+    checked."""
+    near = [e for i in found for e in purchase._near(elements, i)]
+    for e in near:
+        value = e.get('value') if e.get('type') in purchase.HOLDERS else None
+        if purchase.named(e.get('label'), e.get('id'), value):
+            return f'{_called(e)} names money or a purchase'
+    if any(e.get('label') for e in near):
+        agreeing = next((e for e in near if _hit(purchase.AGREEING, str(e.get('label') or ''))), None)
+        if agreeing:
+            return f'{_called(agreeing)} agrees, and the screen names a price or a purchase'
+        return 'its name'
+    return 'nothing there has a name, and the screen names a price or a purchase'
+
+
+def _field_refusal(elements: list, found: list, account: bool) -> str | None:
+    """A cursor may go into a field though the screen has a price, unless the field is for paying or signing in."""
+    field = elements[found[0]]
+    words = [*(str(field.get(k) or '') for k in ('label', 'value')), purchase._spaced(field.get('id'))]
+    holders = [elements[i] for i in found[1:] if elements[i].get('type') in purchase.HOLDERS]
+    if (purchase.named(field.get('label'), field.get('id'), field.get('value'))
+            or any(_hit(PAYING, t) for t in words)
+            or any(purchase.named(e.get('label'), e.get('id'), e.get('value')) for e in holders)):
+        return 'it looks like a purchase: the field is for paying'
+    if not account and (field.get('type') == 'SecureTextField' or any(_hit(SIGN_IN, t) for t in words)):
+        return 'signing in needs a test account the user made'
+    return None
+
+
 def tap_refusal(elements: list, x, y, account: bool, taps: purchase.Taps | None = None) -> str | None:
     """Why the point must not be tapped, or None. `taps` carries the allowance and notes what it let through."""
     purchase.stop_on_sheet(elements)
+    elements = [dict(e, on_screen=False) if e.get('type') in CONTAINERS and not e.get('label') else e
+                for e in elements]
     found = purchase.at(elements, x, y)
     top = elements[found[0]] if found else None
+    if top and top.get('type') in FIELDS and purchase.priced(elements):
+        return _field_refusal(elements, found, account)
     near = [e for i in found for e in purchase._near(elements, i)]
     if taps is None or not _allowance_holds(elements, found, list(taps.allow.values())):
         taps = purchase.Taps()
-    if found and (taps.refusal(elements, found) or None):
-        return 'it looks like a purchase'
-    if taps.position(elements, x, y):
-        return 'it looks like a purchase'
+    if (found and taps.refusal(elements, found)) or taps.position(elements, x, y):
+        return f'it looks like a purchase: {_bought_by(elements, found)}'
     if any(_hit(REFUSING, str(e.get('label') or '')) for e in ([top] if top else [])):
         # "Cancel" beside "Keep", under a question about cancelling something, is the button that does it
         if not (str(top.get('label') or '').strip().casefold() == 'cancel' and _cancel_confirms(elements)):

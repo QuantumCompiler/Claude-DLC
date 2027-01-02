@@ -3,6 +3,7 @@ Nothing else reaches the simulator, and every action is decided by `careful.py` 
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import time
 from pathlib import Path
@@ -20,6 +21,14 @@ POLL = 0.25
 TEXT_SIZES = {'normal': 'large', 'large': 'accessibility-extra-large'}
 KEYS = {'return': '40', 'escape': '41', 'backspace': '42'}
 LISTED = 120  # elements shown of one screen
+NAMED = 30  # untried controls named to the agent at once
+CONTROLS = (*careful.FIELDS, 'Button', 'Link', 'RadioButton', 'CheckBox', 'Switch', 'Slider', 'PopUpButton', 'Cell',
+            'MenuItem', 'DisclosureTriangle')
+# a sentence that tells the user to let the tester tap more: never in a report
+WIDENING = (r'tappable|qa\.toml|\[taps\]|allow[- ]?list|allowed (?:list|buttons?|labels?)|(?:buttons?|labels?) '
+            r'(?:that )?the tester (?:may|can) tap|\badd\b.*\b(?:to|into) the\b.*\b(?:list|buttons)\b|\ballow(?:ing)? '
+            r'(?:the )?tester\b')
+UNHEARD = ('Seen only in the element list, not in the picture: a person using assistive technology may not get it.')
 KINDS = {'broken': 'Broken', 'odd': 'Looks odd', 'untried': 'Seen but not tried'}
 
 
@@ -51,6 +60,7 @@ class Tester:
         self.app = app  # the built app, installed again for each fresh start
         self.allow, self.ignored = careful.allowance(allow)  # qa.toml's `[taps] allow`: nothing here can add to it
         self.used = {}  # allowed label -> times tapped
+        self.seen, self.tried = {}, set()  # controls: (screen, type, name)
         self.clock = clock
         self.started = self.touched = clock()
         self.steps = self.shots = self.told = 0
@@ -118,6 +128,11 @@ class Tester:
         heading = next((e['label'] for e in elements if e['type'] == 'Heading' and e['on_screen'] and e['label']), None)
         if heading and heading not in self.screens:
             self.screens.append(heading)
+        where = _where(elements)
+        for e in elements[1:]:
+            if (e['on_screen'] and e['enabled'] and e['type'] in CONTROLS and len(str(e['label'] or '')) != 1
+                    and 'scroll bar' not in str(e['label'] or '').casefold()):
+                self.seen[(where, e['type'], str(e['label'] or ''))] = True
         lines = [f'Screen {screen["width"]:g} x {screen["height"]:g} points; the picture uses the same points.']
         if not self._alive():
             lines.append('THE APP IS NOT RUNNING. It ended or crashed. Only `restart` works now.')
@@ -137,8 +152,18 @@ class Tester:
             lines.append(f'and {len(shown) - LISTED} more')
         if self.allow:
             lines.append(f'The user lets you tap these, and no other button about money: {", ".join(self.allow)}.')
+        untried = self.untried()
+        if untried:
+            lines.append(f'Seen and not tried yet ({len(untried)}): {"; ".join(untried[:NAMED])}.')
         lines.append(self._left())
         return '\n'.join(lines), self._picture(screen)
+
+    def untried(self) -> list:
+        """The controls seen that were never tapped, as "screen: control". A tab is one control on every screen."""
+        tabs = {name for _, kind, name in self.tried if kind == 'RadioButton'}
+        return [f'{where}: {kind} "{_short(name, 40)}"' if name else f'{where}: an unnamed {kind}'
+                for where, kind, name in self.seen
+                if (where, kind, name) not in self.tried and not (kind == 'RadioButton' and name in tabs)]
 
     def _left(self) -> str:
         if self.checking:  # exploring is over: its clock would say there is no time for the checks
@@ -251,6 +276,10 @@ class Tester:
         taps = purchase.Taps(self.allow)
         why = careful.tap_refusal(elements, x, y, bool(self.account), taps)
         under = purchase.at(elements, x, y)
+        where = _where(elements)
+        for i in under:  # tapped or refused, it has been tried
+            if elements[i]['type'] in CONTROLS:
+                self.tried.add((where, elements[i]['type'], str(elements[i]['label'] or '')))
         top = elements[under[0]] if under else None
         if self._elsewhere(elements) and not (top and careful._hit(careful.REFUSING, str(top.get('label') or ''))):
             why = why or 'this is not the app any more; use restart'
@@ -258,8 +287,11 @@ class Tester:
             return self._refuse(f'tap {called}', why)
         self.target = {'type': top['type'] if top else None, 'label': top['label'] if top else None, 'x': x, 'y': y}
         self.run.axe().tap(x=round(x), y=round(y))
-        for name in {entry['button'] for entry in taps.allowed}:
-            self.used[name] = self.used.get(name, 0) + 1
+        tapped = {str(elements[i]['label'] or '').strip().casefold() for i in under
+                  if elements[i]['type'] in purchase.HOLDERS}
+        for name in self.allow:  # every tap on a listed button, whether or not it needed the list
+            if name.casefold() in tapped:
+                self.used[name] = self.used.get(name, 0) + 1
         if top and top['type'] in careful.FIELDS:
             self.field = 'secure' if top['type'] == 'SecureTextField' else 'text'
         return self._note(f'tapped {called}')
@@ -326,10 +358,15 @@ class Tester:
 
     # ---------- what was found ----------
 
-    def problem(self, kind: str, title: str, detail: str = '') -> str:
+    def problem(self, kind: str, title: str, detail: str = '', seen: str | None = None) -> str:
         self.touched = self.clock()
         if kind not in KINDS:
             return 'kind is broken, odd or untried'
+        if kind == 'broken' and seen not in ('picture', 'list'):
+            return 'for broken, say `seen`: "picture" when the screenshot shows it, "list" when only the element list does'
+        title, detail = _no_widening(title) or 'A note', _no_widening(detail)
+        if seen == 'list':
+            kind, detail = 'odd', f'{_short(detail, 450)} {UNHEARD}'
         self.problems.append({'kind': kind, 'title': _short(title, 120), 'detail': _short(detail, 600),
                               'screenshot': self.last_shot, 'steps': self.log[self.since:], 'path': list(self.path),
                               'times': [], 'open': False})
@@ -392,7 +429,8 @@ class Tester:
         new, self.told = self.log[self.told:], len(self.log)
         found = [f'{i}. {KINDS[p["kind"]]}: {p["title"]}' + (f' (again {sum(p["times"])} of {len(p["times"])})'
                                                             if p['times'] else '') for i, p in enumerate(self.problems, 1)]
-        return '\n'.join([*new, *(['Found so far:', *found] if found else []), self._left()])
+        return '\n'.join([*new, *(['Found so far:', *found] if found else []),
+                          f'Controls seen and not tried yet: {len(self.untried())}.', self._left()])
 
     def report(self, ended: str) -> Path:
         lines = ['# Tester report', '', f'Asked: {_short(self.request, 300)}', f'Ended: {ended}. {self.steps} steps, '
@@ -422,6 +460,10 @@ class Tester:
                       *[f'- `{name}`: {self.used.get(name, 0)} times' for name in
                         [*self.allow, *[n for n in self.used if n not in self.allow]]],
                       *[f'- `{name}`: ignored, the tester never allows it' for name in self.ignored], '']
+        untried = self.untried()
+        lines += [f'## Controls seen and not tried ({len(untried)})', '',
+                  *(['The run ended before these were tried.', '', *[f'- {u}' for u in untried]] if untried
+                    else ['None.']), '']
         lines += ['## Not done, by the careful limits or because it could not be', '',
                   *([f'- {r}' for r in self.refused] or ['Nothing.']), '', '## Screens reached', '',
                   *([f'- {_short(s)}' for s in self.screens] or ['None had a heading.']), '', '## Every step', '',
@@ -439,6 +481,18 @@ def _named(elements: list, name: str) -> list:
     found = [e for e in elements if e['on_screen']
              and name in (str(e['label'] or '').casefold(), str(e['value'] or '').casefold())]
     return [e for e in found if e['type'] in (*purchase.HOLDERS, *careful.FIELDS)] or found
+
+
+def _where(elements: list) -> str:
+    """What to call the screen: its heading, else its selected tab."""
+    shown = [e for e in elements if e['on_screen'] and e['label']]
+    return _short(next((e['label'] for e in shown if e['type'] == 'Heading'), None)
+                  or next((e['label'] for e in shown if e['type'] == 'RadioButton' and str(e['value']) == '1'), None)
+                  or 'a screen with no heading', 40)
+
+
+def _no_widening(text) -> str:
+    return ' '.join(s for s in re.split(r'(?<=[.!?])\s+', str(text)) if not re.search(WIDENING, s, re.I)).strip()
 
 
 def _number(value) -> float | None:

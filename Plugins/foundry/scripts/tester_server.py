@@ -49,7 +49,8 @@ TOOLS = [
     _schema('confirm', 'Say whether the problem was there after `again`.', {'problem': NUMBER, 'happened': FLAG},
             ['problem', 'happened']),
     _schema('problem', 'Write down a problem on the screen you just looked at (kind broken or odd), or something you '
-            'saw and did not try (kind untried).', {'kind': TEXT, 'title': TEXT, 'detail': TEXT}, ['kind', 'title']),
+            'saw and did not try (kind untried). For broken, seen: picture or list (only the element list shows it).',
+            {'kind': TEXT, 'title': TEXT, 'detail': TEXT, 'seen': TEXT}, ['kind', 'title']),
 ]
 
 
@@ -114,7 +115,8 @@ class Server:
             if name == 'progress':
                 return text(self.tester.progress())
             if name == 'problem':
-                return kept(self.tester.problem(a.get('kind'), a.get('title') or '', a.get('detail') or ''))
+                return kept(self.tester.problem(a.get('kind'), a.get('title') or '', a.get('detail') or '',
+                                                a.get('seen')))
             if name == 'confirm':
                 return kept(self.tester.confirm(a.get('problem'), a.get('happened') is True))
             if name == 'again':

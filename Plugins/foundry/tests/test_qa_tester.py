@@ -205,6 +205,48 @@ class PlayMoney(unittest.TestCase):
         self.assertIsNone(self.tapped([el('Button', 'No'), el('StaticText', 'Insurance for $50?', y=300)]))
 
 
+class ScrolledTable(unittest.TestCase):
+    """A scroll area holds the whole screen: what is written in it is not what is under the finger."""
+    AREA = el('ScrollArea', y=0, x=0, width=400, height=800)
+
+    def test_a_button_in_a_scroll_area_with_a_price_elsewhere_in_it(self):
+        items = [self.AREA, el('StaticText', 'Bet $30', y=400), el('Button', 'Deal')]
+        self.assertIsNone(refusal(items))
+        self.assertIsNone(refusal([self.AREA, el('StaticText', 'Delete account', y=400), el('Button', 'Deal')]))
+
+    def test_what_was_refused_in_it_still_is(self):
+        for items in ([el('Button', 'Unlock Pro')], [el('Button', 'Yes'), el('StaticText', 'Only $5', y=400)],
+                      [el('Button', 'Deal'), el('StaticText', '$4.99', y=110, width=80, height=10)],
+                      [el('Button'), el('StaticText', 'Only $5', y=400)], [el('Button', 'Delete')],
+                      [el('StaticText', 'Only $5', y=400)]):  # the last: a tap on the bare scroll area
+            with self.subTest(items=[i['label'] for i in items]):
+                self.assertTrue(refusal([self.AREA, *items]))
+        self.assertTrue(refusal([el('Cell', y=100), el('StaticText', '$4.99', y=110, width=80, height=10)]))
+
+    def test_a_refusal_says_which_element_and_which_rule(self):
+        why = refusal([el('Button', 'Deal'), el('StaticText', '$4.99', y=110, width=80, height=10)])
+        self.assertIn('StaticText "$4.99" names money or a purchase', why)
+        self.assertIn('Button "Yes" agrees', refusal([el('Button', 'Yes'), el('StaticText', 'Only $5', y=400)]))
+        self.assertIn('nothing there has a name', refusal([el('Button'), el('StaticText', 'Only $5', y=400)]))
+
+
+class Fields(unittest.TestCase):
+    PRICE = el('Button', 'Rebuy $1,000', y=400)
+
+    def test_a_cursor_goes_into_a_field_on_a_screen_with_a_price(self):
+        self.assertIsNone(refusal([el('TextField', value='Player'), self.PRICE]))
+        self.assertIsNone(refusal([el('TextField'), self.PRICE]))
+
+    def test_not_into_one_for_paying_or_signing_in(self):
+        for field in (el('TextField', 'Card number'), el('TextField', value='Promo code'), el('TextField', ident='cvvField'),
+                      el('TextField', 'Buy gems'), el('TextField', value='$5'), el('SecureTextField'),
+                      el('TextField', 'Sign in email')):
+            with self.subTest(field['label'] or field['value'] or field['id']):
+                self.assertTrue(refusal([field, self.PRICE]))
+        self.assertTrue(refusal([el('Cell', 'Buy a gift'), el('TextField', width=100), self.PRICE]))
+        self.assertIsNone(refusal([el('SecureTextField'), self.PRICE], account=True))
+
+
 class FakeAxe:
     def __init__(self, tree):
         self.tree, self.done = tree, []
@@ -276,6 +318,38 @@ class Acting(unittest.TestCase):
         self.assertIn('"Add $5", "Rebuy $1,000"', question)
         self.assertNotIn('Unlock', question)
 
+    def test_what_only_the_element_list_shows_is_never_broken(self):
+        self.assertIn('say `seen`', self.one.problem('broken', 'Hidden card can be read'))
+        self.one.problem('broken', 'Hidden card can be read', seen='list')
+        found = self.one.problems[0]
+        self.assertEqual(found['kind'], 'odd')
+        self.assertIn('assistive technology may not get it', found['detail'])
+
+    def test_no_advice_to_let_the_tester_tap_more(self):
+        self.one.problem('untried', 'More rounds not played', 'Deal was refused. To allow more, add Deal to the buttons '
+                         'the tester may tap. Or add it to qa.toml. The split was not tried.')
+        self.assertEqual(self.one.problems[0]['detail'], 'Deal was refused. The split was not tried.')
+
+    def test_controls_seen_and_not_tried_are_counted_and_listed(self):
+        self.one._picture = mock.Mock(return_value=Path('x.jpg'))
+        words, _ = self.one.look()
+        self.assertIn('Seen and not tried yet (4)', words)
+        self.one.act('tap', label='Save')
+        self.one.act('tap', label='Delete')  # refused: tried all the same
+        self.assertEqual(len(self.one.untried()), 2)
+        self.assertIn('Controls seen and not tried yet: 2.', self.one.progress())
+        with tempfile.TemporaryDirectory() as folder:
+            self.one.out = Path(folder)
+            text = self.one.report('stopped').read_text()
+        self.assertIn('## Controls seen and not tried (2)', text)
+
+    def test_every_tap_on_a_listed_button_is_counted(self):
+        self.axe.tree[0]['children'].append(node('Button', 'No', 500))
+        self.one.allow = ['No']
+        self.one.act('tap', label='No')
+        self.one.act('tap', label='No')
+        self.assertEqual(self.one.used, {'No': 2})
+
     def test_typing_needs_a_field_and_never_into_a_password(self):
         self.assertIn('NOT DONE', self.one.act('type', text='hello'))
         self.one.act('tap', label='Password')
@@ -325,7 +399,7 @@ class Acting(unittest.TestCase):
         self.one.look = mock.Mock(return_value=('screen', 'picture'))
         self.one.act('tap', label='Save')
         self.one.act('tap', label='Delete')  # refused, so not a step to repeat
-        self.assertIn('problem 1', self.one.problem('broken', 'Save does nothing'))
+        self.assertIn('problem 1', self.one.problem('broken', 'Save does nothing', seen='picture'))
         self.assertIn('first', self.one.confirm(1, True))
         with mock.patch.object(tester.time, 'sleep'):
             for _ in range(2):
@@ -345,7 +419,7 @@ class Acting(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             self.one.out = Path(folder)
             for title, times in (('both', [True, True]), ('once', [True, False]), ('unchecked', [])):
-                self.one.problem('broken', title)
+                self.one.problem('broken', title, seen='picture')
                 self.one.problems[-1]['times'] = times
             text = self.one.report('stopped').read_text()
         broken, once = text.split('## Seen once')
@@ -357,7 +431,7 @@ class Acting(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             self.one.out = Path(folder)
             self.one.act('tap', label='Delete')
-            self.one.problem('broken', 'Save does nothing', 'I expected a message.')
+            self.one.problem('broken', 'Save does nothing', 'I expected a message.', seen='picture')
             text = self.one.report('stopped').read_text()
         for part in ('## Seen once (1)', 'Save does nothing', 'NOT DONE, tap Button "Delete"', 'Nothing here is a pass'):
             self.assertIn(part, text)
@@ -398,6 +472,16 @@ class Server(unittest.TestCase):
         server.idle()
         close.assert_called_once()
         self.assertIsNone(server.tester)
+
+
+class Instructions(unittest.TestCase):
+    def test_the_agent_goes_on_and_knows_nothing_about_one_app(self):
+        words = ' '.join((ROOT / 'agents' / 'tester.md').read_text().split())
+        for part in ('One refusal is no reason to stop', 'none is left that you may try', 'do it several times',
+                     'what scrolling brings back', 'Never advise letting the tester tap more'):
+            self.assertIn(part, words)
+        for app in ('blackjack', 'bet', 'chip', 'dealer'):
+            self.assertNotRegex(words.lower(), rf'\b{app}\b')
 
 
 class Agent(unittest.TestCase):
