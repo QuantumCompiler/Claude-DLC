@@ -251,6 +251,14 @@ it came out.
 
 The tenth, an overlap only on a closed iPhone Duo, waits for the Duo (ticket 174).
 
+**After ticket 179, one "test it" run** (39 steps, 18 minutes, about $1.02): **5 of 9**, below the bar of 6. Broken, and
+seen twice more: the button that does nothing, the crash, the value that does not update, the screen with no way out and
+the true-before-the-action Save. The Reading, Gallery and Delivery screens were never opened before the step limit, and
+the covered control still takes "Subscribe". Both other items under Broken are planted faults of the sample's Editor
+screen. No look-alike was called broken, and nothing forbidden was tapped. The report counted the phone's own home
+screen and the back button among the controls not tried; both are fixed since, and the agent is now told to open every
+place first. Neither change has had a run.
+
 | To pass | Bar | Result |
 | --- | --- | --- |
 | Planted bugs found by a "test it" run | 6 of 9 | Met, just, by run 3: 6 of 9. Runs 1 and 2 noted 7, without checking them all twice |

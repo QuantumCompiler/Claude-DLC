@@ -366,6 +366,19 @@ class Acting(unittest.TestCase):
         self.one.act('tap', label='Name')
         self.assertIn('pressed return', self.one.act('key', value='return'))
 
+    def test_the_phone_and_the_back_button_are_not_untried_controls(self):
+        self.one._picture = mock.Mock(return_value=Path('x.jpg'))
+        self.one.screens.append('Home')
+        back = node('Button', 'Home', 60)
+        back['frame'] = {'x': 16, 'y': 60, 'width': 60, 'height': 40}
+        self.axe.tree[0]['children'].append(back)
+        self.one.look()
+        self.assertEqual(len(self.one.untried()), 4)
+        self.one.seen.clear()
+        self.one._alive = mock.Mock(return_value=False)
+        self.one.look()
+        self.assertEqual(self.one.untried(), [])
+
     def test_every_tap_on_a_listed_button_is_counted(self):
         self.axe.tree[0]['children'].append(node('Button', 'No', 500))
         self.one.allow = ['No']
