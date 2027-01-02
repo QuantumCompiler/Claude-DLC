@@ -37,6 +37,7 @@ HOW = ('x', 'y', 'text', 'direction', 'value')
 PRESSABLE = ('Button', 'Link', 'Cell', 'RadioButton', 'CheckBox', 'Switch', 'MenuItem', 'PopUpButton')
 MOST_STEPS = 60
 MOST_BYTES = 1 << 20
+SPECK = 0.0002  # the share of a picture's pixels that may differ and still be the same screen
 STILLS = 8  # screenshots taken at most, waiting for two that are the same
 
 
@@ -81,6 +82,29 @@ def picture(one, png: Path | None, screen: dict) -> str | None:
             digest.update(rows[y])
         return digest.hexdigest()
     except (QaError, OSError, TypeError):
+        return None
+
+
+def alike(first: Path | None, second: Path | None, points: float) -> bool | None:
+    """Whether two pictures of one run show the same, but for the few pixels a fading button leaves. `points` is
+    the screen's width. None when they cannot be compared."""
+    try:
+        width, height, one = pixels.read_png(first)
+        other_width, other_height, two = pixels.read_png(second)
+        if (width, height) != (other_width, other_height):
+            return False
+        scale, most, found = width / points, width * height * SPECK, 0
+        for y in range(round(pixels.TOP * scale), height - round(pixels.BOTTOM * scale)):
+            a, b = one[y], two[y]
+            if a == b:
+                continue
+            step = len(a) // width
+            found += sum(any(abs(a[i + c] - b[i + c]) > pixels.DIFFERENT for c in range(3))
+                         for i in range(0, len(a), step))
+            if found > most:
+                return False
+        return True
+    except (QaError, OSError, TypeError, ZeroDivisionError):
         return None
 
 
@@ -436,7 +460,7 @@ def attempt(one, test: dict) -> tuple:
                 missing = [p for p in found['known'] if p not in shown]
                 if missing:
                     return UNSURE, f'the screen could not be reached: before {at} it does not show {_said(missing)}'
-                looked = picture(one, shot(one, 'before.png'), elements[0]['frame'])
+                looked = shot(one, 'before.png')
         line = one._do(step['action'], **how)
         if 'NOT DONE' in line:
             return UNSURE, f'{at} was not done: {line.split("NOT DONE, ", 1)[-1]}'
@@ -450,13 +474,14 @@ def attempt(one, test: dict) -> tuple:
     elements = one._read()
     if one._elsewhere(elements):
         return UNSURE, 'the app is not in front at the end'
-    now, looks = signature(elements), picture(one, shot(one, 'end.png'), elements[0]['frame'])
+    now, png = signature(elements), shot(one, 'end.png')
     if found['kind'] == 'nothing':
         if now != before:
             return GONE, 'the tap that changed nothing now changes the screen'
-        if looks and looks == looked:
+        if alike(looked, png, elements[0]['frame']['width']):
             return STILL, 'the tap still changes nothing'
         return UNSURE, 'the screen reads as before the tap, but its picture differs: look at it'
+    looks = picture(one, png, elements[0]['frame'])
     if now == found['list']:
         if looks and looks == found['picture']:
             return STILL, 'the screen reads and looks as it did when the problem was noted'

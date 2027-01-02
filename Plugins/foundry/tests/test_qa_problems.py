@@ -2,14 +2,16 @@
 from __future__ import annotations
 
 import json
+import struct
 import subprocess
 import unittest
+import zlib
 from pathlib import Path
 from unittest import mock
 
 from support import DataDirCase, commit, make_repo, write
 
-from qa_core import QaError, library, problems, sim, tester
+from qa_core import QaError, library, pixels, problems, sim, tester
 import qa
 
 
@@ -80,7 +82,8 @@ class Case(DataDirCase):
         commit(self.project)
         for patch in (mock.patch.object(tester, 'SETTLE', 0), mock.patch.object(problems.observe, 'SETTLE', 0),
                       mock.patch.object(tester.time, 'sleep', lambda s: None),
-                      mock.patch.object(problems, 'picture', lambda one, png, screen: png and png.read_text())):
+                      mock.patch.object(problems, 'picture', lambda one, png, screen: png and png.read_text()),
+                      mock.patch.object(problems, 'alike', lambda a, b, w: a.read_text() == b.read_text())):
             patch.start()
             self.addCleanup(patch.stop)
         self.closed = 0
@@ -136,6 +139,32 @@ class Case(DataDirCase):
 
     def said(self, result) -> list:
         return [(r['status'], r['reason']) for r in result['problems']]
+
+
+def png(path: Path, width: int, height: int, dark: list) -> Path:
+    """A white picture with the pixels of `dark` black."""
+    rows = b''.join(b'\x00' + b''.join(b'\x00\x00\x00' if (x, y) in dark else b'\xff\xff\xff' for x in range(width))
+                    for y in range(height))
+
+    def chunk(kind, body):
+        return struct.pack('>I', len(body)) + kind + body + struct.pack('>I', zlib.crc32(kind + body))
+    path.write_bytes(pixels.SIGNATURE + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0))
+                     + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
+    return path
+
+
+class Pictures(DataDirCase):
+    STARTER = False
+
+    def test_a_speck_is_the_same_screen_and_a_mark_is_not(self):
+        plain = png(self.tmp / 'a.png', 100, 200, [])
+        speck = png(self.tmp / 'b.png', 100, 200, [(50, 100), (51, 100), (52, 100)])
+        marked = png(self.tmp / 'c.png', 100, 200, [(x, y) for x in range(40, 50) for y in range(100, 110)])
+        status = png(self.tmp / 'd.png', 100, 200, [(x, 5) for x in range(40)])
+        self.assertTrue(problems.alike(plain, speck, 100))
+        self.assertFalse(problems.alike(plain, marked, 100))
+        self.assertTrue(problems.alike(plain, status, 100))  # the status bar is left out
+        self.assertIsNone(problems.alike(plain, None, 100))
 
 
 class Replayed(Case):

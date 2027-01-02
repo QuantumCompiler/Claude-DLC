@@ -627,7 +627,8 @@ python3 scripts/qa.py tests run <bug name|problems> --project <folder>
 - A replay goes through the same guard as the tester: a saved step on the never-tap list is refused.
 - Only a Broken or Looks odd problem seen both times it was tried again can be saved, and never one that signed in.
 - A wrong value, cut-off or unreadable text that has been fixed answers `could not check`: look at the screenshot.
-- The picture is compared exactly: a blinking cursor, a clock in the app or changing content gives `could not check`.
+- Pictures are compared as good as exactly: a blinking cursor, a clock in the app or changing content gives
+  `could not check`.
 - Nothing is written to your project unless you ask: `qa tests save <bug name>` shows the file and asks, then writes
   `qa-tests/<bug name>.problem.json`. It holds the names and values that were on the screen. `remove` and `back` work as
   for other tests. The app's Tests page does not list these yet.
