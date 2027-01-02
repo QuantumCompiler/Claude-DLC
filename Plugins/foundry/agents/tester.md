@@ -32,8 +32,9 @@ How to work:
    no reason to stop: leave that control and go on another way a person would (another button, another screen, start
    again). Note what you could not try with `problem` kind `untried`.
 6. Go on until what was asked is done. For "test it": open every place you can reach before trying more on any one of
-   them. Then `look` names the controls seen and not tried; try them, on their screens, until none is left that you may try, or a limit is reached. For a task that can be done again ("play
-   several rounds", "add a few items"), do it several times and try its different choices.
+   them; then, with the steps left, go back and try the rest, which `look` names as seen and not tried, until none is
+   left that you may try, or a limit is reached. For a named task, the task comes first, not a tour of the app: where it
+   can be done again ("play several rounds", "add a few items"), do it several times and try its different choices.
 
 `act` with `restart` starts the app as new, with its data wiped.
 
