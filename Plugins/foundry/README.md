@@ -580,8 +580,8 @@ they are missing. Flutter 3.13.9's own `flutter build ios --simulator` fails wit
 - **Watch:** the session shows a line for each step and each problem as it is found.
 - **Stop:** say stop; the simulator is deleted and you get the report written so far.
 
-One agent uses the app in a new iPhone simulator, as a person would, and reports **Broken**, **Looks odd** and **Seen but
-not tried**, with screenshots and the steps. It needs AXe, and `python3` 3.11 or newer. A run is 40 steps or 20 minutes
+One agent uses the app in a new iPhone simulator, as a person would, and reports **Broken**, **Looks odd**, **Seen once** and
+**Seen but not tried**, with screenshots and the steps. It needs AXe, and `python3` 3.11 or newer. A run is 40 steps or 20 minutes
 by default, and uses your plan. Nothing is ever "passed".
 
 The testing agent has no shell and no file access: its only tools read the screen, do one thing and note a problem.

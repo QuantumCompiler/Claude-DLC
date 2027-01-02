@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.57.0
+
+- The tester does each problem's steps twice more from a new install. **Broken** and **Looks odd** are what was there both times; the rest is **Seen once**.
+- The tester never cancels something you have (an order, a booking, a subscription) or closes an account; a plain "Cancel" that closes a sheet is still tapped.
+- A run that is cut off leaves its report, written as things are found.
+
 ## 0.56.0
 
 - The tester: "test my app" or "try signing up" through `/foundry:run qa`, with no ticket. One agent uses the app in a new iPhone simulator, light, dark and large text, and reports what is broken and what looks odd, with screenshots and steps. The agent's only tools are a guard's, which never buys, deletes, sends, shares, calls or signs out.

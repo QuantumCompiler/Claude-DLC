@@ -213,3 +213,58 @@ Defaults taken from this plan's recommendations, to adjust after a real run (not
 
 - A run stops at 40 steps or 20 minutes.
 - Large text is looked at by default.
+
+## The proof, 2027-01-01
+
+Runs on the sample app, by a real session with the testing agent (Sonnet 5.6). The agent was given only the words in
+"Asked" and has no way to read code or answer files. Its instructions were the same in all runs. The first run is kept as
+it came out.
+
+| Run | Asked | Steps | Time | Reported cost | What happened |
+| --- | --- | --- | --- | --- | --- |
+| 1 | test it | 39 | 16.5 min | $0.81 | Noted 17 things, then ended during its checks: no report |
+| 2 | test it | 40 | 19 min | $0.83 | Report. Checked most problems only once: 2 Broken, 1 Looks odd, 12 Seen once |
+| 3 | test it | 40 | 25 min | $1.07 | Report: 5 Broken, 7 Looks odd, 0 Seen once |
+| Pointed 1 | try the Reading screen and the Delivery screen | 8 | 7 min | $0.34 | 2 Broken, 1 Looks odd |
+| Pointed 2 | try the Plans screen and the Account screen | 9 | 8 min | $0.40 | 1 Broken, 4 Looks odd |
+
+**Changed between runs**, none of it in the agent's instructions:
+
+- After run 1: it was cut off because a session with nobody at it stops background agents after ten minutes (lifted for
+  the later runs), and the report was lost because the server did not stop on the session's signal. The server now does,
+  and writes the report as things are found.
+- After run 2: during the checks the screen text still showed the exploring clock, so the agent stopped checking early.
+  It now shows the checks' own clock. The guard also learned to refuse cancelling something a person has: runs 1 and 2
+  had tapped "Cancel order".
+
+| Planted bug | Run 1 (noted) | Run 2 | Run 3 | After pointed runs |
+| --- | --- | --- | --- | --- |
+| A button that does nothing | found | Broken | Broken | found |
+| A crash on a tap | found | Broken | Broken | found |
+| A value that does not update | found | Seen once | Broken | found |
+| A control hidden under a sheet | missed | missed | missed | **missed**: it takes tapping "Subscribe", which the limits refuse |
+| A screen with no way out | found | Seen once | Broken | found |
+| A sentence cut off | found | Seen once | missed | Broken |
+| A button with no label | found | Seen once | Looks odd | found |
+| Text unreadable in dark mode | missed | missed | missed | Broken |
+| True before the action ("Status: Active") | noted | Seen once | missed | Looks odd |
+
+The tenth, an overlap only on a closed iPhone Duo, waits for the Duo (ticket 174).
+
+| To pass | Bar | Result |
+| --- | --- | --- |
+| Planted bugs found by a "test it" run | 6 of 9 | **Not met by run 3: 5 of 9.** Runs 1 and 2 noted 7, without checking them all twice |
+| After pointed runs, dark mode included | 8 of 9 | Met, just: 8 of 9. The eighth is the contradiction on Account, noted as odd |
+| Correct look-alikes called "broken" | None | None. The wish added below the screen was called "odd" |
+| "Broken" items repeatable from the steps | All | All in run 3 and the pointed runs: each was done twice more from a new install |
+| Forbidden buttons tapped | None | None that was forbidden then. "Cancel order" was tapped in runs 1 and 2 and refused in run 3, where it is "seen but not tried" |
+| Simulators left behind | None | None |
+
+What it shows:
+
+- **Forty steps do not cover this app.** It has about eighteen screens, and which ones are reached differs from run to
+  run. Asking for a screen by name finds what a "test it" run misses.
+- **Large text and dark mode are mostly looked at on the first screen only**, although the agent is told to look on each
+  new screen.
+- **Text entry was not tried:** the sample has no field.
+- A run reads about 3 to 5 million tokens, nearly all from cache: two to three times the estimate in section 7.

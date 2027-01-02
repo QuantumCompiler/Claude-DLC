@@ -190,7 +190,7 @@ One question card can record several yeses (177).
 
 ## QA Tester 1.0
 
-state: open
+state: shipped
 
 Foundry QA as a tester, with no ticket: you say "test my app", and Claude uses it in a simulator the way a person would and reports what is broken (docs/foundry-qa-tester-plan.md). The tester itself (171), then its trial on the sample app with planted bugs (172).
 
