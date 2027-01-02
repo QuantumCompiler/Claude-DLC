@@ -811,6 +811,34 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
             except OSError as exc:
                 return self._json(400, {'error': str(exc)})
 
+        def _tester(self, path: str, q: dict) -> None:
+            """The tester's runs, read only."""
+            from counsel_core import qa_tester
+            one = lambda k: (q.get(k) or [''])[0]
+            if path == '/api/tester/projects':
+                return self._answer(qa_tester.projects, cwd)
+            if path == '/api/tester/state':
+                return self._answer(qa_tester.state)
+            if path == '/api/tester/runs':
+                return self._answer(qa_tester.listing)
+            if path == '/api/tester/run':
+                return self._answer(qa_tester.detail, one('id'))
+            try:
+                return self._send(200, qa_tester.shot(one('id'), one('file')), 'image/jpeg')
+            except (ValueError, OSError) as exc:
+                return self._json(404, {'error': str(exc)})
+
+        def _tester_change(self, path: str, body) -> None:
+            from counsel_core import qa_tester
+            if preview:  # it needs no token link, so it must not be able to build and run code or spend
+                return self._json(403, {'error': 'a preview server can’t run the tester: use /foundry:info open'})
+            if path == '/api/tester/stop':
+                return self._answer(qa_tester.stop)
+            if not isinstance(body, dict):
+                return self._json(400, {'error': 'expected {"project": "<id>", "request": "<what to try>"}'})
+            return self._answer(qa_tester.start, cwd, body.get('project'), body.get('request'), body.get('yes') or [],
+                                body.get('account'))
+
         def _tests_shot(self, q: dict) -> None:
             from counsel_core import qa_tests
             one = lambda k: (q.get(k) or [''])[0]
@@ -902,6 +930,10 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 return self._answer(builds.library, cwd, (q.get('project') or [''])[0])
             if u.path in ('/api/qa/runs', '/api/qa/run', '/api/qa/shot'):  # QA runs, read only
                 return self._qa(u.path, q)
+            if u.path.startswith('/api/tester/'):
+                if u.path in ('/api/tester/projects', '/api/tester/state', '/api/tester/runs', '/api/tester/run',
+                              '/api/tester/shot'):
+                    return self._tester(u.path, q)
             if u.path == '/api/tests':
                 from counsel_core import qa_tests
                 return self._answer(qa_tests.projects)
@@ -1031,6 +1063,8 @@ def make_handler(relay: Relay, token: str, page: str, port_box: list, cwd: str |
                 body = self._body()
             except ValueError as exc:
                 return self._json(400, {'error': str(exc)})
+            if path in phone.TESTER_CHANGES:
+                return self._tester_change(path, body)
             if path in phone.TESTS_CHANGES:
                 return self._tests_change(path, body)
             if path == '/mod/state':

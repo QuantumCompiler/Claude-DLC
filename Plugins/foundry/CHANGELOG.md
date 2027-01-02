@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.62.0
+
+- The tester can be started and stopped from the app (Implement → QA → Try an app), with its step, problems and latest screenshot, and its results stay on that page. On your Mac only.
+- The app's Tests page lists the tester's saved problems and can run them.
+- A saved problem of an app that uses the network now asks for that yes, not the yes to build, which had asked again for ever.
+
 ## 0.61.0
 
 - A problem the tester found can be saved as a test (`qa tests keep`) and replayed with no model. It answers still there, gone or could not check, and goes through the tester's guard.

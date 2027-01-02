@@ -58,6 +58,9 @@ request ("also try large text").
 - The app's Tests page can start saved tests today. It has no Stop button, and the QA page only reads.
 - The app has no session to think for it, so that version needs Claude started in the background. Whether that works
   with pictures and only the guard command is to be checked.
+- Checked (2027-01-02): it does. `claude -p` with `--tools ''`, no settings, a strict MCP config and `dontAsk` got the
+  guard's server as its only tool, read a picture from it and was denied nothing it needed. Fewer permissions than a
+  session's tester. Built in 0.62.0.
 - Stopping deletes the simulator. A simulator left idle (say 10 minutes) deletes itself.
 - Watching live in the Simulator app is to be checked.
 

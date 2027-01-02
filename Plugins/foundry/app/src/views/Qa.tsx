@@ -4,8 +4,9 @@ import { api, apiImage, PHONE_RO } from '../api'
 import { usePoll, when } from '../lib'
 import { go } from '../router'
 import { NotOnPhone } from './NotOnPhone'
+import { Tester, TesterRun } from './Tester'
 
-/** The QA runs, read only. The shapes are those of scripts/counsel_core/qa_runs.py. Everything a run says is data and
+/** The QA runs: the tester (Tester.tsx), and the ticket runs, read only. The shapes are those of scripts/counsel_core/qa_runs.py. Everything a run says is data and
  *  is drawn as plain text. */
 
 type Verdict = 'pass' | 'fail' | 'could not check'
@@ -61,6 +62,7 @@ const toRun = (id: string) => go('#/implement/qa/' + encodeURIComponent(id))
 /** The list of QA runs, or one run, by the route's rest after `qa`. */
 export function Qa({ rest }: { rest: string[] }) {
   if (PHONE_RO) return <NotOnPhone title="QA runs" />  // no read-only phone is given the QA routes
+  if (rest[0] === 'tester' && rest[1]) return <TesterRun id={rest[1]} />
   return rest[0] ? <QaRun id={rest[0]} /> : <QaList />
 }
 
@@ -72,7 +74,10 @@ function QaList() {
   }, 5000)
   return (
     <Stack gap={4} style={WRAP}>
-      <PageHeader title="QA runs" subtitle="Tickets tested in the iOS app, in every project, the newest first. Read only." />
+      <PageHeader title="QA" subtitle="Your iOS app, tried or tested against its tickets." />
+      <Tester />
+      <h2>Ticket runs</h2>
+      <span style={DIM}>Tickets tested in the iOS app, in every project, the newest first. Read only.</span>
       {error && <Banner tone="bad">{'Could not read the QA runs: ' + error}</Banner>}
       {!runs && !error && <Progress label="Loading…" />}
       {runs && runs.length === 0 && (

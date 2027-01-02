@@ -11,7 +11,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from qa_core import QaError, Stopped, axe, library, observe, problems, record, session, smoke, xcuitest  # noqa: E402
+from counsel_core import paths  # noqa: E402
+from qa_core import QaError, Stopped, axe, background, library, observe, problems, record, session, smoke, xcuitest  # noqa: E402
 
 EXIT = {'ok': 0, 'pass': 0, 'gone': 0, 'crashed': 1, 'failed': 1, 'fail': 1, 'still there': 1, 'could not check': 2,
         'ask': 3}
@@ -70,11 +71,14 @@ def main(argv=None) -> int:
     v.add_argument('--out', help='where the traces, screenshots and result.json go')
     sub.add_parser('cleanup', help='remove what dead runs left')
     sub.add_parser('_watch').add_argument('run')
+    sub.add_parser('_tester').add_argument('folder')  # the app's tester run, in a process of its own
     args = parser.parse_args(argv)
 
     if args.command == 'check':
         print(json.dumps(axe.state(), indent=2))
         return 0
+    if args.command == '_tester':
+        return 0 if background.run(args.folder, paths.data_dir())['status'] != 'could not run' else 1
     if args.command == '_watch':
         record.watch(args.run)
         return 0

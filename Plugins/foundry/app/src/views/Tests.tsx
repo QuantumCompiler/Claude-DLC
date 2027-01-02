@@ -22,15 +22,21 @@ interface Ticket {
 /** What saving into the project would do, or did. */
 interface SaveFile { ticket: string; path: string; state: string; reason?: string; content?: string; diff?: string; held_back: string[] }
 interface Saving { status?: string; line?: string; seen?: string; files?: SaveFile[]; written?: string[] }
+interface SavedProblem {
+  name: string; title: string | null; source: string; expects: string | null; steps: number | null
+  commit: string | null; saved_at: string | null; problem: string | null
+  last: { when: string; status: string; reason: string | null } | null
+}
 interface Project {
   id: string; name: string; folder: string | null; gone: boolean; tickets: Ticket[]; removed: string[]
-  problem: string | null
+  problem: string | null; saved_problems: SavedProblem[]
 }
 interface RunState {
   project: string; ticket: string; yes: string[]; running: boolean
   result: null | {
     status: string; reason: string | null; ask?: string | null; line?: string | null
     tickets?: { ticket: string; status: string; reason: string | null }[]
+    problems?: { name: string; title: string | null; status: string; reason: string | null }[]
   }
 }
 interface Answer { projects: Project[]; screen_tests_mean: string; run: RunState | null }
@@ -38,7 +44,7 @@ interface Answer { projects: Project[]; screen_tests_mean: string; run: RunState
 const DIM: CSSProperties = { fontSize: 'var(--ink-text-s)', color: 'var(--ink-text-dim)' }
 const WRAP: CSSProperties = { minWidth: 0, overflowWrap: 'anywhere' }
 const LIST: CSSProperties = { margin: 0, paddingLeft: 'var(--ink-space-5)' }
-const tone = (s: string): Tone => s === 'pass' ? 'ok' : s === 'fail' ? 'bad' : 'warn'
+const tone = (s: string): Tone => s === 'pass' ? 'ok' : s === 'fail' || s === 'still there' ? 'bad' : s === 'gone' ? 'neutral' : 'warn'
 const at = (iso: string): string => when(Date.parse(iso) / 1000)
 const short = (c: string | null | undefined): string => (c ?? '').slice(0, 12)
 
@@ -79,7 +85,8 @@ export function Tests() {
 /** The run that is going, or how the last one ended. What it asks first is asked here. */
 function RunCard({ run, projects, act }: { run: RunState; projects: Project[]; act: Act }) {
   const name = projects.find(p => p.id === run.project)?.name ?? 'a project'
-  const what = (run.ticket === 'all' ? 'All tests' : 'Ticket ' + run.ticket) + ' of ' + name
+  const what = (run.ticket === 'all' ? 'All tests' : run.ticket === 'problems' ? 'Saved problems'
+    : run.ticket.startsWith('bug-') ? 'Saved problem ' + run.ticket : 'Ticket ' + run.ticket) + ' of ' + name
   if (run.running) return <Card title={what} style={WRAP}><Progress label="Running… it builds the app and uses a simulator of its own." /></Card>
   const r = run.result
   if (!r) return null
@@ -106,6 +113,9 @@ function RunCard({ run, projects, act }: { run: RunState; projects: Project[]; a
         {r.tickets?.map(t => (
           <span key={t.ticket}>{'Ticket ' + t.ticket + ': ' + t.status + (t.reason ? '. ' + t.reason : '')}</span>
         ))}
+        {r.problems?.map(x => (
+          <span key={x.name}>{(x.title ?? x.name) + ': ' + x.status + (x.reason ? '. ' + x.reason : '')}</span>
+        ))}
       </Stack>
     </Card>
   )
@@ -127,11 +137,37 @@ function ProjectPart({ project: p, means, busy, act }: { project: Project; means
       {p.gone && <Banner tone="warn">This project’s folder can’t be found, so its tests can be read here but not run or removed.</Banner>}
       {p.problem && <Banner tone="bad">{p.problem}</Banner>}
       {p.tickets.map(t => <TicketCard key={t.ticket} project={p.id} ticket={t} means={means} controls={controls} busy={busy} act={act} />)}
+      {p.saved_problems.length > 0 && <SavedProblems project={p} controls={controls} busy={busy} act={act} />}
       {p.removed.map(key => (
         <Stack key={key} row wrap gap={2} align="center">
           <span style={DIM}>{'The tests of ticket ' + key + ' were removed. They are kept.'}</span>
           {controls && <Button size="s" disabled={busy} onClick={() => act('api/tests/back', { project: p.id, ticket: key })}>Bring back</Button>}
         </Stack>
+      ))}
+    </Stack>
+  )
+}
+
+/** The tester's problems saved as tests. A replay says still there, gone or could not check, never passed. */
+function SavedProblems({ project: p, controls, busy, act }: { project: Project; controls: boolean; busy: boolean; act: Act }) {
+  const run = (ticket: string) => { act('api/tests/run', { project: p.id, ticket }) }
+  return (
+    <Stack gap={3}>
+      <Stack row wrap gap={2} align="center">
+        <h3>Saved problems</h3>
+        {controls && <Button size="s" disabled={busy} onClick={() => run('problems')}>Run all saved problems</Button>}
+      </Stack>
+      {p.saved_problems.map(x => (
+        <Card key={x.name} title={x.title ?? x.name} style={WRAP} subtitle={x.name + (x.source === 'project' ? ' · from the project' : '')}
+          aside={x.last ? <Badge tone={tone(x.last.status)} dot>{x.last.status}</Badge> : undefined}>
+          <Stack gap={2}>
+            {x.problem && <Banner tone="bad">{'This file is damaged: ' + x.problem}</Banner>}
+            <span style={DIM}>
+              {x.last ? `Last replayed ${at(x.last.when)}: ${x.last.status}.` + (x.last.reason ? ' ' + x.last.reason : '') : 'Not replayed yet.'}
+            </span>
+            {controls && !x.problem && <div><Button disabled={busy} onClick={() => run(x.name)}>Run</Button></div>}
+          </Stack>
+        </Card>
       ))}
     </Stack>
   )

@@ -22,7 +22,7 @@ import secrets
 import time
 from pathlib import Path
 
-from . import QaError, library, observe, pixels, proc, purchase, record, replay, source, tester
+from . import QaError, config, library, observe, pixels, proc, purchase, record, replay, source, tester
 
 FORMAT, VERSION = 'foundry-qa-problem', 1
 RUN_FORMAT = 'foundry-qa-problem-run'
@@ -532,7 +532,10 @@ def run(project, name: str, commit: str = 'HEAD', config_file=None, allow_networ
         one, other = tester.start(root, 'replay saved problems', commit, asked, allow_network,
                                   config_file=config_file)
         if not one:
-            return {'status': 'ask', 'ask': 'run', 'line': other}
+            # which yes it wants: answering the wrong one would ask for ever
+            question = tester.ask_first(root, config.load(root, config_file), commit, asked, allow_network)
+            network = question is not None and question[0] == 'allow_network'
+            return {'status': 'ask', 'ask': 'network' if network else 'run', 'line': other}
         close = other
         report = str(one.out)
         try:
