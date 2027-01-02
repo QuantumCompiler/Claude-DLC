@@ -103,7 +103,9 @@ class Server:
                 return text(f'Ask the user first, then call start again with their yes: {other}')
             self.tester, self.close = made, other
             return text(f'Started. The app is launched in a new simulator. Limits: {module.STEPS} steps or '
-                        f'{module.SECONDS // 60} minutes. Screenshots and the report go to {made.out}')
+                        f'{module.SECONDS // 60} minutes. Screenshots and the report go to {made.out}'
+                        + (f'\nAllowed by qa.toml, by exact name: {", ".join(made.allow)}' if made.allow else '')
+                        + (f'\nIn qa.toml and ignored, never allowed: {", ".join(made.ignored)}' if made.ignored else ''))
         if name == 'stop':
             return text(self.end(str(a.get('why') or 'stopped')[:100]))
         if not self.tester:

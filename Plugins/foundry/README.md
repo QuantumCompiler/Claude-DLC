@@ -581,7 +581,22 @@ they are missing. Flutter 3.13.9's own `flutter build ios --simulator` fails wit
 - **Stop:** say stop; the simulator is deleted and you get the report written so far.
 
 One agent uses the app in a new iPhone simulator, as a person would, and reports **Broken**, **Looks odd**, **Seen once** and
-**Seen but not tried**, with screenshots and the steps. It needs AXe, and `python3` 3.11 or newer. A run is 40 steps or 20 minutes
+**Seen but not tried**, with screenshots and the steps. It needs AXe, and `python3` 3.11 or newer.
+
+A game with play money needs its buttons listed, or the tester cannot place a bet. List their whole labels in
+`.claude/foundry/qa.toml`, and the tester asks you with each of them before the run:
+
+```toml
+[taps]
+allow = ["Add $5", "Add $25", "Rebuy $1,000", "Yes", "No"]
+```
+
+Only the exact label counts, and every button under the finger has to be listed. No list allows a purchase of the app,
+real money, a system purchase sheet or anything the tester never taps. A listed "Yes" is tapped on a screen with a price
+only where a question there names one of the prices in your labels ("Insurance for $5?") and none names another. The
+report says how often each was tapped.
+
+A run is 40 steps or 20 minutes
 by default, and uses your plan. Nothing is ever "passed".
 
 The testing agent has no shell and no file access: its only tools read the screen, do one thing and note a problem.

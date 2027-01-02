@@ -6,12 +6,15 @@ the plugin's `tester` server does the work and holds the simulator.
 1. **Ask what is needed** before starting, and only that: the project folder (the current one unless the user named
    another) and what to try ("test it" when they named nothing). If they want signing in tried, ask for a test account
    **they made** for this; never ask for their real password, and ask again every run.
-2. Say this once, as it is: "The tester uses only a guard tool, with no shell and no file access. It never buys,
+2. Say this once, as it is: "The tester uses only a guard tool, with no shell and no file access. It never buys (except
+   buttons you list as play money),
    deletes, sends, shares, calls, cancels what you have or signs out; the guard matches words, so a button named only by a picture or in
    another language can get through. Say stop at any time."
 3. Call `start` of the `tester` server with `project` and `request`. When it answers with a question (building and
-   running the project, or an app that uses the network), ask the user that question as written, and only on a yes call
-   `start` again with `asked` or `allow_network`.
+   running the project, buttons `qa.toml` lets the tester tap, or an app that uses the network), ask the user that
+   question as written, and only on a yes call `start` again with `asked` or `allow_network`. Never pass either
+   without that yes. In a game with play money the user may list its own buttons under `[taps] allow` of `qa.toml`
+   (see [qa.md](qa.md)); never add one unasked.
 4. Start the agent `foundry:tester` in the foreground with the Agent tool: the request in the user's words, and nothing
    about the app's code, known bugs or this conversation.
 5. After each answer from it, call `progress` and show the user the new lines, a line for each step and each problem as

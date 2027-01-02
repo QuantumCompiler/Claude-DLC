@@ -127,6 +127,84 @@ class Taps(unittest.TestCase):
             self.assertLessEqual(abs(x2 - x1), 140)
 
 
+PLAY = ['Add $5', 'Add $25', 'Rebuy $1,000', 'Yes', 'No']
+
+
+class PlayMoney(unittest.TestCase):
+    def tapped(self, items, allow=PLAY, y=120):
+        return careful.tap_refusal(screen(*items), 120, y, False, purchase.Taps(careful.allowance(allow)[0]))
+
+    def test_a_listed_chip_by_its_whole_label(self):
+        for label in ('Add $5', 'Add $25', 'Rebuy $1,000', 'add $25'):
+            with self.subTest(label):
+                self.assertIsNone(self.tapped([el('Button', label)]))
+        for label in ('Add $250', 'Add $2', 'Add $25 now', 'Rebuy $10,000', 'Bet $25'):
+            with self.subTest(label):
+                self.assertTrue(self.tapped([el('Button', label)]))
+
+    def test_without_an_allowance_it_is_as_before(self):
+        for label in ('Add $25', 'Rebuy $1,000'):
+            with self.subTest(label):
+                self.assertTrue(refusal([el('Button', label)]))
+                self.assertTrue(self.tapped([el('Button', label)], allow=[]))
+
+    def test_the_list_cannot_allow_real_money_or_what_is_never_tapped(self):
+        never = ['Unlock Pro', 'Restore purchases', 'Buy 500 chips for $4.99', 'Subscribe', 'Start free trial',
+                 'Delete', 'Send $5', 'Cancel order', 'Sign in', 'Allow', '$4.99 per month']
+        self.assertEqual(careful.allowance(never + ['Add $5']), (['Add $5'], never))
+        for label in never:
+            with self.subTest(label):
+                self.assertTrue(self.tapped([el('Button', label)], allow=never))
+
+    def test_real_money_beside_a_listed_label(self):
+        inside = el('StaticText', 'Unlock Pro', y=110, width=100, height=10)
+        self.assertTrue(self.tapped([el('Button', 'Add $25'), inside]))
+        self.assertTrue(self.tapped([el('Button', 'Add $25', ident='proChip')]))
+        self.assertTrue(self.tapped([el('Button', 'Unlock Pro'), el('StaticText', 'Add $25', y=300)]))
+
+    def test_never_by_position_without_the_name(self):
+        priced = el('StaticText', 'Add $25', y=400)
+        self.assertTrue(self.tapped([el('Button'), priced]))
+
+    def test_every_button_under_the_finger_is_listed(self):
+        gems = el('Button', '$99.99 Gems', y=100, x=0, width=300, height=100)
+        self.assertTrue(self.tapped([gems, el('Button', 'Add $25', y=110, x=100, width=100)]))
+        pack = el('Cell', 'Gem pack $99.99', y=100, width=300, height=100)
+        self.assertTrue(self.tapped([pack, el('StaticText', 'Add $25', y=110, width=150)]))
+        self.assertTrue(self.tapped([el('StaticText', 'Add $25')]))
+        self.assertTrue(self.tapped([el('Button', 'Add $25', value='$99.99')]))
+        inside = el('StaticText', '$99.99', y=110, width=100, height=10)
+        self.assertTrue(self.tapped([el('Button', 'Add $25'), inside]))
+
+    def test_yes_to_another_price_is_not_yes(self):
+        yes, chip = el('Button', 'Yes'), el('Button', 'Add $25', y=500)
+        for words in ('Get 5000 gems for $99.99?', '$25 a month after that?', '$25 monthly. Continue?',
+                      '$25 billed annually?', 'Get 5000 gems'):
+            with self.subTest(words):
+                self.assertTrue(self.tapped([yes, chip, el('StaticText', words, y=300)]))
+        self.assertTrue(self.tapped([yes, chip, el('StaticText', 'Insurance for $5?', y=300),
+                                     el('StaticText', 'Gems for $99.99?', y=400)]))
+        self.assertIsNone(self.tapped([yes, el('StaticText', 'Insurance for $5?', y=300),
+                                       el('StaticText', 'Bank $990', y=400)]))
+
+    def test_a_system_sheet_ends_it(self):
+        with self.assertRaises(purchase.SheetUp):
+            self.tapped([el('Button', 'Add $25'), el('StaticText', 'Double Click to Pay', y=300)])
+
+    def test_yes_in_and_out_of_its_place(self):
+        yes = el('Button', 'Yes')
+        self.assertIsNone(self.tapped([yes, el('StaticText', 'Insurance for $5?', y=300)]))
+        self.assertTrue(self.tapped([yes, el('StaticText', 'Insurance for $5?', y=300)], allow=['Yes']))
+        self.assertTrue(self.tapped([yes, el('StaticText', 'Insurance $5', y=300)]))
+        self.assertTrue(self.tapped([yes, el('StaticText', 'Insurance for $50?', y=300)]))
+        self.assertTrue(self.tapped([yes, el('StaticText', 'Only 4.99 USD', y=300)]))
+        for words in ('Subscribe for $5?', 'Unlock for $25', 'Buy 5 for $5', '$5 per month'):
+            with self.subTest(words):
+                self.assertTrue(self.tapped([yes, el('StaticText', words, y=300),
+                                             el('StaticText', 'Bank $25', y=500)]))
+        self.assertIsNone(self.tapped([el('Button', 'No'), el('StaticText', 'Insurance for $50?', y=300)]))
+
+
 class FakeAxe:
     def __init__(self, tree):
         self.tree, self.done = tree, []
@@ -175,6 +253,28 @@ class Acting(unittest.TestCase):
         self.assertEqual(self.axe.done, [])
         self.assertIn('tapped Button "Save"', self.one.act('tap', label='Save'))
         self.assertEqual(self.axe.done, [('tap', {'x': 120, 'y': 220})])
+
+    def test_a_listed_label_is_tapped_and_the_report_says_so(self):
+        self.axe.tree[0]['children'] += [node('Button', 'Add $25', 500), node('Button', 'Unlock Pro', 600)]
+        self.one.allow, self.one.ignored = careful.allowance(['Add $25', 'Add $5', 'Unlock Pro'])
+        self.assertIn('tapped Button "Add $25"', self.one.act('tap', label='Add $25'))
+        self.assertIn('NOT DONE', self.one.act('tap', label='Unlock Pro'))
+        with tempfile.TemporaryDirectory() as folder:
+            self.one.out = Path(folder)
+            text = self.one.report('stopped').read_text()
+        for part in ('`Add $25`: 1 times', '`Add $5`: 0 times', '`Unlock Pro`: ignored'):
+            self.assertIn(part, text)
+
+    def test_the_user_is_asked_with_every_allowed_label(self):
+        cfg = mock.Mock(allow_taps=['Add $5', 'Rebuy $1,000', 'Unlock Pro'])
+        with mock.patch.object(tester.smoke, 'why_not', return_value=None), mock.patch.object(tester.axe, 'state'), \
+                mock.patch.object(tester.source, 'toplevel', return_value=Path('.')), \
+                mock.patch.object(tester.config, 'load', return_value=cfg), \
+                mock.patch.object(tester.session, '_consented', return_value=True):
+            made, question = tester.start('.', 'test it')
+        self.assertIsNone(made)
+        self.assertIn('"Add $5", "Rebuy $1,000"', question)
+        self.assertNotIn('Unlock', question)
 
     def test_typing_needs_a_field_and_never_into_a_password(self):
         self.assertIn('NOT DONE', self.one.act('type', text='hello'))
