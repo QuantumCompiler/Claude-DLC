@@ -16,5 +16,5 @@ Prints the addresses and ends. It asks nothing. Run from the project's root; `at
 
 Then end. Only on request:
 
-- **Counts:** `atlas.py check` prints `<N> tickets, <M> problems` for a queue of ticket files; for a tracker, the build's report has the counts.
+- **Counts:** `atlas.py check` prints `<N> tickets, <M> problems` for a queue of ticket files (with `<C> cancelled` between them when any are, `<N>` leaving those out); for a tracker, the build's report has the counts.
 - **Staleness:** `atlas.py status --data "${CLAUDE_PLUGIN_DATA}"` as [status](../run/references/status.md) says.

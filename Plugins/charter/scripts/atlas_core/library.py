@@ -129,6 +129,7 @@ def register_atlas(cfg, root, data):
         if isinstance(s, dict) and all(k in s for k in ('closed', 'total', 'needs_you')):
             summary = [{'label': 'tickets closed', 'value': s['closed']}, {'label': 'tickets total', 'value': s['total']},
                        {'label': 'waiting for you', 'value': s['needs_you']}]
+            if s.get('cancelled'): summary.append({'label': 'tickets cancelled', 'value': s['cancelled']})
         done = project_key.register(hub, 'charter', ident, summary=summary, route='atlas',
                                     url=str((cfg.get('artifact') or {}).get('url') or ''))
         return None if done else f'the hub at {hub} could not be written'
@@ -156,6 +157,7 @@ def entry(args):
     project = cfg.get('project') or 'Project'
     data = {'name': project, 'url': url, 'published': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
             'closed': s['closed'], 'total': s['total'], 'building': s['building'], 'needs_you': s['needs_you']}
+    if s.get('cancelled'): data['cancelled'] = s['cancelled']
     ident = project_key.identify(root)
     print(json.dumps({'path': 'atlases/' + ident['key'], 'data': data, 'replaces': replaces(root, project, ident)}))
     return 0

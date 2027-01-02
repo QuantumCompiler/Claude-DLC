@@ -5,7 +5,7 @@
 <title>Project Atlas Library</title>
 <meta name="claude:search" content="Project Atlas Library: every project's atlas, what is being built, what needs you, tickets closed">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="charter-library" content="2">
+<meta name="charter-library" content="3">
 <style>
 :root{color-scheme:dark;--paper:#1b1d21;--surface:#24272c;--soft:#2c3036;--ink:#e6e7e9;--muted:#9aa0a6;--rule:#393d44;--accent:#4c8dff;--ok:#3fb950;--warn:#d29922;--done:#a371f7}
 @media (prefers-color-scheme:light){:root{color-scheme:light;--paper:#f7f7f5;--surface:#ffffff;--soft:#f0f0ee;--ink:#1f2328;--muted:#6a737d;--rule:#d9dbde;--accent:#2f6feb;--ok:#1a7f37;--warn:#9a6700;--done:#8250df}}
@@ -72,7 +72,8 @@ h1{font-size:22px;line-height:1.25;margin-bottom:4px}
     if (num(d.needs_you) > 0) pills.appendChild(el('span', 'pill warn', num(d.needs_you) + ' need' + (num(d.needs_you) === 1 ? 's' : '') + ' you'));
     if (pills.children.length) c.appendChild(pills);
     const total = num(d.total), closed = num(d.closed);
-    const fig = el('div', 'fig', String(closed)); fig.appendChild(el('small', '', ' of ' + total + ' tickets closed')); c.appendChild(fig);
+    const off = num(d.cancelled);
+    const fig = el('div', 'fig', String(closed)); fig.appendChild(el('small', '', ' of ' + total + ' tickets closed' + (off > 0 ? ' · ' + off + ' cancelled' : ''))); c.appendChild(fig);
     const bar = el('div', 'bar'), fill = el('span'); fill.style.width = (total ? Math.min(100, Math.round(100 * closed / total)) : 0) + '%';
     bar.appendChild(fill); c.appendChild(bar);
     const w = when(d.published); if (w) c.appendChild(el('div', 'when', w));

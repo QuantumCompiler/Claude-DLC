@@ -50,7 +50,7 @@ The visual language of the user's counsel-review and Orchestra apps: GitHub's Pr
 All of it is **one card**, titled with the page's `title` ("Sovereign AI Project Atlas"), under the search, which sits at the very top. Inside the card:
 
 1. **The goal**: a panel with a soft gradient (accent to done) and a 4-pixel accent-to-done bar on its left; a small "The goal" label, the one-liner in bold, the goal paragraph, and a muted line saying when it was built and that the tracker is the authority. On a narrow screen the goal paragraph shows four lines and a **More** button.
-2. **Stat tiles**, five, all the same size (190 pixels tall), each a link to its page, each tinted by what it counts:
+2. **Stat tiles**, five (a sixth, **Cancelled**, only when a release is cancelled; see the page reference), all the same size (190 pixels tall), each a link to its page, each tinted by what it counts:
    - **Tickets closed** (purple): closed of total, a bar, the releases shipped as chips (the newest two, oldest first, then "+N").
    - **Being built now** (blue): the release, a bar, closed of total and the open ones by state.
    - **Maintenance** (green): planned and finished.

@@ -31,7 +31,7 @@ One JSON file, `.claude/charter/atlas.json`, in the project. Paths are relative 
 | `maintenance.path_title`, `maintenance.path_tag` | `Maintenance`, `upkeep outside any release` | That step's words |
 | `path.last_item_is_goal` | `true` | Whether the roadmap's last undesigned item is drawn as the destination |
 | `path.shipped_shown` | `3` | How many shipped releases the path keeps before folding the older ones into one step |
-| `sections.<id>.title`, `sections.<id>.blurb` | see the page reference | Rename a section or reword its sentence. Ids: `completed`, `current`, `planned`, `future`, `maintenance` |
+| `sections.<id>.title`, `sections.<id>.blurb` | see the page reference | Rename a section or reword its sentence. Ids: `completed`, `current`, `planned`, `future`, `maintenance`, and `cancelled` (there only when a release is cancelled) |
 | `sections.hide` | `[]` | Section ids to leave out |
 | `panels` | none for GitHub; Description, Acceptance criteria, Constraints, Notes for Jira | Ticket-body headings to draw as coloured panels inside their section of the ticket view: `{"Description": "note", "Acceptance criteria": "tip", "Constraints": "warn", "Notes": "imp"}`. `{}` turns it off |
 | `theme` | `"dark"` | `"dark"` or `"light"`: only the default for a viewer with no colour-scheme preference. The page follows the viewer's system (`prefers-color-scheme`) |

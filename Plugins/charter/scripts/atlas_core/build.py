@@ -10,7 +10,7 @@ Usage:
              tickets' rendered bodies, loaded when a ticket is shown), search.json (the home search: a list, or
              {"shards": ["search.1.json", ...]} when the list is over SHARD_BYTES, each shard a list) and
              built-files.json (the record of the build: {"plugin": the plugin's version, "commit": HEAD of --root, "" outside
-             git, "sources": a sha256 over the git object ids of the config, documents and queue folder at HEAD ("" outside git), "files": every file the build wrote, "summary": {"closed", "total", "building", "needs_you"}: the home page's figures, for the Library}; an older build's bare list of files, or a record without a summary, is read too). Serve the folder to look at it; it is not
+             git, "sources": a sha256 over the git object ids of the config, documents and queue folder at HEAD ("" outside git), "files": every file the build wrote, "summary": {"closed", "total", "building", "needs_you", and "cancelled" only when above 0}: the home page's figures, for the Library; "total" leaves cancelled tickets out}; an older build's bare list of files, or a record without a summary, is read too). Serve the folder to look at it; it is not
              committed as one file, it is published as a version of the artifact
   --root     the repository the settings' paths are relative to (default: the current directory)
   --tickets  saved Jira search results, one or more JSON files (a Jira source only)
@@ -247,6 +247,16 @@ ORDER = {n: i for i, n in enumerate(dict.fromkeys([*GROUPS_INFO, *(r['name'] for
 versions = sorted({grp(t) for t in TICKETS if version(grp(t))} | {r['name'] for r in releases if version(r['name'])},
                   key=lambda n: (version(n), ORDER.get(n, len(ORDER)), n))
 def of(name): return [t for t in TICKETS if grp(t) == name]
+# cancelled tickets are never open work and never count as closed: they are left out of totals and bars, and named apart
+def is_gone(t): return not t['open'] and bool(t.get('cancelled'))
+def is_done(t): return not t['open'] and not t.get('cancelled')
+def counted(ts): return [t for t in ts if not is_gone(t)]
+def off_words(n): return f' · {n} cancelled' if n else ''
+def cx(ts): return off_words(sum(1 for t in ts if is_gone(t)))
+# a cancelled release: releases.md says so, or it has tickets and every one is cancelled. It has a section of its own
+CANCELLED = {g for g in {grp(t) for t in TICKETS} | set(GROUPS_INFO) if not g.startswith(MPREFIX)
+             and ((GROUPS_INFO.get(g) or {}).get('state') == 'cancelled' or (of(g) and all(is_gone(t) for t in of(g))))}
+versions = [v for v in versions if v not in CANCELLED]
 def under_way(v): return any(t['open'] and t.get('in_progress') for t in of(v))
 open_versions = [v for v in versions if any(t['open'] for t in of(v))]
 if open_versions:   # of the lowest number, the release with work under way comes first
@@ -260,7 +270,7 @@ _tagre = re.compile('^' + re.escape(_tpre) + r'(\d+)\.(\d+)(?:\.(\d+))?' + re.es
 def tag_versions(names): return {tuple(int(x or 0) for x in m.groups()) for m in (_tagre.match(x) for x in names) if m}
 # every release of the queue or the roadmap, by name. A tag of any other version is ignored, whatever the rule, unless it
 # is below them all: a release from before the queue
-NAMED = {n for n in [*GROUPS_INFO, *versions, *(r['name'] for r in releases)] if version(n)}
+NAMED = {n for n in [*GROUPS_INFO, *versions, *(r['name'] for r in releases)] if version(n) and n not in CANCELLED}
 _named = {version(n) for n in NAMED}
 TAGGED = {x for x in tag_versions(MODEL.get('tags', [])) if x in _named or x < min(_named, default=())}
 RELEASED = TAGGED if SHIP == 'tag' else set()
@@ -304,8 +314,8 @@ def is_history(r):
     when its version precedes the release being built (or nothing is open), or every item is ticked."""
     if not version(r['name']) or of(r['name']): return False
     return first_open is None or version(r['name']) < first_open or (r['feats'] and all(f[0] for f in r['feats']))
-history = [r for r in releases if is_history(r)]
-future_rel = [r for r in releases if (not version(r['name']) or not of(r['name'])) and not is_history(r)]
+history = [r for r in releases if r['name'] not in CANCELLED and is_history(r)]
+future_rel = [r for r in releases if r['name'] not in CANCELLED and (not version(r['name']) or not of(r['name'])) and not is_history(r)]
 loose_open = [t for t in TICKETS if t['open'] and not version(grp(t)) and not is_maint(t)]
 hist_names = {r['name'] for r in history}
 def rel(name): return next((x for x in releases if x['name'] == name), None)
@@ -322,12 +332,14 @@ def tagline(name):
     r = rel(name); return (r['tag'] if r else '') or ''
 def gist(ps): return first_sentence(plain(ps[0])) if ps else ''
 def gpid(g):
-    """The page of a group of tickets: finished, a release being built or waiting, or open work outside any release."""
+    """The page of a group of tickets: finished, a release being built or waiting, open work outside any release, or cancelled."""
+    if g in CANCELLED: return 'cancelled-' + slug(g)
     if not any(t['open'] for t in of(g)) and g not in current: return 'completed-' + slug(g)
     return ('release-' if version(g) else 'current-') + slug(g)
 def vpage(v):
     """The page of the release a version names, or None."""
     for n in (v, v.lstrip('v')):
+        if n in CANCELLED: return gpid(n)
         if n in hist_names: return 'history-' + slug(n)
         if of(n) and not is_maint(of(n)[0]): return gpid(n)
         if any(r['name'] == n for r in future_rel): return 'future-' + slug(n)
@@ -346,10 +358,11 @@ SECDEF = {
     'planned': sec('planned', 'Planned Work', 'Later releases whose tickets are written.'),
     'future': sec('future', 'Future Work', 'On the roadmap with no ticket yet, then ideas and non-goals.'),
     'maintenance': sec('maintenance', 'Maintenance', mb)}
+if CANCELLED: SECDEF['cancelled'] = sec('cancelled', 'Cancelled', 'Releases that were called off. Their tickets are counted as cancelled, not as closed.')
 VISIBLE = [(i, SECDEF[i][0]) for i in SECDEF if i not in (opt('sections.hide') or [])]
-SECC = {'completed': 'done', 'current': 'prog', 'planned': 'warn', 'future': 'idea', 'maintenance': 'ok'}   # the section's colour class
+SECC = {'completed': 'done', 'current': 'prog', 'planned': 'warn', 'future': 'idea', 'maintenance': 'ok', 'cancelled': 'idea'}   # the section's colour class
 project = CFG.get('project', 'Project'); title = opt('title', 'Project Atlas')
-SHORT = {'completed': 'Completed', 'current': 'Current', 'planned': 'Planned', 'future': 'Future', 'maintenance': 'Maintenance'}
+SHORT = {'completed': 'Completed', 'current': 'Current', 'planned': 'Planned', 'future': 'Future', 'maintenance': 'Maintenance', 'cancelled': 'Cancelled'}
 WORK = 'current' if any(i == 'current' for i, _ in VISIBLE) else (VISIBLE[0][0] if VISIBLE else None)   # the section Work opens on
 def library_url():
     """The Library's url as Charter recorded it in <data>/library.json, or '' (no data folder, no record, not https://claude.ai/...)."""
@@ -405,14 +418,19 @@ def kcard(t):
     """A ticket as a small card, drawn once; it opens the ticket view. Its page is not known yet: data-g is filled in once every page is built."""
     st = render.state_of(t)
     w = f'<span class="kw">waits on {esc(" ".join(t["open_blockers"]))}</span>' if st[0] == 'blocked' and t.get('open_blockers') else ''
+    if st[0] == 'cancelled': w = f'<span class="kw">{st[1]}</span>'
     return (f'<a class="kc {st[0]}" id="{t["anchor"]}" href="#{t["anchor"]}" data-g="@@G:{t["key"]}@@"><span class="kn">{esc(t["key"])}</span>'
             f'<span class="kt">{esc(t["title"])}</span>{w}</a>')
 def board(ts):
     cols = {c: [] for c, _ in render.COLS}
     for t in render.order(ts): cols[render.col_of(t)].append(t)
-    return '<div class="bcols sx">' + ''.join(
-        f'<section class="bcol {c}"><h3><span class="sd {c}"></span>{n}<span class="bn">{len(cols[c])}</span></h3>' + (''.join(kcard(t) for t in cols[c]) or '<p class="none">None.</p>') + '</section>'
-        for c, n in render.COLS) + '</div>'
+    head = lambda c, n, v: f'<h3><span class="sd {c}"></span>{n}<span class="bn">{len(v)}</span></h3>'
+    out = []
+    for c, n in render.COLS:
+        off = [t for t in cols[c] if is_gone(t)]; here = counted(cols[c])      # cancelled sit under their own heading, below Closed
+        out.append(f'<section class="bcol {c}">' + head(c, n, here) + (''.join(kcard(t) for t in here) or '<p class="none">None.</p>')
+                   + (head('cancelled', 'Cancelled', off) + ''.join(kcard(t) for t in off) if off else '') + '</section>')
+    return '<div class="bcols sx">' + ''.join(out) + '</div>'
 def grid(ts):
     """A closed group's tickets as a grid of the same cards, under each roadmap feature that names them."""
     feats = {}
@@ -432,7 +450,7 @@ def row(pid, secid, name, title_, ts=None, ctext=''):
     n/m, then the open tickets by state as dots, or the count as a pill when none is open."""
     c = SECC[secid]; tail = ''
     if ts is not None:
-        n = len(ts); k = sum(1 for t in ts if not t['open']); tail = (f'<span class="rbar"><span class="bar"><span style="width:{round(100 * k / n) if n else 0}%"></span></span><span class="rn">{k}/{n}</span></span>'
+        n = len(counted(ts)); k = sum(1 for t in ts if is_done(t)); tail = (f'<span class="rbar"><span class="bar"><span style="width:{round(100 * k / n) if n else 0}%"></span></span><span class="rn">{k}/{n}{cx(ts)}</span></span>'
                                                                       + (dots(ts) if n > k else f'<span class="pill s-{c}">{k} closed</span>'))
     elif ctext: tail = f'<span class="pill s-{c}">{ctext}</span>'
     return f'<a class="row sx" href="#{pid}">' + (f'<span class="pill s-{c}">{esc(name)}</span>' if name else '') + f'<span class="rt">{plain(title_)}</span>{tail}</a>'
@@ -503,12 +521,14 @@ def fgrid(nodes, label=None): return '<div class="cgrid">' + ''.join(fcard(n, la
 def gpage(pid, secid, h1, ts, body, lead_html='', parent=None, done=False, name=None):
     """A group of tickets as a page of its own; its heading says, in plain muted text, how many it closed
     ("5 closed" for a finished group, "0 of 7 closed" otherwise); its search names the group ("Search v0.5.0's tickets")."""
-    name = name or html.unescape(re.sub(r'<[^>]+>', '', h1)); reg(pid, ts, name); n = len(ts); k = sum(1 for t in ts if not t['open'])
-    page(pid, secid, back(parent or secid) + phead(h1, f'<span class="cnt">{f"{n} closed" if done else f"{k} of {n} closed"}</span>') + searchbox(placeholder=f"Search {name}'s tickets") + lead_html + body)
+    name = name or html.unescape(re.sub(r'<[^>]+>', '', h1)); reg(pid, ts, name); n = len(counted(ts)); k = sum(1 for t in ts if is_done(t))
+    words = (f'{n} closed' if done else f'{k} of {n} closed') + cx(ts)
+    if ts and not n: words = f'{len(ts)} cancelled'
+    page(pid, secid, back(parent or secid) + phead(h1, f'<span class="cnt">{words}</span>') + searchbox(placeholder=f"Search {name}'s tickets") + lead_html + body)
 
 # ---- Completed Work: records with no ticket by the branch that carried them, history, then fully closed groups
-closed = [t for t in TICKETS if not t['open'] and not is_maint(t)]
-all_closed = [t for t in TICKETS if not t['open']]
+all_closed = [t for t in TICKETS if is_done(t)]
+gone_rows = []; off = {}     # the cancelled releases' rows; each other section's count of cancelled tickets
 def gkey(name): return (0, version(name)) if version(name) else (1, (0,))
 comp_feat = []; comp_maint = []; cur_rows = []; plan_rows = []; nav ={i: [] for i in SECDEF}; nrecords = 0; ncomp = 0   # ncomp: tickets of groups that are wholly closed
 for p in MERGES:
@@ -527,26 +547,31 @@ for r in sorted(history, key=lambda r: version(r['name'])):
 # ---- the groups of tickets: a board while any is open (or the release is under review), cards under each roadmap
 # feature once all are closed
 patch_rows = []
-for g in sorted({grp(t) for t in TICKETS if not is_maint(t)}, key=gkey):
+for g in sorted({grp(t) for t in TICKETS if not is_maint(t)} | CANCELLED, key=gkey):
     ts = of(g); r = rel(g); pid = gpid(g); op = any(t['open'] for t in ts); tag = theme(g) if version(g) else ''
-    live = op or g in current                      # a board, not a list of finished work
+    gone = g in CANCELLED
+    live = not gone and (op or g in current)       # a board, not a list of finished work
     if KIND == 'files':                            # the reference's lead: the roadmap's words on a board, the story of a finished release
         desc = (GROUPS_INFO.get(g) or {}).get('description') or ''
         lead_html = (paras(r['ps']) if r and r['ps'] else '') if live else (f'<p class="order">{esc(desc)}</p>' if desc else '')
     else:
         lead_html = gdesc(g) + paras(r['ps'] if r else [])
     h1 = esc(g + (' · ' + tag if version(g) and tag else ''))
-    patch = not live and bool(PMARK) and PMARK in theme(g)      # a patch release ships maintenance tickets, so it is maintenance
-    if not live: secid = 'completed'; body = grid(ts)
+    patch = not live and not gone and bool(PMARK) and PMARK in theme(g)      # a patch release ships maintenance tickets, so it is maintenance
+    if gone: secid = 'cancelled'; body = grid(ts) or '<p class="none">No tickets.</p>'
+    elif not live: secid = 'completed'; body = grid(ts)
     else:
         secid = 'planned' if version(g) and g not in current else 'current'
         body = board(ts)
     gpage(pid, secid, h1, ts, body, lead_html, done=secid == 'completed', name=g)
     rtitle = (tag or 'Release') if version(g) else g
-    rw = row(pid, secid, g if version(g) else '', rtitle, None, f'{len(ts)} closed') if secid == 'completed' else row(pid, secid, g if version(g) else '', rtitle, ts)
+    closed_words = f'{len(ts)} cancelled' if gone else f'{sum(1 for t in ts if is_done(t))} closed{cx(ts)}'
+    rw = row(pid, secid, g if version(g) else '', rtitle, None, closed_words) if secid in ('completed', 'cancelled') else row(pid, secid, g if version(g) else '', rtitle, ts)
     if secid == 'completed': (patch_rows if patch else comp_feat).append(rw); ncomp += len(ts)
-    nav[secid].append((('Maintenance: ' if patch else '') + g, f'{sum(1 for t in ts if t["open"])} open' if op else f'{len(ts)} closed'))
-    if secid == 'current': cur_rows.append(rw)
+    if not gone: off[secid] = off.get(secid, 0) + sum(1 for t in ts if is_gone(t))
+    nav[secid].append((('Maintenance: ' if patch else '') + g, f'{sum(1 for t in ts if t["open"])} open' if op else closed_words))
+    if secid == 'cancelled': gone_rows.append(rw)
+    elif secid == 'current': cur_rows.append(rw)
     elif secid == 'planned': plan_rows.append(rw)
 nopen = lambda v: sum(1 for t in of(v) if t['open'])
 
@@ -566,7 +591,8 @@ for key, lab in (('ideas', 'Idea'), ('non_goals', 'Non-goal')):
     fut_rows.append(row(pid, 'future', t_, gist(ps) or words or t_, None, n)); nav['future'].append((t_, n if its else ''))
 
 # ---- Maintenance: open tickets first, then closed ones by the branch that shipped them
-maint = [t for t in TICKETS if is_maint(t)]; maint_open = render.order([t for t in maint if t['open']]); maint_closed = [t for t in maint if not t['open']]
+maint = [t for t in TICKETS if is_maint(t)]; maint_open = render.order([t for t in maint if t['open']]); maint_closed = [t for t in maint if is_done(t)]
+maint_gone = [t for t in maint if is_gone(t)]
 maint_rows = []
 msec = 'completed' if PRODUCTS else 'maintenance'       # with products, finished maintenance is under Completed Work only
 if PRODUCTS:
@@ -598,17 +624,22 @@ if maint_closed:
         chip, rt = (name, ptag(p)) if p else ('', name)       # a merged branch is the chip and its pull request's title the row's words
         comp_maint.append(row(pid, msec, chip, rt, None, f'{len(v)} closed')); nav[msec].append((name, f'{len(v)} closed'))
         if not PRODUCTS: maint_rows.append(row(pid, msec, chip, rt, v))
-undesigned = [f for r in releases for f in r['feats'] if not f[0] and not any(k in BY and BY[k]['open'] for k in fkeys(f))]
+if maint_gone:
+    n = f'{len(maint_gone)} cancelled'
+    gpage('maintenance-cancelled', 'maintenance', 'Cancelled maintenance', maint_gone, grid(maint_gone))
+    maint_rows.append(row('maintenance-cancelled', 'maintenance', '', 'Cancelled', None, n)); nav['maintenance'].append(('Cancelled', n))
+undesigned = [f for r in releases if r['name'] not in CANCELLED for f in r['feats'] if not f[0] and not any(k in BY and BY[k]['open'] for k in fkeys(f))]
 
 def secpage(gid, title_, blurb_text, n, unit, groups):
     body = ''.join((f'<h2 class="sh">{h}</h2>' if h else '') + '<div class="rows">' + ''.join(rws) + '</div>' for h, rws in groups if rws)
     page(gid, gid, phead(esc(title_), f'<span class="cnt">{n} {unit}</span>') + f'<p class="gblurb">{inline(blurb_text)}</p>' + searchbox(placeholder=f'Search {title_}') + (body or '<p class="none">Nothing here yet.</p>'))
 SECTIONS = [
-    ('completed', *SECDEF['completed'], len(all_closed) + nrecords, 'finished', [('Feature work', comp_feat), ('Maintenance', patch_rows[::-1] + comp_maint)]),
-    ('current', *SECDEF['current'], sum(nopen(v) for v in current) + len(loose_open), 'open', [(None, cur_rows)]),
-    ('planned', *SECDEF['planned'], sum(nopen(v) for v in planned), 'open', [(None, plan_rows)]),
+    ('completed', *SECDEF['completed'], len(all_closed) + nrecords, 'finished' + off_words(off.get('completed')), [('Feature work', comp_feat), ('Maintenance', patch_rows[::-1] + comp_maint)]),
+    ('current', *SECDEF['current'], sum(nopen(v) for v in current) + len(loose_open), 'open' + off_words(off.get('current')), [(None, cur_rows)]),
+    ('planned', *SECDEF['planned'], sum(nopen(v) for v in planned), 'open' + off_words(off.get('planned')), [(None, plan_rows)]),
     ('future', *SECDEF['future'], len(undesigned), 'not yet designed', [(None, fut_rows)]),
-    ('maintenance', *SECDEF['maintenance'], len(maint_open), 'planned' if PRODUCTS else f'open, {len(maint_closed)} closed', [(None, maint_rows)])]
+    ('maintenance', *SECDEF['maintenance'], len(maint_open), ('planned' if PRODUCTS else f'open, {len(maint_closed)} closed') + off_words(len(maint_gone)), [(None, maint_rows)])]
+if CANCELLED: SECTIONS.append(('cancelled', *SECDEF['cancelled'], sum(len(of(g)) for g in CANCELLED), 'cancelled', [(None, gone_rows)]))
 for s in SECTIONS:
     if s[0] == 'current' and next_up and not current: s = (s[0], s[1], f'{s[2]} None is: the next one, {next_up}, is not started.', *s[3:])
     secpage(*s)
@@ -626,7 +657,7 @@ def spec_para(heading):
     return re.sub(r'\s*\(`/[^)]*\)', '', t)                  # nor is a bracketed local path
 one = opt('one_liner') or spec_para(opt('docs.one_liner_heading', 'One-liner'))
 goal = opt('goal') or spec_para(opt('docs.goal_heading', 'The destination'))
-tot = len(TICKETS); nclosed = len(all_closed)
+tot = len(counted(TICKETS)); nclosed = len(all_closed); ngone = len(TICKETS) - tot
 def tally(its):
     c = {}
     for t in its:
@@ -666,21 +697,24 @@ cur_names = [v for v in versions if v in current]
 pct = lambda a, b: round(100 * a / b) if b else 0
 und_names = [split_feature(strip_ref(f[1]))[1] if f[1].lstrip().startswith('**') else clause(f[1])[0] for f in undesigned]
 mprog = nprog(maint_open)[0]
-tiles = [tile('completed', 'Tickets closed', f'{nclosed}<small> of {tot}</small>', f'{len(shipped_rel)} releases shipped' if shipped_rel else 'No release has shipped yet', pct(nclosed, tot),
+tiles = [tile('completed', 'Tickets closed', f'{nclosed}<small> of {tot}</small>', (f'{len(shipped_rel)} releases shipped' if shipped_rel else 'No release has shipped yet') + off_words(ngone), pct(nclosed, tot),
               capped(shipped_rel[-2:], 2, href=cpage) + (f'<a class="chip more" href="#completed">+{len(shipped_rel) - 2}</a>' if len(shipped_rel) > 2 else ''))]
 for v in cur_names:
-    its = of(v); d = sum(1 for t in its if not t['open']); tl = tally(its)
-    tiles.append(tile('current', 'Being built now', esc(v), (inline(tagline(v)) + ' · ' if tagline(v) else '') + f'{d} of {len(its)} closed' + (f'; {tl}' if tl else '; in review'), pct(d, len(its))))
+    its = of(v); n = len(counted(its)); d = sum(1 for t in its if is_done(t)); tl = tally(its)
+    tiles.append(tile('current', 'Being built now', esc(v), (inline(tagline(v)) + ' · ' if tagline(v) else '') + f'{d} of {n} closed{cx(its)}' + (f'; {tl}' if tl else '; in review'), pct(d, n)))
 if not cur_names and next_up:      # nothing is being built: say so, and which release comes next
-    its = of(next_up); d = sum(1 for t in its if not t['open'])
-    tiles.append(tile('planned', 'Next release, not started', esc(next_up), (inline(tagline(next_up)) + ' · ' if tagline(next_up) else '') + f'{d} of {len(its)} closed', pct(d, len(its))))
+    its = of(next_up); n = len(counted(its)); d = sum(1 for t in its if is_done(t))
+    tiles.append(tile('planned', 'Next release, not started', esc(next_up), (inline(tagline(next_up)) + ' · ' if tagline(next_up) else '') + f'{d} of {n} closed{cx(its)}', pct(d, n)))
 _mfin = f'{len(maint_closed)} finished'
 if maint_closed: _mfin = f'<a href="#{"completed" if PRODUCTS else "maintenance"}">{_mfin}</a>'      # where the finished maintenance work is listed
-tiles.append(tile('maintenance', 'Maintenance', f'{len(maint_open)}<small> planned</small>', (f'{mprog} in progress · ' if mprog else '') + _mfin))
+tiles.append(tile('maintenance', 'Maintenance', f'{len(maint_open)}<small> planned</small>', (f'{mprog} in progress · ' if mprog else '') + _mfin + off_words(len(maint_gone))))
 if planned:
     tiles.append(tile('planned', 'Designed and waiting', f'{len(planned)}<small> releases</small>', f'{sum(nopen(v) for v in planned)} tickets, to {planned[-1]}', None, capped(planned, 2, nopen, vpage, 'planned')))
 if undesigned:
     tiles.append(tile('future', 'Not yet designed', f'{len(undesigned)}<small> items</small>', 'between there and the goal', None, capped(und_names, 1, href=lambda n: 'future', more='future')))
+if CANCELLED:
+    names = sorted(CANCELLED, key=lambda g: (gkey(g), g))
+    tiles.append(tile('cancelled', 'Cancelled', f'{sum(len(of(g)) for g in names)}<small> tickets</small>', 'not counted as closed', None, capped(names, 2, href=gpid, more='cancelled')))
 tiles = ''.join(tiles)
 # In progress: every ticket being built now, wherever it belongs; each is Building, or In review when flagged
 inprog = [t for t in render.order(TICKETS) if t['open'] and t.get('in_progress')]
@@ -691,7 +725,7 @@ PULL = _gh.group(1) + '/pull/' if _gh else ''
 merged = {p['number'] for p in MERGES}
 prs = ''.join(f'<p class="prline">{esc(name)}: ' + (f'<a href="{esc(PULL + str(i["pr"]))}">pull request {i["pr"]}</a>' if PULL else f'pull request {i["pr"]}')
               + ' ' + pill('prstat', esc('merged' if i['pr'] in merged else i['pr_status'])) + '</p>'
-              for name, i in GROUPS_INFO.items() if i.get('pr') and (i.get('state') == 'open' or name not in shipped_rel))
+              for name, i in GROUPS_INFO.items() if i.get('pr') and name not in CANCELLED and (i.get('state') == 'open' or name not in shipped_rel))
 asof = (f'<p class="ipnote">{"Stages and pull request status" if prs else "Stages"} as of this page\'s last build, {TODAY}.</p>' if prs or inprog else '')
 ip = ('<h2 class="sh">In progress</h2>' + prs
       + ('<div class="lrows">' + ''.join(
@@ -700,19 +734,19 @@ ip = ('<h2 class="sh">In progress</h2>' + prs
          if inprog else '<p class="none">Nothing is in progress right now.</p>') + asof)
 # the path: maintenance (when the settings make it a step), each release, each undesigned item, the last being the goal
 steps = []
-if opt('maintenance.in_path') and maint:
-    d = len(maint_closed); steps.append(('done' if d == len(maint) else 'now', opt('maintenance.path_title', 'Maintenance'), opt('maintenance.path_tag', 'upkeep outside any release'), f'{d} of {len(maint)}', d / len(maint), '#maintenance', nprog(maint)))
+if opt('maintenance.in_path') and counted(maint):
+    d = len(maint_closed); n = len(counted(maint)); steps.append(('done' if d == n else 'now', opt('maintenance.path_title', 'Maintenance'), opt('maintenance.path_tag', 'upkeep outside any release'), f'{d} of {n}{cx(maint)}', d / n, '#maintenance', nprog(maint)))
 # every shipped and current release, then the next few planned ones, then one step for the rest
 later = [v for v in versions if v in planned and (cur_names or v != next_up)][opt('path.planned_shown', 5):]   # the next one is always named
 for v in versions:
     if v in later: continue
-    its = of(v); d = sum(1 for t in its if not t['open'])
+    its = of(v); n = len(counted(its)); d = sum(1 for t in its if is_done(t))
     if v in hist_names: steps.append(('done', v, tagline(v), 'shipped', 1, '#' + vpage(v), (0, 0))); continue
-    st = 'now' if v in current else 'done' if its and d == len(its) else 'next'     # under review: all closed, not yet done
-    steps.append((st, v, tagline(v),f'{d} of {len(its)}' if its else 'no tickets', d / len(its) if its else 0, '#' + (vpage(v) or 'future'), nprog(its)))
+    st = 'now' if v in current else 'done' if its and d == n else 'next'     # under review: all closed, not yet done
+    steps.append((st, v, tagline(v),f'{d} of {n}{cx(its)}' if its else 'no tickets', d / n if n else 0, '#' + (vpage(v) or 'future'), nprog(its)))
 if later:
-    its = [t for v in later for t in of(v)]; d = sum(1 for t in its if not t['open'])
-    steps.append(('next', f'{len(later)} more releases', f'{later[0]} to {later[-1]}, designed and waiting', f'{d} of {len(its)}', d / len(its) if its else 0, '#planned', nprog(its)))
+    its = [t for v in later for t in of(v)]; n = len(counted(its)); d = sum(1 for t in its if is_done(t))
+    steps.append(('next', f'{len(later)} more releases', f'{later[0]} to {later[-1]}, designed and waiting', f'{d} of {n}{cx(its)}', d / n if n else 0, '#planned', nprog(its)))
 keep = opt('path.shipped_shown', 0); done_steps = [x for x in steps if x[0] == 'done']
 if keep and len(done_steps) > keep:      # 0 lists every shipped release; a number folds the older ones into one step
     dropped = done_steps[:len(done_steps) - keep]; steps = [x for x in steps if x not in dropped]
@@ -804,7 +838,8 @@ put('tickets/built-files.json', json.dumps({'plugin': gate.plugin_version(), 'co
                                             'summary': {'closed': nclosed, 'total': tot, 'building': ', '.join(cur_names),
                                                         # open questions in the releases being built and the next one
                                                         'needs_you': sum(1 for v in current | ({next_up} - {None}) for t in of(v)
-                                                                         if t['open'] and render.state_of(t)[0] == 'decide')},
+                                                                         if t['open'] and render.state_of(t)[0] == 'decide'),
+                                                        **({'cancelled': ngone} if ngone else {})},
                                             'files': sorted(written + ['tickets/built-files.json'])}, indent=1))
 
 # ---- the report, and the checks a page must pass before it is published
@@ -815,7 +850,7 @@ dangling = sorted(hrefs - set(ids))
 drawn = re.findall(r'<a class="kc [a-z ]*" id="(issue-[^"]+)"', out)
 missing = sorted(t['key'] for t in TICKETS if drawn.count(t['anchor']) != 1)
 unknown = sorted({k for r in releases for f in r['feats'] for k in fkeys(f) if k not in BY})
-print(f'wrote {OUT / "index.html"} ({len(out.encode()):,} bytes) and {len([w for w in written if w.startswith("tickets/")])} files in tickets/; {tot} tickets, {nclosed} closed')
+print(f'wrote {OUT / "index.html"} ({len(out.encode()):,} bytes) and {len([w for w in written if w.startswith("tickets/")])} files in tickets/; {tot} tickets, {nclosed} closed' + (f', {ngone} cancelled' if ngone else ''))
 for gid, stitle, _, n, unit, groups in SECTIONS: print(f'  {stitle}: {n} {unit}' + ('; ' + ', '.join(f'{t} ({c})' for t, c in nav[gid]) if nav[gid] else ''))
 problems = []
 if dup: problems.append(f'duplicate ids: {dup[:8]}')

@@ -10,7 +10,7 @@ For a project whose `.claude/charter/atlas.json` has `"source": {"kind": "files"
 
 ## What is next
 
-`atlas.py queue next` lists the tickets ready to build, `#<n> <priority> <release> <title>` each, in build order (priority, then number), or `nothing ready`. Ready means open, not flagged `in-progress`, `in-review`, `needs-decision` or `split-first`, and with no open blocker. Answer from that list; if the queue has a problem it stops and says which.
+`atlas.py queue next` lists the tickets ready to build, `#<n> <priority> <release> <title>` each, in build order (priority, then number), or `nothing ready`. Ready means open, not flagged `in-progress`, `in-review`, `needs-decision` or `split-first`, and with no open blocker, and not of a release that is `state: cancelled`. A cancelled ticket is not closed work: when counting, name cancelled tickets apart and leave them out of the total. Answer from that list; if the queue has a problem it stops and says which.
 
 ## A new ticket
 

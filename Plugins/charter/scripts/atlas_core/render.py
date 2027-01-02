@@ -344,10 +344,12 @@ def gate(t):
     """'Waits on' (open ones first, then closed) and 'Unblocks', each only when the ticket has any."""
     wait = t.get('blocked_by') or []; ob = t.get('open_blockers') or []
     opn = [b for b in wait if b in ob]; shut = [b for b in wait if b not in ob]
+    off = [b for b in shut if b in TICKETS and state_of(TICKETS[b])[0] == 'cancelled']
+    closed = len(shut) - len(off)
     out = ''
     if wait:
-        out += (f'<div class="rgate"><span class="rh">Waits on {len(opn)} open' + (f' · {len(shut)} closed' if shut else '') + '</span>'
-                + ''.join(dep(b) for b in opn + shut) + '</div>')
+        out += (f'<div class="rgate"><span class="rh">Waits on {len(opn)} open' + (f' · {closed} closed' if closed else '')
+                + (f' · {len(off)} cancelled' if off else '') + '</span>' + ''.join(dep(b) for b in opn + shut) + '</div>')
     if t.get('blocks'):
         out += f'<div class="rgate"><span class="rh">Unblocks {len(t["blocks"])}</span>' + ''.join(dep(b) for b in t['blocks']) + '</div>'
     return out
@@ -400,7 +402,12 @@ def group_list(ts, name=''):
     (Needs you, In progress, Ready, Blocked, Closed), one line each. `name` is no longer shown."""
     cols = {}
     for t in order(ts): cols.setdefault(col_of(t), []).append(t)
-    return ''.join(f'<h3 class="lg"><span class="sd {c}"></span>{label} · {len(cols[c])}</h3>' + ''.join(srow(t) for t in cols[c]) for c, label in COLS if cols.get(c))
+    parts = []
+    for c, label in COLS:
+        here = cols.get(c, [])
+        off = [t for t in here if state_of(t)[0] == 'cancelled']          # closed and cancelled are headed apart
+        parts += [(c, label, [t for t in here if t not in off]), ('cancelled', 'Cancelled', off)]
+    return ''.join(f'<h3 class="lg"><span class="sd {c}"></span>{label} · {len(v)}</h3>' + ''.join(srow(t) for t in v) for c, label, v in parts if v)
 
 # The page's script. One .page shows at a time. The page follows its own #links rather than waiting for
 # hashchange: viewers such as VS Code's preview panels catch a #link click themselves. The router keeps a

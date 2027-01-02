@@ -24,7 +24,8 @@ def queue_dir(args):
 
 
 def next_(args):
-    T = backlog.load(queue_dir(args))
+    qdir = queue_dir(args)
+    T = backlog.drop_cancelled_releases(backlog.load(qdir), qdir)
     ready = sorted((t for t in T.values() if backlog.is_ready(t, T)), key=backlog.order_key)
     if not ready:
         print('nothing ready')
@@ -53,7 +54,7 @@ def default_release(qdir):
     except (OSError, UnicodeDecodeError) as e:
         sys.exit(f'releases.md: cannot be read: {e}')
     for r in rows:
-        if r['state'] != 'shipped':
+        if r['state'] not in ('shipped', 'cancelled'):
             return r['title']
     sys.exit('no release to put the ticket in: add one to releases.md or pass --release')
 
