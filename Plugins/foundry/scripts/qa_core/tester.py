@@ -58,7 +58,7 @@ class Tester:
         self.since = 0  # where in the log the app was last started fresh: the steps to see a problem begin there
         self.path = []  # what was done since then, to be done again
         self.target = None  # what the last tap hit
-        self.replaying = False
+        self.replaying = self.checking = False
         self.last_shot = None
 
     # ---------- reading ----------
@@ -137,6 +137,9 @@ class Tester:
         return '\n'.join(lines), self._picture(screen)
 
     def _left(self) -> str:
+        if self.checking:  # exploring is over: its clock would say there is no time for the checks
+            minutes = max(0, int((SECONDS + CHECK_SECONDS - (self.clock() - self.started)) // 60))
+            return f'Checking problems: about {minutes} minutes left for it.'
         minutes = max(0, int((SECONDS - (self.clock() - self.started)) // 60))
         return f'{max(0, STEPS - self.steps)} steps and about {minutes} minutes left.'
 
@@ -339,6 +342,7 @@ class Tester:
             raise QaError(f'that problem has been tried {TIMES} times')
         if self.clock() - self.started >= SECONDS + CHECK_SECONDS:
             raise QaError('the time for trying again is up: report what you have')
+        self.checking = True
         self._fresh()
         self.replaying = True
         try:

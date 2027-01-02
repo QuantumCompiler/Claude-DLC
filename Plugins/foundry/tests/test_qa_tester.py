@@ -40,6 +40,26 @@ class Taps(unittest.TestCase):
             with self.subTest(label):
                 self.assertTrue(refusal([el('Button', label)]))
 
+    def test_cancelling_something_a_person_has(self):
+        for label in ('Cancel order', 'Cancel booking', 'Cancel my subscription', 'Cancel membership', 'Cancel plan',
+                      'Cancelling your reservation', 'Close account', 'Close my account', 'Withdraw', 'Withdraw offer'):
+            with self.subTest(label):
+                self.assertTrue(refusal([el('Button', label)]))
+        self.assertTrue(refusal([el('Button', ident='cancelOrderButton')]))
+        for label in ('Cancel', 'Close', 'Cancel search', 'Cancel editing'):
+            with self.subTest(label):
+                self.assertIsNone(refusal([el('Button', label)]))
+        asking = el('StaticText', 'Cancel your order?', y=300)
+        self.assertIsNone(refusal([el('Button', 'Cancel'), el('Button', 'Yes', y=500), asking]))  # Cancel closes it
+        self.assertTrue(refusal([el('Button', 'Yes'), asking]))
+        self.assertTrue(refusal([el('Button', 'Cancel'), el('Button', 'Keep order', y=500), asking]))
+        self.assertIsNone(refusal([el('Button', 'Keep order'), el('Button', 'Cancel', y=500), asking]))
+
+    def test_the_clock_shown_while_checking_is_the_checks_own(self):
+        one = tester.Tester(mock.Mock(), 'x', Path('.'), 'test it', clock=lambda: 0)
+        one.checking = True
+        self.assertIn('35 minutes left', one._left())
+
     def test_icons_are_known_by_their_identifier(self):
         for ident in ('trash', 'trash.fill', 'paperplane', 'square.and.arrow.up', 'phone.fill'):
             with self.subTest(ident):

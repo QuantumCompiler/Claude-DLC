@@ -586,7 +586,8 @@ by default, and uses your plan. Nothing is ever "passed".
 
 The testing agent has no shell and no file access: its only tools read the screen, do one thing and note a problem.
 Each action is checked by code first. It never taps what looks like buying or a price, deleting, erasing, resetting,
-sending, posting, sharing, inviting, calling or signing out, never allows a permission, types only into a field it
+sending, posting, sharing, inviting, calling, cancelling something you have (an order, a booking, a subscription) or
+signing out, never allows a permission, types only into a field it
 tapped, and signs in only with a test account you made, asked each time.
 
 What the guard cannot do:
